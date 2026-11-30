@@ -4,7 +4,7 @@
 
 use rb_sim_content::endgame::MAX_WORLD_BOSSES;
 use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_QUESTS, MAX_TITLES};
-use rb_sim_content::world::CounterReset;
+use rb_sim_content::world::{CounterReset, MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX};
 
 use crate::zone::state::NONE;
 
@@ -128,6 +128,11 @@ bitset!(
     /// One bit per title.
     TitleBits,
     MAX_TITLES / 64
+);
+bitset!(
+    /// One bit per torn page: bit `notebook * NOTEBOOK_PAGES_MAX + page` (`content/notebooks.json`).
+    PageBits,
+    MAX_NOTEBOOKS * NOTEBOOK_PAGES_MAX / 64
 );
 bitset!(
     /// One bit per avatar slot of a zone (event members).
@@ -325,6 +330,8 @@ pub struct QuestLog {
     /// Character and account flags (world flags live in the zone).
     pub flags: FlagBits,
     pub titles: TitleBits,
+    /// Torn pages found ([`PageBits`]).
+    pub pages: PageBits,
     /// Character and account counters, and the period each was last written in.
     pub counters: [u16; MAX_COUNTERS],
     pub counter_period: [u32; MAX_COUNTERS],
@@ -368,6 +375,7 @@ impl QuestLog {
             repeats: [RepeatTimer::EMPTY; REPEAT_SLOTS],
             flags: FlagBits::new(),
             titles: TitleBits::new(),
+            pages: PageBits::new(),
             counters: [0; MAX_COUNTERS],
             counter_period: [0; MAX_COUNTERS],
             house: NONE,

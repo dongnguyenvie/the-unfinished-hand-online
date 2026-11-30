@@ -15,8 +15,8 @@ use rb_sim_contract::{
 use rb_sim_netcode::zone::{
     ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS,
     GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS,
-    MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PET_BASE, ProgressAction, PvpAction,
-    TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE, ProgressAction,
+    PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -59,9 +59,13 @@ pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 /// `counter 0 | counter 1 << 16`, `counter 2 | counter 3 << 16`.
 pub const ZONE_QUEST_WORDS: u32 = 4;
 /// Words of `zone_journal_ptr`: seq (0: none yet), the done quests (a bit per quest id), then the
-/// quests open to take, the number of board offers and of bounties held, then their rows.
-pub const ZONE_JOURNAL_WORDS: u32 =
-    1 + 4 * JOURNAL_WORDS as u32 + 2 + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS;
+/// quests open to take, the number of board offers and of bounties held, their rows, then the torn
+/// pages found (bit `notebook * 8 + page`, issue #195).
+pub const ZONE_JOURNAL_WORDS: u32 = 1
+    + 4 * JOURNAL_WORDS as u32
+    + 2
+    + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS
+    + 2 * PAGE_WORDS as u32;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -352,6 +356,12 @@ impl ZoneSim {
             rest[0] = offers.len() as u32;
             rest[1] = taken.len() as u32;
             let (held, bounties) = rest[2..].split_at_mut(BOARD_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            let (bounties, pages) = bounties.split_at_mut(QUEST_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            for (pair, word) in (pages.as_chunks_mut::<2>().0.iter_mut()).zip(&journal.pages.words)
+            {
+                pair[0] = *word as u32;
+                pair[1] = (*word >> 32) as u32;
+            }
             let row = |w: &mut [u32; ZONE_BOUNTY_WORDS as usize], r: &BountyRow| {
                 w[0] = u32::from(r.slot) | (u32::from(r.quest) << 16);
                 w[1] = u32::from(r.target) | (u32::from(r.need) << 16);

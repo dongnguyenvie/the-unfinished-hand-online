@@ -1758,5 +1758,68 @@
       "unique": "last_frame_plate",
       "chance": 0.2
     }
+  },
+  {
+    "id": "blot_thief",
+    "archetype": "blot_thief",
+    "scale": 0.95,
+    "radius": 0.4,
+    "height": 1.0,
+    "hp": 140,
+    "atk": 0,
+    "speed": 4.6,
+    "range": 1.0,
+    "attack_time": 1.0,
+    "cooldown": 1.0,
+    "aggro": 9,
+    "xp": 40,
+    "stride": 2.2,
+    "special": {
+      "kind": "flee",
+      "every": 0,
+      "min": 0,
+      "max": 0,
+      "windup": 0,
+      "mult": 0,
+      "params": {
+        "life": 12,
+        "r": 14,
+        "speed": 1.0
+      }
+    },
+    "colors": [
+      [34, 32, 46],
+      [120, 86, 52],
+      [236, 196, 74]
+    ],
+    "gold": [20, 40],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [2, 4]
+      },
+      {
+        "material": "inkstone",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "lampblack",
+        "chance": 0.4,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.5,
+    "resist": [["shadow", 0.5]],
+    "tags": ["inkbound"],
+    "spill": {
+      "chance": 0.35,
+      "drips": 12,
+      "gold": [3, 8],
+      "mat": 0.35,
+      "chests": 2,
+      "gems": [1, 2]
+    }
   }
 ]

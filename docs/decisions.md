@@ -19,6 +19,78 @@ Issue 198 (mmo.md §14.8a).
 - **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the wire layout and its
   version stay as they are.
 
+## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
+
+Issue 195. Three notebooks of five torn pages (`content/notebooks.json`): Bram's daybook (Hearthmere), the margins of
+an Atelier copybook (the academy) and an almanac of the Low Tide shore (chapter 2). A full notebook grants a title.
+
+- **Save**: the found pages are `journey.pages`, a list of `<notebook>.<page>` keys inside the `journey` JSON, like the
+  companions (`journey.pets`), not a migration and column as PR #182 did for the loose gems. The set is small (at most
+  32 × 8 bits), keyed by content keys, and a key this build does not know is kept (M5).
+- **Not an item**: a page goes straight into the quest log (`QuestLog::pages`) of the avatar that earned it; nothing
+  is dropped on the ground, so it takes no bag slot and adds no drop rendering or sound (#192 owns those).
+- **Roll**: a hash of the zone seed, the tick, the character and the source, not `rng_loot`, so adding notebooks moves
+  no other drop. Chances are 2 % per notebook on an elite or boss kill and 15 % on a dungeon or rift clear.
+- **Wire**: `Journal` ends with the page bits (`pages_len u8 · u64 words`); the wasm journal view grew by 8 words.
+  `ZONE_WIRE_FINGERPRINT` is bumped, and `CONTENT_FORMAT_VERSION` is 22 (the `notebooks` table). Server and web
+  deploy together.
+
+## Auto pick-up radius 2.6 m → 4 m (2026-11-30)
+
+Issue 218 (follow-up to 193). Gold, materials and tonics fly to their owner, or to the nearest live avatar for a public
+pile, within `MAGNET` = 4.0 m (was 2.6 m), after the same 0.45 s spill. Farming needs less walking, most of all on a
+phone. Server-only: no wire message, no toggle, no `content/` change; the client already draws drops flying to their
+target. Public piles still go to the nearest avatar in range, so two players near one pile compete more often. Items
+still need `PickUp` within `ITEM_RANGE` (2.0 m). The earlier rejection of "a wider server radius" (above) was about a new
+wire message; a radius change alone needs none.
+
+## Shaders: no vector-and-number min/max/clamp, gl_VertexID read as int (2026-11-30)
+
+On an older iOS Safari every figure failed to link ("entity:humanoid ... Internal error compiling shader with Metal
+backend ... call to 'min' is ambiguous") and loading stopped at 80 %. ANGLE's Metal translator gives `gl_VertexID` as
+the `uint` of `[[vertex_id]]`, so the entity vertex shader's `min(gl_VertexID, 3)` (added with the octagon billboard,
+#63) became `metal::min(uint, int)` (WebKit bug 244152; newer WebKit casts it, which is why most iPhones were fine).
+Every `gl_VertexID` is now `int(gl_VertexID)`, and the GLSL (`genType`, `float`) overloads of min/max (`max(q, 0.0)`
+with a vector `q`, in `sdBox`, `sdCylinder`, two variety archetypes and the world shader's paper sheet) are written
+with a vector second argument, which Metal has: the same values. `scripts/check-shaders.mjs` (a `pnpm check` step)
+keeps both out. The vendored `common.js`, `entities.js`, `fx.js` and `world.js` differ from procedural-rpg by these
+casts.
+
+## Loot filter: drop labels with a rarity floor; no auto pick-up setting (2026-11-30)
+
+Issue 193 (docs/specs/client.md §10.4).
+
+- **The labels are new.** The zone drew no names over drops (only unused CSS from the world demo), so the filter comes
+  with them. They are DOM nodes like the avatar plates: no shader, no per-frame allocation. The filter and the class
+  mark are per device (`mmo.loot.v1`) and the server never hears of them.
+- **No "auto pick up gold and materials" toggle**, though the issue asked for an optional one, off by default. The sim
+  already does it for everyone: after 0.45 s, gold, materials and tonics fly to their owner within 4 m (issue 218) with no
+  request (`zone/systems/loot.rs`, `MAGNET`); only gear needs `PickUp`, which does nothing for the rest. A client
+  toggle would change nothing and could not turn this off. Rejected: walking the hero to farther drops (moves the hero
+  on its own) and a wider server radius (a new wire message for little gain). Settings show a line that says what
+  happens.
+- **Class mark** follows `usable_by`, so armour and jewellery are marked for every class. `content_gen` repeats the
+  rule (it does not depend on the sim) and writes it per item base; no table shape changed.
+
+## Treasure creature: a Blot Thief that flees and spills loot (2026-11-30)
+
+Issue 191. A pack that is neither elite-led nor a champion pack brings a Blot Thief along at the top 0.5 % of the
+pack's one roll (`spot_rules.treasure_chance`, `treasure`), so the common path takes no extra draw and `pace.rs` keeps
+its numbers.
+
+- **`flee` is a special kind, but a whole behaviour.** It sits in the closed `SpecialKind` set so content names it;
+  `ai` runs its own loop for it (never the chase, attack or special states) and `specials` never begins it. It stays
+  in `Chase` while it runs so its pack and the ambient despawn see it as engaged. It runs from the nearest player
+  within `r`, weaving, and bends back toward its spot past 60 % of the leash. It never emits a `Special` event; the
+  allocation test's "every monster used its special" check skips it.
+- **The 12 s starts when it takes fright** (a player in notice range or a hit), not at spawn: an unseen thief would
+  otherwise vanish before anyone met it. It vanishes with `free_monster`, so the client sees it disappear.
+- **Loot is personal and lives in content** (`MonsterDef.spill`). A hit drips one drop for the hitter only, gold or
+  a material, capped per thief. The kill gives each player who earns it the normal roll, chest rolls and first-grade
+  gems. Gems have no ground drop, so they go straight into the gem pouch, as the rift rewards do.
+- **Deferred:** the sound cue and the map ping wait for #192, which reworks `zone-audio.ts` and the minimap marks.
+  There is no vanish event, portal visual or toast for the gems yet.
+
 ## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
 
 The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and

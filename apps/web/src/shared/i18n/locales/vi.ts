@@ -24,6 +24,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'boot.reason.webgl':
     'Trình duyệt này không có WebGL2, thứ trò chơi dùng để vẽ. Hãy cập nhật trình duyệt hoặc bật tăng tốc phần cứng.',
   'boot.reason.gpu': 'Card đồ họa không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật driver đồ họa.',
+  'boot.reason.gpuIos':
+    'iPhone hoặc iPad này không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật iOS (Cài đặt, Cài đặt chung, Cập nhật phần mềm).',
   'boot.reason.isolation':
     'Trang được mở mà không có chế độ cách ly (thiếu SharedArrayBuffer). Hãy mở địa chỉ trò chơi bằng chính trình duyệt.',
   'boot.reason.error': 'Có lỗi khi khởi động. Tải lại thường sẽ hết.',
@@ -251,6 +253,19 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Tắt: đêm ngoài trời vẫn đủ sáng để thấy đường và quái. Luật ban đêm vẫn áp dụng. Hang động vẫn tối.',
   'mmo.settings.darkNightsOn': 'Bật',
   'mmo.settings.darkNightsOff': 'Tắt',
+  'mmo.settings.loot.show': 'Nhãn đồ rơi',
+  'mmo.settings.loot.showHint':
+    'Trang bị dưới đất nào hiện tên. Đồ huyền thoại, độc nhất, đồ bộ, ngọc và nguyên liệu luôn hiện. Chỉ trên thiết bị này.',
+  'mmo.settings.loot.all': 'Tất cả',
+  'mmo.settings.loot.magic': 'Phép thuật trở lên',
+  'mmo.settings.loot.rare': 'Hiếm trở lên',
+  'mmo.settings.loot.usable': 'Đánh dấu đồ hợp lớp',
+  'mmo.settings.loot.usableHint': 'Thêm dấu ✓ trước tên trang bị mà lớp của bạn dùng được.',
+  'mmo.settings.loot.autoHint': 'Vàng, nguyên liệu và thuốc được tự động nhặt khi bạn đi đến gần.',
+  'mmo.settings.loot.on': 'Bật',
+  'mmo.settings.loot.off': 'Tắt',
+  'mmo.loot.gold': '{n} vàng',
+  'mmo.loot.tonic': 'Thuốc',
   'mmo.settings.healthBars': 'Thanh máu trên đầu nhân vật',
   'mmo.settings.healthBarsHint':
     'Bật: mọi nhân vật, cả bạn, có thanh máu nhỏ trên đầu, kể cả khi đầy máu. Tắt: chỉ nhân vật bị thương mới hiện thanh máu.',
@@ -1079,6 +1094,16 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.journal.tab.story': 'Cốt truyện',
   'quest.journal.tab.repeat': 'Ngày & tuần',
   'quest.journal.tab.done': 'Đã xong',
+  'quest.journal.tab.notebooks': 'Sổ tay',
+  'notebook.intro':
+    'Trang sổ rách rơi từ quái tinh anh, từ rương Hầm Ngục và từ vết nứt. Tìm đủ các trang của một cuốn sổ để nhận danh hiệu của nó.',
+  'notebook.found': '{done} / {total} trang',
+  'notebook.reward': 'Đã đủ. Nhận danh hiệu: {name}',
+  'notebook.read': 'Đọc',
+  'notebook.close': 'Đóng',
+  'notebook.missing': 'Một trang rách, chưa tìm thấy.',
+  'notebook.toast.page': 'Nhặt được trang rách: {name}',
+  'notebook.toast.full': 'Đã đủ sổ tay: {name}',
   'quest.journal.none': 'Chưa có việc gì. Hãy tìm dấu “!” trên đầu dân làng.',
   'quest.journal.noneDone': 'Chưa hoàn thành việc nào.',
   'quest.journal.track': 'Theo dõi',

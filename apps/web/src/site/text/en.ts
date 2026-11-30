@@ -452,6 +452,7 @@ export const en = {
       touch:
         'The phone layout and camera view you chose on this device (compact HUD, hidden hero frame, camera view and zoom). Never sent to your account.',
       camera: 'The camera view and zoom you chose with a mouse on this device. Never sent to your account.',
+      loot: 'Which names of items on the ground you chose to show on this device, and whether gear for your class is marked. Never sent to your account.',
       chat: 'The chat channel you last wrote in, and whether the phone’s chat preview is folded, on this device.',
       rotated: 'That you chose to turn the game sideways on this phone (rotated mode).',
       perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',

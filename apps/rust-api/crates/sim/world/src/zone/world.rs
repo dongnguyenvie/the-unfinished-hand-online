@@ -1756,6 +1756,8 @@ impl ZoneWorld {
             h.f32(ai.cd);
             h.f32(ai.scd);
             h.u32(u32::from(ai.phase));
+            h.f32(ai.flee_t);
+            h.u32(u32::from(ai.drips));
             for (t, v) in m.threat[i].entries {
                 h.u32(u32::from(t));
                 h.f32(v);

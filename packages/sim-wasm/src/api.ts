@@ -31,9 +31,15 @@ export const JOURNAL_SET_WORDS = 128;
 export const BOARD_SLOTS = 4;
 /** Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold. */
 export const ZONE_BOUNTY_WORDS = 4;
+/** `u32` words of the torn pages found (bit `notebook * NOTEBOOK_PAGES + page`, issue #195). */
+export const JOURNAL_PAGE_WORDS = 8;
+/** Pages a notebook may have at most (`NOTEBOOK_PAGES_MAX`): the stride of `JOURNAL_PAGE_WORDS`. */
+export const NOTEBOOK_PAGES = 8;
 /** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, those open to take, the number
- *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows. */
-export const ZONE_JOURNAL_WORDS = 1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS;
+ *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows,
+ *  then the torn pages found (`JOURNAL_PAGE_WORDS`). */
+export const ZONE_JOURNAL_WORDS =
+  1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS + JOURNAL_PAGE_WORDS;
 /** Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (0xFFFF: none), `dialogue id
  *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
 export const ZONE_DIALOGUE_WORDS = 4;

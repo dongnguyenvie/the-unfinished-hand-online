@@ -27,6 +27,7 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.install_hint`         | `features/mmo/install-guide.tsx` | the install guide was closed or the game installed, this device only | never |
 | `mmo.touch.v1`             | `features/mmo/mmo-settings.ts`  | touch settings of this device (HUD, camera view and zoom), never synced | never |
 | `mmo.camera.v1`            | `features/mmo/mmo-settings.ts`  | the mouse camera view and zoom of this device, never synced | never |
+| `mmo.loot.v1`              | `features/mmo/loot-filter.ts`   | the drop label filter and class mark of this device, never synced | never |
 | `mmo.chat.send`            | `features/mmo/social.ts`        | the chat channel last written in, this device        | never                    |
 | `mmo.chat.fold`            | `features/mmo/chat-preview.tsx` | the phone chat preview folded, this device           | never                    |
 | `mmo.rotated`              | `app/rotated-mode.ts`           | rotated mode chosen on this phone                    | turned off               |

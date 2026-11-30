@@ -61,13 +61,15 @@ pub enum Kind {
     ItemSet,
     /// A tamer companion (`content/pets.json`).
     Pet,
+    /// A lore notebook of torn pages (`content/notebooks.json`).
+    Notebook,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 47] = [
+    pub const TABLES: [Kind; 48] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -115,6 +117,7 @@ impl Kind {
         Kind::Season,
         Kind::ItemSet,
         Kind::Pet,
+        Kind::Notebook,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -167,6 +170,7 @@ impl Kind {
             Kind::Season => "season",
             Kind::ItemSet => "item_set",
             Kind::Pet => "pet",
+            Kind::Notebook => "notebook",
             Kind::Local => "local",
         }
     }
@@ -288,6 +292,10 @@ content_id!(SeasonId(u16) = Kind::Season);
 content_id!(
     /// A tamer companion kind (`content/pets.json`).
     PetId(u16) = Kind::Pet
+);
+content_id!(
+    /// A lore notebook (`content/notebooks.json`).
+    NotebookId(u16) = Kind::Notebook
 );
 content_id!(AreaId(u16) = Kind::Area);
 content_id!(NpcId(u16) = Kind::Npc);

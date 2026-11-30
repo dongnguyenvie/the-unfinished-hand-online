@@ -476,6 +476,8 @@ pub(crate) fn damage_monster(
     }
     if fell {
         slay(w, m, src);
+    } else if let Some(s) = src {
+        loot::spill_drip(w, m, s);
     }
 }
 
@@ -890,6 +892,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
             e.x = pos.x;
             e.z = pos.z;
             quests::push(w, e);
+            loot::torn_page(w, b, loot::PageSource::Chest, m as u32);
         }
     }
 }

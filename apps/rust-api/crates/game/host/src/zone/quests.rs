@@ -14,7 +14,7 @@ use rb_game_ticket::mmo::{CharacterDto, JourneyDto, KeyDto, QuestDto, QuestState
 use rb_sim_content::ContentDb;
 use rb_sim_content::endgame::KEY_AFFIX_ROWS;
 use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_TITLES};
-use rb_sim_content::world::FlagScope;
+use rb_sim_content::world::{FlagScope, MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX};
 use rb_sim_world::zone::NONE;
 use rb_sim_world::zone::systems::quests::{
     BossClaim, Fill, KEY_STACK, KeySlot, QUEST_SLOTS, QuestLog, QuestSlot, SlotState, WorldState,
@@ -179,9 +179,24 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
             log.titles.set(i);
         }
     }
+    for key in &st.journey.pages {
+        if let Some(bit) = page_bit(db, key) {
+            log.pages.set(bit);
+        }
+    }
     let id = super::convert::parse_id(&c.character_id).unwrap_or([0; 16]);
     log.seed = u64::from_le_bytes([id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7]]);
     log
+}
+
+/// The [`QuestLog::pages`] bit of a saved page key `<notebook>.<page>`; `None` for a notebook or
+/// page this content does not have (the save keeps it as it is).
+fn page_bit(db: &ContentDb, key: &str) -> Option<usize> {
+    let (notebook, page) = key.split_once('.')?;
+    let n = db.notebooks.find(notebook).filter(|&n| n < MAX_NOTEBOOKS)?;
+    let nb = db.notebooks.get(n)?;
+    let p = (nb.pages.iter().take(NOTEBOOK_PAGES_MAX)).position(|k| k == page)?;
+    Some(n * NOTEBOOK_PAGES_MAX + p)
 }
 
 /// A saved key's affixes as `keys.json` row bits. `None` when the stack is empty or names an
@@ -386,6 +401,21 @@ pub(crate) fn write_journey(
         }
     }
     out.titles = titles;
+
+    let mut pages = Vec::new();
+    for (n, nb) in db.notebooks.rows().iter().enumerate().take(MAX_NOTEBOOKS) {
+        for (p, page) in nb.pages.iter().enumerate().take(NOTEBOOK_PAGES_MAX) {
+            if log.pages.has(n * NOTEBOOK_PAGES_MAX + p) {
+                pages.push(format!("{}.{page}", nb.key));
+            }
+        }
+    }
+    for k in &prior.pages {
+        if page_bit(db, k).is_none() && !pages.contains(k) {
+            pages.push(k.clone());
+        }
+    }
+    out.pages = pages;
 }
 
 /// Builds the room's [`ZoneStateRecord`] from a stored [`ZoneStateDto`] (P23). A key this
@@ -501,6 +531,44 @@ mod tests {
         let next_day = 20_006 * DAY_MS;
         assert_eq!(loaded.counter(kit, CounterReset::Daily, next_day - 1), 1);
         assert_eq!(loaded.counter(kit, CounterReset::Daily, next_day), 0);
+    }
+
+    /// Torn pages (issue #195) go to the journey by `<notebook>.<page>` key and load back into
+    /// the same bits; a page this build does not know is kept (M5).
+    #[test]
+    fn torn_pages_survive_a_save_round_trip() {
+        let content = content();
+        let db = &content.db;
+        let nb = db.notebooks.get(1).unwrap();
+        let mut log = QuestLog::new();
+        log.pages.set(NOTEBOOK_PAGES_MAX);
+        log.pages.set(NOTEBOOK_PAGES_MAX + 3);
+        let mut prior = JourneyDto::default();
+        prior.pages.push("a_later_notebook.p1".into());
+        let mut saved = JourneyDto::default();
+        write_journey(&log, &prior, &mut saved, db);
+        assert_eq!(
+            saved.pages,
+            [
+                format!("{}.{}", nb.key, nb.pages[0]),
+                format!("{}.{}", nb.key, nb.pages[3]),
+                "a_later_notebook.p1".to_string(),
+            ]
+        );
+        // Through JSON and back into a fresh log.
+        let json = serde_json::to_string(&saved).unwrap();
+        let back: JourneyDto = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.pages, saved.pages);
+        let mut loaded = QuestLog::new();
+        for k in &back.pages {
+            if let Some(bit) = page_bit(db, k) {
+                loaded.pages.set(bit);
+            }
+        }
+        assert_eq!(loaded.pages, log.pages);
+        // An old save without the field reads as no pages.
+        let old: JourneyDto = serde_json::from_str("{}").unwrap();
+        assert!(old.pages.is_empty());
     }
 
     /// World flags and counters go to the zone state by key and come back (§5.4); character

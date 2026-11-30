@@ -42,7 +42,7 @@ Run `nvm use` first and use the pinned pnpm.
 
 ```sh
 pnpm generate                 # needed once, and after contract, sim or content changes
-pnpm check                    # fmt, clippy, contract, content, structure, naming, ESLint, types
+pnpm check                    # fmt, clippy, contract, content, structure, naming, shaders, ESLint, types
 ```
 
 **Definition of done:** `pnpm check` is green **and** what you touched builds:
@@ -133,6 +133,8 @@ Every mode is a zone room (mode ids 5 to 11). The arena shooter's modes (ids 1 t
 - `packages/renderer-three/src/pencil/vendor` and `apps/web/src/features/world/styles` are vendored from
   procedural-rpg (MIT): keep them close to the reference and keep `THIRD_PARTY_NOTICES.md`
   ([docs/specs/look-port.md](docs/specs/look-port.md)).
+- GLSL must suit ANGLE Metal on older iOS: read `gl_VertexID` as `int(gl_VertexID)` and give min/max/clamp a vector, not
+  a bare number, beside a vector argument (`max(q, vec3(0.0))`). `pnpm check` runs `scripts/check-shaders.mjs` for both.
 - `pnpm check:strip` is the fork guide's leftover check ([docs/new-project.md](docs/new-project.md)). It fails in
   this repository by design and is not part of `pnpm check`.
 

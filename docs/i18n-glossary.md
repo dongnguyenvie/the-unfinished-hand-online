@@ -142,6 +142,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | ----------------------------- | ------------------------------------------------- |
 | Wayfarer                      | Lữ Khách                                          |
 | Spill / Blot                  | Vết Loang / Vết Mực                               |
+| Blot Thief                    | Kẻ Trộm Vết Mực                                   |
 | Inkbound                      | Mực Ám                                            |
 | Erased                        | Người Bị Tẩy Xóa                                  |
 | Scrapers                      | bọn Cạo Giấy                                      |

@@ -11,7 +11,7 @@ use rb_sim_content::endgame::{
     MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
-use rb_sim_content::ids::{Kind, QuestId, ZoneId};
+use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
 use rb_sim_content::items::{
     BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
     MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
@@ -90,6 +90,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     limits(&mut cx);
     rewards(&mut cx);
     seasons(&mut cx);
+    notebooks(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -276,11 +277,29 @@ fn spot_rules(cx: &mut Ctx) {
                 && r.ambient_margin >= 0.0,
             "distances are not negative",
         ),
+        (
+            (0.0..=0.05).contains(&r.treasure_chance)
+                && r.treasure_chance + r.champion_chance + r.elite_chance + r.elite_night_bonus
+                    <= 1.0,
+            "treasure_chance is 0..=0.05 and leaves the elite and champion bands room",
+        ),
     ];
     for (ok, msg) in checks {
         if !ok {
             cx.errs.push(format!("content/spot_rules.json: {msg}"));
         }
+    }
+    // The treasure creature (§13.2): a `flee` monster with a `spill`.
+    match r.treasure.and_then(|t| cx.db.monsters.get(t.index())) {
+        Some(m) if m.special.kind == SpecialKind::Flee && m.spill.is_some() => {}
+        Some(m) => cx.errs.push(format!(
+            "content/spot_rules.json: treasure `{}` needs a `flee` special and a `spill`",
+            m.key
+        )),
+        None if r.treasure_chance > 0.0 => cx.errs.push(
+            "content/spot_rules.json: a treasure_chance above 0 needs a `treasure` monster".into(),
+        ),
+        None => {}
     }
 }
 
@@ -1452,6 +1471,43 @@ fn monsters(cx: &mut Ctx) {
                 "`drop_unique` needs an existing unique and a `chance` in (0, 1]",
             );
         }
+        let flee = m.special.kind == SpecialKind::Flee;
+        if flee != m.spill.is_some() {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `flee` special and a `spill` go together (a treasure creature)",
+            );
+        }
+        if flee
+            && (!m.phases.is_empty()
+                || db
+                    .params
+                    .find("life")
+                    .is_none_or(|k| m.special.params.get(ParamId(k as u16)).is_none()))
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `flee` monster has no phases and sets `life` in its special's params",
+            );
+        }
+        if let Some(sp) = &m.spill
+            && !((0.0..=1.0).contains(&sp.chance)
+                && (0.0..=1.0).contains(&sp.mat)
+                && sp.drips > 0
+                && sp.gold[0] <= sp.gold[1]
+                && sp.gems[0] <= sp.gems[1])
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "`spill`: chance and mat are 0..=1, drips above 0, gold and gems are [lo, hi]",
+            );
+        }
         if m.phases.is_empty() {
             continue;
         }
@@ -2198,6 +2254,56 @@ fn utc_time(t: &str) -> bool {
             if (2000..=2999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d)
                 && h < 24 && mi < 60 && s < 60
     )
+}
+
+/// Notebooks (issue #195): at most `MAX_NOTEBOOKS`, each with 3..=8 unique page keys, its own
+/// title (two notebooks never share one) and drop chances in 0..=1.
+fn notebooks(cx: &mut Ctx) {
+    use rb_sim_content::world::{MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX, NOTEBOOK_PAGES_MIN};
+    let db = cx.db;
+    if db.notebooks.len() > MAX_NOTEBOOKS {
+        cx.errs.push(format!(
+            "content/notebooks.json: at most {MAX_NOTEBOOKS} notebooks"
+        ));
+    }
+    let mut titles = BTreeSet::new();
+    for (i, nb) in db.notebooks.rows().iter().enumerate() {
+        if !(NOTEBOOK_PAGES_MIN..=NOTEBOOK_PAGES_MAX).contains(&nb.pages.len()) {
+            cx.err(
+                Kind::Notebook,
+                i,
+                &nb.key,
+                format!("{NOTEBOOK_PAGES_MIN}..={NOTEBOOK_PAGES_MAX} pages"),
+            );
+        }
+        let mut pages = BTreeSet::new();
+        for p in &nb.pages {
+            let key_ok = p.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !key_ok || !pages.insert(p.as_str()) {
+                cx.err(
+                    Kind::Notebook,
+                    i,
+                    &nb.key,
+                    format!("page `{p}`: a unique key"),
+                );
+            }
+        }
+        if !titles.insert(nb.title.index()) {
+            cx.err(
+                Kind::Notebook,
+                i,
+                &nb.key,
+                "another notebook gives this title",
+            );
+        }
+        if [nb.elite, nb.chest]
+            .iter()
+            .any(|c| !(c.is_finite() && (0.0..=1.0).contains(c)))
+        {
+            cx.err(Kind::Notebook, i, &nb.key, "`elite` and `chest` are 0..=1");
+        }
+    }
 }
 
 /// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals

@@ -961,6 +961,41 @@ body.touch #target .who > .dim {
 .rar-magic {
   color: var(--blue-ink);
 }
+/* Drop labels (drop-labels.ts, client.md §10.4): smaller than a name plate, the ink and border of the item's rarity
+   (the rare one is bluer in the vendored sheet), and a tick before gear the hero's class can use. They take no pointer. */
+#ui .np.loot,
+.np.loot {
+  pointer-events: none;
+}
+.np.loot.r-magic {
+  color: var(--blue-ink);
+}
+.np.loot.r-rare {
+  color: #7a5608;
+  border-color: #a87c12;
+}
+.np.loot.r-legendary {
+  color: #9a3d0c;
+  border-color: #c95a1e;
+}
+.np.loot.r-unique {
+  color: #7a5608;
+  border-color: #d09c14;
+}
+.np.loot.r-set {
+  color: #2f6126;
+  border-color: #3f7a33;
+  border-width: 2.2px;
+  font-size: 15px;
+}
+.np.loot.material {
+  color: var(--ink);
+  border-style: dashed;
+}
+.np.loot.usable::before {
+  content: '✓ ';
+  font-weight: 700;
+}
 /* Item icons (docs/content/variety.md). */
 .mmo-icon {
   display: inline-block;
@@ -1349,6 +1384,20 @@ body:not(.touch) .hud-left {
   font-size: 14px;
   line-height: 17px;
   text-align: center;
+}
+/* A notebook's pages in the journal (quest-ui.tsx `NotebooksTab`): handwriting on ruled paper. */
+.mmo-notebook {
+  margin: 6px 0 0;
+  padding: 0 6px 0 26px;
+  font-style: italic;
+  background: repeating-linear-gradient(transparent 0 21px, rgba(60, 60, 90, 0.18) 21px 22px);
+}
+.mmo-notebook li {
+  margin: 0 0 22px;
+  line-height: 22px;
+}
+.mmo-notebook li:last-child {
+  margin-bottom: 0;
 }
 /* The zone map (zone-map.tsx): the chart and its marks on the left, the lists and the legend on the right. */
 .mmo-panel.map-panel {

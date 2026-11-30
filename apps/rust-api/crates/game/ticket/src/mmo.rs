@@ -805,6 +805,10 @@ pub struct JourneyDto {
     /// kind's bond. In the journey JSON, so no column changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pets: Option<PetsDto>,
+    /// Torn pages found (issue #195): `<notebook key>.<page key>` of `content/notebooks.json`.
+    /// In the journey JSON, so no column changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<String>,
 }
 
 /// One companion of the roster: its `content/pets.json` key, its life fraction (0: fallen) and

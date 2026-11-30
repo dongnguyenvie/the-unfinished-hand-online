@@ -394,6 +394,7 @@ fn clear(w: &mut ZoneWorld) {
             continue;
         }
         pay(w, a, level, in_time);
+        loot::torn_page(w, a, loot::PageSource::Chest, u32::from(level));
         let log = &mut w.quests.logs[a];
         if next > log.keystone {
             log.keystone = next;
@@ -518,8 +519,8 @@ fn pay(w: &mut ZoneWorld, a: usize, level: u8, in_time: bool) {
     }
 }
 
-/// One random gem of the lowest grade.
-fn first_grade_gem(w: &mut ZoneWorld, a: usize) {
+/// One random gem of the lowest grade, into avatar `a`'s gem pouch.
+pub(crate) fn first_grade_gem(w: &mut ZoneWorld, a: usize) {
     let db = w.db;
     let firsts = || {
         db.gems

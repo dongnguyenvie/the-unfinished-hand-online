@@ -8,7 +8,7 @@ export const START_ZONE = 'ow:0:0';
 
 /**
  * Every zone's figures: heroes and townsfolk, the story's objects and marks, the biomes' ambient monsters (biomes.rs:
- * every overworld zone spawns them), loot on the ground and arrows.
+ * every overworld zone spawns them), loot on the ground, arrows and the treasure creature.
  */
 const BASE = [
   'humanoid',
@@ -22,6 +22,8 @@ const BASE = [
   'story_mark',
   'drop',
   'arrow',
+  // The treasure creature can join a pack at any training spot (`spot_rules.json` `treasure`).
+  'blot_thief',
 ] as const;
 
 /**

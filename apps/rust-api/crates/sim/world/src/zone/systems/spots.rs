@@ -393,7 +393,27 @@ fn fill(w: &mut ZoneWorld, def: &SpotDef, x: f32, z: f32, r: f32, room: u16) -> 
         pack.members[usize::from(pack.len)] = m;
         pack.len += 1;
     }
+    // The top of the same roll brings a treasure creature along (`treasure_chance`, §13.2).
+    if !champion
+        && !led
+        && treasure(roll, rules.treasure_chance)
+        && let Some(thief) = rules.treasure
+        && pack.len > 0
+        && usize::from(pack.len) < MAX_SPOT_PACK_SIZE
+        && usize::from(pack.len) < usize::from(room)
+        && !w.monsters.free.is_empty()
+        && let Some(m) = spawner::spawn(w, thief, MonsterRank::Normal, level, ax, az, 0, None)
+    {
+        pack.members[usize::from(pack.len)] = m;
+        pack.len += 1;
+    }
     (pack.len > 0).then_some(pack)
+}
+
+/// `roll` falls in the top `chance` of `0..1`, the treasure creature's band.
+#[inline]
+fn treasure(roll: f32, chance: f32) -> bool {
+    chance > 0.0 && roll >= 1.0 - chance
 }
 
 /// `roll` (uniform in `0..1`) falls in the `chance` wide band that starts at `from`.
