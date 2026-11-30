@@ -1,0 +1,111 @@
+chrome 158.0.8127.88; ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11); KHR_parallel_shader_compile true; --enable-privileged-webgl-extensions --disable-background-timer-throttling
+view made 242 ms, ready to draw 3963 ms, first frame took 5675 ms (drawn at 9637 ms), every program linked 22721 ms, frames p50 17.1 / worst 110.9 ms, context lost false (–)
+first frame draws (program ms): world:high:trace 0.7, world:high:shade 3012.7, ink 0.7, entity:humanoid 2620.4, sprite composite 18.6, final 15.2
+GPU ms per pass (120 walking frames): {"world":16.248458335796993,"ink":0.7427916765213013,"entities":3.0767500082651775,"gear":0.008208336432774861,"fx":0.007333330313364665,"final":2.717708345254262,"minimap":0,"total":22.801250032583873,"frames":120}
+slow frames (index, ms): [[0,67.83999991416931],[344,54.44000005722046],[346,51.670000076293945],[351,86.35500001907349],[355,67.38499999046326],[359,50.72500014305115],[362,52.47000002861023],[363,67.21000003814697],[364,53.575000047683716],[366,62.09500002861023],[367,110.88499999046326],[368,65.65999984741211],[369,75.93500018119812]]
+| Program | FS KB | started ms | ready ms | main thread blocked ms |
+|---|---|---|---|---|
+| ink | 6.3 | 228 | 68.1 | 0.1 |
+| final | 16.8 | 229 | 1650.3 | 0.8 |
+| final:paper | 16.8 | 230 | 1249.3 | 0.1 |
+| composite | 11.4 | 230 | 165.7 | 0 |
+| world:high:trace | 73.7 | 235 | 2144.2 | 0.4 |
+| world:high:shade | 73.7 | 236 | 426.4 | 0 |
+| entity:humanoid | 41.9 | 237 | 3725.2 | 1 |
+| minimap | 14.1 | 238 | 174.5 | 0 |
+| gear | 16.6 | 240 | 355.7 | 0 |
+| sprite composite | 10.5 | 241 | 55.6 | 0 |
+| entity:sproutling | 21.7 | 9809 | 2175.6 | 1.7 |
+| entity:puffcap | 22.2 | 9809 | 2358.1 | 4 |
+| entity:bristlehog | 22.3 | 9809 | 3031.3 | 0.8 |
+| entity:wisp | 21.3 | 9810 | 2438.5 | 0.3 |
+| entity:cragling | 21.7 | 9810 | 3916 | 1 |
+| entity:shellsnap | 21.8 | 9811 | 3994.4 | 0.3 |
+| entity:drop | 22.9 | 9811 | 5158.8 | 1.7 |
+| entity:arrow | 20 | 9812 | 1586.7 | 0.2 |
+| entity:scrawlhorn | 22.8 | 9812 | 3425 | 0.3 |
+| entity:wickmoth | 22.8 | 9813 | 3007.9 | 0.4 |
+| entity:needlewife | 22.7 | 9813 | 2949.4 | 0.1 |
+| entity:rubworm | 22.5 | 9813 | 2683.2 | 0.4 |
+| entity:midge | 22.7 | 9814 | 2739.3 | 0.2 |
+| entity:mantlet | 22.6 | 9815 | 2650.4 | 0.2 |
+| entity:old_hog | 22.9 | 9815 | 3839.4 | 0.5 |
+| entity:amber_matron | 23.2 | 9816 | 6156.6 | 1.3 |
+| entity:hush_poser | 23 | 9817 | 4866.1 | 0.6 |
+| entity:lantern_mother | 23 | 9818 | 5703.2 | 0.4 |
+| entity:gall | 23 | 9819 | 7424.8 | 1.6 |
+| entity:undermarker | 23.8 | 9819 | 7951.6 | 0.7 |
+| entity:thread_widow | 23.2 | 9820 | 6112 | 0.2 |
+| entity:last_frame | 22.9 | 9821 | 5512.3 | 1 |
+| entity:inkwell | 23 | 9821 | 6398.6 | 0.4 |
+| entity:cellar_heart | 22.6 | 9822 | 5662.3 | 0.3 |
+| entity:varnam_shroud | 22.9 | 9823 | 5606.5 | 0.5 |
+| entity:pourer | 23 | 9823 | 6662.8 | 0.4 |
+| entity:gilt_kite | 22.7 | 9824 | 6168.2 | 0.4 |
+| entity:blot_grandmother | 22.8 | 9825 | 6936.5 | 0.6 |
+| entity:colossus | 23.6 | 9825 | 8391.9 | 0.6 |
+| entity:rasp_mother | 22.7 | 9826 | 7770.4 | 0.3 |
+| entity:pumice_gutter | 22.9 | 9827 | 8964.8 | 0.6 |
+| entity:study_flood | 22.6 | 9827 | 8305.7 | 0.2 |
+| entity:study_fire | 22.7 | 9828 | 8883.6 | 0.4 |
+| entity:study_grief | 22.8 | 9829 | 8513.5 | 0.6 |
+| entity:study_road | 22.8 | 9829 | 8429.6 | 0.5 |
+| entity:study_pumice | 22.8 | 9830 | 9694.7 | 0.5 |
+| entity:blot_thief | 23.3 | 9831 | 10423.2 | 0.6 |
+| entity:draftsword | 23.7 | 9831 | 10151.9 | 0.6 |
+| entity:draftbow | 24.1 | 9832 | 10960.9 | 0.8 |
+| entity:blotmastiff | 22.1 | 9833 | 9434.2 | 0.3 |
+| entity:quillfinch | 21.2 | 9833 | 8878.4 | 0.3 |
+| entity:hatchbeetle | 21.6 | 9835 | 9689.8 | 0.3 |
+| entity:smudgemoth | 21.2 | 9836 | 9689 | 0.6 |
+| entity:story_object | 33.6 | 9836 | 12780.2 | 1.5 |
+| entity:story_mark | 26.4 | 9838 | 12558.2 | 0.5 |
+| fx | 40.6 | 9838 | 12864 | 2.5 |
+figure warm-ups (ENT_ONE_LOOP mode large):
+| Figure | waited for its link ms | warm-up ms |
+|---|---|---|
+| sproutling | 0 | 585 |
+| puffcap | 0 | 606.4 |
+| bristlehog | 0 | 657.3 |
+| wisp | 0 | 564.6 |
+| cragling | 0 | 689.1 |
+| shellsnap | 0 | 831.3 |
+| drop | 0 | 888.8 |
+| arrow | 0 | 423.5 |
+| scrawlhorn | 0 | 667.4 |
+| wickmoth | 0 | 624.7 |
+| needlewife | 0 | 641.5 |
+| rubworm | 0 | 573.3 |
+| midge | 0 | 546.8 |
+| mantlet | 0 | 580.9 |
+| old_hog | 0 | 680 |
+| amber_matron | 0 | 793.8 |
+| hush_poser | 0 | 637 |
+| lantern_mother | 0 | 703.5 |
+| gall | 0 | 874.5 |
+| undermarker | 0 | 815.1 |
+| thread_widow | 0 | 679.5 |
+| last_frame | 0 | 666.4 |
+| inkwell | 0 | 688.4 |
+| cellar_heart | 0 | 640.2 |
+| varnam_shroud | 0 | 580.5 |
+| pourer | 0 | 695.4 |
+| gilt_kite | 0 | 555.5 |
+| blot_grandmother | 0 | 592.4 |
+| colossus | 0 | 805.7 |
+| rasp_mother | 0 | 696.6 |
+| pumice_gutter | 0 | 822.7 |
+| study_flood | 0 | 598.6 |
+| study_fire | 0 | 676.2 |
+| study_grief | 0 | 651.3 |
+| study_road | 0 | 648.5 |
+| study_pumice | 0 | 758.5 |
+| blot_thief | 0 | 945.1 |
+| draftsword | 0 | 1146.8 |
+| draftbow | 0 | 1254.5 |
+| blotmastiff | 0 | 691 |
+| quillfinch | 0 | 488.7 |
+| hatchbeetle | 0 | 620.2 |
+| smudgemoth | 0 | 526.2 |
+| story_object | 0 | 1830.4 |
+| story_mark | 0 | 1562 |

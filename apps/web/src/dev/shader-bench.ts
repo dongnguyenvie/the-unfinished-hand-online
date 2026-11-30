@@ -16,6 +16,11 @@ const dump = params.get('dump') === '1';
 const frames = Number(params.get('frames') ?? 240);
 const graphics = params.get('graphics') ?? 'high';
 const split = params.get('split');
+const entLoop = params.get('entloop') as 'all' | 'large' | 'none' | null;
+const warmEach = params.get('warm') === '1';
+/** Half the figures are creatures (issue 170: the creatures' march differs between the ENT_ONE_LOOP forms). */
+const creatures = params.get('creatures') === '1';
+const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
 const hour = Number(params.get('hour') ?? 12);
@@ -170,7 +175,11 @@ async function main(): Promise<unknown> {
   let lost = 0;
   canvas.addEventListener('webglcontextlost', () => (lost = now()));
   current = 'view';
-  const view = new PencilView(canvas, { graphics, worldSplit: split === null ? undefined : split === '1' });
+  const view = new PencilView(canvas, {
+    graphics,
+    worldSplit: split === null ? undefined : split === '1',
+    entLoop: entLoop ?? undefined,
+  });
   const gl = view.renderer.gl as WebGL2RenderingContext;
   const made = now();
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
@@ -211,10 +220,13 @@ async function main(): Promise<unknown> {
   const entities: any[] = [];
   const cls = ['warden', 'emberwright', 'strider'];
   for (let i = 0; i < 12; i++) {
-    const e = makeEntity('player', 'humanoid');
+    const beast = creatures && i % 2 === 1 && i !== 5;
+    const e = beast ? makeEntity('monster', CREATURES[(i >> 1) % CREATURES.length]) : makeEntity('player', 'humanoid');
     const look = CLASS_LOOKS[cls[i % 3] as string];
-    e.extra = look.kit;
-    e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], look.pencils[2]];
+    if (!beast) {
+      e.extra = look.kit;
+      e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], look.pencils[2]];
+    }
     e.x = 3.5 + (i % 4) * 1.7;
     e.z = 6.5 + Math.floor(i / 4) * 1.8;
     e.y = view.world.surface(e.x, e.z);
@@ -289,6 +301,20 @@ async function main(): Promise<unknown> {
     frameMs.push(now() - t);
     await nextFrame();
   }
+  // Each figure's warm-up (`--warm=1`): its first draw into the figure target, once it is linked, timed to a sync.
+  const warms: { id: string; linkWaitMs: number; ms: number }[] = [];
+  if (warmEach) {
+    for (const id of ids) {
+      const w0 = now();
+      while (!r.entityPass.ready(id)) await nextFrame();
+      const linkWaitMs = now() - w0;
+      const w1 = now();
+      if (!r.entityPass.warm(id, r.targets.ent)) continue;
+      sync();
+      warms.push({ id, linkWaitMs: +linkWaitMs.toFixed(1), ms: +(now() - w1).toFixed(1) });
+      await nextFrame();
+    }
+  }
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const sorted = [...frameMs].sort((a, b) => a - b);
   return {
@@ -303,6 +329,8 @@ async function main(): Promise<unknown> {
     firstFrameMs: firstFrame,
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
+    warms,
+    entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,
     slowFrames: frameMs.map((ms, i) => [i, ms]).filter(([, ms]) => (ms as number) > 50),
     records: (named(), records).map((x) => ({

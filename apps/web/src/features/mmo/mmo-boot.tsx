@@ -191,6 +191,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     () => settings.value.frameRate,
     () => quietScreen.value,
   );
+  // A menu, the map or the window put aside is a settle point for Graphics 'auto' (issue 170): what play asked of the
+  // scale is done there, unseen, never mid-fight.
+  effect(() => {
+    if (quietScreen.value) view.settle(false);
+  });
   // Anonymous performance reports (issue 172, client.md §12.4): the frames of play only, never a quiet screen's.
   let gpuName: string | null = null;
   const perf = new PerfReporter(`${base}/perf/reports`, {
@@ -531,6 +536,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     // has not warmed yet (a quick player can be here first).
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
     else while (view.warmNext());
+    // Graphics 'auto' settles again for the new zone (issue 170): its scale may move in the zone's first seconds, then
+    // holds through play.
+    view.settle(true);
     document.body.classList.remove('titled');
     hud.screen.value = 'game';
     menuOpen.value = false;

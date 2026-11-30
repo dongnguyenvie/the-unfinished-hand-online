@@ -176,6 +176,7 @@ pub enum DebugOpDto {
         ms: i64,
     },
     Heal,
+    ClearDrops,
 }
 
 /// A character a zone room flagged: repeated rejected actions or inputs (§16.3, P31).
