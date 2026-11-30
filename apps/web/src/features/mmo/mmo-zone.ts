@@ -61,6 +61,7 @@ import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
 import { ResourceBar } from './resource-bar';
+import { ResourceFx } from './resource-fx';
 import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
@@ -576,6 +577,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
   const resourceBar = new ResourceBar(opts.heroClass, contentText);
+  const resourceFx = new ResourceFx(opts.heroClass);
+  view.heldMarks = resourceFx;
+  /** Which avatar slots are the player's party: their casts are drawn in full however far (skill-effects.md §6.3). */
+  const partySlots: boolean[] = [];
   const adapter = new PencilRendererAdapter(view, scene);
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -731,6 +736,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.mana.value = res;
     hud.maxMana.value = maxRes;
     resourceBar.update(res, maxRes);
+    resourceFx.owner(
+      bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
+      maxHp,
+    );
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -849,6 +860,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.radius = info[5];
           castFx.actor = actor;
           castFx.own = actor === ownId;
+          castFx.party = partySlots[actor] === true;
+          castFx.dist = Math.hypot(x - scene.player.x, z - scene.player.z);
           castFx.caster = slots[actor] ?? null;
           castFx.x = x;
           castFx.z = z;
@@ -1859,6 +1872,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       if (kind === 6) {
         slotLevels[slot] = level;
+        partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
         impact.avatar(slot, archDef, zflags);
         const name = slotNames[slot] as string;
         const own = slot === ownId;

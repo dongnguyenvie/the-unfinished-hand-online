@@ -20,6 +20,8 @@ export {
   HIT_CRIT,
   HIT_DOT,
   HIT_LIGHT,
+  FX_NORMAL,
+  FX_DECOR,
   type FxOpts,
   type FxType,
   type Particle,

@@ -1,5 +1,5 @@
 // What a skill cast leaves for later (docs/content/skill-effects.md §3.1): the stamps of its later phases, in a ring,
-// and one on-hit window per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
+// and an on-hit window and a pulse window per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
 // clock is the effects' own: it stands still during a hit pause, and so does everything waiting on it. What a stamp
 // looks like is skill-vfx.ts's business; it hands this class the function that draws one.
 import type { PencilFx } from './pencil-fx';
@@ -11,6 +11,8 @@ export const PENDING_MAX = 96;
 const WINDOW_SLOTS = 128;
 /** Monsters one cast can mark. */
 const WINDOW_HITS = 8;
+/** Monsters one pulse of a lasting skill can mark. */
+const PULSE_HITS = 4;
 
 /** What is dropped first when the ring is full: the lowest rank, then the oldest. */
 export const RANK_WIND = 0;
@@ -32,6 +34,10 @@ export interface SkillCastFx {
   actor: number;
   /** The caster is the player's own hero. */
   own: boolean;
+  /** The caster is in the player's party. */
+  party: boolean;
+  /** Metres from the player's hero to the caster. */
+  dist: number;
   caster: PencilEntity | null;
   /** Where the caster stood, and the aim point. */
   x: number;
@@ -49,6 +55,8 @@ export function newSkillCastFx(): SkillCastFx {
     radius: 0,
     actor: 0,
     own: false,
+    party: false,
+    dist: 0,
     caster: null,
     x: 0,
     z: 0,
@@ -65,6 +73,8 @@ export function copyCast(to: SkillCastFx, from: SkillCastFx): void {
   to.radius = from.radius;
   to.actor = from.actor;
   to.own = from.own;
+  to.party = from.party;
+  to.dist = from.dist;
   to.caster = from.caster;
   to.x = from.x;
   to.z = from.z;
@@ -90,6 +100,17 @@ interface HitWindow {
   readonly cast: SkillCastFx;
 }
 
+/** The window of a lasting skill: while it is open, the caster's hits are marked in pulses. */
+interface PulseWindow {
+  from: number;
+  to: number;
+  every: number;
+  /** When the next pulse may start, and the marks left in the running one. */
+  next: number;
+  left: number;
+  readonly cast: SkillCastFx;
+}
+
 export type PaintStamp = (fx: PencilFx, cast: SkillCastFx, phase: number, stamp: number) => void;
 
 export class SkillSchedule {
@@ -102,6 +123,7 @@ export class SkillSchedule {
   // The recipe and element of each avatar slot's last cast: what its chain jumps draw.
   private readonly lastRecipe = new Uint16Array(WINDOW_SLOTS);
   private readonly lastElement = new Uint8Array(WINDOW_SLOTS);
+  private readonly pulses: PulseWindow[] = [];
   private waiting = 0;
   private order = 0;
 
@@ -109,7 +131,10 @@ export class SkillSchedule {
     for (let i = 0; i < PENDING_MAX; i++) {
       this.pending.push({ used: false, due: 0, rank: 0, order: 0, phase: 0, stamp: 0, cast: newSkillCastFx() });
     }
-    for (let i = 0; i < WINDOW_SLOTS; i++) this.windows.push({ from: 0, to: 0, left: 0, cast: newSkillCastFx() });
+    for (let i = 0; i < WINDOW_SLOTS; i++) {
+      this.windows.push({ from: 0, to: 0, left: 0, cast: newSkillCastFx() });
+      this.pulses.push({ from: 0, to: 0, every: 0, next: 0, left: 0, cast: newSkillCastFx() });
+    }
   }
 
   /**
@@ -188,6 +213,39 @@ export class SkillSchedule {
     return w.cast;
   }
 
+  /**
+   * Opens the caster's pulse window, from `after` to `until` seconds from now, a pulse every `every` seconds at the
+   * most. The next cast does not end it, unlike the on-hit window: only the next one with pulses of its own does.
+   */
+  openPulse(cast: SkillCastFx, after: number, until: number, every: number): void {
+    const w = this.pulses[cast.actor];
+    if (!w) return;
+    w.from = this.clock + after;
+    w.to = this.clock + until;
+    w.every = every;
+    w.next = w.from;
+    w.left = 0;
+    copyCast(w.cast, cast);
+  }
+
+  closePulse(actor: number): void {
+    const w = this.pulses[actor];
+    if (w) w.to = 0;
+  }
+
+  /** The lasting cast whose pulse marks a monster struck by `actor` now, or null. */
+  pulsed(actor: number): SkillCastFx | null {
+    const w = this.pulses[actor];
+    if (!w || this.clock < w.from || this.clock > w.to) return null;
+    if (this.clock >= w.next) {
+      w.next = this.clock + w.every;
+      w.left = PULSE_HITS;
+    }
+    if (w.left <= 0) return null;
+    w.left--;
+    return w.cast;
+  }
+
   clear(): void {
     for (let i = 0; i < PENDING_MAX; i++) {
       const p = this.pending[i] as PendingStamp;
@@ -200,6 +258,9 @@ export class SkillSchedule {
       const w = this.windows[i] as HitWindow;
       w.left = 0;
       w.cast.caster = null;
+      const q = this.pulses[i] as PulseWindow;
+      q.to = 0;
+      q.cast.caster = null;
     }
   }
 }

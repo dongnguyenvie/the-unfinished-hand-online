@@ -208,6 +208,14 @@ interface SkillFxRecipe {
   stars appear on each foe without a wire change. The window opens 100 ms before `R`: the cast and its damage arrive
   in separate messages, which a slow link can bring closer together than the sim sent them. The caster's next cast
   closes it (or replaces it with its own).
+- **Pulses** (PR C). A lasting skill (a channel, a zone around or beside the hero, blasts that fall after the on-hit
+  window) has a fifth phase, `pulse`: while it lasts, the caster's hits draw its stamps on the monsters struck, at most
+  4 monsters every `every` ms (300 by default). It has its own window per avatar slot, because the hero keeps casting
+  while the skill runs: only the next cast that has pulses ends it. A hit does not say which skill dealt it, so a basic
+  attack landing in that time is marked too. A pulse's `line` points back at the caster, or at the aim (`atAim`).
+- **A mark's own times.** On a projectile the on-hit window stays open for the flight too. A blast with a `delay`, and
+  the landing of a leap, are timed by the stamp's `t` from the content's seconds (an upgrade or Enhance that changes
+  them is not seen by the table). `life` is in seconds in the table; the cells below give ms.
 - **Behaviour defaults** are added for the three behaviours that have none:
   - `command`: a `streak` from the hero toward the aim, 3 m long;
   - `summon`: `dashring` 0.8 at the aim, then `puff` ×5 `OCHRE` 150 ms later (a `Scatter` also takes `t`);
@@ -226,8 +234,11 @@ Each cell lists primitives, separated by `·`. A token is written `shape@at size
   - `hit:` marks an `onHit` stamp, drawn on each monster struck.
 - **Size** is the half size in metres. `R` is the skill's radius (the `radius` param, `SKILL_INFO[5]`). For a line,
   size is the half width.
-- **Life** is in ms. `R` as a life means "until release". `held` means as long as the skill lasts. Held stamps are
-  released by the buff's end or by the next cast.
+- **Life** is in ms. `R` as a life means "until release". `held` means as long as the skill lasts. A held mark is
+  drawn complete and does not fade until it ends. It ends after the seconds the table gives it (the content's duration
+  without upgrades, except where a fork has its own row; the client is not told when a buff ends early), with the figure
+  it follows, or at the caster's **next cast that holds marks of its own**: a hero has one set of held marks. The next
+  cast of any kind would not do: a Warden's basic attack would take Last Stand's banner away within a second.
 - **Other fields:**
   - `+120` is a start offset in ms within the phase.
   - `×6` is a scatter of 6, with spread, rise, out and gravity left at the `scatter()` defaults unless given as
@@ -245,86 +256,90 @@ thumb-sized screen can see. Scatters are decoration and may thin to nothing.
 
 ### 3.3 Warden (chalk: `WHITE`, `ASH`)
 
-| Key                       | Wind-up (0 → R)                                     | Release (R)                                                                     | Impact / on hit                                                                  |
-| ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `strike`                  | `slash@self 0.6/R ASH`                              | `slash@self 2.0/250 WHITE`                                                      | `hit: ×4 puff 0.12/350 WHITE` · `mark@aim 0.6/500 ASH`                           |
-| `strike:a` (Gash)         | as `strike`                                         | `slash@self 2.0/250 WHITE` · `strike→ 0.1 L2.2/300 RED`                         | `hit: ×5 mote 0.1/400 RED g9` · `mark@aim 0.6/500 RED`                           |
-| `strike:b` (Sweep)        | as `strike`                                         | `slash@self 2.8/300 WHITE`                                                      | `hit: ×3 puff 0.12/350 WHITE`                                                    |
-| `gash`                    | —                                                   | the existing recipe; becomes `strike:a` and is cut with kit PR 11               |                                                                                  |
-| `bash`                    | `hex^1.0~ 0.45/R WHITE`                             | `lane→ 0.9 L2.4/220 WHITE` · `ripple@self 1.6/400 ASH`                          | `hit: bang^2.4 0.35/900 WHITE`                                                   |
-| `bash:a` (Ring the Shield) | as `bash`                                          | `shock@self R/400 WHITE`                                                        | `hit: bang^2.4 0.35/900 WHITE`                                                   |
-| `bash:b` (Rebuke)         | as `bash`                                           | as `bash`                                                                       | `hit: bang^2.4 0.35/900 WHITE` · `hit: ×3 spark 0.14/350 GOLD r3`                |
-| `cinderstroke`            | `slash@self 0.6/R FLAME`                            | `slash@self 2.0/280 WHITE` · `+40 slash@self 1.9/260 FLAME`                     | `hit: flames^0.8 0.4/600 FLAME` · `hit: ×3 bit 0.1/700 ASH r2`                   |
-| `cinderstroke:a` (Wide Ember) | as `cinderstroke`                               | `slash@self 2.8/300 FLAME`                                                      | as `cinderstroke`                                                                |
-| `cleave`                  | `dashring@self R/R ASH`                             | `slash@self R/320 WHITE` · `+50 slash@self R·0.9/300 ASH`                       | `hit: crack 0.5/700 ASH`                                                         |
-| `cleave:b` (Full Circle)  | `dashring@self R/R ASH`                             | `shock@self R/380 WHITE` · `ring@self R/450 ASH`                                | `hit: crack 0.5/700 ASH`                                                         |
-| `cleave:a` (Sundering)    | as `cleave`                                         | as `cleave`                                                                     | `hit: crack 0.6/900 RED`                                                         |
-| `whirl`                   | `vortex@self~ 0.8/R WHITE`                          | `vortex@self~ R/held WHITE spin 9` · `ring@self R/held ASH`                     | per Damage tick: `hit: ×2 puff 0.1/300 WHITE`                                    |
-| `whirl:a` (Undertow)      | as `whirl`                                          | `vortex@self~ R/held WHITE spin -9`                                             | per tick: `hit: streak 0.12/250 WHITE` (toward the hero)                        |
-| `reaping`                 | `arc@self 1.6/R RED`                                | `slash@self R/320 RED` · `+40 slash@self R·0.9/280 WHITE`                       | `hit: ×4 mote 0.1/600 RED g6`                                                    |
-| `pyreline`                | `dots→ 0.3 L8/R FLAME`                              | `lane→ 0.5 L8/700 FLAME` · `flames@→` ×4 along the line at `+0/+80/+160/+240`, 0.6/600 FLAME | `scorch→ 0.4 L8/1500` (`CHAR`, alpha 0.5)                    |
-| `pyreline:a` (Three Pyres) | as `pyreline` ×3 at -20°, 0°, 20°                  | `lane→ 0.4 L8/600 FLAME` ×3 · `flames` ×2 per line                              | `scorch` ×3                                                                      |
-| `pyreline:b` (Firebreak)  | as `pyreline`                                       | as `pyreline` and the `flames` held, upright, 0.7/held                          | —                                                                                |
-| `rally`                   | `caret^1.4~ 0.5/R WHITE`                            | `ring@self R/600 WHITE grow 1` · `+120 ring@self R/600 MUSTARD`                 | `×5 spark 0.14/500 GOLD r2` (on the hero)                                        |
-| `ironhide`                | `hex^0.9~ 1.0/R ASH`                                | `hex^0.9~ 1.25/900 WHITE` · `ring@self 1.2/held WHITE` (the Barrier, §5)        | when struck: `spark` ×2 `WHITE` (from Damage `FROM_MONSTER`)                    |
-| `ironhide:a` (Spiked)     | as `ironhide`                                       | `hex^0.9~ 1.25/900 WHITE` · `spikes^0.9~ 1.3/600 WHITE`                         | struck: `bang` on the attacker                                                   |
-| `shieldwall`              | `underline→ 0.4 L2/R WHITE`                         | `shock@self R/450 WHITE` · `hex^0.9~ 1.3/900 WHITE`                             | `hit: bang^2.4 0.35/900 WHITE` · `×6 puff 0.18/500 DUST`                         |
-| `leap`                    | `dots→ 0.2 Ld/R WHITE` · `dashring@aim R/R WHITE`    | `streak@self 0.4/300 WHITE` (comet)                                             | (+land) `crack@aim R·0.8/900 WHITE` · `shock@aim R/400 ASH` · `×6 puff 0.18/500 DUST` · light |
-| `leap:a` (Quake)          | as `leap`                                           | as `leap`                                                                       | as `leap` · `+250 shock@aim R·1.2/450 WHITE`                                     |
-| `charge`                  | `underline→ 0.6 L2/R ASH` ×2 (skid)                 | `lane→ 0.8 L6/450 WHITE` · `×5 puff 0.18/500 DUST`                              | `hit: bang^2.4 0.35/900 WHITE`                                                   |
-| `charge:b` (Battering Ram) | as `charge`                                        | `lane→ 1.3 L6/500 WHITE`                                                        | `hit: bang` · `hit: streak 0.15/300 ASH`                                         |
-| `earthsplitter`           | `ring^1.8~ 1.0/R WHITE` (Barrier lifted)            | `crack→ 0.8 aspect 6/1100 WHITE` · `shock@aim R/400 ASH` · light                | `×8 bit 0.12/700 ASH r3`                                                         |
-| `earthsplitter:a` (Fault Line) | as `earthsplitter`                             | as `earthsplitter`; the `crack` is held for the zone's time, `ASH`              | —                                                                                |
-| `earthsplitter:b` (Aftershock) | as `earthsplitter`                             | as `earthsplitter`                                                              | (+400) `shock@aim R·0.7/380 WHITE`                                               |
-| `brand`                   | `sigil^1.0~ 0.3/R FLAME`                            | `flames^1.0~ 0.6/held FLAME`                                                    | each melee hit while held: `hit: ×2 spark 0.12/300 FLAME`                        |
-| `laststand`               | `beam^0~ 0.6/R WHITE` (a pillar)                    | `ring@self 1.4/held WHITE` · `sigil^2.6~ 0.8/held WHITE` (banner) · light       | end: `×6 heal 0.16/900 LEAFY`                                                    |
-| `avalanche`               | `dashring@→` ×5 at 1.6 m steps, 0.9/R ASH           | `shock@→` ×5 at `+0/+120/+240/+360/+480`, 1.0/380 ASH · `×4 bit` each           | `crack` ×5, 0.8/900 ASH · shake 0.15                                             |
-| `hauling`                 | `dashring@aim R/R WHITE`                            | `ring@aim R/held WHITE grow -0.6` (pulsing in)                                  | per tick: `hit: streak 0.12/250 WHITE`                                           |
-| `hauling:a` (Close Ranks) | as `hauling`                                        | as `hauling`                                                                    | end: `shock@aim R·0.6/350 WHITE grow -1`                                         |
+Built in PR C. The ids are those of `content/skills.json`; a fork without a row takes the plain recipe. `pulse:` marks
+the stamps of a lasting skill (§3.1).
+
+| Key                            | Wind-up (0 → R)                               | Release (R)                                                                     | Impact / on hit / pulse                                                              |
+| ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `strike`                       | `slash@self 0.6/R ASH`                        | `slash@self 2.0/250 WHITE`                                                      | `mark@aim 0.6/500 ASH` · `hit: ×4 puff 0.12/350 WHITE`                               |
+| `strike:a` (Gash)              | as `strike`                                   | `slash@self 2.0/250 WHITE` · `strike→ 0.1 L2.2/300 RED`                         | `hit: ×4 mote 0.1/400 RED g9`                                                        |
+| `strike:b` (Sweep)             | as `strike`                                   | `slash@self 2.8/250 WHITE`                                                      | `hit: ×3 puff 0.12/350 WHITE`                                                        |
+| `bash`                         | `hex^1.0~ 0.45/R WHITE`                       | `lane→ 0.9 L2.4/220 WHITE` · `ripple@self 1.6/400 ASH`                          | `hit: bang^2.4 0.35/900 WHITE`                                                       |
+| `bash:a` (Ring the Shield)     | as `bash`                                     | `shock@self 2.0/400 WHITE`                                                      | `hit: bang^2.4 0.35/900 WHITE`                                                       |
+| `bash:b` (Rebuke)              | as `bash`                                     | as `bash`                                                                       | `hit: bang^2.4 0.35/900 WHITE` · `hit: ×2 spark 0.14/350 GOLD r3`                    |
+| `cinderstroke`                 | `slash@self 0.6/R FLAME`                      | `slash@self 2.0/280 WHITE` · `+40 slash@self 1.9/260 FLAME`                     | `hit: flames^0.8 0.4/600 FLAME` · `hit: ×2 bit 0.1/700 ASH r2`                       |
+| `cinderstroke:a` (Wide Ember)  | as `cinderstroke`                             | `slash@self 2.8/300 FLAME`                                                      | `hit: flames^0.8 0.4/600 FLAME` · `hit: ×3 bit 0.1/700 ASH r2`                       |
+| `cleave`                       | `dashring@self 3/R ASH`                       | `slash@self 3/320 WHITE` · `+50 slash@self 2.7/300 ASH`                         | `hit: crack 0.5/700 ASH`                                                             |
+| `cleave:a` (Full Circle)       | as `cleave`                                   | `shock@self 3/380 WHITE` · `ring@self 3/450 ASH`                                | `hit: crack 0.5/700 ASH`                                                             |
+| `cleave:b` (Sundering)         | as `cleave`                                   | as `cleave`                                                                     | `hit: crack 0.6/900 RED`                                                             |
+| `whirl`                        | `vortex@self~ 0.8/R WHITE`                    | `vortex@self~ R/held 2 s WHITE spin 9` · `ring@self~ R·1.3/held ASH`            | `pulse: ×2 puff 0.1/300 WHITE`                                                       |
+| `whirl:a` (Undertow)           | as `whirl`                                    | as `whirl`, `spin -9`                                                           | `pulse: streak 0.12/250 WHITE` (toward the hero)                                     |
+| `whirl:b` (Long Spin)          | as `whirl`                                    | as `whirl`, held 6 s (a full bar of Rage at its drain)                          | as `whirl`                                                                           |
+| `reaping`                      | `arc@self 1.6/R RED`                          | `slash@self 2.8/320 RED` · `+40 slash@self 2.5/280 WHITE`                       | `hit: ×4 mote 0.1/600 RED g6`                                                        |
+| `pyreline`                     | `dots→ 0.3 L7/R FLAME`                        | `lane→ 0.5 L7/700 FLAME` · `flames` ×4 along it at `+0/+80/+160/+240`, 0.6/600  | `inkblot→ 0.4 L7/1500 CHAR` alpha 0.5 (scorch)                                       |
+| `pyreline:a` (Three Pyres)     | `dots` ×3 at -20°, 0°, 20°                    | `lane` ×3 · `flames` ×1 per line                                                | one scorch (the middle line)                                                         |
+| `pyreline:b` (Firebreak)       | as `pyreline`                                 | `lane` · `flames^0.7` ×4/held 3 s                                               | as `pyreline`                                                                        |
+| `rally`                        | `caret^1.4~ 0.5/R WHITE`                      | `ring@self 2.5/600 WHITE grow 1` · `+120 ring@self 2.5/600 MUSTARD` · `×5 spark 0.14/500 GOLD` | —                                                                     |
+| `ironhide`                     | `hex^0.9~ 1.0/R ASH`                          | `hex^0.9~ 1.25/900 WHITE` (the Barrier ring is the resource effect, §5)         | —                                                                                    |
+| `ironhide:a` (Spiked)          | as `ironhide`                                 | as `ironhide` · `spikes^0.9~ 1.3/600 WHITE`                                     | —                                                                                    |
+| `shieldwall`                   | `underline→ 0.4 L2/R WHITE`                   | `shock@self R/450 WHITE` · `hex^0.9~ 1.3/900 WHITE` · `×6 puff 0.18/500 DUST`   | `hit: bang^2.4 0.35/900 WHITE`                                                       |
+| `leap`                         | `dots→ 0.2 Ld/500 WHITE` · `dashring@aim R/500 WHITE` | `streak→ 0.4/fly WHITE` (comet)                                         | (+500, the landing) `crack@aim R·0.8/900 WHITE` · `shock@aim R/400 ASH` · light · `×6 puff 0.18/500 DUST` |
+| `leap:a` (Quake)               | as `leap`                                     | as `leap`                                                                       | as `leap` · `+750 shock@aim R·1.2/450 WHITE`                                         |
+| `charge`                       | `underline→ 0.6 L2/400 ASH` ×2 (skid)         | `lane→ 0.8 L9/450 WHITE` · `×5 puff 0.18/500 DUST`                              | `hit: bang^2.4 0.35/900 WHITE`                                                       |
+| `charge:b` (Battering Ram)     | as `charge`                                   | `lane→ 1.3 L9/500 WHITE` · `×5 puff`                                            | `hit: bang` · `hit: streak 0.15 L0.8/300 ASH`                                        |
+| `earthsplitter`                | `ring^1.8~ 1.0/R WHITE` (Barrier lifted)      | `slash@self 1.8/250 WHITE`                                                      | (+450) `crack→ 0.8 Ld/1100 WHITE` · `shock@aim R/400 ASH` · light · `×8 bit 0.12/700 ASH r3` |
+| `earthsplitter:a` (Fault Line) | as `earthsplitter`                            | as `earthsplitter`                                                              | as `earthsplitter`; the `crack` is held 4 s, `ASH`                                   |
+| `earthsplitter:b` (Aftershock) | as `earthsplitter`                            | as `earthsplitter`                                                              | as `earthsplitter` · `+850 shock@aim R·0.7/380 WHITE`                                |
+| `brand`                        | `sigil^1.0~ 0.3/R FLAME`                      | `flames^1.0~ 0.6/held 8 s FLAME`                                                | `pulse: ×2 spark 0.12/300 FLAME`                                                     |
+| `laststand`                    | `beam^0~ 0.6/R WHITE` (a pillar)              | `ring@self~ 1.4/held 10 s WHITE` · `sigil^2.6~ 0.8/held WHITE` (banner) · light | (+10 s) `×6 heal 0.16/900 LEAFY` where the hero is then                              |
+| `laststand:a` (Lasting)        | as `laststand`                                | held 15 s                                                                       | (+15 s)                                                                              |
+| `avalanche`                    | `dashring→` ×5 at 2.2 m steps, 0.9/700 ASH    | `slash@self 1.8/250 WHITE` · shake 0.15                                         | `shock→` ×5, 1.6/380 ASH, and `crack→` ×5, 0.8/900 ASH, at `+600` and every 220 ms · `+900 ×6 bit` along the line |
+| `hauling`                      | `dashring@aim R/R WHITE`                      | `ring@aim R·1.3/held 2 s WHITE grow -0.6` (pulsing in)                          | `pulse: streak 0.12/250 WHITE` (toward the aim)                                      |
+| `hauling:a` (Close Ranks)      | as `hauling`                                  | as `hauling`                                                                    | as `hauling` · `+2000 shock@aim R·0.6/350 WHITE grow -1`                             |
 
 ### 3.4 Emberwright (crayon `FLAME`, hatching `FROST`, graphite `INK`/`SKY`)
 
-| Key                         | Wind-up                                   | Release                                                                          | Impact / on hit                                                                |
-| --------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `spark`                     | `caret^1.3 0.25/R INK`                    | `laser→ 0.08 Lfly/180 SKY`                                                       | `burst@aim^1 0.4/180 SKY` (no scorch)                                          |
-| `spark:a` (Fork)            | as `spark`                                | `laser→` ×3 at -15°, 0°, 15°, 0.07/180 SKY                                       | `hit: burst 0.35/180 SKY`                                                      |
-| `spark:b` (Arc)             | as `spark`                                | as `spark`                                                                       | the Chain events draw `arc` (see §4.1)                                         |
-| `frostshard`                | `snowflake^1.3 0.25/R FROST`              | `streak→ 0.2/fly FROST` · `×3 bit 0.08/300 WHITE`                                | `snowflake@aim^1 0.5/400 FROST` · `×2 puff 0.12/400 WHITE`                     |
-| `frostshard:a` (Shatter)    | as `frostshard`                           | as `frostshard`                                                                  | `hit: ×6 bit 0.1/450 FROST r2`                                                 |
-| `frostshard:b` (Hoarfrost)  | as `frostshard`                           | `streak→` ×3 at -12°, 0°, 12°                                                    | `hit: snowflake 0.35/350 FROST`                                                |
-| `cinderling`                | `loop^1.2 0.2/R FLAME`                    | `burst→^1 0.25/fly FLAME` (moving mote)                                          | `inkblot@aim 0.3/700 CHAR` · `×3 spark 0.12/300 FLAME`                         |
-| `cinderling:a` (Twin Motes) | as `cinderling`                           | ×2 at ±8°                                                                        | as `cinderling`                                                                |
-| `cinderling:b` (Kindle)     | as `cinderling`                           | as `cinderling`                                                                  | `burst@aim^1 0.6/220 FLAME` · light                                            |
-| `emberbolt`                 | `scrawl^1.2 0.4/R FLAME`                  | `streak→ 0.35/fly FLAME` · `×4 bit 0.1/400 ASH`                                  | `flames@aim 0.8/500 FLAME` · `inkblot@aim 0.7/1200 CHAR` · light               |
-| `emberbolt:a` (Trefoil)     | as `emberbolt`                            | ×3 at -14°, 0°, 14°, 0.25                                                        | `flames` 0.6 at each                                                           |
-| `emberbolt:b` (Slow Burn)   | as `emberbolt`                            | as `emberbolt`                                                                   | `hit: flames^0.6 0.35/1500 FLAME`                                              |
-| `icelance`                  | `strike^1.2 0.12 L1.6/R FROST` · `×2 puff WHITE` | `laser→ 0.15 L10/260 FROST`                                               | `hit: snowflake 0.45/500 FROST` · `hit: ×3 bit 0.1/400 FROST`                  |
-| `icelance:a` (Rime)         | as `icelance`                             | `beam→ 0.4 L10/held FROST`                                                       | per tick `hit: ×2 bit FROST`                                                   |
-| `icelance:b` (Shatterpoint) | as `icelance`                             | as `icelance`                                                                    | `hit: hex 0.6/900 FROST`                                                       |
-| `glaciate`                  | —                                         | as `icelance:a`; cut in kit PR 12                                                |                                                                                |
-| `chainlightning`            | `asterisk^1.4 0.3/R INK`                  | `arc→` to the first target, 0.25/250 SKY                                         | the Chain events draw `arc` per jump · `hit: burst 0.4/180 SKY`                |
-| `chainlightning:b` (Grounding) | as `chainlightning`                    | as `chainlightning`                                                              | last hit: `beam^0 0.5/300 INK` (a bolt down) · light                           |
-| `mend` → `cauterize`        | `scorch` held quad shrinks to 0 over R    | `vortex@self~ 1.2/600 FLAME spin 6`                                              | `×6 heal 0.16/900 GOLD r1`                                                     |
-| `mend:a` (Searing)          | as `mend`                                 | as `mend` · `ring@self 3/400 FLAME`                                              | `hit: ×2 spark FLAME`                                                          |
-| `frostward`                 | `dashring@self R/R FROST`                 | `shock@self R/450 FROST` · `ring@self 1.2/held FROST` (Barrier)                  | `hit: hex 0.6/1200 FROST`                                                      |
-| `frostward:b` (Cold Snap)   | as `frostward`                            | `shock@self R·1.4/500 FROST`, no Barrier ring                                    | `hit: snowflake 0.4/500 FROST`                                                 |
-| `flamewreath`               | `ring@self 0.9/R FLAME`                   | `flames@self` ×6 on a ring of R, 0.5/400 FLAME · `shock@self R/380 FLAME`        | `ring@self~ 1.1/held GOLD alpha 0.4`                                           |
-| `flamewreath:a` (Second Ring) | as `flamewreath`                        | as `flamewreath`                                                                 | (+450) `shock@self R·0.7/350 FLAME`                                            |
-| `galestep`                  | `arc@self 0.8/R WHITE`                    | `lane→ 0.6 Ldash/400 WHITE` · `flames@→` ×3 along the path, 0.5/900 FLAME        | `scorch→ 0.35 Ldash/1500`                                                      |
-| `emberstep`                 | `dashring@aim 1.2/R FLAME`                | `streak@self 0.4/300 FLAME`                                                      | (+land) `flames@aim 1.0/600 FLAME` · `inkblot@aim 1.2/1500 CHAR` · light      |
-| `emberstep:a` (Long Burn)   | as `emberstep`                            | as `emberstep`                                                                   | the `inkblot` held for the zone's time, with `×2 spark` per tick              |
-| `inkfall`                   | `dashring@aim R/R CHAR` · `mark@aim R/R FLAME` | —                                                                           | (+150) `inkblot@aim R/1400 CHAR` · `flames@aim R·0.8/500 FLAME` · `×6 bit` · light · shake 0.1 |
-| `inkfall:a` (Downpour)      | as `inkfall`                              | —                                                                                | 3 × smaller drops at `+0/+120/+240`, R·0.6                                     |
-| `inkfall:b` (Ink Lake)      | as `inkfall`                              | —                                                                                | `inkblot` held for the zone's time · per tick `×2 spark FLAME`                 |
-| `blizzard`                  | `dashring@aim R/R FROST`                  | `cloud@aim R/held FROST`                                                         | per tick `hit: ×2 bit FROST`; cut in kit PR 12                                 |
-| `stormring`                 | `dashring@self~ R/R INK`                  | `ring@self~ R/held SKY` · `arc@self~ R/held INK spin 5`                          | per tick `hit: burst 0.3/160 SKY`                                              |
-| `stormring:b` (Pull of the Storm) | as `stormring`                      | `vortex@self~ R/held SKY spin -5`                                                | per tick `hit: streak SKY`                                                     |
-| `vent`                      | `crack@self 1.2/R CHAR` (paper buckling)  | `shock@self R/500 FLAME` · `×8 bit 0.12/700 ASH r3` · light · shake 0.2          | `scorch` held quad cleared · `ring@self R/800 CHAR alpha 0.5`. Lands with kit PR 12 |
-| `vent:a` (Frost Vent)       | as `vent`                                 | `shock@self R/500 FROST` · `snowflake@self R·0.7/600 FROST`                      | `hit: hex 0.6/900 FROST`                                                       |
-| `vent:b` (Chimney)          | as `vent`                                 | `beam^0 1.0/700 FLAME` (pillar) · `flames^1 0.9/600`                             | —                                                                              |
-| `firestorm`                 | `vortex@self 1.0/R FLAME`                 | `vortex@self~ R/held FLAME spin 6` · `zone@self~ R/held FLAME alpha 0.3`         | per tick `hit: flames 0.35/300 FLAME`; end `×6 bit ASH`                        |
-| `deepfreeze`                | `snowflake@self 1.2/R FROST spin 2`       | `shock@self R/550 FROST` · `snowflake@self R/700 FROST`                          | `hit: hex 0.7/1500 FROST` · light · shake 0.15                                 |
-| `stormcall`                 | `cloud@aim R/R INK alpha 0.5` · `hit: asterisk^2.6 0.25/R INK` (aim target) | per struck foe: `beam^0 0.3/250 SKY` (bolt down) | `hit: spikes 0.5/400 INK` · light · shake 0.15                                 |
+| Key                               | Wind-up                                        | Release                                                                   | Impact / on hit / pulse                                                     |
+| --------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `spark`                           | `caret^1.3 0.25/R INK`                         | `laser→ 0.08 Ld/180 SKY`                                                  | `burst@aim^1 0.4/180 SKY` (no scorch)                                       |
+| `spark:a` (Forked Spark)          | as `spark`                                     | `laser→` ×3 at -15°, 0°, 15°, 0.07/180 SKY                                | `hit: burst^1 0.6/180 SKY`                                                  |
+| `spark:b` (Arcing Spark)          | as `spark`                                     | as `spark`                                                                | the Chain events draw `arc` (see §4.1)                                      |
+| `frostshard`                      | `snowflake^1.3 0.25/R FROST`                   | `streak→ 0.2/fly FROST` · `×3 bit 0.08/300 WHITE`                         | `snowflake@aim^1 0.6/400 FROST` · `×2 puff 0.12/400 WHITE`                  |
+| `frostshard:a` (Shatter)          | as `frostshard`                                | `streak→ 0.2/fly FROST`                                                   | `snowflake@aim^1 0.6/400` · `hit: ×5 bit 0.1/450 FROST r2`                  |
+| `frostshard:b` (Hoarfrost)        | as `frostshard`                                | `streak→` ×3 at -12°, 0°, 12°                                             | `snowflake@aim^1 0.6/400` · `hit: snowflake 0.35/350 FROST`                 |
+| `cinderling`                      | `loop^1.2 0.2/R FLAME`                         | `burst→^1 0.25/fly FLAME` (moving mote)                                   | `inkblot@aim 0.6/700 CHAR` · `×3 spark 0.12/300 FLAME`                      |
+| `cinderling:a` (Twin Motes)       | as `cinderling`                                | ×2 at ±8°                                                                 | as `cinderling`, `×2 spark`                                                 |
+| `cinderling:b` (Kindle)           | as `cinderling`                                | as `cinderling`                                                           | as `cinderling`, `×2 spark` · `burst@aim^1 0.6/220 FLAME` · light           |
+| `emberbolt`                       | `scrawl^1.2 0.4/R FLAME`                       | `streak→ 0.35/fly FLAME` · `×4 bit 0.1/400 ASH`                           | `flames@aim 0.8/500 FLAME` · `inkblot@aim 0.7/1200 CHAR` · light            |
+| `emberbolt:a` (Trefoil)           | as `emberbolt`                                 | ×3 at -14°, 0°, 14°, 0.25                                                 | `flames` 0.6 at each                                                        |
+| `emberbolt:b` (Slow Burn)         | as `emberbolt`                                 | as `emberbolt`                                                            | as `emberbolt` · `hit: flames^0.6 0.35/1500 FLAME`                          |
+| `icelance`                        | `strike^1.2 0.6/R FROST` · `×2 puff WHITE`     | `laser→ 0.15 L10/260 FROST`                                               | `hit: snowflake 0.45/500 FROST` · `hit: ×3 bit 0.1/400 FROST`               |
+| `icelance:a` (Rime)               | as `icelance`                                  | `beam→ 0.9 L9/held 0.5 s FROST`                                           | `pulse: ×2 bit FROST`, every 100 ms                                         |
+| `icelance:b` (Shatterpoint)       | as `icelance`                                  | as `icelance`                                                             | `hit: hex 0.6/900 FROST`                                                    |
+| `chainlightning`                  | `asterisk^1.4 0.3/R INK`                       | `arc→ 0.6 Ld/250 SKY` to the aim                                          | the Chain events draw `arc` per jump · `hit: burst^1 0.4/180 SKY`           |
+| `chainlightning:b` (Grounding)    | as `chainlightning`                            | as `chainlightning`                                                       | as `chainlightning` · `+200 beam@aim^0 0.5/300 INK` (a bolt down) · light   |
+| `mend` (Cauterize)                | `inkblot@self~ 0.9/R CHAR` shrinking           | `vortex@self~ 1.2/600 FLAME spin 6` · `×6 heal 0.16/900 GOLD`             | —                                                                           |
+| `mend:a` (Searing)                | as `mend`                                      | as `mend`, `×4 heal` · `ring@self 3/400 FLAME`                            | `hit: ×2 spark FLAME`                                                       |
+| `frostward`                       | `dashring@self R/R FROST`                      | `shock@self R/450 FROST` · `ring@self~ 1.6/held 5 s FROST` (Barrier)      | `hit: hex 0.6/1200 FROST`                                                   |
+| `frostward:b` (Cold Snap)         | `dashring@self R·1.5/R FROST`                  | `shock@self R·1.5/500 FROST`, no Barrier ring                             | `hit: snowflake 0.4/500 FROST`                                              |
+| `flamewreath`                     | `ring@self 0.9/R FLAME`                        | `flames` ×5 at 2.7 m around, 0.5/400 · `shock@self R/380 FLAME` · `ring@self~ 1.4/held 4 s GOLD` alpha 0.4 | —                                          |
+| `flamewreath:a` (Wreath of Thorns) | as `flamewreath`                              | as `flamewreath`, 4 `flames`                                              | (+450) `shock@self R·0.7/350 FLAME`                                         |
+| `galestep`                        | `arc@self 0.8/200 WHITE`                       | `lane→ 0.6 L6/400 WHITE` · `flames→` ×3 along the path, 0.5/900 FLAME     | `inkblot→ 0.35 L6/1500 CHAR` alpha 0.5                                      |
+| `emberstep`                       | `dashring@aim 1.2/250 FLAME`                   | `streak→ 0.4/fly FLAME`                                                   | (+250, the landing) `flames@aim 1.0/600 FLAME` · `inkblot@aim 1.2/1500 CHAR` · light |
+| `emberstep:a` (Banked Coals)      | as `emberstep`                                 | as `emberstep`                                                            | the `inkblot` held 5 s · `pulse: ×2 spark`                                  |
+| `inkfall`                         | `dashring@aim R/1100 CHAR` · `mark@aim R/1100 FLAME` | —                                                                   | (+900) `inkblot@aim R/1400 CHAR` · `flames@aim R·0.8/500 FLAME` · `×6 bit` · light · shake 0.1 |
+| `inkfall:a` (Downpour)            | as `inkfall`                                   | —                                                                         | as `inkfall` at R·0.7: the first drop; the Blast events ring the others     |
+| `inkfall:b` (Ink Lake)            | as `inkfall`                                   | —                                                                         | the `inkblot` held 6 s · `pulse: ×2 spark FLAME`                            |
+| `vent`                            | `crack@self 1.2/R CHAR` (paper buckling)       | `shock@self R/500 FLAME` · light · `×8 bit 0.12/700 ASH r3` · `ring@self R/800 CHAR` alpha 0.5 · shake 0.2 | —                                          |
+| `vent:a` (Frost Vent)             | as `vent`                                      | `shock@self R/500 FROST` · `snowflake@self R·0.7/600 FROST` · `×8 bit`    | `hit: hex 0.6/900 FROST`                                                    |
+| `vent:b` (Chimney)                | as `vent`                                      | `lane→ 1.2 L6/500 FLAME` · `beam@self^0 1.0/700 FLAME` (pillar) · `flames^1 0.9/600` · `×8 bit` | —                                                     |
+| `firestorm`                       | `vortex@self 1.0/R FLAME`                      | `vortex@self~ R/held 9 s FLAME spin 6` · `zone@self~ R/held FLAME` alpha 0.3 | `pulse: flames 0.35/300 FLAME` · (+9 s) `×6 bit ASH`                     |
+| `firestorm:a` (Wide)              | as `firestorm`                                 | as `firestorm` at R·1.3                                                   | as `firestorm`                                                              |
+| `firestorm:b` (Eye of the Storm)  | as `firestorm`                                 | as `firestorm` · `ring@self~ 3.3/held GOLD` (the eye)                     | as `firestorm`                                                              |
+| `deepfreeze`                      | `snowflake@self 1.2/R FROST spin 2`            | `shock@self R/550 FROST` · `snowflake@self R/700 FROST` · light · shake 0.15 | `hit: hex 0.7/1500 FROST`                                                |
+| `stormcall`                       | `cloud@aim 4/R INK` alpha 0.5                  | `sigil@self 2.2/1000 SKY` · light · shake 0.15                            | `pulse:` per struck foe `beam^0 0.3/250 SKY` (bolt down) · `spikes 0.5/400 INK` |
+| `stormring`                       | `dashring@self~ R/R INK`                       | `ring@self~ R·1.3/held 5 s SKY` · `arc@self~ R/held INK spin 5`           | `pulse: burst^1 0.3/160 SKY`                                                |
+| `stormring:b` (Pull of the Storm) | as `stormring`                                 | `vortex@self~ R/held SKY spin -5` · `arc` as `stormring`                  | `pulse: streak SKY` (toward the hero)                                       |
 
 ### 3.5 Strider (graphite `INK`, ruler lines; accent `POISON`, `VIOLET`)
 
@@ -557,7 +572,8 @@ and `prefers-reduced-motion`, show no kick, only the size.
 **Shake** uses the existing `camera.shake`. New values take `max(current, new)` and never add up.
 
 - **Triggers:**
-  - the recipe's `shake` at release, for the own hero only. The values are in §3; the largest is 0.2;
+  - the recipe's `shake` at release (Inkfall's: when its blot lands, 900 ms later), for the own hero only. The
+    values are in §3; the largest is 0.2;
   - an elite kill: 0.22;
   - a boss kill: 0.35;
   - a boss telegraph resolving with the own hero inside it: 0.25.
@@ -584,9 +600,9 @@ This is new: the client draws every Telegraph event (0). It follows story §8 an
     `telegraph()`; the event docs in the sim and netcode say otherwise and are wrong). A special sets the monster's yaw
     to the lane's direction and keeps it through the wind-up, so the lane turns with the drawn yaw. With the monster
     not in view it points at `other`.
-  - The lane's half-width is not on the wire either. PR B draws every lane 1 m to each side. PR C uses the hit
-    half-width the special uses in `systems/specials.rs`.
-  - If that width differs per special, PR C sends it in `value` bits 8–15, in decimetres, with no layout change.
+  - The lane's half-width is not on the wire either. PR B draws every lane 1 m to each side. A later change
+    should use the hit half-width the special uses in `systems/specials.rs`.
+  - If that width differs per special, that change sends it in `value` bits 8–15, in decimetres, with no layout change.
 - **Every sender.** The event also announces plain monster swings, boss phase bursts (with no sender), guards,
   frenzies and summons. All are drawn. A death of the sender removes its shapes with no resolve.
 - **The look of the shape** (`life` runs from 0 to 1 over the countdown):
@@ -617,14 +633,17 @@ so there is no allocation and no particle.
 
 | Class       | Resource  | World effect                                                                                     | Quads                    | Low                         |
 | ----------- | --------- | ------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------- |
-| Warden      | Barrier   | `ring` around the boots, `WHITE`. Size 1.1 m. Alpha 0.35 + 0.65 × (Barrier / max). A short `ripple` when it breaks | 1 H (+1 S on break)      | same                        |
+| Warden      | Barrier   | `ring` around the boots, `WHITE`, drawn 1.1 m wide. Alpha 0.35 + 0.65 × min(1, Barrier / 25 % of max life). A short `ripple` when it goes (broken or run out: the owner state does not tell them apart), 2 `spark` when a hit takes part of it | 1 H (+1 S or 2 T)        | sparks thinned              |
 | Emberwright | Heat      | `scorch` (`inkblot`, `CHAR`) under the hero, size 0.5 + 0.8 × Heat/100, alpha 0.45. At Overheat, one `puff` `ASH` rises every 400 ms | 1 H + 1 T / 400 ms   | puff thinned                |
 | Strider     | Breath    | at Breath ≥ 80, `puff` `WHITE` at the collar (`dy` 1.5) every 1.2 s, and `dots` 0.06 × 5 m ahead along the facing, alpha 0.5 | 1 H + 1 T / 1.2 s | `dots` kept, puff thinned   |
 | Cyborg      | Compute   | no world effect (§9 says none). When Compute reaches full: one `grid@self 1.0/400 CYAN` flash | 1 S per fill             | same                        |
 | Tamer       | Rapport   | `paw` dabs on a ring of 0.9 m round the boots, one per 20 Rapport (0–5), `OCHRE`, alpha 0.7; they brighten for 300 ms on a Tandem hit | up to 5 H              | up to 3 H                   |
 | Glossator   | Wet Ink   | one `mote` `INDIGO` falls from the hand (`dy` 1.1, gravity 9) every 1400 − 200 × Wet Ink ms, and `inkblot` 0.15 + 0.08 × Wet Ink under the hero, alpha 0.5 | 1 H + 1 T / interval | same                        |
 
-The Barrier ring and the Glossator Word quads count against the reserved band of §6.2.
+The Barrier ring and the Glossator Word quads count against the reserved band of §6.2. They are placed by
+`apps/web/src/features/mmo/resource-fx.ts` through `PencilView.heldMarks`, which the view calls each frame after it has
+packed the particles. `put()` takes the point of the shape's life to draw (0.5): a vendored shape drawn at 0 is only
+half formed. A held quad takes one of the 900 slots left after the particles, whatever its band.
 
 ## 6. Budget
 
@@ -648,10 +667,11 @@ together.
 Recipes in §3 meet this budget. PR A adds a debug-only check, behind `VITE_DEBUG_TOOLS`, that counts the strokes of
 each recipe at load and logs any recipe over its category's budget. It counts `onHit` for one monster struck, and
 the Low column as another hero's cast is drawn at Graphics Low: no wind-up, no `dashring`, `dots` or `sheet`, thin
-strokes ×0.45. At PR A, six recipes kept from before the
-phases are over (`mend`, `cinderstroke`, `pyreline`, `icelance`, `backprop`, `rollout`); PRs C to E rewrite them. The
-class kits (issues 260 to 264) landed after this design's tables were written: where a table names a skill they cut,
-or misses one they added, the PR that writes that class's recipes goes by `content/`.
+strokes ×0.45. A pulse counts once, like an on-hit stamp, and the
+check also logs a cast that holds more than 6 marks. After PR C two recipes kept from before the phases are over
+(`backprop`, `rollout`); PR E rewrites them. The class kits (issues 260 to 264) landed after this design's tables were
+written: where a table names a skill they cut, or misses one they added, the PR that writes that class's recipes goes
+by `content/`, as PR C did for §3.3 and §3.4.
 
 ### 6.2 Pool sizes and the allocation rule
 
@@ -676,6 +696,9 @@ and a recipe's `word`, `warnring` and `warnlane`.
 - **Other heroes within 30 m:** full recipe, wind-up only at Medium and High.
 - **Other heroes beyond 30 m:** only the release stamps. No scatter, no impact.
 - **Other heroes beyond 50 m:** nothing (they are behind the fog and plate cull anyway).
+- Built in PR C (`castSkillFx`). Distance is measured at the cast, from the player's hero. A far hero's release
+  keeps all its stamps, held ones included, and loses its scatter, on-hit stamps and pulse. A party member's cast is
+  drawn as the player's own, Graphics Low included (thin strokes still follow the density).
 - **Hit sparks:** at most 24 a frame. Beyond that, a hit draws only its S stamp.
 
 ### 6.4 Measuring
