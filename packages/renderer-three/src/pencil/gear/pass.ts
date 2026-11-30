@@ -278,10 +278,12 @@ export class GearPass {
     this.gl = gl;
   }
 
-  /** Starts compiling the program ahead of the first geared figure (it links in the background, issue 119). */
-  warm(): boolean {
-    this.program ??= new Program(this.gl, 'gear', VS, FS);
-    return true;
+  /**
+   * Starts compiling the program ahead of the first geared figure (it links in the background, issue 119); returns it,
+   * for its first draw ahead of time (renderer.js warmNext, issue 168).
+   */
+  warm(): Program {
+    return (this.program ??= new Program(this.gl, 'gear', VS, FS));
   }
 
   /** The id of an item's look, its mesh built on first use; -1 for an item this content does not have. */

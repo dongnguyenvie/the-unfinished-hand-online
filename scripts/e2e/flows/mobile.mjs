@@ -1091,6 +1091,9 @@ export default {
         const frame = await (await frameEl.elementHandle()).contentFrame();
         const r = rotated(p, frame);
         await frame.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
+        // A tap goes to a point: the frame's loading screen must be gone first (on ANGLE D3D11 it stays until every
+        // figure program is warmed, client.md §12.3).
+        await frame.locator('#boot').waitFor({ state: 'detached', timeout: 120_000 });
         await r.tapOn('.mmo-realm-card:not([disabled])');
         await frame.locator('.hero-play', { hasText: p.character.name }).first().waitFor({ timeout: 60_000 });
         await r.tapOn('.hero-play');
@@ -1235,6 +1238,8 @@ export default {
         const r = rotated(v, frame);
         const settings = 'button.btn.small:has-text("Cài đặt")';
         await frame.locator(settings).first().waitFor({ timeout: 60_000 });
+        // As above: the frame's loading screen leaves first (on ANGLE D3D11 after the figures' warm-up).
+        await frame.locator('#boot').waitFor({ state: 'detached', timeout: 120_000 });
         await r.tapOn(settings);
         const on = frame.locator('[data-testid=touch-rotated-on]');
         await on.waitFor({ timeout: 10_000 });

@@ -124,6 +124,8 @@ export class Renderer {
     this.minimap.program();
     this.later = false;
     this.laterDone = false;
+    /** brushwild-online: programs not of a figure that warmNext() also warms (PencilView adds them). */
+    this.warmExtra = [];
     this.framesDrawn = 0;
     this.frameFn = (p) => this.applyFrame(p);
     this.steady = false;
@@ -140,14 +142,18 @@ export class Renderer {
     const dpr = Math.min(screenDpr, Math.max(1, this.dprCap));
     s.cssW = cssW; s.cssH = cssH; s.dpr = dpr; s.screenDpr = screenDpr;
     s.width = Math.round(cssW * dpr); s.height = Math.round(cssH * dpr);
+    // brushwild-online: what was made again is noted for the debug kit's hitch log (issue 168), only when it listens.
+    const note = this.gl.onNote;
     if (this.canvas.width !== s.width || this.canvas.height !== s.height) {
       this.canvas.width = s.width; this.canvas.height = s.height;
+      note?.(`canvas resized ${s.width}x${s.height}`);
     }
     const iw = Math.round(cssW * this.scale), ih = Math.round(cssH * this.scale);
-    this.targets.scene.resize(iw, ih);
+    if (this.targets.scene.resize(iw, ih)) note?.(`world targets resized ${iw}x${ih}`);
     this.targets.edge.resize(iw, ih);
     const edpr = Math.min(dpr, RENDER.ENTITY_DPR_MAX);
-    this.targets.ent.resize(Math.round(cssW * edpr), Math.round(cssH * edpr));
+    const ew = Math.round(cssW * edpr), eh = Math.round(cssH * edpr);
+    if (this.targets.ent.resize(ew, eh)) note?.(`figure target resized ${ew}x${eh}`);
     // brushwild-online: made on the first held frame (held-frame.js), so a page that never holds still keeps no copy.
     if (this.targets.paper.width > 1) this.targets.paper.resize(s.width, s.height);
   }
@@ -222,6 +228,7 @@ export class Renderer {
   adapt(dtMs) {
     const p = this.perf;
     if (dtMs > 100 || this.pinned || this.graphics !== 'auto') return;
+    const quality = this.quality;
     // brushwild-online: a held frame (held-frame.js) costs a fraction of a whole one, so its time says nothing of what
     // the scale costs: the scale is set by the frames drawn whole (the camera moving).
     if (this.held.last) return;
@@ -276,7 +283,10 @@ export class Renderer {
       this.scale = next;
       this.autoLevels();
       this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
+      // brushwild-online: for the debug kit's hitch log (issue 168); resize() notes what it made again.
+      this.gl.onNote?.(`auto scale ${next.toFixed(2)}`);
     }
+    if (this.quality !== quality) this.gl.onNote?.(`auto world quality ${this.quality}`);
   }
 
   /**
@@ -325,16 +335,60 @@ export class Renderer {
 
   /**
    * brushwild-online: warms the next figure program not drawn yet (EntityPass.warm), the story's and then the largest
-   * first; false when there was none ready. For a screen where a short stall does not matter (the title): each one holds
-   * the GPU process for its compile on ANGLE D3D11, up to about 2 s.
+   * first, then `warmExtra`; false when there was none ready (or before the first frame, which starts the figures'
+   * compiles: ready()). For a screen where a stall does not matter (the loading screen, a zone's entry): each one holds
+   * the GPU process for its compile on ANGLE D3D11, up to about 2 s (issue 168).
    */
   warmNext() {
-    if (!this.allReady || this.lost) return false;
-    const order = (this.warmOrder ??= ['story_object', 'story_mark', ...ARCHETYPES.keys()]);
+    if (!this.allReady || this.lost || this.framesDrawn === 0) return false;
+    const order = this.warmIds();
     for (let i = 0; i < order.length; i++) {
       if (this.entityPass.warm(order[i], this.targets.ent)) return true;
     }
+    // Then the other programs drawn into the entity target's two outputs (PencilView: the gear, the sprite composite).
+    const extra = this.warmExtra;
+    for (let i = 0; i < extra.length; i++) if (this.warmProgram(extra[i])) return true;
     return false;
+  }
+
+  /** brushwild-online: the figures warmNext() warms, in its order: the story's and the largest first, each once. */
+  warmIds() {
+    return (this.warmOrder ??= [...new Set(['story_object', 'story_mark', ...ARCHETYPES.keys()])]);
+  }
+
+  /**
+   * brushwild-online: draws `p` once into one pixel of the entity target, as warm() does a figure's (issue 168): for a
+   * program drawn there that is not a figure's. False when it was drawn already or is not linked yet.
+   */
+  warmProgram(p) {
+    if (p.drawn || !p.poll() || this.lost) return false;
+    const gl = this.gl;
+    gl.bindVertexArray((this.warmVao ??= gl.createVertexArray()));
+    p.use();
+    this.targets.ent.bind();
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(null);
+    return true;
+  }
+
+  /**
+   * brushwild-online: the share of warmNext()'s programs drawn at least once (0 to 1), for the loading screen on ANGLE
+   * D3D11 (issue 168); 0 until the first frame. One that failed to compile counts as done (it is never drawn: the
+   * figure is left out). Allocates nothing once warmIds() ran.
+   */
+  warmProgress() {
+    if (this.framesDrawn === 0) return 0;
+    const order = this.warmIds(), extra = this.warmExtra, progs = this.entityPass.programs;
+    let n = 0;
+    for (let i = 0; i < order.length; i++) {
+      const p = progs.get(order[i]);
+      if (p && (p.drawn || p.failed)) n++;
+    }
+    for (let i = 0; i < extra.length; i++) if (extra[i].drawn || extra[i].failed) n++;
+    return n / (order.length + extra.length);
   }
 
   /** brushwild-online: the share of this context's programs linked (0 to 1), for the loading screen. */

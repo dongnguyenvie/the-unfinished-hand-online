@@ -9,6 +9,7 @@ import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-t
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
 import { hud } from '../world/hud-store';
+import { hitchLog, hitchesWanted, type HitchStats } from './hitch-log';
 import type { Economy, Panel } from '../mmo/economy';
 import type { Endgame } from '../mmo/endgame';
 import type { Social } from '../mmo/social';
@@ -177,6 +178,12 @@ export interface DebugApi {
   frameRate(fps: number): number;
   /** The Dark nights setting (issue 106). True when the night is drawn light: outdoors with the setting off. */
   darkNights(on: boolean): boolean;
+  /**
+   * The hitch log (hitch-log.ts, issue 168): frames over 50 ms and over 100 ms, the worst, each hitch with its causes,
+   * and every program's first draw. `true` starts it (and its console lines) when `?hitches` did not; `'reset'` reads and
+   * clears the counts and the log.
+   */
+  hitches(arg?: boolean | 'reset'): HitchStats;
 }
 
 declare global {
@@ -256,6 +263,8 @@ function listenToAudio(): (reset?: boolean) => DebugAudio {
 
 export function installDebugKit(ctx: DebugContext): DebugApi {
   const audio = listenToAudio();
+  const hitches = hitchLog(ctx.view, () => hud.screen.peek(), ctx.zoneKey);
+  if (hitchesWanted()) hitches.start();
   const hooks = () => ctx.zone()?.debug ?? null;
 
   const find = (who: number | string, kinds?: readonly string[]): DebugEntity | null => {
@@ -585,6 +594,10 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
     reconnectTries: (n) => ctx.reconnectTries(n),
     frameRate: (fps) => ctx.frameRate(fps),
     darkNights: (on) => ctx.darkNights(on),
+    hitches: (arg) => {
+      if (arg === true) hitches.start();
+      return hitches.stats(arg === 'reset');
+    },
     hide: (on) => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
