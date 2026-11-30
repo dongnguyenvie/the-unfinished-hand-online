@@ -1431,6 +1431,14 @@ The desktop layout and input do not change.
   taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. `pnpm e2e mobile` opens each at
   667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
   over it and no button under 36 px.
+- **Chat sheet.** Folded, the chat is its last line and a button. Opened, it is a sheet on the left (at most 440 px
+  wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
+  button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which
+  sits at the bottom next to the tabs and the input, and follows new lines unless the player scrolled up. It holds the
+  whole kept history of the tab (50 lines; the desktop column shows 8). The lines are plain and left-aligned, time,
+  name, then text, as on the desktop, system lines too. The channel tabs and the online list's button are 36 px tall
+  and stay on one row, which scrolls sideways if it does not fit. `pnpm e2e mobile` checks this at 844 × 390 and
+  667 × 290 with login lines and player lines.
 - **Quest sheet.** A tap on the tracker in touch mode opens a full-screen sheet (`QuestSheet`, `questSheetOpen`)
   instead of unfolding it: the tracked quests with their objectives and progress, and a 'Đi tới' button per objective
   that starts the auto-walk (§9.6) and closes the sheet. With a mouse the tracker unfolds as before.
@@ -1452,6 +1460,13 @@ The desktop layout and input do not change.
   boxes are preallocated, so drawing allocates nothing. `pnpm e2e mobile` checks the sheet fits, the canvas clears the
   hint and the list, the buttons cover under 15 % of the map, no two drawn labels overlap, and a pinch, a drag, a pin
   and "Walk there" work.
+- **The home-screen app's bottom strip.** Installed on an iPhone and held sideways, WebKit can lay the page out about
+  21 pt short of the screen's bottom (the home indicator's safe area) while still reporting that area in
+  `env(safe-area-inset-bottom)`: the canvas (`100dvh`) and the HUD (`position: fixed; inset: 0`) stopped above it and
+  the page's paper colour showed as a strip under the game. In the iOS home-screen app only (`navigator.standalone`),
+  `app/standalone-gap.ts` measures the shortfall (the screen's height in the current orientation less the root's
+  `clientHeight`, when the window is as wide as the screen and the gap is at most 48 px) on start, a resize and a turn,
+  and sets `--gap-b`; the canvas and `#ui` reach that far below the layout viewport. Elsewhere `--gap-b` is unset (0).
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,

@@ -1,7 +1,7 @@
 // The PK and social HUD (mmo.md §11, §15; P30), drawn with the vendored pencil sheets (`.plate`, `.btn`, `.offer`,
 // `.panel`, `#log`) plus the few rules of mmo.css. It reads only `Social` signals.
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
@@ -24,6 +24,8 @@ const HOUSES = ['sepia', 'graphite', 'chalk'] as const;
 const VENDETTA_GOLD = 500;
 const VENDETTA_MINUTES = 30;
 const LINES_SHOWN = 8;
+/** The open chat sheet on a phone scrolls, so it shows the whole kept history (50 per public channel). */
+const LINES_SHEET = 50;
 
 const channelClass: Record<number, string> = {
   [CHANNEL.yell]: 'yell',
@@ -130,9 +132,35 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
   const tab = s.tab.value;
   const bit = 1 << CHAT_TABS.indexOf(tab);
   const unread = s.unread.value;
-  const lines = s.chat.value.filter((l) => (l.tabs & bit) !== 0).slice(-LINES_SHOWN);
+  // Touch mode folds the chat to its last line and a button; open, it is a sheet on the left with the title row of
+  // the other sheets (client.md §9.5).
+  const touch = touchMode.value;
+  const open = !touch || chatOpen.value;
+  const sheet = touch && open;
+  const lines = s.chat.value.filter((l) => (l.tabs & bit) !== 0).slice(sheet ? -LINES_SHEET : -LINES_SHOWN);
   const to = s.whisperTo.value;
   const input = useRef<HTMLInputElement>(null);
+  // The sheet's log scrolls: it opens on the newest line and follows new ones unless the player scrolled up.
+  const log = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const last = lines.at(-1)?.id ?? 0;
+  useLayoutEffect(() => {
+    atEnd.current = true;
+  }, [sheet, tab]);
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (sheet && el && atEnd.current) el.scrollTop = el.scrollHeight;
+  }, [sheet, tab, last]);
+  // A smaller log (the screen turned or resized, the keyboard up) keeps its newest line in view.
+  useEffect(() => {
+    const el = log.current;
+    if (!sheet || !el) return;
+    const keep = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    keep.observe(el);
+    return () => keep.disconnect();
+  }, [sheet]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.code !== 'Enter' || e.repeat || e.target !== document.body) return;
@@ -142,23 +170,41 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // Touch mode folds the chat to its last line and a button (client.md §9.5).
-  const touch = touchMode.value;
-  const open = !touch || chatOpen.value;
+  const toggle = touch && (
+    <Btn
+      class="btn small chat-toggle"
+      aria-expanded={open}
+      aria-label={open ? t('touch.chat.close') : t('touch.chat.open')}
+      data-testid="chat-toggle"
+      onClick={() => (chatOpen.value = !open)}
+    >
+      {open ? '✕' : t('social.chat.title')}
+    </Btn>
+  );
   return (
     <section id="chat" class={touch ? (open ? 'open' : 'folded') : undefined} aria-label={t('social.chat.title')}>
-      {touch && (
-        <Btn
-          class="btn small chat-toggle"
-          aria-expanded={open}
-          aria-label={open ? t('touch.chat.close') : t('touch.chat.open')}
-          data-testid="chat-toggle"
-          onClick={() => (chatOpen.value = !open)}
-        >
-          {open ? '✕' : t('social.chat.title')}
-        </Btn>
+      {sheet ? (
+        <header class="chat-head">
+          <h2>{t('social.chat.title')}</h2>
+          {toggle}
+        </header>
+      ) : (
+        toggle
       )}
-      <div id="log" role="log" aria-live="polite">
+      <div
+        id="log"
+        ref={log}
+        role="log"
+        aria-live="polite"
+        onScroll={
+          sheet
+            ? (e) => {
+                const el = e.currentTarget;
+                atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+              }
+            : undefined
+        }
+      >
         {lines.map((l) => (
           <Line s={s} line={l} key={l.id} />
         ))}

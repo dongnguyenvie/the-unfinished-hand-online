@@ -48,8 +48,9 @@
         left: 0;
         width: 100vw;
         height: 100vh;
-        /* Mobile browsers: the visible height, without the area behind the toolbars. */
-        height: 100dvh;
+        /* Mobile browsers: the visible height, without the area behind the toolbars. `--gap-b`: the strip an iPhone
+           home-screen app leaves under the page held sideways (app/standalone-gap.ts), 0 elsewhere. */
+        height: calc(100dvh + var(--gap-b, 0px));
         touch-action: none;
       }
     </style>

@@ -243,6 +243,108 @@ function mapLayout(p) {
   });
 }
 
+/** What the open chat sheet looks like: lines left-aligned and unboxed, the log filling the sheet between the title row
+ * and the tabs and scrolled to its newest line, and the tabs on one row. */
+function chatSheet(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const rect = (el) => el.getBoundingClientRect();
+    const sheet = d.querySelector('#chat.open');
+    const head = sheet.querySelector('.chat-head') ?? sheet.querySelector('.chat-toggle');
+    const log = sheet.querySelector('#log');
+    const tabs = sheet.querySelector('.mmo-tabs');
+    const s = rect(sheet);
+    const l = rect(log);
+    const lp = Number.parseFloat(globalThis.getComputedStyle(log).paddingLeft) || 0;
+    const lines = [...log.querySelectorAll('p')].map((el) => {
+      const cs = globalThis.getComputedStyle(el);
+      return { left: rect(el).left - l.left - lp, align: cs.textAlign, border: Number.parseFloat(cs.borderTopWidth) };
+    });
+    const tops = [...tabs.children].map((el) => Math.round(rect(el).top));
+    return {
+      sheet: [s.left, s.top, s.right, s.bottom].map(Math.round),
+      inScreen: s.left >= 0 && s.top >= 0 && s.right <= globalThis.innerWidth && s.bottom <= globalThis.innerHeight,
+      lines: lines.length,
+      offLeft: lines.filter((x) => Math.abs(x.left) > 2 || x.align !== 'left').length,
+      boxed: lines.filter((x) => x.border > 0).length,
+      gapTop: Math.round(l.top - rect(head).bottom),
+      gapBottom: Math.round(rect(tabs).top - l.bottom),
+      atEnd: log.scrollHeight - log.scrollTop - log.clientHeight < 2,
+      scrolls: log.scrollHeight > log.clientHeight + 1,
+      rows: new Set(tops).size,
+      tabsFit: tabs.scrollWidth <= tabs.clientWidth + 1,
+    };
+  });
+}
+
+/** The chat sheet on a phone (owner's report, 2026-11-30): a second player comes online and speaks on World, the phone
+ * speaks there too through the sheet's own input, then the sheet is measured and shot at 844x390 and 667x290; the
+ * second player's desktop chat is shot as it was. Returns the step's detail. */
+export async function chatSheetStep(c, a, shot) {
+  const b = await c.newPlayer({ name: 'Cam', locale: 'vi' });
+  const said = ['Ai đi săn sói không?', 'Mình ở cổng làng, chờ tổ đội nhé'];
+  for (const text of said) {
+    await stores(
+      b,
+      (s, t) => {
+        s.social.openTab('world');
+        s.social.draft.value = t;
+        return s.social.say();
+      },
+      text,
+    );
+  }
+  await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await sleep(800);
+  await a.page.locator('[data-testid=chat-toggle]').tap();
+  await a.page.locator('#chat.open').waitFor({ timeout: 5000 });
+  await a.page.locator('#chat .mmo-tabs [data-tab=world]').tap();
+  const mine = [
+    'Đi chứ! Đợi mình một chút',
+    'Một dòng dài hơn để xem chữ xuống dòng thế nào trong khung chat trên điện thoại, canh trái như trên máy tính',
+    'ok',
+  ];
+  for (const text of mine) {
+    await a.page.locator('#chat-input').tap();
+    await a.page.locator('#chat-input').fill(text);
+    await a.page.locator('#chat-input').press('Enter');
+    await sleep(300);
+  }
+  await a.page.locator('#chat-input').blur();
+  await untilTrue('the lines in the phone log', () =>
+    stores(a, (s, t) => t.every((x) => s.social.chat.value.some((l) => l.text === x)), [said[1], mine[2]]),
+  );
+  const notices = await stores(a, (s) => s.social.chat.value.filter((l) => l.notice && l.tabs).length);
+  const rows = [];
+  for (const screen of [PHONE, TINY]) {
+    const at = `${screen.width}x${screen.height}`;
+    await a.page.setViewportSize({ width: screen.width, height: screen.height });
+    await sleep(800);
+    const m = await chatSheet(a);
+    await shot(a, `chat-sheet-${at}`);
+    c.assert(m.inScreen, `${at}: the chat sheet ${m.sheet.join(',')} leaves the screen`);
+    c.assert(m.offLeft === 0, `${at}: ${m.offLeft} of ${m.lines} lines are not left-aligned`);
+    c.assert(m.boxed === 0, `${at}: ${m.boxed} lines are boxed`);
+    c.assert(
+      m.gapTop <= 10 && m.gapBottom <= 10,
+      `${at}: the log leaves ${m.gapTop} px over and ${m.gapBottom} px under it`,
+    );
+    c.assert(m.atEnd, `${at}: the log is not at its newest line`);
+    c.assert(m.rows === 1, `${at}: the tabs take ${m.rows} rows`);
+    rows.push(
+      `${at}: sheet ${m.sheet.join(',')}, ${m.lines} lines left-aligned${m.scrolls ? ', scrolling' : ''}, ` +
+        `tabs on 1 row${m.tabsFit ? '' : ' (scrolls sideways)'}`,
+    );
+  }
+  await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await a.page.locator('[data-testid=chat-toggle]').tap();
+  await stores(b, (s) => s.social.openTab('world'));
+  await sleep(500);
+  await shot(b, 'chat-desktop');
+  await b.close();
+  return `${notices} login line(s) and ${said.length + mine.length} player lines; ${rows.join('; ')}`;
+}
+
 export default {
   title:
     'Touch mode: the phone HUD, sheets and banners, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.',
@@ -914,6 +1016,11 @@ export default {
       await a.page.locator('[data-testid=chat-toggle]').tap();
       return `bag sheet ${sheet?.w}x${sheet?.h} of 844x390`;
     });
+
+    await c.step(
+      'The chat sheet at 844x390 and 667x290: lines left-aligned, the log filling the sheet, the tabs on one row',
+      ({ shot }) => chatSheetStep(c, a, shot),
+    );
 
     await c.step('A tap on the tracker opens the quest sheet; Đi tới walks and closes it', async ({ shot }) => {
       const rows = [];

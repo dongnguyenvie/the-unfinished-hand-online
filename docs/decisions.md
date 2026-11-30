@@ -1,5 +1,26 @@
 # Decisions
 
+## The phone chat sheet reads like the desktop chat, and the iPhone app's bottom strip (2026-11-30)
+
+The owner's iPhone (the installed app, held sideways) showed the opened chat as centred boxed notes under a large
+empty area, the tabs on two rows, and a paper-coloured strip under the game. Spec: client.md §9.5 (Chat sheet, The
+home-screen app's bottom strip).
+
+- **The vendored landscape rules were the cause.** `features/world/styles/ui.css` lays out `#log` as the reference's
+  toast column held sideways (`align-items: center`, each line a boxed note, `pointer-events: none !important`). The
+  folded line needs some of that; the open sheet undoes it in mmo.css instead of changing the vendored file
+  (look-port.md), including `pointer-events: auto !important` so the log scrolls under a finger.
+- **`margin-top: auto`, not `justify-content: flex-end`.** A short log still sits at the bottom, but a long one
+  scrolls up to its first line; with `flex-end` the overflow went out of reach above the box (the stray rounded bar
+  under the ✕ was the bottom of such a cut line).
+- **The sheet keeps the left half.** The other sheets are full screen; the chat stays a sheet on the left so the game
+  shows beside it while typing, but takes their title row, 40 px close button and 36 px tabs.
+- **The bottom strip is measured, not assumed.** It was about 20 pt on a 402 pt tall screen, the landscape home
+  indicator inset, and the HUD's bottom-anchored controls stood above it too, so the layout viewport itself ended short.
+  Only the iOS home-screen app measures it (`app/standalone-gap.ts`), and only a gap of at most 48 px on a window as
+  wide as the screen is filled, so a browser tab, Android or an iPad window in Split View is left as it was. It could
+  not be reproduced in headless Chromium (no WebKit standalone mode): the fix is checked on the owner's phone.
+
 ## A readable install guide on phones, and "Play on your phone" on the site (2026-11-30)
 
 The install card on the title screen was small and hard to read. Spec: client.md §9.5 (Installing, The install guide).
