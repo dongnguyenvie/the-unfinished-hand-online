@@ -15,6 +15,8 @@ pub(crate) mod engine;
 mod events;
 pub(crate) mod instances;
 pub mod log;
+#[cfg(test)]
+mod party_spawn_tests;
 mod war;
 
 use rb_sim_content::ContentDb;
@@ -691,7 +693,8 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     q.listen_dirty = true;
 }
 
-/// The avatar left: its instances end, its world-event scores go, its quest spawns despawn.
+/// The avatar left: its instances end, its world-event scores go, its quest spawns despawn (a
+/// party spawn passes to a party member still in the zone first).
 pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
     war::damaged(w, a);
     if let Some(c) = w.quests.cup.get_mut(a) {
@@ -699,6 +702,7 @@ pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
     }
     instances::forget_owner(w, a as u16);
     events::forget(w, a);
+    act::hand_over(w, a as u16);
     act::despawn_owned(w, a as u16, NONE);
     w.quests.ops.retain(|(s, _)| *s as usize != a);
     w.quests.listen_dirty = true;
