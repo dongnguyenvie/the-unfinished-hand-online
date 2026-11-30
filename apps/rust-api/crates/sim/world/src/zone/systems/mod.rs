@@ -13,6 +13,7 @@ pub mod discover;
 pub mod economy;
 pub mod endgame;
 pub mod flood;
+pub mod glyphs;
 pub mod hazards;
 pub mod loot;
 pub mod mail;

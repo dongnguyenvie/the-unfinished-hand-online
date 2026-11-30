@@ -7,7 +7,7 @@ use core::ops::Deref;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{ParamOp, SkillDef, TriggerOn, When};
-use rb_sim_content::common::{Rarity, SkillCategory, SkillTag};
+use rb_sim_content::common::{Element, Rarity, SkillCategory, SkillTag};
 use rb_sim_content::ids::{BoonId, ClassId, ParamId, SkillId, StatusId};
 use rb_sim_content::items::MAX_ITEM_SETS;
 use rb_sim_content::num::Params;
@@ -48,6 +48,7 @@ const fn when_bit(when: When) -> u8 {
         When::Healthy => 1 << 2,
         When::Injured => 1 << 3,
         When::Barrier => 1 << 4,
+        When::ResourceFull => 1 << 5,
     }
 }
 
@@ -195,6 +196,8 @@ pub struct SkillState {
     pub rank: u16,
     /// The upgrade fork taken in the tree: 0 none, 1 the first (`:a`), 2 the second (`:b`).
     pub fork: u8,
+    /// The element it deals: its own, or the one an `element` effect gave it.
+    pub element: Element,
     pub params: CompiledParams,
 }
 
@@ -203,6 +206,7 @@ impl SkillState {
         skill: SkillId(0),
         rank: 0,
         fork: 0,
+        element: Element::Physical,
         params: CompiledParams::new(),
     };
 }
@@ -591,6 +595,20 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
         }
     }
 
+    // Effects that hold while a status does (The Red Pen). Last, so that the trigger rules of
+    // the sources above keep their ids (and with them their internal cooldowns) while it
+    // comes and goes.
+    for s in input.statuses {
+        let Some(def) = db.statuses.get(s.id.index()) else {
+            continue;
+        };
+        for e in &def.effects {
+            if let Some(resolved) = resolve_effect(db, e, s.potency) {
+                out.push(resolved, 1.0);
+            }
+        }
+    }
+
     out
 }
 
@@ -706,6 +724,8 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
                     param_fx_len += 1;
                 }
             }
+            // Read per skill below.
+            ResolvedEffect::Element { .. } => {}
             ResolvedEffect::Ranks {
                 skill,
                 category,
@@ -852,11 +872,21 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
             params.set(c_id, (cost * derived.cost_mul).round());
         }
 
+        let element = effects
+            .iter()
+            .rev()
+            .find_map(|&(e, _)| match e {
+                ResolvedEffect::Element { skill, element } if skill == skill_id => Some(element),
+                _ => None,
+            })
+            .unwrap_or(def.element);
+
         if skill_len < MAX_COMPILED_SKILLS {
             skills[skill_len] = SkillState {
                 skill: skill_id,
                 rank,
                 fork: upgrade_fork(tree, input.tree, skill_id),
+                element,
                 params,
             };
             skill_len += 1;

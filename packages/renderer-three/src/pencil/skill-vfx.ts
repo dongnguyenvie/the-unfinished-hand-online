@@ -148,6 +148,7 @@ const BEHAVIOR: Record<string, SkillFxRecipe> = {
   barrier: now({ stamps: [worn('hex', 1.25, 0.9, 0.9)] }),
   chain: now({ stamps: [upright('burst', 'aim', 0.6, 0.25, 1)], scatter: scatter('spark', 'aim', 7) }),
   trap: now({ stamps: [flat('mark', 'aim', 0, 0.9)] }),
+  inscribe: now({ stamps: [flat('mark', 'aim', 0, 0.9), flat('asterisk', 'aim', 1, 0.9)] }),
   mark: now({ stamps: [flat('sigil', 'aim', 1.2, 0.9)] }),
   beam: now({ stamps: [line('lane', 8, 0.7, 0.5)] }),
   // The aim of a swap is where its partner stood: both ends are marked.
@@ -166,10 +167,6 @@ const BEHAVIOR: Record<string, SkillFxRecipe> = {
 /** Skills with their own drawing, by content id. */
 export const SKILL_FX: Record<string, SkillFxRecipe> = {
   // Warden
-  gash: now({
-    stamps: [flat('slash', 'self', 1.9, 0.3, RED)],
-    scatter: scatter('mote', 'aim', 6, RED, 0.3, 1.4, 1.2, 9, 0.1),
-  }),
   cinderstroke: now({
     stamps: [flat('slash', 'self', 1.9, 0.3, FLAME)],
     scatter: scatter('spark', 'aim', 7, FLAME, 0.3, 1.8),
@@ -185,6 +182,16 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   shieldwall: now({ stamps: [worn('hex', 1.7, 1.1, 0.9, MUSTARD), flat('shock', 'self', 3, 0.5, MUSTARD)] }),
   hauling: now({
     stamps: [line('links', 7, 0.45, 0.6, MUSTARD), flat('vortex', 'aim', 0, 1.2, DUST)],
+  }),
+  // A spin that walks: its mark stays on the hero for the two seconds, not at the aim.
+  whirl: now({
+    stamps: [worn('vortex', 2.2, 2, 0.7, WHITE), flat('ring', 'self', 0, 0.5, WHITE)],
+    scatter: scatter('puff', 'self', 8, DUST, 1.8, 0.7, 1.6, 0, 0.2),
+  }),
+  // Boulders fall in a line toward the aim.
+  avalanche: now({
+    stamps: [line('lane', 11, 1.6, 1.3, DUST)],
+    scatter: scatter('puff', 'line', 16, DUST, 0.9, 1.8, 0.8, 3, 0.3, 0.8),
   }),
   // Emberwright
   cinderling: now({
@@ -203,11 +210,16 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [flat('sigil', 'self', 2.2, 1, SKY), upright('arc', 'self', 1.8, 0.45, 2.4, SKY)],
     scatter: scatter('spark', 'self', 10, SKY, 3, 3),
   }),
+  vent: now({
+    stamps: [flat('flames', 'self', 0, 0.6, FLAME), flat('shock', 'self', 0, 0.5, FLAME)],
+    scatter: scatter('puff', 'self', 14, DUST, 2.2, 2.4, 2, 0, 0.26, 0.8),
+  }),
   stormring: now({
     stamps: [flat('sigil', 'self', 0, 1.4, SKY), flat('shock', 'self', 0, 0.6, SKY)],
     scatter: scatter('spark', 'self', 8, SKY, 3, 1.6),
   }),
-  glaciate: now({
+  // The lance's streak, which is also the beam of its Rime fork.
+  icelance: now({
     stamps: [line('lane', 9, 0.7, 0.8, FROST), flat('snowflake', 'self', 1.2, 0.8, FROST)],
     scatter: scatter('mote', 'line', 14, WHITE, 0.4, 0.8, 0.4, 0.5, 0.07, 0.9),
   }),
@@ -268,18 +280,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   redline: now({
     stamps: [flat('underline', 'aim', 1.4, 0.7, RED), upright('asterisk', 'aim', 0.55, 0.45, 1.6, RED)],
   }),
-  whiteout: now({
-    stamps: [flat('shock', 'self', 0, 0.55, WHITE), flat('sheet', 'self', 1.6, 0.7, FROST)],
-    scatter: scatter('puff', 'self', 12, WHITE, 2.6, 0.8, 0.7, 0, 0.32),
-  }),
   stet: now({
     stamps: [worn('hex', 1.2, 0.9, 0.9, MUSTARD), worn('asterisk', 0.4, 0.8, 2.4, MUSTARD)],
   }),
-  footnote: now({ stamps: [flat('asterisk', 'aim', 1, 1.3, VIOLET), flat('mark', 'aim', 0, 1.3, VIOLET)] }),
-  correction: now({
-    stamps: [upright('caret', 'self', 0.55, 0.9, 2.5, FROST), flat('ring', 'self', 1.6, 0.5, FROST)],
-    scatter: scatter('heal', 'self', 7, FROST, 0.6, 1.1, 0, 0, 0.16, 0.9),
+  write_word: now({
+    stamps: [flat('asterisk', 'aim', 0.9, 1.1, VIOLET), flat('loop', 'aim', 0, 0.6, INK)],
+    scatter: scatter('mote', 'aim', 5, INK, 0.4, 1.4),
   }),
+  read_aloud: now({
+    stamps: [flat('shock', 'self', 3, 0.5, VIOLET), flat('scrawl', 'self', 2.4, 0.8, INK)],
+    scatter: scatter('mote', 'self', 8, INK, 1.6, 1.2),
+  }),
+  footnote: now({ stamps: [flat('asterisk', 'aim', 1, 1.3, VIOLET), flat('mark', 'aim', 0, 1.3, VIOLET)] }),
   turnpage: now({
     stamps: [line('lane', 7, 0.9, 0.45, DUST), upright('sheet', 'self', 0.9, 0.6, 1)],
     scatter: scatter('leaf', 'line', 12, WHITE, 0.8, 1.6),
@@ -293,13 +305,6 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     scatter: scatter('mote', 'self', 8, INK, 0.5, 1.8, 1.4, 6, 0.12),
   }),
   circle: now({ stamps: [flat('loop', 'aim', 0, 1.2, RED)] }),
-  underline: now({
-    stamps: [flat('underline', 'self', 1.5, 0.9, RED), worn('asterisk', 0.3, 0.7, 2.4, RED)],
-  }),
-  ditto: now({
-    stamps: [worn('caret', 0.32, 0.7, 2.4, INK), flat('loop', 'self', 1.3, 0.8, INK)],
-    scatter: scatter('mote', 'self', 6, INK),
-  }),
   palimpsest: now({
     stamps: [flat('sheet', 'self', 3.2, 1.1, DUST), flat('scrawl', 'self', 5, 1.2, VIOLET)],
     scatter: scatter('leaf', 'self', 18, WHITE, 5, 2.6),
@@ -319,10 +324,6 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   redpen: now({
     stamps: [flat('loop', 'self', 0, 1.2, RED), flat('zone', 'self', 0, 1.2, RED)],
     scatter: scatter('spark', 'self', 12, RED, 4, 2),
-  }),
-  blankpage: now({
-    stamps: [flat('sheet', 'self', 0, 1.2, WHITE), flat('shock', 'self', 0, 0.7, WHITE)],
-    scatter: scatter('leaf', 'self', 24, WHITE, 5, 2.4),
   }),
 };
 

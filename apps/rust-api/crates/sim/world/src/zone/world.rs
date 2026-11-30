@@ -503,6 +503,7 @@ pub(crate) struct StatusKeys {
     pub warded: StatusId,
     pub taunted: StatusId,
     pub sheltered: StatusId,
+    pub rooted: StatusId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -546,6 +547,7 @@ pub(crate) struct ParamKeys {
     pub block: ParamId,
     pub haste: ParamId,
     pub taunt: ParamId,
+    pub root: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -601,6 +603,7 @@ impl Keys {
             warded: status_key(db, "warded")?,
             taunted: status_key(db, "taunted")?,
             sheltered: status_key(db, "sheltered")?,
+            rooted: status_key(db, "rooted")?,
         };
         let p = ParamKeys {
             reach: param_key(db, "reach"),
@@ -642,6 +645,7 @@ impl Keys {
             block: param_key(db, "block"),
             haste: param_key(db, "haste"),
             taunt: param_key(db, "taunt"),
+            root: param_key(db, "root"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),

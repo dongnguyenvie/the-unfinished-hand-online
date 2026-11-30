@@ -42,6 +42,8 @@ use rb_sim_world::zone::{
 const WINDOW: f32 = 30.0;
 /// Ticks a second (`ZoneConfig::dungeon`).
 const HZ: f32 = 20.0;
+/// Words the Glossator writes before reading them.
+const PAGE: usize = 3;
 /// Monsters in the pack.
 const PACK: usize = 8;
 /// A class's DPS may be this fraction of its level's median, at least.
@@ -84,7 +86,7 @@ const PLANS: [Plan; 6] = [
             "icelance",
             "chainlightning",
             "inkfall",
-            "blizzard",
+            "vent",
         ],
         rotation: &[4, 1, 2, 3, 0],
         passive: "",
@@ -135,8 +137,8 @@ const PLANS: [Plan; 6] = [
             "strikethrough",
             "blot",
             "redline",
-            "whiteout",
-            "circle",
+            "write_word",
+            "read_aloud",
         ],
         rotation: &[5, 2, 1, 3, 4, 0],
         passive: "",
@@ -432,6 +434,9 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
     };
     // What a cast needs in hand: its `cost` and its `minUnit` (#205).
     let (cost_key, min_key) = (key("cost"), key("minUnit"));
+    // A channel (`drain`) is started with enough for its whole length, and not again while it
+    // runs: a player does not restart a spin every swing.
+    let (drain_key, dur_key, tick_key) = (key("drain"), key("duration"), key("tick"));
 
     let mut run = Run::default();
     let mut current: Option<usize> = None;
@@ -484,13 +489,37 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
             if def.pet.is_some_and(|pet| !room_for(&w, ai, pet)) {
                 continue;
             }
+            // A page is read when it is full: `PAGE` Words down.
+            if plan.bar[s] == "read_aloud"
+                && w.skills()
+                    .glyphs()
+                    .iter()
+                    .filter(|g| g.owner() == a)
+                    .count()
+                    < PAGE
+            {
+                continue;
+            }
             let need = |k: Option<rb_sim_content::ids::ParamId>| {
                 w.avatars().build[ai]
                     .skill(id)
                     .and_then(|s| k.and_then(|k| s.params.get(k)))
                     .unwrap_or(0.0)
             };
-            if need(cost_key).max(need(min_key)) > resource {
+            let drain = need(drain_key);
+            let whole = if drain > 0.0 {
+                if w.skills()
+                    .areas()
+                    .iter()
+                    .any(|z| z.follow && z.owner() == a)
+                {
+                    continue;
+                }
+                drain * (need(dur_key) / need(tick_key).max(0.05)).ceil()
+            } else {
+                0.0
+            };
+            if need(cost_key).max(need(min_key)).max(whole) > resource {
                 continue;
             }
             slot = s;

@@ -71,6 +71,9 @@ pub mod meditation_flags {
     /// The room allows meditation.
     pub const ALLOWED: u8 = 1 << 0;
     pub const SITTING: u8 = 1 << 1;
+    /// Not of meditation: the skills changed and the points came back for free
+    /// (`ProgressState::tree_refunded`). A spare bit of this byte, so the layout is unchanged.
+    pub const TREE_REFUNDED: u8 = 1 << 2;
 }
 
 /// A saved loadout as the client shows it.
@@ -369,8 +372,11 @@ impl GearProgress {
                 });
             }
         }
+        if state.is_some_and(|s| s.tree_refunded) {
+            self.meditation |= meditation_flags::TREE_REFUNDED;
+        }
         if m.allowed {
-            self.meditation = meditation_flags::ALLOWED
+            self.meditation |= meditation_flags::ALLOWED
                 | if m.sitting {
                     meditation_flags::SITTING
                 } else {

@@ -17,6 +17,165 @@ Issue 209 PR A ([skill-effects.md](content/skill-effects.md)).
   the design's 15 %: folding them cannot save that much ([performance](performance.md#skill-effect-shapes-issue-209-pr-a-2026-12-01)).
   The Windows compile is still to be measured.
 
+## Glossator kit: written Words (2026-12-01)
+
+Issue 264 ([classes.md §8 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 34, one past the base: the content
+gained the `inscribe` behaviour, the `cast` trigger action, `near` on `sketch` and a status's `effects`. The zone wire
+and the render contract (4) are the base's. `TREE_VERSION` 3: five skills are cut here (§8 lists six; #267 already
+took Skip to the Margin out for Transpose), so every character that spent anything gets the free respec. Deploy server and web at the same commit.
+
+**Words.**
+
+- A written Word is the cast that wrote it, waiting. It goes off with the writer's numbers as they were when written;
+  Read Aloud adds its own: the spent ink, its rank (`coefRead`, since it has no `coef` that a rank could raise), Run-on
+  and Scholiast. Read Aloud is refused with nothing written, and costs and cools down nothing then. Its cooldown of 3 s
+  and the damage numbers are first values.
+- Footnote's Word of Binding shares the three-Word limit with Write a Word: past it, the writer's oldest goes. Ibid.
+  writes two on a ring of 1.6.
+- Only Living Word and Footnote go off underfoot. Dog-Ear's Word of Night is written halfway along the dash and waits
+  to be read. Turn the Page's `generate` is gone: its `fill` already wrote that ink.
+- **A finisher's Blot** is decided by the ink held when it is cast, as is Overwrite's second Strikethrough. The Blot
+  lands 0.25 s after what it was written under. The First Draft spends no ink and leaves none.
+
+**Other rules.**
+
+- **The Red Pen** is a buff whose status carries a `cast` trigger: every basic casts Redline free, with no cost,
+  cooldown or cast triggers, aimed where the basic was. A status that casts for free cannot be cast for free.
+- **Pentimento** draws its soldier the tick after the kill, since a soldier's own blow can be the kill and nothing is
+  drawn while the companions move. It counts as an aspect's soldier, so it shares that cap of two with Rough Sketch,
+  and gives way to a drafted one when the pool is full.
+- **Smudged** raises the burst of the three draft skills, so it adds to Rough Edges. Soldiers that Pentimento or Rough
+  Sketch draw do not burst.
+- **Where §8 names no enhancement** (new and reshaped skills): Write a Word's Words deal 20% more, Footnote's cooldown is
+  2 s shorter, Read Aloud's ink counts 25% more per point, Palimpsest's cooldown is 12 s shorter, The Red Pen's 14 s.
+- The validator takes a `cast` action only on `on: cast`, and a `sketch` with `near` only on `on: kill`.
+
+**Not built.** Words are not sent to the client, like traps: a player sees the cast and the Word going off, but no
+letters on the ground (§11 row 19, issue 209) and no count on the hero plate (row 18, issue 208).
+
+**`class_dps`** writes three Words before it reads them. The Glossator now sits near the median at 30 / 60 / 99
+([balance.md](content/balance.md)); its old pack lead came from Whiteout, which §8 cuts.
+
+## Emberwright kit (2026-12-01)
+
+Issue 261 ([classes.md §4 and §11](content/classes.md)). The Heat rules were on the base (#205, #204); this is the
+skill rows, forks, the new Vent, key passives and aspects. Rime Lance (`glaciate`) and Blizzard are cut, so
+`TREE_VERSION` is 2: every older character that spent a point gets its skill points back once, free.
+**Deploy server and web at the same commit.**
+
+**Shapes.** `CONTENT_FORMAT_VERSION` 33, one past the wave's 32: the `Effect::Element` variant (§2.2, Frost Vent) and
+`When::ResourceFull`. The zone wire and the render contract do not change. The status `overflow` (only the old
+Overflow key used it) is gone.
+
+- **While Overheated is `when: resource_full`.** An overflow holds the fill at its max and a vent ends it, so
+  Conflagration's fire bonus and Updraft are plain stat effects under that condition, with no new status.
+- **Updraft** hastes whenever the hero is Overheated, however it got there, once the fork is learned: +30% move speed,
+  +15% attack speed.
+- **Conflagration**'s 25% is on top of Overheat's 30% (1.3 × 1.25), not in place of it. Its 6 s is `overflowSeconds` 2
+  over the class's 4; Firestorm's own Overheat keeps the storm's length.
+- **Living Storm** keeps the class's 0.15% a point and adds 0.2%. The 20% storm damage and 8% crit are gone. Its vent
+  is a real vent, so a storm crit during Overheat ends it: that is the build's "never Overheat", not a guarantee.
+- **Overflow (key):** "at 100" is a full bar, so Deep Well moves it. It vents 50 and the nova does 2× weapon in 4 m.
+  Firestorm no longer makes this build Overheat, and Kiln-Heart does nothing on it.
+- **Permafrost** counts what one cast vented or consumed. Rime's beam vents over its ticks, 30 at most, so it never
+  reaches 40.
+- **Flame Wreath lost its Barrier.** The row lists knockback, Heat and no self-burn; Frost Ward is the class's Barrier
+  (#201).
+- **Rime** (Ice Lance A) is the 9 m beam: four strikes of 0.55, each venting a quarter of the 30 and 1.5% harder for
+  each point vented so far, so with a full 30 the strikes get 11.25%, 22.5%, 33.75% and 45% where the lance adds 45% at once. As every beam
+  does, it hits monsters only, never players. The client draws one frost streak for both forks.
+- **Kindle and Shatter** read the foe before the blow, so a cinder's own Burn does not set off its burst. Like Ember
+  Bolt's, the burst does not hit the struck foe again.
+- **Vent** is a 1.5 nova on an 8 s cooldown with no minimum Heat; the enhancement takes 2 s off (a wider radius would
+  do nothing for Chimney). Frost Vent's Freeze lasts 2 s. Chimney is a line 6 m long and 1.2 m to each side, at the
+  nova's coefficient, marked by blasts along it. Vent spends the Heat before it lands, so one cast during Overheat
+  ends it and does not get its fire bonus.
+- **Call the Storm** spreads its bolts over the nearest 16 foes within 8 m, in turn. A bolt follows its foe until it
+  lands, so it cannot be walked out of; with no foe it falls at random as before. Monsters only are aimed at (a player
+  near a bolt is still hit). Since every bolt now lands, the coefficient went from 1.8 to 0.8
+  ([balance.md](content/balance.md)). The +1 per 20 Heat reads the Heat held at the cast and spends none. Static
+  Charge's 4 Heat a bolt is a vent: it ends an Overheat.
+- **Glaze** returns 60% of what the Barrier soaks from a monster's direct blow as frost, with 0.3 Chill. **Cold Snap**
+  gets no Barrier from vented Heat. **Glacial Shell** is 8% of life for each foe left Frozen, 5 at most, for 6 s.
+  **Eye of the Storm** is 40% more within 2.5 m of the storm's centre.
+- **Aspects.** Kiln-Heart (2×) and Quenching (3 lances, from 30 Heat) roll no range. Quenching's lances each keep the
+  full damage. Glacier's Heart keeps its id, so worn ones now keep Frost Ward's Barrier: it is set to an hour, and
+  a Barrier raised over it by anything else lasts as long. Death or a new zone ends it.
+- **The client's effect and icon** for a fork are the skill's own (a fork's own drawing is #209). Element conversion
+  shows in the damage numbers, not in the cast effect.
+
+## Warden kit and the one-time free respec (2026-12-01)
+
+Issue 260 ([classes.md §3 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 32, the zone wire (…0019) and the
+render contract (4) stay at the base's numbers: no table, field, event or message layout changed. The new
+`TriggerAction::Spread` is a variant appended to a closed enum, the new stats and params are data. Deploy server and
+web at the same commit.
+
+**Free respec** (§11 row 6).
+
+- **In the journey JSON.** The character state is columns, not one JSON blob, so `tree_version` (and
+  `tree_refunded`, the reason line) live in `journey`, serde-defaulted: no SQL migration.
+- **One number, in code.** `TREE_VERSION` is a constant in `rb_game_ticket::mmo`, which the API (new characters) and
+  the game node (loads) both read. It covers every class: raising it refunds each older character that spent
+  anything, also in a class whose kit did not change (the Cyborg's maxed tree too). The wave's kits ship in one
+  deploy, so a number per class would buy nothing. Later kit PRs only raise it.
+- **Only when there is something to give back.** A saved tree of just the starting skills at rank 1 gets no refund
+  and no line. The saved keys are read, so ranks in a cut skill (Gash) count. Attributes and mastery are untouched,
+  and no gold moves.
+- **The line stays until a skill is learned**, in the skill panel, with a toast once a session. It travels in a spare
+  bit of `OwnerGear`'s meditation byte.
+
+**Warden.** Numbers the design leaves out are first values; only the `class_dps` table measured them.
+
+- **Whirl** deals 0.6 a turn every 0.4 s and drains 7 (at least 7 to cast). **No basic attack while it spins:**
+  basics give more Resolve than the spin drains, so an auto-attack would keep Long Spin up forever. Other skills can
+  be cast; casting Whirl again replaces the spin. What it drains counts as spent for Hold the Line. A Barrier does not
+  stack, so each turn raises it to what the channel has taken in all, as one cast of that size would. Long Spin is
+  data (`duration` 30, longer than any Resolve lasts).
+- **Hearth's Wrath** names its skills instead of the `core` tag: `consume` on Whirl would empty it before the first
+  turn. A pool skill with `consume` now counts its `cost` in `perUnit` ("for each point spent"). Whirl under Wrath
+  spins until empty and grows 1% for each point drained.
+- **`consumeDot`** (Red Harvest) lands what is left of Bleed and of Poison before the blow, whoever laid them, so
+  Reaping's own new Bleed stays. The caster gets the kill, and its kill triggers fire.
+- **Bloodrage** spreads on any kill credited to the Warden, its own Bleed's ticks included: a copy at full length to
+  the 3 foes nearest within 5 paces. The `bloodrage` status stays in the data but nothing grants it.
+- **Unbroken** is two stats under `when: barrier`: `holdDecay` and `tauntedLess`. "Taunted foes" is a monster under
+  any Taunt, and only its hits on the Warden are cut. The old 15% less damage at high Resolve is gone.
+- **Last Stand** loses its +50% damage and −30% damage taken. "What it held" is the damage past 1 life, after the
+  Barrier; half comes back as a heal (healing bonuses apply). A duel still ends at 1 life. In open PvP and the arena
+  the floor holds, which is not balance-tested.
+- **Earthsplitter** breaks the Barrier when it is cast, not when it lands, and the bonus is not stepped (35% broken is
+  +175%). Hearthstone keeps the Barrier and still gives the bonus.
+- **Leap's `pull`** is a reach: foes within 5 paces are dragged to 1 pace from the landing (bosses and what cannot be
+  knocked back stay). Its old knockback is gone. A zone's own `pull` is now the only one that drags each tick, so the
+  Earthwake aspect's fire does not.
+- **Rebuke** counts every foe within 8 paces that the Warden holds Taunted (by any skill), at most five.
+- **Flare** replaced its 3 s cooldown with a condition: the foe was Burning before the stroke. The burst includes it.
+- **Hearth Ward** needs the brand to be burning: 6% Barrier for 4 s.
+- **Rallying Cry** gives the new `warcry` status in place of Rallied (which Ironbound and Gall's Nib still give).
+  Hearth Song heals 10%, War Drum gives 20% attack speed (`wardrum`).
+- **Full Circle** no longer costs 10% damage: the design lists only the arc.
+- **Aspects** Rebounding (3 paces) and Hearthstone (10 s) roll no range. Unending Whirl keeps its id, so worn ones
+  now halve the drain.
+- **`class_dps`** starts a channel only with Resolve for its whole length and does not restart a running one.
+  Without that the priority list recast Whirl every swing (557 DPS at 30).
+
+## Phone HUD: pets side by side, bare chat preview, equal target buttons (2026-12-01)
+
+Issue #258. CSS only; the desktop HUD is unchanged.
+
+- **Target frame.** The "⋯" sat in the name's row and a long name pushed it under the ✕. Both are now the same
+  square (44 px, 36 px on the narrow upright plate), side by side outside the text's space.
+- **Pet strip.** Four orders no longer fit beside a life bar in the compact frame. They have a full row of their own,
+  and companions share the row above as columns, so three are as tall as one. With several out, the bond level is
+  hidden on the phone (a fallen one's countdown replaces its name). At 300 px tall or less the buttons are 24 px,
+  under the 36 px used in sheets: at 286 px about 46 px are left between the party pill and the stick.
+- **Chat preview.** No plate, replacing the "persistent plate" choice below: the lines stay as long as before, as
+  text with a paper halo. Its width now ends before the tonics, which it overlapped beside a party or pet frame at
+  667 × 375 and 568 × 320.
+- **Talk prompt.** The one-line vendored button let a long name run out of it on those two sizes; it now wraps, in
+  15 px print up to 700 px wide, keeping its 44 px height so nothing above it moves.
+
 ## Sketch soldiers are a second block of the companion pool (2026-12-01)
 
 Issue 189 ([classes.md §2.2 and §8](content/classes.md)). The Glossator's drafts reuse the Tamer's companion runtime.

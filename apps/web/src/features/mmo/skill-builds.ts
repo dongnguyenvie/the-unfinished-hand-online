@@ -11,14 +11,14 @@ export interface Build {
 
 export const BUILDS = [
   { id: 'wall', skills: ['bash', 'charge', 'shieldwall', 'ironhide', 'hauling', 'whirl'], key: 'unbroken' },
-  { id: 'ledger', skills: ['strike', 'gash', 'reaping', 'whirl', 'leap', 'earthsplitter'], key: 'bloodrage' },
+  { id: 'ledger', skills: ['strike', 'reaping', 'whirl', 'leap', 'earthsplitter'], key: 'bloodrage' },
   { id: 'cinder', skills: ['cinderstroke', 'pyreline', 'brand', 'avalanche'], key: 'cinderoath' },
   {
     id: 'pyre',
-    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'firestorm'],
+    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'vent', 'firestorm'],
     key: 'conflagration',
   },
-  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'] },
+  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'], key: 'shatter' },
   { id: 'storm', skills: ['spark', 'chainlightning', 'stormring', 'stormcall'], key: 'livingstorm' },
   { id: 'longshot', skills: ['quickshot', 'piercingshot', 'huntersmark', 'hawkseye'], key: 'precision' },
   { id: 'venom', skills: ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'rainofarrows'], key: 'venomous' },
@@ -34,8 +34,16 @@ export const BUILDS = [
   },
   { id: 'bonded', skills: ['lash', 'sketch_mastiff', 'scamper', 'great_sketch'], key: 'bonded_hand' },
   { id: 'brood', skills: ['sketch_beetle', 'sketch_moth', 'sic', 'redraw', 'heel'], key: 'great_beast' },
-  { id: 'summoner', skills: ['inkflick', 'blot', 'transpose'], key: 'pentimento' },
-  { id: 'words', skills: ['inkflick', 'rubric', 'nibstroke', 'footnote', 'circle', 'palimpsest'], key: 'scholiast' },
+  {
+    id: 'summoner',
+    skills: ['inkflick', 'blot', 'draft_sword', 'draft_archer', 'transpose', 'first_draft'],
+    key: 'pentimento',
+  },
+  {
+    id: 'words',
+    skills: ['inkflick', 'rubric', 'nibstroke', 'write_word', 'footnote', 'read_aloud', 'circle', 'palimpsest'],
+    key: 'scholiast',
+  },
   { id: 'duelist', skills: ['nibstroke', 'rubric', 'strikethrough', 'redline', 'stet', 'redpen'], key: 'overwrite' },
 ] as const satisfies readonly Build[];
 

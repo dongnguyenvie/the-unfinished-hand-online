@@ -22,7 +22,9 @@ closed!(When {
     ResourceLow,
     Healthy,
     Injured,
-    Barrier
+    Barrier,
+    // At its max: a fill that overflows is held there (Overheated, #261).
+    ResourceFull
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.
@@ -76,6 +78,22 @@ pub enum TriggerAction {
         cap: u8,
         power: Num,
         duration: Num,
+        /// Above 0, only for a foe killed within this many metres of one of the owner's
+        /// soldiers; the new soldier is drawn where the foe fell (Pentimento).
+        #[serde(default)]
+        near: f32,
+    },
+    /// `on: kill` only: when the foe that died held `status`, copies it (its full length and
+    /// potency) onto the `count` foes nearest within `radius` (Bloodrage).
+    Spread {
+        status: StatusId,
+        count: u8,
+        radius: f32,
+    },
+    /// Casts `skill` for free at what the triggering cast aimed at: no cost, no cooldown and
+    /// no cast triggers, with the owner's ranks in it if any (The Red Pen).
+    Cast {
+        skill: SkillId,
     },
 }
 
@@ -140,13 +158,16 @@ pub enum Effect {
         when: Option<When>,
         actions: Vec<TriggerAction>,
     },
+    /// `skill` deals `element` instead of its own: its hits, its marks and its element tag.
+    Element { skill: SkillId, element: Element },
 }
 
 closed!(
-    /// The 18 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// The 19 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
     /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
-    /// `swap` trades places with a companion, a soldier or a monster (`classes.md` §2.2).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap }
+    /// `swap` trades places with a companion, a soldier or a monster; `inscribe` writes glyphs
+    /// on the ground (`classes.md` §2.2).
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe }
 );
 closed!(Anim {
     Swing,
@@ -405,6 +426,10 @@ pub struct StatusDef {
     pub mods: Vec<StatMod>,
     #[serde(default)]
     pub cast_bonus: Option<CastBonus>,
+    /// Effects that hold while the status does, gathered into the build like a passive's
+    /// (The Red Pen). A [`Num`] reads the status's potency (`x`).
+    #[serde(default)]
+    pub effects: Vec<Effect>,
     #[serde(default)]
     pub tint: Option<Rgb>,
 }

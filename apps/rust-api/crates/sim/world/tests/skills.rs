@@ -379,7 +379,7 @@ fn warden_whirl_hits_all_around() {
 fn warden_rally_buffs_and_cools_down() {
     let mut t = Arena::new("rally");
     t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("rally"));
+    assert!(t.me("warcry"));
     assert!(t.cooldown("rally") > 10.0);
 }
 
@@ -608,13 +608,14 @@ fn emberwright_inkfall_leaves_fire() {
 }
 
 #[test]
-fn emberwright_blizzard_chills_an_area() {
-    let mut t = Arena::new("blizzard");
-    let m = t.foe(5.0, 0.0);
-    t.cast(None, 5.0, 0.0);
-    assert!(t.sees(m, "chill", 1.5));
-    let log = t.run(3.0);
-    assert!(log.hits_on(m) >= 4, "{log:?}");
+fn emberwright_vent_dumps_its_heat_around_it() {
+    let mut t = Arena::new("vent");
+    let near = [t.foe(3.0, 0.0), t.foe(-3.0, 0.0)];
+    let log = t.cast_and_run(None, 1.0, 0.0, 0.8);
+    for m in near {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+    assert!(t.resource() < 1.0e-3, "{}", t.resource());
 }
 
 #[test]
@@ -977,8 +978,11 @@ fn cast_watching(t: &mut Arena, m: MonsterRef, dx: f32, statuses: &[&str]) -> (L
 }
 
 #[test]
-fn warden_gash_opens_a_bleed() {
-    basic_hits_and_builds("gash", 1.4, Some("bleed"));
+fn warden_strikes_gash_fork_opens_a_bleed() {
+    let mut t = Arena::with("strike", "strike:a");
+    let m = t.foe(1.4, 0.0);
+    t.cast(Some(m), 1.4, 0.0);
+    assert!(t.sees(m, "bleed", 1.0));
 }
 
 #[test]
@@ -1079,7 +1083,7 @@ fn emberwright_cinderling_flies_and_burns() {
 }
 
 #[test]
-fn emberwright_flamewreath_burns_and_shields() {
+fn emberwright_flamewreath_burns_and_raises_no_barrier() {
     let mut t = Arena::new("flamewreath");
     let m = t.foe(2.0, 0.0);
     t.cast(None, 1.0, 0.0);
@@ -1090,7 +1094,7 @@ fn emberwright_flamewreath_burns_and_shields() {
         shielded |= t.w.avatars().life[t.i()].barrier > 0.0;
         burnt |= t.on(m, "burn");
     }
-    assert!(log.hits_on(m) >= 1 && shielded && burnt, "{log:?}");
+    assert!(log.hits_on(m) >= 1 && !shielded && burnt, "{log:?}");
 }
 
 #[test]
@@ -1106,6 +1110,8 @@ fn emberwright_emberstep_leaps_and_leaves_fire() {
 #[test]
 fn emberwright_stormcall_strikes_ten_times() {
     let mut t = Arena::new("stormcall");
+    // With no Heat held: each 20 would add a bolt.
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
     let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
     assert_eq!(log.blasts, 10, "{log:?}");
 }
@@ -1120,8 +1126,8 @@ fn emberwright_stormring_follows_and_strikes() {
 }
 
 #[test]
-fn emberwright_glaciate_chills_a_line() {
-    let mut t = Arena::new("glaciate");
+fn emberwright_icelance_rime_fork_chills_a_line_with_a_beam() {
+    let mut t = Arena::with("icelance", "icelance:a");
     let line = [t.foe(3.0, 0.0), t.foe(6.0, 0.0), t.foe(8.0, 0.0)];
     let (log, seen) = cast_watching(&mut t, line[0], 3.0, &["chill"]);
     for m in line {
@@ -1287,14 +1293,6 @@ fn glossator_redline_jumps() {
 }
 
 #[test]
-fn glossator_whiteout_chills_all_around() {
-    let mut t = Arena::new("whiteout");
-    let m = t.foe(2.5, 0.0);
-    let (log, seen) = cast_watching(&mut t, m, 1.0, &["chill"]);
-    assert!(log.hits_on(m) >= 1 && seen[0], "{log:?}");
-}
-
-#[test]
 fn glossator_stet_rewind_restores_the_life_lost() {
     let mut t = Arena::new("stet");
     t.foe(1.2, 0.0);
@@ -1310,20 +1308,27 @@ fn glossator_stet_rewind_restores_the_life_lost() {
 #[test]
 fn glossator_footnote_waits_for_a_reader() {
     let mut t = Arena::new("footnote");
-    t.cast_and_run(None, 7.0, 0.0, 0.8);
-    assert_eq!(t.w.skills().traps().len(), 1);
-    let m = t.foe(7.0, 0.0);
-    assert!(t.sees(m, "vulnerable", 1.5));
-    assert!(t.w.skills().traps().is_empty());
+    t.cast_and_run(None, 0.0, 0.0, 0.8);
+    assert_eq!(t.w.skills().glyphs().len(), 1);
+    let m = t.foe(0.8, 0.0);
+    assert!(t.sees(m, "rooted", 1.5));
+    assert!(t.w.skills().glyphs().is_empty());
 }
 
 #[test]
-fn glossator_correction_heals() {
-    let mut t = Arena::new("correction");
-    t.w.set_vitals(t.a, 10.0, 1.0e9);
-    t.cast_and_run(None, 1.0, 0.0, 3.5);
-    let max = t.w.avatars().life[t.i()].max_hp;
-    assert!(t.hp() > max * 0.25, "{}", t.hp());
+fn glossator_write_word_waits_to_be_read() {
+    let mut t = Arena::new("write_word");
+    let log = t.cast_and_run(None, 7.0, 0.0, 0.8);
+    assert_eq!(log.blasts, 0);
+    assert_eq!(t.w.skills().glyphs().len(), 1);
+}
+
+#[test]
+fn glossator_read_aloud_needs_something_written() {
+    let mut t = Arena::new("read_aloud");
+    t.cast(None, 1.0, 0.0);
+    assert_eq!(t.run(0.5).casts, 0);
+    assert_eq!(t.cooldown("read_aloud"), 0.0);
 }
 
 #[test]
@@ -1368,20 +1373,6 @@ fn glossator_circle_marks_for_the_reader() {
 }
 
 #[test]
-fn glossator_underline_adds_weight() {
-    let mut t = Arena::new("underline");
-    t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("underlined"));
-}
-
-#[test]
-fn glossator_ditto_repeats_the_next_core() {
-    let mut t = Arena::new("ditto");
-    t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("ditto"));
-}
-
-#[test]
 fn glossator_palimpsest_writes_six_times() {
     let mut t = Arena::new("palimpsest");
     let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
@@ -1389,20 +1380,15 @@ fn glossator_palimpsest_writes_six_times() {
 }
 
 #[test]
-fn glossator_redpen_follows_and_marks_up() {
+fn glossator_redpen_adds_a_red_line_to_the_basic() {
     let mut t = Arena::new("redpen");
-    let m = t.foe(3.0, 0.0);
-    let (log, seen) = cast_watching(&mut t, m, 1.0, &["burn"]);
-    assert!(log.hits_on(m) >= 3 && seen[0], "{log:?}");
-    assert_eq!(t.w.skills().areas().len(), 1);
-}
-
-#[test]
-fn glossator_blankpage_stops_the_page() {
-    let mut t = Arena::new("blankpage");
-    let m = t.foe(5.0, 0.0);
-    t.cast(None, 1.0, 0.0);
-    assert!(t.sees(m, "freeze", 1.2));
+    let m = t.foe(6.0, 0.0);
+    t.cast_and_run(None, 1.0, 0.0, 0.8);
+    assert!(t.me("redpen"));
+    t.slot = 0;
+    let log = t.cast_and_run(Some(m), 6.0, 0.0, 1.0);
+    assert!(log.chains >= 1, "{log:?}");
+    assert_eq!(t.cooldown("redline"), 0.0);
 }
 
 // The drafts (#189): sketch soldiers; `tests/sketch_soldiers.rs` has their rules.
@@ -1832,35 +1818,17 @@ fn a_skill_cast_event_carries_the_fork_and_the_hit_delay() {
 
 #[test]
 fn a_cast_trigger_of_an_upgrade_runs() {
-    // Rally's first upgrade heals 15 % on cast.
-    let (mut sheet, _) = sheet_for("rally");
-    let tree = build_tree(db(), sheet.class_id);
-    let node = tree
-        .nodes()
-        .iter()
-        .find(|n| {
-            n.effects(db()).iter().any(|e| {
-                matches!(e, rb_sim_content::combat::Effect::Trigger { skill, .. }
-                        if *skill == Some(skill_id("rally")))
-            })
-        })
-        .expect("rally has a trigger upgrade");
-    sheet.tree.set_rank(node.index, 1);
-    let mut t = Arena::new("rally");
-    t.w.set_sheet(t.a, &sheet);
-    t.w.set_vitals(t.a, 10.0, 0.0);
+    // Last Stand's second upgrade fills the resource on cast.
+    let mut t = Arena::with("laststand", "laststand:b");
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
     t.cast(None, 1.0, 0.0);
     t.w.tick();
-    assert!(
-        t.hp() > 10.0 + t.w.avatars().life[t.i()].max_hp * 0.1,
-        "{}",
-        t.hp()
-    );
+    assert!(t.resource() > 90.0, "{}", t.resource());
 }
 
 #[test]
 fn leaving_takes_the_missiles_and_areas_away() {
-    let mut t = Arena::new("blizzard");
+    let mut t = Arena::new("rainofarrows");
     t.foe(5.0, 0.0);
     t.cast_and_run(None, 5.0, 0.0, 1.0);
     assert_eq!(t.w.skills().areas().len(), 1);
@@ -1891,6 +1859,10 @@ fn brawl(seed: u64, loadout: usize) -> ZoneWorld {
         let group = i / db().classes.len() + loadout;
         for slot in 1..BAR_SIZE {
             sheet.bar[slot] = Some(own[(slot + group * (BAR_SIZE - 1)) % own.len()]);
+        }
+        // Read Aloud is refused with nothing written: a writer takes the basic's slot.
+        if sheet.bar.contains(&Some(skill_id("read_aloud"))) {
+            sheet.bar[0] = Some(skill_id("write_word"));
         }
         // The second half of the avatars has every enhancement, upgrade and passive.
         if i >= 8 {

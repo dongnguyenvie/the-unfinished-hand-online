@@ -1,7 +1,7 @@
 // Ported from Brushwild (MIT) src/game/systems/status.ts — see THIRD_PARTY_NOTICES.md
 //! Statuses (`docs/specs/mmo.md` §8.3 step 6): apply rules, DoT ticks, expiry.
 
-use rb_sim_content::combat::Stacking;
+use rb_sim_content::combat::{Stacking, StatusDef};
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::StatusId;
 
@@ -24,11 +24,13 @@ pub(crate) fn stopped(s: &Statuses, k: &Keys) -> bool {
     s.has(k.s.stun) || s.has(k.s.freeze)
 }
 
-/// Walking speed factor from chill and slow (`speedMul`).
+/// Walking speed factor from chill, slow and root (`speedMul`).
 pub(crate) fn speed_mul(s: &Statuses, k: &Keys) -> f32 {
     let mut m = 1.0;
     for st in s.as_slice() {
-        if st.id == k.s.chill {
+        if st.id == k.s.rooted {
+            return 0.0;
+        } else if st.id == k.s.chill {
             m *= 1.0 - st.potency.min(0.6);
         } else if st.id == k.s.slow {
             m *= 1.0 - st.potency.min(0.7);
@@ -39,7 +41,13 @@ pub(crate) fn speed_mul(s: &Statuses, k: &Keys) -> f32 {
 
 #[inline]
 fn is_cc(k: &Keys, id: StatusId) -> bool {
-    id == k.s.stun || id == k.s.freeze || id == k.s.chill || id == k.s.slow
+    id == k.s.stun || id == k.s.freeze || id == k.s.chill || id == k.s.slow || id == k.s.rooted
+}
+
+/// A status the avatar's build reads: gaining or losing it compiles the build again.
+#[inline]
+fn changes_build(def: &StatusDef) -> bool {
+    !def.mods.is_empty() || !def.effects.is_empty()
 }
 
 /// Adds or merges `id` into `list` (the shared part of `apply`).
@@ -118,16 +126,12 @@ pub(crate) fn apply_avatar(
     }
     merge(w, &mut list, id, dur, potency, stacks, None);
     w.avatars.statuses[a] = list;
-    if w.db
-        .statuses
-        .get(id.index())
-        .is_some_and(|d| !d.mods.is_empty())
-    {
+    if w.db.statuses.get(id.index()).is_some_and(changes_build) {
         w.avatars.dirty[a] = true;
     }
 }
 
-/// Ends the stun, freeze, chill and slow on avatar `a` (`cleanse`).
+/// Ends the stun, freeze, chill, slow and root on avatar `a` (`cleanse`).
 pub(crate) fn cleanse_avatar(w: &mut ZoneWorld, a: usize) {
     let k = w.keys;
     let before = w.avatars.statuses[a].len();
@@ -166,7 +170,7 @@ pub(crate) fn apply_monster(
         return;
     }
     let k = w.keys;
-    if id == k.s.stun || id == k.s.freeze {
+    if id == k.s.stun || id == k.s.freeze || id == k.s.rooted {
         let info = &w.monsters.info[m];
         if info.boss() {
             dur *= 0.35;
@@ -281,10 +285,7 @@ fn run_avatar(w: &mut ZoneWorld, a: usize) {
             return true;
         }
         barrier_off |= s.id == k.s.warded;
-        mods_off |= db
-            .statuses
-            .get(s.id.index())
-            .is_some_and(|d| !d.mods.is_empty());
+        mods_off |= db.statuses.get(s.id.index()).is_some_and(changes_build);
         false
     });
     w.avatars.statuses[a] = list;

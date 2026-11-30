@@ -405,6 +405,15 @@ pub enum ResolvedTriggerAction {
         cap: u8,
         power: f32,
         duration: f32,
+        near: f32,
+    },
+    Cast {
+        skill: SkillId,
+    },
+    Spread {
+        status: StatusId,
+        count: u8,
+        radius: f32,
     },
 }
 
@@ -453,13 +462,25 @@ impl ResolvedTriggerAction {
                 cap,
                 power,
                 duration,
+                near,
             } => Self::Sketch {
                 pet,
                 count,
                 cap,
                 power: power.eval(x, 1.0),
                 duration: duration.eval(x, 1.0),
+                near,
             },
+            TriggerAction::Spread {
+                status,
+                count,
+                radius,
+            } => Self::Spread {
+                status,
+                count,
+                radius,
+            },
+            TriggerAction::Cast { skill } => Self::Cast { skill },
         }
     }
 }
@@ -549,6 +570,10 @@ pub enum ResolvedEffect {
         when: Option<When>,
         actions: TriggerActions,
     },
+    Element {
+        skill: SkillId,
+        element: Element,
+    },
 }
 
 /// Evaluates a content [`Effect`] with runtime roll/potency `x`.
@@ -627,6 +652,7 @@ pub fn resolve_effect(db: &ContentDb, effect: &Effect, x: f32) -> Option<Resolve
                 actions: resolved_actions,
             })
         }
+        &Effect::Element { skill, element } => Some(ResolvedEffect::Element { skill, element }),
     }
 }
 

@@ -2,14 +2,14 @@
 // (`drink`) — see THIRD_PARTY_NOTICES.md
 //! Skills (`docs/specs/mmo.md` §8.3 steps 2 and 5): latched cast, evade and tonic actions, the
 //! cast itself (cost, cooldown, cast bonuses, aim), the input buffer, the queued skill of a
-//! pursued target and the build's triggers. The 14 behaviours, the pending-action queue's actions
-//! and the missiles and areas are in [`behaviors`].
+//! pursued target and the build's triggers. The behaviours, the pending-action queue's actions
+//! and the missiles and areas are in [`behaviors`]; the written words are in [`glyphs`].
 //!
 //! [`Skills`] holds all of it, sized once in `ZoneWorld::new`.
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{Anim, Behavior, SkillDef, Target, TriggerOn, When};
-use rb_sim_content::common::{SkillCategory, SkillTag};
+use rb_sim_content::common::{Element, SkillCategory, SkillTag};
 use rb_sim_content::ids::{ParamId, SkillId, StatusId};
 use rb_sim_math::{len2, sin_cos, sqrt};
 
@@ -18,9 +18,10 @@ use crate::rpg::build::{CompiledParams, MAX_TRIGGER_RULES, TriggerRule};
 use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
-use crate::zone::state::{Cast, MonsterRef, NONE};
+use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
+use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::movement::yaw_from_dir;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
@@ -34,6 +35,8 @@ pub const MAX_SHOTS: usize = 512;
 pub const MAX_BLASTS: usize = 256;
 pub const MAX_AREAS: usize = 128;
 pub const MAX_TRAPS: usize = 128;
+/// Kills near which a foe may still show through as a soldier, waiting one tick.
+pub(crate) const MAX_SHOWN: usize = 32;
 /// A cast pressed during a wind-up is kept this long (`BUFFER`).
 pub const INPUT_BUFFER: f32 = 0.3;
 /// `EVADE`.
@@ -101,6 +104,8 @@ pub(crate) struct Aim {
 pub(crate) struct CastCtx {
     pub owner: u16,
     pub skill: SkillId,
+    /// The element it deals: the skill's, or the one the build converts it to.
+    pub element: Element,
     /// The compiled skill parameters at the time of the cast.
     pub params: CompiledParams,
     pub aim: Aim,
@@ -111,6 +116,8 @@ pub(crate) struct CastCtx {
     pub pierce: u8,
     /// Whom a `swap` trades places with, found when it was cast.
     pub partner: Partner,
+    /// The part of `more` the resource this cast read bought (Scholiast).
+    pub ink: f32,
 }
 
 impl CastCtx {
@@ -174,6 +181,27 @@ skill_keys! {
     // Sketch soldiers (#189).
     escorts => "escorts", ink_burst => "inkBurst", outside => "outside",
     pet_range => "petRange", threat => "threat", toughness => "toughness",
+    drain => "drain", spend_barrier => "spendBarrier", keep_barrier => "keepBarrier",
+    undying => "undying", undying_heal => "undyingHeal", line => "line",
+    consume_dot => "consumeDot", gen_per_taunted => "genPerTaunted", ally_heal => "allyHeal",
+    drum => "drum", ward => "ward", reflect_radius => "reflectRadius",
+    // The Emberwright kit (#261).
+    barrier_per_foe => "barrierPerFoe", column => "column", eye => "eye", eye_more => "eyeMore",
+    explode_burning => "explodeBurning", explode_chilled => "explodeChilled",
+    freeze_at => "freezeAt", freeze_for => "freezeFor", last_stun => "lastStun",
+    on_foes => "onFoes", reflect_chill => "reflectChill", rime => "rime", split => "split",
+    split_at => "splitAt", strike_vent => "strikeVent", units_per_count => "unitsPerCount",
+    // The Glossator's words (#264).
+    glyphs => "glyphs", glyph_life => "glyphLife", word => "word", step => "step",
+    coef_word => "coefWord", night_slow => "nightSlow", night_vuln => "nightVuln",
+    fire_burn => "fireBurn", iron_stun => "ironStun", speak => "speak", reads => "reads",
+    run_on => "runOn", linger => "linger", extra_word => "extraWord",
+    word_freeze => "wordFreeze", marked_ink => "markedInk", annotate => "annotate",
+    jump_ink => "jumpInk", extra_jumps => "extraJumps", kill_refill => "killRefill",
+    blot_at => "blotAt", blot => "blot", coef_blot => "coefBlot",
+    blot_radius => "blotRadius", blot_dur => "blotDur", ditto_at => "dittoAt",
+    twice => "twice", leave_ink => "leaveInk", dog_ear => "dogEar",
+    coef_read => "coefRead",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -222,13 +250,30 @@ pub(crate) struct Reflect {
     pub taunt: f32,
     /// The first tick it no longer holds.
     pub until: u64,
+    /// With a radius, the share also strikes every monster this near (Rebounding).
+    pub radius: f32,
+    /// What comes back: this element (none: physical), which Chills by `chill` (Glaze).
+    pub element: Option<Element>,
+    pub chill: f32,
+}
+
+/// Cannot fall (`undying`): life stops at 1 and a share of what the floor held back is healed
+/// when it ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Undying {
+    /// The tick it ends and heals; 0 when it does not hold.
+    pub until: u64,
+    /// Damage the floor of 1 life kept off.
+    pub held: f32,
+    /// The share of `held` healed at the end.
+    pub heal: f32,
 }
 
 /// One avatar's skill state.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AvatarSkills {
     /// Ticks left, by the skill's class ordinal.
-    cooldowns: [u16; SKILL_SLOTS],
+    pub(crate) cooldowns: [u16; SKILL_SLOTS],
     evade_cd: u16,
     tonic_cd: u16,
     potions: u16,
@@ -238,9 +283,15 @@ pub(crate) struct AvatarSkills {
     buffered: Option<(CastRequest, u16)>,
     wanted: Wanted,
     /// The cast that fires at its hit point.
-    winding: Option<CastCtx>,
+    pub(crate) winding: Option<CastCtx>,
     pub(crate) dash: Option<Dash>,
     pub(crate) reflect: Reflect,
+    pub(crate) undying: Undying,
+    /// The first tick a Barrier is kept through `spendBarrier` again (`keepBarrier`).
+    keep_ready: u64,
+    /// The ink of the last basic attack: what `inscribe` writes.
+    last_word: Word,
+    pub(crate) pen: Option<Pen>,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -266,7 +317,18 @@ impl AvatarSkills {
                 share: 0.0,
                 taunt: 0.0,
                 until: 0,
+                radius: 0.0,
+                element: None,
+                chill: 0.0,
             },
+            undying: Undying {
+                until: 0,
+                held: 0.0,
+                heal: 0.0,
+            },
+            keep_ready: 0,
+            last_word: Word::Night,
+            pen: None,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -279,6 +341,13 @@ impl AvatarSkills {
         self.winding = None;
         self.dash = None;
         self.reflect = Reflect::default();
+        self.undying = Undying::default();
+        self.pen = None;
+    }
+
+    #[inline]
+    pub(crate) fn last_word(&self) -> Word {
+        self.last_word
     }
 }
 
@@ -299,6 +368,10 @@ pub struct Skills {
     pub(crate) marked: StatusId,
     /// The next missile goes through more foes (`nock`).
     pub(crate) nocked: StatusId,
+    /// The party buff of a `drum` cast (War Drum).
+    pub(crate) wardrum: StatusId,
+    /// A Word on a foe with it goes off twice.
+    pub(crate) annotated: StatusId,
     /// Position of each skill among its class's skills, by skill id.
     ordinal: Vec<u8>,
     pub(crate) avatars: Vec<AvatarSkills>,
@@ -313,6 +386,10 @@ pub struct Skills {
     pub(crate) landing: Vec<Blast>,
     pub(crate) areas: Vec<Area>,
     pub(crate) traps: Vec<Trap>,
+    /// Words written on the ground.
+    pub(crate) glyphs: Vec<Glyph>,
+    /// `(owner, x, z)` of kills a soldier may be drawn from next tick (Pentimento).
+    pub(crate) shown: Vec<(u16, f32, f32)>,
     /// Actions, missiles and areas lost to a full pool.
     pub(crate) dropped: u32,
 }
@@ -341,6 +418,8 @@ impl Skills {
             haste: status("haste")?,
             marked: status("marked")?,
             nocked: status("nocked")?,
+            wardrum: status("wardrum")?,
+            annotated: status("annotated")?,
             ordinal,
             avatars: vec![AvatarSkills::new(); max_avatars],
             rewind: vec![Rewind::EMPTY; max_avatars],
@@ -351,6 +430,8 @@ impl Skills {
             landing: Vec::with_capacity(MAX_BLASTS),
             areas: Vec::with_capacity(MAX_AREAS),
             traps: Vec::with_capacity(MAX_TRAPS),
+            glyphs: Vec::with_capacity(MAX_GLYPHS),
+            shown: Vec::with_capacity(MAX_SHOWN),
             dropped: 0,
         })
     }
@@ -376,6 +457,12 @@ impl Skills {
     #[inline]
     pub fn traps(&self) -> &[Trap] {
         &self.traps
+    }
+
+    /// Words written on the ground.
+    #[inline]
+    pub fn glyphs(&self) -> &[Glyph] {
+        &self.glyphs
     }
 
     /// Actions waiting in the pending queue.
@@ -405,6 +492,11 @@ impl Skills {
             h.u32(u32::from(s.dash.is_some()));
             h.f32(s.reflect.share);
             h.u64(s.reflect.until);
+            h.u64(s.undying.until);
+            h.f32(s.undying.held);
+            h.u64(s.keep_ready);
+            h.u32(s.last_word as u32);
+            h.u32(u32::from(s.pen.is_some()));
         }
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
@@ -430,6 +522,14 @@ impl Skills {
             h.f32(t.z);
             h.f32(t.left);
         }
+        for g in &self.glyphs {
+            h.f32(g.x);
+            h.f32(g.z);
+            h.f32(g.left);
+            h.u32(g.word as u32);
+            h.u32(u32::from(g.spoken));
+        }
+        h.u32(self.shown.len() as u32);
     }
 }
 
@@ -580,6 +680,8 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.blasts.retain(|b| b.ctx.owner != a);
     w.skills.areas.retain(|z| z.ctx.owner != a);
     w.skills.traps.retain(|t| t.ctx.owner != a);
+    w.skills.glyphs.retain(|g| g.ctx.owner != a);
+    w.skills.shown.retain(|&(owner, ..)| owner != a);
 }
 
 /// Debug kit: every skill, evade and tonic cooldown of avatar `a` is over, and the tonics are full.
@@ -757,7 +859,7 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
 
 /// `aim`: the named target, else the current one, else the point, else the best foe in front.
 /// A `swap` takes the point first: it picks its partner by where the player points.
-fn aim(
+pub(crate) fn aim(
     w: &ZoneWorld,
     a: usize,
     def: &SkillDef,
@@ -898,6 +1000,25 @@ fn cast_flags(fork: u8, hit_at: f32) -> u8 {
     (fork & 3) | (steps << 2)
 }
 
+/// `spendBarrier`: the cast breaks the caster's Barrier and deals that much more for each
+/// tenth of max life broken. With `keepBarrier` seconds, once in that long the Barrier stays.
+fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
+    let k = w.skills.keys;
+    let per_tenth = params.get(k.spend_barrier).unwrap_or(0.0);
+    let l = w.avatars.life[a];
+    if per_tenth <= 0.0 || l.barrier <= 0.0 || l.max_hp <= 0.0 {
+        return 0.0;
+    }
+    let more = per_tenth * l.barrier / (l.max_hp * 0.1);
+    let keep = params.get(k.keep_barrier).unwrap_or(0.0);
+    if keep > 0.0 && w.tick >= w.skills.avatars[a].keep_ready {
+        w.skills.avatars[a].keep_ready = w.tick + ticks(w, keep);
+    } else {
+        combat::break_barrier(w, a);
+    }
+    more
+}
+
 /// Casts bar slot `slot`. False when it cannot be cast now.
 fn cast(
     w: &mut ZoneWorld,
@@ -922,6 +1043,10 @@ fn cast(
     if !resource::affordable(w, a, &params, &k) {
         return false;
     }
+    // A channel holds the weapon: no basic attack feeds the resource it drains.
+    if def.category == SkillCategory::Basic && behaviors::channeling(w, a) {
+        return false;
+    }
     let mut aim = aim(w, a, def, target, point);
     // A swap with nobody to trade with is not cast: it costs and cools down nothing.
     let mut partner = Partner::None;
@@ -931,13 +1056,40 @@ fn cast(
         };
         (partner, aim) = found;
     }
+    // A reading with nothing written is not cast either.
+    if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
+        return false;
+    }
     if cleanse {
         status::cleanse_avatar(w, a);
     }
+    // A fork may convert the skill; its element tag goes with it.
+    let element = w.avatars.build[a]
+        .skill(skill)
+        .map_or(def.element, |s| s.element);
     // The throttle reads the resource before this cast pays.
     let slow = resource::cast_slow(w, a);
-    let before = resource::before(w, a, def);
+    let before = resource::before(w, a, def, element);
+    // A beam that vents over its ticks splits by what it is about to take.
+    let beam_vent = if params.get(k.rime).unwrap_or(0.0) > 0.0 {
+        resource::ventable(w, a, &params, &k)
+    } else {
+        0.0
+    };
+    // What the avatar holds decides the Blot and the second cast, before the cost.
+    let held = w.avatars.life[a].resource;
+    let reaches = |p: &CompiledParams, key| p.get(key).is_some_and(|v| v > 0.0 && held >= v);
+    if reaches(&params, k.blot_at) {
+        params.set(k.blot, 1.0);
+    }
+    if reaches(&params, k.ditto_at) {
+        params.set(k.twice, 1.0);
+    }
     let (per_unit, units) = resource::pay(w, a, &params, &k);
+    let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);
+    if units > 0.0 && leave > w.avatars.life[a].resource {
+        w.avatars.life[a].resource = leave;
+    }
     if let Some(cd) = params.get(k.cooldown) {
         // A skill with charges owes one cooldown a cast; without them nothing is left to add to.
         let add = short_ticks(w, cd);
@@ -945,18 +1097,26 @@ fn cast(
         *c = c.saturating_add(add);
     }
     let (more, crit, pierce) = cast_bonus(w, a, def);
-    let more = more + per_unit;
-    resource::scale(w, &mut params, def.behavior, units, before.hot, &k);
+    let more = more + per_unit + spend_barrier(w, a, &params);
+    let bought = units + beam_vent;
+    resource::scale(w, a, &mut params, def.behavior, element, bought, before, &k);
     let ctx = CastCtx {
         owner: a as u16,
         skill,
+        element,
         params,
         aim,
         more,
         crit: crit + before.crit,
         pierce: pierce.max(before.pierce),
         partner,
+        ink: per_unit,
     };
+    if def.category == SkillCategory::Basic
+        && let Some(word) = Word::of_basic(def.element)
+    {
+        w.skills.avatars[a].last_word = word;
+    }
 
     if def.targeting != rb_sim_content::combat::Targeting::Own || def.behavior == Behavior::Nova {
         w.avatars.mv[a].yaw = yaw_from_dir(aim.dir_x, aim.dir_z);
@@ -1007,7 +1167,9 @@ fn cast(
     } else {
         w.skills.avatars[a].winding = Some(ctx);
     }
-    fire_triggers(w, a, TriggerOn::Cast, Some(skill), &def.tags, None);
+    let mut tags = [SkillTag::Basic; behaviors::MAX_CAST_TAGS];
+    let tags = behaviors::cast_tags(def, element, &mut tags);
+    fire_triggers(w, a, TriggerOn::Cast, Some(skill), tags, None);
     true
 }
 
@@ -1118,6 +1280,7 @@ fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
         When::Injured => l.hp < l.max_hp * 0.35,
         When::Healthy => l.hp > l.max_hp * 0.8,
         When::Barrier => l.barrier > 0.0,
+        When::ResourceFull => l.resource >= max_res - 1.0e-3,
         When::ResourceHigh => l.resource >= max_res * 0.5,
         When::ResourceLow => l.resource < max_res * 0.25,
     }
@@ -1143,27 +1306,72 @@ pub(crate) fn fire_triggers(
         if t.on != on
             || t.skill.is_some_and(|s| Some(s) != skill)
             || t.tag.is_some_and(|tag| !tags.contains(&tag))
+            // Runs from the death itself, so that a soldier's kill counts too.
+            || shows_through(&t).is_some()
         {
             continue;
         }
-        if let Some(when) = t.when
-            && !w.avatars.build[a].when.get(when)
-            && !when_now(w, a, when)
-        {
-            continue;
+        if take_rule(w, a, &t) {
+            run_trigger(w, a, &t, skill, target);
         }
-        let id = usize::from(t.id) % MAX_TRIGGER_RULES;
-        if w.skills.avatars[a].icd[id] > w.tick {
-            continue;
-        }
-        if t.chance < 1.0 && !rng_chance(&mut w.rng_combat, t.chance) {
-            continue;
-        }
-        if t.icd > 0.0 {
-            w.skills.avatars[a].icd[id] = w.tick + ticks(w, t.icd);
-        }
-        run_trigger(w, a, &t, skill, target);
     }
+}
+
+/// The `spread` rules of avatar `a`'s build for monster `m`, which it killed with the statuses
+/// `had`.
+pub(crate) fn spread_on_death(w: &mut ZoneWorld, a: usize, m: usize, had: &Statuses) {
+    if !w.avatars.used[a] || w.avatars.life[a].dead {
+        return;
+    }
+    let mut i = 0;
+    while let Some(t) = w.avatars.build[a].triggers().get(i).copied() {
+        i += 1;
+        if t.on != TriggerOn::Kill {
+            continue;
+        }
+        for &action in t.actions.as_slice() {
+            if let ResolvedTriggerAction::Spread {
+                status: id,
+                count,
+                radius,
+            } = action
+                && let Some(from) = had.get(id).copied()
+            {
+                behaviors::spread(w, a, m, &from, count, radius);
+            }
+        }
+    }
+}
+
+/// The rule may run now: its condition holds, it is ready and its chance falls. A rule with a
+/// cooldown starts it.
+pub(crate) fn take_rule(w: &mut ZoneWorld, a: usize, t: &TriggerRule) -> bool {
+    if let Some(when) = t.when
+        && !w.avatars.build[a].when.get(when)
+        && !when_now(w, a, when)
+    {
+        return false;
+    }
+    let id = usize::from(t.id) % MAX_TRIGGER_RULES;
+    if w.skills.avatars[a].icd[id] > w.tick {
+        return false;
+    }
+    if t.chance < 1.0 && !rng_chance(&mut w.rng_combat, t.chance) {
+        return false;
+    }
+    if t.icd > 0.0 {
+        w.skills.avatars[a].icd[id] = w.tick + ticks(w, t.icd);
+    }
+    true
+}
+
+/// The `sketch` action of a rule that draws where a foe died near a soldier.
+pub(crate) fn shows_through(t: &TriggerRule) -> Option<ResolvedTriggerAction> {
+    t.actions
+        .as_slice()
+        .iter()
+        .copied()
+        .find(|x| matches!(x, ResolvedTriggerAction::Sketch { near, .. } if *near > 0.0))
 }
 
 fn run_trigger(
@@ -1193,6 +1401,10 @@ fn run_trigger(
                     }
                 }
             },
+            // Less than nothing is a vent (Living Storm).
+            ResolvedTriggerAction::Resource { amount } if amount < 0.0 => {
+                resource::vent(w, a, -amount);
+            }
             ResolvedTriggerAction::Resource { amount } => combat::gain(w, a, amount, false),
             ResolvedTriggerAction::Heal { pct } => {
                 let max = w.avatars.life[a].max_hp;
@@ -1226,14 +1438,19 @@ fn run_trigger(
                 cap,
                 power,
                 duration,
+                near: _,
             } => {
                 let soldier = pets::Soldier {
                     power,
                     ..pets::Soldier::plain(pets::DraftSource::Aspect)
                 };
                 let (count, cap) = (u32::from(count), usize::from(cap));
-                pets::draft(w, a, pet, count, cap, duration, soldier);
+                pets::draft(w, a, pet, count, cap, duration, soldier, None);
             }
+            // It reads the statuses of the foe that died, so the death itself runs it
+            // (`spread_on_death`).
+            ResolvedTriggerAction::Spread { .. } => {}
+            ResolvedTriggerAction::Cast { skill: free } => glyphs::free_cast(w, a, free),
         }
     }
 }

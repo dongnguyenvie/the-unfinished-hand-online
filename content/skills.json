@@ -50,9 +50,17 @@
           {
             "param": {
               "skill": "strike",
-              "key": "vuln",
+              "key": "bleed",
               "op": "set",
-              "value": 2
+              "value": 0.35
+            }
+          },
+          {
+            "param": {
+              "skill": "strike",
+              "key": "bleedDur",
+              "op": "set",
+              "value": 3
             }
           }
         ]
@@ -64,7 +72,7 @@
               "skill": "strike",
               "key": "targets",
               "op": "set",
-              "value": 8
+              "value": 3
             }
           },
           {
@@ -100,7 +108,8 @@
       "hits": 1,
       "stun": 1,
       "stunChance": 0.25,
-      "knock": 1.5
+      "knock": 1.5,
+      "taunt": 2
     },
     "enhance": {
       "effects": [
@@ -120,9 +129,25 @@
           {
             "param": {
               "skill": "bash",
-              "key": "knock",
+              "key": "arc",
               "op": "set",
-              "value": 7
+              "value": -1
+            }
+          },
+          {
+            "param": {
+              "skill": "bash",
+              "key": "targets",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "bash",
+              "key": "stunChance",
+              "op": "set",
+              "value": 0.5
             }
           }
         ]
@@ -130,17 +155,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "bash",
-              "actions": [
-                {
-                  "barrier": {
-                    "pct": 0.04,
-                    "duration": 3
-                  }
-                }
-              ]
+              "key": "genPerTaunted",
+              "op": "set",
+              "value": 4
             }
           }
         ]
@@ -188,17 +207,9 @@
           {
             "param": {
               "skill": "cleave",
-              "key": "bleed",
+              "key": "arc",
               "op": "set",
-              "value": 0.6
-            }
-          },
-          {
-            "param": {
-              "skill": "cleave",
-              "key": "bleedDur",
-              "op": "set",
-              "value": 4
+              "value": -1
             }
           }
         ]
@@ -208,17 +219,9 @@
           {
             "param": {
               "skill": "cleave",
-              "key": "arc",
+              "key": "vuln",
               "op": "set",
-              "value": -1
-            }
-          },
-          {
-            "param": {
-              "skill": "cleave",
-              "key": "coef",
-              "op": "mul",
-              "value": 0.9
+              "value": 3
             }
           }
         ]
@@ -232,17 +235,20 @@
     "tags": ["core", "melee", "area", "physical"],
     "element": "physical",
     "icon": "spiral",
-    "behavior": "nova",
+    "behavior": "zone",
     "anim": "swing",
     "targeting": "self",
     "range": 0,
     "params": {
-      "coef": 1.25,
-      "cost": 32,
+      "coef": 0.6,
       "castTime": 0.5,
       "hitAt": 0.5,
       "radius": 2.7,
-      "knock": 1
+      "duration": 2,
+      "tick": 0.4,
+      "follow": 1,
+      "drain": 7,
+      "minUnit": 7
     },
     "enhance": {
       "effects": [
@@ -264,15 +270,7 @@
               "skill": "whirl",
               "key": "pull",
               "op": "set",
-              "value": 1
-            }
-          },
-          {
-            "param": {
-              "skill": "whirl",
-              "key": "knock",
-              "op": "set",
-              "value": 0
+              "value": 3
             }
           }
         ]
@@ -282,9 +280,9 @@
           {
             "param": {
               "skill": "whirl",
-              "key": "genPerHit",
-              "op": "add",
-              "value": 4
+              "key": "duration",
+              "op": "set",
+              "value": 30
             }
           }
         ]
@@ -306,9 +304,11 @@
       "cooldown": 18,
       "castTime": 0.4,
       "duration": 6,
-      "potency": 0.2
+      "potency": 0.2,
+      "generate": 30,
+      "allies": 8
     },
-    "status": "rally",
+    "status": "warcry",
     "enhance": {
       "effects": [
         {
@@ -325,16 +325,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "rally",
-              "actions": [
-                {
-                  "heal": {
-                    "pct": 0.15
-                  }
-                }
-              ]
+              "key": "allyHeal",
+              "op": "set",
+              "value": 0.1
             }
           }
         ]
@@ -342,19 +337,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "rally",
-              "actions": [
-                {
-                  "status": {
-                    "status": "haste",
-                    "duration": 6,
-                    "potency": 0.2,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "drum",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]
@@ -458,7 +445,7 @@
       "distance": 8,
       "radius": 2.6,
       "coef": 1.1,
-      "knock": 2
+      "pull": 5
     },
     "enhance": {
       "effects": [
@@ -586,7 +573,8 @@
       "delay": 0.45,
       "coef": 2.4,
       "knock": 2,
-      "heavy": 1
+      "heavy": 1,
+      "spendBarrier": 0.5
     },
     "enhance": {
       "effects": [
@@ -680,19 +668,19 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "brand",
-              "actions": [
-                {
-                  "status": {
-                    "status": "hawkeye",
-                    "duration": 10,
-                    "potency": 0.1,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "ward",
+              "op": "set",
+              "value": 0.06
+            }
+          },
+          {
+            "param": {
+              "skill": "brand",
+              "key": "barrierDur",
+              "op": "set",
+              "value": 4
             }
           }
         ]
@@ -714,7 +702,8 @@
       "cooldown": 60,
       "castTime": 0.5,
       "duration": 10,
-      "potency": 1
+      "undying": 1,
+      "undyingHeal": 0.5
     },
     "status": "laststand",
     "enhance": {
@@ -733,16 +722,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "laststand",
-              "actions": [
-                {
-                  "heal": {
-                    "pct": 0.3
-                  }
-                }
-              ]
+              "key": "duration",
+              "op": "add",
+              "value": 5
             }
           }
         ]
@@ -750,11 +734,16 @@
       {
         "effects": [
           {
-            "param": {
+            "trigger": {
+              "on": "cast",
               "skill": "laststand",
-              "key": "duration",
-              "op": "add",
-              "value": 5
+              "actions": [
+                {
+                  "resource": {
+                    "amount": 999
+                  }
+                }
+              ]
             }
           }
         ]
@@ -770,8 +759,8 @@
     "icon": "meteor",
     "behavior": "blast",
     "anim": "swing",
-    "targeting": "self",
-    "range": 0,
+    "targeting": "direction",
+    "range": 10,
     "params": {
       "cooldown": 55,
       "castTime": 0.55,
@@ -779,10 +768,10 @@
       "delay": 0.6,
       "coef": 3.2,
       "count": 5,
-      "scatter": 3.5,
       "stagger": 0.22,
       "knock": 2,
-      "heavy": 1
+      "heavy": 1,
+      "line": 2.2
     },
     "enhance": {
       "effects": [
@@ -933,9 +922,25 @@
           {
             "param": {
               "skill": "frostshard",
-              "key": "moreVsCC",
+              "key": "explode",
               "op": "set",
-              "value": 0.4
+              "value": 1.8
+            }
+          },
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "explodeCoef",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "explodeChilled",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -945,17 +950,33 @@
           {
             "param": {
               "skill": "frostshard",
-              "key": "explode",
+              "key": "count",
               "op": "set",
-              "value": 1.5
+              "value": 3
             }
           },
           {
             "param": {
               "skill": "frostshard",
-              "key": "explodeCoef",
+              "key": "spread",
               "op": "set",
-              "value": 0.4
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "life",
+              "op": "set",
+              "value": 0.45
+            }
+          },
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -1009,7 +1030,23 @@
               "skill": "emberbolt",
               "key": "count",
               "op": "set",
-              "value": 2
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "emberbolt",
+              "key": "spread",
+              "op": "set",
+              "value": 0.2
+            }
+          },
+          {
+            "param": {
+              "skill": "emberbolt",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -1028,8 +1065,8 @@
             "param": {
               "skill": "emberbolt",
               "key": "burnDur",
-              "op": "add",
-              "value": 2
+              "op": "set",
+              "value": 5
             }
           }
         ]
@@ -1079,17 +1116,57 @@
           {
             "param": {
               "skill": "icelance",
-              "key": "count",
+              "key": "rime",
               "op": "set",
-              "value": 3
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "length",
+              "op": "set",
+              "value": 9
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "width",
+              "op": "set",
+              "value": 0.9
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "ticks",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "gap",
+              "op": "set",
+              "value": 0.12
             }
           },
           {
             "param": {
               "skill": "icelance",
               "key": "coef",
-              "op": "mul",
-              "value": 0.7
+              "op": "set",
+              "value": 0.55
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "chill",
+              "op": "set",
+              "value": 0.12
             }
           }
         ]
@@ -1157,9 +1234,9 @@
           {
             "param": {
               "skill": "chainlightning",
-              "key": "vuln",
+              "key": "lastStun",
               "op": "set",
-              "value": 2
+              "value": 1
             }
           }
         ]
@@ -1172,7 +1249,7 @@
     "category": "defensive",
     "tags": ["defensive", "heal", "fire"],
     "element": "fire",
-    "icon": "heart",
+    "icon": "cauterize",
     "behavior": "heal",
     "anim": "cast",
     "targeting": "self",
@@ -1254,7 +1331,7 @@
     "category": "defensive",
     "tags": ["defensive", "area", "frost"],
     "element": "frost",
-    "icon": "snow",
+    "icon": "frostward",
     "behavior": "nova",
     "anim": "cast",
     "targeting": "self",
@@ -1289,9 +1366,17 @@
           {
             "param": {
               "skill": "frostward",
-              "key": "barrierPct",
-              "op": "add",
-              "value": 0.15
+              "key": "reflect",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "frostward",
+              "key": "reflectChill",
+              "op": "set",
+              "value": 0.3
             }
           }
         ]
@@ -1301,9 +1386,17 @@
           {
             "param": {
               "skill": "frostward",
-              "key": "vuln",
+              "key": "radius",
+              "op": "mul",
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "frostward",
+              "key": "barrierPerUnit",
               "op": "set",
-              "value": 3
+              "value": 0
             }
           }
         ]
@@ -1469,34 +1562,35 @@
     ]
   },
   {
-    "id": "blizzard",
+    "id": "vent",
     "class": "emberwright",
     "category": "mastery",
-    "tags": ["mastery", "area", "frost"],
-    "element": "frost",
-    "icon": "cloud",
-    "behavior": "zone",
+    "tags": ["mastery", "area", "fire"],
+    "element": "fire",
+    "icon": "vent",
+    "behavior": "nova",
     "anim": "cast",
-    "targeting": "ground",
-    "range": 12,
+    "targeting": "self",
+    "range": 0,
     "params": {
-      "cooldown": 4,
-      "vent": 20,
+      "consume": 999,
+      "perUnit": 0.02,
+      "cooldown": 8,
       "castTime": 0.4,
       "radius": 4,
-      "duration": 6,
-      "tick": 0.5,
-      "coef": 0.3,
-      "chill": 0.12
+      "coef": 1.5,
+      "freezeAt": 80,
+      "freezeFor": 2,
+      "heavy": 1
     },
     "enhance": {
       "effects": [
         {
           "param": {
-            "skill": "blizzard",
-            "key": "duration",
-            "op": "add",
-            "value": 2
+            "skill": "vent",
+            "key": "radius",
+            "op": "mul",
+            "value": 1.2
           }
         }
       ]
@@ -1505,11 +1599,9 @@
       {
         "effects": [
           {
-            "param": {
-              "skill": "blizzard",
-              "key": "follow",
-              "op": "set",
-              "value": 1
+            "element": {
+              "skill": "vent",
+              "element": "frost"
             }
           }
         ]
@@ -1518,10 +1610,18 @@
         "effects": [
           {
             "param": {
-              "skill": "blizzard",
-              "key": "chill",
-              "op": "mul",
-              "value": 2
+              "skill": "vent",
+              "key": "column",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "vent",
+              "key": "width",
+              "op": "set",
+              "value": 1.2
             }
           }
         ]
@@ -1581,8 +1681,16 @@
           {
             "param": {
               "skill": "firestorm",
-              "key": "more",
-              "op": "add",
+              "key": "eye",
+              "op": "set",
+              "value": 2.5
+            }
+          },
+          {
+            "param": {
+              "skill": "firestorm",
+              "key": "eyeMore",
+              "op": "set",
               "value": 0.4
             }
           }
@@ -1628,17 +1736,19 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "deepfreeze",
-              "actions": [
-                {
-                  "barrier": {
-                    "pct": 0.4,
-                    "duration": 6
-                  }
-                }
-              ]
+              "key": "barrierPerFoe",
+              "op": "set",
+              "value": 0.08
+            }
+          },
+          {
+            "param": {
+              "skill": "deepfreeze",
+              "key": "barrierDur",
+              "op": "set",
+              "value": 6
             }
           }
         ]
@@ -3975,80 +4085,6 @@
     ]
   },
   {
-    "id": "gash",
-    "class": "warden",
-    "category": "basic",
-    "tags": ["basic", "melee", "physical"],
-    "element": "physical",
-    "icon": "gash",
-    "behavior": "melee",
-    "anim": "swing",
-    "targeting": "enemy",
-    "range": 1.7,
-    "params": {
-      "coef": 0.9,
-      "generate": 11,
-      "castTime": 0.48,
-      "reach": 1.9,
-      "arc": 0.3,
-      "targets": 1,
-      "hits": 1,
-      "bleed": 0.35,
-      "bleedDur": 3
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "gash",
-            "key": "bleedDur",
-            "op": "add",
-            "value": 2
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "gash",
-              "key": "targets",
-              "op": "set",
-              "value": 3
-            }
-          },
-          {
-            "param": {
-              "skill": "gash",
-              "key": "arc",
-              "op": "set",
-              "value": 0
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "crit",
-              "skill": "gash",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 6
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
     "id": "cinderstroke",
     "class": "warden",
     "category": "basic",
@@ -4106,19 +4142,19 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "hit",
+            "param": {
               "skill": "cinderstroke",
-              "icd": 3,
-              "actions": [
-                {
-                  "explode": {
-                    "radius": 1.8,
-                    "coef": 0.35,
-                    "element": "fire"
-                  }
-                }
-              ]
+              "key": "explode",
+              "op": "set",
+              "value": 1.8
+            }
+          },
+          {
+            "param": {
+              "skill": "cinderstroke",
+              "key": "explodeCoef",
+              "op": "set",
+              "value": 0.35
             }
           }
         ]
@@ -4183,9 +4219,9 @@
           {
             "param": {
               "skill": "reaping",
-              "key": "moreVsVulnerable",
+              "key": "consumeDot",
               "op": "set",
-              "value": 0.35
+              "value": 1
             }
           }
         ]
@@ -4252,9 +4288,17 @@
           {
             "param": {
               "skill": "pyreline",
-              "key": "burn",
-              "op": "mul",
-              "value": 2
+              "key": "zoneDur",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "pyreline",
+              "key": "zoneCoef",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]
@@ -4453,7 +4497,7 @@
               "skill": "cinderling",
               "key": "explode",
               "op": "set",
-              "value": 1.2
+              "value": 1.6
             }
           },
           {
@@ -4461,7 +4505,15 @@
               "skill": "cinderling",
               "key": "explodeCoef",
               "op": "set",
-              "value": 0.3
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "cinderling",
+              "key": "explodeBurning",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -4487,8 +4539,6 @@
       "coef": 1.1,
       "burn": 0.9,
       "burnDur": 4,
-      "barrierPct": 0.1,
-      "barrierDur": 4,
       "knock": 3,
       "noBurn": 4
     },
@@ -4520,19 +4570,17 @@
       {
         "effects": [
           {
-            "param": {
-              "skill": "flamewreath",
-              "key": "hasteSelf",
-              "op": "set",
-              "value": 0.3
+            "stat": {
+              "stat": "moveSpeed",
+              "value": 0.3,
+              "when": "resource_full"
             }
           },
           {
-            "param": {
-              "skill": "flamewreath",
-              "key": "hasteDur",
-              "op": "set",
-              "value": 3
+            "stat": {
+              "stat": "attackSpeed",
+              "value": 0.15,
+              "when": "resource_full"
             }
           }
         ]
@@ -4588,16 +4636,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "emberstep",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 15
-                  }
-                }
-              ]
+              "key": "stun",
+              "op": "set",
+              "value": 0.5
             }
           }
         ]
@@ -4622,9 +4665,11 @@
       "scatter": 8,
       "stagger": 0.18,
       "radius": 1.6,
-      "coef": 1.8,
+      "coef": 0.8,
       "delay": 0.3,
-      "stun": 0.6
+      "stun": 0.6,
+      "onFoes": 1,
+      "unitsPerCount": 20
     },
     "enhance": {
       "effects": [
@@ -4654,19 +4699,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "stormcall",
-              "actions": [
-                {
-                  "status": {
-                    "status": "haste",
-                    "duration": 6,
-                    "potency": 0.3,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "strikeVent",
+              "op": "set",
+              "value": 4
             }
           }
         ]
@@ -4726,68 +4763,6 @@
               "key": "pull",
               "op": "set",
               "value": 2
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "id": "glaciate",
-    "class": "emberwright",
-    "category": "core",
-    "tags": ["core", "ranged", "area", "frost"],
-    "element": "frost",
-    "icon": "frostray",
-    "behavior": "beam",
-    "anim": "cast",
-    "targeting": "direction",
-    "range": 9,
-    "params": {
-      "minUnit": 10,
-      "vent": 20,
-      "perUnit": 0.01,
-      "castTime": 0.45,
-      "coef": 0.5,
-      "length": 9,
-      "width": 0.9,
-      "ticks": 4,
-      "gap": 0.12,
-      "chill": 0.12
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "glaciate",
-            "key": "width",
-            "op": "mul",
-            "value": 1.4
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "glaciate",
-              "key": "freezeChilled",
-              "op": "set",
-              "value": 0.8
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "glaciate",
-              "key": "heads",
-              "op": "set",
-              "value": 3
             }
           }
         ]
@@ -5886,53 +5861,21 @@
       "length": 9,
       "width": 0.6,
       "ticks": 1,
-      "gap": 0.18
+      "gap": 0.18,
+      "blotAt": 80,
+      "coefBlot": 1.2,
+      "blotRadius": 2.4,
+      "blotDur": 3
     },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "strikethrough",
-            "key": "length",
-            "op": "add",
-            "value": 3
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "strikethrough", "key": "length", "op": "add", "value": 3 } }] },
     "upgrades": [
       {
         "effects": [
-          {
-            "param": {
-              "skill": "strikethrough",
-              "key": "ticks",
-              "op": "set",
-              "value": 2
-            }
-          },
-          {
-            "param": {
-              "skill": "strikethrough",
-              "key": "coef",
-              "op": "mul",
-              "value": 0.65
-            }
-          }
+          { "param": { "skill": "strikethrough", "key": "ticks", "op": "set", "value": 2 } },
+          { "param": { "skill": "strikethrough", "key": "coef", "op": "mul", "value": 0.65 } }
         ]
       },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "strikethrough",
-              "key": "vuln",
-              "op": "set",
-              "value": 3
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "strikethrough", "key": "vuln", "op": "set", "value": 3 } }] }
     ]
   },
   {
@@ -6028,122 +5971,37 @@
     ]
   },
   {
-    "id": "redline",
+    "id": "write_word",
     "class": "glossator",
     "category": "core",
-    "tags": ["core", "ranged", "fire"],
-    "element": "fire",
-    "icon": "redline",
-    "behavior": "chain",
+    "tags": ["core", "area", "shadow"],
+    "element": "shadow",
+    "icon": "word",
+    "behavior": "inscribe",
     "anim": "cast",
-    "targeting": "enemy",
-    "range": 12,
+    "targeting": "ground",
+    "range": 9,
     "params": {
-      "cooldown": 2.6,
+      "cooldown": 4,
+      "charges": 3,
       "fill": 12,
-      "castTime": 0.45,
-      "coef": 1.7,
-      "jumps": 4,
-      "jumpRange": 6,
-      "falloff": 0.92,
-      "burn": 0.4,
-      "burnDur": 3
+      "castTime": 0.3,
+      "radius": 2.2,
+      "coefWord": 1.6,
+      "glyphs": 3,
+      "glyphLife": 20,
+      "arm": 0.3,
+      "nightSlow": 0.35,
+      "slowDur": 2.5,
+      "nightVuln": 3,
+      "fireBurn": 0.5,
+      "burnDur": 3,
+      "ironStun": 1.2
     },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "redline",
-            "key": "jumps",
-            "op": "add",
-            "value": 2
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "write_word", "key": "coefWord", "op": "mul", "value": 1.2 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "redline",
-              "key": "falloff",
-              "op": "set",
-              "value": 1.12
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "redline",
-              "key": "vuln",
-              "op": "set",
-              "value": 2
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "id": "whiteout",
-    "class": "glossator",
-    "category": "core",
-    "tags": ["core", "area", "frost"],
-    "element": "frost",
-    "icon": "whiteout",
-    "behavior": "nova",
-    "anim": "cast",
-    "targeting": "self",
-    "range": 0,
-    "params": {
-      "cooldown": 3.2,
-      "fill": 12,
-      "castTime": 0.4,
-      "coef": 1.3,
-      "radius": 3.2,
-      "chill": 0.4
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "whiteout",
-            "key": "radius",
-            "op": "mul",
-            "value": 1.2
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "whiteout",
-              "key": "freeze",
-              "op": "set",
-              "value": 1.0
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "whiteout",
-              "key": "moreVsChilled",
-              "op": "set",
-              "value": 0.4
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "write_word", "key": "radius", "op": "mul", "value": 1.5 } }] },
+      { "effects": [{ "param": { "skill": "write_word", "key": "step", "op": "set", "value": 1 } }] }
     ]
   },
   {
@@ -6206,126 +6064,31 @@
     "id": "footnote",
     "class": "glossator",
     "category": "defensive",
-    "tags": ["defensive", "trap", "area", "shadow"],
+    "tags": ["defensive", "area", "shadow"],
     "element": "shadow",
     "icon": "asterisk",
-    "behavior": "trap",
+    "behavior": "inscribe",
     "anim": "cast",
-    "targeting": "ground",
-    "range": 9,
+    "targeting": "self",
+    "range": 0,
     "params": {
       "cooldown": 12,
       "castTime": 0.25,
       "radius": 1.8,
       "arm": 0.5,
-      "duration": 25,
-      "coef": 1.8,
-      "vuln": 4
+      "glyphLife": 25,
+      "glyphs": 3,
+      "count": 1,
+      "scatter": 1.6,
+      "word": 4,
+      "coefWord": 1.8,
+      "root": 2,
+      "step": 1
     },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "footnote",
-            "key": "cooldown",
-            "op": "add",
-            "value": -2
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "footnote", "key": "cooldown", "op": "add", "value": -2 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "footnote",
-              "key": "stun",
-              "op": "set",
-              "value": 1.5
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "footnote",
-              "key": "radius",
-              "op": "mul",
-              "value": 1.35
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "id": "correction",
-    "class": "glossator",
-    "category": "defensive",
-    "tags": ["defensive", "heal", "frost"],
-    "element": "frost",
-    "icon": "caret",
-    "behavior": "heal",
-    "anim": "cast",
-    "targeting": "self",
-    "range": 0,
-    "params": {
-      "cooldown": 10,
-      "castTime": 0.3,
-      "pct": 0.22,
-      "duration": 2
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "correction",
-            "key": "pct",
-            "op": "mul",
-            "value": 1.3
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "correction",
-              "actions": [
-                {
-                  "barrier": {
-                    "pct": 0.12,
-                    "duration": 5
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "correction",
-              "actions": [
-                {
-                  "cooldowns": {
-                    "seconds": 4
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "footnote", "key": "count", "op": "set", "value": 2 } }] },
+      { "effects": [{ "param": { "skill": "footnote", "key": "vuln", "op": "set", "value": 3 } }] }
     ]
   },
   {
@@ -6347,61 +6110,26 @@
       "coef": 0,
       "width": 1.6,
       "invuln": 0.35,
-      "generate": 10,
       "trail": 1.2,
       "trailDur": 3,
       "trailSlow": 0.4
     },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "turnpage",
-            "key": "distance",
-            "op": "mul",
-            "value": 1.2
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "turnpage", "key": "distance", "op": "mul", "value": 1.2 } }] },
     "upgrades": [
       {
         "effects": [
-          {
-            "param": {
-              "skill": "turnpage",
-              "key": "coef",
-              "op": "set",
-              "value": 1.1
-            }
-          },
-          {
-            "param": {
-              "skill": "turnpage",
-              "key": "knock",
-              "op": "set",
-              "value": 2
-            }
-          }
+          { "param": { "skill": "turnpage", "key": "dogEar", "op": "set", "value": 1 } },
+          { "param": { "skill": "turnpage", "key": "coefWord", "op": "set", "value": 1.2 } },
+          { "param": { "skill": "turnpage", "key": "radius", "op": "set", "value": 2 } },
+          { "param": { "skill": "turnpage", "key": "glyphs", "op": "set", "value": 3 } },
+          { "param": { "skill": "turnpage", "key": "glyphLife", "op": "set", "value": 20 } },
+          { "param": { "skill": "turnpage", "key": "arm", "op": "set", "value": 0.3 } },
+          { "param": { "skill": "turnpage", "key": "nightSlow", "op": "set", "value": 0.35 } },
+          { "param": { "skill": "turnpage", "key": "slowDur", "op": "set", "value": 2.5 } },
+          { "param": { "skill": "turnpage", "key": "nightVuln", "op": "set", "value": 3 } }
         ]
       },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "turnpage",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 18
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "turnpage", "key": "charges", "op": "set", "value": 2 } }] }
     ]
   },
   {
@@ -6475,191 +6203,73 @@
     "anim": "cast",
     "targeting": "enemy",
     "range": 14,
-    "params": {
-      "cooldown": 12,
-      "castTime": 0.3,
-      "radius": 3.5,
-      "duration": 9,
-      "potency": 0.25
-    },
+    "params": { "cooldown": 12, "castTime": 0.3, "radius": 3.5, "duration": 9, "potency": 0.25 },
     "status": "marked",
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "circle",
-            "key": "duration",
-            "op": "add",
-            "value": 4
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "circle", "key": "duration", "op": "add", "value": 4 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "circle",
-              "key": "radius",
-              "op": "add",
-              "value": 1.5
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "circle",
-              "key": "potency",
-              "op": "add",
-              "value": 0.15
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "circle", "key": "radius", "op": "add", "value": 1.5 } }] },
+      { "effects": [{ "param": { "skill": "circle", "key": "annotate", "op": "set", "value": 1 } }] }
     ]
   },
   {
-    "id": "underline",
+    "id": "redline",
     "class": "glossator",
     "category": "mastery",
-    "tags": ["mastery", "buff", "fire"],
+    "tags": ["mastery", "ranged", "fire"],
     "element": "fire",
-    "icon": "underline",
-    "behavior": "buff",
+    "icon": "redline",
+    "behavior": "chain",
     "anim": "cast",
-    "targeting": "self",
-    "range": 0,
+    "targeting": "enemy",
+    "range": 12,
     "params": {
-      "cooldown": 18,
-      "castTime": 0.3,
-      "duration": 8,
-      "potency": 0.25
+      "cooldown": 2.6,
+      "fill": 12,
+      "castTime": 0.45,
+      "coef": 1.7,
+      "jumps": 4,
+      "jumpRange": 6,
+      "falloff": 0.92,
+      "burn": 0.4,
+      "burnDur": 3
     },
-    "status": "underlined",
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "underline",
-            "key": "duration",
-            "op": "add",
-            "value": 3
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "redline", "key": "coef", "op": "mul", "value": 1.2 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "underline",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 40
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "underline",
-              "actions": [
-                {
-                  "status": {
-                    "status": "haste",
-                    "duration": 8,
-                    "potency": 0.2,
-                    "to": "self"
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "redline", "key": "jumps", "op": "add", "value": 2 } }] },
+      { "effects": [{ "param": { "skill": "redline", "key": "jumpInk", "op": "set", "value": 4 } }] }
     ]
   },
   {
-    "id": "ditto",
+    "id": "read_aloud",
     "class": "glossator",
     "category": "mastery",
-    "tags": ["mastery", "buff", "physical"],
-    "element": "physical",
-    "icon": "ditto",
-    "behavior": "buff",
+    "tags": ["mastery", "area", "shadow"],
+    "element": "shadow",
+    "icon": "readaloud",
+    "behavior": "nova",
     "anim": "cast",
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 20,
-      "castTime": 0.25,
-      "duration": 8,
-      "potency": 1
+      "cooldown": 3,
+      "consume": 999,
+      "perUnit": 0.01,
+      "minUnit": 20,
+      "castTime": 0.4,
+      "speak": 1,
+      "coef": 0,
+      "coefRead": 1,
+      "delay": 0.15,
+      "stagger": 0.15,
+      "blotAt": 80,
+      "coefBlot": 1.2,
+      "blotRadius": 2.4,
+      "blotDur": 3
     },
-    "status": "ditto",
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "ditto",
-            "key": "cooldown",
-            "op": "add",
-            "value": -4
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "read_aloud", "key": "perUnit", "op": "mul", "value": 1.25 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "ditto",
-              "actions": [
-                {
-                  "status": {
-                    "status": "ditto",
-                    "duration": 8,
-                    "stacks": 1,
-                    "to": "self"
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "ditto",
-              "actions": [
-                {
-                  "cooldowns": {
-                    "seconds": 3
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "read_aloud", "key": "runOn", "op": "set", "value": 0.2 } }] },
+      { "effects": [{ "param": { "skill": "read_aloud", "key": "linger", "op": "set", "value": 1 } }] }
     ]
   },
   {
@@ -6669,182 +6279,55 @@
     "tags": ["ultimate", "area", "shadow"],
     "element": "shadow",
     "icon": "palimpsest",
-    "behavior": "blast",
+    "behavior": "inscribe",
     "anim": "cast",
     "targeting": "self",
     "range": 0,
     "params": {
       "cooldown": 50,
       "castTime": 0.5,
-      "count": 6,
-      "scatter": 5,
+      "count": 3,
+      "scatter": 2,
       "radius": 2.4,
-      "delay": 0.8,
-      "stagger": 0.3,
-      "coef": 3.0
+      "delay": 0.6,
+      "stagger": 0.2,
+      "coefWord": 2.6,
+      "glyphs": 8,
+      "glyphLife": 20,
+      "arm": 0.3,
+      "reads": 2,
+      "speak": 1,
+      "nightSlow": 0.35,
+      "slowDur": 2.5,
+      "nightVuln": 3,
+      "fireBurn": 0.5,
+      "burnDur": 3,
+      "ironStun": 1.2
     },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "palimpsest",
-            "key": "count",
-            "op": "add",
-            "value": 3
-          }
-        }
-      ]
-    },
+    "enhance": { "effects": [{ "param": { "skill": "palimpsest", "key": "cooldown", "op": "add", "value": -12 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "palimpsest",
-              "key": "echo",
-              "op": "set",
-              "value": 0.5
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "palimpsest",
-              "key": "vuln",
-              "op": "set",
-              "value": 4
-            }
-          }
-        ]
-      }
+      { "effects": [{ "param": { "skill": "palimpsest", "key": "wordFreeze", "op": "set", "value": 1.2 } }] },
+      { "effects": [{ "param": { "skill": "palimpsest", "key": "count", "op": "set", "value": 5 } }] }
     ]
   },
   {
     "id": "redpen",
     "class": "glossator",
     "category": "ultimate",
-    "tags": ["ultimate", "area", "fire"],
+    "tags": ["ultimate", "fire"],
     "element": "fire",
     "icon": "redpen",
-    "behavior": "zone",
+    "behavior": "buff",
     "anim": "cast",
     "targeting": "self",
     "range": 0,
-    "params": {
-      "cooldown": 45,
-      "castTime": 0.5,
-      "radius": 4,
-      "duration": 5,
-      "tick": 0.35,
-      "coef": 0.6,
-      "burn": 0.6,
-      "burnDur": 3,
-      "follow": 1
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "redpen",
-            "key": "cooldown",
-            "op": "add",
-            "value": -14
-          }
-        }
-      ]
-    },
+    "params": { "cooldown": 45, "castTime": 0.4, "duration": 8 },
+    "enhance": { "effects": [{ "param": { "skill": "redpen", "key": "cooldown", "op": "add", "value": -14 } }] },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "redpen",
-              "key": "radius",
-              "op": "mul",
-              "value": 1.25
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "redpen",
-              "key": "more",
-              "op": "set",
-              "value": 0.35
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "id": "blankpage",
-    "class": "glossator",
-    "category": "ultimate",
-    "tags": ["ultimate", "area", "frost"],
-    "element": "frost",
-    "icon": "blankpage",
-    "behavior": "nova",
-    "anim": "cast",
-    "targeting": "self",
-    "range": 0,
-    "params": {
-      "cooldown": 45,
-      "castTime": 0.55,
-      "radius": 5.5,
-      "coef": 4.2,
-      "freeze": 1.5
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "blankpage",
-            "key": "cooldown",
-            "op": "add",
-            "value": -12
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "blankpage",
-              "actions": [
-                {
-                  "barrier": {
-                    "pct": 0.35,
-                    "duration": 8
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "blankpage",
-              "key": "vuln",
-              "op": "set",
-              "value": 5
-            }
-          }
-        ]
-      }
-    ]
+      { "effects": [{ "param": { "skill": "redpen", "key": "extraJumps", "op": "set", "value": 2 } }] },
+      { "effects": [{ "param": { "skill": "redpen", "key": "killRefill", "op": "set", "value": 15 } }] }
+    ],
+    "status": "redpen"
   },
   {
     "id": "draft_sword",
@@ -6857,25 +6340,76 @@
     "anim": "cast",
     "targeting": "self",
     "range": 0,
-    "params": { "consume": 30, "minUnit": 30, "castTime": 0.5, "count": 1 },
+    "params": {
+      "consume": 30,
+      "minUnit": 30,
+      "castTime": 0.5,
+      "count": 1,
+      "blotAt": 80,
+      "coefBlot": 1.2,
+      "blotRadius": 2.4,
+      "blotDur": 3
+    },
     "pet": "draftsword",
     "enhance": {
       "effects": [
-        { "param": { "skill": "draft_sword", "key": "consume", "op": "add", "value": -6 } },
-        { "param": { "skill": "draft_sword", "key": "minUnit", "op": "add", "value": -6 } }
+        {
+          "param": {
+            "skill": "draft_sword",
+            "key": "consume",
+            "op": "add",
+            "value": -6
+          }
+        },
+        {
+          "param": {
+            "skill": "draft_sword",
+            "key": "minUnit",
+            "op": "add",
+            "value": -6
+          }
+        }
       ]
     },
     "upgrades": [
       {
         "effects": [
-          { "param": { "skill": "draft_sword", "key": "toughness", "op": "set", "value": 0.5 } },
-          { "param": { "skill": "draft_sword", "key": "threat", "op": "set", "value": 4 } }
+          {
+            "param": {
+              "skill": "draft_sword",
+              "key": "toughness",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "draft_sword",
+              "key": "threat",
+              "op": "set",
+              "value": 4
+            }
+          }
         ]
       },
       {
         "effects": [
-          { "param": { "skill": "draft_sword", "key": "count", "op": "set", "value": 2 } },
-          { "param": { "skill": "draft_sword", "key": "duration", "op": "set", "value": 10 } }
+          {
+            "param": {
+              "skill": "draft_sword",
+              "key": "count",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "draft_sword",
+              "key": "duration",
+              "op": "set",
+              "value": 10
+            }
+          }
         ]
       }
     ]
@@ -6891,20 +6425,68 @@
     "anim": "cast",
     "targeting": "self",
     "range": 0,
-    "params": { "consume": 30, "minUnit": 30, "castTime": 0.5, "count": 1 },
+    "params": {
+      "consume": 30,
+      "minUnit": 30,
+      "castTime": 0.5,
+      "count": 1,
+      "blotAt": 80,
+      "coefBlot": 1.2,
+      "blotRadius": 2.4,
+      "blotDur": 3
+    },
     "pet": "draftbow",
     "enhance": {
       "effects": [
-        { "param": { "skill": "draft_archer", "key": "consume", "op": "add", "value": -6 } },
-        { "param": { "skill": "draft_archer", "key": "minUnit", "op": "add", "value": -6 } }
+        {
+          "param": {
+            "skill": "draft_archer",
+            "key": "consume",
+            "op": "add",
+            "value": -6
+          }
+        },
+        {
+          "param": {
+            "skill": "draft_archer",
+            "key": "minUnit",
+            "op": "add",
+            "value": -6
+          }
+        }
       ]
     },
     "upgrades": [
-      { "effects": [{ "param": { "skill": "draft_archer", "key": "petRange", "op": "set", "value": 1.5 } }] },
       {
         "effects": [
-          { "param": { "skill": "draft_archer", "key": "slow", "op": "set", "value": 0.3 } },
-          { "param": { "skill": "draft_archer", "key": "slowDur", "op": "set", "value": 2 } }
+          {
+            "param": {
+              "skill": "draft_archer",
+              "key": "petRange",
+              "op": "set",
+              "value": 1.5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "draft_archer",
+              "key": "slow",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "draft_archer",
+              "key": "slowDur",
+              "op": "set",
+              "value": 2
+            }
+          }
         ]
       }
     ]
@@ -6920,13 +6502,53 @@
     "anim": "cast",
     "targeting": "self",
     "range": 0,
-    "params": { "cooldown": 60, "castTime": 0.6, "count": 4, "escorts": 2, "duration": 12, "outside": 1 },
+    "params": {
+      "cooldown": 60,
+      "castTime": 0.6,
+      "count": 4,
+      "escorts": 2,
+      "duration": 12,
+      "outside": 1
+    },
     "pet": "draftsword",
     "escort": "draftbow",
-    "enhance": { "effects": [{ "param": { "skill": "first_draft", "key": "cooldown", "op": "add", "value": -12 } }] },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "first_draft",
+            "key": "cooldown",
+            "op": "add",
+            "value": -12
+          }
+        }
+      ]
+    },
     "upgrades": [
-      { "effects": [{ "param": { "skill": "first_draft", "key": "duration", "op": "set", "value": 20 } }] },
-      { "effects": [{ "param": { "skill": "first_draft", "key": "inkBurst", "op": "set", "value": 1.5 } }] }
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "first_draft",
+              "key": "duration",
+              "op": "set",
+              "value": 20
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "first_draft",
+              "key": "inkBurst",
+              "op": "set",
+              "value": 1.5
+            }
+          }
+        ]
+      }
     ]
   }
 ]

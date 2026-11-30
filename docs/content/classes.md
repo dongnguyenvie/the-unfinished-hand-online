@@ -132,6 +132,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 3. Warden — Hộ Vệ
 
+**Built** (#260): every row of this section. Where the build differs or the page leaves something open, see
+[decisions.md](../decisions.md).
+
 ### Identity
 
 | Item      | Design                                                                                                                                            |
@@ -208,6 +211,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 | Unending Whirl (change) | was `echo` and cost; now halves Whirl's `drain` |
 
 ## 4. Emberwright — Hỏa Sư
+
+**Built** (#261): every row of this section. Where the build differs or the page leaves something open, see
+[decisions.md](../decisions.md).
 
 ### Identity
 
@@ -535,7 +541,7 @@ weapon and Marked) and #203 (companion items). Without #202 no Tamer build here 
 - They reuse the companion system (`pets.rs`, `PetDef`) with `pool: sketch`: their own cap, not the Tamer's slots,
   not saved (they fade on a zone change), no bond levels. They take the owner's damage path from #202.
 - Built in #189 (`docs/decisions.md`): the three skills, their forks and Rough Sketch. With #205's fill resource, each of the
-  two drafts spends 30 Wet Ink (`consume` and `minUnit`; 24 enhanced); The First Draft has only its cooldown. Transpose (#204) swaps with a soldier too, with Reorder. Draftsmanship, the Smudged aspect and Pentimento are not built.
+  two drafts spends 30 Wet Ink (`consume` and `minUnit`; 24 enhanced); The First Draft has only its cooldown. Transpose (#204) swaps with a soldier too, with Reorder. Draftsmanship, the Smudged aspect and Pentimento came with the Glossator kit (#264).
 - Any class can call weaker ones through the aspect below. Kinds: 4 companions + 2 soldiers = 6 of
   `MAX_PET_KINDS` 8.
 
@@ -616,16 +622,16 @@ deploy server and web at the same commit.
 | 3   | Two pet slots at level 1, Full Page to core (#200)                                                                                                                                                                                 | S    | —                | no          | tree gates move: covered by 6                       |
 | 4   | Companions use the owner's damage, crit, weapon, Marked (#202)                                                                                                                                                                     | M    | 1                | no          | —                                                   |
 | 5   | Content shapes: `ResourceDef.kind`/`rules`, `Cc::Taunt`, `CastBonus.pierce`, `StatusDef.effects`, `Effect::Element`, new `TriggerOn`/`When`/`TriggerAction`, `PetDef.pool`/`fade`, `Behavior::{Swap, Inscribe}` (parsed, not used) | M    | —                | **yes**     | —                                                   |
-| 6   | `tree_version` and the one-time free respec                                                                                                                                                                                        | S    | —                | no          | **save**: state field, serde default                |
+| 6   | **Done** (#260): `tree_version`, free respec                                                                                                                                                                                       | S    | —                | no          | **save**: state field, serde default                |
 | 7   | Resource rules in the sim (fill, decay, unhurt, hurt loss, pet hit, on spend, overflow, throttle) and spend params (`fill`, `vent`, `consume`, `perUnit`, `minUnit`)                                                               | L    | 5                | no          | resource on the wire already; a fill loads at 0     |
 | 8   | Shared params: `trail`, `taunt`, `reflect`, `rewind`, `spendBarrier`, `undying`, `line`, `drain`, `consumeDot`, `allies`, `carry`, `dropThreat`, `markJump`                                                                        | L    | 5                | no          | trail and taunt events: zone wire fingerprint       |
-| 9   | `swap` and `inscribe` behaviours, glyph pool, `speak`                                                                                                                                                                              | M    | 5                | no          | new events; own-hero prediction of `swap` (netcode) |
+| 9   | **Done** (#267, #264): `swap` and `inscribe` behaviours, glyph pool, `speak`                                                                                                                                                                              | M    | 5                | no          | new events; own-hero prediction of `swap` (netcode) |
 | 10  | Sketch soldiers: two kinds, `sketch` pool, fade, looks, figure warm-up, Rough Sketch aspect (#189)                                                                                                                                 | M    | 4, 5             | no          | soldiers not saved                                  |
-| 11  | Warden kit                                                                                                                                                                                                                         | M    | 6, 7, 8          | no          | Gash cut                                            |
-| 12  | Emberwright kit and Heat (resource renamed)                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Rime Lance, Blizzard cut                            |
+| 11  | **Done** (#260): Warden kit                                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Gash cut                                            |
+| 12  | **Done** (#261): Emberwright kit and Heat                                                                                                                                                                                        | M    | 6, 7, 8          | **yes** (33) | Rime Lance, Blizzard cut                            |
 | 13  | Strider kit                                                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Flurry cut, Ambusher merged (key refund)            |
 | 14  | Tamer kit, Tamer aspects and items (#203)                                                                                                                                                                                          | L    | 2, 3, 4, 7, 8, 9 | no          | —                                                   |
-| 15  | Glossator kit                                                                                                                                                                                                                      | L    | 6, 7, 8, 9, 10   | no          | 6 skills cut                                        |
+| 15  | **Done** (#264): Glossator kit                                                                                                                                                                                                                      | L    | 6, 7, 8, 9, 10   | no          | 6 skills cut                                        |
 | 16  | Cyborg resource rule and forks; its numbers (#201)                                                                                                                                                                                 | S    | 7                | no          | —                                                   |
 | 17  | Number pass for all classes against the DPS test (#201)                                                                                                                                                                            | M    | 11–16            | no          | —                                                   |
 | 18  | Skill UI: resource widgets, bar, tree, phone (#208)                                                                                                                                                                                | L    | 7, 11–16         | no          | —                                                   |

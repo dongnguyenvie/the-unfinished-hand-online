@@ -39,7 +39,7 @@ Names of places that are ordinary words are translated (see the world table).
 | English   | Vietnamese    | Resource          |
 | --------- | ------------- | ----------------- |
 | Warden    | Hộ Vệ         | Resolve: Ý Chí    |
-| Emberwright | Hỏa Sư      | Focus: Tập Trung  |
+| Emberwright | Hỏa Sư      | Heat: Nhiệt Lượng |
 | Strider   | Du Hiệp       | Breath: Hơi Sức   |
 | Tamer     | Thuần Thú Sư  | Rapport: Gắn Kết  |
 | Glossator | Chú Giải Sư   | Wet Ink: Mực Ướt  |
@@ -95,12 +95,23 @@ Capitalize a status name where a line means the status.
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
+| Called to Arms          | Hào Khí                             |
+| War Drum                | Trống Trận                          |
+| Free respec             | hoàn điểm miễn phí                  |
 | Heat / Overheat         | Nhiệt Lượng / Quá Nhiệt             |
 | Vent (Heat)             | xả (Nhiệt Lượng)                    |
+| Vent (the skill)        | Xả Nhiệt                            |
 | Steady                  | Vững Tay                            |
 | Swap places             | đổi chỗ                             |
 | Evade                   | Né Tránh                            |
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
+| Root, Rooted            | Trói chân, Bị Trói Chân             |
+| Word (a glyph)          | Chữ                                 |
+| Word of Night / Fire / Iron / Binding | Chữ Đêm / Chữ Lửa / Chữ Sắt / Chữ Trói |
+| Blot                    | Vết Nhòe                            |
+| Annotated               | Được Chú Thích                      |
+| Sketch soldier          | lính phác thảo (draft: lính nháp)   |
+| Drying (Wet Ink)        | Khô Mực                             |
 | Crowd control           | khống chế                           |
 | Elite / Boss / Elder    | tinh anh / trùm / lão đại           |
 | Nemesis                 | túc địch (title case: Túc Địch)     |

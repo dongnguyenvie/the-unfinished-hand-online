@@ -238,7 +238,7 @@
   },
   {
     "id": "unending",
-    "range": [0.1, 0.25],
+    "range": [0.5, 0.5],
     "format": "pct",
     "classes": ["warden"],
     "slots": ["weapon", "amulet", "chest"],
@@ -246,19 +246,10 @@
       {
         "param": {
           "skill": "whirl",
-          "key": "echo",
-          "op": "set",
-          "value": 1
-        }
-      },
-      {
-        "param": {
-          "skill": "whirl",
-          "key": "cost",
+          "key": "drain",
           "op": "mul",
           "value": {
-            "x": -1,
-            "add": 1
+            "x": 1
           }
         }
       }
@@ -322,19 +313,17 @@
   },
   {
     "id": "glacier",
-    "range": [0.8, 1.5],
-    "format": "sec",
+    "range": [1, 1],
+    "format": "int",
     "classes": ["emberwright"],
     "slots": ["weapon", "amulet", "helm"],
     "effects": [
       {
         "param": {
-          "skill": "icelance",
-          "key": "freeze",
+          "skill": "frostward",
+          "key": "barrierDur",
           "op": "set",
-          "value": {
-            "x": 1
-          }
+          "value": 3600
         }
       }
     ]
@@ -575,6 +564,28 @@
     ]
   },
   {
+    "id": "smudged",
+    "range": [0.6, 1.2],
+    "format": "pct",
+    "classes": ["glossator"],
+    "slots": ["weapon", "offhand", "ring"],
+    "effects": [
+      { "param": { "skill": "draft_sword", "key": "inkBurst", "op": "add", "value": { "x": 1 } } },
+      { "param": { "skill": "draft_archer", "key": "inkBurst", "op": "add", "value": { "x": 1 } } },
+      { "param": { "skill": "first_draft", "key": "inkBurst", "op": "add", "value": { "x": 1 } } }
+    ]
+  },
+  {
+    "id": "run_on",
+    "range": [1, 1],
+    "format": "int",
+    "classes": ["glossator"],
+    "slots": ["weapon", "amulet", "helm"],
+    "effects": [
+      { "param": { "skill": "read_aloud", "key": "extraWord", "op": "add", "value": { "x": 1, "round": true } } }
+    ]
+  },
+  {
     "id": "kennelbite",
     "range": [0.4, 0.7],
     "format": "pct",
@@ -666,6 +677,88 @@
               }
             }
           ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "rebounding",
+    "range": [3, 3],
+    "format": "int",
+    "classes": ["warden"],
+    "slots": ["helm", "chest", "gloves", "legs", "boots"],
+    "effects": [
+      {
+        "param": {
+          "skill": "ironhide",
+          "key": "reflectRadius",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "hearthstone",
+    "range": [10, 10],
+    "format": "int",
+    "classes": ["warden"],
+    "slots": ["weapon", "amulet", "offhand"],
+    "effects": [
+      {
+        "param": {
+          "skill": "earthsplitter",
+          "key": "keepBarrier",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "kilnheart",
+    "range": [2, 2],
+    "format": "int",
+    "classes": ["emberwright"],
+    "slots": ["helm", "chest", "amulet"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "overflowNova",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "quenching",
+    "range": [3, 3],
+    "format": "int",
+    "classes": ["emberwright"],
+    "slots": ["weapon", "gloves", "ring"],
+    "effects": [
+      {
+        "param": {
+          "skill": "icelance",
+          "key": "splitAt",
+          "op": "set",
+          "value": 30
+        }
+      },
+      {
+        "param": {
+          "skill": "icelance",
+          "key": "split",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
         }
       }
     ]

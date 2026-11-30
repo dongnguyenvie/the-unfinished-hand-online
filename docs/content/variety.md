@@ -415,11 +415,11 @@ passive and the class's own board. The shared boards are open to all.
 
 | Class       | Build                 | Core of it                                                                    |
 | ----------- | --------------------- | ----------------------------------------------------------------------------- |
-| Warden      | Red Ledger (bleed)    | Gash, Reaping; Open Veins; The Red Oath                                       |
+| Warden      | Red Ledger (bleed)    | Strike (Gash), Reaping; Open Veins; The Red Oath                              |
 | Warden      | Cinder Oath (fire)    | Cinder Stroke, Pyre Line; Ember Oath; key passive Cinder Oath                 |
 | Warden      | Wall (tank, control)  | Shield Wall, Gather the Line; Shield Arm; The Unbroken Vow                    |
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
-| Emberwright | Frost                 | Rime Lance with the older frost skills; Rime Reader; Rime Note, Frost Flower  |
+| Emberwright | Frost                 | Ice Lance (Rime) with the older frost skills; Rime Reader; Rime Note, Frost Flower |
 | Emberwright | Storm                 | Call the Storm, Static Margin; Live Wire; key passive Living Storm            |
 | Strider     | Longshot              | the older bow skills; True Fletching, Far Mark                                |
 | Strider     | Venom and traps       | Thorn Shot, Venom Burst, Caltrops; Snarecraft; Nettle Sap                     |
@@ -441,9 +441,10 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Warden (6 new)
 
+Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--hộ-vệ)); the table keeps the other five.
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
-| Gash (`gash`) | basic | melee, physical | 0.9 × 1 | 0.35 | 1.22 | 0.48 s cast, +11, 2.53/s |
 | Cinder Stroke (`cinderstroke`) | basic | melee, fire | 0.85 × 1 | 0.35 | 1.15 | 0.46 s cast, +11, 2.49/s |
 | Reaping (`reaping`) | core | melee, physical | 1.3 × 1 | 0.8 | 2.34 | cost 28 |
 | Pyre Line (`pyreline`) | core | beam, fire | 0.55 × 3 | 0.5 | 2.48 | cost 30 |
@@ -452,6 +453,9 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Emberwright (6 new)
 
+Rime Lance is now Ice Lance's first fork (#261, [classes.md §4](classes.md#4-emberwright--hỏa-sư)); the table keeps
+the other five. Call the Storm's numbers are today's in `content/skills.json`.
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
 | Cinderling (`cinderling`) | basic | projectile, fire | 0.95 × 1 | 0.25 | 1.19 | 0.6 s cast, +10, 1.98/s |
@@ -459,7 +463,6 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 | Ember Step (`emberstep`) | mobility | leap, fire | 0.8 × 1 | — | 0.80 | cd 9 s |
 | Call the Storm (`stormcall`) | ultimate | blast, storm | 2.2 × 8 | — | 17.60 | cd 55 s |
 | Static Margin (`stormring`) | mastery | zone, storm | 0.35 × 12 | — | 4.20 | cost 40 |
-| Rime Lance (`glaciate`) | core | beam, frost | 0.5 × 4 | — | 2.00 | cost 30 |
 
 #### Strider (6 new)
 

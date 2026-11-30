@@ -656,30 +656,42 @@ body:not(.touch) #chat .mmo-tabs .btn {
   line-height: 1;
   cursor: pointer;
 }
-body.touch #target .target-menu {
-  min-width: 44px;
-}
-/* The target frame's ✕ (a finger has no Esc): touch only; a mouse keeps the frame as before. It stands at the frame's
-   right edge over both rows, out of the flow, so the frame is no taller than before (the banner slot's stack). */
+/* The target frame's ✕ (a finger has no Esc): touch only; a mouse keeps the frame as before. On touch it stands at
+   the frame's right edge, out of the flow; a player's ⋯ stands beside it, the same 44 px square. The padding keeps the
+   name and the life bar left of them, and `.who` may shrink below its name, so a long one is cut, never run under them. */
 #target .target-clear {
   display: none;
 }
 body.touch #target.plate {
-  padding-right: 52px;
+  align-content: center;
+  min-height: 52px;
+  padding-right: 54px;
 }
+body.touch #target.plate:has(.target-menu) {
+  padding-right: 102px;
+}
+body.touch #target .who {
+  min-width: 0;
+}
+body.touch #target .target-menu,
 body.touch #target .target-clear {
   display: block;
   position: absolute;
-  top: 4px;
+  top: 50%;
   right: 4px;
-  bottom: 4px;
-  width: 42px;
+  width: 44px;
+  min-width: 0;
+  height: 44px;
   min-height: 0;
-  margin: 0;
+  margin: -22px 0 0;
   padding: 0 0 3px;
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
+}
+body.touch #target .target-menu {
+  right: 52px;
+  font-size: 20px;
 }
 body.touch #target .who > span:first-child {
   min-width: 0;
@@ -1403,6 +1415,14 @@ body:not(.touch) .hud-left {
 .skill-about .builds small {
   display: block;
   color: var(--dim);
+}
+/* Why the points came back (the one-time free respec after the skills change). */
+.skilltree .respec-note {
+  flex: none;
+  margin: 0;
+  padding: 4px 10px 6px;
+  border: 1.2px dashed var(--red-ink);
+  border-radius: var(--wobble);
 }
 .skill-flow {
   flex: none;
@@ -3132,18 +3152,21 @@ body.touch #companion {
 body.touch .hud-left:has(#party.open, #pets) ~ .hud-right #tracker {
   display: none;
 }
-/* The pet frame (client.md §9.5 "Pet strip"): one strip the party frame's width, each companion's name and bond on
-   one line with a thin life bar under it, the last bar beside the three orders as a row of joined icon buttons (the
-   word kept for screen readers, the hint as the title), the order in force filled. Under the folded party pill when
-   there is one; hidden while the party frame is open (it then runs down to the stick); never past the stick. */
+/* The pet frame (client.md §9.5 "Pet strip"): one strip the party frame's width. The companions stand side by side,
+   each its name with a thin life bar under it (alone, with its bond; in company, only a fallen or sold one keeps its
+   countdown, in the name's place), and the four orders fill a row of their own under them as joined icon buttons (the
+   word kept for screen readers, the hint as the title), the order in force filled. So it is as tall with three
+   companions as with one. Under the folded party pill when there is one; hidden while the party frame is open (it then
+   runs down to the stick); never past the stick. */
 body.touch #pets {
   --pets-shift: 0px;
   margin-top: var(--pets-shift);
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   gap: 2px 8px;
   max-height: calc(var(--stick-top) - var(--party-top) - var(--pets-shift) - 6px);
-  padding: 3px 5px 4px 10px;
+  padding: 3px 6px 4px;
   box-sizing: border-box;
   overflow: hidden auto;
   overscroll-behavior: contain;
@@ -3159,43 +3182,63 @@ body.touch .hud-left:has(#party.open) #pets {
   display: none;
 }
 body.touch #pets .mmo-pet {
-  display: contents;
+  flex: 1 1 0;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 2px;
 }
 body.touch #pets .mmo-pet .who {
-  grid-column: 1 / -1;
   display: flex;
   align-items: baseline;
   gap: 6px;
   min-width: 0;
   font-size: 14px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 body.touch #pets .mmo-pet .who > :first-child {
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 body.touch #pets .mmo-pet .who > .dim {
   flex: none;
   font-size: 12px;
 }
+body.touch #pets:has(.mmo-pet:not(.empty) ~ .mmo-pet:not(.empty)) .mmo-pet:not(.away) .who > .dim,
+body.touch #pets:has(.mmo-pet:not(.empty) ~ .mmo-pet:not(.empty)) .mmo-pet.away .who > :first-child:not(:only-child) {
+  display: none;
+}
 body.touch #pets .mmo-pet .bar {
-  grid-column: 1;
   height: 5px;
 }
 body.touch #pets .mmo-pet.away > * {
   opacity: 0.55;
 }
+/* A free slot says so only while no companion is out, and once. */
+body.touch #pets:has(.mmo-pet:not(.empty)) .mmo-pet.empty,
+body.touch #pets .mmo-pet.empty ~ .mmo-pet.empty {
+  display: none;
+}
+/* `.who.dim`, not a name and a bond: the one line, in full. */
 body.touch #pets .mmo-pet.empty .who {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
 }
 body.touch .mmo-pet-orders {
-  grid-column: 2;
+  flex: 0 0 100%;
   flex-wrap: nowrap;
   gap: 0;
 }
 body.touch .mmo-pet-orders .btn {
+  flex: 1 1 0;
   display: grid;
   place-items: center;
-  width: 34px;
   min-width: 0;
   height: 30px;
   min-height: 0;
@@ -3872,6 +3915,36 @@ body.touch .overlay.menu .btn {
   }
 }
 
+/* The shortest of them leave about 46 px between the party pill and the stick: the pet strip draws tighter. */
+@media (orientation: landscape) and (max-height: 300px) {
+  body.touch #pets {
+    max-height: calc(var(--stick-top) - var(--party-top) - var(--pets-shift) - 2px);
+    gap: 1px 6px;
+    padding: 1px 4px 2px;
+  }
+  body.touch .hud-left:has(#party.folded, #party.invite-only) #pets {
+    --pets-shift: 43px;
+  }
+  body.touch #pets .mmo-pet {
+    gap: 1px;
+  }
+  body.touch #pets .mmo-pet .who,
+  body.touch #pets .mmo-pet.empty .who {
+    font-size: 12px;
+    line-height: 13px;
+  }
+  body.touch #pets .mmo-pet .bar {
+    height: 4px;
+  }
+  body.touch .mmo-pet-orders .btn {
+    height: 24px;
+  }
+  body.touch .mmo-pet-orders .ico {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 body.touch #prompt {
   padding: 0;
 }
@@ -3883,6 +3956,18 @@ body.touch #prompt .mmo-prompt-use {
   font: inherit;
   color: inherit;
   text-align: center;
+  /* The vendored prompt is one line (`nowrap`): a long name ran out of the button, to the skills (#258). */
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+}
+/* A narrow phone held sideways: smaller print, so two lines stay inside the button's 44 px. */
+@media (orientation: landscape) and (max-width: 700px) {
+  body.touch #prompt .mmo-prompt-use {
+    padding: 4px 10px 6px;
+    font-size: 15px;
+    line-height: 16px;
+  }
 }
 
 /* An iPhone home-screen app held sideways can lay the page out short of the screen's bottom edge (app/standalone-gap.ts
@@ -4046,21 +4131,23 @@ body.touch #chat.open .chat-send {
   font-size: 16px;
 }
 
-/* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, a small translucent paper plate over the
-   game above the chat button, right of the stick's resting place, holds the last 3 player lines of 'Tất cả', one row
-   each in the log's channel colours (with a paper halo, so a line keeps the log's contrast where the plate lets a dark
-   night through), newest at the bottom, or a dim hint when nobody has spoken. A tap on it opens the sheet on 'Tất cả';
-   the chevron on its right folds it to the newest line; "+N" in its corner counts the lines since the sheet last
-   closed that it does not show. Only the plate takes taps: the game around it does. Its box is set by the variables
+/* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, the last 3 player lines of 'Tất cả' as
+   bare text over the game above the chat button, right of the stick's resting place: no plate, no border, one 16 px row
+   each in the log's channel colours with a paper halo behind the glyphs, so a line keeps the log's contrast over the
+   map by day and by night (with "high contrast" on, a paper highlight as wide as its words); newest at the bottom, or a
+   dim hint when nobody has spoken. A tap on it opens the sheet on 'Tất cả'; the chevron on its right folds it to the
+   newest line; "+N" in its corner counts the lines since the sheet last closed that it does not show. Only its box (the
+   plate, below) takes taps: the game around it does. Its box is set by the variables
    below (nudge them, not the rules, when a plate moves): the bottom-left corner, the width, and the height it may fill
    (an older line that does not fit is hidden; on a short screen it is lower, so it stays under the banners of the top
    slot). The interact prompt sits over the chat button, so the plate starts above it while it shows, still 3 lines
    tall (on a short screen in the same top edge: one line left). A party or pet frame in the left column (folded to its pill or open down to
-   the stick) keeps the plate to its right and a little narrower. A new line lights up once (`.fresh`). */
+   the stick) keeps the plate to its right and a little narrower. Its width always ends before the tonics, the action
+   buttons' left edge (72 u from the right). A new line lights up once (`.fresh`). */
 body.touch {
   --chat-feed-left: calc(var(--sl) + 38 * var(--u));
   --chat-feed-bottom: calc(var(--sb) + 48px);
-  --chat-feed-w: min(36vw, 300px);
+  --chat-feed-w: min(36vw, 300px, calc(100vw - var(--chat-feed-left) - 72 * var(--u) - var(--sr)));
   --chat-feed-h: min(30vh, 136px);
   --chat-feed-lift: 0px;
 }
@@ -4073,7 +4160,7 @@ body.touch:has(#prompt) {
 }
 body.touch .hud-left:has(#party, #pets) .chat-preview {
   --chat-feed-left: calc(var(--sl) + 18px + var(--frame-w, 226px));
-  --chat-feed-w: min(30vw, 260px);
+  --chat-feed-w: min(30vw, 260px, calc(100vw - var(--chat-feed-left) - 72 * var(--u) - var(--sr) - 4px));
 }
 body.touch #chat.folded {
   right: auto;
@@ -4092,15 +4179,7 @@ body.touch #chat.folded #log {
   display: flex;
   align-items: stretch;
   box-sizing: border-box;
-  background: rgba(241, 235, 220, 0.86);
-  border: 1.2px solid rgba(98, 60, 30, 0.55);
-  border-radius: var(--wobble);
-  box-shadow: 1px 2px 0 rgba(98, 60, 30, 0.15);
   pointer-events: auto;
-}
-body.contrast .chat-preview {
-  background: var(--paper);
-  border-color: var(--pen);
 }
 .chat-preview-lines {
   flex: 1 1 auto;
@@ -4110,7 +4189,7 @@ body.contrast .chat-preview {
   flex-direction: column;
   justify-content: flex-start;
   margin: 0;
-  padding: 3px 0 3px 7px;
+  padding: 1px 0 1px 4px;
   overflow: hidden;
   background: none;
   border: 0;
@@ -4129,15 +4208,23 @@ body.contrast .chat-preview {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 14px;
-  line-height: 18px;
+  line-height: 16px;
   color: var(--chat-say);
   border-radius: 3px;
   text-shadow:
-    -1px 0 0 var(--paper),
-    1px 0 0 var(--paper),
-    0 -1px 0 var(--paper),
-    0 1px 0 var(--paper),
-    0 0 3px var(--paper);
+    -1px -1px 0 var(--paper),
+    1px -1px 0 var(--paper),
+    -1px 1px 0 var(--paper),
+    1px 1px 0 var(--paper),
+    0 0 3px var(--paper),
+    0 0 4px var(--paper),
+    0 0 5px var(--paper);
+}
+body.contrast .chat-preview-line {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--paper);
 }
 /* An older line that does not fit (chat-preview.tsx `fitLines`). */
 .chat-preview-line.cut {
@@ -4169,7 +4256,7 @@ body.contrast .chat-preview {
     animation: none;
   }
 }
-/* The fold chevron: a strip down the plate's right edge, the whole height (one row folded) and 28 px wide. */
+/* The fold chevron: a strip down the box's right edge, the whole height (one row folded) and 28 px wide. */
 .chat-preview-fold {
   flex: none;
   width: 28px;
@@ -4178,11 +4265,16 @@ body.contrast .chat-preview {
   padding: 0 0 3px;
   background: none;
   border: 0;
-  border-left: 1px dashed rgba(98, 60, 30, 0.35);
   font: inherit;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1;
   color: var(--pen);
+  text-shadow:
+    -1px -1px 0 var(--paper),
+    1px -1px 0 var(--paper),
+    -1px 1px 0 var(--paper),
+    1px 1px 0 var(--paper),
+    0 0 4px var(--paper);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -4209,10 +4301,10 @@ body.contrast .chat-preview {
    plate (`--chat-preview-h`: its height and a 4 px gap), so a tall stack is cut there, never laid over it. */
 @media (orientation: portrait) {
   body.touch.upright:has(.chat-preview) {
-    --chat-preview-h: 66px;
+    --chat-preview-h: 54px;
   }
   body.touch.upright:has(.chat-preview.one) {
-    --chat-preview-h: 30px;
+    --chat-preview-h: 28px;
   }
   body.touch.upright .chat-preview {
     top: var(--plate-top);
@@ -4234,7 +4326,7 @@ body.contrast .chat-preview {
   }
   body.touch:not(.hud-compact):has(#tracker) {
     --chat-feed-left: calc(var(--sl) + 246px);
-    --chat-feed-w: min(26vw, 180px);
+    --chat-feed-w: min(26vw, 180px, calc(100vw - var(--chat-feed-left) - 72 * var(--u) - var(--sr)));
   }
 }
 
@@ -5327,15 +5419,9 @@ body.touch .scrim > .panel .mmo-install-done {
   body.touch.upright #party.invite-only {
     width: fit-content;
   }
-  /* The pet strip under them (one companion about 58 px, 25 px a row more) moves the banner column's top down. */
+  /* The pet strip under them (about 66 px, however many companions) moves the banner column's top down. */
   body.touch.upright {
-    --pets-h: 58px;
-  }
-  body.touch.upright:has(#pets .mmo-pet:nth-child(2)) {
-    --pets-h: 83px;
-  }
-  body.touch.upright:has(#pets .mmo-pet:nth-child(3)) {
-    --pets-h: 108px;
+    --pets-h: 68px;
   }
   body.touch.upright:has(#pets):not(:has(#party)) {
     --banner-top: max(calc(var(--top-l) + 90px), calc(var(--top-l) + 50px + var(--pets-h)));
@@ -5486,9 +5572,12 @@ body.touch .scrim > .panel .mmo-install-done {
     z-index: 4;
     width: min(60vw, max(132px, calc(100vw - 244px - var(--sr))));
     min-height: 40px;
-    padding: 3px 40px 4px 8px;
+    padding: 3px 42px 4px 8px;
     gap: 2px;
     font-size: 13px;
+  }
+  body.touch.upright .hud-center > #target:has(.target-menu) {
+    padding-right: 80px;
   }
   body.touch.upright:not(:has(#pets, #party)) .hud-center > #target {
     width: min(60vw, 240px);
@@ -5501,7 +5590,7 @@ body.touch .scrim > .panel .mmo-install-done {
   /* In the narrow band (a pet strip or party pill on the left): the name on the first row with the full width, the level
      and the life bar sharing the second, so the level is never cut. */
   body.touch.upright:has(#pets, #party) .hud-center > #target {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr);
     column-gap: 5px;
     row-gap: 2px;
     align-content: center;
@@ -5510,7 +5599,7 @@ body.touch .scrim > .panel .mmo-install-done {
     display: contents;
   }
   body.touch.upright:has(#pets, #party) .hud-center > #target .who > span:first-child {
-    grid-column: 1 / 3;
+    grid-column: 1 / -1;
     grid-row: 1;
   }
   body.touch.upright:has(#pets, #party) .hud-center > #target .who > .dim {
@@ -5518,23 +5607,24 @@ body.touch .scrim > .panel .mmo-install-done {
     grid-row: 2;
     font-size: 12px;
   }
-  body.touch.upright:has(#pets, #party) .hud-center > #target .target-menu {
-    grid-column: 3;
-    grid-row: 1;
-  }
   body.touch.upright:has(#pets, #party) .hud-center > #target .bar {
-    grid-column: 2 / 4;
+    grid-column: 2;
     grid-row: 2;
     align-self: center;
   }
   body.touch.upright .hud-center > #target .bar {
     height: 7px;
   }
+  /* The narrow upright plate: both buttons 36 px squares. */
+  body.touch.upright .hud-center > #target .target-menu,
   body.touch.upright .hud-center > #target .target-clear {
-    top: 2px;
     right: 2px;
-    bottom: 2px;
     width: 36px;
+    height: 36px;
+    margin-top: -18px;
+  }
+  body.touch.upright .hud-center > #target .target-menu {
+    right: 40px;
   }
   body.touch.upright .hud-center > .mmo-invite {
     gap: 3px;

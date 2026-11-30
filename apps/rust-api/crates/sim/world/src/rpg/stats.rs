@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 80;
+pub const STAT_COUNT: usize = 91;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -118,6 +118,27 @@ pub enum StatId {
     PetPierce = 77,
     PetBurst = 78,
     PetShield = 79,
+    /// Warden (#260, Unbroken): while above 0 the class resource does not decay.
+    HoldDecay = 80,
+    /// Warden (#260, Unbroken): a Taunted monster deals this much less to the avatar.
+    TauntedLess = 81,
+    /// Emberwright (#261, Conflagration): an overflow lasts this much longer.
+    OverflowSeconds = 82,
+    /// Conflagration: this share of the overflow's self-burn is gone.
+    OverflowBurnLess = 83,
+    /// Permafrost: a cast that takes `ventFreezeAt` from the resource or more Freezes this long.
+    VentFreeze = 84,
+    VentFreezeAt = 85,
+    /// Permafrost: damage against a Frozen foe.
+    DmgVsFrozen = 86,
+    /// Living Storm: more crit a point on the class's `point_crit` element.
+    PointCrit = 87,
+    /// Emberwright Overflow key: at the max, this much is vented as a nova; no overflow.
+    VentAtFull = 88,
+    /// The weapon share of that nova.
+    VentNova = 89,
+    /// Kiln-Heart: an overflow starts with a nova of this weapon share.
+    OverflowNova = 90,
 }
 
 impl StatId {
@@ -202,6 +223,17 @@ impl StatId {
         StatId::PetPierce,
         StatId::PetBurst,
         StatId::PetShield,
+        StatId::HoldDecay,
+        StatId::TauntedLess,
+        StatId::OverflowSeconds,
+        StatId::OverflowBurnLess,
+        StatId::VentFreeze,
+        StatId::VentFreezeAt,
+        StatId::DmgVsFrozen,
+        StatId::PointCrit,
+        StatId::VentAtFull,
+        StatId::VentNova,
+        StatId::OverflowNova,
     ];
 
     #[inline]
@@ -291,6 +323,17 @@ impl StatId {
             StatId::PetPierce => "petPierce",
             StatId::PetBurst => "petBurst",
             StatId::PetShield => "petShield",
+            StatId::HoldDecay => "holdDecay",
+            StatId::TauntedLess => "tauntedLess",
+            StatId::OverflowSeconds => "overflowSeconds",
+            StatId::OverflowBurnLess => "overflowBurnLess",
+            StatId::VentFreeze => "ventFreeze",
+            StatId::VentFreezeAt => "ventFreezeAt",
+            StatId::DmgVsFrozen => "dmgVsFrozen",
+            StatId::PointCrit => "pointCrit",
+            StatId::VentAtFull => "ventAtFull",
+            StatId::VentNova => "ventNova",
+            StatId::OverflowNova => "overflowNova",
         }
     }
 
@@ -376,6 +419,17 @@ impl StatId {
             "petPierce" => Some(StatId::PetPierce),
             "petBurst" => Some(StatId::PetBurst),
             "petShield" => Some(StatId::PetShield),
+            "holdDecay" => Some(StatId::HoldDecay),
+            "tauntedLess" => Some(StatId::TauntedLess),
+            "overflowSeconds" => Some(StatId::OverflowSeconds),
+            "overflowBurnLess" => Some(StatId::OverflowBurnLess),
+            "ventFreeze" => Some(StatId::VentFreeze),
+            "ventFreezeAt" => Some(StatId::VentFreezeAt),
+            "dmgVsFrozen" => Some(StatId::DmgVsFrozen),
+            "pointCrit" => Some(StatId::PointCrit),
+            "ventAtFull" => Some(StatId::VentAtFull),
+            "ventNova" => Some(StatId::VentNova),
+            "overflowNova" => Some(StatId::OverflowNova),
             _ => None,
         }
     }
@@ -861,6 +915,7 @@ pub struct HitCircumstance {
     pub cc: bool,
     pub burning: bool,
     pub chilled: bool,
+    pub frozen: bool,
     pub poisoned: bool,
     pub bleeding: bool,
     pub marked: bool,
@@ -945,6 +1000,9 @@ pub fn damage_stats(element: Element, tags: &[SkillTag], c: &HitCircumstance) ->
     }
     if c.chilled {
         out.push(StatId::DmgVsChilled);
+    }
+    if c.frozen {
+        out.push(StatId::DmgVsFrozen);
     }
     if c.poisoned {
         out.push(StatId::DmgVsPoisoned);

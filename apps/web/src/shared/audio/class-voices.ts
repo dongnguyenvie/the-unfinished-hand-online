@@ -342,6 +342,11 @@ const GESTURES: Readonly<Record<string, Gesture>> = {
     v.strike(k, 0.15, 0.11, 0.7);
     v.note(k, step + 3, 0.22, 0.18 * stretch, 0.03);
   },
+  inscribe(k, v, { step, stretch }) {
+    v.air(k, true, 0, 0.12 * stretch, 0.05);
+    v.air(k, true, 0.1, 0.18 * stretch, 0.045);
+    v.note(k, step + 2, 0.24, 0.35 * stretch, 0.035);
+  },
   mark(k, v, { step, stretch }) {
     v.note(k, step + 5, 0, 0.7 * stretch, 0.05);
     v.note(k, step + 5, 0.17, 0.5 * stretch, 0.024);

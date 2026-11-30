@@ -78,8 +78,9 @@ export function paramsAround(
   };
 }
 
-/** How a param's value reads: a percent, seconds, metres, degrees of arc, a yes/no switch or a plain number. */
-export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'flag' | 'count';
+/** How a param's value reads: a percent, seconds, metres, degrees of arc, an angle held in radians, a yes/no switch
+ *  or a plain number. */
+export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'radians' | 'flag' | 'count';
 
 const MORE_PCT = new Set([
   'more',
@@ -92,8 +93,15 @@ const MORE_PCT = new Set([
   'trailHaste',
   'toughness',
   'inkBurst',
+  'barrierPerUnit',
+  'eyeMore',
+  'nightSlow',
 ]);
 const SECONDS = new Set([
+  'keepBarrier',
+  'gap',
+  'lastStun',
+  'life',
   'cooldown',
   'shelter',
   'taunt',
@@ -113,8 +121,17 @@ const SECONDS = new Set([
   'stagger',
   'tick',
   'vuln',
+  'glyphLife',
+  'arm',
+  'nightVuln',
+  'wordFreeze',
 ]);
 const METRES = new Set([
+  'allies',
+  'column',
+  'eye',
+  'line',
+  'reflectRadius',
   'radius',
   'reach',
   'width',
@@ -127,13 +144,29 @@ const METRES = new Set([
   'explode',
   'lunge',
 ]);
-const FLAGS = new Set(['follow', 'zoneFire', 'implode', 'carry', 'cleanse']);
+const FLAGS = new Set([
+  'follow',
+  'zoneFire',
+  'implode',
+  'carry',
+  'cleanse',
+  'undying',
+  'consumeDot',
+  'explodeBurning',
+  'explodeChilled',
+  'rime',
+  'step',
+  'dogEar',
+  'annotate',
+  'linger',
+]);
 
 export function paramUnit(key: string): ParamUnit {
   if (/coef$/i.test(key) || PCT_PARAMS.has(key) || MORE_PCT.has(key)) return 'pct';
   if (SECONDS.has(key)) return 'seconds';
   if (METRES.has(key)) return 'metres';
   if (FLAGS.has(key)) return 'flag';
+  if (key === 'spread') return 'radians';
   return key === 'arc' ? 'degrees' : 'count';
 }
 

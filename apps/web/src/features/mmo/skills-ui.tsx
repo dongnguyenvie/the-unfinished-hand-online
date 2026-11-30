@@ -119,6 +119,7 @@ function paramValue(key: string, v: number | undefined): string {
   if (unit === 'pct') return pct(v);
   if (unit === 'flag') return t(v > 0 ? 'skills.change.yes' : 'skills.change.no');
   if (unit === 'degrees') return `${arcDegrees(v)}°`;
+  if (unit === 'radians') return `${Math.round((v * 180) / Math.PI)}°`;
   const n = Math.round(v * 100) / 100;
   if (unit === 'seconds') return t('skills.seconds', { n });
   return unit === 'metres' ? t('skills.metres', { n }) : String(n);
@@ -557,6 +558,11 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           </Btn>
         </div>
       </header>
+      {tab === 'tree' && e.treeRefunded.value && (
+        <p class="respec-note" role="status" data-testid="free-respec">
+          {t('skills.respec.free')}
+        </p>
+      )}
       {tab === 'tree' ? <Tree e={e} c={c} tree={tree} left={left} /> : <Mastery e={e} c={c} />}
     </section>
   );

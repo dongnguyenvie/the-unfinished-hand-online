@@ -26,14 +26,17 @@ use crate::rpg::inventory::{EquipSlot, Inventory, add_gem, add_material};
 use crate::rpg::items::{DropRank, ItemInstance};
 use crate::rpg::tree::{BAR_SIZE, NodeIndex, TreeAllocation, build_tree, can_allocate};
 use crate::zone::systems::arena::ArenaPhase;
+use crate::zone::systems::behaviors::Partner;
 use crate::zone::systems::crafting::CraftOp;
 use crate::zone::systems::endgame::EndgameOp;
+use crate::zone::systems::glyphs;
 use crate::zone::systems::mail::{self, OP_MAIL_ARRIVED, OP_MAIL_TAKE};
 use crate::zone::systems::pets::PetOrder;
 use crate::zone::systems::progression::{self, skill_points};
 use crate::zone::systems::pvp::{self, PkMode, PvpOp, PvpRestore, VENDETTA_GOLD, duel_code};
 use crate::zone::systems::quests::{Ev, QuestEvent, QuestLog, QuestOp, quest_code};
 use crate::zone::systems::rift::{OPEN_KEYSTONE, RiftPhase};
+use crate::zone::systems::skills::{Aim, CastCtx};
 use crate::zone::systems::trade::TradeOp;
 use crate::zone::systems::vendors::{InvOp, VendorOp};
 use crate::zone::systems::zones::{ZoneTarget, entry_point, walkable_near};
@@ -1647,6 +1650,46 @@ fn bar_loads() -> Vec<(&'static str, Vec<SkillId>)> {
     loads
 }
 
+/// A cast of `skill` is refused while avatar `a` has nothing written.
+fn only_reads(w: &ZoneWorld, a: u16, skill: SkillId) -> bool {
+    let def = db().skills.get(skill.index()).expect("skill");
+    w.avatars.build[usize::from(a)]
+        .skill(skill)
+        .is_some_and(|s| glyphs::only_reads(def, &s.params, &w.skills.keys))
+}
+
+/// Writes a Word for `reader` while avatar `a` has none: its load may hold no skill that
+/// leaves one down.
+fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
+    if glyphs::has_glyphs(w, usize::from(a)) {
+        return;
+    }
+    let resolved = w.avatars.build[usize::from(a)]
+        .skill(reader)
+        .expect("the reader's numbers");
+    let (params, element) = (resolved.params, resolved.element);
+    let v = w.avatars.mv[usize::from(a)];
+    let ctx = CastCtx {
+        owner: a,
+        skill: reader,
+        element,
+        params,
+        aim: Aim {
+            x: v.x,
+            z: v.z,
+            dir_x: 1.0,
+            dir_z: 0.0,
+            target: None,
+        },
+        more: 0.0,
+        crit: 0.0,
+        pierce: 0,
+        partner: Partner::None,
+        ink: 0.0,
+    };
+    glyphs::write(w, &ctx, v.x + 3.0, v.z, glyphs::Word::Night);
+}
+
 #[test]
 fn every_skill_of_every_class_does_not_allocate() {
     const BEAT: u32 = 40;
@@ -1680,6 +1723,7 @@ fn every_skill_of_every_class_does_not_allocate() {
         let mut m = Meter::new("every skill");
         m.run(&mut w, 20 * 12);
         let mut cast = [false; BAR_SIZE];
+        let reader = load.iter().copied().find(|&s| only_reads(&w, me, s));
         for tick in 0..BEAT * ROUNDS * load.len() as u32 + 200 {
             let near = (0..w.monsters.used.len())
                 .filter(|&i| w.monsters.used[i] && !w.monsters.life[i].dead)
@@ -1705,23 +1749,33 @@ fn every_skill_of_every_class_does_not_allocate() {
                 foe.map(|t| (w.monsters.pos[t].x, w.monsters.pos[t].z))
             };
             let kind = if tick % BEAT == 0 {
-                ZoneCommandKind::Cast(CastRequest {
+                Some(ZoneCommandKind::Cast(CastRequest {
                     slot: ((tick / BEAT) % load.len() as u32) as u8,
                     target: foe
                         .filter(|_| !at_player)
                         .and_then(|t| w.monster_ref(t as u16)),
                     point,
-                })
-            } else if let Some(t) = foe {
-                ZoneCommandKind::Target {
-                    target: w.monster_ref(t as u16),
-                    pursue: true,
-                }
+                }))
             } else {
-                ZoneCommandKind::Stop
+                // Like a client, speak only when the target changes: a `Target` or a `Stop`
+                // drops a press that waits in the buffer behind a wind-up.
+                let wanted = foe.and_then(|t| w.monster_ref(t as u16));
+                let act = &w.avatars.act[usize::from(me)];
+                match wanted {
+                    Some(_) if wanted == act.target && act.pursue => None,
+                    Some(_) => Some(ZoneCommandKind::Target {
+                        target: wanted,
+                        pursue: true,
+                    }),
+                    None => act.target.is_some().then_some(ZoneCommandKind::Stop),
+                }
             };
+            let command = kind.map(|kind| ZoneCommand { avatar: me, kind });
+            if let Some(reader) = reader {
+                keep_a_page(&mut w, me, reader);
+            }
             let before = w.avatars.life[usize::from(rival)].hp;
-            m.tick(&mut w, &[ZoneCommand { avatar: me, kind }]);
+            m.tick(&mut w, command.as_slice());
             hurt_players |= w.avatars.life[usize::from(rival)].hp < before;
             for e in w.events() {
                 if e.kind == ZoneEventKind::SkillCast && e.actor == me {

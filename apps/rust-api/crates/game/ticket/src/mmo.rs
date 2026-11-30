@@ -842,6 +842,13 @@ pub struct JourneyDto {
     /// In the journey JSON, so no column changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<String>,
+    /// The [`TREE_VERSION`] the saved skill ranks were spent under; an older tree is refunded
+    /// in full and free at its next load. In the journey JSON, so no column changes.
+    #[serde(default)]
+    pub tree_version: u16,
+    /// That refund happened and no skill was learned since: the skill panel says why.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tree_refunded: bool,
     /// The ink of the ink flood the character last fought in (§14.11); worth nothing once that
     /// flood is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -920,6 +927,12 @@ pub struct TallyDto {
     pub pvp_kills: u64,
     pub pvp_deaths: u64,
 }
+
+/// The version of the class skill trees. A change that cuts, merges or moves a skill raises it:
+/// every character saved under an older one gets its skill points back once, free
+/// (`docs/content/classes.md` §2.5). 1: the Warden kit (#260). 2: the Emberwright kit (#261).
+/// 3: the Glossator kit (#264).
+pub const TREE_VERSION: u16 = 3;
 
 /// Saved builds per character (§13.3).
 pub const LOADOUT_SLOTS: usize = 2;

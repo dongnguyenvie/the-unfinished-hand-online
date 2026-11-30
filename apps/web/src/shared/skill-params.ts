@@ -20,6 +20,17 @@ export const PCT_PARAMS = new Set([
   'falloff',
   'reflect',
   'pctPerFoe',
+  'spendBarrier',
+  'undyingHeal',
+  'allyHeal',
+  'drum',
+  'ward',
+  'barrierPerFoe',
+  'reflectChill',
+  'coefWord',
+  'coefBlot',
+  'runOn',
+  'markedInk',
 ]);
 
 /** Shares so small that a whole percent would hide them (per point of a resource). */

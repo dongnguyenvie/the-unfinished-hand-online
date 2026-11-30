@@ -403,5 +403,120 @@
   },
   {
     "id": "inkBurst"
-  }
+  },
+  {
+    "id": "drain"
+  },
+  {
+    "id": "spendBarrier"
+  },
+  {
+    "id": "keepBarrier"
+  },
+  {
+    "id": "undying"
+  },
+  {
+    "id": "undyingHeal"
+  },
+  {
+    "id": "line"
+  },
+  {
+    "id": "consumeDot"
+  },
+  {
+    "id": "genPerTaunted"
+  },
+  {
+    "id": "allyHeal"
+  },
+  {
+    "id": "drum"
+  },
+  {
+    "id": "ward"
+  },
+  {
+    "id": "reflectRadius"
+  },
+  {
+    "id": "barrierPerFoe"
+  },
+  {
+    "id": "column"
+  },
+  {
+    "id": "eye"
+  },
+  {
+    "id": "eyeMore"
+  },
+  {
+    "id": "explodeBurning"
+  },
+  {
+    "id": "explodeChilled"
+  },
+  {
+    "id": "freezeAt"
+  },
+  {
+    "id": "freezeFor"
+  },
+  {
+    "id": "lastStun"
+  },
+  {
+    "id": "onFoes"
+  },
+  {
+    "id": "reflectChill"
+  },
+  {
+    "id": "rime"
+  },
+  {
+    "id": "split"
+  },
+  {
+    "id": "splitAt"
+  },
+  {
+    "id": "strikeVent"
+  },
+  {
+    "id": "unitsPerCount"
+  },
+  { "id": "glyphs" },
+  { "id": "glyphLife" },
+  { "id": "word" },
+  { "id": "step" },
+  { "id": "coefWord" },
+  { "id": "nightSlow" },
+  { "id": "nightVuln" },
+  { "id": "fireBurn" },
+  { "id": "ironStun" },
+  { "id": "speak" },
+  { "id": "reads" },
+  { "id": "runOn" },
+  { "id": "linger" },
+  { "id": "extraWord" },
+  { "id": "wordFreeze" },
+  { "id": "markedInk" },
+  { "id": "annotate" },
+  { "id": "jumpInk" },
+  { "id": "extraJumps" },
+  { "id": "killRefill" },
+  { "id": "blotAt" },
+  { "id": "blot" },
+  { "id": "coefBlot" },
+  { "id": "blotRadius" },
+  { "id": "blotDur" },
+  { "id": "dittoAt" },
+  { "id": "twice" },
+  { "id": "leaveInk" },
+  { "id": "dogEar" },
+  { "id": "coefRead" },
+  { "id": "root" }
 ]
