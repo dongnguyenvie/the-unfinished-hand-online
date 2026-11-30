@@ -1055,15 +1055,24 @@ fn drain_final_keeps_room_for_closing_after_the_drain_saves() {
         r.join(j).map_err(|(e, _)| e).unwrap();
         keep.push(tx);
     }
-    // Two `Entered` and two saves a step: 508 of the 512, so the two `Drain` saves and their
+    // Two `Entered`, two saves a step, and six `Seen` (each avatar every `SEEN_EVERY` ticks
+    // while the list is under half full): 508 of the 512, so the two `Drain` saves and their
     // `Left` take the rest.
-    for _ in 0..253 {
+    for _ in 0..250 {
         r.step(0, 1_000);
         r.publish();
     }
     let mut buf = *record(0, 0);
     let mut all = Vec::new();
     assert!(r.drain_final(&mut buf, |e, _| all.push(e)));
+    // The list was exactly that full: the drain saves took its last four places.
+    let seen = all
+        .iter()
+        .filter(|e| matches!(e, ZoneEffect::Seen { .. }))
+        .count();
+    assert_eq!(seen, 6);
+    let drain = |e: &ZoneEffect| matches!(e, ZoneEffect::Save(t) if t.reason == SaveReason::Drain);
+    assert_eq!(all.iter().position(drain), Some(508));
     let states = all
         .iter()
         .filter(|e| matches!(e, ZoneEffect::ZoneStateSave { .. }))
