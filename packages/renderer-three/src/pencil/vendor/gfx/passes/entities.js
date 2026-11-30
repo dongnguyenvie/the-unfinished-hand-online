@@ -6,6 +6,17 @@ import { glsl } from '../shaderlib.js';
 export const ARCHETYPES = new Map();
 export const INSTANCE_FLOATS = 24;
 
+// brushwild-online: the pencil of each monster rank, linear 0..1 (issue 246): the figure's ink and rim here, its ground
+// ring in ../../../rank-rings.ts (the target frame's CSS follows by hand, game.css). A madder crimson for a boss and a
+// gold ochre for an elite, apart from the PK name colours (orange, red, dark red) and the vermilion hover.
+/** @type {[number, number, number]} */
+export const BOSS_PENCIL = [0.62, 0.07, 0.36];
+/** @type {[number, number, number]} */
+export const ELITE_PENCIL = [0.68, 0.47, 0.04];
+/** What a figure's instance flags (iLook.w: 1 ghost, 2 hover) add per rank: 4 elite, 8 boss. */
+export const RANK_FLAG = 4;
+const vec3Of = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
+
 export function registerArchetype(def) {
   ARCHETYPES.set(def.id, def);
   return def;
@@ -128,10 +139,17 @@ void main() {
   ${def.span || ''}
 
   entPose();
+  // brushwild-online: the monster's rank (0 common, 1 elite, 2 boss) rides in the flags beside ghost and hover (issue
+  // 246): a uniform branch of the one program of the archetype, so ranks add nothing to compile or warm.
+  float flags = eLook.w;
+  float rank = floor(flags / ${RANK_FLAG.toFixed(1)});
+  bool boss = rank > 1.5;
+  vec3 rankPencil = boss ? ${vec3Of(BOSS_PENCIL)} : ${vec3Of(ELITE_PENCIL)};
   float pix = uPixel / scale;
   float mat = 0.0, minD = 1e3, tEdge = t, inner = 0.0;
   bool hit = false;
-  float w = max(OUTLINE_PX * pix * t, 0.03);
+  // brushwild-online: a boss is outlined with a heavier line.
+  float w = max(OUTLINE_PX * pix * t, 0.03) * (boss ? 1.35 : 1.0);
   // brushwild-online: a small figure (vLod < 1) is marched with fewer steps; it covers few pixels, so a ray that runs
   // out of steps before its hit falls on a line or a lay the eye does not resolve.
   int steps = int(float(${def.steps || 56}) * mix(0.65, 1.0, vLod));
@@ -183,9 +201,11 @@ void main() {
   float edge = max(max(contour, inner) * press, again);
   if (!hit && edge < 0.02) discard;
 
-  float flags = eLook.w;
   bool hover = mod(flags, 4.0) >= 2.0;
   vec3 ink = hover ? P_VERMILION * 0.85 : INK_DARK;
+  // brushwild-online: a ranked monster keeps its own ink, hovered or targeted too (half way to the hover's): in a fight
+  // the boss is the target, and the ground mark already shows that.
+  if (rank > 0.5) ink = mix(boss ? rankPencil * 0.8 : rankPencil * 0.62, ink, hover ? 0.5 : 0.0);
   vec3 col = ink;
   float alpha = edge, tOut = tEdge, lineOut = edge;
   if (hit) {
@@ -223,6 +243,12 @@ void main() {
     if (vLod >= 0.25) m2 = mix(m2, pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, eLook.x + 5.0), 0.5);
     m2 *= 1.0 - s.solid;
     col = shadeOn(col, shadowPencil(pig), m2);
+    // brushwild-online: the rank's rim, a lay of its pencil where the surface turns from the eye (strong on a boss,
+    // light on an elite).
+    if (rank > 0.5) {
+      float rim = 1.0 - smoothstep(0.25, boss ? 0.65 : 0.5, abs(dot(n, ld)));
+      col = mix(col, rankPencil, rim * (boss ? 0.7 : 0.5));
+    }
     float marks = max(inner * press, smoothstep(0.25, 0.5, s.ink) * 0.85);
     col = inkOn(col, ink, marks);
     alpha = 1.0; tOut = t; lineOut = marks;
