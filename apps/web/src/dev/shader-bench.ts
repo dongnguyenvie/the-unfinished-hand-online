@@ -18,6 +18,9 @@ const graphics = params.get('graphics') ?? 'high';
 const split = params.get('split');
 const entLoop = params.get('entloop') as 'all' | 'large' | 'none' | null;
 const warmEach = params.get('warm') === '1';
+/** Half the figures are creatures (issue 170: the creatures' march differs between the ENT_ONE_LOOP forms). */
+const creatures = params.get('creatures') === '1';
+const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
 const hour = Number(params.get('hour') ?? 12);
@@ -217,10 +220,13 @@ async function main(): Promise<unknown> {
   const entities: any[] = [];
   const cls = ['warden', 'emberwright', 'strider'];
   for (let i = 0; i < 12; i++) {
-    const e = makeEntity('player', 'humanoid');
+    const beast = creatures && i % 2 === 1 && i !== 5;
+    const e = beast ? makeEntity('monster', CREATURES[(i >> 1) % CREATURES.length]) : makeEntity('player', 'humanoid');
     const look = CLASS_LOOKS[cls[i % 3] as string];
-    e.extra = look.kit;
-    e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], look.pencils[2]];
+    if (!beast) {
+      e.extra = look.kit;
+      e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], look.pencils[2]];
+    }
     e.x = 3.5 + (i % 4) * 1.7;
     e.z = 6.5 + Math.floor(i / 4) * 1.8;
     e.y = view.world.surface(e.x, e.z);

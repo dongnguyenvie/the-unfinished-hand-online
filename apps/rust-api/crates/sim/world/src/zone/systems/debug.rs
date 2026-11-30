@@ -154,6 +154,8 @@ pub enum DebugOp {
     },
     /// Heals and revives the avatar where it stands.
     Heal,
+    /// Takes the avatar's drops off the ground (the perf bench's fight starts on bare ground, issue 170).
+    ClearDrops,
 }
 
 /// What an op did.
@@ -336,6 +338,10 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             if let Some(g) = w.debug.god.get_mut(a) {
                 *g = on;
             }
+            DebugOutcome::Done
+        }
+        DebugOp::ClearDrops => {
+            loot::forget(w, a as u16);
             DebugOutcome::Done
         }
         DebugOp::Heal => {

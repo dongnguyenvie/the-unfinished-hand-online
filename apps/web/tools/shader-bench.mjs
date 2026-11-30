@@ -5,6 +5,7 @@
 //   --graphics=high|medium|low (default high)          --frames=240
 //   --split=0|1               the world pass in one or two stages (default: two on ANGLE D3D11 only)
 //   --entloop=all|large|none  which figures march in one loop (ENT_ONE_LOOP; default: 'large' on ANGLE D3D11 only)
+//   --creatures=1             half the scene's figures are creatures (the inkwell, a wisp, a drop, ...)
 //   --warm=1                  after every program links, each figure's warm-up (its first draw into the figure
 //                             target, which ANGLE D3D11 builds again on the GPU process) timed one by one
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
@@ -47,6 +48,7 @@ if (args.dump) query.set('dump', '1');
 if (args.split) query.set('split', args.split);
 if (args.entloop) query.set('entloop', args.entloop);
 if (args.warm) query.set('warm', args.warm);
+if (args.creatures) query.set('creatures', args.creatures);
 if (args.shot) query.set('shot', '1');
 if (args.hour) query.set('hour', args.hour);
 

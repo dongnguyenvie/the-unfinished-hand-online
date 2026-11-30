@@ -97,10 +97,13 @@ export class Renderer {
     // brushwild-online (issue 170): `settle` is the ms 'auto' may still move the scale (0: held), `still` its decisions
     // in a row without a change, `ceiling` a scale it stepped down from (no step back up to it until the next settle),
     // `want` what the next settle point does (-1 down, 1 up), `severe` held decisions in a row far over the frame,
-    // `probe` frames to the next fence probe and `probed` whether `gpu` came from one in this settle.
+    // `probe` frames to the next fence probe and `probed` whether `gpu` came from one in this settle. `downGpu` and
+    // `downFrom` are the GPU ms and scale of the last step down, `noGain` a scale whose step down did not pay (the
+    // frame was the figures', not the world's): nothing goes below it until the next zone.
     this.perf = {
       ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, up: 0, drop: 0,
       settle: 0, still: 0, ceiling: 0, want: 0, severe: 0, probe: 0, probed: false,
+      downGpu: 0, downFrom: 0, noGain: 0,
     };
     /** brushwild-online: true for the frame render() times with a fence (no GPU timer, while 'auto' settles). */
     this.probeNext = false;
@@ -211,7 +214,7 @@ export class Renderer {
     if (this.graphics !== 'auto' || this.pinned) return;
     const p = this.perf, was = this.scale;
     let next = was;
-    if (p.want < 0) next -= 0.1;
+    if (p.want < 0 && was > p.noGain + 0.001) next = Math.max(was - 0.1, p.noGain);
     else if (p.want > 0 && !open && (!p.ceiling || was + 0.05 < p.ceiling - 0.001)) next += 0.05;
     p.want = 0;
     this.scale = clamp(next, RENDER.SCALE_MIN, this.autoMax);
@@ -228,7 +231,7 @@ export class Renderer {
   openSettle() {
     const p = this.perf;
     p.settle = SETTLE_MS; p.still = 0; p.ceiling = 0; p.calm = 0; p.timer = 0; p.severe = 0; p.probe = 0;
-    p.up = 0; p.drop = 0; p.futile = 0; p.lastDown = 0;
+    p.up = 0; p.drop = 0; p.futile = 0; p.lastDown = 0; p.downGpu = 0; p.downFrom = 0; p.noGain = 0;
     // A fence probe's reading belongs to the scene it was taken in.
     if (!this.gpuTimer) { p.gpu = 0; p.probed = false; }
   }
@@ -297,6 +300,7 @@ export class Renderer {
     const p = this.perf;
     p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.up = 0; p.drop = 0;
     p.settle = 0; p.still = 0; p.ceiling = 0; p.want = 0; p.severe = 0; p.probe = 0; p.probed = false;
+    p.downGpu = 0; p.downFrom = 0; p.noGain = 0;
   }
 
   /**
@@ -333,24 +337,36 @@ export class Renderer {
     const ema = slow ? p.ema - (this.cadenceMs - 16.7) : p.ema;
     const hi = this.budget * 1.2, lo = this.budget * 0.8;
     let next = this.scale;
-    if (p.settle <= 0) {
-      // Held: what a settle point should do, and a step down only when frames are far over their time for long.
+    const held = p.settle <= 0;
+    if (held) {
+      // Held: what a settle point should do, and a step down only when frames are far over their time for long (the
+      // world scale only: no world program change mid-fight).
       p.want = gpu ? (gpu > hi ? -1 : gpu < lo && !slow ? 1 : 0) : ema > 17.6 ? -1 : 0;
-      const severe = gpu ? gpu > FRAME_MS * 1.3 : ema > 25;
+      const severe = (gpu ? gpu > FRAME_MS * 1.3 : ema > 25) && this.scale > p.noGain + 0.001;
       if (!severe) p.severe = 0;
       else if (++p.severe >= 4) {
         p.severe = 0;
         p.ceiling = this.scale;
-        next -= 0.1;
-        if (this.scale <= RENDER.SCALE_MIN + 0.001) this.quality = 'low';
+        next = Math.max(next - 0.1, p.noGain);
       }
     } else if (gpu) {
       if (this.quality === 'low' && this.scale >= 0.8) this.quality = 'high';
       const floor = this.scale <= RENDER.SCALE_MIN + 0.001;
       if (gpu > FRAME_MS * 1.15 && floor) this.quality = 'low';
-      if (gpu > hi) {
+      // The step down just before is judged once, at this decision.
+      const judged = p.downGpu;
+      p.downGpu = 0;
+      if (judged && judged - gpu < judged * 0.03) {
+        // It took less than 3 % off the frame: the figures, not the world, fill it. Undone, and held.
+        next = p.downFrom;
+        p.noGain = p.downFrom;
+        p.settle = 0;
+        this.gl.onNote?.(`auto step down did not pay (${gpu.toFixed(1)} ms)`);
+      } else if (gpu > hi) {
         p.calm = 0;
         p.ceiling = this.scale;
+        p.downGpu = gpu;
+        p.downFrom = this.scale;
         next -= gpu > FRAME_MS * 1.2 ? 0.12 : 0.05;
       } else if (gpu < lo && !slow) {
         // The world pass costs about the square of the scale; the rest of the frame does not move, so this overstates.
@@ -390,7 +406,7 @@ export class Renderer {
       // Only the world pass's targets: the canvas and the figure target keep their size until a settle point.
       this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
       // brushwild-online: for the debug kit's hitch log (issue 168); resize() notes what it made again.
-      this.gl.onNote?.(`auto scale ${next.toFixed(2)}${p.settle > 0 ? '' : ' (held, frames far over)'}`);
+      this.gl.onNote?.(`auto scale ${next.toFixed(2)}${held ? ' (held, frames far over)' : ''}`);
     } else if (p.settle > 0 && ++p.still >= SETTLE_STILL) {
       p.settle = 0;
       this.gl.onNote?.(`auto settled ${this.scale.toFixed(2)}`);
