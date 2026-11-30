@@ -269,11 +269,16 @@ fn the_hearthmere_smith_sells_a_bound_common_mount() {
     let a = w.join_avatar(&sheet(10), x + 0.5, z).unwrap();
     w.tick();
     let size = vendors::stock_size(db(), Vendor::Smith);
-    assert_eq!(vendors::shop_size(&w, Vendor::Smith), size + 1);
+    // Two mounts after the rolled stock: the paper steed, then the ink stag.
+    assert_eq!(vendors::shop_size(&w, Vendor::Smith), size + 2);
     let mount = vendors::stock_item(&w, a as usize, smith, Vendor::Smith, size).unwrap();
     assert_eq!(mount.base, base("paper_steed"));
     assert_eq!(mount.rarity, Rarity::Common);
     assert_eq!(vendors::stock_price(&w, &mount), 2000);
+    let stag = vendors::stock_item(&w, a as usize, smith, Vendor::Smith, size + 1).unwrap();
+    assert_eq!(stag.base, base("ink_stag"));
+    assert_eq!(vendors::stock_price(&w, &stag), 8000);
+    assert!(vendors::stock_item(&w, a as usize, smith, Vendor::Smith, size + 2).is_none());
 
     let mut g = *w.goods(a).unwrap();
     g.gold = 4000;

@@ -179,9 +179,9 @@ pub struct VendorRules {
     pub refill_per_charge: Vec<u32>,
     /// `potion_tiers[0]` is the starter tonic.
     pub potion_tiers: Vec<PotionTier>,
-    /// The mount the smith sells (`mmo.md` §13.3).
+    /// The mounts the smith sells (`mmo.md` §13.3), in shelf order after its rolled stock.
     #[serde(default)]
-    pub mount: Option<MountStock>,
+    pub mounts: Vec<MountStock>,
     /// Studio stock (mmo.md §11.4): each tier a sorted character's house reputation reaches pins
     /// one stock row, from the end, to its rarity; the highest tier takes the last row.
     #[serde(default)]

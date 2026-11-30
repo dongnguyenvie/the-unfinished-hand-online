@@ -28,5 +28,11 @@
     "scope": "character",
     "reset": "never",
     "max": 999
+  },
+  {
+    "id": "mount_boss_misses",
+    "scope": "character",
+    "reset": "never",
+    "max": 50
   }
 ]

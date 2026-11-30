@@ -9,7 +9,7 @@ use rb_sim_content::quests::{Action, ItemRef, Reward, SpawnAt, TeleportTo};
 use rb_sim_content::world::{FlagScope, SpawnWho, Visibility};
 
 use crate::rpg::inventory::{add_material, add_to_bag, material_count, spend_material};
-use crate::rpg::items::{DropSource, ItemOrigin, RollOptions, base_drops, generate_item};
+use crate::rpg::items::{DropSource, ItemOrigin, RollOptions, base_drops, generate_item, is_mount};
 use crate::zone::state::{NONE, NpcSlot};
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{discover, progression, spawner};
@@ -303,6 +303,8 @@ fn put_item(w: &mut ZoneWorld, a: usize, opts: &RollOptions) {
     let uid = loot::take_uid(w);
     let mut it = generate_item(w.db, &mut w.quests.rng, uid, opts);
     it.origin = ItemOrigin::Quest;
+    // A mount a quest gives is bound, like the smith's (§13.3): it is not a trade good.
+    it.bound |= is_mount(w.db, it.base);
     if add_to_bag(&mut w.avatars.sheet[a].inventory.bag, it).is_none() {
         let (x, z) = (w.avatars.mv[a].x, w.avatars.mv[a].z);
         loot::scatter_one(w, DropPayload::Item(it), a as u16, x, z);
