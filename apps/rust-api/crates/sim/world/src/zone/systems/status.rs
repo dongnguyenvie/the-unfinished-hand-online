@@ -127,6 +127,31 @@ pub(crate) fn apply_avatar(
     }
 }
 
+/// Ends the stun, freeze, chill and slow on avatar `a` (`cleanse`).
+pub(crate) fn cleanse_avatar(w: &mut ZoneWorld, a: usize) {
+    let k = w.keys;
+    let before = w.avatars.statuses[a].len();
+    w.avatars.statuses[a].retain(|s| !is_cc(&k, s.id));
+    if w.avatars.statuses[a].len() != before {
+        w.avatars.dirty[a] = true;
+    }
+}
+
+/// Monster `m` attacks avatar `a` for `dur` seconds, or with `pet` (a pool index) that
+/// companion of `a`. The latest taunt wins. Players are never taunted.
+pub(crate) fn taunt(w: &mut ZoneWorld, m: usize, a: u16, pet: Option<usize>, dur: f32) {
+    if w.monsters.life[m].dead || dur <= 0.0 {
+        return;
+    }
+    let id = w.keys.s.taunted;
+    w.monsters.statuses[m].remove(id);
+    // The potency carries the companion's pool index plus one; 0 is the avatar itself.
+    let by = pet.map_or(0.0, |p| (p + 1) as f32);
+    apply_monster(w, m, id, dur, by, 1, Some(a));
+    w.monsters.threat[m].add(a, 1.0);
+    w.monsters.ai[m].provoked = true;
+}
+
 /// `apply` on a monster; `src` is the avatar that applied it (DoT kill credit).
 pub(crate) fn apply_monster(
     w: &mut ZoneWorld,

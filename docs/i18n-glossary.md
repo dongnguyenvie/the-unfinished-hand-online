@@ -94,6 +94,7 @@ Capitalize a status name where a line means the status.
 | Ambush                  | Phục Kích                           |
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
+| Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
 | Evade                   | Né Tránh                            |
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
 | Crowd control           | khống chế                           |

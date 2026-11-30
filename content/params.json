@@ -286,5 +286,47 @@
   },
   {
     "id": "revive"
+  },
+  {
+    "id": "taunt"
+  },
+  {
+    "id": "carry"
+  },
+  {
+    "id": "reflect"
+  },
+  {
+    "id": "rewind"
+  },
+  {
+    "id": "allies"
+  },
+  {
+    "id": "trail"
+  },
+  {
+    "id": "trailCoef"
+  },
+  {
+    "id": "trailSlow"
+  },
+  {
+    "id": "trailDur"
+  },
+  {
+    "id": "dropThreat"
+  },
+  {
+    "id": "recall"
+  },
+  {
+    "id": "pctPerFoe"
+  },
+  {
+    "id": "shelter"
+  },
+  {
+    "id": "cleanse"
   }
 ]

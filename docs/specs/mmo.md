@@ -1672,6 +1672,11 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   change skills (reference `Build` on-hit rules and triggers). **Sets** are a content extension
   (`item_sets.json`): a set is a few uniques, with bonuses (any effects) at the piece counts its row names
   ([variety.md](../content/variety.md)).
+- **Mobility and defensive rules** (#204, first half; [classes.md §2.2](../content/classes.md)) are parameters
+  on the existing behaviours: `taunt`, `carry`, `reflect`, `rewind`, `allies`, the movement trail (`trail`,
+  `trailCoef`, `trailSlow`, `trailDur`), `dropThreat` and `recall`. Taunt and `dropThreat` act on monsters only,
+  never on players, and nothing is reflected to a player. `swap`, `inscribe`, the new resources and the
+  Emberwright's rules are not built yet.
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
