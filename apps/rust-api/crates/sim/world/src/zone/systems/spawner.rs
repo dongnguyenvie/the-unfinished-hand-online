@@ -18,7 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::water_depth;
-use crate::zone::systems::{endgame, quests, spots};
+use crate::zone::systems::{endgame, nemesis, quests, spots};
 use crate::zone::terrain::{BIOME_COUNT, BiomeId, WorldGen, ZoneTerrain, biome_weights};
 use crate::zone::world::{
     MAX_NPCS, ZoneConfig, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, rank_index,
@@ -168,6 +168,7 @@ pub fn run(w: &mut ZoneWorld) {
     // Spots go first: they take their monsters from the pool before the ambient packs.
     spots::run(w);
     ambient(w);
+    nemesis::run(w);
 }
 
 /// The level band of the content zone (`zones.json`).

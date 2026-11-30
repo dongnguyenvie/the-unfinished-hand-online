@@ -50,9 +50,9 @@ pub use msg::{
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT, NO_SKILL, OWNER_STATUSES,
-    OwnerEndgame, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus,
-    owner_sections, rift_state,
+    BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
+    NO_SKILL, OWNER_STATUSES, OwnerEndgame, OwnerNemesis, OwnerPet, OwnerPets, OwnerPursuit,
+    OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -81,8 +81,8 @@ const _: () = assert!(
 /// kind 47; upgrade glow: the weapon's upgrade level in an avatar's `EntityInfo.value` bits
 /// 16..24; torn pages: the page bits at the end of `Journal` and the page quest code; weekly
 /// rift: the `WEEKLY` bit of `rift_state`, the weekly and chest bits of the rift quest code and
-/// `OpenRift` 2).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0012;
+/// `OpenRift` 2; nemeses: three nemesis entries at the end of the `ENDGAME` owner section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0013;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -91,8 +91,8 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions and the pursuit fit (571 bytes).
-pub const OWNER_STATE_MAX: usize = 576;
+/// the companions, the pursuit and the nemeses fit (592 bytes).
+pub const OWNER_STATE_MAX: usize = 600;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
 

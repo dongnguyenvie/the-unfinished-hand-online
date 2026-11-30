@@ -1,5 +1,24 @@
 # Decisions
 
+## Nemeses are shared elites known only to their owner; stored in the journey JSON (2026-11-30)
+
+Issue 197 (mmo.md §14.10). An elite that kills a player in the open world becomes that character's nemesis. Choices:
+
+- **A shared elite, not a personal monster.** The issue asks that others see a normal elite, so the nemesis is an
+  ordinary elite in the world (`personal_to` NONE): anyone may fight it. What makes it a nemesis lives outside the
+  monster: `NemesisState` maps (avatar, entry) to a `MonsterRef`, and only the owner's `OwnerState` names its wire id.
+  The client therefore needs no new entity field, and the other players' frames do not change.
+- **The owner's credit decides.** Slain with the owner's kill credit (`combat::earns_kill`), it pays and is gone; slain
+  by others, it drops what an elite drops and comes back after `respawn_s`, so a friend cannot take the reward away.
+- **It hunts by moving its home.** Each tick it is idle or going home, its home is set to its owner and it chases.
+  The leash still works (measured from the new home), and no AI state was added.
+- **Stored in `journey`.** The records ride in `JourneyDto.nemeses` (JSON), like the bounty and boss claims, so the
+  save needs no migration and an old save reads as no nemeses. A record whose monster or zone left the content is
+  kept in the save as it was, but not loaded.
+- **The owner state grows by 21 bytes** (`ENDGAME`, three entries of 7); `OWNER_STATE_MAX` goes from 576 to 600.
+- **A new single `nemesis.json`** (`CONTENT_FORMAT_VERSION` 24) with a character counter and a title, so the numbers
+  and the reward are content.
+
 ## Dungeon zones draw their own ground (2026-11-30)
 
 The renderer drew the overworld (`GAME.SEED`) in every zone, while the server and the client prediction walk a dungeon
@@ -15,6 +34,7 @@ stopped by walls that were not drawn.
 - **The main thread loads the sim wasm on the first dungeon** (`apps/web/src/features/mmo/zone-ground.ts`) when the
   sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
 - The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
+
 
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 

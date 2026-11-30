@@ -1,0 +1,17 @@
+{
+  "levels": 2,
+  "extra_affixes": 1,
+  "max_active": 3,
+  "days": 7,
+  "respawn_s": 90,
+  "near": 34,
+  "far": 52,
+  "names_first": 8,
+  "names_second": 8,
+  "counter": "nemeses_slain",
+  "title": "nemesis_bane",
+  "title_at": 3,
+  "reward_rarity": "rare",
+  "legendary_chance": 0.25,
+  "gold": 250
+}

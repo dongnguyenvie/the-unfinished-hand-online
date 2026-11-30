@@ -196,6 +196,12 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     for n in 0..db.item_rules.tiers.len() {
         o.push(format!("tier.{n}.name"));
     }
+    for n in 0..db.nemesis.names_first {
+        o.push(format!("nemesis.first.{n}"));
+    }
+    for n in 0..db.nemesis.names_second {
+        o.push(format!("nemesis.second.{n}"));
+    }
     for n in 0..db.item_rules.rare_first {
         o.push(format!("rare.first.{n}"));
     }

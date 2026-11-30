@@ -23,8 +23,11 @@ export const QUEST_SLOTS = 25;
 export const ZONE_QUEST_WORDS = 4;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
  *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
- *  companions (`ZONE_OWNER.PETS`, three words per roster entry), then the quest slots. */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS;
+ *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
+ *  nemeses (`ZONE_OWNER.NEMESES`, two words each). */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3;
+/** Nemeses a character can have at once (mmo.md §14.10). */
+export const NEMESIS_SLOTS = 3;
 /** `u32` words of one quest set of the journal (bit `n`: quest id `n`). */
 export const JOURNAL_SET_WORDS = 128;
 /** Offers of one bounty board. */
@@ -107,6 +110,9 @@ export const ZONE_OWNER = {
   PET: 39,
   /** The first quest slot (`ZONE_QUEST_WORDS` each, `QUEST_SLOTS` of them). */
   QUESTS: 48,
+  /** Per nemesis `i` (0..3) at `NEMESES + i * 2`: `[monster row | wire id << 16, level | first name
+   *  << 8 | second name << 16]`; monster row 0xffff for none, wire id 0xffff while it is away. */
+  NEMESES: 148,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
