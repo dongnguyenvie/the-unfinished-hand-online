@@ -24,6 +24,8 @@ export const en = {
   'boot.reason.webgl':
     'This browser has no WebGL2, which the game draws with. Update the browser or turn on hardware acceleration.',
   'boot.reason.gpu': 'The graphics card could not start the game’s drawing. Reload, or update the graphics driver.',
+  'boot.reason.gpuIos':
+    'This iPhone or iPad could not start the game’s drawing. Reload, or update iOS (Settings, General, Software Update).',
   'boot.reason.isolation':
     'The page was opened without cross-origin isolation (no SharedArrayBuffer). Open the game’s address in the browser itself.',
   'boot.reason.error': 'Something went wrong while starting. Reloading usually fixes it.',

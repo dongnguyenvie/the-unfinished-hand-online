@@ -1,5 +1,17 @@
 # Decisions
 
+## Shaders: no vector-and-number min/max/clamp, gl_VertexID read as int (2026-11-30)
+
+On an older iOS Safari every figure failed to link ("entity:humanoid ... Internal error compiling shader with Metal
+backend ... call to 'min' is ambiguous") and loading stopped at 80 %. ANGLE's Metal translator gives `gl_VertexID` as
+the `uint` of `[[vertex_id]]`, so the entity vertex shader's `min(gl_VertexID, 3)` (added with the octagon billboard,
+#63) became `metal::min(uint, int)` (WebKit bug 244152; newer WebKit casts it, which is why most iPhones were fine).
+Every `gl_VertexID` is now `int(gl_VertexID)`, and the GLSL (`genType`, `float`) overloads of min/max (`max(q, 0.0)`
+with a vector `q`, in `sdBox`, `sdCylinder`, two variety archetypes and the world shader's paper sheet) are written
+with a vector second argument, which Metal has: the same values. `scripts/check-shaders.mjs` (a `pnpm check` step)
+keeps both out. The vendored `common.js`, `entities.js`, `fx.js` and `world.js` differ from procedural-rpg by these
+casts.
+
 ## Loot filter: drop labels with a rarity floor; no auto pick-up setting (2026-11-30)
 
 Issue 193 (docs/specs/client.md §10.4).

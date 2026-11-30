@@ -342,7 +342,7 @@ void main() {
       kind = s.soft;
       id = 0.1 + 0.9 * hash12(floor(hit.pr.base.xz * 2.0 + 0.5));
       vec3 stand = hit.pr.base + vec3(0.0, 1.5 * hit.pr.scale, 0.0) - ro;
-      sheet = max(vec2(dot(stand, uPaperFwd), dot(stand, uPaperFwdB)), 1.0);
+      sheet = max(vec2(dot(stand, uPaperFwd), dot(stand, uPaperFwdB)), vec2(1.0));
     } else {
       s.albedo = P_SLATE; s.cover = 0.7;
     }

@@ -24,6 +24,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'boot.reason.webgl':
     'Trình duyệt này không có WebGL2, thứ trò chơi dùng để vẽ. Hãy cập nhật trình duyệt hoặc bật tăng tốc phần cứng.',
   'boot.reason.gpu': 'Card đồ họa không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật driver đồ họa.',
+  'boot.reason.gpuIos':
+    'iPhone hoặc iPad này không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật iOS (Cài đặt, Cài đặt chung, Cập nhật phần mềm).',
   'boot.reason.isolation':
     'Trang được mở mà không có chế độ cách ly (thiếu SharedArrayBuffer). Hãy mở địa chỉ trò chơi bằng chính trình duyệt.',
   'boot.reason.error': 'Có lỗi khi khởi động. Tải lại thường sẽ hết.',

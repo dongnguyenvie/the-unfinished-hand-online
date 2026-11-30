@@ -358,7 +358,7 @@ float body(vec3 p, out float mat) {
   ADD(sdTorusY(l - vec3(0.0, -0.2, 0.0), 0.17, 0.015), 3.0)
   ADD(sdTorusY(l - vec3(0.0, 0.2, 0.0), 0.17, 0.015), 3.0)
   vec2 a = abs(l.xz) - 0.12;
-  ADD(max(length(max(a, 0.0)) - 0.014, abs(l.y) - 0.21), 3.0)
+  ADD(max(length(max(a, vec2(0.0))) - 0.014, abs(l.y) - 0.21), 3.0)
   for (int k = 0; k < 3; k++) {
     float a2 = uTime * 0.9 + float(k) * 2.094;
     ADD(length(p - vec3(0.58 * cos(a2), 1.15 + 0.1 * sin(a2 * 2.0), 0.58 * sin(a2))) - 0.07, 4.0)
@@ -700,7 +700,7 @@ float body(vec3 p, out float mat) {
   ADD(sdRoundBox(p - vec3(0.0, 1.9, 0.02), vec3(0.3, 0.05, 0.26), 0.02), 1.0)
   // The outline drawn a hand's width off the chest: a thin frame, misregistered, floating in front.
   vec2 fq = abs(p.xy - vec2(0.09, 1.52)) - vec2(0.46, 0.4);
-  float fr = length(max(fq, 0.0)) + min(max(fq.x, fq.y), 0.0);
+  float fr = length(max(fq, vec2(0.0))) + min(max(fq.x, fq.y), 0.0);
   ADD(max(abs(fr) - 0.014, abs(p.z - 0.42) - 0.012), 3.0)
   ADD(sdCapsule(p, vec3(-0.12, 1.86, 0.385), vec3(0.04, 1.66, 0.39), 0.016), 3.0)
   ADD(sdCapsule(p, vec3(0.04, 1.66, 0.39), vec3(-0.06, 1.46, 0.39), 0.016), 3.0)

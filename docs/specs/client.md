@@ -2229,7 +2229,8 @@ that paper too, so no blank colour shows before or after it.
   screen's 1000) is what shows when it leaves.
 - **Failure:** `showFatal` (fatal-overlay.ts) hands the error to `bootLoader.fail(null, message)` while the screen is
   up; a boot script or stylesheet that does not load does too (a window `error` listener). The card says why with
-  Tải lại: no WebGL2, no float render targets or a lost context (`gpu`), no cross-origin isolation (when the message
+  Tải lại: no WebGL2, no float render targets, a lost context or a program that failed to compile or link (`gpu`; on
+  an iPhone or iPad its line says to update iOS, not a graphics driver), no cross-origin isolation (when the message
   says so; the MMO runs without it, tier B), a network error (also when the browser is offline) or the bare error. The
   card has `data-reason` (`network`, `webgl`, `gpu`, `isolation`, `error`, `stall`) for tests. Once the screen is gone,
   failures go to the old overlays (`GraphicsLost`, `#fatal`).
