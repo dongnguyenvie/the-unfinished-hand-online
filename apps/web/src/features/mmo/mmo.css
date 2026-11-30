@@ -507,23 +507,59 @@ body:not(.touch) .hud-left #chat #log {
   user-select: text;
   -webkit-user-select: text;
 }
-#log p.party {
-  color: var(--blue-ink);
+/* The channel colours (client.md §9.5), shared by the chat log and the phone's feed (chat-channels.ts). Each is at
+   least 4.5:1 on the paper the log is printed on and the feed's paper halo. */
+:root {
+  --chat-say: var(--ink);
+  --chat-yell: var(--red-ink);
+  --chat-party: var(--blue-ink);
+  --chat-guild: var(--green-ink);
+  --chat-whisper: #7a3b8f;
+  --chat-zone: #8a5a2b;
+  --chat-system: var(--dim);
 }
-#log p.guild {
-  color: var(--green-ink);
+#log p.yell,
+.chat-feed p.yell {
+  color: var(--chat-yell);
 }
-#log p.whisper {
-  color: #7a3b8f;
+#log p.party,
+.chat-feed p.party {
+  color: var(--chat-party);
 }
-#log p.yell {
-  color: var(--red-ink);
+#log p.guild,
+.chat-feed p.guild {
+  color: var(--chat-guild);
 }
-#log p.zone {
-  color: #8a5a2b;
+#log p.whisper,
+.chat-feed p.whisper {
+  color: var(--chat-whisper);
+}
+#log p.zone,
+.chat-feed p.zone {
+  color: var(--chat-zone);
 }
 #log p.system {
-  color: var(--dim);
+  color: var(--chat-system);
+}
+/* The 'all' tab's channel tag. */
+#log .chat-tag {
+  font-size: 0.9em;
+}
+/* The 'all' tab's picker of where a typed line goes, before the field. */
+.mmo-say {
+  display: flex;
+  gap: 4px;
+}
+.chat-send-on {
+  flex: none;
+  max-width: 6.5em;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  padding: 2px 4px 4px;
 }
 .mmo-speaker {
   padding: 0;
@@ -543,14 +579,15 @@ body:not(.touch) .hud-left #chat #log {
   position: relative;
   padding: 2px 8px 4px;
 }
-/* The desktop chat: the five channels and Online in one row as wide as the log (the column is 330 px from 1081 px
-   wide; narrower, the row may still wrap). A wrapped tab starts its row on the left. */
+/* The desktop chat: All, the five channels and Online in one row as wide as the log (the column is 330 px from
+   1081 px wide; narrower, the row may still wrap; in Vietnamese the seven take about 300 px). A wrapped tab starts its
+   row on the left. */
 body:not(.touch) #chat .mmo-tabs {
   justify-content: space-between;
-  gap: 3px;
+  gap: 2px;
 }
 body:not(.touch) #chat .mmo-tabs .btn {
-  padding: 2px 6px 4px;
+  padding: 2px 4px 4px;
   white-space: nowrap;
 }
 .mmo-tabs .btn.unread::after,
@@ -2910,12 +2947,6 @@ body.touch .overlay.menu .btn {
     width: var(--frame-w);
     box-sizing: border-box;
   }
-  body.touch.hud-compact #chat.folded {
-    right: auto;
-  }
-  body.touch.hud-compact #chat.folded #log {
-    display: none;
-  }
   body.touch.hud-compact #chat.folded .chat-toggle {
     min-height: 32px;
     padding: 2px 8px 4px;
@@ -2963,7 +2994,8 @@ body #ui {
   bottom: calc(-1 * var(--gap-b, 0px));
 }
 
-/* Chat: the last line and a button; open, a sheet on the left with the log, the tabs and the line to write in. */
+/* Chat: a button, folded (the newest lines float above it, `.chat-feed` below), as wide as itself so the ground beside
+   it takes taps; open, a sheet on the left with the log, the tabs and the line to write in. */
 body.touch #chat {
   position: absolute;
   bottom: calc(6px + var(--sb));
@@ -2987,21 +3019,6 @@ body.touch #chat #log {
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-body.touch #chat.folded #log {
-  flex: 1 1 auto;
-  overflow: hidden;
-}
-body.touch #chat.folded #log p {
-  display: none;
-}
-body.touch #chat.folded #log p:last-child {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-  align-self: stretch;
 }
 body.touch #chat.folded .mmo-tabs,
 body.touch #chat.folded .mmo-say,
@@ -3118,6 +3135,11 @@ body.touch #chat.open .mmo-say input {
   min-height: 40px;
   font-size: 16px;
 }
+/* The 'all' tab's channel picker: as tall as the field, in 16 px so iOS does not zoom on it. */
+body.touch #chat.open .chat-send-on {
+  min-height: 40px;
+  font-size: 16px;
+}
 /* The Send button beside the field: as tall as the field, wide enough to tap, pale while the field is empty. */
 body.touch #chat.open .chat-send {
   flex: none;
@@ -3125,6 +3147,115 @@ body.touch #chat.open .chat-send {
   min-height: 40px;
   padding: 3px 14px 5px;
   font-size: 16px;
+}
+
+/* The chat feed (chat-feed.tsx, client.md §9.5): with the sheet closed, the newest player lines float over the game
+   above the chat button, right of the stick's resting place: text only, no plate, in the log's channel colours with a
+   paper halo (the paper they are printed on in the log), so a line reads on bright stone and dark grass alike and
+   keeps the log's contrast; taps pass through. Its box is set by the variables below
+   (nudge them, not the rules, when a plate moves): the bottom-left corner, the width, and the height it may fill
+   (the oldest line is cut there, softened by a fade at the top). The interact prompt sits over the chat button, so
+   the feed starts above it while it shows, in the same top edge. A party or pet frame in the left column (folded to
+   its pill or open down to the stick) keeps the feed to its right and a little narrower. Each line fades in, stays and
+   fades out over its life (8 s, whispers and party 12 s), set inline with a negative delay of its age when it
+   mounts. */
+body.touch {
+  --chat-feed-left: calc(var(--sl) + 38 * var(--u));
+  --chat-feed-bottom: calc(var(--sb) + 48px);
+  --chat-feed-w: min(36vw, 300px);
+  --chat-feed-h: min(30vh, 136px);
+  --chat-feed-lift: 0px;
+}
+body.touch.hud-compact {
+  --chat-feed-bottom: calc(var(--sb) + 44px);
+}
+body.touch:has(#prompt) {
+  --chat-feed-lift: 52px;
+}
+body.touch .hud-left:has(#party, #pets) .chat-feed {
+  --chat-feed-left: calc(var(--sl) + 18px + var(--frame-w, 226px));
+  --chat-feed-w: min(30vw, 260px);
+}
+body.touch #chat.folded {
+  right: auto;
+}
+body.touch #chat.folded #log {
+  display: none;
+}
+.chat-feed {
+  position: absolute;
+  z-index: 1;
+  left: var(--chat-feed-left);
+  bottom: calc(var(--chat-feed-bottom) + var(--chat-feed-lift));
+  width: var(--chat-feed-w);
+  max-height: max(0px, calc(var(--chat-feed-h) - var(--chat-feed-lift)));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px);
+  mask-image: linear-gradient(to bottom, transparent, #000 12px);
+}
+.chat-feed p {
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  padding: 1px 3px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--chat-say);
+  text-align: left;
+  text-shadow:
+    -1px -1px 0 var(--paper),
+    0 -1px 0 var(--paper),
+    1px -1px 0 var(--paper),
+    -1px 0 0 var(--paper),
+    1px 0 0 var(--paper),
+    -1px 1px 0 var(--paper),
+    0 1px 0 var(--paper),
+    1px 1px 0 var(--paper),
+    0 0 2px var(--paper),
+    0 0 4px var(--paper);
+  animation: chat-feed-life 8s linear both;
+}
+.chat-feed b {
+  font-weight: inherit;
+}
+.chat-feed .chat-tag {
+  font-size: 0.9em;
+}
+@keyframes chat-feed-life {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  3% {
+    opacity: 1;
+    transform: none;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes chat-feed-life {
+    0%,
+    88% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 }
 
 /* Touch sheets (client.md §9.5): every panel and window is a full-screen sheet inside the safe area, held sideways or

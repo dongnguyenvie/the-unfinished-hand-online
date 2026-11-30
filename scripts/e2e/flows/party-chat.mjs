@@ -3,9 +3,10 @@
 // phone held sideways (B, touch, Vietnamese, 844x390, 667x290 and 667x375, folded and unfolded, compact and full HUD),
 // a tap on a member row that targets them and a second that opens their Details card (client.md §11.2), Theo sau
 // from that card (desktop: the row's "Chi tiết"; phone: the second tap) starting a follow that the badge's Dừng ends,
-// and leaving through the frame.
+// and leaving through the frame. The default 'All' chat tab shows say and party lines together, tagged by channel,
+// its picker sends on Party, and on the phone party lines float over the game clear of the party frame.
 import { sleep } from '../lib/stack.mjs';
-import { hudOverlaps, openCard, partyFit, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
+import { chatFeedBox, hudOverlaps, openCard, partyFit, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
 const PHONES = [PHONE, { width: 667, height: 290 }, { width: 667, height: 375 }];
@@ -252,6 +253,85 @@ export default {
       await shot(b, 'party-chat');
       return 'B has the party line';
     });
+
+    await c.step("A's 'All' tab shows the say and party lines tagged; its picker sends on Party", async ({ shot }) => {
+      await a.page.locator('#chat .mmo-tabs [data-tab=all]').click();
+      await sleep(300);
+      const lines = await a.page.evaluate(() =>
+        [...globalThis.document.querySelectorAll('#chat #log p')].map((p) => ({
+          cls: p.className,
+          tag: p.querySelector('.chat-tag')?.textContent.trim() ?? '',
+          text: p.textContent,
+        })),
+      );
+      const say = lines.findIndex((l) => l.text.includes('hello from the debug kit'));
+      const party = lines.findIndex((l) => l.text.includes('party line'));
+      c.assert(say >= 0 && party > say, `All: ${JSON.stringify(lines)}`);
+      c.assert(lines[say].cls === 'say' && lines[say].tag === '[Say]', `the say line: ${JSON.stringify(lines[say])}`);
+      c.assert(
+        lines[party].cls === 'party' && lines[party].tag === '[Party]',
+        `the party line: ${JSON.stringify(lines[party])}`,
+      );
+      c.assert((await a.page.locator('#chat .mmo-tabs [data-tab=all].unread').count()) === 0, 'All has an unread dot');
+      // The picker sends on Party from 'All', and remembers it on this device.
+      await a.page.locator('[data-testid=chat-send-on]').selectOption('party');
+      await a.page.locator('#chat-input').fill('from all to party');
+      await a.page.locator('#chat-input').press('Enter');
+      await b.waitFor("s.social.chat.some(l => l.text === 'from all to party' && l.channel === 3)", 15_000);
+      const kept = await a.page.evaluate(() => globalThis.localStorage.getItem('mmo.chat.send'));
+      c.assert(kept === 'party', `the picker kept ${kept}`);
+      await a.page.locator('#chat-input').blur();
+      await sleep(300);
+      await shot(a, 'chat-all-desktop');
+      return `${lines.length} lines in All, say then party, tagged; the picker sent on Party and kept it`;
+    });
+
+    await c.step(
+      "B's phone: party lines float over the game clear of the party frame, folded and open, at 844x390 and 667x290",
+      async ({ shot }) => {
+        // B never picked a tab: the chat opens on 'All'.
+        const tab = await stores(b, (s) => s.social.tab.value);
+        c.assert(tab === 'all', `B's chat opened on ${tab}`);
+        const out = [];
+        let n = 0;
+        for (const open of [false, true]) {
+          for (const v of [PHONE, PHONES[1]]) {
+            await b.page.setViewportSize({ width: v.width, height: v.height });
+            if (open) await unfold(b);
+            else if (!(await frame(b))?.cls.includes('folded')) await b.page.locator('#party .mmo-party-fold').tap();
+            n += 1;
+            const text = `Tổ đội tập trung ở cổng làng (${n})`;
+            await stores(
+              a,
+              (s, t) => {
+                s.social.draft.value = t;
+                return s.social.say();
+              },
+              text,
+            );
+            await untilTrue('the party line in the feed', () =>
+              b.page.evaluate(
+                (t) => globalThis.document.querySelector('[data-testid=chat-feed]')?.textContent.includes(t) ?? false,
+                text,
+              ),
+            );
+            await sleep(500);
+            const f = await chatFeedBox(b);
+            const label = `${open ? 'open' : 'folded'} ${size(v)}`;
+            await shot(b, `chat-feed-party-${open ? 'open' : 'folded'}-${size(v)}`);
+            c.assert(f.over.length === 0, `${label}: the feed ${f.box.join(',')} covers ${f.over.join(', ')}`);
+            c.assert(!f.taps && !f.plate, `${label}: the feed takes taps or has a plate`);
+            c.assert(
+              f.lines.some((l) => l.cls === 'party'),
+              `${label}: ${JSON.stringify(f.lines)}`,
+            );
+            out.push(`${label}: feed [${f.box.join(',')}], party [${(await frame(b)).box.join(',')}]`);
+          }
+        }
+        await b.page.setViewportSize(PHONE);
+        return out.join('; ');
+      },
+    );
 
     await c.step(
       "B leaves through the frame's ⋯; A's frame is a party of one again without a reload",

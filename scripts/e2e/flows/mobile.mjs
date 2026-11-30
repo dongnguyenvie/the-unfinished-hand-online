@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ROOT, sleep } from '../lib/stack.mjs';
-import { hudOverlaps, partyFit, stores, untilTrue } from '../lib/page.mjs';
+import { chatFeedBox, hudOverlaps, partyFit, stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -486,6 +486,123 @@ export async function chatSheetStep(c, a, shot) {
   await shot(b, 'chat-desktop');
   await b.close();
   return `${notices} login line(s) and ${said.length + mine.length} player lines; ${rows.join('; ')}`;
+}
+
+/** The phone's floating chat feed (owner's request, 2026-11-30): with the sheet closed a World line, a whisper and the
+ * phone's own say line float over the game, tagged and coloured by channel, clear of the controls and plates, over
+ * bright stone at noon and in a dark night, at 844x390 and 667x290; open, the sheet's 'Tất cả' tab shows them mixed
+ * and the feed is gone; closed again, lines read in the sheet do not float back; they fade out by themselves. */
+export async function chatFeedStep(c, a, shot) {
+  const b = await c.newPlayer({ name: 'Dao', locale: 'vi' });
+  const me = a.character.name;
+  const feedCount = () => a.page.locator('[data-testid=chat-feed]').count();
+  let n = 0;
+  /** B speaks on World and whispers to A, A says a line, and the feed shows the last of them. */
+  const speak = async () => {
+    n += 1;
+    const lines = [`Có ai đi Đầm Sương không? (${n})`, `Mình gửi riêng nè (${n})`, `Mình ở bảng tin đây (${n})`];
+    await stores(
+      b,
+      async (s, [t, name]) => {
+        s.social.openTab('world');
+        s.social.draft.value = t[0];
+        await s.social.say();
+        if (await s.social.whisper(name)) {
+          s.social.draft.value = t[1];
+          await s.social.say();
+        }
+      },
+      [lines, me],
+    );
+    await stores(
+      a,
+      (s, t) => {
+        s.social.openTab('say');
+        s.social.draft.value = t;
+        return s.social.say();
+      },
+      lines[2],
+    );
+    await untilTrue('the lines in the feed', () =>
+      a.page.evaluate(
+        (t) => t.every((x) => globalThis.document.querySelector('[data-testid=chat-feed]')?.textContent.includes(x)),
+        lines,
+      ),
+    );
+    return lines;
+  };
+  const rows = [];
+  for (const [look, hour, dark] of [
+    ['bright', 12, false],
+    ['dark', 0, true],
+  ]) {
+    await a.dbg(
+      (d, [h, on]) => {
+        d.pinHour(h);
+        return d.darkNights(on);
+      },
+      [hour, dark],
+    );
+    await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+    await sleep(600);
+    await speak();
+    for (const screen of [PHONE, TINY]) {
+      const at = `${screen.width}x${screen.height}`;
+      await a.page.setViewportSize({ width: screen.width, height: screen.height });
+      await sleep(700);
+      const m = await chatFeedBox(a);
+      await shot(a, `chat-feed-${look}-${at}`);
+      c.assert(m, `${at} ${look}: no feed with the sheet closed`);
+      c.assert(!m.taps, `${at}: the feed takes taps`);
+      c.assert(!m.plate, `${at}: the feed has a plate`);
+      c.assert(m.over.length === 0, `${at}: the feed ${m.box.join(',')} covers ${m.over.join(', ')}`);
+      c.assert(m.lines.length <= 4, `${at}: ${m.lines.length} lines float`);
+      c.assert(
+        m.lines.every((l) => l.rows <= 2),
+        `${at}: a line runs past 2 rows: ${JSON.stringify(m.lines)}`,
+      );
+      const tags = m.lines.map((l) => `${l.cls}`).join('/');
+      c.assert(m.lines.some((l) => l.cls === 'whisper') && m.lines.some((l) => l.cls === 'zone'), `${at}: ${tags}`);
+      rows.push(`${look} ${at}: ${m.lines.length} lines (${tags}) in ${m.box.join(',')}`);
+    }
+  }
+  await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await sleep(500);
+  await a.page.locator('[data-testid=chat-toggle]').tap();
+  await a.page.locator('#chat.open').waitFor({ timeout: 5000 });
+  await a.page.locator('#chat .mmo-tabs [data-tab=all]').tap();
+  await sleep(400);
+  c.assert((await feedCount()) === 0, 'the feed shows with the sheet open');
+  const all = await a.page.evaluate(() =>
+    [...globalThis.document.querySelectorAll('#chat.open #log p')].map((p) => [
+      p.className,
+      p.querySelector('.chat-tag')?.textContent ?? '',
+    ]),
+  );
+  const kinds = new Set(all.map(([cls]) => cls));
+  c.assert(kinds.has('zone') && kinds.has('whisper') && kinds.has('say'), `the All tab has ${[...kinds].join(',')}`);
+  c.assert(
+    all.every(([, tag]) => tag.startsWith('[')),
+    `lines without a channel tag in All: ${JSON.stringify(all)}`,
+  );
+  for (const screen of [PHONE, TINY]) {
+    await a.page.setViewportSize({ width: screen.width, height: screen.height });
+    await sleep(600);
+    await shot(a, `chat-all-sheet-${screen.width}x${screen.height}`);
+  }
+  await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await a.page.locator('[data-testid=chat-toggle]').tap();
+  await sleep(500);
+  c.assert((await feedCount()) === 0, 'lines read in the sheet float again after it closed');
+  const last = await speak();
+  await sleep(13_000);
+  c.assert((await feedCount()) === 0, `the feed still shows 13 s after "${last[2]}"`);
+  await a.dbg((d) => {
+    d.pinHour(-1);
+    return d.darkNights(false);
+  });
+  await b.close();
+  return `${rows.join('; ')}; hidden with the sheet open (All tab: ${[...kinds].join(', ')}); faded out after 13 s`;
 }
 
 export default {
@@ -1473,6 +1590,11 @@ export default {
     await c.step(
       'The chat sheet at 844x390 and 667x290: lines left-aligned, the log filling the sheet, the tabs on one row',
       ({ shot }) => chatSheetStep(c, a, shot),
+    );
+
+    await c.step(
+      'The chat feed: new lines float over the game with the sheet closed, hidden with it open, then fade',
+      ({ shot }) => chatFeedStep(c, a, shot),
     );
 
     await c.step('A tap on the tracker opens the quest sheet; Đi tới walks and closes it', async ({ shot }) => {

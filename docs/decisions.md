@@ -1,5 +1,28 @@
 # Decisions
 
+## The phone's chat feed, and an 'All' chat tab by default (2026-11-30)
+
+The owner asked for the newest chat lines printed straight on a phone's game screen, as MOBA phone games do, and for a
+first chat tab that merges every channel. Spec: client.md §9.5 (Chat feed, Chat channels), mmo.md P30 as built.
+
+- **The feed is time-derived, not a timer.** `ChatFeed` picks the lines of the log whose age is under their life
+  (8 s, whispers and party 12 s) and gives each a CSS animation with a negative delay of its age when it mounts; it
+  renders on a chat line, on the sheet opening or closing and at an `animationend`, never on a frame. The delay is set
+  once: CSS adds a changed delay to the animation's start, so writing the age again on each render ran the fade ahead
+  and left a faded line in place. A kept line from the history (a server time) fades as much as it has aged.
+- **Player lines only.** System lines are toasts already or answers to a line typed in the sheet; offline replies
+  answer a whisper typed there; login lines ("X vừa vào game") would crowd a busy World. Those stay in the sheet.
+- **The folded chat is only its button.** The last line beside the button (PR 139) is gone: the feed shows it, and a
+  row as wide as the bottom strip took taps meant for the ground.
+- **Channel colours on a paper halo.** The feed uses the log's own channel inks with a halo of the paper the log is
+  printed on, rather than light text with a dark outline: one colour per channel everywhere, and the log's contrast
+  (each at least 4.5:1, table in client.md) on any terrain.
+- **Where All sends.** A picker beside the field (Gần, Tổ đội, Bang, Thế giới), not a whisper: a whisper needs a
+  target, which `/w` and the speaker's name give. It is kept per device, not per character or account, as the touch
+  settings are. All never has an unread dot: it shows everything, and while it is open no other tab gets one.
+- **No muted channels.** The task asked to respect muted channels; the game has no channel mute, only muted players
+  ('Chặn chat'), which the feed follows by reading the same log.
+
 ## The rotate screen's Xoay ngang / Chơi dọc show at once (2026-11-30)
 
 The rotation-lock card brought up its way out (Xoay ngang, Chơi dọc, Sao chép link) only four seconds after the hint

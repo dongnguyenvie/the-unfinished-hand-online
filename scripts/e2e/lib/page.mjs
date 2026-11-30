@@ -155,3 +155,35 @@ export async function openCard(p, rowSelector, name, { tap = false } = {}) {
   await p.page.locator(`#person-card[data-name=${JSON.stringify(name)}]`).waitFor({ state: 'visible', timeout: 5000 });
   return personCard(p);
 }
+
+/** The phone's floating chat feed (chat-feed.tsx): its lines, its box, the controls and plates it overlaps, and
+ *  whether it takes taps or has a plate. */
+export function chatFeedBox(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const feed = d.querySelector('[data-testid=chat-feed]');
+    if (!feed) return null;
+    const r = feed.getBoundingClientRect();
+    const cs = globalThis.getComputedStyle(feed);
+    const hit = (b) => b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+    const sel =
+      '#stick .base, #hotbar .slot, [data-testid=touch-attack], #tracker, #status, #menu, #party, #pets, #target, ' +
+      '#compass, #prompt, #chat .chat-toggle';
+    const over = [...d.querySelectorAll(sel)]
+      .filter((el) => hit(el.getBoundingClientRect()))
+      .map((el) => el.id || el.dataset.testid || el.className);
+    return {
+      box: [r.left, r.top, r.right, r.bottom].map(Math.round),
+      lines: [...feed.querySelectorAll('p')].map((el) => ({
+        text: el.textContent,
+        cls: el.className,
+        rows: Math.round(
+          el.getBoundingClientRect().height / Number.parseFloat(globalThis.getComputedStyle(el).lineHeight),
+        ),
+      })),
+      over,
+      taps: cs.pointerEvents !== 'none',
+      plate: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || Number.parseFloat(cs.borderTopWidth) > 0,
+    };
+  });
+}

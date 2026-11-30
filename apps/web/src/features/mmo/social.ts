@@ -43,12 +43,18 @@ export const CHANNEL = {
   offline: 10,
 } as const;
 
-export type ChatTab = 'say' | 'party' | 'guild' | 'whisper' | 'world';
-export const CHAT_TABS: readonly ChatTab[] = ['say', 'party', 'guild', 'whisper', 'world'];
+/** 'all' (the default) shows every channel in time order; the others are filters. */
+export type ChatTab = 'all' | 'say' | 'party' | 'guild' | 'whisper' | 'world';
+export const CHAT_TABS: readonly ChatTab[] = ['all', 'say', 'party', 'guild', 'whisper', 'world'];
+/** The channels the 'all' tab's picker sends on (a whisper goes by `/w` or a speaker's name). */
+export type SendTab = 'say' | 'party' | 'guild' | 'world';
+export const SEND_TABS: readonly SendTab[] = ['say', 'party', 'guild', 'world'];
+/** The picker's last choice, per device. */
+const SEND_KEY = 'mmo.chat.send';
 
 /** The channel a line typed in each tab goes to. Players cannot post on the world channel: that tab speaks to the
  *  zone and also shows the server's world lines. */
-const SEND_ON: Record<ChatTab, number> = {
+const SEND_ON: Record<Exclude<ChatTab, 'all'>, number> = {
   say: CHANNEL.say,
   party: CHANNEL.party,
   guild: CHANNEL.guild,
@@ -57,23 +63,35 @@ const SEND_ON: Record<ChatTab, number> = {
 };
 
 /** Bit i: `CHAT_TABS[i]` shows the line. */
+/** The bits (`1 << CHAT_TABS.indexOf(tab)`) of the tabs a channel's lines show in: always 'all' (bit 0). */
 function tabMask(channel: number): number {
   switch (channel) {
     case CHANNEL.say:
     case CHANNEL.yell:
-      return 1;
+      return 0b11;
     case CHANNEL.party:
     case CHANNEL.raid:
-      return 2;
+      return 0b101;
     case CHANNEL.guild:
-      return 4;
+      return 0b1001;
     case CHANNEL.whisper:
     case CHANNEL.offline:
-      return 8;
+      return 0b10001;
     case CHANNEL.system:
-      return 0b11111;
+      return 0b111111;
     default:
-      return 16;
+      return 0b100001;
+  }
+}
+/** The 'all' tab's bit: it never shows an unread dot. */
+const ALL_BIT = 1;
+
+function loadSendTab(): SendTab {
+  try {
+    const v = localStorage.getItem(SEND_KEY);
+    return SEND_TABS.find((x) => x === v) ?? 'say';
+  } catch {
+    return 'say'; // Storage off: Gần.
   }
 }
 
@@ -197,8 +215,10 @@ const utf8 = new TextEncoder();
 
 export class Social {
   readonly chat = signal<readonly ChatEntry[]>([]);
-  readonly tab = signal<ChatTab>('say');
-  /** `tabMask` bits of the tabs with lines not read. */
+  readonly tab = signal<ChatTab>('all');
+  /** Where a line typed in the 'all' tab goes (its picker), kept on this device. */
+  readonly sendTab = signal<SendTab>(loadSendTab());
+  /** `tabMask` bits of the tabs with lines not read ('all' never). */
   readonly unread = signal(0);
   readonly draft = signal('');
   readonly whisperTo = signal<{ id: string; name: string } | null>(null);
@@ -418,7 +438,7 @@ export class Social {
     const here = 1 << CHAT_TABS.indexOf(this.tab.value);
     batch(() => {
       this.chat.value = next;
-      if ((tabs & here) === 0 && !entry.sent) this.unread.value |= tabs;
+      if ((tabs & here) === 0 && !entry.sent) this.unread.value |= tabs & ~ALL_BIT;
     });
   }
 
@@ -497,7 +517,7 @@ export class Social {
   }
 
   openTab(tab: ChatTab): void {
-    if (tab !== 'say') this.typing(false);
+    if (tab !== 'say' && !(tab === 'all' && this.sendTab.peek() === 'say')) this.typing(false);
     batch(() => {
       this.tab.value = tab;
       this.unread.value &= ~(1 << CHAT_TABS.indexOf(tab));
@@ -508,7 +528,8 @@ export class Social {
   async say(): Promise<void> {
     let text = this.draft.value.trim();
     if (!text || !this.zone) return;
-    let channel = SEND_ON[this.tab.value];
+    const tab = this.tab.value;
+    let channel = SEND_ON[tab === 'all' ? this.sendTab.value : tab];
     const whisper = /^\/w\s+(\S+)\s*([\s\S]*)$/i.exec(text);
     if (whisper) {
       if (!(await this.whisper(whisper[1] as string))) return;
@@ -545,14 +566,14 @@ export class Social {
 
   /**
    * The chat field changed, took focus or lost it (`on`: it holds a say line being written). Others nearby see a
-   * bubble over our head while the room holds the flag. Only the say tab tells: party, guild, world and whisper lines
-   * stay private, and so does a command (`/w`).
+   * bubble over our head while the room holds the flag. Only a say line tells (the say tab, or 'all' with Gần
+   * picked): party, guild, world and whisper lines stay private, and so does a command (`/w`).
    */
   typing(on: boolean): void {
     const zone = this.zone;
     if (!zone) return;
     const now = performance.now();
-    if (on && this.tab.peek() === 'say' && !this.draft.peek().startsWith('/')) {
+    if (on && this.sendsSay() && !this.draft.peek().startsWith('/')) {
       if (this.typingOn && now - this.typingAt < TYPING_REFRESH_MS) return;
       this.typingOn = true;
       this.typingAt = now;
@@ -561,6 +582,24 @@ export class Social {
       this.typingOn = false;
       zone.send({ kind: 'typing', on: false });
     }
+  }
+
+  /** A line typed now goes to Gần: the say tab, or 'all' with Gần picked. */
+  private sendsSay(): boolean {
+    const tab = this.tab.peek();
+    return tab === 'say' || (tab === 'all' && this.sendTab.peek() === 'say');
+  }
+
+  /** The 'all' tab's picker changed: lines go there from now on, and on this device next time. */
+  pickSendTab(tab: SendTab): void {
+    if (tab !== 'say') this.typing(false);
+    this.sendTab.value = tab;
+    try {
+      localStorage.setItem(SEND_KEY, tab);
+    } catch {
+      // Storage off: kept until the page closes.
+    }
+    if (tab === 'say' && this.draft.peek().trim() !== '') this.typing(true);
   }
 
   /** Opens the whisper tab on `name`. */
