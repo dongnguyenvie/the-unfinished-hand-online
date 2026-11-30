@@ -8,8 +8,8 @@ only: nobody below 20 can be attacked (spec §15.2). Format: [README.md](README.
 steps (spec §12.6: walk, look, fight, skill, bounty) are folded into Term 1's first five quests with `play_cue` hints.
 
 **Training spots** (spec §13.2, 4–8 per zone): `ts.commons_hedges` (Sproutlings, 1–3), `ts.millrace_weir` (Shellsnaps,
-2–4), `ts.old_orchard` (Puffcaps, 3–5), `ts.orchard_wall` (Bristlehogs, 4–6), `ts.commons_barrow` (Craglings, 6–8),
-`ts.cellar_steps` (blots, 7–10, opens at `m1.10`), `ts.millpond_lights` (Glimmerwisps, 8–10, night only).
+2–4), `ts.old_orchard` (Puffcaps, 3–5), `ts.orchard_wall` (Bristlehogs, 4–6), `ts.commons_barrow` (Craglings, 7–10),
+`ts.cellar_steps` (blots, 5–8, the ground of `m1.10` and `m2.01`), `ts.millpond_lights` (Glimmerwisps, 8–10, night only).
 
 ---
 

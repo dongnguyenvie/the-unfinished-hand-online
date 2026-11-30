@@ -1,5 +1,18 @@
 # Decisions
 
+## The cellar steps: blots at 5–8, the barrow at 7–10, and a kill area as wide as the spot (2026-12-01)
+
+Two content faults at Bậc Xuống Hầm (`cellar_steps`, Hearthmere), both found by building the zone in a test:
+
+- **Level.** The training spot was 7–10 (planned as "opens at m1.10", which was never built: spots are shared, so they
+  cannot open per player). It is always on and stands on Hask, so the two level-5 quests that send a player there
+  (`m1_10_the_cellar`, `m2_01_blots` for the word scraps) met 5 packs, 21 blots at 7–10, aggro 8 m, around the giver.
+  The spot is now 5–8. Its old band went to `commons_barrow` (Craglings, 6–8 → 7–10), which no quest uses and no NPC
+  stands in, so every level of the zone band still has a day spot (`check-content` asks for it).
+- **Kill area.** `m1_10`'s "kill 5 inkblots" counts a blot only if it dies inside the area, and the area was a 6 m circle
+  inside a 16 m spot. Blots that chased the player and died a few metres out did not count. The area is now 16 m, like
+  `commons_hedges` for `m1_04`. The reach objective of the chain quest and Hask's place keep the same centre.
+
 ## Teleport from anywhere: a gold fare and a channel, free from a waystone as before (2026-12-01)
 
 Issue #239. Maps are long to cross on foot, and a jump only worked while standing at a waystone. The behaviour is in
