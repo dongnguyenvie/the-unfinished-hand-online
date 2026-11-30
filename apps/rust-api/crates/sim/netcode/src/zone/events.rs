@@ -200,7 +200,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Boon
         | K::Recovered
         | K::MasteryUp
-        | K::TransferRefused => {
+        | K::TransferRefused
+        | K::Recall => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
         }

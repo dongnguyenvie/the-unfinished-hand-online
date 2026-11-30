@@ -859,6 +859,53 @@ pub(crate) fn mend_all(w: &mut ZoneWorld, a: usize, pct: f32, barrier_pct: f32, 
     }
 }
 
+/// Monster `m` fights companion `p`, which taunted it.
+pub(crate) fn taunted_to(w: &mut ZoneWorld, m: usize, p: usize) -> Option<(f32, f32, f32)> {
+    let pet = w.pets.list.get(p).copied()?;
+    let ai = &mut w.monsters.ai[m];
+    ai.pet = p as u16 + 1;
+    ai.pet_gen = pet.generation;
+    Some((pet.x, pet.z, pet.radius))
+}
+
+/// Draws live companion `p` (entry `i` of avatar `a`) again at its owner's side.
+fn redraw_at_side(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
+    let mv = w.avatars.mv[a];
+    let pet = w.pets.list[p];
+    let ang = mv.yaw + core::f32::consts::PI + (i as f32 - 1.0) * 0.9;
+    let (s, c) = sin_cos(ang);
+    let r = pet.radius.min(AVATAR_RADIUS);
+    let (x, z) = w.terrain.move_circle(mv.x, mv.z, -s * 1.6, c * 1.6, r);
+    let q = &mut w.pets.list[p];
+    q.x = x;
+    q.z = z;
+    q.target = PetTarget::None;
+    q.state = PetState::Follow;
+    q.action = false;
+    forget_pet(w, p);
+}
+
+/// Every live companion of `a` jumps to its side (`recall`). With `taunt` seconds, the foes
+/// within `radius` of where one arrives attack that companion.
+pub(crate) fn recall(w: &mut ZoneWorld, a: usize, taunt: f32, radius: f32) {
+    for i in 0..PET_SLOTS {
+        let p = Pets::slot_of(a, i);
+        if !w.pets.list[p].live() {
+            continue;
+        }
+        redraw_at_side(w, a, i, p);
+        if taunt <= 0.0 {
+            continue;
+        }
+        let pet = w.pets.list[p];
+        for m in 0..w.monsters.used.len() {
+            if behaviors::near(w, a as u16, m, pet.x, pet.z, radius) {
+                status::taunt(w, m, a as u16, Some(p), taunt);
+            }
+        }
+    }
+}
+
 /// Sketches every fallen companion of `a` at once (Redraw, Crowded Margin).
 pub(crate) fn revive_all(w: &mut ZoneWorld, a: usize) {
     for i in 0..PET_SLOTS {
@@ -1543,17 +1590,7 @@ fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
     let to_owner = sqrt(len2(mv.x - pet.x, mv.z - pet.z));
     if to_owner > LEASH {
         // The leash: drawn again at the owner's side.
-        let ang = mv.yaw + core::f32::consts::PI + (i as f32 - 1.0) * 0.9;
-        let (s, c) = sin_cos(ang);
-        let r = pet.radius.min(AVATAR_RADIUS);
-        let (x, z) = w.terrain.move_circle(mv.x, mv.z, -s * 1.6, c * 1.6, r);
-        let q = &mut w.pets.list[p];
-        q.x = x;
-        q.z = z;
-        q.target = PetTarget::None;
-        q.state = PetState::Follow;
-        q.action = false;
-        forget_pet(w, p);
+        redraw_at_side(w, a, i, p);
         return;
     }
     if pet.state != PetState::Return && to_owner > RETURN {

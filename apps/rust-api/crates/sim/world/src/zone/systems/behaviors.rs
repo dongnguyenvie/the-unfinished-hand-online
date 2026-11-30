@@ -10,11 +10,12 @@ use rb_sim_content::common::{Element, SkillTag};
 use rb_sim_content::ids::ParamId;
 use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
-use crate::zone::state::MonsterRef;
+use crate::zone::state::{AiState, MonsterRef};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::skills::{
-    CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, dir_from_yaw, foe, ticks,
+    CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, Reflect, dir_from_yaw, foe,
+    ticks,
 };
 use crate::zone::systems::{combat, monster_ref_live, pets, pvp, status};
 use crate::zone::terrain::ZoneTerrain;
@@ -38,6 +39,8 @@ const PET_CONTACT: u16 = 0x4000;
 const SHOT_CHAIN_RANGE: f32 = 6.0;
 /// A chain with no target under the cursor takes the nearest foe this close to it.
 const CHAIN_SEEK: f32 = 4.0;
+/// Most foes `pctPerFoe` counts.
+const TAUNT_BARRIER_FOES: usize = 5;
 /// Turn between two heads of a beam, in radians.
 const BEAM_SPLAY: f32 = 0.26;
 /// Slack for timers that reach zero through repeated `f32` steps.
@@ -97,6 +100,8 @@ pub(crate) struct Dash {
     /// A leap lands with a blow and does not hit on the way.
     leap: bool,
     hit: MonsterSet,
+    /// Units run since the last patch of the movement trail.
+    run: f32,
 }
 
 impl Dash {
@@ -111,6 +116,7 @@ impl Dash {
             ctx: None,
             leap: false,
             hit: MonsterSet::EMPTY,
+            run: 0.0,
         }
     }
 }
@@ -125,7 +131,9 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
     let to = (w.avatars.mv[a].x, w.avatars.mv[a].z);
     if let Some(ctx) = dash.ctx
         && !dash.leap
-        && (ctx.val(w.skills.keys.coef) > 0.0 || ctx.val(w.keys.p.knock) != 0.0)
+        && (ctx.val(w.skills.keys.coef) > 0.0
+            || ctx.val(w.keys.p.knock) != 0.0
+            || ctx.val(w.keys.p.taunt) != 0.0)
     {
         let width = ctx.or(w.skills.keys.width, 1.2);
         let coef = w.skills.keys.coef;
@@ -140,6 +148,14 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
                 hit(w, &ctx, m, coef, 1.0, None, false);
             }
         }
+        if ctx.val(w.skills.keys.carry) != 0.0 {
+            carry(w, a as u16, &dash.hit, to.0 - from.0, to.1 - from.1);
+        }
+    }
+    if let Some(ctx) = dash.ctx
+        && !dash.leap
+    {
+        lay_trail(w, &ctx, &mut dash.run, from, to);
     }
     if over {
         w.skills.avatars[a].dash = None;
@@ -152,6 +168,79 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
         w.skills.avatars[a].dash = Some(dash);
     }
     true
+}
+
+/// Foes the dash struck move with it by `(dx, dz)` (`carry`). What cannot be knocked back
+/// cannot be carried.
+fn carry(w: &mut ZoneWorld, a: u16, struck: &MonsterSet, dx: f32, dz: f32) {
+    let stonehide = w.keys.a.stonehide;
+    for m in 0..w.monsters.used.len() {
+        if !struck.has(m) || !foe(w, a, m) {
+            continue;
+        }
+        let info = w.monsters.info[m];
+        if info.boss()
+            || info.affix_mask & stonehide != 0
+            || w.monsters.life[m].guard
+            || w.monsters.ai[m].state == AiState::Special
+        {
+            continue;
+        }
+        let p = w.monsters.pos[m];
+        let (x, z) = w.terrain.move_circle(p.x, p.z, dx, dz, info.radius);
+        w.monsters.pos[m].x = x;
+        w.monsters.pos[m].z = z;
+        let ai = &mut w.monsters.ai[m];
+        ai.push_x = 0.0;
+        ai.push_z = 0.0;
+    }
+}
+
+/// Lays the patches of a movement trail along `from → to`, one every two radii.
+fn lay_trail(w: &mut ZoneWorld, ctx: &CastCtx, run: &mut f32, from: (f32, f32), to: (f32, f32)) {
+    let k = w.skills.keys;
+    let r = ctx.val(k.trail);
+    if r <= 0.0 {
+        return;
+    }
+    let (dx, dz) = (to.0 - from.0, to.1 - from.1);
+    let length = sqrt(len2(dx, dz));
+    let gap = (r * 2.0).max(0.5);
+    let before = *run;
+    *run += length;
+    let mut at = gap - before;
+    while *run >= gap && length > 0.0 {
+        let t = (at / length).clamp(0.0, 1.0);
+        trail_patch(w, ctx, from.0 + dx * t, from.1 + dz * t);
+        *run -= gap;
+        at += gap;
+    }
+}
+
+fn trail_patch(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32) {
+    let k = w.skills.keys;
+    let Some(def) = w.db.skills.get(ctx.skill.index()) else {
+        return;
+    };
+    add_area(
+        w,
+        Area {
+            x,
+            z,
+            r: ctx.val(k.trail),
+            left: ctx.or(k.trail_dur, 3.0),
+            element: def.element,
+            follow: false,
+            tick: 0.4,
+            next: 0.05,
+            damage: ctx.val(k.trail_coef) != 0.0,
+            slow: ctx.val(k.trail_slow),
+            volley: false,
+            fired: 0,
+            trail: true,
+            ctx: *ctx,
+        },
+    );
 }
 
 /// Squared distance from `p` to the segment `a → b`.
@@ -277,6 +366,8 @@ pub struct Area {
     volley: bool,
     /// Volleys fired so far (which drone shoots next).
     fired: u32,
+    /// A patch of a movement trail: it hits with `trailCoef`.
+    trail: bool,
     pub(crate) ctx: CastCtx,
 }
 
@@ -654,6 +745,15 @@ fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
         ctx.val(k.barrier_pct),
         ctx.val(k.barrier_dur),
     );
+    if ctx.val(k.recall) > 0.0 {
+        let taunt = ctx.val(w.keys.p.taunt);
+        pets::recall(w, a, taunt, ctx.or(k.radius, 3.0));
+        // The owner shares the companions' shield.
+        let barrier = ctx.val(k.barrier_pct);
+        if barrier > 0.0 {
+            combat::barrier_avatar(w, a, barrier, ctx.or(k.barrier_dur, 4.0));
+        }
+    }
 }
 
 /// `rally`: `revive` sketches the fallen at once, then every companion (with `solo`, only the
@@ -903,6 +1003,10 @@ fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     pulse(w, ctx, 1.0);
+    // After the pulse, whose hits draw threat of their own.
+    if ctx.val(k.drop_threat) > 0.0 {
+        combat::forget_avatar(w, ctx.owner);
+    }
     let echo = ctx.val(k.echo);
     if echo != 0.0 {
         later(w, 0.35, ctx, PendingKind::Pulse { mult: echo });
@@ -986,6 +1090,7 @@ fn land_blast(w: &mut ZoneWorld, b: &Blast) {
                 slow: ctx.val(k.zone_slow),
                 volley: false,
                 fired: 0,
+                trail: false,
                 ctx,
             },
         );
@@ -1028,6 +1133,7 @@ fn zone(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
             slow: 0.0,
             volley: ctx.val(k.volley) != 0.0,
             fired: 0,
+            trail: false,
             ctx: *ctx,
         },
     );
@@ -1115,7 +1221,9 @@ fn area_tick(w: &mut ZoneWorld, area: &mut Area) {
     }
     // A zone skill is the whole effect; a patch left by another behaviour hits plainly.
     let own = def.behavior == Behavior::Zone;
-    let coef = if !own && ctx.val(k.zone_coef) != 0.0 {
+    let coef = if area.trail {
+        k.trail_coef
+    } else if !own && ctx.val(k.zone_coef) != 0.0 {
         k.zone_coef
     } else {
         k.coef
@@ -1175,6 +1283,14 @@ fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
     let mut motion = Dash::line(ctx.aim.dir_x, ctx.aim.dir_z, speed, ctx.or(k.distance, 6.0));
     motion.ctx = Some(*ctx);
     w.skills.avatars[a].dash = Some(motion);
+    // A dash's own status holds while it runs (Charge: Unstoppable).
+    if let Some(id) = w.db.skills.get(ctx.skill.index()).and_then(|d| d.status) {
+        status::apply_avatar(w, a, id, motion.motion.left + 0.1, 0.0, 1);
+    }
+    if ctx.val(k.trail) > 0.0 {
+        let mv = w.avatars.mv[a];
+        trail_patch(w, ctx, mv.x, mv.z);
+    }
     let duration = ctx.val(k.zone_dur);
     if duration != 0.0 {
         let mv = w.avatars.mv[a];
@@ -1193,6 +1309,7 @@ fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
                 slow: ctx.or(k.zone_slow, 0.4),
                 volley: false,
                 fired: 0,
+                trail: false,
                 ctx: *ctx,
             },
         );
@@ -1222,6 +1339,7 @@ fn leap(w: &mut ZoneWorld, ctx: &CastCtx) {
         ctx: Some(*ctx),
         leap: true,
         hit: MonsterSet::EMPTY,
+        run: 0.0,
     });
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(air + 0.05);
@@ -1253,6 +1371,7 @@ fn land_leap(w: &mut ZoneWorld, ctx: &CastCtx) {
                 slow: 0.0,
                 volley: false,
                 fired: 0,
+                trail: false,
                 ctx: *ctx,
             },
         );
@@ -1279,11 +1398,88 @@ fn heal(w: &mut ZoneWorld, ctx: &CastCtx) {
 fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
-    combat::barrier_avatar(w, a, ctx.or(k.pct, 0.25), ctx.or(k.duration, 5.0));
+    let mv = w.avatars.mv[a];
+    let r = ctx.or(k.radius, 3.0);
+    // The blow comes first: the barrier may grow with the foes it taunts.
     if ctx.val(k.coef) != 0.0 {
-        let mv = w.avatars.mv[a];
-        let r = ctx.or(k.radius, 3.0);
         hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
+    }
+    let rewind = ctx.val(k.rewind);
+    if rewind > 0.0 {
+        rewind_life(w, a, rewind);
+    }
+    // A rewind raises no barrier of its own unless a `pct` says so.
+    let mut pct = ctx.or(k.pct, if rewind > 0.0 { 0.0 } else { 0.25 });
+    let per_foe = ctx.val(k.pct_per_foe);
+    if per_foe != 0.0 {
+        let taunted = (0..w.monsters.used.len())
+            .filter(|&m| near(w, ctx.owner, m, mv.x, mv.z, r) && taunted_by(w, m, ctx.owner))
+            .count();
+        pct += per_foe * taunted.min(TAUNT_BARRIER_FOES) as f32;
+    }
+    let duration = ctx.or(k.duration, 5.0);
+    if pct > 0.0 {
+        combat::barrier_avatar(w, a, pct, duration);
+        // The latest cast decides whether the barrier reflects.
+        let share = ctx.val(k.reflect);
+        let until = w.tick + ticks(w, duration);
+        w.skills.avatars[a].reflect = Reflect {
+            share,
+            taunt: ctx.val(w.keys.p.taunt),
+            until,
+        };
+    }
+    let allies = ctx.val(k.allies);
+    if allies > 0.0 {
+        cover_party(w, ctx, allies, pct, duration);
+    }
+}
+
+/// Monster `m` is under a taunt of avatar `a`.
+fn taunted_by(w: &ZoneWorld, m: usize, a: u16) -> bool {
+    let id = w.keys.s.taunted;
+    w.monsters.statuses[m]
+        .as_slice()
+        .iter()
+        .any(|s| s.id == id && s.src == Some(a))
+}
+
+/// Restores the life avatar `a` lost in the last `seconds` (`rewind`).
+fn rewind_life(w: &mut ZoneWorld, a: usize, seconds: f32) {
+    let window = ticks(w, seconds);
+    let lost = w.skills.rewind[a].take(w.tick, window);
+    let heal_mul = w.endgame.heal_mul;
+    let l = &mut w.avatars.life[a];
+    l.hp = l.max_hp.min(l.hp + lost * heal_mul);
+}
+
+/// The caster's party within `radius` shares the barrier (`allies`); with `shelter` seconds,
+/// those behind the caster also take less damage.
+fn cover_party(w: &mut ZoneWorld, ctx: &CastCtx, radius: f32, pct: f32, duration: f32) {
+    let a = ctx.owner as usize;
+    let party = w.avatars.party[a];
+    if party == 0 {
+        return;
+    }
+    let shelter = ctx.val(w.skills.keys.shelter);
+    let mv = w.avatars.mv[a];
+    let (face_x, face_z) = dir_from_yaw(mv.yaw);
+    for b in 0..w.avatars.used.len() {
+        if b == a || !w.avatars.used[b] || w.avatars.life[b].dead || w.avatars.party[b] != party {
+            continue;
+        }
+        let at = w.avatars.mv[b];
+        let (dx, dz) = (at.x - mv.x, at.z - mv.z);
+        if len2(dx, dz) > radius * radius {
+            continue;
+        }
+        if pct > 0.0 {
+            combat::barrier_avatar(w, b, pct, duration);
+        }
+        if shelter > 0.0 && dx * face_x + dz * face_z < 0.0 {
+            let id = w.keys.s.sheltered;
+            status::apply_avatar(w, b, id, shelter, 0.0, 1);
+        }
     }
 }
 

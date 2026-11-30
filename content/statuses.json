@@ -281,5 +281,17 @@
       "more": 0.5,
       "consume": true
     }
+  },
+  {
+    "id": "taunted",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "taunt"
+  },
+  {
+    "id": "sheltered",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "damageTaken", "value": -0.3, "more": true }]
   }
 ]

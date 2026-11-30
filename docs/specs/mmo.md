@@ -695,6 +695,24 @@ client          zone A node (room + side)                 API (rb_mod_zones)    
   `Ready` (send `ZoneTransfer`, retire the session) or `Failed` (kick). The token is single use (`GETDEL`); a
   pending trade save (P20) answers 409 and the token is kept for a retry. Dungeon doors and waystone jumps use the
   same path with entry `Door { site }` or `Waystone`. See `docs/decisions.md` (P12).
+- **Waystone travel (teleport, #239).** A character attunes a zone's waystone by walking up to it
+  (`zones.per[a].ways`, one bit per overworld zone) and may then jump to that zone from the zone map. The server
+  decides (`zone/systems/zones.rs`, `Travel{zx, zz}`); the same refusals hold wherever the hero stands: an instance
+  (`INSTANCE`: any zone that is not overworld, so dungeons, rifts and the like), an outlaw, the world's edge, not
+  attuned, below the zone's level gate.
+  - **At a waystone** (within `ATTUNE_RANGE`): free and at once. A jump to the zone the hero is in does nothing.
+  - **Anywhere else in an overworld zone**: it costs the fare of §13.8. Refused while in combat (`IN_COMBAT`: hit, or
+    a hit dealt, in the last 5 s) or short of gold (`NO_GOLD`, with the fare). Else a channel of `waystone.cast_s`
+    (3 s) begins. Move input, being moved more than 0.25 units, combat or death cancels it, and so does another jump
+    request (which then starts its own). Nothing is paid until the channel ends: the refusals are checked again, the
+    gold leaves (ledger `waystone_fare`) and the jump is made. A jump inside the zone goes to the hero's own waystone
+    in place, with no transfer.
+  - The hero arrives beside the waystone, just outside `ATTUNE_RANGE` (the P12 entry point), so the next jump is free
+    only after stepping up to the stone.
+  - Client: `Journal` carries the attuned zones; the map lists them with the price on each button (`Teleport (N gold)`,
+    free at a waystone). The press is the confirmation. The client computes the shown price and "at a waystone" with
+    the server's formula and a slightly shorter range; the server's answer is what counts. The `Recall` event drives
+    the start, cancel and arrival notices.
 
 ### 7.3 Same node
 
@@ -969,6 +987,11 @@ monster row). `OWNER_STATE_MAX` 600; the wasm owner words end with two words per
 halves) after meditation. The smith's craft tab lists it, offers an imprint of each fitting aspect on a selected rare
 or legendary, and a recipe with `uses_aspect` offers one craft per fitting aspect; fitting is the server's slot and
 class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `ZONE_WIRE_FINGERPRINT` …0016 (after mounts took …0014 and …0015).
+
+**As built (teleport, #239).** `Travel{zx, zz}` no longer needs a waystone in reach (§7.2). `Journal` ends with
+`ways u64`, the attuned zones (bit `zones::zone_bit`). `ZoneEvents` kind `Recall` (48, owner: `flags` 0 cancelled,
+1 channel started, 2 paid and jumping; `value` the fare). `TransferRefused` code 3 is now `INSTANCE` (was "no waystone
+in reach") and gains `IN_COMBAT` (12) and `NO_GOLD` (13; `value` the fare). `ZONE_WIRE_FINGERPRINT` …0017.
 
 ### 9.2 `ZEntity` record
 
@@ -1651,6 +1674,11 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   change skills (reference `Build` on-hit rules and triggers). **Sets** are a content extension
   (`item_sets.json`): a set is a few uniques, with bonuses (any effects) at the piece counts its row names
   ([variety.md](../content/variety.md)).
+- **Mobility and defensive rules** (#204, first half; [classes.md §2.2](../content/classes.md)) are parameters
+  on the existing behaviours: `taunt`, `carry`, `reflect`, `rewind`, `allies`, the movement trail (`trail`,
+  `trailCoef`, `trailSlow`, `trailDur`), `dropThreat` and `recall`. Taunt and `dropThreat` act on monsters only,
+  never on players, and nothing is reflected to a player. `swap`, `inscribe`, the new resources and the
+  Emberwright's rules are not built yet.
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
@@ -1775,14 +1803,18 @@ Every op writes ledger entries (gold out, item changed) and is a priority save w
 
 - Sources: monster gold, vendor sales, quest gold, bounty pay, Long Walk pay, market sales (minus tax).
 - Sinks: repair (§13.5), upgrade and crafting fees, gem combine, socket removal, imprint, reroll, respec, potion
-  refills and tonics, market fee and tax, waystone fares (cross-zone jumps 5 × zone distance × level), vendetta, guild
+  refills and tonics, market fee and tax, waystone fares (below), vendetta, guild
   creation and guild hall upkeep, house change, gamble.
+- **Waystone fare.** A jump from anywhere but a waystone (§7.2) costs `5 × zone distance × level` gold. A jump from a
+  waystone is free. The zone distance is counted in zones along the longer axis (as the level rings are), and a jump
+  inside the zone counts as one. The 5 and the 3 s channel are content: `progression.json` `waystone`
+  (`fare_per_zone`, `cast_s`).
 - The worker rolls `character_ledger` into `economy_daily` (gold in and out by reason, per realm). Targets: sinks ≥
   85 % of sources per week at level 60+; total gold per active character grows ≤ 10 % per week. Tuning knobs are
   content (prices, tax rate in `economy.json`); a miss is reported in `docs/performance.md`'s economy table.
 - **Ledger rows (P22).** The sim counts the gold of each avatar by reason between saves (`zone/systems/economy.rs`:
   `loot`, `quest` (with bounty pay), `vendor_sell`, `vendor_buy`, `buy_back`, `repair`, `potions`, `gamble`,
-  `respec`, `vendetta`, `satchel`), and a save writes one `gold` row per reason that moved. Crafting, market, mail
+  `respec`, `vendetta`, `satchel`, `waystone_fare`), and a save writes one `gold` row per reason that moved. Crafting, market, mail
   and trade gold keep their own rows. The starter purse is not in the ledger.
 - **Rollup (P22).** Job `characters.economy-daily` (minute 10 of every hour, on the worker) rebuilds yesterday and
   today (UTC, by the time the save was applied) from the ledger, plus a `market_tax` row from the day's sold
@@ -1903,10 +1935,15 @@ The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bo
   key ring (24 stacks of 99, saved in `journey`; a key that does not fit is lost). `UseKey` arms one; the next door
   of that theme on tier III+ spends it and carries its affixes through the transfer to
   `zone_instances.key_affixes`. A keyed door never joins an instance with other affixes or none; a party member
-  without a key joins any of the party's instances on its tier. A keyed dungeon fills 3 s after the first player:
-  4 monsters in each hall (`monster_rules.delves`) and the theme's boss. Its affixes add monster HP and elite
+  without a key joins any of the party's instances on its tier. Every dungeon behind a site door, keyed or not,
+  fills 3 s after the first player: 4 monsters in each hall (`monster_rules.delves`, the first one an elite half the
+  time) and the theme's boss, unless a boss is already in (a quest's own). Its monsters take the `band` of the
+  content zone the door stands in (the node reads it from the `dg:<zx>:<zz>:…` key): trash rolls inside the band,
+  an elite leader and the boss stand at its top, and the tier's `level_floor` still lifts them; a door of a zone
+  without a band uses its players' highest level. Rifts fill themselves (§14.3); the jail, arenas and event
+  instances are not filled. A keyed dungeon's affixes add monster HP and elite
   affixes, death patches, a grudge among elites, floor bursts or less healing, and `loot_bonus` raises magic find.
-  The key is spent when the door is used, so a transfer that fails loses it. Unkeyed dungeons are as before.
+  The key is spent when the door is used, so a transfer that fails loses it.
 - **Boss phases** are monster data (P23). `bosses.json` says which monsters are world or lair bosses. A boss kill in
   a dungeon now raises `ClearDungeon` with the tier and the number of key affixes; it names no site, so an objective
   that asks for one does not count it.

@@ -804,6 +804,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             frame={zoneHandle.mapFrame}
             quests={log ?? null}
             walk={walk}
+            economy={eco}
+            onTravel={(zx, zz) => zoneHandle?.travel(zx, zz)}
             content={content}
             onClose={() => (mapOpen.value = false)}
           />

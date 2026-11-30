@@ -9,6 +9,133 @@
 - **Fix:** `act::hand_over` gives the leaver's `party` spawns to a member of the same party still in the zone before
   `despawn_owned`; with nobody left they still go. Not a respawn rule, so no pack can be farmed twice.
 
+## Every door dungeon fills: trash packs and a boss at the door zone's band (2026-12-01)
+
+A crypt or cave entered through an ordinary door was empty: the spawner skips dungeons and `bosses::populate` only
+filled keyed dungeons and lairs (P24 left "unkeyed dungeons as before"), so §14.2's "each ends in a boss" and
+`ClearDungeon` could not happen there.
+
+- **Which dungeons fill.** A new `ZoneConfig::delve`, set by the node for every `dg:` key, joins the keyed and lair
+  cases in `populate`. Rifts (`rift::populate`), the jail, arenas and event instances never fill. This also stops a
+  keystone or weekly rift, which runs key affixes, from getting a second fill and a boss on top of its own halls.
+- **Level.** `ZoneConfig::delve_band` is the `band` of the content zone at the key's `(zx, zz)`, looked up by the
+  node, so nothing new crosses the wire, the ticket or the save. Trash rolls inside the band, an elite leader and
+  the boss stand at its top (as a den elite), and the tier's `level_floor` still applies; keyed dungeons, which
+  spawned at level 1 under the floor, now take the band too. A zone without a band falls back to the players'
+  highest level.
+- **Story bosses.** No quest in `content/quests` spawns into a door dungeon today (door dungeons have no content
+  zone, so zone quests do not run there). For later ones the rule is: the boss room stays empty when a live
+  boss-rank monster is already in when the fill runs; the halls fill as usual.
+- Not a wire or contract change; the server deploys alone.
+
+## Monster rank in the world: its own pencil and a ground ring, no new program (2026-12-01)
+
+Issue 246: bosses, elites and commons were drawn in one ink, and `rank` changed only the minimap blip
+([client.md §10.3](specs/client.md)).
+
+- **Colours:** a boss is madder crimson, an elite gold ochre. The PK name colours (orange, red, dark red), the party's
+  blue and the vermilion hover and target mark keep their meaning, so a boss is not "red ink". PK colours are only on
+  player plates and rank colours only on monsters. Players, NPCs and pets get nothing (`kind === 'monster'`); the sketch
+  soldiers (#189, not built) get nothing unless they are sent as ranked monsters.
+- **No new program, attribute or wire field:** the rank is added to the flags float of the figure's instance (4 per
+  rank), and the entity shader branches on it; the rings are two more cases of the effect shader. So the figure warm-up
+  (#168) covers it, a rank change re-marches the sprite cache's cell as a hover does, and a frame allocates nothing.
+- **Hover does not replace a rank's ink** (half mix): in a fight the boss is usually the target.
+- **The coloured name and health bar are the target frame's.** The online game has no overhead plate on monsters, and
+  this adds none.
+- **Not measured:** no perf bench or phone run. The added work is a rim mix on a ranked figure's hit pixels and at most
+  32 ground quads. Before and after shots are taken on the base branch.
+
+## Class rules, first half: what the parameters do where classes.md leaves it open (2026-12-01)
+
+Issue 204. Eight rules are parameters of the existing behaviours (`content/skills.json`); content format 29 adds
+`Cc::Taunt`.
+
+- **Taunt** is the monster status `taunted`; its source is the taunter and the latest one wins. A taunted monster
+  attacks that avatar (or the companion that taunted it) over its threat table, while they can be fought inside its
+  leash. It also adds 1 threat. It works on bosses at full length.
+- **Reflect** returns a share of what the barrier **soaks**, for direct monster hits only: not damage over time,
+  not players, not guards. The last barrier cast that sets a `pct` decides whether the barrier reflects.
+- **Rewind** restores the life really lost (not what a barrier soaked), from a 64-tick ring per avatar sized with
+  the world. It takes the healing cut of the world tier but no other healing bonus, and empties the ring.
+- **dropThreat** forgets the caster after the smoke's own hits, so kill credit stays but threat does not. A monster
+  with nobody else on its threat table goes home once its stun ends, and heals there. This is intended: Smoke Pouch
+  is an exit.
+- **Shield Wall** gives 15 % barrier plus 5 % per foe it holds Taunted (at most 5). Hold Fast's "behind" is the half
+  plane behind the way the caster faces.
+- **Carry** moves what the dash struck along with it. Bosses, guards, Stonehide and a monster in a special stay,
+  as with knockback.
+- **Forks:** the shared `invuln+` / `distance+` forks are replaced on Charge, Iron Hide, Shield Wall, Stet and Heel,
+  and on Smoke Pouch's second fork (Vanish). Turn the Page keeps its current two forks: its class forks (Dog-Ear,
+  Page Turner) need `inscribe` and charges, which come in a later PR. Choking Smoke was already the class fork.
+  Numbers are first values, not balance-tested.
+
+## The skill tree says what the next point adds (2026-12-01)
+
+The node detail showed a skill's base numbers and a passive's line only, so a player could not tell what a second or
+third point buys.
+
+- **A "with rank N" block** under the line of every node with more than one rank: each number now and after the point
+  (`now → next`), or the numbers at the highest rank. A skill lists its rank-scaled params (`coef`, `zoneCoef`,
+  `explodeCoef`: +10% of the base per rank above 1, `PASSIVE_RANK_STEP`); a passive lists its stat effects times the
+  rank, from the new generated `story.PASSIVE_EFFECTS` (stat effects only, the kinds the build scales).
+- **The skill's line reads at its rank**: `{coef}` in the description is the value at the current rank, not rank 1.
+- **Tree ranks only.** Gear that adds ranks (`Effect::Ranks`) and param effects change the live numbers on the server
+  but not this block; the block says so for skills. The client repeats the server's rule in `skill-rules.ts`
+  (`RANK_STEP`, `rankScaled`, `paramsAtRank`), each naming its Rust source.
+
+## The cellar steps: blots at 5–8, the barrow at 7–10, and a kill area as wide as the spot (2026-12-01)
+
+Two content faults at Bậc Xuống Hầm (`cellar_steps`, Hearthmere), both found by building the zone in a test:
+
+- **Level.** The training spot was 7–10 (planned as "opens at m1.10", which was never built: spots are shared, so they
+  cannot open per player). It is always on and stands on Hask, so the two level-5 quests that send a player there
+  (`m1_10_the_cellar`, `m2_01_blots` for the word scraps) met 5 packs, 21 blots at 7–10, aggro 8 m, around the giver.
+  The spot is now 5–8. Its old band went to `commons_barrow` (Craglings, 6–8 → 7–10), which no quest uses and no NPC
+  stands in, so every level of the zone band still has a day spot (`check-content` asks for it).
+- **Kill area.** `m1_10`'s "kill 5 inkblots" counts a blot only if it dies inside the area, and the area was a 6 m circle
+  inside a 16 m spot. Blots that chased the player and died a few metres out did not count. The area is now 16 m, like
+  `commons_hedges` for `m1_04`. The reach objective of the chain quest and Hask's place keep the same centre.
+
+## Teleport from anywhere: a gold fare and a channel, free from a waystone as before (2026-12-01)
+
+Issue #239. Maps are long to cross on foot, and a jump only worked while standing at a waystone. The behaviour is in
+mmo.md §7.2 and the fare in §13.8.
+
+- **The knobs are in `content/progression.json`** (`waystone.fare_per_zone` 5, `cast_s` 3), beside `respec` and
+  `meditation`, not in `economy.json`. `CONTENT_FORMAT_VERSION` 28.
+- **Zone distance is the longer axis, at least 1.** It matches how level rings count. A jump to the hero's own zone
+  from away from its stone would otherwise cost nothing, so it counts as one zone. From the stone itself it stays a
+  no-op.
+- **At a stone nothing changed:** free, at once and with no combat check, as before. Away from one, the jump is refused
+  in combat, and the channel breaks on movement, any combat or death, so it is no way out of a fight.
+- **Paid on completion.** The gold leaves only when the channel ends, after the refusals are checked again, so a broken
+  channel needs no refund.
+- **A blow dealt to a player now marks combat.** Only the avatar hurt was marked, so a PK attacker could have started a
+  channel mid-fight. The same mark drives the other out-of-combat rules (§13.3).
+- **The refusal "no waystone in reach" is gone;** its code (3) is now `INSTANCE`. `ZONE_WIRE_FINGERPRINT` …0017.
+  `ZONE_RULES_VERSION` is unchanged.
+- **The map lists waystones instead of pinning them.** The zone map draws only the zone the hero is in, and attunement
+  is per zone, so the buttons are a list in the map's side panel, one row per attuned zone (phone and desktop alike).
+  The price is on the button and one press confirms it: the 3 s channel can still be broken by moving.
+- **The client repeats the fare formula** and the "at a waystone" test (2.7 units, inside the server's 3.2) only to
+  label the buttons (`features/mmo/waystones.ts`; change it with `zones.rs`). The server judges every jump.
+- **Arrival is unchanged (P12):** just outside the stone's reach, so jumping onward for free takes a step up to it.
+
+## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
+
+Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
+
+- **Grouping is client-only and by payload kind** (`drop-groups.ts`): gold, materials (per material) and tonics within
+  3 m of an earlier drop of the same kind share the first drop's label (gold: the sum; a material: its count; tonics:
+  `name ×n`). Gear keeps a label each, since each is a different thing to pick. No wire or content change.
+- **No label inside the server's magnet** (`LOOT_MAGNET` = `MAGNET` = 4 m, mirrored by hand): the drop is on its way
+  in, so its label only ever named something already taken.
+- **A tonic the belt cannot hold is not drawn in** (`loot.rs` `belt_full`, checked before `tx`/`tz` are set, owned
+  and public drops): the owner's screenshot showed tonics gliding after a hero whose belt was full. It stays where it
+  fell and comes in once a charge is used. Deploy is server + web.
+- **"Tonic ×6"** is "Thuốc ×6" (the glossary's tonic).
+
 ## The Commonplace Book reaches the client: codex in `OwnerGear`, imprint and aspect crafts in the smith's tab (2026-12-01)
 
 The server has kept the aspect codex since P19 and taken `CraftOp::Imprint` and a recipe's aspect, but the client
@@ -195,7 +322,6 @@ stopped by walls that were not drawn.
   sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
 - The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
 
-
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 
 Issue 198 (mmo.md §14.8a).
@@ -220,7 +346,6 @@ Issue 198 (mmo.md §14.8a).
 - **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
   `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
   event's weekly bits and `OpenRift` 2.
-
 
 ## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
 
@@ -1222,7 +1347,6 @@ docs/deploy.md (Wanderers).
 - **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
   needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
   of failing to start.
-
 
 ## New-player guidance leads with the mouse (2026-11-30)
 

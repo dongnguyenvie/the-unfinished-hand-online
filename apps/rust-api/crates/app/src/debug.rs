@@ -37,6 +37,7 @@ const OPS: &[&str] = &[
     "setGold",
     "giveItem",
     "giveMaterial",
+    "dropLoot",
     "setTier",
     "setKeystone",
     "setFlag",

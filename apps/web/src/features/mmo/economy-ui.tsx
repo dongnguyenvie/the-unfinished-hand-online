@@ -291,6 +291,8 @@ function BagPanel({ e, c }: { e: Economy; c: ContentText }) {
         {t('economy.gold', { gold: e.gold.value })}
       </p>
       <BagGrid e={e} c={c} />
+      <MaterialList e={e} c={c} />
+      <GemLine e={e} c={c} />
       <Detail e={e} c={c} shop={false} />
       <div class="mmo-actions">
         <Btn class="btn small" data-act="sort" onClick={() => e.sort()}>
@@ -558,6 +560,19 @@ function MaterialList({ e, c }: { e: Economy; c: ContentText }) {
       <h3>{t('economy.materials')}</h3>
       <p class="mmo-hint">
         {mats.length === 0 ? t('economy.none') : mats.map((m) => `${matName(m.id, c)} ×${m.n}`).join(' · ')}
+      </p>
+    </>
+  );
+}
+
+/** The gems held, one line (the bag; combining them is at the jeweller). */
+function GemLine({ e, c }: { e: Economy; c: ContentText }) {
+  const gems = e.counts.value.gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
+  return (
+    <>
+      <h3>{t('economy.jewel.gems')}</h3>
+      <p class="mmo-hint">
+        {gems.length === 0 ? t('economy.jewel.noGems') : gems.map((g) => `${gemName(g.id, c)} ×${g.n}`).join(' · ')}
       </p>
     </>
   );

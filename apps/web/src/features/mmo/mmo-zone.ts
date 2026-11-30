@@ -126,6 +126,8 @@ const ZEV_PET_HURT = 43;
 const ZEV_PET_FELL = 44;
 const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
+/** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
+const ZEV_RECALL = 48;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -311,6 +313,9 @@ export interface MapFrame {
 
 export interface MmoZoneHandle {
   respawn(): void;
+  /** The zone map's teleport to the attuned waystone of zone `ow:<zx>:<zz>` (§7.1); stops an auto-walk, which
+   *  would break the channel. */
+  travel(zx: number, zz: number): void;
   /** Caps the frames drawn a second (0: every display refresh), `Engine.setFrameRate`. */
   setFrameRate(fps: number): void;
   /** Settings > Health bars over heroes (issue 110). */
@@ -737,6 +742,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
+      } else if (kind === ZEV_RECALL && actor === ownId) {
+        if (flags === 1) {
+          const seconds = story.WAYSTONE_CAST_S;
+          showToast(t('zone.recall.start', { seconds }), '', seconds);
+        } else if (flags === 2) {
+          // As after a respawn: the camera crosses to the new spot under a short fade.
+          scene.fade = 0.2;
+          fadeGoal = 1;
+          showToast(t('zone.recall.done', { gold: value }), '', 2.5);
+        } else {
+          showToast(t('zone.recall.cancelled'), '', 2.5);
+        }
       } else if (kind === ZEV_MEDITATION && actor === ownId) {
         showToast(t(value === 1 ? 'toast.meditation.start' : 'toast.meditation.stop'), '', 2.5);
       } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
@@ -1749,6 +1766,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 ? (monsterNames[archDef] ?? '')
                 : (slotNames[slot] as string);
           hud.targetPlayer.value = kind === 6 && slot !== ownId;
+          hud.targetRank.value = kind === 7 ? e.rank : 0;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
@@ -1825,6 +1843,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       hud.targetName.value = '';
       hud.targetLevel.value = 0;
       hud.targetPlayer.value = false;
+      hud.targetRank.value = 0;
       if (social.targeted.peek()) social.noteTarget(null, false);
     }
 
@@ -2156,6 +2175,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
+    travel: (zx, zz) => {
+      walk.stop();
+      sendAction({ kind: 'travel', zx, zz });
+    },
     setFrameRate: (fps) => engine?.setFrameRate(fps),
     setHealthBars: (on) => {
       avatarPlates.bars = on;

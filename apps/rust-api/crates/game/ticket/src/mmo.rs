@@ -118,6 +118,13 @@ pub enum DebugOpDto {
         material: String,
         count: u32,
     },
+    /// `count` drops of `amount` each, `distance` m before the hero: `kind` is `gold`, `tonic` or a material's id.
+    DropLoot {
+        kind: String,
+        amount: Option<u32>,
+        count: Option<u16>,
+        distance: Option<u8>,
+    },
     SetTier {
         tier: u8,
     },

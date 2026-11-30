@@ -91,6 +91,13 @@ pub struct ZoneConfig {
     pub rift: Option<u8>,
     /// The week (`quests::week_of`) of a weekly rift instance (#198), 0 for any other.
     pub rift_week: u16,
+    /// A dungeon behind a site door (`dg:` keys, keyed or not): it fills with the trash packs
+    /// and the boss of its theme (§14.2). Rifts, the jail, arenas, lairs and event instances
+    /// leave it false.
+    pub delve: bool,
+    /// The `[min, max]` monster level of the content zone the door stands in (`zones.json`
+    /// `band`), `[0, 0]` without one: the fill then takes its players' level.
+    pub delve_band: [u8; 2],
 }
 
 impl ZoneConfig {
@@ -114,6 +121,8 @@ impl ZoneConfig {
             lair: NONE,
             rift: None,
             rift_week: 0,
+            delve: false,
+            delve_band: [0, 0],
         }
     }
 
@@ -279,6 +288,9 @@ pub enum ZoneEventKind {
     /// Avatar `actor` started (`value` 1, repeated every few seconds) or stopped (0) typing a chat line
     /// (`typing`).
     Typing = 47,
+    /// A paid waystone jump of avatar `actor` (`zones`): `flags` a `zones::recall` step,
+    /// `value` the fare in gold (0 for a cancelled one).
+    Recall = 48,
 }
 
 pub mod event_flags {
@@ -446,7 +458,8 @@ pub enum ZoneCommandKind {
     Mail(MailOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
-    /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
+    /// Jump to the attuned waystone of overworld zone `(zx, zz)`: free from a waystone in reach,
+    /// else for a gold fare after a channel (`zones`).
     Travel { zx: i8, zz: i8 },
     /// A PK mode switch, a duel step or a vendetta (P27).
     Pvp(pvp::PvpOp),
@@ -485,6 +498,8 @@ pub(crate) struct StatusKeys {
     pub brand: StatusId,
     pub mending: StatusId,
     pub warded: StatusId,
+    pub taunted: StatusId,
+    pub sheltered: StatusId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -527,6 +542,7 @@ pub(crate) struct ParamKeys {
     pub cap: ParamId,
     pub block: ParamId,
     pub haste: ParamId,
+    pub taunt: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -580,6 +596,8 @@ impl Keys {
             brand: status_key(db, "brand")?,
             mending: status_key(db, "mending")?,
             warded: status_key(db, "warded")?,
+            taunted: status_key(db, "taunted")?,
+            sheltered: status_key(db, "sheltered")?,
         };
         let p = ParamKeys {
             reach: param_key(db, "reach"),
@@ -620,6 +638,7 @@ impl Keys {
             cap: param_key(db, "cap"),
             block: param_key(db, "block"),
             haste: param_key(db, "haste"),
+            taunt: param_key(db, "taunt"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),

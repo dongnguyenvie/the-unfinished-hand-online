@@ -88,7 +88,8 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     e.colors = look.pencils;
     e.seed = (i * 0.37) % 1;
     e.extra = (q.has('guard') ? 1 : 0) | (q.has('under') ? 2 : 0);
-    e.rank = 2;
+    // `rank=1` or `rank=2` draws them all as elites or bosses (their ink, rim and ring).
+    e.rank = Math.round(num('rank', 0));
     ents.push(e);
     const label = document.createElement('div');
     label.textContent = text[`monster.${p.key}.name`] ?? p.key;

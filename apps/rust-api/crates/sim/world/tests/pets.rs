@@ -500,6 +500,29 @@ fn heel_calls_them_back_and_guards() {
     assert_eq!(w.pet_owner(a).unwrap().order, PetOrder::Guard);
 }
 
+#[test]
+fn the_heel_skill_recalls_the_companions_at_once() {
+    let mut w = world_on(&OW_1_0, 7);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 20);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Normal, 70, x + 11.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    cmd(&mut w, a, ZoneCommandKind::Stop);
+    let p = live(&w, a)[0].0;
+    assert!(until(&mut w, 60, |w| dist_to_owner(w, a, p) > 7.0));
+    cast(&mut w, a, 4, None, None);
+    // The cast takes 0.3 s: too short to walk that far back.
+    ticks(&mut w, 7);
+    assert!(dist_to_owner(&w, a, p) < 3.0, "{}", dist_to_owner(&w, a, p));
+    assert!(w.avatars().life[a as usize].barrier > 0.0);
+    assert!(w.pets().get(p).unwrap().barrier > 0.0);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The save and the zone transfer
 

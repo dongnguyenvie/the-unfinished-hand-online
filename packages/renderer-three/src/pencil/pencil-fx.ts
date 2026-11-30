@@ -3,6 +3,7 @@
 // pool, so after warm-up a frame allocates nothing.
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAM_FX } from './drop-beams';
+import { RANK_FX } from './rank-rings';
 import { GLYPH_FX } from './pencil-glyphs';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
@@ -51,7 +52,8 @@ export type FxType =
   | 'bit'
   | 'shock'
   | (typeof GLYPH_FX)[number]
-  | (typeof BEAM_FX)[number];
+  | (typeof BEAM_FX)[number]
+  | (typeof RANK_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -79,6 +81,7 @@ const FX_IDS: readonly FxType[] = [
   'shock',
   ...GLYPH_FX,
   ...BEAM_FX,
+  ...RANK_FX,
 ];
 
 export interface FxOpts {
