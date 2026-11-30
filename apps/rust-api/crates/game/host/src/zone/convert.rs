@@ -1647,6 +1647,13 @@ mod item_tests {
         assert!(save.quests.iter().any(|r| r.quest == q0
             && r.state == QuestState::Active
             && r.stage & super::super::quests::READY_BIT != 0));
+        // The API stores `stage` in a `smallint` and rejects the whole save otherwise.
+        assert!(save.quests.iter().all(|r| r.stage <= i16::MAX as u16));
+        // The row loads back as a ready quest (a zone change reads the saved rows).
+        let mut c2 = c.clone();
+        c2.quests.clone_from(&save.quests);
+        let back = record_of(&c2, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(back.quests.slots[0].state, SlotState::Ready);
         assert!(
             save.quests
                 .iter()
