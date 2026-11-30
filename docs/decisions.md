@@ -1,5 +1,19 @@
 # Decisions
 
+## The rotate hint names the rotation lock (2026-11-30)
+
+A player turned an upright iPhone and nothing happened: Portrait Orientation Lock was on, the page never rotated,
+and the "turn your phone sideways" hint gave no clue why. Spec: client.md §9.5 (Portrait).
+
+- **The steps of the player's platform, not both.** The hint shows one card: iOS and iPadOS (swipe down from the top
+  right, the padlock in a circular arrow; a Home-button note) or the rest (the notification shade, Auto-rotate).
+  `appleTouch()` in `install-guide.tsx` picks it, the same check the install guide uses, now also true for an iPhone
+  or iPad user agent: platform detection, which the "never read the browser language" rule does not cover. A wrong
+  pick still says the lock is on; only the steps differ.
+- **A CSS animation, not a timer, marks the card** four seconds after the hint shows: `display: none` stops CSS
+  animations, so the delay counts from the moment the phone stood upright, with no script in the loop.
+- **Not built: playing with the lock on** (the UI turned 90° in portrait). A separate, larger task.
+
 ## The sign-in card fits a phone held sideways (2026-11-30)
 
 On an iPhone in landscape the sign-in card's inputs looked too big, and every screen of it scrolled (Sign in by

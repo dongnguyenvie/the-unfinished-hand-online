@@ -2941,7 +2941,8 @@ body.touch .confirm .btn {
   }
 }
 
-/* "Turn your phone": only in touch mode, only upright. */
+/* "Turn your phone": only in touch mode, only upright. The page scrolls when it is taller than the screen (a 320x568
+   phone with large print), its body centred by auto margins, which never cut off the top as centring a grid does. */
 #rotate-hint {
   display: none;
 }
@@ -2950,22 +2951,33 @@ body.touch .confirm .btn {
     position: fixed;
     inset: 0;
     z-index: 100;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 14px;
-    padding: 24px;
+    display: flex;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: calc(20px + var(--st, 0px)) calc(16px + var(--sr, 0px)) calc(20px + var(--sb, 0px))
+      calc(16px + var(--sl, 0px));
     background: var(--paper);
     text-align: center;
     pointer-events: auto;
   }
 }
-#rotate-hint p {
+#rotate-hint .rotate-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 22em;
+  margin: auto;
+}
+#rotate-hint .rotate-main {
   margin: 0;
   max-width: 16em;
   font: 400 24px/1.25 var(--hand);
 }
 #rotate-hint .rotate-phone svg {
+  display: block;
   width: 96px;
   height: 96px;
   fill: none;
@@ -2985,10 +2997,105 @@ body.touch .confirm .btn {
     transform: rotate(-90deg);
   }
 }
+/* "Turned it and nothing changed?": a card ruled off below, shown from the start. Four seconds after the hint comes up
+   (display none stops a CSS animation, so the delay counts from when the phone stood upright) its rim turns red ink
+   and its icon nods twice: no timer in script. */
+#rotate-hint .rotate-lock {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px 14px;
+  border: 1.4px solid var(--pen);
+  border-radius: var(--wobble, 10px);
+  background: var(--page, var(--paper));
+  text-align: left;
+  animation: rotate-lock-mark 0.6s ease-out 4s both;
+}
+#rotate-hint .rotate-lock h2 {
+  margin: 0;
+  font: 400 21px/1.15 var(--hand);
+  color: var(--red-ink);
+}
+#rotate-hint .rotate-lock p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+#rotate-hint .rotate-lock-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#rotate-hint .rotate-lock-note {
+  color: var(--dim);
+}
+#rotate-hint .rotate-lock-icon {
+  flex: none;
+}
+#rotate-hint .rotate-lock-icon svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: rotate-lock-nod 0.7s ease-in-out 4.2s 2;
+}
+#rotate-hint .rotate-lock-icon .bg {
+  fill: var(--paper);
+  stroke: var(--pen);
+  stroke-width: 2;
+}
+#rotate-hint .rotate-lock-icon .rim {
+  stroke: var(--pen);
+  stroke-width: 0.9;
+  opacity: 0.35;
+}
+#rotate-hint .rotate-lock-icon .pen {
+  stroke: var(--pen);
+  stroke-width: 2.2;
+}
+#rotate-hint .rotate-lock-icon .on {
+  stroke-width: 2.4;
+}
+#rotate-hint[data-platform='ios'] .rotate-lock-icon .on {
+  stroke: var(--red-ink);
+}
+#rotate-hint[data-platform='android'] .rotate-lock-icon .on {
+  stroke: var(--blue-ink);
+}
+@keyframes rotate-lock-mark {
+  to {
+    border-color: var(--red-ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--red-ink) 22%, transparent);
+  }
+}
+@keyframes rotate-lock-nod {
+  50% {
+    transform: scale(1.14) rotate(-8deg);
+  }
+}
+/* A short screen (320x568, 375x667): a smaller turning phone, so the card stays in view without a scroll. */
+@media (orientation: portrait) and (max-height: 700px) {
+  #rotate-hint .rotate-body {
+    gap: 10px;
+  }
+  #rotate-hint .rotate-phone svg {
+    width: 72px;
+    height: 72px;
+  }
+  #rotate-hint .rotate-main {
+    font-size: 22px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   #rotate-hint .rotate-phone svg {
     animation: none;
     transform: rotate(-90deg);
+  }
+  #rotate-hint .rotate-lock-icon svg {
+    animation: none;
   }
 }
 

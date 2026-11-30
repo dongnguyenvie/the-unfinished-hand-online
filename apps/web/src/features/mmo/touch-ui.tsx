@@ -8,6 +8,7 @@ import { canFullscreen, fullscreenOn, toggleFullscreen } from '../../shared/full
 import { t } from '../../shared/i18n';
 import { glyph } from '../world/icons';
 import { Btn } from './economy-ui';
+import { appleTouch } from './install-guide';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
 
@@ -32,6 +33,30 @@ const TEXT = {
   next: t('touch.nextTarget'),
   evade: t('keys.evade'),
   rotate: t('touch.rotate'),
+  lockTitle: t('touch.rotateLock.title'),
+  lockLead: t('touch.rotateLock.lead'),
+  lockIos: t('touch.rotateLock.ios'),
+  lockIosHome: t('touch.rotateLock.iosHome'),
+  lockAndroid: t('touch.rotateLock.android'),
+};
+
+/**
+ * The switch to look for, drawn in pen like the install guide's pictures (shared/install-art.ts), no maker's artwork:
+ * iOS's rotation lock (a padlock in a circular arrow, in red ink as it shows when on) and Android's auto-rotate (a
+ * tilted phone between two turning arrows, in blue ink as a tile that is on). mmo.css gives the colours.
+ */
+const LOCK_ART = {
+  ios:
+    '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">' +
+    '<circle class="bg" cx="24" cy="24" r="21"/><circle class="rim" cx="24.6" cy="23.5" r="22.2"/>' +
+    '<g class="on"><path d="M37 24A13 13 0 1 1 30.5 12.7M28.1 7.9l2.4 4.8-5.4.4"/>' +
+    '<rect x="18" y="22" width="12" height="10" rx="2"/><path d="M20.5 22v-3a3.5 3.5 0 0 1 7 0v3"/></g></svg>',
+  android:
+    '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">' +
+    '<circle class="bg" cx="24" cy="24" r="21"/><circle class="rim" cx="24.6" cy="23.5" r="22.2"/>' +
+    '<g class="pen"><rect x="19" y="13" width="10" height="22" rx="2" transform="rotate(-45 24 24)"/></g>' +
+    '<g class="on"><path d="M26.6 9.2A15 15 0 0 1 38.8 21.4M41.1 17l-2.3 4.4-3.6-3.4"/>' +
+    '<path d="M21.4 38.8A15 15 0 0 1 9.2 26.6M6.9 31l2.3-4.4 3.6 3.4"/></g></svg>',
 };
 
 type Zone = () => MmoZoneHandle | null;
@@ -158,19 +183,39 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
   );
 }
 
-/** Held up over everything while a phone stands upright (mmo.css shows it only then). */
+/**
+ * Held up over everything while a phone stands upright (mmo.css shows it only then). Below the turning phone, what to
+ * do when turning it changes nothing: the system's rotation lock is on, with the steps of this device's platform
+ * (iOS or the rest, `appleTouch`; never the language). mmo.css marks that block a few seconds after the hint shows.
+ */
 export function RotateHint() {
+  const ios = appleTouch();
   return (
-    <div id="rotate-hint" role="status" data-testid="rotate-hint">
-      <span
-        class="rotate-phone"
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{
-          __html:
-            '<svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4"/><path d="M14 40a20 20 0 0 0 20 16"/><path d="M30 52l4 4-4 4"/></svg>',
-        }}
-      />
-      <p>{TEXT.rotate}</p>
+    <div id="rotate-hint" role="status" data-testid="rotate-hint" data-platform={ios ? 'ios' : 'android'}>
+      <div class="rotate-body">
+        <span
+          class="rotate-phone"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{
+            __html:
+              '<svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4"/><path d="M14 40a20 20 0 0 0 20 16"/><path d="M30 52l4 4-4 4"/></svg>',
+          }}
+        />
+        <p class="rotate-main">{TEXT.rotate}</p>
+        <section class="rotate-lock" data-testid="rotate-lock">
+          <h2>{TEXT.lockTitle}</h2>
+          <p>{TEXT.lockLead}</p>
+          <div class="rotate-lock-step">
+            <span
+              class="rotate-lock-icon"
+              aria-hidden="true"
+              dangerouslySetInnerHTML={{ __html: ios ? LOCK_ART.ios : LOCK_ART.android }}
+            />
+            <p>{ios ? TEXT.lockIos : TEXT.lockAndroid}</p>
+          </div>
+          {ios && <p class="rotate-lock-note">{TEXT.lockIosHome}</p>}
+        </section>
+      </div>
     </div>
   );
 }

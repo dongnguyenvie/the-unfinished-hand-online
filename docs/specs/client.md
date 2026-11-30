@@ -1475,6 +1475,12 @@ The desktop layout and input do not change.
   smaller headings and class cards, and scrolls. In touch mode the title cards' header links, look chips and colour
   swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on a desktop.
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
+  Below the turning phone, a card says what to do when turning it changes nothing: the system's rotation lock is on.
+  It shows the steps of this device's platform with a pen drawing of the switch (iOS and iPadOS: Control Centre's
+  padlock in a circular arrow, red when on; the rest: Android's Auto-rotate tile), picked by `appleTouch()`
+  (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
+  CSS animation rings the card in red ink (no timer in script). The hint scrolls if it is taller than the screen and
+  keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a scroll.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on

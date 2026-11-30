@@ -457,6 +457,12 @@ export const en = {
   'touch.use': 'Talk or use',
   'touch.nextTarget': 'Next target',
   'touch.rotate': 'Turn your phone sideways to play.',
+  'touch.rotateLock.title': 'Turned it and nothing changed?',
+  'touch.rotateLock.lead': 'Your phone’s rotation lock is on. Turn it off, then turn the phone again.',
+  'touch.rotateLock.ios':
+    'Swipe down from the top-right corner → tap the padlock with a circular arrow (red = locked).',
+  'touch.rotateLock.iosHome': 'A phone with a Home button: swipe up from the bottom edge instead.',
+  'touch.rotateLock.android': 'Pull down the notification shade → turn on “Auto-rotate”.',
   'touch.chat.open': 'Open the chat',
   'touch.chat.close': 'Close the chat',
   'touch.tracker.fold': 'Fold the quests',

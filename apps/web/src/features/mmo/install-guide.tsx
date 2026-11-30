@@ -5,8 +5,9 @@
 // `beforeinstallprompt`. It opens by itself once, on the title screen of a phone or a tablet in a browser tab (touch
 // mode, not installed, never closed before), and again whenever asked from the touch settings or the menu. Closing
 // it sets one localStorage flag on this device (in try/catch: a private window may refuse it), never synced.
-// Which guide shows first goes by features (`navigator.standalone` is iOS WebKit's); the one user-agent check is
-// for the browsers inside other apps (Zalo, Facebook…), which cannot add to the Home Screen at all.
+// Which guide shows first goes by features (`navigator.standalone` is iOS WebKit's) or an iPhone / iPad user agent;
+// the other user-agent check is for the browsers inside other apps (Zalo, Facebook…), which cannot add to the Home
+// Screen at all.
 import { effect, signal } from '@preact/signals';
 
 import { t } from '../../shared/i18n';
@@ -53,9 +54,13 @@ export function installed(): boolean {
   );
 }
 
-/** iOS and iPadOS WebKit: `navigator.standalone` exists there only, and a finger is what touch mode saw. */
-function appleTouch(): boolean {
-  return 'standalone' in navigator && navigator.maxTouchPoints > 0;
+/**
+ * iOS and iPadOS: `navigator.standalone` exists in their WebKit only, with a finger on the screen, or the user agent
+ * names an iPhone, iPad or iPod (an iPad on its desktop site says Macintosh, and the first check catches it). Also
+ * picks the rotation-lock steps of the rotate hint (touch-ui.tsx). Platform, never language.
+ */
+export function appleTouch(): boolean {
+  return ('standalone' in navigator && navigator.maxTouchPoints > 0) || /iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
 /**
