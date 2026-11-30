@@ -909,6 +909,49 @@ const fn gold_reason(op: &VendorOp) -> Option<GoldReason> {
     })
 }
 
+/// Whether avatar `a` has any unbound item marked as junk in its bag.
+pub(crate) fn has_junk(w: &ZoneWorld, a: usize) -> bool {
+    w.avatars.sheet[a]
+        .inventory
+        .bag
+        .iter()
+        .flatten()
+        .any(|item| item.junk && !item.bound)
+}
+
+/// Sells every unbound item marked as junk in avatar `a`'s bag at vendor price.
+fn sell_junk(w: &mut ZoneWorld, a: usize) -> (OpResult, u32) {
+    let mut total = 0u32;
+    for i in 0..BAG_SIZE {
+        let Some(item) = w.avatars.sheet[a].inventory.bag[i] else {
+            continue;
+        };
+        if item.junk && !item.bound {
+            total = total.saturating_add(sell_value(w.db, &item));
+            w.avatars.sheet[a].inventory.bag[i] = None;
+        }
+    }
+    w.goods[a].gold = w.goods[a].gold.saturating_add(total);
+    (
+        if total > 0 {
+            OpResult::Ok
+        } else {
+            OpResult::NothingThere
+        },
+        total,
+    )
+}
+
+/// Sells avatar `a`'s marked junk on behalf of a companion returning from town, recording the
+/// same [`GoldReason::VendorSell`] ledger entry as a normal vendor sale.
+pub(crate) fn pet_sell_junk(w: &mut ZoneWorld, a: usize) -> (OpResult, u32) {
+    let (res, total) = sell_junk(w, a);
+    if total > 0 {
+        economy::note(w, a, GoldReason::VendorSell, i64::from(total));
+    }
+    (res, total)
+}
+
 fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult, u32) {
     use OpResult::*;
     let vendor = match vendor_at(w, a, npc) {
@@ -969,20 +1012,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             w.goods[a].push_buy_back(item);
             (Ok, value)
         }
-        VendorOp::SellJunk => {
-            let mut total = 0u32;
-            for i in 0..BAG_SIZE {
-                let Some(item) = w.avatars.sheet[a].inventory.bag[i] else {
-                    continue;
-                };
-                if item.junk && !item.bound {
-                    total = total.saturating_add(sell_value(w.db, &item));
-                    w.avatars.sheet[a].inventory.bag[i] = None;
-                }
-            }
-            w.goods[a].gold = w.goods[a].gold.saturating_add(total);
-            (if total > 0 { Ok } else { NothingThere }, total)
-        }
+        VendorOp::SellJunk => sell_junk(w, a),
         VendorOp::SellMaterials => {
             let mut total = 0u32;
             for i in 0..w

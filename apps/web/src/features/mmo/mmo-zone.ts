@@ -305,6 +305,8 @@ export interface MapFrame {
   partyN: number;
   /** Bumped by every frame that wrote it. */
   frame: number;
+  /** A dungeon's way out (`ZoneGround`), or `null`. */
+  exit: { x: number; z: number } | null;
 }
 
 export interface MmoZoneHandle {
@@ -413,6 +415,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     partyNames: Array.from({ length: MAP_PARTY }, () => ''),
     partyN: 0,
     frame: 0,
+    exit: null,
   };
   const ui = document.getElementById('ui') ?? opts.plateRoot;
   // The guide arrow walks the hero to the goal it points at.
@@ -507,7 +510,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
   let welcomeDayMs = 0;
   // The dungeon zones draw their own ground, not the overworld's.
-  const zoneGround = new ZoneGround(view);
+  const zoneGround = new ZoneGround(view, (at) => {
+    scene.exit = at;
+    mapFrame.exit = at;
+  });
   // Added to `performance.now()` it gives ms into the world day.
   let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;

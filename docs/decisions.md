@@ -1,5 +1,38 @@
 # Decisions
 
+## A ready quest is bit 14 of the saved stage, not bit 15 (2026-12-01)
+
+- **Bug:** `rb_game_host::zone::quests` marked a quest waiting at its turn-in NPC with bit 15 of
+  `QuestDto.stage` (`0x8000`). `character_quests.stage` is a `smallint`, and `validate_save` rejects a save whose
+  stage is above `i16::MAX`, so from the moment a quest became ready **every** save of that character was
+  `Rejected` (flagged `range`), the zone-change handoff with it. The next zone loaded the last accepted save:
+  the quest went back to how it was before (and gold, XP and items earned since went with it).
+- **Fix:** `READY_BIT` is `0x4000`. Stages are `u8`, so bit 14 never collides with one, and a compile-time assert
+  keeps it inside `i16`. No stored row holds bit 15 (those saves never landed), so no migration.
+
+## Cloned defensives and ultimates get their own profiles; the Cyborg's coefficients were not scaled anywhere (#201, 2026-12-01)
+
+- **The Cyborg's coefficients are used as written.** The sim multiplies `coef` by the weapon roll of every class
+  alike (`weapon_roll` × `coef`); nothing divides the Cyborg's. Its coefficients were 2 to 25 times the other
+  classes' (`scalinglaw` 80 against `avalanche` 2.6) **and** its arm cannon hit 6 to 10 times harder than the
+  other weapons (120–160 against a greatsword's 18–26, the same growth per item level), so a Cyborg did tens of
+  times the damage of any other class. Not intended: no entry or spec claims it, and the balance gate hid it
+  because its gear rule left the `special` cannon out, so the Cyborg fought unarmed (2–4 damage) in the table.
+- **Fix in numbers:** the cannon becomes the heaviest two-handed weapon (30–40) and every Cyborg coefficient is
+  set against the other classes' (`scalinglaw` 4.8, `attentionbeam` 0.1, `pulselaser` 0.18). Its cooldowns,
+  barrier, heal, mark and buff potencies move to the other classes' range too (`firewall` a 35% barrier on 16 s,
+  not a whole-health barrier on 6 s). The gate now gives the Cyborg its cannon; the measured multipliers are in
+  [balance.md](content/balance.md) (1.8× to 2.5× the median single target, 36× to 74× before).
+- **Cyborg coefficients are written like every other class's**: a new Cyborg skill takes its coefficient from the
+  peer skill of another class, with no cannon factor. Its resource (400 Compute, 80 a second) still lets it cast
+  core skills about twice a second, which is why its core coefficients sit under the peers'.
+- **The clones of #201 are split by class** (`content/skills.json` only, behaviours untouched): the Warden's
+  barrier is bigger and shorter, the Glossator's smaller and more frequent; `mend` heals more, slower and for
+  mana, `correction` is a quick small patch; `frostward` freezes and shields, `flamewreath` burns and throws back;
+  `snaretrap` is wide control, `footnote` a small long-lived trap that leaves foes Vulnerable; `deepfreeze` is the
+  freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
+  fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
+
 ## Five quests gated to the level of the zone they send you to (2026-11-30)
 
 A quest-against-content audit found quests whose places sit in a zone the quest level cannot enter (`zones.json`
@@ -32,6 +65,14 @@ A quest-against-content audit found quests whose places sit in a zone the quest 
   rule wants. No stand-in quest was added: story content is the owner's call. When content sets `chapter_2`, move them
   back to `low_tide`.
 - **Not changed:** re-inking to +7 and the doors of dungeons in chapter 3 zones also wait on `chapter_2`.
+
+## A dungeon's way out on the map and the minimap, from the client's own generator (2026-11-30)
+
+A dungeon is left by stepping within 2.6 m of the entrance room's centre (`zones.rs` `trigger_at`), but nothing
+showed where that room was. The client already rebuilds the dungeon from the welcome's seed and theme
+(`ZoneGround`), so the wasm `ZoneChunks` now answers `zone_exit_x`/`zone_exit_z` (`DungeonGen::entrance`, `NaN` on
+the overworld) and no wire field is added. The zone map (M) lists a "Way out" pin first, with the dungeon door icon;
+the minimap draws it as a teal blip (kind 2, no shader change). The point is set once per zone, so no frame allocates.
 
 ## Mounts: an 11th equipment slot, a speed bonus out of combat, `MOUNTED` shares bit 12 with `GUARD` (2026-11-30)
 
@@ -2827,7 +2868,7 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Turn-in.** A quest with no `turn_in` completes where its last stage ends (as `rb_sim_content` documents); the spec's
   "the giver when absent" is fixed in mmo.md §12.1. A `choose` reward needs `QuestTurnIn{pick}`; otherwise a `Talk` to
   the turn-in NPC hands it in.
-- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage`, a bounty's fill and
+- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage` (bit 14 since 2026-12-01, see the top entry), a bounty's fill and
   the picked branch ride after the four counters, an active quest's fail time is `available_unix_ms`. Saves upsert
   only rows that changed since the load. Account flags and counters live in the character's log for now; world
   flags and counters in the zone (not persisted yet: §5.4 zone state takes them with P23/P28).
