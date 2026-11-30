@@ -2350,6 +2350,12 @@ body.touch #prompt .mmo-prompt-use {
   text-align: center;
 }
 
+/* An iPhone home-screen app held sideways can lay the page out short of the screen's bottom edge (app/standalone-gap.ts
+   sets `--gap-b`, 0 elsewhere): the HUD reaches down over that strip as the canvas does (play/index.html). */
+body #ui {
+  bottom: calc(-1 * var(--gap-b, 0px));
+}
+
 /* Chat: the last line and a button; open, a sheet on the left with the log, the tabs and the line to write in. */
 body.touch #chat {
   position: absolute;
@@ -2395,37 +2401,110 @@ body.touch #chat.folded .mmo-say,
 body.touch #chat.folded > :not(.chat-toggle, #log) {
   display: none;
 }
+/* Open, the chat is a sheet on the left like the other phone sheets: a title row with a 40 px close button, the log
+   filling the height and scrolling (newest at the bottom, next to the tabs and the input), the lines plain and
+   left-aligned as on the desktop (the vendored landscape rules centre `#log` as boxed notes: undone here), and the
+   channel tabs on one row that scrolls sideways when they do not fit. */
 body.touch #chat.open {
   z-index: 26;
-  left: calc(6px + var(--sl));
+  left: calc(4px + var(--sl));
   right: auto;
-  top: calc(6px + var(--st));
-  bottom: calc(6px + var(--sb));
-  width: min(440px, calc(100vw - 12px - var(--sl) - var(--sr)));
+  top: calc(4px + var(--st));
+  bottom: calc(4px + var(--sb));
+  width: min(440px, calc(100vw - 8px - var(--sl) - var(--sr)));
   flex-direction: column;
+  justify-content: flex-start;
   align-items: stretch;
-  padding: 8px 12px 10px;
+  gap: 6px;
+  padding: 2px 6px 8px 10px;
+  box-sizing: border-box;
   background: var(--paper);
   border: 1.4px solid var(--pen);
   border-radius: var(--wobble);
   box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.2);
 }
+body.touch #chat .chat-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}
+body.touch #chat .chat-head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 body.touch #chat.open .chat-toggle {
-  align-self: flex-end;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  font-size: 22px;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 0 2px;
+  font-size: 20px;
 }
 body.touch #chat.open #log {
   flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  padding-right: 4px;
+  overflow-x: hidden;
   overflow-y: auto;
-  justify-content: flex-end;
+  pointer-events: auto !important;
   touch-action: pan-y;
   overscroll-behavior: contain;
 }
+/* Short logs sit at the bottom; a long one scrolls up to its first line (flex-end would cut it off). */
+body.touch #chat.open #log > :first-child {
+  margin-top: auto;
+}
 body.touch #chat.open #log p {
+  align-self: stretch;
+  margin: 0;
+  padding: 1px 0 2px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   text-align: left;
+  font-size: 16px;
+  line-height: 1.3;
+}
+body.touch #chat.open .mmo-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 4px 4px 0 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+}
+body.touch #chat.open .mmo-tabs::-webkit-scrollbar {
+  display: none;
+}
+body.touch #chat.open .mmo-tabs .btn {
+  flex: none;
+  min-height: 36px;
+  padding: 3px 9px 5px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+body.touch #chat.open .mmo-say {
+  flex: none;
+  margin-right: 4px;
+}
+body.touch #chat.open .mmo-say input {
+  min-height: 40px;
   font-size: 16px;
 }
 
