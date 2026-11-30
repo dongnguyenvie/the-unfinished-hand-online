@@ -1,0 +1,324 @@
+// `pnpm perf:bench` (docs/performance.md "Perf bench", issue 173): fixed, scripted scenes in headed Chrome on the real
+// GPU, each measured for `PERF_MS` (60 s) at each Graphics setting of `PERF_GRAPHICS` (`low,auto`), so that a PR that
+// touches the renderer, the frame loop, the HUD or the netcode can show it did not make the game slower
+// (`pnpm perf:compare base.json head.json`, docs/worker-rules.md). The scenes, with a level 30 Glossator in gear:
+//   town   the hearthmere market with 20 extra figures walking round the hero (`crowd(20)`, avatars of every class and
+//          tamer pets) and a say line every 1.5 s (the chat log and the speech bubbles);
+//   field  larkmeadow, the hero walking (W held) while a right-drag turns the camera, so the hero walks in circles
+//          through new ground;
+//   boss   the spill basin with the inkwell boss, 4 elite inkblots and 4 wisps (topped up when they fall), the hero
+//          casting every skill without cooldowns, in god mode.
+// Each scene settles for `PERF_SETTLE_MS` (10 s: Auto steps every 0.7 s) before its window. Per window: fps average and
+// p5, frame-time p50/p95/p99/max, frames over 50 and 100 ms, main-thread long tasks (lib/frames.mjs), the GPU's busy
+// share where the OS gives it (macOS `ioreg` with watts and clock, lib/power.mjs `HostSampler`; Windows `typeperf`,
+// `WinGpuSampler`), Chrome's CPU % (CDP, every OS), the render scale and the frame cap. Written to `bench.json` and
+// `bench.md` in the run folder (`--out <dir>`, default docs/playtest/runs/perf-bench).
+// Env: PERF_GRAPHICS (comma list of auto|high|medium|low, default `low,auto`), PERF_MS (default 60000),
+// PERF_SETTLE_MS (default 10000), PERF_ONLY (comma list of town|field|boss), PERF_DPR (device pixel ratio; default 2 on
+// macOS, 1 elsewhere), PERF_LABEL (a name for the run in bench.json, e.g. `main` or the branch), PERF_SHOTS=1 (a JPEG
+// of each scene).
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import os from 'node:os';
+import { join } from 'node:path';
+
+import { FRAMES, frameStats } from '../lib/frames.mjs';
+import { stores } from '../lib/page.mjs';
+import { chromeCpuPercent, chromeCpuTimes, HostSampler, WinGpuSampler } from '../lib/power.mjs';
+import { ROOT } from '../lib/stack.mjs';
+
+const MS = Number(process.env.PERF_MS ?? 60_000);
+const SETTLE_MS = Number(process.env.PERF_SETTLE_MS ?? 10_000);
+const GRAPHICS = (process.env.PERF_GRAPHICS ?? 'low,auto').split(',').filter(Boolean);
+const SCENES = ['town', 'field', 'boss'];
+const ONLY = process.env.PERF_ONLY ? process.env.PERF_ONLY.split(',') : SCENES;
+const DPR = Number(process.env.PERF_DPR ?? (process.platform === 'darwin' ? 2 : 1));
+const SCREEN = { width: 1440, height: 900, dpr: DPR };
+/** A JPEG of each scene after its window (`PERF_SHOTS=1`), to check the scenes look right. */
+const SHOTS = process.env.PERF_SHOTS === '1';
+/** Figures added in town. */
+const CROWD = 20;
+/** The spill basin's fight: the boss, elites and normals kept up. */
+const FOES = [
+  { monster: 'inkwell', rank: 2, level: 32, keep: 1 },
+  { monster: 'inkblot', rank: 1, level: 30, keep: 4 },
+  { monster: 'wisp', rank: 0, level: 30, keep: 4 },
+];
+/** Test lines for the town's chat (not player-facing text: the bench's own hero says them). */
+const LINES = [
+  'selling ink, cheap',
+  'anyone for the spill basin?',
+  'lfg rift 3',
+  'nice hat',
+  'where is the clerk',
+  'wts rare gloves',
+  'brb',
+  'gg',
+];
+
+const r = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
+const cell = (v) => (v == null ? '-' : String(v));
+
+function git(args) {
+  try {
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function machine() {
+  let model = '';
+  if (process.platform === 'darwin') {
+    try {
+      model = execFileSync('sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).trim();
+    } catch {
+      /* none */
+    }
+  }
+  return {
+    platform: process.platform,
+    os: `${os.type()} ${os.release()}`,
+    model,
+    cpu: os.cpus()[0]?.model ?? '',
+    cores: os.cpus().length,
+    memGB: Math.round(os.totalmem() / 2 ** 30),
+  };
+}
+
+/** The table of one run, as in `bench.md` (also printed by `pnpm perf:compare --show`). */
+export function benchTable(out) {
+  const lines = [
+    '| Graphics | Scene | fps avg | fps p5 | ft p50 | ft p95 | ft p99 | ft max | >50 ms | >100 ms | long tasks (ms) | GPU busy % | GPU W | Chrome CPU % | scale | cap |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  ];
+  for (const [g, scenes] of Object.entries(out.runs)) {
+    for (const [s, m] of Object.entries(scenes)) {
+      lines.push(
+        `| ${g} | ${s} | ${cell(m.fpsAvg)} | ${cell(m.fpsP5)} | ${cell(m.ftP50)} | ${cell(m.ftP95)} | ${cell(m.ftP99)} | ` +
+          `${cell(m.ftMax)} | ${m.over50} | ${m.over100} | ${m.longTasks} (${cell(m.longTaskMs)}) | ${cell(m.gpuBusy)} | ` +
+          `${cell(m.gpuW)} | ${cell(m.chromeCpu)} | ${cell(m.scale)} | ${cell(m.cap)} |`,
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
+export default {
+  title:
+    'Perf bench: a busy town, field play with the camera turning and a boss fight, 60 s each at Graphics Low and ' +
+    'Auto: fps average and p5, frame-time p95/p99, frames over 50 and 100 ms, long tasks, GPU busy, Chrome CPU.',
+  // The production bundle (with the kit) under `vite preview`, as players get it: the dev server's unbundled modules
+  // cost frames of their own. `E2E_WEB=dev` overrides it.
+  web: 'build',
+  async run(c) {
+    const host = process.platform === 'win32' ? new WinGpuSampler() : new HostSampler();
+    host.start();
+    const commit = git(['rev-parse', '--short', 'HEAD']);
+    const out = {
+      bench: 'perf-bench',
+      version: 1,
+      label: process.env.PERF_LABEL ?? '',
+      date: new Date().toISOString(),
+      commit,
+      branch: git(['rev-parse', '--abbrev-ref', 'HEAD']),
+      dirty: git(['status', '--porcelain', '--untracked-files=no']) !== '',
+      machine: machine(),
+      browser: '',
+      gl: '',
+      screen: SCREEN,
+      ms: MS,
+      settleMs: SETTLE_MS,
+      web: c.stack.webMode(),
+      runs: {},
+    };
+    const warnings = [];
+
+    let a;
+    await c.step('A level 30 Glossator in gear, the frame probe on', async () => {
+      a = await c.newPlayer({
+        name: 'Bench',
+        cls: 'glossator',
+        preset: 'lvl30-geared',
+        screen: SCREEN,
+        init: [FRAMES],
+      });
+      await a.page.bringToFront();
+      out.browser = `${c.browser.browserType().name()} ${c.browser.version()}`;
+      out.gl = await a.page.evaluate(() => {
+        const gl = globalThis.document.createElement('canvas').getContext('webgl2');
+        const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+        return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+      });
+      return `${out.browser}; ${out.gl}; ${SCREEN.width} x ${SCREEN.height} at ratio ${DPR}; ${out.machine.cpu}`;
+    });
+
+    /** One scene's window: `busy` runs in a loop during it. */
+    const measure = async (graphics, scene, busy) => {
+      await c.sleep(SETTLE_MS);
+      const run = { on: !!busy };
+      const loop = busy
+        ? (async () => {
+            while (run.on) await busy().catch(() => {});
+          })()
+        : null;
+      const cpu0 = await chromeCpuTimes(c.browser);
+      const t0 = Date.now();
+      await a.page.evaluate(() => globalThis.__frames.start());
+      await c.sleep(MS);
+      const w = await a.page.evaluate(() => globalThis.__frames.stop());
+      const t1 = Date.now();
+      const cpu1 = await chromeCpuTimes(c.browser);
+      run.on = false;
+      await loop;
+      const h = host.summary(t0, t1);
+      const view = await a.dbg(async (d) => {
+        const g = await d.gfx(1000, 'cpu');
+        return { scale: g.scale, dpr: g.dpr, graphics: g.graphics, figures: g.figures, particles: g.particles };
+      });
+      const cap = await a.dbg((d) => d.frameRate(-1));
+      const m = {
+        ...frameStats(w),
+        gpuBusy: r(h.gpuUtil),
+        gpuW: r(h.gpuW, 2),
+        gpuMHz: r(h.gpuMHz, 0),
+        chromeCpu: chromeCpuPercent(cpu0, cpu1).total,
+        scale: r(view.scale, 2),
+        dpr: view.dpr,
+        graphics: view.graphics,
+        figures: r(view.figures, 0),
+        particles: r(view.particles, 0),
+        cap,
+      };
+      if (view.graphics !== graphics) warnings.push(`${graphics}/${scene}: the page reports Graphics ${view.graphics}`);
+      if (cap === 30) warnings.push(`${graphics}/${scene}: the page drew at the quiet 30 (window without focus?)`);
+      (out.runs[graphics] ??= {})[scene] = m;
+      return (
+        `${m.fpsAvg} fps (p5 ${m.fpsP5}), frame p95 ${m.ftP95} ms p99 ${m.ftP99} ms max ${m.ftMax} ms, ` +
+        `${m.over50} over 50 ms, ${m.over100} over 100 ms, ${m.longTasks} long tasks (${m.longTaskMs} ms); ` +
+        `GPU ${cell(m.gpuBusy)} %${m.gpuW == null ? '' : ` ${m.gpuW} W`}, Chrome CPU ${cell(m.chromeCpu)} %; ` +
+        `scale ${m.scale} ratio ${m.dpr}, ${m.figures} figures, ${m.particles} particles, cap ${cap}`
+      );
+    };
+
+    const toZone = async (zx, zz) => {
+      await c.debug.op(a.id, 'zone', { zx, zz, x: 0, z: 0 });
+      await a.waitFor(`s.zone.key === 'ow:${zx}:${zz}' && s.probe && s.probe.tick > 0`, 45_000);
+      await c.debug.op(a.id, 'god', { on: true });
+    };
+
+    const town = async (graphics, shot) => {
+      await toZone(0, 0);
+      await c.debug.op(a.id, 'teleportArea', { area: 'hearthmere_market' });
+      await c.sleep(2500);
+      const n = await a.dbg((d, k) => d.crowd(k), CROWD);
+      c.assert(n === CROWD, `crowd(${CROWD}) drew ${n}`);
+      let k = 0;
+      const say = async () => {
+        const line = LINES[k++ % LINES.length];
+        await stores(
+          a,
+          (s, text) => {
+            s.social.openTab('say');
+            s.social.draft.value = text;
+            return s.social.say();
+          },
+          line,
+        );
+        await c.sleep(1500);
+      };
+      try {
+        const detail = await measure(graphics, 'town', say);
+        if (SHOTS) await shot(a, `${graphics}-town`);
+        return detail;
+      } finally {
+        await a.dbg((d) => d.crowd(0));
+      }
+    };
+
+    const field = async (graphics, shot) => {
+      await toZone(0, -1);
+      await c.sleep(2000);
+      const { page } = a;
+      const y = 300;
+      const drag = async () => {
+        await page.mouse.move(420, y);
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.move(1020, y, { steps: 30 });
+        await page.mouse.up({ button: 'right' });
+      };
+      const yaw0 = (await a.probe()).yaw;
+      await drag();
+      await c.sleep(500);
+      const yaw1 = (await a.probe()).yaw;
+      c.assert(Math.abs(yaw1 - yaw0) > 0.2, `a right-drag did not turn the camera (${yaw0} → ${yaw1})`);
+      await page.keyboard.down('KeyW');
+      try {
+        const detail = await measure(graphics, 'field', drag);
+        if (SHOTS) await shot(a, `${graphics}-field`);
+        return detail;
+      } finally {
+        await page.keyboard.up('KeyW');
+      }
+    };
+
+    const topUp = async () => {
+      const mobs = (await a.probe()).mobs ?? [];
+      for (const f of FOES) {
+        const have = mobs.filter((m) => m.archetype === f.monster).length;
+        if (have < f.keep) {
+          await c.debug.op(a.id, 'spawn', { monster: f.monster, rank: f.rank, level: f.level, count: f.keep - have });
+        }
+      }
+    };
+
+    const boss = async (graphics, shot) => {
+      await toZone(0, -1);
+      await c.debug.op(a.id, 'teleportArea', { area: 'spill_basin' });
+      await c.sleep(1500);
+      await topUp();
+      await c.sleep(1000);
+      let k = 0;
+      const fight = async () => {
+        if (k++ % 8 === 0) await topUp();
+        await c.debug.op(a.id, 'clearCooldowns', {});
+        await a.target('nearest');
+        for (let i = 0; i < 4; i++) await a.cast(i);
+        await c.sleep(250);
+      };
+      for (let i = 0; i < 4; i++) await fight();
+      const detail = await measure(graphics, 'boss', fight);
+      if (SHOTS) await shot(a, `${graphics}-boss`);
+      return detail;
+    };
+
+    const RUN = { town, field, boss };
+    for (const graphics of GRAPHICS) {
+      await a.dbg((d, g) => d.graphics(g), graphics);
+      for (const scene of SCENES.filter((s) => ONLY.includes(s))) {
+        await c.step(`Graphics ${graphics}: ${scene}, ${MS / 1000} s`, ({ shot }) => RUN[scene](graphics, shot));
+      }
+    }
+
+    host.stop();
+    out.warnings = warnings;
+    writeFileSync(join(c.report.dir, 'bench.json'), `${JSON.stringify(out, null, 2)}\n`);
+    const md = [
+      `# Perf bench${out.label ? ` (${out.label})` : ''}`,
+      '',
+      `${out.date}, \`${commit}\`${out.dirty ? ' (with local changes)' : ''} on ${out.branch}. ` +
+        `${out.machine.model || out.machine.platform}, ${out.machine.cpu}, ${out.machine.memGB} GB, ${out.machine.os}; ` +
+        `${out.browser}, ${out.gl}; ${SCREEN.width} x ${SCREEN.height} at ratio ${DPR}; ${MS / 1000} s a scene ` +
+        `after ${SETTLE_MS / 1000} s to settle; web ${out.web}.`,
+      '',
+      'fps p5: the 5th percentile of the frames drawn in each second. ft: the time between two frames drawn (ms).',
+      '',
+      benchTable(out),
+      ...(warnings.length ? ['', ...warnings.map((w) => `- WARNING: ${w}`)] : []),
+      '',
+    ].join('\n');
+    writeFileSync(join(c.report.dir, 'bench.md'), md);
+    c.report.note(`Numbers: [bench.json](bench.json), [bench.md](bench.md).`);
+    for (const w of warnings) c.report.note(`WARNING: ${w}`);
+  },
+};

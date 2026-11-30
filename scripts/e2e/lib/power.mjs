@@ -426,3 +426,71 @@ export function chromeCpuPercent(a, b) {
     byType: Object.fromEntries(Object.entries(byType).map(([k, v]) => [k, pct(v)])),
   };
 }
+
+/**
+ * Windows: the GPU's 3D engine busy share once a second, from the `GPU Engine(*engtype_3D)\Utilization Percentage`
+ * counters (`typeperf`, what Task Manager's 3D graph reads), summed over every process' 3D engine and capped at 100.
+ * `typeperf` expands the wildcard when it starts, so start this after the browser. `summary(t0, t1)` has the shape
+ * of `HostSampler`'s with only `gpuUtil` (the rest null); without the counters `gpuUtil` is NaN.
+ */
+export class WinGpuSampler {
+  constructor() {
+    this.samples = [];
+    this.on = process.platform === 'win32';
+  }
+
+  start() {
+    if (!this.on || this.proc) return this;
+    try {
+      this.proc = spawn('typeperf', ['\\GPU Engine(*engtype_3D)\\Utilization Percentage', '-si', '1'], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
+    } catch {
+      this.proc = null;
+      return this;
+    }
+    this.proc.on('error', () => (this.proc = null));
+    let buf = '';
+    this.proc.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        // `"time","v1","v2",...`; the header row's first cell is "(PDH-CSV 4.0)".
+        if (!line.startsWith('"') || line.startsWith('"(PDH')) continue;
+        const cells = line.replace(/^"|"$/g, '').split('","').slice(1);
+        let sum = 0;
+        let any = false;
+        for (const c of cells) {
+          const v = Number(c);
+          if (c.trim() !== '' && Number.isFinite(v)) {
+            sum += v;
+            any = true;
+          }
+        }
+        if (any) this.samples.push({ t: Date.now(), util: Math.min(100, sum) });
+        if (this.samples.length > 20_000) this.samples.shift();
+      }
+    });
+    return this;
+  }
+
+  stop() {
+    this.proc?.kill();
+    this.proc = null;
+  }
+
+  summary(t0, t1) {
+    const xs = this.samples.filter((s) => s.t > t0 + 900 && s.t <= t1 + 200);
+    return {
+      n: xs.length,
+      gpuUtil: xs.length ? xs.reduce((a, s) => a + s.util, 0) / xs.length : NaN,
+      gpuW: null,
+      gpuMHz: null,
+      cpu: NaN,
+      power: NaN,
+    };
+  }
+}
