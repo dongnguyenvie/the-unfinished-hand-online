@@ -45,6 +45,7 @@ import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
 import type { AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
@@ -905,6 +906,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   // Input state (zero per-frame allocation)
+  /** The camera under the camera view setting: a drag, the wheel and a pinch go through it. */
+  const cam = new CameraControl(view.camera);
   const held = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false };
   let dragX = 0;
   let dragY = 0;
@@ -1384,18 +1387,19 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
 
     if (dragX || dragY) {
-      view.camera.rotate(-dragX * 0.006, dragY * 0.005);
+      cam.turn(dragX, dragY);
       dragX = 0;
       dragY = 0;
     }
     if (wheel) {
-      view.camera.zoom(wheel > 0 ? 1.12 : 0.89);
+      cam.zoom(wheel > 0 ? 1.12 : 0.89);
       wheel = 0;
     }
     if (pinch !== 1) {
-      view.camera.zoom(Math.min(1.25, Math.max(0.8, pinch)));
+      cam.zoom(Math.min(1.25, Math.max(0.8, pinch)));
       pinch = 1;
     }
+    cam.frame(dt);
     if (leftDown && pressSlot < 0) {
       holdT -= dt;
       if (holdT <= 0) {
@@ -1844,6 +1848,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     });
     storyIds = () => props.ids;
   }
+  // The camera view setting (camera-view.ts): applied at once on entry, then glides to each change.
+  cam.apply(cameraView.peek(), true);
+  const dropCamera = effect(() => cam.apply(cameraView.value, false));
   const observer = new ResizeObserver(layout);
   observer.observe(canvas);
   window.addEventListener('resize', layout);
@@ -1940,6 +1947,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         y: scene.player.y,
         z: scene.player.z,
         yaw: view.camera.yaw,
+        pitch: view.camera.pitch,
+        distance: view.camera.distance,
         entities: activeEntities.length,
         dead,
         target: targetSlot,
@@ -1998,6 +2007,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       social.onFollow = null;
       bubbles.dispose();
       dropStory();
+      dropCamera();
+      cam.release();
       observer.disconnect();
       window.removeEventListener('resize', layout);
       window.clearTimeout(pressTimer);

@@ -1,5 +1,24 @@
 # Decisions
 
+## A camera view setting: presets, a north-up lock, the zoom kept (2026-11-30)
+
+The view could only be dragged and nothing was kept, and the minimap turned while the zone map stayed north-up. Spec:
+client.md §9.7.
+
+- **Three presets and a lock, not free sliders.** 'Mặc định' is the vendored view (and the desktop default, so a mouse
+  player sees no change), 'Trên cao' is near top-down for a short phone screen, 'Tự do' keeps the tilt you drag to.
+  The task named 'Mặc định' as today's view *and* 'Tự do' as today's free drag; the two differ only in that Tự do
+  keeps its tilt across a reload, and 'Mặc định' always starts at 0.8 rad.
+- **The vendored camera is wrapped, not edited.** `CameraControl` writes the camera's goals (turn, tilt, zoom within
+  the preset's range) instead of calling `Camera.rotate`/`zoom`, so `vendor/gfx/camera.js` stays as it came.
+- **North up is yaw 0.** The camera then looks along −z, the zone map's up. The minimap needs no change: it already
+  draws along the camera's axes.
+- **The zoom is kept per preset.** One distance for all presets would make 'Trên cao' no farther than the last
+  'Mặc định' zoom. It is stored once a gesture settles, not per wheel tick.
+- **Per input, per device.** Touch keeps it in `mmo.touch.v1` (default Trên cao, locked), the mouse in its own
+  `mmo.camera.v1` (default Mặc định, unlocked), never the account's `mmo.settings.acct.*`: a phone and a desktop on
+  one account want different views.
+
 ## Phone sheets, a compact HUD, and the touch rules winning in a production build (2026-11-30)
 
 On a phone held sideways (667 × 290 to 932 × 430) panels opened as desktop windows, banners covered the controls and

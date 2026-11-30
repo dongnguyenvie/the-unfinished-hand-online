@@ -241,6 +241,16 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.touch.hideFrameHint': 'Máu hiện trên đầu anh hùng của bạn.',
   'mmo.settings.touch.on': 'Bật',
   'mmo.settings.touch.off': 'Tắt',
+  'mmo.settings.camera.view': 'Góc nhìn',
+  'mmo.settings.camera.viewHint':
+    'Chỉ lưu trên máy này. Tự do giữ cả độ nghiêng; mỗi góc nhìn nhớ mức thu phóng riêng.',
+  'mmo.settings.camera.default': 'Mặc định',
+  'mmo.settings.camera.top': 'Trên cao',
+  'mmo.settings.camera.free': 'Tự do',
+  'mmo.settings.camera.lock': 'Khóa xoay',
+  'mmo.settings.camera.lockHint': 'Hướng bắc luôn ở trên như bản đồ; kéo không còn xoay góc nhìn.',
+  'mmo.settings.camera.on': 'Bật',
+  'mmo.settings.camera.off': 'Tắt',
   'mmo.menu.resume': 'Tiếp tục',
   'mmo.menu.switchHero': 'Đổi anh hùng',
   'mmo.menu.signOut': 'Đăng xuất',
@@ -946,6 +956,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.hint.talk': 'Bấm vào người có dấu “?” để đi tới và nói chuyện. (Dùng W A S D và E cũng được.)',
   'quest.hint.move': 'Bấm xuống đất để đi. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc bấm mũi tên để tự đi.',
   'quest.hint.camera': 'Giữ chuột phải và kéo để xoay góc nhìn; con lăn để phóng to.',
+  'quest.hint.cameraLocked': 'Góc nhìn đang khóa, hướng bắc ở trên (Cài đặt, Góc nhìn); con lăn để phóng to.',
   'quest.hint.attack':
     'Bấm vào quái để đánh. Phím 1 đến 4 dùng kỹ năng, vào con quái gần nhất nếu chưa chọn; phím Tab chọn con kế tiếp, phím cách để né.',
   'quest.hint.stash':
@@ -962,6 +973,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Kéo cần điều khiển bên trái để đi, hoặc chạm xuống đất. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc chạm mũi tên để tự đi.',
   'quest.hint.touch.camera':
     'Kéo trên chỗ đất trống, hoặc kéo bằng hai ngón, để xoay góc nhìn; chụm hai ngón để thu phóng.',
+  'quest.hint.touch.cameraLocked':
+    'Góc nhìn đang khóa, hướng bắc ở trên (Cài đặt, Góc nhìn); chụm hai ngón để thu phóng.',
   'quest.hint.touch.attack':
     'Bấm thanh kiếm lớn: nó chọn con quái gần nhất và đánh. Các nút quanh nó dùng kỹ năng và né.',
   'quest.hint.touch.stash':

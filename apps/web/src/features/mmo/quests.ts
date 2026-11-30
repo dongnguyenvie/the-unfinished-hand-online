@@ -146,6 +146,9 @@ export interface Hint {
   /** The line and the pointer in touch mode. */
   touch: MessageKey;
   touchPoints: string | undefined;
+  /** The lines while the camera keeps north up (camera-view.ts), when they differ. */
+  locked: MessageKey | undefined;
+  touchLocked: MessageKey | undefined;
   index: number;
   total: number;
 }
@@ -865,6 +868,8 @@ export class Quests {
           points: hint.points,
           touch: hint.touch,
           touchPoints: hint.touchPoints,
+          locked: hint.locked,
+          touchLocked: hint.touchLocked,
           index: i,
           total: cues.length,
         };

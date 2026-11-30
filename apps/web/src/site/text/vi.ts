@@ -438,7 +438,9 @@ export const vi: SiteText = {
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
       install: 'Bạn đã đóng hoặc đã dùng thẻ hướng dẫn thêm trò chơi vào Màn hình chính.',
       touch:
-        'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật). Không bao giờ gửi lên tài khoản.',
+        'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
+      camera:
+        'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [

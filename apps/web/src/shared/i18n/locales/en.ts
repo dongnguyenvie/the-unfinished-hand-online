@@ -239,6 +239,15 @@ export const en = {
   'mmo.settings.touch.hideFrameHint': 'Your health shows over your hero instead.',
   'mmo.settings.touch.on': 'On',
   'mmo.settings.touch.off': 'Off',
+  'mmo.settings.camera.view': 'Camera view',
+  'mmo.settings.camera.viewHint': 'Saved on this device only. Free also keeps the tilt; each view keeps its own zoom.',
+  'mmo.settings.camera.default': 'Default',
+  'mmo.settings.camera.top': 'High above',
+  'mmo.settings.camera.free': 'Free',
+  'mmo.settings.camera.lock': 'Lock rotation',
+  'mmo.settings.camera.lockHint': 'North stays up, like the map; dragging no longer turns the view.',
+  'mmo.settings.camera.on': 'On',
+  'mmo.settings.camera.off': 'Off',
   'mmo.menu.resume': 'Resume',
   'mmo.menu.switchHero': 'Switch hero',
   'mmo.menu.signOut': 'Sign out',
@@ -946,6 +955,7 @@ export const en = {
   'quest.hint.move':
     'Click the ground to walk. Follow the red arrow and the red dot on your map, or click the arrow to auto-walk.',
   'quest.hint.camera': 'Hold the right mouse button and drag to turn the view; the wheel zooms.',
+  'quest.hint.cameraLocked': 'The view keeps north up (Settings, Camera view); the wheel zooms.',
   'quest.hint.attack':
     'Click a creature to attack it. Keys 1 to 4 cast your skills, at the nearest creature if none is picked; Tab picks the next one and Space evades.',
   'quest.hint.stash':
@@ -962,6 +972,7 @@ export const en = {
   'quest.hint.touch.move':
     'Drag the stick on the left to walk, or tap the ground. Follow the red arrow and the red dot on your map, or tap the arrow to auto-walk.',
   'quest.hint.touch.camera': 'Drag across open ground, or with two fingers, to turn the view; pinch to zoom.',
+  'quest.hint.touch.cameraLocked': 'The view keeps north up (Settings, Camera view); pinch to zoom.',
   'quest.hint.touch.attack':
     'Press the big sword: it picks the nearest creature and attacks. The buttons around it cast your skills and evade.',
   'quest.hint.touch.stash':

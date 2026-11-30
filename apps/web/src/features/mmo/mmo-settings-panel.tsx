@@ -1,12 +1,15 @@
-// Pencil-styled Settings panel (account, language, sound, graphics quality, frame rate, dark nights, fullscreen, the
-// keys) used from the title and Esc menu.
+// Pencil-styled Settings panel (account, language, sound, graphics quality, frame rate, dark nights, the camera view,
+// fullscreen, the keys) used from the title and Esc menu.
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
+import { cameraView, setCameraView } from './camera-view';
 import { KeyList } from './key-list';
 import {
+  CAMERA_PRESETS,
   FRAME_RATES,
   GRAPHICS_QUALITIES,
+  type CameraPreset,
   type FrameRate,
   type GraphicsQuality,
   type MmoSettings,
@@ -26,6 +29,64 @@ const FPS_LABEL = {
   60: 'mmo.settings.fps60',
   0: 'mmo.settings.fpsUnlimited',
 } as const satisfies Record<FrameRate, string>;
+
+const CAMERA_LABEL = {
+  default: 'mmo.settings.camera.default',
+  top: 'mmo.settings.camera.top',
+  free: 'mmo.settings.camera.free',
+} as const satisfies Record<CameraPreset, string>;
+
+/**
+ * The camera view and its north-up lock (camera-view.ts, client.md §9.7): in the touch section in touch mode, with the
+ * other settings otherwise; each input keeps its own (`mmo.touch.v1`, `mmo.camera.v1`). `id` prefixes the test ids.
+ */
+function CameraRows({ id }: { id: string }) {
+  const now = cameraView.value;
+  return (
+    <>
+      <div class="setting choice">
+        <div>
+          <strong>{t('mmo.settings.camera.view')}</strong>
+          <small>{t('mmo.settings.camera.viewHint')}</small>
+        </div>
+        <div class="chips">
+          {CAMERA_PRESETS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              class={`chip ${now.preset === p ? 'on' : ''}`}
+              aria-pressed={now.preset === p}
+              data-testid={`${id}-view-${p}`}
+              onClick={() => setCameraView({ ...cameraView.peek(), preset: p })}
+            >
+              {t(CAMERA_LABEL[p])}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="setting choice">
+        <div>
+          <strong>{t('mmo.settings.camera.lock')}</strong>
+          <small>{t('mmo.settings.camera.lockHint')}</small>
+        </div>
+        <div class="chips">
+          {[true, false].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              class={`chip ${now.lockYaw === on ? 'on' : ''}`}
+              aria-pressed={now.lockYaw === on}
+              data-testid={`${id}-lock-${on ? 'on' : 'off'}`}
+              onClick={() => setCameraView({ ...cameraView.peek(), lockYaw: on })}
+            >
+              {t(on ? 'mmo.settings.camera.on' : 'mmo.settings.camera.off')}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
 
 const MIX_LABEL = {
   master: 'mmo.settings.volume.master',
@@ -76,6 +137,7 @@ function TouchSection() {
           </div>
         </div>
       ))}
+      <CameraRows id="touch-camera" />
     </>
   );
 }
@@ -252,6 +314,8 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
               ))}
             </div>
           </div>
+
+          {!touchMode.value && <CameraRows id="camera" />}
 
           {canFullscreen() && (
             <div class="setting choice">

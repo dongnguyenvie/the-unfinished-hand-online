@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
+import { cameraView } from './camera-view';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
 import { Painting, Panel, Tabs } from './pencil-panel';
@@ -490,6 +491,7 @@ export function QuestSheet({ q, onWalk, onJournal }: { q: Quests; onWalk(quest: 
 export function GuidePlate({ q }: { q: Quests }) {
   const hint = q.hint.value;
   const touch = touchMode.value;
+  const locked = cameraView.value.lockYaw;
   const points = touch ? hint?.touchPoints : hint?.points;
   useEffect(() => {
     document.body.classList.toggle('guiding', !!hint);
@@ -508,7 +510,7 @@ export function GuidePlate({ q }: { q: Quests }) {
           {hint.total > 1 ? t('quest.hint.step', { n: hint.index + 1, total: hint.total }) : t('quest.hint.label')}
         </div>
         <p role="status" aria-live="polite">
-          {t(touch ? hint.touch : hint.line)}
+          {t(touch ? (locked && hint.touchLocked) || hint.touch : (locked && hint.locked) || hint.line)}
         </p>
       </div>
       <Btn class="btn" data-act="hint-ok" onClick={() => q.dismissHint()}>
