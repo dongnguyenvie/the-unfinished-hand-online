@@ -1556,6 +1556,9 @@ body:not(.touch) .hud-left {
   border-width: 2px;
   font-weight: 700;
 }
+.mmo-pet-orders .ico {
+  display: none;
+}
 
 /* Cutscenes: two bands of paper close in, the line sits on the lower one, the HUD steps aside. */
 #cutscene {
@@ -2665,8 +2668,116 @@ body.touch #pets {
 body.touch .hud-left:has(#party.open, #pets) ~ .hud-right #tracker {
   display: none;
 }
-body.touch .hud-left:has(#party) #pets {
+/* The pet frame (client.md §9.5 "Pet strip"): one strip the party frame's width, each companion's name and bond on
+   one line with a thin life bar under it, the last bar beside the three orders as a row of joined icon buttons (the
+   word kept for screen readers, the hint as the title), the order in force filled. Under the folded party pill when
+   there is one; hidden while the party frame is open (it then runs down to the stick); never past the stick. */
+body.touch #pets {
+  --pets-shift: 0px;
+  margin-top: var(--pets-shift);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  max-height: calc(var(--stick-top) - var(--party-top) - var(--pets-shift) - 6px);
+  padding: 3px 5px 4px 10px;
+  box-sizing: border-box;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+body.touch #pets::-webkit-scrollbar {
   display: none;
+}
+body.touch .hud-left:has(#party.folded, #party.invite-only) #pets {
+  --pets-shift: 46px;
+}
+body.touch .hud-left:has(#party.open) #pets {
+  display: none;
+}
+body.touch #pets .mmo-pet {
+  display: contents;
+}
+body.touch #pets .mmo-pet .who {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+}
+body.touch #pets .mmo-pet .who > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+body.touch #pets .mmo-pet .who > .dim {
+  flex: none;
+  font-size: 12px;
+}
+body.touch #pets .mmo-pet .bar {
+  grid-column: 1;
+  height: 5px;
+}
+body.touch #pets .mmo-pet.away > * {
+  opacity: 0.55;
+}
+body.touch #pets .mmo-pet.empty .who {
+  font-size: 13px;
+}
+body.touch .mmo-pet-orders {
+  grid-column: 2;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+body.touch .mmo-pet-orders .btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-width: 0;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border-width: 1.2px;
+  border-radius: 0;
+}
+body.touch .mmo-pet-orders .btn:first-child {
+  border-radius: 8px 0 0 8px;
+}
+body.touch .mmo-pet-orders .btn + .btn {
+  margin-left: -1.2px;
+}
+body.touch .mmo-pet-orders .btn:last-child {
+  margin-left: 4px;
+  border-radius: 8px;
+}
+body.touch .mmo-pet-orders .btn:nth-last-child(2) {
+  border-radius: 0 8px 8px 0;
+}
+/* A finger leaves :hover on the button it tapped: only the order in force is filled. */
+body.touch .mmo-pet-orders .btn:not(.on):hover {
+  background: var(--paper);
+}
+body.touch .mmo-pet-orders .btn.on {
+  position: relative;
+  border-width: 2px;
+  color: var(--ink);
+}
+body.touch .mmo-pet-orders .ico {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.touch .mmo-pet-orders .word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* Folded (the default on touch) the party frame is one pill: the count and a mark per member, 40 px tall. The tracker
    stays, under it. Unfolded it takes the tracker's place until folded again. */
@@ -4814,6 +4925,22 @@ body.touch .scrim > .panel .mmo-install-done {
   body.touch.upright #party.folded,
   body.touch.upright #party.invite-only {
     width: fit-content;
+  }
+  /* The pet strip under them (one companion about 58 px, 25 px a row more) moves the banner column's top down. */
+  body.touch.upright {
+    --pets-h: 58px;
+  }
+  body.touch.upright:has(#pets .mmo-pet:nth-child(2)) {
+    --pets-h: 83px;
+  }
+  body.touch.upright:has(#pets .mmo-pet:nth-child(3)) {
+    --pets-h: 108px;
+  }
+  body.touch.upright:has(#pets):not(:has(#party)) {
+    --banner-top: max(calc(var(--top-l) + 90px), calc(var(--top-l) + 50px + var(--pets-h)));
+  }
+  body.touch.upright:has(#pets):has(#party.folded, #party.invite-only) {
+    --banner-top: calc(var(--top-l) + 96px + var(--pets-h));
   }
 
   /* The stick: its corner left of the arc, the base resting low left (it moves to the first touch inside). */

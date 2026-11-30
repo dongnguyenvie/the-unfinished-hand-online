@@ -1,5 +1,7 @@
 // The tamer's pet frames (docs/content/variety.md): each companion's name, bond level and life, the seconds until a
 // fallen one is sketched again, and the Attack / Guard / Heel buttons. Pencil plate markup, like the party frames.
+// Each button carries its word and a pencil icon: a mouse sees the words, a phone the icons in one strip (mmo.css,
+// client.md §9.5), the word kept for screen readers.
 import { t } from '../../shared/i18n';
 import { Btn } from './economy-ui';
 import { PET_ORDER, type PetFrame, type Pets } from './pets';
@@ -17,6 +19,39 @@ const TEXT = {
   bond: t('pets.bond'),
   back: t('pets.back'),
 };
+
+/** Stroke icons for the orders (24 u box), drawn in the pen colour. */
+const ICON = {
+  attack: 'M20 4 9.5 14.5M20 4h-4M20 4v4M6.5 12l5.5 5.5M8.5 15.5 4 20',
+  guard: 'M12 3.5 19 6v5c0 4.4-2.9 7.8-7 9.5-4.1-1.7-7-5.1-7-9.5V6z',
+  heel: 'M9 13.5 4.5 9 9 4.5M4.5 9h10a5.5 5.5 0 0 1 0 11H11',
+};
+
+function Order({ order, on, path, word, hint, p }: OrderProps) {
+  return (
+    <Btn
+      class={`btn small ${on ? 'on' : ''}`}
+      data-order={order}
+      title={hint}
+      aria-pressed={on}
+      onClick={() => p.command(PET_ORDER[order])}
+    >
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d={path} />
+      </svg>
+      <span class="word">{word}</span>
+    </Btn>
+  );
+}
+
+interface OrderProps {
+  order: keyof typeof PET_ORDER;
+  on: boolean;
+  path: string;
+  word: string;
+  hint: string;
+  p: Pets;
+}
 
 function Frame({ f }: { f: PetFrame }) {
   const pet = f.pet.value;
@@ -53,30 +88,30 @@ export function PetFrames({ p }: { p: Pets }) {
         <Frame key={i} f={f} />
       ))}
       <div class="mmo-actions mmo-pet-orders">
-        <Btn
-          class={`btn small ${order === PET_ORDER.attack ? 'on' : ''}`}
-          data-order="attack"
-          title={TEXT.attackHint}
-          onClick={() => p.command(PET_ORDER.attack)}
-        >
-          {TEXT.attack}
-        </Btn>
-        <Btn
-          class={`btn small ${order === PET_ORDER.guard ? 'on' : ''}`}
-          data-order="guard"
-          title={TEXT.guardHint}
-          onClick={() => p.command(PET_ORDER.guard)}
-        >
-          {TEXT.guard}
-        </Btn>
-        <Btn
-          class={`btn small ${order === PET_ORDER.heel ? 'on' : ''}`}
-          data-order="heel"
-          title={TEXT.heelHint}
-          onClick={() => p.command(PET_ORDER.heel)}
-        >
-          {TEXT.heel}
-        </Btn>
+        <Order
+          order="attack"
+          on={order === PET_ORDER.attack}
+          path={ICON.attack}
+          word={TEXT.attack}
+          hint={TEXT.attackHint}
+          p={p}
+        />
+        <Order
+          order="guard"
+          on={order === PET_ORDER.guard}
+          path={ICON.guard}
+          word={TEXT.guard}
+          hint={TEXT.guardHint}
+          p={p}
+        />
+        <Order
+          order="heel"
+          on={order === PET_ORDER.heel}
+          path={ICON.heel}
+          word={TEXT.heel}
+          hint={TEXT.heelHint}
+          p={p}
+        />
       </div>
     </section>
   );

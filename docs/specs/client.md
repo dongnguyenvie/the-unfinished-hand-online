@@ -1443,6 +1443,15 @@ change.
   is a party). A member's second tap opens their Details card (§11.2) as a sheet like the player menu; the "⋯" opens
   the player's own actions as a sheet (`#party-member-sheet`: Mở Tổ đội & Bang, Mời, Rời đội). `pnpm e2e mobile`
   checks it at 844 × 390, 667 × 290 and 932 × 430, alone and with three, in the compact and the full HUD.
+- **Pet strip** (a tamer's companions, `pets-ui.tsx`). One strip the party frame's width under the pill (or where the
+  pill would be): per companion its name and "Gắn bó n" (or "Trở lại sau ns") on one line with a thin life bar under
+  it, and beside the last bar the orders as joined icon buttons, Tấn công | Phòng thủ and a Gọi về apart, each with its
+  word for screen readers and its hint as the title; the order in force is filled (a tapped button keeps no hover
+  fill). One companion is about 58 px tall, each more adds a line of 25 px; it ends above the stick and scrolls past
+  it. It hides while the party frame is unfolded. Held upright the banner column starts under it. The mouse HUD keeps
+  its frame with worded buttons. `pnpm e2e mobile` checks it at 844 × 390, 390 × 844 and 375 × 667, alone and under a
+  party of three (at most 80 px, clear of the stick, the skills, Attack, the chat button and the party frame, the
+  orders by taps) and the mouse frame at 1280 × 720.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
   'Chế độ xoay ngang' (rotated mode, below: its own key `mmo.rotated`, read once per page, and either way the top
