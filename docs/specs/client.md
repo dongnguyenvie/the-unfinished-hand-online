@@ -1653,7 +1653,7 @@ change.
   - **Target plate.** Out of the banner column (that is the middle of the play area): a slim plate at the top right
     under the minimap, name and level on one line, a thin life bar under it, a 36 px ✕ at its end (`position: fixed`,
     so the column's clip does not cut it). Beside a pet strip or a party pill it keeps to the band right of them; alone
-    it may grow to 240 px, never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" keeps
+    it may grow to 240 px (in the narrow band the name takes the first row and the level and the life bar share the second, so the level is never cut), never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" keeps
     its 44 px cell. Held sideways and in rotated mode the plate stays in the top column, clear of the middle.
   - **Banners.** Toast, invites, auto-walk and the first-steps card stack up from just above the controls in
     one column (cut at the party pill rather than laid over it); the talk prompt ("Nói chuyện với …") sits centred

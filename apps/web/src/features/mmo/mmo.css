@@ -5018,6 +5018,35 @@ body.world-wait #view {
     font-size: 13px;
     line-height: 1.2;
   }
+  /* In the narrow band (a pet strip or party pill on the left): the name on the first row with the full width, the level
+     and the life bar sharing the second, so the level is never cut. */
+  body.touch.upright:has(#pets, #party) .hud-center > #target {
+    grid-template-columns: auto 1fr auto;
+    column-gap: 5px;
+    row-gap: 2px;
+    align-content: center;
+  }
+  body.touch.upright:has(#pets, #party) .hud-center > #target .who {
+    display: contents;
+  }
+  body.touch.upright:has(#pets, #party) .hud-center > #target .who > span:first-child {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+  body.touch.upright:has(#pets, #party) .hud-center > #target .who > .dim {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 12px;
+  }
+  body.touch.upright:has(#pets, #party) .hud-center > #target .target-menu {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  body.touch.upright:has(#pets, #party) .hud-center > #target .bar {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    align-self: center;
+  }
   body.touch.upright .hud-center > #target .bar {
     height: 7px;
   }
