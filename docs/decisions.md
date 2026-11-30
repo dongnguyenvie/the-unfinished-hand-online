@@ -1,5 +1,21 @@
 # Decisions
 
+## Loot filter: drop labels with a rarity floor; no auto pick-up setting (2026-11-30)
+
+Issue 193 (docs/specs/client.md §10.4).
+
+- **The labels are new.** The zone drew no names over drops (only unused CSS from the world demo), so the filter comes
+  with them. They are DOM nodes like the avatar plates: no shader, no per-frame allocation. The filter and the class
+  mark are per device (`mmo.loot.v1`) and the server never hears of them.
+- **No "auto pick up gold and materials" toggle**, though the issue asked for an optional one, off by default. The sim
+  already does it for everyone: after 0.45 s, gold, materials and tonics fly to their owner within 2.6 m with no
+  request (`zone/systems/loot.rs`, `MAGNET`); only gear needs `PickUp`, which does nothing for the rest. A client
+  toggle would change nothing and could not turn this off. Rejected: walking the hero to farther drops (moves the hero
+  on its own) and a wider server radius (a new wire message for little gain). Settings show a line that says what
+  happens.
+- **Class mark** follows `usable_by`, so armour and jewellery are marked for every class. `content_gen` repeats the
+  rule (it does not depend on the sim) and writes it per item base; no table shape changed.
+
 ## Treasure creature: a Blot Thief that flees and spills loot (2026-11-30)
 
 Issue 191. A pack that is neither elite-led nor a champion pack brings a Blot Thief along at the top 0.5 % of the
