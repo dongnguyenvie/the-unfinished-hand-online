@@ -38,7 +38,7 @@ pub const CLASSES: &[StarterClass] = &[
         start: &["spark", "emberbolt"],
         gear: &[("staff", "mainhand"), ("robe", "chest")],
         bar: &["spark", "emberbolt"],
-        resource_full: true,
+        resource_full: false,
     },
     StarterClass {
         id: "strider",
@@ -52,7 +52,7 @@ pub const CLASSES: &[StarterClass] = &[
         start: &["inkflick", "strikethrough"],
         gear: &[("quill", "mainhand"), ("robe", "chest")],
         bar: &["inkflick", "strikethrough"],
-        resource_full: true,
+        resource_full: false,
     },
     StarterClass {
         id: "tamer",

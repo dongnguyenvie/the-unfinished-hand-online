@@ -1,5 +1,31 @@
 # Decisions
 
+## Class resources: pool or fill, closed rules with data parameters (#205, 2026-12-01)
+
+[classes.md §2.1](content/classes.md#21-resources-205) is built: `ResourceDef` has a `kind` (`pool` | `fill`) and a
+list of `rules` (`CONTENT_FORMAT_VERSION` 31). The old `regen`, `on_hurt` and `decay` fields became the `regen`,
+`on_hurt` and `decay` rules; the Warden's numbers and timing are unchanged.
+
+- **Two decay clocks.** The Warden's decay counts the old `calm` (seconds since a hit, capped at 2 by a cast), so its
+  Resolve still falls 4 s after a cast out of combat. Heat and Wet Ink "dry after N s without a cast", which `calm`
+  cannot say, so `decay` takes `idle: cast`, and the avatar keeps `cast_t` (and `hurt_t` for `unhurt`, which a cast
+  must not reset). Both are sim-only: not on the wire, not in saves.
+- **Overflow holds the fill at the top** until it empties (no gain, no decay). The client reads "overflowing" as
+  "fill at its max" and needs no new owner field; the status itself (`overheat`) is a normal buff with a `dmgFire`
+  more mod. A `vent` or `consume` during it ends it early, so Vent can close an Overheat window as the design reads.
+- **`consume` is spending, `vent` is not**: only `cost` and `consume` feed `on_spend`. A negative `cost` (an upgrade
+  that lowers one below zero) now pays nothing instead of giving resource back.
+- **Fill classes lost their `cost`, so their heavy skills got cooldowns** to stay inside the DPS gate (old cost / 10 s,
+  then measured): Ember Bolt 3 s, Inkfall 5 s, Chain Lightning 3 s, Blizzard and Storm Ring 4 s, Blot 2.4 s, Redline
+  2.6 s, Whiteout 3.2 s. Ice Lance and Glaciate need 10 Heat (`minUnit`), Strikethrough 20 ink: without it a free
+  spender out-damaged everything. The coefficient pass of #201 can replace these.
+- **Rapport keeps its start-full pool** (the design says it starts at 50; a start fraction is not worth a field yet)
+  and the sketches keep their cost: their upgrades lower `cost`, which #206 reworks. Sic now costs 20.
+- **`on_pet_hit` is a public hook** (`resource::pet_hit`): companion hits call it, and the sketch soldiers of #189
+  should call it too.
+- The Emberwright passive Conduit (resource regen) would do nothing on a fill: it now raises `resourceGen` (more Heat
+  per fire cast). Its bar colour is the Heat orange.
+
 ## Ink flood: a sim schedule of its own table, announced by every room, ink on the character (2026-12-01)
 
 Issue 196, mmo.md §14.11.

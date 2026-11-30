@@ -732,11 +732,11 @@ pub struct ClassNumbers {
 
 impl ClassNumbers {
     #[inline]
-    pub const fn from_class(cls: &ClassDef) -> Self {
+    pub fn from_class(cls: &ClassDef) -> Self {
         Self {
             primary: cls.primary,
             resource_max: cls.resource.max,
-            resource_regen: cls.resource.regen,
+            resource_regen: cls.resource.regen(),
         }
     }
 }

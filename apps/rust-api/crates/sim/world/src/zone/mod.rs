@@ -6,6 +6,8 @@ mod alloc_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod capstone_tests;
+#[cfg(test)]
+mod resource_tests;
 pub mod state;
 pub mod systems;
 pub mod terrain;

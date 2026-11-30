@@ -50,8 +50,8 @@ const LOW: f64 = 0.25;
 const HIGH: f64 = 4.0;
 const LEVELS: [u8; 3] = [30, 60, 99];
 
-/// What a class casts, best first: the first skill that is ready, affordable and (for a summon)
-/// not yet out is cast each tick. `bar[0]` is the basic attack and the fallback.
+/// What a class casts, best first: the first skill that is ready, affordable (its `cost` and
+/// `minUnit`) and (for a summon) not yet out is cast each tick. `bar[0]` is the basic attack and the fallback.
 struct Plan {
     class: &'static str,
     /// Bar slots 0..: the basic first, then the skills of `rotation`.
@@ -425,10 +425,13 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
         .map(|m| f64::from(w.monsters().life[usize::from(m.slot)].max_hp))
         .collect();
     let mut total: f64 = left.iter().sum();
-    let cost_key = db()
-        .params
-        .find("cost")
-        .map(|i| rb_sim_content::ids::ParamId(i as u16));
+    let key = |name: &str| {
+        db().params
+            .find(name)
+            .map(|i| rb_sim_content::ids::ParamId(i as u16))
+    };
+    // What a cast needs in hand: its `cost` and its `minUnit` (#205).
+    let (cost_key, min_key) = (key("cost"), key("minUnit"));
 
     let mut run = Run::default();
     let mut current: Option<usize> = None;
@@ -481,11 +484,13 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
             if def.pet.is_some_and(|pet| !room_for(&w, ai, pet)) {
                 continue;
             }
-            let cost = w.avatars().build[ai]
-                .skill(id)
-                .and_then(|s| cost_key.and_then(|k| s.params.get(k)))
-                .unwrap_or(0.0);
-            if cost > resource {
+            let need = |k: Option<rb_sim_content::ids::ParamId>| {
+                w.avatars().build[ai]
+                    .skill(id)
+                    .and_then(|s| k.and_then(|k| s.params.get(k)))
+                    .unwrap_or(0.0)
+            };
+            if need(cost_key).max(need(min_key)) > resource {
                 continue;
             }
             slot = s;

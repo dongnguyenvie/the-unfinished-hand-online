@@ -408,6 +408,47 @@ fn companions_attack_the_owners_target_and_the_owner_gets_the_kill() {
     assert!(bond.xp > 0 || bond.level > 1, "bond xp from the kill");
 }
 
+/// Rapport (#205, `on_pet_hit`): companion hits fill it beyond what regen alone gives.
+#[test]
+fn companion_hits_build_rapport() {
+    let mut w = world_on(&OW_1_0, 4);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Boss, 30, x + 7.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    w.tick();
+    let hp = w.avatars().life[a as usize].max_hp;
+    w.set_vitals(a, hp, 0.0);
+    let n = 80;
+    let mut pet_hits = 0;
+    for _ in 0..n {
+        w.tick();
+        pet_hits += w
+            .events()
+            .iter()
+            .filter(|e| {
+                e.kind == ZoneEventKind::Damage
+                    && e.actor == a
+                    && e.other == m.slot
+                    && e.flags & (event_flags::TO_MONSTER | event_flags::DOT)
+                        == event_flags::TO_MONSTER
+            })
+            .count();
+    }
+    let regen = w.avatars().build[a as usize].derived.resource_regen * 1.6 * n as f32 * w.dt();
+    let got = w.avatars().life[a as usize].resource;
+    assert!(pet_hits >= 2, "{pet_hits} companion hits");
+    assert!(
+        got > regen + 2.0,
+        "{got} Rapport, regen alone gives {regen:.1}"
+    );
+}
+
 #[test]
 fn a_hound_draws_the_monster_falls_and_is_sketched_again() {
     let mut w = world_on(&OW_1_0, 5);

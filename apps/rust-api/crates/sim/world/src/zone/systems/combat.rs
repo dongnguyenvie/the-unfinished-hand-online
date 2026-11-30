@@ -16,8 +16,8 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, flood, loot, nemesis, pets, progression, pvp, quests, rift, skills,
-    specials, stakes, status, vendors,
+    ai, avatar_fair, endgame, flood, loot, nemesis, pets, progression, pvp, quests, resource, rift,
+    skills, specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -117,10 +117,6 @@ pub(crate) fn weapon_roll(w: &mut ZoneWorld, a: usize) -> f32 {
 fn regen(w: &mut ZoneWorld, a: usize) {
     let dt = w.dt;
     let d = w.avatars.build[a].derived;
-    let res =
-        w.db.classes
-            .get(w.avatars.sheet[a].class_id.index())
-            .map(|c| (c.resource.regen, c.resource.decay));
     let heal_mul = w.endgame.heal_mul;
     let l = &mut w.avatars.life[a];
     l.calm += dt;
@@ -128,17 +124,7 @@ fn regen(w: &mut ZoneWorld, a: usize) {
     l.hp = l
         .max_hp
         .min(l.hp + d.life_regen * if calm { 4.0 } else { 1.0 } * heal_mul * dt);
-    if let Some((regen, decay)) = res {
-        if regen != 0.0 {
-            l.resource = (d.max_resource as f32)
-                .min(l.resource + d.resource_regen * if calm { 1.6 } else { 1.0 } * dt);
-        }
-        if let Some([after, per]) = decay
-            && l.calm > after
-        {
-            l.resource = (l.resource - per * dt).max(0.0);
-        }
-    }
+    resource::tick(w, a, if calm { 1.6 } else { 1.0 });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -672,10 +658,6 @@ pub(crate) fn damage_avatar(
         return;
     }
     let k = w.keys;
-    let on_hurt =
-        w.db.classes
-            .get(w.avatars.sheet[a].class_id.index())
-            .and_then(|c| c.resource.on_hurt);
     let l = &mut w.avatars.life[a];
     let mut amount = amount as f32;
     let mut barrier_gone = false;
@@ -709,12 +691,7 @@ pub(crate) fn damage_avatar(
             .ab(element_index(el), 0.0)
             .flags(flags | from),
     );
-    if flags & event_flags::DOT == 0
-        && let Some(per) = on_hurt
-        && max_hp > 0.0
-    {
-        gain(w, a, amount / max_hp * 100.0 * per, false);
-    }
+    resource::hurt(w, a, amount, max_hp, flags & event_flags::DOT != 0);
     if flags & (event_flags::FROM_AVATAR | event_flags::FROM_GUARD | event_flags::DOT) == 0 {
         reflect(w, a, src, soak);
     }
@@ -786,12 +763,19 @@ pub(crate) fn barrier_avatar(w: &mut ZoneWorld, a: usize, pct: f32, duration: f3
 }
 
 /// `gain`: resource, scaled by `gen_mul` unless `scaled` is false.
+/// Nothing is gained while the resource overflows; reaching the max may start an overflow.
 pub(crate) fn gain(w: &mut ZoneWorld, a: usize, amount: f32, scaled: bool) {
+    if amount > 0.0 && resource::sealed(w, a) {
+        return;
+    }
     let d = &w.avatars.build[a].derived;
     let mul = if scaled { d.gen_mul } else { 1.0 };
     let max = d.max_resource as f32;
     let l = &mut w.avatars.life[a];
     l.resource = max.min(l.resource + amount * mul).max(0.0);
+    if amount > 0.0 {
+        resource::after_gain(w, a);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

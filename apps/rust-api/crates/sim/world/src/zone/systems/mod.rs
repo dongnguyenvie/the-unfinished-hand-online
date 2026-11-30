@@ -24,6 +24,7 @@ pub mod pets;
 pub mod progression;
 pub mod pvp;
 pub mod quests;
+pub mod resource;
 pub mod respawn;
 pub mod rift;
 pub mod skills;

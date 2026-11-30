@@ -43,6 +43,12 @@ Skills read the resource through **spend parameters** ★ (data, any damage beha
 (removes up to N on cast), `consume` (spends up to N, `999` = all), `perUnit` (more damage per point vented or
 consumed), `minUnit` (cannot cast under N). `cost` and `generate` stay for pools.
 
+**Built** (#205): the rules and spend parameters above, `systems/resource.rs`, the format in
+[content/README.md](../../content/README.md). Not built from this section yet: Rapport starting at 50 (it starts
+full), the Steady, Pointed and Blot signatures, and `perUnit` on heals and barriers (it raises damage only). Where the
+build differs (cooldowns on the fill classes' heavy skills, `minUnit` on frost spenders), see
+[decisions.md](../decisions.md).
+
 ### 2.2 New behaviours and parameters
 
 The closed `Behavior` enum grows from 17 to **19**. Everything else is a parameter that an existing behaviour reads.

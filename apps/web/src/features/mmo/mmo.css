@@ -5624,3 +5624,52 @@ body.touch .scrim > .panel .mmo-install-done {
     text-overflow: ellipsis;
   }
 }
+
+/* The class resource bar (#205): a pool is spent from full; a fill climbs from empty, graded in quarters, with its
+   leading edge inked; an overflowing fill (Overheat) warns near the top and burns while it lasts. */
+#status .bar.res.fill {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(42, 38, 52, 0.28) calc(25% - 1px) 25%),
+    var(--paper);
+}
+#status .bar.res.fill i {
+  background: repeating-linear-gradient(
+    28deg,
+    var(--res, #4f86b4) 0 2px,
+    color-mix(in srgb, var(--res, #4f86b4) 55%, transparent) 2px 3.4px
+  );
+  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--res, #4f86b4) 70%, var(--pen));
+}
+#status .bar.res .mark {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 0;
+  border-left: 1.6px dashed var(--pen);
+  pointer-events: none;
+}
+#status .bar.res.near {
+  border-color: var(--res);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--res) 35%, transparent);
+}
+#status .bar.res.over {
+  border-color: var(--red-ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--res) 60%, transparent);
+  animation: res-over 0.9s ease-in-out infinite;
+}
+#status .bar.res.over i {
+  background: repeating-linear-gradient(118deg, var(--red-ink) 0 2.5px, var(--res) 2.5px 5px);
+}
+#status .meter:has(.bar.res.over) b {
+  color: var(--red-ink);
+}
+@keyframes res-over {
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--res) 20%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #status .bar.res.over {
+    animation: none;
+  }
+}

@@ -33,6 +33,19 @@ export const hud = {
   maxHp: signal(1),
   mana: signal(0),
   maxMana: signal(1),
+  /** The class resource's look (#205): a fill starts empty and casts add to it, a pool is spent. */
+  resFill: signal(false),
+  /** Its bar colour, a CSS colour. */
+  resColor: signal('#4f86b4'),
+  /** A line on the bar at this fraction (the Cyborg's Throttle), 0 for none. */
+  resMark: signal(0),
+  /** 0 calm, 1 near the overflow, 2 overflowing (Overheat). */
+  resHot: signal(0),
+  /** The resource's name (aria label), and the bar's tooltip for each `resHot`, resolved once. */
+  resName: signal(''),
+  resTitles: signal<readonly [string, string, string]>(['', '', '']),
+  /** The overflow status's name, shown in place of the numbers while it lasts. */
+  resHotName: signal(''),
   /** 0..1, two decimals. */
   xp: signal(0),
   low: signal(false),

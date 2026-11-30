@@ -119,6 +119,19 @@ Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`
 actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`, and the tamer's `summon`, `command`,
 `rally`) with data parameters.
 
+A class **resource** (`classes.json` `resource`, #205, [classes.md §2.1](../docs/content/classes.md#21-resources-205))
+is `{ max, kind: pool | fill, start_full, rules: [...], color }`. A `pool` is spent with a skill's `cost`; a `fill`
+starts at 0, casts add to it and some skills empty it. `rules` is a closed list, each one object with its data
+parameters: `regen { per_s }`, `on_hurt { per_pct }` (per % of life a hit takes), `decay { after, per_s, idle: calm |
+cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `cast`: seconds since the last cast),
+`unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
+tick), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
+`overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
+burns `burn` of max life, then the fill is 0; a vent or consume ends it early) and `throttle { below, slow }` (casts
+take `1 + slow` longer under `below` of the max). Skills read it through **spend parameters** (`params.json`): `cost`
+and `generate` (pools), `fill` (adds on cast), `vent` and `consume` (take up to N, `999` all; `consume` counts as
+spent for `on_spend`), `perUnit` (more damage per point vented or consumed) and `minUnit` (cannot cast under N).
+
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
 attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk? }` (`perk`: `cleave` (melee only), `pierce`

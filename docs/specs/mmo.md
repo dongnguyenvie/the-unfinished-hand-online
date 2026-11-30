@@ -1707,7 +1707,20 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
   only that class may spend on). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
 - **Class kits** (resources, skills per cluster, upgrade forks, builds, effects and the implementation order): the
-  redesign is in [classes.md](../content/classes.md) (issue #207, design only, not built yet).
+  redesign is in [classes.md](../content/classes.md) (issue #207, design; built piece by piece).
+- **Class resources** (#205, built): each class's resource is a `pool` (spent by `cost`) or a `fill` (starts at 0,
+  casts add to it) with a closed list of data rules (`regen`, `on_hurt`, `decay`, `unhurt`, `hurt_loss`,
+  `on_pet_hit`, `on_spend`, `overflow`, `throttle`; [classes.md §2.1](../content/classes.md#21-resources-205)) run by
+  `systems/resource.rs`. Skills read it through `fill`, `vent`, `consume`, `perUnit` and `minUnit`. Warden Resolve:
+  pool, built by hits taken and basics, decays out of combat, every point spent gives 0.1 % of max life as Barrier.
+  Emberwright Heat: fill, fire builds it, frost vents it for damage, dries 8/s 2 s after the last cast, and at 100 it
+  Overheats for 4 s (fire +30 % more, each cast burns 3 % of life, no Heat gained), then empties. Strider Breath:
+  pool, regen ×2 after 2 s unhurt, each hit taken costs 10. Tamer Rapport: pool, regen 2/s, +2 per companion hit
+  (once per 0.2 s), spent by commands and sketches. Glossator Wet Ink: fill, casts write it, dries 10/s 2.5 s after
+  the last cast, Strikethrough spends all of it (+1.2 % per point, at least 20). Cyborg Compute: pool, casts are 30 %
+  slower under 25 %. The hero plate draws a fill with quarter marks, a throttle line, and an overflow warning near
+  the top and while it burns. Not built yet: the signature statuses (Steady, Pointed, Blot at 80+ ink), `perUnit` on
+  heals and barriers, the storm crit per Heat.
 
 ### 13.4 Loot (Diablo-style)
 

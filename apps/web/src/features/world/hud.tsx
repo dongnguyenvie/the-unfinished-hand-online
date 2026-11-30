@@ -23,6 +23,9 @@ export interface HudActions {
   frame?(): void;
 }
 
+/** The resource bar's class per `hud.resHot`. */
+const HOT = ['', 'near', 'over'] as const;
+
 const pct = (v: number): string => `scaleX(${Math.max(0, Math.min(1, v)).toFixed(3)})`;
 
 function Icon({ svg }: { svg: string }) {
@@ -56,6 +59,8 @@ function Status({ act }: { act: HudActions }) {
   const max = hud.maxHp.value;
   const mana = hud.mana.value;
   const maxMana = hud.maxMana.value;
+  const hot = hud.resHot.value;
+  const mark = hud.resMark.value;
   return (
     <section id="status" class="plate" aria-label={TEXT.hero} onClick={act.frame}>
       <div class="badge" title={TEXT.level}>
@@ -87,19 +92,19 @@ function Status({ act }: { act: HudActions }) {
         <div class="meter">
           <Icon svg={MANA} />
           <div
-            class="bar res"
-            style={{ '--res': '#4f86b4' } as JSX.CSSProperties}
+            class={`bar res ${hud.resFill.value ? 'fill' : 'pool'} ${HOT[hot] ?? ''}`}
+            style={{ '--res': hud.resColor.value } as JSX.CSSProperties}
             role="meter"
-            aria-label={TEXT.mana}
+            title={hud.resTitles.value[hot] || undefined}
+            aria-label={hud.resName.value || TEXT.mana}
             aria-valuemin={0}
             aria-valuemax={maxMana}
             aria-valuenow={mana}
           >
             <i style={{ transform: pct(mana / maxMana) }} />
+            {mark > 0 && <s class="mark" style={{ left: `${(mark * 100).toFixed(1)}%` }} />}
           </div>
-          <b>
-            {mana} / {maxMana}
-          </b>
+          <b>{hot === 2 && hud.resHotName.value ? hud.resHotName.value : `${mana} / ${maxMana}`}</b>
         </div>
         <div class="bar xp" role="meter" aria-label={TEXT.xp}>
           <i style={{ transform: pct(hud.xp.value) }} />
