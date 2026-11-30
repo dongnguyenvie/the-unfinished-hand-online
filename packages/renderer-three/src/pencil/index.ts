@@ -24,6 +24,10 @@ export {
 export {
   castSkillFx,
   checkSkillFxBudget,
+  petFellFx,
+  petMendFx,
+  petSummonedFx,
+  skillFxBlast,
   skillFxHit,
   skillFxIndex,
   SKILL_FX,

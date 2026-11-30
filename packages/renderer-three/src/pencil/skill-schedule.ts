@@ -1,5 +1,5 @@
 // What a skill cast leaves for later (docs/content/skill-effects.md §3.1): the stamps of its later phases, in a ring,
-// and an on-hit window and a pulse window per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
+// and an on-hit window, a pulse window and an armed trap per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
 // clock is the effects' own: it stands still during a hit pause, and so does everything waiting on it. What a stamp
 // looks like is skill-vfx.ts's business; it hands this class the function that draws one.
 import type { PencilFx } from './pencil-fx';
@@ -39,6 +39,8 @@ export interface SkillCastFx {
   /** Metres from the player's hero to the caster. */
   dist: number;
   caster: PencilEntity | null;
+  /** The figure the cast is aimed at, or null: a mark on the aim that follows stays on it. */
+  target: PencilEntity | null;
   /** Where the caster stood, and the aim point. */
   x: number;
   z: number;
@@ -58,6 +60,7 @@ export function newSkillCastFx(): SkillCastFx {
     party: false,
     dist: 0,
     caster: null,
+    target: null,
     x: 0,
     z: 0,
     ax: 0,
@@ -76,6 +79,7 @@ export function copyCast(to: SkillCastFx, from: SkillCastFx): void {
   to.party = from.party;
   to.dist = from.dist;
   to.caster = from.caster;
+  to.target = from.target;
   to.x = from.x;
   to.z = from.z;
   to.ax = from.ax;
@@ -111,6 +115,15 @@ interface PulseWindow {
   readonly cast: SkillCastFx;
 }
 
+/** What a trap cast leaves armed: its marks wait for the blast that springs it. */
+interface ArmedWindow {
+  to: number;
+  readonly cast: SkillCastFx;
+}
+
+/** Puts up to `max` companions of the avatar in slot `actor` into `out`, its first first, and returns how many. */
+export type Companions = (actor: number, out: PencilEntity[], max: number) => number;
+
 export type PaintStamp = (fx: PencilFx, cast: SkillCastFx, phase: number, stamp: number) => void;
 
 export class SkillSchedule {
@@ -118,6 +131,9 @@ export class SkillSchedule {
   clock = 0;
   /** Draws a stamp that has come due. */
   paint: PaintStamp | null = null;
+  /** The game's companions, for the strokes drawn around each (skill-vfx.ts); null draws none. */
+  companions: Companions | null = null;
+  private readonly traps: ArmedWindow[] = [];
   private readonly pending: PendingStamp[] = [];
   private readonly windows: HitWindow[] = [];
   private readonly pulses: PulseWindow[] = [];
@@ -130,6 +146,7 @@ export class SkillSchedule {
     }
     for (let i = 0; i < WINDOW_SLOTS; i++) {
       this.windows.push({ from: 0, to: 0, left: 0, cast: newSkillCastFx() });
+      this.traps.push({ to: 0, cast: newSkillCastFx() });
       this.pulses.push({ from: 0, to: 0, every: 0, next: 0, left: 0, cast: newSkillCastFx() });
     }
   }
@@ -228,11 +245,26 @@ export class SkillSchedule {
     return w.cast;
   }
 
+  /** Keeps the caster's trap cast for `seconds`; only the next cast of a trap takes its place. */
+  arm(cast: SkillCastFx, seconds: number): void {
+    const w = this.traps[cast.actor];
+    if (!w) return;
+    w.to = this.clock + seconds;
+    copyCast(w.cast, cast);
+  }
+
+  /** The trap cast of `actor` still armed, or null. */
+  armed(actor: number): SkillCastFx | null {
+    const w = this.traps[actor];
+    return w && this.clock <= w.to ? w.cast : null;
+  }
+
   clear(): void {
     for (let i = 0; i < PENDING_MAX; i++) {
       const p = this.pending[i] as PendingStamp;
       p.used = false;
       p.cast.caster = null;
+      p.cast.target = null;
     }
     this.waiting = 0;
     for (let i = 0; i < WINDOW_SLOTS; i++) {
@@ -242,6 +274,10 @@ export class SkillSchedule {
       const q = this.pulses[i] as PulseWindow;
       q.to = 0;
       q.cast.caster = null;
+      const t = this.traps[i] as ArmedWindow;
+      t.to = 0;
+      t.cast.caster = null;
+      t.cast.target = null;
     }
   }
 }

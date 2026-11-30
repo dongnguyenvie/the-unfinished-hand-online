@@ -216,6 +216,17 @@ interface SkillFxRecipe {
 - **A mark's own times.** On a projectile the on-hit window stays open for the flight too. A blast with a `delay`, and
   the landing of a leap, are timed by the stamp's `t` from the content's seconds (an upgrade or Enhance that changes
   them is not seen by the table). `life` is in seconds in the table; the cells below give ms.
+- **Strokes around companions** (PR D). `pack` has its own `wind` and `release`, drawn around each of the caster's
+  companions the client sees (at most 3, the first of the roster first; with `solo`, only that one). In them `self` is
+  the companion and the aim is the cast's aim, or with `home` the caster. The companions are looked up when the stroke
+  comes due (`SkillSchedule.companions`, given by the game: `pet-sightings.ts`).
+- **A sprung trap** (PR D). `sprung` stamps wait for the Blast event the sim sends when a trap goes off: a blast of that
+  caster within 0.5 m of where the cast laid a trap draws them there and ends the trap's held mark. One trap cast waits
+  per avatar slot, for the trap's lifetime.
+- **Stamp fields of PR D:** `ahead` and `side` (metres past and across the aim), `rot` (turns an upright mark), `fall`
+  (an upright mark comes down that far over its life), `own` (the player's own hero only), and `follow` on an `aim`
+  mark, which then stays on the cast's target. `lands` (a recipe field) keeps the on-hit window open until a leap
+  longer than the window lands.
 - **Behaviour defaults** are added for the three behaviours that have none:
   - `command`: a `streak` from the hero toward the aim, 3 m long;
   - `summon`: `dashring` 0.8 at the aim, then `puff` ×5 `OCHRE` 150 ms later (a `Scatter` also takes `t`);
@@ -343,74 +354,117 @@ the stamps of a lasting skill (§3.1).
 
 ### 3.5 Strider (graphite `INK`, ruler lines; accent `POISON`, `VIOLET`)
 
-| Key                          | Wind-up                                      | Release                                                              | Impact / on hit                                                     |
+Built in PR D. The ids are those of `content/skills.json`; a fork without a row takes the plain recipe (`flurry` was cut
+by the Strider kit: it is `shadowfang:a`). `pulse:` marks the stamps of a lasting skill, `sprung:` those of a trap that
+goes off (§3.1).
+
+| Key                          | Wind-up                                      | Release                                                              | Impact / on hit / pulse                                             |
 | ---------------------------- | -------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `quickshot`                  | `caret^1.3 0.2/R INK`                        | `streak→ 0.12/fly INK`                                               | `hit: burst 0.3/150 INK`                                            |
+| `quickshot`                  | `caret^1.3 0.2/R INK`                        | `streak→ 0.12/fly INK`                                               | `hit: burst^1 0.3/150 INK`                                          |
 | `quickshot:a` (Split)        | as `quickshot`                               | ×2, 0.3 m apart                                                      | as `quickshot`                                                      |
 | `twincut`                    | `strike^1.1~ 0.1 L0.5/R INK` ×2 crossed      | `slash@self 1.6/200 INK` · `+60 slash@self 1.6/200 INK rot 90°`      | `hit: asterisk 0.35/450 INK`                                        |
 | `twincut:a` (Viper Cuts)     | as `twincut`                                 | as `twincut`, `POISON`                                               | `hit: ×3 mote 0.08/500 POISON g6`                                   |
-| `twincut:b` (Lunge)          | as `twincut`                                 | `dots→ 0.12 L3/150 INK` · then as `twincut`                          | as `twincut`                                                        |
+| `twincut:b` (Lunge)          | as `twincut`                                 | `dots→ 0.12 L3/150 INK` · as `twincut`                               | as `twincut`                                                        |
 | `thornshot`                  | `spikes^1.3 0.2/R POISON`                    | `streak→ 0.14/fly POISON`                                            | `hit: ×4 mote 0.08/600 POISON g4`                                   |
 | `thornshot:a` (Thorn Spray)  | as `thornshot`                               | ×3 at -12°, 0°, 12°                                                  | as `thornshot`                                                      |
-| `thornshot:b` (Burst Pod)    | as `thornshot`                               | as `thornshot`                                                       | `inkblot@aim 0.7/900 POISON` · `×5 mote POISON`                     |
-| `arrowfan`                   | `dots→` ×5 over the fan, 0.08 L6/R INK       | `streak→` ×5, 0.12/fly INK                                           | `hit: burst 0.3/150 INK`                                            |
+| `thornshot:b` (Burst Pod)    | as `thornshot`                               | as `thornshot`                                                       | `inkblot@aim 0.7/900 POISON` · as `thornshot`                       |
+| `arrowfan`                   | `dots→` ×5 at -18° to 18°, 0.08 L6/R INK     | `streak→` ×5, 0.12/fly INK                                           | `hit: burst^1 0.3/150 INK`                                          |
 | `arrowfan:b` (Hobble)        | as `arrowfan`                                | as `arrowfan`                                                        | `hit: links 0.3/700 ASH`                                            |
-| `piercingshot`               | `dots→ 0.1 L12/R INK`                        | `laser→ 0.12 L12/300 INK`                                            | `strike→ 0.1 L12/900 ASH` (groove) · `hit: burst 0.35/160 INK`      |
-| `piercingshot:a` (Exposing)  | as `piercingshot`                            | as `piercingshot`                                                    | `hit: caret^2.4 0.3/1500 RED`                                       |
-| `piercingshot:b` (Twin Draw) | as `piercingshot`                            | as `piercingshot` · `+250 laser→ 0.1 L12/250 ASH`                    | as `piercingshot`                                                   |
-| `flurry`                     | —                                            | as `shadowfang:a`; merged into `shadowfang` in kit PR 13             |                                                                     |
+| `piercingshot`               | `dots→ 0.1 L12/R INK`                        | `laser→ 0.12 L12/300 INK`                                            | `strike→ 0.1 L12/900 ASH` (groove) · `hit: burst^1 0.35/160 INK`    |
+| `piercingshot:a` (Exposing)  | as `piercingshot`                            | as `piercingshot`                                                    | groove · `hit: caret^2.4 0.3/1500 RED`                              |
+| `piercingshot:b` (Twin Draw) | as `piercingshot`                            | as `piercingshot` · `+250 laser→ 0.12 L12/250 ASH`                   | as `piercingshot`                                                   |
 | `shadowfang`                 | `arc^1~ 0.7/R VIOLET`                        | `slash@self 1.8/180 INK` ×3 at `+0/+90/+180`, rot 0°/120°/240°       | `hit: inkblot^1 0.3/400 VIOLET`                                     |
-| `shadowfang:a` (Flurry)      | as `shadowfang`                              | ×6 at 60 ms steps, `INK` and `RED` alternating                       | `hit: ×2 mote RED g8`                                               |
+| `shadowfang:a` (Flurry)      | as `shadowfang`                              | ×6 at 90 ms steps (the sim's), `INK` and `RED` alternating           | `hit: ×2 mote 0.1/400 RED g8`                                       |
 | `smokepouch`                 | —                                            | `cloud@self R/1400 ASH alpha 0.6` · `×6 puff 0.3/900 ASH`            | `hit: loop^2.2 0.3/900 ASH` (dizzy)                                 |
-| `smokepouch:b` (Vanish)      | —                                            | as `smokepouch`; the hero figure's alpha drops to 0.35 while invisible (a figure flag, no quad) | —                                         |
-| `snaretrap`                  | —                                            | `loop@aim 0.8/held INK` (the trap)                                   | on trigger: `links@aim 0.6/900 INK` · `hit: asterisk^2.4 0.3/2000 INK` (crosshair) |
-| `snaretrap:a` (Noose Line)   | —                                            | `loop` ×3 in a row, 1.5 m apart                                      | as `snaretrap`                                                      |
-| `caltrops`                   | —                                            | `spikes@aim R/held ASH` · `×6 bit 0.1/400 ASH` (thrown)              | per tick `hit: ×2 spark 0.1/250 ASH`                                |
-| `tumble`                     | `arc@self 0.6/R INK`                         | `lane→ 0.4 Ldash/350 WHITE` · `×3 puff 0.15/500 WHITE` (mist)        | own hero: `dots→ 0.08 L6/600 INK`                                   |
-| `tumble:b` (Caltrop Roll)    | as `tumble`                                  | as `tumble` · `spikes→ 0.4 Ldash/held ASH`                           | —                                                                   |
-| `grapple`                    | `links^1 0.25/R INK`                         | `links→ 0.1 Ld/300 INK`                                              | (+land) `×4 puff 0.15/500 WHITE`                                    |
-| `grapple:a` (Reel In)        | as `grapple`                                 | `links→` from the target back, 0.1/300 INK                           | `hit: streak 0.15/300 INK`                                          |
-| `grapple:b` (Hooked)         | as `grapple`                                 | as `grapple`                                                         | `hit: asterisk^2.4 0.3/900 WHITE` (stun)                            |
-| `rainofarrows`               | `dashring@aim R/R INK`                       | `streak@aim` ×10 falling (`vy` -14) over R, 0.14/350 INK, at 40 ms steps | `bit@aim` ×6 upright, 0.12/600 INK (stuck shafts)               |
-| `rainofarrows:b` (Fire Arrows) | as `rainofarrows`                          | as `rainofarrows`, `FLAME`                                           | as `rainofarrows` · `×3 flames 0.3/400`                             |
-| `huntersmark`                | `caret@aim` ×4 converging, 0.2/R INK         | `asterisk^2.6 0.35/held INK spin 1`                                  | on its fall: `dots` from the old foe to the next, 0.06/250 INK     |
-| `huntersmark:a` (Pack Hunt)  | as `huntersmark`                             | as `huntersmark` · `hit: asterisk^2.4 0.22/held ASH`                 | as `huntersmark`                                                    |
-| `longdraw`                   | `dots→ 0.12 L14/R WHITE` · `×2 puff WHITE`   | `laser→ 0.2 L14/260 INK` · `ripple@self 1.4/300 WHITE` · light       | `hit: burst 0.6/200 INK`; on crit, §4.1. Lands with kit PR 13       |
+| `snaretrap`                  | —                                            | `loop@aim 0.8/held 12 s INK` (the trap)                              | `sprung: links@aim 0.6/900 INK` · `asterisk@aim^2.4 0.3/2000 INK` (crosshair) |
+| `snaretrap:a` (Noose Line)   | —                                            | `loop` ×3 across the aim, 2.4 m apart                                | as `snaretrap`, each trap on its own                                |
+| `caltrops`                   | —                                            | `spikes@self R/held 5 s ASH` · `×6 bit 0.1/400 ASH`                  | `pulse: ×2 spark 0.1/250 ASH` every 500 ms                          |
+| `caltrops:b` (Scatter)       | —                                            | as `caltrops`, `@aim`                                                | as `caltrops`                                                       |
+| `tumble`                     | —                                            | `arc@self 0.6/200 INK` · `lane→ 0.4 L5.5/350 WHITE` · `×3 puff 0.15/500 WHITE` (mist) · own hero: `dots→ 0.08 L6/600 INK` | — |
+| `tumble:b` (Caltrop Roll)    | —                                            | as `tumble` · `spikes→` ×3 at 1, 2.75, 4.5 m, 0.5/held 3 s ASH       | —                                                                   |
+| `grapple`                    | —                                            | `links→ 0.1 Ld/300 INK`                                              | (+350, the landing) `×4 puff 0.15/500 WHITE`                        |
+| `grapple:a` (Reel In)        | —                                            | as `grapple`                                                         | as `grapple` · `hit: streak 0.15 L1/300 INK` back toward the hero   |
+| `grapple:b` (Hooked)         | —                                            | as `grapple`                                                         | as `grapple` · `hit: asterisk^2.4 0.3/900 WHITE` (stun)             |
+| `rainofarrows`               | `dashring@aim R/R INK`                       | `streak@aim` ×10 falling 4.9 m, 0.14/350 INK, at 40 ms steps         | (+400) `×6 bit 0.12/600 INK` (stuck shafts)                         |
+| `rainofarrows:b` (Fire Arrows) | as `rainofarrows`, `FLAME`                 | 8 falling, `FLAME`                                                   | (+400) `×6 bit FLAME` · `flames@aim 0.5/400` ×2                     |
+| `huntersmark`                | `caret@aim` ×4 around it, 0.2/R INK          | `asterisk@target^2.6 0.35/held 8 s INK spin 1` · `ring@aim 0.9/600 INK` | —                                                                |
+| `huntersmark:a` (Pack Hunt)  | as `huntersmark`                             | as `huntersmark`, the ring 4 m                                       | —                                                                   |
+| `longdraw`                   | `dots→ 0.12 L14/830 WHITE` · `×2 puff WHITE` | (+200) `laser→ 0.2 L14/260 INK` · `ripple@self 1.4/300 WHITE` · light | `hit: burst^1 0.6/200 INK`; on crit, §4.1                          |
 | `longdraw:b` (Pinning)       | as `longdraw`                                | as `longdraw`                                                        | `hit: pin 0.35/900 INK`                                             |
-| `hundredarrows`              | `ring@self~ 1.0/R INK` (halo of arrowheads)  | `zone@self~ R/held INK alpha 0.2`                                    | per tick `hit: streak 0.14/250 INK` falling (`vy` -14)              |
-| `hawkseye`                   | `caret^1.8~ 0.3/R GOLD`                      | `ripple@self 2.0/400 GOLD` · own hero: `dots→ 0.08 L8/held GOLD`     | own crits: `hit: asterisk^2.4 0.3/900 INK`                          |
-| `venomburst`                 | `dashring@aim R/R POISON`                    | `burst→^1 0.25/fly POISON` (flask)                                   | `inkblot@aim R/1100 POISON` · `×6 mote 0.1/500 POISON g6`           |
-| `venomburst:a` (Three Vials) | as `venomburst`                              | ×3 at ±1.2 m                                                         | ×3 at R·0.6                                                         |
-| `venomburst:b` (Lingering)   | as `venomburst`                              | as `venomburst`                                                      | `cloud@aim R/held POISON alpha 0.5`                                 |
+| `hundredarrows`              | `ring@self~ 1.0/R INK`                       | `zone@self~ R/held 3 s INK alpha 0.2`                                | `pulse: streak 0.14/350 INK` falling on the foe, every 150 ms       |
+| `hawkseye`                   | `caret^1.8~ 0.3/R GOLD`                      | `ripple@self 2.0/400 GOLD` · `caret^2.6~ 0.25/held 8 s GOLD`         | —                                                                   |
+| `venomburst`                 | `dashring@aim R/R POISON`                    | `burst→^1 0.25/fly POISON` (flask)                                   | (+350) `inkblot@aim R/1100 POISON` · `×6 mote 0.1/500 POISON g6`    |
+| `venomburst:a` (Three Vials) | as `venomburst`                              | ×3 flasks at -12°, 0°, 12°                                           | as `venomburst` at R·0.75: the first; the Blast events ring the others |
+| `venomburst:b` (Lingering)   | as `venomburst`                              | as `venomburst`                                                      | as `venomburst` · `cloud@aim R/held 6 s POISON alpha 0.5`           |
 | `nightfall`                  | `ring@self R/R INK grow -0.5` (shading in)   | `zone@self R/1600 VIOLET alpha 0.6` · `×5 bit 0.1/800 WHITE` (stars) | `hit: asterisk^2.4 0.3/1200 WHITE`                                  |
-| `nightfall:b` (Dusk Echo)    | as `nightfall`                               | as `nightfall`                                                       | (+500) `shock@self R/400 VIOLET`                                    |
+| `nightfall:b` (Dusk Echo)    | as `nightfall`                               | as `nightfall`                                                       | (+350, the sim's echo) `shock@self R/400 VIOLET`                    |
+
+Where the first draft was wrong, and what is built:
+
+- **Caltrops** are dropped at the hero's feet; only the Scatter fork throws them to the aim.
+- **Noose Line** lays its traps 2.4 m apart across the aim, not 1.5 m in a row. Traps spring on a Blast event, which no
+  window of §3.1 saw: `sprung` is new.
+- **Hunter's Mark deals no damage,** so an on-hit stamp never fires: Pack Hunt shows its 4 m with the ring. The mark
+  follows its target and goes with it; the jump to the next foe is a Chain event (§4.1), which this recipe does not
+  restyle, so there are no dots to the new foe.
+- **Hawk's Eye** marks on a crit through its status, which the client does not see, and a pulse would mark every hit. Its
+  held line along the aim would not turn with the hero. Both are left out; a held gold caret shows the buff.
+- **Smoke Pouch's Vanish** is 1.5 s of immunity, not invisibility: there is no figure flag to add, and it has no row.
+- **Tumble and Grapple** fire as they are cast, so a wind-up never shows: its marks are in the release or left out.
+- **Longdraw's** hit comes after about 880 ms, past the 630 ms a SkillCast can carry: the shot is drawn 200 ms after
+  that release. A hero with more attack speed looses a little sooner than the line is drawn.
+- **Nightfall's echo** is 350 ms after the blow, and Flurry's swings 90 ms apart, as in `systems/behaviors.rs`.
+- **Burst Pod** drops its five impact motes, to stay in the basic budget.
 
 ### 3.6 Tamer (charcoal `OCHRE`, `CHAR`)
 
-Companion figures are drawn by `pet-archetypes.js`. The recipes here are only the strokes around them. Most
-companion effects ride on the events that already exist: PetSummoned (42), PetHurt (43), PetFell (44), PetMend (45)
-and PetOrder (46).
+Built in PR D. Companion figures are drawn by `pet-archetypes.js`; these are only the strokes around them. `each:` marks
+the strokes around each companion (§3.1 `pack`).
 
-| Key                              | Wind-up                                  | Release                                                                      | Impact / on hit                                              |
-| -------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `lash`                           | `loop^1.2 0.3/R CHAR`                    | `strike→ 0.1 L4/220 OCHRE`                                                   | `hit: caret^2.4 0.3/1200 CHAR` (Pointed "→")                 |
-| `lash:a` (Crack)                 | as `lash`                                | `strike→ 0.12 L6/240 OCHRE`                                                  | as `lash`                                                    |
-| `sic`                            | `loop^1.6 0.2/R OCHRE`                   | per companion (PetOrder): `streak` toward the target, 0.15/300 OCHRE         | —                                                            |
-| `sketch_mastiff`                 | `inkblot@aim 0.6/R CHAR`                 | PetSummoned: `scrawl@x,z 0.9/500 CHAR` · `×4 puff 0.15/400 DUST`             | —                                                            |
-| `sketch_finch`                   | `strike^1.6` ×3, 0.06 L0.4/R OCHRE       | PetSummoned: `×4 leaf 0.1/600 OCHRE` (feather ticks)                         | —                                                            |
-| `sketch_finch:a` (Flock)         | as `sketch_finch`                        | as `sketch_finch` per finch                                                  | —                                                            |
-| `sketch_beetle`                  | `scrawl@aim 0.5/R POISON`                | PetSummoned: `hex@x,z 0.6/500 CHAR` · `×3 puff POISON`                       | PetFell (Brood Burst): `cloud@x,z 1.6/1200 POISON`           |
-| `sketch_moth`                    | `inkblot^1.4 0.3/R ASH alpha 0.6`        | PetSummoned: `×5 mote 0.08/900 DUST r1`                                      | PetMend: `heal@x,z^1 0.25/600 LEAFY`                         |
-| `heel`                           | `ring@self 1.0/R CHAR grow -0.5`         | per companion: `streak` toward the hero, 0.15/300 OCHRE                      | `ring@self 1.4/600 OCHRE` · per companion `ring 0.8/600 OCHRE` |
-| `redraw`                         | `scrawl@self 1.0/R ASH`                  | per companion: `ring@x,z 0.8/600 LEAFY` · `×3 heal 0.14/700 LEAFY`           | —                                                            |
-| `scamper` → `swap`               | `links→ 0.08 Ld/R CHAR`                  | `streak` ×3 at both ends, 0.2/250 OCHRE                                      | `ripple@x,z 1.6/400 CHAR`                                    |
-| `whipcrack`                      | `arc@self R/R OCHRE alpha 0.5` (fan)     | `slash@self R/280 CHAR` · per companion `burst^1 0.35/180 OCHRE`             | `hit: asterisk^2.2 0.25/700 CHAR`. Lands with kit PR 14       |
-| `pounce`                         | per companion `dots` to the target, 0.06/R OCHRE | —                                                                    | (+300) `ring@aim 1.4/500 CHAR` · `×5 puff 0.18/500 DUST` · shake 0.1. Lands with kit PR 14 |
-| `bound`                          | `dashring@aim 1.4/R OCHRE`               | `streak@self 0.35/300 OCHRE`                                                 | (+land) `×6 puff 0.18/500 DUST` · `ripple@aim 1.6/400 CHAR`. Lands with kit PR 14 |
-| `bound:a` (Stampede)             | as `bound`                               | as `bound`                                                                   | `shock@aim 2.2/400 CHAR` · `hit: asterisk^2.4 0.3/900 WHITE` |
-| `bold_strokes`                   | `paw` dabs rush in (the §5 held dabs move to the hero over R) | per companion `ring@x,z 0.9/held CHAR`                     | —                                                            |
-| `crowded_margin`                 | `scrawl@self 1.6/R OCHRE`                | `shock@self R/500 MUSTARD` · per companion `×3 spark 0.14/600 GOLD`          | —                                                            |
-| `great_sketch`                   | `sigil@x,z 1.6/R CHAR` (frame)           | `shock@x,z 2.0/500 CHAR` · light · shake 0.15                                | each step: nothing extra (the figure's scale carries it)     |
+| Key                  | Wind-up                                       | Release                                                           | Impact / on hit                                                  |
+| -------------------- | --------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `lash`               | `loop^1.2 0.3/R CHAR`                         | `strike→ 0.1 L3.6/220 OCHRE`                                      | `hit: caret^2.4 0.3/1200 CHAR` (Pointed)                         |
+| `lash:a` (Crack)     | as `lash`                                     | `strike→ 0.1 L4.4/220 OCHRE`                                      | as `lash`                                                        |
+| `sic`                | `loop^1.6 0.2/R OCHRE`                        | `ring@aim 0.9/400 OCHRE` · `each: streak 0.15 L1.2/300 OCHRE` toward the target | —                                                  |
+| `sketch_mastiff`     | `inkblot@self 0.6/R CHAR`                     | —                                                                 | —                                                                |
+| `sketch_finch`       | `strike^1.6` ×3, 0.06 L0.4/R OCHRE            | —                                                                 | —                                                                |
+| `sketch_beetle`      | `scrawl@self 0.6/R POISON`                    | —                                                                 | —                                                                |
+| `sketch_moth`        | `inkblot^1.4 0.3/R ASH alpha 0.6`             | —                                                                 | —                                                                |
+| `whipcrack`          | `arc@self 3.4/R OCHRE alpha 0.5` (fan)        | `slash@self 3.4/280 CHAR` · `each: burst^1 0.35/180 OCHRE`        | `hit: asterisk^2.2 0.25/700 CHAR`                                |
+| `pounce`             | `each: dots→ 0.06/R OCHRE` to the target      | `ring@aim 1.4/500 CHAR` · `×5 puff 0.18/500 DUST` · shake 0.1     | —                                                                |
+| `heel`               | `ring@self 1.0/R CHAR grow -0.5`              | `ring@self 1.4/600 OCHRE` · `each:` `streak 0.15 L1.2/300 OCHRE` toward the hero · `ring 0.8/600 OCHRE` | —          |
+| `redraw`             | `scrawl@self 1.0/R ASH`                       | `each:` `ring 0.8/600 LEAFY` · `heal^1 0.14/700 LEAFY`            | —                                                                |
+| `scamper`            | —                                             | `links→ 0.08 Ld/300 CHAR` · `streak^1` ×3 at both ends, 0.2/250 OCHRE · `ripple@aim 1.6/400 CHAR` | —                |
+| `bound`              | —                                             | `dashring@aim 1.4/500 OCHRE` · `streak@self 0.35/300 OCHRE`       | (+500, the landing) `×6 puff 0.18/500 DUST` · `ripple@aim 1.6/400 CHAR` |
+| `bound:a` (Stampede) | —                                             | as `bound`                                                        | as `bound` · `shock@aim 2.2/400 CHAR` · `hit: asterisk^2.4 0.3/900 WHITE` |
+| `bold_strokes`       | `ring@self 1.2/R OCHRE grow -1` · own hero: the §5 pawprints rush in | `each: ring~ 0.9/held 8 s CHAR`                   | —                                                                |
+| `crowded_margin`     | `scrawl@self 1.6/R OCHRE`                     | `shock@self 2.5/500 MUSTARD` · `each: ×3 spark 0.14/600 GOLD`     | —                                                                |
+| `great_sketch`       | `each (the first only): sigil 1.6/R CHAR`     | `each (the first only): shock 2.0/500 CHAR` · light · shake 0.15  | —                                                                |
+
+**The companion events** are drawn where they happen (`petSummonedFx`, `petFellFx`, `petMendFx`):
+
+| Event                    | Companion       | Strokes                                                                     |
+| ------------------------ | --------------- | --------------------------------------------------------------------------- |
+| PetSummoned (42)         | `blotmastiff`   | `scrawl 0.9/500 CHAR` · `×4 puff 0.15/400 DUST`                             |
+|                          | `quillfinch`    | `×4 leaf 0.1/600 OCHRE` (feather ticks)                                     |
+|                          | `hatchbeetle`   | `hex 0.6/500 CHAR` · `×3 puff 0.18/500 POISON`                              |
+|                          | `smudgemoth`    | `×5 mote 0.08/900 DUST r1`                                                  |
+|                          | any other       | the ring and sparkle drawn before (sketch soldiers are PR E's)              |
+| PetFell (44), then Blast | `hatchbeetle`   | Brood Burst: `cloud 1.6/1200 POISON`                                        |
+| PetMend (45)             | all             | `heal^1 0.25/600 LEAFY`, in place of the sparkle                            |
+
+Where the first draft was wrong, and what is built:
+
+- **PetOrder (46) reaches only the Tamer who gave it** (`netcode/src/zone/events.rs`), the HUD buttons send it too, and
+  the rally skills never do. The strokes "per companion" come from SkillCast, which everyone near receives.
+- **`scamper` is the id** (the draft's `scamper → swap`; `swap` is its behaviour). `swap` and `leap` skills fire as they
+  are cast, so Scamper and Bound have no wind-up.
+- **The sketches' wind-up is at the hero:** they target the caster, and the companion is drawn at its side.
+- **Pounce lands at the release:** the companions leap and strike at the hit point, not 300 ms later.
+- **Brood Burst** is only the Brood fork's: PetFell does not say whether a beetle bursts, so the cloud waits for the
+  Blast event that follows at the same point.
+- **Reach follows the content:** Lash 3.6 m (Crack 4.4), Whipcrack 3.4.
+- **Redraw** draws one heal cross per companion, not three, to stay in the budget at Graphics Low.
 
 ### 3.7 Glossator (ink `INDIGO`, red pen `RED`)
 
@@ -624,9 +678,9 @@ so there is no allocation and no particle.
 | ----------- | --------- | ------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------- |
 | Warden      | Barrier   | `ring` around the boots, `WHITE`, drawn 1.1 m wide. Alpha 0.35 + 0.65 × min(1, Barrier / 25 % of max life). A short `ripple` when it goes (broken or run out: the owner state does not tell them apart), 2 `spark` when a hit takes part of it | 1 H (+1 S or 2 T)        | sparks thinned              |
 | Emberwright | Heat      | `scorch` (`inkblot`, `CHAR`) under the hero, size 0.5 + 0.8 × Heat/100, alpha 0.45. At Overheat, one `puff` `ASH` rises every 400 ms | 1 H + 1 T / 400 ms   | puff thinned                |
-| Strider     | Breath    | at Breath ≥ 80, `puff` `WHITE` at the collar (`dy` 1.5) every 1.2 s, and `dots` 0.06 × 5 m ahead along the facing, alpha 0.5 | 1 H + 1 T / 1.2 s | `dots` kept, puff thinned   |
+| Strider     | Breath    | at Breath ≥ 80 % (a node that lowers Steady is not seen), `puff` `WHITE` at the collar (`dy` 1.5) every 1.2 s, and `dots` 0.06 × 5 m ahead along the facing, alpha 0.5 | 1 H + 1 T / 1.2 s | `dots` kept, puff thinned |
 | Cyborg      | Compute   | no world effect (§9 says none). When Compute reaches full: one `grid@self 1.0/400 CYAN` flash | 1 S per fill             | same                        |
-| Tamer       | Rapport   | `paw` dabs on a ring of 0.9 m round the boots, one per 20 Rapport (0–5), `OCHRE`, alpha 0.7; they brighten for 300 ms on a Tandem hit | up to 5 H              | up to 3 H                   |
+| Tamer       | Rapport   | `paw` dabs on a ring of 0.9 m round the boots, one per 20 Rapport (0–5), `OCHRE`, alpha 0.7; a new one is bright for 300 ms; on Bold Strokes they rush in to the hero. No Tandem flash: a Tandem strike is a plain Damage event | up to 5 H | up to 3 H |
 | Glossator   | Wet Ink   | one `mote` `INDIGO` falls from the hand (`dy` 1.1, gravity 9) every 1400 − 200 × Wet Ink ms, and `inkblot` 0.15 + 0.08 × Wet Ink under the hero, alpha 0.5 | 1 H + 1 T / interval | same                        |
 
 The Barrier ring and the Glossator Word quads count against the reserved band of §6.2. They are placed by
@@ -654,7 +708,8 @@ together.
 | resource effect (own hero)    | 6                | 4                                              |
 
 Recipes in §3 meet this budget. PR A adds a debug-only check, behind `VITE_DEBUG_TOOLS`, that counts the strokes of
-each recipe at load and logs any recipe over its category's budget. It counts `onHit` for one monster struck, and
+each recipe at load and logs any recipe over its category's budget. It counts `onHit` for one monster struck,
+`pack` for three companions (one if `solo`), `sprung` for one trap, and
 the Low column as another hero's cast is drawn at Graphics Low: no wind-up, no `dashring`, `dots` or `sheet`, thin
 strokes ×0.45. A pulse counts once, like an on-hit stamp, and the
 check also logs a cast that holds more than 6 marks. After PR C two recipes kept from before the phases are over
@@ -743,7 +798,8 @@ touches the sim or netcode also runs `cargo build -p rb_sim_world -p rb_sim_netc
    - Not in PR A, and built here with the first recipes that need them: `held` stamps (released by the buff's end or
      the next cast, §3.2) and the distance and crowd rules (§6.3).
    - Recipes for ids that do not exist yet wait for the kit PRs. Each kit PR adds its own rows in the same change.
-4. **PR D: Strider and Tamer recipes,** plus their resource effects.
+4. **PR D: Strider and Tamer recipes,** plus their resource effects. **Built**; new with it: `pack`, `sprung`, `lands`
+   and the stamp fields of §3.1.
    - Files: `skill-vfx.ts` and `resource-fx.ts`. The companion strokes hook the Pet events in `mmo-zone.ts`.
 5. **PR E: Glossator and Cyborg recipes,** plus their resource effects.
    - Files: `skill-vfx.ts` and `resource-fx.ts`. The Word held quads live in `resource-fx.ts`: one per written

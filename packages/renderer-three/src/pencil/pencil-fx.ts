@@ -289,6 +289,14 @@ export class PencilFx {
     }
   }
 
+  /** Ends `owner`'s held marks within `r` of a point: the one mark there is used up (a sprung trap). */
+  releaseHeldAt(owner: number, x: number, z: number, r: number): void {
+    for (let i = 0; i < this.live.length; i++) {
+      const p = this.live[i] as Particle;
+      if (p.left > 0 && p.owner === owner && (p.x - x) ** 2 + (p.z - z) ** 2 <= r * r) endHold(p);
+    }
+  }
+
   release(p: Particle | null | undefined): void {
     if (p) {
       p.hold = false;
