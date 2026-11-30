@@ -1,5 +1,9 @@
 {
   "buy_markup": 4,
+  "studio_stock": [
+    { "min_rep": 300, "rarity": "rare" },
+    { "min_rep": 600, "rarity": "legendary" }
+  ],
   "smith": {
     "size": 8,
     "slots": ["weapon", "offhand", "helm", "chest", "gloves", "legs", "boots"]

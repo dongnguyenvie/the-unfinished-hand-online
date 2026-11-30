@@ -426,6 +426,19 @@ fn vendors(cx: &mut Ctx) {
     {
         bad.push("a stock has 1..=8 rows and at least one slot".to_owned());
     }
+    let rising = v
+        .studio_stock
+        .windows(2)
+        .all(|p| p[0].min_rep < p[1].min_rep);
+    if !rising || v.studio_stock.first().is_some_and(|t| t.min_rep == 0) {
+        bad.push("studio_stock min_rep is positive and rises".to_owned());
+    }
+    if stocks
+        .iter()
+        .any(|s| v.studio_stock.len() > usize::from(s.size))
+    {
+        bad.push("studio_stock has no more tiers than a stock has rows".to_owned());
+    }
     for t in &v.tiers {
         if t.max_ilvl == 0 || t.rarity.iter().sum::<u32>() == 0 {
             bad.push(format!(
@@ -1141,6 +1154,16 @@ fn wars(cx: &mut Ctx) {
             "content/houses.json: {} houses, the game has {HOUSES}",
             db.houses.len()
         ));
+    }
+    for (i, h) in db.houses.rows().iter().enumerate() {
+        if h.holding_repair_off > 100 {
+            cx.err(
+                Kind::House,
+                i,
+                &h.key,
+                "holding_repair_off is a percent (0..=100)",
+            );
+        }
     }
     let a = p.arena;
     if a.ilvl == 0 || a.wait_s == 0 || a.fight_s == 0 {

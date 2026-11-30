@@ -1,5 +1,23 @@
 # Decisions
 
+## Studio stock and holding perks: reputation pins stock rows, Sepia repairs cheaper, Graphite's ghost-shop (2026-12-01)
+
+The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studio reputation") against the vendors.
+
+- **Reputation tiers pin smith and alchemist stock, there are no Studio quartermasters yet.** mmo.md §11.4 says tiers
+  "unlock house vendor stock"; the saga names a vendor per Studio (Bede, Lettice, Kit Chalker), but none is placed and
+  a common room is not built. Until they are, every town's stock carries it: `vendors.json` `studio_stock` pins one row
+  per tier reached, from the end (300 rep: the last row is rare; 600: the last is legendary, the one before rare). The
+  tiers match the house recipes' (100 opens the first). The cosmetics and aspects the spec also names wait for
+  cosmetics and the codex on the client.
+- **Holding perks follow the saga's table, not the earlier review.** Cheaper repair is Sepia's and the First-Draft
+  ghost-shop is Graphite's (the forge review had them crossed). Chalk's (spawns redrawn weekly) is not a shop perk and
+  is not built. Both act only in the territory the house holds, for its members, like the holding status:
+  `houses.json` `holding_repair_off` (Sepia 30 %) and `holding_ghost_stock` (Graphite: the first stock row is a
+  legendary). The shown repair price is the discounted one.
+- **Content format 27** (`vendors.studio_stock`, `houses.holding_repair_off`, `houses.holding_ghost_stock`). 26 is
+  held by the Tamer items PR (#230); whichever lands second takes the next free number.
+
 ## Cloned defensives and ultimates get their own profiles; the Cyborg's coefficients were not scaled anywhere (#201, 2026-12-01)
 
 - **The Cyborg's coefficients are used as written.** The sim multiplies `coef` by the weapon roll of every class

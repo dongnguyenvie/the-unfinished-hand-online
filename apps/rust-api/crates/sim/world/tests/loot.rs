@@ -1601,3 +1601,67 @@ fn loot_vendor_and_hazard_steps_do_not_allocate() {
     });
     assert_eq!(info.count_total, 0, "apply + tick allocated: {info:?}");
 }
+
+/// Studio stock (mmo.md §11.4): reputation pins the last rows to rare, then legendary. In a
+/// territory its house holds, a Graphite member's first row is a legendary (the ghost-shop) and a
+/// Sepia member repairs for less.
+#[test]
+fn studio_stock_and_holding_perks() {
+    use rb_sim_world::zone::systems::quests::log::QuestLog;
+    let mut w = town_zone(23);
+    let (a, smith) = join_at_npc(&mut w, "warden", SMITH);
+    let size = vendors::stock_size(db(), vendors::Vendor::Smith);
+    let rarity = |w: &ZoneWorld, i: u8| {
+        vendors::stock_item(w, a as usize, smith, vendors::Vendor::Smith, i)
+            .unwrap()
+            .rarity
+    };
+    let sort = |w: &mut ZoneWorld, house: &str, rep: i32| {
+        let mut log = QuestLog::new();
+        log.house = db().houses.find(house).unwrap() as u16;
+        log.rep = rep;
+        w.set_quests(a, &log);
+    };
+    let plain = |r: Rarity| matches!(r, Rarity::Common | Rarity::Magic | Rarity::Rare);
+    assert!(
+        (0..size).all(|i| plain(rarity(&w, i))),
+        "no tier before the sorting"
+    );
+
+    sort(&mut w, "chalk", 299);
+    assert!(plain(rarity(&w, size - 1)));
+    sort(&mut w, "chalk", 300);
+    assert_eq!(rarity(&w, size - 1), Rarity::Rare, "a Fellow's last row");
+    sort(&mut w, "chalk", 600);
+    assert_eq!(
+        rarity(&w, size - 1),
+        Rarity::Legendary,
+        "a Laureate's last row"
+    );
+    assert_eq!(rarity(&w, size - 2), Rarity::Rare);
+
+    // The ghost-shop: only Graphite, only where Graphite holds.
+    let graphite = db().houses.find("graphite").unwrap() as u8;
+    sort(&mut w, "graphite", 0);
+    assert!(plain(rarity(&w, 0)));
+    w.set_territory_owner(Some(graphite));
+    assert_eq!(rarity(&w, 0), Rarity::Legendary);
+    sort(&mut w, "chalk", 0);
+    assert!(plain(rarity(&w, 0)), "another house's member");
+
+    // Sepia's cheaper repair, where Sepia holds.
+    let mut broken = vendors::stock_item(&w, a as usize, smith, vendors::Vendor::Smith, 1).unwrap();
+    broken.durability = 0;
+    let full = vendors::repair_cost(db(), &broken);
+    assert!(full > 0);
+    sort(&mut w, "sepia", 0);
+    assert_eq!(vendors::repair_cost_for(&w, a as usize, &broken), full);
+    let sepia = db().houses.find("sepia").unwrap();
+    w.set_territory_owner(Some(sepia as u8));
+    let off = u32::from(db().houses.get(sepia).unwrap().holding_repair_off);
+    assert!(off > 0);
+    assert_eq!(
+        vendors::repair_cost_for(&w, a as usize, &broken),
+        full - full * off / 100
+    );
+}

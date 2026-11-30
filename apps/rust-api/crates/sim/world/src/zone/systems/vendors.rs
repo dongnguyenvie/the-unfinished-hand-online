@@ -10,7 +10,7 @@ use rb_sim_content::ContentDb;
 use rb_sim_content::common::{BaseSlot, NpcRole, Rarity};
 use rb_sim_content::ids::{BoonId, ItemBaseId};
 use rb_sim_content::items::ItemBaseDef;
-use rb_sim_content::world::{MountStock, StockRules, VendorRules, VendorTier};
+use rb_sim_content::world::{HOUSES, HouseDef, MountStock, StockRules, VendorRules, VendorTier};
 use rb_sim_math::len2;
 use rb_sim_rng::{Pcg32, hash_int, stream};
 
@@ -370,6 +370,45 @@ pub fn repair_cost(db: &ContentDb, item: &ItemInstance) -> u32 {
     ((f32::from(item.ilvl) * factor * f32::from(missing)) / f32::from(MAX_DURABILITY)).ceil() as u32
 }
 
+/// The house of avatar `a` (its row in `houses.json`) and its reputation; `None` before the
+/// sorting.
+fn studio(w: &ZoneWorld, a: usize) -> Option<(usize, u32)> {
+    let log = w.quests.logs.get(a)?;
+    let h = usize::from(log.house);
+    (h < HOUSES).then(|| (h, u32::try_from(log.rep).unwrap_or(0)))
+}
+
+/// The house of avatar `a`, when it holds this territory (§15.7).
+fn holding_house(w: &ZoneWorld, a: usize) -> Option<&HouseDef> {
+    let (h, _) = studio(w, a)?;
+    if w.territory_owner().map(usize::from) != Some(h) {
+        return None;
+    }
+    w.db.houses.get(h)
+}
+
+/// What avatar `a` pays to repair `item`: [`repair_cost`] less the holding house's
+/// `holding_repair_off` (Sepia's cheaper repair, saga "When it holds a territory").
+pub fn repair_cost_for(w: &ZoneWorld, a: usize, item: &ItemInstance) -> u32 {
+    let full = repair_cost(w.db, item);
+    let off = holding_house(w, a).map_or(0, |h| u64::from(h.holding_repair_off.min(100)));
+    full - (u64::from(full) * off / 100) as u32
+}
+
+/// The rarity stock row `i` of a `size`-row stock is pinned to for avatar `a`, if any: the
+/// ghost-shop's First-Draft piece in row 0, then the Studio tiers its reputation reached, the
+/// highest in the last row (§11.4).
+fn pinned_rarity(w: &ZoneWorld, a: usize, size: u8, i: u8) -> Option<Rarity> {
+    let (_, rep) = studio(w, a)?;
+    if i == 0 && holding_house(w, a).is_some_and(|h| h.holding_ghost_stock) {
+        return Some(Rarity::Legendary);
+    }
+    let tiers = &w.db.vendors.studio_stock;
+    let reached = tiers.iter().take_while(|t| rep >= t.min_rep).count();
+    let from_end = usize::from(size.checked_sub(1)?.checked_sub(i)?);
+    (from_end < reached).then(|| tiers[reached - 1 - from_end].rarity)
+}
+
 /// The stock day of the shared clock.
 #[inline]
 pub fn stock_day(w: &ZoneWorld) -> u32 {
@@ -614,6 +653,9 @@ pub fn stock_item(
             break;
         }
         roll -= wt;
+    }
+    if let Some(pinned) = pinned_rarity(w, a, rules.size, i) {
+        rarity = pinned;
     }
     Some(generate_item(
         db,
@@ -1065,7 +1107,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             if item.durability >= MAX_DURABILITY {
                 return (NothingToRepair, 0);
             }
-            let cost = repair_cost(w.db, &item);
+            let cost = repair_cost_for(w, a, &item);
             if w.goods[a].gold < cost {
                 return (NoGold, 0);
             }
@@ -1084,7 +1126,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                     && item.durability < MAX_DURABILITY
                 {
                     damaged = true;
-                    total = total.saturating_add(repair_cost(w.db, &item));
+                    total = total.saturating_add(repair_cost_for(w, a, &item));
                 }
             }
             if !damaged {

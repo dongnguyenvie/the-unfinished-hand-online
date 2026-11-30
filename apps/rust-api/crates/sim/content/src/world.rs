@@ -182,6 +182,10 @@ pub struct VendorRules {
     /// The mount the smith sells (`mmo.md` §13.3).
     #[serde(default)]
     pub mount: Option<MountStock>,
+    /// Studio stock (mmo.md §11.4): each tier a sorted character's house reputation reaches pins
+    /// one stock row, from the end, to its rarity; the highest tier takes the last row.
+    #[serde(default)]
+    pub studio_stock: Vec<StudioStock>,
 }
 
 /// A mount on a smith's shelf: always in stock, in the listed zones only, bound to the buyer.
@@ -193,6 +197,14 @@ pub struct MountStock {
     /// The level the buyer needs.
     pub level: u8,
     pub zones: Vec<ZoneId>,
+}
+
+/// A house reputation tier of the Studio stock.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudioStock {
+    pub min_rep: u32,
+    pub rarity: crate::common::Rarity,
 }
 
 impl VendorRules {
@@ -398,6 +410,13 @@ pub struct HouseDef {
     pub min_level: u8,
     /// The status a member of the house carries in a territory the house holds (§15.7).
     pub holding: crate::ids::StatusId,
+    /// Percent off repairs for a member in a territory the house holds.
+    #[serde(default)]
+    pub holding_repair_off: u8,
+    /// In a territory the house holds, a member's first stock row of a smith or alchemist is a
+    /// First-Draft piece: a legendary (the ghost-shop).
+    #[serde(default)]
+    pub holding_ghost_stock: bool,
 }
 
 /// A story chapter (mmo.md §13.9). Finishing it sets its flag, which opens the next ring.

@@ -1219,7 +1219,10 @@ in the `faction` columns always means a house.
   picks a house (the dialogue can recommend one from their answers). Changing house: once per season, at a gold
   cost and a reset of house reputation.
 - **House reputation** (`faction_rep`, tiers neutral → honoured → exalted) from house dailies and weeklies, world
-  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles.
+  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles. Built: house
+  recipes at 100, 300 and 600, and `vendors.json` `studio_stock` (300 pins a smith's or alchemist's last stock row
+  to rare, 600 to legendary); a holding house's members get `houses.json` perks in its territory (Sepia repairs for
+  less, Graphite's first stock row is a legendary ghost-shop piece).
 - **House cup**: every quest, event score, rift clear and lawful war kill also gives **house points**; the season's
   house cup ladder (§14.6) is the sum per house; the winning house gets a season-long cosmetic and a small xp buff.
 - Drives house chat, the Faction PK mode (§15.1), territory wars (§15.7), house quest chains and dailies.

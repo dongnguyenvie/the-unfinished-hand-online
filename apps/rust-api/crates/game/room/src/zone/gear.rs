@@ -12,7 +12,7 @@ use rb_sim_world::rpg::items::sell_value;
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::progression;
 use rb_sim_world::zone::systems::vendors::{
-    BUY_BACK, repair_cost, shop_size, stock_bought, stock_item, stock_price, vendor_at,
+    BUY_BACK, repair_cost_for, shop_size, stock_bought, stock_item, stock_price, vendor_at,
 };
 
 /// A check runs every this many ticks (a session's own phase) unless a diff is pending.
@@ -95,7 +95,7 @@ impl GearSync {
         }
         let sheet = &av.sheet[a];
         let sell = |i: &rb_sim_world::rpg::items::ItemInstance| sell_value(db, i);
-        let repair = |i: &rb_sim_world::rpg::items::ItemInstance| repair_cost(db, i);
+        let repair = |i: &rb_sim_world::rpg::items::ItemInstance| repair_cost_for(world, a, i);
         // Own items: bag and worn gear.
         let mut full = false;
         for slot in 0..SLOT_BUYBACK {
