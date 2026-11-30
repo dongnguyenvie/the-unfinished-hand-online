@@ -2,6 +2,7 @@
 // THIRD_PARTY_NOTICES.md) without the game bus: the scene calls the effect methods itself. Particles come from a
 // pool, so after warm-up a frame allocates nothing.
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
+import { BEAM_FX } from './drop-beams';
 import { GLYPH_FX } from './pencil-glyphs';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
@@ -49,7 +50,8 @@ export type FxType =
   | 'hex'
   | 'bit'
   | 'shock'
-  | (typeof GLYPH_FX)[number];
+  | (typeof GLYPH_FX)[number]
+  | (typeof BEAM_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -76,6 +78,7 @@ const FX_IDS: readonly FxType[] = [
   'bit',
   'shock',
   ...GLYPH_FX,
+  ...BEAM_FX,
 ];
 
 export interface FxOpts {
@@ -147,6 +150,8 @@ export interface AmbientContext {
 }
 
 const NO_OPTS: FxOpts = {};
+/** An upright quad's axis pitch (fx.js FX_VS `iMore.w`). */
+const UP = Math.PI / 2;
 
 /**
  * The particle types the Graphics setting may thin out (fx density below 1): sparks, dust and motes. Areas, rings,
@@ -357,6 +362,44 @@ export class PencilFx {
     d[o + 13] = aspect;
     d[o + 14] = 0;
     d[o + 15] = 0;
+    return true;
+  }
+
+  /**
+   * Like `put`, a quad standing upright: centred on (x, y, z), `half` wide each way and `aspect` times that high each
+   * way, turned about the vertical to face the camera (fx.js FX_VS, axis mode). A drop's beam (drop-beams.ts).
+   */
+  upright(
+    type: FxType,
+    x: number,
+    y: number,
+    z: number,
+    half: number,
+    aspect: number,
+    color: Vec3,
+    alpha: number,
+    seed: number,
+  ): boolean {
+    if (this.count >= MAX) return false;
+    const d = this.data;
+    const o = this.count++ * FX_FLOATS;
+    d[o] = x;
+    d[o + 1] = y;
+    d[o + 2] = z;
+    d[o + 3] = half;
+    d[o + 4] = this.T.get(type) ?? 0;
+    d[o + 5] = 0;
+    d[o + 6] = seed;
+    d[o + 7] = 0;
+    d[o + 8] = color[0];
+    d[o + 9] = color[1];
+    d[o + 10] = color[2];
+    d[o + 11] = alpha;
+    // Axis mode, the axis pitched straight up.
+    d[o + 12] = 2;
+    d[o + 13] = aspect;
+    d[o + 14] = 0;
+    d[o + 15] = UP;
     return true;
   }
 

@@ -1,5 +1,22 @@
 # Decisions
 
+## Great drops get a beam, an upgraded weapon a glow; its level rides in `EntityInfo.value` (2026-11-30)
+
+Issue 192 (docs/specs/client.md §10.3). A rare, legendary, unique or set item on the ground stands under a pencil beam
+tinted by its rarity, with a minimap mark and a drop sound per rarity; a worn weapon glows from +5 (faint) and +7
+(strong), on every hero and on its bag icon.
+
+- **No new program.** The beam is a case of the effect shader (`pillar`, one upright quad per drop put after the
+  particles each frame, so it ends with its drop and nothing is pooled or released) and the glow a branch of the gear
+  shader (a widened outline hull drawn as hatched strokes, a band up the blade). Both programs were already compiled
+  and warmed (issue 168), so neither costs a first draw in play. Graphics Low draws a smaller, flat beam and a still
+  glow.
+- **The weapon's upgrade level on the wire.** The appearance word of a piece has no free bit (row 9, unique 1, tier 3,
+  rarity 3), so the main-hand's upgrade level goes into bits 16..24 of an avatar's `EntityInfo.value`, above the
+  `u16` party id; the gear digest covers it, so a new level is sent again. `ZONE_WIRE_FINGERPRINT` moves on (`…0010`).
+- **Unique beams are gold**, as the issue asks, though a unique's accent pencil elsewhere (icons, worn trim) is wine;
+  a set piece keeps its green.
+
 ## Tamer: companions hit with the owner's build, two slots from the start, Full Page in the core (2026-11-30)
 
 Issues 199, 200 and 202. The class gate (#206, `docs/content/balance.md`) put a geared Tamer at 0.33–0.41× the

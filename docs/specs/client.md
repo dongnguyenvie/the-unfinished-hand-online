@@ -1970,6 +1970,29 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 
 ---
 
+### 10.3 Drop beams and upgrade glow (pencil renderer, issue 192)
+
+- **Beams.** A rare, legendary, unique or set item on the ground (`gear_item` figure, rarity class in `gear`) gets a
+  pencil beam (`pencil/drop-beams.ts`, effect `pillar`): about 13 m tall over a legendary (orange), unique (gold) or set
+  (green) drop, 3.4 m over a rare (mustard). `PencilView` puts one upright quad per beam into the effect list after
+  `fx.write` every frame (`PencilFx.upright`, the axis mode of `fx.js`), straight from the figures it draws: no
+  particle, nothing to release, and the beam is gone the frame its drop is picked up or despawns. At most 24 beams,
+  within 90 m of the camera's focus. **Graphics Low** (`quality` `low`): a beam three quarters the size, flat (no
+  climbing hatching or ticks). The minimap marks a legendary drop with blip kind 7 and a unique or set one with kind 8
+  (`minimap.js`): a larger dot in the rarity's colour with a ring.
+- **Drop sounds.** `LootDropped` of an own item: `item:rare`, `item:legendary` or `item:unique`
+  ([audio](../audio.md)).
+- **Upgrade glow.** An avatar's `EntityInfo.value` carries its main-hand weapon's upgrade level in bits 16..24 (the
+  party id below), and the gear digest covers it, so a new level is sent again. From **+5** the worn weapon glows
+  faintly (a sky pencil), from **+7** strongly (a flame pencil): in the gear pass the outline hull of the weapon is
+  widened and drawn as slanted strokes of the glow's pencil (a hatched aura), the metal takes the colour, and a strong
+  glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
+  bag, the character sheet and market and mail rows show a weapon from +5 with a CSS glow on its icon (`glow-1`,
+  `glow-2`; the strong one shimmers in steps unless reduced motion is asked for).
+- **Cost.** No new shader program (issue 168): the beam is a case of the effect shader, which compiles after the first
+  frame and draws from then on (motes, dust), the glow a branch of the gear shader (renderer.js `warmExtra`), and the
+  minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
+
 ## 11. HUD (`apps/web/src/features/hud`)
 
 Files:

@@ -17,7 +17,10 @@ vec3 blipColor(float kind) {
   if (kind < 2.5) return P_TEAL;
   if (kind < 3.5) return PAPER;
   if (kind < 4.5) return P_VERMILION;
-  return P_SUN;
+  if (kind < 6.5) return P_SUN;
+  // brushwild-online: a great drop (drop-beams.ts): 7 legendary orange, 8 unique gold.
+  if (kind < 7.5) return vec3(0.910, 0.439, 0.196);
+  return vec3(0.965, 0.769, 0.251);
 }
 
 // brushwild-online: the disc's colour at a screen pixel, split from drawMinimap so that the cache below draws it.
@@ -45,7 +48,7 @@ vec3 minimapDisc(vec2 px, vec3 page) {
     if (i >= uBlipCount) break;
     float bd = length((uBlips[i].xy - w) / uMapRect.w);
     float s = uBlips[i].w;
-    if (uBlips[i].z > 5.5) {
+    if (uBlips[i].z > 5.5 && uBlips[i].z < 6.5) {
       // brushwild-online: a quest's area, its radius in world metres: a light vermilion wash and rim under the pins.
       float ar = max(s / uMapRect.w, 5.0 * dpr);
       m = mix(m, P_VERMILION, 0.18 * smoothstep(ar + dpr, ar - dpr, bd) + 0.55 * smoothstep(1.6 * dpr, 0.5 * dpr, abs(bd - ar)));
@@ -53,6 +56,8 @@ vec3 minimapDisc(vec2 px, vec3 page) {
     }
     m = mix(m, INK_DARK, smoothstep(s + 2.0 * dpr, s + 1.0 * dpr, bd));
     m = mix(m, blipColor(uBlips[i].z), smoothstep(s + 0.6 * dpr, s - 0.2 * dpr, bd));
+    // brushwild-online: a great drop also gets a pencil ring in its colour, so it reads apart from a monster.
+    if (uBlips[i].z > 6.5) m = mix(m, blipColor(uBlips[i].z), 0.9 * smoothstep(1.3 * dpr, 0.4 * dpr, abs(bd - s - 3.2 * dpr)));
   }
   vec2 north = vec2(dot(vec2(0.0, -1.0), mapR), dot(vec2(0.0, -1.0), mapF)) * (uMapRect.z - 9.0 * dpr);
   float nd = length(d - north);

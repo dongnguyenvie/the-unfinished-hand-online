@@ -11,7 +11,7 @@ use rb_sim_content::common::{MonsterRank, Rarity};
 use rb_sim_content::ids::{ItemBaseId, MaterialId, MonsterId};
 
 use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
-use crate::rpg::items::{RollOptions, generate_item};
+use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
 use crate::zone::systems::quests::engine;
 use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
 use crate::zone::systems::{loot, progression, quests, skills, zones};
@@ -71,13 +71,16 @@ pub enum DebugOp {
     SetGold {
         gold: u32,
     },
-    /// An item of `base` into the bag, `rarity` 0..=4 (common … unique); worn at once when
-    /// `equip`.
+    /// An item of `base` into the bag, `rarity` 0..=4 (common … unique), at upgrade level
+    /// `upgrade` (`+0..=+10`); worn at once when `equip`, or dropped on the ground beside the
+    /// hero instead when `ground` (its beam and sound, issue 192).
     GiveItem {
         base: DebugName,
         ilvl: u16,
         rarity: u8,
         equip: bool,
+        upgrade: u8,
+        ground: bool,
     },
     GiveMaterial {
         material: DebugName,
@@ -210,7 +213,9 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             ilvl,
             rarity,
             equip,
-        } => give_item(w, a, base, ilvl, rarity, equip),
+            upgrade,
+            ground,
+        } => give_item(w, a, base, ilvl, rarity, (equip, upgrade, ground)),
         DebugOp::GiveMaterial { material, count } => {
             let Some(i) = w.db.materials.find(material.as_str()) else {
                 return DebugOutcome::Unknown("material");
@@ -350,14 +355,14 @@ fn give_item(
     base: DebugName,
     ilvl: u16,
     rarity: u8,
-    equip: bool,
+    (equip, upgrade, ground): (bool, u8, bool),
 ) -> DebugOutcome {
     let Some(b) = w.db.item_bases.find(base.as_str()) else {
         return DebugOutcome::Unknown("item base");
     };
     let uid = loot::take_uid(w);
     let class_id = w.avatars.sheet[a].class_id;
-    let item = generate_item(
+    let mut item = generate_item(
         w.db,
         &mut w.rng_loot,
         uid,
@@ -369,6 +374,12 @@ fn give_item(
             ..RollOptions::default()
         },
     );
+    item.upgrade = upgrade.min(MAX_UPGRADE);
+    if ground {
+        let mv = w.avatars.mv[a];
+        loot::scatter_one(w, loot::DropPayload::Item(item), a as u16, mv.x, mv.z);
+        return DebugOutcome::Done;
+    }
     let sheet = &mut w.avatars.sheet[a];
     let Some(at) = add_to_bag(&mut sheet.inventory.bag, item) else {
         return DebugOutcome::Refused("bag full");

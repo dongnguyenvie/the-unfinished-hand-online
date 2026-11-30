@@ -5,7 +5,7 @@
 //!
 //! | kind | def | level | rank | affix_mask | look | value |
 //! |---|---|---|---|---|---|---|
-//! | avatar | class id | level | cloak `LookId + 1` | face and hair style | tunic `LookId` u8, hair u8, gear digest u16 | party id |
+//! | avatar | class id | level | cloak `LookId + 1` | face and hair style | tunic `LookId` u8, hair u8, gear digest u16 | party id u16, weapon upgrade u8 |
 //! | monster | monster def | level | `MonsterRank` | affix mask | — | personal-to slot |
 //! | npc | npc def | — | role | — | — | site |
 //! | drop | item base, material or tonic tier | item level (items only) | rarity | 1: a satchel | gold or count; an item: unique row + 1 | drop id |
