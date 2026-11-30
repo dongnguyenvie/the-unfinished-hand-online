@@ -47,6 +47,8 @@ import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
 import { Pets } from './pets';
 import { PetFrames } from './pets-ui';
+import { Companion } from './companion';
+import { CompanionFrame, CompanionPanel } from './companion-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -327,6 +329,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   });
   /** The tamer's companion frames (a class without companions shows none). */
   const pets = new Pets(content);
+  /** The story companion of every other class (nothing before its quest). */
+  const companion = new Companion();
 
   // The debug kit (docs/debug-kit.md): `window.__debug` and the F9 overlay. The flag is a build-time literal, so a build
   // without `VITE_DEBUG_TOOLS=1` drops this branch and the module with it.
@@ -564,6 +568,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       quests: quests.value as Quests,
       walk,
       pets,
+      companion,
       content,
       ticket,
       heroName: c.name,
@@ -769,6 +774,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     <>
                       <PartyFrame s={s} content={content} />
                       <PetFrames p={pets} />
+                      {eco && <CompanionFrame p={companion} e={eco} c={content} />}
                       <SocialLeft s={s} online={o && <OnlineButton o={o} id="online-chat-button" />} />
                     </>
                   ),
@@ -829,6 +835,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {s && <PersonCard s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
         {hud.screen.value === 'game' && eco && <SlotCard e={eco} c={content} />}
+        {hud.screen.value === 'game' && eco && panel === 'companion' && (
+          <CompanionPanel p={companion} e={eco} c={content} />
+        )}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {touchMode.value && <RotateHint />}
         {hud.screen.value === 'title' && (

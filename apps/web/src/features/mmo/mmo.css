@@ -1960,6 +1960,29 @@ body.touch #hotbar .slot .cost {
 .mmo-pet .bar.hp i {
   background: #8cb44e;
 }
+/* The story companion's frame (companion-ui.tsx) is one button that opens its sheet. */
+#companion {
+  padding: 6px 12px 8px;
+  flex: none;
+}
+.mmo-companion {
+  all: unset;
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  cursor: pointer;
+}
+.mmo-companion:focus-visible {
+  outline: 2px solid var(--pen);
+  outline-offset: 2px;
+}
+.mmo-companion.away > * {
+  opacity: 0.55;
+}
+.mmo-companion-roles .btn.on {
+  border-width: 2px;
+  font-weight: 700;
+}
 .mmo-pet.empty .who {
   font-size: 15px;
 }
@@ -3096,7 +3119,8 @@ body.touch #tracker .mmo-tracker-line {
 
 /* Party and pet frames: under the menu row, the tracker after them. */
 body.touch #party,
-body.touch #pets {
+body.touch #pets,
+body.touch #companion {
   --party-top: 146px;
   position: absolute;
   left: calc(10px + var(--sl));
@@ -3318,6 +3342,26 @@ body.touch #party.open {
 body.touch:not(.hud-compact) .hud-left:has(#party.folded, #party.invite-only):not(:has(#pets)) ~ .hud-right #tracker {
   margin-top: 46px;
 }
+/* The story companion takes the pets' place (a hero has one or the other): one small pill under the folded party
+   pill when there is one, hidden while the party frame is open; the tracker moves down by it. */
+body.touch .hud-left:has(#party.folded, #party.invite-only) #companion {
+  margin-top: 46px;
+}
+body.touch .hud-left:has(#party.open) #companion {
+  display: none;
+}
+body.touch #companion .who {
+  font-size: 14px;
+}
+body.touch #companion .bar {
+  height: 5px;
+}
+body.touch:not(.hud-compact) .hud-left:has(#companion) ~ .hud-right #tracker {
+  margin-top: 50px;
+}
+body.touch:not(.hud-compact) .hud-left:has(#party.folded, #party.invite-only):has(#companion) ~ .hud-right #tracker {
+  margin-top: 96px;
+}
 
 /* The social, house, PK and ladder buttons and the mail count are rows of the menu sheet (TouchMenuRows), so the
    right side keeps only the minimap over the skills. The PK timer stays, small, under the minimap. */
@@ -3461,7 +3505,8 @@ body.touch .overlay.menu .btn {
   }
   body.touch #tracker,
   body.touch #party,
-  body.touch #pets {
+  body.touch #pets,
+  body.touch #companion {
     --party-top: calc(138px + var(--st));
     top: var(--party-top);
   }

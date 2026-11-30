@@ -102,6 +102,21 @@ pub enum InvAction {
     Discard {
         bag: u16,
     },
+    /// The story companion (mmo.md §13.10): its role, a tree node, a tree reset and its gear.
+    CompanionRole {
+        role: u8,
+    },
+    CompanionLearn {
+        node: u8,
+    },
+    CompanionReset,
+    CompanionEquip {
+        bag: u16,
+    },
+    /// Gear slot 0 weapon, 1 relic.
+    CompanionUnequip {
+        slot: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -542,6 +557,11 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             InvAction::Sort => InvOp::Sort,
             InvAction::Junk { bag, junk } => InvOp::Junk { bag, junk },
             InvAction::Discard { bag } => InvOp::Discard { bag },
+            InvAction::CompanionRole { role } => InvOp::CompanionRole { role },
+            InvAction::CompanionLearn { node } => InvOp::CompanionLearn { node },
+            InvAction::CompanionReset => InvOp::CompanionReset,
+            InvAction::CompanionEquip { bag } => InvOp::CompanionEquip { bag },
+            InvAction::CompanionUnequip { slot } => InvOp::CompanionUnequip { slot },
         }),
         ActionOp::Vendor { npc, op } => {
             let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;

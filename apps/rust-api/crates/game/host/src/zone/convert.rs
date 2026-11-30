@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
-    self, BondDto, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MAIL_TITLE_REF, MailClaimDto, MailDto,
-    MarketOpDto, PetEntryDto, PetsDto, PkKillDto, Place, RestDto, SatchelDto, StockDto,
+    self, BondDto, BoonDto, CharacterDto, CharacterSaveDto, CompanionDto, EQUIP_SLOTS, ItemDto,
+    ItemSource, LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MAIL_TITLE_REF, MailClaimDto,
+    MailDto, MarketOpDto, PetEntryDto, PetsDto, PkKillDto, Place, RestDto, SatchelDto, StockDto,
     VendettaDto, ZoneKey, ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
@@ -34,6 +34,7 @@ use rb_sim_world::rpg::items::{
 use rb_sim_world::rpg::mastery::MasteryAlloc;
 use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
 use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_tree};
+use rb_sim_world::zone::systems::companion::CompanionSave;
 use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress, FlagBitset};
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
 use rb_sim_world::zone::systems::mail::{MAIL_ITEMS, MailDelivery, Mailbox, NO_TITLE};
@@ -245,6 +246,11 @@ fn inventory_of(c: &CharacterDto, db: &ContentDb) -> Inventory {
             Place::Equip => {
                 if let Some(&slot) = EquipSlot::ALL.get(usize::from(d.slot)) {
                     inv.equipment.set(slot, Some(it));
+                }
+            }
+            Place::Companion => {
+                if let Some(s) = inv.companion.get_mut(usize::from(d.slot)) {
+                    *s = Some(it);
                 }
             }
             Place::Stash | Place::Escrow => {}
@@ -554,7 +560,62 @@ pub(crate) fn record_of(
         pk: pk_of(c, now_unix_ms),
         cup_points: 0,
         pets: pets_of(st.journey.pets.as_ref(), db),
+        companion: companion_of(&st.companion, db),
     })
+}
+
+// ---- The story companion ---------------------------------------------------------------------
+
+/// The sim form of `state.companion`; a role or node the content no longer has drops out (the
+/// sim drops picks the tree no longer allows).
+fn companion_of(d: &CompanionDto, db: &ContentDb) -> CompanionSave {
+    let mut out = CompanionSave {
+        role: db.companions.find(&d.role).map_or(0, |i| i as u8),
+        down_s: d.down_s,
+        hp: if d.hp > 0.0 { d.hp } else { 1.0 },
+        ..CompanionSave::EMPTY
+    };
+    for (role, picks) in db.companions.rows().iter().zip(out.picks.iter_mut()) {
+        let Some(taken) = d.nodes.get(&role.key) else {
+            continue;
+        };
+        for (n, node) in role.nodes.iter().enumerate().take(8) {
+            if taken.contains(&node.key) {
+                *picks |= 1 << n;
+            }
+        }
+    }
+    out
+}
+
+/// `state.companion` of a save. A character that never touched its companion keeps the record it
+/// came with.
+fn companion_dto(s: &CompanionSave, base: &CompanionDto, db: &ContentDb) -> CompanionDto {
+    if *s == CompanionSave::EMPTY && *base == CompanionDto::default() {
+        return CompanionDto::default();
+    }
+    let mut nodes = BTreeMap::new();
+    for (role, &picks) in db.companions.rows().iter().zip(s.picks.iter()) {
+        let taken: Vec<String> = role
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(n, _)| *n < 8 && picks & (1 << n) != 0)
+            .map(|(_, node)| node.key.clone())
+            .collect();
+        if !taken.is_empty() {
+            nodes.insert(role.key.clone(), taken);
+        }
+    }
+    CompanionDto {
+        role: db
+            .companions
+            .get(usize::from(s.role))
+            .map_or_else(String::new, |r| r.key.clone()),
+        nodes,
+        down_s: s.down_s.clamp(0.0, 600.0),
+        hp: s.hp.clamp(0.0, 1.0),
+    }
 }
 
 // ---- Tamer companions ------------------------------------------------------------------------
@@ -1077,6 +1138,20 @@ pub(crate) fn save_of(
             items.push(d);
         }
     }
+    for (slot, it) in inv.companion.iter().enumerate() {
+        if let Some(it) = it
+            && let Some(d) = item_dto(
+                it,
+                Place::Companion,
+                slot as u16,
+                priors.get(it.uid),
+                source_of(it),
+                db,
+            )
+        {
+            items.push(d);
+        }
+    }
     for d in &base.items {
         if db.item_bases.find(&d.base).is_none()
             && !items
@@ -1136,6 +1211,7 @@ pub(crate) fn save_of(
     });
     super::quests::write_journey(&rec.quests, &base.state.journey, &mut state.journey, db);
     state.journey.pets = pets_dto(&rec.pets, db);
+    state.companion = companion_dto(&rec.companion, &base.state.companion, db);
     state.journey.codex = (0..db.aspects.len())
         .filter(|&i| rec.craft.codex.has(AspectId(i as u16)))
         .filter_map(|i| db.aspects.get(i).map(|a| a.key.clone()))
@@ -1285,6 +1361,7 @@ mod tests {
                 gems: BTreeMap::new(),
                 potions: 0,
                 potion_tier: 0,
+                companion: Default::default(),
                 journey: JourneyDto::default(),
                 flags: Vec::new(),
                 tally: TallyDto::default(),
@@ -1533,6 +1610,7 @@ mod item_tests {
                 gems: BTreeMap::new(),
                 potions: 3,
                 potion_tier: 1,
+                companion: Default::default(),
                 journey: JourneyDto {
                     zones,
                     lands: vec![BIOMES[0].key.to_owned(), BIOMES[3].key.to_owned()],
@@ -1703,6 +1781,52 @@ mod item_tests {
         let save2 = save_of(&again, &rec2, &ticket(2), db(), 0, Some(ZONE), None);
         assert_eq!(sorted(save2.items), sorted(save.items));
         assert_eq!(save2.state.journey, save.state.journey);
+    }
+
+    /// The story companion (§13.10): `state.companion` and its two `place` 4 rows become the
+    /// sim's record and save back the same; unknown keys drop out.
+    #[test]
+    fn the_story_companion_round_trips_through_a_save() {
+        let mut c = character();
+        let ring = db()
+            .item_bases
+            .rows()
+            .iter()
+            .position(|b| b.slot == rb_sim_content::common::BaseSlot::Ring)
+            .unwrap();
+        let mut weapon = c.items[0].clone();
+        (weapon.uid, weapon.place, weapon.slot) = (90, Place::Companion, 0);
+        let relic = row(91, Place::Companion, 1, ring);
+        c.items.push(weapon);
+        c.items.push(relic);
+        c.state.companion = CompanionDto {
+            role: "mender".into(),
+            nodes: BTreeMap::from([(
+                "mender".into(),
+                vec!["steady_hand".into(), "quick_hand".into()],
+            )]),
+            down_s: 4.0,
+            hp: 0.5,
+        };
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.inventory.companion[0].unwrap().uid, 90);
+        assert_eq!(rec.sheet.inventory.companion[1].unwrap().uid, 91);
+        assert_eq!(rec.companion.role, 2);
+        assert_eq!(rec.companion.picks, [0, 0, 0b101]);
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.companion, c.state.companion);
+        assert_eq!(sorted(save.items), sorted(c.items.clone()));
+
+        c.state.companion.role = "no_such_role".into();
+        c.state.companion.nodes = BTreeMap::from([("gone".into(), vec!["x".into()])]);
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!((rec.companion.role, rec.companion.picks), (0, [0; 3]));
+
+        // A character that never had one keeps an empty record.
+        let c = character();
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.companion, CompanionDto::default());
     }
 
     /// A save from before mounts (issue 211): ten-slot loadouts and no mount row. It loads with

@@ -151,6 +151,31 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let _ = writeln!(s, "];");
     let _ = writeln!(
         s,
+        "/** Per `COMPANION_KEYS` row (a role): its tree nodes in order: key, `CompanionEffect` (0 life, 1 damage, 2 armor, 3 haste, 4 taunt, 5 mend, 6 cleave, 7 pierce, 8 shield) and the earlier node indices any one of which opens it. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const COMPANION_NODES: readonly (readonly {{ readonly key: string; readonly effect: number; readonly requires: readonly number[] }}[])[] = ["
+    );
+    for c in db.companions.rows() {
+        let nodes: Vec<String> = c
+            .nodes
+            .iter()
+            .map(|n| {
+                let req: Vec<String> = n.requires.iter().map(u8::to_string).collect();
+                format!(
+                    "{{ key: '{}', effect: {}, requires: [{}] }}",
+                    n.key,
+                    n.effect as u8,
+                    req.join(", ")
+                )
+            })
+            .collect();
+        let _ = writeln!(s, "  [{}],", nodes.join(", "));
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
         "/** Per `NOTEBOOK_KEYS` row: its `TITLE_KEYS` reward and its page keys in reading order (text `notebook.<id>.page.<page>`). */"
     );
     let _ = writeln!(

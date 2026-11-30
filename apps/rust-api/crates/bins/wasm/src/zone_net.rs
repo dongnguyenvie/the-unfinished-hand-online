@@ -82,7 +82,9 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// id | phase << 16, duel end]`, then the endgame state `[world tier | highest open tier << 8
 /// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`, then
 /// the companions `[order | slots << 8]` and per roster entry `[wire id | pet << 16, hp | bond
-/// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the quest slots
+/// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the story companion
+/// `[flags | role << 8 | picks << 16 | free points << 24, hp | weapon % << 8 | relic % << 16,
+/// ready tick]` (flags 0: none), then the quest slots
 /// (`ZONE_QUEST_WORDS` each), then per nemesis (§14.10) `[monster | wire id << 16, level |
 /// first name << 8 | second name << 16]` (monster `0xFFFF` for none, wire id `0xFFFF` while it
 /// is away), then the ink flood here (§14.11): `[end tick (0: none), ink | opened << 16 |
@@ -90,7 +92,8 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
 const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
 const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
-const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
+const ZONE_OWNER_COMPANION: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
+const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_COMPANION + 3;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
 const ZONE_OWNER_PETS: u32 = ZONE_OWNER_ENDGAME + 3;
@@ -337,6 +340,11 @@ impl ZoneSim {
             w[2 + i * 3] = u32::from(e.hp) | (u32::from(e.bond) << 8);
             w[3 + i * 3] = e.ready;
         }
+        let c = &p.companion;
+        let w = &mut self.owner[ZONE_OWNER_COMPANION as usize..];
+        w[0] = u32::from_le_bytes([c.flags, c.role, c.picks, c.free]);
+        w[1] = u32::from_le_bytes([c.hp, c.weapon, c.relic, 0]);
+        w[2] = c.ready;
         let slots = &mut self.owner[ZONE_OWNER_QUESTS as usize..];
         let (slots, _) = slots.as_chunks_mut::<{ ZONE_QUEST_WORDS as usize }>();
         for (w, q) in slots.iter_mut().zip(o.quests.iter()) {
@@ -964,7 +972,9 @@ impl ZoneSim {
 
     /// An inventory step (P29): 0 equip (`a` bag, `b` slot or `0xFF` for the default), 1 unequip
     /// (`a` slot, `b` bag or `0xFFFF` for the first free), 2 move (`a` from, `b` to), 3 sort,
-    /// 4 junk mark (`a` bag, `b` 1 on), 5 discard (`a` bag). Unknown ops return `u32::MAX`.
+    /// 4 junk mark (`a` bag, `b` 1 on), 5 discard (`a` bag); the story companion: 6 role (`a`),
+    /// 7 learn tree node (`a`), 8 reset the tree, 9 give it the bag item `a`, 10 take back its
+    /// gear slot `a`. Unknown ops return `u32::MAX`.
     pub fn zone_inventory(&mut self, op: u8, a: u32, b: u32) -> u32 {
         let (a8, a16) = (
             u8::try_from(a).unwrap_or(u8::MAX),
@@ -990,6 +1000,11 @@ impl ZoneSim {
                 junk: b != 0,
             },
             5 => InvAction::Discard { bag: a16 },
+            6 => InvAction::CompanionRole { role: a8 },
+            7 => InvAction::CompanionLearn { node: a8 },
+            8 => InvAction::CompanionReset,
+            9 => InvAction::CompanionEquip { bag: a16 },
+            10 => InvAction::CompanionUnequip { slot: a8 },
             _ => return u32::MAX,
         };
         self.act(ActionOp::Inventory(i))

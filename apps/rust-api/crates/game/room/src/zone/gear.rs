@@ -6,8 +6,10 @@ use rb_sim_content::ContentDb;
 use rb_sim_netcode::EncodeError;
 use rb_sim_netcode::zone::{
     COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_SLOTS, GearProgress,
-    GearWriter, ItemBlock, SHOP_SLOTS, SLOT_BUYBACK, SLOT_SHOP, counts_of, item_block, own_slot,
+    GearWriter, ItemBlock, SHOP_SLOTS, SLOT_BUYBACK, SLOT_COMPANION, SLOT_SHOP, counts_of,
+    item_block, own_slot,
 };
+use rb_sim_world::rpg::inventory::COMPANION_SLOTS;
 use rb_sim_world::rpg::items::sell_value;
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::progression;
@@ -105,6 +107,15 @@ impl GearSync {
             if !self.diff_item(slot, b) {
                 full = true;
                 break;
+            }
+        }
+        // The story companion's gear.
+        for slot in SLOT_COMPANION..SLOT_COMPANION + COMPANION_SLOTS {
+            if !full
+                && let Some(b) = own_slot(db, sheet, slot, sell, repair)
+                && !self.diff_item(slot, b)
+            {
+                full = true;
             }
         }
         // Buy-back.

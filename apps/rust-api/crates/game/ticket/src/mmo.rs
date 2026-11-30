@@ -531,6 +531,8 @@ pub const EQUIP_SLOTS: [&str; 11] = [
 pub const STASH_TABS: u16 = 3;
 pub const STASH_TAB_SIZE: u16 = 50;
 pub const BAR_SIZE: usize = 6;
+/// The story companion's gear slots (`Place::Companion`, §13.10).
+pub const COMPANION_SLOTS: u16 = 2;
 /// `hp` / `resource` that the node clamps to the maximum at load (the reference's `1e9`): a new
 /// character, whose derived stats only the sim knows.
 pub const FILL_AT_LOAD: i32 = i32::MAX;
@@ -578,6 +580,8 @@ coded!(
         Equip = 1,
         Stash = 2,
         Escrow = 3,
+        /// The story companion's gear (§13.10): slot 0 its weapon, 1 its relic.
+        Companion = 4,
     }
 );
 
@@ -885,6 +889,21 @@ pub struct PetsDto {
     pub bonds: BTreeMap<String, BondDto>,
 }
 
+/// The story companion (`characters.companion`, §13.10) beside its gear, which is `items` rows.
+/// All default for a character without one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CompanionDto {
+    /// A `content/companions.json` key; empty is the first role.
+    pub role: String,
+    /// Per role key: the node keys taken in its tree.
+    pub nodes: BTreeMap<String, Vec<String>>,
+    /// Seconds until a fallen one gets up.
+    pub down_s: f32,
+    /// Its life fraction; 0 is full.
+    pub hp: f32,
+}
+
 fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
@@ -1078,6 +1097,9 @@ pub struct CharacterStateDto {
     pub potions: u16,
     pub potion_tier: u8,
     pub journey: JourneyDto,
+    /// The story companion (§13.10).
+    #[serde(default)]
+    pub companion: CompanionDto,
     /// Story flags bitset, bit i = content flag i (append-only list).
     pub flags: Vec<u8>,
     pub tally: TallyDto,

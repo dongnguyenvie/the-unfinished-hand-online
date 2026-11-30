@@ -1,5 +1,27 @@
 # Decisions
 
+## Story companion: Corvin for every class but the Tamer, on the pet runtime in its own pool block (2026-12-01)
+
+Issue 190 ([mmo.md §13.10](specs/mmo.md)).
+
+- **The Tamer gets no story companion** (the alternative was that it takes a pet slot). A Tamer already has company
+  and a pet gear target (#203); taking a slot would trade a build choice (and `petSlots` points) for a weaker body
+  that pet stats do not scale. The Tamer is not offered the quest, and the sim also refuses it the companion
+  whatever its flags say. The rule is the class, not "has a `summon` skill": sketch soldiers (#189) would otherwise
+  take Corvin from the class that gets them.
+- **Reuse by pool block, not by copy.** The body is a `Pet` with `kind` `0x100 + role`, so the AI, monster
+  targeting, threat, specials, damage and entity replication work unchanged. It sits after all pet slots
+  (`Pets::companion_slot`), so pet caps, rosters, orders and bonds never see it. The price is 128 more wire ids:
+  `ZONE_INSTANCE_CAP` 2 752, `RENDER_CONTRACT_VERSION` 4. Also `ZONE_WIRE_FINGERPRINT` …0019 and content format 31.
+- **No player fights.** He steps back in duels and arenas and never targets or is hit by a player, so PvP balance
+  does not change. He does count in solo rifts and dungeons, ladder runs included, as a Tamer's pets do.
+- **Gear is a flat bonus** by rarity, upgrade and item level, not the item's affixes: affixes are rolled for a hero
+  and most would mean nothing on him.
+- **Gear items are `items` rows (`place` 4)**, not JSON inside `characters.companion`, so uid ownership, dupe
+  refusal and export or purge cover them with no new rule.
+- **Deploy order:** run the migration first, then the API, worker and game nodes together with the web client. An old
+  worker or API cannot read a save with `place: companion`.
+
 ## Skill UI: tree, bar and phone, with no wire or sim change (2026-12-01)
 
 Issue #208. Everything is worked out in the web client from what the server already sends.

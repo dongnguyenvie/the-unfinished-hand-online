@@ -26,8 +26,8 @@ use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use combat::{
-    BoonDef, ClassDef, ClusterDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef, SkillDef, StatDef,
-    StatusDef,
+    BoonDef, ClassDef, ClusterDef, CompanionDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef,
+    SkillDef, StatDef, StatusDef,
 };
 use dialogue::DialogueDef;
 use endgame::{BossDef, KeyAffixDef, NemesisRules, RiftRules, WorldTierDef};
@@ -118,6 +118,7 @@ keyed!(
     BossDef,
     SeasonDef,
     PetDef,
+    CompanionDef,
     NotebookDef,
 );
 
@@ -265,6 +266,8 @@ pub struct ContentDb {
     pub item_sets: Table<ItemSetDef>,
     /// Tamer companions (`docs/content/variety.md`).
     pub pets: Table<PetDef>,
+    /// The story companion's roles (mmo.md §13.10).
+    pub companions: Table<CompanionDef>,
     /// Lore notebooks of torn pages (issue #195).
     pub notebooks: Table<NotebookDef>,
     pub clusters: Vec<ClusterDef>,

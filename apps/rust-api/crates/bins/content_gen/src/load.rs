@@ -83,6 +83,7 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::Season => "seasons",
         Kind::ItemSet => "item_sets",
         Kind::Pet => "pets",
+        Kind::Companion => "companions",
         Kind::Notebook => "notebooks",
         Kind::Local => "",
     }
@@ -318,6 +319,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             seasons: table(Kind::Season, r(Kind::Season), None, e),
             item_sets: table(Kind::ItemSet, r(Kind::ItemSet), None, e),
             pets: table(Kind::Pet, r(Kind::Pet), None, e),
+            companions: table(Kind::Companion, r(Kind::Companion), None, e),
             notebooks: table(Kind::Notebook, r(Kind::Notebook), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),

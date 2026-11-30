@@ -189,6 +189,7 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
         gems: BTreeMap::new(),
         potions: START_POTIONS,
         potion_tier: 0,
+        companion: Default::default(),
         journey: JourneyDto {
             ways: vec![home.clone()],
             waystone: Some(home),
