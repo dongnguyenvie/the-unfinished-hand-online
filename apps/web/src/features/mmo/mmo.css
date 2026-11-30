@@ -3573,7 +3573,7 @@ body.touch .confirm .btn {
 }
 /* Inside another app's browser (touch-ui.tsx, shared/in-app-browser.ts): a warning card in vermilion ink in place of
    the rotation-lock card, with two side-by-side buttons (open in the browser, copy the link), the address to copy by
-   hand, and "Play anyway" in full width below. */
+   hand, and the two ways to play anyway side by side below. */
 #rotate-hint .rotate-in-app {
   display: grid;
   gap: 10px;
@@ -3615,7 +3615,7 @@ body.touch .confirm .btn {
 #rotate-hint .rotate-play {
   width: 100%;
   min-height: 48px;
-  font-size: 18px;
+  font-size: 17px;
 }
 #rotate-hint p.rotate-copied {
   grid-column: 1 / -1;
@@ -3626,7 +3626,7 @@ body.touch .confirm .btn {
 #rotate-hint p.rotate-copied[data-ok='0'] {
   color: var(--red-ink);
 }
-/* The way out under the rotation-lock card (touch-ui.tsx): copy the link and play anyway, side by side. Hidden, its
+/* The way out under the rotation-lock card (touch-ui.tsx): the two ways to play anyway, then copy the link. Hidden, its
    place kept, until four seconds after the hint comes up (the lock card's mark, same clock: no timer in script), so
    an app's browser the user agent did not give away never traps a player. */
 #rotate-hint .rotate-escape {
@@ -3636,8 +3636,27 @@ body.touch .confirm .btn {
   margin-top: 4px;
   animation: rotate-escape-show 0.4s ease-out 4s both;
 }
+#rotate-hint .rotate-escape > .btn {
+  grid-column: 1 / -1;
+}
+/* The two ways to play anyway (touch-ui.tsx PlayChoices), side by side on either card: Xoay ngang (rotated mode) and
+   Chơi dọc (upright), how to hold the phone for the first below. */
+#rotate-hint .rotate-choices {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
 #rotate-hint .rotate-escape .rotate-play {
   min-height: 44px;
+}
+/* How to hold the phone for rotated mode (app/rotated-mode.ts), under the two choices. */
+#rotate-hint p.rotate-play-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--dim);
+  font-size: 14px;
+  text-align: center;
 }
 @keyframes rotate-escape-show {
   from {

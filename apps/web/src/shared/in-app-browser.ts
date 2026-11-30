@@ -1,8 +1,8 @@
 // The browser inside another app (Facebook, Messenger, Instagram, Threads, Zalo, TikTok, ...; an Android WebView or an
 // iOS WKWebView of an app it cannot name). Only their user agents tell them apart (docs/decisions.md); a miss treats
-// the page as a real browser's, and the rotate hint's delayed Chơi luôn (touch-ui.tsx) is there for that. They cannot
-// add to the Home Screen (install-guide.tsx) and some never turn sideways (Facebook's on iPhone), so the rotate hint
-// offers to open the page in Safari or Chrome. Platform and app, never the language.
+// the page as a real browser's, and the rotate hint's delayed way out (Xoay ngang, Chơi dọc; touch-ui.tsx) is there
+// for that. They cannot add to the Home Screen (install-guide.tsx) and some never turn sideways (Facebook's on
+// iPhone), so the rotate hint offers to open the page in Safari or Chrome. Platform and app, never the language.
 
 /** The app whose browser shows the page; `webview` is a web view in an app it cannot name (Android or iOS). */
 export type InApp =
