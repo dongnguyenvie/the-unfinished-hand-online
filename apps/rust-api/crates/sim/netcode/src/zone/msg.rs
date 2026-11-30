@@ -250,7 +250,7 @@ pub enum ActionOp {
     OpenRift {
         how: u8,
     },
-    /// An order to the own companions (`PetOrder`: 0 attack, 1 guard, 2 heel).
+    /// An order to the own companions (`PetOrder`: 0 attack, 1 guard, 2 heel, 3 town).
     Pet {
         order: u8,
     },
