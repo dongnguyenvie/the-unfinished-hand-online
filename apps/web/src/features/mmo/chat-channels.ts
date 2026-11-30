@@ -1,6 +1,6 @@
 // What a chat line's channel looks like (client.md §9.5): its colour class, shared by the chat log (`#log p.<class>`)
-// and the phone's floating feed (`.chat-feed p.<class>`, chat-feed.tsx), and its tag ("[Thế giới]") in the 'all' tab
-// and the feed. mmo.css holds the colours (`--chat-<class>`).
+// and the phone's chat preview (`.chat-preview .<class>`, chat-preview.tsx), and its tag ("[Thế giới]") in the 'all' tab
+// and the preview. mmo.css holds the colours (`--chat-<class>`).
 import { t, type MessageKey } from '../../shared/i18n';
 import { CHANNEL } from './social';
 

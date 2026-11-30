@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { Account } from '../lib/api.mjs';
 import { Player } from '../lib/browser.mjs';
 import { ROOT, sleep } from '../lib/stack.mjs';
-import { chatFeedBox, hudOverlaps, partyFit, stores, untilTrue } from '../lib/page.mjs';
+import { chatPreviewBox, hudOverlaps, partyFit, stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -684,17 +684,22 @@ export async function chatSheetStep(c, a, shot) {
   return `${notices} login line(s) and ${said.length + mine.length} player lines; ${rows.join('; ')}`;
 }
 
-/** The phone's floating chat feed (owner's request, 2026-11-30): with the sheet closed a World line, a whisper and the
- * phone's own say line float over the game, tagged and coloured by channel, clear of the controls and plates, over
- * bright stone at noon and in a dark night, at 844x390 and 667x290, and held upright (Chơi dọc) at 390x844; open,
- * the sheet's 'Tất cả' tab shows them mixed and the feed is gone; closed again, lines read in the sheet do not float
- * back; they fade out by themselves. */
-export async function chatFeedStep(c, a, shot) {
+/** The phone's chat preview (owner's request, 2026-11-30, "chơi không biết mọi người đang chat gì"): with the sheet
+ * closed a translucent plate over the game always shows the last 3 player lines of 'Tất cả' (or a dim hint when nobody
+ * spoke), tagged and coloured by channel, one row each, clear of the controls and plates, over bright stone at noon and
+ * in a dark night, at 844x390 and 667x290 and held upright (Chơi dọc) at 390x844 and 375x667; it is still there 11 s
+ * after a line; its chevron folds it to one line (kept on the device); a tap opens the sheet on 'Tất cả' (from another
+ * tab) and the plate is gone while it is open; closed again, it shows the lines again and counts the ones it cannot. */
+export async function chatPreviewStep(c, a, shot) {
   const b = await c.newPlayer({ name: 'Dao', locale: 'vi' });
   const me = a.character.name;
-  const feedCount = () => a.page.locator('[data-testid=chat-feed]').count();
+  const count = () => a.page.locator('[data-testid=chat-preview]').count();
+  const clearLog = () =>
+    stores(a, (s) => {
+      s.social.chat.value = [];
+    });
   let n = 0;
-  /** B speaks on World and whispers to A, A says a line, and the feed shows the last of them. */
+  /** B speaks on World and whispers to A, A says a line: three channels, in that order. */
   const speak = async () => {
     n += 1;
     const lines = [`Có ai đi Đầm Sương không? (${n})`, `Mình gửi riêng nè (${n})`, `Mình ở bảng tin đây (${n})`];
@@ -711,6 +716,12 @@ export async function chatFeedStep(c, a, shot) {
       },
       [lines, me],
     );
+    await untilTrue('the whisper on the plate', () =>
+      a.page.evaluate(
+        (t) => globalThis.document.querySelector('[data-testid=chat-preview]')?.textContent.includes(t) ?? false,
+        lines[1],
+      ),
+    );
     await stores(
       a,
       (s, t) => {
@@ -720,16 +731,69 @@ export async function chatFeedStep(c, a, shot) {
       },
       lines[2],
     );
-    await untilTrue('the lines in the feed', () =>
+    await untilTrue('the lines on the plate', () =>
       a.page.evaluate(
-        (t) => t.every((x) => globalThis.document.querySelector('[data-testid=chat-feed]')?.textContent.includes(x)),
+        (t) => t.every((x) => globalThis.document.querySelector('[data-testid=chat-preview]')?.textContent.includes(x)),
         lines,
       ),
     );
     return lines;
   };
+  /** The plate at `at`: on screen, a plate that takes taps, over nothing, and (`want`) its lines or its hint. */
+  const look = async (at, want) => {
+    const m = await chatPreviewBox(a);
+    c.assert(m, `${at}: no chat preview with the sheet closed`);
+    c.assert(m.taps && m.plate, `${at}: the preview takes no taps or has no plate`);
+    const hits = m.over.filter((o) => !o.startsWith('banner'));
+    c.assert(hits.length === 0, `${at}: the preview ${m.box.join(',')} covers ${hits.join(', ')}`);
+    c.assert(m.over.length === 0, `${at}: a shown line lies under ${m.over.join(', ')}`);
+    const hud = (await hudOverlaps(a)).filter((h) => h.includes('chat-preview'));
+    c.assert(hud.length === 0, `${at}: ${hud.join('; ')}`);
+    if (want === 'empty') {
+      c.assert(m.hint && m.lines.length === 0, `${at}: no hint on an empty plate: ${JSON.stringify(m)}`);
+    } else {
+      const shownLines = m.lines.filter((l) => !l.cut);
+      // The talk prompt over the chat button lifts the plate; below 330 px tall it keeps its top edge, so one line
+      // (the newest) is left. Everywhere else the 3 lines fit.
+      const short = await a.page.evaluate(
+        () => globalThis.innerHeight <= 330 && !!globalThis.document.querySelector('#prompt'),
+      );
+      const need = short ? 1 : 3;
+      c.assert(m.lines.length === 3, `${at}: ${m.lines.length} lines on the plate`);
+      c.assert(
+        shownLines.length >= need && !m.lines[2].cut,
+        `${at}: only ${shownLines.length} lines fit: ${JSON.stringify(m.lines)}`,
+      );
+      c.assert(
+        m.lines.every((l) => l.cut || l.rows === 1),
+        `${at}: a line on more than one row: ${JSON.stringify(m.lines)}`,
+      );
+      const order = m.lines.map((l) => l.cls).join('/');
+      c.assert(order === 'zone/whisper/say', `${at}: the lines are ${order}, not World, whisper, say (newest last)`);
+      c.assert(
+        want.every((t, i) => m.lines[i].text.includes(t)),
+        `${at}: the plate shows ${JSON.stringify(m.lines.map((l) => l.text))}`,
+      );
+    }
+    return m;
+  };
+  const landscape = async (label, want) => {
+    const out = [];
+    for (const screen of [PHONE, TINY]) {
+      const at = `${screen.width}x${screen.height}`;
+      await a.page.setViewportSize({ width: screen.width, height: screen.height });
+      await sleep(700);
+      const m = await look(`${label} ${at}`, want);
+      await shot(a, `chat-preview-${label}-${at}`);
+      out.push(`${label} ${at}: [${m.box.join(',')}]`);
+    }
+    return out;
+  };
   const rows = [];
-  for (const [look, hour, dark] of [
+  // Nobody has spoken: the dim hint.
+  await clearLog();
+  rows.push(...(await landscape('empty', 'empty')));
+  for (const [label, hour, dark] of [
     ['bright', 12, false],
     ['dark', 0, true],
   ]) {
@@ -742,38 +806,42 @@ export async function chatFeedStep(c, a, shot) {
     );
     await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
     await sleep(600);
-    await speak();
-    for (const screen of [PHONE, TINY]) {
-      const at = `${screen.width}x${screen.height}`;
-      await a.page.setViewportSize({ width: screen.width, height: screen.height });
-      await sleep(700);
-      const m = await chatFeedBox(a);
-      await shot(a, `chat-feed-${look}-${at}`);
-      c.assert(m, `${at} ${look}: no feed with the sheet closed`);
-      c.assert(!m.taps, `${at}: the feed takes taps`);
-      c.assert(!m.plate, `${at}: the feed has a plate`);
-      c.assert(m.over.length === 0, `${at}: the feed ${m.box.join(',')} covers ${m.over.join(', ')}`);
-      c.assert(m.lines.length <= 4, `${at}: ${m.lines.length} lines float`);
-      c.assert(
-        m.lines.some((l) => !l.cut),
-        `${at} ${look}: no line shows whole: ${JSON.stringify(m.lines)}`,
-      );
-      c.assert(
-        m.lines.every((l) => l.rows <= 2),
-        `${at}: a line runs past 2 rows: ${JSON.stringify(m.lines)}`,
-      );
-      const tags = m.lines.map((l) => `${l.cls}`).join('/');
-      c.assert(m.lines.some((l) => l.cls === 'whisper') && m.lines.some((l) => l.cls === 'zone'), `${at}: ${tags}`);
-      rows.push(`${look} ${at}: ${m.lines.length} lines (${tags}) in ${m.box.join(',')}`);
-    }
+    const said = await speak();
+    rows.push(...(await landscape(label, said)));
   }
-  // Held upright (Chơi dọc, the upright HUD): the feed hangs from the top of the banner column on the left, clear of
-  // the controls and of the target and banners stacked up from them; a banner reaching it (a tall stack) is reported,
-  // not refused. The first-steps card is put away for the picture.
   await a.dbg((d) => {
     d.pinHour(12);
     return d.darkNights(false);
   });
+  // The owner's point: the lines stay. 11 s after the last one the plate still shows all three.
+  await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  const kept = await speak();
+  await sleep(11_000);
+  await look('11 s later', kept);
+  await shot(a, 'chat-preview-11s-844x390');
+  rows.push('all 3 lines still there 11 s after the last');
+  // The fold: one line, kept on this device; unfolded again, three.
+  await a.page.locator('[data-testid=chat-preview-fold]').tap();
+  await sleep(300);
+  const one = await chatPreviewBox(a);
+  c.assert(one.folded && one.lines.length === 1, `folded: ${JSON.stringify(one.lines)}`);
+  c.assert(one.lines[0].text.includes(kept[2]), `folded, the plate shows ${one.lines[0].text}, not the newest`);
+  c.assert(
+    (await a.page.evaluate(() => globalThis.localStorage.getItem('mmo.chat.fold'))) === '1',
+    'the fold is not kept',
+  );
+  for (const screen of [PHONE, TINY]) {
+    await a.page.setViewportSize({ width: screen.width, height: screen.height });
+    await sleep(500);
+    await shot(a, `chat-preview-folded-${screen.width}x${screen.height}`);
+  }
+  await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await a.page.locator('[data-testid=chat-preview-fold]').tap();
+  await sleep(300);
+  c.assert((await chatPreviewBox(a)).lines.length === 3, 'unfolded: not three lines');
+  rows.push('folds to the newest line and back, kept on the device');
+
+  // Held upright (Chơi dọc, the upright HUD): the plate hangs from the top of the banner column, which starts under it.
   await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
   const play = a.page.locator('[data-testid=rotate-play-upright]');
   await play.waitFor({ state: 'visible', timeout: 15_000 });
@@ -782,30 +850,37 @@ export async function chatFeedStep(c, a, shot) {
   const ok = a.page.locator('[data-act=hint-ok]');
   if (await ok.count()) await ok.first().tap();
   await sleep(1200);
-  await speak();
-  await sleep(500);
-  const up = await chatFeedBox(a);
-  await shot(a, 'chat-feed-upright-390x844');
-  c.assert(up, 'upright: no feed with the sheet closed');
-  const upHits = up.over.filter((o) => !o.startsWith('banner'));
-  c.assert(upHits.length === 0, `upright: the feed ${up.box.join(',')} covers ${upHits.join(', ')}`);
-  c.assert(!up.taps && !up.plate, 'upright: the feed takes taps or has a plate');
-  c.assert(
-    up.lines.some((l) => !l.cut),
-    `upright: no line shows whole: ${JSON.stringify(up.lines)}`,
-  );
-  const upBanners = up.over.filter((o) => o.startsWith('banner'));
-  rows.push(
-    `upright 390x844: ${up.lines.length} lines in ${up.box.join(',')}` +
-      (upBanners.length ? ` (under ${upBanners.join(', ')})` : ''),
-  );
+  await clearLog();
+  for (const screen of UPRIGHT_SIZES.slice(0, 2)) {
+    const at = `${screen.width}x${screen.height}`;
+    await a.page.setViewportSize({ width: screen.width, height: screen.height });
+    await sleep(900);
+    const m = await look(`upright empty ${at}`, 'empty');
+    await shot(a, `chat-preview-empty-upright-${at}`);
+    rows.push(`upright empty ${at}: [${m.box.join(',')}]`);
+  }
+  await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+  await sleep(600);
+  const up = await speak();
+  for (const screen of UPRIGHT_SIZES.slice(0, 2)) {
+    const at = `${screen.width}x${screen.height}`;
+    await a.page.setViewportSize({ width: screen.width, height: screen.height });
+    await sleep(900);
+    const m = await look(`upright ${at}`, up);
+    await shot(a, `chat-preview-upright-${at}`);
+    rows.push(`upright ${at}: [${m.box.join(',')}]`);
+  }
+
+  // A tap on the plate opens the sheet on 'Tất cả', even when another tab was picked; the plate is gone meanwhile.
   await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await sleep(500);
-  await a.page.locator('[data-testid=chat-toggle]').tap();
+  await stores(a, (s) => s.social.openTab('say'));
+  await a.page.locator('[data-testid=chat-preview-open]').tap();
   await a.page.locator('#chat.open').waitFor({ timeout: 5000 });
-  await a.page.locator('#chat .mmo-tabs [data-tab=all]').tap();
   await sleep(400);
-  c.assert((await feedCount()) === 0, 'the feed shows with the sheet open');
+  const tab = await stores(a, (s) => s.social.tab.value);
+  c.assert(tab === 'all', `the tap opened the sheet on ${tab}`);
+  c.assert((await count()) === 0, 'the preview shows with the sheet open');
   const all = await a.page.evaluate(() =>
     [...globalThis.document.querySelectorAll('#chat.open #log p')].map((p) => [
       p.className,
@@ -823,19 +898,27 @@ export async function chatFeedStep(c, a, shot) {
     await sleep(600);
     await shot(a, `chat-all-sheet-${screen.width}x${screen.height}`);
   }
+  // Closed again: the plate is back with the same lines; two more rounds (6 lines) show "+3" for the ones it cannot.
   await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await a.page.locator('[data-testid=chat-toggle]').tap();
   await sleep(500);
-  c.assert((await feedCount()) === 0, 'lines read in the sheet float again after it closed');
-  const last = await speak();
-  await sleep(13_000);
-  c.assert((await feedCount()) === 0, `the feed still shows 13 s after "${last[2]}"`);
+  const back = await chatPreviewBox(a);
+  c.assert(back && back.lines.length === 3 && back.more === '', `after the sheet: ${JSON.stringify(back)}`);
+  await speak();
+  await speak();
+  await sleep(300);
+  const more = await chatPreviewBox(a);
+  c.assert(more.more === '+3', `"+N" after 6 new lines: '${more.more}'`);
+  await shot(a, 'chat-preview-more-844x390');
   await a.dbg((d) => {
     d.pinHour(-1);
     return d.darkNights(false);
   });
   await b.close();
-  return `${rows.join('; ')}; hidden with the sheet open (All tab: ${[...kinds].join(', ')}); faded out after 13 s`;
+  return (
+    `${rows.join('; ')}; a tap opens 'Tất cả' (from Gần; All has ${[...kinds].join(', ')}), ` +
+    `hidden with the sheet open, back after it with "+3" after 6 new lines`
+  );
 }
 
 export default {
@@ -1868,8 +1951,8 @@ export default {
     );
 
     await c.step(
-      'The chat feed: new lines float over the game with the sheet closed, hidden with it open, then fade',
-      ({ shot }) => chatFeedStep(c, a, shot),
+      'The chat preview: the last 3 lines stay on a plate with the sheet closed, fold to one, open the sheet on Tất cả',
+      ({ shot }) => chatPreviewStep(c, a, shot),
     );
 
     await c.step('A tap on the tracker opens the quest sheet; Đi tới walks and closes it', async ({ shot }) => {

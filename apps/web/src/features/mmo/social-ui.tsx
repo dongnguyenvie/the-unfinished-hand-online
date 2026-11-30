@@ -7,7 +7,7 @@ import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { zoneLabel } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
-import { ChatFeed } from './chat-feed';
+import { ChatPreview } from './chat-preview';
 import { channelClass, chatTag } from './chat-channels';
 import { FOLLOW, ONLINE_LIST } from './online';
 import { modeName, PK_MODES } from './pk';
@@ -401,7 +401,7 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
   const tab = s.tab.value;
   const bit = 1 << CHAT_TABS.indexOf(tab);
   const unread = s.unread.value;
-  // Touch mode folds the chat to a button (the newest lines float over the game above it, `ChatFeed`); open, it is a
+  // Touch mode folds the chat to a button (the last lines show on a plate above it, `ChatPreview`); open, it is a
   // sheet on the left with the title row of the other sheets (client.md §9.5).
   const touch = touchMode.value;
   const open = !touch || chatOpen.value;
@@ -574,7 +574,7 @@ export function SocialLeft({ s, online }: { s: Social; online?: JSX.Element | nu
   return (
     <>
       <Chat s={s} extra={online} />
-      <ChatFeed s={s} />
+      <ChatPreview s={s} />
     </>
   );
 }
