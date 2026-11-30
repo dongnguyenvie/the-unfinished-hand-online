@@ -4,7 +4,7 @@
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
 //! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
 //! is the avatar's PK state (§15), with its timers as end ticks too. `ENDGAME` (P25) is the world
-//! tier, the keystone and the rift of the instance (§14). `PETS` is the tamer's companions
+//! tier, the keystone, the rift of the instance and the avatar's nemeses (§14, §14.10). `PETS` is the tamer's companions
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
 //! (§9.3). Inventory comes with its phase.
@@ -12,9 +12,10 @@
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::endgame;
 use rb_sim_world::zone::systems::movement;
+use rb_sim_world::zone::systems::nemesis;
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
-use rb_sim_world::zone::systems::quests::QUEST_SLOTS;
+use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS};
 use rb_sim_world::zone::systems::rift::{self, RiftPhase};
 
 use crate::error::{DecodeError, EncodeError};
@@ -59,8 +60,13 @@ const PVP_BYTES: usize = 23;
 pub const NO_MODE: u8 = 0xFF;
 /// `OwnerPvp.duel_with` outside a duel.
 pub const NO_DUEL: u16 = 0xFFFF;
-/// `world_tier u8 · tier_open u8 · keystone u8 · rift level, state, percent u8 · rift end u32`.
-const ENDGAME_BYTES: usize = 10;
+/// `world_tier u8 · tier_open u8 · keystone u8 · rift level, state, percent u8 · rift end u32 ·
+/// 3 × nemesis (monster u16 · level u8 · first u8 · second u8 · wire id u16)`.
+const ENDGAME_BYTES: usize = 10 + NEMESES * 7;
+/// `OwnerNemesis.monster` of an empty entry.
+pub const NO_NEMESIS: u16 = 0xFFFF;
+/// `OwnerNemesis.id` while the nemesis is not in the world.
+pub const NEMESIS_AWAY: u16 = 0xFFFF;
 /// `OwnerEndgame.rift_level` outside a rift.
 pub const NO_RIFT: u8 = 0xFF;
 /// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`.
@@ -230,6 +236,33 @@ pub struct OwnerEndgame {
     pub rift_percent: u8,
     /// The tick the time limit ends; once cleared, the tick the rift closes; 0 while it waits.
     pub rift_end: u32,
+    /// The avatar's nemeses (§14.10), only ever sent to their owner.
+    pub nemeses: [OwnerNemesis; NEMESES],
+}
+
+/// One of the avatar's nemeses (§14.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerNemesis {
+    /// The monster row, or [`NO_NEMESIS`] for an empty entry.
+    pub monster: u16,
+    pub level: u8,
+    /// The name parts: `nemesis.first.<first>` and `nemesis.second.<second>`.
+    pub first: u8,
+    pub second: u8,
+    /// Its wire id while it hunts the avatar, or [`NEMESIS_AWAY`].
+    pub id: u16,
+}
+
+impl Default for OwnerNemesis {
+    fn default() -> Self {
+        Self {
+            monster: NO_NEMESIS,
+            level: 0,
+            first: 0,
+            second: 0,
+            id: NEMESIS_AWAY,
+        }
+    }
 }
 
 impl Default for OwnerEndgame {
@@ -242,6 +275,7 @@ impl Default for OwnerEndgame {
             rift_state: rift_state::NONE,
             rift_percent: 0,
             rift_end: 0,
+            nemeses: [OwnerNemesis::default(); NEMESES],
         }
     }
 }
@@ -254,6 +288,20 @@ impl OwnerEndgame {
             keystone: w.quests(slot).map_or(0, |log| log.keystone),
             ..Self::default()
         };
+        if let Some(log) = w.quests(slot) {
+            for (i, (out, n)) in e.nemeses.iter_mut().zip(&log.nemeses).enumerate() {
+                if n.used() {
+                    *out = OwnerNemesis {
+                        monster: n.monster,
+                        level: n.level,
+                        first: n.first,
+                        second: n.second,
+                        id: nemesis::hunter(w, usize::from(slot), i)
+                            .map_or(NEMESIS_AWAY, |r| monster_wire(r.slot)),
+                    };
+                }
+            }
+        }
         if let Some(r) = rift::status(w) {
             e.rift_level = r.level;
             e.rift_state = match r.phase {
@@ -713,6 +761,13 @@ impl OwnerState {
                 c.u8(v);
             }
             c.u32(e.rift_end);
+            for n in &e.nemeses {
+                c.u16(n.monster);
+                c.u8(n.level);
+                c.u8(n.first);
+                c.u8(n.second);
+                c.u16(n.id);
+            }
         }
         if sections & owner_sections::PETS != 0 {
             let p = &self.pets;
@@ -834,7 +889,17 @@ impl OwnerState {
                 rift_state: r.u8()?,
                 rift_percent: r.u8()?,
                 rift_end: r.u32()?,
+                nemeses: [OwnerNemesis::default(); NEMESES],
             };
+            for n in &mut s.endgame.nemeses {
+                *n = OwnerNemesis {
+                    monster: r.u16()?,
+                    level: r.u8()?,
+                    first: r.u8()?,
+                    second: r.u8()?,
+                    id: r.u16()?,
+                };
+            }
         }
         if sections & owner_sections::PETS != 0 {
             let mut p = OwnerPets {

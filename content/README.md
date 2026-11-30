@@ -24,8 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Eight files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
-  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `rifts.json`.
+- Ten files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
+  `rifts.json`, `nemesis.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -64,7 +65,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `boss`                                                                                                                             | `name`, and `warn` for a world boss                                  |
   | `season`                                                                                                                           | `name`, `theme`, and `goal.<goal>` per journey goal                  |
 
-  Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
+  Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names),
+  `nemesis.first.<n>` and `nemesis.second.<n>` (the two halves of a nemesis's name, `nemesis.json` `names_first` and
+  `names_second` of each).
   A quest may also have `hint.<stage>` per stage (optional, `quest.<quest>.hint.<stage>`): one or two sentences under
   the stage's objective lines in the tracker and the journal, saying where to go and how (which monster drops it,
   which way from town, which key). Chapter 1 has one for every stage.
@@ -107,7 +110,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                                   |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`                                                                                                                                  |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`                                                                                                                       |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -216,6 +219,13 @@ gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_
   `title` by mail. A rift's guardian is
   the boss of its theme's delve roster. World tiers II and III also need the flags `chapter_3` and `chapter_5`
   (`tiers.json`), which the capstone quests `m6_09_not_him` and `m8_02_the_gutter` set.
+- **Nemeses** (`nemesis.json`, one object, mmo.md §14.10): `max_active` (1 to 3 per character; 0 turns them off),
+  `levels` (added when it is made and each time it kills its owner again, at most 10) and `extra_affixes` (elite
+  affixes added to the killer's own, at most 2); `days` (it gives up after this long); `respawn_s` (the wait before
+  it comes back after it was slain by another player or lost its owner); `near` and `far` (metres from its owner it
+  appears at, `far` at most 80); `names_first` and `names_second` (how many name halves the text has); `counter` (a
+  character counter that counts nemeses slain) and `title`, granted at `title_at`; the reward: an item of
+  `reward_rarity` (`rare` or `legendary`), legendary instead with `legendary_chance`, and `gold`.
 
 ## Seasons
 
@@ -230,7 +240,7 @@ rows into Postgres.
   claims its reward once, by mail: `gold`, a `title`, or both (one is needed).
 - `ladder`: `{board, top, title, item?}`, one per board (`level_race`, `rift_solo` (its top `top` per class),
   `rift_party`, `mastery`), `top` 1–100. The ladders of a season freeze when it ends and the title goes out by mail.
-  `item` (format 24) names a mount base as the board's reward; its delivery is not built yet (docs/decisions.md).
+  `item` (format 25) names a mount base as the board's reward; its delivery is not built yet (docs/decisions.md).
 - `cup_title`: the title every member of the house that won the season's house cup gets by mail.
 
 ## Items
@@ -247,7 +257,7 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
   uniques that name the set (2–6, wearable together). A bonus is active with `pieces` or more distinct pieces worn;
   a number `x` in its effects is 1. Text: `item_set.<id>.name` and `item_set.<id>.bonus.<n>` (`n` from 0).
 
-- **Mounts** (format 24, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
+- **Mounts** (format 25, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
   `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
   keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,
 rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]] }`: the chance an

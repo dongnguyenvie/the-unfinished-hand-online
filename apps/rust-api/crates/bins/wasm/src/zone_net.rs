@@ -25,7 +25,7 @@ use rb_sim_netcode::{
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
-use rb_sim_world::zone::systems::quests::{QUEST_SLOTS, QuestBits};
+use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
 use rb_sim_world::zone::terrain::path::PathFinder;
 use wasm_bindgen::prelude::*;
 
@@ -77,8 +77,11 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`, then
 /// the companions `[order | slots << 8]` and per roster entry `[wire id | pet << 16, hp | bond
 /// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the quest slots
-/// (`ZONE_QUEST_WORDS` each).
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
+/// (`ZONE_QUEST_WORDS` each), then per nemesis (§14.10) `[monster | wire id << 16, level |
+/// first name << 8 | second name << 16]` (monster `0xFFFF` for none, wire id `0xFFFF` while it
+/// is away).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
+const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
 const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
@@ -333,6 +336,12 @@ impl ZoneSim {
             w[1] = u32::from(q.done);
             w[2] = u32::from(q.counters[0]) | (u32::from(q.counters[1]) << 16);
             w[3] = u32::from(q.counters[2]) | (u32::from(q.counters[3]) << 16);
+        }
+        let w = &mut self.owner[ZONE_OWNER_NEMESES as usize..];
+        for (i, n) in o.endgame.nemeses.iter().enumerate() {
+            w[i * 2] = u32::from(n.monster) | (u32::from(n.id) << 16);
+            w[1 + i * 2] =
+                u32::from(n.level) | (u32::from(n.first) << 8) | (u32::from(n.second) << 16);
         }
     }
 

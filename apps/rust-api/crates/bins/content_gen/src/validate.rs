@@ -8,7 +8,7 @@ use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy, Rarity}
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
     BossRule, KEY_AFFIX_MAX, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_RIFT_LEVEL,
-    MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
+    MAX_WORLD_BOSSES, NEMESIS_MAX, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
@@ -77,6 +77,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     monsters(&mut cx);
     endgame(&mut cx);
     rifts(&mut cx);
+    nemesis(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -1599,6 +1600,37 @@ fn rifts(cx: &mut Ctx) {
         cx.errs.push(
             "content/rifts.json: `weekly` needs a level 1..=150, at most 3 affixes, at most 10 \
              gems, a weekly character counter, `top` 1..=100 and a title"
+                .to_owned(),
+        );
+    }
+}
+
+/// The rules of nemeses (mmo.md §14.10).
+fn nemesis(cx: &mut Ctx) {
+    let r = &cx.db.nemesis;
+    let counter_ok = r.counter.is_some_and(|c| {
+        cx.db
+            .counters
+            .rows()
+            .get(usize::from(c.0))
+            .is_some_and(|d| d.scope == FlagScope::Character)
+    });
+    if !(1..=NEMESIS_MAX).contains(&usize::from(r.max_active))
+        || r.levels > 10
+        || r.extra_affixes > 2
+        || r.days == 0
+        || r.respawn_s == 0
+        || !(r.near > 0.0 && r.far > r.near && r.far <= 80.0)
+        || r.names_first == 0
+        || r.names_second == 0
+        || !counter_ok
+        || r.title.is_none()
+        || r.title_at == 0
+        || !matches!(r.reward_rarity, Rarity::Rare | Rarity::Legendary)
+        || !(0.0..=1.0).contains(&r.legendary_chance)
+    {
+        cx.errs.push(
+            "content/nemesis.json: a nemesis value is out of range (or `counter` is not a character counter)"
                 .to_owned(),
         );
     }

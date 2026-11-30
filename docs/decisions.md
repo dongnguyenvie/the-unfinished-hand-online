@@ -12,19 +12,55 @@ Issue 211 (docs/specs/mmo.md §13.3). A worn mount multiplies the move speed by 
 - **The owner speed needs no new field.** `OwnerState.move_speed` was already `mv.speed`, so the client's prediction
   walks at the mounted speed with no correction (`zone_codec.rs` test).
 - **`MOUNTED` reuses bit 12.** The 16 `ZEntity.flags` bits are all taken. Bit 12 is `GUARD`, which only a monster
-  sets, so on an avatar it means `MOUNTED`. The client reads it by kind. The wire and render layouts do not change, so
-  `RENDER_CONTRACT_VERSION` and `ZONE_PROTO_VERSION` stay as they are. The server and the web client must still
-  deploy at the same commit: `EQUIP_SLOTS` has 11 entries, and the gear stream's buy-back block starts one slot later
-  (44).
+  sets, so on an avatar it means `MOUNTED`. The client reads it by kind. The render layout does not change, so
+  `RENDER_CONTRACT_VERSION` and `ZONE_PROTO_VERSION` stay as they are. `ZONE_WIRE_FINGERPRINT` goes …0013→…0014: the
+  new flag meaning and the gear stream's 11th worn slot (its buy-back block starts one slot later, at 44) are a wire
+  layout change, so a stale client is refused. The server and the web client must deploy at the same commit.
 - **The vendor mount is a fixed shelf slot.** It sits after the smith's rolled stock (`shop_size`), in the zones
   `vendors.json` `mount.zones` names. It never sells out and is bound when bought.
 - **Mount drops use their own random stream** (`MOUNT_STREAM`, seeded from the kill), so adding them does not shift
   any existing loot roll.
 - **Old saves** keep ten-slot loadouts. They load with the mount slot empty, because missing gear uids are 0.
-- **Content format 24:** `ItemKind`/`BaseSlot` `mount`, the forms `steed`, `stag` and `quillbird`, `item_rules.mount`,
+- **Content format 25:** `ItemKind`/`BaseSlot` `mount`, the forms `steed`, `stag` and `quillbird`, `item_rules.mount`,
   `vendors.mount` and `ladders[].item`.
 - **Gap:** the ladder's unique mount (`quillwing`) is only data. Season-end mail sends titles only, and handing out
   an item there is follow-up work.
+
+## Nemeses are shared elites known only to their owner; stored in the journey JSON (2026-11-30)
+
+Issue 197 (mmo.md §14.10). An elite that kills a player in the open world becomes that character's nemesis. Choices:
+
+- **A shared elite, not a personal monster.** The issue asks that others see a normal elite, so the nemesis is an
+  ordinary elite in the world (`personal_to` NONE): anyone may fight it. What makes it a nemesis lives outside the
+  monster: `NemesisState` maps (avatar, entry) to a `MonsterRef`, and only the owner's `OwnerState` names its wire id.
+  The client therefore needs no new entity field, and the other players' frames do not change.
+- **The owner's credit decides.** Slain with the owner's kill credit (`combat::earns_kill`), it pays and is gone; slain
+  by others, it drops what an elite drops and comes back after `respawn_s`, so a friend cannot take the reward away.
+- **It hunts by moving its home.** Each tick it is idle or going home, its home is set to its owner and it chases.
+  The leash still works (measured from the new home), and no AI state was added.
+- **Stored in `journey`.** The records ride in `JourneyDto.nemeses` (JSON), like the bounty and boss claims, so the
+  save needs no migration and an old save reads as no nemeses. A record whose monster or zone left the content is
+  kept in the save as it was, but not loaded.
+- **The owner state grows by 21 bytes** (`ENDGAME`, three entries of 7); `OWNER_STATE_MAX` goes from 576 to 600.
+- **A new single `nemesis.json`** (`CONTENT_FORMAT_VERSION` 24) with a character counter and a title, so the numbers
+  and the reward are content.
+
+## Dungeon zones draw their own ground (2026-11-30)
+
+The renderer drew the overworld (`GAME.SEED`) in every zone, while the server and the client prediction walk a dungeon
+zone (dungeons, lairs, rifts, the jail, arenas) on `DungeonGen`. Inside a dungeon the player saw open grass and was
+stopped by walls that were not drawn.
+
+- **The wasm generator, not a JS port.** `ZoneChunks::new_dungeon` already wrote render chunks (height, colour,
+  material, prop textures) from the same `DungeonGen` the collision comes from, so the picture cannot drift from the
+  walls. `pencil/dungeon-ground.ts` shapes it as the vendored `World`'s generator (no sites, no finds), and
+  `PencilView.setGround` swaps the `World` and calls `Renderer.setWorld`, which empties the world textures.
+- **The seed and theme come from the welcome**, through two new `ZoneStats` fields (`terrain`: 0 overworld,
+  `1 + DungeonTheme`; `terrain_seed`). No wire change: the welcome already carried both for the prediction.
+- **The main thread loads the sim wasm on the first dungeon** (`apps/web/src/features/mmo/zone-ground.ts`) when the
+  sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
+- The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
+
 
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 

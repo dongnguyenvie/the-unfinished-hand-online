@@ -759,6 +759,22 @@ pub struct KeyDto {
     pub count: u8,
 }
 
+/// An elite that killed the character and hunts it (mmo.md §14.10): its `monsters.json` key,
+/// level, `elite_affixes.json` keys, name parts (`nemesis.first.<n>`, `nemesis.second.<n>`), the
+/// `zones.json` key where it hunts, when it gives up and how often it killed the character.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NemesisDto {
+    pub monster: String,
+    pub level: u8,
+    pub affixes: Vec<String>,
+    pub first: u8,
+    pub second: u8,
+    pub zone: String,
+    pub until_unix_ms: u64,
+    pub kills: u8,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DungeonDto {
     pub key: String,
@@ -800,6 +816,10 @@ pub struct JourneyDto {
     /// World bosses that paid out: `content/bosses.json` key -> the UTC day (P24, §14.4).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boss_claims: BTreeMap<String, u32>,
+    /// Elites hunting the character (§14.10), at most 3. In the journey JSON, so no column
+    /// changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nemeses: Vec<NemesisDto>,
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,

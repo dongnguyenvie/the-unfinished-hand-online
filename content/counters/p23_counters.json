@@ -22,5 +22,11 @@
     "scope": "character",
     "reset": "daily",
     "max": 1
+  },
+  {
+    "id": "nemeses_slain",
+    "scope": "character",
+    "reset": "never",
+    "max": 999
   }
 ]

@@ -10,6 +10,7 @@ import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
+import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
@@ -156,7 +157,13 @@ export interface ScreenPoint {
 }
 
 export class PencilView {
-  readonly world: World;
+  /** The ground drawn: the overworld, or a dungeon's after `setGround`. */
+  world: World;
+  /** The overworld, kept while a dungeon's ground is shown. */
+  private readonly overworld: World;
+  /** The ground `setGround` last chose: 0 the overworld, else `1 + theme` with its seed. */
+  private groundKind = 0;
+  private groundSeed = 0;
   readonly renderer: Renderer;
   /** Item looks and worn outfits, and the pass that draws them. */
   readonly gear: GearPass;
@@ -203,7 +210,7 @@ export class PencilView {
   private pz = 0;
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
-    this.world = new World(opts.seed ?? GAME.SEED);
+    this.world = this.overworld = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, {
       graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
@@ -266,6 +273,29 @@ export class PencilView {
   /** The ground (or water) height at a point, for something placed once. May build a chunk: not per frame. */
   surfaceAt(x: number, z: number): number {
     return this.world.surface(x, z) as number;
+  }
+
+  /**
+   * The ground of the zone (once per zone, from its welcome): `gen` a dungeon's generator (`dungeonGen`) for `kind`
+   * (`1 + theme`) and `seed` (nothing changes without it), null for the overworld. The world textures rebuild
+   * around the camera.
+   */
+  setGround(kind: number, seed: number, gen: (() => DungeonGen) | null): void {
+    if (kind === this.groundKind && (kind === 0 || seed === this.groundSeed)) return;
+    if (kind !== 0 && !gen) return;
+    this.groundKind = kind;
+    this.groundSeed = seed;
+    let world = this.overworld;
+    if (kind !== 0 && gen) {
+      const g = gen();
+      world = new World(seed, g);
+      g.height = (x, z) => world.height(x, z) as number;
+    }
+    this.world = world;
+    this.renderer.setWorld(world);
+    this.siteCount = 0;
+    this.sitesAt[0] = Infinity;
+    this.sitesAt[1] = Infinity;
   }
 
   /** Builds the world textures around a point at once (a load screen, not a frame). */
@@ -895,6 +925,7 @@ export class PencilView {
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e, 1, 2.6);
+      else if (e.kind === 'monster' && !e.dead && e.nemesis) mm.add(e, 9, 3.4);
       else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
       else if (e.kind === 'drop') {
         // A great drop is a larger blip in its rarity's pencil, ringed (minimap.js kinds 7 and 8).

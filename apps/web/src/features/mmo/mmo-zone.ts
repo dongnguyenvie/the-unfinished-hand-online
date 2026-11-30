@@ -63,6 +63,7 @@ import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
 import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
 import { ZoneAudio } from './zone-audio';
+import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -443,6 +444,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // Every monster row's name, built once (a new language reloads the page). The wire names no monster, and several
   // rows share one look, so the name goes by row.
   const monsterNames: string[] = content.MONSTER_KEYS.map((key) => contentText[`monster.${key}.name`] ?? key);
+  endgame.useText(contentText);
   const N = C.ZONE_INSTANCE_CAP;
   const slots: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotGen = new Int16Array(N).fill(-1);
@@ -504,6 +506,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let currentTick = 0;
   let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
   let welcomeDayMs = 0;
+  // The dungeon zones draw their own ground, not the overworld's.
+  const zoneGround = new ZoneGround(view);
   // Added to `performance.now()` it gives ms into the world day.
   let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;
@@ -723,6 +727,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
         if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
+        else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
@@ -1706,6 +1711,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.ghost = slot === ownId;
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
+        // Only the owner knows its nemesis (§14.10): the owner words name its wire id, the minimap rings it.
+        e.nemesis = endgame.nemesisAt(slot) >= 0;
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
         // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
@@ -1726,7 +1733,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           scene.target = null;
         } else {
           // A player whose name has not arrived has an empty one, and the frame waits for it.
-          hud.targetName.value = kind === 7 ? (monsterNames[archDef] ?? '') : (slotNames[slot] as string);
+          const nemesis = kind === 7 ? endgame.nemesisAt(slot) : -1;
+          hud.targetName.value =
+            nemesis >= 0
+              ? endgame.nemesisName(nemesis)
+              : kind === 7
+                ? (monsterNames[archDef] ?? '')
+                : (slotNames[slot] as string);
           hud.targetPlayer.value = kind === 6 && slot !== ownId;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
@@ -1948,6 +1961,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           dayOffset = welcomeDayMs - performance.now() + WORLD_DAY_MS;
         }
         social.tickRate(serverTickHz);
+        if (info.state === NetState.Running) zoneGround.set(info.zone.terrain, info.zone.terrainSeed);
       }
       if (info.transfer && !transferHandled) {
         transferHandled = true;
@@ -2176,6 +2190,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return true;
     },
     dispose: () => {
+      zoneGround.dispose();
       social.onSay = null;
       social.onFollow = null;
       social.onTargetMember = null;

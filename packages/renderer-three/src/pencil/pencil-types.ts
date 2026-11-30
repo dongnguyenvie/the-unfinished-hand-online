@@ -64,6 +64,8 @@ export interface PencilEntity {
   dead: boolean;
   /** 0 common, 1 elite, 2 boss or quarry: the minimap blip. */
   rank: number;
+  /** The viewer's own nemesis (mmo.md §14.10): a ringed crimson minimap blip. */
+  nemesis: boolean;
   /** Renderer-owned: smoothed ground occlusion and the pose held between 12 Hz drawings. */
   shade: number;
   pose: Float32Array;
@@ -137,6 +139,7 @@ export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
     glow: false,
     dead: false,
     rank: 0,
+    nemesis: false,
     shade: 1,
     pose: new Float32Array([0, 0, 0, -1]),
     sprite: -1,

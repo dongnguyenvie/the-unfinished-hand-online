@@ -958,6 +958,12 @@ zero unless `MMO_AFK_XP`). An ally NPC is sent with its velocity and, while it s
 clear the avatar's typing flag; event kind 47 `Typing` (`actor` the avatar, `value` 1 on, 0 off) goes to the interest
 set. `ZONE_PROTO_VERSION` 4, `ZONE_WIRE_FINGERPRINT` …000f.
 
+**As built (nemeses, §14.10).** The `ENDGAME` owner section grows to 31 bytes: after `rift_end`, three nemesis
+entries `monster u16 (0xFFFF empty) · level u8 · first u8 · second u8 · wire id u16 (0xFFFF while away)`.
+`quest_code` gains `NEMESIS` (27, the owner's: `other` 0 born, 1 stronger, 2 slain, 3 gone; `a` the entry; `b` the
+monster row). `OWNER_STATE_MAX` 600; the wasm owner words end with two words per nemesis (`ZONE_OWNER.NEMESES`).
+`ZONE_WIRE_FINGERPRINT` …0013 (after the weekly rift took …0012).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -2025,6 +2031,41 @@ The code is `rb_mod_characters` (`app/season.rs`, `infra/season.rs`); the season
 - **Not built:** the theme's seasonal mechanic (season 1's theme is text only); a free stash tab and cosmetic
   rewards; the cup XP buff; a journey panel in the game HUD (it is on the title screen). After a merge, an account can hold more than 8
   eternal characters.
+
+### 14.10 Nemeses (issue 197)
+
+An elite that kills a player in the open world comes back for that player. The code is
+`rb_sim_world::zone::systems::nemesis`; the numbers are content (`content/nemesis.json`,
+[format](../../content/README.md#endgame)).
+
+- **Made.** When an elite (not a normal monster, not a boss, not a personal quest monster) kills an avatar in PvE in
+  an overworld zone (no rift, no dungeon), the character gets a nemesis record: the monster row, its level +
+  `levels` (2), its elite affixes plus `extra_affixes` (1) more, two name halves (`nemesis.first.<n>` and
+  `nemesis.second.<n>`, picked by the zone's spawn RNG), the zone, and an end time `days` (7) after the kill.
+  The elite that killed stays an ordinary elite; the nemesis itself first appears `respawn_s` (90 s) later.
+- **Stored per character.** The records are in the quest log (`QuestLog.nemeses`, at most `max_active` = 3, at most
+  3 by code) and saved in `journey.nemeses` (`JourneyDto`, JSON, no migration). A fourth kill replaces the record
+  that ends first. A record whose monster or zone no longer exists in the content is dropped on load and kept in the
+  save as it was.
+- **Hunts.** While the character is in the zone of the record, the nemesis appears out of sight (`near` to `far`
+  metres, 34 to 52) as a shared elite and walks to the character, which becomes its target; its home follows the
+  character, so the leash never pulls it back. It is not a personal monster: every other player sees and may fight
+  an ordinary elite. It leaves (and comes back after `respawn_s`) when its owner dies, goes out of reach or leaves.
+- **Kills again.** If it kills its owner again it gains `levels` once more, stays in the world as an ordinary roaming
+  elite, and the nemesis comes back `respawn_s` later.
+- **Slain.** Slain with the owner's kill credit (`combat::earns_kill`), the record is cleared and the owner gets an
+  item of `reward_rarity` (rare; legendary with `legendary_chance` 25 %) at the nemesis's level, owned by the owner,
+  plus `gold` (250); the character counter `nemeses_slain` goes up by one, and at `title_at` (3) the title
+  `nemesis_bane` is granted. Slain without the owner's credit, it drops what an elite drops and comes back after
+  `respawn_s`.
+- **Expires.** After `days` the record is cleared; a hunter still in the world becomes an ordinary roaming elite.
+- **Only the owner knows.** Quest events `NEMESIS` (code 27; `other` born 0, stronger 1, slain 2, gone 3; `a` the
+  entry; `b` the monster row) go to the owner. The owner state's `ENDGAME` section carries the three entries
+  (`monster u16 · level u8 · first u8 · second u8 · wire id u16`, wire id `0xFFFF` while it is away). The owner's
+  client names the nemesis on its target frame, rings it in crimson on the minimap (kind 9) and shows a toast for
+  each event.
+- **Not built:** a nemesis panel (the list with its zone and days left); a world map mark for a nemesis out of
+  view; a nameplate over the figure (the target frame has the name); a nemesis in a dungeon or a rift.
 
 ---
 

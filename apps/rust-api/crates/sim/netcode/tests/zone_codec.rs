@@ -1275,3 +1275,33 @@ fn a_reconnect_rebuilds_the_whole_world_from_a_fresh_join() {
     run(&mut s, &mut c, &mut now, 20, i16::MAX);
     assert_eq!(c.stats().corrections, 0, "{:?}", c.stats());
 }
+
+#[test]
+fn the_owner_state_carries_the_nemeses() {
+    use rb_sim_netcode::zone::{NEMESIS_AWAY, NO_NEMESIS, OwnerNemesis};
+    let mut a = OwnerState::default();
+    assert_eq!(a.endgame.nemeses[0].monster, NO_NEMESIS);
+    a.endgame.nemeses[0] = OwnerNemesis {
+        monster: 4,
+        level: 14,
+        first: 2,
+        second: 7,
+        id: monster_wire(12),
+    };
+    a.endgame.nemeses[2] = OwnerNemesis {
+        monster: 9,
+        level: 30,
+        first: 0,
+        second: 1,
+        id: NEMESIS_AWAY,
+    };
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    assert!(n <= OWNER_STATE_MAX);
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client.endgame, a.endgame);
+    let mut b = a;
+    b.endgame.nemeses[2].id = monster_wire(3);
+    assert_eq!(b.changed(&a), owner_sections::ENDGAME);
+}
