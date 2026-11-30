@@ -1,5 +1,21 @@
 # Decisions
 
+## Impact feedback: telegraphs are drawn, hit-stop is visual only (2026-12-01)
+
+Issue 209, PR B ([skill-effects.md §4](content/skill-effects.md)). No sim, wire or render contract change.
+
+- **Telegraphs are now drawn** on the ground (until now they only made a sound). Every Telegraph event is drawn,
+  plain monster swings too: the countdown is true for them as well. Elites use mustard hatching, everyone else red.
+  If swings prove to be noise, the filter belongs in `zone-impact.ts`.
+- **Hit-stop is visual only.** It holds effects, figure animation and damage numbers. It never touches the sim clock,
+  prediction, input or the camera. The telegraph countdown is an effect, so a pause (at most 120 ms) delays its
+  resolve shock by as much; the server's hit does not move.
+- **"Screen shake and hit pause"** (`impactMotion`) turns both off. It starts off on a device that asks for reduced
+  motion and has no saved choice.
+- **A lane's direction is not on the wire.** The design read the event's `other` as an angle; it is the target's slot.
+  The client turns the lane with the monster's drawn yaw. Its width is a fixed 1 m to each side; matching each
+  special's hit width is left for later. The doc comments on the Telegraph event in the sim and netcode still say
+  "angle"; this change leaves Rust alone.
 ## Strider and Tamer recipes: strokes round companions and sprung traps (2026-12-01)
 
 Issue 209, PR D ([skill-effects.md](content/skill-effects.md) §3.5, §3.6, §5). Client only.

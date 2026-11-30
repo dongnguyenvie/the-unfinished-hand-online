@@ -10,7 +10,8 @@ import { place, type Placed } from './place';
 
 const RISE = 44;
 const MAX_FLOATERS = 32;
-const SIZES: Record<string, number> = { '': 27, hurt: 27, crit: 38, heal: 22, xp: 20, miss: 20 };
+/** The opacity of a damage-over-time tick; the rest start solid. */
+const DOT_DIM = 0.7;
 
 interface PlateNode extends Placed {
   el: HTMLDivElement;
@@ -31,6 +32,8 @@ interface Floater extends Placed {
   z: number;
   t: number;
   life: number;
+  /** What the fade is multiplied by. */
+  dim: number;
   dx: number;
   live: boolean;
 }
@@ -62,13 +65,17 @@ export class Plates {
         z: 0,
         t: 0,
         life: 1,
+        dim: 1,
         dx: 0,
         live: false,
       });
     }
   }
 
-  /** A number rising from an actor (`cls`: '', hurt, crit, heal, xp, miss). */
+  /**
+   * A number rising from an actor, or from a point. `cls` is its classes in ui.css: '', hurt, crit, heal, xp, miss,
+   * far, or an element `e0`..`e5`, alone or after `crit` or `dot`.
+   */
   float(actor: Actor | null, x: number, y: number, z: number, text: string, cls: string): void {
     let f: Floater | null = null;
     let near = 0;
@@ -84,12 +91,12 @@ export class Plates {
     f.y = y;
     f.z = z;
     f.t = 0;
-    f.life = cls === 'crit' ? 1.1 : 0.9;
+    f.life = cls.startsWith('crit') ? 1.1 : 0.9;
+    f.dim = cls.startsWith('dot') ? DOT_DIM : 1;
     f.dx = near ? (near % 2 ? 1 : -1) * Math.ceil(near / 2) * 36 : 0;
     f.el.className = 'fl ' + cls;
     f.el.textContent = text;
     f.el.style.display = '';
-    f.el.style.fontSize = `${SIZES[cls] ?? 27}px`;
   }
 
   update(dt: number, actors: readonly Actor[], playerX: number, playerZ: number, target: Actor | null): void {
@@ -152,7 +159,7 @@ export class Plates {
         x = s.x * W;
         y = s.y * H;
       }
-      const alpha = ok ? (k < 0.6 ? 100 : Math.round((1 - (k - 0.6) / 0.4) * 100)) : 0;
+      const alpha = ok ? Math.round((k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * f.dim * 100) : 0;
       if (f.alpha !== alpha) {
         f.alpha = alpha;
         f.el.style.opacity = alpha === 100 ? '1' : alpha === 0 ? '0' : `${alpha / 100}`;
