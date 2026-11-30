@@ -369,10 +369,18 @@ export default {
       await shot(v, 'title-landscape');
       await v.page.setViewportSize({ width: 390, height: 844 });
       await v.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'visible', timeout: 5000 });
+      await v.page.locator('[data-testid=rotate-lock]').waitFor({ state: 'visible', timeout: 5000 });
       await sleep(600);
+      const lock = await v.page.evaluate(() => {
+        const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
+        const r = h.querySelector('[data-testid=rotate-lock]').getBoundingClientRect();
+        return { platform: h.dataset.platform, top: r.top, bottom: r.bottom, H: globalThis.innerHeight };
+      });
+      // Not an iPhone (no navigator.standalone, no iPhone user agent): Android's Auto-rotate steps, in view unscrolled.
+      c.assert(lock.platform === 'android' && lock.top >= 0 && lock.bottom <= lock.H, JSON.stringify(lock));
       await shot(v, 'portrait-rotate');
       await v.close();
-      return 'body.touch with no ?touch, rotate hint in portrait';
+      return 'body.touch with no ?touch, rotate hint in portrait with the rotation-lock card (Android steps) in view';
     });
 
     await c.step('The game installs: its manifest, no installability error, cross-origin isolated', async () => {
