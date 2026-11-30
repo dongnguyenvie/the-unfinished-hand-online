@@ -1896,7 +1896,10 @@ fn every_monster_against_companions_does_not_allocate() {
         }
         for def in batch {
             let row = db().monsters.get(def).expect("monster");
-            if !specials[def - first] {
+            // A `flee` monster's special is its whole behaviour, never a Special event.
+            if !specials[def - first]
+                && row.special.kind != rb_sim_content::items::SpecialKind::Flee
+            {
                 unused.push(&row.key);
             }
         }

@@ -1,5 +1,24 @@
 # Decisions
 
+## Treasure creature: a Blot Thief that flees and spills loot (2026-11-30)
+
+Issue 191. A pack that is neither elite-led nor a champion pack brings a Blot Thief along at the top 0.5 % of the
+pack's one roll (`spot_rules.treasure_chance`, `treasure`), so the common path takes no extra draw and `pace.rs` keeps
+its numbers.
+
+- **`flee` is a special kind, but a whole behaviour.** It sits in the closed `SpecialKind` set so content names it;
+  `ai` runs its own loop for it (never the chase, attack or special states) and `specials` never begins it. It stays
+  in `Chase` while it runs so its pack and the ambient despawn see it as engaged. It runs from the nearest player
+  within `r`, weaving, and bends back toward its spot past 60 % of the leash. It never emits a `Special` event; the
+  allocation test's "every monster used its special" check skips it.
+- **The 12 s starts when it takes fright** (a player in notice range or a hit), not at spawn: an unseen thief would
+  otherwise vanish before anyone met it. It vanishes with `free_monster`, so the client sees it disappear.
+- **Loot is personal and lives in content** (`MonsterDef.spill`). A hit drips one drop for the hitter only, gold or
+  a material, capped per thief. The kill gives each player who earns it the normal roll, chest rolls and first-grade
+  gems. Gems have no ground drop, so they go straight into the gem pouch, as the rift rewards do.
+- **Deferred:** the sound cue and the map ping wait for #192, which reworks `zone-audio.ts` and the minimap marks.
+  There is no vanish event, portal visual or toast for the gems yet.
+
 ## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
 
 The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and

@@ -767,7 +767,7 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
 3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
 4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
    cloud, shot, slam, guard, and the P26 volley, summon, burrow, frenzy, bulwark: telegraph event at windup start,
-   hit at the end)
+   hit at the end; a `flee` monster runs its own loop in `ai`, never attacks and is never begun as a special)
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
 6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,
@@ -1609,6 +1609,12 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - **Elite and champion packs**: a new pack may be led by an elite (5 %, plus 8 % at full night) or be a champion pack
   (1.5 %: three elites of one kind sharing their affixes). All numbers of this section but the spots themselves are in
   `content/spot_rules.json`.
+- **Treasure creature** (issue 191): a new pack that is neither elite-led nor a champion pack brings a Blot Thief along
+  with `treasure_chance` (0.5 %, the top of the same roll). It never attacks: it wanders until a player comes within
+  its notice range or hits it, then runs from the nearest player (`flee` special, a little slower than a player) and
+  vanishes 12 s later (`life`). Each hit from a player may spill a drop of gold or a material for that player alone,
+  up to 12; the kill gives each player who earns it the normal personal roll, two chest rolls and one or two
+  first-grade gems into the gem pouch (M9, as for elites). Numbers in the monster's `spill` and `special`.
 - Elites and elders roam between spots (reference spawner), dropping better loot; ambient packs keep out of the spot
   circles. In a content zone, ambient and den levels come from the zone's band, not `levelAt`: an ambient pack takes a
   level in the range of the nearest spot, and a den elite is one above that range, capped at the band's top.

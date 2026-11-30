@@ -331,6 +331,10 @@ pub struct MonsterAi {
     pub pet_threat: f32,
     /// Its current attack is on the companion, not on `target`.
     pub on_pet: bool,
+    /// A fleeing treasure creature (`SpecialKind::Flee`): seconds since it took fright, to its
+    /// vanishing at the special's `life`, and the drops it has spilled so far.
+    pub flee_t: f32,
+    pub drips: u8,
 }
 
 /// One state for every special (`LeapState`, `ChargeState`, `TimedState`, `GuardState`).
