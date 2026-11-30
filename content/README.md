@@ -95,6 +95,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A tagged choice is a one-key object, `{"<case>": value}`, or a plain string when the case has no value:
   `{"kill": {"monster": "sproutling"}}`, `{"level_ge": 5}`, `"reach"`, `"always"`, `"done"`.
 - `self` means the caster (`"to": "self"`, `"targeting": "self"`).
+- A status's `cc` is `"stop"` (cannot act), `"slow"` or `"taunt"` (a monster attacks the status's source; only
+  `taunted` carries it, and the sim applies it from the `taunt` skill param, to monsters only).
 - A number that scales (`Num`) is a plain number, or `{"x": m, "add": a, "min": lo, "max": hi, "round": true}`
   (`m·x + a`, `x` the roll or the status potency), or `{"stacks": m}`.
 - `params` is a map of parameter key (from `params.json`) to number.

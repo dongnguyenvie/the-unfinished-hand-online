@@ -157,6 +157,58 @@ skill_keys! {
     stagger => "stagger", targets => "targets", tick => "tick", ticks => "ticks",
     volley => "volley", width => "width", zone_coef => "zoneCoef", zone_dur => "zoneDur",
     zone_fire => "zoneFire", zone_slow => "zoneSlow",
+    allies => "allies", carry => "carry", cleanse => "cleanse", drop_threat => "dropThreat",
+    pct_per_foe => "pctPerFoe", recall => "recall", reflect => "reflect", rewind => "rewind",
+    shelter => "shelter", trail => "trail", trail_coef => "trailCoef", trail_dur => "trailDur",
+    trail_slow => "trailSlow",
+}
+
+/// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
+pub(crate) const REWIND_TICKS: usize = 64;
+
+/// The life an avatar lost in its last [`REWIND_TICKS`] ticks, one bucket per tick.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rewind {
+    lost: [(u64, f32); REWIND_TICKS],
+}
+
+impl Rewind {
+    const EMPTY: Self = Self {
+        lost: [(0, 0.0); REWIND_TICKS],
+    };
+
+    pub(crate) fn record(&mut self, tick: u64, amount: f32) {
+        let bucket = &mut self.lost[(tick % REWIND_TICKS as u64) as usize];
+        if bucket.0 != tick {
+            *bucket = (tick, 0.0);
+        }
+        bucket.1 += amount;
+    }
+
+    /// The life lost in the last `window` ticks up to `now`; the ring is then empty, so no
+    /// loss comes back twice.
+    pub(crate) fn take(&mut self, now: u64, window: u64) -> f32 {
+        let window = window.min(REWIND_TICKS as u64);
+        let sum = self
+            .lost
+            .iter()
+            .filter(|(tick, _)| tick + window > now)
+            .map(|(_, amount)| amount)
+            .sum();
+        *self = Self::EMPTY;
+        sum
+    }
+}
+
+/// The barrier that sends part of what it soaks back (`reflect`).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Reflect {
+    /// Share of the soaked damage that returns.
+    pub share: f32,
+    /// Seconds a monster struck by it is taunted.
+    pub taunt: f32,
+    /// The first tick it no longer holds.
+    pub until: u64,
 }
 
 /// One avatar's skill state.
@@ -175,6 +227,7 @@ pub(crate) struct AvatarSkills {
     /// The cast that fires at its hit point.
     winding: Option<CastCtx>,
     pub(crate) dash: Option<Dash>,
+    pub(crate) reflect: Reflect,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -196,6 +249,11 @@ impl AvatarSkills {
             },
             winding: None,
             dash: None,
+            reflect: Reflect {
+                share: 0.0,
+                taunt: 0.0,
+                until: 0,
+            },
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -207,6 +265,7 @@ impl AvatarSkills {
         self.wanted = Wanted::default();
         self.winding = None;
         self.dash = None;
+        self.reflect = Reflect::default();
     }
 }
 
@@ -228,6 +287,8 @@ pub struct Skills {
     /// Position of each skill among its class's skills, by skill id.
     ordinal: Vec<u8>,
     pub(crate) avatars: Vec<AvatarSkills>,
+    /// Per avatar, apart from [`AvatarSkills`] for its size.
+    pub(crate) rewind: Vec<Rewind>,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -266,6 +327,7 @@ impl Skills {
             marked: status("marked")?,
             ordinal,
             avatars: vec![AvatarSkills::new(); max_avatars],
+            rewind: vec![Rewind::EMPTY; max_avatars],
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -325,6 +387,8 @@ impl Skills {
             h.u32(u32::from(s.potion_tier));
             h.u32(u32::from(s.queued));
             h.u32(u32::from(s.dash.is_some()));
+            h.f32(s.reflect.share);
+            h.u64(s.reflect.until);
         }
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
@@ -477,11 +541,13 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     let mut s = AvatarSkills::new();
     s.potions = w.avatars.build[a].derived.potion_charges.max(0) as u16;
     w.skills.avatars[a] = s;
+    w.skills.rewind[a] = Rewind::EMPTY;
 }
 
 /// Avatar `a` left: everything it cast leaves with it, so a reused slot owns nothing.
 pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.avatars[a as usize] = AvatarSkills::new();
+    w.skills.rewind[a as usize] = Rewind::EMPTY;
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -503,6 +569,7 @@ pub(crate) fn debug_clear_cooldowns(w: &mut ZoneWorld, a: usize) {
 /// Avatar `a` fell.
 pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.avatars[a].interrupt();
+    w.skills.rewind[a] = Rewind::EMPTY;
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -806,8 +873,9 @@ fn cast(
     };
     let k = w.skills.keys;
     let ord = usize::from(w.skills.ordinal[skill.index()]);
+    let cleanse = params.get(k.cleanse).is_some_and(|v| v > 0.0);
     if w.avatars.life[a].dead
-        || status::stopped(&w.avatars.statuses[a], &w.keys)
+        || (!cleanse && status::stopped(&w.avatars.statuses[a], &w.keys))
         || w.skills.avatars[a].dash.is_some()
         || w.skills.avatars[a].cooldowns[ord] > 0
     {
@@ -818,6 +886,9 @@ fn cast(
         return false;
     }
     let aim = aim(w, a, def, target, point);
+    if cleanse {
+        status::cleanse_avatar(w, a);
+    }
     {
         let l = &mut w.avatars.life[a];
         l.resource = (l.resource - cost).max(0.0);

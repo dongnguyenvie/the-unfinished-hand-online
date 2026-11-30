@@ -1,5 +1,29 @@
 # Decisions
 
+## Class rules, first half: what the parameters do where classes.md leaves it open (2026-12-01)
+
+Issue 204. Eight rules are parameters of the existing behaviours (`content/skills.json`); content format 29 adds
+`Cc::Taunt`.
+
+- **Taunt** is the monster status `taunted`; its source is the taunter and the latest one wins. A taunted monster
+  attacks that avatar (or the companion that taunted it) over its threat table, while they can be fought inside its
+  leash. It also adds 1 threat. It works on bosses at full length.
+- **Reflect** returns a share of what the barrier **soaks**, for direct monster hits only: not damage over time,
+  not players, not guards. The last barrier cast that sets a `pct` decides whether the barrier reflects.
+- **Rewind** restores the life really lost (not what a barrier soaked), from a 64-tick ring per avatar sized with
+  the world. It takes the healing cut of the world tier but no other healing bonus, and empties the ring.
+- **dropThreat** forgets the caster after the smoke's own hits, so kill credit stays but threat does not. A monster
+  with nobody else on its threat table goes home once its stun ends, and heals there. This is intended: Smoke Pouch
+  is an exit.
+- **Shield Wall** gives 15 % barrier plus 5 % per foe it holds Taunted (at most 5). Hold Fast's "behind" is the half
+  plane behind the way the caster faces.
+- **Carry** moves what the dash struck along with it. Bosses, guards, Stonehide and a monster in a special stay,
+  as with knockback.
+- **Forks:** the shared `invuln+` / `distance+` forks are replaced on Charge, Iron Hide, Shield Wall, Stet and Heel,
+  and on Smoke Pouch's second fork (Vanish). Turn the Page keeps its current two forks: its class forks (Dog-Ear,
+  Page Turner) need `inscribe` and charges, which come in a later PR. Choking Smoke was already the class fork.
+  Numbers are first values, not balance-tested.
+
 ## The skill tree says what the next point adds (2026-12-01)
 
 The node detail showed a skill's base numbers and a passive's line only, so a player could not tell what a second or

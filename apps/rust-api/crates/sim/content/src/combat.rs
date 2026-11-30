@@ -257,7 +257,7 @@ pub struct ClusterDef {
 
 closed!(StatusKind { Debuff, Buff });
 closed!(Stacking { Refresh, Stack });
-closed!(Cc { Stop, Slow });
+closed!(Cc { Stop, Slow, Taunt });
 
 /// A stat change while a status holds: `value` is a [`Num`] of potency (`x`) or stacks.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
