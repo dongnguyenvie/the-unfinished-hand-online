@@ -437,6 +437,76 @@ fn a_kill_scatters_personal_loot_that_the_avatar_picks_up() {
     );
 }
 
+/// Gold is drawn from `MAGNET` (4 m, #218). A public pile goes to the nearest avatar in range
+/// (3 m beats 3.8 m), and only after the 0.45 s spill. An owner 3.5 m away gets its own gold;
+/// its gold 4.5 m away waits.
+#[test]
+fn gold_is_drawn_from_four_metres_and_the_nearest_avatar_takes_it() {
+    let (mut w, (x, z)) = quiet_zone(41, false);
+    let near = w.join_avatar(&sheet("warden", 1), x + 3.0, z).unwrap();
+    let far = w.join_avatar(&sheet("warden", 1), x - 3.8, z).unwrap();
+    let (g_near, g_far) = (w.goods(near).unwrap().gold, w.goods(far).unwrap().gold);
+    let pile = loot::spawn(&mut w, DropPayload::Gold(50), NONE, x, z, x, z, false).unwrap();
+    let mut t = Tally::default();
+    steps(&mut w, &mut t, 5);
+    assert!(
+        w.drops().iter().any(|d| d.id == pile),
+        "the pile spills for 0.45 s before anyone draws it"
+    );
+    steps(&mut w, &mut t, 30);
+    assert!(w.drops().iter().all(|d| d.id != pile), "the pile is taken");
+    assert_eq!(
+        w.goods(near).unwrap().gold,
+        g_near + 50,
+        "the nearer one takes it"
+    );
+    assert_eq!(
+        w.goods(far).unwrap().gold,
+        g_far,
+        "the one at 3.8 m does not"
+    );
+
+    // An owner's gold: 3.5 m is in reach now, 4.5 m is still out of it.
+    let owner = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
+    let start = w.goods(owner).unwrap().gold;
+    let out = loot::spawn(
+        &mut w,
+        DropPayload::Gold(20),
+        owner,
+        x + 4.5,
+        z,
+        x + 4.5,
+        z,
+        false,
+    )
+    .unwrap();
+    let mine = loot::spawn(
+        &mut w,
+        DropPayload::Gold(30),
+        owner,
+        x + 3.5,
+        z,
+        x + 3.5,
+        z,
+        false,
+    )
+    .unwrap();
+    steps(&mut w, &mut t, 30);
+    assert!(
+        w.drops().iter().all(|d| d.id != mine),
+        "the owner's gold at 3.5 m is taken"
+    );
+    assert_eq!(
+        w.goods(owner).unwrap().gold,
+        start + 30,
+        "and it is the owner's own"
+    );
+    assert!(
+        w.drops().iter().any(|d| d.id == out),
+        "4.5 m is out of the magnet"
+    );
+}
+
 /// A party shares the kill: each member near it rolls on its own drops.
 #[test]
 fn party_members_each_roll_their_own_drops() {

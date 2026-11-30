@@ -1,5 +1,14 @@
 # Decisions
 
+## Auto pick-up radius 2.6 m → 4 m (2026-11-30)
+
+Issue 218 (follow-up to 193). Gold, materials and tonics fly to their owner, or to the nearest live avatar for a public
+pile, within `MAGNET` = 4.0 m (was 2.6 m), after the same 0.45 s spill. Farming needs less walking, most of all on a
+phone. Server-only: no wire message, no toggle, no `content/` change; the client already draws drops flying to their
+target. Public piles still go to the nearest avatar in range, so two players near one pile compete more often. Items
+still need `PickUp` within `ITEM_RANGE` (2.0 m). The earlier rejection of "a wider server radius" (above) was about a new
+wire message; a radius change alone needs none.
+
 ## Shaders: no vector-and-number min/max/clamp, gl_VertexID read as int (2026-11-30)
 
 On an older iOS Safari every figure failed to link ("entity:humanoid ... Internal error compiling shader with Metal
@@ -20,7 +29,7 @@ Issue 193 (docs/specs/client.md §10.4).
   with them. They are DOM nodes like the avatar plates: no shader, no per-frame allocation. The filter and the class
   mark are per device (`mmo.loot.v1`) and the server never hears of them.
 - **No "auto pick up gold and materials" toggle**, though the issue asked for an optional one, off by default. The sim
-  already does it for everyone: after 0.45 s, gold, materials and tonics fly to their owner within 2.6 m with no
+  already does it for everyone: after 0.45 s, gold, materials and tonics fly to their owner within 4 m (issue 218) with no
   request (`zone/systems/loot.rs`, `MAGNET`); only gear needs `PickUp`, which does nothing for the rest. A client
   toggle would change nothing and could not turn this off. Rejected: walking the hero to farther drops (moves the hero
   on its own) and a wider server radius (a new wire message for little gain). Settings show a line that says what
