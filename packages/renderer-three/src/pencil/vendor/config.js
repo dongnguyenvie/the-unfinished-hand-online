@@ -12,8 +12,13 @@ export const WORLD = {
 export const RENDER = {
   FOV: 34,
   SCALE_MIN: 0.45,
-  SCALE_MAX: 1.5,
+  // brushwild-online (issue 170): Graphics auto climbs to 1.2 on a desktop GPU (was 1.5), 1.0 on an integrated one (the
+  // renderer string: Intel, an AMD APU, Apple), and 0.8 on battery; an integrated GPU starts at 0.7. GPU_BUDGET is the
+  // share of a 60 Hz frame auto aims to keep the GPU busy (0.5 on battery), not the late-frame edge.
+  SCALE_MAX: 1.2,
   SCALE_START: 0.8, SCALE_LITE: 0.62,
+  SCALE_MAX_IGPU: 1.0, SCALE_START_IGPU: 0.7, SCALE_BATTERY: 0.8,
+  GPU_BUDGET: 0.65, GPU_BUDGET_BATTERY: 0.5,
   ENTITY_DPR_MAX: 2,
   MAX_CASTERS: 24,
   MAX_LIGHTS: 8,
