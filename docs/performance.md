@@ -10,6 +10,27 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Impact feedback and telegraphs (issue 209 PR B, 2026-12-01)
+
+PR B draws hits by element, kill bursts and telegraphs, adds the damage number classes, camera shake and hit-stop. Base
+`9d9d8b63` (with PR C), head `1cf11204`; PR D, merged after the runs, is not in either build. Mac mini M4 (Mac16,10,
+16 GB), Chrome 158, ANGLE Metal, 1440 × 900 at ratio 2, 60 s a scene (`PERF_ONLY=field,boss PERF_GRAPHICS=low,auto
+pnpm perf:bench`, then `pnpm perf:compare`). Other agents' sessions were open on the machine (load average 3 to 6).
+Only the boss scene casts skills. `perf:compare` found no regression past the thresholds in either pair of runs.
+
+| Graphics, scene | fps avg | fps p5 | frame p95 ms | frame p99 ms | GPU % | GPU W | Chrome CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low, field | 60 → 60 | 60 → 60 | 18.49 → 17.89 | 18.70 → 18.53 | 77.7 → 80.0 | 2.14 → 2.03 | 16.3 → 15.6 |
+| Low, boss | 60 → 60 | 60 → 60 | 18.26 → 18.18 | 18.57 → 18.61 | 84.4 → 84.1 | 2.67 → 2.93 | 32.6 → 34.3 |
+| Auto, field | 60 → 60 | 60 → 60 | 18.03 → 17.40 | 18.51 → 18.50 | 85.2 → 85.5 | 6.77 → 6.01 | 16.3 → 15.7 |
+| Auto, boss, first pair | 60 → 59.1 | 59 → 58 | 18.31 → 18.40 | 18.62 → 18.85 | 96.1 → 99.5 | 14.53 → 17.21 | 35.6 → 35.5 |
+| Auto, boss, rerun | 60 → 60 | 59 → 60 | 18.52 → 18.51 | 18.74 → 18.75 | 86.7 → 86.1 | 9.11 → 8.44 | 32.7 → 37.2 |
+
+No frame over 50 ms and no long task in any run. The first Auto boss pair ran head first; the rerun ran base first, and
+the fps and GPU gap did not come back (noise). Chrome CPU in that rerun read 4.5 points higher for the head, against -0.1
+in the first pair. Not measured: a phone, Windows, and allocations per frame (the new pools are made once; no run counted
+the heap).
+
 ## Skill effect shapes (issue 209 PR A, 2026-12-01)
 
 PR A adds 9 shapes to the one effect program (`fx`) and schedules phased casts. Base `dc4d643d`, head `1a968110`.

@@ -13,9 +13,23 @@ Issue 209, PR B ([skill-effects.md §4](content/skill-effects.md)). No sim, wire
 - **"Screen shake and hit pause"** (`impactMotion`) turns both off. It starts off on a device that asks for reduced
   motion and has no saved choice.
 - **A lane's direction is not on the wire.** The design read the event's `other` as an angle; it is the target's slot.
-  The client turns the lane with the monster's drawn yaw. Its width is a fixed 1 m to each side; matching each special's hit
-  width is left for later. The doc
-  comments on the Telegraph event in the sim and netcode still say "angle"; this change leaves Rust alone.
+  The client turns the lane with the monster's drawn yaw. Its width is a fixed 1 m to each side; matching each
+  special's hit width is left for later. The doc comments on the Telegraph event in the sim and netcode still say
+  "angle"; this change leaves Rust alone.
+## Strider and Tamer recipes: strokes round companions and sprung traps (2026-12-01)
+
+Issue 209, PR D ([skill-effects.md](content/skill-effects.md) §3.5, §3.6, §5). Client only.
+
+- **The strokes round each companion ride on SkillCast, not PetOrder.** PetOrder reaches only its owner, the HUD's pet
+  buttons send it too, and rally skills never do. The client draws round the companions it sees, whose owner their
+  EntityInfo names (`pet-sightings.ts`), at most three. A companion whose info has not come yet gets none.
+- **A sprung trap is matched by place.** A Blast event names no skill: one within 0.5 m of where the caster's trap cast
+  laid a trap draws the spring and ends that trap's loop. Brood Burst is found the same way, from the PetFell before it.
+- **What the client is not told is left out:** Tandem strikes (a plain Damage event), Hawk's Eye's marking crits, a
+  Steady threshold lowered by a node (the resource effect uses 80 %), and Longdraw's full hit delay (630 ms is the most
+  a SkillCast carries; its shot is drawn 200 ms later).
+- **The design's cells that disagreed with the sim were changed,** and §3.5 and §3.6 list each one.
+
 ## Warden and Emberwright recipes: held marks, pulses and distance (2026-12-01)
 
 Issue 209, PR C ([skill-effects.md](content/skill-effects.md) §3, §5, §6.3). Client only.

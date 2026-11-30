@@ -32,13 +32,21 @@ interface Stamp {
   color?: Vec3;
   /** Length of a line; 0 reaches to the aim point. */
   len?: number;
-  /** Metres toward the aim at which a `line` mark starts (without a length: where it is). */
+  /** Metres toward the aim at which a `line` mark starts (without a length: where it is); past the aim for `aim`. */
   ahead?: number;
+  /** Metres across the line toward the aim. */
+  side?: number;
+  /** Radians an upright mark is turned. */
+  rot?: number;
+  /** Metres an upright mark falls, down to `up`, over its life. */
+  fall?: number;
+  /** Drawn for the player's own hero only. */
+  own?: boolean;
   /** Radians the mark is turned off the aim, about the caster: one ray of a fan. */
   turn?: number;
   /** Height over the ground of an upright mark; a mark without it lies on the ground. */
   up?: number;
-  /** A mark that stays on the caster (on the struck monster for an on-hit stamp). */
+  /** A mark that stays on the caster (on the struck monster for an on-hit stamp); on the target for an `aim` mark. */
   follow?: boolean;
   spin?: number;
   /** Milliseconds after its phase starts. */
@@ -96,6 +104,27 @@ interface Pulse {
   atAim?: boolean;
 }
 
+/** Strokes around each of the caster's companions: `self` is the companion, and the aim the cast's. */
+interface PackFx {
+  /** At the cast, and at the release. */
+  wind?: Phase;
+  release?: Phase;
+  /** The aim is the caster instead: a `line` points back at the Tamer. */
+  home?: boolean;
+  /** The first companion only. */
+  solo?: boolean;
+}
+
+/** What a trap draws when the sim springs it. */
+interface Sprung {
+  /** Its `aim` is where the trap went off. */
+  stamps: readonly Stamp[];
+  /** Metres across the aim at which the cast laid its traps. */
+  sides: readonly number[];
+  /** Milliseconds the traps stay armed. */
+  to: number;
+}
+
 export interface SkillFxRecipe {
   /** At the cast, drawn while the hero winds up. */
   wind?: Phase;
@@ -107,6 +136,10 @@ export interface SkillFxRecipe {
   onHit?: Phase;
   /** While a lasting skill lasts: on the monsters it strikes, a few every `every` ms. */
   pulse?: Pulse;
+  pack?: PackFx;
+  sprung?: Sprung;
+  /** Milliseconds from the release to the blow of a leap that takes longer than the on-hit window. */
+  lands?: number;
   /** Camera shake at the release, own hero only. */
   shake?: number;
   /** Milliseconds from the release to the shake, for a blast that lands later. */
@@ -405,6 +438,155 @@ const firestorm = (size: number, extra: Stamp[]): SkillFxRecipe => ({
 });
 const stormWind: Phase = { stamps: [under('dashring', 0, UNTIL_RELEASE, INK)] };
 const stormEdge = held(more(under('arc', radii(1), 5, INK), { spin: 5 }));
+
+// Strider: fine graphite and ruler lines; poison green and violet.
+const nockWind: Phase = { stamps: [upright('caret', 'self', 0.2, UNTIL_RELEASE, 1.3, INK)] };
+const arrow = more(flat('streak', 'self', 0.12, 0, INK), { fly: true });
+const arrowHit: Phase = { stamps: [upright('burst', 'self', 0.3, 0.15, 1, INK)] };
+/** A star over a struck foe: a crosshair or a stun. */
+const foeStar = (life: number, color: Vec3, size = 0.3): Stamp => upright('asterisk', 'self', size, life, 2.4, color);
+const FAN = [-18, -9, 0, 9, 18] as const;
+const fan: Phase = { stamps: spread(line('dots', 6, 0.08, UNTIL_RELEASE, INK), FAN) };
+const fanShot: Phase = { stamps: spread(arrow, FAN) };
+const crossed = (turn: number): Stamp =>
+  more(worn('strike', 0.1, UNTIL_RELEASE, 1.1, INK), { tall: 2.5, rot: turn * DEG });
+const cutWind: Phase = { stamps: [crossed(45), crossed(-45)] };
+const cuts = (color: Vec3): Stamp[] => [
+  flat('slash', 'self', 1.6, 0.2, color),
+  more(flat('slash', 'self', 1.6, 0.2, color), { t: 60, turn: 90 * DEG }),
+];
+const thornWind: Phase = { stamps: [upright('spikes', 'self', 0.2, UNTIL_RELEASE, 1.3, POISON)] };
+const thorn = more(flat('streak', 'self', 0.14, 0, POISON), { fly: true });
+const drip: Phase = { stamps: [], scatter: scatter('mote', 'self', 4, POISON, 0.3, 1.6, 1.2, 4, 0.08, 0.6) };
+const drawLine: Phase = { stamps: [line('dots', 12, 0.1, UNTIL_RELEASE, INK)] };
+const ruled = line('laser', 12, 0.12, 0.3, INK);
+const groove: Phase = { stamps: [line('strike', 12, 0.1, 0.9, ASH)] };
+const pierceHit: Phase = { stamps: [upright('burst', 'self', 0.35, 0.16, 1, INK)] };
+const fangWind: Phase = { stamps: [worn('arc', 0.7, UNTIL_RELEASE, 1, VIOLET)] };
+/** `n` quick cuts 90 ms apart (the sim's swings), each turned a third of the way round. */
+const flurry = (colors: readonly Vec3[], n: number): Stamp[] =>
+  Array.from({ length: n }, (_, i) =>
+    more(flat('slash', 'self', 1.8, 0.18, colors[i % colors.length]), { t: 90 * i, turn: 120 * i * DEG }),
+  );
+/** A trap's loop, `side` metres across the aim, armed for the content's twelve seconds. */
+const snare = (side: number): Stamp => held(more(flat('loop', 'aim', 0.8, 12, INK), { side }));
+const snaretrap = (sides: readonly number[]): SkillFxRecipe => ({
+  release: { stamps: sides.map(snare) },
+  sprung: {
+    stamps: [flat('links', 'aim', 0.6, 0.9, INK), upright('asterisk', 'aim', 0.3, 2, 2.4, INK)],
+    sides,
+    to: 12000,
+  },
+});
+const caltrops = (at: At): SkillFxRecipe => ({
+  release: {
+    stamps: [held(flat('spikes', at, 0, 5, ASH))],
+    scatter: scatter('bit', at, 6, ASH, 1.6, 1.6, 1, 4, 0.1, 0.4),
+  },
+  pulse: { stamps: [], scatter: scatter('spark', 'self', 2, ASH, 0.3, 1.6, 1.2, 3, 0.1, 0.25), to: 5000, every: 500 },
+});
+const mist: Scatter = scatter('puff', 'self', 3, WHITE, 0.5, 0.6, 0.8, 0, 0.15, 0.5);
+const tumbleMarks: Stamp[] = [
+  flat('arc', 'self', 0.6, 0.2, INK),
+  line('lane', 5.5, 0.4, 0.35, WHITE),
+  more(line('dots', 6, 0.08, 0.6, INK), { own: true }),
+];
+const hookLine: Phase = { stamps: [line('links', 0, 0.1, 0.3, INK)] };
+/** A hook's flight is 350 ms: what lands comes then. */
+const hookLand: Phase = {
+  stamps: [],
+  scatter: { ...scatter('puff', 'aim', 4, WHITE, 0.6, 0.7, 1.2, 0, 0.15, 0.5), t: 350 },
+};
+/** Where the arrows of a rain fall, metres past and across the aim. */
+const RAIN_AT: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [1.8, -1.2],
+  [-1.4, 1.6],
+  [0.6, 2.4],
+  [-2.2, -0.8],
+  [2.4, 0.9],
+  [-0.5, -2.3],
+  [1.1, -0.3],
+  [-1, 0.4],
+  [0.2, 1.2],
+];
+/** An arrow coming down out of the air. */
+const falling = (at: At, color: Vec3): Stamp => more(upright('streak', at, 0.14, 0.35, 0.3, color), { fall: 4.9 });
+const rainShafts = (count: number, color: Vec3): Phase => ({
+  stamps: RAIN_AT.slice(0, count).map(([ahead, side], i) => more(falling('aim', color), { ahead, side, t: 40 * i })),
+});
+const stuck = (color: Vec3): Scatter => ({ ...scatter('bit', 'aim', 6, color, 2.4, 0, 0, 0, 0.12, 0.6), t: 400 });
+const rainWind = (color: Vec3): Phase => ({ stamps: [aimRing(UNTIL_RELEASE, color)] });
+/** Four ticks closing on the quarry, then the mark that rides it for the content's eight seconds. */
+const markWind: Phase = {
+  stamps: [
+    [0.9, 0],
+    [-0.9, 0],
+    [0, 0.9],
+    [0, -0.9],
+  ].map(([ahead, side]) => more(flat('caret', 'aim', 0.2, UNTIL_RELEASE, INK), { ahead, side })),
+};
+const huntersMark = (ring: number): SkillFxRecipe => ({
+  wind: markWind,
+  release: {
+    stamps: [
+      held(more(upright('asterisk', 'aim', 0.35, 8, 2.6, INK), { follow: true, spin: 1 })),
+      flat('ring', 'aim', ring, 0.6, INK),
+    ],
+  },
+});
+/** The string drawn. A SkillCast's hit delay stops at 630 ms and the draw takes longer: the shot comes 200 ms on. */
+const stringWind: Phase = {
+  stamps: [line('dots', 14, 0.12, 0.83, WHITE)],
+  scatter: scatter('puff', 'self', 2, WHITE, 0.3, 0.6, 0.5, 0, 0.14, 0.4),
+};
+const loosed: Phase = {
+  stamps: [
+    more(line('laser', 14, 0.2, 0.26, INK), { t: 200 }),
+    more(flat('ripple', 'self', 1.4, 0.3, WHITE), { t: 200, light: true }),
+  ],
+};
+const flask = more(upright('burst', 'self', 0.25, 0, 1, POISON), { fly: true });
+/** A Venom Burst's circle falls 350 ms after the release. */
+const venom = (flasks: Stamp[], size: number, extra: Stamp[]): SkillFxRecipe => ({
+  wind: { stamps: [aimRing(UNTIL_RELEASE, POISON)] },
+  release: { stamps: flasks },
+  impact: {
+    stamps: [more(flat('inkblot', 'aim', radii(size), 1.1, POISON), { t: 350 }), ...extra],
+    scatter: { ...scatter('mote', 'aim', 6, POISON, 1, 2.4, 1.6, 6, 0.1, 0.5), t: 350 },
+  },
+});
+const dusk: Phase = { stamps: [more(flat('ring', 'self', 0, UNTIL_RELEASE, INK), { grow: -0.5 })] };
+const nightRelease: Phase = {
+  stamps: [more(flat('zone', 'self', 0, 1.6, VIOLET), { alpha: 0.6 })],
+  scatter: scatter('bit', 'self', 5, WHITE, 4, 1.2, 0.4, 0, 0.1, 0.8),
+};
+const nightStars: Phase = { stamps: [foeStar(1.2, WHITE)] };
+
+// Tamer: ochre and charcoal. The companions draw themselves (pet-archetypes.js); these are the strokes around them.
+const lash = (len: number): SkillFxRecipe => ({
+  wind: { stamps: [upright('loop', 'self', 0.3, UNTIL_RELEASE, 1.2, CHAR)] },
+  release: { stamps: [line('strike', len, 0.1, 0.22, OCHRE)] },
+  // Pointed.
+  onHit: { stamps: [upright('caret', 'self', 0.3, 1.2, 2.4, CHAR)] },
+});
+const sketching = (...stamps: Stamp[]): SkillFxRecipe => ({ wind: { stamps }, release: { stamps: [] } });
+const featherTick = (side: number): Stamp =>
+  more(upright('strike', 'self', 0.06, UNTIL_RELEASE, 1.6, OCHRE), { side, tall: 3.3, rot: side });
+/** A stroke from a companion toward the pack's aim. */
+const tug = line('streak', 1.2, 0.15, 0.3, OCHRE);
+/** Three ticks at one end of a swap. */
+const scamperTicks = (at: At): Stamp[] =>
+  [-0.4, 0, 0.4].map((side) => more(upright('streak', at, 0.2, 0.25, 1, OCHRE), { side }));
+/** A Bound is 500 ms in the air. */
+const boundLand = (extra: Stamp[]): Phase => ({
+  stamps: [more(flat('ripple', 'aim', 1.6, 0.4, CHAR), { t: 500 }), ...extra],
+  scatter: { ...dustUp('aim', 6), t: 500 },
+});
+const bound: SkillFxRecipe = {
+  release: { stamps: [aimRing(0.5, OCHRE, 1.4), flat('streak', 'self', 0.35, 0.3, OCHRE)] },
+  impact: boundLand([]),
+};
 
 /** Skills with their own drawing, by content id. */
 export const SKILL_FX: Record<string, SkillFxRecipe> = {
@@ -767,32 +949,217 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     pulse: { stamps: [line('streak', 1, 0.12, 0.25, SKY)], to: 5000, every: 400 },
   },
   // Strider
-  thornshot: now({
-    stamps: [upright('burst', 'self', 0.42, 0.18, 1.3, POISON)],
-    scatter: scatter('leaf', 'self', 5, POISON),
-  }),
-  venomburst: now({
-    stamps: [flat('inkblot', 'aim', 0, 1, POISON)],
-    scatter: scatter('puff', 'aim', 8, POISON, 1.6, 0.9, 0.5, 0, 0.3, 0.8),
-  }),
-  shadowfang: now({
-    stamps: [flat('slash', 'self', 2.2, 0.28, VIOLET), flat('slash', 'aim', 1.2, 0.34, INK)],
-    scatter: scatter('puff', 'self', 4, VIOLET, 0.4, 0.5, 0.8, 0, 0.18),
-  }),
-  grapple: now({
-    stamps: [line('links', 8, 0.28, 0.45, DUST), flat('click', 'aim', 0.9, 0.5)],
-  }),
-  // Dropped at the hero's feet (the Scatter fork's own drawing is #209).
-  caltrops: now({ stamps: [flat('spikes', 'self', 0, 1.4, INK)] }),
-  // The draw: one ruler-straight graphite line along the aim, held as long as the string.
-  longdraw: now({
-    stamps: [line('lane', 14, 0.22, 0.9, INK), flat('ring', 'self', 1.1, 0.8, DUST)],
-    scatter: scatter('mote', 'line', 10, INK, 0.15, 0.4, 0.2, 0.5, 0.06, 0.8),
-  }),
-  nightfall: now({
-    stamps: [flat('inkblot', 'self', 0, 0.9, VIOLET), flat('shock', 'self', 0, 0.6, VIOLET)],
-    scatter: scatter('puff', 'self', 10, INK, 3.5, 0.9, 0.7, 0, 0.35, 0.9),
-  }),
+  quickshot: { wind: nockWind, release: { stamps: [arrow] }, onHit: arrowHit },
+  // Split.
+  'quickshot:a': {
+    wind: nockWind,
+    release: { stamps: [more(arrow, { side: -0.15 }), more(arrow, { side: 0.15 })] },
+    onHit: arrowHit,
+  },
+  twincut: {
+    wind: cutWind,
+    release: { stamps: cuts(INK) },
+    onHit: { stamps: [flat('asterisk', 'self', 0.35, 0.45, INK)] },
+  },
+  // Viper Cuts.
+  'twincut:a': {
+    wind: cutWind,
+    release: { stamps: cuts(POISON) },
+    onHit: { stamps: [], scatter: scatter('mote', 'self', 3, POISON, 0.3, 1.8, 1.2, 6, 0.08, 0.5) },
+  },
+  // Lunge.
+  'twincut:b': {
+    wind: cutWind,
+    release: { stamps: [line('dots', 3, 0.12, 0.15, INK), ...cuts(INK)] },
+    onHit: { stamps: [flat('asterisk', 'self', 0.35, 0.45, INK)] },
+  },
+  thornshot: { wind: thornWind, release: { stamps: [thorn] }, onHit: drip },
+  // Thorn Spray.
+  'thornshot:a': { wind: thornWind, release: { stamps: spread(thorn, [-12, 0, 12]) }, onHit: drip },
+  // Burst Pod: the Blast event rings where a pod goes off.
+  'thornshot:b': {
+    wind: thornWind,
+    release: { stamps: [thorn] },
+    impact: { stamps: [flat('inkblot', 'aim', 0.7, 0.9, POISON)] },
+    onHit: drip,
+  },
+  arrowfan: { wind: fan, release: fanShot, onHit: arrowHit },
+  // Hobble.
+  'arrowfan:b': { wind: fan, release: fanShot, onHit: { stamps: [flat('links', 'self', 0.3, 0.7, ASH)] } },
+  piercingshot: { wind: drawLine, release: { stamps: [ruled] }, impact: groove, onHit: pierceHit },
+  // Exposing.
+  'piercingshot:a': {
+    wind: drawLine,
+    release: { stamps: [ruled] },
+    impact: groove,
+    onHit: { stamps: [upright('caret', 'self', 0.3, 1.5, 2.4, RED)] },
+  },
+  // Twin Draw.
+  'piercingshot:b': {
+    wind: drawLine,
+    release: { stamps: [ruled, more(ruled, { life: 0.25, color: ASH, t: 250 })] },
+    impact: groove,
+    onHit: pierceHit,
+  },
+  smokepouch: {
+    release: {
+      stamps: [more(flat('cloud', 'self', 0, 1.4, ASH), { alpha: 0.6 })],
+      scatter: scatter('puff', 'self', 6, ASH, 2, 0.8, 0.8, 0, 0.3, 0.9),
+    },
+    onHit: { stamps: [upright('loop', 'self', 0.3, 0.9, 2.2, ASH)] },
+  },
+  snaretrap: snaretrap([0]),
+  // Noose Line: three traps 2.4 m apart.
+  'snaretrap:a': snaretrap([-2.4, 0, 2.4]),
+  // Dropped at the hero's feet; the Scatter fork throws them to the aim.
+  caltrops: caltrops('self'),
+  'caltrops:b': caltrops('aim'),
+  tumble: { release: { stamps: tumbleMarks, scatter: mist } },
+  // Caltrop Roll: what it leaves lies for the trail's three seconds.
+  'tumble:b': {
+    release: {
+      stamps: [...tumbleMarks, ...[1, 2.75, 4.5].map((m) => held(out('spikes', m, 0.5, 3, ASH)))],
+      scatter: mist,
+    },
+  },
+  grapple: { release: hookLine, impact: hookLand },
+  // Reel In: each foe hooked is drawn back along a stroke.
+  'grapple:a': { release: hookLine, impact: hookLand, onHit: { stamps: [line('streak', 1, 0.15, 0.3, INK)] } },
+  // Hooked: the stun.
+  'grapple:b': { release: hookLine, impact: hookLand, onHit: { stamps: [foeStar(0.9, WHITE)] } },
+  rainofarrows: {
+    wind: rainWind(INK),
+    release: rainShafts(10, INK),
+    impact: { stamps: [], scatter: stuck(INK) },
+  },
+  // Fire Arrows.
+  'rainofarrows:b': {
+    wind: rainWind(FLAME),
+    release: rainShafts(8, FLAME),
+    impact: {
+      stamps: [-1.4, 1.4].map((side) => more(flat('flames', 'aim', 0.5, 0.4, FLAME), { side, t: 400 })),
+      scatter: stuck(FLAME),
+    },
+  },
+  huntersmark: huntersMark(0.9),
+  // Pack Hunt: all within 4 m are Marked.
+  'huntersmark:a': huntersMark(4),
+  longdraw: { wind: stringWind, release: loosed, onHit: { stamps: [upright('burst', 'self', 0.6, 0.2, 1, INK)] } },
+  // Pinning.
+  'longdraw:b': { wind: stringWind, release: loosed, onHit: { stamps: [flat('pin', 'self', 0.35, 0.9, INK)] } },
+  // The volley follows the hero; each foe it strikes has an arrow fall on it.
+  hundredarrows: {
+    wind: { stamps: [under('ring', 1, UNTIL_RELEASE, INK)] },
+    release: { stamps: [held(more(under('zone', 0, 3, INK), { alpha: 0.2 }))] },
+    pulse: { stamps: [falling('self', INK)], to: 3000, every: 150 },
+  },
+  hawkseye: {
+    wind: { stamps: [worn('caret', 0.3, UNTIL_RELEASE, 1.8, GOLD)] },
+    release: { stamps: [flat('ripple', 'self', 2, 0.4, GOLD), held(worn('caret', 0.25, 8, 2.6, GOLD))] },
+  },
+  venomburst: venom([flask], 1, []),
+  // Three Vials: the first falls on the aim; the Blast events ring where the others fall.
+  'venomburst:a': venom(spread(flask, [-12, 0, 12]), 0.75, []),
+  // Lingering: the pool's six seconds.
+  'venomburst:b': venom([flask], 1, [held(more(flat('cloud', 'aim', 0, 6, POISON), { t: 350, alpha: 0.5 }))]),
+  shadowfang: {
+    wind: fangWind,
+    release: { stamps: flurry([INK], 3) },
+    onHit: { stamps: [upright('inkblot', 'self', 0.3, 0.4, 1, VIOLET)] },
+  },
+  // Flurry.
+  'shadowfang:a': {
+    wind: fangWind,
+    release: { stamps: flurry([INK, RED], 6) },
+    onHit: { stamps: [], scatter: scatter('mote', 'self', 2, RED, 0.3, 2, 1.4, 8, 0.1, 0.4) },
+  },
+  nightfall: { wind: dusk, release: nightRelease, onHit: nightStars },
+  // Dusk Echo.
+  'nightfall:b': {
+    wind: dusk,
+    release: nightRelease,
+    impact: { stamps: [more(flat('shock', 'self', 0, 0.4, VIOLET), { t: 350 })] },
+    onHit: nightStars,
+  },
+  // Tamer
+  lash: lash(3.6),
+  // Crack: the longer reach.
+  'lash:a': lash(4.4),
+  sic: {
+    wind: { stamps: [upright('loop', 'self', 0.2, UNTIL_RELEASE, 1.6, OCHRE)] },
+    release: { stamps: [flat('ring', 'aim', 0.9, 0.4, OCHRE)] },
+    pack: { release: { stamps: [tug] } },
+  },
+  sketch_mastiff: sketching(flat('inkblot', 'self', 0.6, UNTIL_RELEASE, CHAR)),
+  sketch_finch: sketching(...[-0.4, 0, 0.4].map(featherTick)),
+  sketch_beetle: sketching(flat('scrawl', 'self', 0.6, UNTIL_RELEASE, POISON)),
+  sketch_moth: sketching(more(upright('inkblot', 'self', 0.3, UNTIL_RELEASE, 1.4, ASH), { alpha: 0.6 })),
+  whipcrack: {
+    wind: { stamps: [more(flat('arc', 'self', 3.4, UNTIL_RELEASE, OCHRE), { alpha: 0.5 })] },
+    release: { stamps: [flat('slash', 'self', 3.4, 0.28, CHAR)] },
+    onHit: { stamps: [upright('asterisk', 'self', 0.25, 0.7, 2.2, CHAR)] },
+    pack: { release: { stamps: [upright('burst', 'self', 0.35, 0.18, 1, OCHRE)] } },
+  },
+  // The pack leaps as the order lands, so the ring is drawn with it.
+  pounce: {
+    release: {
+      stamps: [flat('ring', 'aim', 1.4, 0.5, CHAR)],
+      scatter: dustUp('aim', 5),
+    },
+    pack: { wind: { stamps: [line('dots', 0, 0.06, UNTIL_RELEASE, OCHRE)] } },
+    shake: 0.1,
+  },
+  heel: {
+    wind: { stamps: [more(flat('ring', 'self', 1, UNTIL_RELEASE, CHAR), { grow: -0.5 })] },
+    release: { stamps: [flat('ring', 'self', 1.4, 0.6, OCHRE)] },
+    pack: { home: true, release: { stamps: [tug, flat('ring', 'self', 0.8, 0.6, OCHRE)] } },
+  },
+  redraw: {
+    wind: { stamps: [flat('scrawl', 'self', 1, UNTIL_RELEASE, ASH)] },
+    release: { stamps: [] },
+    pack: {
+      release: { stamps: [flat('ring', 'self', 0.8, 0.6, LEAFY), upright('heal', 'self', 0.14, 0.7, 1, LEAFY)] },
+    },
+  },
+  scamper: {
+    release: {
+      stamps: [
+        line('links', 0, 0.08, 0.3, CHAR),
+        flat('ripple', 'aim', 1.6, 0.4, CHAR),
+        ...scamperTicks('self'),
+        ...scamperTicks('aim'),
+      ],
+    },
+  },
+  bound,
+  // Stampede: the stun lands with the pack.
+  'bound:a': {
+    ...bound,
+    impact: boundLand([more(flat('shock', 'aim', 2.2, 0.4, CHAR), { t: 500 })]),
+    onHit: { stamps: [foeStar(0.9, WHITE)] },
+    lands: 500,
+  },
+  // The pawprints on the Tamer's own hero rush in with the wind-up (resource-fx.ts).
+  bold_strokes: {
+    wind: { stamps: [more(flat('ring', 'self', 1.2, UNTIL_RELEASE, OCHRE), { grow: -1 })] },
+    release: { stamps: [] },
+    pack: { release: { stamps: [held(under('ring', 0.9, 8, CHAR))] } },
+  },
+  crowded_margin: {
+    wind: { stamps: [flat('scrawl', 'self', 1.6, UNTIL_RELEASE, OCHRE)] },
+    release: { stamps: [flat('shock', 'self', 2.5, 0.5, MUSTARD)] },
+    pack: { release: { stamps: [], scatter: scatter('spark', 'self', 3, GOLD, 0.4, 2, 1.4, 3, 0.14, 0.6) } },
+  },
+  // One companion, drawn great.
+  great_sketch: {
+    release: { stamps: [] },
+    pack: {
+      solo: true,
+      wind: { stamps: [flat('sigil', 'self', 1.6, UNTIL_RELEASE, CHAR)] },
+      release: { stamps: [more(flat('shock', 'self', 2, 0.5, CHAR), { light: true })] },
+    },
+    shake: 0.15,
+  },
   // Cyborg
   backprop: now({
     stamps: [upright('burst', 'self', 0.6, 0.2, 1.35, FLAME)],
@@ -898,6 +1265,10 @@ const PHASE_RELEASE = 1;
 const PHASE_IMPACT = 2;
 const PHASE_HIT = 3;
 const PHASE_PULSE = 4;
+const PHASE_PACK_WIND = 5;
+const PHASE_PACK = 6;
+/** How near a blast must fall to the trap it springs, in metres. */
+const SPRING_NEAR = 0.5;
 /** A pending record that is the recipe's camera shake, in place of a stamp. */
 const SHAKE_STAMP = -2;
 
@@ -916,6 +1287,9 @@ const OWN_AT_LOW: readonly FxType[] = ['dashring', 'dots', 'sheet'];
 /** Marks the player has to read: never held back by a crowd's effects. */
 const MUST_READ: readonly FxType[] = ['word', 'warnring', 'warnlane'];
 
+/** Companions one cast draws around (a Tamer's roster, `pets::PET_SLOTS`). */
+const PACK_MAX = 3;
+
 // Every recipe by number; 0 is "nothing to draw".
 const RECIPES: SkillFxRecipe[] = [{ release: { stamps: [] } }];
 const numbered = (table: Record<string, SkillFxRecipe>): ReadonlyMap<string, number> =>
@@ -923,8 +1297,10 @@ const numbered = (table: Record<string, SkillFxRecipe>): ReadonlyMap<string, num
 const BEHAVIOR_NUMBER = numbered(BEHAVIOR);
 const SKILL_NUMBER = numbered(SKILL_FX);
 /** The held marks of one cast of each recipe, by number. */
-const HOLDS = RECIPES.map((r) =>
-  [r.wind, r.release, r.impact].reduce((n, p) => n + (p?.stamps.filter((m) => m.held).length ?? 0), 0),
+const heldIn = (p: Phase | undefined): number => p?.stamps.filter((m) => m.held).length ?? 0;
+const packSize = (r: SkillFxRecipe): number => (r.pack?.solo ? 1 : PACK_MAX);
+const HOLDS = RECIPES.map(
+  (r) => heldIn(r.wind) + heldIn(r.release) + heldIn(r.impact) + heldIn(r.pack?.release) * packSize(r),
 );
 
 /**
@@ -981,6 +1357,8 @@ function phaseOf(recipe: SkillFxRecipe, phase: number): Phase | undefined {
   if (phase === PHASE_WIND) return recipe.wind;
   if (phase === PHASE_RELEASE) return recipe.release;
   if (phase === PHASE_PULSE) return recipe.pulse;
+  if (phase === PHASE_PACK_WIND) return recipe.pack?.wind;
+  if (phase === PHASE_PACK) return recipe.pack?.release;
   return phase === PHASE_IMPACT ? recipe.impact : recipe.onHit;
 }
 
@@ -1005,7 +1383,7 @@ function flightOf(reach: number): number {
 
 function paintMark(fx: PencilFx, c: SkillCastFx, s: Stamp, wind: boolean): void {
   const full = c.own || c.party;
-  if (fx.low && !full && OWN_AT_LOW.includes(s.shape)) return;
+  if ((s.own && !c.own) || (fx.low && !full && OWN_AT_LOW.includes(s.shape))) return;
   const reach = aimOf(c);
   let ax = c.ax;
   let az = c.az;
@@ -1026,11 +1404,15 @@ function paintMark(fx: PencilFx, c: SkillCastFx, s: Stamp, wind: boolean): void 
   let px = c.x;
   let pz = c.z;
   if (s.at === 'aim') {
-    px = ax;
-    pz = az;
+    px = ax + dirX * ahead;
+    pz = az + dirZ * ahead;
   } else if (s.at === 'line') {
     px += dirX * (ahead + half);
     pz += dirZ * (ahead + half);
+  }
+  if (s.side !== undefined) {
+    px -= dirZ * s.side;
+    pz += dirX * s.side;
   }
   if (s.fly) {
     o.life = flightOf(reach);
@@ -1047,9 +1429,15 @@ function paintMark(fx: PencilFx, c: SkillCastFx, s: Stamp, wind: boolean): void 
   } else {
     py += s.up;
     if (s.tall !== undefined) o.aspect = s.tall;
+    o.rot = s.rot ?? 0;
+    if (s.fall !== undefined) {
+      py += s.fall;
+      o.vy = -s.fall / (o.life as number);
+    }
   }
-  if (s.follow && c.caster) {
-    o.follow = c.caster;
+  const on = s.at === 'aim' ? c.target : c.caster;
+  if (s.follow && on) {
+    o.follow = on;
     o.dy = s.up ?? 0.08;
   }
   if (s.held) {
@@ -1094,12 +1482,39 @@ function paintScatter(fx: PencilFx, c: SkillCastFx, phase: Phase, wind: boolean)
 
 /** Draws one waiting stamp of a recipe, or the scatter of one of its phases (`stamp` -1). */
 function paintDue(fx: PencilFx, c: SkillCastFx, phase: number, stamp: number): void {
-  const p = phaseOf(RECIPES[c.recipe] as SkillFxRecipe, phase);
+  const recipe = RECIPES[c.recipe] as SkillFxRecipe;
+  const p = phaseOf(recipe, phase);
   if (!p) return;
-  const wind = phase === PHASE_WIND;
-  if (stamp === SHAKE_STAMP) fx.shake((RECIPES[c.recipe] as SkillFxRecipe).shake ?? 0);
-  else if (stamp < 0) paintScatter(fx, c, p, wind);
+  if (stamp === SHAKE_STAMP) fx.shake(recipe.shake ?? 0);
+  else if (phase === PHASE_PACK_WIND || phase === PHASE_PACK) {
+    paintPack(fx, c, recipe.pack as PackFx, p, stamp, phase === PHASE_PACK_WIND);
+  } else paintOne(fx, c, p, stamp, phase === PHASE_WIND);
+}
+
+function paintOne(fx: PencilFx, c: SkillCastFx, p: Phase, stamp: number, wind: boolean): void {
+  if (stamp < 0) paintScatter(fx, c, p, wind);
   else paintMark(fx, c, p.stamps[stamp] as Stamp, wind);
+}
+
+const packCast = newSkillCastFx();
+const pack: PencilEntity[] = [];
+
+/** The same stroke around each companion, where it is now. */
+function paintPack(fx: PencilFx, c: SkillCastFx, how: PackFx, p: Phase, stamp: number, wind: boolean): void {
+  const n = fx.casts.companions?.(c.actor, pack, how.solo ? 1 : PACK_MAX) ?? 0;
+  for (let i = 0; i < n; i++) {
+    const pet = pack[i] as PencilEntity;
+    copyCast(packCast, c);
+    packCast.caster = pet;
+    packCast.target = null;
+    packCast.x = pet.x;
+    packCast.z = pet.z;
+    if (how.home) {
+      packCast.ax = c.caster?.x ?? c.x;
+      packCast.az = c.caster?.z ?? c.z;
+    }
+    paintOne(fx, packCast, p, stamp, wind);
+  }
 }
 
 /**
@@ -1152,7 +1567,13 @@ export function castSkillFx(fx: PencilFx, floor: FxGround, c: SkillCastFx): void
   if (recipe.wind && !bare && (full || !fx.low)) {
     startPhase(fx, c, recipe.wind, PHASE_WIND, merged ? release : 0, RANK_WIND, merged);
   }
+  const packWind = recipe.pack?.wind;
+  if (packWind && !bare && (full || !fx.low)) {
+    startPhase(fx, c, packWind, PHASE_PACK_WIND, merged ? release : 0, RANK_WIND, merged);
+  }
   startPhase(fx, c, recipe.release, PHASE_RELEASE, release, RANK_RELEASE, false, bare);
+  const packRelease = recipe.pack?.release;
+  if (packRelease) startPhase(fx, c, packRelease, PHASE_PACK, release, RANK_RELEASE, false, bare);
   if (bare) {
     fx.casts.close(c.actor);
     return;
@@ -1166,8 +1587,10 @@ export function castSkillFx(fx: PencilFx, floor: FxGround, c: SkillCastFx): void
   const flight = travels ? Math.min(TRAVEL_MAX, aimOf(c) / TRAVEL_SPEED) : 0;
   if (recipe.impact) startPhase(fx, c, recipe.impact, PHASE_IMPACT, release + flight, RANK_IMPACT, false);
   // A new cast ends the one before it, whether or not it marks what it strikes.
-  if (recipe.onHit) fx.casts.open(c, release - HIT_EARLY, release + flight + HIT_LATE);
+  const late = flight + (recipe.lands ?? 0) / 1000 + HIT_LATE;
+  if (recipe.onHit) fx.casts.open(c, release - HIT_EARLY, release + late);
   else fx.casts.close(c.actor);
+  if (recipe.sprung) fx.casts.arm(c, release + recipe.sprung.to / 1000);
   const pulse = recipe.pulse;
   if (pulse) {
     const from = release + (pulse.from ?? 0) / 1000 - HIT_EARLY;
@@ -1247,6 +1670,82 @@ export function skillFxHit(fx: PencilFx, actor: number, monster: PencilEntity): 
   }
 }
 
+// What the companion events draw (§3.6), by `pets.json` key. Sketch soldiers and other kinds have no row.
+const PET_SKETCHED: Record<string, Phase> = {
+  blotmastiff: {
+    stamps: [flat('scrawl', 'self', 0.9, 0.5, CHAR)],
+    scatter: scatter('puff', 'self', 4, DUST, 0.6, 0.7, 1.1, 0, 0.15, 0.4),
+  },
+  quillfinch: { stamps: [], scatter: scatter('leaf', 'self', 4, OCHRE, 0.4, 1.4, 1.2, 3, 0.1, 0.6) },
+  hatchbeetle: {
+    stamps: [flat('hex', 'self', 0.6, 0.5, CHAR)],
+    scatter: scatter('puff', 'self', 3, POISON, 0.5, 0.6, 0.8, 0, 0.18, 0.5),
+  },
+  smudgemoth: { stamps: [], scatter: scatter('mote', 'self', 5, DUST, 0.4, 1, 0.4, 0, 0.08, 0.9) },
+};
+/** Brood Burst: the cloud a Hatch Beetle leaves when the blast of its fall comes. */
+const BROOD_BURST: Phase = { stamps: [flat('cloud', 'self', 1.6, 1.2, POISON)] };
+const PET_MENDED: Phase = { stamps: [upright('heal', 'self', 0.25, 0.6, 1, LEAFY)] };
+
+const petCast = newSkillCastFx();
+// Where a Hatch Beetle last fell: a burst on its fall is a Blast event at the same point, right after.
+let fellX = Number.NaN;
+let fellZ = Number.NaN;
+
+function paintAt(fx: PencilFx, floor: FxGround, p: Phase, x: number, z: number): void {
+  ground = floor;
+  petCast.x = petCast.ax = x;
+  petCast.z = petCast.az = z;
+  for (let i = 0; i < p.stamps.length; i++) paintMark(fx, petCast, p.stamps[i] as Stamp, false);
+  if (p.scatter) paintScatter(fx, petCast, p, false);
+}
+
+/** A companion of kind `key` was sketched at a point. False when the kind has no strokes of its own. */
+export function petSummonedFx(fx: PencilFx, floor: FxGround, key: string, x: number, z: number): boolean {
+  const p = PET_SKETCHED[key];
+  if (p) paintAt(fx, floor, p, x, z);
+  return p !== undefined;
+}
+
+/** A companion of kind `key` fell at a point. */
+export function petFellFx(key: string, x: number, z: number): void {
+  fellX = key === 'hatchbeetle' ? x : Number.NaN;
+  fellZ = z;
+}
+
+/** A companion mended someone standing at a point. */
+export function petMendFx(fx: PencilFx, floor: FxGround, x: number, z: number): void {
+  paintAt(fx, floor, PET_MENDED, x, z);
+}
+
+function burstOfFallen(fx: PencilFx, floor: FxGround, x: number, z: number): void {
+  const here = Math.hypot(fellX - x, fellZ - z) <= SPRING_NEAR;
+  // Only the first blast after the fall can be its burst.
+  fellX = Number.NaN;
+  if (here) paintAt(fx, floor, BROOD_BURST, x, z);
+}
+
+/** A blast of the avatar in slot `actor` at a point: what it springs or bursts is drawn there. */
+export function skillFxBlast(fx: PencilFx, floor: FxGround, actor: number, x: number, z: number): void {
+  ground = floor;
+  burstOfFallen(fx, floor, x, z);
+  const c = fx.casts.armed(actor);
+  const sprung = c ? (RECIPES[c.recipe] as SkillFxRecipe).sprung : undefined;
+  if (!c || !sprung) return;
+  aimOf(c);
+  for (let i = 0; i < sprung.sides.length; i++) {
+    const side = sprung.sides[i] as number;
+    if (Math.hypot(c.ax - dirZ * side - x, c.az + dirX * side - z) > SPRING_NEAR) continue;
+    fx.releaseHeldAt(actor, x, z, SPRING_NEAR);
+    copyCast(hitCast, c);
+    hitCast.target = null;
+    hitCast.ax = x;
+    hitCast.az = z;
+    for (let k = 0; k < sprung.stamps.length; k++) paintMark(fx, hitCast, sprung.stamps[k] as Stamp, false);
+    return;
+  }
+}
+
 /** Strokes one cast may use by skill category, `[High, Low]` (docs/content/skill-effects.md §6.1). */
 const BUDGET: Record<string, readonly [number, number]> = {
   basic: [8, 4],
@@ -1263,24 +1762,30 @@ const LOW_DENSITY = 0.45;
 const HELD_MAX = 6;
 
 /**
- * The strokes of one cast, all phases together with one monster struck (and one pulse): `high`, and `low` as another hero's cast is
- * drawn at Graphics Low (no wind-up, thin strokes at their density).
+ * The strokes of one cast, all phases together with one monster struck (and one pulse), a full pack of companions and
+ * one trap sprung: `high`, and `low` as another hero's cast is drawn at Graphics Low (no wind-up, thin strokes at their
+ * density).
  */
 function strokesOf(recipe: SkillFxRecipe): { high: number; low: number } {
   let high = 0;
   let low = 0;
-  for (const phase of [recipe.wind, recipe.release, recipe.impact, recipe.onHit, recipe.pulse]) {
-    if (!phase) continue;
-    const skipped = phase === recipe.wind;
+  const add = (phase: Phase | undefined, times: number, skipped: boolean): void => {
+    if (!phase) return;
     for (const s of phase.stamps) {
-      high++;
-      if (!skipped && !OWN_AT_LOW.includes(s.shape)) low += isThinFx(s.shape) ? LOW_DENSITY : 1;
+      high += times;
+      if (!skipped && !s.own && !OWN_AT_LOW.includes(s.shape)) low += times * (isThinFx(s.shape) ? LOW_DENSITY : 1);
     }
     const b = phase.scatter;
-    if (!b) continue;
-    high += b.count;
-    if (!skipped) low += b.count * (isThinFx(b.shape) ? LOW_DENSITY : 1);
-  }
+    if (!b) return;
+    high += times * b.count;
+    if (!skipped) low += times * b.count * (isThinFx(b.shape) ? LOW_DENSITY : 1);
+  };
+  add(recipe.wind, 1, true);
+  for (const p of [recipe.release, recipe.impact, recipe.onHit, recipe.pulse]) add(p, 1, false);
+  add(recipe.pack?.wind, packSize(recipe), true);
+  add(recipe.pack?.release, packSize(recipe), false);
+  // One trap springing.
+  add(recipe.sprung, 1, false);
   return { high, low };
 }
 

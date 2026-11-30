@@ -30,6 +30,10 @@ export { telegraphHolds, type Telegraph } from './pencil-telegraphs';
 export {
   castSkillFx,
   checkSkillFxBudget,
+  petFellFx,
+  petMendFx,
+  petSummonedFx,
+  skillFxBlast,
   skillFxChain,
   skillFxHit,
   skillFxIndex,
