@@ -32,9 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, loot, mail, market, mounts, movement, nemesis,
-    pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing,
-    vendors, zones,
+    ai, allies, arena, combat, crafting, discover, flood, loot, mail, market, mounts, movement,
+    nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes, status,
+    trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -819,6 +819,7 @@ pub struct ZoneWorld {
     pub(crate) rift: rift::RiftState,
     /// Nemeses hunting their owners (§14.10).
     pub(crate) nemesis: nemesis::NemesisState,
+    pub(crate) flood: flood::FloodState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
@@ -953,6 +954,7 @@ impl ZoneWorld {
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
             nemesis: nemesis::NemesisState::new(na),
+            flood: flood::FloodState::default(),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
@@ -1822,6 +1824,7 @@ impl ZoneWorld {
         pets::hash(&mut h, self);
         rift::hash_state(&mut h, self);
         nemesis::hash_state(&mut h, self);
+        flood::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

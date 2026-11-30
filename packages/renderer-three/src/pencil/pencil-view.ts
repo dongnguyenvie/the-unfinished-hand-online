@@ -911,6 +911,10 @@ export class PencilView {
     }
     // Then the way out and the guide: the minimap holds 32 blips, and these matter more than a far camp or a crowd.
     if (scene.exit) mm.add(scene.exit, 2, 4.5);
+    const chests = scene.inkChests;
+    if (chests) {
+      for (let i = 0; i < chests.length; i++) mm.add(chests[i] as { x: number; z: number }, 10, 4.2);
+    }
     const rect = mm.rect;
     this.guide.drawMap(mm, p.x, p.z, (rect[2] as number) * (rect[3] as number));
     const sx = p.x - this.sitesAt[0];

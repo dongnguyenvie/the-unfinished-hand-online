@@ -1388,3 +1388,57 @@ fn pet_town_order_round_trips_through_action_codec() {
         ZoneCommandKind::Pet(PetOrder::Town)
     );
 }
+
+#[test]
+fn the_owner_state_carries_the_ink_flood_and_a_chest_action_round_trips() {
+    use rb_sim_netcode::zone::{ActionCode, OwnerFlood};
+    use rb_sim_world::zone::systems::endgame::EndgameOp;
+
+    let mut a = OwnerState::default();
+    assert_eq!(a.endgame.flood, OwnerFlood::default());
+    a.endgame.flood = OwnerFlood {
+        end: 90_000,
+        ink: 1234,
+        opened: 0b10_0101,
+        chests: 6,
+        // Half metres, on both sides of the origin.
+        at: [
+            (-7168, 7167),
+            (-192, -2112),
+            (64, -2432),
+            (-448, -2431),
+            (0, -1408),
+            (1, -1),
+        ],
+    };
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client.endgame, a.endgame);
+    let mut b = a;
+    b.endgame.flood.ink += 1;
+    assert_eq!(b.changed(&a), owner_sections::ENDGAME);
+
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let world = ZoneWorld::new(ZoneConfig::overworld(77), db(), terrain).unwrap();
+    let msg = Action {
+        seq: 8,
+        op: ActionOp::InkChest { chest: 5, slot: 7 },
+    };
+    let mut bytes = [0u8; 64];
+    let n = encode_control(&msg, &mut bytes).unwrap();
+    assert!(n <= MsgTag::Action.max_size());
+    let decoded: Action = decode_control(&bytes[..n]).unwrap();
+    assert_eq!(decoded, msg);
+    assert_eq!(
+        action_command(&decoded.op, &world).unwrap(),
+        ZoneCommandKind::Endgame(EndgameOp::InkChest { chest: 5, slot: 7 })
+    );
+    for bad in [
+        ActionOp::InkChest { chest: 6, slot: 0 },
+        ActionOp::InkChest { chest: 0, slot: 10 },
+    ] {
+        assert_eq!(action_command(&bad, &world), Err(ActionCode::Invalid));
+    }
+}

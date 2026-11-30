@@ -467,7 +467,7 @@ fn offered(
 }
 
 /// The `n`-th offered base.
-fn nth_usable(
+pub(crate) fn nth_usable(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
@@ -485,7 +485,7 @@ fn nth_usable(
 }
 
 /// How many bases are offered.
-fn usable_count(
+pub(crate) fn usable_count(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],

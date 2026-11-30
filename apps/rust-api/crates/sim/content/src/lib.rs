@@ -31,6 +31,7 @@ use combat::{
 };
 use dialogue::DialogueDef;
 use endgame::{BossDef, KeyAffixDef, NemesisRules, RiftRules, WorldTierDef};
+use events::InkFloodRules;
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
 use items::{
     AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, ItemSetDef, LookDef,
@@ -46,7 +47,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 30;
+pub const CONTENT_FORMAT_VERSION: u32 = 31;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -280,6 +281,8 @@ pub struct ContentDb {
     pub rifts: RiftRules,
     /// The rules of nemeses.
     pub nemesis: NemesisRules,
+    /// The ink flood.
+    pub ink_flood: InkFloodRules,
 }
 
 /// What went wrong loading `content.bin`.

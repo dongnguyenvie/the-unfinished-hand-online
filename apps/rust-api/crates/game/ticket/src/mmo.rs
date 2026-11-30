@@ -838,6 +838,21 @@ pub struct JourneyDto {
     /// In the journey JSON, so no column changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<String>,
+    /// The ink of the ink flood the character last fought in (§14.11); worth nothing once that
+    /// flood is over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink_flood: Option<InkFloodDto>,
+}
+
+/// A character's ink drops and opened chests in one ink flood (§14.11).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InkFloodDto {
+    /// The flood's start minute (unix ms / 60 000).
+    pub start_min: u32,
+    pub ink: u16,
+    /// Bit `i`: chest `i` is opened.
+    pub opened: u8,
 }
 
 /// One companion of the roster: its `content/pets.json` key, its life fraction (0: fallen) and

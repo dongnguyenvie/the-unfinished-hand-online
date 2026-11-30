@@ -10,6 +10,7 @@
 
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
+use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
@@ -258,6 +259,12 @@ pub enum ActionOp {
     /// The player is typing a chat line, or stopped (§11.1): the room times it out.
     Typing {
         on: bool,
+    },
+    /// Pay ink for ink chest `chest` of the flood here and take an item for slot `slot` (a
+    /// `BaseSlot` index) (§14.11).
+    InkChest {
+        chest: u8,
+        slot: u8,
     },
 }
 
@@ -805,6 +812,12 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Endgame(EndgameOp::OpenRift(how))
+        }
+        ActionOp::InkChest { chest, slot } => {
+            if usize::from(chest) >= INK_CHESTS_MAX || usize::from(slot) >= BaseSlot::ALL.len() {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Endgame(EndgameOp::InkChest { chest, slot })
         }
         ActionOp::Pet { order } => {
             ZoneCommandKind::Pet(PetOrder::from_u8(order).ok_or(ActionCode::Invalid)?)
