@@ -3,8 +3,8 @@
     "id": "blotmastiff",
     "attack": "melee",
     "element": "physical",
-    "life": [120, 22],
-    "damage": [8, 1.3],
+    "life": [120, 30],
+    "damage": [8, 2.0],
     "armor": [10, 2.2],
     "speed": 6.2,
     "range": 1.0,
@@ -19,14 +19,15 @@
       [226, 176, 52],
       [232, 226, 212]
     ],
-    "scale": 1.25
+    "scale": 1.25,
+    "perk": "cleave"
   },
   {
     "id": "quillfinch",
     "attack": "ranged",
     "element": "physical",
-    "life": [34, 6],
-    "damage": [4, 0.75],
+    "life": [34, 8.2],
+    "damage": [4, 1.15],
     "armor": [2, 0.5],
     "speed": 8,
     "range": 7,
@@ -41,14 +42,15 @@
       [214, 70, 52],
       [226, 188, 130]
     ],
-    "scale": 0.85
+    "scale": 0.85,
+    "perk": "pierce"
   },
   {
     "id": "hatchbeetle",
     "attack": "melee",
     "element": "poison",
-    "life": [90, 16],
-    "damage": [5, 0.9],
+    "life": [90, 22],
+    "damage": [5, 1.4],
     "armor": [16, 3],
     "speed": 4.8,
     "range": 0.9,
@@ -63,14 +65,15 @@
       [70, 150, 150],
       [196, 148, 52]
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "perk": "burst"
   },
   {
     "id": "smudgemoth",
     "attack": "mend",
     "element": "shadow",
-    "life": [40, 7],
-    "damage": [3, 0.5],
+    "life": [40, 9.5],
+    "damage": [3, 0.77],
     "armor": [3, 0.6],
     "speed": 7,
     "range": 6,
@@ -85,6 +88,7 @@
       [196, 196, 204],
       [214, 154, 70]
     ],
-    "scale": 0.9
+    "scale": 0.9,
+    "perk": "shield"
   }
 ]

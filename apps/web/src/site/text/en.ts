@@ -452,6 +452,12 @@ export const en = {
       touch:
         'The phone layout and camera view you chose on this device (compact HUD, hidden hero frame, camera view and zoom). Never sent to your account.',
       camera: 'The camera view and zoom you chose with a mouse on this device. Never sent to your account.',
+      loot: 'Which names of items on the ground you chose to show on this device, and whether gear for your class is marked. Never sent to your account.',
+      chat: 'The chat channel you last wrote in, and whether the phone’s chat preview is folded, on this device.',
+      rotated: 'That you chose to turn the game sideways on this phone (rotated mode).',
+      perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',
+      gfxWarmed:
+        'On Windows, that this browser has prepared the game’s graphics once, so the loading screen stops saying so.',
     },
     serverTitle: 'Kept on the server',
     server: [
@@ -460,6 +466,7 @@ export const en = {
       'Your game: heroes, items, friends, guilds, market listings, mail and reports.',
       'Chat messages, for 14 days, so that reports of abuse can be checked.',
       'The last 50 public chat lines of each zone, party and guild, and a line saying when a hero came online, so that players who join later can read them. A place nobody has spoken in for 7 days loses its lines. Whispers are never kept this way.',
+      'Anonymous performance data, for 30 days, so we can make the game run better: how smoothly frames were drawn, your graphics settings, the graphics card’s name, the browser and system family, the screen size and the zone. It carries a random number made for each visit, never your account, hero, email or network address. Turn it off in Settings.',
     ],
     othersTitle: 'Who else sees it',
     others: [

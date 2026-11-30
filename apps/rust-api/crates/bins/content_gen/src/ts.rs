@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
 use rb_sim_content::combat::Targeting;
-use rb_sim_content::common::BaseSlot;
+use rb_sim_content::common::{BaseSlot, ItemKind, SlotGroup};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
 use serde::Serialize;
@@ -151,6 +151,24 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let _ = writeln!(s, "];");
     let _ = writeln!(
         s,
+        "/** Per `NOTEBOOK_KEYS` row: its `TITLE_KEYS` reward and its page keys in reading order (text `notebook.<id>.page.<page>`). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const NOTEBOOK_INFO: readonly {{ readonly title: number; readonly pages: readonly string[] }}[] = ["
+    );
+    for nb in db.notebooks.rows() {
+        let pages: Vec<String> = nb.pages.iter().map(|p| format!("'{p}'")).collect();
+        let _ = writeln!(
+            s,
+            "  {{ title: {}, pages: [{}] }},",
+            nb.title.index(),
+            pages.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
         "/** Overworld instance key `ow:<zx>:<zz>` to the zone key of its content row (text key `zone.<key>.name`). */"
     );
     let _ = writeln!(
@@ -163,8 +181,62 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         }
     }
     let _ = writeln!(s, "}};");
+    zone_monsters(&mut s, db);
     item_values(&mut s, db);
     s
+}
+
+/// `ZONE_MONSTERS`: per overworld instance, the `MONSTER_KEYS` rows its spots stock (the spot nearest the zone's
+/// centre first) and the world bosses of its events. The client builds their figures' programs as the zone loads
+/// (client.md §12.3, issue 168); the biomes' own ambient monsters are the client's base set.
+fn zone_monsters(s: &mut String, db: &ContentDb) {
+    const ZONE_SIZE: f32 = 1024.0;
+    let _ = writeln!(
+        s,
+        "/** Overworld instance key `ow:<zx>:<zz>` to the `MONSTER_KEYS` rows its spots (nearest the centre first) and its events' world bosses show. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ZONE_MONSTERS: {{ readonly [instance: string]: readonly number[] }} = {{"
+    );
+    for (zi, z) in db.zones.rows().iter().enumerate() {
+        let Some([zx, zz]) = z.at else { continue };
+        let (cx, cz) = (zx as f32 * ZONE_SIZE, zz as f32 * ZONE_SIZE);
+        let mut spots: Vec<_> = db
+            .spots
+            .rows()
+            .iter()
+            .filter(|p| p.zone.index() == zi)
+            .collect();
+        spots.sort_by(|a, b| {
+            let d = |p: &&rb_sim_content::world::SpotDef| {
+                (p.at[0] - cx).powi(2) + (p.at[1] - cz).powi(2)
+            };
+            d(a).total_cmp(&d(b))
+        });
+        let mut ids: Vec<usize> = Vec::new();
+        let mut add = |i: usize| {
+            if !ids.contains(&i) {
+                ids.push(i);
+            }
+        };
+        for p in spots {
+            for m in &p.pack {
+                add(m.monster.index());
+            }
+        }
+        for b in db.bosses.rows() {
+            if let rb_sim_content::endgame::BossRule::World { event, .. } = &b.rule
+                && let Some(e) = db.events.get(event.index())
+                && (e.zone.index() == zi || e.zones.iter().any(|p| p.zone.index() == zi))
+            {
+                add(b.monster.index());
+            }
+        }
+        let list: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let _ = writeln!(s, "  'ow:{zx}:{zz}': [{}],", list.join(", "));
+    }
+    let _ = writeln!(s, "}};");
 }
 
 /// Appends `export const <name>: <ty> = [ rows ];` with its doc comment.
@@ -340,6 +412,111 @@ fn item_values(s: &mut String, db: &ContentDb) {
         "export const RECIPE_BASE: readonly number[] = [{}];",
         bases.join(", ")
     );
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `RECIPE_KEYS` row: its gold, `[MATERIAL_KEYS row, count]` pairs, `HOUSE_KEYS` row (-1 none) and reputation. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const RECIPE_COST: readonly {{ gold: number; materials: readonly (readonly [number, number])[]; house: number; minRep: number }}[] = ["
+    );
+    for r in db.recipes.rows() {
+        let mats: Vec<String> = r
+            .materials
+            .iter()
+            .map(|m| format!("[{}, {}]", m.material.index(), m.count))
+            .collect();
+        let house = r.house.map_or(-1, |h| h.index() as i64);
+        let _ = writeln!(
+            s,
+            "  {{ gold: {}, materials: [{}], house: {}, minRep: {} }},",
+            r.gold,
+            mats.join(", "),
+            house,
+            r.min_rep
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `GEM_KEYS` row: its grade, the `GEM_KEYS` row three of it make (-1 none) and the gold that costs. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const GEM_COMBINE: readonly {{ grade: number; next: number; gold: number }}[] = ["
+    );
+    for g in db.gems.rows() {
+        let next = g.next.map_or(-1, |n| n.index() as i64);
+        let _ = writeln!(
+            s,
+            "  {{ grade: {}, next: {}, gold: {} }},",
+            g.grade, next, g.combine_gold
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `RECIPE_KEYS` row: it takes an aspect from the codex (the Commonplace Book). */"
+    );
+    let uses: Vec<String> = db
+        .recipes
+        .rows()
+        .iter()
+        .map(|r| r.uses_aspect.to_string())
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const RECIPE_ASPECT: readonly boolean[] = [{}];",
+        uses.join(", ")
+    );
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ASPECT_KEYS` row: the item slots it fits (`ITEM_BASE_ART` slot words) and the `CLASS_KEYS` rows that may use it (empty: every class). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ASPECT_FIT: readonly {{ slots: readonly ItemSlot[]; classes: readonly number[] }}[] = ["
+    );
+    for asp in db.aspects.rows() {
+        let slots: Vec<String> = BaseSlot::ALL
+            .iter()
+            .filter(|&&b| asp.slots.iter().any(|&g| group_has(g, b)))
+            .map(|b| format!("'{}'", word(b)))
+            .collect();
+        let classes: Vec<String> = asp.classes.iter().map(|c| c.index().to_string()).collect();
+        let _ = writeln!(
+            s,
+            "  {{ slots: [{}], classes: [{}] }},",
+            slots.join(", "),
+            classes.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
+}
+
+/// Whether slot group `g` holds `slot` (the same rule as the sim's `slot_in_groups`).
+fn group_has(g: SlotGroup, slot: BaseSlot) -> bool {
+    match g {
+        SlotGroup::Any => true,
+        SlotGroup::Armor => matches!(
+            slot,
+            BaseSlot::Helm | BaseSlot::Chest | BaseSlot::Gloves | BaseSlot::Legs | BaseSlot::Boots
+        ),
+        SlotGroup::Jewelry => matches!(slot, BaseSlot::Amulet | BaseSlot::Ring),
+        SlotGroup::Helm => slot == BaseSlot::Helm,
+        SlotGroup::Chest => slot == BaseSlot::Chest,
+        SlotGroup::Gloves => slot == BaseSlot::Gloves,
+        SlotGroup::Legs => slot == BaseSlot::Legs,
+        SlotGroup::Boots => slot == BaseSlot::Boots,
+        SlotGroup::Amulet => slot == BaseSlot::Amulet,
+        SlotGroup::Ring => slot == BaseSlot::Ring,
+        SlotGroup::Weapon => slot == BaseSlot::Weapon,
+        SlotGroup::Offhand => slot == BaseSlot::Offhand,
+    }
 }
 
 /// The snake_case name of a closed content enum.
@@ -358,6 +535,35 @@ fn words<T: Serialize>(s: &mut String, name: &str, ty: &str, all: &[T]) {
     }
     let _ = writeln!(s, "] as const;");
     let _ = writeln!(s, "export type {ty} = (typeof {name})[number];");
+}
+
+/// Which classes the loot filter marks a dropped base as usable for: `usable_by` of the sim
+/// (`rb_sim_world::rpg::items`, not a dependency of this bin). Weapons and off-hands go by type,
+/// a special base only to the class that starts with it; armour, jewellery and mounts (any class
+/// rides) fit every class.
+fn item_base_classes(s: &mut String, db: &ContentDb) {
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_BASE_KEYS` row: a bit for each `CLASS_KEYS` row that can use it. */"
+    );
+    let _ = writeln!(s, "export const ITEM_BASE_CLASSES: readonly number[] = [");
+    for (id, b) in db.item_bases.rows().iter().enumerate() {
+        let mut mask = 0u32;
+        for (bit, cls) in db.classes.rows().iter().enumerate() {
+            let of = |types: &[String]| b.weapon_type.as_ref().is_some_and(|t| types.contains(t));
+            let kind = match b.kind {
+                ItemKind::Weapon => of(&cls.weapons),
+                ItemKind::Offhand => of(&cls.offhands),
+                ItemKind::Armor | ItemKind::Jewelry | ItemKind::Mount => true,
+            };
+            if kind && (!b.special || cls.gear.iter().any(|g| g.index() == id)) {
+                mask |= 1 << bit;
+            }
+        }
+        let _ = writeln!(s, "  {mask},");
+    }
+    let _ = writeln!(s, "];");
 }
 
 /// What the client draws an item from: the mesh and the icon (`renderer-three` `pencil/gear`).
@@ -381,6 +587,23 @@ fn item_art(s: &mut String, db: &ContentDb) {
         "export const ITEM_TIER_ILVL: readonly number[] = [{}];",
         tiers.join(", ")
     );
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** A worn mount's move-speed bonus by rarity (common to unique), out of combat (§13.3). */"
+    );
+    let speed: Vec<String> = db
+        .item_rules
+        .mount
+        .speed
+        .iter()
+        .map(|v| format!("{v}"))
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const MOUNT_SPEED: readonly number[] = [{}];",
+        speed.join(", ")
+    );
     let rgb = |c: [u8; 3]| format!("[{}, {}, {}]", c[0], c[1], c[2]);
     let _ = writeln!(s);
     let _ = writeln!(s, "/** Per `ITEM_BASE_KEYS` row. */");
@@ -398,6 +621,7 @@ fn item_art(s: &mut String, db: &ContentDb) {
         );
     }
     let _ = writeln!(s, "];");
+    item_base_classes(s, db);
     let _ = writeln!(s);
     let _ = writeln!(
         s,

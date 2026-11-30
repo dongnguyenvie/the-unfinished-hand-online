@@ -13,12 +13,13 @@ pub mod save;
 pub mod season;
 pub mod starter;
 pub mod wanderer;
+pub mod weekly;
 
 pub use arena::{START_RATING, elo_change};
 pub use economy::{EconomyRow, Flow, RealmTotals, flow_of, totals};
 pub use errors::CharactersError;
 pub use gm::{GiftItem, gift_items, validate_gift};
-pub use ladder::{Board, LADDER_TOP, MAX_KEYSTONE, RACE_LEVEL, RiftRun};
+pub use ladder::{Board, LADDER_TOP, MAX_KEYSTONE, RACE_LEVEL, RiftRun, WEEKLY_NAME};
 pub use market::{claim_matches, listing_fee, strip_claims, validate_market};
 pub use name::{NameError, name_key, normalize_name};
 pub use review::{HourGain, KILL_TRADE_RUN, TRADE_AUDIT_GOLD, alternating_run, over_limits};

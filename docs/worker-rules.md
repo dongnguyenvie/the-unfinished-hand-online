@@ -10,5 +10,10 @@ dispatched worker needs.
 - 3D only: `renderer-three` reads the render contract. The 2D `renderer-pixi` was removed with `pnpm gen renderer --keep 3d` (MMO phase P0).
 - The game: the MMO-lite Brushwild (`docs/specs/mmo.md`), zone rooms with state sync at 20 Hz and client prediction of the own hero. The v4 demo arena shooter was removed (`docs/decisions.md`). ECS: hand-written SoA.
 - Node: `nvm use` (.nvmrc) and the pnpm version the repo pins. Containers: Podman locally (named volumes only).
+- **Perf compare:** a PR that touches the renderer (`packages/renderer-three`), the frame loop, the HUD or the netcode
+  includes a `pnpm perf:compare` table made on the machine it was made on: `pnpm perf:bench --out <dir>` on
+  `origin/main` and on the branch (same machine, same power state, nothing else heavy running), then
+  `pnpm perf:compare <main>/bench.json <branch>/bench.json`. A regression it flags is fixed or explained in the PR.
+  Never wired to GitHub Actions ([performance.md](performance.md#perf-bench-2026-11-30)).
 - Deliverable: commits on your branch (based on latest origin/main), pushed, and a PR to `main` (`gh pr create`, body lists evidence). Do not merge; the coordinator merges.
 - Report with worker_done: what was built, commands run and their results, known gaps. Keep it short.

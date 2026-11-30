@@ -1,19 +1,27 @@
 // Name plates over players, in their PK name colour (mmo.md §15): white, orange (aggressor), red (red name) or dark
 // red (both). Same markup and classes as the pencil HUD's `.np` plates (features/world/plates.ts), one pooled node per
-// entity slot, so a frame only writes a transform; text and classes are written when they change.
+// entity slot, so a frame only writes a transform, and only when it moved (`place`); text and classes are written when they change.
 import type { PencilEntity, PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
+import { glyph } from '../world/icons';
+import { place, type Placed } from '../world/place';
 import { nameColourKey } from './pk';
 
 const AGGRESSOR = 1 << 6;
 const RED_NAME = 1 << 5;
 const PARTY = 1 << 8;
+/** `zflags::MOUNTED`: an avatar on its mount (issue 211; bit 12 is `GUARD` on a monster). */
+const MOUNTED = 1 << 12;
+const MOUNT_ICON = glyph('mount', '#e2bc82', 'np-mount');
 const RANGE = 40;
 
-interface PlateNode {
+interface PlateNode extends Placed {
   el: HTMLDivElement;
   name: HTMLElement;
+  /** The mount mark left of the name; shown while the avatar rides. */
+  ride: HTMLElement;
+  rides: boolean;
   sub: HTMLElement;
   fill: HTMLElement;
   bar: HTMLElement;
@@ -96,6 +104,11 @@ export class AvatarPlates {
       n.level = level;
       n.sub.textContent = t('hud.plateLevel', { level });
     }
+    const rides = (flags & MOUNTED) !== 0;
+    if (n.rides !== rides) {
+      n.rides = rides;
+      n.ride.style.display = rides ? '' : 'none';
+    }
     const hp = Math.round(hpFrac * 100);
     const barOn = this.bars || hp < 100 || (own && this.ownBar);
     if (n.barOn !== barOn) {
@@ -107,7 +120,7 @@ export class AvatarPlates {
       n.fill.style.transform = `scaleX(${(hp / 100).toFixed(2)})`;
     }
     const size = this.view.renderer.size;
-    n.el.style.transform = `translate(${(s.x * size.cssW).toFixed(1)}px, ${(s.y * size.cssH).toFixed(1)}px) translate(-50%, -100%)`;
+    place(n.el, n, s.x * size.cssW, s.y * size.cssH);
   }
 
   /** Hides the plates this frame did not place. */
@@ -129,6 +142,11 @@ export class AvatarPlates {
 
   private build(slot: number): PlateNode {
     const el = this.root.appendChild(document.createElement('div'));
+    const ride = el.appendChild(document.createElement('i'));
+    ride.className = 'np-ride';
+    ride.title = t('economy.slot.mountOn');
+    ride.innerHTML = MOUNT_ICON;
+    ride.style.display = 'none';
     const name = el.appendChild(document.createElement('span'));
     const sub = el.appendChild(document.createElement('small'));
     const bar = el.appendChild(document.createElement('span'));
@@ -136,7 +154,11 @@ export class AvatarPlates {
     const fill = bar.appendChild(document.createElement('i'));
     const n: PlateNode = {
       el,
+      px: Number.NaN,
+      py: Number.NaN,
       name,
+      ride,
+      rides: false,
       sub,
       fill,
       bar,

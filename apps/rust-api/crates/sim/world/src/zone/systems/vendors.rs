@@ -10,7 +10,7 @@ use rb_sim_content::ContentDb;
 use rb_sim_content::common::{BaseSlot, NpcRole, Rarity};
 use rb_sim_content::ids::{BoonId, ItemBaseId};
 use rb_sim_content::items::ItemBaseDef;
-use rb_sim_content::world::{StockRules, VendorRules, VendorTier};
+use rb_sim_content::world::{HOUSES, HouseDef, MountStock, StockRules, VendorRules, VendorTier};
 use rb_sim_math::len2;
 use rb_sim_rng::{Pcg32, hash_int, stream};
 
@@ -20,7 +20,8 @@ use crate::rpg::inventory::{
 };
 use crate::rpg::items::{
     DropRank, DropSource, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions,
-    base_drops, generate_item, roll_rarity, sell_value, usable_by,
+    base_drops, generate_item, is_mount, mount_item, required_level, roll_rarity, sell_value,
+    usable_by,
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::crafting::{self, CraftOp};
@@ -271,8 +272,18 @@ pub enum Vendor {
     Tinker = 2,
 }
 
-/// `sell_materials` keeps the crafting materials.
-const KEEP_MATERIALS: [&str; 3] = ["scrap", "thread", "inkstone"];
+/// `sell_materials` keeps what the forge spends: the upgrade, imprint and reroll materials
+/// (`crafting::upgrade_materials` and the rest), the socket burin and the ward scroll (mmo.md §13.6).
+const KEEP_MATERIALS: [&str; 8] = [
+    "scrap",
+    "thread",
+    "inkstone",
+    "soot",
+    "oak_gall",
+    "lampblack",
+    crafting::ADD_SOCKET_MATERIAL,
+    crafting::WARD_MATERIAL,
+];
 
 /// What an avatar owns beyond its sheet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -357,6 +368,45 @@ pub fn repair_cost(db: &ContentDb, item: &ItemInstance) -> u32 {
         .map_or(1.0, |r| r.sell);
     let missing = MAX_DURABILITY.saturating_sub(item.durability);
     ((f32::from(item.ilvl) * factor * f32::from(missing)) / f32::from(MAX_DURABILITY)).ceil() as u32
+}
+
+/// The house of avatar `a` (its row in `houses.json`) and its reputation; `None` before the
+/// sorting.
+fn studio(w: &ZoneWorld, a: usize) -> Option<(usize, u32)> {
+    let log = w.quests.logs.get(a)?;
+    let h = usize::from(log.house);
+    (h < HOUSES).then(|| (h, u32::try_from(log.rep).unwrap_or(0)))
+}
+
+/// The house of avatar `a`, when it holds this territory (§15.7).
+fn holding_house(w: &ZoneWorld, a: usize) -> Option<&HouseDef> {
+    let (h, _) = studio(w, a)?;
+    if w.territory_owner().map(usize::from) != Some(h) {
+        return None;
+    }
+    w.db.houses.get(h)
+}
+
+/// What avatar `a` pays to repair `item`: [`repair_cost`] less the holding house's
+/// `holding_repair_off` (Sepia's cheaper repair, saga "When it holds a territory").
+pub fn repair_cost_for(w: &ZoneWorld, a: usize, item: &ItemInstance) -> u32 {
+    let full = repair_cost(w.db, item);
+    let off = holding_house(w, a).map_or(0, |h| u64::from(h.holding_repair_off.min(100)));
+    full - (u64::from(full) * off / 100) as u32
+}
+
+/// The rarity stock row `i` of a `size`-row stock is pinned to for avatar `a`, if any: the
+/// ghost-shop's First-Draft piece in row 0, then the Studio tiers its reputation reached, the
+/// highest in the last row (§11.4).
+fn pinned_rarity(w: &ZoneWorld, a: usize, size: u8, i: u8) -> Option<Rarity> {
+    let (_, rep) = studio(w, a)?;
+    if i == 0 && holding_house(w, a).is_some_and(|h| h.holding_ghost_stock) {
+        return Some(Rarity::Legendary);
+    }
+    let tiers = &w.db.vendors.studio_stock;
+    let reached = tiers.iter().take_while(|t| rep >= t.min_rep).count();
+    let from_end = usize::from(size.checked_sub(1)?.checked_sub(i)?);
+    (from_end < reached).then(|| tiers[reached - 1 - from_end].rarity)
 }
 
 /// The stock day of the shared clock.
@@ -514,6 +564,28 @@ pub fn stock_size(db: &ContentDb, vendor: Vendor) -> u8 {
     stock_rules(&db.vendors, vendor).map_or(0, |s| s.size)
 }
 
+/// The mount on this smith's shelf (§13.3): in the zones `vendors.mount.zones` lists only.
+fn mount_stock(w: &ZoneWorld, vendor: Vendor) -> Option<&MountStock> {
+    if vendor != Vendor::Smith {
+        return None;
+    }
+    let m = w.db.vendors.mount.as_ref()?;
+    let zone = w.quests.zone?;
+    m.zones.contains(&zone).then_some(m)
+}
+
+/// How many shop slots `vendor` fills here: its rolled stock, then the mount where one is sold.
+#[inline]
+pub fn shop_size(w: &ZoneWorld, vendor: Vendor) -> u8 {
+    stock_size(w.db, vendor) + u8::from(mount_stock(w, vendor).is_some())
+}
+
+/// Whether shop slot `i` of `vendor` is the mount (always in stock, bound when bought).
+#[inline]
+fn is_mount_slot(w: &ZoneWorld, vendor: Vendor, i: u8) -> bool {
+    i == stock_size(w.db, vendor) && mount_stock(w, vendor).is_some()
+}
+
 /// The stock tier of this zone's town: its content zone's `vendor_tier`, else the config's.
 fn vendor_tier(w: &ZoneWorld) -> Option<&VendorTier> {
     let zone = w.quests.zone.and_then(|z| w.db.zones.get(z.index()));
@@ -543,7 +615,14 @@ pub fn stock_item(
     let db = w.db;
     let rules = stock_rules(&db.vendors, vendor)?;
     if i >= rules.size {
-        return None;
+        // The mount needs `level`: its item level is two above (`required_level`).
+        let m = mount_stock(w, vendor).filter(|_| i == rules.size)?;
+        return Some(mount_item(
+            0,
+            m.base,
+            Rarity::Common,
+            u16::from(m.level).saturating_add(2),
+        ));
     }
     let tier = vendor_tier(w)?;
     let sheet = &w.avatars.sheet[a];
@@ -575,6 +654,9 @@ pub fn stock_item(
         }
         roll -= wt;
     }
+    if let Some(pinned) = pinned_rarity(w, a, rules.size, i) {
+        rarity = pinned;
+    }
     Some(generate_item(
         db,
         &mut rng,
@@ -593,13 +675,22 @@ pub fn stock_item(
 /// Whether stock item `i` of `npc` was bought by avatar `a` today.
 pub fn stock_bought(w: &ZoneWorld, a: usize, npc: u16, i: u8) -> bool {
     let g = &w.goods[a];
-    g.stock_day == stock_day(w)
+    // One bit per rolled item (8 at most); the mount past them is never sold out.
+    i < 8
+        && g.stock_day == stock_day(w)
         && (npc as usize) < MAX_NPCS
         && g.sold[npc as usize] & (1 << (i & 7)) != 0
 }
 
 /// Vendor price of `item`: its sell value times `buy_markup` (§13.5).
 pub fn stock_price(w: &ZoneWorld, item: &ItemInstance) -> u32 {
+    // The mount has a set price (`vendors.mount.price`).
+    if let Some(m) = &w.db.vendors.mount
+        && item.base == m.base
+        && is_mount(w.db, item.base)
+    {
+        return m.price;
+    }
     sell_value(w.db, item).saturating_mul(w.db.vendors.buy_markup)
 }
 
@@ -691,10 +782,21 @@ fn run_ops(w: &mut ZoneWorld) {
             result,
             value,
         });
+        // An upgrade spends its cost whether the roll holds or not: `b` tells the level it ended at.
+        let detail = match op {
+            Op::Craft(crafting::CraftOp::Upgrade { bag, .. }) => w.avatars.sheet[a]
+                .inventory
+                .bag
+                .get(bag as usize)
+                .copied()
+                .flatten()
+                .map_or(0.0, |i| f32::from(i.upgrade)),
+            _ => 0.0,
+        };
         w.events.push(
             ZoneEvent::new(ZoneEventKind::OpResult, avatar, NONE)
                 .value(u32::from(code))
-                .ab(value as f32, 0.0)
+                .ab(value as f32, detail)
                 .flags(result as u8),
         );
     }
@@ -860,6 +962,49 @@ const fn gold_reason(op: &VendorOp) -> Option<GoldReason> {
     })
 }
 
+/// Whether avatar `a` has any unbound item marked as junk in its bag.
+pub(crate) fn has_junk(w: &ZoneWorld, a: usize) -> bool {
+    w.avatars.sheet[a]
+        .inventory
+        .bag
+        .iter()
+        .flatten()
+        .any(|item| item.junk && !item.bound)
+}
+
+/// Sells every unbound item marked as junk in avatar `a`'s bag at vendor price.
+fn sell_junk(w: &mut ZoneWorld, a: usize) -> (OpResult, u32) {
+    let mut total = 0u32;
+    for i in 0..BAG_SIZE {
+        let Some(item) = w.avatars.sheet[a].inventory.bag[i] else {
+            continue;
+        };
+        if item.junk && !item.bound {
+            total = total.saturating_add(sell_value(w.db, &item));
+            w.avatars.sheet[a].inventory.bag[i] = None;
+        }
+    }
+    w.goods[a].gold = w.goods[a].gold.saturating_add(total);
+    (
+        if total > 0 {
+            OpResult::Ok
+        } else {
+            OpResult::NothingThere
+        },
+        total,
+    )
+}
+
+/// Sells avatar `a`'s marked junk on behalf of a companion returning from town, recording the
+/// same [`GoldReason::VendorSell`] ledger entry as a normal vendor sale.
+pub(crate) fn pet_sell_junk(w: &mut ZoneWorld, a: usize) -> (OpResult, u32) {
+    let (res, total) = sell_junk(w, a);
+    if total > 0 {
+        economy::note(w, a, GoldReason::VendorSell, i64::from(total));
+    }
+    (res, total)
+}
+
 fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult, u32) {
     use OpResult::*;
     let vendor = match vendor_at(w, a, npc) {
@@ -875,6 +1020,10 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (NoStock, 0);
             };
             let price = stock_price(w, &it);
+            let mount = is_mount_slot(w, vendor, item);
+            if mount && w.avatars.sheet[a].level < required_level(&it) {
+                return (CannotEquip, 0);
+            }
             if w.goods[a].gold < price {
                 return (NoGold, 0);
             }
@@ -887,7 +1036,12 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             it.origin = ItemOrigin::Vendor;
             let day = stock_day(w);
             w.goods[a].sync_day(day);
-            w.goods[a].sold[npc as usize] |= 1 << (item & 7);
+            if mount {
+                // A vendor mount is bound to its buyer (§13.3); it never sells out.
+                it.bound = true;
+            } else {
+                w.goods[a].sold[npc as usize] |= 1 << (item & 7);
+            }
             let bag = &mut w.avatars.sheet[a].inventory.bag;
             let _ = add_to_bag(bag, it);
             (Ok, price)
@@ -911,20 +1065,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             w.goods[a].push_buy_back(item);
             (Ok, value)
         }
-        VendorOp::SellJunk => {
-            let mut total = 0u32;
-            for i in 0..BAG_SIZE {
-                let Some(item) = w.avatars.sheet[a].inventory.bag[i] else {
-                    continue;
-                };
-                if item.junk && !item.bound {
-                    total = total.saturating_add(sell_value(w.db, &item));
-                    w.avatars.sheet[a].inventory.bag[i] = None;
-                }
-            }
-            w.goods[a].gold = w.goods[a].gold.saturating_add(total);
-            (if total > 0 { Ok } else { NothingThere }, total)
-        }
+        VendorOp::SellJunk => sell_junk(w, a),
         VendorOp::SellMaterials => {
             let mut total = 0u32;
             for i in 0..w
@@ -977,7 +1118,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             if item.durability >= MAX_DURABILITY {
                 return (NothingToRepair, 0);
             }
-            let cost = repair_cost(w.db, &item);
+            let cost = repair_cost_for(w, a, &item);
             if w.goods[a].gold < cost {
                 return (NoGold, 0);
             }
@@ -996,7 +1137,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                     && item.durability < MAX_DURABILITY
                 {
                     damaged = true;
-                    total = total.saturating_add(repair_cost(w.db, &item));
+                    total = total.saturating_add(repair_cost_for(w, a, &item));
                 }
             }
             if !damaged {

@@ -226,5 +226,20 @@
   },
   {
     "id": "petSolo"
+  },
+  {
+    "id": "petCrit"
+  },
+  {
+    "id": "petCleave"
+  },
+  {
+    "id": "petPierce"
+  },
+  {
+    "id": "petBurst"
+  },
+  {
+    "id": "petShield"
   }
 ]

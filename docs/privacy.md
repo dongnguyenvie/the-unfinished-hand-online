@@ -27,12 +27,18 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.install_hint`         | `features/mmo/install-guide.tsx` | the install guide was closed or the game installed, this device only | never |
 | `mmo.touch.v1`             | `features/mmo/mmo-settings.ts`  | touch settings of this device (HUD, camera view and zoom), never synced | never |
 | `mmo.camera.v1`            | `features/mmo/mmo-settings.ts`  | the mouse camera view and zoom of this device, never synced | never |
+| `mmo.loot.v1`              | `features/mmo/loot-filter.ts`   | the drop label filter and class mark of this device, never synced | never |
+| `mmo.chat.send`            | `features/mmo/social.ts`        | the chat channel last written in, this device        | never                    |
+| `mmo.chat.fold`            | `features/mmo/chat-preview.tsx` | the phone chat preview folded, this device           | never                    |
+| `mmo.rotated`              | `app/rotated-mode.ts`           | rotated mode chosen on this phone                    | turned off               |
+| `mmo.perfReports.v1`       | `features/mmo/perf-report.ts`   | anonymous performance reports turned on or off on this device, never synced | never |
+| `mmo.gfxWarmed`            | `features/mmo/mmo-boot.tsx`     | ANGLE D3D11 (Windows): the figures were prepared once, so the loading screen's first-time line is not shown again | never |
 
 `mmo.cyborg_unlocked` is read by `mmo-boot.tsx` and never written by the app.
 
 - **No cookies.** Neither the web client nor the API sets one. The API takes the token in the `Authorization` header.
 - **No `sessionStorage`, IndexedDB, Cache API or service worker.** Files are only in the browser's HTTP cache.
-- **No third-party requests, analytics or ads.** Fonts are bundled (`@fontsource`), and the pages load code and
+- **No third-party requests, analytics scripts or ads.** Fonts are bundled (`@fontsource`), and the pages load code and
   pictures from their own origin; requests go to the game's own API and WebSocket (`VITE_API_URL` and the ticket's
   URL). The Google and Apple buttons (shown only with a client id) load no provider script yet. Links to GitHub and the
   maker's e-mail are followed only on a click. A host that injects something of its own (for example a CDN's
@@ -58,6 +64,14 @@ analytics or any other non-essential storage needs a real consent choice first.
 | chat history (Redis `mmo:chat:hist:*`)            | last 50 zone, party, guild and login lines; 7 days idle; no whisper |
 | online roster (Redis `mmo:roster:<server>`)      | name, level, class, zone, party/guild, position; 6 s TTL (below)   |
 | admin audit (`admin_audit_events`)                | admin actions; IP and user agent hashed                            |
+| performance reports (`perf_reports`)              | anonymous, 30 days; random id per page load, no account, IP or UA (below) |
+
+Performance reports (issue 172, server.md §5.12, client.md §12.4) are on by default and turned off per device in
+Settings. After 3 minutes of play and again when the tab hides or closes, the client posts frame-time numbers, the
+Graphics and Frame rate settings, the WebGL renderer string, browser and OS family, touch mode, window size and DPR,
+load times and the zone key, with a random id made per page load. The server stores no account, character, e-mail, IP
+or user agent with them; the IP is used only hashed, as a rate-limit key in Redis. Rows are kept 30 days (`perf.prune`).
+They are not analytics of a person: nothing ties two visits or a report to an account.
 
 The online roster is rewritten by each game server every 2 s and expires 6 s after the last write. Signed-in players
 of the same realm see name, level, class, zone and party/guild marks in the online list (`GET

@@ -37,11 +37,14 @@ export {
   GEAR_RANKS,
   GEAR_TREE,
   GEAR_SHEET,
+  GEAR_CODEX_WORDS,
   GEAR_LOADOUTS,
   ZONE_LOADOUT_WORDS,
   QUEST_SLOTS,
   ZONE_QUEST_WORDS,
   JOURNAL_SET_WORDS,
+  JOURNAL_PAGE_WORDS,
+  NOTEBOOK_PAGES,
   BOARD_SLOTS,
   ZONE_BOUNTY_WORDS,
   ZONE_JOURNAL_WORDS,
@@ -129,6 +132,11 @@ function wrapZoneChunks(handle: ZoneChunksHandle, memory: WebAssembly.Memory): Z
     openFind: (i: number, j: number) => handle.zone_open_find(i | 0, j | 0),
     openHoard: () => handle.zone_open_hoard(),
     heightAt: (x: number, z: number) => handle.height_at(x, z),
+    exit: () => {
+      const x = handle.zone_exit_x();
+      const z = handle.zone_exit_z();
+      return Number.isNaN(x) || Number.isNaN(z) ? null : { x, z };
+    },
     chunkHashLo: () => handle.chunk_hash_lo() >>> 0,
     chunkHashHi: () => handle.chunk_hash_hi() >>> 0,
     free: () => handle.free(),

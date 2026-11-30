@@ -31,11 +31,16 @@ export interface BootLoader {
    * message). Returns false when the loader is gone already, so the caller shows its own notice.
    */
   fail(reason: BootReason | null, detail?: string): boolean;
+  /**
+   * Shows `boot.<key>` in place of the first-visit hint, at once (`hint.windows`: a first visit on ANGLE D3D11, whose
+   * programs take a while to prepare, client.md §12.3).
+   */
+  hint(key: string): void;
   /** The loader is still on the page. */
   readonly up: boolean;
 }
 
-const GONE: BootLoader = { progress() {}, done() {}, fail: () => false, up: false };
+const GONE: BootLoader = { progress() {}, done() {}, fail: () => false, hint() {}, up: false };
 
 /** The page's loader, or a stand-in that does nothing (a page without it, a test). */
 export const bootLoader: BootLoader = (globalThis as { __boot?: BootLoader }).__boot ?? GONE;

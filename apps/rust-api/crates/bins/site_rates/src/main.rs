@@ -102,6 +102,7 @@ const fn slot_key(s: BaseSlot) -> &'static str {
         BaseSlot::Ring => "ring",
         BaseSlot::Weapon => "weapon",
         BaseSlot::Offhand => "offhand",
+        BaseSlot::Mount => "mount",
     }
 }
 

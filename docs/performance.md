@@ -10,6 +10,243 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Drop beams and upgrade glow (issue 192, 2026-11-30)
+
+`pnpm perf:bench` field scene (`PERF_ONLY=field`), `origin/main` 47bbb544 against the branch, one after the other on
+the same machine: Windows, AMD Ryzen 9 8945HS with Radeon 780M (ANGLE D3D11), Chromium 158, 1440 x 900 at ratio 1,
+mains power, 60 s a scene. The field has no great drop or upgraded weapon in view, so this measures what the new code
+costs when it has nothing to draw (a loop over the figures, two shader branches not taken).
+
+| Graphics | fps avg | fps p5 | ft p95 (ms) | ft p99 (ms) | >50 ms | GPU % | CPU % |
+| -------- | ------- | ------ | ------------ | ------------ | ------ | ----------- | ----------- |
+| Low | 60 → 60 | 60 → 60 | 17.12 → 17.15 | 17.41 → 17.44 | 0 → 0 | 71 → 71.1 | 34.3 → 35.2 |
+| Auto | 60 → 60 | 60 → 60 | 17.21 → 17.26 | 17.43 → 17.5 | 0 → 0 | 70.8 → 70.9 | 34.8 → 34.2 |
+
+No regression. A first branch run flagged Auto ft p99 17.43 → 27.25 ms (a handful of frames over one vsync, with
+more figures and particles in view than either other run); the second run, above, did not repeat it, so it is
+counted as run-to-run noise. The beams and glow themselves were looked at in `pnpm e2e drop-beams`
+(`docs/playtest/runs/drop-beams/`), not timed.
+
+## Windows (geekom): smooth play (2026-11-30)
+
+Issue 168: the owner said the game stutters every so often on Windows. Same machine and browsers as "Windows (geekom):
+sign-in before the world" below (Radeon 780M, driver 32.0.21030.2001, Chrome 158.0.8127.88, Edge 157.0.4341.46, ANGLE
+D3D11, 1600 × 900 at pixel ratio 1). Fix: [decisions.md](decisions.md) "Windows: each zone's figures warmed before it
+runs, the start zone's under the loading screen".
+
+### Second version: each zone's own figures (issue 168, re-measured)
+
+The first version (below) warmed every figure under the loading screen: 42–45 s cold. Now the loading screen warms the
+start zone's set and each zone's entry its own (`zone-figures.ts`). `main` rebased to `9deef569` (Graphics Low by
+default, so Auto made no scale change). The flow now plays a level 30 Tamer through Hearthmere, Larkmeadow (its world
+boss, the Inkwell, once) and Kitefield, fighting each zone's own monsters (8 types), the Blot Mastiff summoned
+(100–170 summons a session); each zone change is timed from the transfer to the new zone ticking, and its frames are
+counted apart from play. Runs: `docs/playtest/runs/smooth-play/after/` (`before/` is `main` at `d45c0294`, below).
+
+| Run | Sign-in card usable (s): `main` / first version / **now** | First zone entry, click to zone (s) | First change into a new zone (s), later ones | Play, 5 min: frames over 50 / 100 ms (worst ms) |
+| --- | --- | --- | --- | --- |
+| Chrome, cold | 1.14 / 45.02 / **18.70** | 3.3 | Larkmeadow 3.3, Kitefield 3.0; 0.64 | **1 / 1 (117)** |
+| Chrome, warm | 0.33 / 2.93 / **2.80** | 0.6 | 0.6–0.8; 0.64 | 0 / 0 (33) |
+| Edge, cold | 1.08 / 42.42 / **19.90** | 2.8 | 1.3, 1.3; 0.64 | **0 / 0 (33)** |
+| Edge, warm | 0.84 / 2.63 / **3.51** | 0.6 | 0.5–0.7; 0.64 | 0 / 0 (17) |
+
+- **No figure is drawn for the first time in play** in any session: the hitch log's in-play first draws are only the
+  minimap, the held frame's paper and the post composite (single-output programs). Keys in the card: p95 32 ms, the
+  realm card's click answered in 38–51 ms.
+- **Where the cold 19–20 s go** (Chrome): the first frame at 4.5 s, then the start zone's 11 figures linking in ANGLE's
+  background threads until about 12 s, then their first draws one by one (0.5–0.7 s each) to about 16 s, then 100 %.
+  Starting their compiles beside the first frame was tried: the first frame came at 6.0 s and the screen at 19.6 s,
+  no gain, so they start after it as before.
+- **Zone changes, cold:** the first change into a zone builds its new figures (the Inkwell, the scrawlhorn, the
+  companions on the first entry) behind the paper: 1.3–3.3 s, against 0.6 s for every later change. Each first change
+  also had one 0.6 s main-thread frame at the zone's start (JS, the zone's first frame), and Edge's first entry one of
+  2.0 s with the minimap's first draw: counted as the zone change, not play (for issue 169).
+- **Left in play:** Chrome cold had two 117–167 ms main-thread frames with no script named (as in the first version).
+- Some transfers to Kitefield did not complete within 120 s (the flow then skips that zone's fight); the client was not
+  waiting on a warm-up then (the zone's figures were warmed). Not investigated here.
+
+### First version: every figure under the loading screen
+
+**Method.** `pnpm e2e smooth-play` (new), the production bundle with the debug kit on the local stack: each browser
+headed on the GPU with a new profile (cold: Chrome's shader cache empty; the AMD driver's own cache is not cleared),
+then again on the same profile after a restart (warm). Each visit: the loading screen, the sign-in card usable (its
+field the topmost element), a username account typed in the card (Event Timing, key to paint), the realm card clicked
+the moment it shows, then 5 minutes as a level 30 Tamer: 10 rounds of the town and the field (20 zone changes), 15
+monster types spawned in turn, the Blot Mastiff summoned (about 200 summons a session), skills cast every 0.4 s. Frames
+over 50 and 100 ms come from an init script's rAF (any build); the branch's hitch log names them. `main` at `d45c0294`
+ran the same flow file. Runs, shots and JSON: `docs/playtest/runs/smooth-play/{before,after}/`.
+
+| Run (main / branch) | Sign-in card usable (s) | Keys p50 / p95 / worst (ms) | Realm card click to the next card (ms) | Play, 5 min: frames over 50 / over 100 ms (worst ms) |
+| --- | --- | --- | --- | --- |
+| Chrome, cold | 1.14 / **45.02** | 24 / 32 / 32 both | 88 / 42 | 20 / 19 (7283) / **1 / 1 (133)** |
+| Chrome, warm | 0.33 / **2.93** | 24 / 32 / 32 both | 33 / 42 | 0 / 0 (17) / 0 / 0 (50) |
+| Edge, cold | 1.08 / **42.42** | 24 / 32 / 32 and 24 / 32 / 32 | 55 / 45 | 11 / 10 (4717) / **0 / 0 (50)** |
+| Edge, warm | 0.84 / **2.63** | 24 / 32 / 56 and 24 / 32 / 40 | 35 / 46 | 1 / 0 (50) / 1 / 0 (67) |
+
+- **The stutters were figure first draws.** On `main` every cold session hitched 0.5–7.3 s at a time (Chrome 20 frames
+  over 50 ms, Edge 11) while the main thread was free; the same session on a warm cache had none, because the programs
+  it drew are cached by then. A warm player still meets one the first time a monster, pet or gear type shows that the
+  cache has not seen. On the branch no figure program is drawn for the first time in play (the hitch log's
+  `firstDraws`: only the minimap, the held frame's paper and the post composite, single-output programs that came
+  with no hitch, except one 67 ms frame in Edge warm). An earlier `main` run (stopped for a flow fix) had the realm
+  card's click wait **12.3 s** in Chrome cold: the title's first frame starting there (#167's known gap).
+- **The cost is the cold first visit.** The loading screen now holds the warm-ups: 42–45 s cold (the first frame at
+  about 4 s, then about 50 programs at about 0.8 s each, one per frame with the % moving after each), 2.6–2.9 s warm
+  (all of them in 0.3–1.8 s: the browser cached them, 8 a frame). `main`'s card came at 1.1 s cold and 0.3–0.8 s
+  warm, with the stutters later. Typing in the card is as smooth as #167's (p95 32–40 ms).
+- **What is left** (issue 169): Chrome cold had two 133–154 ms main-thread frames with no script named by Long
+  Animation Frames; Edge warm one 67 ms frame with the held frame's first draw (`final:paper`, `composite`, a 72 ms
+  frame callback). **Auto's scale** changed 7–12 times a session (between 0.45 and 0.60 here, the world targets made
+  again each time); none came with a hitch (the nearest was 0.9 s after one, Auto reacting to it), and the canvas was
+  never resized at pixel ratio 1. Pixel ratio 2 was not measured.
+- **Other platforms.** The non-D3D11 path is unchanged in code. Chrome on ANGLE's OpenGL back end on the same machine
+  (`SMOOTH_ARGS=--use-angle=gl`, standing in for a Mac or a phone; one run each, `main` / branch): sign-in card usable
+  3.32 / 1.41 s cold, 1.07 / 1.00 s warm. A real Mac and phone were not measured.
+
+## Frame spikes on the main thread (issue 169, 2026-11-30)
+
+Where the in-game frame spikes left after the shader cache could come from on the page's main thread (script, style,
+layout, paint, GC, frame pacing), measured on the Mac; [decisions.md](decisions.md) "Frame spikes" has the changes.
+
+**Machine and method:** the [Perf bench](#perf-bench-2026-11-30) machine and flow (Mac mini M4, 60 Hz display,
+Chromium 158 headed, 1440 × 900 at ratio 2). Two new switches on `pnpm perf:bench`: `PERF_PROFILE=1` records a V8
+CPU profile of each window (`<graphics>-<scene>.cpuprofile`, self time per function in `profile.md`,
+`scripts/e2e/lib/profile.mjs`) and `PERF_TRACE=1` a Chrome trace (`<graphics>-<scene>.trace.json`: the main thread's
+self time per event, its tasks over 50 ms and GC; `PERF_TRACE_EXTRA=disabled-by-default-devtools.timeline.invalidationTracking`
+adds what restyled). `E2E_MINIFY=0` keeps function names. Both slow the page, so profiled runs are compared only with
+each other. The worker (sim, netcode) is another thread and is in neither.
+
+### Where the main thread goes (Low, before)
+
+[CPU profiles](playtest/runs/perf-bench/issue-169-trace/cpu-profile.md) (30 s a scene) and
+[traces](playtest/runs/perf-bench/issue-169-trace/trace-before.md) (20 s):
+
+| Scene (Low) | main thread busy | GC | tasks over 50 ms | top costs |
+| --- | --: | --: | --: | --- |
+| town | 1.2 % | 11 ms / 30 s | 0 | `onFrame`, the renderer's figure build and culling, plates, WebGL calls |
+| field | 1.8 % | 8 ms / 30 s | 0 | native work (1.1 %), `onFrame`, plates |
+| boss | 6.2 % | 39 ms / 30 s | 0 | style recalculation 484 ms / 20 s (one a frame), compositor update 209 ms, script 508 ms |
+
+- **No long task and no GC pause at Low** in any scene: the largest GC total is 39 ms in 30 s, in many small
+  scavenges. Audio is synthesised (nothing is decoded in play); the chat and HUD re-renders are each under 0.1 % of the
+  window.
+- **The boss fight restyles every frame**: the invalidation trace puts it on the rising damage numbers (transform and
+  opacity, they move every frame), the name plates over the moving foes and the hotbar's `fired` background
+  transition. Every shown plate built a transform string and wrote it each frame, moved or not.
+- About 9 000 forced style and layout updates per 20 s in the boss scene are the bench's own driver (`__debug.target`
+  reads `getBoundingClientRect`), not the game.
+- Auto's long tasks (2–6 a minute, 60–130 ms) fall on its scale steps, the canvas resizing (#170, not changed here).
+
+### Changes and after
+
+- Plates, damage numbers, speech bubbles and quest plates write their transform only when it moves by 0.1 px
+  (`features/world/place.ts`); a damage number writes its opacity only when it changes. Boss trace
+  ([after](playtest/runs/perf-bench/issue-169-trace/trace-after.md), one 20 s run each, so a rough figure): style
+  recalculation 484 → 344 ms, script 508 → 386 ms, compositor update 209 → 151 ms. In town Chrome already skipped the
+  restyle of an unchanged value; what is saved there is the strings.
+- The frame cap counts display ticks when the cap is a whole number of them (`FramePacer`, client.md §8.6). The Mac's
+  display is exactly 60 Hz, so the bench cannot show it; a simulation of the pacer (1 minute, ±0.5 ms rAF jitter, after
+  the first second):
+
+| Display | Cap | Before | After |
+| --- | --- | --- | --- |
+| 60.05 Hz | 60 | 3 frames of 33 ms a minute | none (max 17.6 ms) |
+| 61 Hz | 60 | 59 frames of 33 ms a minute, 59 fps | none, every tick (61 fps) |
+| 59.94, 60.05, 61 Hz | 30 | longest frame 50 ms | 34 ms |
+| 60, 75, 120, 144 Hz | 60, 30 | | unchanged |
+
+**`pnpm perf:compare` main against the branch** (main `9deef569` clean, then the branch; 60 s a scene;
+[main](playtest/runs/perf-bench/issue-169-main/report.md), [branch](playtest/runs/perf-bench/issue-169-head/report.md),
+[compare](playtest/runs/perf-bench/issue-169-main-vs-head.md)): **no regression**, exit 0.
+
+| Graphics | Scene | fps p5 | ft p95 | ft p99 | >50 ms | long tasks | GPU W | Chrome CPU % |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: |
+| Low | town | 60 → 60 | 18.49 → 17.6 | 18.69 → 18.49 | 0 → 0 | 0 → 0 | 1.72 → 1.77 | 16.4 → 17 |
+| Low | field | 60 → 60 | 17.33 → 17.6 | 18.48 → 18.49 | 0 → 0 | 0 → 0 | 1.88 → 1.89 | 15.4 → 16 |
+| Low | boss | 60 → 60 | 17.72 → 18.37 | 18.54 → 18.73 | 0 → 0 | 0 → 0 | 2.58 → 2.8 | 34.4 → 34.3 |
+| Auto | town | 54 → 56 | 18.77 → 18.44 | 20.18 → 19.76 | 6 → 4 | 5 → 3 | 12.41 → 8.55 | 14.8 → 15 |
+| Auto | field | 54.9 → 57 | 18.82 → 18.71 | 21.68 → 20.88 | 6 → 5 | 6 → 4 | 16.53 → 13.96 | 17.2 → 16.7 |
+| Auto | boss | 53 → 52 | 18.96 → 18.69 | 26.78 → 26.66 | 4 → 3 | 4 → 3 | 11.63 → 10.94 | 39.3 → 35.9 |
+
+On this Mac every change is within the run-to-run noise measured for the bench (Auto moves by up to 3.7 W and
+3 frames over 50 ms between two runs of main): the main thread was never what limited it. The changes matter where
+the main thread is slower and the display is not exactly at the cap, which is the Windows case. **Not measured here:**
+the geekom (Windows) and a phone. The Windows numbers are to be taken with `PERF_TRACE=1` on the geekom after #168,
+like the [Windows baseline](#windows).
+
+## Perf bench (2026-11-30)
+
+`pnpm perf:bench` and `pnpm perf:compare` (issue 173, [decisions.md](decisions.md) "Perf bench"): fixed scenes in
+headed Chrome on the machine's GPU, so a renderer, frame loop, HUD or netcode change has a before and after on one
+machine ([worker-rules.md](worker-rules.md)). Never in GitHub Actions.
+
+**Machine:** Mac mini Mac16,10, Apple M4 (10 cores, 16 GB), macOS (Darwin 25.1.0), one 60 Hz display;
+Chromium 158.0.8127.38 (the e2e harness's) headed, `ANGLE Metal Renderer: Apple M4`; window 1440 × 900 at device ratio 2.
+
+**Method:** `pnpm perf:bench` = `pnpm e2e perf-bench --headed` (`scripts/e2e/flows/perf-bench.mjs`): the e2e
+throwaway stack (its own containers and ports) with the **production web bundle** under `vite preview` (debug kit
+on), one level 30 Glossator in gear (`lvl30-geared`, god mode). Three scenes, each 10 s to settle and **60 s
+measured**, at Graphics **Low** then **Auto**:
+
+- **town**: Hearthmere's market with 20 extra figures (`__debug.crowd(20)`) and a say line every 1.5 s (the chat
+  limit is 1 a second).
+- **field**: Larkmeadow, W held while a right-drag turns the camera back and forth (the hero walks circles).
+- **boss**: the Spill Basin with the inkwell (rank 2, level 32), 4 inkblot elites and 4 wisps kept up, every skill
+  cast on the nearest foe each 250 ms.
+
+A frame is a draw into the screen (`scripts/e2e/lib/frames.mjs`); fps p5 is the 5th percentile of the frames drawn
+in each second; ft is the time between frames; long tasks from `PerformanceObserver`. GPU busy % and watts from
+IOReport and `ioreg` (macOS, lib/power.mjs) or `typeperf` (Windows, busy % only); Chrome CPU % from CDP (100 = one
+core). Output: `bench.json` and `bench.md` in `docs/playtest/runs/perf-bench/` (or `--out`); `PERF_SHOTS=1` adds a
+screenshot per scene. One run takes about 8 minutes.
+
+### Baseline, main at `d45c0294`, two runs in a row
+
+[Run 1](playtest/runs/perf-bench/main-1/report.md) / [run 2](playtest/runs/perf-bench/main-2/report.md) (one
+number where both agree):
+
+| Graphics | Scene | fps avg | fps p5 | ft p95 | ft p99 | >50 ms | >100 ms | long tasks | GPU busy % | GPU W | Chrome CPU % | scale |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| Low | town | 60 | 60 | 18.44 / 18.04 | 18.79 / 18.6 | 0 | 0 | 0 | 75.5 / 70.2 | 2.25 / 1.66 | 16.9 / 19.4 | 0.55 |
+| Low | field | 60 | 60 | 18.4 / 18.24 | 18.64 / 18.55 | 0 | 0 | 0 | 74.6 / 77.6 | 1.83 / 1.73 | 17.4 / 17.5 | 0.55 |
+| Low | boss | 60 | 60 | 18.31 / 18.24 | 18.73 / 18.69 | 0 | 0 | 0 | 83.4 / 81.2 | 2.84 / 2.31 | 45.8 / 38.3 | 0.55 |
+| Auto | town | 59.4 / 59.2 | 54 | 18.43 / 18.61 | 19.54 / 19.95 | 4 | 1 / 0 | 3 | 88.9 / 88.3 | 8.69 / 7.87 | 18.9 / 24.4 | 1.08 / 0.83 |
+| Auto | field | 58.6 / 59.4 | 53 / 55 | 18.91 / 18.39 | 22.05 / 20.81 | 7 / 5 | 1 / 0 | 6 / 4 | 96.1 / 97.9 | 13.19 / 16.84 | 28.6 / 19.5 | 0.9 / 0.91 |
+| Auto | boss | 57.8 / 58.3 | 51 / 49 | 19.63 / 19.69 | 31.81 / 26.92 | 5 / 4 | 1 / 4 | 5 / 4 | 93.4 / 89.8 | 14.44 / 11.92 | 35.6 / 36.2 | 0.53 / 0.56 |
+
+- **Low holds the 60 Hz cap everywhere** with no frame over 50 ms and no long task, at about 2 W of GPU. Frame times
+  sit at the display's 16.7 ms with p95 near 18.4 ms: on this Mac a change shows first in **GPU watts** and
+  **Chrome CPU**, then in frame times once the frame no longer fits.
+- **Auto runs the GPU near full** (88–98 % busy, 8–17 W) and pays for it: fps p5 49–55, 4–7 frames over 50 ms a
+  minute, and a few long tasks (64–109 ms) in every Auto scene, at the moments its scale steps (the canvas resizes).
+  In the boss fight it settles at scale 0.53–0.56 and ratio 1, Low's size with high quality.
+- **Run-to-run noise:** Low moves by under 0.6 W and 8 points of CPU; Auto by up to 3.7 W, 9 points of CPU, 5 ms of
+  p99 and 3 frames over 100 ms, because its adaptive scale lands differently each run. `perf:compare`'s thresholds
+  sit above every change seen between the two runs in either direction: run 1 against run 2 and run 2 against run 1
+  report **no regression** ([compare](playtest/runs/perf-bench/main-1-vs-main-2.md)).
+
+### A deliberate slowdown: Graphics forced to High
+
+`setGraphics` patched for one run to apply `GRAPHICS.high` whatever the mode (never committed),
+[run](playtest/runs/perf-bench/forced-high/report.md), then `pnpm perf:compare main-1/bench.json
+forced-high/bench.json` ([table](playtest/runs/perf-bench/main-1-vs-forced-high.md)): **15 regressions, exit 1**,
+all at Low, where the scale went 0.55 → 1 and the ratio 1 → 2:
+
+| Scene (Low) | fps avg | fps p5 | ft p95 | ft p99 | GPU busy % | GPU W |
+| --- | --: | --: | --: | --: | --: | --: |
+| town | 60 → 58.1 ✗ | 60 → 51 ✗ | 18.44 → 19.87 | 18.79 → 21.01 | 75.5 → 97.9 ✗ | 2.25 → 17.5 ✗ |
+| field | 60 → 53 ✗ | 60 → 50 ✗ | 18.4 → 21.81 ✗ | 18.64 → 22.27 | 74.6 → 98.3 ✗ | 1.83 → 16.46 ✗ |
+| boss | 60 → 42.3 ✗ | 60 → 30 ✗ | 18.31 → 33.29 ✗ | 18.73 → 40.56 ✗ | 83.4 → 100 ✗ | 2.84 → 16.13 ✗ |
+
+Auto already starts at high quality and adapts its scale down, so the patch left it within noise there (no flag):
+the compare tells a real change from run-to-run noise.
+
+### Windows
+
+The geekom baseline (Ryzen 9 8945HS, Radeon 780M) is pending: it is run there after the Graphics work of #168
+lands. The flow runs on Windows as on the Mac; GPU busy % there comes from `typeperf` (no watts), and its ratio is 1
+(`PERF_DPR`).
+
 ## Windows (geekom): sign-in before the world (2026-11-30)
 
 Players on Windows said the game lags and that signing up "is stuck" (Mac players did not). Measured on the GEEKOM A8
@@ -862,6 +1099,10 @@ are.
 16.7 ms (scale 1.0), market 18.4 (0.95), geared market 16.7 (1.0), Glossator boss 17.0 (0.9), Tamer boss 19.4 (0.85).
 
 ## Heat (2026-11-29)
+
+**Since 2026-11-30 Graphics defaults to Low** on every device ([decisions.md](decisions.md), "Graphics default Low"):
+in the table below, the "Graphics Low" rows are what a player gets without touching Settings (GPU 68–70 % in the
+world instead of 94–99 % on this machine). Not measured again for the change.
 
 "The game makes machines hot": what the client costs the machine, screen by screen, before and after the frame cap,
 the quiet screens, the hidden-tab pause and the Auto step-down ([decisions.md](decisions.md), "Heat").

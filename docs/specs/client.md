@@ -1233,8 +1233,11 @@ Per rAF frame (`engine.ts`), in this order:
 
 0. The next `requestAnimationFrame` is asked for first. Nothing more is done while `document.hidden` (a browser that
    still runs rAF for a hidden page, or a page told it is hidden), nor on a tick the frame cap skips:
-   `FramePacer.due(now)` draws the rAF ticks nearest a steady `1000 / fps` cadence, with half a display period of
-   slack (a 60 cap draws every tick at 60 Hz and every other one at 120 Hz) and no burst after a hitch. The app sets
+   `FramePacer.due(now)`: a cap that is a whole number of display ticks (within 0.1 of one: 60 at 60 or 61 Hz, 60 at
+   120 Hz, 30 at 59.94 Hz) draws every that many ticks, counted, so the frame time never alternates (16.7 and 33 ms)
+   when the display's rate is a hair off the cap; any other cap draws the rAF ticks nearest a steady `1000 / fps`
+   cadence, with half a display period of slack (a 60 cap at 144 Hz draws every 2nd or 3rd tick), and no burst after
+   a hitch. The app sets
    the cap from the Frame rate setting (30, 60 (the default), unlimited) and lowers it to 30 on quiet screens (the
    title and hero list, the Esc menu, Settings, Account and the zone map over the world, a window without focus);
    `docs/performance.md` "Heat" has the measured cost.
@@ -1650,7 +1653,12 @@ change.
     chat's button alone, its last line is in the sheet) just over it, and on the right the attack button in the corner
     with the four skills round it as held sideways, the tonics and evade in a column left of them and next target over
     skill 4: 57.5 u wide by 54 u tall (u = 1.026vw, about 4 px on a 390 px phone).
-  - **Banners.** Target, toast, invites, auto-walk and the first-steps card stack up from just above the controls in
+  - **Target plate.** Out of the banner column (that is the middle of the play area): a slim plate at the top right
+    under the minimap, name and level on one line, a thin life bar under it, a 36 px ✕ at its end (`position: fixed`,
+    so the column's clip does not cut it). Beside a pet strip or a party pill it keeps to the band right of them; alone
+    it may grow to 240 px (in the narrow band the name takes the first row and the level and the life bar share the second, so the level is never cut), never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" keeps
+    its 44 px cell. Held sideways and in rotated mode the plate stays in the top column, clear of the middle.
+  - **Banners.** Toast, invites, auto-walk and the first-steps card stack up from just above the controls in
     one column (cut at the party pill rather than laid over it); the talk prompt ("Nói chuyện với …") sits centred
     under them, the column moving up while it shows. Nothing lies under a button.
   - **Sheets.** Every panel and window attaches to the bottom edge with a strip of the view above (min(8vh, 64 px) under
@@ -1696,8 +1704,10 @@ change.
   again any time from the touch settings ("Thêm vào Màn hình chính" → "Xem hướng dẫn") and from the menu sheet, both
   hidden in the installed app. The site's landing page shows the same steps and pictures in "Chơi trên điện thoại"
   (`site/render/phone.ts`, `#phone`, linked from the hero's play note), its step lines read from the game's locale.
-- **Graphics.** A page that starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render
-  scale and climbs no higher than the desktop start. An explicit Graphics setting is kept as is.
+- **Graphics.** Low by default on every device (desktop and touch); a setting saved while Auto was the default loads
+  as Low once, and a later choice is kept (`mmo-settings.ts`, docs/decisions.md "Graphics default Low"). A page that
+  starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render scale and climbs no higher
+  than the desktop start. An explicit Graphics setting is kept as is.
 
 The same picker serves the keyboard (`target-pick.ts`, no allocation, read at input rate from the `Foes` list the
 zone loop fills each frame):
@@ -1960,6 +1970,52 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 
 ---
 
+### 10.3 Drop beams and upgrade glow (pencil renderer, issue 192)
+
+- **Beams.** A rare, legendary, unique or set item on the ground (`gear_item` figure, rarity class in `gear`) gets a
+  pencil beam (`pencil/drop-beams.ts`, effect `pillar`): about 13 m tall over a legendary (orange), unique (gold) or set
+  (green) drop, 3.4 m over a rare (mustard). `PencilView` puts one upright quad per beam into the effect list after
+  `fx.write` every frame (`PencilFx.upright`, the axis mode of `fx.js`), straight from the figures it draws: no
+  particle, nothing to release, and the beam is gone the frame its drop is picked up or despawns. At most 24 beams,
+  within 90 m of the camera's focus. **Graphics Low** (`quality` `low`): a beam three quarters the size, flat (no
+  climbing hatching or ticks). The minimap marks a legendary drop with blip kind 7 and a unique or set one with kind 8
+  (`minimap.js`): a larger dot in the rarity's colour with a ring.
+- **Drop sounds.** `LootDropped` of an own item: `item:rare`, `item:legendary` or `item:unique`
+  ([audio](../audio.md)).
+- **Upgrade glow.** An avatar's `EntityInfo.value` carries its main-hand weapon's upgrade level in bits 16..24 (the
+  party id below), and the gear digest covers it, so a new level is sent again. From **+5** the worn weapon glows
+  faintly (a sky pencil), from **+7** strongly (a flame pencil): in the gear pass the outline hull of the weapon is
+  widened and drawn as slanted strokes of the glow's pencil (a hatched aura), the metal takes the colour, and a strong
+  glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
+  bag, the character sheet and market and mail rows show a weapon from +5 with a CSS glow on its icon (`glow-1`,
+  `glow-2`; the strong one shimmers in steps unless reduced motion is asked for).
+- **Cost.** No new shader program (issue 168): the beam is a case of the effect shader, which compiles after the first
+  frame and draws from then on (motes, dust), the glow a branch of the gear shader (renderer.js `warmExtra`), and the
+  minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
+
+### 10.4 Drop labels and the loot filter (issue 193)
+
+- **Labels.** Every drop within 18 m of the hero and on screen has a name label (`features/mmo/drop-labels.ts`): the
+  item's or unique's name in its rarity's colour, the material's name and count, the gold's amount, or the tonic. One
+  pooled DOM node per entity slot; its words are built when the drop's `EntityInfo` arrives, its group changes or the
+  filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
+  (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
+  that, up to 64. Labels take no pointer.
+- **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
+  an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
+  material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and
+  tonics within `LOOT_MAGNET` (4 m, mirrored from the server's `MAGNET`) of the hero have no label: the server is
+  drawing them in. A tonic the hero's belt has no room for is not drawn in at all (`loot.rs`, `belt_full`): it stays
+  where it fell until a charge is used.
+- **Filter** (`features/mmo/loot-filter.ts`, Settings, `localStorage` `mmo.loot.v1`, never synced): show gear names
+  from All (default), Magic or Rare upwards. Legendary, unique and set gear, materials, gold and tonics always show
+  (gems have no drop of their own). It hides labels only: the figure, beam, minimap mark, sound and pick-up stay.
+- **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
+  (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
+  base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
+- **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
+  4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
+
 ## 11. HUD (`apps/web/src/features/hud`)
 
 Files:
@@ -2138,10 +2194,10 @@ that paper too, so no blank colour shows before or after it.
 - **Language:** `?lang=`, then the saved choice (`game.lang`), then Vietnamese; never the browser's. Its lines are
   `app.title` and `boot.*` of the web locales (`shared/i18n/locales`), which the build copies into the script.
 - **Phases** (`PHASES` in inline.ts), in order: `code` (the boot's JS and CSS), `world` (the game text in the page's
-  language), `gfx` (the renderer's programs linked and two title frames drawn: `view.compileProgress()`), `account`
-  (the saved session checked with the server, at once when signed out). `code` and `world` share 70 % of the bar by
-  their bytes in the build; `gfx` 25 % (40 % of it the programs' link, the rest the first frame) and `account` 5 %
-  (docs/performance.md, "First load").
+  language), `gfx` (the renderer's programs linked and two title frames drawn: `view.compileProgress()`; on D3D11 also
+  every figure program's first draw, below), `account` (the saved session checked with the server, at once when signed
+  out). `code` and `world` share 70 % of the bar by their bytes in the build; `gfx` 25 % (40 % of it the programs'
+  link, the rest the first frame; on D3D11 see Done) and `account` 5 % (docs/performance.md, "First load").
 - **Measured where it can be:** the build writes each boot file's path and bytes into the script (the entry's static
   imports and the boot chunk's, with their stylesheets) and the text chunk per language; a `PerformanceObserver` on
   resource entries counts each file as it arrives, from the network or the cache alike. The app reports the rest
@@ -2151,14 +2207,25 @@ that paper too, so no blank colour shows before or after it.
   value follows with a short ease; it writes the DOM only when the % or the bar's position changes.
 - **Done:** `mmo-boot.tsx` calls `bootLoader.done()` once the title or sign-in screen is drawn (two frames after the
   programs linked), the session is checked and the fonts are in (at most 3 s more). **On ANGLE D3D11** (Chrome and Edge
-  on Windows, `PencilView.heavyFirstDraws`) it does not wait for the frames: `gfx` counts as done at once, the cards
-  come up on the paper (`body.world-wait` hides the canvas until its second frame) and the world is drawn behind them.
-  There a program's first draw holds the GPU process, which also paints the page, for 0.5–3 s (the first frame several
-  seconds), so the title's first frame and the figures' warm-up (`warmNext`) wait until no key, click or text input
-  came for 2 s (15 s while a text field has the focus: `input-quiet.ts`), and each warm-up waits twice the stall the one
-  before caused (docs/performance.md, "Windows (geekom): sign-in before the world"). The bar runs to 100 % (at least 4
-  bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it runs once the game does.
-  `?world` and `?bestiary` call it when their boot returns.
+  on Windows, `PencilView.heavyFirstDraws`) a program's first draw into the figure target builds its pixel shader again
+  on the GPU process' main thread, which also paints the page: 0.5–3 s each on a cold shader cache, after the program's
+  own link. There only the figures a zone shows are compiled and warmed (`view.wantFigures`, `features/mmo/
+  zone-figures.ts`, issue 168): heroes and townsfolk, the story's objects and marks, the six ambient monsters every
+  overworld zone spawns, loot and arrows, then the zone's spots' monsters nearest its centre first and its events' world
+  bosses (`ZONE_MONSTERS`, generated from the content), and a Tamer's companions. `gfx` waits for the start zone's set
+  (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the
+  screen; `view.warmProgress()` is the share): the links 10 %, the first frame 15 %, the warm-ups 75 %. The first time
+  on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
+  draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
+  stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
+  (`launchTicket`: behind the hero list, or the paper the last zone faded to; a transfer starts the compiles as the zone
+  fades out); a dungeon, rift or lair has no such data and warms every figure. The zone itself never warms; a figure
+  that no list named (an event's own spawns, another player's companion) compiles when it first shows and is drawn
+  once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
+  screen goes after the two frames and the title warms the rest one at a time, each at least twice the stall the last
+  one caused; entering a zone warms whatever is left at once. The bar runs
+  to 100 % (at least 4 bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it
+  runs once the game does. `?world` and `?bestiary` call it when their boot returns.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the
   cache) removes the screen at once, so at most a faint flash shows.
 - **Rotated mode (§9.5):** the host (an upright touch page that chose it) turns its screen like the frame. The frame's
@@ -2168,7 +2235,8 @@ that paper too, so no blank colour shows before or after it.
   screen's 1000) is what shows when it leaves.
 - **Failure:** `showFatal` (fatal-overlay.ts) hands the error to `bootLoader.fail(null, message)` while the screen is
   up; a boot script or stylesheet that does not load does too (a window `error` listener). The card says why with
-  Tải lại: no WebGL2, no float render targets or a lost context (`gpu`), no cross-origin isolation (when the message
+  Tải lại: no WebGL2, no float render targets, a lost context or a program that failed to compile or link (`gpu`; on
+  an iPhone or iPad its line says to update iOS, not a graphics driver), no cross-origin isolation (when the message
   says so; the MMO runs without it, tier B), a network error (also when the browser is offline) or the bare error. The
   card has `data-reason` (`network`, `webgl`, `gpu`, `isolation`, `error`, `stall`) for tests. Once the screen is gone,
   failures go to the old overlays (`GraphicsLost`, `#fatal`).
@@ -2181,7 +2249,34 @@ that paper too, so no blank colour shows before or after it.
 - **Not counted:** the sim's wasm and the zone's textures load at zone entry, after the title, so they are not part of
   this screen (the zone has its own entry wait).
 - **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
-  reduced motion, Windows user agents) and `pnpm e2e first-visit`.
+  reduced motion, Windows user agents), `pnpm e2e first-visit` and, on Windows, `pnpm e2e smooth-play` (cold and warm
+  visits in the installed Chrome and Edge, the sign-in, the realm card and minutes of play with the hitch log).
+- **Hitch log** (debug kit only, `features/debug/hitch-log.ts`): with `?hitches` (or `localStorage['debug.hitches']`)
+  every frame over 50 ms goes to the console with what came with it: a program's first draw, Auto's scale or world
+  shader change and the canvas or targets made again, a long animation frame (its script), a JS heap drop (GC), a zone
+  change; or nothing seen on the main thread (the GPU process or the compositor). `__debug.hitches()` holds the counts.
+
+### 12.4 Performance reports (`features/mmo/perf-report.ts`)
+
+How the game runs on real players' machines, without knowing who they are (issue #172; the server side is server.md
+§5.12).
+
+- **What is measured:** each zone frame's time (`MmoZoneOptions.onFrameTime`, the engine's `frameMs`) while the world
+  is played: not on the title, the Esc menu, Settings, Account or the map (the quiet screens of `frame-rate.ts`), not
+  while the window is hidden. The frame after a gap (zone start, a quiet screen, the tab shown again) and frames over
+  5 s are left out. A fixed `Uint32Array` histogram of 1 ms bins (and one for 1 s and more), the sum and the frames over
+  50 and 100 ms: `record` allocates nothing.
+- **The report:** fps average and the fps of the slowest 5 %, the p50/p95/p99 frame time, frames over 50 and 100 ms a
+  minute, the Graphics setting (`?lite` reads as low), the Frame rate setting, the render scale the auto resolution
+  reached, the WebGL renderer string (unmasked by `WEBGL_debug_renderer_info` where the browser allows), browser family
+  and major version and OS family (from the user agent, only to group reports), touch mode, the window's CSS size and
+  DPR, page start to the first drawn world and to the sign-in card, and the zone key. A random id made per page load
+  ties a session's reports together. Hitch causes are sent once the client has a hitch log.
+- **When:** once after 3 minutes of play, then again when the tab hides or the page closes (`visibilitychange`,
+  `pagehide`) if there are new frames, at most once a minute. `navigator.sendBeacon` with a JSON string (`text/plain`,
+  no preflight); a `keepalive` fetch where there is no beacon. Nothing is retried.
+- **Off switch:** Settings, "Send anonymous performance data" (`mmo.settings.perfReports*`), on by default, kept per
+  device in `mmo.perfReports.v1` (never per account, never synced). Off, nothing is sent.
 
 ## 13. Implementation chunks
 

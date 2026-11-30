@@ -1,5 +1,87 @@
 # Decisions
 
+## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
+
+Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
+
+- **Grouping is client-only and by payload kind** (`drop-groups.ts`): gold, materials (per material) and tonics within
+  3 m of an earlier drop of the same kind share the first drop's label (gold: the sum; a material: its count; tonics:
+  `name ×n`). Gear keeps a label each, since each is a different thing to pick. No wire or content change.
+- **No label inside the server's magnet** (`LOOT_MAGNET` = `MAGNET` = 4 m, mirrored by hand): the drop is on its way
+  in, so its label only ever named something already taken.
+- **A tonic the belt cannot hold is not drawn in** (`loot.rs` `belt_full`, checked before `tx`/`tz` are set, owned
+  and public drops): the owner's screenshot showed tonics gliding after a hero whose belt was full. It stays where it
+  fell and comes in once a charge is used. Deploy is server + web.
+- **"Tonic ×6"** is "Thuốc ×6" (the glossary's tonic).
+
+## The Commonplace Book reaches the client: codex in `OwnerGear`, imprint and aspect crafts in the smith's tab (2026-12-01)
+
+The server has kept the aspect codex since P19 and taken `CraftOp::Imprint` and a recipe's aspect, but the client
+never saw the codex, so neither could be used from the UI (every craft sent `NONE16`).
+
+- **The codex rides the progress block of `OwnerGear`** (8 `u64`, 64 bytes, sent on change only like the rest of the
+  block), not a message of its own: it changes on salvage, which already sends the bag. `ZONE_WIRE_FINGERPRINT`
+  …0016 (…0010 in the fork; main had reached …0015); `ZONE_PROTO_VERSION` stays 4, as for the loadouts and meditation (…000e).
+- **Fitting is computed at content build time.** `content_gen` cannot depend on the world crate, so it repeats
+  `slot_in_groups` (`group_has` in `ts.rs`) to write `ASPECT_FIT` (base slots and classes per aspect); the client
+  only filters. The server still checks everything.
+- **No new screen.** The smith's craft tab lists the book, imprint buttons under a picked rare or legendary, and one
+  craft button per fitting aspect for a `uses_aspect` recipe; a recipe with none fitting says so. The imprint buttons
+  show their price: like the forge's other prices it comes from `forge-costs.ts`, which copies the formulas of
+  `crafting.rs` (change both together).
+- **Vietnamese.** Aspect is "dấu ấn", imprint "Khắc", the Commonplace Book "Sổ Chép Tay" (added to the glossary).
+
+## Studio stock and holding perks: reputation pins stock rows, Sepia repairs cheaper, Graphite's ghost-shop (2026-12-01)
+
+The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studio reputation") against the vendors.
+
+- **Reputation tiers pin smith and alchemist stock, there are no Studio quartermasters yet.** mmo.md §11.4 says tiers
+  "unlock house vendor stock"; the saga names a vendor per Studio (Bede, Lettice, Kit Chalker), but none is placed and
+  a common room is not built. Until they are, every town's stock carries it: `vendors.json` `studio_stock` pins one row
+  per tier reached, from the end (300 rep: the last row is rare; 600: the last is legendary, the one before rare). The
+  tiers match the house recipes' (100 opens the first). The cosmetics and aspects the spec also names wait for
+  cosmetics and the codex on the client.
+- **Holding perks follow the saga's table, not the earlier review.** Cheaper repair is Sepia's and the First-Draft
+  ghost-shop is Graphite's (the forge review had them crossed). Chalk's (spawns redrawn weekly) is not a shop perk and
+  is not built. Both act only in the territory the house holds, for its members, like the holding status:
+  `houses.json` `holding_repair_off` (Sepia 30 %) and `holding_ghost_stock` (Graphite: the first stock row is a
+  legendary). The shown repair price is the discounted one.
+- **Content format 27** (`vendors.studio_stock`, `houses.holding_repair_off`, `houses.holding_ghost_stock`). 26 is
+  the Tamer items' (#230).
+
+## A ready quest is bit 14 of the saved stage, not bit 15 (2026-12-01)
+
+- **Bug:** `rb_game_host::zone::quests` marked a quest waiting at its turn-in NPC with bit 15 of
+  `QuestDto.stage` (`0x8000`). `character_quests.stage` is a `smallint`, and `validate_save` rejects a save whose
+  stage is above `i16::MAX`, so from the moment a quest became ready **every** save of that character was
+  `Rejected` (flagged `range`), the zone-change handoff with it. The next zone loaded the last accepted save:
+  the quest went back to how it was before (and gold, XP and items earned since went with it).
+- **Fix:** `READY_BIT` is `0x4000`. Stages are `u8`, so bit 14 never collides with one, and a compile-time assert
+  keeps it inside `i16`. No stored row holds bit 15 (those saves never landed), so no migration.
+
+## Cloned defensives and ultimates get their own profiles; the Cyborg's coefficients were not scaled anywhere (#201, 2026-12-01)
+
+- **The Cyborg's coefficients are used as written.** The sim multiplies `coef` by the weapon roll of every class
+  alike (`weapon_roll` × `coef`); nothing divides the Cyborg's. Its coefficients were 2 to 25 times the other
+  classes' (`scalinglaw` 80 against `avalanche` 2.6) **and** its arm cannon hit 6 to 10 times harder than the
+  other weapons (120–160 against a greatsword's 18–26, the same growth per item level), so a Cyborg did tens of
+  times the damage of any other class. Not intended: no entry or spec claims it, and the balance gate hid it
+  because its gear rule left the `special` cannon out, so the Cyborg fought unarmed (2–4 damage) in the table.
+- **Fix in numbers:** the cannon becomes the heaviest two-handed weapon (30–40) and every Cyborg coefficient is
+  set against the other classes' (`scalinglaw` 4.8, `attentionbeam` 0.1, `pulselaser` 0.18). Its cooldowns,
+  barrier, heal, mark and buff potencies move to the other classes' range too (`firewall` a 35% barrier on 16 s,
+  not a whole-health barrier on 6 s). The gate now gives the Cyborg its cannon; the measured multipliers are in
+  [balance.md](content/balance.md) (1.8× to 2.5× the median single target, 36× to 74× before).
+- **Cyborg coefficients are written like every other class's**: a new Cyborg skill takes its coefficient from the
+  peer skill of another class, with no cannon factor. Its resource (400 Compute, 80 a second) still lets it cast
+  core skills about twice a second, which is why its core coefficients sit under the peers'.
+- **The clones of #201 are split by class** (`content/skills.json` only, behaviours untouched): the Warden's
+  barrier is bigger and shorter, the Glossator's smaller and more frequent; `mend` heals more, slower and for
+  mana, `correction` is a quick small patch; `frostward` freezes and shields, `flamewreath` burns and throws back;
+  `snaretrap` is wide control, `footnote` a small long-lived trap that leaves foes Vulnerable; `deepfreeze` is the
+  freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
+  fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
+
 ## Desktop app: a Tauri 2 shell over the `/play/` build (2026-11-30)
 
 - **Tauri 2, not Electron.** The window is the system web view (WKWebView on macOS, WebView2 on Windows), so the app
@@ -18,7 +100,429 @@
 - **macOS only for now,** unsigned and not notarized: Gatekeeper asks on the first open (right click, Open). Windows
   needs a build on Windows. No auto-update, no native menu or command (`capabilities/default.json` grants none),
   CSP left off as on the site.
+
+## Five quests gated to the level of the zone they send you to (2026-11-30)
+
+A quest-against-content audit found quests whose places sit in a zone the quest level cannot enter (`zones.json`
+`min_level`), and one kill quest with no steady source of its monsters.
+
+- **`blot_nest`** (co-op, Spill Basin in Larkmeadow, min 10) was level 6 with no gate. Only the `spillover` event
+  (14 blots, one elite, every 3 h) put Inkbound blots there; nothing ambient does. It is now level 10 with `level_ge`
+  10, and its stage spawns `blot_nest_pack` (20 blots and one elite, visible to the party) on entry, so it can be done
+  between events. Event blots still count.
+- **`the_gutter`** (raid, Hoarwood dungeon, min 25) was level 20: now level 25 with `level_ge` 25 beside its flag.
+- **`critique_notice`** (PvP, delivers to the Standing Stones in Hoarwood, min 25) opened at 10: now level 25, `level_ge` 25.
+- **`torn_folio`** (treasure, dig site in Larkmeadow, min 10) was level 7 with no gate: now level 10, `level_ge` 10.
+- **`long_walk`** (cairns in four rings of zones that let you in at 10, 25, 45 and 70) had its level gates on the
+  wrong side: a stage's `requires` holds that stage open, so ring 2 showed its cairns at level 10 in zones that refuse
+  entry, and the gates on rings 2 and 3 never held anything. Ring 4 needed level 92 and the flag `dog_ears_open`,
+  which nothing sets, so the quest could never end. The rings now have no gates; between them sit three stages,
+  `to_ring_2/3/4`, each a `reach_level` objective (25, 45, 70) with a hint. They are appended after `ring_4` so saved
+  stage indices still point at the same rings, and a player already past the level passes through at once. The flag
+  stays in `flags.json` (unused) so saved flag indices do not move. `reach_level` objectives now show "Reach level N"
+  in the quest log (the generator writes the level as the objective's target).
+- **Not changed:** quests whose level sits under a zone's band but at or above its `min_level` (`cellar_raid`, the two
+  above in Hoarwood, band 30 to 32): they can be done, only hard.
+
+## Tamer items: a `perk` per companion kind, minion crit capped at 75% (2026-11-30)
+
+Issue 203 (docs/content/variety.md "Tamer items").
+
+- **A perk names the aspect a kind reads.** `PetDef.perk` (`cleave`, `pierce`, `burst`, `shield`) ties each companion
+  kind to one stat (`petCleave` …), and `pets::perk` returns the owner's total only for that kind. The alternative,
+  one stat per kind and behaviour hard-coded by id, would put content ids in code. The validator refuses a perk that
+  does not fit the attack (cleave on a ranged kind). This is a table-shape change: `CONTENT_FORMAT_VERSION` 26.
+- **No second damage path.** Cleave, pierce and burst hits go through `minions::base` and `minions::hit_monster`
+  like the main hit; `petCrit` is added inside `minions::attacker`. The minion crit chance is capped at 75%
+  (`minions::CRIT_CAP`) so stacked owner crit and `petCrit` cannot make every minion hit a crit.
+- **The burst hits monsters only.** A falling beetle in PvP does not burst on players; PvP companion damage keeps its
+  own scaled path (`PVP_SCALE`) and a death burst there would need its own tuning.
+- **Two uniques, no Glossator unique, no Tamer set.** The issue asks for 2 Tamer uniques. Sets wait for the class kit
+  redesign (#201, #204–#209), which may rename the skills a set would name.
+
+## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
+
+- **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,
+  [story](story/quests/main-act-2.md#m411-odette-on-the-step)) is not built, nor is the rest of Act II. The forge
+  re-gate below (#188) moved nine rare recipes of ilvl 26 to 48 onto `low_tide`, so nobody could craft them.
+- **They are gated on `first_term` again**, so they open at level 10, earlier than the "chapter before the ilvl band"
+  rule wants. No stand-in quest was added: story content is the owner's call. When content sets `chapter_2`, move them
+  back to `low_tide`.
+- **Not changed:** re-inking to +7 and the doors of dungeons in chapter 3 zones also wait on `chapter_2`.
+
+## A dungeon's way out on the map and the minimap, from the client's own generator (2026-11-30)
+
+A dungeon is left by stepping within 2.6 m of the entrance room's centre (`zones.rs` `trigger_at`), but nothing
+showed where that room was. The client already rebuilds the dungeon from the welcome's seed and theme
+(`ZoneGround`), so the wasm `ZoneChunks` now answers `zone_exit_x`/`zone_exit_z` (`DungeonGen::entrance`, `NaN` on
+the overworld) and no wire field is added. The zone map (M) lists a "Way out" pin first, with the dungeon door icon;
+the minimap draws it as a teal blip (kind 2, no shader change). The point is set once per zone, so no frame allocates.
+
+## Mounts: an 11th equipment slot, a speed bonus out of combat, `MOUNTED` shares bit 12 with `GUARD` (2026-11-30)
+
+Issue 211 (docs/specs/mmo.md §13.3). A worn mount multiplies the move speed by `1 + bonus` (by rarity, `item_rules.json`
+`mount`) while its rider is out of combat and outside instances.
+
+- **One rule for "out of combat".** Riding uses the loadout switch's 5 s window (`progression::in_combat`), plus a
+  second stamp, `Progress.acted`, for a cast or an attack started. A cast that misses everything still dismounts.
+  `mark_combat`, `mark_acted` and death clear `riding` on the spot. The movement system works the state out again
+  each tick before it sets `mv.speed`. Nothing is allocated: two `Vec`s per avatar slot, sized in the constructor.
+- **The owner speed needs no new field.** `OwnerState.move_speed` was already `mv.speed`, so the client's prediction
+  walks at the mounted speed with no correction (`zone_codec.rs` test).
+- **`MOUNTED` reuses bit 12.** The 16 `ZEntity.flags` bits are all taken. Bit 12 is `GUARD`, which only a monster
+  sets, so on an avatar it means `MOUNTED`. The client reads it by kind. The render layout does not change, so
+  `RENDER_CONTRACT_VERSION` and `ZONE_PROTO_VERSION` stay as they are. `ZONE_WIRE_FINGERPRINT` goes …0013→…0014: the
+  new flag meaning and the gear stream's 11th worn slot (its buy-back block starts one slot later, at 44) are a wire
+  layout change, so a stale client is refused. The server and the web client must deploy at the same commit.
+- **The vendor mount is a fixed shelf slot.** It sits after the smith's rolled stock (`shop_size`), in the zones
+  `vendors.json` `mount.zones` names. It never sells out and is bound when bought.
+- **Mount drops use their own random stream** (`MOUNT_STREAM`, seeded from the kill), so adding them does not shift
+  any existing loot roll.
+- **Old saves** keep ten-slot loadouts. They load with the mount slot empty, because missing gear uids are 0.
+- **Content format 25:** `ItemKind`/`BaseSlot` `mount`, the forms `steed`, `stag` and `quillbird`, `item_rules.mount`,
+  `vendors.mount` and `ladders[].item`.
+- **Gap:** the ladder's unique mount (`quillwing`) is only data. Season-end mail sends titles only, and handing out
+  an item there is follow-up work.
+
+## Nemeses are shared elites known only to their owner; stored in the journey JSON (2026-11-30)
+
+Issue 197 (mmo.md §14.10). An elite that kills a player in the open world becomes that character's nemesis. Choices:
+
+- **A shared elite, not a personal monster.** The issue asks that others see a normal elite, so the nemesis is an
+  ordinary elite in the world (`personal_to` NONE): anyone may fight it. What makes it a nemesis lives outside the
+  monster: `NemesisState` maps (avatar, entry) to a `MonsterRef`, and only the owner's `OwnerState` names its wire id.
+  The client therefore needs no new entity field, and the other players' frames do not change.
+- **The owner's credit decides.** Slain with the owner's kill credit (`combat::earns_kill`), it pays and is gone; slain
+  by others, it drops what an elite drops and comes back after `respawn_s`, so a friend cannot take the reward away.
+- **It hunts by moving its home.** Each tick it is idle or going home, its home is set to its owner and it chases.
+  The leash still works (measured from the new home), and no AI state was added.
+- **Stored in `journey`.** The records ride in `JourneyDto.nemeses` (JSON), like the bounty and boss claims, so the
+  save needs no migration and an old save reads as no nemeses. A record whose monster or zone left the content is
+  kept in the save as it was, but not loaded.
+- **The owner state grows by 21 bytes** (`ENDGAME`, three entries of 7); `OWNER_STATE_MAX` goes from 576 to 600.
+- **A new single `nemesis.json`** (`CONTENT_FORMAT_VERSION` 24) with a character counter and a title, so the numbers
+  and the reward are content.
+
+## Dungeon zones draw their own ground (2026-11-30)
+
+The renderer drew the overworld (`GAME.SEED`) in every zone, while the server and the client prediction walk a dungeon
+zone (dungeons, lairs, rifts, the jail, arenas) on `DungeonGen`. Inside a dungeon the player saw open grass and was
+stopped by walls that were not drawn.
+
+- **The wasm generator, not a JS port.** `ZoneChunks::new_dungeon` already wrote render chunks (height, colour,
+  material, prop textures) from the same `DungeonGen` the collision comes from, so the picture cannot drift from the
+  walls. `pencil/dungeon-ground.ts` shapes it as the vendored `World`'s generator (no sites, no finds), and
+  `PencilView.setGround` swaps the `World` and calls `Renderer.setWorld`, which empties the world textures.
+- **The seed and theme come from the welcome**, through two new `ZoneStats` fields (`terrain`: 0 overworld,
+  `1 + DungeonTheme`; `terrain_seed`). No wire change: the welcome already carried both for the prediction.
+- **The main thread loads the sim wasm on the first dungeon** (`apps/web/src/features/mmo/zone-ground.ts`) when the
+  sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
+- The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
+
+
+## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
+
+Issue 198 (mmo.md §14.8a).
+
+- **Seed from the week, not a content row per week.** `rift::weekly` hashes the world seed and the week into the
+  layout seed, theme and affixes. Nothing has to be written each week, and a rebuilt room or another node gets the
+  same rift. Only the level, affix count, chest, top N and title are content (`rifts.json` `weekly`).
+- **A board per week in `ladder_entries`** (`board = 10000 + week`) instead of a new table or a week column. It keeps
+  the primary key `(realm, board, character_id)` and the "best row per character" upsert, and a week's board stays
+  readable after it closes. A smallint board holds weeks to 22767, the year 2406.
+- **Solo only on the board.** The issue asks for one ladder per class plus overall. A party run has several classes,
+  so it ranks nowhere; the class filter of the read gives the per-class view. Score is the fixed level, so the order
+  is by time.
+- **The chest pays on any clear**, in time or not ("a small chest for finishing"), once a week through a weekly
+  character counter. The title is mailed by a scheduled job after a 40-minute grace past Monday 00:00 UTC (a rift opened just before runs up to 30 minutes); results
+  that arrive later are kept in `rift_runs` but rank no more. The job pays a realm's week once and then skips it, so a
+  winner who deletes their character later does not move the next one up into a title.
+- **The weekly chest rolls a torn page** (added at the merge with torn pages, #195), once a week with the chest, as
+  every other rift chest does.
+- **Not a quest or journey "rift clear"**: a weekly clear raises no `RiftCleared` event, so it does not count for
+  objectives that ask for a rift clear.
+- **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
+  `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
+  event's weekly bits and `OpenRift` 2.
+
+
+## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
+
+Issue 195. Three notebooks of five torn pages (`content/notebooks.json`): Bram's daybook (Hearthmere), the margins of
+an Atelier copybook (the academy) and an almanac of the Low Tide shore (chapter 2). A full notebook grants a title.
+
+- **Save**: the found pages are `journey.pages`, a list of `<notebook>.<page>` keys inside the `journey` JSON, like the
+  companions (`journey.pets`), not a migration and column as PR #182 did for the loose gems. The set is small (at most
+  32 × 8 bits), keyed by content keys, and a key this build does not know is kept (M5).
+- **Not an item**: a page goes straight into the quest log (`QuestLog::pages`) of the avatar that earned it; nothing
+  is dropped on the ground, so it takes no bag slot and adds no drop rendering or sound (#192 owns those).
+- **Roll**: a hash of the zone seed, the tick, the character and the source, not `rng_loot`, so adding notebooks moves
+  no other drop. Chances are 2 % per notebook on an elite or boss kill and 15 % on a dungeon or rift clear.
+- **Wire**: `Journal` ends with the page bits (`pages_len u8 · u64 words`); the wasm journal view grew by 8 words.
+  `ZONE_WIRE_FINGERPRINT` is bumped, and `CONTENT_FORMAT_VERSION` is 22 (the `notebooks` table). Server and web
+  deploy together.
+
+## Auto pick-up radius 2.6 m → 4 m (2026-11-30)
+
+Issue 218 (follow-up to 193). Gold, materials and tonics fly to their owner, or to the nearest live avatar for a public
+pile, within `MAGNET` = 4.0 m (was 2.6 m), after the same 0.45 s spill. Farming needs less walking, most of all on a
+phone. Server-only: no wire message, no toggle, no `content/` change; the client already draws drops flying to their
+target. Public piles still go to the nearest avatar in range, so two players near one pile compete more often. Items
+still need `PickUp` within `ITEM_RANGE` (2.0 m). The earlier rejection of "a wider server radius" (above) was about a new
+wire message; a radius change alone needs none.
+
+## Shaders: no vector-and-number min/max/clamp, gl_VertexID read as int (2026-11-30)
+
+On an older iOS Safari every figure failed to link ("entity:humanoid ... Internal error compiling shader with Metal
+backend ... call to 'min' is ambiguous") and loading stopped at 80 %. ANGLE's Metal translator gives `gl_VertexID` as
+the `uint` of `[[vertex_id]]`, so the entity vertex shader's `min(gl_VertexID, 3)` (added with the octagon billboard,
+#63) became `metal::min(uint, int)` (WebKit bug 244152; newer WebKit casts it, which is why most iPhones were fine).
+Every `gl_VertexID` is now `int(gl_VertexID)`, and the GLSL (`genType`, `float`) overloads of min/max (`max(q, 0.0)`
+with a vector `q`, in `sdBox`, `sdCylinder`, two variety archetypes and the world shader's paper sheet) are written
+with a vector second argument, which Metal has: the same values. `scripts/check-shaders.mjs` (a `pnpm check` step)
+keeps both out. The vendored `common.js`, `entities.js`, `fx.js` and `world.js` differ from procedural-rpg by these
+casts.
+
+## Loot filter: drop labels with a rarity floor; no auto pick-up setting (2026-11-30)
+
+Issue 193 (docs/specs/client.md §10.4).
+
+- **The labels are new.** The zone drew no names over drops (only unused CSS from the world demo), so the filter comes
+  with them. They are DOM nodes like the avatar plates: no shader, no per-frame allocation. The filter and the class
+  mark are per device (`mmo.loot.v1`) and the server never hears of them.
+- **No "auto pick up gold and materials" toggle**, though the issue asked for an optional one, off by default. The sim
+  already does it for everyone: after 0.45 s, gold, materials and tonics fly to their owner within 4 m (issue 218) with no
+  request (`zone/systems/loot.rs`, `MAGNET`); only gear needs `PickUp`, which does nothing for the rest. A client
+  toggle would change nothing and could not turn this off. Rejected: walking the hero to farther drops (moves the hero
+  on its own) and a wider server radius (a new wire message for little gain). Settings show a line that says what
+  happens.
+- **Class mark** follows `usable_by`, so armour and jewellery are marked for every class. `content_gen` repeats the
+  rule (it does not depend on the sim) and writes it per item base; no table shape changed.
+
+## Treasure creature: a Blot Thief that flees and spills loot (2026-11-30)
+
+Issue 191. A pack that is neither elite-led nor a champion pack brings a Blot Thief along at the top 0.5 % of the
+pack's one roll (`spot_rules.treasure_chance`, `treasure`), so the common path takes no extra draw and `pace.rs` keeps
+its numbers.
+
+- **`flee` is a special kind, but a whole behaviour.** It sits in the closed `SpecialKind` set so content names it;
+  `ai` runs its own loop for it (never the chase, attack or special states) and `specials` never begins it. It stays
+  in `Chase` while it runs so its pack and the ambient despawn see it as engaged. It runs from the nearest player
+  within `r`, weaving, and bends back toward its spot past 60 % of the leash. It never emits a `Special` event; the
+  allocation test's "every monster used its special" check skips it.
+- **The 12 s starts when it takes fright** (a player in notice range or a hit), not at spawn: an unseen thief would
+  otherwise vanish before anyone met it. It vanishes with `free_monster`, so the client sees it disappear.
+- **Loot is personal and lives in content** (`MonsterDef.spill`). A hit drips one drop for the hitter only, gold or
+  a material, capped per thief. The kill gives each player who earns it the normal roll, chest rolls and first-grade
+  gems. Gems have no ground drop, so they go straight into the gem pouch, as the rift rewards do.
+- **Deferred:** the sound cue and the map ping wait for #192, which reworks `zone-audio.ts` and the minimap marks.
+  There is no vanish event, portal visual or toast for the gems yet.
+
+## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
+
+The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and
+"Examine the stone" did nothing inside most of the marked circle. It is now a circle (325, −995) r 18 on land that
+can be walked to from a gate. `ghost_roads` (level 4) and the Pell daily `reink_lanes` (level 2) send a player to
+Larkmeadow (min level 10), so both are level 10 and ask `level_ge: 10`. The client only knows circles: a box was sent
+with half its longest side, which marks ground the server rejects; it is now half its shortest side (the inscribed
+circle). Pell's daily pool and the "Anything fading?" line ask level 10 too, so a lower hero is never offered a
+quest that Accept refuses. The discover objective has its own line ("Find a Shrine") instead of "Carry on".
+`rb_sim_world/tests/quest_areas.rs` checks that every fixed overworld area is at least half walkable from a gate.
+Two more areas failed it and moved too: `faded_cells` (Pell's `reink_near`, 37% walkable, now (136, −756) r 36 and
+level 10 like `reink_lanes`) and the Hush Poser's `hush_poser_arena` (0% walkable, now (146, −1650) r 26).
+
+## Great drops get a beam, an upgraded weapon a glow; its level rides in `EntityInfo.value` (2026-11-30)
+
+Issue 192 (docs/specs/client.md §10.3). A rare, legendary, unique or set item on the ground stands under a pencil beam
+tinted by its rarity, with a minimap mark and a drop sound per rarity; a worn weapon glows from +5 (faint) and +7
+(strong), on every hero and on its bag icon.
+
+- **No new program.** The beam is a case of the effect shader (`pillar`, one upright quad per drop put after the
+  particles each frame, so it ends with its drop and nothing is pooled or released) and the glow a branch of the gear
+  shader (a widened outline hull drawn as hatched strokes, a band up the blade). Both programs were already compiled
+  and warmed (issue 168), so neither costs a first draw in play. Graphics Low draws a smaller, flat beam and a still
+  glow.
+- **The weapon's upgrade level on the wire.** The appearance word of a piece has no free bit (row 9, unique 1, tier 3,
+  rarity 3), so the main-hand's upgrade level goes into bits 16..24 of an avatar's `EntityInfo.value`, above the
+  `u16` party id; the gear digest covers it, so a new level is sent again. `ZONE_WIRE_FINGERPRINT` moves on (`…0010`).
+- **Unique beams are gold**, as the issue asks, though a unique's accent pencil elsewhere (icons, worn trim) is wine;
+  a set piece keeps its green.
+
+## Tamer: companions hit with the owner's build, two slots from the start, Full Page in the core (2026-11-30)
+
+Issues 199, 200 and 202. The class gate (#206, `docs/content/balance.md`) put a geared Tamer at 0.33–0.41× the
+Warden's single-target DPS: a companion's hit used only its own number (no damage %, crit, element, vs-elite or
+Marked), its growth per level was slow, and one slot of three came free.
+
+- **Minions use the owner's totals** (`zone::systems::minions`, the shared path the sketch soldiers of #189 will use):
+  the owner's damage buckets, crit chance and crit damage, level, and Marked (`is_player` is true for a player's
+  minion). On-hit rules and triggers still fire only on the owner's own hits. On a player the same hit is scaled by
+  `pets::PVP_SCALE`, now **0.17** (was 0.4 on the bare number): the duel test keeps the tamer at 3 wins of 12.
+- **A share of the owner's weapon**: each minion hit adds `WEAPON_SHARE` × a roll of the owner's weapon × `main_mult`.
+  The issue started it at 0.35; the gate needs **2.5** (0.35 left the tamer at 0.6× / 0.4× the Warden at 30 / 60).
+  It is large because a companion hits about once every 1.5–2 s, against 2–3 swings a second for a melee class, and
+  it is where gear reaches the companions.
+- **Growth per level** (`content/pets.json`, values only): Blot Mastiff 2.0 damage and 30 life per level (was 1.3 and
+  22), the others by the same factors. Companions take 75% of the owner's elemental resistances
+  (`pets::RESIST_SHARE`).
+- **Two slots for every tamer**, at most three. `full_page` moves from the mastery cluster to the core cluster (one
+  point). With a base of two, any one of Full Page, Pack Leader and Crowded Page fills the roster, so the other two add
+  no slot: Pack Leader keeps its 10% more companion speed, Crowded Page its place on the swarm board. Left as it is
+  for now; a later pass can give them something else.
+- **The gate's Tamer** sketches its three companions before the clock starts (the Rapport refilled), as a tamer comes
+  to a fight, and a summon only fills a free slot. Before, the sketching (66 Rapport from an empty bar) was inside the
+  timed run and the pack run never had more than two companions out.
+- Measured: single 1829 / 4846 / 13409 against the Warden's 1619 / 6086 / 14023 at 30 / 60 / 99, pack 2670 / 6117 /
+  10969 against 2937 / 10195 / 15051 (`docs/content/balance.md`). This changes `content/` and the server together:
+  they deploy together.
+
+## Class kits redesign: design only, Heat for the Emberwright, Breath kept for the Strider (2026-11-30)
+
+[classes.md](content/classes.md) is the class kit design for #207, for the owner's review before any code. Choices
+that differ from the issues: the Emberwright's Focus becomes **Heat** (a fill that overheats), since a pool named
+Focus already reads like mana; the Strider keeps **Breath** (#205 said Focus) with new unhurt and hurt-loss rules;
+frost leaves the Glossator (it belongs to the Emberwright) and its clones of #201 are cut; the Cyborg only gets a
+resource rule and forks, its numbers stay with #201. Shape changes are grouped in one content-format bump, and a
+`tree_version` with a one-time free respec covers cut and moved skills.
+
+## Windows: each zone's figures warmed before it runs, the start zone's under the loading screen (2026-11-30)
+
+Issue 168. The owner reported stutters "every so often" while playing on Windows. On ANGLE D3D11 a program's first draw
+into the figure target (two outputs) builds its pixel shader again on the GPU process' main thread, which also paints
+the page: 0.5–3 s per program on a cold shader cache. After #167 the figures were warmed only while the player was
+idle on the title, so a quick player met them in the zone (a new monster, the companion, worn gear). This replaces
+#167's "cards first" and its input-quiet rule (below).
+
+- **Only what a zone shows, before it runs (D3D11).** A first version warmed every figure program (about 45) under the
+  loading screen: no first draw in play, but a cold first visit waited 42–45 s, mostly for programs no first zone
+  needs to link in ANGLE's background threads. Now the renderer compiles and warms only a wanted list
+  (`PencilView.wantFigures`, `zone-figures.ts`): heroes and townsfolk, the story's props, the six ambient monsters of
+  every overworld zone, loot and arrows, the zone's spot monsters nearest its centre first and its events' world
+  bosses (`ZONE_MONSTERS`, written by `content_gen`), and a Tamer's companions. The loading screen waits for the start
+  zone's set (no character is known before the sign-in); each zone's entry warms its own set first (`launchTicket`,
+  behind the hero list or the paper the last zone faded to; a transfer starts the compiles as the zone fades out).
+  The first time on a browser the loading screen says why it waits (`boot.hint.windows`; `mmo.gfxWarmed` after).
+  The bar's step is the links 10 %, the first frame 15 %, the warm-ups 75 %. One warm-up a frame while each stalls the
+  page (over 60 ms), up to 8 a frame while frames stay quick (a return visit). Elsewhere nothing changes.
+- **What is left in play.** A dungeon, rift or lair has no spot data and warms every figure at its entry. A figure no
+  list names (an event's own spawns, another player's companion) compiles when it first shows and costs one first
+  draw in play; the hitch log names it.
+- **`body.world-wait` and `input-quiet.ts` are gone.** Nothing heavy is left for the title to do while the player
+  types, so the cards are never drawn before the world.
+- **A hitch log in the debug kit** (`features/debug/hitch-log.ts`, `?hitches`): frames over 50 ms with what came with
+  them (a program's first draw, Auto's scale or world shader change, the canvas or targets made again, a long animation
+  frame and its script, a heap drop, a zone change). It is how the remaining hitches are named; it is never in a
+  production build.
+
+## Forge recipes follow the chapters: re-gated rares, house tiers, First Draft (2026-11-30)
+
+The recipe list against the chapter bands in `content/chapters.json` (mmo.md §13.6, §13.9).
+
+- **A recipe needs the chapter before its ilvl band**, the dungeon rule. Nine rare `make_*` recipes of ilvl 26 to 48
+  (chapter 2 and 3 gear) needed only `first_term`, so they opened at level 10. They now need `low_tide`.
+- **House recipes have three steps: 100, 300 and 600 reputation.** The code has no reputation tiers (only
+  `REP_PER_LEVEL` = 100), so these steps are a choice. Each house gets a legendary at 300 (ilvl 46 to 55, after
+  `overdrawn`) and one at 600 (ilvl 72 to 82, after `margin`), with an aspect slot.
+- **The endgame has recipes.** Four "First Draft" legendaries (ilvl 95 to 99, after `dog_ears`) cost a Fixative each.
+  Before, nothing past ilvl 48 could be crafted.
+- **The house recipes did not move.** The sorting sets `first_term_done` at level 10, and the house recipes already
+  need it, so they already open after the sorting.
+
+## Forge: +7 waits for chapter 3, wards spent only by a saved failure, sockets on fresh items (2026-11-30)
+
+The forge against `docs/story/saga.md` and mmo.md §13.4, §13.6, §13.9.
+
+- **Re-inking to +7 waits for chapter 3.** §13.9 and the saga (Act III: "Re-inking to +7 and world tier II open") gate
+  it, the code did not: a level-5 hero could take an item to +10. The gate opens with chapter 2's flag, the same rule
+  as a dungeon's (the flag of the chapter before). Items already at +7 or more keep their level; only the next step waits.
+- **A ward (Fixative) is spent only by a failure it saved.** The spec says the ward "prevents the drop"; spending it on
+  a success made the cautious player pay for nothing. It still has to be in the bag to be chosen.
+- **Fresh items roll sockets.** §13.4 says sockets are "rolled at drop"; every item rolled 0, so the jeweller's Burin
+  Point was the only way. `item_rules.json` rarities carry a `sockets` range (`CONTENT_FORMAT_VERSION` 20). The count
+  is drawn from the item's uid, not the loot stream, so no other roll moved.
+- **Salvage returns inlays** to the gem pouch instead of destroying them.
+- **Imprinted and crafted aspects roll their value** like a dropped one's; they were fixed at the minimum (`roll` 0).
+- **Reroll keeps the item's class**: the new affix is drawn for the class the item was rolled for, not the customer's.
+- **Recipe gates read the quest log**, so a chapter finished in this session unlocks its recipes without a rejoin.
+- **A generated town's smith works the forge** (salvage, craft, imprint, reroll, upgrade); before, only content smiths did.
+
+## Frame spikes: whole-tick pacing, plates written when they move, a Windows hint (2026-11-30)
+
+Issue 169: find and fix the in-game frame spikes that remain on Windows once the shaders are cached. On the Mac
+(`pnpm perf:bench` with a main-thread profile and a Chrome trace of each scene, performance.md "Frame spikes") Low
+has no frame over 50 ms, no long task and under 40 ms of GC in 30 s, and the main thread is at most 6 % busy in the
+boss fight; Auto's long tasks are its scale steps (#170). What the traces did show, and the changes:
+
+- **The frame cap counts display ticks when it can** (`FramePacer`, client.md §8.6 step 0). A 60 cap on a display a
+  hair off 60 Hz (a panel at 60.05 or 61 Hz) followed a 60 Hz clock, drifted against the refresh and
+  skipped one more tick now and then: a 33 ms frame among 16.7 ms ones, 3 to 59 a minute in a simulation of the
+  pacer. A cap within 0.1 of a whole number of ticks now draws every that many ticks, counted (none). Caps that are
+  not whole ticks (60 on 144 or 75 Hz) keep the clock: there an even cadence cannot be had.
+- **Plates, damage numbers, speech bubbles and quest plates write their transform only when it moved** (by 0.1 px,
+  the precision they were written at; `features/world/place.ts`), and a damage number its opacity only when it
+  changed. Every shown plate built a string and wrote its style each frame; a plate that stands still now builds no
+  string, and in one 20 s trace of the boss fight style recalculation fell from 484 to 344 ms. Kept as transform strings (the accepted HUD string writes).
+- **Settings › Graphics tells Windows players** (only them: `osOf` of the user agent) to turn on the browser's
+  graphics acceleration, give the browser the high-performance GPU in Windows' graphics settings, and keep Low on a
+  weak machine (`mmo.settings.qualityWindows`, en and vi). A browser on the integrated GPU or on software rendering is
+  a common cause of a slow game on a Windows laptop, and only the player can change it.
+- **Not changed:** GC (under 0.2 % of the main thread), audio (synthesised, nothing decoded in play), the chat and
+  HUD re-renders (the profile puts each under 0.1 %), the figure warm-up and loader (#168) and Auto's scale (#170).
+- **Tools kept:** `PERF_PROFILE=1` (a V8 CPU profile per scene, `scripts/e2e/lib/profile.mjs`), `PERF_TRACE=1` (a
+  Chrome trace per scene: style, layout, paint, GC, tasks over 50 ms, with `PERF_TRACE_EXTRA` for more categories)
+  and `E2E_MINIFY=0` (an unminified bundle for the names), so a Windows run can say where its spikes come from.
+
+## Perf bench: fixed scenes, headed, and the GPU's watts (2026-11-30)
+
+Issue 173: a client change (renderer, frame loop, HUD, netcode) had no number to compare before and after on a real
+GPU. `pnpm perf:bench` (flows/perf-bench.mjs) and `pnpm perf:compare` (scripts/perf/compare.mjs) are that number.
+
+- **Headed, on the machine's GPU, never in GitHub Actions.** A headless or CI browser draws on a software or virtual
+  GPU and says nothing about players. Each worker runs it on its own machine (Mac, geekom) and compares two runs from
+  that machine only (docs/worker-rules.md).
+- **The production bundle** (`web: 'build'`) with the debug kit, not the vite dev server: dev serves modules one by one
+  and adds work a player never pays.
+- **A frame is a draw to the screen**, counted by a page hook (`scripts/e2e/lib/frames.mjs`), not a
+  `requestAnimationFrame` tick: the game's pacer skips ticks below its cap.
+- **Watts and Chrome CPU beside fps.** At the 60 Hz cap a Mac M4 holds 60 fps at Low and at Auto, so frame times hide
+  most changes; the GPU's watts (IOReport) and Chrome's CPU move first and are compared with their own thresholds. On
+  Windows the GPU's busy % comes from `typeperf` (no watts).
+- **Thresholds from two runs of main in a row** on the same machine; `--loose k` widens them on a noisy machine.
+
+## Anonymous performance reports, on by default (2026-11-30)
+
+Issue 172: the frame budget is tuned on a few machines; players' machines were unknown. The client now sends a
+performance report (client.md §12.4) to `POST /v1/perf/reports` (server.md §5.12, `rb_mod_perf`).
+
+- **On by default, off in Settings, per device.** The report holds no account, hero, e-mail, IP or user agent, only a
+  random id per page load, so no consent dialog: the first-visit notice still only informs. The off switch is kept in
+  `mmo.perfReports.v1` (privacy.md). Adding anything that identifies a person would need a real consent choice first.
+- **One row per session.** The client's report is cumulative (after 3 minutes, then on hide and on leave), so the
+  server upserts by session id instead of adding rows that would count the same frames twice.
+- **The beacon's body is `text/plain`.** The endpoint reads the raw body (JSON either way) instead of the `Json`
+  extractor, which answers 415 to a beacon.
+- **Rate limits fail open** (a Redis error stores the report): a lost limit costs a few rows, a refused report costs
+  nothing to a player either way.
+- **Hitch causes** are an optional field; the client fills it once the hitch log of #168 lands.
+
+## Graphics default Low (2026-11-30)
+
+The owner's choice: Windows players stutter and Macs run hot at Auto, while phones (Low-like already) play smoothly.
+Graphics is now **Low by default on every device**: desktop, Mac, Windows and phones.
+
+- `DEFAULT_SETTINGS.graphics` is `'low'`, and so is `PencilView`'s own default; the `?world` demo and the
+  `?bestiary` sheet follow the stored setting too (the game's title and hero preview share the game's view).
+- **One-time migration.** Settings are stored whole, so most players have `graphics: 'auto'` saved only because it was
+  the default. Every save now writes `graphicsDefault: 2`; a stored setting without it loads 'auto' as 'low'. A
+  player who picks Auto or High afterwards keeps it. Settings from before Graphics (`quality`) load as 'low'. The
+  touch settings are untouched and stay per device.
+- The cost: Low draws softer (render scale 0.6, pixel ratio 1). Auto and High stay one tap away, and the Settings
+  hint says so. Measured effect: docs/performance.md "Heat" (the "Graphics Low" rows).
+
 ## Windows: the sign-in card before the world (2026-11-30)
+
+Superseded in part by "Windows: each zone's figures warmed before it runs" above (the cards-first path
+and `input-quiet.ts` were removed; the rest stands).
 
 Windows players said signing up "is stuck" and the game lags; Mac players did not. On ANGLE D3D11 a program's first
 draw into a target with more than one output builds its pixel shader again, on the GPU process' main thread, which
@@ -2448,7 +2952,7 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Turn-in.** A quest with no `turn_in` completes where its last stage ends (as `rb_sim_content` documents); the spec's
   "the giver when absent" is fixed in mmo.md §12.1. A `choose` reward needs `QuestTurnIn{pick}`; otherwise a `Talk` to
   the turn-in NPC hands it in.
-- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage`, a bounty's fill and
+- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage` (bit 14 since 2026-12-01, see the top entry), a bounty's fill and
   the picked branch ride after the four counters, an active quest's fail time is `available_unix_ms`. Saves upsert
   only rows that changed since the load. Account flags and counters live in the character's log for now; world
   flags and counters in the zone (not persisted yet: §5.4 zone state takes them with P23/P28).

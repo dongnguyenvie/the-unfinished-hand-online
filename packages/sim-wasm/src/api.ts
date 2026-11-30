@@ -23,17 +23,26 @@ export const QUEST_SLOTS = 25;
 export const ZONE_QUEST_WORDS = 4;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
  *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
- *  companions (`ZONE_OWNER.PETS`, three words per roster entry), then the quest slots. */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS;
+ *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
+ *  nemeses (`ZONE_OWNER.NEMESES`, two words each). */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3;
+/** Nemeses a character can have at once (mmo.md §14.10). */
+export const NEMESIS_SLOTS = 3;
 /** `u32` words of one quest set of the journal (bit `n`: quest id `n`). */
 export const JOURNAL_SET_WORDS = 128;
 /** Offers of one bounty board. */
 export const BOARD_SLOTS = 4;
 /** Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold. */
 export const ZONE_BOUNTY_WORDS = 4;
+/** `u32` words of the torn pages found (bit `notebook * NOTEBOOK_PAGES + page`, issue #195). */
+export const JOURNAL_PAGE_WORDS = 8;
+/** Pages a notebook may have at most (`NOTEBOOK_PAGES_MAX`): the stride of `JOURNAL_PAGE_WORDS`. */
+export const NOTEBOOK_PAGES = 8;
 /** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, those open to take, the number
- *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows. */
-export const ZONE_JOURNAL_WORDS = 1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS;
+ *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows,
+ *  then the torn pages found (`JOURNAL_PAGE_WORDS`). */
+export const ZONE_JOURNAL_WORDS =
+  1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS + JOURNAL_PAGE_WORDS;
 /** Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (0xFFFF: none), `dialogue id
  *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
 export const ZONE_DIALOGUE_WORDS = 4;
@@ -47,13 +56,25 @@ export const GEAR_TREE = 128;
 export const GEAR_SHEET = 25;
 /** Saved loadouts, and the words of one: saved, items, a skill (0xFFFF: empty) per bar slot. */
 export const GEAR_LOADOUTS = 2;
+/** Words of the aspect codex (the Commonplace Book): 8 u64 sent as 16 u32 (low, high); bit `i`
+ *  is aspect `i`. */
+export const GEAR_CODEX_WORDS = 16;
 export const ZONE_LOADOUT_WORDS = 8;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
  *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits),
- *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap). */
+ *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap), then the codex. */
 export const ZONE_GEAR_WORDS =
-  5 + GEAR_COUNTS + 6 + GEAR_RANKS + 1 + GEAR_TREE + GEAR_SHEET + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS + 3;
+  5 +
+  GEAR_COUNTS +
+  6 +
+  GEAR_RANKS +
+  1 +
+  GEAR_TREE +
+  GEAR_SHEET +
+  GEAR_LOADOUTS * ZONE_LOADOUT_WORDS +
+  3 +
+  GEAR_CODEX_WORDS;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -101,6 +122,9 @@ export const ZONE_OWNER = {
   PET: 39,
   /** The first quest slot (`ZONE_QUEST_WORDS` each, `QUEST_SLOTS` of them). */
   QUESTS: 48,
+  /** Per nemesis `i` (0..3) at `NEMESES + i * 2`: `[monster row | wire id << 16, level | first name
+   *  << 8 | second name << 16]`; monster row 0xffff for none, wire id 0xffff while it is away. */
+  NEMESES: 148,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
@@ -142,6 +166,8 @@ export interface ZoneChunksHandle {
   zone_open_find(i: number, j: number): void;
   zone_open_hoard(): void;
   height_at(x: number, z: number): number;
+  zone_exit_x(): number;
+  zone_exit_z(): number;
   height_ptr(): number;
   color_ptr(): number;
   mat_ptr(): number;
@@ -284,6 +310,8 @@ export interface ZoneChunkGenerator {
   openFind(i: number, j: number): void;
   openHoard(): void;
   heightAt(x: number, z: number): number;
+  /** A dungeon's way out (the entrance room's centre), or `null` on the overworld. */
+  exit(): { x: number; z: number } | null;
   chunkHashLo(): number;
   chunkHashHi(): number;
   free(): void;

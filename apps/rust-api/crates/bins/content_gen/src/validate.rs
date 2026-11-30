@@ -4,14 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::combat::Effect;
-use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy};
+use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy, Rarity};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
     BossRule, KEY_AFFIX_MAX, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_RIFT_LEVEL,
-    MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
+    MAX_WORLD_BOSSES, NEMESIS_MAX, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
-use rb_sim_content::ids::{Kind, QuestId, ZoneId};
+use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
 use rb_sim_content::items::{
     BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
     MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
@@ -77,6 +77,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     monsters(&mut cx);
     endgame(&mut cx);
     rifts(&mut cx);
+    nemesis(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -90,6 +91,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     limits(&mut cx);
     rewards(&mut cx);
     seasons(&mut cx);
+    notebooks(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -169,7 +171,7 @@ fn classes(cx: &mut Ctx) {
 /// Tamer companions (`docs/content/variety.md`): a `summon` skill names one, nothing else does,
 /// and every number is in the range the sim's fixed pools hold.
 fn pets(cx: &mut Ctx) {
-    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS};
+    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetPerk};
     let db = cx.db;
     if db.pets.len() > MAX_PET_KINDS {
         cx.errs.push(format!(
@@ -202,6 +204,21 @@ fn pets(cx: &mut Ctx) {
         }
         if !(1..=3).contains(&p.cap) {
             cx.err(Kind::Pet, i, &p.key, "`cap` is 1..=3");
+        }
+        // A perk acts on one attack: a bite cleaves, a shot pierces, a mend shields (#203).
+        let fits = match p.perk {
+            Some(PetPerk::Cleave) => p.attack == PetAttack::Melee,
+            Some(PetPerk::Pierce) => p.attack == PetAttack::Ranged,
+            Some(PetPerk::Shield) => p.attack == PetAttack::Mend,
+            Some(PetPerk::Burst) | None => true,
+        };
+        if !fits {
+            cx.err(
+                Kind::Pet,
+                i,
+                &p.key,
+                "`perk` cleave needs a melee, pierce a ranged, shield a mend companion",
+            );
         }
     }
     for (i, s) in db.skills.rows().iter().enumerate() {
@@ -276,11 +293,29 @@ fn spot_rules(cx: &mut Ctx) {
                 && r.ambient_margin >= 0.0,
             "distances are not negative",
         ),
+        (
+            (0.0..=0.05).contains(&r.treasure_chance)
+                && r.treasure_chance + r.champion_chance + r.elite_chance + r.elite_night_bonus
+                    <= 1.0,
+            "treasure_chance is 0..=0.05 and leaves the elite and champion bands room",
+        ),
     ];
     for (ok, msg) in checks {
         if !ok {
             cx.errs.push(format!("content/spot_rules.json: {msg}"));
         }
+    }
+    // The treasure creature (§13.2): a `flee` monster with a `spill`.
+    match r.treasure.and_then(|t| cx.db.monsters.get(t.index())) {
+        Some(m) if m.special.kind == SpecialKind::Flee && m.spill.is_some() => {}
+        Some(m) => cx.errs.push(format!(
+            "content/spot_rules.json: treasure `{}` needs a `flee` special and a `spill`",
+            m.key
+        )),
+        None if r.treasure_chance > 0.0 => cx.errs.push(
+            "content/spot_rules.json: a treasure_chance above 0 needs a `treasure` monster".into(),
+        ),
+        None => {}
     }
 }
 
@@ -390,12 +425,34 @@ fn vendors(cx: &mut Ctx) {
     if v.tiers.is_empty() || !numbered {
         bad.push("tiers are numbered 1, 2, … in order".to_owned());
     }
+    if let Some(m) = &v.mount {
+        let base = db.item_bases.get(m.base.index());
+        if !base.is_some_and(|b| b.kind == ItemKind::Mount && !b.special) {
+            bad.push("mount.base is a mount that is not special".to_owned());
+        }
+        if m.price == 0 || m.level == 0 || m.zones.is_empty() {
+            bad.push("mount has a price, a level and at least one zone".to_owned());
+        }
+    }
     let stocks = [&v.smith, &v.alchemist];
     if stocks
         .iter()
         .any(|s| s.size == 0 || s.size > 8 || s.slots.is_empty())
     {
         bad.push("a stock has 1..=8 rows and at least one slot".to_owned());
+    }
+    let rising = v
+        .studio_stock
+        .windows(2)
+        .all(|p| p[0].min_rep < p[1].min_rep);
+    if !rising || v.studio_stock.first().is_some_and(|t| t.min_rep == 0) {
+        bad.push("studio_stock min_rep is positive and rises".to_owned());
+    }
+    if stocks
+        .iter()
+        .any(|s| v.studio_stock.len() > usize::from(s.size))
+    {
+        bad.push("studio_stock has no more tiers than a stock has rows".to_owned());
     }
     for t in &v.tiers {
         if t.max_ilvl == 0 || t.rarity.iter().sum::<u32>() == 0 {
@@ -422,6 +479,7 @@ fn vendors(cx: &mut Ctx) {
                                     ItemKind::Weapon => held(&class.weapons),
                                     ItemKind::Offhand => held(&class.offhands),
                                     ItemKind::Armor | ItemKind::Jewelry => true,
+                                    ItemKind::Mount => false,
                                 }
                         })
                 });
@@ -1112,6 +1170,16 @@ fn wars(cx: &mut Ctx) {
             db.houses.len()
         ));
     }
+    for (i, h) in db.houses.rows().iter().enumerate() {
+        if h.holding_repair_off > 100 {
+            cx.err(
+                Kind::House,
+                i,
+                &h.key,
+                "holding_repair_off is a percent (0..=100)",
+            );
+        }
+    }
     let a = p.arena;
     if a.ilvl == 0 || a.wait_s == 0 || a.fight_s == 0 {
         cx.errs
@@ -1452,6 +1520,43 @@ fn monsters(cx: &mut Ctx) {
                 "`drop_unique` needs an existing unique and a `chance` in (0, 1]",
             );
         }
+        let flee = m.special.kind == SpecialKind::Flee;
+        if flee != m.spill.is_some() {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `flee` special and a `spill` go together (a treasure creature)",
+            );
+        }
+        if flee
+            && (!m.phases.is_empty()
+                || db
+                    .params
+                    .find("life")
+                    .is_none_or(|k| m.special.params.get(ParamId(k as u16)).is_none()))
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `flee` monster has no phases and sets `life` in its special's params",
+            );
+        }
+        if let Some(sp) = &m.spill
+            && !((0.0..=1.0).contains(&sp.chance)
+                && (0.0..=1.0).contains(&sp.mat)
+                && sp.drips > 0
+                && sp.gold[0] <= sp.gold[1]
+                && sp.gems[0] <= sp.gems[1])
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "`spill`: chance and mat are 0..=1, drips above 0, gold and gems are [lo, hi]",
+            );
+        }
         if m.phases.is_empty() {
             continue;
         }
@@ -1511,6 +1616,61 @@ fn rifts(cx: &mut Ctx) {
     {
         cx.errs
             .push("content/rifts.json: a rift value is out of range".to_owned());
+    }
+    // The weekly rift (#198): a fixed level, its affixes, a weekly chest counter, a title.
+    let wk = &r.weekly;
+    let counter = wk
+        .counter
+        .and_then(|c| cx.db.counters.get(c.index()))
+        .is_some_and(|c| {
+            c.scope != FlagScope::World
+                && c.reset == rb_sim_content::world::CounterReset::Weekly
+                && c.max >= 1
+        });
+    if !(1..=MAX_RIFT_LEVEL).contains(&wk.level)
+        || usize::from(wk.affixes) > KEY_AFFIX_MAX
+        || (wk.affixes > 0 && cx.db.key_affixes.is_empty())
+        || wk.gems > 10
+        || !counter
+        || !(1..=LADDER_REWARD_TOP_MAX).contains(&wk.top)
+        || wk.title.is_none()
+    {
+        cx.errs.push(
+            "content/rifts.json: `weekly` needs a level 1..=150, at most 3 affixes, at most 10 \
+             gems, a weekly character counter, `top` 1..=100 and a title"
+                .to_owned(),
+        );
+    }
+}
+
+/// The rules of nemeses (mmo.md §14.10).
+fn nemesis(cx: &mut Ctx) {
+    let r = &cx.db.nemesis;
+    let counter_ok = r.counter.is_some_and(|c| {
+        cx.db
+            .counters
+            .rows()
+            .get(usize::from(c.0))
+            .is_some_and(|d| d.scope == FlagScope::Character)
+    });
+    if !(1..=NEMESIS_MAX).contains(&usize::from(r.max_active))
+        || r.levels > 10
+        || r.extra_affixes > 2
+        || r.days == 0
+        || r.respawn_s == 0
+        || !(r.near > 0.0 && r.far > r.near && r.far <= 80.0)
+        || r.names_first == 0
+        || r.names_second == 0
+        || !counter_ok
+        || r.title.is_none()
+        || r.title_at == 0
+        || !matches!(r.reward_rarity, Rarity::Rare | Rarity::Legendary)
+        || !(0.0..=1.0).contains(&r.legendary_chance)
+    {
+        cx.errs.push(
+            "content/nemesis.json: a nemesis value is out of range (or `counter` is not a character counter)"
+                .to_owned(),
+        );
     }
 }
 
@@ -1821,6 +1981,73 @@ fn item_rules(cx: &mut Ctx) {
         cx.errs
             .push("content/item_rules.json: rare_second lists a slot twice".to_owned());
     }
+    // Mounts (mmo.md §13.3): a speed per rarity that rises, and rare drops of magic and better.
+    let m = &r.mount;
+    let rising = m.speed.windows(2).all(|w| w[0] < w[1]);
+    if !rising || m.speed[0] <= 0.0 || m.speed[4] > 1.0 {
+        cx.errs
+            .push("content/item_rules.json: mount.speed rises by rarity, in (0, 1]".to_owned());
+    }
+    let chance = |c: f32| (0.0..=1.0).contains(&c);
+    if !chance(m.elite_chance) || !chance(m.boss_chance) {
+        cx.errs.push(
+            "content/item_rules.json: mount.elite_chance and boss_chance are in [0, 1]".to_owned(),
+        );
+    }
+    let rarities: BTreeSet<Rarity> = m.drop_rarity.iter().map(|(r, _)| *r).collect();
+    if m.drop_rarity.is_empty()
+        || rarities.len() != m.drop_rarity.len()
+        || m.drop_rarity
+            .iter()
+            .any(|&(r, w)| w == 0 || matches!(r, Rarity::Common | Rarity::Unique))
+    {
+        cx.errs.push(
+            "content/item_rules.json: mount.drop_rarity weighs magic, rare and legendary once each"
+                .to_owned(),
+        );
+    }
+    // A mount has no combat stat: no damage, armour, implicit or hands, and no unique or set.
+    let db = cx.db;
+    for (i, b) in db.item_bases.rows().iter().enumerate() {
+        let mount = b.kind == ItemKind::Mount;
+        if mount != (b.slot == BaseSlot::Mount) {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "a mount has kind and slot `mount`",
+            );
+        }
+        if mount
+            && (b.dmg.is_some()
+                || b.armor.is_some()
+                || b.speed.is_some()
+                || b.hands.is_some()
+                || b.weapon_type.is_some()
+                || !b.implicit.is_empty())
+        {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "a mount has no type, hands, damage, speed, armor or implicit",
+            );
+        }
+    }
+    for (i, u) in db.uniques.rows().iter().enumerate() {
+        if db
+            .item_bases
+            .get(u.base.index())
+            .is_some_and(|b| b.kind == ItemKind::Mount)
+        {
+            cx.err(
+                Kind::Unique,
+                i,
+                &u.key,
+                "a unique power never sits on a mount",
+            );
+        }
+    }
 }
 
 /// The slot, and for held things the type, that a silhouette family is drawn for.
@@ -1853,6 +2080,8 @@ const fn form_place(form: ItemForm) -> (BaseSlot, Option<&'static str>) {
         // The tamer's (docs/content/variety.md, Tamer).
         F::Lash => (S::Weapon, Some("lash")),
         F::Whistle => (S::Offhand, Some("whistle")),
+        // Mounts (mmo.md §13.3).
+        F::Steed | F::Stag | F::Quillbird => (S::Mount, None),
     }
 }
 
@@ -2176,6 +2405,56 @@ fn utc_time(t: &str) -> bool {
     )
 }
 
+/// Notebooks (issue #195): at most `MAX_NOTEBOOKS`, each with 3..=8 unique page keys, its own
+/// title (two notebooks never share one) and drop chances in 0..=1.
+fn notebooks(cx: &mut Ctx) {
+    use rb_sim_content::world::{MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX, NOTEBOOK_PAGES_MIN};
+    let db = cx.db;
+    if db.notebooks.len() > MAX_NOTEBOOKS {
+        cx.errs.push(format!(
+            "content/notebooks.json: at most {MAX_NOTEBOOKS} notebooks"
+        ));
+    }
+    let mut titles = BTreeSet::new();
+    for (i, nb) in db.notebooks.rows().iter().enumerate() {
+        if !(NOTEBOOK_PAGES_MIN..=NOTEBOOK_PAGES_MAX).contains(&nb.pages.len()) {
+            cx.err(
+                Kind::Notebook,
+                i,
+                &nb.key,
+                format!("{NOTEBOOK_PAGES_MIN}..={NOTEBOOK_PAGES_MAX} pages"),
+            );
+        }
+        let mut pages = BTreeSet::new();
+        for p in &nb.pages {
+            let key_ok = p.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !key_ok || !pages.insert(p.as_str()) {
+                cx.err(
+                    Kind::Notebook,
+                    i,
+                    &nb.key,
+                    format!("page `{p}`: a unique key"),
+                );
+            }
+        }
+        if !titles.insert(nb.title.index()) {
+            cx.err(
+                Kind::Notebook,
+                i,
+                &nb.key,
+                "another notebook gives this title",
+            );
+        }
+        if [nb.elite, nb.chest]
+            .iter()
+            .any(|c| !(c.is_finite() && (0.0..=1.0).contains(c)))
+        {
+            cx.err(Kind::Notebook, i, &nb.key, "`elite` and `chest` are 0..=1");
+        }
+    }
+}
+
 /// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals
 /// unique and rewarded, ladder rewards one per board.
 fn seasons(cx: &mut Ctx) {
@@ -2236,6 +2515,14 @@ fn seasons(cx: &mut Ctx) {
         for l in &s.ladder {
             if !boards.insert(format!("{:?}", l.board)) {
                 cx.err(Kind::Season, i, &s.key, "one ladder reward per board");
+            }
+            if let Some(item) = l.item
+                && !db
+                    .item_bases
+                    .get(item.index())
+                    .is_some_and(|b| b.kind == ItemKind::Mount)
+            {
+                cx.err(Kind::Season, i, &s.key, "a ladder `item` is a mount base");
             }
             if !(1..=LADDER_REWARD_TOP_MAX).contains(&l.top) {
                 cx.err(

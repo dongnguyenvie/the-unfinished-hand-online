@@ -44,7 +44,7 @@ is an export of `@repo/renderer-three` (it was beside the arena renderer, remove
 | `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |
 | (none: brushwild-online's own)                             | `…/pencil/pet-archetypes.js`: the Tamer's four companions (`docs/content/variety.md`), drawn with the vendored shader library |
 | `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
-| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped)                                |
+| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped: `pencil/dungeon-ground.ts` wraps the wasm one) |
 | `game/environment.ts`                                      | `packages/renderer-three/src/pencil/pencil-env.ts` (allocation-free)         |
 | `game/systems/fx.ts`                                       | `…/pencil/pencil-fx.ts` (pooled, allocation-free)                            |
 | `game/content/{looks,monsters}.ts`, `classes/*`, `spawner` | `…/pencil/pencil-looks.ts` (colours and sizes only)                          |
@@ -76,7 +76,8 @@ flat), drawn from `PencilScene.props`: no shadow blob, never picked, no collisio
 Render cost changes (marked `brushwild-online:`, [decisions.md](../decisions.md) "Pencil renderer: the output pixel
 ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`: Auto, High, Medium, Low) sets the
 render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the
-reference's `adapt()` with the pixel ratio following the scale. Figures and particles outside the view are not drawn,
+reference's `adapt()` with the pixel ratio following the scale. Low is the default (`PencilView` without a setting, and
+the Settings default). Figures and particles outside the view are not drawn,
 the entity billboard is an octagon, and the world march stops at the sky.
 
 Round 2 ([decisions.md](../decisions.md) "Pencil renderer round 2"): figures that are not too near or too large are

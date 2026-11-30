@@ -11,7 +11,7 @@ use rb_sim_content::common::{MonsterRank, Rarity};
 use rb_sim_content::ids::{ItemBaseId, MaterialId, MonsterId};
 
 use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
-use crate::rpg::items::{RollOptions, generate_item};
+use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
 use crate::zone::systems::quests::engine;
 use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
 use crate::zone::systems::{loot, progression, quests, skills, zones};
@@ -71,17 +71,28 @@ pub enum DebugOp {
     SetGold {
         gold: u32,
     },
-    /// An item of `base` into the bag, `rarity` 0..=4 (common … unique); worn at once when
-    /// `equip`.
+    /// An item of `base` into the bag, `rarity` 0..=4 (common … unique), at upgrade level
+    /// `upgrade` (`+0..=+10`); worn at once when `equip`, or dropped on the ground beside the
+    /// hero instead when `ground` (its beam and sound, issue 192).
     GiveItem {
         base: DebugName,
         ilvl: u16,
         rarity: u8,
         equip: bool,
+        upgrade: u8,
+        ground: bool,
     },
     GiveMaterial {
         material: DebugName,
         count: u32,
+    },
+    /// `count` drops of one payload `distance` m before the hero (its owner), `amount` each: `kind` is
+    /// `gold`, `tonic` or a material's id (the drop labels, issue 238).
+    DropLoot {
+        kind: DebugName,
+        amount: u32,
+        count: u16,
+        distance: u8,
     },
     /// World tier `tier` (1..=5) chosen and unlocked.
     SetTier {
@@ -210,7 +221,9 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             ilvl,
             rarity,
             equip,
-        } => give_item(w, a, base, ilvl, rarity, equip),
+            upgrade,
+            ground,
+        } => give_item(w, a, base, ilvl, rarity, (equip, upgrade, ground)),
         DebugOp::GiveMaterial { material, count } => {
             let Some(i) = w.db.materials.find(material.as_str()) else {
                 return DebugOutcome::Unknown("material");
@@ -222,6 +235,12 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             );
             DebugOutcome::Done
         }
+        DebugOp::DropLoot {
+            kind,
+            amount,
+            count,
+            distance,
+        } => drop_loot(w, a, kind, amount, count, distance),
         DebugOp::SetTier { tier } => {
             let tier = tier.clamp(1, 5);
             let log = &mut w.quests.logs[a];
@@ -350,14 +369,14 @@ fn give_item(
     base: DebugName,
     ilvl: u16,
     rarity: u8,
-    equip: bool,
+    (equip, upgrade, ground): (bool, u8, bool),
 ) -> DebugOutcome {
     let Some(b) = w.db.item_bases.find(base.as_str()) else {
         return DebugOutcome::Unknown("item base");
     };
     let uid = loot::take_uid(w);
     let class_id = w.avatars.sheet[a].class_id;
-    let item = generate_item(
+    let mut item = generate_item(
         w.db,
         &mut w.rng_loot,
         uid,
@@ -369,6 +388,12 @@ fn give_item(
             ..RollOptions::default()
         },
     );
+    item.upgrade = upgrade.min(MAX_UPGRADE);
+    if ground {
+        let mv = w.avatars.mv[a];
+        loot::scatter_one(w, loot::DropPayload::Item(item), a as u16, mv.x, mv.z);
+        return DebugOutcome::Done;
+    }
     let sheet = &mut w.avatars.sheet[a];
     let Some(at) = add_to_bag(&mut sheet.inventory.bag, item) else {
         return DebugOutcome::Refused("bag full");
@@ -380,6 +405,36 @@ fn give_item(
         }
     }
     w.avatars.dirty[a] = true;
+    DebugOutcome::Done
+}
+
+fn drop_loot(
+    w: &mut ZoneWorld,
+    a: usize,
+    kind: DebugName,
+    amount: u32,
+    count: u16,
+    distance: u8,
+) -> DebugOutcome {
+    let k = kind.as_str();
+    let payload = if k == "gold" {
+        loot::DropPayload::Gold(amount.max(1))
+    } else if k == "tonic" {
+        loot::DropPayload::Potion(1)
+    } else if let Some(i) = w.db.materials.find(k) {
+        loot::DropPayload::Material {
+            id: MaterialId(i as u16),
+            count: amount.clamp(1, u32::from(u16::MAX)) as u16,
+        }
+    } else {
+        return DebugOutcome::Unknown("loot kind");
+    };
+    // Far enough that the magnet (4 m) leaves them on the ground.
+    let mv = w.avatars.mv[a];
+    let (x, z) = (mv.x + f32::from(distance.max(6)), mv.z);
+    for _ in 0..count.min(32) {
+        loot::scatter_one(w, payload, a as u16, x, z);
+    }
     DebugOutcome::Done
 }
 

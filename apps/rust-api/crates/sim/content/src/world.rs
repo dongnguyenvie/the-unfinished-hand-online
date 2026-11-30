@@ -1,5 +1,5 @@
 //! The world tables quests point at: sites, zones, areas, NPCs, spawn groups, paths, houses,
-//! chapters, flags, titles, cues and the xp curve. Prose is text: `zone.<id>.name`,
+//! chapters, flags, titles, notebooks, cues and the xp curve. Prose is text: `zone.<id>.name`,
 //! `area.<id>.name`, `npc.<id>.name`, `house.<id>.name`, `chapter.<id>.name`, `title.<id>.name`,
 //! `site_kind.<id>.name`.
 
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::common::{BaseSlot, MonsterRank, NpcRole, PvpPolicy, closed};
 use crate::ids::{
     AreaId, ChapterId, DialogueId, ItemBaseId, MasteryBoardId, MaterialId, MonsterId, NpcId,
-    SiteKindId, TextId, ZoneId,
+    SiteKindId, TextId, TitleId, ZoneId,
 };
 use crate::quests::Condition;
 
@@ -179,6 +179,32 @@ pub struct VendorRules {
     pub refill_per_charge: Vec<u32>,
     /// `potion_tiers[0]` is the starter tonic.
     pub potion_tiers: Vec<PotionTier>,
+    /// The mount the smith sells (`mmo.md` §13.3).
+    #[serde(default)]
+    pub mount: Option<MountStock>,
+    /// Studio stock (mmo.md §11.4): each tier a sorted character's house reputation reaches pins
+    /// one stock row, from the end, to its rarity; the highest tier takes the last row.
+    #[serde(default)]
+    pub studio_stock: Vec<StudioStock>,
+}
+
+/// A mount on a smith's shelf: always in stock, in the listed zones only, bound to the buyer.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountStock {
+    pub base: ItemBaseId,
+    pub price: u32,
+    /// The level the buyer needs.
+    pub level: u8,
+    pub zones: Vec<ZoneId>,
+}
+
+/// A house reputation tier of the Studio stock.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudioStock {
+    pub min_rep: u32,
+    pub rarity: crate::common::Rarity,
 }
 
 impl VendorRules {
@@ -227,6 +253,13 @@ pub struct SpotRules {
     pub spawn_clearance: f32,
     /// The ambient spawner keeps this far outside every spot circle, so a spot keeps its levels.
     pub ambient_margin: f32,
+    /// Chance that a new pack brings a treasure creature along (issue 191), never with an elite
+    /// leader or a champion pack.
+    #[serde(default)]
+    pub treasure_chance: f32,
+    /// The treasure creature: a monster whose special is `flee` and that has a `spill`.
+    #[serde(default)]
+    pub treasure: Option<MonsterId>,
 }
 
 /// Where an area is. The world is generated from the server seed, so most areas are placed
@@ -377,6 +410,13 @@ pub struct HouseDef {
     pub min_level: u8,
     /// The status a member of the house carries in a territory the house holds (§15.7).
     pub holding: crate::ids::StatusId,
+    /// Percent off repairs for a member in a territory the house holds.
+    #[serde(default)]
+    pub holding_repair_off: u8,
+    /// In a territory the house holds, a member's first stock row of a smith or alchemist is a
+    /// First-Draft piece: a legendary (the ghost-shop).
+    #[serde(default)]
+    pub holding_ghost_stock: bool,
 }
 
 /// A story chapter (mmo.md §13.9). Finishing it sets its flag, which opens the next ring.
@@ -413,6 +453,33 @@ pub struct FlagDef {
 pub struct TitleDef {
     #[serde(rename = "id")]
     pub key: String,
+}
+
+/// The most notebooks `content/notebooks.json` holds (the sim keeps one page bitset per
+/// character, [`MAX_NOTEBOOKS`] × [`NOTEBOOK_PAGES_MAX`] bits).
+pub const MAX_NOTEBOOKS: usize = 32;
+/// The most pages one notebook has.
+pub const NOTEBOOK_PAGES_MAX: usize = 8;
+/// The fewest pages one notebook has.
+pub const NOTEBOOK_PAGES_MIN: usize = 3;
+
+/// A lore notebook (issue #195): torn pages found one by one in dungeons, rifts and on elites.
+/// Text: `notebook.<id>.name`, `notebook.<id>.place` and `notebook.<id>.page.<page>` per page.
+/// A character holds a page by `<id>.<page>` in its save, so pages may be added at the end
+/// but never renamed.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotebookDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    /// The pages in reading order, local keys ([`NOTEBOOK_PAGES_MIN`]..=[`NOTEBOOK_PAGES_MAX`]).
+    pub pages: Vec<String>,
+    /// The title a character earns when it holds every page.
+    pub title: TitleId,
+    /// Chance of a page per earning avatar on an elite or boss kill, anywhere.
+    pub elite: f32,
+    /// Chance of a page per avatar from a dungeon clear or a rift clear (the end chest).
+    pub chest: f32,
 }
 
 closed!(CueKind {

@@ -3,7 +3,7 @@
 //! table and leash, the basic attack, specials, return home, push and separation.
 
 use rb_sim_content::common::Element;
-use rb_sim_content::items::{BossPhaseDef, MonsterDef, SpecialDef};
+use rb_sim_content::items::{BossPhaseDef, MonsterDef, SpecialDef, SpecialKind};
 use rb_sim_math::{TAU, cos, exp, len2, sin, sqrt};
 
 use crate::rpg::rng_chance;
@@ -382,6 +382,10 @@ fn step(w: &mut ZoneWorld, m: usize) {
             1.0
         };
     let leash = w.cfg.leash();
+    if def.special.kind == SpecialKind::Flee {
+        flee(w, m, def, speed, held);
+        return;
+    }
 
     let mut dx = 0.0;
     let mut dz = 0.0;
@@ -553,6 +557,93 @@ fn step(w: &mut ZoneWorld, m: usize) {
         }
     }
     finish_move(w, m, dx, dz, face, held);
+}
+
+/// The nearest avatar monster `m` may fight within `range`, or [`NONE`].
+fn nearest_avatar(w: &ZoneWorld, m: usize, range: f32) -> u16 {
+    let mut best = NONE;
+    let mut best_d = range;
+    for a in 0..w.avatars.used.len() {
+        if !can_fight(w, m, a) {
+            continue;
+        }
+        let d = dist_to(w, m, a);
+        if d < best_d {
+            best_d = d;
+            best = a as u16;
+        }
+    }
+    best
+}
+
+/// A treasure creature (`SpecialKind::Flee`, `docs/specs/mmo.md` §8.4): it never attacks. It
+/// wanders until an avatar comes within its notice range or hits it, then runs from the nearest
+/// avatar within `r` at `speed` × its speed, and vanishes `life` seconds after it took fright.
+/// It stays in `Chase` while it runs, so its pack and the ambient despawn see it as engaged.
+fn flee(w: &mut ZoneWorld, m: usize, def: &MonsterDef, speed: f32, held: bool) {
+    let dt = w.dt;
+    let k = w.keys.p;
+    let life = def.special.params.get(k.life).unwrap_or(12.0);
+    let r = def.special.params.get(k.r).unwrap_or(14.0);
+    let run = speed * def.special.params.get(k.speed).unwrap_or(1.0);
+    let mut dx = 0.0;
+    let mut dz = 0.0;
+    if w.monsters.ai[m].state == AiState::Idle {
+        let near = nearest_avatar(w, m, def.aggro * (1.0 + NIGHT_AGGRO * w.night));
+        let ai = &mut w.monsters.ai[m];
+        if near == NONE && !ai.provoked {
+            if !held {
+                idle(w, m, 0.0, speed, &mut dx, &mut dz);
+            }
+            finish_move(w, m, dx, dz, None, held);
+            return;
+        }
+        ai.state = AiState::Chase;
+        ai.going = false;
+        let p = w.monsters.pos[m];
+        let by = if near == NONE { ai.target } else { near };
+        w.events
+            .push(ZoneEvent::new(ZoneEventKind::Alert, m as u16, by).at(p.x, p.z));
+    }
+    let (t, hx, hz) = {
+        let ai = &mut w.monsters.ai[m];
+        ai.target = NONE;
+        ai.flee_t += dt;
+        (ai.flee_t, ai.hx, ai.hz)
+    };
+    if t >= life {
+        spawner::free_monster(w, m);
+        return;
+    }
+    if !held {
+        let p = w.monsters.pos[m];
+        let from = nearest_avatar(w, m, r);
+        let (mut ux, mut uz) = (0.0, 0.0);
+        if from != NONE {
+            let v = &w.avatars.mv[from as usize];
+            let (ax, az) = (p.x - v.x, p.z - v.z);
+            let d = sqrt(len2(ax, az)).max(1.0e-4);
+            // Away from the avatar, weaving side to side so a wall does not pin it.
+            let weave = sin(t * 2.3) * 0.45;
+            ux = ax / d - az / d * weave;
+            uz = az / d + ax / d * weave;
+        }
+        // Past the leash it bends back toward home, so it never runs out of its spot.
+        let (hx, hz) = (hx - p.x, hz - p.z);
+        let home = sqrt(len2(hx, hz));
+        let leash = w.cfg.leash();
+        if home > leash * 0.6 {
+            let pull = ((home - leash * 0.6) / (leash * 0.4)).min(1.5);
+            ux += hx / home * pull;
+            uz += hz / home * pull;
+        }
+        let n = sqrt(len2(ux, uz));
+        if n > 1.0e-4 {
+            dx = ux / n * run * dt;
+            dz = uz / n * run * dt;
+        }
+    }
+    finish_move(w, m, dx, dz, None, held);
 }
 
 /// Idle: wander near home; notice the nearest avatar in range.

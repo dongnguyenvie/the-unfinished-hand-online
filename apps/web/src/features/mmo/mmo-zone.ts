@@ -45,6 +45,7 @@ import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
@@ -62,6 +63,7 @@ import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
 import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
 import { ZoneAudio } from './zone-audio';
+import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -77,6 +79,8 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** An avatar's `EntityInfo.value`: the party id, and the weapon's upgrade level from this bit (its glow). */
+const AVATAR_UPGRADE_SHIFT = 16;
 /** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
 const WORLD_DAY_MS = 7_200_000;
 /** The hour the whole realm shares, which night rules and night-only quests go by (mmo.md M15). */
@@ -282,6 +286,8 @@ export interface MmoZoneOptions {
   /** Escape: closes the zone map when it is open (true), before anything else. */
   onCloseMap(): boolean;
   onFatal(err: EngineFatal): void;
+  /** Each frame's time since the last one (ms), for the performance report (`perf-report.ts`). Allocates nothing. */
+  onFrameTime?(ms: number): void;
 }
 
 /** Party members the zone map shows (`zone-map.tsx`). */
@@ -299,6 +305,8 @@ export interface MapFrame {
   partyN: number;
   /** Bumped by every frame that wrote it. */
   frame: number;
+  /** A dungeon's way out (`ZoneGround`), or `null`. */
+  exit: { x: number; z: number } | null;
 }
 
 export interface MmoZoneHandle {
@@ -407,6 +415,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     partyNames: Array.from({ length: MAP_PARTY }, () => ''),
     partyN: 0,
     frame: 0,
+    exit: null,
   };
   const ui = document.getElementById('ui') ?? opts.plateRoot;
   // The guide arrow walks the hero to the goal it points at.
@@ -438,6 +447,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // Every monster row's name, built once (a new language reloads the page). The wire names no monster, and several
   // rows share one look, so the name goes by row.
   const monsterNames: string[] = content.MONSTER_KEYS.map((key) => contentText[`monster.${key}.name`] ?? key);
+  endgame.useText(contentText);
   const N = C.ZONE_INSTANCE_CAP;
   const slots: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotGen = new Int16Array(N).fill(-1);
@@ -459,6 +469,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotDropClass = new Uint8Array(N);
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
+  const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
   const foes = new Foes(N);
@@ -498,6 +509,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let currentTick = 0;
   let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
   let welcomeDayMs = 0;
+  // The dungeon zones draw their own ground, not the overworld's.
+  const zoneGround = new ZoneGround(view, (at) => {
+    scene.exit = at;
+    mapFrame.exit = at;
+  });
   // Added to `performance.now()` it gives ms into the world day.
   let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;
@@ -716,7 +732,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_QUEST) {
         // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
         if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
-        else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other === 1, a, b);
+        else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
+        else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
@@ -725,6 +742,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
         const line = opRejectLine(flags);
         if (line) showToast(line, '', 3);
+      } else if (kind === ZEV_OP_RESULT && actor === ownId) {
+        economy.onOpDone(value, b);
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
@@ -776,7 +795,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       for (let i = 0; i < GEAR_PIECES; i++)
         gearWords[i] = ((w[14 + (i >>> 1)] ?? 0xffffffff) >>> ((i & 1) * 16)) & 0xffff;
       // Avatar slots are the first wire ids; outfit row 0 means "the class kit".
-      slotOutfit[id] = view.gear.outfit(id + 1, gearWords);
+      slotOutfit[id] = view.gear.outfit(id + 1, gearWords, ((w[5] ?? 0) >>> AVATAR_UPGRADE_SHIFT) & 0xff);
       if (slotAffix[id] !== w[3]) {
         slotAffix[id] = w[3] ?? 0;
         // Dressed again on the next frame.
@@ -788,6 +807,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const unique = (w[4] ?? 0) - 1;
       slotDropRow[id] = level > 0 ? view.gear.look({ base: w[0] ?? 0, unique, tier: tierOf(level) }) : -1;
       slotDropClass[id] = rarityClass(w[2] ?? 0, unique);
+      dropLabels.info(id, w[0] ?? 0, level, w[2] ?? 0, w[4] ?? 0);
     }
   };
 
@@ -1531,6 +1551,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   buildHotbar();
 
   const onFrame = (ctx: FrameContext): void => {
+    opts.onFrameTime?.(ctx.frameMs);
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;
@@ -1570,6 +1591,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     let ownMoved = 0;
     const cap = curr.instanceCap;
     avatarPlates.begin();
+    dropLabels.begin();
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -1634,6 +1656,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotOutfit[slot] = 0;
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
+        dropLabels.forget(slot);
         slotEntity[slot] = null;
         bubbles.forget(slot);
       }
@@ -1696,6 +1719,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.ghost = slot === ownId;
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
+        // Only the owner knows its nemesis (§14.10): the owner words name its wire id, the minimap rings it.
+        e.nemesis = endgame.nemesisAt(slot) >= 0;
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
         // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
@@ -1716,7 +1741,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           scene.target = null;
         } else {
           // A player whose name has not arrived has an empty one, and the frame waits for it.
-          hud.targetName.value = kind === 7 ? (monsterNames[archDef] ?? '') : (slotNames[slot] as string);
+          const nemesis = kind === 7 ? endgame.nemesisAt(slot) : -1;
+          hud.targetName.value =
+            nemesis >= 0
+              ? endgame.nemesisName(nemesis)
+              : kind === 7
+                ? (monsterNames[archDef] ?? '')
+                : (slotNames[slot] as string);
           hud.targetPlayer.value = kind === 6 && slot !== ownId;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
@@ -1751,6 +1782,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         questMarks.show(slot, e, def, scene.player.x, scene.player.z);
       } else if (kind === 7 || kind === 9) {
         questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
+        // A drop's action word is its payload kind.
+        if (kind === 9) dropLabels.show(slot, e, actionId, scene.player.x, scene.player.z);
       }
       activeEntities.push(e);
     }
@@ -1774,6 +1807,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
     }
     avatarPlates.end();
+    dropLabels.end();
     bubbles.end();
     social.endFrame(performance.now());
     social.frame(performance.now());
@@ -1935,6 +1969,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           dayOffset = welcomeDayMs - performance.now() + WORLD_DAY_MS;
         }
         social.tickRate(serverTickHz);
+        if (info.state === NetState.Running) zoneGround.set(info.zone.terrain, info.zone.terrainSeed);
       }
       if (info.transfer && !transferHandled) {
         transferHandled = true;
@@ -2163,6 +2198,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return true;
     },
     dispose: () => {
+      zoneGround.dispose();
       social.onSay = null;
       social.onFollow = null;
       social.onTargetMember = null;
@@ -2188,6 +2224,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       quests.dispose();
       walk.unbind();
       avatarPlates.dispose();
+      dropLabels.dispose();
       questMarks.dispose();
       questGlow.dispose();
       engine?.dispose();

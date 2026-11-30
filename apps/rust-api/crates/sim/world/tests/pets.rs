@@ -1,18 +1,21 @@
 //! The tamer's companions (`docs/content/variety.md`): summoning, following, attacking the
 //! owner's target, tanking, falling and coming back, the leash, the save across a zone transfer,
-//! PK modes, duels and safe areas, determinism, zero allocation, and the duel balance numbers.
+//! PK modes, duels and safe areas, determinism, zero allocation, the duel balance numbers, and
+//! the Tamer aspects (#203): cleave, pierce, burst and shield.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::LazyLock;
 
 use allocation_counter::measure;
-use rb_sim_content::common::MonsterRank;
-use rb_sim_content::ids::{ClassId, MonsterId, PetId, SkillId};
+use rb_sim_content::common::{MonsterRank, SkillCategory};
+use rb_sim_content::ids::{AspectId, ClassId, MonsterId, PetId, SkillId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::{len2, sqrt};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::inventory::EquipSlot;
+use rb_sim_world::rpg::items::{ROLL_MAX, RolledAspect};
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
 use rb_sim_world::zone::systems::pets::{PET_SLOTS, PetOrder, PetSave, Pets};
 use rb_sim_world::zone::systems::pvp::{self, DuelPhase, PkMode, PvpOp, PvpRestore};
@@ -64,8 +67,8 @@ fn monster(key: &str) -> MonsterId {
 /// The tamer's bar: lash, then these skills in slots 1.. .
 const TAMER_BAR: [&str; 5] = ["sketch_mastiff", "sketch_finch", "sic", "heel", "redraw"];
 
-/// A tamer of `level` with every tamer skill learned and, with `full_page`, a second companion
-/// slot (`full_page` passive).
+/// A tamer of `level` with every tamer skill learned (two companion slots) and, with
+/// `full_page`, a third (`full_page` passive).
 fn tamer(level: u8, full_page: bool) -> CharacterSheet {
     let c = class("tamer");
     let mut rng = Pcg32::new(11, 1);
@@ -246,7 +249,7 @@ fn a_summon_skill_sketches_a_companion_that_follows() {
     let (x, z) = open_ground(&OW_1_0);
     let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
     w.tick();
-    assert_eq!(w.pet_slots(a), 1);
+    assert_eq!(w.pet_slots(a), 2);
     assert!(live(&w, a).is_empty());
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -275,7 +278,7 @@ fn a_summon_skill_sketches_a_companion_that_follows() {
 fn slots_cap_the_roster_and_finches_fill_three() {
     let mut w = world_on(&OW_1_0, 2);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
     w.tick();
     assert_eq!(w.pet_slots(a), 2);
     cast(&mut w, a, 1, None, None);
@@ -289,6 +292,61 @@ fn slots_cap_the_roster_and_finches_fill_three() {
     ticks(&mut w, 30);
     let kinds: Vec<PetId> = live(&w, a).iter().map(|p| p.1).collect();
     assert_eq!(kinds, vec![pet("quillfinch"), pet("quillfinch")]);
+}
+
+/// A level-1 tamer (no points spent) has two slots and keeps a hound and a finch out (#200).
+#[test]
+fn a_level_one_tamer_keeps_two_companions_out() {
+    let mut w = world_on(&OW_1_0, 21);
+    let (x, z) = open_ground(&OW_1_0);
+    let c = class("tamer");
+    let mut rng = Pcg32::new(21, 1);
+    let mut uid = 1;
+    let mut s = CharacterSheet::new_starter(db(), c, &mut rng, &mut uid);
+    let tree = build_tree(db(), c);
+    assert!(s.tree.set_by_key(db(), &tree, "sketch_finch", 1));
+    s.bar[1] = Some(skill("sketch_mastiff"));
+    s.bar[2] = Some(skill("sketch_finch"));
+    assert_eq!(s.level, 1);
+    let a = w.join_avatar(&s, x, z).unwrap();
+    w.tick();
+    assert_eq!(w.pet_slots(a), 2);
+    w.set_vitals(a, w.avatars().life[a as usize].max_hp, 100.0);
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    w.set_vitals(a, w.avatars().life[a as usize].max_hp, 100.0);
+    cast(&mut w, a, 2, None, None);
+    ticks(&mut w, 30);
+    let kinds: Vec<PetId> = live(&w, a).iter().map(|p| p.1).collect();
+    assert_eq!(kinds, vec![pet("blotmastiff"), pet("quillfinch")]);
+    ticks(&mut w, 200);
+    assert_eq!(live(&w, a).len(), 2, "both stay out");
+}
+
+/// Full Page (a core passive now) opens the third slot; Pack Leader and Crowded Page on top of
+/// it add nothing: the cap stays three.
+#[test]
+fn full_page_opens_the_third_slot_and_the_cap_stays_three() {
+    let mut w = world_on(&OW_1_0, 22);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let mut all = tamer(30, true);
+    let tree = build_tree(db(), class("tamer"));
+    assert!(all.tree.set_by_key(db(), &tree, "pack_leader", 1));
+    let crowded = db().mastery_nodes.find("crowded_page").unwrap();
+    all.mastery
+        .set_rank(rb_sim_content::ids::MasteryNodeId(crowded as u16), 1);
+    let b = w.join_avatar(&all, x + 3.0, z).unwrap();
+    w.tick();
+    assert_eq!(w.pet_slots(a), 3);
+    assert_eq!(w.pet_slots(b), 3);
+    let core = db()
+        .passives
+        .rows()
+        .iter()
+        .find(|p| p.key == "full_page")
+        .unwrap();
+    assert_eq!(core.cluster, SkillCategory::Core);
 }
 
 #[test]
@@ -851,7 +909,7 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
         }
     }
     eprintln!("duels: {report:#?}");
-    // The numbers in docs/content/variety.md come from this run (3 of 12 at `PVP_SCALE` 0.4):
+    // The numbers in docs/content/variety.md come from this run (3 of 12 at `PVP_SCALE` 0.17):
     // a tamer and its hound are an even match for a warden at most, never the favourite.
     assert!(wins <= 6, "the tamer won {wins} of 12: {report:?}");
 }
@@ -915,4 +973,218 @@ fn a_players_arrow_hits_an_enemy_companion_only_under_the_pk_rules() {
         arrow_at_hound(41, PkMode::FreeKill) > 0,
         "FreeKill: the arrow lands"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tamer aspects (#203)
+
+/// A tamer of `level` with `bar` in slots 1.. and, with `aspect`, that Tamer aspect at its top
+/// roll on the weapon.
+fn tamer_with(level: u8, bar: [&str; 5], aspect: Option<&str>) -> CharacterSheet {
+    let mut s = tamer(level, false);
+    for (i, k) in bar.iter().enumerate() {
+        s.bar[i + 1] = Some(skill(k));
+    }
+    if let Some(key) = aspect {
+        let id = AspectId(db().aspects.find(key).unwrap() as u16);
+        let mut item = *s.inventory.equipment.get(EquipSlot::Mainhand).unwrap();
+        item.aspect = Some(RolledAspect { id, roll: ROLL_MAX });
+        s.inventory.equipment.set(EquipSlot::Mainhand, Some(item));
+    }
+    s
+}
+
+/// Whether avatar `a` damaged monster `m` this tick.
+fn hit(w: &ZoneWorld, a: u16, m: MonsterRef) -> bool {
+    w.events().iter().any(|e| {
+        e.kind == ZoneEventKind::Damage
+            && e.actor == a
+            && e.other == m.slot
+            && e.flags & event_flags::TO_MONSTER != 0
+    })
+}
+
+/// A tamer sends the companion of bar slot 1 at a target with a second foe at `(dx, dz)` from
+/// it; true when the second foe is hit on the tick the target first is.
+fn second_foe_hit(aspect: Option<&str>, bar: [&str; 5], target_dx: f32, dx: f32, dz: f32) -> bool {
+    let mut w = world_on(&OW_1_0, 21);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer_with(30, bar, aspect), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    assert_eq!(live(&w, a).len(), 1);
+    let (tx, tz) = (x + target_dx, z);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Elite, 40, tx, tz)
+        .unwrap();
+    let m2 = w
+        .spawn_monster(
+            monster("cragling"),
+            MonsterRank::Elite,
+            40,
+            tx + dx,
+            tz + dz,
+        )
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    assert!(
+        until(&mut w, 600, |w| hit(w, a, m)),
+        "the companion hits its target"
+    );
+    hit(&w, a, m2)
+}
+
+#[test]
+fn kennelbite_makes_the_mastiff_cleave_a_foe_beside_its_target() {
+    let bar = TAMER_BAR;
+    assert!(second_foe_hit(Some("kennelbite"), bar, 6.0, 0.0, 1.2));
+    assert!(!second_foe_hit(None, bar, 6.0, 0.0, 1.2));
+}
+
+#[test]
+fn fletchwing_makes_the_finch_pierce_a_foe_behind_its_target() {
+    let bar = ["sketch_finch", "sketch_mastiff", "sic", "heel", "redraw"];
+    assert!(second_foe_hit(Some("fletchwing"), bar, 5.0, 2.0, 0.0));
+    assert!(!second_foe_hit(None, bar, 5.0, 2.0, 0.0));
+}
+
+/// A beetle meets an elite until it falls: whether it burst as it fell, and whether the
+/// monster took a hit on that tick.
+fn beetle_bursts(aspect: Option<&str>) -> (bool, bool) {
+    let bar = ["sketch_beetle", "sketch_finch", "sic", "heel", "redraw"];
+    let mut w = world_on(&OW_1_0, 22);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer_with(10, bar, aspect), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 20);
+    let beetle = live(&w, a)[0].0;
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Elite, 40, x + 6.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    let fell = until(&mut w, 1200, |w| {
+        w.events()
+            .iter()
+            .any(|e| e.kind == ZoneEventKind::PetFell && e.other as usize == beetle)
+    });
+    assert!(fell, "the beetle fell");
+    let blast = w
+        .events()
+        .iter()
+        .any(|e| e.kind == ZoneEventKind::Blast && e.actor == a);
+    (blast, hit(&w, a, m))
+}
+
+#[test]
+fn broodburst_makes_a_falling_beetle_burst_on_its_foes() {
+    assert_eq!(beetle_bursts(Some("broodburst")), (true, true));
+    assert!(!beetle_bursts(None).0, "no burst without the aspect");
+}
+
+/// A moth sent at a monster mends its hurt owner instead; the owner's barrier after the first
+/// mend.
+fn moth_barrier(aspect: Option<&str>) -> f32 {
+    let bar = ["sketch_moth", "sketch_finch", "sic", "heel", "redraw"];
+    let mut w = world_on(&OW_1_0, 23);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer_with(30, bar, aspect), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    assert_eq!(live(&w, a).len(), 1);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Elite, 40, x + 8.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    let max = w.avatars().life[a as usize].max_hp;
+    w.set_vitals(a, max * 0.3, 0.0);
+    let mended = until(&mut w, 400, |w| {
+        w.events().iter().any(|e| e.kind == ZoneEventKind::PetMend)
+    });
+    assert!(mended, "the moth mends its owner");
+    w.avatars().life[a as usize].barrier
+}
+
+#[test]
+fn mothlight_makes_the_moths_mend_shield_as_well() {
+    let shielded = moth_barrier(Some("mothlight"));
+    assert!(shielded > 0.0, "barrier {shielded}");
+    assert_eq!(moth_barrier(None), 0.0);
+}
+
+#[test]
+fn companion_takes_marked_junk_to_town_sells_it_and_returns() {
+    use rb_sim_content::common::Rarity;
+    use rb_sim_content::ids::ItemBaseId;
+    use rb_sim_world::rpg::items::{ItemInstance, sell_value};
+    use rb_sim_world::zone::systems::economy::GoldReason;
+    use rb_sim_world::zone::systems::pets::TOWN_TIME;
+
+    let (x, z) = open_ground(&OW_1_0);
+    let mut w = world_on(&OW_1_0, 99);
+    let mut s = tamer(20, false);
+    let base = ItemBaseId(0);
+    let mut junk = ItemInstance::new(100, base, Rarity::Common, 20);
+    junk.junk = true;
+    junk.bound = false;
+    let expected_gold = sell_value(db(), &junk);
+    assert!(expected_gold > 0);
+    let mut keep = ItemInstance::new(101, base, Rarity::Magic, 20);
+    keep.junk = false;
+    s.inventory.bag[0] = Some(junk);
+    s.inventory.bag[1] = Some(keep);
+
+    let a = w.join_avatar(&s, x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 25);
+    assert_eq!(live(&w, a).len(), 1);
+
+    let m = w
+        .spawn_monster(monster("sproutling"), MonsterRank::Normal, 20, x + 2.0, z)
+        .expect("sproutling");
+    let gold_before = w.goods(a).unwrap().gold;
+
+    // Issue the town order: companion leaves immediately and does not fight while away.
+    cmd(&mut w, a, ZoneCommandKind::Pet(PetOrder::Town));
+    w.tick();
+    assert!(live(&w, a).is_empty(), "companion should be away in town");
+    assert!(
+        w.pet_owner(a).unwrap().roster[0].town > 0,
+        "town timer should be running"
+    );
+    assert_eq!(w.pet_owner(a).unwrap().order, PetOrder::Attack);
+
+    let monster_hp_before = w.monsters().life[m.slot as usize].hp;
+    let half_ticks = ((TOWN_TIME * 0.5) / w.dt()) as u32;
+    ticks(&mut w, half_ticks);
+    assert!(live(&w, a).is_empty(), "still away at halfway");
+    assert_eq!(
+        w.monsters().life[m.slot as usize].hp,
+        monster_hp_before,
+        "companion does not fight while in town"
+    );
+
+    // Finish the ~60 s trip: companion returns, junk is sold, gold + VendorSell ledger recorded.
+    let rest_ticks = ((TOWN_TIME * 0.6) / w.dt()) as u32;
+    ticks(&mut w, rest_ticks);
+    assert_eq!(live(&w, a).len(), 1, "companion returned from town");
+    assert_eq!(w.pet_owner(a).unwrap().roster[0].town, 0);
+    assert!(
+        w.avatars().sheet[a as usize].inventory.bag[0].is_none(),
+        "marked junk should be sold"
+    );
+    assert!(
+        w.avatars().sheet[a as usize].inventory.bag[1].is_some(),
+        "unmarked item should remain in bag"
+    );
+    assert_eq!(w.goods(a).unwrap().gold, gold_before + expected_gold);
+    let flows = w.take_gold_flows(a);
+    let sold: i64 = flows
+        .moved()
+        .find(|(r, _)| *r == GoldReason::VendorSell)
+        .map_or(0, |(_, v)| v);
+    assert_eq!(sold, i64::from(expected_gold));
 }

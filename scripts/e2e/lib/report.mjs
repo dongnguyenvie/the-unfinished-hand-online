@@ -37,7 +37,7 @@ export class Report {
     return this.rows.some((r) => r.status === 'fail');
   }
 
-  write({ stack, error, logs = {}, extra = '' }) {
+  write({ stack, error, logs = {}, extra = '', headed = false }) {
     const verdict =
       this.failed || error ? 'FAILED' : this.rows.some((r) => r.status === 'gap') ? 'passed with gaps' : 'passed';
     const secs = ((Date.now() - this.startedAt.getTime()) / 1000).toFixed(0);
@@ -48,7 +48,8 @@ export class Report {
       '',
       `Run ${this.startedAt.toISOString()}, ${secs} s, by \`pnpm e2e ${this.flow}\` ([docs/debug-kit.md](../../../debug-kit.md)). ` +
         `Stack: ${stack?.services ?? 'Postgres and Redis containers'}, ` +
-        '`rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.',
+        '`rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, ' +
+        `${headed ? 'headed' : 'headless'} Chrome.`,
       '',
       '| # | Step | Result | Detail |',
       '| - | ---- | ------ | ------ |',

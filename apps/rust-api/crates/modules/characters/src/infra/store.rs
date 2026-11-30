@@ -27,13 +27,13 @@ pub struct PgStore;
 
 const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold, skill_ranks, \
      bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
-     realm, world_tier, rested_xp, rest, bar, materials, potions, potion_tier, journey, flags, \
-     tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
+     realm, world_tier, rested_xp, rest, bar, materials, gems, potions, potion_tier, journey, \
+     flags, tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
      lease_epoch, save_seq, created_at, updated_at, deleted_at, wanderer";
 
 pub(super) const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
      unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
-     power_roll, rare_name";
+     power_roll, rare_name, reroll_slot, reroll_count";
 
 #[derive(sqlx::FromRow)]
 struct CharacterDbRow {
@@ -59,6 +59,7 @@ struct CharacterDbRow {
     rest: Json<RestDto>,
     bar: Json<Vec<Option<String>>>,
     materials: Json<BTreeMap<String, u32>>,
+    gems: Json<BTreeMap<String, u32>>,
     potions: i16,
     potion_tier: i16,
     journey: Json<JourneyDto>,
@@ -137,7 +138,7 @@ impl From<CharacterDbRow> for CharacterRow {
                 rest: r.rest.0,
                 bar: r.bar.0,
                 materials: r.materials.0,
-                gems: BTreeMap::new(),
+                gems: r.gems.0,
                 potions: u16_of(r.potions),
                 potion_tier: u8_of(r.potion_tier),
                 journey: r.journey.0,
@@ -186,6 +187,8 @@ pub(super) struct ItemDbRow {
     source: i16,
     power_roll: Option<i32>,
     rare_name: Option<Vec<i16>>,
+    reroll_slot: Option<i16>,
+    reroll_count: i16,
 }
 
 fn decode_err(what: &str, v: i16) -> DbError {
@@ -223,8 +226,8 @@ impl TryFrom<ItemDbRow> for ItemDto {
                 .rare_name
                 .filter(|v| v.len() == 2)
                 .map(|v| [u16_of(v[0]), u16_of(v[1])]),
-            reroll_slot: None,
-            reroll_count: 0,
+            reroll_slot: r.reroll_slot.and_then(|v| u8::try_from(v).ok()),
+            reroll_count: u8_of(r.reroll_count),
         })
     }
 }
@@ -258,6 +261,8 @@ pub(super) fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> 
         "source": it.source.code(),
         "power_roll": it.power_roll,
         "rare_name": it.rare_name,
+        "reroll_slot": it.reroll_slot,
+        "reroll_count": it.reroll_count,
     })
 }
 
@@ -265,15 +270,17 @@ pub(super) const ITEM_RECORD: &str = "r(uid bigint, owner_kind smallint, owner_i
      slot smallint, base text, rarity smallint, ilvl smallint, quality smallint, affixes jsonb, \
      aspect jsonb, unique_id text, set_id text, class text, sockets jsonb, upgrade smallint, \
      durability smallint, durability_max smallint, bound boolean, source smallint, \
-     power_roll integer, rare_name smallint[])";
+     power_roll integer, rare_name smallint[], reroll_slot smallint, reroll_count smallint)";
 
 pub(super) const ITEM_SELECT: &str = "r.uid, $1, r.owner_kind, r.owner_id, r.place, r.slot, r.base, \
      r.rarity, r.ilvl, r.quality, r.affixes, r.aspect, r.unique_id, r.set_id, r.class, r.sockets, \
-     r.upgrade, r.durability, r.durability_max, r.bound, r.source, r.power_roll, r.rare_name";
+     r.upgrade, r.durability, r.durability_max, r.bound, r.source, r.power_roll, r.rare_name, \
+     r.reroll_slot, COALESCE(r.reroll_count, 0)";
 
 pub(super) const ITEM_INSERT: &str = "INSERT INTO items AS i (uid, realm, owner_kind, owner_id, place, \
      slot, base, rarity, ilvl, quality, affixes, aspect, unique_id, set_id, class, sockets, \
-     upgrade, durability, durability_max, bound, source, power_roll, rare_name)";
+     upgrade, durability, durability_max, bound, source, power_roll, rare_name, reroll_slot, \
+     reroll_count)";
 
 fn ms_time(ms: u64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(i64_of(ms))
@@ -375,9 +382,9 @@ impl CharacterStore for PgStore {
              skill_ranks, bonus_points, stat_points, attributes, mastery_level, mastery_xp, \
              mastery_board, loadouts, realm, world_tier, rested_xp, bar, materials, potions, \
              potion_tier, journey, flags, tally, faction, pk_mode, pk_points, pk_decay_s, \
-             zone_key, pos_x, pos_z, hp, resource, played_s, data_version, rest) VALUES ($1, $2, $3, \
+             zone_key, pos_x, pos_z, hp, resource, played_s, data_version, rest, gems) VALUES ($1, $2, $3, \
              $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, \
-             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39)",
+             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40)",
         )
         .bind(c.id)
         .bind(c.user_id)
@@ -418,6 +425,7 @@ impl CharacterStore for PgStore {
         .bind(i64_of(s.played_s))
         .bind(DATA_VERSION)
         .bind(Json(&s.rest))
+        .bind(Json(&s.gems))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
@@ -546,7 +554,7 @@ impl CharacterStore for PgStore {
              rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
              journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
              pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
-             hp = $31, resource = $32, played_s = $33, rest = $34, \
+             hp = $31, resource = $32, played_s = $33, rest = $34, gems = $35, \
              save_seq = COALESCE($3, save_seq), updated_at = now() \
              WHERE id = $1 AND lease_epoch = $2 AND ($3::bigint IS NULL OR save_seq < $3) \
              AND deleted_at IS NULL",
@@ -585,6 +593,7 @@ impl CharacterStore for PgStore {
         .bind(s.resource)
         .bind(i64_of(s.played_s))
         .bind(Json(&s.rest))
+        .bind(Json(&s.gems))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
@@ -632,7 +641,8 @@ impl CharacterStore for PgStore {
              sockets = EXCLUDED.sockets, upgrade = EXCLUDED.upgrade, \
              durability = EXCLUDED.durability, durability_max = EXCLUDED.durability_max, \
              bound = EXCLUDED.bound, \
-             power_roll = EXCLUDED.power_roll, rare_name = EXCLUDED.rare_name \
+             power_roll = EXCLUDED.power_roll, rare_name = EXCLUDED.rare_name, \
+             reroll_slot = EXCLUDED.reroll_slot, reroll_count = EXCLUDED.reroll_count \
              WHERE i.realm = EXCLUDED.realm AND ((i.owner_kind = 0 AND i.owner_id = $3) \
              OR (i.owner_kind = 1 AND i.owner_id = $4) \
              OR (i.uid = ANY($5) AND i.owner_kind IN (0, 1) AND NOT i.bound)) \

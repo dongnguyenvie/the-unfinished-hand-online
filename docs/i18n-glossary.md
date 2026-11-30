@@ -98,6 +98,7 @@ Capitalize a status name where a line means the status.
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
 | Crowd control           | khống chế                           |
 | Elite / Boss / Elder    | tinh anh / trùm / lão đại           |
+| Nemesis                 | túc địch (title case: Túc Địch)     |
 | Companions              | bầy thú (a single one: thú)         |
 | Pet orders: Attack / Guard / Heel | Tấn công / Phòng thủ / Gọi về |
 
@@ -116,7 +117,9 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Gem sizes: Grain / Flake / Chip / Pan / Cake        | Hạt / Vảy / Mảnh / Khay / Bánh                       |
 | Socket (noun / verb)                                | ổ khảm / khảm                                        |
 | Equip / Take off / Worn                             | Trang bị / Tháo / Đang trang bị                      |
+| Mount / Riding / out of combat                      | thú cưỡi / Đang cưỡi thú / khi không giao chiến      |
 | Salvage / Re-ink                                    | Phân giải / Tô lại                                   |
+| Aspect / Imprint / Commonplace Book                 | dấu ấn / Khắc / Sổ Chép Tay                          |
 | Affix                                               | thuộc tính                                           |
 
 ## PK and social
@@ -142,6 +145,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | ----------------------------- | ------------------------------------------------- |
 | Wayfarer                      | Lữ Khách                                          |
 | Spill / Blot                  | Vết Loang / Vết Mực                               |
+| Blot Thief                    | Kẻ Trộm Vết Mực                                   |
 | Inkbound                      | Mực Ám                                            |
 | Erased                        | Người Bị Tẩy Xóa                                  |
 | Scrapers                      | bọn Cạo Giấy                                      |

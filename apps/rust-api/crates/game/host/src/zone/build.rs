@@ -143,6 +143,20 @@ pub(crate) fn build_zone(
         }
         // A rift (P25, §14.3): a dungeon layout of the instance's own, on the rift tier
         // (`rifts.json` `tier`), whatever tier its entrants play.
+        // The weekly rift (#198): seed, theme, level and affixes from the week alone, the same
+        // for every party and every rebuilt room (`rift::weekly`).
+        ZoneKey::Rift { week, .. } if b.mode.id == 11 && week != 0 => {
+            let wr = rb_sim_world::zone::systems::rift::weekly(content, b.zone.world_seed, week);
+            zone.rift = Some(wr.level);
+            zone.rift_week = wr.week;
+            zone.world_tier = content.rifts.tier.clamp(1, TIERS);
+            zone.key_affixes = wr.affixes;
+            (
+                ZoneTerrain::generate_dungeon(wr.seed, DungeonTheme::from_u8(wr.theme)),
+                None,
+                None,
+            )
+        }
         ZoneKey::Rift { level, .. } if b.mode.id == 11 => {
             zone.rift = Some(level);
             zone.world_tier = content.rifts.tier.clamp(1, TIERS);

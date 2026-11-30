@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::TitleId;
+use crate::ids::{ItemBaseId, TitleId};
 
 /// Journey goals one season may have.
 pub const SEASON_GOALS_MAX: usize = 16;
@@ -85,4 +85,7 @@ pub struct LadderRewardDef {
     pub board: LadderBoard,
     pub top: u16,
     pub title: TitleId,
+    /// A unique item base given with the title (the season's mount, `mmo.md` §13.3).
+    #[serde(default)]
+    pub item: Option<ItemBaseId>,
 }

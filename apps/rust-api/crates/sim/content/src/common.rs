@@ -39,7 +39,7 @@ closed!(Rarity {
 });
 closed!(
     /// Item base slot (the reference's `BaseSlot`).
-    BaseSlot { Helm, Chest, Gloves, Legs, Boots, Amulet, Ring, Weapon, Offhand }
+    BaseSlot { Helm, Chest, Gloves, Legs, Boots, Amulet, Ring, Weapon, Offhand, Mount }
 );
 closed!(
     /// Slot groups an affix or aspect can roll on.
@@ -49,7 +49,8 @@ closed!(ItemKind {
     Weapon,
     Offhand,
     Armor,
-    Jewelry
+    Jewelry,
+    Mount
 });
 closed!(SkillCategory {
     Basic,

@@ -16,8 +16,8 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, loot, pets, progression, pvp, quests, rift, skills, specials, stakes,
-    status, vendors,
+    ai, avatar_fair, endgame, loot, nemesis, pets, progression, pvp, quests, rift, skills,
+    specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -286,7 +286,7 @@ fn hp_frac(hp: f32, max: f32) -> f32 {
     if max > 0.0 { hp / max } else { 0.0 }
 }
 
-fn monster_resists(w: &ZoneWorld, m: usize) -> ElementResists {
+pub(crate) fn monster_resists(w: &ZoneWorld, m: usize) -> ElementResists {
     let mut r = ElementResists::default();
     if let Some(d) = w.db.monsters.get(w.monsters.info[m].def.index()) {
         for &(el, v) in &d.resist {
@@ -476,6 +476,8 @@ pub(crate) fn damage_monster(
     }
     if fell {
         slay(w, m, src);
+    } else if let Some(s) = src {
+        loot::spill_drip(w, m, s);
     }
 }
 
@@ -813,6 +815,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
     }
     endgame::keys::on_slay(w, m);
     rift::on_slay(w, m);
+    nemesis::on_slay(w, m);
 }
 
 /// Whether avatar `b` shares the kill of a monster with threat table `threat` at `pos`: alive,
@@ -890,6 +893,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
             e.x = pos.x;
             e.z = pos.z;
             quests::push(w, e);
+            loot::torn_page(w, b, loot::PageSource::Chest, m as u32);
         }
     }
 }
@@ -921,6 +925,7 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16, flags: u8) {
     vendors::wear_death(w, a);
     stakes::fall(w, a);
     pets::owner_fell(w, a);
+    nemesis::on_fall(w, a, src, flags);
     forget_avatar(w, a as u16);
 }
 

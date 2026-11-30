@@ -4,7 +4,7 @@
 
 use rb_sim_content::endgame::MAX_WORLD_BOSSES;
 use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_QUESTS, MAX_TITLES};
-use rb_sim_content::world::CounterReset;
+use rb_sim_content::world::{CounterReset, MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX};
 
 use crate::zone::state::NONE;
 
@@ -128,6 +128,11 @@ bitset!(
     /// One bit per title.
     TitleBits,
     MAX_TITLES / 64
+);
+bitset!(
+    /// One bit per torn page: bit `notebook * NOTEBOOK_PAGES_MAX + page` (`content/notebooks.json`).
+    PageBits,
+    MAX_NOTEBOOKS * NOTEBOOK_PAGES_MAX / 64
 );
 bitset!(
     /// One bit per avatar slot of a zone (event members).
@@ -313,6 +318,47 @@ impl BossClaim {
     pub const EMPTY: Self = Self { boss: NONE, day: 0 };
 }
 
+/// Nemeses a character can have at once (`nemesis.json` `max_active` is at most this).
+pub const NEMESES: usize = rb_sim_content::endgame::NEMESIS_MAX;
+
+/// An elite that killed the character and now hunts it (mmo.md §14.10). Saved with the log.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Nemesis {
+    /// A `monsters.json` row, or [`NONE`] for an empty slot.
+    pub monster: u16,
+    pub level: u8,
+    /// `elite_affixes.json` rows, the first `affix_len` used.
+    pub affixes: [u8; crate::zone::state::AFFIX_SLOTS],
+    pub affix_len: u8,
+    /// Name parts: `nemesis.first.<first>` and `nemesis.second.<second>`.
+    pub first: u8,
+    pub second: u8,
+    /// The `zones.json` row it hunts in (where it made the kill).
+    pub zone: u16,
+    /// It gives up at this time (unix ms).
+    pub until_ms: u64,
+    /// How many times it killed the character.
+    pub kills: u8,
+}
+
+impl Nemesis {
+    pub const EMPTY: Self = Self {
+        monster: NONE,
+        level: 0,
+        affixes: [0; crate::zone::state::AFFIX_SLOTS],
+        affix_len: 0,
+        first: 0,
+        second: 0,
+        zone: NONE,
+        until_ms: 0,
+        kills: 0,
+    };
+
+    pub const fn used(&self) -> bool {
+        self.monster != NONE
+    }
+}
+
 /// Everything the quest engine keeps per character. The side runtime loads and saves it
 /// (`ZoneWorld::set_quests`, `ZoneWorld::quests`); the sim never allocates for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -325,6 +371,8 @@ pub struct QuestLog {
     /// Character and account flags (world flags live in the zone).
     pub flags: FlagBits,
     pub titles: TitleBits,
+    /// Torn pages found ([`PageBits`]).
+    pub pages: PageBits,
     /// Character and account counters, and the period each was last written in.
     pub counters: [u16; MAX_COUNTERS],
     pub counter_period: [u32; MAX_COUNTERS],
@@ -344,6 +392,8 @@ pub struct QuestLog {
     pub boss_claims: [BossClaim; BOSS_CLAIMS],
     /// Bounties turned in (the board's rotation, §12.6).
     pub bounties_done: u32,
+    /// Elites that killed the character and hunt it (§14.10).
+    pub nemeses: [Nemesis; NEMESES],
     /// A stable number per character (seeded puzzles, daily picks): the side runtime sets it.
     pub seed: u64,
     /// Bumped on every change the client or a save should see.
@@ -368,6 +418,7 @@ impl QuestLog {
             repeats: [RepeatTimer::EMPTY; REPEAT_SLOTS],
             flags: FlagBits::new(),
             titles: TitleBits::new(),
+            pages: PageBits::new(),
             counters: [0; MAX_COUNTERS],
             counter_period: [0; MAX_COUNTERS],
             house: NONE,
@@ -381,6 +432,7 @@ impl QuestLog {
             keys: KeyRing::EMPTY,
             boss_claims: [BossClaim::EMPTY; BOSS_CLAIMS],
             bounties_done: 0,
+            nemeses: [Nemesis::EMPTY; NEMESES],
             seed: 0,
             version: 0,
         }

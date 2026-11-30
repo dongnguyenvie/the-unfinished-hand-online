@@ -743,6 +743,7 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     let base = db().uniques.get(unique.index()).unwrap().base;
     let mut blade = ItemInstance::new(900, base, Rarity::Unique, 40);
     blade.unique = Some(unique);
+    blade.upgrade = 7;
     sheet
         .inventory
         .equipment
@@ -756,11 +757,59 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     assert_eq!(gear[0], unique.0 | (1 << 9) | (3 << 10) | (4 << 13));
     assert_eq!(gear, gear_look(db(), &sheet.inventory.equipment));
     assert_eq!(after.look & 0xFFFF, before.look & 0xFFFF, "tunic and hair");
-    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear)));
+    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear, 7)));
+    assert_eq!(after.value >> 16, 7, "the weapon's upgrade level");
     assert_ne!(after.look, before.look);
     assert_eq!(s.sync.info_due(), 0, "nothing left owed");
     run(&mut s, &mut c, &mut now, 3, 0);
     assert_eq!(s.sync.info_due(), 0, "unchanged gear is not sent again");
+}
+
+/// A worn mount (issue 211) out of combat: the owner snapshot's `move_speed` is the server's
+/// mounted speed, the prediction walks at it with no correction, and other clients see `MOUNTED`.
+#[test]
+fn the_owner_move_speed_matches_the_server_while_mounted() {
+    use rb_sim_content::ids::ItemBaseId;
+    use rb_sim_netcode::zone::zflags;
+    use rb_sim_world::rpg::items::mount_item;
+
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    let own = avatar_wire(s.slot);
+    run(&mut s, &mut c, &mut now, 5, 0);
+    let slot = usize::from(s.slot);
+    let foot = s.world.avatars().mv[slot].speed;
+    assert_eq!(c.owner().move_speed, foot);
+    let flags = c.replica().get(own).map(|e| e.flags).unwrap();
+    assert_eq!(flags & zflags::MOUNTED, 0, "on foot");
+
+    let steed = ItemBaseId(db().item_bases.find("paper_steed").unwrap() as u16);
+    let mut sheet = s.world.avatars().sheet[slot];
+    sheet.inventory.equipment.set(
+        EquipSlot::Mount,
+        Some(mount_item(901, steed, Rarity::Rare, 20)),
+    );
+    s.world.set_sheet(s.slot, &sheet);
+    run(&mut s, &mut c, &mut now, 5, 0);
+    assert!(s.world.riding(s.slot));
+    let ridden = s.world.avatars().mv[slot].speed;
+    assert!((ridden - foot * 1.3).abs() < 1e-4, "{ridden} vs {foot}");
+    assert_eq!(
+        c.owner().move_speed,
+        ridden,
+        "the owner snapshot carries it"
+    );
+    let flags = c.replica().get(own).map(|e| e.flags).unwrap();
+    assert_ne!(flags & zflags::MOUNTED, 0, "others see the mount");
+
+    // Walking east at the mounted speed: the prediction agrees with the server.
+    run(&mut s, &mut c, &mut now, 30, i16::MAX);
+    assert_eq!(c.owner().move_speed, s.world.avatars().mv[slot].speed);
+    assert_eq!(c.stats().corrections, 0, "{:?}", c.stats());
 }
 
 /// P17 and P20 actions ride the zone `Action` message: they fit its size, round-trip, and map to
@@ -925,7 +974,7 @@ fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
     assert_eq!(info.level, 12);
     let mut owner = OwnerState::default();
     assert!(owner.fill(&world, a));
-    assert_eq!(owner.pets.slots, 1);
+    assert_eq!(owner.pets.slots, 2);
     assert_eq!(owner.pets.entries[0].id, id);
     assert_eq!(owner.pets.entries[0].hp, 255);
 }
@@ -1225,4 +1274,55 @@ fn a_reconnect_rebuilds_the_whole_world_from_a_fresh_join() {
     // And the hero walks on, predicted, without a correction.
     run(&mut s, &mut c, &mut now, 20, i16::MAX);
     assert_eq!(c.stats().corrections, 0, "{:?}", c.stats());
+}
+
+#[test]
+fn the_owner_state_carries_the_nemeses() {
+    use rb_sim_netcode::zone::{NEMESIS_AWAY, NO_NEMESIS, OwnerNemesis};
+    let mut a = OwnerState::default();
+    assert_eq!(a.endgame.nemeses[0].monster, NO_NEMESIS);
+    a.endgame.nemeses[0] = OwnerNemesis {
+        monster: 4,
+        level: 14,
+        first: 2,
+        second: 7,
+        id: monster_wire(12),
+    };
+    a.endgame.nemeses[2] = OwnerNemesis {
+        monster: 9,
+        level: 30,
+        first: 0,
+        second: 1,
+        id: NEMESIS_AWAY,
+    };
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    assert!(n <= OWNER_STATE_MAX);
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client.endgame, a.endgame);
+    let mut b = a;
+    b.endgame.nemeses[2].id = monster_wire(3);
+    assert_eq!(b.changed(&a), owner_sections::ENDGAME);
+}
+
+#[test]
+fn pet_town_order_round_trips_through_action_codec() {
+    use rb_sim_world::zone::systems::pets::PetOrder;
+
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let world = ZoneWorld::new(ZoneConfig::overworld(77), db(), terrain).unwrap();
+    let msg = Action {
+        seq: 7,
+        op: ActionOp::Pet { order: 3 },
+    };
+    let mut buf = [0u8; 64];
+    let n = encode_control(&msg, &mut buf).unwrap();
+    assert!(n <= MsgTag::Action.max_size());
+    let decoded: Action = decode_control(&buf[..n]).unwrap();
+    assert_eq!(decoded, msg);
+    assert_eq!(
+        action_command(&decoded.op, &world).unwrap(),
+        ZoneCommandKind::Pet(PetOrder::Town)
+    );
 }

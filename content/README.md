@@ -24,8 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Eight files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
-  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `rifts.json`.
+- Ten files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
+  `rifts.json`, `nemesis.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -64,7 +65,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `boss`                                                                                                                             | `name`, and `warn` for a world boss                                  |
   | `season`                                                                                                                           | `name`, `theme`, and `goal.<goal>` per journey goal                  |
 
-  Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
+  Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names),
+  `nemesis.first.<n>` and `nemesis.second.<n>` (the two halves of a nemesis's name, `nemesis.json` `names_first` and
+  `names_second` of each).
   A quest may also have `hint.<stage>` per stage (optional, `quest.<quest>.hint.<stage>`): one or two sentences under
   the stage's objective lines in the tracker and the journal, saying where to go and how (which monster drops it,
   which way from town, which key). Chapter 1 has one for every stage.
@@ -99,15 +102,15 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 ## Tables
 
-| Group      | Tables                                                                                                                                                                                    |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                       |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                       |
-| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                             |
-| World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
-| Story      | `quests`, `dialogue`                                                                                                                                                                      |
-| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                   |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`                                                                                                                     |
+| Group      | Tables                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                                    |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names)                                                       |
+| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                                          |
+| World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
+| Story      | `quests`, `dialogue`                                                                                                                                                                                   |
+| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`                                                                                                                       |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -116,13 +119,21 @@ actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`,
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
-attack_time, cooldown, taunt, resummon, cap, pencils, scale }` (text `pet.<id>.name`, `.desc`; at most 8 rows). A
+attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk? }` (`perk`: `cleave` (melee only), `pierce`
+(ranged only), `burst` or `shield` (mend only), the Tamer aspect it reads, #203) (text `pet.<id>.name`, `.desc`; at most 8 rows). A
 `summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A `command` skill
 reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct` (mend)
 and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the fallen
 now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
-point opens a roster entry, at most 3), `petHaste` and `petSolo` (with one companion out) scale them; the skill tag
+point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companion out) and `petCrit` scale them, and `petCleave`, `petPierce`, `petBurst`,
+`petShield` are the perk values; the skill tag
 `minion` marks companion skills.
+
+A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
+in reading order (text `notebook.<id>.name`, `.place` and `.page.<page>`), the `titles` row a character earns when it
+holds them all (one title per notebook), and the chance of a page per earning avatar on an elite or boss kill
+(`elite`) and on a dungeon or rift clear (`chest`). At most 32 notebooks. Saves name a page `<id>.<page>`, so pages
+may be added at the end but never renamed.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
@@ -130,8 +141,10 @@ calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes th
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
 `{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
 
-There are three `houses`: `{id, color, min_level, holding}`, where `holding` is the status a member carries in a
-territory the house holds (§15.7). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
+There are three `houses`: `{id, color, min_level, holding, holding_repair_off?, holding_ghost_stock?}`, where
+`holding` is the status a member carries in a territory the house holds (§15.7). There a member also pays
+`holding_repair_off` percent less for repairs (0 to 100), and with `holding_ghost_stock` the first row of a smith's
+or alchemist's stock is a legendary (the First-Draft ghost-shop). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
 [[x, z]]}`: the levels that join its war and 1–3 capture points, from the zone's centre.
 
 `xp_scale.json` is a list of `{levels: [lo, hi], scale: [at_lo, at_hi]}` rows covering `1..=level_cap` in order: the
@@ -146,12 +159,14 @@ and `packs × spot_rules.party_max` is at most 24.
 
 `spot_rules.json` is how the sim fills every spot (mmo.md §13.2): `{ active_radius, despawn_radius, party_margin,
 party_step, party_max, channel_cap, elite_chance, elite_night_bonus, champion_chance, champion_size, elite_min_level,
-pack_spread, spawn_clearance, ambient_margin }`. A spot is filled while an avatar is within `active_radius` of its
+pack_spread, spawn_clearance, ambient_margin, treasure_chance?, treasure? }`. A spot is filled while an avatar is within `active_radius` of its
 centre and idle packs are removed past `despawn_radius`. With `n` parties within `party_margin` of the circle it keeps
 `packs × min(1 + party_step·(n−1), party_max)` packs; all spots of one zone instance hold at most `channel_cap`
 monsters. A new pack of level `elite_min_level` or more is a champion pack with `champion_chance` (`champion_size`
 elites of one kind and the same affixes), else has an elite leader with `elite_chance + elite_night_bonus·night`. A
-change to the elite or champion chances moves the numbers of `pace.rs`.
+change to the elite or champion chances moves the numbers of `pace.rs`. A pack that is neither also brings the
+`treasure` monster along (one more member at the pack's level) when the same roll falls in its top `treasure_chance`
+(at most 0.05); the treasure monster has a `flee` special and a `spill`.
 
 A **look** is `{ id, kind (tunic | hair | face | hair_style | cloak), rgb?, shape?, house? }`: `rgb` is the pencil of
 a tunic, hair colour or cloak, `shape` the renderer's variant (a face, a hair style or a cloak cut) and `house` marks a
@@ -160,7 +175,9 @@ cloak that members of that house wear in place of the one they picked. A **maste
 
 `vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
 [common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
-potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's `vendor_tier` picks the tier; stock is
+potion_tiers: [{gold, needs: [{material, count}]}], studio_stock?: [{min_rep, rarity}] }` (mmo.md §13.5).
+`studio_stock` tiers rise by `min_rep` (no more tiers than a stock has rows): each tier a sorted character's house
+reputation reaches pins one stock row, from the end, to its rarity. A zone's `vendor_tier` picks the tier; stock is
 rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and, from bases without `zones`, something
 for every class at every tier; a regional base in a tier's list is stocked only in its own zones, so one of them has
 that `vendor_tier`. `refill_per_charge` and `potion_tiers` have 5 rows.
@@ -202,9 +219,19 @@ levels}]`, ascending from `left_s` 0: the keystone levels a clear in time gives)
   normal rift), `key_elite` and `key_boss` (its drop chances on `unlock_tier` and above); and `rewards` `{gold,
 gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`; `affix_levels`
   (ascending keystone levels, at most 3: a keystone rift of at least the n-th one runs n `keys.json` affixes, picked
-  from its key). A rift's guardian is
+  from its key); `weekly` (#198) `{level, affixes, gold, gems, counter, top, title}`: the weekly rift's fixed level
+  and key affix count, the chest of its first clear in a week (gold, first-grade gems; `counter` is a character
+  counter with a weekly reset that marks it paid), and the top `top` of a week's overall board who get the title
+  `title` by mail. A rift's guardian is
   the boss of its theme's delve roster. World tiers II and III also need the flags `chapter_3` and `chapter_5`
   (`tiers.json`), which the capstone quests `m6_09_not_him` and `m8_02_the_gutter` set.
+- **Nemeses** (`nemesis.json`, one object, mmo.md §14.10): `max_active` (1 to 3 per character; 0 turns them off),
+  `levels` (added when it is made and each time it kills its owner again, at most 10) and `extra_affixes` (elite
+  affixes added to the killer's own, at most 2); `days` (it gives up after this long); `respawn_s` (the wait before
+  it comes back after it was slain by another player or lost its owner); `near` and `far` (metres from its owner it
+  appears at, `far` at most 80); `names_first` and `names_second` (how many name halves the text has); `counter` (a
+  character counter that counts nemeses slain) and `title`, granted at `title_at`; the reward: an item of
+  `reward_rarity` (`rare` or `legendary`), legendary instead with `legendary_chance`, and `gold`.
 
 ## Seasons
 
@@ -217,8 +244,9 @@ rows into Postgres.
 - `journey` (at most 16 goals): `{id, goal, gold, title}`. `goal` is `{"level": n}`, `{"world_tier": n}`,
   `{"mastery": n}` or `{"keystone": n}` (a rift of that level cleared). A seasonal character that reached a goal
   claims its reward once, by mail: `gold`, a `title`, or both (one is needed).
-- `ladder`: `{board, top, title}`, one per board (`level_race`, `rift_solo` (its top `top` per class),
+- `ladder`: `{board, top, title, item?}`, one per board (`level_race`, `rift_solo` (its top `top` per class),
   `rift_party`, `mastery`), `top` 1–100. The ladders of a season freeze when it ends and the title goes out by mail.
+  `item` (format 25) names a mount base as the board's reward; its delivery is not built yet (docs/decisions.md).
 - `cup_title`: the title every member of the house that won the season's house cup gets by mail.
 
 ## Items
@@ -234,6 +262,13 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
 - **Sets** (`item_sets.json`, at most 16): `{id, house?, color, bonuses: [{pieces, effects}]}`. The pieces are the
   uniques that name the set (2–6, wearable together). A bonus is active with `pieces` or more distinct pieces worn;
   a number `x` in its effects is 1. Text: `item_set.<id>.name` and `item_set.<id>.bonus.<n>` (`n` from 0).
+
+- **Mounts** (format 25, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
+  `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
+  keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,
+rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]] }`: the chance an
+  elite or a world boss drops a mount, and the rarity of a dropped one. `vendors.mount` (optional) is `{ base, price,
+level, zones }`: the smith of those zones sells that non-special mount, common and bound, from `level`.
 
 The compiler checks that a form fits its base's slot and type, that bands are ordered, that every source zone is
 placed and its level band meets the item's, that sets can be worn and their bonuses rise, and that item and unique
@@ -350,9 +385,15 @@ burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier
 - **Monster variety** ([docs/content/bosses.md](../docs/content/bosses.md)): a monster's `special.kind` is one of
   `leap`, `charge`, `cloud`, `shot`, `slam`, `guard` and the newer `volley` (params `count`, `spread`, `speed`, `r`,
   `life`), `summon` (special `group`, param `cap`), `burrow` (`r`), `frenzy` (`r`, `hold`, `haste`) and `bulwark` (`r`,
-  `hold`, `block`). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
+  `hold`, `block`), and `flee` (params `life`, `r`, `speed`), a whole behaviour rather than a move: the monster never
+  attacks, runs from the nearest avatar within `r` at `speed` × its speed once it notices one or is hit, and vanishes
+  `life` seconds later (its `every`, `min`, `max`, `windup` and `mult` are unused). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
   compiler writes `MONSTER_LOOK` for the client from it). `drop_unique: {unique, chance}` is a boss's own unique: each
-  eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore.
+  eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore. `spill: {chance,
+drips, gold: [lo, hi], mat, chests, gems: [lo, hi]}` is a treasure creature's loot and goes with a `flee` special: a
+  hit from a player spills one drop for that player with `chance` (one of the row's `mats` with `mat`, else gold that
+  scales like the normal gold roll), at most `drips` while it lives; each player who earns the kill gets the normal
+  roll, `chests` chest rolls at its level and `gems` first-grade gems into the gem pouch.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.

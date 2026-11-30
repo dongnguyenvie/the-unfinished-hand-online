@@ -513,7 +513,7 @@ pub(crate) fn record_of(
         codex,
         flags,
         house: st.faction,
-        house_rep: 0,
+        house_rep: u32::try_from(c.reputation).unwrap_or(0),
     };
     Ok(AvatarRecord {
         character_id: id,
@@ -1647,6 +1647,13 @@ mod item_tests {
         assert!(save.quests.iter().any(|r| r.quest == q0
             && r.state == QuestState::Active
             && r.stage & super::super::quests::READY_BIT != 0));
+        // The API stores `stage` in a `smallint` and rejects the whole save otherwise.
+        assert!(save.quests.iter().all(|r| r.stage <= i16::MAX as u16));
+        // The row loads back as a ready quest (a zone change reads the saved rows).
+        let mut c2 = c.clone();
+        c2.quests.clone_from(&save.quests);
+        let back = record_of(&c2, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(back.quests.slots[0].state, SlotState::Ready);
         assert!(
             save.quests
                 .iter()
@@ -1696,6 +1703,49 @@ mod item_tests {
         let save2 = save_of(&again, &rec2, &ticket(2), db(), 0, Some(ZONE), None);
         assert_eq!(sorted(save2.items), sorted(save.items));
         assert_eq!(save2.state.journey, save.state.journey);
+    }
+
+    /// A save from before mounts (issue 211): ten-slot loadouts and no mount row. It loads with
+    /// the mount slot empty, and a worn mount round-trips in slot 10.
+    #[test]
+    fn an_old_save_loads_with_an_empty_mount_slot() {
+        let mut c = character();
+        c.state.loadouts = vec![LoadoutDto {
+            bar: vec![Some(db().skills.get(0).unwrap().key.clone())],
+            gear: vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 13],
+        }];
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert!(
+            rec.sheet
+                .inventory
+                .equipment
+                .get(EquipSlot::Mount)
+                .is_none()
+        );
+        let l = rec.progress.loadouts[0].expect("the old loadout loads");
+        assert_eq!(l.gear.len(), EQUIP_SLOT_COUNT);
+        assert_eq!(
+            l.gear[EquipSlot::Mount as usize],
+            0,
+            "and leaves the mount alone"
+        );
+
+        let steed = db().item_bases.find("paper_steed").unwrap();
+        c.items
+            .push(row(77, Place::Equip, EquipSlot::Mount as u16, steed));
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(
+            rec.sheet
+                .inventory
+                .equipment
+                .get(EquipSlot::Mount)
+                .map(|m| m.uid),
+            Some(77)
+        );
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert!(save.items.iter().any(|i| i.uid == 77
+            && i.place == Place::Equip
+            && usize::from(i.slot) == EquipSlot::Mount as usize));
     }
 
     /// What the zone changed reaches the save: loot, a sale (buy-back), wear, gold, materials.

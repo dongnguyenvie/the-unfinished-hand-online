@@ -18,6 +18,7 @@ mod appconfig;
 mod auth;
 mod characters;
 mod matchmaking;
+mod perf;
 mod social;
 mod users;
 mod zones;
@@ -36,6 +37,7 @@ pub fn build(deps: &Deps) -> Result<Vec<Box<dyn Module>>, AppRunError> {
         characters::module(deps),
         social::module(deps),
         zones::module(deps),
+        perf::module(deps),
     ])
 }
 

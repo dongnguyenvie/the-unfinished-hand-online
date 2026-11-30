@@ -36,6 +36,9 @@ uniform vec2 uBound;
 out vec3 vWorld;
 flat out vec4 vPosScale, vPose, vLook, vColA, vColB, vColC;
 // Triangle-strip order of the octagon's corners (corner k at angle (k + 0.5) * 45 degrees).
+// brushwild-online: gl_VertexID is read as int(gl_VertexID): ANGLE Metal gives it as a uint, and min(gl_VertexID, 3)
+// became metal::min(uint, int), "ambiguous" to the Metal compiler of older iOS, so no figure linked there
+// (scripts/check-shaders.mjs).
 const int OCT[8] = int[8](0, 1, 7, 2, 6, 3, 5, 4);
 void main() {
   float s = iPosScale.w;
@@ -49,10 +52,10 @@ void main() {
     vec3 a = normalize(uCamRight - f * dot(uCamRight, f));
     vec3 b = cross(f, a);
     float rho = r * D * inversesqrt(D * D - r * r) * 1.0824 * 1.03 + 0.02;
-    float ang = (float(OCT[gl_VertexID]) + 0.5) * 0.7853982;
+    float ang = (float(OCT[int(gl_VertexID)]) + 0.5) * 0.7853982;
     wp = c + (a * cos(ang) + b * sin(ang)) * rho;
   } else {
-    int id = min(gl_VertexID, 3);
+    int id = min(int(gl_VertexID), 3);
     vec2 corner = vec2(float(id & 1), float(id >> 1)) * 2.0 - 1.0;
     wp = c + (uCamRight * corner.x + uCamUp * corner.y) * (uBound.y * s * 1.22 + 0.12);
   }
@@ -301,12 +304,12 @@ export class EntityPass {
   /**
    * brushwild-online: draws the archetype's program once, one pixel of one empty instance, into `target` as a frame
    * draws it, so that ANGLE D3D11 builds its pixel shader for the target's two outputs now rather than at the figure's
-   * first frame (issue 119: up to 2 s on the GPU process' main thread). False until the program is linked; once.
+   * first frame (issue 119: up to 2 s on the GPU process' main thread). False until the program is linked, and once it
+   * was drawn (a warm-up or a frame: Program.drawn).
    */
   warm(id, target) {
     const p = this.program(id), gl = this.gl;
-    if (p.warmed || !p.poll()) return false;
-    p.warmed = true;
+    if (p.drawn || !p.poll()) return false;
     gl.bindVertexArray(this.vao);
     if (!this.capacity) {
       this.capacity = INSTANCE_FLOATS * 4 * 16;

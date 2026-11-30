@@ -14,7 +14,9 @@ use rb_sim_world::zone::systems::pvp::NameColour;
 use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, ZoneWorld};
 
 use crate::interest::GridItem;
-use crate::zone::appearance::{BARE, GearLook, gear_digest, gear_look};
+use crate::zone::appearance::{
+    BARE, GearLook, UPGRADE_SHIFT, gear_digest, gear_look, weapon_upgrade,
+};
 use crate::zone::info::EntityInfo;
 
 pub const AVATAR_BASE: u16 = 0;
@@ -106,6 +108,9 @@ pub mod zflags {
     pub const DASHING: u16 = 1 << 11;
     /// A monster guarding (blocking).
     pub const GUARD: u16 = 1 << 12;
+    /// An avatar riding its mount (mmo.md §13.3). The bit is [`GUARD`]'s, which only monsters
+    /// set: the 16 bits are all taken, and the kind tells them apart.
+    pub const MOUNTED: u16 = GUARD;
     /// Stunned or frozen: the stick does nothing.
     pub const HELD: u16 = 1 << 13;
     /// Walking slowed (casting).
@@ -381,6 +386,8 @@ pub struct ZoneFrame {
     looks: Vec<u32>,
     /// What each avatar wears this tick.
     gear: Vec<GearLook>,
+    /// The upgrade level of each avatar's main-hand weapon this tick.
+    upgrade: Vec<u8>,
 }
 
 impl Default for ZoneFrame {
@@ -420,6 +427,7 @@ impl ZoneFrame {
             name_len: vec![0; a],
             looks: vec![0; a],
             gear: vec![BARE; a],
+            upgrade: vec![0; a],
         }
     }
 
@@ -434,7 +442,10 @@ impl ZoneFrame {
     /// The digest of what avatar `slot` wears in this frame.
     #[inline]
     pub fn gear_digest_of(&self, slot: u16) -> u16 {
-        self.gear.get(slot as usize).map_or(0, gear_digest)
+        let s = slot as usize;
+        self.gear.get(s).map_or(0, |g| {
+            gear_digest(g, self.upgrade.get(s).copied().unwrap_or(0))
+        })
     }
 
     /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look word
@@ -581,7 +592,9 @@ impl ZoneFrame {
             if !used {
                 continue;
             }
-            self.gear[s] = gear_look(w.content(), &av.sheet[s].inventory.equipment);
+            let equipment = &av.sheet[s].inventory.equipment;
+            self.gear[s] = gear_look(w.content(), equipment);
+            self.upgrade[s] = weapon_upgrade(equipment);
             let mv = &av.mv[s];
             let life = &av.life[s];
             let act = &av.act[s];
@@ -621,6 +634,9 @@ impl ZoneFrame {
             }
             if mv.lock_yaw {
                 flags |= zflags::LOCK_YAW;
+            }
+            if w.riding(s as u16) {
+                flags |= zflags::MOUNTED;
             }
             let (action, action_t) = if life.dead {
                 (zaction::DEATH, 0)
@@ -954,11 +970,12 @@ impl ZoneFrame {
                 info.level = sheet.level;
                 let gear = self.gear[src];
                 let look = self.looks[src];
-                info.look = (look & 0xFFFF) | (u32::from(gear_digest(&gear)) << 16);
+                let upgrade = self.upgrade[src];
+                info.look = (look & 0xFFFF) | (u32::from(gear_digest(&gear, upgrade)) << 16);
                 info.rank = (look >> 16) as u8;
                 info.affix_mask = (look >> 24) as u8;
                 info.gear = Some(gear);
-                info.value = u32::from(av.party[src]);
+                info.value = u32::from(av.party[src]) | (u32::from(upgrade) << UPGRADE_SHIFT);
                 info.radius_q = radius_q(av.mv[src].radius);
                 let n = self.name_len[src] as usize;
                 info.name[..n].copy_from_slice(&self.names[src][..n]);

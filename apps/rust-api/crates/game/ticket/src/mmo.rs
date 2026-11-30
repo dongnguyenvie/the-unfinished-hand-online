@@ -111,10 +111,19 @@ pub enum DebugOpDto {
         ilvl: Option<u16>,
         rarity: Option<u8>,
         equip: Option<bool>,
+        upgrade: Option<u8>,
+        ground: Option<bool>,
     },
     GiveMaterial {
         material: String,
         count: u32,
+    },
+    /// `count` drops of `amount` each, `distance` m before the hero: `kind` is `gold`, `tonic` or a material's id.
+    DropLoot {
+        kind: String,
+        amount: Option<u32>,
+        count: Option<u16>,
+        distance: Option<u8>,
     },
     SetTier {
         tier: u8,
@@ -350,6 +359,14 @@ pub struct RiftResultDto {
     /// Those of `members` in the instance when the guardian fell: they rank. Empty without a
     /// clear.
     pub present: Vec<String>,
+    /// The week of a weekly rift (#198, `week_of`: weeks from Monday 1970-01-05 UTC); 0 (and
+    /// left out by an older node): any other rift.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub week: u16,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -505,9 +522,11 @@ pub fn item_uid(block: u64, counter: u64) -> Option<u64> {
 // ---- Sizes (reference `state/character.ts`) -----------------------------------------------------
 
 pub const BAG_SIZE: u16 = 33;
-/// helm, chest, gloves, legs, boots, amulet, ring1, ring2, mainhand, offhand.
-pub const EQUIP_SLOTS: [&str; 10] = [
+/// helm, chest, gloves, legs, boots, amulet, ring1, ring2, mainhand, offhand, mount (mmo.md §13.3).
+/// A save from before the mount has 10 rows: its mount slot loads empty.
+pub const EQUIP_SLOTS: [&str; 11] = [
     "helm", "chest", "gloves", "legs", "boots", "amulet", "ring1", "ring2", "mainhand", "offhand",
+    "mount",
 ];
 pub const STASH_TABS: u16 = 3;
 pub const STASH_TAB_SIZE: u16 = 50;
@@ -747,6 +766,22 @@ pub struct KeyDto {
     pub count: u8,
 }
 
+/// An elite that killed the character and hunts it (mmo.md §14.10): its `monsters.json` key,
+/// level, `elite_affixes.json` keys, name parts (`nemesis.first.<n>`, `nemesis.second.<n>`), the
+/// `zones.json` key where it hunts, when it gives up and how often it killed the character.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NemesisDto {
+    pub monster: String,
+    pub level: u8,
+    pub affixes: Vec<String>,
+    pub first: u8,
+    pub second: u8,
+    pub zone: String,
+    pub until_unix_ms: u64,
+    pub kills: u8,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DungeonDto {
     pub key: String,
@@ -788,6 +823,10 @@ pub struct JourneyDto {
     /// World bosses that paid out: `content/bosses.json` key -> the UTC day (P24, §14.4).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boss_claims: BTreeMap<String, u32>,
+    /// Elites hunting the character (§14.10), at most 3. In the journey JSON, so no column
+    /// changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nemeses: Vec<NemesisDto>,
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
@@ -795,6 +834,10 @@ pub struct JourneyDto {
     /// kind's bond. In the journey JSON, so no column changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pets: Option<PetsDto>,
+    /// Torn pages found (issue #195): `<notebook key>.<page key>` of `content/notebooks.json`.
+    /// In the journey JSON, so no column changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<String>,
 }
 
 /// One companion of the roster: its `content/pets.json` key, its life fraction (0: fallen) and
@@ -1129,11 +1172,14 @@ pub enum ZoneKey {
     },
     /// A rift (P25, mmo.md §14.3) opened at the obelisk of the town of `(zx, zz)`: `level` is
     /// the keystone level (0 a normal rift) and `nonce` tells one opening from the next.
+    /// `week` is the week of a weekly rift (#198, `wr:<zx>:<zz>:<week>:<level>:<nonce>`), 0 for
+    /// any other (`rf:<zx>:<zz>:<level>:<nonce>`).
     Rift {
         zx: i32,
         zz: i32,
         level: u8,
         nonce: u32,
+        week: u16,
     },
 }
 
@@ -1174,7 +1220,21 @@ impl ZoneKey {
                 zz,
                 level: it.next()?.parse().ok()?,
                 nonce: it.next()?.parse().ok()?,
+                week: 0,
             },
+            "wr" => {
+                let week: u16 = it.next()?.parse().ok()?;
+                if week == 0 {
+                    return None;
+                }
+                Self::Rift {
+                    zx,
+                    zz,
+                    week,
+                    level: it.next()?.parse().ok()?,
+                    nonce: it.next()?.parse().ok()?,
+                }
+            }
             "lr" => Self::Lair {
                 zx,
                 zz,
@@ -1273,11 +1333,14 @@ impl ZoneKey {
                     .wrapping_add(nonce);
                 (h ^ (h >> 15)) as i32 & i32::MAX
             }
+            // A weekly rift's layout is the sim's (`rift::weekly`, from the week alone); the
+            // host builds it from that, not from this hash.
             Self::Rift {
                 zx,
                 zz,
                 level,
                 nonce,
+                week: _,
             } => {
                 let h = (world_seed as u32)
                     .wrapping_mul(0x9E37_79B1)
@@ -1326,7 +1389,15 @@ impl std::fmt::Display for ZoneKey {
                 zz,
                 level,
                 nonce,
+                week: 0,
             } => write!(f, "rf:{zx}:{zz}:{level}:{nonce}"),
+            Self::Rift {
+                zx,
+                zz,
+                level,
+                nonce,
+                week,
+            } => write!(f, "wr:{zx}:{zz}:{week}:{level}:{nonce}"),
         }
     }
 }
@@ -1501,6 +1572,7 @@ mod tests {
             "jail",
             "lr:0:0:2:30000",
             "rf:0:0:12:30000",
+            "wr:0:0:2970:20:30000",
         ] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
@@ -1513,6 +1585,17 @@ mod tests {
         assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
         assert_eq!(ZoneKey::parse("lr:0:0:2:30000").map(ZoneKey::kind), Some(6));
         assert_eq!(ZoneKey::parse("rf:0:0:0:7").map(ZoneKey::kind), Some(5));
+        assert_eq!(
+            ZoneKey::parse("wr:0:0:2970:20:7"),
+            Some(ZoneKey::Rift {
+                zx: 0,
+                zz: 0,
+                level: 20,
+                nonce: 7,
+                week: 2970
+            })
+        );
+        assert_eq!(ZoneKey::parse("wr:0:0:0:20:7"), None);
         assert_eq!(zone_state_key(1, "ow:0:0"), "mmo:zone:1:ow:0:0:state");
         for k in [
             "ow:1",
@@ -1539,7 +1622,7 @@ mod tests {
         assert_eq!(item_uid(1, 5), Some((1 << 40) | 5));
         assert_eq!(item_uid(UID_BLOCK_MAX + 1, 0), None);
         assert_eq!(item_uid(0, UID_COUNTER_MAX + 1), None);
-        assert_eq!(EQUIP_SLOTS.len(), 10);
+        assert_eq!(EQUIP_SLOTS.len(), 11);
     }
 
     #[test]

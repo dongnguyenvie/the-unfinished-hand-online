@@ -8,7 +8,7 @@ import { ZONE_OWNER, type ZoneAction } from '@repo/engine';
 import type { ContentText } from '../../shared/i18n/content-text';
 
 /** `rb_sim_world::zone::systems::pets::PetOrder`. */
-export const PET_ORDER = { attack: 0, guard: 1, heel: 2 } as const;
+export const PET_ORDER = { attack: 0, guard: 1, heel: 2, town: 3 } as const;
 /** Roster entries (`pets::PET_SLOTS`). */
 export const PET_ENTRIES = 3;
 const NONE = 0xffff;

@@ -22,6 +22,8 @@ pub struct RiftOutcome {
     pub len: u8,
     /// Bit `k`: member `k` was in the instance when the guardian died.
     pub present: u8,
+    /// The week of a weekly rift (#198), 0 for any other.
+    pub week: u16,
 }
 
 impl RiftOutcome {
@@ -47,10 +49,11 @@ pub(crate) struct RiftRoll {
 }
 
 impl RiftRoll {
-    pub(crate) fn new(level: u8) -> Self {
+    pub(crate) fn new(level: u8, week: u16) -> Self {
         Self {
             out: RiftOutcome {
                 level,
+                week,
                 time_ms: 0,
                 success: false,
                 members: [([0; 16], ClassId(0)); RIFT_MEMBERS],
@@ -122,6 +125,7 @@ mod tests {
             end_tick: 0,
             in_time,
             run_ms,
+            week: 0,
         }
     }
 
@@ -129,7 +133,7 @@ mod tests {
     /// of them saw it fall.
     #[test]
     fn the_guardians_death_makes_one_result() {
-        let mut roll = RiftRoll::new(4);
+        let mut roll = RiftRoll::new(4, 0);
         roll.joined([1; 16], ClassId(0));
         roll.joined([2; 16], ClassId(1));
         // A reconnect is not a second member.
@@ -158,7 +162,7 @@ mod tests {
     /// or that nobody entered, reports nothing.
     #[test]
     fn a_room_that_closes_early_reports_a_failed_run() {
-        let mut roll = RiftRoll::new(4);
+        let mut roll = RiftRoll::new(4, 0);
         roll.joined([1; 16], ClassId(0));
         roll.closing(&status(RiftPhase::Waiting, false, 0));
         assert_eq!(roll.due(), None);
@@ -169,7 +173,7 @@ mod tests {
             (false, 1_800_000, 0)
         );
 
-        let mut empty = RiftRoll::new(0);
+        let mut empty = RiftRoll::new(0, 0);
         empty.closing(&status(RiftPhase::Running, false, 10));
         assert_eq!(empty.due(), None);
     }

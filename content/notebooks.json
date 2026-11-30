@@ -1,0 +1,23 @@
+[
+  {
+    "id": "bram_daybook",
+    "pages": ["blots", "well", "wayfarer", "lamps", "edge"],
+    "title": "daybook_keeper",
+    "elite": 0.02,
+    "chest": 0.15
+  },
+  {
+    "id": "copybook_margins",
+    "pages": ["first_line", "critique", "copy_room", "register", "cellar"],
+    "title": "margin_reader",
+    "elite": 0.02,
+    "chest": 0.15
+  },
+  {
+    "id": "tideline_almanac",
+    "pages": ["larks", "kites", "pressing", "fens", "tidestones"],
+    "title": "tide_reader",
+    "elite": 0.02,
+    "chest": 0.15
+  }
+]

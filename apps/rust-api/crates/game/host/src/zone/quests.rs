@@ -3,26 +3,34 @@
 //! (content moved on) is skipped.
 //!
 //! What `QuestDto` has no field for rides in its existing ones: a quest waiting at its turn-in
-//! NPC has bit 15 of `stage` set ([`READY_BIT`]); `counters` holds the 4 objective counters, then
+//! NPC has bit 14 of `stage` set ([`READY_BIT`]: the column is a `smallint`, and the API
+//! rejects a whole save whose stage does not fit in an `i16`); `counters` holds the 4 objective counters, then
 //! a bounty's fill (target, site, need, xp and gold as 16-bit halves) and the chosen branch;
 //! an active quest's `available_unix_ms` is its fail time.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_game_room::zone::ZoneStateRecord;
-use rb_game_ticket::mmo::{CharacterDto, JourneyDto, KeyDto, QuestDto, QuestState, ZoneStateDto};
+use rb_game_ticket::mmo::{
+    CharacterDto, JourneyDto, KeyDto, NemesisDto, QuestDto, QuestState, ZoneStateDto,
+};
 use rb_sim_content::ContentDb;
 use rb_sim_content::endgame::KEY_AFFIX_ROWS;
 use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_TITLES};
-use rb_sim_content::world::FlagScope;
+use rb_sim_content::world::{FlagScope, MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX};
 use rb_sim_world::zone::NONE;
 use rb_sim_world::zone::systems::quests::{
-    BossClaim, Fill, KEY_STACK, KeySlot, QUEST_SLOTS, QuestLog, QuestSlot, SlotState, WorldState,
-    world_counter_ids, world_flag_ids,
+    BossClaim, Fill, KEY_STACK, KeySlot, NEMESES, Nemesis, QUEST_SLOTS, QuestLog, QuestSlot,
+    SlotState, WorldState, world_counter_ids, world_flag_ids,
 };
 
 /// `QuestDto.stage` bit of a quest every stage of which is done (it waits for its turn-in).
-pub(crate) const READY_BIT: u16 = 0x8000;
+/// Bit 14, not 15: `character_quests.stage` is a `smallint` and `validate_save` rejects a stage
+/// above `i16::MAX`, which with bit 15 threw away every save of a character holding a ready
+/// quest (and the handoff of a zone change with it).
+pub(crate) const READY_BIT: u16 = 0x4000;
+const _: () =
+    assert!(READY_BIT > u8::MAX as u16 && (READY_BIT | u8::MAX as u16) <= i16::MAX as u16);
 
 fn lo(v: u32) -> i16 {
     (v & 0xFFFF) as u16 as i16
@@ -163,6 +171,15 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
             };
         }
     }
+    let mut slot = 0;
+    for n in &st.journey.nemeses {
+        if let Some(record) = nemesis_of(n, db)
+            && let Some(s) = log.nemeses.get_mut(slot)
+        {
+            *s = record;
+            slot += 1;
+        }
+    }
     log.bounties_done = st.journey.bounties_done;
     for (key, &(val, period)) in &st.journey.counters {
         if let Some(i) = db.counters.find(key)
@@ -179,9 +196,53 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
             log.titles.set(i);
         }
     }
+    for key in &st.journey.pages {
+        if let Some(bit) = page_bit(db, key) {
+            log.pages.set(bit);
+        }
+    }
     let id = super::convert::parse_id(&c.character_id).unwrap_or([0; 16]);
     log.seed = u64::from_le_bytes([id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7]]);
     log
+}
+
+/// The [`QuestLog::pages`] bit of a saved page key `<notebook>.<page>`; `None` for a notebook or
+/// page this content does not have (the save keeps it as it is).
+fn page_bit(db: &ContentDb, key: &str) -> Option<usize> {
+    let (notebook, page) = key.split_once('.')?;
+    let n = db.notebooks.find(notebook).filter(|&n| n < MAX_NOTEBOOKS)?;
+    let nb = db.notebooks.get(n)?;
+    let p = (nb.pages.iter().take(NOTEBOOK_PAGES_MAX)).position(|k| k == page)?;
+    Some(n * NOTEBOOK_PAGES_MAX + p)
+}
+
+/// A saved nemesis in the sim's form; `None` when its monster or zone left the content.
+fn nemesis_of(n: &NemesisDto, db: &ContentDb) -> Option<Nemesis> {
+    let monster = db.monsters.find(&n.monster)? as u16;
+    let zone = db.zones.find(&n.zone)? as u16;
+    let mut out = Nemesis {
+        monster,
+        level: n.level.clamp(1, 99),
+        first: n.first,
+        second: n.second,
+        zone,
+        until_ms: n.until_unix_ms,
+        kills: n.kills,
+        ..Nemesis::EMPTY
+    };
+    // Rows past the eighth are never rolled (the sim's affix mask is 8 bits).
+    for i in n
+        .affixes
+        .iter()
+        .filter_map(|k| db.elite_affixes.find(k).filter(|&i| i < 8))
+    {
+        let len = usize::from(out.affix_len);
+        if len < out.affixes.len() && !out.affixes[..len].contains(&(i as u8)) {
+            out.affixes[len] = i as u8;
+            out.affix_len += 1;
+        }
+    }
+    Some(out)
 }
 
 /// A saved key's affixes as `keys.json` row bits. `None` when the stack is empty or names an
@@ -356,6 +417,32 @@ pub(crate) fn write_journey(
         }
     }
     out.boss_claims = claims;
+
+    let mut nemeses: Vec<NemesisDto> = (log.nemeses.iter())
+        .filter(|n| n.used())
+        .filter_map(|n| {
+            Some(NemesisDto {
+                monster: db.monsters.get(usize::from(n.monster))?.key.clone(),
+                level: n.level,
+                affixes: (n.affixes[..usize::from(n.affix_len)].iter())
+                    .filter_map(|&i| db.elite_affixes.get(usize::from(i)).map(|a| a.key.clone()))
+                    .collect(),
+                first: n.first,
+                second: n.second,
+                zone: db.zones.get(usize::from(n.zone))?.key.clone(),
+                until_unix_ms: n.until_ms,
+                kills: n.kills,
+            })
+        })
+        .collect();
+    // A nemesis whose monster or zone this build does not know stays for a build that does.
+    nemeses.extend(
+        (prior.nemeses.iter())
+            .filter(|n| nemesis_of(n, db).is_none())
+            .cloned(),
+    );
+    nemeses.truncate(NEMESES);
+    out.nemeses = nemeses;
     let mut counters = BTreeMap::new();
     for (k, &v) in &prior.counters {
         if db.counters.find(k).is_none() {
@@ -386,6 +473,21 @@ pub(crate) fn write_journey(
         }
     }
     out.titles = titles;
+
+    let mut pages = Vec::new();
+    for (n, nb) in db.notebooks.rows().iter().enumerate().take(MAX_NOTEBOOKS) {
+        for (p, page) in nb.pages.iter().enumerate().take(NOTEBOOK_PAGES_MAX) {
+            if log.pages.has(n * NOTEBOOK_PAGES_MAX + p) {
+                pages.push(format!("{}.{page}", nb.key));
+            }
+        }
+    }
+    for k in &prior.pages {
+        if page_bit(db, k).is_none() && !pages.contains(k) {
+            pages.push(k.clone());
+        }
+    }
+    out.pages = pages;
 }
 
 /// Builds the room's [`ZoneStateRecord`] from a stored [`ZoneStateDto`] (P23). A key this
@@ -503,6 +605,44 @@ mod tests {
         assert_eq!(loaded.counter(kit, CounterReset::Daily, next_day), 0);
     }
 
+    /// Torn pages (issue #195) go to the journey by `<notebook>.<page>` key and load back into
+    /// the same bits; a page this build does not know is kept (M5).
+    #[test]
+    fn torn_pages_survive_a_save_round_trip() {
+        let content = content();
+        let db = &content.db;
+        let nb = db.notebooks.get(1).unwrap();
+        let mut log = QuestLog::new();
+        log.pages.set(NOTEBOOK_PAGES_MAX);
+        log.pages.set(NOTEBOOK_PAGES_MAX + 3);
+        let mut prior = JourneyDto::default();
+        prior.pages.push("a_later_notebook.p1".into());
+        let mut saved = JourneyDto::default();
+        write_journey(&log, &prior, &mut saved, db);
+        assert_eq!(
+            saved.pages,
+            [
+                format!("{}.{}", nb.key, nb.pages[0]),
+                format!("{}.{}", nb.key, nb.pages[3]),
+                "a_later_notebook.p1".to_string(),
+            ]
+        );
+        // Through JSON and back into a fresh log.
+        let json = serde_json::to_string(&saved).unwrap();
+        let back: JourneyDto = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.pages, saved.pages);
+        let mut loaded = QuestLog::new();
+        for k in &back.pages {
+            if let Some(bit) = page_bit(db, k) {
+                loaded.pages.set(bit);
+            }
+        }
+        assert_eq!(loaded.pages, log.pages);
+        // An old save without the field reads as no pages.
+        let old: JourneyDto = serde_json::from_str("{}").unwrap();
+        assert!(old.pages.is_empty());
+    }
+
     /// World flags and counters go to the zone state by key and come back (§5.4); character
     /// flags and counters never do.
     #[test]
@@ -532,5 +672,46 @@ mod tests {
         let mut other = dto.clone();
         other.world_flags = vec!["gone".into(), "met_the_clerk".into()];
         assert_eq!(zone_state_record(&other, db).world.flags, 0);
+    }
+
+    /// A nemesis is saved by content key and loads back the same (§14.10); one whose monster
+    /// this build does not know is kept for a build that does (M5).
+    #[test]
+    fn nemeses_survive_a_save() {
+        let content = content();
+        let db = &content.db;
+        let mut log = QuestLog::new();
+        log.nemeses[0] = Nemesis {
+            monster: db.monsters.find("bristlehog").unwrap() as u16,
+            level: 14,
+            affixes: [2, 0, 5, 0],
+            affix_len: 3,
+            first: 3,
+            second: 6,
+            zone: db.zones.find("hearthmere").unwrap() as u16,
+            until_ms: 1_800_000_000_000,
+            kills: 2,
+        };
+        let later = NemesisDto {
+            monster: "a_later_monster".into(),
+            zone: "hearthmere".into(),
+            ..NemesisDto::default()
+        };
+        let prior = JourneyDto {
+            nemeses: vec![later.clone()],
+            ..JourneyDto::default()
+        };
+        let mut saved = JourneyDto::default();
+        write_journey(&log, &prior, &mut saved, db);
+        assert_eq!(saved.nemeses.len(), 2);
+        assert_eq!(saved.nemeses[0].monster, "bristlehog");
+        assert_eq!(saved.nemeses[0].zone, "hearthmere");
+        assert_eq!(saved.nemeses[0].affixes.len(), 3);
+        assert_eq!(saved.nemeses[1], later);
+        assert_eq!(nemesis_of(&saved.nemeses[0], db), Some(log.nemeses[0]));
+        assert_eq!(nemesis_of(&later, db), None);
+        let mut none = JourneyDto::default();
+        write_journey(&QuestLog::new(), &JourneyDto::default(), &mut none, db);
+        assert!(none.nemeses.is_empty());
     }
 }

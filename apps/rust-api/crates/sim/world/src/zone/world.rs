@@ -32,8 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression,
-    pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
+    ai, allies, arena, combat, crafting, discover, loot, mail, market, mounts, movement, nemesis,
+    pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing,
+    vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -88,6 +89,8 @@ pub struct ZoneConfig {
     pub lair: u16,
     /// A rift instance (§14.3): the keystone level, 0 for a normal rift.
     pub rift: Option<u8>,
+    /// The week (`quests::week_of`) of a weekly rift instance (#198), 0 for any other.
+    pub rift_week: u16,
 }
 
 impl ZoneConfig {
@@ -110,6 +113,7 @@ impl ZoneConfig {
             key_affixes: 0,
             lair: NONE,
             rift: None,
+            rift_week: 0,
         }
     }
 
@@ -794,6 +798,8 @@ pub struct ZoneWorld {
     pub(crate) endgame: endgame::EndgameState,
     /// The run of a rift instance (P25).
     pub(crate) rift: rift::RiftState,
+    /// Nemeses hunting their owners (§14.10).
+    pub(crate) nemesis: nemesis::NemesisState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
@@ -927,6 +933,7 @@ impl ZoneWorld {
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
+            nemesis: nemesis::NemesisState::new(na),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
@@ -975,6 +982,7 @@ impl ZoneWorld {
         arena::forget(self, slot);
         endgame::reset(self, slot);
         pets::reset(self, slot);
+        nemesis::forget(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -1150,6 +1158,7 @@ impl ZoneWorld {
         pvp::forget(self, i);
         arena::forget(self, i);
         pets::leave(self, i);
+        nemesis::forget(self, i);
         typing::leave(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
@@ -1261,6 +1270,12 @@ impl ZoneWorld {
     #[inline]
     pub fn name_colour(&self, slot: u16) -> pvp::NameColour {
         pvp::name_colour(self, slot)
+    }
+
+    /// Whether avatar `slot` rides its mount this tick (§13.3).
+    #[inline]
+    pub fn riding(&self, slot: u16) -> bool {
+        mounts::riding(self, slot)
     }
 
     /// Avatar `a` may hurt avatar `b` now (§15.1).
@@ -1753,6 +1768,8 @@ impl ZoneWorld {
             h.f32(ai.cd);
             h.f32(ai.scd);
             h.u32(u32::from(ai.phase));
+            h.f32(ai.flee_t);
+            h.u32(u32::from(ai.drips));
             for (t, v) in m.threat[i].entries {
                 h.u32(u32::from(t));
                 h.f32(v);
@@ -1784,6 +1801,7 @@ impl ZoneWorld {
         endgame::hash_state(&mut h, self);
         pets::hash(&mut h, self);
         rift::hash_state(&mut h, self);
+        nemesis::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

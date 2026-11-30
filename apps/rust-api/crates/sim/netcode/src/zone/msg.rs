@@ -21,7 +21,7 @@ use rb_sim_world::zone::systems::market::MarketOp;
 use rb_sim_world::zone::systems::pets::PetOrder;
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::{KEY_SLOTS, QuestOp};
-use rb_sim_world::zone::systems::rift::{OPEN_KEYSTONE, OPEN_NORMAL};
+use rb_sim_world::zone::systems::rift::{OPEN_KEYSTONE, OPEN_NORMAL, OPEN_WEEKLY};
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
 use rb_sim_world::zone::{
@@ -245,11 +245,12 @@ pub enum ActionOp {
     Summon {
         boss: u16,
     },
-    /// Open a rift at a town's obelisk: `how` 0 with a rift key, 1 with the keystone (P25).
+    /// Open a rift at a town's obelisk: `how` 0 with a rift key, 1 with the keystone (P25), 2
+    /// this week's weekly rift (#198).
     OpenRift {
         how: u8,
     },
-    /// An order to the own companions (`PetOrder`: 0 attack, 1 guard, 2 heel).
+    /// An order to the own companions (`PetOrder`: 0 attack, 1 guard, 2 heel, 3 town).
     Pet {
         order: u8,
     },
@@ -799,7 +800,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
         }
         ActionOp::Summon { boss } => ZoneCommandKind::Endgame(EndgameOp::Summon(boss)),
         ActionOp::OpenRift { how } => {
-            if how != OPEN_NORMAL && how != OPEN_KEYSTONE {
+            if how != OPEN_NORMAL && how != OPEN_KEYSTONE && how != OPEN_WEEKLY {
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Endgame(EndgameOp::OpenRift(how))

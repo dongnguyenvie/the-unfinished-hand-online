@@ -43,7 +43,7 @@ Run `nvm use` first and use the pinned pnpm.
 
 ```sh
 pnpm generate                 # needed once, and after contract, sim or content changes
-pnpm check                    # fmt, clippy, contract, content, structure, naming, ESLint, types
+pnpm check                    # fmt, clippy, contract, content, structure, naming, shaders, ESLint, types
 ```
 
 **Definition of done:** `pnpm check` is green **and** what you touched builds:
@@ -90,7 +90,7 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `auth`, `auth-phone`, `market`, `party-chat`, `friends`, `chat-history`, `map-chat`, `auto-walk`, `click-talk`, `follow-online`, `online-panel`, `pk-duel`, `player-menu`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `first-visit`, `loader`, `render-perf`, `power`, `soak`, `leak-dom`, `reconnect`, `site-shots`, `intro-video`, `night-look`, `hp-bars`, `wanderers`, `mobile`; `pnpm e2e list`): it starts a
+(`story-ch1`, `auth`, `auth-phone`, `market`, `party-chat`, `friends`, `chat-history`, `map-chat`, `auto-walk`, `click-talk`, `follow-online`, `online-panel`, `pk-duel`, `player-menu`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `first-visit`, `loader`, `render-perf`, `perf-bench`, `power`, `soak`, `smooth-play`, `leak-dom`, `reconnect`, `site-shots`, `intro-video`, `night-look`, `hp-bars`, `drop-beams`, `drop-labels`, `wanderers`, `mobile`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the
@@ -98,6 +98,8 @@ loopback-only `/debug/*` routes (ops, presets, `/debug/otp`).
 `pnpm load:zone` is the zone load test (mmo T2) on the same throwaway stack: `rb_bin_loadbot --scenario zone`, with
 server metrics, CPU, RAM, Redis and Postgres load in `docs/playtest/runs/load-zone/<label>/` (a load task only).
 `pnpm load:ramp` runs it at rising bot counts until a server budget breaks (`<prefix>/ramp.md`).
+`pnpm perf:bench` is the client perf bench (headed Chrome, town, field and boss at Graphics Low and Auto, `bench.json`);
+`pnpm perf:compare base.json head.json` flags regressions ([performance](docs/performance.md#perf-bench-2026-11-30)).
 
 - The kit is **never** in a production build: new debug code goes behind `#[cfg(feature = "debug-tools")]` or
   `import.meta.env.VITE_DEBUG_TOOLS`. `pnpm check:prod-build` proves a production web bundle and release binaries hold
@@ -132,6 +134,8 @@ Every mode is a zone room (mode ids 5 to 11). The arena shooter's modes (ids 1 t
 - `packages/renderer-three/src/pencil/vendor` and `apps/web/src/features/world/styles` are vendored from
   procedural-rpg (MIT): keep them close to the reference and keep `THIRD_PARTY_NOTICES.md`
   ([docs/specs/look-port.md](docs/specs/look-port.md)).
+- GLSL must suit ANGLE Metal on older iOS: read `gl_VertexID` as `int(gl_VertexID)` and give min/max/clamp a vector, not
+  a bare number, beside a vector argument (`max(q, vec3(0.0))`). `pnpm check` runs `scripts/check-shaders.mjs` for both.
 - `pnpm check:strip` is the fork guide's leftover check ([docs/new-project.md](docs/new-project.md)). It fails in
   this repository by design and is not part of `pnpm check`.
 

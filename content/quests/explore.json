@@ -2,14 +2,14 @@
   {
     "id": "ghost_roads",
     "kind": "explore",
-    "level": 4,
+    "level": 10,
     "giver": {
       "auto": {
         "world_hour_in": [18, 21]
       }
     },
     "requires": {
-      "chapter_ge": "first_term"
+      "all": [{ "chapter_ge": "first_term" }, { "level_ge": 10 }]
     },
     "stages": [
       {
@@ -95,7 +95,7 @@
           }
         ],
         "next": {
-          "stage": "ring_2"
+          "stage": "to_ring_2"
         }
       },
       {
@@ -122,16 +122,13 @@
             "show_on_map": true
           }
         ],
-        "requires": {
-          "level_ge": 25
-        },
         "on_complete": [
           {
             "start_dialogue": "walk_cairn"
           }
         ],
         "next": {
-          "stage": "ring_3"
+          "stage": "to_ring_3"
         }
       },
       {
@@ -158,16 +155,13 @@
             "show_on_map": true
           }
         ],
-        "requires": {
-          "level_ge": 45
-        },
         "on_complete": [
           {
             "start_dialogue": "walk_cairn"
           }
         ],
         "next": {
-          "stage": "ring_4"
+          "stage": "to_ring_4"
         }
       },
       {
@@ -194,22 +188,57 @@
             "show_on_map": true
           }
         ],
-        "requires": {
-          "all": [
-            {
-              "level_ge": 92
-            },
-            {
-              "flag": "dog_ears_open"
-            }
-          ]
-        },
         "on_complete": [
           {
             "start_dialogue": "walk_cairn"
           }
         ],
         "next": "done"
+      },
+      {
+        "id": "to_ring_2",
+        "objectives": [
+          {
+            "kind": {
+              "reach_level": {
+                "level": 25
+              }
+            }
+          }
+        ],
+        "next": {
+          "stage": "ring_2"
+        }
+      },
+      {
+        "id": "to_ring_3",
+        "objectives": [
+          {
+            "kind": {
+              "reach_level": {
+                "level": 45
+              }
+            }
+          }
+        ],
+        "next": {
+          "stage": "ring_3"
+        }
+      },
+      {
+        "id": "to_ring_4",
+        "objectives": [
+          {
+            "kind": {
+              "reach_level": {
+                "level": 70
+              }
+            }
+          }
+        ],
+        "next": {
+          "stage": "ring_4"
+        }
       }
     ],
     "rewards": [

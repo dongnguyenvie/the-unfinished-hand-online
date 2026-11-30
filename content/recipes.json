@@ -555,5 +555,161 @@
       { "material": "crag_shard", "count": 5 }
     ],
     "chapter": "first_term"
+  },
+  {
+    "id": "sepia_inkwell",
+    "base": "inkwell",
+    "rarity": "legendary",
+    "ilvl": [46, 55],
+    "gold": 2200,
+    "materials": [
+      { "material": "thread", "count": 12 },
+      { "material": "inkstone", "count": 3 },
+      { "material": "oak_gall", "count": 4 }
+    ],
+    "chapter": "overdrawn",
+    "house": "sepia",
+    "min_rep": 300,
+    "uses_aspect": true
+  },
+  {
+    "id": "graphite_jerkin",
+    "base": "jerkin",
+    "rarity": "legendary",
+    "ilvl": [46, 55],
+    "gold": 2300,
+    "materials": [
+      { "material": "thread", "count": 12 },
+      { "material": "inkstone", "count": 3 },
+      { "material": "oak_gall", "count": 4 }
+    ],
+    "chapter": "overdrawn",
+    "house": "graphite",
+    "min_rep": 300,
+    "uses_aspect": true
+  },
+  {
+    "id": "chalk_staff",
+    "base": "staff",
+    "rarity": "legendary",
+    "ilvl": [46, 55],
+    "gold": 2300,
+    "materials": [
+      { "material": "thread", "count": 12 },
+      { "material": "inkstone", "count": 3 },
+      { "material": "oak_gall", "count": 4 }
+    ],
+    "chapter": "overdrawn",
+    "house": "chalk",
+    "min_rep": 300,
+    "uses_aspect": true
+  },
+  {
+    "id": "sepia_ring",
+    "base": "ring",
+    "rarity": "legendary",
+    "ilvl": [72, 82],
+    "gold": 4200,
+    "materials": [
+      { "material": "thread", "count": 16 },
+      { "material": "inkstone", "count": 4 },
+      { "material": "lampblack", "count": 3 }
+    ],
+    "chapter": "margin",
+    "house": "sepia",
+    "min_rep": 600,
+    "uses_aspect": true
+  },
+  {
+    "id": "graphite_shield",
+    "base": "shield",
+    "rarity": "legendary",
+    "ilvl": [72, 82],
+    "gold": 4400,
+    "materials": [
+      { "material": "thread", "count": 16 },
+      { "material": "inkstone", "count": 4 },
+      { "material": "lampblack", "count": 3 }
+    ],
+    "chapter": "margin",
+    "house": "graphite",
+    "min_rep": 600,
+    "uses_aspect": true
+  },
+  {
+    "id": "chalk_robe",
+    "base": "robe",
+    "rarity": "legendary",
+    "ilvl": [72, 82],
+    "gold": 4400,
+    "materials": [
+      { "material": "thread", "count": 16 },
+      { "material": "inkstone", "count": 4 },
+      { "material": "lampblack", "count": 3 }
+    ],
+    "chapter": "margin",
+    "house": "chalk",
+    "min_rep": 600,
+    "uses_aspect": true
+  },
+  {
+    "id": "first_draft_greatsword",
+    "base": "greatsword",
+    "rarity": "legendary",
+    "ilvl": [95, 99],
+    "gold": 8000,
+    "materials": [
+      { "material": "thread", "count": 20 },
+      { "material": "inkstone", "count": 6 },
+      { "material": "lampblack", "count": 6 },
+      { "material": "fixative", "count": 1 }
+    ],
+    "chapter": "dog_ears",
+    "uses_aspect": true
+  },
+  {
+    "id": "first_draft_wand",
+    "base": "wand",
+    "rarity": "legendary",
+    "ilvl": [95, 99],
+    "gold": 7600,
+    "materials": [
+      { "material": "thread", "count": 20 },
+      { "material": "inkstone", "count": 6 },
+      { "material": "lampblack", "count": 6 },
+      { "material": "fixative", "count": 1 }
+    ],
+    "chapter": "dog_ears",
+    "uses_aspect": true
+  },
+  {
+    "id": "first_draft_jerkin",
+    "base": "jerkin",
+    "rarity": "legendary",
+    "ilvl": [95, 99],
+    "gold": 7600,
+    "materials": [
+      { "material": "thread", "count": 20 },
+      { "material": "inkstone", "count": 6 },
+      { "material": "lampblack", "count": 6 },
+      { "material": "fixative", "count": 1 }
+    ],
+    "chapter": "dog_ears",
+    "uses_aspect": true
+  },
+  {
+    "id": "first_draft_amulet",
+    "base": "amulet",
+    "rarity": "legendary",
+    "ilvl": [95, 99],
+    "gold": 7200,
+    "materials": [
+      { "material": "thread", "count": 20 },
+      { "material": "inkstone", "count": 6 },
+      { "material": "lampblack", "count": 6 },
+      { "material": "fixative", "count": 1 }
+    ],
+    "chapter": "dog_ears",
+    "uses_aspect": true
   }
 ]

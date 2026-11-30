@@ -350,7 +350,11 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u
         O::ClearDungeon { .. } => "clear_dungeon",
         O::ClearRift { .. } => "clear_rift",
         O::Craft { .. } => "craft",
-        O::ReachLevel { .. } => "reach_level",
+        O::ReachLevel { level, mastery } => {
+            let what = if *mastery { "mastery" } else { "level" };
+            (table, target) = (what, level.to_string());
+            "reach_level"
+        }
         O::UseSkill { skill, tag } => {
             if let Some(s) = skill {
                 table = "skill";
@@ -662,7 +666,8 @@ fn areas(db: &ContentDb) -> Value {
                     true,
                     (x0 + x1) * 0.5,
                     (z0 + z1) * 0.5,
-                    (x1 - x0).abs().max((z1 - z0).abs()) * 0.5,
+                    // The inscribed circle: the client never marks ground the server rejects.
+                    (x1 - x0).abs().min((z1 - z0).abs()) * 0.5,
                 ),
                 _ => (false, 0.0, 0.0, 0.0),
             };

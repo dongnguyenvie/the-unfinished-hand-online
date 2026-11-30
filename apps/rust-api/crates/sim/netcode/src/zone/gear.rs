@@ -18,7 +18,7 @@ use rb_sim_world::rpg::items::{
 };
 use rb_sim_world::rpg::stats::{Derived, xp_to_next};
 use rb_sim_world::rpg::tree::{BAR_SIZE, MAX_TREE_NODES};
-use rb_sim_world::zone::{LOADOUTS, MeditationView, ProgressState};
+use rb_sim_world::zone::{CodexBitset, LOADOUTS, MeditationView, ProgressState};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -48,6 +48,8 @@ pub const GEAR_TREE: usize = MAX_TREE_NODES;
 const LOADOUT_BYTES: usize = 1 + BAR_SIZE * 2 + 1;
 /// Meditation: flags, then the seconds meditated today and the day's cap.
 const MEDITATION_BYTES: usize = 1 + 2 * 4;
+/// Words of the aspect codex (the Commonplace Book, mmo.md §13.6): bit `i` is aspect `i`.
+pub const GEAR_CODEX_WORDS: usize = 8;
 /// The step `meditation_s` is sent in, so sitting does not resend the block every second.
 const MEDITATION_STEP_S: u32 = 15;
 /// Attributes, stat points left, mastery level, bonus skill points (u16 each), one rank per
@@ -58,7 +60,8 @@ const PROGRESS_BYTES: usize = 4 * 2
     + GEAR_TREE
     + GEAR_SHEET * 4
     + LOADOUTS * LOADOUT_BYTES
-    + MEDITATION_BYTES;
+    + MEDITATION_BYTES
+    + GEAR_CODEX_WORDS * 8;
 
 /// `GearProgress::meditation` bits.
 pub mod meditation_flags {
@@ -281,6 +284,8 @@ pub struct GearProgress {
     /// Seconds meditated today (in 15 s steps) and the day's cap.
     pub meditation_s: u32,
     pub meditation_cap_s: u32,
+    /// The aspect codex: bit `i` of the bitset is aspect `i` learned.
+    pub codex: [u64; GEAR_CODEX_WORDS],
 }
 
 impl Default for GearProgress {
@@ -297,6 +302,7 @@ impl Default for GearProgress {
             meditation: 0,
             meditation_s: 0,
             meditation_cap_s: 0,
+            codex: [0; GEAR_CODEX_WORDS],
         }
     }
 }
@@ -369,6 +375,14 @@ impl GearProgress {
                 };
             self.meditation_s = m.today_s / MEDITATION_STEP_S * MEDITATION_STEP_S;
             self.meditation_cap_s = m.cap_s;
+        }
+        self
+    }
+
+    /// Adds the aspect codex.
+    pub fn with_codex(mut self, codex: Option<&CodexBitset>) -> Self {
+        if let Some(c) = codex {
+            self.codex = c.words;
         }
         self
     }
@@ -504,6 +518,10 @@ impl<'a> GearWriter<'a> {
         self.out[self.at + 1..self.at + 5].copy_from_slice(&p.meditation_s.to_le_bytes());
         self.out[self.at + 5..self.at + 9].copy_from_slice(&p.meditation_cap_s.to_le_bytes());
         self.at += MEDITATION_BYTES;
+        for word in p.codex {
+            self.out[self.at..self.at + 8].copy_from_slice(&word.to_le_bytes());
+            self.at += 8;
+        }
         Ok(())
     }
 
@@ -664,6 +682,15 @@ impl GearView {
                 |at: usize| u32::from_le_bytes([msg[at], msg[at + 1], msg[at + 2], msg[at + 3]]);
             self.progress.meditation_s = u(p + 1);
             self.progress.meditation_cap_s = u(p + 5);
+            p += MEDITATION_BYTES;
+            for (word, b) in self
+                .progress
+                .codex
+                .iter_mut()
+                .zip(msg[p..].as_chunks::<8>().0)
+            {
+                *word = u64::from_le_bytes(*b);
+            }
         }
         self.seq = self.seq.wrapping_add(1);
         Ok(sections)
@@ -695,6 +722,8 @@ mod tests {
         progress.meditation_s = 615;
         progress.meditation_cap_s = 14_400;
         progress.sheet[GEAR_SHEET - 1] = 0x4120_0000;
+        progress.codex[0] = 1 << 5;
+        progress.codex[GEAR_CODEX_WORDS - 1] = 1 << 63;
         let mut buf = [0u8; GEAR_MAX];
         let mut w = GearWriter::new(&mut buf, 9).expect("header");
         w.items(&[(34, &item)]).expect("items");

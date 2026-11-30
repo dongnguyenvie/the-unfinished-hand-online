@@ -37,22 +37,23 @@ pub use events::{
     EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
 };
 pub use gear::{
-    BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_MAX,
-    GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress, GearView, GearWriter, ITEM_BYTES,
-    ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, SavedLoadout, counts_of,
-    gear_sections, item_at, item_block, item_flags, meditation_flags, own_slot,
+    BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_CODEX_WORDS, GEAR_COUNTS_PER_MSG,
+    GEAR_ITEMS_PER_MSG, GEAR_MAX, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress,
+    GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP,
+    SLOT_SHOP, SavedLoadout, counts_of, gear_sections, item_at, item_block, item_flags,
+    meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
-pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal};
+pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
     ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT, NO_SKILL, OWNER_STATUSES,
-    OwnerEndgame, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus,
-    owner_sections, rift_state,
+    BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
+    NO_SKILL, OWNER_STATUSES, OwnerEndgame, OwnerNemesis, OwnerPet, OwnerPets, OwnerPursuit,
+    OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -78,8 +79,13 @@ const _: () = assert!(
 /// section; quest UI: `Journal` and the tree ranks, bonus points and sheet numbers of
 /// `OwnerGear`'s progress section; story pieces: bounty rows in `Journal`, and the saved
 /// loadouts and meditation of the progress section; chat bubbles: `ActionOp::Typing` and event
-/// kind 47).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000f;
+/// kind 47; upgrade glow: the weapon's upgrade level in an avatar's `EntityInfo.value` bits
+/// 16..24; torn pages: the page bits at the end of `Journal` and the page quest code; weekly
+/// rift: the `WEEKLY` bit of `rift_state`, the weekly and chest bits of the rift quest code and
+/// `OpenRift` 2; nemeses: three nemesis entries at the end of the `ENDGAME` owner section; mounts: the
+/// 11th worn slot of `OwnerGear` and `zflags::MOUNTED` on an avatar; the Commonplace Book: the
+/// aspect codex at the end of `OwnerGear`'s progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0016;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -88,8 +94,8 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions and the pursuit fit (571 bytes).
-pub const OWNER_STATE_MAX: usize = 576;
+/// the companions, the pursuit and the nemeses fit (592 bytes).
+pub const OWNER_STATE_MAX: usize = 600;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
 

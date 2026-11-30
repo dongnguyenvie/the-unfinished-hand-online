@@ -335,6 +335,24 @@ impl SeasonStore for PgStore {
         Ok(res.rows_affected() > 0)
     }
 
+    async fn season_reward_granted(
+        &self,
+        conn: Conn<'_>,
+        season: u16,
+        reward: &str,
+    ) -> Result<bool, DbError> {
+        let mut g = conn.acquire().await?;
+        let (granted,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM season_rewards WHERE season = $1 AND reward = $2)",
+        )
+        .bind(realm_db(season))
+        .bind(reward)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(granted)
+    }
+
     async fn season_rewards_of(
         &self,
         conn: Conn<'_>,

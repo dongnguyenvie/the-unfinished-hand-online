@@ -16,7 +16,7 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{arena, combat, pets, quests, zones};
+use crate::zone::systems::{arena, combat, minions, pets, quests, zones};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -467,6 +467,15 @@ pub fn name_colour(w: &ZoneWorld, slot: u16) -> NameColour {
     }
 }
 
+/// Avatar `a` is flagged for PvP: an aggressor, in free-kill mode or fighting a duel. A
+/// flagged avatar does not ride (`mmo.md` §13.3).
+#[inline]
+pub(crate) fn flagged(w: &ZoneWorld, a: usize) -> bool {
+    w.pvp.per.get(a).is_some_and(|s| {
+        s.aggressor > 0.0 || s.mode == PkMode::FreeKill || s.duel.phase == DuelPhase::Fight
+    })
+}
+
 /// Avatar `a` is in a fight with players: no free heal from a gear swap (the P5 recompile rule).
 #[inline]
 pub(crate) fn engaged(w: &ZoneWorld, a: usize) -> bool {
@@ -719,7 +728,9 @@ pub(crate) fn hit_avatar(
 
 /// One hit of a companion of avatar `a` on avatar `b` (`pets`): the same gate as every PvP hit
 /// ([`can_damage`]: area policy, safe spots, level floor, duel, PK modes), the owner takes the
-/// aggressor flag and the kill, and a duel stops at 1 hp. `base` is already scaled for PvP.
+/// aggressor flag and the kill, and a duel stops at 1 hp. `base` is already scaled for PvP; the hit
+/// is the shared minion hit ([`minions::attacker`]).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pet_hit_avatar(
     w: &mut ZoneWorld,
     a: usize,
@@ -728,6 +739,7 @@ pub(crate) fn pet_hit_avatar(
     element: Element,
     x: f32,
     z: f32,
+    hp_frac: f32,
 ) {
     if base <= 0.0 || !can_damage(w, a, b) {
         return;
@@ -739,15 +751,7 @@ pub(crate) fn pet_hit_avatar(
     let mb = w.avatars.mv[b];
     let distance = sqrt(len2(mb.x - x, mb.z - z));
     let res = {
-        let att = AttackerView {
-            level: w.avatars.sheet[a].level,
-            totals: None,
-            main_mult: 1.0,
-            crit_chance: 0.0,
-            crit_mult: 1.0,
-            hp_frac: 1.0,
-            is_player: false,
-        };
+        let att = minions::attacker(&w.avatars, a, hp_frac);
         let d = &w.avatars.build[b].derived;
         let lb = &w.avatars.life[b];
         let dv = DefenderView {
@@ -763,7 +767,7 @@ pub(crate) fn pet_hit_avatar(
             is_player: true,
             distance,
         };
-        let spec = HitSpec::new(base, element, &[SkillTag::Minion], false);
+        let spec = HitSpec::new(base, element, &minions::TAGS, true);
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
     if res.dodged {

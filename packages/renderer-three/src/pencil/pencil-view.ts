@@ -10,6 +10,8 @@ import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
+import type { DungeonGen } from './dungeon-ground';
+import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
@@ -98,7 +100,7 @@ export type PencilGraphics = 'auto' | 'high' | 'medium' | 'low';
 
 export interface PencilViewOptions {
   seed?: number;
-  /** The Graphics setting (default 'auto'). */
+  /** The Graphics setting (default 'low', as the Settings default). */
   graphics?: PencilGraphics;
   /** The same as `graphics: 'low'` (the `?lite` URL flag). */
   lite?: boolean;
@@ -155,7 +157,13 @@ export interface ScreenPoint {
 }
 
 export class PencilView {
-  readonly world: World;
+  /** The ground drawn: the overworld, or a dungeon's after `setGround`. */
+  world: World;
+  /** The overworld, kept while a dungeon's ground is shown. */
+  private readonly overworld: World;
+  /** The ground `setGround` last chose: 0 the overworld, else `1 + theme` with its seed. */
+  private groundKind = 0;
+  private groundSeed = 0;
   readonly renderer: Renderer;
   /** Item looks and worn outfits, and the pass that draws them. */
   readonly gear: GearPass;
@@ -202,17 +210,17 @@ export class PencilView {
   private pz = 0;
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
-    this.world = new World(opts.seed ?? GAME.SEED);
+    this.world = this.overworld = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, {
-      graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto'),
+      graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
       worldSplit: opts.worldSplit,
     });
     this.gear = new GearPass(this.renderer.gl);
     this.sprites = new SpriteCache(this.renderer.gl);
-    // Every program compiles from the start, in the background where the browser can (issue 119).
-    this.gear.warm();
-    this.sprites.prepare();
+    // Every program compiles from the start, in the background where the browser can (issue 119); both draw into the
+    // entity target, so warmNext() warms them after the figures (issue 168).
+    this.renderer.warmExtra.push(this.gear.warm(), this.sprites.prepare());
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
     this.ambient = {
@@ -265,6 +273,29 @@ export class PencilView {
   /** The ground (or water) height at a point, for something placed once. May build a chunk: not per frame. */
   surfaceAt(x: number, z: number): number {
     return this.world.surface(x, z) as number;
+  }
+
+  /**
+   * The ground of the zone (once per zone, from its welcome): `gen` a dungeon's generator (`dungeonGen`) for `kind`
+   * (`1 + theme`) and `seed` (nothing changes without it), null for the overworld. The world textures rebuild
+   * around the camera.
+   */
+  setGround(kind: number, seed: number, gen: (() => DungeonGen) | null): void {
+    if (kind === this.groundKind && (kind === 0 || seed === this.groundSeed)) return;
+    if (kind !== 0 && !gen) return;
+    this.groundKind = kind;
+    this.groundSeed = seed;
+    let world = this.overworld;
+    if (kind !== 0 && gen) {
+      const g = gen();
+      world = new World(seed, g);
+      g.height = (x, z) => world.height(x, z) as number;
+    }
+    this.world = world;
+    this.renderer.setWorld(world);
+    this.siteCount = 0;
+    this.sitesAt[0] = Infinity;
+    this.sitesAt[1] = Infinity;
   }
 
   /** Builds the world textures around a point at once (a load screen, not a frame). */
@@ -347,20 +378,62 @@ export class PencilView {
   }
 
   /**
-   * Builds one more figure program for its first draw ahead of time (renderer.js warmNext); false when none was ready.
-   * Each holds the GPU for up to about 2 s on Windows: for a screen where that does not show (the title).
+   * Builds one more program for its first draw ahead of time (renderer.js warmNext: every figure, then the gear and the
+   * sprite composite); false when none was ready (none left, one still linking, or no frame drawn yet). Each holds the
+   * GPU for up to about 2 s on Windows: for a screen where that does not show (the loading screen, a zone's entry).
    */
   warmNext(): boolean {
     return this.renderer.warmNext();
   }
 
   /**
+   * From now on only these figure archetypes (and those asked for later) compile after the first frame, and
+   * `warmNext()` warms them in this order (renderer.js want, issue 168). Without a call every figure does; null adds
+   * every figure to the list.
+   */
+  wantFigures(ids: Iterable<string> | null): void {
+    this.renderer.want(ids);
+  }
+
+  /** The share of `warmNext()`'s programs drawn at least once (0 to 1); 0 before the first frame. */
+  warmProgress(): number {
+    return this.renderer.warmProgress();
+  }
+
+  /**
+   * The debug kit's hitch log (issue 168): `firstDraw` gets each program's name at its first draw (a warm-up's too),
+   * `note` what Auto changed (`auto scale 0.71`, `auto world quality low`) and what a resize made again (the canvas, the
+   * world or the figure targets, with their size). Null removes them.
+   */
+  watchHitches(firstDraw: ((name: string) => void) | null, note: ((what: string) => void) | null): void {
+    const gl = this.renderer.gl as WebGL2RenderingContext & {
+      onFirstDraw?: ((name: string) => void) | null;
+      onNote?: ((what: string) => void) | null;
+    };
+    gl.onFirstDraw = firstDraw;
+    gl.onNote = note;
+  }
+
+  /**
    * True where a program's first draw (the first frame, `warmNext()`) holds the GPU process, and with it the painting of
-   * the whole page, for 0.5–3 s: ANGLE D3D11 (Chrome and Edge on Windows). A screen with fields to type in then saves
-   * that work for when the player is not typing (mmo-boot.tsx).
+   * the whole page, for 0.5–3 s: ANGLE D3D11 (Chrome and Edge on Windows). The loading screen then stays until every
+   * program is warmed (mmo-boot.tsx, issue 168).
    */
   get heavyFirstDraws(): boolean {
     return this.renderer.heavyFirstDraws === true;
+  }
+
+  /** The internal scale of the world pass: what Auto graphics reached, or the preset's (the performance report). */
+  get renderScale(): number {
+    return Number(this.renderer.scale) || 0;
+  }
+
+  /** The WebGL renderer string, unmasked where the browser allows (`WEBGL_debug_renderer_info`), else the masked one. */
+  gpuName(): string {
+    const gl = this.renderer.gl as WebGL2RenderingContext;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    return typeof name === 'string' ? name : '';
   }
 
   /** The share of the programs linked (0 to 1). */
@@ -556,6 +629,7 @@ export class PencilView {
     const world = this.world;
     this.batches.forEach(resetBatch);
     this.gear.begin();
+    this.gear.still = this.renderer.quality === 'low';
     const sprites = this.sprites;
     const ent = this.renderer.targets.ent;
     sprites.begin(cam, ent.width, ent.height, scene.time, p, scene.target);
@@ -705,6 +779,8 @@ export class PencilView {
     f.focus = cam.target;
     this.fx.write(this.renderer.fxDensity, cam);
     this.guide.drawWorld(this.fx, this.surfaceOf, p.x, p.z, time);
+    const focus = cam.target as V3;
+    putDropBeams(this.fx, ents, focus[0], focus[2], this.renderer.quality === 'low');
     this.minimap(scene);
     return f;
   }
@@ -830,7 +906,8 @@ export class PencilView {
       const m = marks[i] as { x: number; z: number; r?: number };
       if ((m.r ?? 0) > 0) mm.add(m, 6, m.r);
     }
-    // Then the guide: the minimap holds 32 blips, and the trail and the pin matter more than a far camp.
+    // Then the way out and the guide: the minimap holds 32 blips, and these matter more than a far camp or a crowd.
+    if (scene.exit) mm.add(scene.exit, 2, 4.5);
     const rect = mm.rect;
     this.guide.drawMap(mm, p.x, p.z, (rect[2] as number) * (rect[3] as number));
     const sx = p.x - this.sitesAt[0];
@@ -849,8 +926,13 @@ export class PencilView {
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e, 1, 2.6);
+      else if (e.kind === 'monster' && !e.dead && e.nemesis) mm.add(e, 9, 3.4);
       else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
-      else if (e.kind === 'drop') mm.add(e, 3, 1.4);
+      else if (e.kind === 'drop') {
+        // A great drop is a larger blip in its rarity's pencil, ringed (minimap.js kinds 7 and 8).
+        const great = dropBlip(e);
+        mm.add(e, great < 0 ? 3 : great, great < 0 ? 1.4 : 2.4);
+      }
     }
     if (marks) {
       for (let i = 0; i < marks.length; i++) {

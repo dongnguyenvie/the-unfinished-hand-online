@@ -83,6 +83,7 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::Season => "seasons",
         Kind::ItemSet => "item_sets",
         Kind::Pet => "pets",
+        Kind::Notebook => "notebooks",
         Kind::Local => "",
     }
 }
@@ -317,6 +318,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             seasons: table(Kind::Season, r(Kind::Season), None, e),
             item_sets: table(Kind::ItemSet, r(Kind::ItemSet), None, e),
             pets: table(Kind::Pet, r(Kind::Pet), None, e),
+            notebooks: table(Kind::Notebook, r(Kind::Notebook), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),
@@ -325,6 +327,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             vendors: single(root, SINGLES[5], e),
             spot_rules: single(root, SINGLES[7], e),
             rifts: single(root, SINGLES[8], e),
+            nemesis: single(root, SINGLES[9], e),
         };
         let xp_bands: Vec<XpBand> = single(root, SINGLES[6], e);
         set_local_scope(Vec::new());
@@ -383,7 +386,7 @@ fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).
-const SINGLES: [&str; 9] = [
+const SINGLES: [&str; 10] = [
     "clusters",
     "item_rules",
     "monster_rules",
@@ -393,6 +396,7 @@ const SINGLES: [&str; 9] = [
     "xp_scale",
     "spot_rules",
     "rifts",
+    "nemesis",
 ];
 
 /// A file or folder in `content/` that no table reads is an error, so a misspelt table name

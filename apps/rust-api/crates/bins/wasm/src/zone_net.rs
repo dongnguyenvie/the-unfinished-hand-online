@@ -13,10 +13,11 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS,
-    GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS,
-    MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PET_BASE, ProgressAction, PvpAction,
-    TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_CODEX_WORDS,
+    GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction,
+    JOURNAL_WORDS, MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE,
+    ProgressAction, PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS,
+    ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -25,7 +26,7 @@ use rb_sim_netcode::{
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
-use rb_sim_world::zone::systems::quests::{QUEST_SLOTS, QuestBits};
+use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
 use rb_sim_world::zone::terrain::path::PathFinder;
 use wasm_bindgen::prelude::*;
 
@@ -43,7 +44,8 @@ pub const ZONE_EVENT_WORDS: u32 = 8;
 /// Words of `zone_gear_words_ptr`: seq, 4 words of touched-slot bits, `COUNT_SLOTS` counts, the
 /// 4 attributes, stat points, mastery level, one word per mastery rank, the bonus skill points,
 /// one word per skill tree node, the sheet numbers (`f32` bits, `GearProgress::sheet`), per
-/// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`.
+/// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`,
+/// then the aspect codex as `GEAR_CODEX_WORDS` u64 (low, high u32 halves).
 pub const ZONE_GEAR_WORDS: u32 = 5
     + COUNT_SLOTS as u32
     + 6
@@ -52,16 +54,21 @@ pub const ZONE_GEAR_WORDS: u32 = 5
     + GEAR_TREE as u32
     + GEAR_SHEET as u32
     + LOADOUTS as u32 * ZONE_LOADOUT_WORDS
-    + 3;
+    + 3
+    + GEAR_CODEX_WORDS as u32 * 2;
 /// Words of one loadout in `zone_gear_words_ptr`.
 pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 /// Words per quest slot of `zone_owner_ptr`: `quest | stage << 16 | state << 24`, the done bits,
 /// `counter 0 | counter 1 << 16`, `counter 2 | counter 3 << 16`.
 pub const ZONE_QUEST_WORDS: u32 = 4;
 /// Words of `zone_journal_ptr`: seq (0: none yet), the done quests (a bit per quest id), then the
-/// quests open to take, the number of board offers and of bounties held, then their rows.
-pub const ZONE_JOURNAL_WORDS: u32 =
-    1 + 4 * JOURNAL_WORDS as u32 + 2 + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS;
+/// quests open to take, the number of board offers and of bounties held, their rows, then the torn
+/// pages found (bit `notebook * 8 + page`, issue #195).
+pub const ZONE_JOURNAL_WORDS: u32 = 1
+    + 4 * JOURNAL_WORDS as u32
+    + 2
+    + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS
+    + 2 * PAGE_WORDS as u32;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -73,8 +80,11 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`, then
 /// the companions `[order | slots << 8]` and per roster entry `[wire id | pet << 16, hp | bond
 /// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the quest slots
-/// (`ZONE_QUEST_WORDS` each).
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
+/// (`ZONE_QUEST_WORDS` each), then per nemesis (§14.10) `[monster | wire id << 16, level |
+/// first name << 8 | second name << 16]` (monster `0xFFFF` for none, wire id `0xFFFF` while it
+/// is away).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
+const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
 const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
@@ -330,6 +340,12 @@ impl ZoneSim {
             w[2] = u32::from(q.counters[0]) | (u32::from(q.counters[1]) << 16);
             w[3] = u32::from(q.counters[2]) | (u32::from(q.counters[3]) << 16);
         }
+        let w = &mut self.owner[ZONE_OWNER_NEMESES as usize..];
+        for (i, n) in o.endgame.nemeses.iter().enumerate() {
+            w[i * 2] = u32::from(n.monster) | (u32::from(n.id) << 16);
+            w[1 + i * 2] =
+                u32::from(n.level) | (u32::from(n.first) << 8) | (u32::from(n.second) << 16);
+        }
     }
 
     /// Copies the journal when one came, and the dialogue view when it moved.
@@ -352,6 +368,12 @@ impl ZoneSim {
             rest[0] = offers.len() as u32;
             rest[1] = taken.len() as u32;
             let (held, bounties) = rest[2..].split_at_mut(BOARD_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            let (bounties, pages) = bounties.split_at_mut(QUEST_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            for (pair, word) in (pages.as_chunks_mut::<2>().0.iter_mut()).zip(&journal.pages.words)
+            {
+                pair[0] = *word as u32;
+                pair[1] = (*word >> 32) as u32;
+            }
             let row = |w: &mut [u32; ZONE_BOUNTY_WORDS as usize], r: &BountyRow| {
                 w[0] = u32::from(r.slot) | (u32::from(r.quest) << 16);
                 w[1] = u32::from(r.target) | (u32::from(r.need) << 16);
@@ -424,6 +446,11 @@ impl ZoneSim {
         w[at] = u32::from(p.meditation);
         w[at + 1] = p.meditation_s;
         w[at + 2] = p.meditation_cap_s;
+        let at = at + 3;
+        for (k, word) in p.codex.iter().enumerate() {
+            w[at + 2 * k] = *word as u32;
+            w[at + 2 * k + 1] = (*word >> 32) as u32;
+        }
         self.client.gear_mut().touched = 0;
     }
 
@@ -1107,7 +1134,7 @@ impl ZoneSim {
     }
 
     /// An endgame step (P24, P25) in a town: 0 move to world tier `a`, 1 open a rift (`a` 0
-    /// with a rift key, 1 with the keystone). Unknown ops return `u32::MAX` (nothing sent).
+    /// with a rift key, 1 with the keystone, 2 the weekly rift). Unknown ops return `u32::MAX` (nothing sent).
     pub fn zone_endgame(&mut self, op: u8, a: u32) -> u32 {
         let a = u8::try_from(a).unwrap_or(u8::MAX);
         let action = match op {

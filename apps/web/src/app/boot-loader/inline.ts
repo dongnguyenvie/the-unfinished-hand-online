@@ -178,7 +178,8 @@ const FINISH_RATE = 4;
 
   const reasonOf = (detail: string): BootReason => {
     if (/webgl2/i.test(detail)) return 'webgl';
-    if (/float textures|context lost|gpu/i.test(detail)) return 'gpu';
+    // A program that failed to compile or link (gfx/gl.js) is the device's graphics stack too.
+    if (/float textures|context lost|gpu|failed to (link|compile)/i.test(detail)) return 'gpu';
     if (/SharedArrayBuffer|crossOriginIsolated/i.test(detail)) return 'isolation';
     if (
       !navigator.onLine ||
@@ -295,7 +296,13 @@ const FINISH_RATE = 4;
       failed = true;
       const why = reason ?? reasonOf(detail);
       root.classList.add('boot-failed');
-      showHelp(why, line('boot.fail.title'), line(`boot.reason.${why}`), detail);
+      // On an iPhone or iPad there is no graphics driver to update: the graphics come with iOS (an iPad asks for the
+      // desktop site, so a Mac name with touch is one too).
+      const ios =
+        /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      const body = why === 'gpu' && ios ? 'boot.reason.gpuIos' : `boot.reason.${why}`;
+      showHelp(why, line('boot.fail.title'), line(body), detail);
       reload.focus();
       return true;
     },
@@ -303,6 +310,13 @@ const FINISH_RATE = 4;
       return !gone;
     },
     // Rotated mode's frame takes over from its host's loader, from where the host's bar was.
+    hint(key) {
+      if (gone) return;
+      const text = line(`boot.${key}`);
+      if (!text) return;
+      hint.textContent = text;
+      hint.hidden = false;
+    },
     handoff() {
       const at = shown;
       remove();

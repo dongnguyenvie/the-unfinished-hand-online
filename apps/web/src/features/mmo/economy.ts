@@ -3,16 +3,24 @@
 // `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
 import { signal, batch } from '@preact/signals';
 import { content } from '@repo/contract';
-import { GEAR_LOADOUTS, GEAR_RANKS, GEAR_SHEET, GEAR_TREE, ZONE_LOADOUT_WORDS, type ZoneAction } from '@repo/engine';
+import {
+  GEAR_CODEX_WORDS,
+  GEAR_LOADOUTS,
+  GEAR_RANKS,
+  GEAR_SHEET,
+  GEAR_TREE,
+  ZONE_LOADOUT_WORDS,
+  type ZoneAction,
+} from '@repo/engine';
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
 
 export const BAG_SLOTS = 33;
-export const WORN_SLOTS = 10;
+export const WORN_SLOTS = 11;
 const WORN_AT = BAG_SLOTS;
-const BUYBACK_AT = 43;
+const BUYBACK_AT = WORN_AT + WORN_SLOTS;
 const BUYBACK_SLOTS = 12;
 const SHOP_AT = 64;
 const SHOP_SLOTS = 16;
@@ -29,6 +37,7 @@ const TREE_AT = BONUS_AT + 1;
 const SHEET_AT = TREE_AT + GEAR_TREE;
 const LOADOUT_AT = SHEET_AT + GEAR_SHEET;
 const MEDITATION_AT = LOADOUT_AT + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS;
+const CODEX_AT = MEDITATION_AT + 3;
 
 /** A saved loadout: the bar's skills (-1 empty) and how many worn items it remembers. */
 export interface Loadout {
@@ -115,7 +124,20 @@ export interface GearItem {
   unique: number;
   price: number;
   repair: number;
+  /** The affix slot the first reroll locked, -1 none, and how many rerolls the item took. */
+  rerollSlot: number;
+  rerollCount: number;
 }
+
+/** What the last upgrade at the smith did: the level before and after, or none yet. */
+export interface ForgeNote {
+  uid: string;
+  before: number;
+  after: number;
+}
+
+/** `CraftOp::Upgrade` in an `OpResult` event. */
+const OP_UPGRADE = 0x0404;
 
 /** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
 export type Panel = '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
@@ -184,6 +206,8 @@ function decodeItem(items: Uint8Array, slot: number): GearItem | null {
     unique: (flags & 64) !== 0 ? dv.getUint16(28, true) : NONE16,
     price: dv.getUint32(84, true),
     repair: dv.getUint32(88, true),
+    rerollSlot: dv.getUint8(19) === 0xff ? -1 : dv.getUint8(19),
+    rerollCount: dv.getUint8(82),
   };
 }
 
@@ -218,6 +242,8 @@ export class Economy {
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
   readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
+  /** The aspect codex (the Commonplace Book, mmo.md §13.6): learned `ASPECT_KEYS` rows, ascending. */
+  readonly codex = signal<readonly number[]>([]);
   readonly level = signal(1);
   readonly xp = signal(0);
   /** The skill id of each bar slot, -1 empty. */
@@ -238,6 +264,9 @@ export class Economy {
   readonly price = signal('');
   readonly sage = signal(false);
   readonly mailCount = signal(0);
+  /** The last upgrade's outcome, shown at the forge until the item or the panel changes. */
+  readonly forgeNote = signal<ForgeNote | null>(null);
+  private upgrading: { uid: string; before: number } | null = null;
 
   /** The hero's `CLASS_KEYS` row: it decides which mastery boards the hero may spend on. */
   readonly classRow: number;
@@ -298,9 +327,17 @@ export class Economy {
       todayS: words[MEDITATION_AT + 1] ?? 0,
       capS: words[MEDITATION_AT + 2] ?? 0,
     };
+    const codex: number[] = [];
+    for (let k = 0; k < GEAR_CODEX_WORDS; k++) {
+      const bits = words[CODEX_AT + k] ?? 0;
+      for (let b = 0; b < 32; b++) if ((bits >>> b) & 1) codex.push(k * 32 + b);
+    }
+    const oldCodex = this.codex.value;
+    const codexChanged = codex.length !== oldCodex.length || codex.some((v, i) => v !== oldCodex[i]);
     batch(() => {
       this.loadouts.value = loadouts;
       this.meditation.value = meditation;
+      if (codexChanged) this.codex.value = codex;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
@@ -400,6 +437,7 @@ export class Economy {
       this.role.value = role;
       this.sage.value = role === ROLE.sage;
       this.picked.value = -1;
+      this.forgeNote.value = null;
     });
   }
 
@@ -443,7 +481,23 @@ export class Economy {
   }
 
   craft(op: number, a = 0, b = 0, c = 0): void {
+    if (op === 4) {
+      const it = this.bag.peek()[a];
+      this.upgrading = it ? { uid: it.uid, before: it.upgrade } : null;
+    }
     this.send({ kind: 'craft', npc: this.npc.value, op, a, b, c });
+  }
+
+  /** A done `OpResult` of ours: an upgrade's `detail` is the level the item ended at (mmo.md §13.6). */
+  onOpDone(op: number, detail: number): void {
+    if (op !== OP_UPGRADE || !this.upgrading) return;
+    const { uid, before } = this.upgrading;
+    this.upgrading = null;
+    const after = Math.round(detail);
+    this.forgeNote.value = { uid, before, after };
+    if (after > before) showToast(t('economy.forge.held', { n: after }), '', 2.5);
+    else if (after < before) showToast(t('economy.forge.dropped', { n: after }), '', 3.5);
+    else showToast(t('economy.forge.failed', { n: after }), '', 3);
   }
 
   // ---- Progression ----------------------------------------------------------------------------

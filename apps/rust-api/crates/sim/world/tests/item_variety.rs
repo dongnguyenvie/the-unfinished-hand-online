@@ -87,7 +87,8 @@ fn the_new_content_has_the_asked_for_size() {
         .iter()
         .filter(|u| u.set.is_none() && !(u.zones.is_empty() && u.monsters.is_empty()))
         .count();
-    assert_eq!(named, 12, "named uniques with sources");
+    // 12 named uniques, and the two Tamer ones (#203).
+    assert_eq!(named, 14, "named uniques with sources");
     assert_eq!(db().item_sets.len(), 4);
     for i in 0..db().item_sets.len() {
         let pieces = db()
@@ -103,53 +104,58 @@ fn the_new_content_has_the_asked_for_size() {
 #[test]
 fn random_drops_keep_to_level_bands_zones_and_sources() {
     let classes = ["warden", "emberwright", "strider", "glossator"].map(class);
+    // The Tamer's uniques (#203) in a pass of their own, so the rolls above keep their sequence.
+    let tamer = [class("tamer")];
     let mut rng = Pcg32::new(11, 1);
     let mut bases = BTreeSet::new();
     let mut uniques = BTreeSet::new();
-    for (zone, key, [lo, hi]) in placed() {
-        for i in 0..600u32 {
-            let level = u16::from(lo) + (i % u32::from(hi - lo + 1)) as u16;
-            let rarity = if i % 3 == 0 {
-                Rarity::Unique
-            } else {
-                Rarity::Rare
-            };
-            let item = generate_item(
-                db(),
-                &mut rng,
-                u64::from(i + 1),
-                &RollOptions {
-                    ilvl: level,
-                    rarity: Some(rarity),
-                    // Every third roll is a unique: the class turns over three times slower.
-                    class_id: Some(classes[(i / 3) as usize % classes.len()]),
-                    source: here(zone),
-                    ..RollOptions::default()
-                },
-            );
-            if let Some(u) = item.unique {
-                let def = db().uniques.get(u.index()).unwrap();
-                assert!(
-                    unique_weight(def, level, here(zone)) > 0.0,
-                    "{key} {level}: unique {}",
-                    def.key
+    for (classes, rolls) in [(&classes[..], 600u32), (&tamer[..], 150)] {
+        for (zone, key, [lo, hi]) in placed() {
+            for i in 0..rolls {
+                let level = u16::from(lo) + (i % u32::from(hi - lo + 1)) as u16;
+                let rarity = if i % 3 == 0 {
+                    Rarity::Unique
+                } else {
+                    Rarity::Rare
+                };
+                let item = generate_item(
+                    db(),
+                    &mut rng,
+                    u64::from(i + 1),
+                    &RollOptions {
+                        ilvl: level,
+                        rarity: Some(rarity),
+                        // Every third roll is a unique: the class turns over three times slower.
+                        class_id: Some(classes[(i / 3) as usize % classes.len()]),
+                        source: here(zone),
+                        ..RollOptions::default()
+                    },
                 );
-                uniques.insert(u.0);
-            } else {
-                let def = db().item_bases.get(item.base.index()).unwrap();
-                assert!(
-                    base_drops(def, level, here(zone)),
-                    "{key} {level}: base {}",
-                    def.key
-                );
-                assert!(!def.special, "{}", def.key);
-                bases.insert(item.base.0);
+                if let Some(u) = item.unique {
+                    let def = db().uniques.get(u.index()).unwrap();
+                    assert!(
+                        unique_weight(def, level, here(zone)) > 0.0,
+                        "{key} {level}: unique {}",
+                        def.key
+                    );
+                    uniques.insert(u.0);
+                } else {
+                    let def = db().item_bases.get(item.base.index()).unwrap();
+                    assert!(
+                        base_drops(def, level, here(zone)),
+                        "{key} {level}: base {}",
+                        def.key
+                    );
+                    assert!(!def.special, "{}", def.key);
+                    bases.insert(item.base.0);
+                }
             }
         }
     }
-    // Everything that can drop at random did, somewhere on the map.
+    // Everything that can drop at random did, somewhere on the map. Mounts never roll as gear:
+    // they drop by their own roll (`mount_drop`, tests/mounts.rs).
     for (i, b) in db().item_bases.rows().iter().enumerate() {
-        if !b.special {
+        if !b.special && b.kind != ItemKind::Mount {
             assert!(bases.contains(&(i as u16)), "base {} never dropped", b.key);
         }
     }

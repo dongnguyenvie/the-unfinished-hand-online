@@ -71,7 +71,7 @@ impl LadderStore for PgStore {
                  AND EXCLUDED.time_ms < ladder_entries.time_ms)",
         )
         .bind(e.realm as i16)
-        .bind(i16::from(e.board))
+        .bind(e.board)
         .bind(e.character)
         .bind(e.score)
         .bind(e.time_ms.map(ms))
@@ -87,7 +87,7 @@ impl LadderStore for PgStore {
         &self,
         conn: Conn<'_>,
         realm: u16,
-        board: u8,
+        board: i16,
         class: Option<&str>,
         limit: i64,
     ) -> Result<Vec<LadderRow>, DbError> {
@@ -100,7 +100,7 @@ impl LadderStore for PgStore {
              ORDER BY l.score DESC, l.time_ms, l.at, l.character_id LIMIT $4",
         )
         .bind(realm as i16)
-        .bind(i16::from(board))
+        .bind(board)
         .bind(class)
         .bind(limit)
         .fetch_all(&mut *g)
@@ -119,5 +119,17 @@ impl LadderStore for PgStore {
                 at: r.at,
             })
             .collect())
+    }
+
+    async fn ladder_realms(&self, conn: Conn<'_>, board: i16) -> Result<Vec<u16>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<(i16,)> = sqlx::query_as(
+            "SELECT DISTINCT realm FROM ladder_entries WHERE board = $1 ORDER BY realm",
+        )
+        .bind(board)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(|r| u16_of(r.0)).collect())
     }
 }

@@ -29,6 +29,9 @@ use rb_sim_world::zone::{
     ZoneWorld,
 };
 
+/// The materials the forge spends beyond scrap, thread and inkstone: "sell materials" keeps them.
+const FORGE_MATERIALS: [&str; 5] = ["soot", "oak_gall", "lampblack", "fixative", "burin_point"];
+
 static CONTENT: LazyLock<Content> = LazyLock::new(|| {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -434,6 +437,76 @@ fn a_kill_scatters_personal_loot_that_the_avatar_picks_up() {
     );
 }
 
+/// Gold is drawn from `MAGNET` (4 m, #218). A public pile goes to the nearest avatar in range
+/// (3 m beats 3.8 m), and only after the 0.45 s spill. An owner 3.5 m away gets its own gold;
+/// its gold 4.5 m away waits.
+#[test]
+fn gold_is_drawn_from_four_metres_and_the_nearest_avatar_takes_it() {
+    let (mut w, (x, z)) = quiet_zone(41, false);
+    let near = w.join_avatar(&sheet("warden", 1), x + 3.0, z).unwrap();
+    let far = w.join_avatar(&sheet("warden", 1), x - 3.8, z).unwrap();
+    let (g_near, g_far) = (w.goods(near).unwrap().gold, w.goods(far).unwrap().gold);
+    let pile = loot::spawn(&mut w, DropPayload::Gold(50), NONE, x, z, x, z, false).unwrap();
+    let mut t = Tally::default();
+    steps(&mut w, &mut t, 5);
+    assert!(
+        w.drops().iter().any(|d| d.id == pile),
+        "the pile spills for 0.45 s before anyone draws it"
+    );
+    steps(&mut w, &mut t, 30);
+    assert!(w.drops().iter().all(|d| d.id != pile), "the pile is taken");
+    assert_eq!(
+        w.goods(near).unwrap().gold,
+        g_near + 50,
+        "the nearer one takes it"
+    );
+    assert_eq!(
+        w.goods(far).unwrap().gold,
+        g_far,
+        "the one at 3.8 m does not"
+    );
+
+    // An owner's gold: 3.5 m is in reach now, 4.5 m is still out of it.
+    let owner = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
+    let start = w.goods(owner).unwrap().gold;
+    let out = loot::spawn(
+        &mut w,
+        DropPayload::Gold(20),
+        owner,
+        x + 4.5,
+        z,
+        x + 4.5,
+        z,
+        false,
+    )
+    .unwrap();
+    let mine = loot::spawn(
+        &mut w,
+        DropPayload::Gold(30),
+        owner,
+        x + 3.5,
+        z,
+        x + 3.5,
+        z,
+        false,
+    )
+    .unwrap();
+    steps(&mut w, &mut t, 30);
+    assert!(
+        w.drops().iter().all(|d| d.id != mine),
+        "the owner's gold at 3.5 m is taken"
+    );
+    assert_eq!(
+        w.goods(owner).unwrap().gold,
+        start + 30,
+        "and it is the owner's own"
+    );
+    assert!(
+        w.drops().iter().any(|d| d.id == out),
+        "4.5 m is out of the magnet"
+    );
+}
+
 /// A party shares the kill: each member near it rolls on its own drops.
 #[test]
 fn party_members_each_roll_their_own_drops() {
@@ -671,6 +744,9 @@ fn selling_and_buying_back_at_a_vendor() {
         s.inventory.bag[2] = Some(junk);
         s.inventory.materials[material("sprout_leaf").index()] = 3;
         s.inventory.materials[material("thread").index()] = 3;
+        for m in FORGE_MATERIALS {
+            s.inventory.materials[material(m).index()] = 1;
+        }
     });
     assert_eq!(
         vendor(&mut w, &mut t, a, smith, VendorOp::Sell { bag: 1 }),
@@ -697,6 +773,9 @@ fn selling_and_buying_back_at_a_vendor() {
         3,
         "crafting materials stay"
     );
+    for m in FORGE_MATERIALS {
+        assert_eq!(material_count(&inv.materials, material(m)), 1, "{m} stays");
+    }
     assert_eq!(w.goods(a).unwrap().gold, before + junk_value + leaf_value);
 
     // A rare item salvages into scrap and thread (`salvageYield`).
@@ -1521,4 +1600,68 @@ fn loot_vendor_and_hazard_steps_do_not_allocate() {
         }
     });
     assert_eq!(info.count_total, 0, "apply + tick allocated: {info:?}");
+}
+
+/// Studio stock (mmo.md §11.4): reputation pins the last rows to rare, then legendary. In a
+/// territory its house holds, a Graphite member's first row is a legendary (the ghost-shop) and a
+/// Sepia member repairs for less.
+#[test]
+fn studio_stock_and_holding_perks() {
+    use rb_sim_world::zone::systems::quests::log::QuestLog;
+    let mut w = town_zone(23);
+    let (a, smith) = join_at_npc(&mut w, "warden", SMITH);
+    let size = vendors::stock_size(db(), vendors::Vendor::Smith);
+    let rarity = |w: &ZoneWorld, i: u8| {
+        vendors::stock_item(w, a as usize, smith, vendors::Vendor::Smith, i)
+            .unwrap()
+            .rarity
+    };
+    let sort = |w: &mut ZoneWorld, house: &str, rep: i32| {
+        let mut log = QuestLog::new();
+        log.house = db().houses.find(house).unwrap() as u16;
+        log.rep = rep;
+        w.set_quests(a, &log);
+    };
+    let plain = |r: Rarity| matches!(r, Rarity::Common | Rarity::Magic | Rarity::Rare);
+    assert!(
+        (0..size).all(|i| plain(rarity(&w, i))),
+        "no tier before the sorting"
+    );
+
+    sort(&mut w, "chalk", 299);
+    assert!(plain(rarity(&w, size - 1)));
+    sort(&mut w, "chalk", 300);
+    assert_eq!(rarity(&w, size - 1), Rarity::Rare, "a Fellow's last row");
+    sort(&mut w, "chalk", 600);
+    assert_eq!(
+        rarity(&w, size - 1),
+        Rarity::Legendary,
+        "a Laureate's last row"
+    );
+    assert_eq!(rarity(&w, size - 2), Rarity::Rare);
+
+    // The ghost-shop: only Graphite, only where Graphite holds.
+    let graphite = db().houses.find("graphite").unwrap() as u8;
+    sort(&mut w, "graphite", 0);
+    assert!(plain(rarity(&w, 0)));
+    w.set_territory_owner(Some(graphite));
+    assert_eq!(rarity(&w, 0), Rarity::Legendary);
+    sort(&mut w, "chalk", 0);
+    assert!(plain(rarity(&w, 0)), "another house's member");
+
+    // Sepia's cheaper repair, where Sepia holds.
+    let mut broken = vendors::stock_item(&w, a as usize, smith, vendors::Vendor::Smith, 1).unwrap();
+    broken.durability = 0;
+    let full = vendors::repair_cost(db(), &broken);
+    assert!(full > 0);
+    sort(&mut w, "sepia", 0);
+    assert_eq!(vendors::repair_cost_for(&w, a as usize, &broken), full);
+    let sepia = db().houses.find("sepia").unwrap();
+    w.set_territory_owner(Some(sepia as u8));
+    let off = u32::from(db().houses.get(sepia).unwrap().holding_repair_off);
+    assert!(off > 0);
+    assert_eq!(
+        vendors::repair_cost_for(&w, a as usize, &broken),
+        full - full * off / 100
+    );
 }

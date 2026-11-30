@@ -223,7 +223,18 @@ export class Stack {
       log('vite build (the production web bundle, with the debug kit)');
       this.runLogged(
         'pnpm',
-        ['--filter', 'web', 'exec', 'vite', 'build', '--outDir', outDir, '--emptyOutDir'],
+        // E2E_MINIFY=0: unminified, so a CPU profile names its functions (perf-bench's PERF_PROFILE=1).
+        [
+          '--filter',
+          'web',
+          'exec',
+          'vite',
+          'build',
+          '--outDir',
+          outDir,
+          '--emptyOutDir',
+          ...(process.env.E2E_MINIFY === '0' ? ['--minify', 'false'] : []),
+        ],
         { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
         'web-build',
       );

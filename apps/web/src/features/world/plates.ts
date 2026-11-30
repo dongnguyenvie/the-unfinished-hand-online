@@ -1,17 +1,18 @@
 // Name plates over figures and rising damage numbers. Port of procedural-rpg src/ui/plates.ts (MIT,
 // THIRD_PARTY_NOTICES.md) with pooled nodes: a plate is built once per actor and floaters reuse a fixed pool, so a
-// frame only writes transforms (the accepted HUD string writes, docs/decisions.md). The reference's overlap
+// frame only writes transforms that moved (`place`; the accepted HUD string writes, docs/decisions.md). The reference's overlap
 // avoidance is left out.
 import type { PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import type { Actor } from './demo-game';
+import { place, type Placed } from './place';
 
 const RISE = 44;
 const MAX_FLOATERS = 32;
 const SIZES: Record<string, number> = { '': 27, hurt: 27, crit: 38, heal: 22, xp: 20, miss: 20 };
 
-interface PlateNode {
+interface PlateNode extends Placed {
   el: HTMLDivElement;
   fill: HTMLElement | null;
   hp: number;
@@ -20,8 +21,10 @@ interface PlateNode {
   shown: boolean;
 }
 
-interface Floater {
+interface Floater extends Placed {
   el: HTMLDivElement;
+  /** The opacity written, in hundredths; -1 before the first. */
+  alpha: number;
   actor: Actor | null;
   x: number;
   y: number;
@@ -48,7 +51,20 @@ export class Plates {
     for (let i = 0; i < MAX_FLOATERS; i++) {
       const el = floatRoot.appendChild(document.createElement('div'));
       el.style.display = 'none';
-      this.floaters.push({ el, actor: null, x: 0, y: 0, z: 0, t: 0, life: 1, dx: 0, live: false });
+      this.floaters.push({
+        el,
+        px: Number.NaN,
+        py: Number.NaN,
+        alpha: -1,
+        actor: null,
+        x: 0,
+        y: 0,
+        z: 0,
+        t: 0,
+        life: 1,
+        dx: 0,
+        live: false,
+      });
     }
   }
 
@@ -102,7 +118,7 @@ export class Plates {
         n.shown = true;
         n.el.style.visibility = '';
       }
-      n.el.style.transform = `translate(${(s.x * W).toFixed(1)}px, ${(s.y * H).toFixed(1)}px) translate(-50%, -100%)`;
+      place(n.el, n, s.x * W, s.y * H);
       if (n.fill && n.hp !== a.hp) {
         n.hp = a.hp;
         n.fill.style.transform = `scaleX(${Math.max(0, a.hp / a.maxHp).toFixed(3)})`;
@@ -135,12 +151,12 @@ export class Plates {
         x = s.x * W;
         y = s.y * H;
       }
-      if (!ok) {
-        f.el.style.opacity = '0';
-        continue;
+      const alpha = ok ? (k < 0.6 ? 100 : Math.round((1 - (k - 0.6) / 0.4) * 100)) : 0;
+      if (f.alpha !== alpha) {
+        f.alpha = alpha;
+        f.el.style.opacity = alpha === 100 ? '1' : alpha === 0 ? '0' : `${alpha / 100}`;
       }
-      f.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
-      f.el.style.opacity = k < 0.6 ? '1' : (1 - (k - 0.6) / 0.4).toFixed(2);
+      if (ok) place(f.el, f, x, y);
     }
   }
 
@@ -153,7 +169,15 @@ export class Plates {
       el.className = 'np' + (a.elite ? ' elite' : '');
       el.innerHTML = `${esc(a.name)}<small>${esc(t('hud.plateLevel', { level: a.level }))}</small><span class="mini"><i></i><b></b></span>`;
     }
-    const n: PlateNode = { el, fill: el.querySelector('i'), hp: -1, h: el.offsetHeight, shown: true };
+    const n: PlateNode = {
+      el,
+      px: Number.NaN,
+      py: Number.NaN,
+      fill: el.querySelector('i'),
+      hp: -1,
+      h: el.offsetHeight,
+      shown: true,
+    };
     this.nodes.set(a, n);
     return n;
   }

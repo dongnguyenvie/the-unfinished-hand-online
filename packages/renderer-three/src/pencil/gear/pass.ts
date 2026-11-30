@@ -17,6 +17,7 @@ import {
   rarityClass,
   type ItemRef,
   type Rgb,
+  upgradeGlow,
 } from './art';
 import { Hold } from './forms';
 import { gearMesh, VERTEX_FLOATS } from './mesh';
@@ -26,10 +27,11 @@ import { Mat } from './parts';
 export const OUTFIT_ROWS = 256;
 /** The vertex shader's hold of an item drawn alone (a drop, the item sheet). */
 const ALONE = 20;
-/** A figure's instance floats, then `[rarity class, 0, 0, 0]`. */
+/** A figure's instance floats, then `[rarity class, hold, glow 0..2, 1 when the glow holds still]`. */
 const PIECE_FLOATS = INSTANCE_FLOATS + 4;
-/** Index of the helm among the worn pieces. */
+/** Index of the helm among the worn pieces; the weapon is the first. */
 const HELM = 2;
+const WEAPON = 0;
 
 const vec3 = (c: Rgb): string => `vec3(${c.map((v) => (v / 255).toFixed(3)).join(', ')})`;
 const floats = (a: readonly number[]): string => a.map((v) => v.toFixed(2)).join(', ');
@@ -53,6 +55,7 @@ uniform vec3 uCentre;
 uniform vec2 uTip;
 out vec3 vWorld, vNormal, vItem;
 flat out vec4 vPosScale, vLook;
+flat out vec2 vGlow;
 flat out int vCls, vMat;
 
 #include <common>
@@ -124,7 +127,7 @@ void main() {
   if (uHull > 0.5) {
     // The figure's outline width (entities.js), heavier with rarity: the weights are spread, as the icons' are, to
     // read at a figure's size.
-    float weight = 1.0 + (WEIGHT[cls] - 1.0) * 1.7;
+    float weight = (1.0 + (WEIGHT[cls] - 1.0) * 1.7) * (1.0 + 0.75 * iPiece.z);
     float w = cord > 0.5 ? 0.0 : max(1.6 * uPixel * length(world - uCamPos) / scale, 0.03) * 0.6 * weight;
     p += normalize(o) * w;
     world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
@@ -136,6 +139,7 @@ void main() {
   vPosScale = iPosScale;
   vLook = iLook;
   vCls = cls;
+  vGlow = iPiece.zw;
   vMat = int(aInfo.x + 0.5);
   gl_Position = uViewProj * vec4(world, 1.0);
   // The depth the figures write (distance over far, entities.js), set here so that hidden fragments are rejected
@@ -147,6 +151,7 @@ void main() {
 const FS = glsl`
 in vec3 vWorld, vNormal, vItem;
 flat in vec4 vPosScale, vLook;
+flat in vec2 vGlow;
 flat in int vCls, vMat;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oAux;
@@ -160,6 +165,9 @@ uniform vec3 uTint;
 
 const vec3 ACCENT[6] = vec3[6](${ACCENTS.map(vec3).join(', ')});
 const float HATCHING[6] = float[6](${floats(HATCH)});
+// An upgraded weapon's glow (issue 192): a pale sky pencil from +5, a flame one from +7.
+const vec3 GLOW_FAINT = vec3(0.52, 0.72, 0.88);
+const vec3 GLOW_STRONG = vec3(0.96, 0.64, 0.27);
 
 void gearSurf(int mat, int cls, vec3 p, inout Surf s) {
   vec3 accent = ACCENT[cls];
@@ -195,9 +203,23 @@ void main() {
   vec3 ink = mod(flags, 4.0) >= 2.0 ? P_VERMILION * 0.85 : INK_DARK;
   vec3 col = ink;
   float alpha = 1.0, line = 0.0;
+  float glow = vGlow.x;
+  vec3 aura = glow > 1.5 ? GLOW_STRONG : GLOW_FAINT;
+  // The pencil's twos: the shimmer moves in steps, and not at all when it holds still (Graphics Low).
+  float tick = floor(uTime * 8.0) / 8.0 * (1.0 - vGlow.y);
   if (uHull > 0.5) {
     alpha = mix(0.76, 1.0, vnoise(vItem.xy * 9.0 + vLook.x * 31.0));
     line = alpha;
+    if (glow > 0.5) {
+      // A hatched aura in place of the ink outline: the widened hull (VS) drawn in slanted strokes of the glow's
+      // pencil that drift along, with ink showing between them.
+      float dpr = max(uPencil.w, 1.0);
+      float s = (gl_FragCoord.x * 0.883 + gl_FragCoord.y * 0.469) / (3.2 * dpr) - tick * (glow > 1.5 ? 6.0 : 3.0);
+      float stroke = smoothstep(0.2, 0.5, 0.5 + 0.5 * sin(s * 6.2832)) * mix(0.7, 1.0, hash12(floor(gl_FragCoord.xy / (2.0 * dpr))));
+      col = mix(ink, aura, mix(0.55, 1.0, stroke) * (glow > 1.5 ? 1.0 : 0.8));
+      alpha = mix(0.55, 1.0, stroke) * (glow > 1.5 ? 1.0 : 0.85);
+      line = 0.0;
+    }
   } else {
     // The shading of a raymarched figure (entities.js), on a mesh.
     Surf s = newSurf();
@@ -226,6 +248,12 @@ void main() {
     line = smoothstep(0.25, 0.5, s.ink) * 0.85;
     col = inkOn(col, ink, line);
     line *= 0.5;
+    if (glow > 0.5) {
+      // The metal takes the glow's pencil, and a strong one an ink shimmer: a bright band running up the blade.
+      col = mix(col, mix(col, aura, 0.55), (vMat == ${Mat.metal} || vMat == ${Mat.glow} || vMat == ${Mat.trim}) ? glow * 0.3 : glow * 0.12);
+      float band = 1.0 - smoothstep(0.0, 0.09, abs(fract(vItem.y * 1.3 - tick * 0.9 + vLook.x) - 0.5) - 0.02);
+      col = mix(col, mix(aura, vec3(1.0), 0.35), band * (glow > 1.5 ? 0.6 : 0.0) * (1.0 - vGlow.y));
+    }
   }
   oColor = vec4(col * alpha, alpha);
   oAux = vec4(dist, mod(flags, 2.0), line, 1.0);
@@ -268,6 +296,10 @@ export class GearPass {
   /** Seven look ids (-1: nothing) and rarity classes a row. */
   private readonly rows = new Int32Array(OUTFIT_ROWS * GEAR_PIECES).fill(-1);
   private readonly classes = new Uint8Array(OUTFIT_ROWS * GEAR_PIECES);
+  /** The weapon glow of each row (`upgradeGlow`). */
+  private readonly glows = new Uint8Array(OUTFIT_ROWS);
+  /** The glow holds still (Graphics Low): PencilView sets it each frame. */
+  still = false;
   /** The batches with instances this frame. */
   private readonly active: Batch[] = [];
   private activeCount = 0;
@@ -278,10 +310,12 @@ export class GearPass {
     this.gl = gl;
   }
 
-  /** Starts compiling the program ahead of the first geared figure (it links in the background, issue 119). */
-  warm(): boolean {
-    this.program ??= new Program(this.gl, 'gear', VS, FS);
-    return true;
+  /**
+   * Starts compiling the program ahead of the first geared figure (it links in the background, issue 119); returns it,
+   * for its first draw ahead of time (renderer.js warmNext, issue 168).
+   */
+  warm(): Program {
+    return (this.program ??= new Program(this.gl, 'gear', VS, FS));
   }
 
   /** The id of an item's look, its mesh built on first use; -1 for an item this content does not have. */
@@ -319,11 +353,12 @@ export class GearPass {
   }
 
   /**
-   * Sets outfit `row` (1..255) from an appearance: `pieces[i]` is the piece word of the i-th drawn slot. Returns
-   * the row, or 0 when nothing is worn (the figure keeps its class kit).
+   * Sets outfit `row` (1..255) from an appearance: `pieces[i]` is the piece word of the i-th drawn slot, `upgrade` the
+   * weapon's upgrade level (its glow). Returns the row, or 0 when nothing is worn (the figure keeps its class kit).
    */
-  outfit(row: number, pieces: ArrayLike<number>): number {
+  outfit(row: number, pieces: ArrayLike<number>, upgrade = 0): number {
     if (row <= 0 || row >= OUTFIT_ROWS) return 0;
+    this.glows[row] = upgradeGlow(upgrade);
     let worn = false;
     for (let i = 0; i < GEAR_PIECES; i++) {
       const piece = decodePiece(pieces[i] ?? 0xffff);
@@ -355,7 +390,7 @@ export class GearPass {
       const look = this.looks[id]!;
       if (look.hold === Hold.trinket) continue;
       look.worn ??= this.batch(look, look.hold);
-      this.push(look.worn, figure, at, this.classes[row * GEAR_PIECES + i]!);
+      this.push(look.worn, figure, at, this.classes[row * GEAR_PIECES + i]!, i === WEAPON ? this.glows[row]! : 0);
     }
   }
 
@@ -364,7 +399,7 @@ export class GearPass {
     const look = this.looks[id];
     if (!look) return;
     look.alone ??= this.batch(look, ALONE);
-    this.push(look.alone, figure, at, cls);
+    this.push(look.alone, figure, at, cls, 0);
   }
 
   /** Called by the entity pass with its target bound, depth test and blending on. */
@@ -421,7 +456,7 @@ export class GearPass {
     return this.program.use();
   }
 
-  private push(batch: Batch, figure: Float32Array, at: number, cls: number): void {
+  private push(batch: Batch, figure: Float32Array, at: number, cls: number, glow: number): void {
     if ((batch.count + 1) * PIECE_FLOATS > batch.data.length) {
       const bigger = new Float32Array(batch.data.length * 2);
       bigger.set(batch.data);
@@ -433,6 +468,8 @@ export class GearPass {
     for (let i = 0; i < INSTANCE_FLOATS; i++) data[o + i] = figure[at + i]!;
     data[o + INSTANCE_FLOATS] = cls;
     data[o + INSTANCE_FLOATS + 1] = batch.look.hold;
+    data[o + INSTANCE_FLOATS + 2] = glow;
+    data[o + INSTANCE_FLOATS + 3] = this.still ? 1 : 0;
   }
 
   private batch(look: Look, hold: number): Batch {

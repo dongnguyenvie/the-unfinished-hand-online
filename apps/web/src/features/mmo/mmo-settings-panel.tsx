@@ -7,6 +7,8 @@ import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../sh
 import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
+import { LOOT_SHOWS, lootSettings, setLootSettings, type LootShow } from './loot-filter';
+import { osOf, perfReportsOn, setPerfReports } from './perf-report';
 import {
   CAMERA_PRESETS,
   FRAME_RATES,
@@ -26,11 +28,20 @@ const QUALITY_LABEL = {
   low: 'mmo.settings.qualityLow',
 } as const satisfies Record<GraphicsQuality, string>;
 
+/** Windows players get the graphics hint of issue 169: hardware acceleration, the fast GPU, Low on a weak machine. */
+const ON_WINDOWS = osOf(navigator.userAgent, navigator.maxTouchPoints || 0) === 'windows';
+
 const FPS_LABEL = {
   30: 'mmo.settings.fps30',
   60: 'mmo.settings.fps60',
   0: 'mmo.settings.fpsUnlimited',
 } as const satisfies Record<FrameRate, string>;
+
+const LOOT_SHOW_LABEL = {
+  all: 'mmo.settings.loot.all',
+  magic: 'mmo.settings.loot.magic',
+  rare: 'mmo.settings.loot.rare',
+} as const satisfies Record<LootShow, MessageKey>;
 
 const CAMERA_LABEL = {
   default: 'mmo.settings.camera.default',
@@ -82,6 +93,56 @@ function CameraRows({ id }: { id: string }) {
               onClick={() => setCameraView({ ...cameraView.peek(), lockYaw: on })}
             >
               {t(on ? 'mmo.settings.camera.on' : 'mmo.settings.camera.off')}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The loot filter (loot-filter.ts, client.md §10.4): per device, like the touch settings. */
+function LootRows() {
+  const now = lootSettings.value;
+  return (
+    <>
+      <div class="setting choice" data-testid="loot-settings">
+        <div>
+          <strong>{t('mmo.settings.loot.show')}</strong>
+          <small>{t('mmo.settings.loot.showHint')}</small>
+          <small data-testid="loot-auto-hint">{t('mmo.settings.loot.autoHint')}</small>
+        </div>
+        <div class="chips">
+          {LOOT_SHOWS.map((show) => (
+            <button
+              key={show}
+              type="button"
+              class={`chip ${now.show === show ? 'on' : ''}`}
+              aria-pressed={now.show === show}
+              data-testid={`loot-show-${show}`}
+              onClick={() => setLootSettings({ ...lootSettings.peek(), show })}
+            >
+              {t(LOOT_SHOW_LABEL[show])}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="setting choice">
+        <div>
+          <strong>{t('mmo.settings.loot.usable')}</strong>
+          <small>{t('mmo.settings.loot.usableHint')}</small>
+        </div>
+        <div class="chips">
+          {[true, false].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              class={`chip ${now.markUsable === on ? 'on' : ''}`}
+              aria-pressed={now.markUsable === on}
+              data-testid={`loot-usable-${on ? 'on' : 'off'}`}
+              onClick={() => setLootSettings({ ...lootSettings.peek(), markUsable: on })}
+            >
+              {t(on ? 'mmo.settings.loot.on' : 'mmo.settings.loot.off')}
             </button>
           ))}
         </div>
@@ -283,6 +344,7 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
             <div>
               <strong>{t('mmo.settings.quality')}</strong>
               <small>{t('mmo.settings.qualityHint')}</small>
+              {ON_WINDOWS && <small data-testid="quality-windows">{t('mmo.settings.qualityWindows')}</small>}
             </div>
             <div class="chips">
               {GRAPHICS_QUALITIES.map((q) => (
@@ -361,6 +423,8 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
             </div>
           </div>
 
+          <LootRows />
+
           {!touchMode.value && <CameraRows id="camera" />}
 
           {canFullscreen() && (
@@ -389,6 +453,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
               </div>
             </div>
           )}
+
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.perfReports')}</strong>
+              <small>{t('mmo.settings.perfReportsHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${perfReportsOn.value === on ? 'on' : ''}`}
+                  aria-pressed={perfReportsOn.value === on}
+                  data-testid={on ? 'perf-reports-on' : 'perf-reports-off'}
+                  onClick={() => setPerfReports(on)}
+                >
+                  {t(on ? 'mmo.settings.perfReportsOn' : 'mmo.settings.perfReportsOff')}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div class="setting keys">
             <div>

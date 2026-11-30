@@ -6,12 +6,15 @@ export { preloadSim } from './preload';
 export type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 export type { ZoneAction } from './shared/protocol';
 export {
+  GEAR_CODEX_WORDS,
   GEAR_LOADOUTS,
   GEAR_RANKS,
   GEAR_SHEET,
   GEAR_TREE,
   BOARD_SLOTS,
   JOURNAL_SET_WORDS,
+  JOURNAL_PAGE_WORDS,
+  NOTEBOOK_PAGES,
   QUEST_SLOTS,
   ZONE_BOUNTY_WORDS,
   ZONE_EVENT_WORDS,
@@ -20,6 +23,10 @@ export {
   ZONE_PATH_MAX_POINTS,
   ZONE_OWNER,
   ZONE_QUEST_WORDS,
+  createZoneChunkOut,
+  loadSimWasm,
+  type ZoneChunkGenerator,
+  type ZoneChunkOut,
 } from '@repo/sim-wasm';
 export {
   NetState,

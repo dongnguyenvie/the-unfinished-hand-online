@@ -132,7 +132,7 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
 - **Recipes** (`recipes.json` `make_<base>`, 35): any smith, from creature materials of the base's country. Magic up
   to level 24, rare above; the item level is the base's level and up. From level 10 they wait on a chapter flag that
   content really sets: `first_term` for levels 10–44, `overdrawn` for 45–69, `margin` from 70.
-  No content sets `chapter_2`, so nothing can wait on `low_tide`.
+  No content sets `chapter_2`, so no recipe can wait on `low_tide`.
 
 ### Not done
 
@@ -169,7 +169,7 @@ side. Everything is procedural, drawn by the same shader library as the vendored
 | Mastery board               | `bestiary` (`class: tamer`, the `MasteryBoardDef.class` field the class-5 work named) |
 | Resource                    | Rapport (`Gắn Kết`)                                                                 |
 | Content table               | `pets` (`PetDef`, `Kind::Pet`), `CONTENT_FORMAT_VERSION` 15                         |
-| Stats                       | `petDamage`, `petLife`, `petSlots`, `petHaste`, `petSolo` (appended, `STAT_COUNT` 75) |
+| Stats                       | `petDamage`, `petLife`, `petSlots`, `petHaste`, `petSolo` (appended, `STAT_COUNT` 75); `petCrit`, `petCleave`, `petPierce`, `petBurst`, `petShield` (#203, `STAT_COUNT` 80) |
 | Skill tag, behaviours       | `minion`; `summon`, `command`, `rally`                                              |
 | Wire                        | `ZKind::Pet` 6, ids 2240..2624, `Kind::ZonePet` 12 (render contract 3), owner `PETS`, `Action::Pet`, events 42..=46 |
 | Looks                       | `tunic_fern`, `hair_bramble` (creatable by every class)                             |
@@ -182,23 +182,51 @@ thumbprint. Their own hand is weak (a short rawhide lash); their Rapport with wh
 
 ### The companions (`content/pets.json`)
 
-Numbers at tamer level 1 / 30 / 60, before stats, bonds and the owner's primary attribute (`life = base + per_level ·
-(level − 1)`, same for damage and armor; dps = damage / (attack time + cooldown)).
+Numbers at tamer level 1 / 30 / 60 / 99, before stats, bonds, the owner's primary attribute and the weapon share
+(`life = base + per_level · (level − 1)`, same for damage and armor; dps = damage / (attack time + cooldown)).
 
-| Companion     | Attack | Life (1 / 30 / 60) | Damage   | Dps        | Armor    | Taunt | Back after | Cap |
-| ------------- | ------ | ------------------ | -------- | ---------- | -------- | ----- | ---------- | --- |
-| Blot Mastiff  | melee  | 120 / 758 / 1418   | 8 / 46 / 85 | 4.7 / 26.9 / 49.8 | 10 / 74 / 140 | 2.5 | 12 s | 1 |
-| Quill Finch   | ranged (7) | 34 / 208 / 388 | 4 / 26 / 48 | 2.7 / 17.2 / 32.2 | 2 / 16 / 32 | 0.4 | 6 s | 3 |
-| Hatch Beetle  | melee, poison | 90 / 554 / 1034 | 5 / 31 / 58 | 2.4 / 14.8 / 27.7 | 16 / 103 / 193 | 1.6 | 10 s | 2 |
-| Smudge Moth   | mend (6) | 40 / 243 / 453   | 3 / 18 / 33 | 1.2 / 7.3 / 13.5 | 3 / 20 / 38 | 0.3 | 9 s | 1 |
+| Companion     | Attack | Life (1 / 30 / 60 / 99) | Damage   | Dps        | Armor    | Taunt | Back after | Cap |
+| ------------- | ------ | ----------------------- | -------- | ---------- | -------- | ----- | ---------- | --- |
+| Blot Mastiff  | melee  | 120 / 990 / 1890 / 3060 | 8 / 66 / 126 / 204 | 4.7 / 38.8 / 74.1 / 120.0 | 10 / 74 / 140 / 226 | 2.5 | 12 s | 1 |
+| Quill Finch   | ranged (7) | 34 / 272 / 518 / 838 | 4 / 37 / 72 / 117 | 2.7 / 24.9 / 47.9 / 77.8 | 2 / 16 / 32 / 51 | 0.4 | 6 s | 3 |
+| Hatch Beetle  | melee, poison | 90 / 728 / 1388 / 2246 | 5 / 46 / 88 / 142 | 2.4 / 21.7 / 41.7 / 67.7 | 16 / 103 / 193 / 310 | 1.6 | 10 s | 2 |
+| Smudge Moth   | mend (6) | 40 / 316 / 600 / 971 | 3 / 25 / 48 / 78 | 1.2 / 10.6 / 20.2 / 32.7 | 3 / 20 / 38 / 62 | 0.3 | 9 s | 1 |
 
-What scales them (`pets::numbers`):
+Per-level growth before and after #199 (life, then base dps, at levels 30 / 60 / 99; the Blot Mastiff went from 1.3
+to 2.0 damage and from 22 to 30 life per level, the others by the same factors):
+
+| Companion    | Life before        | Life after         | Dps before         | Dps after           |
+| ------------ | ------------------ | ------------------ | ------------------ | ------------------- |
+| Blot Mastiff | 758 / 1418 / 2276  | 990 / 1890 / 3060  | 26.9 / 49.8 / 79.6 | 38.8 / 74.1 / 120.0 |
+| Quill Finch  | 208 / 388 / 622    | 272 / 518 / 838    | 17.2 / 32.2 / 51.7 | 24.9 / 47.9 / 77.8  |
+| Hatch Beetle | 554 / 1034 / 1658  | 728 / 1388 / 2246  | 14.8 / 27.7 / 44.4 | 21.7 / 41.7 / 67.7  |
+| Smudge Moth  | 243 / 453 / 726    | 316 / 600 / 971    | 7.3 / 13.5 / 21.7  | 10.6 / 20.2 / 32.7  |
+
+The base dps is the small part: a geared tamer's companions hit with its weapon and its build (below). What the class
+does with them, from the class gate (`tests/class_dps.rs`, [balance](balance.md); before is #210's table, after is
+this change, both with the tamer's companions out):
+
+| Level | Tamer single, before → after | Warden single | Tamer pack, before → after | Warden pack |
+| ----- | ---------------------------- | ------------- | -------------------------- | ----------- |
+| 30    | 660 → 1829 (1.13×)           | 1619          | 1060 → 2670 (0.91×)        | 2937        |
+| 60    | 1994 → 4846 (0.80×)          | 6086          | 2470 → 6117 (0.60×)        | 10195       |
+| 99    | 5259 → 13409 (0.96×)         | 14023         | 5993 → 10969 (0.73×)       | 15051       |
+
+What scales them (`pets::numbers`, and `zone::systems::minions` for each hit):
 
 - **Level**: the owner's level, through the per-level columns.
 - **Attributes**: damage × the owner's `main_mult` (1 + 1% per point of the primary attribute, Vigor for the
   Tamer); life × (1 + 0.4% per Vigor point).
+- **The owner's weapon** (#202): each hit adds `minions::WEAPON_SHARE` = **2.5** × a roll of the owner's weapon ×
+  `main_mult` to the companion's own damage. Tuned against the Warden in the class gate: 0.35 left the tamer at
+  0.6× the Warden at level 30 and 0.4× at 60; companions hit about once every 1.5–2 s, the lash 2.9 times a second.
+- **The owner's build** (#202): a companion's hit is resolved as the owner's (`minions::attacker`): its damage
+  buckets (damage %, element, vs-elite, the circumstance stats, general aspects), its crit chance and crit damage,
+  its level, and **Marked** applies as on the owner's own hits. On-hit rules and triggers do not fire on a
+  companion's hit. The sketch soldiers of #189 and every later minion use the same two calls.
+- **Resistances** (#199): a companion has 75% (`pets::RESIST_SHARE`) of each of its owner's elemental resistances.
 - **Stats**: `petDamage`, `petLife`, `petHaste` (add and more); `petSolo` multiplies damage and life while exactly
-  one companion is out; `petSlots` opens the 2nd and 3rd roster entries. A class with no `summon` skill has no roster
+  one companion is out; `petSlots` opens the 3rd roster entry (every tamer has 2, #200). A class with no `summon` skill has no roster
   (0 slots), so its HUD shows no pet frames.
 - **Bond (pet levels)**: each kind levels by the kills it is out for (`2 + monster level / 4` bond xp per kill, `40 ·
   level²` to pass a level), up to bond 20, +3% damage and life per bond level. Bonds are saved per kind.
@@ -206,6 +234,34 @@ What scales them (`pets::numbers`):
 
 A `mend` companion heals the most hurt of its owner and its kin in reach (below 90%) for `2.2 × damage × healing`
 instead of attacking.
+
+### Tamer items (#203)
+
+**Affixes** (Tamer-only, `classes: ["tamer"]`, in the rare pool like any other affix):
+
+| Affix       | Roll        | Slots                          | Feeds                                                |
+| ----------- | ----------- | ------------------------------ | ---------------------------------------------------- |
+| `petDamage` | +8–15%      | weapon, off-hand, amulet, ring | `pets::numbers` (companion damage)                   |
+| `petLife`   | +8–15%      | off-hand, amulet, helm, chest  | `pets::numbers` (companion life)                     |
+| `petCrit`   | +2–5%       | weapon, gloves, ring           | `minions::attacker` (added to the owner's crit chance, capped at 75%) |
+| `petHaste`  | +3–7%       | weapon, gloves, amulet         | `pets::numbers` (companion attack speed)             |
+
+**Aspects** change what one kind of companion does. Each kind names its `perk` in `pets.json`; the aspect's stat is
+read only for the kind with that perk (`pets::perk`), so they stack with nothing else:
+
+| Aspect       | Stat        | Roll       | Companion    | What it does                                                                    |
+| ------------ | ----------- | ---------- | ------------ | ------------------------------------------------------------------------------- |
+| Kennelbite   | `petCleave` | 40–70%     | Blot Mastiff | Its bite also hits up to 3 other foes within 2 m of the target for that share.  |
+| Fletchwing   | `petPierce` | 50–80%     | Quill Finch  | Its quill flies on 5 m past the target and hits the 2 nearest foes in its lane for that share. |
+| Broodburst   | `petBurst`  | 200–350%   | Hatch Beetle | When it falls it bursts: every foe within 3 m takes that much of its hit (poison). Monsters only. |
+| Mothlight    | `petShield` | 40–80%     | Smudge Moth  | Each mend also gives a barrier of that share of the heal for 4 s (owner or companion). |
+
+Every extra hit is the same minion hit (`minions::base` and `minions::attacker`): the owner's build, crit and Marked.
+Cleave and pierce draw threat like the main hit; the burst draws none.
+
+**Uniques**: *Kennelmaster's Lash* (rawhide lash, item level 14+, companion crit, and every Mastiff bite cleaves at
+50%) and *Mothmother's Whistle* (bone whistle, item level 30+, more companion life, and every moth mend shields at
+50%). A unique's power grants the perk stat directly, so the two work with or without the aspect.
 
 ### AI (server-authoritative, `zone/systems/pets.rs`)
 
@@ -245,7 +301,8 @@ instead of attacking.
 | The Great Sketch | ultimate | rally | the first companion: full mend, ×2 damage, +20% speed for 12 s |
 
 Passives: Kennel Lore, Thick Hide (companion life), Quick Lines (companion speed), Sharp Nibs (companion damage),
-Loyal Ink (life), Shared Breath (Rapport regen), Wild Margins (move speed), **Full Page** (+1 companion), **One True
+Loyal Ink (life), Shared Breath (Rapport regen), Wild Margins (move speed), **Full Page** (+1 companion, a core
+passive since #200), **One True
 Beast** (lone companion bonus), Menagerie (companion and own damage).
 
 ### Three builds
@@ -256,7 +313,8 @@ Beast** (lone companion bonus), Menagerie (companion and own damage).
 | Swarm | **Pack Leader** (+1 companion, 10% more speed) + Full Page | Flock Feed, Swarm Nibs, **Crowded Page** (+1) | three finches (or two beetles and a moth); Crowded Margin |
 | Hybrid | **Bonded Hand** (25% more own damage, +15% companion damage, life on hit) | Sure Hand, Kin Lines, **Bond of Ink** | hound plus lash; Sic and Bold Strokes |
 
-Slots: 1 + Full Page + Pack Leader + Crowded Page, at most 3. A summon on a full roster replaces the oldest companion
+Slots: 2 + Full Page + Pack Leader + Crowded Page, at most 3 (#200: a tamer starts with two, so any one of the three
+fills the roster and the others add no slot). A summon on a full roster replaces the oldest companion
 of another kind; a kind at its cap re-sketches its weakest.
 
 ### PvP
@@ -265,7 +323,8 @@ of another kind; a kind at its cap re-sketches its weakest.
   areas, dungeons, duels, wars and arenas all apply unchanged, and only after the two traded blows (8 s memory).
 - Its hits go through `pvp::pet_hit_avatar`: the owner takes the aggressor flag and the kill, a duel stops at 1 life.
 - Players hurt an enemy companion only when they may hurt its owner (area skills and melee swings).
-- Companion damage on players is scaled by `pets::PVP_SCALE` = **0.4**.
+- A companion's hit on a player is the owner's hit like on a monster (build, crit, weapon share), scaled by
+  `pets::PVP_SCALE` = **0.17** (0.4 before #202, when it was the companion's own number alone and could not crit).
 
 Measured (`tests/pets.rs` `a_starter_tamer_does_not_out_duel_a_starter_warden`, debug build, Apple M4): a
 tamer with its hound and lash against a warden with strike, both with starter gear, walking at each other and
@@ -273,11 +332,11 @@ swinging; 4 seeds per level, the duel ends at 1 life.
 
 | Level | Tamer wins | Ticks to end (20 Hz) | Damage dealt, tamer / warden |
 | ----- | ---------- | -------------------- | ---------------------------- |
-| 20 | 0 / 4 | 203–219 | 431–514 / 733–737 |
-| 30 | 0 / 4 | 251–271 | 630–722 / 1043–1049 |
-| 40 | 3 / 4 | 279–311 | 930–933 / 1249–1365 |
+| 20 | 0 / 4 | 207–211 | 450–492 / 734–735 |
+| 30 | 0 / 4 | 251–279 | 641–720 / 1043–1049 |
+| 40 | 3 / 4 | 299–335 | 925–942 / 1289–1361 |
 
-At `PVP_SCALE` 0.45 the tamer won 7 of 12, at 0.35 2 of 12. The tamer's bigger life pool (Vigor primary: 692 life
+At `PVP_SCALE` 0.17 the tamer won 3 of 12; at 0.2 5 of 12, at 0.25 7 of 12 and at 0.4 (the old value) 12 of 12. The tamer's bigger life pool (Vigor primary: 692 life
 against 494 at level 20) is what keeps it in the fight; it deals less. The harness keeps both on starter gear, so the
 warden's damage does not grow with level while the hound's does: that is why level 40 tips toward the tamer, and
 real weapons move the warden up. The test fails if the tamer wins more than half.
@@ -584,3 +643,8 @@ gilded field, 100 gold). Each also gives 10% of a level's experience.
 
 The zone client has no skill-tree screen yet, so a player there cannot choose among these skills in the UI. The sim,
 the save format and the server accept all of them.
+
+### Balance
+
+How strong each class is, per level, against one boss and against a pack: [balance.md](balance.md) (the DPS sim
+test `class_dps`, the gate for every skill, aspect and monster-hp change).

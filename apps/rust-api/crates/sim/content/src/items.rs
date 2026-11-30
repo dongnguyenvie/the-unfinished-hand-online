@@ -129,7 +129,10 @@ closed!(
         Band,
         Signet,
         Lash,
-        Whistle
+        Whistle,
+        Steed,
+        Stag,
+        Quillbird
     }
 );
 
@@ -276,6 +279,8 @@ pub struct UniquePower {
 pub struct RarityDef {
     pub rarity: Rarity,
     pub affixes: [u8; 2],
+    /// Sockets a fresh item of this rarity rolls, `[min, max]`, capped by its base (mmo.md §13.4).
+    pub sockets: [u8; 2],
     pub sell: f32,
 }
 
@@ -361,11 +366,45 @@ pub struct ItemRules {
     /// `rare.<slot>.<n>`; these are counts.
     pub rare_first: u16,
     pub rare_second: Vec<(BaseSlot, u16)>,
+    /// Mounts (`mmo.md` §13.3): the speed they give and how they drop.
+    pub mount: MountRules,
+}
+
+/// How mounts ride and drop (`item_rules.json` `mount`, `mmo.md` §13.3). A mount has no affixes:
+/// its rarity is its only roll, and sets the speed.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MountRules {
+    /// The move speed bonus out of combat, by rarity (common to unique): a multiplier of
+    /// `1 + speed` on the derived move speed.
+    pub speed: [f32; 5],
+    /// Chance that an elite drops a mount, per avatar that earns its loot.
+    pub elite_chance: f32,
+    /// Chance that a world boss drops a mount, per avatar that earns its loot.
+    pub boss_chance: f32,
+    /// The rarity of a dropped mount, by weight. Unique is not here: it is a season reward.
+    pub drop_rarity: Vec<(Rarity, u16)>,
+}
+
+impl MountRules {
+    /// The bonus of a mount of `rarity`.
+    #[inline]
+    pub fn bonus(&self, rarity: Rarity) -> f32 {
+        let i = match rarity {
+            Rarity::Common => 0,
+            Rarity::Magic => 1,
+            Rarity::Rare => 2,
+            Rarity::Legendary => 3,
+            Rarity::Unique => 4,
+        };
+        self.speed[i]
+    }
 }
 
 closed!(
-    /// Monster specials (mmo.md M4): code, with data parameters.
-    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard, Volley, Summon, Burrow, Frenzy, Bulwark }
+    /// Monster specials (mmo.md M4): code, with data parameters. `Flee` is a whole behaviour, not
+    /// a move: the monster never attacks and runs from the nearest avatar (a treasure creature).
+    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard, Volley, Summon, Burrow, Frenzy, Bulwark, Flee }
 );
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -443,6 +482,25 @@ pub struct BossPhaseDef {
     pub burst_element: Option<Element>,
 }
 
+/// What a treasure creature spills (issue 191): drips of gold or materials as avatars hit it,
+/// and a big roll for each avatar that earns the kill. All of it is personal loot (M9).
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpillDef {
+    /// Chance that a hit from an avatar spills one drop for that avatar.
+    pub chance: f32,
+    /// Drops it spills at most while it lives, over every hitter.
+    pub drips: u8,
+    /// Gold of one drip before the level, find and night factors of a kill's gold.
+    pub gold: [u32; 2],
+    /// Chance that a drip is one of the row's `mats` (picked evenly) instead of gold.
+    pub mat: f32,
+    /// On the kill, each avatar that earns it gets this many chest rolls on top of its drops…
+    pub chests: u8,
+    /// …and this many first-grade gems (`[lo, hi]`), straight into its gem pouch.
+    pub gems: [u8; 2],
+}
+
 /// A boss's own unique (variety.md): each eligible player's roll on the kill.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -491,6 +549,9 @@ pub struct MonsterDef {
     /// text `monster.<id>.lore`.
     #[serde(default)]
     pub drop_unique: Option<DropUnique>,
+    /// A treasure creature's loot (a `flee` monster): drips on hits and a big roll on the kill.
+    #[serde(default)]
+    pub spill: Option<SpillDef>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

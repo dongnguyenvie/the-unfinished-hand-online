@@ -28,14 +28,17 @@ use rb_sim_rng::{Pcg32, stream};
 use crate::zone::state::NONE;
 use crate::zone::world::{ZoneConfig, ZoneEvent, ZoneEventKind, ZoneWorld};
 
+pub(crate) use act::counter_add;
 pub use areas::{AreaBits, ZoneArea};
 pub use bounty::{BOARD_SLOTS, Offer};
+pub(crate) use cond::counter;
 pub use dialogue::DialogueView;
 pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};
 pub use log::{
     AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, KEY_SLOTS, KEY_STACK, KeyRing, KeySlot,
-    QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer, SlotState, TitleBits, day_of,
+    NEMESES, Nemesis, PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
+    SlotState, TitleBits, day_of,
 };
 
 /// Quest events kept per tick (§12.5); more are counted in [`Quests::dropped`].
@@ -139,6 +142,13 @@ pub mod quest_code {
     /// A rift's guardian died (§14.3): `other` 1 when in time, else 0; `a` the player's
     /// keystone level now, `b` the seconds it took.
     pub const RIFT: u32 = 25;
+    /// A torn page was found (`other` the `notebooks.json` row): `a` the page index, `b` 1
+    /// when it completed the notebook.
+    pub const PAGE: u32 = 26;
+    /// A nemesis changed (§14.10): `other` [`super::super::nemesis::BORN`],
+    /// [`super::super::nemesis::STRONGER`] or [`super::super::nemesis::SLAIN`]; `a` its slot in
+    /// the log, `b` its `monsters.json` row.
+    pub const NEMESIS: u32 = 27;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
@@ -568,6 +578,40 @@ pub(crate) fn grant_title(w: &mut ZoneWorld, a: usize, title: u16) {
     l.titles.set(usize::from(title));
     l.version = l.version.wrapping_add(1);
     note(w, a as u16, quest_code::TITLE, NONE, 0, u32::from(title));
+}
+
+/// Gives avatar `a` page `page` of notebook `notebook` (`content/notebooks.json`). A page the
+/// character already has is refused (`false`). The last page of a notebook also grants its title.
+pub(crate) fn grant_page(w: &mut ZoneWorld, a: usize, notebook: usize, page: usize) -> bool {
+    use rb_sim_content::world::{MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX};
+    let Some(nb) = w.db.notebooks.get(notebook) else {
+        return false;
+    };
+    let pages = nb.pages.len().min(NOTEBOOK_PAGES_MAX);
+    let Some(l) = w.quests.logs.get_mut(a) else {
+        return false;
+    };
+    let base = notebook * NOTEBOOK_PAGES_MAX;
+    if notebook >= MAX_NOTEBOOKS || page >= pages || l.pages.has(base + page) {
+        return false;
+    }
+    l.pages.set(base + page);
+    l.version = l.version.wrapping_add(1);
+    let full = (0..pages).all(|p| l.pages.has(base + p));
+    let title = nb.title.index();
+    let new_title = full && !l.titles.has(title);
+    note(
+        w,
+        a as u16,
+        quest_code::PAGE,
+        notebook as u16,
+        page as u16,
+        u32::from(full),
+    );
+    if new_title {
+        grant_title(w, a, title as u16);
+    }
+    true
 }
 
 /// `points` house cup points for avatar `a`'s house (§11.4); a character without a house earns

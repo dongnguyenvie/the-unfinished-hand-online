@@ -219,6 +219,7 @@ CREATE TABLE characters (
   rest jsonb NOT NULL DEFAULT '{}',       -- added by 20261128100600: {saved_unix_ms, meditation_day, meditation_s}
   bar jsonb NOT NULL,                     -- 6 skill ids or null
   materials jsonb NOT NULL DEFAULT '{}',
+  gems jsonb NOT NULL DEFAULT '{}',       -- added by 20261130230000: unsocketed gems, gem key -> count (§13.6)
   potions smallint NOT NULL, potion_tier smallint NOT NULL DEFAULT 0,
   journey jsonb NOT NULL,                 -- found/known/ways/lands/boon/satchel/dungeons (string keys)
   flags bytea NOT NULL DEFAULT '\x',      -- story flags bitset, index = content flag id order (stable: append-only list)
@@ -252,6 +253,8 @@ CREATE TABLE items (
   aspect jsonb, unique_id text, set_id text, class text,
   sockets jsonb NOT NULL DEFAULT '[]',    -- [gem id | null] × 0..3 (§13.6)
   upgrade smallint NOT NULL DEFAULT 0,    -- +0..+10 (§13.6)
+  reroll_slot smallint,                   -- added by 20261130230000: affix slot locked by the first reroll (§13.6)
+  reroll_count smallint NOT NULL DEFAULT 0, -- added by 20261130230000: rerolls done; the cost doubles per reroll
   durability smallint NOT NULL, durability_max smallint NOT NULL,
   bound boolean NOT NULL DEFAULT false,   -- soulbound: never drops on PK death, never trades or lists
   source smallint NOT NULL,               -- 0 drop, 1 vendor, 2 quest, 3 starter, 4 pk-loot, 5 trade, 6 gm, 7 craft, 8 market
@@ -764,7 +767,7 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
 3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
 4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
    cloud, shot, slam, guard, and the P26 volley, summon, burrow, frenzy, bulwark: telegraph event at windup start,
-   hit at the end)
+   hit at the end; a `flee` monster runs its own loop in `ai`, never attacks and is never begun as a special)
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
 6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,
@@ -954,6 +957,18 @@ zero unless `MMO_AFK_XP`). An ally NPC is sent with its velocity and, while it s
 **As built (chat bubbles).** `ActionOp::Typing { on }` (`zone_typing` in the wasm client) asks the room to show or
 clear the avatar's typing flag; event kind 47 `Typing` (`actor` the avatar, `value` 1 on, 0 off) goes to the interest
 set. `ZONE_PROTO_VERSION` 4, `ZONE_WIRE_FINGERPRINT` …000f.
+
+**As built (nemeses, §14.10).** The `ENDGAME` owner section grows to 31 bytes: after `rift_end`, three nemesis
+entries `monster u16 (0xFFFF empty) · level u8 · first u8 · second u8 · wire id u16 (0xFFFF while away)`.
+`quest_code` gains `NEMESIS` (27, the owner's: `other` 0 born, 1 stronger, 2 slain, 3 gone; `a` the entry; `b` the
+monster row). `OWNER_STATE_MAX` 600; the wasm owner words end with two words per nemesis (`ZONE_OWNER.NEMESES`).
+`ZONE_WIRE_FINGERPRINT` …0013 (after the weekly rift took …0012).
+
+**As built (Commonplace Book).** The progress block of `OwnerGear` ends with the aspect codex: `GEAR_CODEX_WORDS` (8)
+`u64` LE, bit `i` aspect `i` learned (`CraftProgress::codex`). The wasm client hands it on as 16 words (low, high
+halves) after meditation. The smith's craft tab lists it, offers an imprint of each fitting aspect on a selected rare
+or legendary, and a recipe with `uses_aspect` offers one craft per fitting aspect; fitting is the server's slot and
+class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `ZONE_WIRE_FINGERPRINT` …0016 (after mounts took …0014 and …0015).
 
 ### 9.2 `ZEntity` record
 
@@ -1210,7 +1225,10 @@ in the `faction` columns always means a house.
   picks a house (the dialogue can recommend one from their answers). Changing house: once per season, at a gold
   cost and a reset of house reputation.
 - **House reputation** (`faction_rep`, tiers neutral → honoured → exalted) from house dailies and weeklies, world
-  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles.
+  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles. Built: house
+  recipes at 100, 300 and 600, and `vendors.json` `studio_stock` (300 pins a smith's or alchemist's last stock row
+  to rare, 600 to legendary); a holding house's members get `houses.json` perks in its territory (Sepia repairs for
+  less, Graphite's first stock row is a legendary ghost-shop piece).
 - **House cup**: every quest, event score, rift clear and lawful war kill also gives **house points**; the season's
   house cup ladder (§14.6) is the sum per house; the winning house gets a season-long cosmetic and a small xp buff.
 - Drives house chat, the Faction PK mode (§15.1), territory wars (§15.7), house quest chains and dailies.
@@ -1470,7 +1488,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
   bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
   reputation, PK points, guild rank, realm, tier, bounties done and a per-character seed. It travels in
-  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 15 of
+  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 14 of
   `stage`, a bounty's fill rides in `counters[4..]`, an active quest's fail time in `available_unix_ms`), the done
   list, `flags` and `pk_points`. Per zone: world flags and counters, 64 instances (escort, puzzle, defend), up to 16
   world event runs, the resolved areas.
@@ -1606,6 +1624,12 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - **Elite and champion packs**: a new pack may be led by an elite (5 %, plus 8 % at full night) or be a champion pack
   (1.5 %: three elites of one kind sharing their affixes). All numbers of this section but the spots themselves are in
   `content/spot_rules.json`.
+- **Treasure creature** (issue 191): a new pack that is neither elite-led nor a champion pack brings a Blot Thief along
+  with `treasure_chance` (0.5 %, the top of the same roll). It never attacks: it wanders until a player comes within
+  its notice range or hits it, then runs from the nearest player (`flee` special, a little slower than a player) and
+  vanishes 12 s later (`life`). Each hit from a player may spill a drop of gold or a material for that player alone,
+  up to 12; the kill gives each player who earns it the normal personal roll, two chest rolls and one or two
+  first-grade gems into the gem pouch (M9, as for elites). Numbers in the monster's `spill` and `special`.
 - Elites and elders roam between spots (reference spawner), dropping better loot; ambient packs keep out of the spot
   circles. In a content zone, ambient and den levels come from the zone's band, not `levelAt`: an ambient pack takes a
   level in the range of the nearest spot, and a den elite is one above that range, capped at the band's top.
@@ -1634,10 +1658,26 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   dealt or taken in the last 5 s (damage over time and hits a barrier absorbs count). A saved skill that is no longer
   learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
   what comes off, nothing changes.
+- **Mounts** (issue 211): an 11th equipment slot, `mount`, holds one item of kind `mount`. A worn mount multiplies
+  the derived move speed by `1 + bonus`, with the bonus by rarity in `item_rules.json` `mount.speed` (common +20 %,
+  magic +25 %, rare +30 %, legendary +35 %, unique +40 %). It applies **only out of combat**, with the same rule as
+  the loadout switch: no damage dealt or taken and no cast or attack started in the last 5 s. It is off while the
+  rider is PvP-flagged (an aggressor, in free-kill mode or fighting a duel) and in dungeons, rifts, arenas and the
+  jail. It is on in towns and open zones. A cast, an attack or a hit dismounts at once, and so does entering an
+  instance. The mount comes back by itself after 5 s out of combat. There is no button, because the sim works the
+  state out every tick (`systems/mounts.rs`). A mount has no affixes, sockets, durability loss or combat effect, and
+  it never raises damage. Sources: the Hearthmere smith sells a common one for 2000 gold at level 10+
+  (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
+  (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
+  (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
+  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
+  yet.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
   only that class may spend on). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
+- **Class kits** (resources, skills per cluster, upgrade forks, builds, effects and the implementation order): the
+  redesign is in [classes.md](../content/classes.md) (issue #207, design only, not built yet).
 
 ### 13.4 Loot (Diablo-style)
 
@@ -1649,11 +1689,12 @@ Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`
 | Item level and power | `ilvl` from the monster level (+ tier bonus §14.1); `itemPower = ilvl × 10 + RARITY_BONUS`; required level `ilvl − 2` |
 | Affixes | the reference affix pools per slot, `roll` 0..65535 between min and max for the ilvl; **greater affixes** (× 1.5 roll) only at tier III+ (§14.1) |
 | Quality | `sacred` at tier III (+5 ilvl, 15 % greater-affix chance), `ancestral` at tier IV (+10 ilvl, 25 % greater-affix chance); shown as a prefix |
-| Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); rolled at drop (§13.6) |
+| Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); every fresh item rolls them (drop, craft, stock, gamble) within its rarity's `sockets` range in `item_rules.json` (common 0, magic 0–1, rare 0–2, legendary 1–3, unique 0–1), capped by the base; the count comes from the item's uid, not the loot stream (§13.6) |
 | Drops | `rollDrops` per eligible avatar (M9): gold, items, materials, potions; ranks `normal`/`elite`/`boss`/`chest`; `NIGHT_BONUS` at night; world tier multiplies rarity weights (§14.1) |
 | Target farming | a unique may name its sources (zones, monsters) and level band, so players can farm a chase item ([variety.md](../content/variety.md)); per-boss aspect tables are not built |
 | Regional bases | a base may name the zones and levels it drops in; random picks (drops, caches, quest rolls, gamble) keep to them |
-| Bound | quest rewards, mastery-board rewards and season rewards are bound; drops are not |
+| Bound | quest rewards, mastery-board rewards, season rewards and vendor mounts are bound; drops are not |
+| Torn pages | lore notebooks (`notebooks.json`, issue #195): an elite or boss kill (per earning avatar) and a dungeon or rift clear (per avatar paid) roll each unfinished notebook's chance in table order; the first hit gives one page the character does not hold (never a duplicate). The roll hashes the zone seed, tick and character, not the `LOOT` stream. The last page grants the notebook's title. Pages live in the quest log (`QuestLog::pages`), reach the client in `Journal` and are saved as `journey.pages` (`<notebook>.<page>` keys, no column) |
 | Smart loot | 85 % of item drops pass the killer's class (`loot.ts`), with a 75 % class-usable base roll inside `generate_item` (`items.ts`, ≈ 64 % class-tailored) |
 
 Items render on the client from content (the reference draws every item in code): each base names a silhouette
@@ -1680,14 +1721,15 @@ family, and one part list per family, tier and unique ornament draws both the me
 ### 13.6 Crafting, upgrading, socketing
 
 All at town NPCs, as `Action::Vendor{op}` validated by range; results are rolled with the `LOOT` stream on the server.
+The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller.
 
 | Op | Rule |
 |---|---|
-| Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`) |
-| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation |
-| Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials |
-| Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item |
-| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (rare drop, tradable) prevents the drop |
+| Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate (except that no recipe waits on `low_tide` until Act II is built: nothing sets `chapter_2`, so the chapter 3 band's rares wait on `first_term`), and house recipes step up at 100, 300 and 600 reputation |
+| Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials; the aspect's value is rolled like a dropped one's (so is a crafted aspect's) |
+| Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item; the new affix keeps to the class the item was rolled for (the customer's class for an item rolled for none) |
+| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`); the `OpResult` event of an upgrade carries the level the item ended at in `b`, so the forge can say whether the roll held |
 | Socket | insert a gem (gems: 5 kinds × 5 grades, `gems.json`, each a `Mod` per slot kind); free to insert; removal at the jeweller costs gold and keeps the gem; adding a socket to an item with fewer than its max is a rare material |
 | Gem combine | 3 of a grade + gold → 1 of the next grade |
 
@@ -1926,6 +1968,35 @@ The sim code is `zone/systems/rift.rs`; the numbers are `content/rifts.json`
 - **Not built:** the arena and house cup ladders on this route and a `rift_runs` read API. Rift key affixes, ladder
   rewards and the seasonal freeze came in P26 (§14.9).
 
+### 14.8a Weekly rift (#198)
+
+The numbers are `content/rifts.json` `weekly` ([format](../../content/README.md#endgame)); the reasons are in
+`docs/decisions.md`.
+
+- **One rift a week.** The week is the sim's `week_of` (Monday 00:00 UTC, the reset of weekly counters).
+  `rift::weekly(world seed, week)` hashes the two into the dungeon seed, the theme and `weekly.affixes` key affixes; the
+  level is `weekly.level` (20). Every party that opens it that week runs the same layout, theme, level and affixes; the
+  next week another. A sim test holds this.
+- **Opening.** `OpenRift{how: 2}` at a town obelisk, with the same tier rule as any rift. It costs nothing and
+  never touches the keystone. Party members go along. The instance key is `wr:<zx>:<zz>:<week>:<level>:<nonce>`
+  (kind 5, mode 11, under tier 3 like every rift), built by the host from `rift::weekly` instead of the key hash.
+  The owner message's `rift_state` carries `WEEKLY` (0x40) so the HUD names it.
+- **Clear.** No rift rewards and no keystone. The first clear of the week pays the chest (`weekly.gold` and
+  `weekly.gems` first-grade gems), rolls a torn page as a rift chest (§13.4) and sets the weekly counter
+  `weekly.counter`; later clears that week pay nothing. A weekly clear raises no `RiftCleared` quest event.
+  The own `RIFT` quest event's `other` carries bit 0 in time, bit 1 weekly, bit 2 the chest paid now.
+- **Ladder.** `rift.result` carries the `week`. A run cleared in time by one character (solo) puts a row on board
+  `10000 + week` of `ladder_entries`, ranked by time (the level is the same for all); a party clear ranks
+  nowhere, and nothing reaches the keystone boards. A result that arrives over 40 minutes after the week's end (a rift lasts at most 30) is
+  recorded but ranks no more. `GET /v1/mmo/ladders/weekly?realm=&class=&week=` serves the board (`week` defaults to
+  the current one, never a future one), overall or per class.
+- **Rewards.** Job `rift.weekly-rewards` (every 5 minutes on the worker) looks at the last four closed weeks. For each
+  realm with a row, the top `weekly.top` (10) of the overall board get the title `weekly.title` by mail, once
+  (`season_rewards` `weekly:<week>`, the realm in `season`). A realm's week with any such row is skipped by later
+  runs, so the winners are fixed when it is first paid.
+- **Web.** The obelisk panel has the weekly button and its rules, the ladder panel a `weekly` board (this week), the
+  rift bar says "Weekly rift", and the clear toast names the chest.
+
 ### 14.9 As built (P26)
 
 The code is `rb_mod_characters` (`app/season.rs`, `infra/season.rs`); the seasons are content
@@ -1969,6 +2040,41 @@ The code is `rb_mod_characters` (`app/season.rs`, `infra/season.rs`); the season
 - **Not built:** the theme's seasonal mechanic (season 1's theme is text only); a free stash tab and cosmetic
   rewards; the cup XP buff; a journey panel in the game HUD (it is on the title screen). After a merge, an account can hold more than 8
   eternal characters.
+
+### 14.10 Nemeses (issue 197)
+
+An elite that kills a player in the open world comes back for that player. The code is
+`rb_sim_world::zone::systems::nemesis`; the numbers are content (`content/nemesis.json`,
+[format](../../content/README.md#endgame)).
+
+- **Made.** When an elite (not a normal monster, not a boss, not a personal quest monster) kills an avatar in PvE in
+  an overworld zone (no rift, no dungeon), the character gets a nemesis record: the monster row, its level +
+  `levels` (2), its elite affixes plus `extra_affixes` (1) more, two name halves (`nemesis.first.<n>` and
+  `nemesis.second.<n>`, picked by the zone's spawn RNG), the zone, and an end time `days` (7) after the kill.
+  The elite that killed stays an ordinary elite; the nemesis itself first appears `respawn_s` (90 s) later.
+- **Stored per character.** The records are in the quest log (`QuestLog.nemeses`, at most `max_active` = 3, at most
+  3 by code) and saved in `journey.nemeses` (`JourneyDto`, JSON, no migration). A fourth kill replaces the record
+  that ends first. A record whose monster or zone no longer exists in the content is dropped on load and kept in the
+  save as it was.
+- **Hunts.** While the character is in the zone of the record, the nemesis appears out of sight (`near` to `far`
+  metres, 34 to 52) as a shared elite and walks to the character, which becomes its target; its home follows the
+  character, so the leash never pulls it back. It is not a personal monster: every other player sees and may fight
+  an ordinary elite. It leaves (and comes back after `respawn_s`) when its owner dies, goes out of reach or leaves.
+- **Kills again.** If it kills its owner again it gains `levels` once more, stays in the world as an ordinary roaming
+  elite, and the nemesis comes back `respawn_s` later.
+- **Slain.** Slain with the owner's kill credit (`combat::earns_kill`), the record is cleared and the owner gets an
+  item of `reward_rarity` (rare; legendary with `legendary_chance` 25 %) at the nemesis's level, owned by the owner,
+  plus `gold` (250); the character counter `nemeses_slain` goes up by one, and at `title_at` (3) the title
+  `nemesis_bane` is granted. Slain without the owner's credit, it drops what an elite drops and comes back after
+  `respawn_s`.
+- **Expires.** After `days` the record is cleared; a hunter still in the world becomes an ordinary roaming elite.
+- **Only the owner knows.** Quest events `NEMESIS` (code 27; `other` born 0, stronger 1, slain 2, gone 3; `a` the
+  entry; `b` the monster row) go to the owner. The owner state's `ENDGAME` section carries the three entries
+  (`monster u16 · level u8 · first u8 · second u8 · wire id u16`, wire id `0xFFFF` while it is away). The owner's
+  client names the nemesis on its target frame, rings it in crimson on the minimap (kind 9) and shows a toast for
+  each event.
+- **Not built:** a nemesis panel (the list with its zone and days left); a world map mark for a nemesis out of
+  view; a nameplate over the figure (the target frame has the name); a nemesis in a dungeon or a rift.
 
 ---
 
