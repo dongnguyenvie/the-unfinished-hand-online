@@ -883,19 +883,7 @@ pub fn max_sockets_for(db: &ContentDb, base_id: ItemBaseId) -> u8 {
 /// The socket cap of a slot (`mmo.md` §13.4); a two-handed weapon holds one more.
 #[inline]
 pub const fn sockets_for_slot(slot: BaseSlot, two_handed: bool) -> u8 {
-    match slot {
-        BaseSlot::Chest => 3,
-        BaseSlot::Weapon => {
-            if two_handed {
-                3
-            } else {
-                2
-            }
-        }
-        BaseSlot::Helm | BaseSlot::Legs | BaseSlot::Offhand => 2,
-        BaseSlot::Gloves | BaseSlot::Boots | BaseSlot::Amulet | BaseSlot::Ring => 1,
-        BaseSlot::Mount => 0,
-    }
+    slot.sockets(two_handed)
 }
 
 /// Whether `slot` is covered by any [`SlotGroup`] in `groups`.

@@ -878,6 +878,44 @@ fn trade_and_progress_actions_round_trip_and_map() {
     );
 }
 
+/// A generated town's NPCs have no content row: the smith's craft ops and the vendors' shop ops
+/// still reach the sim, which checks the role (a free slot and a bad id stay invalid).
+#[test]
+fn site_npcs_take_craft_and_vendor_actions() {
+    use rb_sim_netcode::zone::{ActionCode, CraftAction, NPC_BASE, VendorAction};
+    use rb_sim_world::zone::systems::crafting::CraftOp;
+    use rb_sim_world::zone::systems::vendors::VendorOp;
+
+    let server = Server::new();
+    let w = &server.world;
+    let site = w
+        .npcs()
+        .list
+        .iter()
+        .position(|n| n.npc.is_none() && !n.is_free())
+        .expect("a generated town npc") as u16;
+    let cmd = |op| action_command(&op, w);
+    assert!(matches!(
+        cmd(ActionOp::Craft(CraftAction::Salvage {
+            npc: NPC_BASE + site,
+            bag: 0
+        })),
+        Ok(ZoneCommandKind::Craft(CraftOp::Salvage { npc, bag: 0 })) if npc == site
+    ));
+    assert!(matches!(
+        cmd(ActionOp::Vendor {
+            npc: NPC_BASE + site,
+            op: VendorAction::Buy { item: 0 }
+        }),
+        Ok(ZoneCommandKind::Vendor { npc, op: VendorOp::Buy { item: 0 } }) if npc == site
+    ));
+    let past = NPC_BASE + w.npcs().list.len() as u16;
+    assert_eq!(
+        cmd(ActionOp::Craft(CraftAction::Salvage { npc: past, bag: 0 })).err(),
+        Some(ActionCode::Invalid)
+    );
+}
+
 #[test]
 fn match_and_zone_protocol_versions_cannot_collide() {
     assert_ne!(NET_PROTO_VERSION, ZONE_PROTO_VERSION);

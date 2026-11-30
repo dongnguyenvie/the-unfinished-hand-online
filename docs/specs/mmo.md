@@ -1721,7 +1721,13 @@ family, and one part list per family, tier and unique ornament draws both the me
 ### 13.6 Crafting, upgrading, socketing
 
 All at town NPCs, as `Action::Vendor{op}` validated by range; results are rolled with the `LOOT` stream on the server.
-The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller.
+The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller. A site
+NPC has no content row: its `EntityInfo` carries `def` 0 and its `SiteNpcRole` in `rank` (a content NPC's is 0xFF),
+and the client opens its counter on a click instead of talking.
+Each op that succeeds writes one craft ledger row, buffered per avatar (`MAX_CRAFT_LEDGER`, 32) until a save takes
+them; with the buffer full the next op is refused with `Busy` (nothing changes) rather than done without its row.
+The forge and jeweller panels grey out an op the server would refuse (price, materials, the +7 chapter gate, the
+socket cap per slot from `ITEM_BASE_SOCKETS`), and salvage asks once before it breaks the item.
 
 | Op | Rule |
 |---|---|

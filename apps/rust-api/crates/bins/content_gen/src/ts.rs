@@ -653,6 +653,22 @@ fn item_art(s: &mut String, db: &ContentDb) {
         );
     }
     let _ = writeln!(s, "];");
+    let sockets: Vec<String> = db
+        .item_bases
+        .rows()
+        .iter()
+        .map(|b| b.slot.sockets(b.hands == Some(2)).to_string())
+        .collect();
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_BASE_KEYS` row: the sockets a Jeweller may carve into it (`BaseSlot::sockets`). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ITEM_BASE_SOCKETS: readonly number[] = [{}];",
+        sockets.join(", ")
+    );
     item_base_classes(s, db);
     let _ = writeln!(s);
     let _ = writeln!(
