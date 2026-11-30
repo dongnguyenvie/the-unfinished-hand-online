@@ -1,5 +1,22 @@
 # Decisions
 
+## Warden and Emberwright recipes: held marks, pulses and distance (2026-12-01)
+
+Issue 209, PR C ([skill-effects.md](content/skill-effects.md) §3, §5, §6.3). Client only.
+
+- **A held mark ends at the next cast that holds marks, not at any next cast.** Every basic attack is a cast, so the
+  design's rule as written removed a banner or a channel's ring almost at once. It also ends after a fixed time from the
+  content's base duration. The client is not told when a buff ends early (Rage spent on Whirl's Long Spin, a Barrier
+  broken under Frost Ward's ring), so such a mark can outlast its skill.
+- **Pulses have their own window.** The on-hit window closes at the next cast, and the hero keeps casting while a zone
+  runs. A Damage event names no skill, so any hit by that hero in the time is marked. At most 4 foes a pulse.
+- **The tables follow the content where they disagreed:** Cleave's forks were swapped, delayed blasts (Inkfall,
+  Earthsplitter, Avalanche) now draw when the sim lands them, lengths follow the content, and cut skills (`gash`,
+  `glaciate`, `blizzard`) have no row. Cells over the stroke budget lost a stroke or two.
+- **Iron Hide draws no ring of its own:** the Barrier ring of the resource effect is the same ring, from the real
+  Barrier. Other heroes' Barriers are not in the snapshot, so they show the hex only. "Full" Barrier is 25 % of max life.
+- **Camera shake values are in the recipes only.** Triggering them belongs to impact feedback (PR B).
+
 ## Windows D3D11: the one loop for large figures only, a sprite cache of 1024, and a Graphics Auto that settles then holds (#170, #133, 2026-12-01)
 
 Issue 170 (takes over 133). Measured on the geekom (Radeon 780M, ANGLE D3D11) with `pnpm perf:bench`, its new GPU ms
