@@ -303,6 +303,13 @@ const FINISH_RATE = 4;
       return !gone;
     },
     // Rotated mode's frame takes over from its host's loader, from where the host's bar was.
+    hint(key) {
+      if (gone) return;
+      const text = line(`boot.${key}`);
+      if (!text) return;
+      hint.textContent = text;
+      hint.hidden = false;
+    },
     handoff() {
       const at = shown;
       remove();

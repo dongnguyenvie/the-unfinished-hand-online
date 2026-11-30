@@ -355,6 +355,15 @@ export class PencilView {
     return this.renderer.warmNext();
   }
 
+  /**
+   * From now on only these figure archetypes (and those asked for later) compile after the first frame, and
+   * `warmNext()` warms them in this order (renderer.js want, issue 168). Without a call every figure does; null adds
+   * every figure to the list.
+   */
+  wantFigures(ids: Iterable<string> | null): void {
+    this.renderer.want(ids);
+  }
+
   /** The share of `warmNext()`'s programs drawn at least once (0 to 1); 0 before the first frame. */
   warmProgress(): number {
     return this.renderer.warmProgress();

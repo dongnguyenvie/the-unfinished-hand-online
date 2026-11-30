@@ -24,7 +24,20 @@ const PASSWORD = 'pencil-and-ink-42';
 /** In the page before its scripts: milestones, key and click latency, frames over 50 and 100 ms. */
 function probeInit() {
   const w = /** @type {any} */ (window);
-  const sp = (w.__sp = { at: {}, keys: [], clicks: [], frames: 0, over50: 0, over100: 0, worst: 0, gaps: [] });
+  // `paused`: a zone change is under way (the flow sets it); its frames are counted apart (`changeOver50`).
+  const sp = (w.__sp = {
+    at: {},
+    keys: [],
+    clicks: [],
+    frames: 0,
+    over50: 0,
+    over100: 0,
+    worst: 0,
+    gaps: [],
+    paused: false,
+    changeOver50: 0,
+    changeWorst: 0,
+  });
   const mark = (k) => {
     if (sp.at[k] === undefined) sp.at[k] = Math.round(performance.now());
   };
@@ -66,7 +79,11 @@ function probeInit() {
       last = 0;
       return;
     }
-    if (last) {
+    if (last && sp.paused) {
+      const ms = now - last;
+      if (ms > 50) sp.changeOver50++;
+      if (ms > sp.changeWorst) sp.changeWorst = ms;
+    } else if (last) {
       const ms = now - last;
       sp.frames++;
       if (ms > sp.worst) sp.worst = ms;
@@ -87,6 +104,7 @@ const pct = (xs, p) => {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
 };
+const median = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : 0);
 const keyStats = (rows) => {
   const d = rows.map((r) => r[1]);
   return {
@@ -98,13 +116,14 @@ const keyStats = (rows) => {
   };
 };
 
-/** Fights: a town round and a field round each spawn the next set, so new figures keep coming as a player sees them. */
-const FIGHTS = [
-  ['inkblot', 'wisp', 'sproutling'],
-  ['scrawlhorn', 'wickmoth', 'puffcap'],
-  ['needlewife', 'rubworm', 'bristlehog'],
-  ['inkmidge', 'mantlet', 'shellsnap'],
-  ['old_hog', 'cragling', 'inkwell'],
+/**
+ * The round: three zones and what each one's spots stock (`ZONE_MONSTERS` in the generated content), so the monsters
+ * are those a player meets there. Larkmeadow's world boss, the Inkwell, comes in the first round.
+ */
+const ROUTE = [
+  { zx: 0, zz: 0, area: 'hearthmere_market', fight: ['inkblot', 'wisp', 'puffcap'], ms: 8000 },
+  { zx: 0, zz: -1, area: 'spill_basin', fight: ['bristlehog', 'cragling', 'shellsnap'], boss: 'inkwell', ms: 12_000 },
+  { zx: 1, zz: -1, area: 'kite_gilt_field', fight: ['scrawlhorn', 'inkblot', 'wisp'], ms: 10_000 },
 ];
 
 export default {
@@ -244,6 +263,7 @@ export default {
             );
 
             await c.step(`${channel}, ${visit}: the Tamer into the zone`, async () => {
+              const tEnter = Date.now();
               if (v === 0) {
                 await page.locator('.class-card').filter({ hasText: 'Tamer' }).click();
                 await page.locator('.name-field input').fill(hero);
@@ -255,6 +275,8 @@ export default {
               await page.waitForFunction(() => globalThis.__debug && globalThis.__debug.probe().tick > 0, null, {
                 timeout: 120_000,
               });
+              // The click to the zone ticking: the zone's own figures are warmed first (D3D11).
+              row.enterMs = Date.now() - tEnter;
               await p.skipCutscene(8000);
               if (!characterId) {
                 const token = await page.evaluate(() => localStorage.getItem('mmo.accessToken'));
@@ -268,10 +290,19 @@ export default {
                 await p.waitFor('s.hud.level === 30', 20_000);
               }
               await c.debug.op(characterId, 'god', { on: true });
-              return `${hero} (level 30, geared) in ${await page.evaluate(() => globalThis.__debug.snapshot().zone.key)}`;
+              const zone = await page.evaluate(() => globalThis.__debug.snapshot().zone.key);
+              return `${hero} (level 30, geared) in ${zone}, ${(row.enterMs / 1000).toFixed(1)} s from the click`;
             });
 
-            const play = { rounds: 0, zones: 0, kinds: new Set(), monsters: new Set(), notes: [] };
+            const play = {
+              rounds: 0,
+              zones: 0,
+              kinds: new Set(),
+              monsters: new Set(),
+              notes: [],
+              changes: [],
+              seen: new Set(),
+            };
             await c.step(
               `${channel}, ${visit}: ${minutes} min of play (town, field, fights, the companion)`,
               async ({ shot }) => {
@@ -283,12 +314,21 @@ export default {
                 });
                 const tPlay = await page.evaluate(() => performance.now());
                 const deadline = Date.now() + minutes * 60_000;
+                // A zone change: from the transfer to the new zone ticking, its frames counted apart from play.
                 const go = async (zx, zz, area) => {
+                  const key = `ow:${zx}:${zz}`;
+                  const before = await p.dbg((d) => d.snapshot().zone.key);
+                  if (before === key) return;
+                  await page.evaluate(() => /** @type {any} */ (window.__sp.paused = true));
+                  const t0 = Date.now();
                   await c.debug.op(characterId, 'zone', { zx, zz, x: 0, z: 0 });
-                  await p.waitFor(`s.zone.key === 'ow:${zx}:${zz}' && s.probe && s.probe.tick > 0`, 60_000);
+                  await p.waitFor(`s.zone.key === '${key}' && s.probe && s.probe.tick > 0`, 120_000);
+                  play.changes.push([key, Date.now() - t0, !play.seen.has(key)]);
+                  play.seen.add(key);
                   play.zones++;
-                  await c.debug.op(characterId, 'teleportArea', { area });
-                  await sleep(1500);
+                  if (area) await c.debug.op(characterId, 'teleportArea', { area });
+                  await sleep(1000);
+                  await page.evaluate(() => /** @type {any} */ (window.__sp.paused = false));
                 };
                 const fight = async (set, ms) => {
                   for (const monster of set) {
@@ -315,7 +355,6 @@ export default {
                 };
                 let shotTaken = false;
                 while (Date.now() < deadline) {
-                  const set = FIGHTS[play.rounds % FIGHTS.length];
                   play.rounds++;
                   const step = async (name, fn) => {
                     try {
@@ -324,11 +363,24 @@ export default {
                       play.notes.push(`round ${play.rounds} ${name}: ${String(e.message ?? e).split('\n')[0]}`);
                     }
                   };
-                  await step('town', () => go(0, 0, 'hearthmere_market'));
-                  await step('walk', walk);
-                  await step('town fight', () => fight(set.slice(0, 1), 8000));
-                  await step('field', () => go(0, -1, 'spill_basin'));
-                  await step('field fight', () => fight(set.slice(1), 15_000));
+                  for (const z of ROUTE) {
+                    if (Date.now() >= deadline) break;
+                    await step(`to ow:${z.zx}:${z.zz}`, () => go(z.zx, z.zz, z.area));
+                    // A transfer that did not land: no fight, so no monster is spawned into a zone that does not have it.
+                    const here = await p.dbg((d) => d.snapshot().zone.key).catch(() => '');
+                    if (here !== `ow:${z.zx}:${z.zz}`) {
+                      await page.evaluate(() => /** @type {any} */ (window.__sp.paused = false));
+                      continue;
+                    }
+                    await step('walk', walk);
+                    if (z.boss && play.rounds === 1) {
+                      await step('boss', () =>
+                        c.debug.op(characterId, 'spawn', { monster: z.boss, rank: 2, level: 30, count: 1 }),
+                      );
+                      play.monsters.add(z.boss);
+                    }
+                    await step(`fight in ow:${z.zx}:${z.zz}`, () => fight(z.fight, z.ms));
+                  }
                   if (!shotTaken) {
                     await shot(p, 'fight');
                     shotTaken = true;
@@ -343,6 +395,9 @@ export default {
                   seconds: Math.round((s.at.now ?? (await page.evaluate(() => performance.now()))) - tPlay) / 1000,
                   rounds: play.rounds,
                   zoneChanges: play.zones,
+                  changes: play.changes,
+                  changeOver50: s.changeOver50,
+                  changeWorst: Math.round(s.changeWorst),
                   monsters: [...play.monsters],
                   kinds: [...play.kinds],
                   frames: s.frames,
@@ -360,7 +415,13 @@ export default {
                 const inPlay = h ? h.firstDraws.filter((f) => f[2] === 'game').map((f) => f[1]) : null;
                 row.play.firstDrawsInPlay = inPlay;
                 return (
-                  `${play.rounds} rounds, ${play.zones} zone changes, ${play.monsters.size} monster types, figures seen: ` +
+                  `${play.rounds} rounds, ${play.zones} zone changes (first into each: ${play.changes
+                    .filter((x) => x[2])
+                    .map((x) => `${x[0]} ${(x[1] / 1000).toFixed(1)} s`)
+                    .join(
+                      ', ',
+                    )}; later ones median ${median(play.changes.filter((x) => !x[2]).map((x) => x[1]))} ms), ` +
+                  `${play.monsters.size} monster types, figures seen: ` +
                   `${[...play.kinds].join(' ')}, the companion ${JSON.stringify(pet)}; ${s.frames} frames, ${s.over50} over 50 ms, ${s.over100} over 100 ms, worst ` +
                   `${Math.round(s.worst)} ms` +
                   (inPlay ? `; first draws in play: ${inPlay.join(', ') || 'none'}` : '; no hitch log in this build') +

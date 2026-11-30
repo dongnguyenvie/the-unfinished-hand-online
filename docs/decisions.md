@@ -1,6 +1,6 @@
 # Decisions
 
-## Windows: every figure program warmed under the loading screen (2026-11-30)
+## Windows: each zone's figures warmed before it runs, the start zone's under the loading screen (2026-11-30)
 
 Issue 168. The owner reported stutters "every so often" while playing on Windows. On ANGLE D3D11 a program's first draw
 into the figure target (two outputs) builds its pixel shader again on the GPU process' main thread, which also paints
@@ -8,17 +8,22 @@ the page: 0.5–3 s per program on a cold shader cache. After #167 the figures w
 idle on the title, so a quick player met them in the zone (a new monster, the companion, worn gear). This replaces
 #167's "cards first" and its input-quiet rule (below).
 
-- **The loading screen waits for every first draw on D3D11.** Where `PencilView.heavyFirstDraws`, `gfx` is done only
-  once the two title frames are drawn and every figure program, the gear and the sprite composite were drawn once
-  (`warmNext`, `warmProgress`; a program that failed to compile counts as done). The bar's step is the links 10 %,
-  the first frame 15 %, the warm-ups 75 %. One warm-up a frame while each stalls the page (over 60 ms), up to 8 a frame
-  while frames stay quick (the browser cached the shaders: a return visit). The cost is the cold first visit: the
-  sign-in card is usable after the warm-up instead of at once (docs/performance.md, "Windows (geekom): smooth play").
-  Elsewhere nothing changes: the screen goes after two frames and the title warms the rest one at a time.
+- **Only what a zone shows, before it runs (D3D11).** A first version warmed every figure program (about 45) under the
+  loading screen: no first draw in play, but a cold first visit waited 42–45 s, mostly for programs no first zone
+  needs to link in ANGLE's background threads. Now the renderer compiles and warms only a wanted list
+  (`PencilView.wantFigures`, `zone-figures.ts`): heroes and townsfolk, the story's props, the six ambient monsters of
+  every overworld zone, loot and arrows, the zone's spot monsters nearest its centre first and its events' world
+  bosses (`ZONE_MONSTERS`, written by `content_gen`), and a Tamer's companions. The loading screen waits for the start
+  zone's set (no character is known before the sign-in); each zone's entry warms its own set first (`launchTicket`,
+  behind the hero list or the paper the last zone faded to; a transfer starts the compiles as the zone fades out).
+  The first time on a browser the loading screen says why it waits (`boot.hint.windows`; `mmo.gfxWarmed` after).
+  The bar's step is the links 10 %, the first frame 15 %, the warm-ups 75 %. One warm-up a frame while each stalls the
+  page (over 60 ms), up to 8 a frame while frames stay quick (a return visit). Elsewhere nothing changes.
+- **What is left in play.** A dungeon, rift or lair has no spot data and warms every figure at its entry. A figure no
+  list names (an event's own spawns, another player's companion) compiles when it first shows and costs one first
+  draw in play; the hitch log names it.
 - **`body.world-wait` and `input-quiet.ts` are gone.** Nothing heavy is left for the title to do while the player
   types, so the cards are never drawn before the world.
-- **The zone never warms.** Entering a zone first warms whatever is left at once (`launchTicket`, behind the zone's
-  fade-in from the paper); a figure is then never drawn for the first time mid-fight. On D3D11 nothing is left by then.
 - **A hitch log in the debug kit** (`features/debug/hitch-log.ts`, `?hitches`): frames over 50 ms with what came with
   them (a program's first draw, Auto's scale or world shader change, the canvas or targets made again, a long animation
   frame and its script, a heap drop, a zone change). It is how the remaining hitches are named; it is never in a
@@ -131,7 +136,7 @@ Graphics is now **Low by default on every device**: desktop, Mac, Windows and ph
 
 ## Windows: the sign-in card before the world (2026-11-30)
 
-Superseded in part by "Windows: every figure program warmed under the loading screen" above (the cards-first path
+Superseded in part by "Windows: each zone's figures warmed before it runs" above (the cards-first path
 and `input-quiet.ts` were removed; the rest stands).
 
 Windows players said signing up "is stuck" and the game lags; Mac players did not. On ANGLE D3D11 a program's first

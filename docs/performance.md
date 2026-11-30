@@ -14,8 +14,41 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 
 Issue 168: the owner said the game stutters every so often on Windows. Same machine and browsers as "Windows (geekom):
 sign-in before the world" below (Radeon 780M, driver 32.0.21030.2001, Chrome 158.0.8127.88, Edge 157.0.4341.46, ANGLE
-D3D11, 1600 × 900 at pixel ratio 1). Fix: [decisions.md](decisions.md) "Windows: every figure program warmed under the
-loading screen".
+D3D11, 1600 × 900 at pixel ratio 1). Fix: [decisions.md](decisions.md) "Windows: each zone's figures warmed before it
+runs, the start zone's under the loading screen".
+
+### Second version: each zone's own figures (issue 168, re-measured)
+
+The first version (below) warmed every figure under the loading screen: 42–45 s cold. Now the loading screen warms the
+start zone's set and each zone's entry its own (`zone-figures.ts`). `main` rebased to `9deef569` (Graphics Low by
+default, so Auto made no scale change). The flow now plays a level 30 Tamer through Hearthmere, Larkmeadow (its world
+boss, the Inkwell, once) and Kitefield, fighting each zone's own monsters (8 types), the Blot Mastiff summoned
+(100–170 summons a session); each zone change is timed from the transfer to the new zone ticking, and its frames are
+counted apart from play. Runs: `docs/playtest/runs/smooth-play/after/` (`before/` is `main` at `d45c0294`, below).
+
+| Run | Sign-in card usable (s): `main` / first version / **now** | First zone entry, click to zone (s) | First change into a new zone (s), later ones | Play, 5 min: frames over 50 / 100 ms (worst ms) |
+| --- | --- | --- | --- | --- |
+| Chrome, cold | 1.14 / 45.02 / **18.70** | 3.3 | Larkmeadow 3.3, Kitefield 3.0; 0.64 | **1 / 1 (117)** |
+| Chrome, warm | 0.33 / 2.93 / **2.80** | 0.6 | 0.6–0.8; 0.64 | 0 / 0 (33) |
+| Edge, cold | 1.08 / 42.42 / **19.90** | 2.8 | 1.3, 1.3; 0.64 | **0 / 0 (33)** |
+| Edge, warm | 0.84 / 2.63 / **3.51** | 0.6 | 0.5–0.7; 0.64 | 0 / 0 (17) |
+
+- **No figure is drawn for the first time in play** in any session: the hitch log's in-play first draws are only the
+  minimap, the held frame's paper and the post composite (single-output programs). Keys in the card: p95 32 ms, the
+  realm card's click answered in 38–51 ms.
+- **Where the cold 19–20 s go** (Chrome): the first frame at 4.5 s, then the start zone's 11 figures linking in ANGLE's
+  background threads until about 12 s, then their first draws one by one (0.5–0.7 s each) to about 16 s, then 100 %.
+  Starting their compiles beside the first frame was tried: the first frame came at 6.0 s and the screen at 19.6 s,
+  no gain, so they start after it as before.
+- **Zone changes, cold:** the first change into a zone builds its new figures (the Inkwell, the scrawlhorn, the
+  companions on the first entry) behind the paper: 1.3–3.3 s, against 0.6 s for every later change. Each first change
+  also had one 0.6 s main-thread frame at the zone's start (JS, the zone's first frame), and Edge's first entry one of
+  2.0 s with the minimap's first draw: counted as the zone change, not play (for issue 169).
+- **Left in play:** Chrome cold had two 117–167 ms main-thread frames with no script named (as in the first version).
+- Some transfers to Kitefield did not complete within 120 s (the flow then skips that zone's fight); the client was not
+  waiting on a warm-up then (the zone's figures were warmed). Not investigated here.
+
+### First version: every figure under the loading screen
 
 **Method.** `pnpm e2e smooth-play` (new), the production bundle with the debug kit on the local stack: each browser
 headed on the GPU with a new profile (cold: Chrome's shader cache empty; the AMD driver's own cache is not cleared),

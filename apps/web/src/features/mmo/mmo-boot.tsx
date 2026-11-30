@@ -71,6 +71,10 @@ import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 import { GraphicsLost } from './graphics-ui';
+import { START_ZONE, zoneFigures } from './zone-figures';
+
+/** Set once the loading screen warmed the figures on ANGLE D3D11: its first-visit line is not shown again. */
+const GFX_WARMED = 'mmo.gfxWarmed';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -118,6 +122,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   // waits for every figure program's first draw (`warmNext`), so that none comes during the sign-in, the cards or play
   // (issue 168). Elsewhere a first draw costs little: the loader goes after two frames and the title warms the rest.
   const warmFirst = view.heavyFirstDraws;
+  /** A zone's figures are being warmed before it starts (the debug kit's hitch log tells those frames apart). */
+  let zoneWarming = false;
+  if (warmFirst) {
+    // Only the start zone's figures under the loading screen; each zone's own as it loads (zone-figures.ts).
+    view.wantFigures(zoneFigures(START_ZONE, ''));
+    // The first time here, the wait is said for what it is (the next visit has the shaders cached).
+    if (localStorage.getItem(GFX_WARMED) !== '1') bootLoader.hint('hint.windows');
+  }
   // After the loading screen: the guide opens by itself once, over the title.
   startInstallGuide(() => hud.screen.value === 'title' && loaded.value);
   const gfxLost = signal(false);
@@ -321,6 +333,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const { installDebugKit } = await import('../debug/debug-kit');
     installDebugKit({
       zone: () => zoneHandle,
+      zoneWarming: () => zoneWarming,
       economy: () => economy.value,
       social: () => social.value,
       endgame: () => endgame.value,
@@ -380,6 +393,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const warmed = warmFirst ? view.warmProgress() : 1;
     if (view.framesDrawn >= 2 && warmed >= 1) {
       bootLoader.progress('gfx', 1);
+      if (warmFirst) localStorage.setItem(GFX_WARMED, '1');
       firstLoadMs ??= performance.now();
       gfxReady.value = true;
       return;
@@ -482,11 +496,32 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     }
   };
 
+  /**
+   * D3D11: builds and draws once each figure the zone shows (zone-figures.ts) before it starts, one a frame while each
+   * stalls the page, up to 8 a frame while they come from the browser's cache. A lost context stops it.
+   */
+  const warmZone = async (zoneKey: string, heroClass: string): Promise<void> => {
+    view.wantFigures(zoneFigures(zoneKey, heroClass));
+    zoneWarming = true;
+    let burst = 1;
+    let last = performance.now();
+    while (view.warmProgress() < 1 && !gfxLost.peek()) {
+      await new Promise<number>((r) => requestAnimationFrame(r));
+      const now = performance.now();
+      burst = now - last > 60 ? 1 : Math.min(8, burst * 2);
+      last = now;
+      for (let i = 0; i < burst && view.warmNext(); i++);
+    }
+    zoneWarming = false;
+  };
+
   const launchTicket = async (c: CharacterSummary, ticket: ZoneTicket): Promise<void> => {
     cancelAnimationFrame(titleRaf);
     // A program not drawn yet gets its first draw now, as the zone loads, never once it runs (issue 168): on D3D11 the
-    // loading screen warmed them all; elsewhere the title warms one at a time and a quick player can be here first.
-    while (view.warmNext());
+    // zone's own figures, behind the paper the last zone faded to (or the hero list); elsewhere whatever the title
+    // has not warmed yet (a quick player can be here first).
+    if (warmFirst) await warmZone(ticket.zone.key, c.class);
+    else while (view.warmNext());
     document.body.classList.remove('titled');
     hud.screen.value = 'game';
     menuOpen.value = false;
@@ -539,6 +574,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         dead.value = d;
       },
       onTransfer: (tr) => {
+        // The next zone's figures start compiling while the zone fades out and the ticket comes (D3D11).
+        if (warmFirst) view.wantFigures(zoneFigures(tr.zoneKey, c.class));
         reconnect.cancel();
         link.value = { kind: 'up' };
         void handleTransfer(tr);

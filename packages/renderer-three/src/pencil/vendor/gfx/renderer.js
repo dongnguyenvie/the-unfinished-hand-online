@@ -126,6 +126,8 @@ export class Renderer {
     this.laterDone = false;
     /** brushwild-online: programs not of a figure that warmNext() also warms (PencilView adds them). */
     this.warmExtra = [];
+    /** brushwild-online: the figures to compile and warm (want()); null for every figure. */
+    this.wanted = null;
     this.framesDrawn = 0;
     this.frameFn = (p) => this.applyFrame(p);
     this.steady = false;
@@ -302,9 +304,10 @@ export class Renderer {
       // ANGLE D3D11 that frame builds the world and figure programs again for their four and two outputs (gl.js
       // Target.bind), on the GPU process' main thread, and the others' compiles would slow it down. A figure whose
       // program is not linked yet is left out of its frames (EntityPass.ready), an effect too (FxPass.render).
+      // With a wanted list (want(), issue 168) only those figures compile now, the rest when asked for.
       if (!this.later && this.framesDrawn > 0) {
         this.later = true;
-        for (const id of ARCHETYPES.keys()) this.entityPass.program(id);
+        for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
         this.fxPass.program();
       }
       if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
@@ -351,9 +354,30 @@ export class Renderer {
     return false;
   }
 
-  /** brushwild-online: the figures warmNext() warms, in its order: the story's and the largest first, each once. */
+  /**
+   * brushwild-online: the figures warmNext() warms, in its order: the wanted list (want()), or every figure, the story's
+   * and the largest first, each once.
+   */
   warmIds() {
-    return (this.warmOrder ??= [...new Set(['story_object', 'story_mark', ...ARCHETYPES.keys()])]);
+    return this.wanted ?? (this.warmOrder ??= [...new Set(['story_object', 'story_mark', ...ARCHETYPES.keys()])]);
+  }
+
+  /**
+   * brushwild-online: from now on only these figures (and those asked for later) are compiled after the first frame and
+   * warmed by warmNext(), in this order: what a zone shows, so that a cold first visit on ANGLE D3D11 builds a dozen
+   * programs instead of every figure's (issue 168). Ids that are not figures are skipped; null asks for every figure. A
+   * figure never asked for still compiles when it is first drawn (EntityPass.ready leaves it out until it is linked).
+   */
+  want(ids) {
+    const list = (this.wanted ??= []);
+    for (const id of ids ?? ARCHETYPES.keys()) {
+      if (!ARCHETYPES.has(id) || list.includes(id)) continue;
+      list.push(id);
+      // After the first frame, as ready() does: started beside it they made it 1.5 s later and the loading screen no
+      // shorter on D3D11 (docs/performance.md, issue 168).
+      if (this.later) this.entityPass.program(id);
+    }
+    this.laterDone = false;
   }
 
   /**

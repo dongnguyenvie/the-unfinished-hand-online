@@ -2162,14 +2162,22 @@ that paper too, so no blank colour shows before or after it.
 - **Done:** `mmo-boot.tsx` calls `bootLoader.done()` once the title or sign-in screen is drawn (two frames after the
   programs linked), the session is checked and the fonts are in (at most 3 s more). **On ANGLE D3D11** (Chrome and Edge
   on Windows, `PencilView.heavyFirstDraws`) a program's first draw into the figure target builds its pixel shader again
-  on the GPU process' main thread, which also paints the page: 0.5–3 s each on a cold shader cache. There `gfx` also
-  waits for every figure program's first draw, and the gear and sprite composite programs' (`view.warmNext()`, under
-  the screen; `view.warmProgress()` is the share), so that none comes during the sign-in, the cards or play (issue 168).
-  Its share: the links 10 %, the first frame 15 %, the warm-ups 75 %, about their parts of a cold first visit. The
-  title draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the
-  frames stay quick (a warm visit: the browser kept the shaders). Elsewhere a first draw is cheap: the screen goes after
-  the two frames and the title warms the rest one at a time, each at least twice the stall the last one caused. Entering
-  a zone warms whatever is left at once, before the zone runs (`launchTicket`); the zone itself never warms. The bar runs
+  on the GPU process' main thread, which also paints the page: 0.5–3 s each on a cold shader cache, after the program's
+  own link. There only the figures a zone shows are compiled and warmed (`view.wantFigures`, `features/mmo/
+  zone-figures.ts`, issue 168): heroes and townsfolk, the story's objects and marks, the six ambient monsters every
+  overworld zone spawns, loot and arrows, then the zone's spots' monsters nearest its centre first and its events' world
+  bosses (`ZONE_MONSTERS`, generated from the content), and a Tamer's companions. `gfx` waits for the start zone's set
+  (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the
+  screen; `view.warmProgress()` is the share): the links 10 %, the first frame 15 %, the warm-ups 75 %. The first time
+  on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
+  draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
+  stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
+  (`launchTicket`: behind the hero list, or the paper the last zone faded to; a transfer starts the compiles as the zone
+  fades out); a dungeon, rift or lair has no such data and warms every figure. The zone itself never warms; a figure
+  that no list named (an event's own spawns, another player's companion) compiles when it first shows and is drawn
+  once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
+  screen goes after the two frames and the title warms the rest one at a time, each at least twice the stall the last
+  one caused; entering a zone warms whatever is left at once. The bar runs
   to 100 % (at least 4 bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it
   runs once the game does. `?world` and `?bestiary` call it when their boot returns.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the

@@ -16,6 +16,7 @@ export const en = {
   'boot.step.account': 'Checking your account…',
   'boot.step.done': 'Ready!',
   'boot.hint': 'The first visit takes a little while; the next ones are quick.',
+  'boot.hint.windows': 'The first time on Windows, the graphics need preparing; next time is faster.',
   'boot.stall.title': 'This is taking longer than usual',
   'boot.stall.body': 'Still loading. If the bar stops moving, reload the page.',
   'boot.fail.title': 'The game could not load',

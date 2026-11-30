@@ -18,6 +18,8 @@ import type { DebugEntity, MmoZoneHandle } from '../mmo/mmo-zone';
 /** What the boot shell lends the kit; getters, because the zone and the stores change at every transfer. */
 export interface DebugContext {
   zone(): MmoZoneHandle | null;
+  /** A zone's figures are being warmed before it starts (D3D11, issue 168): the hitch log calls it `zone-load`. */
+  zoneWarming(): boolean;
   economy(): Economy | null;
   social(): Social | null;
   endgame(): Endgame | null;
@@ -263,7 +265,7 @@ function listenToAudio(): (reset?: boolean) => DebugAudio {
 
 export function installDebugKit(ctx: DebugContext): DebugApi {
   const audio = listenToAudio();
-  const hitches = hitchLog(ctx.view, () => hud.screen.peek(), ctx.zoneKey);
+  const hitches = hitchLog(ctx.view, () => (ctx.zoneWarming() ? 'zone-load' : hud.screen.peek()), ctx.zoneKey);
   if (hitchesWanted()) hitches.start();
   const hooks = () => ctx.zone()?.debug ?? null;
 
