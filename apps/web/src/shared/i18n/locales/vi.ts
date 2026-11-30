@@ -484,7 +484,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.rotateLock.iosHome': 'Máy có nút Home: vuốt lên từ cạnh dưới.',
   'touch.rotateLock.android': 'Kéo thanh thông báo xuống → bật “Tự động xoay” (có máy ghi “Xoay tự động”).',
   'touch.inApp.title': 'Trình duyệt trong {app} không xoay ngang được',
-  'touch.inApp.titleGeneric': 'Ứng dụng này mở trang bằng trình duyệt riêng, không xoay ngang được.',
+  'touch.inApp.titleGeneric': 'Trình duyệt trong ứng dụng này không xoay ngang được',
   'touch.inApp.lead': 'Nên mở bằng Safari hoặc Chrome để chơi mượt nhất.',
   'touch.inApp.ios': 'Bấm ••• (góc trên bên phải) → “Mở bằng trình duyệt” hoặc “Mở trong Safari”.',
   'touch.inApp.android': 'Bấm ⋮ → “Mở bằng Chrome”.',

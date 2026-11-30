@@ -81,6 +81,16 @@ const FB_ANDROID =
 const SAFARI_IOS =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 ' +
   'Mobile/15E148 Safari/604.1';
+/** Threads on an iPhone (its codename `Barcelona`), Instagram on Android, and a WKWebView of an app with no token. */
+const THREADS_IOS =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ' +
+  'Barcelona 389.0.0.30.80 (iPhone15,2; iOS 18_5; vi_VN; vi; scale=3.00; 1179x2556; 712345678)';
+const INSTAGRAM_ANDROID =
+  'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) ' +
+  'Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Instagram 361.0.0.46.88 Android (34/14; 450dpi; ' +
+  '1080x2340; samsung; SM-A546E; a54x; s5e8835; vi_VN; 674675155)';
+const WKWEBVIEW_IOS =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const guide = (p) => p.page.locator('[data-testid=install-guide]');
 
 /**
@@ -398,58 +408,91 @@ export default {
     });
 
     await c.step(
-      'Inside Facebook’s browser the rotate hint offers Safari or Chrome, a copy of the link and Chơi luôn',
+      'Inside an app’s browser (Facebook, Threads, Instagram, an unnamed WKWebView) the rotate hint offers Safari or Chrome, a copy of the link and Chơi luôn; in Safari the lock card brings up Chơi luôn after 4 s',
       async ({ shot }) => {
         const seen = [];
-        for (const [name, agent, ios, inApp] of [
-          ['fb-ios', FB_IOS, true, true],
-          ['fb-android', FB_ANDROID, false, true],
-          ['safari-ios', SAFARI_IOS, true, false],
+        // [name, user agent, iOS, the app it should name (null: a real browser), the Home Screen app]
+        for (const [name, agent, ios, app, home] of [
+          ['fb-ios', FB_IOS, true, 'facebook'],
+          ['fb-android', FB_ANDROID, false, 'facebook'],
+          ['threads-ios', THREADS_IOS, true, 'threads'],
+          ['instagram-android', INSTAGRAM_ANDROID, false, 'instagram'],
+          ['wkwebview-ios', WKWEBVIEW_IOS, true, 'webview'],
+          ['home-screen-ios', WKWEBVIEW_IOS, true, null, true],
+          ['safari-ios', SAFARI_IOS, true, null],
         ]) {
-          const init = ios ? [IOS, ua(agent)] : [ua(agent)];
+          const init = ios ? [home ? IOS_APP : IOS, ua(agent)] : [ua(agent)];
           const v = await c.newVisitor({ name, locale: 'vi', screen: PORTRAIT, init });
           const hint = v.page.locator('[data-testid=rotate-hint]');
           await hint.waitFor({ state: 'visible', timeout: 60_000 });
-          const card = v.page.locator(inApp ? '[data-testid=rotate-in-app]' : '[data-testid=rotate-lock]');
+          const card = v.page.locator(app ? '[data-testid=rotate-in-app]' : '[data-testid=rotate-lock]');
           await card.waitFor({ state: 'visible', timeout: 5000 });
-          await sleep(600);
-          const got = await v.page.evaluate(() => {
-            const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
-            const open = h.querySelector('[data-testid=rotate-open-browser]');
-            return {
-              platform: h.dataset.platform,
-              app: h.dataset.inApp ?? null,
-              lock: !!h.querySelector('[data-testid=rotate-lock]'),
-              href: open?.getAttribute('href') ?? null,
-              title: h.querySelector('h2')?.textContent ?? '',
-            };
-          });
+          const read = () =>
+            v.page.evaluate(() => {
+              const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
+              const open = h.querySelector('[data-testid=rotate-open-browser]');
+              const esc = h.querySelector('[data-testid=rotate-escape]');
+              return {
+                platform: h.dataset.platform,
+                app: h.dataset.inApp ?? null,
+                lock: !!h.querySelector('[data-testid=rotate-lock]'),
+                href: open?.getAttribute('href') ?? null,
+                title: h.querySelector('h2')?.textContent ?? '',
+                escape: esc ? globalThis.getComputedStyle(esc).visibility : null,
+              };
+            });
+          const got = await read();
           c.assert(got.platform === (ios ? 'ios' : 'android'), `${name}: ${JSON.stringify(got)}`);
-          if (inApp) {
-            c.assert(got.app === 'facebook' && !got.lock, `${name}: ${JSON.stringify(got)}`);
+          c.assert(got.app === app && got.lock === !app, `${name}: ${JSON.stringify(got)}`);
+          const play = v.page.locator('[data-testid=rotate-play-anyway]');
+          const copy = async () => {
+            await v.page.locator('[data-testid=rotate-copy-link]').tap();
+            const copied = v.page.locator('[data-testid=rotate-copied]');
+            await copied.waitFor({ state: 'visible', timeout: 5000 });
+            return (await copied.getAttribute('data-ok')) === '1' ? 'ok' : 'refused';
+          };
+          if (app) {
             const want = ios
               ? /^x-safari-https?:\/\/[^/]+\/play\//
               : /^intent:\/\/[^/]+\/play\/.*package=com\.android\.chrome;/;
             c.assert(want.test(got.href), `${name}: open href ${got.href}`);
+            const generic = 'Trình duyệt trong ứng dụng này không xoay ngang được';
+            c.assert(app === 'webview' ? got.title === generic : !got.title.includes('ứng dụng này'), got.title);
+            await sleep(600);
             await shot(v, `in-app-${name}-390x844`);
-            await v.page.locator('[data-testid=rotate-copy-link]').tap();
-            const copied = v.page.locator('[data-testid=rotate-copied]');
-            await copied.waitFor({ state: 'visible', timeout: 5000 });
-            const ok = await copied.getAttribute('data-ok');
-            await shot(v, `in-app-${name}-copied-390x844`);
+            const ok = await copy();
+            if (name === 'fb-ios') await shot(v, `in-app-${name}-copied-390x844`);
             // Chơi luôn: the hint goes and the game is under it, upright.
-            await v.page.locator('[data-testid=rotate-play-anyway]').tap();
+            await play.tap();
             await hint.waitFor({ state: 'detached', timeout: 5000 });
-            seen.push(`${name}: “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok === '1' ? 'ok' : 'refused'}`);
+            seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}`);
           } else {
-            c.assert(got.app === null && got.lock, `${name}: ${JSON.stringify(got)}`);
-            await shot(v, `in-app-${name}-lock-card-390x844`);
-            seen.push(`${name}: the rotation-lock card`);
-          }
-          // Turned sideways, the game runs: no hint in landscape, in-app or not.
-          if (!inApp) {
+            // A real browser (or what passes for one): the lock card, and its way out hidden for the first 4 s.
+            c.assert(got.escape === 'hidden', `${name}: the way out at once ${JSON.stringify(got)}`);
+            await untilTrue('the way out after 4 s', async () => ((await read()).escape === 'visible' ? true : null), {
+              timeoutMs: 8000,
+              everyMs: 200,
+            });
+            await sleep(500);
+            await shot(v, `in-app-${name}-lock-card-play-390x844`);
+            // Turned sideways the hint goes; upright again its clock starts over.
             await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
             await hint.waitFor({ state: 'hidden', timeout: 5000 });
+            await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+            await hint.waitFor({ state: 'visible', timeout: 5000 });
+            const again = (await read()).escape;
+            c.assert(again === 'hidden', `${name}: upright again, the way out ${again}`);
+            await play.waitFor({ state: 'visible', timeout: 8000 });
+            await untilTrue('the way out again', async () => ((await read()).escape === 'visible' ? true : null), {
+              timeoutMs: 8000,
+              everyMs: 200,
+            });
+            const ok = await copy();
+            await play.tap();
+            await hint.waitFor({ state: 'detached', timeout: 5000 });
+            seen.push(
+              `${name}: the rotation-lock card, Sao chép link (${ok}) and Chơi luôn after 4 s (again after a turn)`,
+            );
           }
           await v.close();
         }

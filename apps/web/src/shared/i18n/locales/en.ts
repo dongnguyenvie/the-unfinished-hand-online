@@ -483,7 +483,7 @@ export const en = {
   'touch.rotateLock.iosHome': 'A phone with a Home button: swipe up from the bottom edge instead.',
   'touch.rotateLock.android': 'Pull down the notification shade → turn on “Auto-rotate”.',
   'touch.inApp.title': '{app}’s browser cannot turn sideways',
-  'touch.inApp.titleGeneric': 'This app opens pages in its own browser, which cannot turn sideways.',
+  'touch.inApp.titleGeneric': 'This app’s browser cannot turn sideways',
   'touch.inApp.lead': 'Open the game in Safari or Chrome to play smoothest.',
   'touch.inApp.ios': 'Press ••• (top-right corner) → “Open in browser” or “Open in Safari”.',
   'touch.inApp.android': 'Press ⋮ → “Open in Chrome”.',

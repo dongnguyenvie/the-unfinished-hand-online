@@ -1,5 +1,21 @@
 # Decisions
 
+## Every app's browser, named or not, can leave the rotate hint (2026-11-30)
+
+The rotate hint stayed forever in Threads and Instagram too, not only Facebook. Spec: client.md §9.5 (Portrait).
+
+- **More tokens, one per app.** `shared/in-app-browser.ts` now also names Threads (its codename `Barcelona`, first
+  so Instagram's tokens never claim it), Pinterest, Snapchat, LinkedIn, Reddit, Discord, Telegram, Gmail (and
+  Google's `GoogleWv/` web view), the Google app (`GSA/`), KakaoTalk and NAVER. The tokens come from published user
+  agents, not from devices we held: a wrong one only falls back to the next rule.
+- **An unnamed iOS web view is in-app.** An iPhone / iPad WebKit agent without `Safari/` is an app's WKWebView,
+  unless it is Chrome, Firefox, Edge or Opera for iOS (they drop `Safari/` too) or the game opened from the Home
+  Screen (`navigator.standalone`, whose agent also lacks it). It gets the generic title. Android's `; wv)` rule stays.
+- **A safety net that needs no detection.** On any touch page the rotation-lock card brings up Sao chép link and
+  Chơi luôn four seconds after the hint shows, on the card's existing CSS animation clock (no timer in script; a turn
+  to landscape and back restarts it). A real browser with its rotation lock on gets them too, which is fine: playing
+  upright is the player's call. A detected in-app browser keeps its own card.
+
 ## Inside an in-app browser the rotate hint says to open Safari or Chrome, and lets the player play anyway (2026-11-30)
 
 A player opened the game from a Facebook post on an iPhone. Facebook's browser (a WKWebView) never turns sideways,
@@ -7,7 +23,8 @@ so the rotate hint, with its rotation-lock card, stayed forever. Spec: client.md
 
 - **One module for the user-agent check.** `shared/in-app-browser.ts` names the app (Messenger and Instagram before
   Facebook, whose tokens they also carry), with a comment per token; the install guide and the rotate hint both read
-  it. It is the only user-agent check besides the iPhone one, and a miss shows the old card.
+  it. It is the only user-agent check besides the iPhone one, and a miss shows the old card (since the entry above,
+  with its own way out after four seconds).
 - **A warning card, not the lock card.** In-app, the rotate hint shows the open-in-browser card in place of the
   rotation-lock card; a real browser keeps the lock card. Its "open" link is best effort (Facebook may ignore
   `x-safari-https` on iOS), so the copy button and the address on show are always there.
