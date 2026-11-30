@@ -976,6 +976,55 @@ body.touch #target .who > .dim {
   grid-row: auto;
   grid-column: auto;
 }
+/* The forge and the jeweller (mmo.md §13.6): one ruled box per kind of work, its price under its title. */
+.mmo-forge-box {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0 2px;
+  border-top: 1px dashed var(--dim);
+}
+.mmo-forge-box h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.mmo-forge-box small {
+  font-size: 15px;
+}
+.mmo-forge-box .mmo-actions {
+  justify-content: flex-start;
+}
+.mmo-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.mmo-cost .short,
+.mmo-warn,
+.mmo-chance.risk,
+.mmo-forge-note.lost {
+  color: var(--red-ink);
+}
+.mmo-chance {
+  font-weight: normal;
+  color: var(--dim);
+}
+.mmo-forge-note.held {
+  font-weight: bold;
+}
+.mmo-affix-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.mmo-recipe-row {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.mmo-forge-box .off,
+.mmo-recipe-row .off {
+  color: var(--dim);
+}
 .mmo-hint {
   color: var(--dim);
   font-size: 16px;

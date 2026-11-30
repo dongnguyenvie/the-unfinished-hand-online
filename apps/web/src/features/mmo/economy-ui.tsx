@@ -12,6 +12,20 @@ import { itemIcon } from '../world/icons';
 import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, type GearItem, type MarketTab, type ShopTab } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
 import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
+import {
+  addSocketCost,
+  affords,
+  type Cost,
+  GEM_COMBINE_COUNT,
+  MAX_UPGRADE,
+  rerollCost,
+  unsocketGold,
+  UPGRADE_CHANCE,
+  UPGRADE_DROP_AT,
+  UPGRADE_GATE_AT,
+  upgradeCost,
+  wardId,
+} from './forge-costs';
 
 const NONE16 = 0xffff;
 const MATERIAL_ROWS = 24;
@@ -47,8 +61,9 @@ function text(c: ContentText, key: string): string {
 
 function itemName(i: GearItem, c: ContentText): string {
   const unique = i.unique !== NONE16 ? content.UNIQUE_KEYS[i.unique] : undefined;
-  if (unique) return text(c, `unique.${unique}.name`);
-  const base = text(c, `item_base.${content.ITEM_BASE_KEYS[i.base] ?? ''}.name`);
+  const base = unique
+    ? text(c, `unique.${unique}.name`)
+    : text(c, `item_base.${content.ITEM_BASE_KEYS[i.base] ?? ''}.name`);
   return i.upgrade > 0 ? `${base} +${i.upgrade}` : base;
 }
 
@@ -341,74 +356,314 @@ function SellTab({ e, c }: { e: Economy; c: ContentText }) {
   );
 }
 
-function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
+// ---- Forge (smith) and gems (jeweller), mmo.md §13.6 --------------------------------------------------
+
+function matName(id: number, c: ContentText): string {
+  return text(c, `material.${content.MATERIAL_KEYS[id] ?? ''}.name`);
+}
+
+/** A price in gold and materials, each part marked short when the purse or the bag lacks it. */
+function CostLine({ cost, e, c }: { cost: Cost; e: Economy; c: ContentText }) {
+  const have = e.counts.value.materials;
+  const parts = cost.mats.filter((m) => m.n > 0);
+  return (
+    <small class="mmo-cost">
+      <span class={e.gold.value < cost.gold ? 'short' : ''}>{t('economy.cost.gold', { gold: cost.gold })}</span>
+      {parts.map((m) => (
+        <span key={m.id} class={(have[m.id] ?? 0) < m.n ? 'short' : ''}>
+          {matName(m.id, c)} {have[m.id] ?? 0}/{m.n}
+        </span>
+      ))}
+    </small>
+  );
+}
+
+/** The bag item the forge works on; a worn pick asks to take it off first. */
+function forgeItem(e: Economy): { slot: number; item: GearItem | null; worn: boolean } {
   const slot = e.picked.value;
-  const item = slot >= 0 && slot < WORN_AT ? e.bag.value[slot] : null;
-  const gems = e.counts.value.gems;
-  const owned = gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
+  if (slot >= WORN_AT) return { slot, item: null, worn: true };
+  return { slot, item: slot >= 0 ? (e.bag.value[slot] ?? null) : null, worn: false };
+}
+
+function UpgradeBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: number; item: GearItem }) {
+  const note = e.forgeNote.value;
+  const last = note && note.uid === item.uid ? note : null;
+  const lastLine = last
+    ? t(
+        last.after > last.before
+          ? 'economy.forge.held'
+          : last.after < last.before
+            ? 'economy.forge.dropped'
+            : 'economy.forge.failed',
+        {
+          n: last.after,
+        },
+      )
+    : '';
+  if (item.upgrade >= MAX_UPGRADE) {
+    return (
+      <div class="mmo-forge-box">
+        <h4>{t('economy.upgrade')}</h4>
+        {last && <small class="mmo-forge-note held">{lastLine}</small>}
+        <small>{t('economy.forge.max')}</small>
+      </div>
+    );
+  }
+  const next = item.upgrade + 1;
+  const cost = upgradeCost(next, item.ilvl);
+  const risky = item.upgrade >= UPGRADE_DROP_AT;
+  const ward = wardId();
+  const wards = e.counts.value.materials[ward] ?? 0;
+  const can = affords(cost, e.gold.value, e.counts.value.materials);
+  return (
+    <div class="mmo-forge-box">
+      <h4>
+        {t('economy.forge.upgradeTo', { n: next })}{' '}
+        <span class={`mmo-chance ${(UPGRADE_CHANCE[item.upgrade] ?? 0) < 100 ? 'risk' : ''}`}>
+          {t('economy.forge.chance', { p: UPGRADE_CHANCE[item.upgrade] ?? 0 })}
+        </span>
+      </h4>
+      {last && <small class={`mmo-forge-note ${last.after > last.before ? 'held' : 'lost'}`}>{lastLine}</small>}
+      <CostLine cost={cost} e={e} c={c} />
+      {next >= UPGRADE_GATE_AT && <small>{t('economy.forge.gate')}</small>}
+      {risky && <small class="mmo-warn">{t('economy.forge.dropWarn', { n: item.upgrade - 1 })}</small>}
+      {risky && <small>{t('economy.forge.wardHint', { name: matName(ward, c), n: wards })}</small>}
+      <div class="mmo-actions">
+        <Btn class="btn small primary" data-act="upgrade" disabled={!can} onClick={() => e.craft(4, slot, 0)}>
+          {t('economy.upgrade')}
+        </Btn>
+        {risky && (
+          <Btn
+            class="btn small"
+            data-act="upgrade-ward"
+            disabled={!can || wards < 1}
+            onClick={() => e.craft(4, slot, 1)}
+          >
+            {t('economy.upgradeWard')}
+          </Btn>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RerollBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: number; item: GearItem }) {
+  const cost = item.unique === NONE16 ? rerollCost(item.rarity, item.ilvl, item.rerollCount) : null;
+  if (!cost || item.affixes.length === 0) {
+    return (
+      <div class="mmo-forge-box">
+        <h4>{t('economy.forge.reroll')}</h4>
+        <small>{t('economy.forge.noReroll')}</small>
+      </div>
+    );
+  }
+  const can = affords(cost, e.gold.value, e.counts.value.materials);
+  return (
+    <div class="mmo-forge-box">
+      <h4>{t('economy.forge.reroll')}</h4>
+      <small>{t('economy.forge.rerollHint')}</small>
+      <CostLine cost={cost} e={e} c={c} />
+      {item.affixes.map((a, i) => {
+        const locked = item.rerollSlot >= 0 && item.rerollSlot !== i;
+        return (
+          <div class="mmo-affix-row" key={i}>
+            <small class={a.greater ? 'greater' : ''}>{affixLine(a, c)}</small>
+            {locked ? (
+              <small class="off">{t('economy.forge.locked')}</small>
+            ) : (
+              <Btn class="btn small" data-act="reroll" disabled={!can} onClick={() => e.craft(3, slot, i)}>
+                {t('economy.forge.reroll')}
+              </Btn>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
+  return (
+    <div class="mmo-list">
+      {content.RECIPE_KEYS.map((key, id) => {
+        const r = content.RECIPE_COST[id];
+        if (!r) return null;
+        const cost: Cost = { gold: r.gold, mats: r.materials.map(([m, n]) => ({ id: m, n })) };
+        const house = r.house >= 0 ? content.HOUSE_KEYS[r.house] : undefined;
+        return (
+          <div class="offer mmo-recipe-row" key={key} data-recipe={key}>
+            <div class="mmo-item">
+              <strong class="mmo-recipe">
+                <ItemIcon item={{ base: content.RECIPE_BASE[id] ?? -1, unique: -1, tier: 0 }} rarity={0} />
+                {text(c, `recipe.${key}.name`)}
+              </strong>
+              <CostLine cost={cost} e={e} c={c} />
+              {house && (
+                <small class="off">
+                  {t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep })}
+                </small>
+              )}
+            </div>
+            <Btn
+              class="btn small"
+              data-act="craft"
+              disabled={!affords(cost, e.gold.value, e.counts.value.materials)}
+              onClick={() => e.craft(1, id, NONE16)}
+            >
+              {t('economy.craft')}
+            </Btn>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MaterialList({ e, c }: { e: Economy; c: ContentText }) {
   const mats = e.counts.value.materials.flatMap((n, id) => (n > 0 ? [{ id, n }] : [])).slice(0, MATERIAL_ROWS);
+  return (
+    <>
+      <h3>{t('economy.materials')}</h3>
+      <p class="mmo-hint">
+        {mats.length === 0 ? t('economy.none') : mats.map((m) => `${matName(m.id, c)} ×${m.n}`).join(' · ')}
+      </p>
+    </>
+  );
+}
+
+function ForgeTab({ e, c }: { e: Economy; c: ContentText }) {
+  const { slot, item, worn } = forgeItem(e);
   return (
     <>
       <BagGrid e={e} c={c} />
       {item ? (
-        <div class="offer mmo-detail">
+        <div class="offer mmo-detail mmo-forge">
           <ItemLines item={item} c={c} worn={e.worn.value} />
-          <div class="mmo-actions">
-            <Btn class="btn small primary" data-act="upgrade" onClick={() => e.craft(4, slot, 0)}>
-              {t('economy.upgrade')}
-            </Btn>
-            <Btn class="btn small" onClick={() => e.craft(4, slot, 1)}>
-              {t('economy.upgradeWard')}
-            </Btn>
-            <Btn class="btn small" data-act="add-socket" onClick={() => e.craft(5, slot)}>
-              {t('economy.addSocket')}
-            </Btn>
-            <Btn class="btn small" onClick={() => e.craft(0, slot)}>
-              {t('economy.salvage')}
-            </Btn>
+          <UpgradeBox e={e} c={c} slot={slot} item={item} />
+          <RerollBox e={e} c={c} slot={slot} item={item} />
+          <div class="mmo-forge-box">
+            <h4>{t('economy.salvage')}</h4>
+            {item.gems.some((g) => g !== NONE16) && <small>{t('economy.forge.salvageGems')}</small>}
+            <div class="mmo-actions">
+              <Btn class="btn small" data-act="salvage" onClick={() => e.craft(0, slot)}>
+                {t('economy.salvage')}
+              </Btn>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p class="mmo-hint">{t(worn ? 'economy.forge.wornHint' : 'economy.forge.pickHint')}</p>
+      )}
+      <h3>{t('economy.recipes')}</h3>
+      <RecipeList e={e} c={c} />
+      <MaterialList e={e} c={c} />
+    </>
+  );
+}
+
+function GemList({ e, c }: { e: Economy; c: ContentText }) {
+  const owned = e.counts.value.gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
+  if (owned.length === 0) return <p class="mmo-hint">{t('economy.jewel.noGems')}</p>;
+  return (
+    <div class="mmo-list">
+      {owned.map(({ id, n }) => {
+        const g = content.GEM_COMBINE[id];
+        const next = g && g.next >= 0 ? g.next : -1;
+        return (
+          <div class="offer mmo-recipe-row" key={id}>
+            <div class="mmo-item">
+              <strong>
+                {gemName(id, c)} ×{n}
+              </strong>
+              {next >= 0 && g && (
+                <small class="mmo-cost">
+                  <span class={e.gold.value < g.gold ? 'short' : ''}>{t('economy.cost.gold', { gold: g.gold })}</span>
+                  <span class={n < GEM_COMBINE_COUNT ? 'short' : ''}>
+                    {gemName(id, c)} {n}/{GEM_COMBINE_COUNT}
+                  </span>
+                </small>
+              )}
+            </div>
+            {next >= 0 && g && (
+              <Btn
+                class="btn small"
+                data-act="combine"
+                disabled={n < GEM_COMBINE_COUNT || e.gold.value < g.gold}
+                onClick={() => e.craft(8, id)}
+              >
+                {t('economy.jewel.combine', { name: gemName(next, c) })}
+              </Btn>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function JewelTab({ e, c }: { e: Economy; c: ContentText }) {
+  const { slot, item, worn } = forgeItem(e);
+  const gems = e.counts.value.gems;
+  const owned = gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
+  return (
+    <>
+      <BagGrid e={e} c={c} />
+      {item ? (
+        <div class="offer mmo-detail mmo-forge">
+          <ItemLines item={item} c={c} worn={e.worn.value} />
+          <div class="mmo-forge-box">
+            <h4>{t('economy.addSocket')}</h4>
+            <small>{t('economy.jewel.sockets', { n: item.sockets })}</small>
+            <CostLine cost={addSocketCost(item.ilvl)} e={e} c={c} />
+            <div class="mmo-actions">
+              <Btn
+                class="btn small primary"
+                data-act="add-socket"
+                disabled={!affords(addSocketCost(item.ilvl), e.gold.value, e.counts.value.materials)}
+                onClick={() => e.craft(5, slot)}
+              >
+                {t('economy.addSocket')}
+              </Btn>
+            </div>
           </div>
           {item.gems.map((g, s) => (
-            <div class="mmo-actions" key={s}>
-              <span>
+            <div class="mmo-forge-box" key={s}>
+              <h4>
                 {t('economy.socket.n', { n: s + 1 })}: {gemName(g, c)}
-              </span>
+              </h4>
               {g !== NONE16 ? (
-                <Btn class="btn small" onClick={() => e.craft(7, slot, s)}>
-                  {t('economy.unsocket')}
-                </Btn>
+                <>
+                  <small class="mmo-cost">
+                    <span class={e.gold.value < unsocketGold(content.GEM_COMBINE[g]?.grade ?? 1) ? 'short' : ''}>
+                      {t('economy.cost.gold', { gold: unsocketGold(content.GEM_COMBINE[g]?.grade ?? 1) })}
+                    </span>
+                  </small>
+                  <div class="mmo-actions">
+                    <Btn class="btn small" data-act="unsocket" onClick={() => e.craft(7, slot, s)}>
+                      {t('economy.unsocket')}
+                    </Btn>
+                  </div>
+                </>
+              ) : owned.length === 0 ? (
+                <small class="off">{t('economy.jewel.noGems')}</small>
               ) : (
-                owned.map((o) => (
-                  <Btn class="btn small" key={o.id} data-act="socket" onClick={() => e.craft(6, slot, s, o.id)}>
-                    {gemName(o.id, c)} ×{o.n}
-                  </Btn>
-                ))
+                <div class="mmo-actions">
+                  {owned.map((o) => (
+                    <Btn class="btn small" key={o.id} data-act="socket" onClick={() => e.craft(6, slot, s, o.id)}>
+                      {gemName(o.id, c)} ×{o.n}
+                    </Btn>
+                  ))}
+                </div>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <p class="mmo-hint">{t('economy.bag.pick')}</p>
+        <p class="mmo-hint">{t(worn ? 'economy.forge.wornHint' : 'economy.jewel.pickHint')}</p>
       )}
-      <h3>{t('economy.recipes')}</h3>
-      <div class="mmo-list">
-        {content.RECIPE_KEYS.map((key, id) => (
-          <div class="offer" key={key} data-recipe={key}>
-            <strong class="mmo-recipe">
-              <ItemIcon item={{ base: content.RECIPE_BASE[id] ?? -1, unique: -1, tier: 0 }} rarity={0} />
-              {text(c, `recipe.${key}.name`)}
-            </strong>
-            <Btn class="btn small" data-act="craft" onClick={() => e.craft(1, id, NONE16)}>
-              {t('economy.craft')}
-            </Btn>
-          </div>
-        ))}
-      </div>
-      <h3>{t('economy.materials')}</h3>
-      <p class="mmo-hint">
-        {mats.length === 0
-          ? t('economy.none')
-          : mats.map((m) => `${text(c, `material.${content.MATERIAL_KEYS[m.id] ?? ''}.name`)} ×${m.n}`).join(' · ')}
-      </p>
+      <h3>{t('economy.jewel.gems')}</h3>
+      <GemList e={e} c={c} />
+      <MaterialList e={e} c={c} />
     </>
   );
 }
@@ -416,22 +671,28 @@ function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
 function ShopPanel({ e, c }: { e: Economy; c: ContentText }) {
   const tab = e.shopTab.value;
   const role = e.role.value;
+  // Only the smith forges and only the jeweller sets gems; the others buy and sell.
   const tabs = SHOP_TABS.filter((k) =>
-    k === 'buy' ? role !== ROLE.jeweller : role !== ROLE.alchemist || k !== 'craft',
+    k === 'buy' ? role !== ROLE.jeweller : k !== 'craft' || role === ROLE.smith || role === ROLE.jeweller,
   );
+  const tabLabel = (k: ShopTab): string =>
+    k !== 'craft'
+      ? t(`economy.tab.${k}` as 'economy.tab.buy')
+      : t(role === ROLE.jeweller ? 'economy.tab.jewel' : 'economy.tab.forge');
   return (
     <EPanel e={e} title={e.npcName() || t('economy.shop.title')}>
       <p class="mmo-hint">{t('economy.gold', { gold: e.gold.value })}</p>
       <div class="mmo-tabs">
         {tabs.map((k) => (
           <Btn key={k} class={`btn small ${k === tab ? 'on' : ''}`} data-tab={k} onClick={() => (e.shopTab.value = k)}>
-            {t(`economy.tab.${k}` as 'economy.tab.buy')}
+            {tabLabel(k)}
           </Btn>
         ))}
       </div>
       {tab === 'buy' && <Stock e={e} c={c} />}
       {tab === 'sell' && <SellTab e={e} c={c} />}
-      {tab === 'craft' && <CraftTab e={e} c={c} />}
+      {tab === 'craft' && role === ROLE.smith && <ForgeTab e={e} c={c} />}
+      {tab === 'craft' && role === ROLE.jeweller && <JewelTab e={e} c={c} />}
       {role === ROLE.alchemist && (
         <div class="mmo-actions">
           <Btn class="btn small" onClick={() => e.vendor(8)}>

@@ -115,7 +115,20 @@ export interface GearItem {
   unique: number;
   price: number;
   repair: number;
+  /** The affix slot the first reroll locked, -1 none, and how many rerolls the item took. */
+  rerollSlot: number;
+  rerollCount: number;
 }
+
+/** What the last upgrade at the smith did: the level before and after, or none yet. */
+export interface ForgeNote {
+  uid: string;
+  before: number;
+  after: number;
+}
+
+/** `CraftOp::Upgrade` in an `OpResult` event. */
+const OP_UPGRADE = 0x0404;
 
 /** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
 export type Panel = '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
@@ -184,6 +197,8 @@ function decodeItem(items: Uint8Array, slot: number): GearItem | null {
     unique: (flags & 64) !== 0 ? dv.getUint16(28, true) : NONE16,
     price: dv.getUint32(84, true),
     repair: dv.getUint32(88, true),
+    rerollSlot: dv.getUint8(19) === 0xff ? -1 : dv.getUint8(19),
+    rerollCount: dv.getUint8(82),
   };
 }
 
@@ -238,6 +253,9 @@ export class Economy {
   readonly price = signal('');
   readonly sage = signal(false);
   readonly mailCount = signal(0);
+  /** The last upgrade's outcome, shown at the forge until the item or the panel changes. */
+  readonly forgeNote = signal<ForgeNote | null>(null);
+  private upgrading: { uid: string; before: number } | null = null;
 
   /** The hero's `CLASS_KEYS` row: it decides which mastery boards the hero may spend on. */
   readonly classRow: number;
@@ -400,6 +418,7 @@ export class Economy {
       this.role.value = role;
       this.sage.value = role === ROLE.sage;
       this.picked.value = -1;
+      this.forgeNote.value = null;
     });
   }
 
@@ -443,7 +462,23 @@ export class Economy {
   }
 
   craft(op: number, a = 0, b = 0, c = 0): void {
+    if (op === 4) {
+      const it = this.bag.peek()[a];
+      this.upgrading = it ? { uid: it.uid, before: it.upgrade } : null;
+    }
     this.send({ kind: 'craft', npc: this.npc.value, op, a, b, c });
+  }
+
+  /** A done `OpResult` of ours: an upgrade's `detail` is the level the item ended at (mmo.md §13.6). */
+  onOpDone(op: number, detail: number): void {
+    if (op !== OP_UPGRADE || !this.upgrading) return;
+    const { uid, before } = this.upgrading;
+    this.upgrading = null;
+    const after = Math.round(detail);
+    this.forgeNote.value = { uid, before, after };
+    if (after > before) showToast(t('economy.forge.held', { n: after }), '', 2.5);
+    else if (after < before) showToast(t('economy.forge.dropped', { n: after }), '', 3.5);
+    else showToast(t('economy.forge.failed', { n: after }), '', 3);
   }
 
   // ---- Progression ----------------------------------------------------------------------------
