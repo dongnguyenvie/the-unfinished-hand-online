@@ -77,6 +77,8 @@ export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'flag' | 'cou
 const MORE_PCT = new Set(['more', 'moreVsCC', 'moreVsChilled', 'moreVsVulnerable', 'zoneSlow', 'implodeCoef']);
 const SECONDS = new Set([
   'cooldown',
+  'shelter',
+  'taunt',
   'duration',
   'zoneDur',
   'barrierDur',
@@ -107,7 +109,7 @@ const METRES = new Set([
   'explode',
   'lunge',
 ]);
-const FLAGS = new Set(['follow', 'zoneFire', 'implode']);
+const FLAGS = new Set(['follow', 'zoneFire', 'implode', 'carry', 'cleanse']);
 
 export function paramUnit(key: string): ParamUnit {
   if (/coef$/i.test(key) || PCT_PARAMS.has(key) || MORE_PCT.has(key)) return 'pct';
