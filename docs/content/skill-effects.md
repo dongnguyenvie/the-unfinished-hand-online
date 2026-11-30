@@ -99,9 +99,15 @@ cases. They all go in a new `packages/renderer-three/src/pencil/skill-glyphs.ts`
 Because they register on import, they are compiled into the one effect program that the zone warm-up already compiles
 under the loading screen. **No new shader program exists and nothing compiles at first use.**
 
-The cost of nine more cases is a slightly longer first compile of that program. PR A (§7) measures it in the
-loading-screen warm-up on the Windows machine (geekom) before and after. If it grows by more than 15 %, `dashring` and
-`dots` fold into one case.
+The cost of nine more cases is a longer first compile of that program. Their source is 8.4 KB, and the fragment
+shader grew from 31.8 to 40.6 KB (+28 %). With a cold shader cache on a Mac mini M4 (ANGLE Metal) its background
+compile grew from 171 to 212 ms (+24 %) and blocked the main thread for no measurable time
+([performance](../performance.md#skill-effect-shapes-issue-209-pr-a-2026-12-01)). The first draft of this design
+said that past 15 %, `dashring` and `dots` would fold into one case. That cannot meet the limit: the two are 0.9 KB
+together, so folding them saves a few hundred bytes, and without either the shader would still be about 25 % larger
+than before. They are not folded. The Windows (D3D11) compile of the new shader is **not measured yet**; it is the
+slow one, and it is measured before the recipe PRs (C to E) merge. If it is too slow there, the saving has to come
+from the larger shapes (`crack` 2.0 KB, `word` 1.3 KB, `warnring` 1.2 KB).
 
 Every new shape must pass `scripts/check-shaders.mjs` (ANGLE Metal on older iOS): `int(gl_VertexID)`, and vector
 arguments to `min`, `max` and `clamp` beside a vector.
@@ -152,8 +158,9 @@ Existing colours: `GOLD`, `WHITE` (chalk), `DUST`, `SKY` (storm), `LEAFY` (heal)
 
 The 9 new shapes are `crack`, `dashring`, `word`, `bang`, `dots`, `paw`, `grid`, `warnring` and `warnlane`.
 
-`word` and `bang` read `rot` to pick a variant. That works because `rot` is already sent per quad (`FX_FLOATS` 16).
-Only the letter variant needs it: a `word` lies flat and never spins.
+Only `word` has a variant: it reads `rot` (already sent per quad, `FX_FLOATS` 16) as the hand, and turns the letter
+back upright for the camera's starting yaw. That works because a `word` never spins. `bang` has one form and stays
+upright whatever its `rot`.
 
 ## 3. Recipes
 
@@ -186,20 +193,25 @@ interface SkillFxRecipe {
   release.
 - **Travel.** For projectile, chain and beam skills, impact is at `R + min(450, dist / 28 m/s)`. Every other
   behaviour has impact at `R` plus the cell's `(+ms)`, or 0.
-- **The scheduler.** Phases after t = 0 wait in a preallocated ring of 96 pending stamps: recipe index, phase, stamp
-  index, due time and the cast's points. `PencilFx.update` steps the ring. When the ring is full, the oldest pending
-  wind-up is dropped first and a release last.
+- **The scheduler.** Phases after t = 0 wait in a preallocated ring of 96 pending stamps: phase, stamp index, due
+  time and a copy of the cast (recipe number, points). The ring and the on-hit windows are `skill-schedule.ts`, which
+  `PencilFx` owns as `casts`; `PencilFx.update` steps it, and a new ground (`PencilView.setGround`) empties it. When
+  the ring is full, the oldest pending wind-up goes first, then impact and on-hit stamps, and a release last.
+- **Merged wind-up** (delay under 120 ms): the wind-up's stamps come with the release. A stamp that lasts until the
+  release (`life: UNTIL_RELEASE`) is left out.
 - **The lookup.** The recipe key is `skill` or `skill:a` / `skill:b`. At content load, `skillFxIndex` builds a
   `Uint16Array` of `SKILL_KEYS.length × 3` recipe numbers, falling back from fork to plain to `BEHAVIOR`. A cast does
   one array read and no string work.
 - **On-hit stamps.** `castSkillFx` opens a window for the caster: one record per avatar slot, preallocated. A Damage
   event whose actor is that avatar, with `TO_MONSTER` and not `DOT`, inside the window puts the `onHit` stamps on the
   monster struck. At most 8 per cast; after that the window closes. This is how taunt "!" marks, crosshairs and stun
-  stars appear on each foe without a wire change.
+  stars appear on each foe without a wire change. The window opens 100 ms before `R`: the cast and its damage arrive
+  in separate messages, which a slow link can bring closer together than the sim sent them. The caster's next cast
+  closes it (or replaces it with its own).
 - **Behaviour defaults** are added for the three behaviours that have none:
-  - `command`: a `streak` from the hero toward the aim;
-  - `summon`: `dashring` 0.8 then `puff` ×5 `OCHRE`;
-  - `rally`: a `ring` from the hero, `OCHRE`.
+  - `command`: a `streak` from the hero toward the aim, 3 m long;
+  - `summon`: `dashring` 0.8 at the aim, then `puff` ×5 `OCHRE` 150 ms later (a `Scatter` also takes `t`);
+  - `rally`: a `ring` from the hero, `OCHRE`, 0.6 m growing 4 m a second.
 
 ### 3.2 Notation
 
@@ -535,6 +547,8 @@ The element classes only set `color`. The crit kick is a CSS keyframe on `transf
   - at most 120 ms per pause;
   - at least 400 ms between pauses;
   - never while the camera is `still`, and never while the own hero is dashing or leaping (the `DASHING` flag).
+    `pause()` returns false for the first two; the view does not see the hero's flags, so the trigger (PR B) does not
+    ask during a dash or a leap.
 
 **Shake** uses the existing `camera.shake`. New values take `max(current, new)` and never add up.
 
@@ -622,7 +636,10 @@ together.
 | resource effect (own hero)    | 6                | 4                                              |
 
 Recipes in §3 meet this budget. PR A adds a debug-only check, behind `VITE_DEBUG_TOOLS`, that counts the strokes of
-each recipe at load and logs any recipe over its category's budget.
+each recipe at load and logs any recipe over its category's budget. It counts `onHit` for one monster struck, and
+the Low column as another hero's cast is drawn at Graphics Low: no wind-up, no `dashring`, `dots` or `sheet`, thin
+strokes ×0.45. At PR A, seven rows kept from before the phases are over (`mend`, `cinderstroke`, `pyreline`,
+`glaciate`, `backprop`, `rollout`, `correction`); PRs C to E rewrite them.
 
 ### 6.2 Pool sizes and the allocation rule
 
@@ -637,8 +654,9 @@ each recipe at load and logs any recipe over its category's budget.
 | normal    | S-class recipe stamps, hit bursts, kill bursts                | 780                             |
 | decor     | every THIN scatter, other heroes' wind-ups                    | 640                             |
 
-The band is a third argument to `spawn()`, defaulting to normal. A full band returns `null` as today, and callers
-already treat `null` as "skip".
+The band is the last argument to `spawn()`, after the options, defaulting to normal. A full band returns `null` as
+today, and callers already treat `null` as "skip". In PR A the target mark and the quest glow take the reserved band,
+and a recipe's `word`, `warnring` and `warnlane`.
 
 ### 6.3 Distance and crowd rules
 
@@ -680,7 +698,8 @@ touches the sim or netcode also runs `cargo build -p rb_sim_world -p rb_sim_netc
      - `skill-vfx.ts` gets the phased recipe type, the `skillFxIndex` table, the on-hit windows, the `command`,
        `summon` and `rally` defaults, and the debug budget check;
      - `apps/web/src/features/mmo/mmo-zone.ts` decodes the flags.
-   - Measure the first compile of the effect program in the warm-up, before and after.
+   - Measure the first compile of the effect program in the warm-up, before and after
+     ([performance](../performance.md)).
    - Extra checks: `node scripts/check-shaders.mjs`, and `pnpm perf:bench` field at Low, base against head.
 2. **PR B: impact feedback and telegraphs.**
    - In `pencil-fx.ts`, `fx.hit` takes an element and a crit form, and the kill bursts are added.
@@ -697,6 +716,8 @@ touches the sim or netcode also runs `cargo build -p rb_sim_world -p rb_sim_netc
 3. **PR C: Warden and Emberwright recipes,** plus their resource effects (§3.3, §3.4, §5).
    - Files: `skill-vfx.ts`, and a small `resource-fx.ts` in `apps/web/src/features/mmo` that puts the held marks
      from the own hero's resource state.
+   - Not in PR A, and built here with the first recipes that need them: `held` stamps (released by the buff's end or
+     the next cast, §3.2) and the distance and crowd rules (§6.3).
    - Recipes for ids that do not exist yet wait for the kit PRs. Each kit PR adds its own rows in the same change.
 4. **PR D: Strider and Tamer recipes,** plus their resource effects.
    - Files: `skill-vfx.ts` and `resource-fx.ts`. The companion strokes hook the Pet events in `mmo-zone.ts`.

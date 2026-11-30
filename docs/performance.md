@@ -10,6 +10,42 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Skill effect shapes (issue 209 PR A, 2026-12-01)
+
+PR A adds 9 shapes to the one effect program (`fx`) and schedules phased casts. Base `dc4d643d`, head `1a968110`.
+Mac mini M4 (Mac16,10), Chrome 158, ANGLE Metal. Other agents' work ran on the machine (load average 3 to 5).
+
+**Compile of `fx`** (`node apps/web/tools/shader-bench.mjs`, Graphics High, fresh Chrome profile, base and head in
+turn, 5 runs each). macOS keeps its own Metal shader cache outside the Chrome profile, so for a cold compile each run
+had a new constant in the shader's last line (a temporary edit of `vendor/gfx/passes/fx.js`, the same on both sides).
+
+| `fx` | FS KB | ready ms, cold (5 runs) | median | ready ms, Metal cache warm, median | main thread blocked ms |
+| --- | --- | --- | --- | --- | --- |
+| base | 31.8 | 531, 171, 166, 179, 156 | 171 | 44 | 0 to 0.1 |
+| head | 40.6 | 220, 209, 212, 194, 242 | 212 | 51 | 0 |
+
+The cold compile grew by 41 ms (+24 %), in the background, under the loading screen. With the cache warm the two are
+within the noise.
+
+**Windows (geekom, Radeon 780M, D3D11): no result for the head, a miss.** Three runs each in turn, 03:45 to 03:49,
+shared with another worker's perf task. The base linked `fx` in 8.9 and 9.1 s in its second and third runs (the first
+run's log and JSON file disagree, so it is not used). In all three head runs the bench's 240 frames ended before `fx`
+linked, so there is no head time and no ratio. No more runs were made there, to leave the machine to the other task. To
+do on a quiet machine, with a run long enough for every program to link.
+
+**Perf bench**, field, Graphics Low, 60 s, 1440 × 900 at ratio 2 (`PERF_ONLY=field PERF_GRAPHICS=low pnpm
+perf:bench`, then `pnpm perf:compare`): no regression past the thresholds. The scene casts no skills, so it covers
+the cost of the larger shader and the idle schedule, not of a cast.
+
+| Build | fps avg | fps p5 | frame p95 ms | frame p99 ms | > 50 ms | long tasks | GPU % | GPU W | Chrome CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| base | 60 | 60 | 17.89 | 18.59 | 0 | 0 | 77.5 | 1.96 | 16.7 |
+| head | 60 | 60 | 18.15 | 18.60 | 0 | 0 | 79.4 | 2.07 | 16.9 |
+
+An earlier head run beside another worker's Rust build read 26.5 % Chrome CPU (frame p95 18.44 ms, GPU 77.6 %); it is
+not used. In the run in the table the local server binaries were the base's (`--reuse-build`); web and wasm were the
+head's.
+
 ## Drop beams and upgrade glow (issue 192, 2026-11-30)
 
 `pnpm perf:bench` field scene (`PERF_ONLY=field`), `origin/main` 47bbb544 against the branch, one after the other on
