@@ -1558,13 +1558,19 @@ change.
   look chips and colour swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on
   a desktop; `pnpm e2e mobile` checks Vào game and the create button in view at 390x844, 375x667, 360x740, 844x390
   and 667x290 after Chơi dọc, and the desktop create card unchanged.
-- **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
-  Below the turning phone, a card says what to do when turning it changes nothing: the system's rotation lock is on.
+- **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright,
+  dressed as the game's title screen: a scene of the game faded into the paper behind it (the site's
+  `scene-hearthmere-sm.webp`, a CSS background, so it is fetched only once the hint shows and never moves the layout;
+  plain paper in high contrast), the app icon, the game's name hatched in green as on the title card and its tagline
+  (on a 320x568 phone the name alone), then one paper card like the title cards. In the card, below the turning phone
+  (still with `prefers-reduced-motion`), a note ruled off in dashed pen says what to do when turning it changes
+  nothing: the system's rotation lock is on.
   It shows the steps of this device's platform with a pen drawing of the switch (iOS and iPadOS: Control Centre's
   padlock in a circular arrow, red when on; the rest: Android's Auto-rotate tile), picked by `appleTouch()`
   (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
-  CSS animation rings the card in red ink (no timer in script). Below its steps, shown at once, is a way out:
-  **Xoay ngang** and **Chơi dọc** side by side (below), then **Sao chép link**. An app's
+  CSS animation rings that note in red ink (no timer in script). Below its steps, shown at once, is a way out:
+  **Xoay ngang** and **Chơi dọc** side by side (below), the biggest buttons on the card, each with a pen phone held
+  that way, then a smaller **Sao chép link**. An app's
   browser the user agent does not give away therefore never traps a player, whatever the app. The hint scrolls if it
   is taller than the screen and keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a
   scroll.
@@ -1572,13 +1578,14 @@ change.
   Facebook, Zalo, TikTok, LINE, X, WeChat, Pinterest, Snapchat, LinkedIn, Reddit, Discord, Telegram, Gmail, the Google
   app, KakaoTalk, NAVER, an Android WebView (`; wv)`), or an iPhone / iPad WebKit agent without `Safari/` that is no
   other iOS browser and not the Home Screen app, an unnamed app's WKWebView) the rotation-lock card is wrong advice:
-  Facebook's browser on an iPhone never turns. A warning card takes its place: "Trình duyệt trong Facebook không xoay
+  Facebook's browser on an iPhone never turns. A calm note in blue ink with an "i" takes its place (a hint, not an
+  error): "Trình duyệt trong Facebook không xoay
   ngang được" ("Trình duyệt trong ứng dụng này không xoay ngang được" when the app has no name), "Nên mở bằng
   Safari hoặc Chrome để chơi mượt nhất", the platform's menu step (••• → Mở bằng trình duyệt / Mở trong Safari; ⋮ → Mở
   bằng Chrome), **Mở bằng trình duyệt** (Android: an `intent://` for Chrome with the plain address as its fallback;
   iOS: `x-safari-https://`), **Sao chép link** (Clipboard API, else a selected field and `execCommand('copy')`, with
-  "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, and
-  the two ways to play anyway, side by side as on the lock card: **Xoay ngang** (Play sideways) starts rotated mode
+  "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, two
+  small buttons inside the note, and below it the two ways to play anyway, big and side by side as on the lock card: **Xoay ngang** (Play sideways) starts rotated mode
   (below), **Chơi dọc** (Play upright) puts the hint away for the page's life and the game goes on in the upright layout
   (below; nothing is kept: the next visit asks again), with a line on how to hold the phone for each. An in-app browser that does turn
   sideways never sees the hint.

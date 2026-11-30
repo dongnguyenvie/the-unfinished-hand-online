@@ -1,5 +1,20 @@
 # Decisions
 
+## The rotate screen dressed as the title screen (2026-11-30)
+
+The owner found the upright phone's "turn your phone" screen flat: a beige page and an alarm-red box, the first thing a
+player from Facebook or Threads sees. Spec: client.md §9.5 (Portrait).
+
+- **No new picture.** The backdrop is the site's `scene-hearthmere-sm.webp` (52 KB, the home page's first hero scene,
+  cached already for a visitor who came from the site), faded into the paper by gradients. It is a CSS background of
+  the hint, so a desktop or a phone held sideways never fetches it, and it cannot move the layout. The mark is the
+  app icon (`/icons/icon.svg`, the favicon); the name is `app.title` drawn as the title card draws it. No text changed.
+- **The in-app card is a note, not a warning.** Its rim is dashed faint pen and its title blue ink with an "i": the
+  page cannot turn there, which is no error of the player's. The rotation-lock note keeps its red ring after 4 s,
+  since there the player can fix it.
+- **The choices carry the weight.** Xoay ngang and Chơi dọc are the largest buttons (60 px, 52 px on short screens),
+  each with a pen phone held that way; Mở bằng trình duyệt and Sao chép link are smaller, faint-rimmed and shadowless.
+
 ## The map pin's choice on phones: inside the map in every orientation, a finger's tap slop, asked again (2026-11-30)
 
 On an iPhone held upright (#156) a tap on the map drew the pin but no choice came up, so there was no Tự đi tới đó or
