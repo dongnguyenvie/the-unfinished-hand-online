@@ -203,8 +203,8 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
  * Held up over everything while a phone stands upright (mmo.css shows it only then). Below the turning phone, what to
  * do when turning it changes nothing: in a real browser the system's rotation lock is on, with the steps of this
  * device's platform (iOS or the rest, `appleTouch`; never the language), and mmo.css marks that block a few seconds
- * after the hint shows. The same four seconds bring up a way out below the steps (play turned or upright, copy the
- * link), so an app's browser this page cannot tell from a real one never traps a player. Inside an app's browser it can tell
+ * after the hint shows. Below the steps, shown at once, a way out (play turned or upright, copy the link), so an app's
+ * browser this page cannot tell from a real one never traps a player. Inside an app's browser it can tell
  * (Facebook's never turns on an iPhone) the in-app card takes the lock card's place. In landscape the hint is hidden
  * either way and the game runs.
  */

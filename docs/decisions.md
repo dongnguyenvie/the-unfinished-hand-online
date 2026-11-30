@@ -1,5 +1,15 @@
 # Decisions
 
+## The rotate screen's Xoay ngang / Chơi dọc show at once (2026-11-30)
+
+The rotation-lock card brought up its way out (Xoay ngang, Chơi dọc, Sao chép link) only four seconds after the hint
+showed, a delay from when Chơi luôn was a last resort. Both ways to play are supported now (rotated mode and the upright
+HUD, the entries below), so the owner asked for them at once. Spec: client.md §9.5 (Portrait).
+
+- **No delay on any touch rotate screen.** The `rotate-escape-show` animation is gone; the in-app card never had one.
+  The card's red rim and the icon's nod still come at four seconds: they point at the lock, they hide nothing.
+- **Same layout.** The buttons kept their place while hidden, so the hint still fits 390x844 and 320x568 unscrolled.
+
 ## Phones held upright get their own HUD (2026-11-30)
 
 Chơi luôn (now Chơi dọc) on the rotate screen let the game run upright, but in the vendored portrait layout: the view
@@ -91,7 +101,7 @@ The rotate hint stayed forever in Threads and Instagram too, not only Facebook. 
   Screen (`navigator.standalone`, whose agent also lacks it). It gets the generic title. Android's `; wv)` rule stays.
 - **A safety net that needs no detection.** On any touch page the rotation-lock card brings up Sao chép link and
   Chơi luôn four seconds after the hint shows, on the card's existing CSS animation clock (no timer in script; a turn
-  to landscape and back restarts it). A real browser with its rotation lock on gets them too, which is fine: playing
+  to landscape and back restarts it; shown at once since the newest entry). A real browser with its rotation lock on gets them too, which is fine: playing
   upright is the player's call. A detected in-app browser keeps its own card.
 
 ## Inside an in-app browser the rotate hint says to open Safari or Chrome, and lets the player play anyway (2026-11-30)

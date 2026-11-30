@@ -520,7 +520,7 @@ export default {
     });
 
     await c.step(
-      'Inside an app’s browser (Facebook, Threads, Instagram, an unnamed WKWebView) the rotate hint offers Safari or Chrome, a copy of the link, Xoay ngang and Chơi dọc; in Safari the lock card brings up both after 4 s',
+      'Inside an app’s browser (Facebook, Threads, Instagram, an unnamed WKWebView) the rotate hint offers Safari or Chrome, a copy of the link, Xoay ngang and Chơi dọc; in Safari the lock card shows both at once',
       async ({ shot }) => {
         const seen = [];
         // [name, user agent, iOS, the app it should name (null: a real browser), Chơi dọc (else Xoay ngang), Home Screen]
@@ -581,31 +581,37 @@ export default {
             await played();
             seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}, ${how}`);
           } else {
-            // A real browser (or what passes for one): the lock card, and its way out hidden for the first 4 s.
-            c.assert(got.escape === 'hidden', `${name}: the way out at once ${JSON.stringify(got)}`);
-            await untilTrue('the way out after 4 s', async () => ((await read()).escape === 'visible' ? true : null), {
-              timeoutMs: 8000,
-              everyMs: 200,
-            });
-            await sleep(500);
+            // A real browser (or what passes for one): the lock card, its way out on show at once (no delay).
+            const shown = async () => {
+              const r = await read();
+              c.assert(r.escape === 'visible', `${name}: the way out at once ${JSON.stringify(r)}`);
+              await play.waitFor({ state: 'visible', timeout: 1000 });
+              await v.page.locator('[data-testid=rotate-copy-link]').waitFor({ state: 'visible', timeout: 1000 });
+            };
+            await shown();
             await shot(v, `in-app-${name}-lock-card-play-390x844`);
-            // Turned sideways the hint goes; upright again its clock starts over.
+            // The smallest phone: the whole hint, buttons included, in view without a scroll.
+            await v.page.setViewportSize({ width: 320, height: 568 });
+            await hint.waitFor({ state: 'visible', timeout: 5000 });
+            await shown();
+            const fit = await v.page.evaluate(() => {
+              const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
+              const b = h.querySelector('[data-testid=rotate-escape]').getBoundingClientRect();
+              return { sh: h.scrollHeight, ch: h.clientHeight, bottom: b.bottom, H: globalThis.innerHeight };
+            });
+            c.assert(fit.sh <= fit.ch && fit.bottom <= fit.H, `${name}: 320x568 ${JSON.stringify(fit)}`);
+            await shot(v, `in-app-${name}-lock-card-play-320x568`);
+            // Turned sideways the hint goes; upright again the way out is there at once too.
             await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
             await hint.waitFor({ state: 'hidden', timeout: 5000 });
             await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
             await hint.waitFor({ state: 'visible', timeout: 5000 });
-            const again = (await read()).escape;
-            c.assert(again === 'hidden', `${name}: upright again, the way out ${again}`);
-            await play.waitFor({ state: 'visible', timeout: 8000 });
-            await untilTrue('the way out again', async () => ((await read()).escape === 'visible' ? true : null), {
-              timeoutMs: 8000,
-              everyMs: 200,
-            });
+            await shown();
             const ok = await copy();
             await play.tap();
             await played();
             seen.push(
-              `${name}: the rotation-lock card, Xoay ngang / Chơi dọc and Sao chép link (${ok}) after 4 s (again after a turn), ${how}`,
+              `${name}: the rotation-lock card, Xoay ngang / Chơi dọc and Sao chép link (${ok}) at once (390x844, 320x568 unscrolled, again after a turn), ${how}`,
             );
           }
           await v.close();
