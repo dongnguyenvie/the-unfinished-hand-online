@@ -16,6 +16,8 @@ const dump = params.get('dump') === '1';
 const frames = Number(params.get('frames') ?? 240);
 const graphics = params.get('graphics') ?? 'high';
 const split = params.get('split');
+const entLoop = params.get('entloop') as 'all' | 'large' | 'none' | null;
+const warmEach = params.get('warm') === '1';
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
 const hour = Number(params.get('hour') ?? 12);
@@ -170,7 +172,11 @@ async function main(): Promise<unknown> {
   let lost = 0;
   canvas.addEventListener('webglcontextlost', () => (lost = now()));
   current = 'view';
-  const view = new PencilView(canvas, { graphics, worldSplit: split === null ? undefined : split === '1' });
+  const view = new PencilView(canvas, {
+    graphics,
+    worldSplit: split === null ? undefined : split === '1',
+    entLoop: entLoop ?? undefined,
+  });
   const gl = view.renderer.gl as WebGL2RenderingContext;
   const made = now();
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
@@ -289,6 +295,20 @@ async function main(): Promise<unknown> {
     frameMs.push(now() - t);
     await nextFrame();
   }
+  // Each figure's warm-up (`--warm=1`): its first draw into the figure target, once it is linked, timed to a sync.
+  const warms: { id: string; linkWaitMs: number; ms: number }[] = [];
+  if (warmEach) {
+    for (const id of ids) {
+      const w0 = now();
+      while (!r.entityPass.ready(id)) await nextFrame();
+      const linkWaitMs = now() - w0;
+      const w1 = now();
+      if (!r.entityPass.warm(id, r.targets.ent)) continue;
+      sync();
+      warms.push({ id, linkWaitMs: +linkWaitMs.toFixed(1), ms: +(now() - w1).toFixed(1) });
+      await nextFrame();
+    }
+  }
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const sorted = [...frameMs].sort((a, b) => a - b);
   return {
@@ -303,6 +323,8 @@ async function main(): Promise<unknown> {
     firstFrameMs: firstFrame,
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
+    warms,
+    entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,
     slowFrames: frameMs.map((ms, i) => [i, ms]).filter(([, ms]) => (ms as number) > 50),
     records: (named(), records).map((x) => ({

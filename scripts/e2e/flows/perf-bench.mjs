@@ -20,7 +20,9 @@
 // .cpuprofile` and the top functions in `profile.md`; the profiler slows the page, so compare profiled runs only with
 // each other; `E2E_MINIFY=0` keeps the function names), PERF_TRACE=1 (a Chrome trace of each window instead,
 // `<graphics>-<scene>.trace.json`: the main thread's self time by event, style, layout, paint, GC, and its tasks over
-// 50 ms, in `profile.md`).
+// 50 ms, in `profile.md`), PERF_PASSES=1 (after each window, `__debug.gfx(PERF_PASSES_MS, 'query')` while the scene
+// still runs: the GPU ms of each pass, world, entities, gear, fx and final, in `bench.json` and `passes` in `bench.md`;
+// timer queries, so it does not stall the GPU, but it is not part of the window; issue 170).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -45,6 +47,9 @@ const SHOTS = process.env.PERF_SHOTS === '1';
 const PROFILE = process.env.PERF_PROFILE === '1';
 /** A Chrome trace of each window instead (`PERF_TRACE=1`): `<graphics>-<scene>.trace.json`, summed in `profile.md`. */
 const TRACE = process.env.PERF_TRACE === '1';
+/** GPU ms per pass after each window (`PERF_PASSES=1`), sampled for `PERF_PASSES_MS` (default 4000). */
+const PASSES = process.env.PERF_PASSES === '1';
+const PASSES_MS = Number(process.env.PERF_PASSES_MS ?? 4000);
 /** Figures added in town. */
 const CROWD = 20;
 /** The spill basin's fight: the boss, elites and normals kept up. */
@@ -67,6 +72,7 @@ const LINES = [
 
 const r = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 const cell = (v) => (v == null ? '-' : String(v));
+const roundAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? r(v, 2) : v]));
 
 function git(args) {
   try {
@@ -191,6 +197,13 @@ export default {
         (out.traces ??= {})[`${graphics}/${scene}`] = { gcMs: p.gcMs, top: p.top.slice(0, 10), long: p.long };
       }
       const cpu1 = await chromeCpuTimes(c.browser);
+      // The passes while the scene still runs (its busy loop on), after the window: timer queries, no GPU stall.
+      const passes = PASSES
+        ? await a.dbg(async (d, ms) => {
+            const g = await d.gfx(ms, 'query');
+            return { ...g.gpu, frames: g.frames, scale: g.scale, figures: g.figures, particles: g.particles };
+          }, PASSES_MS)
+        : null;
       run.on = false;
       await loop;
       const h = host.summary(t0, t1);
@@ -211,6 +224,7 @@ export default {
         figures: r(view.figures, 0),
         particles: r(view.particles, 0),
         cap,
+        ...(passes ? { passes: roundAll(passes) } : {}),
       };
       if (view.graphics !== graphics) warnings.push(`${graphics}/${scene}: the page reports Graphics ${view.graphics}`);
       if (cap === 30) warnings.push(`${graphics}/${scene}: the page drew at the quiet 30 (window without focus?)`);

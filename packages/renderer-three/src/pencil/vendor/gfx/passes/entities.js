@@ -100,8 +100,9 @@ vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
 ${def.glsl}
 
-// brushwild-online: ENT_ONE_LOOP is 1 on ANGLE D3D11 only (EntityPass.oneLoop, set by renderer.js, issue 119). FXC, its
-// compiler, inlines every call: the figure's SDF five times made a large figure take up to 10 s to link. There the march
+// brushwild-online: ENT_ONE_LOOP is 1 on ANGLE D3D11 only, and there only for a large figure (EntityPass.oneLoop, set
+// by renderer.js; issues 119 and 170). FXC, its compiler, inlines every call: the figure's SDF five times made a large
+// figure take up to 10 s to link. There the march
 // and then, on a hit, entNormal's four taps (the same steps, taps and order) run as the two phases of one loop in main()
 // with one call of entMap; the loop starts at uZero, never set (a uniform starts at 0) and so unknown to the compiler,
 // which cannot unroll it. 0 (every other platform) is the reference's march loop and entNormal: on ANGLE Metal the one
@@ -267,11 +268,27 @@ void main() {
 }
 `;
 
+/**
+ * brushwild-online: the length of a figure's GLSL (its SDF and surface) above which ENT_ONE_LOOP pays on ANGLE D3D11
+ * (issue 170). The humanoid (23 KB), story_object (15 KB) and story_mark (7 KB) took 9 s each in FXC with the
+ * reference's loops and 1.6 to 2.7 s with the one loop; every creature is under 5 KB and takes about a second either
+ * way, while the one loop made the creatures 37 to 41 % dearer on the GPU in a boss fight (docs/performance.md).
+ */
+export const ONE_LOOP_GLSL = 6000;
+
+/** brushwild-online: whether `def` is compiled with ENT_ONE_LOOP under EntityPass.oneLoop's `mode`. */
+export function oneLoopFor(mode, def) {
+  return mode === true || (mode === 'large' && def.glsl.length > ONE_LOOP_GLSL);
+}
+
 export class EntityPass {
   constructor(gl) {
     this.gl = gl;
     this.programs = new Map();
-    /** brushwild-online: ENT_ONE_LOOP above, set by the renderer on ANGLE D3D11 before the first program. */
+    /**
+     * brushwild-online: ENT_ONE_LOOP above, set by the renderer before the first program: false (the reference's loops),
+     * true (every figure) or 'large' (ANGLE D3D11: only a figure whose SDF is over ONE_LOOP_GLSL, issue 170).
+     */
     this.oneLoop = false;
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
@@ -313,7 +330,7 @@ export class EntityPass {
       const def = ARCHETYPES.get(id);
       if (!def) throw new Error(`Unknown archetype "${id}"`);
       p = new Program(this.gl, 'entity:' + id, ENTITY_VS, entityFS(def),
-        { OUTLINE_PX: '1.6', ENT_ONE_LOOP: this.oneLoop ? 1 : 0 });
+        { OUTLINE_PX: '1.6', ENT_ONE_LOOP: oneLoopFor(this.oneLoop, def) ? 1 : 0 });
       p.def = def;
       p.bound = new Float32Array([def.boundY, def.boundR]);
       def.init?.(this.gl);
