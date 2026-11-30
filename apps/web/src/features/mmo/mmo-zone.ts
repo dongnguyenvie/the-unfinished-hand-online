@@ -23,6 +23,10 @@ import {
   CREATURES,
   FX_COLORS,
   castSkillFx,
+  checkSkillFxBudget,
+  newSkillCastFx,
+  skillFxHit,
+  skillFxIndex,
   GEAR_PIECES,
   creatureFromRow,
   hourName,
@@ -149,8 +153,17 @@ function finalClose(code: number): boolean {
 }
 
 /** `event_flags` bits. */
+const EFLAG_FROM_MONSTER = 1 << 0;
+const EFLAG_TO_MONSTER = 1 << 1;
 const EFLAG_CRIT = 1 << 2;
+const EFLAG_DOT = 1 << 3;
 const EFLAG_QUIET = 1 << 5;
+
+/** The effect recipe of every skill and fork, by number (`skill * 3 + fork`). */
+const SKILL_FX_TABLE = skillFxIndex(content.SKILL_KEYS, content.SKILL_INFO);
+if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
+  checkSkillFxBudget(content.SKILL_KEYS, SKILL_FX_TABLE, (i) => story.SKILLS[i]?.category ?? '');
+}
 
 /** Element colors for missiles and FX (physical, fire, frost, storm, poison, shadow). */
 const ELEM_COLORS: readonly Vec3[] = [
@@ -525,6 +538,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   let fadeGoal = 1;
+  // Filled for every cast, so drawing one allocates nothing.
+  const castFx = newSkillCastFx();
   let ownId = 0;
   let targetSlot = -1;
   let targetGen = 0;
@@ -764,6 +779,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const ent = slots[other];
         if (ent) ent.flash = 1;
         view.fx.hit(x, y - 0.3, z, hurt ? FX_COLORS.RED : FX_COLORS.GOLD, crit);
+        // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
+        if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
+          skillFxHit(view.fx, actor, ent);
+        }
       } else if (kind === ZEV_MISS) {
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
       } else if (kind === ZEV_XP && actor === ownId) {
@@ -820,10 +839,22 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
         const info = content.SKILL_INFO[value];
-        const key = content.SKILL_KEYS[value];
-        if (info && key) {
-          const caster = slots[actor] ?? null;
-          castSkillFx(view.fx, view.world, key, info[2], info[1], info[5], caster, x, z, a, b);
+        if (info) {
+          // SkillCast `flags`: the fork in bits 0–1, the hit delay in 10 ms steps in bits 2–7.
+          const fork = flags & 3;
+          castFx.recipe = SKILL_FX_TABLE[value * 3 + (fork < 3 ? fork : 0)] ?? 0;
+          castFx.delay = (flags >>> 2) / 100;
+          castFx.behavior = info[2];
+          castFx.element = info[1];
+          castFx.radius = info[5];
+          castFx.actor = actor;
+          castFx.own = actor === ownId;
+          castFx.caster = slots[actor] ?? null;
+          castFx.x = x;
+          castFx.z = z;
+          castFx.ax = a;
+          castFx.az = b;
+          castSkillFx(view.fx, view.world, castFx);
         }
       } else if (kind === ZEV_BLAST) {
         const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;

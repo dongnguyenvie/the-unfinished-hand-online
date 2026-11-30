@@ -128,7 +128,8 @@ export class Plates {
     for (let i = 0; i < this.floaters.length; i++) {
       const f = this.floaters[i] as Floater;
       if (!f.live) continue;
-      f.t += dt;
+      // A hit pause holds the numbers with the picture.
+      if (!this.view.hitPaused) f.t += dt;
       const k = f.t / f.life;
       if (k >= 1) {
         f.live = false;

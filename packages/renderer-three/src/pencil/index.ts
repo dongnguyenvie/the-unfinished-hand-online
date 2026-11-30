@@ -11,8 +11,18 @@ export {
   type Site,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
-export { PencilFx, FX_COLORS, type FxOpts, type FxType, type Particle } from './pencil-fx';
-export { castSkillFx, SKILL_FX, type FxGround, type SkillFxRecipe } from './skill-vfx';
+export { PencilFx, FX_COLORS, FX_RESERVED, type FxOpts, type FxType, type Particle } from './pencil-fx';
+export {
+  castSkillFx,
+  checkSkillFxBudget,
+  skillFxHit,
+  skillFxIndex,
+  SKILL_FX,
+  UNTIL_RELEASE,
+  type FxGround,
+  type SkillFxRecipe,
+} from './skill-vfx';
+export { newSkillCastFx, type SkillCastFx } from './skill-schedule';
 export { createEnv, hourName, READABLE_NIGHT, updateEnv, type PencilEnv } from './pencil-env';
 export {
   CLASS_LOOKS,
