@@ -73,6 +73,54 @@ export function hudOverlaps(p) {
 }
 
 /**
+ * The HUD party frame's fit on `p` (client.md §11.1): its box, whether it overflows sideways (`scrollWidth` over
+ * `clientWidth`) or shows a scroll bar, the parts of it cut by its sides (header buttons, rows, the alone hint's text
+ * on more than one line), the gap down to the stick's base (negative: over it) and whether it is over the stick.
+ * null without a frame.
+ */
+export function partyFit(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const el = d.querySelector('#party');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const label = (e) => e.dataset.testid || e.dataset.act || e.dataset.name || e.className.split(' ').pop();
+    const cut = [...el.querySelectorAll('button, .mmo-party-alone > span')]
+      .filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width > 0 && (b.left < r.left - 0.5 || b.right > r.right + 0.5);
+      })
+      .map(label);
+    const hint = el.querySelector('.mmo-party-alone > span');
+    let lines = 0;
+    if (hint) {
+      const range = d.createRange();
+      range.selectNodeContents(hint);
+      lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size;
+    }
+    const cs = globalThis.getComputedStyle(el);
+    const bw = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    const bh = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    const base = d.querySelector('#stick .base');
+    const s = base?.getBoundingClientRect();
+    const shown = s && s.width > 0 && globalThis.getComputedStyle(base).display !== 'none';
+    const over = shown && r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom;
+    return {
+      cls: el.className,
+      rect: [r.left, r.top, r.right, r.bottom].map(Math.round),
+      wide: el.scrollWidth > el.clientWidth + 0.5,
+      bar: el.offsetWidth - el.clientWidth - bw > 1 || el.offsetHeight - el.clientHeight - bh > 1,
+      cut,
+      hintLines: lines,
+      head: Math.round(el.querySelector('.mmo-party-head')?.getBoundingClientRect().height ?? 0),
+      rows: [...el.querySelectorAll('.mmo-member')].map((m) => Math.round(m.getBoundingClientRect().height)),
+      stickGap: shown ? Math.round(s.top - r.bottom) : null,
+      overStick: !!over,
+    };
+  });
+}
+
+/**
  * The open Details card (`#person-card`, client.md §11.2) on `p`: inside the screen, its buttons by `data-act` (the
  * shown, enabled ones), the smallest button's height, any button cut off by the card's sides, and its text.
  */

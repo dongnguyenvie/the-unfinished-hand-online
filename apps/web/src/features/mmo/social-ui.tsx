@@ -105,6 +105,13 @@ function memberLine(s: Social, m: SocialMember, content: ContentText): string {
   return head;
 }
 
+/** The touch row's short note: the level, or the zone's name when it is not ours, or offline. */
+function memberShort(s: Social, m: SocialMember, content: ContentText): string {
+  if (!m.online) return t('social.party.offline');
+  if (s.elsewhere(m)) return zoneLabel(content, m.zoneKey ?? '', m.zoneKey ?? '');
+  return t('hud.level', { level: m.level });
+}
+
 /** One member of the HUD party frame. Its own component, so a health change redraws this row only. */
 function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: boolean; content: ContentText }) {
   const m = r.member;
@@ -113,8 +120,13 @@ function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: 
   const open = s.person.value?.characterId === m.characterId;
   const targeted = hp >= 0 && s.targeted.value?.name === m.name;
   const state = !m.online ? 'off' : away ? 'zone' : hp >= 0 ? 'seen' : 'near';
-  // Resolved when the member changes, not on each health write.
-  const line = useMemo(() => memberLine(s, m, content), [m, s.zoneKey.value, content]);
+  const touch = touchMode.value;
+  // Resolved when the member changes, not on each health write. On touch the row is one line: the name and, at its
+  // end, the level (or where they are when not in our zone).
+  const line = useMemo(
+    () => (touch ? memberShort(s, m, content) : memberLine(s, m, content)),
+    [m, s.zoneKey.value, content, touch],
+  );
   const row = (
     <button
       type="button"
@@ -150,7 +162,7 @@ function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: 
     </button>
   );
   // On touch the row's second tap opens the card; with a mouse a small "Details" sits beside it.
-  if (touchMode.value) return row;
+  if (touch) return row;
   return (
     <div class="mmo-member-row" data-name={m.name}>
       {row}
@@ -166,12 +178,24 @@ function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: 
   );
 }
 
-/** The player's own party actions, from the frame header's ⋯: invite more, leave. (Another member's actions are on
- *  their Details card, `PersonCard`.) */
-function MemberActions({ s }: { s: Social }) {
+/** The player's own party actions, from the frame header's ⋯: invite more, leave, and on touch (where the header
+ *  folds the frame) the Party & Guild panel. (Another member's actions are on their Details card, `PersonCard`.) */
+function MemberActions({ s, panel = false }: { s: Social; panel?: boolean }) {
   const busy = s.busy.value;
   return (
     <div class="mmo-actions">
+      {panel && (
+        <Btn
+          class="btn small"
+          data-act="panel"
+          onClick={() => {
+            s.memberPick.value = null;
+            s.panel.value = 'social';
+          }}
+        >
+          {t('social.party.openPanel')}
+        </Btn>
+      )}
       <Btn class="btn small" data-act="invite" onClick={() => inviteMore(s)}>
         {t('social.party.invite')}
       </Btn>
@@ -192,7 +216,8 @@ function MemberActions({ s }: { s: Social }) {
 
 /** The HUD party frame (client.md §11.1): always on screen while the player is in a party, a party of one too. The
  *  header opens the party in the Social panel; a member row targets them while in sight, else (or on a second tap)
- *  opens their actions. On touch it folds to a pill with a mark per member; a tap unfolds it. It redraws on the
+ *  opens their actions. On touch it folds to a pill with a mark per member and the header folds and unfolds it;
+ *  unfolded it fits its box (§9.5): one header line, one line per member, the Social panel in the ⋯ sheet. It redraws on the
  *  overview's reads and on a member's health signal (written about 10 times a second, `Social.endFrame`), never per
  *  frame. */
 export function PartyFrame({ s, content }: { s: Social; content: ContentText }) {
@@ -230,10 +255,14 @@ export function PartyFrame({ s, content }: { s: Social; content: ContentText }) 
           class="mmo-party-title"
           data-testid="party-head"
           aria-expanded={touch ? open : undefined}
-          title={t('social.party.openPanel')}
+          title={touch ? (open ? t('social.party.fold') : undefined) : t('social.party.openPanel')}
           onClick={() => {
-            if (touch && !open) s.partyOpen.value = true;
-            else s.panel.value = 'social';
+            // On touch the header folds and unfolds the frame; the Party & Guild panel is in the ⋯ sheet.
+            if (!touch) s.panel.value = 'social';
+            else {
+              s.partyOpen.value = !open;
+              if (open) s.memberPick.value = null;
+            }
           }}
         >
           {leads && (
@@ -241,7 +270,7 @@ export function PartyFrame({ s, content }: { s: Social; content: ContentText }) 
               ★{' '}
             </b>
           )}
-          {t('social.party.head', { count: size, max: PARTY_MAX })}
+          {t(touch ? 'social.party.headShort' : 'social.party.head', { count: size, max: PARTY_MAX })}
           {!open && (
             <span class="mmo-party-pips" aria-hidden="true">
               {rows.map((r) => (
@@ -271,18 +300,6 @@ export function PartyFrame({ s, content }: { s: Social; content: ContentText }) 
             ⋯
           </Btn>
         )}
-        {touch && open && (
-          <Btn
-            class="btn small mmo-party-fold"
-            aria-label={t('social.party.fold')}
-            onClick={() => {
-              s.partyOpen.value = false;
-              s.memberPick.value = null;
-            }}
-          >
-            ▴
-          </Btn>
-        )}
       </header>
       {open &&
         rows.map((r) => (
@@ -296,7 +313,7 @@ export function PartyFrame({ s, content }: { s: Social; content: ContentText }) 
         ))}
       {open && rows.length === 0 && (
         <div class="mmo-party-alone" data-testid="party-alone">
-          <span class="dim small">{t('social.party.alone')}</span>
+          <span class="dim small">{t(touch ? 'social.party.aloneShort' : 'social.party.alone')}</span>
           <Btn class="btn small" data-act="invite" onClick={() => inviteMore(s)}>
             {t('social.party.invite')}
           </Btn>
@@ -347,7 +364,7 @@ function MemberSheet({ s }: { s: Social }) {
         </Btn>
       </header>
       <div class="body">
-        <MemberActions s={s} />
+        <MemberActions s={s} panel={self} />
       </div>
     </section>
   );

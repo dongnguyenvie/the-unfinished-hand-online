@@ -1431,12 +1431,17 @@ The desktop layout and input do not change.
   chip. The HUD (frame, menu, tracker, minimap, chat, party, pets, PK timer) covers at most 13 % of a 667 × 290 screen
   (`pnpm e2e mobile` measures the union: 12.8 % there, 7.5 % at 844 × 390; the full HUD 31 % and 21.5 %).
 - **Party frame** (§11.1). Folded by default: one pill under the frame (in the compact HUD under the tracker chip),
-  "Tổ đội (2/5)" with the leader's ★ and one mark per member (a short HP bar while in sight, a dot otherwise), 36 px
-  tall (32 px below 330 px). A tap unfolds it to the rows and the "⋯" of the player's own actions; ▴ folds it again.
-  Unfolded, it ends above the stick's resting base (`--stick-top - --party-top`) and its rows scroll. In the full HUD
+  "Tổ đội 2/5" with the leader's ★ and one mark per member (a short HP bar while in sight, a dot otherwise), 34 px
+  tall (32 px below 330 px). A tap on the header unfolds it, a second folds it again. Unfolded it keeps the width of
+  the player frame and the tracker above it and fits that box: one header line (★, "Tổ đội 1/5", the ✉ badge, one
+  small "⋯"), one line per member (the name, "Cấp n" at its end, or the zone or "Ngoại tuyến" when not here, and a thin
+  HP bar under it; the whole row is the button), and alone "Chỉ có bạn" with a small Mời. Nothing wraps, nothing
+  leaves its sides, no scroll bar shows. It ends above the stick's resting base (`--stick-top - --party-top`) and
+  many rows scroll. In the full HUD
   the tracker moves under the pill, and hides while the frame is unfolded (below 330 px tall it hides whenever there
   is a party). A member's second tap opens their Details card (§11.2) as a sheet like the player menu; the "⋯" opens
-  the player's own actions as a sheet (`#party-member-sheet`).
+  the player's own actions as a sheet (`#party-member-sheet`: Mở Tổ đội & Bang, Mời, Rời đội). `pnpm e2e mobile`
+  checks it at 844 × 390, 667 × 290 and 932 × 430, alone and with three, in the compact and the full HUD.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
   the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
@@ -1844,17 +1849,19 @@ Budget: ≤ 1 ms on an update frame, ≈ 0 ms otherwise.
 The MMO HUD's left column (under the player frame, above the chat) shows the party whenever the hero is in one,
 a party of one included (mmo.md §11.2):
 
-- **Header**: "Party (n/5)", with ★ when the player leads; a tap opens the Party & Guild panel (on touch, a folded frame
-  unfolds first). An ✉ badge counts pending party invites; "⋯" opens the player's own actions (Invite, Leave).
+- **Header**: "Party (n/5)", with ★ when the player leads; a tap opens the Party & Guild panel (on touch it reads
+  "Party n/5" and folds or unfolds the frame, §9.5; the panel is in the "⋯" sheet). An ✉ badge counts pending party
+  invites; "⋯" opens the player's own actions (Invite, Leave).
 - **A row per other member**: ★ for the leader, the name, then level · class, and the zone's name when they are in
   another zone or "Offline". The HP bar shows while they are in sight (from the zone snapshot), dashed while they are
   in the zone but out of sight, and is absent in another zone or offline. `data-state` is `seen`, `near`, `zone` or
   `off`.
-- **Alone**: the hint "Chỉ có bạn — mời thêm người" with Invite (the online list, or the Party & Guild panel when the list
-  is off).
+- **Alone**: the hint "Chỉ có bạn — mời thêm người" ("Chỉ có bạn" on touch) with Invite (the online list, or the Party &
+  Guild panel when the list is off).
 - **Tap a member**: in sight and not yet the target, it targets them (the same target the click on their body sets);
   otherwise (or on a second tap, or a right click) their Details card opens (§11.2). With a mouse each row also has a
-  small "Chi tiết" beside it; on touch the row's tap is the way in (the rows keep their width).
+  small "Chi tiết" beside it; on touch the row's tap is the way in (the rows keep their width, one line each: the name
+  and the level, or the zone or "Offline"; the class is on the card).
 - **Not in a party** with a party invite waiting: only the ✉ badge, whose tap brings back the put-aside invite
   in the Party & Guild panel.
 - **Desktop size**: below 600 px tall the detail line joins the name's line; the frame gives way before the chat's
