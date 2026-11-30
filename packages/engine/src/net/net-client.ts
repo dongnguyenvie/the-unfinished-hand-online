@@ -5,6 +5,7 @@ import { ZONE_CHAT_HEAD, ZONE_TRANSFER_WORDS, type ZoneSimHandle } from '@repo/s
 
 import {
   NetState,
+  WS_CLOSE_AWAY,
   WS_CLOSE_CONNECT_TIMEOUT,
   WS_CLOSE_SILENT,
   ZONE_CLOSE_TRANSFER,
@@ -38,6 +39,27 @@ const SLEPT_MS = 1000;
  * still run, only the tick loop pauses), so a woken link that stays quiet this long is dead (a laptop that slept).
  */
 const WAKE_GRACE_MS = 2000;
+/**
+ * A hidden tab's keepalive (mmo.md §9.5) runs at most this often: a still `Input` and a `Ping`, well inside the
+ * server's 10 s idle timeout. It runs from the socket's own messages (the server sends one every tick), not a timer:
+ * a hidden page's timers are throttled (on the main thread, tier D, to once a minute after five minutes), its socket
+ * events are not.
+ */
+const KEEPALIVE_MS = 1000;
+/**
+ * How long a hidden tab keeps its hero in the zone (mmo.md §9.5). Past it the page closes the socket
+ * (`WS_CLOSE_AWAY`): the server saves the hero and frees the slot, and the tab shown again reconnects.
+ */
+export const HIDDEN_HOLD_MS = 15 * 60_000;
+let hiddenHoldMs = HIDDEN_HOLD_MS;
+
+/**
+ * Debug kit (`__debug.net('hold', ms)`): the hold from now on, the current hidden stretch too; 0 restores
+ * `HIDDEN_HOLD_MS`.
+ */
+export function setHiddenHoldMs(ms: number): void {
+  hiddenHoldMs = ms > 0 ? ms : HIDDEN_HOLD_MS;
+}
 /** Cached outbox views; cleared when full. Steady play sends a handful of (offset, length) pairs. */
 const MAX_OUT_VIEWS = 64;
 
@@ -62,6 +84,8 @@ export interface NetPort {
   hello(len: number, nowMs: number): void;
   onMessage(len: number, nowMs: number): void;
   advance(nowMs: number): number;
+  /** A hidden page's step in place of `advance`: a still `Input` and a `Ping`. False when not running. */
+  keepalive(nowMs: number): boolean;
   outboxPtr(): number;
   outboxLen(): number;
   outboxClear(): void;
@@ -117,6 +141,7 @@ export function zonePort(sim: ZoneSimHandle): NetPort {
     hello: (len, nowMs) => sim.zone_hello(len, nowMs),
     onMessage: (len, nowMs) => void sim.zone_on_message(len, nowMs),
     advance: (nowMs) => sim.zone_advance(nowMs),
+    keepalive: (nowMs) => sim.zone_keepalive(nowMs),
     outboxPtr: () => sim.zone_outbox_ptr(),
     outboxLen: () => sim.zone_outbox_len(),
     outboxClear: () => sim.zone_outbox_clear(),
@@ -151,6 +176,9 @@ export class NetClient {
   private lastWatchMs = 0;
   /** A `reconnect` whose socket has not opened yet. */
   private resuming = false;
+  /** `performance.now()` the page was hidden at (0 while shown), and of the last keepalive. */
+  private hiddenMs = 0;
+  private keptMs = 0;
   private url: string;
   private ticket: Uint8Array;
 
@@ -186,6 +214,24 @@ export class NetClient {
     this.report(performance.now(), true);
   }
 
+  /**
+   * The page hidden or shown (mmo.md §9.5). While hidden the tick loop is paused and `advance` does not run; the
+   * socket's messages run `keepalive` instead, until the tab has been hidden `HIDDEN_HOLD_MS`.
+   */
+  setHidden(hidden: boolean, nowMs: number): void {
+    this.hiddenMs = hidden ? nowMs || 1 : 0;
+    // The first message after the hide sends the still input at once: nothing held is repeated meanwhile.
+    this.keptMs = 0;
+  }
+
+  /** A hidden page's step, from a socket message: keeps the place, or lets go of it after the hold. */
+  private keepalive(nowMs: number): void {
+    if (nowMs - this.keptMs < KEEPALIVE_MS) return;
+    this.keptMs = nowMs;
+    if (nowMs - this.hiddenMs >= hiddenHoldMs) return this.close(WS_CLOSE_AWAY);
+    this.sim.keepalive(nowMs);
+  }
+
   connect(): void {
     const ws = (this.ws = openSocket(this.url));
     ws.binaryType = 'arraybuffer';
@@ -216,6 +262,10 @@ export class NetClient {
       if (this.opts.onChat) {
         const line = this.sim.chat(this.memory.buffer);
         if (line) this.opts.onChat(line);
+      }
+      if (this.hiddenMs !== 0) {
+        this.keepalive(now);
+        if (this.ws !== ws) return;
       }
       // Pongs, resync requests, acks queued while handling the message.
       this.flush(true);

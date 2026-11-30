@@ -158,12 +158,14 @@ export interface DebugApi {
    * A network fault for `ms` (docs/debug-kit.md): `stall` holds the zone socket open but silent both ways (a wifi
    * dip, a sleeping tab), `drop` closes it at once (a wifi switch), `offline` drops it, fails every new socket and
    * every `fetch` with a network error, and fires `offline` then `online` on the window (a long outage), `refuse`
-   * drops it and fails every new socket while `fetch` still works (the API up, the game server not).
+   * drops it and fails every new socket while `fetch` still works (the API up, the game server not). `hold` is not a
+   * fault: a hidden tab keeps its socket `ms` from now on (0: the default 15 min), so a flow reaches the hold's end.
    */
   net(op: NetFaultOp, ms: number): boolean;
   /**
    * The tab hidden (`true`) or shown again: `document.visibilityState` reads it and `visibilitychange` fires, as when
-   * the player switches tabs. The engine pauses its tick loop; Chrome's own timer throttling is not faked.
+   * the player switches tabs. The engine pauses its tick loop and keeps the socket with keepalives; Chrome's own timer
+   * throttling is not faked.
    */
   hide(on: boolean): boolean;
   /** The reconnect's tries per round from now on (0: the default 24), so a flow reaches the give-up modal fast. */

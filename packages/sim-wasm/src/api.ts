@@ -186,6 +186,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_hello(len: number, nowMs: number): void;
   zone_on_message(len: number, nowMs: number): number;
   zone_advance(nowMs: number): number;
+  /** A hidden page's step in place of `zone_advance` (mmo.md §9.5): a still `Input` and a `Ping`. */
+  zone_keepalive(nowMs: number): boolean;
   zone_outbox_ptr(): number;
   zone_outbox_len(): number;
   zone_outbox_clear(): void;

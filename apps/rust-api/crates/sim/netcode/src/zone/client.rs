@@ -168,6 +168,9 @@ pub struct ZoneClient {
     event_ticks: Vec<u32>,
     dialogue: Option<Dialogue>,
     transfer: Option<ZoneTransfer>,
+    /// A hidden page: `keepalive` since the last `advance`. Its events are not kept (nobody
+    /// draws them, and the page shown again starts from now).
+    away: bool,
     out: Vec<u8>,
     stats: ZoneStats,
 }
@@ -208,6 +211,7 @@ impl ZoneClient {
             event_ticks: Vec::with_capacity(ZONE_EVENTS_KEPT),
             dialogue: None,
             transfer: None,
+            away: false,
             out: Vec::with_capacity(OUTBOX_CAP),
             stats: ZoneStats::default(),
         }
@@ -226,6 +230,7 @@ impl ZoneClient {
         self.hold = 0;
         self.last_ping_us = now_us;
         self.transfer = None;
+        self.away = false;
         self.dialogue = None;
         let hello = Hello {
             proto: ZONE_PROTO_VERSION,
@@ -582,6 +587,9 @@ impl ZoneClient {
             if e.kind == ZoneEventKind::LevelUp as u8 && e.actor != NO_WIRE {
                 self.replica.set_level(e.actor, e.value.min(255) as u8);
             }
+            if self.away {
+                continue;
+            }
             if self.events.len() >= ZONE_EVENTS_KEPT {
                 self.stats.events_dropped += 1;
                 continue;
@@ -644,6 +652,7 @@ impl ZoneClient {
         ) {
             return 0;
         }
+        self.away = false;
         self.reconcile();
         if now_us.saturating_sub(self.last_ping_us) >= PING_EVERY_US {
             self.last_ping_us = now_us;
@@ -721,6 +730,63 @@ impl ZoneClient {
         self.render_q8 = self.render_q8.max(q8);
         self.sync_stats();
         run
+    }
+
+    /// The step of a hidden page (`docs/specs/mmo.md` §9.5), in place of `advance`: no
+    /// prediction, no render time, no events kept. The input clock moves on with the due ticks
+    /// (and the lead's snaps), and one `Input` for the newest of them, the last aim with no move
+    /// and no button, says the hero stands still (the room repeats the last input it got); with a
+    /// `Ping` it keeps the session past the server's idle timeout and the lead and the clock
+    /// valid, so the first `advance` after it runs on as if the page had never slept. The
+    /// prediction starts again from the next delta. Returns false when the zone is not running.
+    pub fn keepalive(&mut self, now_us: u64) -> bool {
+        if !matches!(
+            self.state,
+            ZoneClientState::Running | ZoneClientState::Resyncing
+        ) {
+            return false;
+        }
+        self.last_ping_us = now_us;
+        self.push_control(&Ping {
+            client_us: now_us as u32,
+        });
+        let step_us = ((self.dt_us as f32 / self.lead.rate()) as u64).max(1);
+        let mut due = 0u64;
+        if now_us >= self.next_tick_us {
+            due = (now_us - self.next_tick_us) / step_us + 1;
+            self.next_tick_us += due * step_us;
+        }
+        let snap = i64::from(self.lead.snap_ticks());
+        self.catch_up = 0;
+        self.hold = 0;
+        let run = (due as i64 + snap).clamp(0, i64::from(u32::MAX)) as u32;
+        let still = InputFrame {
+            buttons: 0,
+            move_x: 0,
+            move_y: 0,
+            aim: self.local[self.input_tick as usize % LOCAL].aim,
+        };
+        if run > 0 {
+            self.input_tick = self.input_tick.wrapping_add(run);
+            self.local = [still; LOCAL];
+        }
+        let ack = self.replica.newest_tick().unwrap_or(0);
+        let mut buf = [0u8; 80];
+        if let Ok(len) = encode_input(&mut buf, self.input_tick, ack, &[still]) {
+            self.push_raw(&buf[..len]);
+        }
+        if self.predictor.started() {
+            self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
+            self.predictor
+                .set_body(self.owner.move_speed, self.owner.radius);
+            self.predictor.set_pursuit(self.owner.pursuit.active());
+        }
+        self.pending_evade = None;
+        self.reconcile_tick = None;
+        self.away = true;
+        self.clear_events();
+        self.sync_stats();
+        true
     }
 
     pub fn render_tick_q8(&self) -> u32 {
