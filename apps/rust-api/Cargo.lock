@@ -3678,6 +3678,7 @@ dependencies = [
  "rb_sim_netcode",
  "rb_sim_world",
  "rtrb",
+ "serde_json",
  "thiserror",
  "tokio",
  "tracing",

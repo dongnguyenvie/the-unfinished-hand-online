@@ -5,7 +5,9 @@
 import { content, story } from '@repo/contract';
 import {
   BOARD_SLOTS,
+  JOURNAL_PAGE_WORDS,
   JOURNAL_SET_WORDS,
+  NOTEBOOK_PAGES,
   QUEST_SLOTS,
   ZONE_BOUNTY_WORDS,
   ZONE_OWNER,
@@ -43,6 +45,7 @@ const CODE = {
   cue: 9,
   title: 13,
   puzzle: 20,
+  page: 26,
 } as const;
 
 /** Refusal reasons (`refused` of the same module), by their number. */
@@ -172,9 +175,9 @@ export interface QuestZone {
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
   a.size === b.size && [...a].every((v) => b.has(v));
 
-function readSet(words: Uint32Array, from: number): Set<number> {
+function readSet(words: Uint32Array, from: number, count = JOURNAL_SET_WORDS): Set<number> {
   const out = new Set<number>();
-  for (let i = 0; i < JOURNAL_SET_WORDS; i++) {
+  for (let i = 0; i < count; i++) {
     const w = words[from + i] ?? 0;
     for (let b = 0; w !== 0 && b < 32; b++) if ((w >>> b) & 1) out.add(i * 32 + b);
   }
@@ -213,6 +216,8 @@ export class Quests {
   readonly active = signal<readonly ActiveQuest[]>([]);
   readonly done = signal<ReadonlySet<number>>(new Set());
   readonly open = signal<ReadonlySet<number>>(new Set());
+  /** Torn pages found (issue #195): bit `notebook * NOTEBOOK_PAGES + page`. */
+  readonly pages = signal<ReadonlySet<number>>(new Set());
   readonly talk = signal<Talk | null>(null);
   readonly picked = signal(-1);
   readonly prompt = signal<Prompt | null>(null);
@@ -338,6 +343,8 @@ export class Quests {
     const at = 1 + 2 * JOURNAL_SET_WORDS;
     const offers = readBounties(words, at + 2, words[at] ?? 0);
     const held = readBounties(words, at + 2 + BOARD_SLOTS * ZONE_BOUNTY_WORDS, words[at + 1] ?? 0);
+    const pages = readSet(words, at + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS, JOURNAL_PAGE_WORDS);
+    if (!sameSet(pages, this.pages.peek())) this.pages.value = pages;
     this.offers.value = offers;
     if (held.length > 0) {
       const next = new Map(this.bounties.peek());
@@ -424,6 +431,22 @@ export class Quests {
           4,
         );
         break;
+      // `quest` is the notebook row, `a` the page, `b` 1 when it completed the notebook.
+      case CODE.page: {
+        const key = content.NOTEBOOK_KEYS[quest] ?? '';
+        const page = content.NOTEBOOK_INFO[quest]?.pages[a] ?? '';
+        const next = new Set(this.pages.peek());
+        next.add(quest * NOTEBOOK_PAGES + a);
+        this.pages.value = next;
+        showToast(
+          t(b === 1 ? 'notebook.toast.full' : 'notebook.toast.page', {
+            name: text(this.content, `notebook.${key}.name`),
+          }),
+          text(this.content, `notebook.${key}.page.${page}`),
+          b === 1 ? 6 : 5,
+        );
+        break;
+      }
       case CODE.puzzle:
         showToast(t(b === 1 ? 'quest.toast.puzzleRight' : 'quest.toast.puzzleWrong', { n: a }), title, 2);
         break;

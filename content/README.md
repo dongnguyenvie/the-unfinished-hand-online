@@ -99,15 +99,15 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 ## Tables
 
-| Group      | Tables                                                                                                                                                                                    |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                       |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names)                                          |
-| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                             |
-| World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
-| Story      | `quests`, `dialogue`                                                                                                                                                                      |
-| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                   |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`                                                                                                                     |
+| Group      | Tables                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                                    |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names)                                                       |
+| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                                          |
+| World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
+| Story      | `quests`, `dialogue`                                                                                                                                                                                   |
+| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`                                                                                                                                  |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -123,6 +123,12 @@ and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duratio
 now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
 point opens a roster entry, at most 3), `petHaste` and `petSolo` (with one companion out) scale them; the skill tag
 `minion` marks companion skills.
+
+A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
+in reading order (text `notebook.<id>.name`, `.place` and `.page.<page>`), the `titles` row a character earns when it
+holds them all (one title per notebook), and the chance of a page per earning avatar on an elite or boss kill
+(`elite`) and on a dungeon or rift clear (`chest`). At most 32 notebooks. Saves name a page `<id>.<page>`, so pages
+may be added at the end but never renamed.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table

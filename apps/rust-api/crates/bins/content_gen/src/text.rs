@@ -172,6 +172,12 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
         }
     }
     each(o, &db.titles, "title", &["name"]);
+    each(o, &db.notebooks, "notebook", &["name", "place"]);
+    for nb in db.notebooks.rows() {
+        for page in &nb.pages {
+            o.push(format!("notebook.{}.page.{page}", nb.key));
+        }
+    }
     each(o, &db.seasons, "season", &["name", "theme"]);
     for s in db.seasons.rows() {
         for g in &s.journey {

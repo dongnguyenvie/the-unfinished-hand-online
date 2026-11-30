@@ -43,7 +43,7 @@ pub use gear::{
     gear_sections, item_at, item_block, item_flags, meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
-pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal};
+pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
     ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
@@ -79,8 +79,8 @@ const _: () = assert!(
 /// `OwnerGear`'s progress section; story pieces: bounty rows in `Journal`, and the saved
 /// loadouts and meditation of the progress section; chat bubbles: `ActionOp::Typing` and event
 /// kind 47; upgrade glow: the weapon's upgrade level in an avatar's `EntityInfo.value` bits
-/// 16..24).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0010;
+/// 16..24; torn pages: the page bits at the end of `Journal` and the page quest code).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0011;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

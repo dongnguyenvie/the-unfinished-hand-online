@@ -334,6 +334,7 @@ fn clear(w: &mut ZoneWorld) {
             continue;
         }
         pay(w, a, level, in_time);
+        loot::torn_page(w, a, loot::PageSource::Chest, u32::from(level));
         let log = &mut w.quests.logs[a];
         if next > log.keystone {
             log.keystone = next;
