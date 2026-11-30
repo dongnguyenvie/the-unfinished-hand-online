@@ -1430,6 +1430,12 @@ The desktop layout and input do not change.
   carries their red dots (stat or skill points). The minimap is smaller and also opens the map. The tracker is a
   chip. The HUD (frame, menu, tracker, minimap, chat, party, pets, PK timer) covers at most 13 % of a 667 × 290 screen
   (`pnpm e2e mobile` measures the union: 12.8 % there, 7.5 % at 844 × 390; the full HUD 31 % and 21.5 %).
+- **Party frame** (§11.1). Folded by default: one pill under the frame (in the compact HUD under the tracker chip),
+  "Tổ đội (2/5)" with the leader's ★ and one mark per member (a short HP bar while in sight, a dot otherwise), 36 px
+  tall (32 px below 330 px). A tap unfolds it to the rows and the "⋯" of the player's own actions; ▴ folds it again.
+  Unfolded, it ends above the stick's resting base (`--stick-top - --party-top`) and its rows scroll. In the full HUD
+  the tracker moves under the pill, and hides while the frame is unfolded (below 330 px tall it hides whenever there
+  is a party). A member's actions open as a sheet (`#party-member-sheet`, like the player menu).
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
   the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
@@ -1815,6 +1821,34 @@ cached value changed; numbers are formatted only through the tables (values abov
 max). Exception: the debug panel's visible/total go to 999 999 (`count()`): above 9999 it joins an `INT_STR`
 entry with a zero-padded 3-digit one, which allocates, at HUD rate and only while the panel is open. Killfeed text is concatenated on a Kill event (rare; accepted exception).
 Budget: ≤ 1 ms on an update frame, ≈ 0 ms otherwise.
+
+### 11.1 Party frame (MMO HUD, `social-ui.tsx` `PartyFrame`)
+
+The MMO HUD's left column (under the player frame, above the chat) shows the party whenever the hero is in one,
+a party of one included (mmo.md §11.2):
+
+- **Header**: "Party (n/5)", with ★ when the player leads; a tap opens the Party & Guild panel (on touch, a folded frame
+  unfolds first). An ✉ badge counts pending party invites; "⋯" opens the player's own actions (Invite, Leave).
+- **A row per other member**: ★ for the leader, the name, then level · class, and the zone's name when they are in
+  another zone or "Offline". The HP bar shows while they are in sight (from the zone snapshot), dashed while they are
+  in the zone but out of sight, and is absent in another zone or offline. `data-state` is `seen`, `near`, `zone` or
+  `off`.
+- **Alone**: the hint "Chỉ có bạn — mời thêm người" with Invite (the online list, or the Party & Guild panel when the list
+  is off).
+- **Tap a member**: in sight and not yet the target, it targets them (the same target the click on their body sets);
+  otherwise (or on a second tap, or a right click) their actions open: Whisper, Go to / follow (follows in sight, else
+  the online list's walk to their place), Kick for the leader. On a desktop the actions sit under the rows; on touch
+  in a sheet.
+- **Not in a party** with a party invite waiting: only the ✉ badge, whose tap brings back the put-aside invite
+  in the Party & Guild panel.
+- **Desktop size**: below 600 px tall the detail line joins the name's line; the frame gives way before the chat's
+  tabs and input (its rows scroll, the header stays). At 1150 × 500 the column has room for the header only.
+
+Updates: the social overview (`GET .../social`, with each member's class and zone) is read every 10 s while in a
+party (30 s otherwise) and at once when a player in sight carries the party flag (`ZFLAG_PARTY`) against the known
+member list, at most every 5 s (doubling to 60 s while a read does not settle it). HP comes from `Social.seeMember` in the zone loop and is written to each row's signal
+every 6th frame, rounded to 2 %, so a row redraws about 10 times a second only when it changes; the detail line is
+resolved when the member changes, never on a health write. No per-frame allocation (§0.2).
 
 ---
 

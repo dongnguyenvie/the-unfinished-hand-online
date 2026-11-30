@@ -1057,6 +1057,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const canHurt = (s: number): boolean =>
     social.duelFoe() === s || (social.pk.mode.value !== 0 && !social.inParty(slotNames[s] ?? ''));
 
+  // The party frame's tap on a member in sight targets them as a click on their avatar does (client.md §9.5).
+  social.onTargetMember = (s) => {
+    const e = slotEntity[s];
+    if (!e || dead || s === ownId || slotKind[s] !== 6) return;
+    targetSlot = s;
+    targetGen = Math.max(0, slotGen[s] ?? 0);
+    scene.target = e;
+    social.noteTarget(playerPick(s), touchDown);
+    sendAction({ kind: 'target', entity: NO_TARGET, generation: 0, pursue: false });
+  };
+
   /**
    * Attacks the player in slot `s` the way a click on a monster does. The server pursues monsters only, so the
    * hero walks up when the player is out of reach and the basic attack goes at their point.
@@ -1693,7 +1704,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotLevels[slot] = level;
         const name = slotNames[slot] as string;
         const own = slot === ownId;
-        if (!own) social.seeMember(name, e.dead ? 0 : hpFrac);
+        if (!own) social.seeMember(name, e.dead ? 0 : hpFrac, slot, (zflags & ZFLAG_PARTY) !== 0);
         if (own) ownZFlags = zflags;
         else if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN | ZFLAG_PARTY)) === 0) rivals.add(slot, e.x, e.z, zflags);
         // The hero a "Go to" or Follow walks after, in view: their position this frame (mmo.md §11.6).
@@ -1742,7 +1753,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     avatarPlates.end();
     bubbles.end();
-    social.endFrame();
+    social.endFrame(performance.now());
     social.frame(performance.now());
     const picked = social.pick.value;
     if (picked && picked.slot !== targetSlot) social.pick.value = null;
@@ -2132,6 +2143,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     dispose: () => {
       social.onSay = null;
       social.onFollow = null;
+      social.onTargetMember = null;
       bubbles.dispose();
       dropStory();
       dropCamera();

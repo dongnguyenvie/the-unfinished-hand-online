@@ -49,7 +49,7 @@ import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
 import { SocialApi } from './social-api';
-import { SocialCentre, SocialLeft, SocialOverlays, SocialRight, TouchMenuRows } from './social-ui';
+import { PartyFrame, SocialCentre, SocialLeft, SocialOverlays, SocialRight, TouchMenuRows } from './social-ui';
 import { Online, ONLINE_LIST } from './online';
 import { OnlineButton, OnlinePanel } from './online-ui';
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
@@ -415,7 +415,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       const socialApi = new SocialApi(api);
       social.value = new Social(socialApi, c.id, c.name);
-      if (ONLINE_LIST) online.value = new Online(socialApi, social.value, walk, () => content);
+      if (ONLINE_LIST) {
+        const o = new Online(socialApi, social.value, walk, () => content);
+        online.value = o;
+        social.value.onGoToMember = (name) => void o.goToName(name);
+      }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
@@ -630,6 +634,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               ? {
                   left: (
                     <>
+                      <PartyFrame s={s} content={content} />
                       <PetFrames p={pets} />
                       <SocialLeft s={s} online={o && <OnlineButton o={o} id="online-chat-button" />} />
                     </>

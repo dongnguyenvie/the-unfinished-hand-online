@@ -1,17 +1,26 @@
 // The PK and social HUD (mmo.md §11, §15; P30), drawn with the vendored pencil sheets (`.plate`, `.btn`, `.offer`,
 // `.panel`, `#log`) plus the few rules of mmo.css. It reads only `Social` signals.
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { zoneLabel } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
-import { FOLLOW } from './online';
+import { FOLLOW, ONLINE_LIST } from './online';
 import { modeName, PK_MODES } from './pk';
-import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type PlayerPick, type Social } from './social';
+import {
+  CHANNEL,
+  CHAT_TABS,
+  PARTY_MAX,
+  type ChatEntry,
+  type ChatTab,
+  type PartyRow,
+  type PlayerPick,
+  type Social,
+} from './social';
 import { chatOpen, touchMode } from './touch-mode';
-import type { Friend, FriendRequest, SocialInvite } from './social-api';
+import type { Friend, FriendRequest, SocialInvite, SocialMember } from './social-api';
 
 const TAB_NAMES: Record<ChatTab, MessageKey> = {
   say: 'social.tab.say',
@@ -60,38 +69,308 @@ export function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTM
   );
 }
 
-// ---- Left column: party frames and chat -----------------------------------------------------------
+// ---- Left column: the party frame and chat -----------------------------------------------------------
 
-function PartyFrames({ s }: { s: Social }) {
-  const party = s.overview.value?.party;
-  const rows = s.partyRows.value;
-  if (!party || rows.length === 0) return null;
+/** Pending party invites (put aside ones too: the frame's badge brings them back). */
+function partyInvites(s: Social): number {
+  return s.overview.value?.invites.filter((i) => i.kind === 'party').length ?? 0;
+}
+
+/** The badge's tap: the party invites put aside show again, and the Social panel lists them. */
+function showPartyInvites(s: Social): void {
+  const ids =
+    s.overview
+      .peek()
+      ?.invites.filter((i) => i.kind === 'party')
+      .map((i) => i.id) ?? [];
+  s.dismissed.value = s.dismissed.peek().filter((id) => !ids.includes(id));
+  s.panel.value = 'social';
+}
+
+/** "Invite more": the online list (its rows have Invite to party), or the Social panel's name field. */
+function inviteMore(s: Social): void {
+  s.memberPick.value = null;
+  s.panel.value = ONLINE_LIST ? 'online' : 'social';
+}
+
+/** The detail line of a member row: level and class, then the zone when it is not ours, or offline. */
+function memberLine(s: Social, m: SocialMember, content: ContentText): string {
+  const level = t('hud.level', { level: m.level });
+  const cls = m.class ? (content[`class.${m.class}.name`] ?? '') : '';
+  const head = cls ? `${level} · ${cls}` : level;
+  if (!m.online) return `${head} · ${t('social.party.offline')}`;
+  if (s.elsewhere(m)) return `${head} · ${zoneLabel(content, m.zoneKey ?? '', m.zoneKey ?? '')}`;
+  return head;
+}
+
+/** One member of the HUD party frame. Its own component, so a health change redraws this row only. */
+function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: boolean; content: ContentText }) {
+  const m = r.member;
+  const hp = r.hp.value;
+  const away = s.elsewhere(m);
+  const picked = s.memberPick.value?.characterId === m.characterId;
+  const targeted = hp >= 0 && s.targeted.value?.name === m.name;
+  const state = !m.online ? 'off' : away ? 'zone' : hp >= 0 ? 'seen' : 'near';
+  // Resolved when the member changes, not on each health write.
+  const line = useMemo(() => memberLine(s, m, content), [m, s.zoneKey.value, content]);
   return (
-    <section id="party" class="plate" aria-label={t('social.party.title')}>
-      {rows.map((r) => {
-        const hp = r.hp.value;
-        return (
-          <button
-            type="button"
-            key={r.member.characterId}
-            class={`mmo-member ${r.member.online ? '' : 'away'}`}
-            onClick={() => (s.panel.value = 'social')}
+    <button
+      type="button"
+      class={`mmo-member ${m.online ? '' : 'away'} ${targeted ? 'on' : ''}`}
+      data-name={m.name}
+      data-state={state}
+      aria-expanded={picked}
+      onClick={(e) => {
+        blurAfterClick(e);
+        s.tapMember(m);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        s.memberPick.value = picked ? null : m;
+      }}
+    >
+      <span class="who">
+        <span class="name">
+          {leader && (
+            <b class="mmo-lead" title={t('social.party.leader')}>
+              ★{' '}
+            </b>
+          )}
+          {m.name}
+        </span>
+        <span class="dim small">{line}</span>
+      </span>
+      {state === 'seen' || state === 'near' ? (
+        <span class={`bar hp ${hp < 0 ? 'unseen' : ''}`}>
+          <i style={{ transform: `scaleX(${hp < 0 ? 0 : hp})` }} />
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/** The actions of the picked member (or of the player, from the header's ⋯): whisper, go to, remove; leave. */
+function MemberActions({ s, m }: { s: Social; m: SocialMember }) {
+  const party = s.overview.value?.party;
+  const self = m.characterId === s.characterId;
+  const leads = party?.leader === s.characterId;
+  const busy = s.busy.value;
+  const close = () => (s.memberPick.value = null);
+  if (self) {
+    return (
+      <div class="mmo-actions">
+        <Btn class="btn small" data-act="invite" onClick={() => inviteMore(s)}>
+          {t('social.party.invite')}
+        </Btn>
+        <Btn
+          class="btn small"
+          data-act="leave"
+          disabled={busy}
+          onClick={() => {
+            close();
+            void s.leaveParty();
+          }}
+        >
+          {t('social.party.leave')}
+        </Btn>
+      </div>
+    );
+  }
+  return (
+    <div class="mmo-actions">
+      <Btn
+        class="btn small"
+        data-act="whisper"
+        onClick={() => {
+          close();
+          void s.whisper(m.name).then((ok) => {
+            if (ok && touchMode.peek()) chatOpen.value = true;
+          });
+        }}
+      >
+        {t('social.player.whisper')}
+      </Btn>
+      {FOLLOW && (
+        <Btn class="btn small" data-act="goto" disabled={!m.online} onClick={() => s.goToMember(m)}>
+          {t('social.party.goTo')}
+        </Btn>
+      )}
+      {leads && (
+        <Btn
+          class="btn small"
+          data-act="kick"
+          disabled={busy}
+          onClick={() => {
+            close();
+            void s.kick(m.characterId);
+          }}
+        >
+          {t('social.party.kick')}
+        </Btn>
+      )}
+    </div>
+  );
+}
+
+/** The HUD party frame (client.md §11.1): always on screen while the player is in a party, a party of one too. The
+ *  header opens the party in the Social panel; a member row targets them while in sight, else (or on a second tap)
+ *  opens their actions. On touch it folds to a pill with a mark per member; a tap unfolds it. It redraws on the
+ *  overview's reads and on a member's health signal (written about 10 times a second, `Social.endFrame`), never per
+ *  frame. */
+export function PartyFrame({ s, content }: { s: Social; content: ContentText }) {
+  const o = s.overview.value;
+  const party = o?.party;
+  const invites = partyInvites(s);
+  const touch = touchMode.value;
+  if (!party) {
+    // Not in a party: only a waiting invite shows, as a small badge, so a "Not now" is not lost.
+    if (invites === 0) return null;
+    return (
+      <section id="party" class="plate mmo-party invite-only" aria-label={t('social.party.title')}>
+        <Btn class="mmo-party-invites" data-testid="party-invite-badge" onClick={() => showPartyInvites(s)}>
+          {t('social.party.invites')}
+          <b class="mmo-badge">{invites}</b>
+        </Btn>
+      </section>
+    );
+  }
+  const rows = s.partyRows.value;
+  const size = party.members.length;
+  const leads = party.leader === s.characterId;
+  const open = !touch || s.partyOpen.value;
+  const picked = s.memberPick.value;
+  const self = party.members.find((m) => m.characterId === s.characterId) ?? null;
+  return (
+    <section
+      id="party"
+      class={`plate mmo-party ${open ? 'open' : 'folded'}`}
+      aria-label={t('social.party.title')}
+      data-size={size}
+    >
+      <header class="mmo-party-head">
+        <Btn
+          class="mmo-party-title"
+          data-testid="party-head"
+          aria-expanded={touch ? open : undefined}
+          title={t('social.party.openPanel')}
+          onClick={() => {
+            if (touch && !open) s.partyOpen.value = true;
+            else s.panel.value = 'social';
+          }}
+        >
+          {leads && (
+            <b class="mmo-lead" title={t('social.party.youLead')}>
+              ★{' '}
+            </b>
+          )}
+          {t('social.party.head', { count: size, max: PARTY_MAX })}
+          {!open && (
+            <span class="mmo-party-pips" aria-hidden="true">
+              {rows.map((r) => (
+                <PartyPip r={r} s={s} key={r.member.characterId} />
+              ))}
+            </span>
+          )}
+        </Btn>
+        {invites > 0 && (
+          <Btn
+            class="mmo-party-invites"
+            data-testid="party-invite-badge"
+            title={t('social.party.invites')}
+            onClick={() => showPartyInvites(s)}
           >
-            <span class="who">
-              <span>
-                {party.leader === r.member.characterId ? '★ ' : ''}
-                {r.member.name}
-              </span>
-              <span class="dim small">
-                {r.member.online ? t('hud.level', { level: r.member.level }) : t('social.party.offline')}
-              </span>
-            </span>
-            <span class={`bar hp ${hp < 0 ? 'unseen' : ''}`}>
-              <i style={{ transform: `scaleX(${hp < 0 ? 0 : hp})` }} />
-            </span>
-          </button>
-        );
-      })}
+            ✉<b class="mmo-badge">{invites}</b>
+          </Btn>
+        )}
+        {open && self && (
+          <Btn
+            class="btn small mmo-party-more"
+            data-testid="party-self"
+            aria-label={t('social.party.yours')}
+            aria-expanded={picked?.characterId === self.characterId}
+            onClick={() => (s.memberPick.value = picked?.characterId === self.characterId ? null : self)}
+          >
+            ⋯
+          </Btn>
+        )}
+        {touch && open && (
+          <Btn
+            class="btn small mmo-party-fold"
+            aria-label={t('social.party.fold')}
+            onClick={() => {
+              s.partyOpen.value = false;
+              s.memberPick.value = null;
+            }}
+          >
+            ▴
+          </Btn>
+        )}
+      </header>
+      {open &&
+        rows.map((r) => (
+          <MemberRow
+            s={s}
+            r={r}
+            leader={party.leader === r.member.characterId}
+            content={content}
+            key={r.member.characterId}
+          />
+        ))}
+      {open && rows.length === 0 && (
+        <div class="mmo-party-alone" data-testid="party-alone">
+          <span class="dim small">{t('social.party.alone')}</span>
+          <Btn class="btn small" data-act="invite" onClick={() => inviteMore(s)}>
+            {t('social.party.invite')}
+          </Btn>
+        </div>
+      )}
+      {open && picked && !touch && (
+        <div class="mmo-party-acts" data-testid="party-actions" data-name={picked.name}>
+          <MemberActions s={s} m={picked} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A folded frame's mark for one member: a short bar while in sight, a dot otherwise. */
+function PartyPip({ s, r }: { s: Social; r: PartyRow }) {
+  const hp = r.hp.value;
+  const m = r.member;
+  const state = !m.online ? 'off' : s.elsewhere(m) ? 'zone' : hp >= 0 ? 'seen' : 'near';
+  return <i class={`pip ${state}`}>{state === 'seen' && <i style={{ transform: `scaleX(${hp})` }} />}</i>;
+}
+
+/** Touch mode: the picked member's actions as a sheet like the player menu (client.md §9.5). */
+function MemberSheet({ s }: { s: Social }) {
+  const m = s.memberPick.value;
+  if (!m || !touchMode.value || !s.overview.value?.party) return null;
+  const self = m.characterId === s.characterId;
+  return (
+    <section
+      id="party-member-sheet"
+      class="plate mmo-panel mmo-player-sheet"
+      role="dialog"
+      data-testid="party-actions"
+      data-name={m.name}
+      aria-label={self ? t('social.party.yours') : t('social.player.title', { name: m.name })}
+    >
+      <header>
+        <h2>
+          {self ? t('social.party.title') : m.name}{' '}
+          <span class="dim">
+            {self
+              ? t('social.party.head', { count: s.overview.value.party.members.length, max: PARTY_MAX })
+              : t('hud.level', { level: m.level })}
+          </span>
+        </h2>
+        <Btn class="btn small" aria-label={t('social.close')} onClick={() => (s.memberPick.value = null)}>
+          ✕
+        </Btn>
+      </header>
+      <div class="body">
+        <MemberActions s={s} m={m} />
+      </div>
     </section>
   );
 }
@@ -285,7 +564,6 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
 export function SocialLeft({ s, online }: { s: Social; online?: JSX.Element | null }) {
   return (
     <>
-      <PartyFrames s={s} />
       <Chat s={s} extra={online} />
     </>
   );
@@ -1131,6 +1409,7 @@ export function SocialOverlays({
       {panel === 'social' && <SocialPanel s={s} online={online} />}
       {panel === 'house' && <HousePanel s={s} content={content} />}
       <PlayerSheet s={s} />
+      <MemberSheet s={s} />
       {panel === 'friends' && <FriendsPanel s={s} content={content} />}
       <Dialogs s={s} />
     </>

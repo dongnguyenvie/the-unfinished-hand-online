@@ -1,13 +1,78 @@
-// Two accounts meet: say chat reaches the other, a party invite is accepted, party chat reaches only the party.
-import { seeOther, stores, untilTrue } from '../lib/page.mjs';
+// Two accounts meet: say chat reaches the other, a party invite is accepted, party chat reaches only the party. The HUD
+// party frame (client.md §11.1) on the way: a party of one and of two on a desktop (A, 1280x720 and 1150x500) and a
+// phone held sideways (B, touch, Vietnamese, 844x390, 667x290 and 667x375, folded and unfolded, compact and full HUD),
+// a tap on a member row that targets them and a second that opens their actions, and leaving through the frame.
+import { sleep } from '../lib/stack.mjs';
+import { hudOverlaps, seeOther, stores, untilTrue } from '../lib/page.mjs';
+
+const PHONE = { width: 844, height: 390, touch: true };
+const PHONES = [PHONE, { width: 667, height: 290 }, { width: 667, height: 375 }];
+const DESKTOPS = [
+  { width: 1280, height: 720 },
+  { width: 1150, height: 500 },
+];
+const row = (name) => `#party .mmo-member[data-name=${JSON.stringify(name)}]`;
+const size = (v) => `${v.width}x${v.height}`;
+
+/** Whether the frame's text and parts are on `p`'s page: header text, member names, the alone hint. */
+const frame = (p) =>
+  p.page.evaluate(() => {
+    const d = globalThis.document;
+    const el = d.querySelector('#party');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {
+      cls: el.className,
+      head: d.querySelector('[data-testid=party-head]')?.textContent ?? '',
+      names: [...el.querySelectorAll('.mmo-member')].map((m) => m.dataset.name),
+      alone: !!el.querySelector('[data-testid=party-alone]'),
+      badge: !!el.querySelector('[data-testid=party-invite-badge]'),
+      box: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)],
+    };
+  });
+
+/** Shots of `p` at each size; on touch, the frame must overlap no control or plate (folded) and be on screen. */
+async function sizes(c, p, shot, label, screens, { strict = true } = {}) {
+  const out = [];
+  for (const v of screens) {
+    await p.page.setViewportSize({ width: v.width, height: v.height });
+    await sleep(700);
+    const f = await frame(p);
+    c.assert(f, `${label} ${size(v)}: no #party`);
+    const hits = (await hudOverlaps(p)).filter((h) => h.includes('party'));
+    if (strict) c.assert(hits.length === 0, `${label} ${size(v)}: ${hits.join('; ')}`);
+    await shot(p, `${label}-${size(v)}`);
+    out.push(`${size(v)} [${f.box.join(',')}]${hits.length ? ` overlaps ${hits.join('; ')}` : ''}`);
+  }
+  return out.join(', ');
+}
+
+/** Unfolds a touch frame (a tap on the header of an unfolded one opens the Social panel instead). */
+async function unfold(p) {
+  if ((await frame(p))?.cls.includes('folded')) await p.page.locator('[data-testid=party-head]').tap();
+  await p.page.locator('#party.open').waitFor({ timeout: 3000 });
+}
+
+/** Turns the touch compact HUD on or off through the touch settings (mobile.mjs does the same). */
+async function compactHud(p, on) {
+  await p.openPanel('settings');
+  await p.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+  await p.page.locator(`[data-testid=touch-compactHud-${on ? 'on' : 'off'}]`).tap();
+  await p.openPanel(false);
+  await sleep(400);
+}
 
 export default {
-  title: 'Two accounts chat in say, form a party through an invite, and chat in the party channel.',
+  title:
+    'Two accounts chat in say, form a party through an invite (the HUD party frame for one and two, desktop and phone), and chat in the party channel.',
   async run(c) {
     let a;
     let b;
     await c.step('Two accounts, two heroes in hearthmere, seeing each other', async ({ shot }) => {
-      [a, b] = await Promise.all([c.newPlayer({ name: 'Aria' }), c.newPlayer({ name: 'Bryn' })]);
+      [a, b] = await Promise.all([
+        c.newPlayer({ name: 'Aria' }),
+        c.newPlayer({ name: 'Bryn', locale: 'vi', screen: PHONE, query: '&touch=1' }),
+      ]);
       await seeOther(a, b.character.name);
       await seeOther(b, a.character.name);
       await shot(a, 'together');
@@ -35,6 +100,16 @@ export default {
         },
         { timeoutMs: 30_000, everyMs: 1_500 },
       );
+      // A is now a party of one: the frame shows, with the hint and its Invite.
+      await stores(a, (s) => s.social.refresh());
+      await a.page.locator('#party [data-testid=party-alone]').waitFor({ timeout: 10_000 });
+      const one = await frame(a);
+      c.assert(one.head.includes('(1/5)'), `A's party header: ${one.head}`);
+      const oneShots = await sizes(c, a, shot, 'party-one', DESKTOPS);
+      await a.page.setViewportSize(DESKTOPS[0]);
+      // B, not in a party, has the invite as the frame's badge.
+      await b.page.locator('#party [data-testid=party-invite-badge]').waitFor({ timeout: 10_000 });
+      const badge = await sizes(c, b, shot, 'invite-badge', [PHONE]);
       c.assert(await stores(b, (s) => s.social.accept(s.social.overview.value.invites[0])), 'accept failed');
       const members = await untilTrue(
         'B to be in a party of two',
@@ -46,8 +121,69 @@ export default {
           }),
         { timeoutMs: 20_000, everyMs: 1_000 },
       );
-      await shot(b, 'party');
-      return `invite accepted; party of ${members}`;
+      return `A alone: "${one.head}" with the hint, ${oneShots}; B's invite badge ${badge}; accepted, party of ${members}`;
+    });
+
+    await c.step('Both frames list the other: desktop open, phone folded to a pill and unfolded', async ({ shot }) => {
+      const an = a.character.name;
+      const bn = b.character.name;
+      await stores(a, (s) => s.social.refresh());
+      await a.page.locator(row(bn)).waitFor({ timeout: 10_000 });
+      await a.page.locator(`${row(bn)}[data-state=seen]`).waitFor({ timeout: 10_000 });
+      const two = await frame(a);
+      c.assert(two.head.includes('(2/5)') && two.names.includes(bn), `A's frame: ${JSON.stringify(two)}`);
+      const desk = await sizes(c, a, shot, 'party-two', DESKTOPS);
+      await a.page.setViewportSize(DESKTOPS[0]);
+
+      await stores(b, (s) => s.social.refresh());
+      await b.page.locator('#party.folded').waitFor({ timeout: 10_000 });
+      const folded = await sizes(c, b, shot, 'party-two-folded', PHONES);
+      await b.page.setViewportSize(PHONE);
+      await unfold(b);
+      await b.page.locator(`${row(an)}`).waitFor({ timeout: 5000 });
+      const open = await sizes(c, b, shot, 'party-two-open', PHONES);
+      // The full (not compact) touch HUD: the frame keeps out of the controls there too.
+      await b.page.setViewportSize(PHONE);
+      await compactHud(b, false);
+      const full = await sizes(c, b, shot, 'party-two-full', [PHONE, PHONES[2]]);
+      await b.page.locator('.mmo-party-fold').tap();
+      const fullFolded = await sizes(c, b, shot, 'party-two-full-folded', [PHONE, PHONES[2]]);
+      await compactHud(b, true);
+      await b.page.setViewportSize(PHONE);
+      return `A (desktop) "${two.head}" ${desk}; B folded ${folded}; open ${open}; full HUD open ${full}, folded ${fullFolded}`;
+    });
+
+    await c.step("A taps B's row: B is the target; a second tap opens B's actions", async ({ shot }) => {
+      const an = a.character.name;
+      const bn = b.character.name;
+      await a.page.locator(row(bn)).click();
+      await a.waitFor(`s.hud.target && s.hud.target.name === ${JSON.stringify(bn)}`, 5000);
+      await a.page.locator(`${row(bn)}.on`).waitFor({ timeout: 3000 });
+      await shot(a, 'tap-target');
+      await a.page.locator(row(bn)).click();
+      const acts = a.page.locator(`[data-testid=party-actions][data-name=${JSON.stringify(bn)}]`);
+      await acts.waitFor({ timeout: 3000 });
+      const kinds = await acts.locator('[data-act]').evaluateAll((els) => els.map((e) => e.dataset.act));
+      c.assert(kinds.includes('whisper') && kinds.includes('kick'), `A's actions on B: ${kinds.join(',')}`);
+      await shot(a, 'tap-actions');
+      await a.page.locator(row(bn)).click();
+      await acts.waitFor({ state: 'detached', timeout: 3000 });
+
+      // On the phone: unfold, tap A's row; A is the target.
+      await unfold(b);
+      await b.page.locator(`${row(an)}[data-state=seen]`).waitFor({ timeout: 10_000 });
+      await b.page.locator(row(an)).tap();
+      await b.waitFor(`s.hud.target && s.hud.target.name === ${JSON.stringify(an)}`, 5000);
+      await shot(b, 'tap-target');
+      await b.page.locator(row(an)).tap();
+      const sheet = b.page.locator(`#party-member-sheet[data-name=${JSON.stringify(an)}]`);
+      await sheet.waitFor({ timeout: 3000 });
+      const phoneKinds = await sheet.locator('[data-act]').evaluateAll((els) => els.map((e) => e.dataset.act));
+      c.assert(phoneKinds.includes('whisper') && !phoneKinds.includes('kick'), `B's actions on A: ${phoneKinds}`);
+      await shot(b, 'tap-sheet');
+      await sheet.locator('button[aria-label]').first().tap();
+      await sheet.waitFor({ state: 'detached', timeout: 3000 });
+      return `A targets ${bn} on a tap, then sees ${kinds.join(', ')}; B targets ${an}, then a sheet with ${phoneKinds.join(', ')}`;
     });
 
     await c.step('A speaks in the party channel; B receives it', async ({ shot }) => {
@@ -61,5 +197,63 @@ export default {
       await shot(b, 'party-chat');
       return 'B has the party line';
     });
+
+    await c.step(
+      "B leaves through the frame's ⋯; A's frame is a party of one again without a reload",
+      async ({ shot }) => {
+        await b.page.setViewportSize(PHONE);
+        await unfold(b);
+        await b.page.locator('[data-testid=party-self]').tap();
+        const sheet = b.page.locator('#party-member-sheet');
+        await sheet.waitFor({ timeout: 3000 });
+        await shot(b, 'self-sheet');
+        await sheet.locator('[data-act=leave]').tap();
+        await b.page.locator('#party').waitFor({ state: 'detached', timeout: 10_000 });
+        // A finds out from the party poll (10 s while in a party) or from B's party flag going off in sight.
+        const t0 = Date.now();
+        await a.page.locator('#party [data-testid=party-alone]').waitFor({ timeout: 25_000 });
+        await shot(a, 'party-one-again');
+        return `B's frame gone; A alone again after ${((Date.now() - t0) / 1000).toFixed(1)} s`;
+      },
+    );
+
+    await c.step(
+      'A leaves; B invites A: the phone frame is a party of one (folded, unfolded, full HUD)',
+      async ({ shot }) => {
+        await a.page.locator('[data-testid=party-self]').click();
+        await a.page.locator('[data-testid=party-actions] [data-act=leave]').click();
+        await a.page.locator('#party').waitFor({ state: 'detached', timeout: 10_000 });
+        c.assert(
+          await stores(b, (s, name) => s.social.inviteToParty(name), a.character.name),
+          'the invite was refused',
+        );
+        await b.page.locator('#party.folded').waitFor({ timeout: 10_000 });
+        const one = await frame(b);
+        c.assert(one.head.includes('(1/5)'), `B's header: ${one.head}`);
+        const folded = await sizes(c, b, shot, 'party-one-folded', PHONES);
+        await b.page.setViewportSize(PHONE);
+        await unfold(b);
+        await b.page.locator('#party [data-testid=party-alone]').waitFor({ timeout: 5000 });
+        const open = await sizes(c, b, shot, 'party-one-open', PHONES);
+        await b.page.setViewportSize(PHONE);
+        await compactHud(b, false);
+        const full = await sizes(c, b, shot, 'party-one-full', [PHONE, PHONES[2]]);
+        await compactHud(b, true);
+        await b.page.setViewportSize(PHONE);
+        // The invite button of the hint opens the online list (or the Social panel).
+        await b.page.locator('#party [data-testid=party-alone] [data-act=invite]').tap();
+        await b.page.locator('.mmo-panel').first().waitFor({ timeout: 5000 });
+        await shot(b, 'invite-list');
+        await b.openPanel(false);
+        // A, not in a party, has the badge; its tap opens the Social panel with the invite.
+        await stores(a, (s) => s.social.refresh());
+        await a.page.locator('#party [data-testid=party-invite-badge]').waitFor({ timeout: 10_000 });
+        await shot(a, 'invite-badge');
+        await a.page.locator('#party [data-testid=party-invite-badge]').click();
+        await sleep(800);
+        await shot(a, 'invite-badge-panel');
+        return `B "${one.head}": folded ${folded}; open ${open}; full HUD ${full}; A has the badge`;
+      },
+    );
   },
 };

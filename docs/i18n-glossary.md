@@ -130,6 +130,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Duel                                            | tỉ thí                                                      |
 | Party / Guild                                   | tổ đội / bang hội                                           |
 | Party & Guild (HUD button & panel)              | Tổ đội & Bang (not "Giao tiếp", which hides party/guild)    |
+| Party leader                                    | đội trưởng                                                  |
 | House (the player's allegiance, in the interface) | môn phái; the three themselves are Studio Chalk, ...      |
 | House reputation                                | danh vọng môn phái                                          |
 | Market, list for sale / take off sale           | chợ, đăng bán / hủy đăng bán                                |

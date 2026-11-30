@@ -15,6 +15,10 @@ pub struct PartyMemberSummary {
     pub level: i16,
     pub online: bool,
     pub slot: i16,
+    /// The class key; empty when the directory does not know it.
+    pub class: String,
+    /// The zone of the member's last save (the HUD's party frame says "other zone" from it).
+    pub zone_key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,21 +156,22 @@ impl UseCases {
             return Ok(None);
         };
         let rows = self.store.list_party_members(self.db.conn(), pid).await?;
+        // One read for the names, levels, classes and zones (the HUD frame polls this).
+        let ids: Vec<Uuid> = rows.iter().map(|m| m.character_id).collect();
+        let cards = self.chars.cards(self.db.conn(), &ids).await?;
         let mut members = Vec::with_capacity(rows.len());
         for m in rows {
-            let Some(c) = self
-                .chars
-                .find_by_id(self.db.conn(), m.character_id)
-                .await?
-            else {
+            let Some(c) = cards.iter().find(|c| c.id == m.character_id) else {
                 continue;
             };
             members.push(PartyMemberSummary {
                 character_id: c.id,
-                name: c.name,
+                name: c.name.clone(),
                 level: c.level,
                 online: self.chars.is_online(c.id).await?,
                 slot: m.slot,
+                class: c.class.clone(),
+                zone_key: c.zone_key.clone(),
             });
         }
         Ok(Some(SocialParty { party, members }))

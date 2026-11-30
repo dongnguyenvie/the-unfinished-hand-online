@@ -1,15 +1,19 @@
 # e2e flow `party-chat`: passed
 
-Two accounts chat in say, form a party through an invite, and chat in the party channel.
+Two accounts chat in say, form a party through an invite (the HUD party frame for one and two, desktop and phone), and chat in the party channel.
 
-Run 2026-11-28T22:03:13.671Z, 9 s, by `pnpm e2e party-chat` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-30T04:17:00.372Z, 31 s, by `pnpm e2e party-chat` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
-| 1 | Two accounts, two heroes in hearthmere, seeing each other | ok | Ariarsyzo and Brynrsyzo see each other ([01](01-aria-together.jpg)) |
+| 1 | Two accounts, two heroes in hearthmere, seeing each other | ok | Ariabgedp and Brynbgedp see each other ([01](01-aria-together.jpg)) |
 | 2 | A says a line in say; B receives it | ok | B has the line ([02](02-bryn-chat.jpg)) |
-| 3 | A invites B to a party; B accepts | ok | invite accepted; party of 2 ([03](03-bryn-party.jpg)) |
-| 4 | A speaks in the party channel; B receives it | ok | B has the party line ([04](04-bryn-party-chat.jpg)) |
+| 3 | A invites B to a party; B accepts | ok | A alone: "★ Party (1/5)" with the hint, 1280x720 [16,132,346,213], 1150x500 [16,132,346,176]; B's invite badge 844x390 [6,88,190,130]; accepted, party of 2 ([03](03-aria-party-one-1280x720.jpg) [04](04-aria-party-one-1150x500.jpg) [05](05-bryn-invite-badge-844x390.jpg)) |
+| 4 | Both frames list the other: desktop open, phone folded to a pill and unfolded | ok | A (desktop) "★ Party (2/5)" 1280x720 [16,132,346,246], 1150x500 [16,132,346,176]; B folded 844x390 [6,88,190,130], 667x290 [6,88,190,126], 667x375 [6,88,190,130]; open 844x390 [6,88,190,200], 667x290 [6,88,190,182], 667x375 [6,88,190,200]; full HUD open 844x390 [10,146,236,247], 667x375 [10,146,236,238], folded 844x390 [10,146,127,188], 667x375 [10,146,127,188] ([06](06-aria-party-two-1280x720.jpg) [07](07-aria-party-two-1150x500.jpg) [08](08-bryn-party-two-folded-844x390.jpg) [09](09-bryn-party-two-folded-667x290.jpg) [10](10-bryn-party-two-folded-667x375.jpg) [11](11-bryn-party-two-open-844x390.jpg) [12](12-bryn-party-two-open-667x290.jpg) [13](13-bryn-party-two-open-667x375.jpg) [14](14-bryn-party-two-full-844x390.jpg) [15](15-bryn-party-two-full-667x375.jpg) [16](16-bryn-party-two-full-folded-844x390.jpg) [17](17-bryn-party-two-full-folded-667x375.jpg)) |
+| 5 | A taps B's row: B is the target; a second tap opens B's actions | ok | A targets Brynbgedp on a tap, then sees whisper, goto, kick; B targets Ariabgedp, then a sheet with whisper, goto ([18](18-aria-tap-target.jpg) [19](19-aria-tap-actions.jpg) [20](20-bryn-tap-target.jpg) [21](21-bryn-tap-sheet.jpg)) |
+| 6 | A speaks in the party channel; B receives it | ok | B has the party line ([22](22-bryn-party-chat.jpg)) |
+| 7 | B leaves through the frame's ⋯; A's frame is a party of one again without a reload | ok | B's frame gone; A alone again after 0.2 s ([23](23-bryn-self-sheet.jpg) [24](24-aria-party-one-again.jpg)) |
+| 8 | A leaves; B invites A: the phone frame is a party of one (folded, unfolded, full HUD) | ok | B "★ Tổ đội (1/5)": folded 844x390 [6,88,190,130], 667x290 [6,88,190,126], 667x375 [6,88,190,130]; open 844x390 [6,88,190,180], 667x290 [6,88,190,180], 667x375 [6,88,190,180]; full HUD 844x390 [10,146,236,238], 667x375 [10,146,236,238]; A has the badge ([25](25-bryn-party-one-folded-844x390.jpg) [26](26-bryn-party-one-folded-667x290.jpg) [27](27-bryn-party-one-folded-667x375.jpg) [28](28-bryn-party-one-open-844x390.jpg) [29](29-bryn-party-one-open-667x290.jpg) [30](30-bryn-party-one-open-667x375.jpg) [31](31-bryn-party-one-full-844x390.jpg) [32](32-bryn-party-one-full-667x375.jpg) [33](33-bryn-invite-list.jpg) [34](34-aria-invite-badge.jpg) [35](35-aria-invite-badge-panel.jpg)) |
 
 ## Screenshots
 
@@ -17,10 +21,72 @@ Run 2026-11-28T22:03:13.671Z, 9 s, by `pnpm e2e party-chat` ([docs/debug-kit.md]
 
 ![02-bryn-chat.jpg](02-bryn-chat.jpg)
 
-![03-bryn-party.jpg](03-bryn-party.jpg)
+![03-aria-party-one-1280x720.jpg](03-aria-party-one-1280x720.jpg)
 
-![04-bryn-party-chat.jpg](04-bryn-party-chat.jpg)
+![04-aria-party-one-1150x500.jpg](04-aria-party-one-1150x500.jpg)
+
+![05-bryn-invite-badge-844x390.jpg](05-bryn-invite-badge-844x390.jpg)
+
+![06-aria-party-two-1280x720.jpg](06-aria-party-two-1280x720.jpg)
+
+![07-aria-party-two-1150x500.jpg](07-aria-party-two-1150x500.jpg)
+
+![08-bryn-party-two-folded-844x390.jpg](08-bryn-party-two-folded-844x390.jpg)
+
+![09-bryn-party-two-folded-667x290.jpg](09-bryn-party-two-folded-667x290.jpg)
+
+![10-bryn-party-two-folded-667x375.jpg](10-bryn-party-two-folded-667x375.jpg)
+
+![11-bryn-party-two-open-844x390.jpg](11-bryn-party-two-open-844x390.jpg)
+
+![12-bryn-party-two-open-667x290.jpg](12-bryn-party-two-open-667x290.jpg)
+
+![13-bryn-party-two-open-667x375.jpg](13-bryn-party-two-open-667x375.jpg)
+
+![14-bryn-party-two-full-844x390.jpg](14-bryn-party-two-full-844x390.jpg)
+
+![15-bryn-party-two-full-667x375.jpg](15-bryn-party-two-full-667x375.jpg)
+
+![16-bryn-party-two-full-folded-844x390.jpg](16-bryn-party-two-full-folded-844x390.jpg)
+
+![17-bryn-party-two-full-folded-667x375.jpg](17-bryn-party-two-full-folded-667x375.jpg)
+
+![18-aria-tap-target.jpg](18-aria-tap-target.jpg)
+
+![19-aria-tap-actions.jpg](19-aria-tap-actions.jpg)
+
+![20-bryn-tap-target.jpg](20-bryn-tap-target.jpg)
+
+![21-bryn-tap-sheet.jpg](21-bryn-tap-sheet.jpg)
+
+![22-bryn-party-chat.jpg](22-bryn-party-chat.jpg)
+
+![23-bryn-self-sheet.jpg](23-bryn-self-sheet.jpg)
+
+![24-aria-party-one-again.jpg](24-aria-party-one-again.jpg)
+
+![25-bryn-party-one-folded-844x390.jpg](25-bryn-party-one-folded-844x390.jpg)
+
+![26-bryn-party-one-folded-667x290.jpg](26-bryn-party-one-folded-667x290.jpg)
+
+![27-bryn-party-one-folded-667x375.jpg](27-bryn-party-one-folded-667x375.jpg)
+
+![28-bryn-party-one-open-844x390.jpg](28-bryn-party-one-open-844x390.jpg)
+
+![29-bryn-party-one-open-667x290.jpg](29-bryn-party-one-open-667x290.jpg)
+
+![30-bryn-party-one-open-667x375.jpg](30-bryn-party-one-open-667x375.jpg)
+
+![31-bryn-party-one-full-844x390.jpg](31-bryn-party-one-full-844x390.jpg)
+
+![32-bryn-party-one-full-667x375.jpg](32-bryn-party-one-full-667x375.jpg)
+
+![33-bryn-invite-list.jpg](33-bryn-invite-list.jpg)
+
+![34-aria-invite-badge.jpg](34-aria-invite-badge.jpg)
+
+![35-aria-invite-badge-panel.jpg](35-aria-invite-badge-panel.jpg)
 
 
-Ports: web 49851, api 49848, game 49849.
+Ports: web 61011, api 61008, game 61009.
 

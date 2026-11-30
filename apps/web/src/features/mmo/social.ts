@@ -99,7 +99,22 @@ export interface PartyRow {
   hp: Signal<number>;
   /** What this frame saw. */
   seen: number;
+  /** The member's wire slot in this zone while in sight (as of the last published frame), else -1. */
+  slot: number;
+  /** The slot this frame saw. */
+  seenSlot: number;
 }
+
+/** Party size (mmo.md §11.2). */
+export const PARTY_MAX = 5;
+/** The party frame's health bars are written every this many frames (about 10 Hz at 60 fps), not every frame. */
+const PARTY_HP_EVERY = 6;
+/** While in a party the overview is read this often, so the frame sees joins, leaves and zone changes. */
+const PARTY_POLL_MS = 10_000;
+/** A party flag in sight that the frame does not know (a join, a leave) reads the overview, at most this often; a
+ *  disagreement the read did not settle waits twice as long each time, up to `PARTY_STALE_MAX_MS`. */
+const PARTY_STALE_MS = 5_000;
+const PARTY_STALE_MAX_MS = 60_000;
 
 export interface PkView {
   mode: Signal<number>;
@@ -178,6 +193,12 @@ export class Social {
   readonly muted = signal<readonly string[]>([]);
   readonly overview = signal<SocialOverview | null>(null);
   readonly partyRows = signal<readonly PartyRow[]>([]);
+  /** The bound zone's key: a member whose last save is elsewhere is "in another zone". */
+  readonly zoneKey = signal('');
+  /** The party member whose actions are open (the HUD party frame), or null. */
+  readonly memberPick = signal<SocialMember | null>(null);
+  /** Touch mode: the party frame is unfolded from its pill. */
+  readonly partyOpen = signal(false);
   /** Invites the player put aside for now. */
   readonly dismissed = signal<readonly string[]>([]);
   readonly panel = signal<'' | 'social' | 'house' | 'pk' | 'online' | 'friends'>('');
@@ -218,6 +239,16 @@ export class Social {
   onSay: ((name: string, text: string) => void) | null = null;
   /** The player menu's Follow (issue 115): the zone walks to the picked avatar and follows it. */
   onFollow: ((p: PlayerPick) => void) | null = null;
+  /** The party frame's tap on a member in sight: the zone targets the avatar in wire slot `slot`. */
+  onTargetMember: ((slot: number) => void) | null = null;
+  /** The party frame's "Go to": walk to the member and follow them (through the online list when out of sight). */
+  onGoToMember: ((name: string) => void) | null = null;
+  /** A party flag in sight disagreed with the frame's members; when the overview was last read for it. */
+  private partyStale = false;
+  private staleAt = 0;
+  private staleWait = PARTY_STALE_MS;
+  private hpFrame = 0;
+  private lastPoll = 0;
   private readonly ids = new Map<string, string>();
   private lineId = 0;
   /** The zone whose kept lines were read last; '' before the first bind. */
@@ -258,7 +289,11 @@ export class Social {
     } catch {
       // Storage off or damaged: nobody is muted.
     }
-    this.timer = window.setInterval(() => void this.refresh(), POLL_MS);
+    // In a party the frame reads the overview more often (joins, leaves, zones); alone every POLL_MS.
+    this.timer = window.setInterval(() => {
+      const wait = this.overview.peek()?.party ? PARTY_POLL_MS : POLL_MS;
+      if (performance.now() - this.lastPoll >= wait - 500) void this.refresh();
+    }, PARTY_POLL_MS);
     void this.refresh();
   }
 
@@ -329,6 +364,7 @@ export class Social {
 
   bind(zone: ZoneLink, tickHz: number, zoneKey = ''): void {
     this.zone = zone;
+    this.zoneKey.value = zoneKey;
     if (!this.historyRead || zoneKey !== this.historyZone) void this.loadHistory(zoneKey);
     this.typingOn = false;
     this.hz = tickHz;
@@ -546,6 +582,7 @@ export class Social {
   async refresh(): Promise<void> {
     if (this.polling || this.disposed) return;
     this.polling = true;
+    this.lastPoll = performance.now();
     try {
       const next = await this.api.overview(this.characterId);
       if (!this.disposed) this.apply(next);
@@ -568,10 +605,21 @@ export class Social {
       if (stale.length > 0 && this.chat.value.some((c) => c.channel === CHANNEL.system && stale.includes(c.text))) {
         this.chat.value = this.chat.value.filter((c) => !(c.channel === CHANNEL.system && stale.includes(c.text)));
       }
+      // A new member list settles the disagreement that asked for it: the next one is read soon again.
+      if (members.length !== old.length || members.some((m, i) => old[i]?.member.characterId !== m.characterId)) {
+        this.staleWait = PARTY_STALE_MS;
+      }
       this.partyRows.value = members.map((member) => {
         const was = old.find((r) => r.member.characterId === member.characterId);
-        return { member, hp: was?.hp ?? signal(-1), seen: -1 };
+        return { member, hp: was?.hp ?? signal(-1), seen: -1, slot: was?.slot ?? -1, seenSlot: -1 };
       });
+      // The open member actions follow the new list: gone from the party (or the party gone), they close.
+      const picked = this.memberPick.value;
+      if (picked) {
+        const still = next.party?.members.find((m) => m.characterId === picked.characterId) ?? null;
+        this.memberPick.value = still;
+      }
+      if (!next.party) this.partyOpen.value = false;
     });
   }
 
@@ -829,23 +877,75 @@ export class Social {
     }
   }
 
-  /** Per frame, for each avatar in sight that may be a party member. */
-  seeMember(name: string, hpFrac: number): void {
-    const rows = this.partyRows.value;
+  /** Per frame, for each other avatar in sight: its name, health, wire slot and whether the zone marks it as in our
+   *  party. A party mark the frame does not know (a join) or a member without it (a leave) reads the overview. */
+  seeMember(name: string, hpFrac: number, slot: number, partyFlag: boolean): void {
+    if (name === '') return;
+    const rows = this.partyRows.peek();
+    let known = false;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i] as PartyRow;
-      if (r.member.name === name) r.seen = hpFrac;
+      if (r.member.name !== name) continue;
+      r.seen = hpFrac;
+      r.seenSlot = slot;
+      known = true;
+    }
+    if (known !== partyFlag) this.partyStale = true;
+  }
+
+  /** Per frame, after the last `seeMember`. The bars and slots are published every `PARTY_HP_EVERY` frames, and a
+   *  bar's signal changes only when its value moves by 2 %, so the frame redraws a row at most about 10 times a
+   *  second while that member fights. */
+  endFrame(now: number): void {
+    const rows = this.partyRows.peek();
+    const publish = ++this.hpFrame >= PARTY_HP_EVERY;
+    if (publish) this.hpFrame = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i] as PartyRow;
+      if (publish) {
+        r.hp.value = r.seen < 0 ? -1 : Math.round(r.seen * 50) / 50;
+        r.slot = r.seen < 0 ? -1 : r.seenSlot;
+      }
+      r.seen = -1;
+      r.seenSlot = -1;
+    }
+    if (this.partyStale) {
+      this.partyStale = false;
+      if (now - this.staleAt >= this.staleWait) {
+        this.staleAt = now;
+        this.staleWait = Math.min(this.staleWait * 2, PARTY_STALE_MAX_MS);
+        void this.refresh();
+      }
     }
   }
 
-  /** Per frame, after the last `seeMember`. */
-  endFrame(): void {
-    const rows = this.partyRows.value;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i] as PartyRow;
-      r.hp.value = r.seen < 0 ? -1 : Math.round(r.seen * 50) / 50;
-      r.seen = -1;
+  /** The party frame's tap on a member: target them while in sight (a second tap, or out of sight: their actions). */
+  tapMember(m: SocialMember): void {
+    const row = this.partyRows.peek().find((r) => r.member.characterId === m.characterId);
+    const slot = row && row.hp.peek() >= 0 ? row.slot : -1;
+    if (slot >= 0 && this.targeted.peek()?.slot !== slot && this.onTargetMember) {
+      this.memberPick.value = null;
+      this.onTargetMember(slot);
+      return;
     }
+    this.memberPick.value = this.memberPick.peek()?.characterId === m.characterId ? null : m;
+  }
+
+  /** "Go to" from the party frame: walk to the member and follow them; out of sight, through the online list. */
+  goToMember(m: SocialMember): void {
+    this.memberPick.value = null;
+    const row = this.partyRows.peek().find((r) => r.member.characterId === m.characterId);
+    if (row && row.hp.peek() >= 0 && row.slot >= 0 && this.onFollow) {
+      this.onFollow({ slot: row.slot, name: m.name, level: m.level });
+    } else {
+      this.onGoToMember?.(m.name);
+    }
+  }
+
+  /** Is `m` in a zone other than ours (by their last save)? Unknown zones count as ours. */
+  elsewhere(m: SocialMember): boolean {
+    const own = this.zoneKey.value;
+    return m.online && !!m.zoneKey && !!own && m.zoneKey !== own;
   }
 
   /** The `PkMode`, `PvpRefused`, `PkKill`, `Duel` and `Vendetta` zone events. */

@@ -229,6 +229,10 @@ pub struct SocialMemberBody {
     pub level: u8,
     pub online: bool,
     pub slot: u8,
+    /// The class key (`warden`, ...); empty when unknown.
+    pub class: String,
+    /// The zone of the member's last save; empty when unknown.
+    pub zone_key: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -297,6 +301,8 @@ impl From<SocialOverview> for SocialOverviewBody {
                         level: m.level as u8,
                         online: m.online,
                         slot: m.slot as u8,
+                        class: m.class,
+                        zone_key: m.zone_key,
                     })
                     .collect(),
             }),

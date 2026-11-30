@@ -296,25 +296,101 @@ body.contrast .chat-bubble::after {
   border-width: 2px;
 }
 
+/* The party frame (social-ui.tsx PartyFrame, client.md §11.1): on screen whenever the hero is in a party, a party of
+   one too. A header (the count, a leader star, an invite badge, the ⋯ of the player's own actions), a row per other
+   member, and the hint with Invite while alone. */
 #party {
   display: grid;
   gap: 6px;
-  padding: 8px 12px 10px;
+  padding: 7px 10px 9px 12px;
   flex: none;
+  pointer-events: auto;
+}
+#party.invite-only {
+  padding: 4px 8px;
+  justify-self: start;
+  width: fit-content;
+}
+.mmo-party-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.mmo-party-title,
+.mmo-party-invites {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mmo-party-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mmo-party-invites {
+  flex: none;
+  font-weight: 400;
+  font-size: 15px;
+}
+.mmo-party-invites .mmo-badge {
+  margin-left: 2px;
+}
+.mmo-party-more,
+.mmo-party-fold {
+  flex: none;
+  min-width: 30px;
+  min-height: 26px;
+  padding: 0 6px 2px;
+  line-height: 1;
+}
+.mmo-lead {
+  color: var(--vermilion);
+  font-weight: 700;
 }
 .mmo-member {
   display: grid;
   gap: 3px;
-  padding: 0;
+  padding: 2px 4px;
+  margin: 0 -4px;
   background: none;
   border: 0;
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
   text-align: left;
+  cursor: pointer;
+}
+.mmo-member:hover,
+.mmo-member[aria-expanded='true'] {
+  background: rgba(98, 60, 30, 0.08);
+}
+.mmo-member.on {
+  box-shadow: inset 3px 0 0 var(--vermilion);
 }
 .mmo-member.away {
   opacity: 0.55;
 }
 .mmo-member .who {
+  display: grid;
   font-size: 17px;
+  line-height: 1.15;
+}
+.mmo-member .who > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .mmo-member .bar {
   height: 8px;
@@ -322,6 +398,59 @@ body.contrast .chat-bubble::after {
 }
 .mmo-member .bar.unseen {
   border-style: dashed;
+}
+.mmo-party-alone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mmo-party-alone .btn {
+  flex: none;
+}
+.mmo-party-acts {
+  border-top: 1px dashed var(--dim);
+  padding-top: 6px;
+}
+.mmo-party-acts .mmo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* The folded frame's mark per member (touch): a short bar while in sight, a dot otherwise. */
+.mmo-party-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+.mmo-party-pips .pip {
+  position: relative;
+  display: inline-block;
+  width: 18px;
+  height: 6px;
+  border: 1.2px solid var(--pen);
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.mmo-party-pips .pip > i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: var(--poppy);
+}
+.mmo-party-pips .pip.near {
+  border-style: dashed;
+}
+.mmo-party-pips .pip.zone,
+.mmo-party-pips .pip.off {
+  width: 6px;
+  border-radius: 50%;
+  opacity: 0.55;
+}
+.mmo-party-pips .pip.zone {
+  background: var(--dim);
 }
 
 #chat {
@@ -332,7 +461,27 @@ body.contrast .chat-bubble::after {
   min-height: 0;
 }
 body:not(.touch) .hud-left #chat {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  /* Its tabs and input row always show; the lines take what the column has left. */
+  min-height: 76px;
+}
+/* The party frame gives way before the chat on a short window: its rows scroll, the header stays. */
+body:not(.touch) .hud-left #party {
+  flex: 0 1 auto;
+  min-height: 44px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 600px) {
+  body:not(.touch) #party .mmo-member .who {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  body:not(.touch) #party .mmo-member .who > .name {
+    flex: none;
+    max-width: 60%;
+  }
 }
 body:not(.touch) .hud-left #chat #log {
   justify-content: flex-end;
@@ -2115,9 +2264,10 @@ body.touch #tracker .mmo-tracker-line {
 /* Party and pet frames: under the menu row, the tracker after them. */
 body.touch #party,
 body.touch #pets {
+  --party-top: 146px;
   position: absolute;
   left: calc(10px + var(--sl));
-  top: 146px;
+  top: var(--party-top);
   width: 226px;
   padding: 4px 10px 6px;
   gap: 3px;
@@ -2125,11 +2275,53 @@ body.touch #pets {
 body.touch #party .mmo-member .who {
   font-size: 15px;
 }
-body.touch .hud-left:has(#party, #pets) ~ .hud-right #tracker {
+body.touch .hud-left:has(#party.open, #pets) ~ .hud-right #tracker {
   display: none;
 }
 body.touch .hud-left:has(#party) #pets {
   display: none;
+}
+/* Folded (the default on touch) the party frame is one pill: the count and a mark per member, 40 px tall. The tracker
+   stays, under it. Unfolded it takes the tracker's place until folded again. */
+body.touch #party.folded,
+body.touch #party.invite-only {
+  width: fit-content;
+  max-width: 226px;
+  box-sizing: border-box;
+  padding: 2px 6px 2px 10px;
+}
+body.touch #party .mmo-party-head {
+  min-height: 36px;
+}
+body.touch #party .mmo-party-title,
+body.touch #party .mmo-party-invites {
+  min-height: 36px;
+}
+body.touch #party .mmo-party-more,
+body.touch #party .mmo-party-fold {
+  min-width: 36px;
+  min-height: 34px;
+  font-size: 17px;
+}
+body.touch #party .mmo-member {
+  min-height: 40px;
+  align-content: center;
+}
+body.touch #party .mmo-party-alone .btn {
+  min-height: 36px;
+}
+/* Unfolded, the frame ends above the stick's resting base (ui.css: 27 u tall, 7 u up; 4 u on a short screen) and its
+   rows scroll, so a party of five never covers the stick or the prompt over it. */
+body.touch {
+  --stick-top: calc(100dvh - var(--sb) - 34 * var(--u));
+}
+body.touch #party.open {
+  max-height: calc(var(--stick-top) - var(--party-top) - 6px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.touch:not(.hud-compact) .hud-left:has(#party.folded, #party.invite-only):not(:has(#pets)) ~ .hud-right #tracker {
+  margin-top: 46px;
 }
 
 /* The social, house, PK and ladder buttons and the mail count are rows of the menu sheet (TouchMenuRows), so the
@@ -2275,10 +2467,35 @@ body.touch .overlay.menu .btn {
   body.touch #tracker,
   body.touch #party,
   body.touch #pets {
-    top: calc(138px + var(--st));
+    --party-top: calc(138px + var(--st));
+    top: var(--party-top);
+  }
+  /* No room for both over the stick: the party pill keeps the place, the tracker is in the menu's quests. */
+  body.touch:not(.hud-compact) .hud-left:has(#party) ~ .hud-right #tracker {
+    display: none;
   }
   body.touch #stick .base {
     bottom: calc(var(--sb) + 4 * var(--u));
+  }
+  body.touch {
+    --stick-top: calc(100dvh - var(--sb) - 31 * var(--u));
+  }
+  body.touch #party .mmo-party-head,
+  body.touch #party .mmo-party-title,
+  body.touch #party .mmo-party-invites {
+    min-height: 32px;
+  }
+  body.touch #party .mmo-party-more,
+  body.touch #party .mmo-party-fold {
+    min-height: 30px;
+  }
+  body.touch #party .mmo-member {
+    min-height: 0;
+    gap: 2px;
+  }
+  body.touch #party .mmo-member .who {
+    font-size: 14px;
+    line-height: 1.1;
   }
 }
 /* On a short screen the tracker says only what to do next (its quest's name is in the sheet), so it ends above the
@@ -2579,8 +2796,9 @@ body.touch .overlay.menu .btn {
   }
   body.touch.hud-compact #party,
   body.touch.hud-compact #pets {
+    --party-top: calc(88px + var(--st));
     left: calc(6px + var(--sl));
-    top: calc(88px + var(--st));
+    top: var(--party-top);
     width: var(--frame-w);
     box-sizing: border-box;
   }
@@ -2604,7 +2822,8 @@ body.touch .overlay.menu .btn {
   }
   body.touch.hud-compact.no-frame #party,
   body.touch.hud-compact.no-frame #pets {
-    top: calc(44px + var(--st));
+    --party-top: calc(44px + var(--st));
+    top: var(--party-top);
   }
   body.touch.no-frame:not(.hud-compact) #menu {
     top: calc(6px + var(--st));
@@ -2612,7 +2831,8 @@ body.touch .overlay.menu .btn {
   body.touch.no-frame:not(.hud-compact) #tracker,
   body.touch.no-frame:not(.hud-compact) #party,
   body.touch.no-frame:not(.hud-compact) #pets {
-    top: calc(52px + var(--st));
+    --party-top: calc(52px + var(--st));
+    top: var(--party-top);
   }
 }
 

@@ -9,6 +9,10 @@ export interface SocialMember {
   level: number;
   online: boolean;
   slot: number;
+  /** The class key (`warden`, ...); absent from an older API. */
+  class?: string;
+  /** The zone of the member's last save; absent from an older API. */
+  zoneKey?: string;
 }
 
 export interface SocialParty {
