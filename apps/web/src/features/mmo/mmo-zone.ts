@@ -25,6 +25,10 @@ import {
   castSkillFx,
   checkSkillFxBudget,
   newSkillCastFx,
+  petFellFx,
+  petMendFx,
+  petSummonedFx,
+  skillFxBlast,
   skillFxHit,
   skillFxIndex,
   GEAR_PIECES,
@@ -55,6 +59,7 @@ import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook, applyPetLook, CONTENT_NPC } from './mmo-looks';
+import { PetSightings } from './pet-sightings';
 import type { Pets } from './pets';
 import type { Companion } from './companion';
 import { QUEST_CODE, type Endgame } from './endgame';
@@ -581,6 +586,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const resourceBar = new ResourceBar(opts.heroClass, contentText);
   const resourceFx = new ResourceFx(opts.heroClass);
   view.heldMarks = resourceFx;
+  const petsSeen = new PetSightings(slots, slotValues);
+  view.fx.casts.companions = petsSeen.collect;
   /** Which avatar slots are the player's party: their casts are drawn in full however far (skill-effects.md §6.3). */
   const partySlots: boolean[] = [];
   const adapter = new PencilRendererAdapter(view, scene);
@@ -863,30 +870,36 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.party = partySlots[actor] === true;
           castFx.dist = Math.hypot(x - scene.player.x, z - scene.player.z);
           castFx.caster = slots[actor] ?? null;
+          castFx.target = slots[other] ?? null;
           castFx.x = x;
           castFx.z = z;
           castFx.ax = a;
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
+          if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], castFx.delay);
         }
       } else if (kind === ZEV_BLAST) {
         const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
+        skillFxBlast(view.fx, view.world, actor, x, z);
       } else if (kind === ZEV_CHAIN) {
         view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_PET_SUMMONED) {
-        view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
-        view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
+        if (!petSummonedFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z)) {
+          view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
+          view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
+        }
       } else if (kind === ZEV_PET_HURT && (flags & EFLAG_QUIET) === 0) {
         plates.float(null, x, y - 0.3, z, String(value), '');
         const ent = slots[other];
         if (ent) ent.flash = 1;
       } else if (kind === ZEV_PET_FELL) {
         view.fx.dust(x, y - 0.9, z, 8);
+        petFellFx(content.PET_KEYS[value] ?? '', x, z);
       } else if (kind === ZEV_PET_MEND) {
-        view.fx.sparkle(x, y - 0.3, z, FX_COLORS.LEAFY, 5);
+        petMendFx(view.fx, view.world, x, z);
       } else if (kind === ZEV_TYPING) {
         // A muted player's dots stay hidden, like their lines.
         if (actor !== ownId) bubbles.typing(actor, value === 1 && !social.isMuted(slotNames[actor] ?? ''), scene.time);
@@ -1713,6 +1726,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     questMarks.begin();
     questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
+    petsSeen.reset();
     foes.clear();
     rivals.clear();
     for (let slot = 0; slot < cap; slot++) {
@@ -1870,6 +1884,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
       }
+      // A story companion is a person, not part of a pack.
+      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) petsSeen.see(slot);
       if (kind === 6) {
         slotLevels[slot] = level;
         partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
