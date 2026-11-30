@@ -1,5 +1,14 @@
 # Decisions
 
+## Class kits redesign: design only, Heat for the Emberwright, Breath kept for the Strider (2026-11-30)
+
+[classes.md](content/classes.md) is the class kit design for #207, for the owner's review before any code. Choices
+that differ from the issues: the Emberwright's Focus becomes **Heat** (a fill that overheats), since a pool named
+Focus already reads like mana; the Strider keeps **Breath** (#205 said Focus) with new unhurt and hurt-loss rules;
+frost leaves the Glossator (it belongs to the Emberwright) and its clones of #201 are cut; the Cyborg only gets a
+resource rule and forks, its numbers stay with #201. Shape changes are grouped in one content-format bump, and a
+`tree_version` with a one-time free respec covers cut and moved skills.
+
 ## Windows: each zone's figures warmed before it runs, the start zone's under the loading screen (2026-11-30)
 
 Issue 168. The owner reported stutters "every so often" while playing on Windows. On ANGLE D3D11 a program's first draw
