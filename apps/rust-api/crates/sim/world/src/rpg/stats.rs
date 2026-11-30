@@ -21,6 +21,11 @@ pub const RESIST_CAP: f32 = 0.7;
 
 /// Stat points granted per level-up (`mmo.md` §13.3: 5 points per level above 1).
 pub const STAT_POINTS_PER_LEVEL: u16 = 5;
+/// Tonics a belt holds before any `PotionCharges` bonus.
+pub const POTION_BASE_CHARGES: i32 = 4;
+/// The most tonics a belt holds, whatever the `PotionCharges` bonus: a bottle saves a mistake, a belt of
+/// them must not replace dodging (decisions.md, tonic rebalance).
+pub const POTION_MAX_CHARGES: i32 = 6;
 
 /// Fallback unarmed weapon numbers (`stats.ts`: `{ min: 2, max: 4, speed: 1.2 }`).
 pub const UNARMED_WEAPON: Weapon = Weapon {
@@ -764,7 +769,10 @@ pub struct Derived {
     pub max_resource: i32,
     pub resource_regen: f32,
     pub main_mult: f32,
-    pub potion_heal: f32,
+    /// Tonic strength multiplier, `1 + PotionHeal`; the base fractions are the `TONIC_*` constants in
+    /// `zone/systems/skills.rs`.
+    pub potion_power: f32,
+    /// Tonics a full belt holds: `POTION_BASE_CHARGES + PotionCharges`, at most `POTION_MAX_CHARGES`.
     pub potion_charges: i32,
     pub gold_find: f32,
     pub magic_find: f32,
@@ -838,8 +846,9 @@ pub fn derive(totals: &Totals, cls: ClassNumbers, level: u8, weapon: Option<Weap
         max_resource: (cls.resource_max + totals.add_of(StatId::ResourceMax)).round() as i32,
         resource_regen: cls.resource_regen * (1.0 + totals.add_of(StatId::ResourceRegen)),
         main_mult: 1.0 + (attrs.get(cls.primary) as f32) * 0.01,
-        potion_heal: 0.45 * (1.0 + totals.add_of(StatId::PotionHeal)),
-        potion_charges: 4 + totals.add_of(StatId::PotionCharges).round() as i32,
+        potion_power: 1.0 + totals.add_of(StatId::PotionHeal),
+        potion_charges: (POTION_BASE_CHARGES + totals.add_of(StatId::PotionCharges).round() as i32)
+            .min(POTION_MAX_CHARGES),
         gold_find: 1.0 + totals.add_of(StatId::GoldFind),
         magic_find: 1.0 + totals.add_of(StatId::MagicFind),
         xp_mul: 1.0 + totals.add_of(StatId::XpPct),
