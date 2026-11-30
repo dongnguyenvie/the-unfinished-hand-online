@@ -960,6 +960,8 @@ export const en = {
   'quest.obj.rift': 'Clear a rift',
   'quest.obj.bounty': 'Finish the bounty',
   'quest.obj.questsDone': 'Finish quests',
+  'quest.obj.reachLevel': 'Reach level {level}',
+  'quest.obj.reachMastery': 'Reach mastery level {level}',
   'quest.obj.discover': 'Find a {site}',
   'quest.obj.other': 'Carry on',
   'quest.object.0': 'lever',
