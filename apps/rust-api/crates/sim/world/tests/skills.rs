@@ -906,7 +906,7 @@ fn cyborg_droneswarm_lasers_pierce_anything_in_their_radius() {
 fn cyborg_overclock_buffs() {
     let mut t = Arena::new("overclock");
     t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("hawkeye"));
+    assert!(t.me("overclocked"));
     assert!(t.cooldown("overclock") > 10.0);
 }
 
