@@ -477,8 +477,8 @@ ink for its own hero. For other heroes it uses Night.
 
 ## 4. Impact feedback
 
-All of this is in `mmo-zone.ts` (`onZoneEvents`) and `PencilFx`. It uses the events that already arrive. Nothing here
-changes the wire.
+All of this is in `apps/web/src/features/mmo/zone-impact.ts` (called from `onZoneEvents` in `mmo-zone.ts`),
+`PencilFx` and `pencil-telegraphs.ts`. It uses the events that already arrive. Nothing here changes the wire.
 
 ### 4.1 Hit sparks by element and crit
 
@@ -503,7 +503,8 @@ actor's class def, known from the slot).
 - **DOT** ticks draw only the element's scatter at half count, with no S stamp.
 - **QUIET** draws nothing. **BLOCKED** draws `hex^1 0.4/200 WHITE` and no scatter.
 - **Chain** events draw an `arc` (storm) or a `laser`/`strike` per the recipe of the caster's last cast.
-  `castSkillFx` records the chain stamp per avatar slot. The default is the `arc` in the element colour.
+  `castSkillFx` records the cast per avatar slot, and a recipe may name its chain stamp. The default is the `arc` in
+  the element colour, 0.35 m half width, 250 ms (`SKY` when the caster has cast nothing).
 
 ### 4.2 Damage numbers
 
@@ -521,8 +522,11 @@ are digits, so no new text keys are needed.
 | hurt (own hero hit)                       | `fl hurt`           | unchanged                                                                                    |
 | blocked                                   | `fl miss`           | unchanged grey                                                                               |
 
-The element classes only set `color`. The crit kick is a CSS keyframe on `transform`. Under
-`prefers-reduced-motion` the kick is off and only the size changes.
+A hit with no row here draws no number. "Blocked" is the own hero's hit being blocked, or a blow the own hero
+blocks. The element classes set the colour and a thinner 2.6 px outline; `e0` ink also takes a paper outline, because
+the pen outline of the other numbers would swallow it. The crit kick is a CSS keyframe on `transform`. The number's
+place is an inline `transform`, so the keyframe adds to it (`animation-composition: add`); a browser without that,
+and `prefers-reduced-motion`, show no kick, only the size.
 
 ### 4.3 Hit-stop and camera shake
 
@@ -530,7 +534,7 @@ The element classes only set `color`. The crit kick is a CSS keyframe on `transf
 
 - It is stored as `impactMotion: boolean` in `MmoSettings` (`apps/web/src/features/mmo/mmo-settings.ts`).
 - It defaults to on. It defaults to **off** when `prefers-reduced-motion: reduce` matches at first load.
-- The text goes in the i18n keys `settings.impactMotion` and `settings.impactMotionHint`, with `en` and `vi`.
+- The text goes in the i18n keys `mmo.settings.impactMotion`, `…Hint`, `…On` and `…Off`, with `en` and `vi`.
 - When it is off, shake and hit-stop are both skipped. Sparks and numbers stay.
 
 **Hit-stop** is visual only. Simulation, prediction, input and the camera never stop.
@@ -575,10 +579,16 @@ shake only happen when the killer is the own hero.
 This is new: the client draws every Telegraph event (0). It follows story §8 and bosses.md.
 
 - **Circle** (`value` 0): `warnring` at `x, z`, with size `a` and life `b` seconds.
-- **Lane** (`value` 1): `warnlane` from `x, z` (the monster), with length `a` along the angle `other` and life `b`.
-  - The lane's half-width is not on the wire. PR C uses the hit half-width the special uses in
-    `systems/specials.rs`.
+- **Lane** (`value` 1): `warnlane` from `x, z` (the monster), with length `a` and life `b`.
+  - The direction is not on the wire: `other` is the avatar aimed at, not an angle (`systems/specials.rs`
+    `telegraph()`; the event docs in the sim and netcode say otherwise and are wrong). A special sets the monster's yaw
+    to the lane's direction and keeps it through the wind-up, so the lane turns with the drawn yaw. With the monster
+    not in view it points at `other`.
+  - The lane's half-width is not on the wire either. PR B draws every lane 1 m to each side. PR C uses the hit
+    half-width the special uses in `systems/specials.rs`.
   - If that width differs per special, PR C sends it in `value` bits 8–15, in decimetres, with no layout change.
+- **Every sender.** The event also announces plain monster swings, boss phase bursts (with no sender), guards,
+  frenzies and summons. All are drawn. A death of the sender removes its shapes with no resolve.
 - **The look of the shape** (`life` runs from 0 to 1 over the countdown):
   - **Border.** A thick ink border at 7 % of the radius, at least 0.25 m, in `INK` at full alpha. It is never
     thinned. It is the one stroke that must read on a phone.
@@ -587,7 +597,7 @@ This is new: the client draws every Telegraph event (0). It follows story §8 an
   - **Final 150 ms.** The border doubles in weight and the hatch goes solid, at alpha 0.55.
   - **Resolve.** When the countdown ends, the client spawns a `shock` in the same size, `INK`, 300 ms.
   - **Elites.** An elite's telegraph uses `MUSTARD` hatching in place of `RED`. A boss's keeps `RED`. Size tells a
-    boss apart.
+    boss apart. Every other sender is drawn as a boss, in `RED`.
 - **Phone readability:**
   - The drawn radius is at least 1.5 m.
   - The ground decal sits above the ground pencil hatch and below figures.
