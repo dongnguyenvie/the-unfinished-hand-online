@@ -36,6 +36,9 @@ uniform vec2 uBound;
 out vec3 vWorld;
 flat out vec4 vPosScale, vPose, vLook, vColA, vColB, vColC;
 // Triangle-strip order of the octagon's corners (corner k at angle (k + 0.5) * 45 degrees).
+// brushwild-online: gl_VertexID is read as int(gl_VertexID): ANGLE Metal gives it as a uint, and min(gl_VertexID, 3)
+// became metal::min(uint, int), "ambiguous" to the Metal compiler of older iOS, so no figure linked there
+// (scripts/check-shaders.mjs).
 const int OCT[8] = int[8](0, 1, 7, 2, 6, 3, 5, 4);
 void main() {
   float s = iPosScale.w;
@@ -49,10 +52,10 @@ void main() {
     vec3 a = normalize(uCamRight - f * dot(uCamRight, f));
     vec3 b = cross(f, a);
     float rho = r * D * inversesqrt(D * D - r * r) * 1.0824 * 1.03 + 0.02;
-    float ang = (float(OCT[gl_VertexID]) + 0.5) * 0.7853982;
+    float ang = (float(OCT[int(gl_VertexID)]) + 0.5) * 0.7853982;
     wp = c + (a * cos(ang) + b * sin(ang)) * rho;
   } else {
-    int id = min(gl_VertexID, 3);
+    int id = min(int(gl_VertexID), 3);
     vec2 corner = vec2(float(id & 1), float(id >> 1)) * 2.0 - 1.0;
     wp = c + (uCamRight * corner.x + uCamUp * corner.y) * (uBound.y * s * 1.22 + 0.12);
   }

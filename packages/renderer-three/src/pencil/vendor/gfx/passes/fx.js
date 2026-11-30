@@ -28,7 +28,7 @@ out vec3 vWorld;
 flat out vec4 vParams, vColor, vMore, vPosSize;
 #include <common>
 void main() {
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  vec2 corner = vec2(float(int(gl_VertexID) & 1), float(int(gl_VertexID) >> 1)) * 2.0 - 1.0;
   vec3 wp;
   if (iMore.x > 1.5) {
     float cp = cos(iMore.w);

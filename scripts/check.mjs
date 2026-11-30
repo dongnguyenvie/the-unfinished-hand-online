@@ -101,6 +101,11 @@ const parsers = {
     const hits = lines(out).filter((l) => l.startsWith('check-content: ') || /^error/.test(l));
     return hits.length ? hits.map((l) => l.replace(/^check-content: /, '')) : fallback(out);
   },
+  // `check-shaders: <file>:<line>: <rule>: <message>`, one line per problem.
+  shaders: (out) => {
+    const hits = lines(out).filter((l) => l.startsWith('check-shaders: ') && !/problem\(s\) in/.test(l));
+    return hits.length ? hits.map((l) => l.replace(/^check-shaders: /, '')) : fallback(out);
+  },
   i18n: (out) => {
     const hits = lines(out).filter((l) => l.startsWith('check-i18n: '));
     return hits.length ? hits.map((l) => l.replace(/^check-i18n: /, '')) : fallback(out);
@@ -242,6 +247,13 @@ async function steps() {
       parse: parsers.i18n,
       cmd: process.execPath,
       args: [join(root, 'scripts/check-i18n.mjs')],
+    },
+    {
+      name: 'shaders',
+      scope: 'web',
+      parse: parsers.shaders,
+      cmd: process.execPath,
+      args: [join(root, 'scripts/check-shaders.mjs')],
     },
     { name: 'ls-lint', scope: 'web', parse: parsers.lslint, cmd: bin('ls-lint'), args: [] },
     {
