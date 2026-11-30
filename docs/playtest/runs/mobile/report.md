@@ -2,11 +2,11 @@
 
 Touch mode: the phone HUD, sheets and banners, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.
 
-Run 2026-11-30T02:39:57.874Z, 321 s, by `pnpm e2e mobile` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-30T03:05:21.520Z, 324 s, by `pnpm e2e mobile` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
-| 1 | A phone turns touch mode on by itself; held upright it asks to be turned | ok | body.touch with no ?touch, rotate hint in portrait ([01](01-phone-title-landscape.jpg) [02](02-phone-portrait-rotate.jpg)) |
+| 1 | A phone turns touch mode on by itself; held upright it asks to be turned | ok | body.touch with no ?touch, rotate hint in portrait with the rotation-lock card (Android steps) in view ([01](01-phone-title-landscape.jpg) [02](02-phone-portrait-rotate.jpg)) |
 | 2 | The game installs: its manifest, no installability error, cross-origin isolated | ok | manifest The Unfinished Hand (Unfinished Hand), start /play/, display fullscreen (fullscreen → standalone), landscape, icons 192x192, 512x512, 512x512 maskable, any; installability errors: none (Chrome lists in-incognito: the test browser is incognito); crossOriginIsolated true, SharedArrayBuffer function |
 | 3 | The install guide (iPhone): opens once by itself, readable at 390x844 and 844x390, over the rotate hint | ok | iOS guide first (navigator.standalone), 4 steps with 4 pictures, 19 px print, inside and on top at 390x844 (over the rotate hint) and 844x390; the Android tab; none after Đã hiểu and a reload (mmo.install_hint = 1) ([03](03-ios-install-guide-ios-390x844.jpg) [04](04-ios-install-guide-ios-390x844-end.jpg) [05](05-ios-install-guide-ios-844x390.jpg) [06](06-ios-install-guide-android-tab-844x390.jpg)) |
 | 4 | The install guide (Android): Chrome’s Install button where it offers one, the ⋮ steps otherwise | ok | Android guide first off iOS, the ⋮ steps; a beforeinstallprompt adds Cài đặt, which calls prompt() once and closes the guide ([07](07-android-install-guide-android-390x844.jpg) [08](08-android-install-guide-android-button-390x844.jpg)) |
@@ -20,7 +20,7 @@ Run 2026-11-30T02:39:57.874Z, 321 s, by `pnpm e2e mobile` ([docs/debug-kit.md](.
 | 12 | The stick walks the hero | ok | walked 10.5 units ([56](56-aria-stick.jpg)) |
 | 13 | Tap Bram from afar: the hero walks up and the talk opens | ok | tapped from 10.3, talk opened, closed with the big button ([57](57-aria-bram-talk.jpg)) |
 | 14 | Tap the notice board from afar: the hero walks up and reads it (m1_05 take) | ok | tapped from 8.5 (spot 1), stage 'do' at 2.5 from the board ([58](58-aria-board-before.jpg) [59](59-aria-board-read.jpg)) |
-| 15 | Attack with no target picks the nearest monster and fights it | ok | picked sproutling (slot 130, 4.0 away), hp 1 → 0.957 ([60](60-aria-attack.jpg)) |
+| 15 | Attack with no target picks the nearest monster and fights it | ok | picked sproutling (slot 140, 4.0 away), hp 1 → 0.957 ([60](60-aria-attack.jpg)) |
 | 16 | A tap on a skill slot casts it at the target | ok | Chém Quét (slot 2) cast: skill:cleave, heard, fury 36 before the tap (cost 30) (the auto-attack: skill:strike) ([61](61-aria-skill.jpg)) |
 | 17 | Quick taps on Attack and a skill, and a pinch on the HUD, never zoom the page | ok | 6 quick taps on Attack and on skill 2, a pinch on the menu row: scale 1; gesturestart, gesturechange, dblclick cancelled ([62](62-aria-no-zoom.jpg)) |
 | 18 | The bag opens as a full-screen sheet; the chat folds | ok | bag sheet 836x382 of 844x390 ([63](63-aria-bag.jpg) [64](64-aria-chat-open.jpg)) |
@@ -32,8 +32,8 @@ Run 2026-11-30T02:39:57.874Z, 321 s, by `pnpm e2e mobile` ([docs/debug-kit.md](.
 | 24 | Death: the respawn card fits a 667x290 screen and brings the hero back | ok | 667x290 card 208,78,459,212; 844x390 card 297,128,547,262; respawned ([13](130-aria-respawn-667x290.jpg) [13](131-aria-respawn-844x390.jpg)) |
 | 25 | PC: the desktop HUD and panels are the mouse ones, with no touch settings | ok | no body.touch, no stick or Attack button, no touch settings; character and journal as before ([13](132-bo-desktop-1280x720.jpg) [13](133-bo-desktop-character-1280x720.jpg) [13](134-bo-desktop-journal-1280x720.jpg)) |
 | 26 | PC: the camera view is Tự do by default, has its own rows and its own key | ok | Tự do by default: pitch 0.80, 15.5 m, unlocked, no key stored; Trên cao + Khóa xoay: pitch 1.15, 20.0 m, yaw 0, a right-drag held; back to Tự do 0.80, 15.5 m; mmo.camera.v1 = {"preset":"free","lockYaw":false,"zoom":{"default":0,"top":0,"free":0},"tilt":0}, no mmo.touch.v1 ([13](135-bo-settings-camera-desktop-1280x720.jpg) [13](136-bo-camera-top-locked-1280x720.jpg)) |
-| 27 | PC: key 1 with no target hits the nearest monster, never the player beside | ok | picked sproutling slot 130 (the nearest of 32 was 130), hp 1 → 0.953, a player 1.4 away ([13](137-bo-key1.jpg)) |
-| 28 | PC: Tab cycles the monsters on screen by distance, Shift+Tab goes back | ok | targets 130 → 167 → 171 → 167 ([13](138-bo-tab.jpg)) |
+| 27 | PC: key 1 with no target hits the nearest monster, never the player beside | ok | picked sproutling slot 177 (the nearest of 40 was 164), hp 1 → 0.992, a player 1.4 away ([13](137-bo-key1.jpg)) |
+| 28 | PC: Tab cycles the monsters on screen by distance, Shift+Tab goes back | ok | targets 177 → 167 → 140 → 167 ([13](138-bo-tab.jpg)) |
 
 ## Notes
 
@@ -318,5 +318,5 @@ Run 2026-11-30T02:39:57.874Z, 321 s, by `pnpm e2e mobile` ([docs/debug-kit.md](.
 ![138-bo-tab.jpg](138-bo-tab.jpg)
 
 
-Ports: web 59118, api 59115, game 59116.
+Ports: web 65080, api 65077, game 65078.
 
