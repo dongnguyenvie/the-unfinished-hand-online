@@ -1634,6 +1634,14 @@ change.
     390x844, 375x667 and 430x932: no plate over a control or another plate, no round button over another, no banner
     under the controls, the view full height, the bag, map, chat and dialogue sheets inside the screen and at its
     bottom, then 844x390 again with the landscape HUD.
+  - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
+    one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
+    width on top in a tighter grid (50 px skills, 36 px upgrades, 40 px passives); the chosen node's card sits under
+    it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
+    buttons on one line, and the four bar slots as one row of small buttons showing the slot's skill icon and name.
+    Held sideways the card stays beside the tree. Every other sheet already fits upright as it is. `pnpm e2e mobile`
+    opens every panel (and craft, mail, friends, online) at 390x844 and 375x667: inside the screen, no sideways
+    overflow, the header on one row; the skill tree as above, nothing in its header or card wrapped.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on

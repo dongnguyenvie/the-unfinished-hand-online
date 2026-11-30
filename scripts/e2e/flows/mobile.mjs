@@ -1426,6 +1426,11 @@ export default {
     );
 
     await c.step(
+      'Upright sheets (client.md §9.5 "Sheets"): every panel fits 390x844 and 375x667 with a one-row header; the skill tree has its title whole, the tabs and points on one row, the tree on top and the chosen skill under it with its buttons and bar slots on one line; held sideways its card stays beside the tree',
+      async ({ shot }) => uprightSheetsStep(c, shot),
+    );
+
+    await c.step(
       'The title cards on a phone (Chơi dọc from Threads on an iPhone): Chọn nhân vật and Tạo nhân vật fit 390x844, 375x667, 360x740, 844x390 and 667x290 with Vào game and the create button in view, the title one line; at 1280x720 the create card is laid out as before',
       async ({ shot }) => titleStep(c, shot),
     );
@@ -2774,6 +2779,152 @@ async function uprightStep(c, shot) {
   await shot(u, 'upright-7-landscape-after-844x390');
   rows.push(`844x390 again: landscape HUD, no overlap, strip at ${JSON.stringify(flat)}`);
   rows.push(...(await pinPhoneStep(c, u, shot, [PHONE])));
+  await u.close();
+  return rows.join('; ');
+}
+
+/** The upright sheets' sizes (client.md §9.5 "Sheets"): the two phones the owner plays on. */
+const SHEET_SIZES = [PORTRAIT, { width: 375, height: 667, touch: true }];
+
+/**
+ * The open sheet's header and the skill tree's parts: the header's rows (its title, buttons and the points badge), a
+ * cut title, buttons whose text wraps, and where the tree and the chosen node's card sit.
+ */
+function sheetParts(p) {
+  return p.page.evaluate((sel) => {
+    const d = globalThis.document;
+    const box = (el) => el.getBoundingClientRect();
+    const css = (el) => globalThis.getComputedStyle(el);
+    const seen = (e) => box(e).width > 0 && box(e).height > 0 && css(e).display !== 'none';
+    const el = d.querySelector(sel);
+    if (!el) return null;
+    const head = el.querySelector(':scope > header');
+    const h2 = head?.querySelector('h2');
+    const parts = head ? [...head.querySelectorAll('h2, button, [data-testid=skill-points]')].filter(seen) : [];
+    // Rows: parts whose vertical middles are apart by more than half the tallest part.
+    const mids = parts.map((e) => box(e).top + box(e).height / 2).sort((a, b) => a - b);
+    const tall = Math.max(0, ...parts.map((e) => box(e).height));
+    const rows = mids.filter((m, i) => i === 0 || m - mids[i - 1] > tall / 2).length;
+    const lines = (e) => {
+      const r = d.createRange();
+      r.selectNodeContents(e);
+      return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+    };
+    const tree = el.querySelector('.tree-layout .branches');
+    const card = el.querySelector('.tree-layout .detail');
+    const wrapped = [
+      ...el.querySelectorAll(
+        ':scope > header .tab, :scope > header [data-testid=skill-points], .node-detail .pair .btn, .bar-slots .slotpick span',
+      ),
+    ]
+      .filter(seen)
+      .filter((e) => lines(e) > 1 || e.scrollWidth > e.clientWidth + 1)
+      .map((e) => e.textContent.trim().slice(0, 20));
+    const r = (e) => (e ? [box(e).left, box(e).top, box(e).right, box(e).bottom].map(Math.round) : null);
+    return {
+      head: head ? Math.round(box(head).height) : 0,
+      rows,
+      cut: h2 ? h2.scrollWidth > h2.clientWidth + 1 || lines(h2) > 1 : false,
+      wrapped,
+      tree: r(tree),
+      card: r(card),
+      slots: el.querySelectorAll('.bar-slots .slotpick').length,
+      icons: el.querySelectorAll('.bar-slots .slotpick .ico').length,
+    };
+  }, SHEETS);
+}
+
+/**
+ * Every sheet held upright (client.md §9.5 "Sheets"): at 390x844 and 375x667 each fits the width with its header on
+ * one row; the skill tree's header is two compact rows with the title whole, the tree on top and the chosen node's card
+ * under it, its buttons and bar slots on one line. Held sideways the skill tree keeps its card beside the tree.
+ */
+async function uprightSheetsStep(c, shot) {
+  const rows = [];
+  const u = await c.newPlayer({
+    name: 'Vy',
+    locale: 'vi',
+    preset: 'ch1-done',
+    screen: PHONE,
+    init: [IOS, ua(THREADS_IOS)],
+    query: '&touch=1',
+  });
+  await c.debug.op(u.id, 'giveItem', { base: 'axe', ilvl: 5, rarity: 2 });
+  await u.waitFor('s.economy && s.economy.bag >= 1', 10_000);
+  const at = (s) => `${s.width}x${s.height}`;
+  const open = async (name, tab) => {
+    await u.openPanel(false);
+    await sleep(150);
+    await u.openPanel(name);
+    await sleep(400);
+    if (tab) await u.page.locator(`[data-tab=${tab}]`).first().tap();
+    if (name === 'bag') await stores(u, (s) => (s.economy.picked.value = s.economy.bag.value.findIndex(Boolean)));
+    if (name === 'skills') {
+      // A learned skill (the card then has its bar slots); a tap on the chosen node would spend a point.
+      const big = u.page.locator('.skilltree .node.big.has').first();
+      if (!(await big.evaluate((e) => e.classList.contains('sel')))) await big.tap();
+    }
+    await sleep(500);
+  };
+  const social = async (panel) => {
+    await u.openPanel(false);
+    await stores(u, (s, p) => (s.social.panel.value = p), panel);
+    await sleep(600);
+  };
+
+  // Held sideways first: the skill tree's card stays beside the tree.
+  await sleep(1500);
+  await open('skills');
+  const side = await sheetParts(u);
+  c.assert(side.card && side.card[0] >= side.tree[2] - 1, `844x390 skills: the card is not beside the tree`);
+  await shot(u, 'upright-sheets-0-landscape-skills-844x390');
+  await u.openPanel(false);
+  rows.push(`844x390 skills: card beside the tree (${side.card.join(',')})`);
+
+  await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+  await u.page.locator('[data-testid=rotate-in-app]').waitFor({ state: 'visible', timeout: 5000 });
+  await u.page.locator('[data-testid=rotate-play-upright]').tap();
+  await u.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+
+  const sheets = [
+    ...PANELS.map((name) => [name, () => open(name)]),
+    ['craft', () => open('shop', 'craft')],
+    ['mail', () => open('market', 'mail')],
+    ['friends', () => social('friends')],
+    ['online', () => social('online')],
+  ];
+  for (const s of SHEET_SIZES) {
+    await u.page.setViewportSize({ width: s.width, height: s.height });
+    await sleep(1200);
+    const seen = [];
+    for (const [name, show] of sheets) {
+      await show();
+      const label = `${at(s)} ${name}`;
+      const fit = await sheetFit(u);
+      assertFit(c, fit, label);
+      const parts = await sheetParts(u);
+      c.assert(!parts.cut, `${label}: the title is cut`);
+      if (name === 'skills') {
+        c.assert(parts.rows === 2, `${label}: the header has ${parts.rows} rows`);
+        c.assert(parts.wrapped.length === 0, `${label}: wrapped: ${parts.wrapped.join(', ')}`);
+        c.assert(parts.card && parts.card[1] >= parts.tree[3] - 1, `${label}: the card is not under the tree`);
+        c.assert(parts.card[2] - parts.card[0] >= s.width - 2, `${label}: the card is ${parts.card} wide`);
+        c.assert(parts.slots === 4 && parts.icons >= 1, `${label}: ${parts.slots} bar slots, ${parts.icons} icons`);
+        await shot(u, `upright-sheets-skills-${at(s)}`);
+        rows.push(
+          `${label}: header ${parts.head} px in 2 rows, tree ${parts.tree.join(',')}, card ${parts.card.join(',')}`,
+        );
+      } else {
+        c.assert(parts.rows <= 1, `${label}: the header has ${parts.rows} rows`);
+        if (s === PORTRAIT) await shot(u, `upright-sheets-${name}-${at(s)}`);
+        seen.push(name);
+      }
+    }
+    await u.openPanel(false);
+    await stores(u, (st) => (st.social.panel.value = ''));
+    rows.push(`${at(s)}: ${seen.join(', ')} fit with a one-row header`);
+  }
+  await u.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await u.close();
   return rows.join('; ');
 }

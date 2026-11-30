@@ -162,6 +162,8 @@ function Detail(props: TreeProps & { at: number }) {
                   onClick={() => e.setBar(i, n.id)}
                 >
                   <b>{key}</b>
+                  {/* The slot's skill as on the hotbar: shown upright only (mmo.css), where the name is small print. */}
+                  {on >= 0 && <i class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: skillIcon(on) }} />}
                   <span>{on >= 0 ? skillName(c, on) : '—'}</span>
                 </Btn>
               );
