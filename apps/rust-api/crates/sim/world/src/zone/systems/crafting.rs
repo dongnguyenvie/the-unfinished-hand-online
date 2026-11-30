@@ -218,6 +218,13 @@ impl CraftState {
         }
     }
 
+    /// Keeps the house-recipe gate in step with reputation earned during the session.
+    pub(crate) fn set_house_rep(&mut self, a: usize, rep: i32) {
+        if let Some(p) = self.avatars.get_mut(a) {
+            p.house_rep = u32::try_from(rep).unwrap_or(0);
+        }
+    }
+
     fn push_ledger(&mut self, a: usize, entry: CraftLedgerEntry) {
         let Some(len) = self.ledger_len.get_mut(a) else {
             return;

@@ -29,6 +29,9 @@ use rb_sim_world::zone::{
     ZoneWorld,
 };
 
+/// The materials the forge spends beyond scrap, thread and inkstone: "sell materials" keeps them.
+const FORGE_MATERIALS: [&str; 5] = ["soot", "oak_gall", "lampblack", "fixative", "burin_point"];
+
 static CONTENT: LazyLock<Content> = LazyLock::new(|| {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -671,6 +674,9 @@ fn selling_and_buying_back_at_a_vendor() {
         s.inventory.bag[2] = Some(junk);
         s.inventory.materials[material("sprout_leaf").index()] = 3;
         s.inventory.materials[material("thread").index()] = 3;
+        for m in FORGE_MATERIALS {
+            s.inventory.materials[material(m).index()] = 1;
+        }
     });
     assert_eq!(
         vendor(&mut w, &mut t, a, smith, VendorOp::Sell { bag: 1 }),
@@ -697,6 +703,9 @@ fn selling_and_buying_back_at_a_vendor() {
         3,
         "crafting materials stay"
     );
+    for m in FORGE_MATERIALS {
+        assert_eq!(material_count(&inv.materials, material(m)), 1, "{m} stays");
+    }
     assert_eq!(w.goods(a).unwrap().gold, before + junk_value + leaf_value);
 
     // A rare item salvages into scrap and thread (`salvageYield`).

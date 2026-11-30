@@ -271,8 +271,18 @@ pub enum Vendor {
     Tinker = 2,
 }
 
-/// `sell_materials` keeps the crafting materials.
-const KEEP_MATERIALS: [&str; 3] = ["scrap", "thread", "inkstone"];
+/// `sell_materials` keeps what the forge spends: the upgrade, imprint and reroll materials
+/// (`crafting::upgrade_materials` and the rest), the socket burin and the ward scroll (mmo.md §13.6).
+const KEEP_MATERIALS: [&str; 8] = [
+    "scrap",
+    "thread",
+    "inkstone",
+    "soot",
+    "oak_gall",
+    "lampblack",
+    crafting::ADD_SOCKET_MATERIAL,
+    crafting::WARD_MATERIAL,
+];
 
 /// What an avatar owns beyond its sheet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -513,7 +513,7 @@ pub(crate) fn record_of(
         codex,
         flags,
         house: st.faction,
-        house_rep: 0,
+        house_rep: u32::try_from(c.reputation).unwrap_or(0),
     };
     Ok(AvatarRecord {
         character_id: id,
