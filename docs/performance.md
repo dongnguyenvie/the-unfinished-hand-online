@@ -1267,6 +1267,60 @@ before and after.
 **Not measured:** other Windows GPUs, Firefox, a production build on the live site; the Windows numbers above were
 taken before `ENT_ONE_LOOP` (below), whose D3D11 form is the same shader code.
 
+### Windows re-check after ENT_ONE_LOOP
+
+The same machine, browsers and driver, 2026-11-30, the branch at `19342c7` against `main` at `1de515d` (`main` got the
+shader bench and the e2e stack's Windows fixes copied in, nothing else). Shots and a short report:
+`docs/playtest/runs/first-visit/windows-recheck/`.
+
+**ENT_ONE_LOOP on D3D11.** `--dump` shows `#define ENT_ONE_LOOP 1` in the figure shaders and no `0` form; the bench made
+53 programs, each of the 43 figures once (`world:high:trace` and `world:high:shade` for the world).
+
+**First visit, `pnpm e2e first-visit`, 3 runs** (run 3 also emptied `D3DSCache` and the AMD `DxCache`/`DxcCache`; files
+the driver held open stayed):
+
+| Run | First browser: world drawn | Second browser: world drawn | In the zone after the click | Frame gaps over 250 ms in the zone |
+| --- | --- | --- | --- | --- |
+| 1 | Chrome (en) 8.3 s | Edge (vi) 7.4 s | 3.6 s, 1.0 s | none |
+| 2 | Edge (en) 7.6 s | Chrome (vi) 7.5 s | 2.8 s, 1.1 s | none |
+| 3 | Chrome (en) 8.2 s | Edge (vi) 4.3 s | 3.9 s, 2.8 s | Edge one of 583 ms |
+
+The loading screen was up at 1.2–1.6 s each time, and no page logged a console error. `main` in the shader bench (new
+profile): the world link blocked the page 79.3 s in Chrome and 73.4 s in Edge (134 and 129 s blocked in all), then the
+GPU process was killed and the context lost (`Shader "sprite composite (vertex)" failed to compile`). With the watchdog
+off, `main` drew its first frame at 227–229 s. The branch in the bench: ready to draw at 3.7–5.1 s, the first frame at
+10.0–12.2 s, every program linked at 20–22 s, the longest status read about 1 ms.
+
+**GPU time, shader bench, Chrome, 900 frames** (the window is frames 330 to 450, after the deferred programs are linked):
+world 6.81 ms on `main`, 7.70 on the branch; whole frame 9.02 and 9.96 ms (Edge, branch: 9.03 and 12.03). With 240
+frames the window is the first 120 frames after the first frame, while about 40 deferred programs still compile in the
+background: there every pass on the branch, `ink` and `final` too, read about 3× dearer (world 23.6–24.1 ms, whole frame
+32.5–33.1 ms, frame p50 27 ms against `main`'s 15 ms). That, not a slower GPU, is the "every pass about 3× slower"
+sanity run above: the first 10 s or so after the world appears run below 60 fps on D3D11.
+
+**`pnpm e2e render-perf`**, headless Chrome on the GPU, 1440 × 900 at pixel ratio 2. `main` needed `--disable-gpu-watchdog`
+and a 400 s `enterGame` timeout to get past its compile; that run of `main` logged no console error either. GPU ms at a
+pinned scale of 1.0 (High), `main` / branch, one sample from the Auto run and one from the High run:
+
+| Scene | GPU whole frame | world | entities | final |
+| --- | --- | --- | --- | --- |
+| field | 8.63 / 9.35, 8.67 / 10.10 | 4.52 / 5.44, 4.82 / 5.85 | 0.49 / 0.48, 0.44 / 0.45 | 3.02 / 2.88, 2.93 / 3.34 |
+| town-idle | 10.35 / 9.90, 10.61 / 10.07 | 1.88 / 2.60, 2.14 / 2.67 | 6.31 / 5.20, 6.04 / 5.09 | 1.92 / 1.92, 2.08 / 2.05 |
+| town-walk | 12.93 / 16.53, 14.08 / 16.58 | 6.05 / 9.57, 6.92 / 9.53 | 2.61 / 2.51, 2.59 / 2.53 | 4.11 / 4.30, 4.41 / 4.35 |
+| market (+40 figures) | 17.53 / 21.44, 21.15 / 21.67 | 6.14 / 9.51, 8.14 / 9.82 | 6.99 / 7.30, 7.77 / 7.08 | 4.11 / 4.21, 4.60 / 4.27 |
+| market-geared | 17.94 / 20.45, 20.65 / 23.10 | 6.36 / 9.42, 8.32 / 9.86 | 6.61 / 6.42, 7.09 / 7.93 | 4.05 / 3.94, 4.32 / 4.24 |
+| boss | 17.07 / 20.44, 20.56 / 22.90 | 5.17 / 7.74, 6.62 / 7.98 | 7.29 / 8.17, 9.46 / 10.78 | 3.96 / 3.81, 3.79 / 3.45 |
+| boss-tamer | 20.29 / 27.05, 25.71 / 32.16 | 5.34 / 8.05, 6.65 / 8.23 | 10.51 / 14.84, 14.79 / 20.21 | 3.72 / 3.44, 3.51 / 2.90 |
+
+- The world pass costs 1.0–3.5 ms more at 5.2 million pixels, about the bench's 0.6 ms a million pixels (the trace
+  target). Because the game's world pass is cheaper per pixel than the bench's plaza, that is +20 to +60 % of it.
+- The entity pass: humanoids are cheaper (`town-idle` −1.0 ms in both samples), creatures dearer: `boss` +0.9 and
+  +1.3 ms, `boss-tamer` (the inkwell, 4 inkblots, 4 wisps, the Tamer's blot mastiff) +4.3 and +5.4 ms (+37 to +41 %).
+  It is the one loop on D3D11, the same direction as on Metal before the fix; it was kept there for the compile time.
+- Frame rate: Auto holds 60 fps on both in every scene (scale 0.65–0.8) and every Graphics setting matches `main`
+  (Auto 60, High 60, Medium 59, Low 59 fps standing in the market). At **High** in the heavy scenes the branch is slower:
+  market-geared 51.8 → 39.9 fps, boss 45.1 → 40.6, boss-tamer 36.7 → 31.3; the plain market 41.7 and 41.6.
+
 ### macOS: the merged loops
 
 Mac mini (Apple M4), macOS 15.5, headless Chrome 157 on ANGLE Metal, 2026-11-30. The `--use-angle=gl` shots above did

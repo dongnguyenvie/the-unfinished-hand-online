@@ -172,5 +172,7 @@ export default {
         ),
       ].join('\n'),
     );
+    for (const r of rows)
+      c.report.note(`console errors ${r.channel}: ${r.errors.length ? r.errors.join(' | ') : 'none'}`);
   },
 };
