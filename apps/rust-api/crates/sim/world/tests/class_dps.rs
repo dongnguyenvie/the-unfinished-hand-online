@@ -212,7 +212,12 @@ fn best_base(
     let mut best: Option<(u8, ItemBaseId)> = None;
     for (i, b) in db().item_bases.rows().iter().enumerate() {
         let id = ItemBaseId(i as u16);
-        if b.slot != slot || !usable_by(cls, id, b) || b.special || !b.zones.is_empty() {
+        let own_gear = cls.gear.contains(&id);
+        if b.slot != slot
+            || !usable_by(cls, id, b)
+            || (b.special && !own_gear)
+            || !b.zones.is_empty()
+        {
             continue;
         }
         match b.kind {
