@@ -1377,10 +1377,11 @@ sees a few commands per second when idle and ≤ 1 per frame when active.
 
 ### 9.5 Touch (mobile web)
 
-Phones and tablets held sideways play the MMO with their fingers (issue 122). Files: `features/mmo/touch-mode.ts`
-(the mode), `touch-ui.tsx` (stick, Attack, next target, evade, rotate hint), `target-pick.ts` (the shared picker), the
-finger handlers in `mmo-zone.ts`, and the `body.touch` rules of the vendored `features/world/styles` and of `mmo.css`.
-The desktop layout and input do not change.
+Phones and tablets play the MMO with their fingers (issue 122), held sideways or, after Chơi dọc, upright (Upright,
+below). Files: `features/mmo/touch-mode.ts` (the mode), `touch-ui.tsx` (stick, Attack, next target, evade, rotate
+hint), `upright-mode.ts`, `target-pick.ts` (the shared picker), the finger handlers in `mmo-zone.ts`, and the
+`body.touch` rules of the vendored `features/world/styles` and of `mmo.css`. The desktop layout and input do not
+change.
 
 - **Mode.** On when `(pointer: coarse)` matches at start or a finger touches the page; off on a mouse press or a key
   outside a text field (a phone's own keyboard sends keys while writing). `?touch=1` and `?touch=0` hold it either
@@ -1525,8 +1526,8 @@ The desktop layout and input do not change.
   iOS: `x-safari-https://`), **Sao chép link** (Clipboard API, else a selected field and `execCommand('copy')`, with
   "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, and
   the two ways to play anyway, side by side as on the lock card: **Xoay ngang** (Play sideways) starts rotated mode
-  (below), **Chơi dọc** (Play upright) puts the hint away for the page's life and the game goes on upright (nothing is
-  kept: the next visit asks again), with a line on how to hold the phone for each. An in-app browser that does turn
+  (below), **Chơi dọc** (Play upright) puts the hint away for the page's life and the game goes on in the upright layout
+  (below; nothing is kept: the next visit asks again), with a line on how to hold the phone for each. An in-app browser that does turn
   sideways never sees the hint.
 - **Rotated mode.** For a page that cannot turn (an app's browser, a rotation lock left on), the game is drawn
   turned 90° clockwise inside the upright page, read with the phone turned left (its top to the left) when **Xoay ngang** is tapped
@@ -1549,6 +1550,30 @@ The desktop layout and input do not change.
   and sent, the bag sheet, the hint's ✕, then landscape; Chơi dọc on both cards (the hint stays away after a turn,
   no frame, nothing kept); and both ways off (the hint's Tắt, the Settings switch read on inside the frame), then
   Xoay ngang on again.
+- **Upright.** Chơi dọc sets `body.upright` (`features/mmo/upright-mode.ts`, once, for the page's life), and every
+  upright rule is `@media (orientation: portrait) { body.touch.upright … }` at the end of `mmo.css`: turned sideways
+  the landscape HUD comes back unchanged, upright again the upright one, with no listener. Rotated mode (the game
+  turned inside an upright page) never sets it, its frame being a landscape viewport. The canvas fills the screen
+  (`--view-h` is the page's height; the vendored split view with the HUD under it is not used) and the HUD floats
+  over it at the top and the bottom, the middle left to the game:
+  - **Top.** The slim hero strip top-left (badge, HP and MP bars with their numbers, gold, a thin XP line; it is the
+    compact strip whatever 'Giao diện gọn' says, and 'Ẩn khung nhân vật' hides it), the minimap top-right (76 px, the
+    zone's name in its foot, no clock) with the PK timer under it, and between them the bag and ☰ with their badge
+    dots (with 'Giao diện gọn' off every menu button, in one row under the strip). Under the strip on the left the
+    tracker chip (what to do next, two lines at most; a tap opens the quest sheet) and the party pill.
+  - **Bottom.** The stick's area in the bottom-left corner (its base resting 6 u from the edges), **Trò chuyện** (the
+    chat's button alone, its last line is in the sheet) just over it, and on the right the attack button in the corner
+    with the four skills round it as held sideways, the tonics and evade in a column left of them and next target over
+    skill 4: 57.5 u wide by 54 u tall (u = 1.026vw, about 4 px on a 390 px phone).
+  - **Banners.** Target, toast, invites, auto-walk and the first-steps card stack up from just above the controls in
+    one column (cut at the party pill rather than laid over it); the talk prompt ("Nói chuyện với …") sits centred
+    under them, the column moving up while it shows. Nothing lies under a button.
+  - **Sheets.** Every panel and window attaches to the bottom edge with a strip of the view above (min(8vh, 64 px) under
+    the safe top), the home bar's inset as padding inside; the dialogue is as tall as its content, the chat sheet starts
+    at 30 % of the height, the map sheet shows the map on top and its lists scrolling below. `pnpm e2e mobile` checks
+    390x844, 375x667 and 430x932: no plate over a control or another plate, no round button over another, no banner
+    under the controls, the view full height, the bag, map, chat and dialogue sheets inside the screen and at its
+    bottom, then 844x390 again with the landscape HUD.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on
