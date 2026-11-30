@@ -863,6 +863,10 @@ are.
 
 ## Heat (2026-11-29)
 
+**Since 2026-11-30 Graphics defaults to Low** on every device ([decisions.md](decisions.md), "Graphics default Low"):
+in the table below, the "Graphics Low" rows are what a player gets without touching Settings (GPU 68–70 % in the
+world instead of 94–99 % on this machine). Not measured again for the change.
+
 "The game makes machines hot": what the client costs the machine, screen by screen, before and after the frame cap,
 the quiet screens, the hidden-tab pause and the Auto step-down ([decisions.md](decisions.md), "Heat").
 

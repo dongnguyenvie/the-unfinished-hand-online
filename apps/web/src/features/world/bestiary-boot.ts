@@ -17,6 +17,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { lang } from '../../shared/i18n';
+import { loadSettings } from '../mmo/mmo-settings';
 import { loadContentText } from '../../shared/i18n/content-text';
 
 /** The first six archetypes of `VARIETY_ARCHETYPES` are the new monster families, the next eight the new bosses. */
@@ -37,7 +38,8 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     const v = Number(q.get(k));
     return q.has(k) && Number.isFinite(v) ? v : d;
   };
-  const view = new PencilView(canvas, { lite: q.has('lite') });
+  // The stored Graphics setting, as in the game (Low by default); `?lite` forces Low.
+  const view = new PencilView(canvas, { graphics: loadSettings().graphics, lite: q.has('lite') });
   const set = q.get('set') ?? 'all';
   const only = q.get('only')?.split(',');
   const wanted = (id: string): boolean => {

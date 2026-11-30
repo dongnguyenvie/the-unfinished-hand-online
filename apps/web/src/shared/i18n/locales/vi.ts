@@ -232,7 +232,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.fullscreenOff': 'Tắt',
   'mmo.settings.keys': 'Phím tắt',
   'mmo.settings.quality': 'Chất lượng đồ họa',
-  'mmo.settings.qualityHint': 'Tự động giảm độ phân giải để game luôn mượt. Thấp hợp với GPU cũ.',
+  'mmo.settings.qualityHint': 'Thấp (mặc định) mượt nhất. Tự động và Cao vẽ nét hơn trên máy mạnh.',
   'mmo.settings.qualityAuto': 'Tự động',
   'mmo.settings.qualityHigh': 'Cao',
   'mmo.settings.qualityMedium': 'Trung bình',

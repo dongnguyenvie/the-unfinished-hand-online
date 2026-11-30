@@ -230,7 +230,7 @@ export const en = {
   'mmo.settings.fullscreenOff': 'Off',
   'mmo.settings.keys': 'Keys',
   'mmo.settings.quality': 'Graphics quality',
-  'mmo.settings.qualityHint': 'Auto lowers the resolution to keep the game smooth. Low suits older GPUs.',
+  'mmo.settings.qualityHint': 'Low (the default) is the smoothest. Auto and High draw sharper on a strong machine.',
   'mmo.settings.qualityAuto': 'Auto',
   'mmo.settings.qualityHigh': 'High',
   'mmo.settings.qualityMedium': 'Medium',
