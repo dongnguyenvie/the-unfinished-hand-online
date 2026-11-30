@@ -10,6 +10,82 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Windows (geekom): smooth play (2026-11-30)
+
+Issue 168: the owner said the game stutters every so often on Windows. Same machine and browsers as "Windows (geekom):
+sign-in before the world" below (Radeon 780M, driver 32.0.21030.2001, Chrome 158.0.8127.88, Edge 157.0.4341.46, ANGLE
+D3D11, 1600 × 900 at pixel ratio 1). Fix: [decisions.md](decisions.md) "Windows: each zone's figures warmed before it
+runs, the start zone's under the loading screen".
+
+### Second version: each zone's own figures (issue 168, re-measured)
+
+The first version (below) warmed every figure under the loading screen: 42–45 s cold. Now the loading screen warms the
+start zone's set and each zone's entry its own (`zone-figures.ts`). `main` rebased to `9deef569` (Graphics Low by
+default, so Auto made no scale change). The flow now plays a level 30 Tamer through Hearthmere, Larkmeadow (its world
+boss, the Inkwell, once) and Kitefield, fighting each zone's own monsters (8 types), the Blot Mastiff summoned
+(100–170 summons a session); each zone change is timed from the transfer to the new zone ticking, and its frames are
+counted apart from play. Runs: `docs/playtest/runs/smooth-play/after/` (`before/` is `main` at `d45c0294`, below).
+
+| Run | Sign-in card usable (s): `main` / first version / **now** | First zone entry, click to zone (s) | First change into a new zone (s), later ones | Play, 5 min: frames over 50 / 100 ms (worst ms) |
+| --- | --- | --- | --- | --- |
+| Chrome, cold | 1.14 / 45.02 / **18.70** | 3.3 | Larkmeadow 3.3, Kitefield 3.0; 0.64 | **1 / 1 (117)** |
+| Chrome, warm | 0.33 / 2.93 / **2.80** | 0.6 | 0.6–0.8; 0.64 | 0 / 0 (33) |
+| Edge, cold | 1.08 / 42.42 / **19.90** | 2.8 | 1.3, 1.3; 0.64 | **0 / 0 (33)** |
+| Edge, warm | 0.84 / 2.63 / **3.51** | 0.6 | 0.5–0.7; 0.64 | 0 / 0 (17) |
+
+- **No figure is drawn for the first time in play** in any session: the hitch log's in-play first draws are only the
+  minimap, the held frame's paper and the post composite (single-output programs). Keys in the card: p95 32 ms, the
+  realm card's click answered in 38–51 ms.
+- **Where the cold 19–20 s go** (Chrome): the first frame at 4.5 s, then the start zone's 11 figures linking in ANGLE's
+  background threads until about 12 s, then their first draws one by one (0.5–0.7 s each) to about 16 s, then 100 %.
+  Starting their compiles beside the first frame was tried: the first frame came at 6.0 s and the screen at 19.6 s,
+  no gain, so they start after it as before.
+- **Zone changes, cold:** the first change into a zone builds its new figures (the Inkwell, the scrawlhorn, the
+  companions on the first entry) behind the paper: 1.3–3.3 s, against 0.6 s for every later change. Each first change
+  also had one 0.6 s main-thread frame at the zone's start (JS, the zone's first frame), and Edge's first entry one of
+  2.0 s with the minimap's first draw: counted as the zone change, not play (for issue 169).
+- **Left in play:** Chrome cold had two 117–167 ms main-thread frames with no script named (as in the first version).
+- Some transfers to Kitefield did not complete within 120 s (the flow then skips that zone's fight); the client was not
+  waiting on a warm-up then (the zone's figures were warmed). Not investigated here.
+
+### First version: every figure under the loading screen
+
+**Method.** `pnpm e2e smooth-play` (new), the production bundle with the debug kit on the local stack: each browser
+headed on the GPU with a new profile (cold: Chrome's shader cache empty; the AMD driver's own cache is not cleared),
+then again on the same profile after a restart (warm). Each visit: the loading screen, the sign-in card usable (its
+field the topmost element), a username account typed in the card (Event Timing, key to paint), the realm card clicked
+the moment it shows, then 5 minutes as a level 30 Tamer: 10 rounds of the town and the field (20 zone changes), 15
+monster types spawned in turn, the Blot Mastiff summoned (about 200 summons a session), skills cast every 0.4 s. Frames
+over 50 and 100 ms come from an init script's rAF (any build); the branch's hitch log names them. `main` at `d45c0294`
+ran the same flow file. Runs, shots and JSON: `docs/playtest/runs/smooth-play/{before,after}/`.
+
+| Run (main / branch) | Sign-in card usable (s) | Keys p50 / p95 / worst (ms) | Realm card click to the next card (ms) | Play, 5 min: frames over 50 / over 100 ms (worst ms) |
+| --- | --- | --- | --- | --- |
+| Chrome, cold | 1.14 / **45.02** | 24 / 32 / 32 both | 88 / 42 | 20 / 19 (7283) / **1 / 1 (133)** |
+| Chrome, warm | 0.33 / **2.93** | 24 / 32 / 32 both | 33 / 42 | 0 / 0 (17) / 0 / 0 (50) |
+| Edge, cold | 1.08 / **42.42** | 24 / 32 / 32 and 24 / 32 / 32 | 55 / 45 | 11 / 10 (4717) / **0 / 0 (50)** |
+| Edge, warm | 0.84 / **2.63** | 24 / 32 / 56 and 24 / 32 / 40 | 35 / 46 | 1 / 0 (50) / 1 / 0 (67) |
+
+- **The stutters were figure first draws.** On `main` every cold session hitched 0.5–7.3 s at a time (Chrome 20 frames
+  over 50 ms, Edge 11) while the main thread was free; the same session on a warm cache had none, because the programs
+  it drew are cached by then. A warm player still meets one the first time a monster, pet or gear type shows that the
+  cache has not seen. On the branch no figure program is drawn for the first time in play (the hitch log's
+  `firstDraws`: only the minimap, the held frame's paper and the post composite, single-output programs that came
+  with no hitch, except one 67 ms frame in Edge warm). An earlier `main` run (stopped for a flow fix) had the realm
+  card's click wait **12.3 s** in Chrome cold: the title's first frame starting there (#167's known gap).
+- **The cost is the cold first visit.** The loading screen now holds the warm-ups: 42–45 s cold (the first frame at
+  about 4 s, then about 50 programs at about 0.8 s each, one per frame with the % moving after each), 2.6–2.9 s warm
+  (all of them in 0.3–1.8 s: the browser cached them, 8 a frame). `main`'s card came at 1.1 s cold and 0.3–0.8 s
+  warm, with the stutters later. Typing in the card is as smooth as #167's (p95 32–40 ms).
+- **What is left** (issue 169): Chrome cold had two 133–154 ms main-thread frames with no script named by Long
+  Animation Frames; Edge warm one 67 ms frame with the held frame's first draw (`final:paper`, `composite`, a 72 ms
+  frame callback). **Auto's scale** changed 7–12 times a session (between 0.45 and 0.60 here, the world targets made
+  again each time); none came with a hitch (the nearest was 0.9 s after one, Auto reacting to it), and the canvas was
+  never resized at pixel ratio 1. Pixel ratio 2 was not measured.
+- **Other platforms.** The non-D3D11 path is unchanged in code. Chrome on ANGLE's OpenGL back end on the same machine
+  (`SMOOTH_ARGS=--use-angle=gl`, standing in for a Mac or a phone; one run each, `main` / branch): sign-in card usable
+  3.32 / 1.41 s cold, 1.07 / 1.00 s warm. A real Mac and phone were not measured.
+
 ## Frame spikes on the main thread (issue 169, 2026-11-30)
 
 Where the in-game frame spikes left after the shader cache could come from on the page's main thread (script, style,

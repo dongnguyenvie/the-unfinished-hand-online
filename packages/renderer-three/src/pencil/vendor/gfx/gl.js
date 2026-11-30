@@ -67,6 +67,8 @@ export class Program {
     gl.attachShader(p, this.vs); gl.attachShader(p, this.fs);
     gl.linkProgram(p);
     this.linked = false;
+    /** brushwild-online: true once used for a draw (or a warm-up draw: Renderer.warmProgram). */
+    this.drawn = false;
     /** The compile or link error, once known (then the program is never drawn). */
     this.failed = null;
     this.uniforms = {};
@@ -113,6 +115,12 @@ export class Program {
   }
   use() {
     if (!this.linked) this.finish();
+    // brushwild-online: a program's first draw (ANGLE D3D11 builds its pixel shader again then, issue 168): the debug
+    // kit's hitch log names it (`gl.onFirstDraw`, set only there).
+    if (!this.drawn) {
+      this.drawn = true;
+      this.gl.onFirstDraw?.(this.name);
+    }
     this.gl.useProgram(this.handle);
     this.unit = 0;
     return this;

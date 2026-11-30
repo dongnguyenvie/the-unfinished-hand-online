@@ -2148,10 +2148,10 @@ that paper too, so no blank colour shows before or after it.
 - **Language:** `?lang=`, then the saved choice (`game.lang`), then Vietnamese; never the browser's. Its lines are
   `app.title` and `boot.*` of the web locales (`shared/i18n/locales`), which the build copies into the script.
 - **Phases** (`PHASES` in inline.ts), in order: `code` (the boot's JS and CSS), `world` (the game text in the page's
-  language), `gfx` (the renderer's programs linked and two title frames drawn: `view.compileProgress()`), `account`
-  (the saved session checked with the server, at once when signed out). `code` and `world` share 70 % of the bar by
-  their bytes in the build; `gfx` 25 % (40 % of it the programs' link, the rest the first frame) and `account` 5 %
-  (docs/performance.md, "First load").
+  language), `gfx` (the renderer's programs linked and two title frames drawn: `view.compileProgress()`; on D3D11 also
+  every figure program's first draw, below), `account` (the saved session checked with the server, at once when signed
+  out). `code` and `world` share 70 % of the bar by their bytes in the build; `gfx` 25 % (40 % of it the programs'
+  link, the rest the first frame; on D3D11 see Done) and `account` 5 % (docs/performance.md, "First load").
 - **Measured where it can be:** the build writes each boot file's path and bytes into the script (the entry's static
   imports and the boot chunk's, with their stylesheets) and the text chunk per language; a `PerformanceObserver` on
   resource entries counts each file as it arrives, from the network or the cache alike. The app reports the rest
@@ -2161,14 +2161,25 @@ that paper too, so no blank colour shows before or after it.
   value follows with a short ease; it writes the DOM only when the % or the bar's position changes.
 - **Done:** `mmo-boot.tsx` calls `bootLoader.done()` once the title or sign-in screen is drawn (two frames after the
   programs linked), the session is checked and the fonts are in (at most 3 s more). **On ANGLE D3D11** (Chrome and Edge
-  on Windows, `PencilView.heavyFirstDraws`) it does not wait for the frames: `gfx` counts as done at once, the cards
-  come up on the paper (`body.world-wait` hides the canvas until its second frame) and the world is drawn behind them.
-  There a program's first draw holds the GPU process, which also paints the page, for 0.5–3 s (the first frame several
-  seconds), so the title's first frame and the figures' warm-up (`warmNext`) wait until no key, click or text input
-  came for 2 s (15 s while a text field has the focus: `input-quiet.ts`), and each warm-up waits twice the stall the one
-  before caused (docs/performance.md, "Windows (geekom): sign-in before the world"). The bar runs to 100 % (at least 4
-  bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it runs once the game does.
-  `?world` and `?bestiary` call it when their boot returns.
+  on Windows, `PencilView.heavyFirstDraws`) a program's first draw into the figure target builds its pixel shader again
+  on the GPU process' main thread, which also paints the page: 0.5–3 s each on a cold shader cache, after the program's
+  own link. There only the figures a zone shows are compiled and warmed (`view.wantFigures`, `features/mmo/
+  zone-figures.ts`, issue 168): heroes and townsfolk, the story's objects and marks, the six ambient monsters every
+  overworld zone spawns, loot and arrows, then the zone's spots' monsters nearest its centre first and its events' world
+  bosses (`ZONE_MONSTERS`, generated from the content), and a Tamer's companions. `gfx` waits for the start zone's set
+  (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the
+  screen; `view.warmProgress()` is the share): the links 10 %, the first frame 15 %, the warm-ups 75 %. The first time
+  on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
+  draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
+  stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
+  (`launchTicket`: behind the hero list, or the paper the last zone faded to; a transfer starts the compiles as the zone
+  fades out); a dungeon, rift or lair has no such data and warms every figure. The zone itself never warms; a figure
+  that no list named (an event's own spawns, another player's companion) compiles when it first shows and is drawn
+  once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
+  screen goes after the two frames and the title warms the rest one at a time, each at least twice the stall the last
+  one caused; entering a zone warms whatever is left at once. The bar runs
+  to 100 % (at least 4 bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it
+  runs once the game does. `?world` and `?bestiary` call it when their boot returns.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the
   cache) removes the screen at once, so at most a faint flash shows.
 - **Rotated mode (§9.5):** the host (an upright touch page that chose it) turns its screen like the frame. The frame's
@@ -2191,7 +2202,12 @@ that paper too, so no blank colour shows before or after it.
 - **Not counted:** the sim's wasm and the zone's textures load at zone entry, after the title, so they are not part of
   this screen (the zone has its own entry wait).
 - **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
-  reduced motion, Windows user agents) and `pnpm e2e first-visit`.
+  reduced motion, Windows user agents), `pnpm e2e first-visit` and, on Windows, `pnpm e2e smooth-play` (cold and warm
+  visits in the installed Chrome and Edge, the sign-in, the realm card and minutes of play with the hitch log).
+- **Hitch log** (debug kit only, `features/debug/hitch-log.ts`): with `?hitches` (or `localStorage['debug.hitches']`)
+  every frame over 50 ms goes to the console with what came with it: a program's first draw, Auto's scale or world
+  shader change and the canvas or targets made again, a long animation frame (its script), a JS heap drop (GC), a zone
+  change; or nothing seen on the main thread (the GPU process or the compositor). `__debug.hitches()` holds the counts.
 
 ### 12.4 Performance reports (`features/mmo/perf-report.ts`)
 

@@ -31,6 +31,7 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.chat.fold`            | `features/mmo/chat-preview.tsx` | the phone chat preview folded, this device           | never                    |
 | `mmo.rotated`              | `app/rotated-mode.ts`           | rotated mode chosen on this phone                    | turned off               |
 | `mmo.perfReports.v1`       | `features/mmo/perf-report.ts`   | anonymous performance reports turned on or off on this device, never synced | never |
+| `mmo.gfxWarmed`            | `features/mmo/mmo-boot.tsx`     | ANGLE D3D11 (Windows): the figures were prepared once, so the loading screen's first-time line is not shown again | never |
 
 `mmo.cyborg_unlocked` is read by `mmo-boot.tsx` and never written by the app.
 

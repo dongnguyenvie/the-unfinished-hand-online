@@ -301,12 +301,12 @@ export class EntityPass {
   /**
    * brushwild-online: draws the archetype's program once, one pixel of one empty instance, into `target` as a frame
    * draws it, so that ANGLE D3D11 builds its pixel shader for the target's two outputs now rather than at the figure's
-   * first frame (issue 119: up to 2 s on the GPU process' main thread). False until the program is linked; once.
+   * first frame (issue 119: up to 2 s on the GPU process' main thread). False until the program is linked, and once it
+   * was drawn (a warm-up or a frame: Program.drawn).
    */
   warm(id, target) {
     const p = this.program(id), gl = this.gl;
-    if (p.warmed || !p.poll()) return false;
-    p.warmed = true;
+    if (p.drawn || !p.poll()) return false;
     gl.bindVertexArray(this.vao);
     if (!this.capacity) {
       this.capacity = INSTANCE_FLOATS * 4 * 16;

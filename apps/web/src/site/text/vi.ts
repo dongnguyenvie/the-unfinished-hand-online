@@ -456,6 +456,8 @@ export const vi: SiteText = {
       rotated: 'Bạn đã chọn xoay ngang trò chơi trên điện thoại này (chế độ xoay).',
       perfReports:
         'Thiết bị này có gửi số liệu hiệu năng ẩn danh hay không (Cài đặt). Không bao giờ gửi lên tài khoản.',
+      gfxWarmed:
+        'Trên Windows, trình duyệt này đã chuẩn bị đồ họa của trò chơi một lần, nên màn hình tải không nhắc lại nữa.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [

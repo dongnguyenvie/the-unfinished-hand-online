@@ -1,0 +1,393 @@
+{
+  "label": "main",
+  "minutes": 5,
+  "runs": [
+    {
+      "channel": "chrome",
+      "visit": "cold",
+      "version": "158.0.8127.88",
+      "loaderUp": 49,
+      "loaderGone": 1137,
+      "card": 801,
+      "cardUsable": 1139,
+      "renderer": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "keys": {
+        "over16": 48,
+        "p50": 24,
+        "p95": 32,
+        "worst": 32,
+        "over200": 0
+      },
+      "signIn": 1882,
+      "realmToNext": 88,
+      "realmClick": 0,
+      "play": {
+        "seconds": 331.144,
+        "rounds": 10,
+        "zoneChanges": 20,
+        "monsters": [
+          "inkblot",
+          "wisp",
+          "sproutling",
+          "scrawlhorn",
+          "wickmoth",
+          "puffcap",
+          "needlewife",
+          "rubworm",
+          "bristlehog",
+          "inkmidge",
+          "mantlet",
+          "shellsnap",
+          "old_hog",
+          "cragling",
+          "inkwell"
+        ],
+        "kinds": [
+          "player",
+          "monster"
+        ],
+        "frames": 18897,
+        "over50": 20,
+        "over100": 19,
+        "worst": 7283,
+        "gaps": [
+          [
+            27653,
+            7283
+          ],
+          [
+            27919,
+            267
+          ],
+          [
+            28069,
+            133
+          ],
+          [
+            29936,
+            1800
+          ],
+          [
+            31436,
+            567
+          ],
+          [
+            31519,
+            83
+          ],
+          [
+            32069,
+            533
+          ],
+          [
+            43852,
+            533
+          ],
+          [
+            44419,
+            567
+          ],
+          [
+            46969,
+            367
+          ],
+          [
+            47619,
+            517
+          ],
+          [
+            47952,
+            150
+          ],
+          [
+            66052,
+            550
+          ],
+          [
+            76485,
+            517
+          ],
+          [
+            98918,
+            583
+          ],
+          [
+            109851,
+            1017
+          ],
+          [
+            131734,
+            450
+          ],
+          [
+            142951,
+            1217
+          ],
+          [
+            164284,
+            517
+          ],
+          [
+            175417,
+            1183
+          ]
+        ],
+        "hitchLog": null,
+        "firstDraws": null,
+        "events": null,
+        "hitchLines": [],
+        "notes": [],
+        "pet": {
+          "pet:summon": 195,
+          "pet:attack": 204,
+          "pet:hurt": 172,
+          "pet:fell": 1
+        },
+        "firstDrawsInPlay": null
+      },
+      "errors": []
+    },
+    {
+      "channel": "chrome",
+      "visit": "warm",
+      "version": "158.0.8127.88",
+      "loaderUp": 23,
+      "loaderGone": 325,
+      "card": 325,
+      "cardUsable": 327,
+      "renderer": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "keys": {
+        "over16": 31,
+        "p50": 24,
+        "p95": 32,
+        "worst": 32,
+        "over200": 0
+      },
+      "signIn": 2411,
+      "realmToNext": 33,
+      "realmClick": 0,
+      "play": {
+        "seconds": 328.107,
+        "rounds": 10,
+        "zoneChanges": 20,
+        "monsters": [
+          "inkblot",
+          "wisp",
+          "sproutling",
+          "scrawlhorn",
+          "wickmoth",
+          "puffcap",
+          "needlewife",
+          "rubworm",
+          "bristlehog",
+          "inkmidge",
+          "mantlet",
+          "shellsnap",
+          "old_hog",
+          "cragling",
+          "inkwell"
+        ],
+        "kinds": [
+          "player",
+          "monster"
+        ],
+        "frames": 19687,
+        "over50": 0,
+        "over100": 0,
+        "worst": 17,
+        "gaps": [],
+        "hitchLog": null,
+        "firstDraws": null,
+        "events": null,
+        "hitchLines": [],
+        "notes": [],
+        "pet": {
+          "pet:summon": 205,
+          "pet:attack": 216,
+          "pet:hurt": 365,
+          "pet:fell": 17
+        },
+        "firstDrawsInPlay": null
+      },
+      "errors": []
+    },
+    {
+      "channel": "msedge",
+      "visit": "cold",
+      "version": "157.0.4341.46",
+      "loaderUp": 105,
+      "loaderGone": 1076,
+      "card": 670,
+      "cardUsable": 1077,
+      "renderer": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "keys": {
+        "over16": 48,
+        "p50": 24,
+        "p95": 32,
+        "worst": 32,
+        "over200": 0
+      },
+      "signIn": 1892,
+      "realmToNext": 55,
+      "realmClick": 0,
+      "play": {
+        "seconds": 329.645,
+        "rounds": 10,
+        "zoneChanges": 20,
+        "monsters": [
+          "inkblot",
+          "wisp",
+          "sproutling",
+          "scrawlhorn",
+          "wickmoth",
+          "puffcap",
+          "needlewife",
+          "rubworm",
+          "bristlehog",
+          "inkmidge",
+          "mantlet",
+          "shellsnap",
+          "old_hog",
+          "cragling",
+          "inkwell"
+        ],
+        "kinds": [
+          "player",
+          "monster"
+        ],
+        "frames": 18565,
+        "over50": 11,
+        "over100": 10,
+        "worst": 4717,
+        "gaps": [
+          [
+            25308,
+            4717
+          ],
+          [
+            28741,
+            3433
+          ],
+          [
+            32225,
+            3467
+          ],
+          [
+            32858,
+            583
+          ],
+          [
+            39991,
+            600
+          ],
+          [
+            41625,
+            1617
+          ],
+          [
+            44908,
+            3283
+          ],
+          [
+            54991,
+            533
+          ],
+          [
+            57141,
+            433
+          ],
+          [
+            57758,
+            617
+          ],
+          [
+            57841,
+            67
+          ]
+        ],
+        "hitchLog": null,
+        "firstDraws": null,
+        "events": null,
+        "hitchLines": [],
+        "notes": [],
+        "pet": {
+          "pet:summon": 210,
+          "pet:attack": 217,
+          "pet:hurt": 457,
+          "pet:fell": 18
+        },
+        "firstDrawsInPlay": null
+      },
+      "errors": []
+    },
+    {
+      "channel": "msedge",
+      "visit": "warm",
+      "version": "157.0.4341.46",
+      "loaderUp": 25,
+      "loaderGone": 844,
+      "card": 503,
+      "cardUsable": 845,
+      "renderer": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "keys": {
+        "over16": 31,
+        "p50": 24,
+        "p95": 40,
+        "worst": 56,
+        "over200": 0
+      },
+      "signIn": 2389,
+      "realmToNext": 35,
+      "realmClick": 0,
+      "play": {
+        "seconds": 328.039,
+        "rounds": 10,
+        "zoneChanges": 20,
+        "monsters": [
+          "inkblot",
+          "wisp",
+          "sproutling",
+          "scrawlhorn",
+          "wickmoth",
+          "puffcap",
+          "needlewife",
+          "rubworm",
+          "bristlehog",
+          "inkmidge",
+          "mantlet",
+          "shellsnap",
+          "old_hog",
+          "cragling",
+          "inkwell"
+        ],
+        "kinds": [
+          "player",
+          "monster"
+        ],
+        "frames": 19051,
+        "over50": 1,
+        "over100": 0,
+        "worst": 50,
+        "gaps": [
+          [
+            200256,
+            50
+          ]
+        ],
+        "hitchLog": null,
+        "firstDraws": null,
+        "events": null,
+        "hitchLines": [],
+        "notes": [],
+        "pet": {
+          "pet:summon": 231,
+          "pet:hurt": 516,
+          "pet:attack": 238,
+          "pet:fell": 24
+        },
+        "firstDrawsInPlay": null
+      },
+      "errors": []
+    }
+  ]
+}

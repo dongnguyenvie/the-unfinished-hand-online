@@ -16,6 +16,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'boot.step.account': 'Đang kiểm tra tài khoản…',
   'boot.step.done': 'Xong rồi!',
   'boot.hint': 'Lần đầu vào sẽ lâu một chút, những lần sau nhanh hơn nhiều.',
+  'boot.hint.windows': 'Lần đầu trên Windows cần chuẩn bị đồ họa, lần sau sẽ nhanh hơn.',
   'boot.stall.title': 'Tải lâu hơn bình thường',
   'boot.stall.body': 'Vẫn đang tải. Nếu thanh tải đứng yên, hãy tải lại trang.',
   'boot.fail.title': 'Không tải được trò chơi',

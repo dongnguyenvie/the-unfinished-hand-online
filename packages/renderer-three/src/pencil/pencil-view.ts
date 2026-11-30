@@ -210,9 +210,9 @@ export class PencilView {
     });
     this.gear = new GearPass(this.renderer.gl);
     this.sprites = new SpriteCache(this.renderer.gl);
-    // Every program compiles from the start, in the background where the browser can (issue 119).
-    this.gear.warm();
-    this.sprites.prepare();
+    // Every program compiles from the start, in the background where the browser can (issue 119); both draw into the
+    // entity target, so warmNext() warms them after the figures (issue 168).
+    this.renderer.warmExtra.push(this.gear.warm(), this.sprites.prepare());
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
     this.ambient = {
@@ -347,17 +347,46 @@ export class PencilView {
   }
 
   /**
-   * Builds one more figure program for its first draw ahead of time (renderer.js warmNext); false when none was ready.
-   * Each holds the GPU for up to about 2 s on Windows: for a screen where that does not show (the title).
+   * Builds one more program for its first draw ahead of time (renderer.js warmNext: every figure, then the gear and the
+   * sprite composite); false when none was ready (none left, one still linking, or no frame drawn yet). Each holds the
+   * GPU for up to about 2 s on Windows: for a screen where that does not show (the loading screen, a zone's entry).
    */
   warmNext(): boolean {
     return this.renderer.warmNext();
   }
 
   /**
+   * From now on only these figure archetypes (and those asked for later) compile after the first frame, and
+   * `warmNext()` warms them in this order (renderer.js want, issue 168). Without a call every figure does; null adds
+   * every figure to the list.
+   */
+  wantFigures(ids: Iterable<string> | null): void {
+    this.renderer.want(ids);
+  }
+
+  /** The share of `warmNext()`'s programs drawn at least once (0 to 1); 0 before the first frame. */
+  warmProgress(): number {
+    return this.renderer.warmProgress();
+  }
+
+  /**
+   * The debug kit's hitch log (issue 168): `firstDraw` gets each program's name at its first draw (a warm-up's too),
+   * `note` what Auto changed (`auto scale 0.71`, `auto world quality low`) and what a resize made again (the canvas, the
+   * world or the figure targets, with their size). Null removes them.
+   */
+  watchHitches(firstDraw: ((name: string) => void) | null, note: ((what: string) => void) | null): void {
+    const gl = this.renderer.gl as WebGL2RenderingContext & {
+      onFirstDraw?: ((name: string) => void) | null;
+      onNote?: ((what: string) => void) | null;
+    };
+    gl.onFirstDraw = firstDraw;
+    gl.onNote = note;
+  }
+
+  /**
    * True where a program's first draw (the first frame, `warmNext()`) holds the GPU process, and with it the painting of
-   * the whole page, for 0.5–3 s: ANGLE D3D11 (Chrome and Edge on Windows). A screen with fields to type in then saves
-   * that work for when the player is not typing (mmo-boot.tsx).
+   * the whole page, for 0.5–3 s: ANGLE D3D11 (Chrome and Edge on Windows). The loading screen then stays until every
+   * program is warmed (mmo-boot.tsx, issue 168).
    */
   get heavyFirstDraws(): boolean {
     return this.renderer.heavyFirstDraws === true;

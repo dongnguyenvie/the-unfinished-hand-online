@@ -455,6 +455,8 @@ export const en = {
       chat: 'The chat channel you last wrote in, and whether the phone’s chat preview is folded, on this device.',
       rotated: 'That you chose to turn the game sideways on this phone (rotated mode).',
       perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',
+      gfxWarmed:
+        'On Windows, that this browser has prepared the game’s graphics once, so the loading screen stops saying so.',
     },
     serverTitle: 'Kept on the server',
     server: [

@@ -29,6 +29,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   chat: ['mmo.chat.send', 'mmo.chat.fold'],
   rotated: ['mmo.rotated'],
   perfReports: ['mmo.perfReports.v1'],
+  gfxWarmed: ['mmo.gfxWarmed'],
 };
 
 const CONTACT = '<a href="mailto:dongnguyenvie@gmail.com">dongnguyenvie@gmail.com</a>';

@@ -4598,12 +4598,6 @@ body.touch .scrim > .panel .mmo-install-done {
   }
 }
 
-/* ANGLE D3D11: the title's cards come up before the world is drawn (mmo-boot.tsx `cardsFirst`); until its second frame
-   the page's paper is the backdrop, not an empty canvas. */
-body.world-wait #view {
-  visibility: hidden;
-}
-
 /* The graphics' lost-context notice (graphics-ui.tsx, issue 119). */
 .mmo-gfx-lost {
   z-index: 50;

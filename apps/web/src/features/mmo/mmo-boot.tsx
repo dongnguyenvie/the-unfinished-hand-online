@@ -71,7 +71,10 @@ import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 import { GraphicsLost } from './graphics-ui';
-import { inputQuiet } from './input-quiet';
+import { START_ZONE, zoneFigures } from './zone-figures';
+
+/** Set once the loading screen warmed the figures on ANGLE D3D11: its first-visit line is not shown again. */
+const GFX_WARMED = 'mmo.gfxWarmed';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -115,11 +118,18 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let signInMs: number | null = null;
   const sessionChecked = signal(false);
   const loaded = signal(false);
-  // Where the first frame holds the page for seconds (ANGLE D3D11: Chrome and Edge on Windows), the loader does not
-  // wait for the world: the title's cards come up on the paper and the world is drawn behind them when the player is
-  // not typing (docs/performance.md, "Windows (geekom): sign-in before the world"). Elsewhere it is drawn at once.
-  const cardsFirst = view.heavyFirstDraws;
-  if (cardsFirst) document.body.classList.add('world-wait');
+  // Where a program's first draw holds the page for seconds (ANGLE D3D11: Chrome and Edge on Windows), the loader also
+  // waits for every figure program's first draw (`warmNext`), so that none comes during the sign-in, the cards or play
+  // (issue 168). Elsewhere a first draw costs little: the loader goes after two frames and the title warms the rest.
+  const warmFirst = view.heavyFirstDraws;
+  /** A zone's figures are being warmed before it starts (the debug kit's hitch log tells those frames apart). */
+  let zoneWarming = false;
+  if (warmFirst) {
+    // Only the start zone's figures under the loading screen; each zone's own as it loads (zone-figures.ts).
+    view.wantFigures(zoneFigures(START_ZONE, ''));
+    // The first time here, the wait is said for what it is (the next visit has the shaders cached).
+    if (localStorage.getItem(GFX_WARMED) !== '1') bootLoader.hint('hint.windows');
+  }
   // After the loading screen: the guide opens by itself once, over the title.
   startInstallGuide(() => hud.screen.value === 'title' && loaded.value);
   const gfxLost = signal(false);
@@ -129,7 +139,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     bootLoader.fail('gpu', 'WebGL context lost');
   });
   effect(() => {
-    if ((!gfxReady.value && !cardsFirst) || !sessionChecked.value || loaded.peek()) return;
+    if (!gfxReady.value || !sessionChecked.value || loaded.peek()) return;
     loaded.value = true;
     // The title's faces, so the card does not change font as it shows (at most 3 s: a font is no reason to wait).
     const fonts = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
@@ -323,6 +333,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const { installDebugKit } = await import('../debug/debug-kit');
     installDebugKit({
       zone: () => zoneHandle,
+      zoneWarming: () => zoneWarming,
       economy: () => economy.value,
       social: () => social.value,
       endgame: () => endgame.value,
@@ -374,28 +385,42 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const heroPreview = heroStage(view, titleFigures, (f) => {
     titleScene.focus = f;
   });
-  // The world is ready at its second frame, on the title or in a zone (with the cards first, a player can be in a zone
-  // before the title drew). The programs linked are 40 % of the loader's step, the first frame the rest: on ANGLE D3D11
-  // it builds the world and figure programs for their outputs, the longer wait (docs/performance.md, issue 119).
+  // The world is ready at its second frame. The programs linked are 40 % of the loader's step, the first frame the rest:
+  // on ANGLE D3D11 it builds the world and figure programs for their outputs, the longer wait (docs/performance.md,
+  // issue 119). There the step also holds every program's first draw (warmFirst): the links 10 %, the first frame 15 %
+  // and the warm-up 75 %, about their shares of a cold first visit's wait (docs/performance.md, issue 168).
   const watchGfx = (): void => {
-    if (view.framesDrawn >= 2) {
+    const warmed = warmFirst ? view.warmProgress() : 1;
+    if (view.framesDrawn >= 2 && warmed >= 1) {
       bootLoader.progress('gfx', 1);
-      document.body.classList.remove('world-wait');
+      if (warmFirst) localStorage.setItem(GFX_WARMED, '1');
       firstLoadMs ??= performance.now();
       gfxReady.value = true;
       return;
     }
-    bootLoader.progress('gfx', cardsFirst ? 1 : view.framesDrawn >= 1 ? 0.9 : view.compileProgress() * 0.4);
+    const linked = view.compileProgress();
+    bootLoader.progress(
+      'gfx',
+      warmFirst
+        ? view.framesDrawn >= 1
+          ? 0.25 + 0.75 * warmed
+          : linked * 0.1
+        : view.framesDrawn >= 1
+          ? 0.9
+          : linked * 0.4,
+    );
     requestAnimationFrame(watchGfx);
   };
   requestAnimationFrame(watchGfx);
-  // Where a program's first draw freezes the page for seconds (ANGLE D3D11), the title's first world frame and the
-  // figures' warm-up wait until the player is not typing or clicking (input-quiet.ts); elsewhere they never wait.
-  const quiet = cardsFirst ? inputQuiet() : (): boolean => true;
   let last = performance.now();
   let lastWarm = 0;
-  /** The longest step between title frames since the last warm-up: the stall it caused on D3D11. */
+  /** The longest step between title frames since the last warm-up: the stall it caused. */
   let warmStall = 0;
+  /**
+   * Warm-ups a title frame does under the loading screen on D3D11: one while each stalls the page (a cold shader cache),
+   * doubling up to 8 while the frames stay quick (the browser had them cached: a return visit).
+   */
+  let burst = 1;
   const titleFrame = (now: number): void => {
     if (hud.screen.value !== 'title') return;
     titleRaf = requestAnimationFrame(titleFrame);
@@ -407,9 +432,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     titleScene.time += dt;
     if (!heroPreview.frame(dt)) view.camera.goal.yaw += dt * 0.06;
     try {
-      // Until the first frame is drawn, the programs' compiles are polled (the loading screen's share) without drawing.
-      if (view.framesDrawn > 0 || quiet(now)) view.render(titleScene, dt);
-      else view.ready();
+      view.render(titleScene, dt);
     } catch (err) {
       // A program that failed to compile: the game cannot draw.
       cancelAnimationFrame(titleRaf);
@@ -417,10 +440,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       showFatal({ kind: 'renderer', message: e.message, stack: e.stack });
       return;
     }
-    // On the title (a first visit signs up here), the figures' programs are built for their first draw one at a time,
-    // so that a creature or a story object does not stall the zone when it first shows (issue 119). Each waits at least
-    // twice the stall the one before caused, so that the page paints between them.
-    if (gfxReady.peek() && now - lastWarm > Math.max(400, 2 * warmStall) && quiet(now)) {
+    // The figures' programs are built for their first draw ahead of time, so that a creature or a story object does not
+    // stall the zone when it first shows (issues 119, 168). On D3D11 under the loading screen, which waits for them all
+    // (watchGfx); elsewhere on the title (a first visit signs up there), one at a time, each at least twice the stall
+    // the one before caused, so that the page paints between them.
+    if (warmFirst && !gfxReady.peek()) {
+      if (warmStall > 60) burst = 1;
+      else if (lastWarm) burst = Math.min(8, burst * 2);
+      warmStall = 0;
+      lastWarm = now;
+      for (let i = 0; i < burst && view.warmNext(); i++);
+    } else if (gfxReady.peek() && now - lastWarm > Math.max(400, 2 * warmStall)) {
       lastWarm = now;
       warmStall = 0;
       view.warmNext();
@@ -466,8 +496,32 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     }
   };
 
+  /**
+   * D3D11: builds and draws once each figure the zone shows (zone-figures.ts) before it starts, one a frame while each
+   * stalls the page, up to 8 a frame while they come from the browser's cache. A lost context stops it.
+   */
+  const warmZone = async (zoneKey: string, heroClass: string): Promise<void> => {
+    view.wantFigures(zoneFigures(zoneKey, heroClass));
+    zoneWarming = true;
+    let burst = 1;
+    let last = performance.now();
+    while (view.warmProgress() < 1 && !gfxLost.peek()) {
+      await new Promise<number>((r) => requestAnimationFrame(r));
+      const now = performance.now();
+      burst = now - last > 60 ? 1 : Math.min(8, burst * 2);
+      last = now;
+      for (let i = 0; i < burst && view.warmNext(); i++);
+    }
+    zoneWarming = false;
+  };
+
   const launchTicket = async (c: CharacterSummary, ticket: ZoneTicket): Promise<void> => {
     cancelAnimationFrame(titleRaf);
+    // A program not drawn yet gets its first draw now, as the zone loads, never once it runs (issue 168): on D3D11 the
+    // zone's own figures, behind the paper the last zone faded to (or the hero list); elsewhere whatever the title
+    // has not warmed yet (a quick player can be here first).
+    if (warmFirst) await warmZone(ticket.zone.key, c.class);
+    else while (view.warmNext());
     document.body.classList.remove('titled');
     hud.screen.value = 'game';
     menuOpen.value = false;
@@ -520,6 +574,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         dead.value = d;
       },
       onTransfer: (tr) => {
+        // The next zone's figures start compiling while the zone fades out and the ticket comes (D3D11).
+        if (warmFirst) view.wantFigures(zoneFigures(tr.zoneKey, c.class));
         reconnect.cancel();
         link.value = { kind: 'up' };
         void handleTransfer(tr);

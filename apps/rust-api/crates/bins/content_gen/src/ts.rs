@@ -163,8 +163,62 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         }
     }
     let _ = writeln!(s, "}};");
+    zone_monsters(&mut s, db);
     item_values(&mut s, db);
     s
+}
+
+/// `ZONE_MONSTERS`: per overworld instance, the `MONSTER_KEYS` rows its spots stock (the spot nearest the zone's
+/// centre first) and the world bosses of its events. The client builds their figures' programs as the zone loads
+/// (client.md §12.3, issue 168); the biomes' own ambient monsters are the client's base set.
+fn zone_monsters(s: &mut String, db: &ContentDb) {
+    const ZONE_SIZE: f32 = 1024.0;
+    let _ = writeln!(
+        s,
+        "/** Overworld instance key `ow:<zx>:<zz>` to the `MONSTER_KEYS` rows its spots (nearest the centre first) and its events' world bosses show. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ZONE_MONSTERS: {{ readonly [instance: string]: readonly number[] }} = {{"
+    );
+    for (zi, z) in db.zones.rows().iter().enumerate() {
+        let Some([zx, zz]) = z.at else { continue };
+        let (cx, cz) = (zx as f32 * ZONE_SIZE, zz as f32 * ZONE_SIZE);
+        let mut spots: Vec<_> = db
+            .spots
+            .rows()
+            .iter()
+            .filter(|p| p.zone.index() == zi)
+            .collect();
+        spots.sort_by(|a, b| {
+            let d = |p: &&rb_sim_content::world::SpotDef| {
+                (p.at[0] - cx).powi(2) + (p.at[1] - cz).powi(2)
+            };
+            d(a).total_cmp(&d(b))
+        });
+        let mut ids: Vec<usize> = Vec::new();
+        let mut add = |i: usize| {
+            if !ids.contains(&i) {
+                ids.push(i);
+            }
+        };
+        for p in spots {
+            for m in &p.pack {
+                add(m.monster.index());
+            }
+        }
+        for b in db.bosses.rows() {
+            if let rb_sim_content::endgame::BossRule::World { event, .. } = &b.rule
+                && let Some(e) = db.events.get(event.index())
+                && (e.zone.index() == zi || e.zones.iter().any(|p| p.zone.index() == zi))
+            {
+                add(b.monster.index());
+            }
+        }
+        let list: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let _ = writeln!(s, "  'ow:{zx}:{zz}': [{}],", list.join(", "));
+    }
+    let _ = writeln!(s, "}};");
 }
 
 /// Appends `export const <name>: <ty> = [ rows ];` with its doc comment.
