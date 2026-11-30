@@ -10,7 +10,17 @@ import { fillSkillParams } from '../../shared/skill-params';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
 import { Tabs } from './pencil-panel';
-import { pointsAbove, pointsEarned, pointsSpent, refusal, type Refusal, type TreeNode } from './skill-rules';
+import {
+  paramsAtRank,
+  pointsAbove,
+  pointsEarned,
+  pointsSpent,
+  RANK_STEP,
+  rankScaled,
+  refusal,
+  type Refusal,
+  type TreeNode,
+} from './skill-rules';
 import { text } from './story-text';
 import { namedIcon, skillIcon } from './skill-icons';
 
@@ -20,8 +30,9 @@ const BAR_KEYS = ['1', '2', '3', '4'] as const;
 const skillKey = (id: number): string => content.SKILL_KEYS[id] ?? '';
 const skillName = (c: ContentText, id: number): string => text(c, `skill.${skillKey(id)}.name`);
 
-function skillText(c: ContentText, id: number): string {
-  return fillSkillParams(text(c, `skill.${skillKey(id)}.desc`), story.SKILLS[id]?.params ?? {});
+/** A skill's line with its params at tree rank `rank` (rank 0 reads as rank 1). */
+function skillText(c: ContentText, id: number, rank: number): string {
+  return fillSkillParams(text(c, `skill.${skillKey(id)}.desc`), paramsAtRank(story.SKILLS[id]?.params ?? {}, rank));
 }
 
 function nodeName(c: ContentText, n: TreeNode): string {
@@ -32,12 +43,69 @@ function nodeName(c: ContentText, n: TreeNode): string {
   return n.kind === 'enhance' ? t('skills.enhanced', { name }) : name;
 }
 
-function nodeDesc(c: ContentText, n: TreeNode): string {
+function nodeDesc(c: ContentText, n: TreeNode, rank: number): string {
   if (n.kind === 'passive') return text(c, `passive.${content.PASSIVE_KEYS[n.id] ?? ''}.desc`);
   if (n.kind === 'key') return text(c, `key_passive.${content.KEY_PASSIVE_KEYS[n.id] ?? ''}.desc`);
   if (n.kind === 'upgrade') return text(c, `skill.${skillKey(n.id)}.upgrade.${n.branch}.desc`);
   if (n.kind === 'enhance') return text(c, `skill.${skillKey(n.id)}.enhance`);
-  return skillText(c, n.id);
+  return skillText(c, n.id, rank);
+}
+
+interface RankRow {
+  name: string;
+  now: string;
+  next: string;
+}
+
+const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
+
+/** A skill's rank-scaled params at `rank` and one rank up. */
+function skillRows(id: number, rank: number): RankRow[] {
+  const base = story.SKILLS[id]?.params ?? {};
+  const now = paramsAtRank(base, rank);
+  const next = paramsAtRank(base, rank + 1);
+  return Object.keys(base)
+    .filter(rankScaled)
+    .map((k) => ({
+      name: t(`skills.param.${k}` as MessageKey),
+      now: rank > 0 ? pct(now[k] ?? 0) : '—',
+      next: pct(next[k] ?? 0),
+    }));
+}
+
+/** A passive's stat bonuses at `rank` and one rank up (the build adds each once per rank). */
+function passiveRows(c: ContentText, id: number, rank: number): RankRow[] {
+  return (story.PASSIVE_EFFECTS[id] ?? []).map((fx) => {
+    const show = (r: number): string => {
+      const v = fx.value * r;
+      return `+${fx.value < 1 ? pct(v) : Math.round(v * 10) / 10}${fx.more ? ' (×)' : ''}`;
+    };
+    return { name: text(c, `stat.${fx.stat}.name`), now: rank > 0 ? show(rank) : '—', next: show(rank + 1) };
+  });
+}
+
+/** What the next point on a multi-rank node adds: each number now and after it. */
+function PerRank({ c, n, rank }: { c: ContentText; n: TreeNode; rank: number }) {
+  if (n.max <= 1) return null;
+  const rows = n.kind === 'skill' ? skillRows(n.id, rank) : n.kind === 'passive' ? passiveRows(c, n.id, rank) : [];
+  if (rows.length === 0) return null;
+  const top = rank >= n.max;
+  return (
+    <div class="sheet small" data-testid="per-rank">
+      <div class="label">{top ? t('skills.perRank.max') : t('skills.perRank.next', { rank: rank + 1 })}</div>
+      {rows.map((r) => (
+        <div key={r.name}>
+          <span>{r.name}</span>
+          {top ? r.now : `${r.now} → ${r.next}`}
+        </div>
+      ))}
+      <div class="dim">
+        {n.kind === 'skill'
+          ? t('skills.perRank.skill', { pct: Math.round(RANK_STEP * 100) })
+          : t('skills.perRank.passive')}
+      </div>
+    </div>
+  );
 }
 
 function nodeIcon(n: TreeNode): string {
@@ -109,7 +177,8 @@ function Detail(props: TreeProps & { at: number }) {
         {t(`skills.kind.${n.kind}`)}
         {n.max > 1 ? ` · ${t('skills.rankOf', { rank, max: n.max })}` : rank ? ` · ${t('skills.learned')}` : ''}
       </div>
-      <p>{nodeDesc(c, n)}</p>
+      <p>{nodeDesc(c, n, rank)}</p>
+      <PerRank c={c} n={n} rank={rank} />
       {params && (
         <div class="sheet small">
           {params['cost'] !== undefined && (

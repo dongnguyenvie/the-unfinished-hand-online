@@ -1,5 +1,19 @@
 # Decisions
 
+## The skill tree says what the next point adds (2026-12-01)
+
+The node detail showed a skill's base numbers and a passive's line only, so a player could not tell what a second or
+third point buys.
+
+- **A "with rank N" block** under the line of every node with more than one rank: each number now and after the point
+  (`now → next`), or the numbers at the highest rank. A skill lists its rank-scaled params (`coef`, `zoneCoef`,
+  `explodeCoef`: +10% of the base per rank above 1, `PASSIVE_RANK_STEP`); a passive lists its stat effects times the
+  rank, from the new generated `story.PASSIVE_EFFECTS` (stat effects only, the kinds the build scales).
+- **The skill's line reads at its rank**: `{coef}` in the description is the value at the current rank, not rank 1.
+- **Tree ranks only.** Gear that adds ranks (`Effect::Ranks`) and param effects change the live numbers on the server
+  but not this block; the block says so for skills. The client repeats the server's rule in `skill-rules.ts`
+  (`RANK_STEP`, `rankScaled`, `paramsAtRank`), each naming its Rust source.
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
