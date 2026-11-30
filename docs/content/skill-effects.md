@@ -638,8 +638,10 @@ together.
 Recipes in §3 meet this budget. PR A adds a debug-only check, behind `VITE_DEBUG_TOOLS`, that counts the strokes of
 each recipe at load and logs any recipe over its category's budget. It counts `onHit` for one monster struck, and
 the Low column as another hero's cast is drawn at Graphics Low: no wind-up, no `dashring`, `dots` or `sheet`, thin
-strokes ×0.45. At PR A, seven rows kept from before the phases are over (`mend`, `cinderstroke`, `pyreline`,
-`glaciate`, `backprop`, `rollout`, `correction`); PRs C to E rewrite them.
+strokes ×0.45. At PR A, six recipes kept from before the
+phases are over (`mend`, `cinderstroke`, `pyreline`, `icelance`, `backprop`, `rollout`); PRs C to E rewrite them. The
+class kits (issues 260 to 264) landed after this design's tables were written: where a table names a skill they cut,
+or misses one they added, the PR that writes that class's recipes goes by `content/`.
 
 ### 6.2 Pool sizes and the allocation rule
 
