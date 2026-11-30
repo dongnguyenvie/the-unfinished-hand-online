@@ -38,11 +38,18 @@ export const ZONE_BOUNTY_WORDS = 4;
 export const JOURNAL_PAGE_WORDS = 8;
 /** Pages a notebook may have at most (`NOTEBOOK_PAGES_MAX`): the stride of `JOURNAL_PAGE_WORDS`. */
 export const NOTEBOOK_PAGES = 8;
+/** Words of the attuned zones, the last words of the journal (bit `zoneBit`: its waystone, issue #239). */
+export const JOURNAL_WAYS_WORDS = 2;
 /** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, those open to take, the number
  *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows,
- *  then the torn pages found (`JOURNAL_PAGE_WORDS`). */
+ *  then the torn pages found (`JOURNAL_PAGE_WORDS`) and the attuned zones (`JOURNAL_WAYS_WORDS`). */
 export const ZONE_JOURNAL_WORDS =
-  1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS + JOURNAL_PAGE_WORDS;
+  1 +
+  2 * JOURNAL_SET_WORDS +
+  2 +
+  (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS +
+  JOURNAL_PAGE_WORDS +
+  JOURNAL_WAYS_WORDS;
 /** Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (0xFFFF: none), `dialogue id
  *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
 export const ZONE_DIALOGUE_WORDS = 4;
@@ -292,7 +299,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_trade(op: number, value: number): number;
   /** Progression step (P17), `ProgressOp` order; see `ZoneSim::zone_progress`. */
   zone_progress(op: number, a: number, b: number): number;
-  /** Waystone travel (P12) to zone `ow:<zx>:<zz>`; answered by a transfer or a `TransferRefused` event. */
+  /** Waystone travel (P12) to zone `ow:<zx>:<zz>`: free from a waystone, else a gold fare after a channel (`Recall`
+   *  events); ends in a transfer, a move inside the zone or a `TransferRefused` event. */
   zone_travel(zx: number, zz: number): number;
   /** Endgame step (P24, P25); see `ZoneSim::zone_endgame`. */
   zone_endgame(op: number, a: number): number;

@@ -27,10 +27,12 @@ pub enum GoldReason {
     Satchel,
     /// Rift rewards (§14.3).
     Rift,
+    /// The fare of a jump from away from a waystone (§13.8).
+    WaystoneFare,
 }
 
 impl GoldReason {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Loot,
         Self::Quest,
         Self::VendorSell,
@@ -43,6 +45,7 @@ impl GoldReason {
         Self::Vendetta,
         Self::Satchel,
         Self::Rift,
+        Self::WaystoneFare,
     ];
 
     /// `character_ledger.ref` and `economy_daily.reason`.
@@ -60,6 +63,7 @@ impl GoldReason {
             Self::Vendetta => "vendetta",
             Self::Satchel => "satchel",
             Self::Rift => "rift",
+            Self::WaystoneFare => "waystone_fare",
         }
     }
 }

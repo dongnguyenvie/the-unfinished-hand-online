@@ -260,6 +260,9 @@ export class SimRunner {
       case 'boardTake':
         z.zone_board_take(a.slot);
         break;
+      case 'travel':
+        z.zone_travel(a.zx, a.zz);
+        break;
       case 'emote':
         z.zone_emote(a.id);
         break;

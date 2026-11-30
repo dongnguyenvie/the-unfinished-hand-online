@@ -215,7 +215,8 @@ pub enum ActionOp {
     BoardTake {
         slot: u8,
     },
-    /// Jump from the waystone in reach to the attuned waystone of zone `ow:<zx>:<zz>` (P12).
+    /// Jump to the attuned waystone of zone `ow:<zx>:<zz>` (P12): free from a waystone in reach,
+    /// else for a gold fare after a channel.
     Travel {
         zx: i8,
         zz: i8,
