@@ -1,5 +1,22 @@
 # Decisions
 
+## Perf bench: fixed scenes, headed, and the GPU's watts (2026-11-30)
+
+Issue 173: a client change (renderer, frame loop, HUD, netcode) had no number to compare before and after on a real
+GPU. `pnpm perf:bench` (flows/perf-bench.mjs) and `pnpm perf:compare` (scripts/perf/compare.mjs) are that number.
+
+- **Headed, on the machine's GPU, never in GitHub Actions.** A headless or CI browser draws on a software or virtual
+  GPU and says nothing about players. Each worker runs it on its own machine (Mac, geekom) and compares two runs from
+  that machine only (docs/worker-rules.md).
+- **The production bundle** (`web: 'build'`) with the debug kit, not the vite dev server: dev serves modules one by one
+  and adds work a player never pays.
+- **A frame is a draw to the screen**, counted by a page hook (`scripts/e2e/lib/frames.mjs`), not a
+  `requestAnimationFrame` tick: the game's pacer skips ticks below its cap.
+- **Watts and Chrome CPU beside fps.** At the 60 Hz cap a Mac M4 holds 60 fps at Low and at Auto, so frame times hide
+  most changes; the GPU's watts (IOReport) and Chrome's CPU move first and are compared with their own thresholds. On
+  Windows the GPU's busy % comes from `typeperf` (no watts).
+- **Thresholds from two runs of main in a row** on the same machine; `--loose k` widens them on a noisy machine.
+
 ## Anonymous performance reports, on by default (2026-11-30)
 
 Issue 172: the frame budget is tuned on a few machines; players' machines were unknown. The client now sends a

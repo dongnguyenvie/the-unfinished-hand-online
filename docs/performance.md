@@ -10,6 +10,79 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Perf bench (2026-11-30)
+
+`pnpm perf:bench` and `pnpm perf:compare` (issue 173, [decisions.md](decisions.md) "Perf bench"): fixed scenes in
+headed Chrome on the machine's GPU, so a renderer, frame loop, HUD or netcode change has a before and after on one
+machine ([worker-rules.md](worker-rules.md)). Never in GitHub Actions.
+
+**Machine:** Mac mini Mac16,10, Apple M4 (10 cores, 16 GB), macOS (Darwin 25.1.0), one 60 Hz display;
+Chromium 158.0.8127.38 (the e2e harness's) headed, `ANGLE Metal Renderer: Apple M4`; window 1440 × 900 at device ratio 2.
+
+**Method:** `pnpm perf:bench` = `pnpm e2e perf-bench --headed` (`scripts/e2e/flows/perf-bench.mjs`): the e2e
+throwaway stack (its own containers and ports) with the **production web bundle** under `vite preview` (debug kit
+on), one level 30 Glossator in gear (`lvl30-geared`, god mode). Three scenes, each 10 s to settle and **60 s
+measured**, at Graphics **Low** then **Auto**:
+
+- **town**: Hearthmere's market with 20 extra figures (`__debug.crowd(20)`) and a say line every 1.5 s (the chat
+  limit is 1 a second).
+- **field**: Larkmeadow, W held while a right-drag turns the camera back and forth (the hero walks circles).
+- **boss**: the Spill Basin with the inkwell (rank 2, level 32), 4 inkblot elites and 4 wisps kept up, every skill
+  cast on the nearest foe each 250 ms.
+
+A frame is a draw into the screen (`scripts/e2e/lib/frames.mjs`); fps p5 is the 5th percentile of the frames drawn
+in each second; ft is the time between frames; long tasks from `PerformanceObserver`. GPU busy % and watts from
+IOReport and `ioreg` (macOS, lib/power.mjs) or `typeperf` (Windows, busy % only); Chrome CPU % from CDP (100 = one
+core). Output: `bench.json` and `bench.md` in `docs/playtest/runs/perf-bench/` (or `--out`); `PERF_SHOTS=1` adds a
+screenshot per scene. One run takes about 8 minutes.
+
+### Baseline, main at `d45c0294`, two runs in a row
+
+[Run 1](playtest/runs/perf-bench/main-1/report.md) / [run 2](playtest/runs/perf-bench/main-2/report.md) (one
+number where both agree):
+
+| Graphics | Scene | fps avg | fps p5 | ft p95 | ft p99 | >50 ms | >100 ms | long tasks | GPU busy % | GPU W | Chrome CPU % | scale |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| Low | town | 60 | 60 | 18.44 / 18.04 | 18.79 / 18.6 | 0 | 0 | 0 | 75.5 / 70.2 | 2.25 / 1.66 | 16.9 / 19.4 | 0.55 |
+| Low | field | 60 | 60 | 18.4 / 18.24 | 18.64 / 18.55 | 0 | 0 | 0 | 74.6 / 77.6 | 1.83 / 1.73 | 17.4 / 17.5 | 0.55 |
+| Low | boss | 60 | 60 | 18.31 / 18.24 | 18.73 / 18.69 | 0 | 0 | 0 | 83.4 / 81.2 | 2.84 / 2.31 | 45.8 / 38.3 | 0.55 |
+| Auto | town | 59.4 / 59.2 | 54 | 18.43 / 18.61 | 19.54 / 19.95 | 4 | 1 / 0 | 3 | 88.9 / 88.3 | 8.69 / 7.87 | 18.9 / 24.4 | 1.08 / 0.83 |
+| Auto | field | 58.6 / 59.4 | 53 / 55 | 18.91 / 18.39 | 22.05 / 20.81 | 7 / 5 | 1 / 0 | 6 / 4 | 96.1 / 97.9 | 13.19 / 16.84 | 28.6 / 19.5 | 0.9 / 0.91 |
+| Auto | boss | 57.8 / 58.3 | 51 / 49 | 19.63 / 19.69 | 31.81 / 26.92 | 5 / 4 | 1 / 4 | 5 / 4 | 93.4 / 89.8 | 14.44 / 11.92 | 35.6 / 36.2 | 0.53 / 0.56 |
+
+- **Low holds the 60 Hz cap everywhere** with no frame over 50 ms and no long task, at about 2 W of GPU. Frame times
+  sit at the display's 16.7 ms with p95 near 18.4 ms: on this Mac a change shows first in **GPU watts** and
+  **Chrome CPU**, then in frame times once the frame no longer fits.
+- **Auto runs the GPU near full** (88–98 % busy, 8–17 W) and pays for it: fps p5 49–55, 4–7 frames over 50 ms a
+  minute, and a few long tasks (64–109 ms) in every Auto scene, at the moments its scale steps (the canvas resizes).
+  In the boss fight it settles at scale 0.53–0.56 and ratio 1, Low's size with high quality.
+- **Run-to-run noise:** Low moves by under 0.6 W and 8 points of CPU; Auto by up to 3.7 W, 9 points of CPU, 5 ms of
+  p99 and 3 frames over 100 ms, because its adaptive scale lands differently each run. `perf:compare`'s thresholds
+  sit above every change seen between the two runs in either direction: run 1 against run 2 and run 2 against run 1
+  report **no regression** ([compare](playtest/runs/perf-bench/main-1-vs-main-2.md)).
+
+### A deliberate slowdown: Graphics forced to High
+
+`setGraphics` patched for one run to apply `GRAPHICS.high` whatever the mode (never committed),
+[run](playtest/runs/perf-bench/forced-high/report.md), then `pnpm perf:compare main-1/bench.json
+forced-high/bench.json` ([table](playtest/runs/perf-bench/main-1-vs-forced-high.md)): **15 regressions, exit 1**,
+all at Low, where the scale went 0.55 → 1 and the ratio 1 → 2:
+
+| Scene (Low) | fps avg | fps p5 | ft p95 | ft p99 | GPU busy % | GPU W |
+| --- | --: | --: | --: | --: | --: | --: |
+| town | 60 → 58.1 ✗ | 60 → 51 ✗ | 18.44 → 19.87 | 18.79 → 21.01 | 75.5 → 97.9 ✗ | 2.25 → 17.5 ✗ |
+| field | 60 → 53 ✗ | 60 → 50 ✗ | 18.4 → 21.81 ✗ | 18.64 → 22.27 | 74.6 → 98.3 ✗ | 1.83 → 16.46 ✗ |
+| boss | 60 → 42.3 ✗ | 60 → 30 ✗ | 18.31 → 33.29 ✗ | 18.73 → 40.56 ✗ | 83.4 → 100 ✗ | 2.84 → 16.13 ✗ |
+
+Auto already starts at high quality and adapts its scale down, so the patch left it within noise there (no flag):
+the compare tells a real change from run-to-run noise.
+
+### Windows
+
+The geekom baseline (Ryzen 9 8945HS, Radeon 780M) is pending: it is run there after the Graphics work of #168
+lands. The flow runs on Windows as on the Mac; GPU busy % there comes from `typeperf` (no watts), and its ratio is 1
+(`PERF_DPR`).
+
 ## Windows (geekom): sign-in before the world (2026-11-30)
 
 Players on Windows said the game lags and that signing up "is stuck" (Mac players did not). Measured on the GEEKOM A8

@@ -171,6 +171,7 @@ async function runFlow(name, stack, browser, debug) {
   const failed = report.failed || error;
   const verdict = report.write({
     stack,
+    headed: flag('--headed'),
     error,
     logs: failed ? { api: stack.logTail('api'), game: stack.logTail('game') } : {},
   });
