@@ -324,7 +324,9 @@ export default {
     const topUp = async () => {
       const mobs = (await a.probe()).mobs ?? [];
       for (const f of FOES) {
-        const have = mobs.filter((m) => m.archetype === f.monster).length;
+        // By the monster's key: the inkblot is drawn as a puffcap, so its archetype never matched and 4 more were
+        // spawned every 2 s (up to 640 figures by the run's end, before issue 170).
+        const have = mobs.filter((m) => m.key === f.monster).length;
         if (have < f.keep) {
           await c.debug.op(a.id, 'spawn', { monster: f.monster, rank: f.rank, level: f.level, count: f.keep - have });
         }

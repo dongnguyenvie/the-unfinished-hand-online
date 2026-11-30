@@ -356,8 +356,8 @@ export class Renderer {
       // The step down just before is judged once, at this decision.
       const judged = p.downGpu;
       p.downGpu = 0;
-      if (judged && judged - gpu < judged * 0.03) {
-        // It took less than 3 % off the frame: the figures, not the world, fill it. Undone, and held.
+      if (judged && judged - gpu < Math.max(judged * 0.015, 0.2)) {
+        // It took less than 1.5 % (0.2 ms) off the frame: the figures, not the world, fill it. Undone, and held.
         next = p.downFrom;
         p.noGain = p.downFrom;
         p.settle = 0;

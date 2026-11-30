@@ -1722,7 +1722,8 @@ change.
 - **Graphics Auto** (`renderer.js` `adapt`, issue 170) settles, then holds. After it is chosen and at each zone load it
   moves the world pass's internal scale for up to 8 s (or until 4 decisions in a row leave it) to keep the GPU near
   65 % of a 60 Hz frame (50 % on battery, where the browser has `navigator.getBattery`), with hysteresis: down over
-  120 % of that, up under 80 % only twice in a row and never back to a scale it stepped down from. Then it holds the
+  120 % of that, up under 80 % only twice in a row and never back to a scale it stepped down from; a step down that
+  takes less than 1.5 % off the frame (the figures fill it, not the world) is undone and ends the settle. Then it holds the
   scale through play and does what play asked only at a settle point: a zone load, or a menu, the map, Settings or the
   window put aside. The canvas' pixel ratio (a resize) changes only at those points. Frames far over their time for
   about 3 s still take the world scale a step down. Without a GPU timer (ANGLE Metal) it times one whole frame in 20
