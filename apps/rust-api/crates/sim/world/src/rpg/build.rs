@@ -592,6 +592,20 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
         }
     }
 
+    // Effects that hold while a status does (The Red Pen). Last, so that the trigger rules of
+    // the sources above keep their ids (and with them their internal cooldowns) while it
+    // comes and goes.
+    for s in input.statuses {
+        let Some(def) = db.statuses.get(s.id.index()) else {
+            continue;
+        };
+        for e in &def.effects {
+            if let Some(resolved) = resolve_effect(db, e, s.potency) {
+                out.push(resolved, 1.0);
+            }
+        }
+    }
+
     out
 }
 

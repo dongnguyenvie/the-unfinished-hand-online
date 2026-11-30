@@ -106,6 +106,7 @@ const BEHAVIOR: Record<string, SkillFxRecipe> = {
   barrier: { stamps: [worn('hex', 1.25, 0.9, 0.9)] },
   chain: { stamps: [upright('burst', 'aim', 0.6, 0.25, 1)], scatter: scatter('spark', 'aim', 7) },
   trap: { stamps: [flat('mark', 'aim', 0, 0.9)] },
+  inscribe: { stamps: [flat('mark', 'aim', 0, 0.9), flat('asterisk', 'aim', 1, 0.9)] },
   mark: { stamps: [flat('sigil', 'aim', 1.2, 0.9)] },
   beam: { stamps: [line('lane', 8, 0.7, 0.5)] },
   // The aim of a swap is where its partner stood: both ends are marked.
@@ -222,18 +223,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   redline: {
     stamps: [flat('underline', 'aim', 1.4, 0.7, RED), upright('asterisk', 'aim', 0.55, 0.45, 1.6, RED)],
   },
-  whiteout: {
-    stamps: [flat('shock', 'self', 0, 0.55, WHITE), flat('sheet', 'self', 1.6, 0.7, FROST)],
-    scatter: scatter('puff', 'self', 12, WHITE, 2.6, 0.8, 0.7, 0, 0.32),
-  },
   stet: {
     stamps: [worn('hex', 1.2, 0.9, 0.9, MUSTARD), worn('asterisk', 0.4, 0.8, 2.4, MUSTARD)],
   },
-  footnote: { stamps: [flat('asterisk', 'aim', 1, 1.3, VIOLET), flat('mark', 'aim', 0, 1.3, VIOLET)] },
-  correction: {
-    stamps: [upright('caret', 'self', 0.55, 0.9, 2.5, FROST), flat('ring', 'self', 1.6, 0.5, FROST)],
-    scatter: scatter('heal', 'self', 7, FROST, 0.6, 1.1, 0, 0, 0.16, 0.9),
+  write_word: {
+    stamps: [flat('asterisk', 'aim', 0.9, 1.1, VIOLET), flat('loop', 'aim', 0, 0.6, INK)],
+    scatter: scatter('mote', 'aim', 5, INK, 0.4, 1.4),
   },
+  read_aloud: {
+    stamps: [flat('shock', 'self', 3, 0.5, VIOLET), flat('scrawl', 'self', 2.4, 0.8, INK)],
+    scatter: scatter('mote', 'self', 8, INK, 1.6, 1.2),
+  },
+  footnote: { stamps: [flat('asterisk', 'aim', 1, 1.3, VIOLET), flat('mark', 'aim', 0, 1.3, VIOLET)] },
   turnpage: {
     stamps: [line('lane', 7, 0.9, 0.45, DUST), upright('sheet', 'self', 0.9, 0.6, 1)],
     scatter: scatter('leaf', 'line', 12, WHITE, 0.8, 1.6),
@@ -247,13 +248,6 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     scatter: scatter('mote', 'self', 8, INK, 0.5, 1.8, 1.4, 6, 0.12),
   },
   circle: { stamps: [flat('loop', 'aim', 0, 1.2, RED)] },
-  underline: {
-    stamps: [flat('underline', 'self', 1.5, 0.9, RED), worn('asterisk', 0.3, 0.7, 2.4, RED)],
-  },
-  ditto: {
-    stamps: [worn('caret', 0.32, 0.7, 2.4, INK), flat('loop', 'self', 1.3, 0.8, INK)],
-    scatter: scatter('mote', 'self', 6, INK),
-  },
   palimpsest: {
     stamps: [flat('sheet', 'self', 3.2, 1.1, DUST), flat('scrawl', 'self', 5, 1.2, VIOLET)],
     scatter: scatter('leaf', 'self', 18, WHITE, 5, 2.6),
@@ -273,10 +267,6 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   redpen: {
     stamps: [flat('loop', 'self', 0, 1.2, RED), flat('zone', 'self', 0, 1.2, RED)],
     scatter: scatter('spark', 'self', 12, RED, 4, 2),
-  },
-  blankpage: {
-    stamps: [flat('sheet', 'self', 0, 1.2, WHITE), flat('shock', 'self', 0, 0.7, WHITE)],
-    scatter: scatter('leaf', 'self', 24, WHITE, 5, 2.4),
   },
 };
 

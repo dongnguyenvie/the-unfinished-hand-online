@@ -890,10 +890,11 @@ pub(super) fn spawn_body(
     bond: u8,
     restore: f32,
 ) {
-    appear(w, a, i, p, kind, bond, None, restore);
+    appear(w, a, i, p, kind, bond, None, restore, None);
 }
 
-/// Puts a new `kind` into pool slot `p`, formation place `i`, with `hp_frac` of its life.
+/// Puts a new `kind` into pool slot `p`, formation place `i`, with `hp_frac` of its life; at
+/// `at`, or else beside its owner.
 #[allow(clippy::too_many_arguments)]
 fn appear(
     w: &mut ZoneWorld,
@@ -904,11 +905,12 @@ fn appear(
     bond: u8,
     soldier: Option<Soldier>,
     hp_frac: f32,
+    at: Option<(f32, f32)>,
 ) {
     let Some(d) = def(w, kind) else {
         return;
     };
-    let (x, z) = beside(w, a, i, 1.6, d.radius);
+    let (x, z) = at.unwrap_or_else(|| beside(w, a, i, 1.6, d.radius));
     let generation = w.pets.list[p].generation.wrapping_add(1);
     w.pets.list[p] = Pet {
         used: true,
@@ -987,7 +989,8 @@ fn draft_slot(
 
 /// Draws `count` sketch soldiers of `kind` for avatar `a`, as `soldier`, for `seconds` (0: the
 /// kind's `fade`), at most `cap` of the kind from this source (a draft outside the cap takes
-/// none).
+/// none). They appear at `at`, or else beside the avatar.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draft(
     w: &mut ZoneWorld,
     a: usize,
@@ -996,6 +999,7 @@ pub(crate) fn draft(
     cap: usize,
     seconds: f32,
     soldier: Soldier,
+    at: Option<(f32, f32)>,
 ) {
     let Some(d) = def(w, kind).filter(|d| d.pool == PetPool::Sketch) else {
         return;
@@ -1011,7 +1015,17 @@ pub(crate) fn draft(
         };
         despawn(w, p);
         let i = PET_SLOTS + (p - w.pets.sketch_slot(a, 0));
-        appear(w, a, i, p, kind, 1, Some(Soldier { left, ..soldier }), 1.0);
+        appear(
+            w,
+            a,
+            i,
+            p,
+            kind,
+            1,
+            Some(Soldier { left, ..soldier }),
+            1.0,
+            at,
+        );
     }
 }
 
@@ -1885,6 +1899,14 @@ fn upkeep(w: &mut ZoneWorld, a: usize) {
             sketch(w, a, i);
         }
     }
+}
+
+/// A live sketch soldier of avatar `a` stands within `r` of `(x, z)`.
+pub(crate) fn soldier_near(w: &ZoneWorld, a: usize, x: f32, z: f32, r: f32) -> bool {
+    (0..SKETCH_SLOTS).any(|j| {
+        let pet = &w.pets.list[w.pets.sketch_slot(a, j)];
+        pet.live() && pet.soldier.is_some() && len2(pet.x - x, pet.z - z) <= r * r
+    })
 }
 
 /// A companion's attack reach from its body's edge (Long Bow stretches a soldier's).

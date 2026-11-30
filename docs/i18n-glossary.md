@@ -105,6 +105,13 @@ Capitalize a status name where a line means the status.
 | Swap places             | đổi chỗ                             |
 | Evade                   | Né Tránh                            |
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
+| Root, Rooted            | Trói chân, Bị Trói Chân             |
+| Word (a glyph)          | Chữ                                 |
+| Word of Night / Fire / Iron / Binding | Chữ Đêm / Chữ Lửa / Chữ Sắt / Chữ Trói |
+| Blot                    | Vết Nhòe                            |
+| Annotated               | Được Chú Thích                      |
+| Sketch soldier          | lính phác thảo (draft: lính nháp)   |
+| Drying (Wet Ink)        | Khô Mực                             |
 | Crowd control           | khống chế                           |
 | Elite / Boss / Elder    | tinh anh / trùm / lão đại           |
 | Nemesis                 | túc địch (title case: Túc Địch)     |

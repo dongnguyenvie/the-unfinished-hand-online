@@ -70,7 +70,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     mastery(&mut cx);
     pets(&mut cx);
     companions(&mut cx);
-    spreads(&mut cx);
+    actions(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -278,68 +278,89 @@ fn pets(cx: &mut Ctx) {
             );
         }
     }
-    for (i, a) in db.aspects.rows().iter().enumerate() {
-        for e in &a.effects {
-            let Effect::Trigger { actions, .. } = e else {
-                continue;
-            };
-            let ok = actions.iter().all(|action| match *action {
-                TriggerAction::Sketch {
-                    pet, count, cap, ..
-                } => {
-                    sketch(db, pet)
-                        && (1..=TRIGGER_SOLDIERS_MAX).contains(&cap)
-                        && (1..=cap).contains(&count)
-                }
-                _ => true,
-            });
-            if !ok {
-                cx.err(
-                    Kind::Aspect,
-                    i,
-                    &a.key,
-                    format!(
-                        "a `sketch` action draws a sketch soldier, `count` <= `cap` <= {TRIGGER_SOLDIERS_MAX}"
-                    ),
-                );
-            }
-        }
-    }
 }
 
-/// A `spread` action reads the foe that died, so only an `on: kill` trigger can run it.
-fn spreads(cx: &mut Ctx) {
-    let db = cx.db;
-    let bad = |effects: &[Effect]| {
-        effects.iter().any(|e| {
-            let Effect::Trigger { on, actions, .. } = e else {
-                return false;
-            };
-            actions.iter().any(|a| {
-                matches!(*a, TriggerAction::Spread { count, radius, .. }
-                    if *on != TriggerOn::Kill || count == 0 || radius <= 0.0)
-            })
-        })
-    };
-    let say = "a `spread` action needs an `on: kill` trigger, a `count` and a `radius`";
+/// Every effect list in the content, with the row that holds it.
+fn effect_lists(db: &ContentDb) -> Vec<(Kind, usize, &str, &[Effect])> {
+    let mut out = Vec::new();
     for (i, s) in db.skills.rows().iter().enumerate() {
-        if bad(&s.enhance.effects) || s.upgrades.iter().any(|u| bad(&u.effects)) {
-            cx.err(Kind::Skill, i, &s.key, say);
+        out.push((Kind::Skill, i, s.key.as_str(), &s.enhance.effects[..]));
+        for u in &s.upgrades {
+            out.push((Kind::Skill, i, s.key.as_str(), &u.effects[..]));
         }
     }
     for (i, p) in db.passives.rows().iter().enumerate() {
-        if bad(&p.effects) {
-            cx.err(Kind::Passive, i, &p.key, say);
-        }
+        out.push((Kind::Passive, i, p.key.as_str(), &p.effects[..]));
     }
     for (i, p) in db.key_passives.rows().iter().enumerate() {
-        if bad(&p.effects) {
-            cx.err(Kind::KeyPassive, i, &p.key, say);
-        }
+        out.push((Kind::KeyPassive, i, p.key.as_str(), &p.effects[..]));
     }
     for (i, a) in db.aspects.rows().iter().enumerate() {
-        if bad(&a.effects) {
-            cx.err(Kind::Aspect, i, &a.key, say);
+        out.push((Kind::Aspect, i, a.key.as_str(), &a.effects[..]));
+    }
+    for (i, s) in db.statuses.rows().iter().enumerate() {
+        out.push((Kind::Status, i, s.key.as_str(), &s.effects[..]));
+    }
+    out
+}
+
+/// What a trigger's actions need of their trigger: a `spread` reads the foe that died, a
+/// `sketch` draws a soldier the sim's pool holds (`near` looks at the spot of a kill), and a
+/// free `cast` aims where the cast in progress does.
+fn actions(cx: &mut Ctx) {
+    let db = cx.db;
+    for (kind, i, key, effects) in effect_lists(db) {
+        for e in effects {
+            let Effect::Trigger { on, actions, .. } = e else {
+                continue;
+            };
+            for action in actions {
+                match *action {
+                    TriggerAction::Spread { count, radius, .. }
+                        if *on != TriggerOn::Kill || count == 0 || radius <= 0.0 =>
+                    {
+                        cx.err(
+                            kind,
+                            i,
+                            key,
+                            "a `spread` action needs an `on: kill` trigger, a `count` and a `radius`",
+                        );
+                    }
+                    TriggerAction::Sketch {
+                        pet,
+                        count,
+                        cap,
+                        near,
+                        ..
+                    } => {
+                        if !(sketch(db, pet)
+                            && (1..=TRIGGER_SOLDIERS_MAX).contains(&cap)
+                            && (1..=cap).contains(&count))
+                        {
+                            cx.err(
+                                kind,
+                                i,
+                                key,
+                                format!(
+                                    "a `sketch` action draws a sketch soldier, `count` <= `cap` <= {TRIGGER_SOLDIERS_MAX}"
+                                ),
+                            );
+                        }
+                        if near < 0.0 || (near > 0.0 && *on != TriggerOn::Kill) {
+                            cx.err(
+                                kind,
+                                i,
+                                key,
+                                "a `sketch` with `near` needs an `on: kill` trigger",
+                            );
+                        }
+                    }
+                    TriggerAction::Cast { .. } if *on != TriggerOn::Cast => {
+                        cx.err(kind, i, key, "a `cast` action needs an `on: cast` trigger");
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 }

@@ -120,10 +120,15 @@ or `resource_full` (format 33: the resource at its max, which a fill with `overf
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit`, `element` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`,
-`sketch` actions). `sketch` (aspects only, #189) is `{ pet, count, cap, power, duration }`: it calls `count` sketch
+`sketch` and `cast` actions). `sketch` (#189) is `{ pet, count, cap, power, duration, near? }`: it calls `count` sketch
 soldiers of `pet` at `power` (a `Num`, share of a full soldier's life and damage) for `duration` seconds, at most `cap`
-of them out from it; `1 <= count <= cap <= 2`. A skill's behaviour is one of 18 coded behaviours (`melee` … `beam`, the
-tamer's `summon`, `command`, `rally`, and `swap`) with data parameters. A `swap` skill trades places with a partner
+of them out from triggers; `1 <= count <= cap <= 2`. With `near` (format 34, only `on: kill`) it draws only for a foe
+that fell within that many metres of one of the owner's soldiers, where it fell, on the next tick. `cast { skill }`
+(format 34, only `on: cast`) casts `skill` free, aimed where the triggering cast aimed: no cost, cooldown or cast
+triggers, and never a skill whose own status casts for free. A status may carry `effects` (format 34): they hold while
+the status does, gathered into the build like a passive's, a `Num` reading the status's potency. A skill's behaviour is
+one of 19 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap` and `inscribe`) with data
+parameters. A `swap` skill trades places with a partner
 within `range`: `with` 0 takes only a companion of the caster, 1 a sketch soldier too, 2 a monster too; around where the
 partner arrives (`radius`) foes get `knock` and `coef`, a creature then Taunts them (`taunt`), and a swapped monster is
 Stunned (`stun`). Any skill with `charges` holds that many uses, each coming back after `cooldown`, one after another. A
@@ -184,6 +189,24 @@ the Hearthfire Brand: a Barrier on each Burning kill while it burns). A `barrier
 also strikes every monster that near). The trigger action `spread {status, count, radius}` (only `on: kill`) copies
 the dead foe's `status` to the foes nearest it. The stats `holdDecay` (the resource does not decay) and `tauntedLess`
 (Taunted monsters deal that much less to the avatar) are the Warden's Unbroken.
+
+**Written Words** (the Glossator, #264, [classes.md §8](../docs/content/classes.md#8-glossator--chú-giải-sư); format
+34). An `inscribe` skill writes `count` glyphs, one at the aim (under the caster for a `self` skill), the rest on a ring
+of `scatter`. `word` names the ink (1 Night, 2 Fire, 3 Iron, 4 Binding); without it a glyph takes the ink of the
+caster's last basic attack, by its element, and each further one the next ink. A writer keeps `glyphs` of them (at most
+8; past that the oldest goes) for `glyphLife` s; with `step` 1 a foe walking in sets one off once `arm` s have passed.
+A Word that goes off hits for `coefWord` in its element within `radius`, with its ink's numbers: Night `nightSlow`
+(`slowDur`) and `nightVuln`, Fire `fireBurn` (`burnDur`), Iron `ironStun`; Binding keeps the row's `root` and `vuln`.
+`speak` 1 sets off every glyph of the caster in the order written (on an `inscribe`, those just written too): `delay`
+and `stagger` pace them, `runOn` (each this much stronger than the one before), `reads` (times each is read), `linger`
+(they stay for one more reading), `extraWord` (copies of the last one), `wordFreeze` (seconds), `coefRead` (the
+reading's multiplier, which skill ranks raise) and `markedInk` (the share by which spent ink counts more on a foe the
+reader Marked). A `nova` with `speak` and no `coef` only reads, and is not cast with nothing written. `annotate` 1 on a
+`mark` leaves Annotated too: a Word on that foe goes off twice. A `dash` with `dogEar` 1 writes a Word of Night halfway
+along. A `chain`'s `jumpInk` writes that much resource a jump. A finisher (a drafting `summon`, a `beam` or a `speak`)
+cast with `blotAt` or more of the resource leaves a Blot (`coefBlot`, `blotRadius`, a slow pool for `blotDur` s); one with `dittoAt` or more is struck twice
+(`beam`); `leaveInk` is how much of the resource a `consume` leaves. A `buff` with `extraJumps` or `killRefill` adds
+them to what its status does while it holds (The Red Pen).
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

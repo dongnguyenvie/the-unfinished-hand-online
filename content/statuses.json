@@ -236,31 +236,6 @@
     "mods": [{ "stat": "moveSpeed", "value": 0.05 }]
   },
   {
-    "id": "underlined",
-    "kind": "buff",
-    "stacking": "refresh",
-    "mods": [
-      {
-        "stat": "damage",
-        "value": {
-          "x": 1
-        },
-        "more": true
-      }
-    ]
-  },
-  {
-    "id": "ditto",
-    "kind": "buff",
-    "stacking": "stack",
-    "max_stacks": 2,
-    "cast_bonus": {
-      "tag": "core",
-      "more": 0.5,
-      "consume": true
-    }
-  },
-  {
     "id": "taunted",
     "kind": "debuff",
     "stacking": "refresh",
@@ -302,5 +277,23 @@
     "kind": "buff",
     "stacking": "refresh",
     "mods": [{ "stat": "attackSpeed", "value": { "x": 1 } }]
+  },
+  {
+    "id": "rooted",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "slow"
+  },
+  {
+    "id": "annotated",
+    "kind": "debuff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "redpen",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [168, 52, 44],
+    "effects": [{ "trigger": { "on": "cast", "tag": "basic", "actions": [{ "cast": { "skill": "redline" } }] } }]
   }
 ]

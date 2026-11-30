@@ -1,5 +1,44 @@
 # Decisions
 
+## Glossator kit: written Words (2026-12-01)
+
+Issue 264 ([classes.md §8 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 34, one past the base: the content
+gained the `inscribe` behaviour, the `cast` trigger action, `near` on `sketch` and a status's `effects`. The zone wire
+and the render contract (4) are the base's. `TREE_VERSION` 3: five skills are cut here (§8 lists six; #267 already
+took Skip to the Margin out for Transpose), so every character that spent anything gets the free respec. Deploy server and web at the same commit.
+
+**Words.**
+
+- A written Word is the cast that wrote it, waiting. It goes off with the writer's numbers as they were when written;
+  Read Aloud adds its own: the spent ink, its rank (`coefRead`, since it has no `coef` that a rank could raise), Run-on
+  and Scholiast. Read Aloud is refused with nothing written, and costs and cools down nothing then. Its cooldown of 3 s
+  and the damage numbers are first values.
+- Footnote's Word of Binding shares the three-Word limit with Write a Word: past it, the writer's oldest goes. Ibid.
+  writes two on a ring of 1.6.
+- Only Living Word and Footnote go off underfoot. Dog-Ear's Word of Night is written halfway along the dash and waits
+  to be read. Turn the Page's `generate` is gone: its `fill` already wrote that ink.
+- **A finisher's Blot** is decided by the ink held when it is cast, as is Overwrite's second Strikethrough. The Blot
+  lands 0.25 s after what it was written under. The First Draft spends no ink and leaves none.
+
+**Other rules.**
+
+- **The Red Pen** is a buff whose status carries a `cast` trigger: every basic casts Redline free, with no cost,
+  cooldown or cast triggers, aimed where the basic was. A status that casts for free cannot be cast for free.
+- **Pentimento** draws its soldier the tick after the kill, since a soldier's own blow can be the kill and nothing is
+  drawn while the companions move. It counts as an aspect's soldier, so it shares that cap of two with Rough Sketch,
+  and gives way to a drafted one when the pool is full.
+- **Smudged** raises the burst of the three draft skills, so it adds to Rough Edges. Soldiers that Pentimento or Rough
+  Sketch draw do not burst.
+- **Where §8 names no enhancement** (new and reshaped skills): Write a Word's Words deal 20% more, Footnote's cooldown is
+  2 s shorter, Read Aloud's ink counts 25% more per point, Palimpsest's cooldown is 12 s shorter, The Red Pen's 14 s.
+- The validator takes a `cast` action only on `on: cast`, and a `sketch` with `near` only on `on: kill`.
+
+**Not built.** Words are not sent to the client, like traps: a player sees the cast and the Word going off, but no
+letters on the ground (§11 row 19, issue 209) and no count on the hero plate (row 18, issue 208).
+
+**`class_dps`** writes three Words before it reads them. The Glossator now sits near the median at 30 / 60 / 99
+([balance.md](content/balance.md)); its old pack lead came from Whiteout, which §8 cuts.
+
 ## Emberwright kit (2026-12-01)
 
 Issue 261 ([classes.md §4 and §11](content/classes.md)). The Heat rules were on the base (#205, #204); this is the
