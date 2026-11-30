@@ -1,5 +1,15 @@
 # Decisions
 
+## A ready quest is bit 14 of the saved stage, not bit 15 (2026-12-01)
+
+- **Bug:** `rb_game_host::zone::quests` marked a quest waiting at its turn-in NPC with bit 15 of
+  `QuestDto.stage` (`0x8000`). `character_quests.stage` is a `smallint`, and `validate_save` rejects a save whose
+  stage is above `i16::MAX`, so from the moment a quest became ready **every** save of that character was
+  `Rejected` (flagged `range`), the zone-change handoff with it. The next zone loaded the last accepted save:
+  the quest went back to how it was before (and gold, XP and items earned since went with it).
+- **Fix:** `READY_BIT` is `0x4000`. Stages are `u8`, so bit 14 never collides with one, and a compile-time assert
+  keeps it inside `i16`. No stored row holds bit 15 (those saves never landed), so no migration.
+
 ## Cloned defensives and ultimates get their own profiles; the Cyborg's coefficients were not scaled anywhere (#201, 2026-12-01)
 
 - **The Cyborg's coefficients are used as written.** The sim multiplies `coef` by the weapon roll of every class
@@ -2827,7 +2837,7 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Turn-in.** A quest with no `turn_in` completes where its last stage ends (as `rb_sim_content` documents); the spec's
   "the giver when absent" is fixed in mmo.md §12.1. A `choose` reward needs `QuestTurnIn{pick}`; otherwise a `Talk` to
   the turn-in NPC hands it in.
-- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage`, a bounty's fill and
+- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage` (bit 14 since 2026-12-01, see the top entry), a bounty's fill and
   the picked branch ride after the four counters, an active quest's fail time is `available_unix_ms`. Saves upsert
   only rows that changed since the load. Account flags and counters live in the character's log for now; world
   flags and counters in the zone (not persisted yet: §5.4 zone state takes them with P23/P28).
