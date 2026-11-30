@@ -100,3 +100,47 @@ export function saveSettings(s: MmoSettings, userId?: string): void {
     // Private mode
   }
 }
+
+/**
+ * The touch-screen settings (client.md §9.5): per device, never per account and never sent to the server, so a phone
+ * and a desktop on one account keep their own. They change nothing outside touch mode. A new one (a camera view, say)
+ * is a field here, a default, a line in `parseTouch` and a row in the settings panel's `TOUCH_ROWS`.
+ */
+export interface TouchSettings {
+  /** The compact phone HUD: a slim player strip, three icon buttons, the tracker as one line. On by default. */
+  compactHud: boolean;
+  /** No player frame at all; the hero's own health bar shows over its head instead. Off by default. */
+  hideFrame: boolean;
+}
+
+const TOUCH_SETTINGS_KEY = 'mmo.touch.v1';
+const DEFAULT_TOUCH: TouchSettings = { compactHud: true, hideFrame: false };
+
+function parseTouch(raw: string | null): TouchSettings {
+  if (!raw) return { ...DEFAULT_TOUCH };
+  try {
+    const p = JSON.parse(raw) as Partial<Record<keyof TouchSettings, unknown>>;
+    return {
+      compactHud: typeof p.compactHud === 'boolean' ? p.compactHud : DEFAULT_TOUCH.compactHud,
+      hideFrame: typeof p.hideFrame === 'boolean' ? p.hideFrame : DEFAULT_TOUCH.hideFrame,
+    };
+  } catch {
+    return { ...DEFAULT_TOUCH };
+  }
+}
+
+export function loadTouchSettings(): TouchSettings {
+  try {
+    return parseTouch(localStorage.getItem(TOUCH_SETTINGS_KEY));
+  } catch {
+    return { ...DEFAULT_TOUCH };
+  }
+}
+
+export function saveTouchSettings(s: TouchSettings): void {
+  try {
+    localStorage.setItem(TOUCH_SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // Private mode
+  }
+}

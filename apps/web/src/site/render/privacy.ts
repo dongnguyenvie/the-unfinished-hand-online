@@ -24,6 +24,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   mended: ['mmo.mended.<hero>'],
   menuHint: ['mmo.hint.player-menu'],
   install: ['mmo.install_hint'],
+  touch: ['mmo.touch.v1'],
 };
 
 const CONTACT = '<a href="mailto:dongnguyenvie@gmail.com">dongnguyenvie@gmail.com</a>';

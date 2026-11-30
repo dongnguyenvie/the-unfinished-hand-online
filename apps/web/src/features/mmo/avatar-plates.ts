@@ -36,6 +36,8 @@ export class AvatarPlates {
   private frame = 0;
   /** Settings > Health bars over heroes: the bar shows at full HP and our own hero has one (issue 110). */
   bars = true;
+  /** Our own hero's bar shows whatever `bars` says: the touch HUD with its player frame hidden (client.md §9.5). */
+  ownBar = false;
 
   constructor(
     private readonly view: PencilView,
@@ -60,7 +62,7 @@ export class AvatarPlates {
   ): void {
     const colour = flags & (AGGRESSOR | RED_NAME);
     // Our own plate shows the name once it has a colour; without one it is the bar alone (and only with the setting).
-    if (!name || e.dead || (own && colour === 0 && !this.bars)) return;
+    if (!name || e.dead || (own && colour === 0 && !this.bars && !this.ownBar)) return;
     const bare = own && colour === 0;
     const dx = e.x - playerX;
     const dz = e.z - playerZ;
@@ -95,7 +97,7 @@ export class AvatarPlates {
       n.sub.textContent = t('hud.plateLevel', { level });
     }
     const hp = Math.round(hpFrac * 100);
-    const barOn = this.bars || hp < 100;
+    const barOn = this.bars || hp < 100 || (own && this.ownBar);
     if (n.barOn !== barOn) {
       n.barOn = barOn;
       n.bar.style.display = barOn ? '' : 'none';

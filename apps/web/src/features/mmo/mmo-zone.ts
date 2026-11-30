@@ -258,6 +258,8 @@ export interface MmoZoneOptions {
   frameRate: number;
   /** Health bars over heroes, own included (`MmoZoneHandle.setHealthBars` changes it). */
   healthBars: boolean;
+  /** Our own hero's health bar whatever `healthBars` says (`MmoZoneHandle.setOwnBar` changes it). */
+  ownBar: boolean;
   onDeadChange(dead: boolean): void;
   onTransfer(tr: ZoneTransferInfo): void;
   /**
@@ -298,6 +300,8 @@ export interface MmoZoneHandle {
   setFrameRate(fps: number): void;
   /** Settings > Health bars over heroes (issue 110). */
   setHealthBars(on: boolean): void;
+  /** The touch HUD without its player frame: our own health bar always shows over the hero (client.md §9.5). */
+  setOwnBar(on: boolean): void;
   useSlot(i: number): void;
   /** The touch Attack button: the prompt's use or talk, else the target or the nearest monster (client.md §9.5). */
   attack(): boolean;
@@ -384,6 +388,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests, walk } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   avatarPlates.bars = opts.healthBars;
+  avatarPlates.ownBar = opts.ownBar;
   const bubbles = new ChatBubbles(view, opts.plateRoot);
   const mapFrame: MapFrame = {
     x: 0,
@@ -1951,6 +1956,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     setFrameRate: (fps) => engine?.setFrameRate(fps),
     setHealthBars: (on) => {
       avatarPlates.bars = on;
+    },
+    setOwnBar: (on) => {
+      avatarPlates.ownBar = on;
     },
     useSlot,
     attack,

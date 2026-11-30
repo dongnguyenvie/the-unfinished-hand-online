@@ -4,8 +4,10 @@
 // The stick writes the zone's stick at input rate and nothing here runs per frame.
 import { useRef } from 'preact/hooks';
 
+import { canFullscreen, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t } from '../../shared/i18n';
 import { glyph } from '../world/icons';
+import { Btn } from './economy-ui';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
 
@@ -169,6 +171,60 @@ export function RotateHint() {
         }}
       />
       <p>{TEXT.rotate}</p>
+    </div>
+  );
+}
+
+/**
+ * The compact touch HUD keeps two menu buttons (bag, menu); the character sheet, skills, journal, map and fullscreen
+ * become rows of the menu sheet (client.md §9.5), the character and skills rows marked when points wait. The minimap
+ * opens the map too, and a tap on the player strip the character sheet.
+ */
+export function TouchHudRows({
+  menu,
+  points,
+  skills,
+  close,
+}: {
+  menu(id: string): void;
+  points: number;
+  /** Skill points wait to be spent. */
+  skills: boolean;
+  close(): void;
+}) {
+  const go = (id: string) => (): void => {
+    close();
+    menu(id);
+  };
+  return (
+    <div class="mmo-touch-menu" data-testid="touch-hud-rows">
+      <Btn class="btn" data-row="character" onClick={go('character')}>
+        {t('hud.menu.character')}
+        {points > 0 && <b class="mmo-badge">{points}</b>}
+      </Btn>
+      <Btn class="btn" data-row="skills" onClick={go('skills')}>
+        {t('hud.menu.skills')}
+        {skills && <b class="mmo-badge">+</b>}
+      </Btn>
+      <Btn class="btn" data-row="journal" onClick={go('journal')}>
+        {t('hud.menu.journal')}
+      </Btn>
+      <Btn class="btn" data-row="map" onClick={go('map')}>
+        {t('hud.menu.map')}
+      </Btn>
+      {canFullscreen() && (
+        <Btn
+          class="btn"
+          data-row="fullscreen"
+          onClick={() => {
+            // The tap is the gesture the Fullscreen API needs.
+            toggleFullscreen();
+            close();
+          }}
+        >
+          {t(fullscreenOn.value ? 'hud.menu.fullscreenOff' : 'hud.menu.fullscreen')}
+        </Btn>
+      )}
     </div>
   );
 }

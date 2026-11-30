@@ -437,6 +437,7 @@ export const en = {
       mended: 'A story choice of each hero, so it reads the same later.',
       menuHint: 'That you have been shown how to open a player’s menu.',
       install: 'That you have closed or used the card about adding the game to your home screen.',
+      touch: 'The phone layout you chose on this device (compact HUD, hidden hero frame). Never sent to your account.',
     },
     serverTitle: 'Kept on the server',
     server: [

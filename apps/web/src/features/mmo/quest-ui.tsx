@@ -12,7 +12,7 @@ import { Btn } from './economy-ui';
 import { Painting, Panel, Tabs } from './pencil-panel';
 import { portrait } from './portrait';
 import { SERVICE_ROLES, type ActiveQuest, type Quests, type Talk } from './quests';
-import { touchMode, trackerFolded } from './touch-mode';
+import { questSheetOpen, touchMode } from './touch-mode';
 import {
   bountyLine,
   bountyReward,
@@ -326,33 +326,55 @@ function walkRow(q: Quests, quest: number, onWalk: ((quest: number) => void) | u
   };
 }
 
+/** The first objective still to do, with its count, as one line: the touch tracker's summary. */
+function objectiveSummary(q: Quests, quest: number, live: ActiveQuest): string {
+  const row = story.QUESTS[quest];
+  const stage = row?.stages[live.stage];
+  if (!row || !stage) return '';
+  if (live.ready && row.turnIn >= 0) return t('quest.handIn.to', { name: npcName(q.content, row.turnIn) });
+  const i = stage.objectives.findIndex((_, k) => ((live.done >> k) & 1) === 0);
+  const o = stage.objectives[i];
+  if (!o) return '';
+  const bounty = o.kind === 'bounty' ? q.bounties.value.get(quest) : undefined;
+  const count = bounty?.need ?? o.count;
+  const line = bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o);
+  return count > 1 ? `${line} (${Math.min(count, live.counters[i] ?? 0)}/${count})` : line;
+}
+
 export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void }) {
   const live = q.trackedQuest();
   const next = q.nextStory();
   if (!live && next < 0) return null;
+  // Touch mode (client.md §9.5): a short summary, the tracked quest and what to do next, never clipped; a tap opens
+  // the quest sheet rather than unfolding it here.
+  if (touchMode.value) {
+    const quest = live ? live.quest : next;
+    const line = live ? objectiveSummary(q, live.quest, live) : q.nextLine(next);
+    return (
+      <section id="tracker" class="plate small touch" aria-label={t('quest.tracker')} data-testid="quest-tracker">
+        <Btn
+          class="mmo-tracker-open"
+          aria-haspopup="dialog"
+          aria-expanded={questSheetOpen.value}
+          data-act="quest-sheet"
+          data-quest={questKey(quest)}
+          onClick={() => (questSheetOpen.value = true)}
+        >
+          <span class="mmo-tracker-mark" aria-hidden="true">
+            ▸
+          </span>
+          <span class="tracker-text">
+            <strong>{questTitle(q.content, quest)}</strong>
+            {line && <span class="mmo-tracker-line">{line}</span>}
+          </span>
+        </Btn>
+      </section>
+    );
+  }
   const nextRow = next >= 0 ? walkRow(q, next, onWalk) : {};
   const liveRow = live ? walkRow(q, live.quest, onWalk) : {};
-  // Touch mode can fold the tracker to its first title (client.md §9.5).
-  const foldable = touchMode.value;
-  const folded = foldable && trackerFolded.value;
   return (
-    <section
-      id="tracker"
-      class={`plate small ${folded ? 'folded' : ''}`}
-      aria-label={t('quest.tracker')}
-      data-testid="quest-tracker"
-    >
-      {foldable && (
-        <Btn
-          class="mmo-fold"
-          aria-expanded={!folded}
-          aria-label={folded ? t('touch.tracker.unfold') : t('touch.tracker.fold')}
-          data-testid="tracker-fold"
-          onClick={() => (trackerFolded.value = !folded)}
-        >
-          {folded ? '▸' : '▾'}
-        </Btn>
-      )}
+    <section id="tracker" class="plate small" aria-label={t('quest.tracker')} data-testid="quest-tracker">
       {next >= 0 && (
         <div {...nextRow} class={`mmo-next ${nextRow.class ?? ''}`} data-quest={questKey(next)}>
           <div class="label">{t('quest.next.label')}</div>
@@ -373,6 +395,94 @@ export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * Touch mode's quest sheet (client.md §9.5): the next story step and every active quest (the tracked one first), each
+ * with its objectives, how far it is and a "Walk there" button that starts the map's auto-walk and closes the sheet.
+ */
+export function QuestSheet({ q, onWalk, onJournal }: { q: Quests; onWalk(quest: number): void; onJournal(): void }) {
+  if (!questSheetOpen.value || !touchMode.value) return null;
+  const close = (): void => {
+    questSheetOpen.value = false;
+  };
+  // Read the marks so a quest whose mark appears gets its button.
+  void q.marks.value;
+  const active = q.active.value;
+  const tracked = q.trackedQuest();
+  const next = q.nextStory();
+  const list = tracked ? [tracked, ...active.filter((a) => a.quest !== tracked.quest)] : active;
+  const walkTo = (quest: number) =>
+    q.targetOf(quest) && (
+      <Btn
+        class="btn primary mmo-sheet-walk"
+        data-act="sheet-walk"
+        title={t('walk.tracker', { name: q.targetOf(quest)?.label ?? '' })}
+        onClick={() => {
+          onWalk(quest);
+          close();
+        }}
+      >
+        {t('walk.map.walk')}
+      </Btn>
+    );
+  return (
+    <section
+      class="plate mmo-panel mmo-quest-sheet"
+      role="dialog"
+      aria-label={t('quest.sheet.title')}
+      data-testid="quest-sheet"
+    >
+      <header>
+        <h2>{t('quest.sheet.title')}</h2>
+        <div class="mmo-sheet-actions">
+          <Btn
+            class="btn"
+            data-act="journal"
+            onClick={() => {
+              close();
+              onJournal();
+            }}
+          >
+            {t('hud.menu.journal')}
+          </Btn>
+          <Btn class="btn small" aria-label={t('social.close')} data-act="close" onClick={close}>
+            ✕
+          </Btn>
+        </div>
+      </header>
+      <div class="body mmo-quest-list">
+        {next >= 0 && !active.some((a) => a.quest === next) && (
+          <div class="offer mmo-quest" data-quest={questKey(next)}>
+            <div class="mmo-quest-head">
+              <div>
+                <div class="label">{t('quest.next.label')}</div>
+                <strong>{questTitle(q.content, next)}</strong>
+              </div>
+              {walkTo(next)}
+            </div>
+            <p class="dim">{q.nextLine(next)}</p>
+          </div>
+        )}
+        {list.map((a) => (
+          <div class={`offer mmo-quest ${a === tracked ? 'tracked' : ''}`} key={a.quest} data-quest={questKey(a.quest)}>
+            <div class="mmo-quest-head">
+              <div>
+                <div class="label">
+                  {kindName(story.QUESTS[a.quest]?.kind ?? 'side')}
+                  {a === tracked ? ` · ${t('quest.journal.tracking')}` : ''}
+                </div>
+                <strong>{questTitle(q.content, a.quest)}</strong>
+              </div>
+              {walkTo(a.quest)}
+            </div>
+            <Objectives q={q} quest={a.quest} live={a} />
+          </div>
+        ))}
+        {next < 0 && list.length === 0 && <p class="dim">{t('quest.journal.none')}</p>}
+      </div>
     </section>
   );
 }

@@ -1,5 +1,32 @@
 # Decisions
 
+## Phone sheets, a compact HUD, and the touch rules winning in a production build (2026-11-30)
+
+On a phone held sideways (667 × 290 to 932 × 430) panels opened as desktop windows, banners covered the controls and
+the tracker clipped, and the HUD took 30 % of a 667 × 290 screen. Spec: client.md §9.5 ("Compact HUD", "Touch
+settings", "Sheets", "Quest sheet", "Banners").
+
+- **The touch rules lost in the live build.** The vendored sheets (`ui.css`, `game.css`) were imported from both the
+  title and the zone chunks, so Vite put them in a shared chunk and linked it after `mmo.css` in production: the
+  vendored rules won over ours, which the dev server (one sheet per import, in order) never showed. PR 131's map
+  sheet rules were affected too. Now `features/world/world.css` `@import`s the vendored sheets in order, the title
+  imports it and `mmo.css` starts with `@import '../world/world.css'`, so ours always come after.
+- **The mobile flow runs on the production build.** A flow can ask for `web: 'build'` (`E2E_WEB=build|dev`
+  overrides it): `vite build` with the debug kit, served by `vite preview`, so CSS order, chunks and minification are
+  as deployed. `pnpm e2e mobile` does, so a rule that wins only in dev fails the flow.
+- **Every panel is a sheet, and the HUD hides under it.** One rule set in `mmo.css` (`body.touch`) rather than a
+  touch variant of each panel: the window fills the safe area, its body scrolls, its buttons are at least 36 px.
+  `#ui` is `visibility: hidden` while a sheet is open (`:has()`), so nothing of the HUD shows through or takes taps.
+- **The compact HUD is the default, and a device setting.** A slim strip instead of the frame, two menu buttons
+  instead of seven, the tracker as a chip: 12.8 % of 667 × 290 instead of 30.3 % (7.5 % instead of 20.1 % at
+  844 × 390). The full HUD stays one switch away. The touch settings are per device in localStorage (`mmo.touch.v1`)
+  and never reach the account: a phone and a desktop want different HUDs, and the server has no use for them.
+- **Banners share one capped column.** Rather than give each banner a place, the auto-walk, the target, invites,
+  toasts and the guide stack in one top-centre column that stops above the action buttons and cuts what would go
+  further. The guide note waits while an invite shows.
+- **The tracker opens a sheet on touch.** Unfolding it in place pushed it under the controls; the quest sheet lists
+  every tracked quest with 'Đi tới' per objective. A mouse still unfolds it.
+
 ## The map on a phone: map left, list right, labels thinned (2026-11-30)
 
 At 844 × 300 the map sheet ran off the bottom of an iPhone (its height was `min(720px, 100vh - 32px)`, and iOS's

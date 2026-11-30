@@ -4,9 +4,6 @@ import '@fontsource/alegreya/700.css';
 import '@fontsource/patrick-hand/400.css';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
-import '../world/styles/ui.css';
-import '../world/styles/game.css';
-import '../world/title-lang.css';
 import './mmo.css';
 
 import { FramePacer, type ZoneTransferInfo } from '@repo/engine';
@@ -38,7 +35,7 @@ import { CharacterSheetPanel } from './character-ui';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
-import { DialogueWindow, GuidePlate, JournalPanel, Prompt, Tracker } from './quest-ui';
+import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
 import { pointsEarned, pointsSpent } from './skill-rules';
 import { SkillsPanel } from './skills-ui';
 import { content as ids, story } from '@repo/contract';
@@ -62,8 +59,8 @@ import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
-import { startTouchMode, touchMode } from './touch-mode';
-import { RotateHint, TouchButtons, TouchStick } from './touch-ui';
+import { startTouchMode, touchMode, touchSettings } from './touch-mode';
+import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallHint, startInstallHint } from './install-hint';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
@@ -191,6 +188,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const on = settings.value.healthBars;
     zoneHandle?.setHealthBars(on);
   });
+  /** The touch HUD without its player frame shows our own health over the hero (client.md §9.5). */
+  const ownBar = (): boolean => touchMode.value && touchSettings.value.hideFrame;
+  effect(() => {
+    const on = ownBar();
+    zoneHandle?.setOwnBar(on);
+  });
   let titleRaf = 0;
   /** The character's chat, party and PK state; it outlives zone transfers. */
   const social = signal<Social | null>(null);
@@ -249,6 +252,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const o = so?.overview.value;
     const gone = so?.dismissed.value ?? [];
     if (touchMode.value && o && (o.mail > 0 || o.invites.some((i) => !gone.includes(i.id)))) alerts.push('menu');
+    // The compact touch HUD folds the character and skills buttons into the menu sheet: the menu button says when
+    // points wait.
+    const folded = alerts.includes('character') || alerts.includes('skills');
+    if (touchMode.value && touchSettings.value.compactHud && folded && !alerts.includes('menu')) alerts.push('menu');
     hud.menuAlert.value = alerts.join(' ');
   });
   /** The tamer's companion frames (a class without companions shows none). */
@@ -406,6 +413,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       heroClass: c.class,
       frameRate: fpsCap.peek(),
       healthBars: settings.peek().healthBars,
+      ownBar: touchMode.peek() && touchSettings.peek().hideFrame,
       onDeadChange: (d) => {
         dead.value = d;
       },
@@ -558,6 +566,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
     targetMenu: () => social.value?.openMenu(),
+    frame: () => {
+      if (touchMode.peek()) act.menu('character');
+    },
     menu: (id) => {
       if (id === 'menu') menuOpen.value = !menuOpen.value;
       else if (id === 'map') mapOpen.value = !mapOpen.value;
@@ -575,6 +586,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const end = endgame.value;
     const log = quests.value;
     const panel = hud.screen.value === 'game' ? (eco?.panel.value ?? '') : '';
+    const touch = touchMode.value;
+    /** The tracker's and the quest sheet's "walk there": the map's auto-walk to the quest's mark. */
+    const walkQuest = (quest: number): void => {
+      const m = log?.targetOf(quest);
+      if (m && !dead.value) walk.goMark(m);
+    };
     return (
       <>
         <App
@@ -593,26 +610,20 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     <>
                       <SocialCentre s={s} />
                       {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoWalkBadge walk={walk} />}
+                      {/* Touch mode: the first-steps cue is a banner in the top slot with the others (§9.5). */}
+                      {touch && log && <GuidePlate q={log} />}
                     </>
                   ),
                   right: (
                     <>
-                      {log && (
-                        <Tracker
-                          q={log}
-                          onWalk={(quest) => {
-                            const m = log.targetOf(quest);
-                            if (m && !dead.value) walk.goMark(m);
-                          }}
-                        />
-                      )}
+                      {log && <Tracker q={log} onWalk={walkQuest} />}
                       <SocialRight s={s} />
                       {eco && <EconomyBar e={eco} />}
                     </>
                   ),
                   dock: log && (
                     <>
-                      <GuidePlate q={log} />
+                      {!touch && <GuidePlate q={log} />}
                       <Prompt q={log} onUse={() => zoneHandle?.interact()} />
                     </>
                   ),
@@ -622,6 +633,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               : undefined
           }
         />
+        {touch && hud.screen.value === 'game' && log && (
+          <QuestSheet q={log} onWalk={walkQuest} onJournal={() => act.menu('journal')} />
+        )}
         {mapOpen.value && zoneHandle && (
           <ZoneMap
             zoneKey={zoneKey}
@@ -774,6 +788,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               <button type="button" class="btn primary" onClick={() => (menuOpen.value = false)}>
                 {t('mmo.menu.resume')}
               </button>
+              {touchMode.value && touchSettings.value.compactHud && (
+                <TouchHudRows
+                  menu={act.menu}
+                  points={economy.value?.points.value ?? 0}
+                  skills={hud.menuAlert.value.split(' ').includes('skills')}
+                  close={() => (menuOpen.value = false)}
+                />
+              )}
               {touchMode.value && social.value && (
                 <TouchMenuRows
                   s={social.value}

@@ -1401,15 +1401,44 @@ The desktop layout and input do not change.
 - **Camera.** A one-finger drag that starts on open ground turns the view; two fingers turn it (each adds half its
   move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing.
 - **HUD.** Sized by the landscape unit `--u` of the vendored sheet, inside the safe areas (`--sl/--sr/--st/--sb`).
-  A compact player frame with the menu row under it, the minimap with the zone's name folded into its foot (no clock),
-  and a quest tracker that starts folded to its title; the chat is one line and a button until opened as a sheet on
-  the left; the interact prompt is one big button; the guide plate sits between the menu row and the minimap in small
-  print (two lines at most below 360 px tall). Social, House, PK mode, Ladders and the mail count are rows of the menu
-  sheet (`TouchMenuRows`), whose button shows the alert dot for mail and invites, so only the minimap (and the PK timer
-  under it) sits over the skills. Every panel opens as a full-screen sheet with a 44 px close button. Below 330 px tall
-  (Safari's bars on an iPhone held sideways) the left column moves up and its buttons shrink to 38 px. Nothing
-  overlaps the controls or another plate, and nothing leaves the screen (`pnpm e2e mobile` measures it at 874 × 286,
-  844 × 300, 667 × 375, 844 × 390, 932 × 430 and 1180 × 820).
+  A player frame with the menu row under it, the minimap with the zone's name folded into its foot (no clock), and a
+  quest tracker that is a compact summary (the current quest and its next objective, never clipped); the chat is one
+  line and a button until opened as a sheet on the left; the interact prompt is one big button. Social, House, PK
+  mode, Ladders and the mail count are rows of the menu sheet (`TouchMenuRows`), whose button shows the alert dot for
+  mail and invites, so only the minimap (and the PK timer under it) sits over the skills. Below 330 px tall (Safari's
+  bars on an iPhone held sideways) the left column moves up and its buttons shrink to 38 px. Nothing overlaps the
+  controls or another plate, and nothing leaves the screen (`pnpm e2e mobile` measures it at 667 × 290, 690 × 300,
+  874 × 286, 844 × 300, 667 × 375, 844 × 390, 932 × 430 and 1180 × 820).
+- **Compact HUD** ('Giao diện gọn', on by default). The frame is a slim strip (about 40 px tall, at most
+  `min(28vw, 184px)` wide): a level badge, thin HP and MP bars with their numbers inside, an XP line and a gold chip;
+  a tap on it opens the character sheet. The menu row keeps two 36 px icon buttons, bag and menu; the character
+  sheet, skills, journal, map and fullscreen become rows of the menu sheet (`TouchHudRows`), and the menu button
+  carries their red dots (stat or skill points). The minimap is smaller and also opens the map. The tracker is a
+  chip. The HUD (frame, menu, tracker, minimap, chat, party, pets, PK timer) covers at most 13 % of a 667 × 290 screen
+  (`pnpm e2e mobile` measures the union: 12.8 % there, 7.5 % at 844 × 390; the full HUD 31 % and 21.5 %).
+- **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
+  a later setting, such as the camera view, is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân
+  vật' (`hideFrame`, off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
+  never sent to the account or the server, so a phone and a desktop on the same account keep their own. They show as
+  `body.hud-compact` and `body.no-frame`, set only while touch mode is on. With the frame hidden, the hero's own HP
+  bar shows over its head (`avatar-plates.ts` `ownBar`), as other players' do.
+- **Sheets.** Every panel and dialog opens as a full-screen sheet inside the safe area: a compact header with a 40 px
+  close button, a body that scrolls inside the sheet, buttons and rows at least 36 px tall, and two columns where the
+  width allows (character, bag, settings, journal, shop, market, house). That covers the character sheet, bag,
+  skills, journal, menu, settings, Social, House, PK, ladders, mail, shop, market, crafting, tiers, rifts, an NPC's
+  talk, the quest board, and the confirm and death cards (cards, sized to their content and centred, scroll when
+  taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. `pnpm e2e mobile` opens each at
+  667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
+  over it and no button under 36 px.
+- **Quest sheet.** A tap on the tracker in touch mode opens a full-screen sheet (`QuestSheet`, `questSheetOpen`)
+  instead of unfolding it: the tracked quests with their objectives and progress, and a 'Đi tới' button per objective
+  that starts the auto-walk (§9.6) and closes the sheet. With a mouse the tracker unfolds as before.
+- **Banners.** The auto-walk banner, the target frame, invites, toasts, the duel line and the guide note sit in one
+  top-centre column between the frame's slot and the minimap's, one compact line each (an invite: its line and a
+  36 px row of answers). The column stops above the action buttons (`33.2 --u` over the bottom safe area) and cuts
+  what would go past rather than cover a control; the guide note waits while an invite asks for an answer. No banner
+  covers the tracker, the menu row, the stick or the action buttons (`pnpm e2e mobile` checks it at 667 × 290 to
+  932 × 430 with a target, an invite and a walk at once).
 - **Map.** The map sheet fills the safe area, its height set by the sheet's inset and never by `100vh` (taller than
   the visible page on iOS). The map takes the left column, which holds no title row. The title (20 px), the close
   button (40 px) and the list sit on the right, at least 220 px wide and at most 32 % of the sheet, and the list

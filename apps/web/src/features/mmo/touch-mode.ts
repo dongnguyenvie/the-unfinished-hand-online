@@ -4,6 +4,8 @@
 // which the vendored sheets (features/world/styles) and mmo.css lay the touch HUD out by.
 import { signal } from '@preact/signals';
 
+import { loadTouchSettings, saveTouchSettings, type TouchSettings } from './mmo-settings';
+
 /** True while the touch HUD shows. */
 export const touchMode = signal(false);
 
@@ -13,6 +15,7 @@ let started = false;
 function set(on: boolean): void {
   if (touchMode.peek() !== on) touchMode.value = on;
   document.body.classList.toggle('touch', on);
+  applyTouchSettings();
 }
 
 /** A key pressed while writing: it says nothing about the device (a phone's own keyboard sends keys too). */
@@ -48,5 +51,25 @@ export function startTouchMode(search: URLSearchParams): void {
 
 /** Touch mode's chat: one line and a button until opened (client.md §9.5). */
 export const chatOpen = signal(false);
-/** Touch mode's quest tracker: folded to its first title, as it starts (a phone's HUD has little room). */
-export const trackerFolded = signal(true);
+/** Touch mode's quest sheet (quest-ui.tsx `QuestSheet`): a tap on the tracker opens it instead of unfolding it. */
+export const questSheetOpen = signal(false);
+
+/**
+ * This device's touch settings (mmo-settings.ts `TouchSettings`). They show as `body.hud-compact` and `body.no-frame`,
+ * set only while touch mode is on (and read by mmo.css only together with `body.touch`), so a desktop never changes
+ * with them.
+ */
+export const touchSettings = signal<TouchSettings>(loadTouchSettings());
+
+function applyTouchSettings(): void {
+  const s = touchSettings.peek();
+  const on = touchMode.peek();
+  document.body.classList.toggle('hud-compact', on && s.compactHud);
+  document.body.classList.toggle('no-frame', on && s.hideFrame);
+}
+
+export function setTouchSettings(next: TouchSettings): void {
+  touchSettings.value = next;
+  saveTouchSettings(next);
+  applyTouchSettings();
+}

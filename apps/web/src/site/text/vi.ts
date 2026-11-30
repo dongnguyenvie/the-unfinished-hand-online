@@ -437,6 +437,8 @@ export const vi: SiteText = {
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
       install: 'Bạn đã đóng hoặc đã dùng thẻ hướng dẫn thêm trò chơi vào Màn hình chính.',
+      touch:
+        'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật). Không bao giờ gửi lên tài khoản.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [

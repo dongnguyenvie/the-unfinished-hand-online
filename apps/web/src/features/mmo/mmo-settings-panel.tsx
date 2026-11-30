@@ -2,7 +2,7 @@
 // keys) used from the title and Esc menu.
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
-import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
+import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
 import { KeyList } from './key-list';
 import {
   FRAME_RATES,
@@ -10,7 +10,9 @@ import {
   type FrameRate,
   type GraphicsQuality,
   type MmoSettings,
+  type TouchSettings,
 } from './mmo-settings';
+import { setTouchSettings, touchMode, touchSettings } from './touch-mode';
 
 const QUALITY_LABEL = {
   auto: 'mmo.settings.qualityAuto',
@@ -32,6 +34,51 @@ const MIX_LABEL = {
   ambience: 'mmo.settings.volume.ambience',
   ui: 'mmo.settings.volume.ui',
 } as const satisfies Record<MixKey, string>;
+
+/**
+ * The touch-screen section (client.md §9.5), shown in touch mode only: per-device switches kept apart from the account
+ * settings (mmo-settings.ts `TouchSettings`). A new switch is one more row here.
+ */
+const TOUCH_ROWS = [
+  { key: 'compactHud', name: 'mmo.settings.touch.compactHud', hint: 'mmo.settings.touch.compactHudHint' },
+  { key: 'hideFrame', name: 'mmo.settings.touch.hideFrame', hint: 'mmo.settings.touch.hideFrameHint' },
+] as const satisfies readonly { key: keyof TouchSettings; name: MessageKey; hint: MessageKey }[];
+
+function TouchSection() {
+  const now = touchSettings.value;
+  return (
+    <>
+      <div class="setting mmo-settings-group" data-testid="touch-settings">
+        <div>
+          <strong>{t('mmo.settings.touch.title')}</strong>
+          <small>{t('mmo.settings.touch.hint')}</small>
+        </div>
+      </div>
+      {TOUCH_ROWS.map((row) => (
+        <div key={row.key} class="setting choice">
+          <div>
+            <strong>{t(row.name)}</strong>
+            <small>{t(row.hint)}</small>
+          </div>
+          <div class="chips">
+            {[true, false].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                class={`chip ${now[row.key] === on ? 'on' : ''}`}
+                aria-pressed={now[row.key] === on}
+                data-testid={`touch-${row.key}-${on ? 'on' : 'off'}`}
+                onClick={() => setTouchSettings({ ...touchSettings.peek(), [row.key]: on })}
+              >
+                {t(on ? 'mmo.settings.touch.on' : 'mmo.settings.touch.off')}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
 
 export interface SettingsPanelProps {
   settings: MmoSettings;
@@ -85,6 +132,7 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
               ))}
             </div>
           </div>
+          {touchMode.value && <TouchSection />}
 
           <div class="setting choice">
             <div>

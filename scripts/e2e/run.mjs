@@ -181,9 +181,10 @@ async function runFlow(name, stack, browser, debug) {
 async function runOnStack(f, reuseBuild) {
   const runId = `rbe2e-${process.pid}-${Date.now().toString(36)}`;
   const logDir = join(ROOT, 'node_modules/.cache/e2e', runId);
-  // A flow may ask for server settings of its own (`export default { env }`), e.g. `MMO_AFK_XP`.
-  const { env } = (await import(pathToFileURL(join(FLOW_DIR, `${f}.mjs`)).href)).default;
-  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild, env });
+  // A flow may ask for server settings of its own (`export default { env }`), e.g. `MMO_AFK_XP`, and for the
+  // production web build (`web: 'build'`, flows/mobile.mjs).
+  const { env, web } = (await import(pathToFileURL(join(FLOW_DIR, `${f}.mjs`)).href)).default;
+  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild, env, web });
   let browser;
   let ok = false;
   const teardown = async () => {
