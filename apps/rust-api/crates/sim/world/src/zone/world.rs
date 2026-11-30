@@ -279,6 +279,9 @@ pub enum ZoneEventKind {
     /// Avatar `actor` started (`value` 1, repeated every few seconds) or stopped (0) typing a chat line
     /// (`typing`).
     Typing = 47,
+    /// A paid waystone jump of avatar `actor` (`zones`): `flags` a `zones::recall` step,
+    /// `value` the fare in gold (0 for a cancelled one).
+    Recall = 48,
 }
 
 pub mod event_flags {
@@ -446,7 +449,8 @@ pub enum ZoneCommandKind {
     Mail(MailOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
-    /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
+    /// Jump to the attuned waystone of overworld zone `(zx, zz)`: free from a waystone in reach,
+    /// else for a gold fare after a channel (`zones`).
     Travel { zx: i8, zz: i8 },
     /// A PK mode switch, a duel step or a vendetta (P27).
     Pvp(pvp::PvpOp),

@@ -850,6 +850,14 @@ pub fn emit(db: &ContentDb) -> String {
         &zones,
     );
     table("ZONE_MIN_LEVELS", "readonly number[]", &zone_levels);
+    // The paid waystone jump (mmo.md §13.8): the map shows the fare `zones::waystone_fare` takes.
+    let fare = &db.progression.waystone;
+    table(
+        "WAYSTONE_FARE_PER_ZONE",
+        "number",
+        &json!(fare.fare_per_zone),
+    );
+    table("WAYSTONE_CAST_S", "number", &json!(fare.cast_s));
     table("PUZZLES", "readonly StoryPuzzle[]", &puzzles);
     table("CHAPTER_NUMBERS", "readonly number[]", &chapters);
     table(

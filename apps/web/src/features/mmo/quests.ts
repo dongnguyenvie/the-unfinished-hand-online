@@ -7,6 +7,7 @@ import {
   BOARD_SLOTS,
   JOURNAL_PAGE_WORDS,
   JOURNAL_SET_WORDS,
+  JOURNAL_WAYS_WORDS,
   NOTEBOOK_PAGES,
   QUEST_SLOTS,
   ZONE_BOUNTY_WORDS,
@@ -218,6 +219,8 @@ export class Quests {
   readonly open = signal<ReadonlySet<number>>(new Set());
   /** Torn pages found (issue #195): bit `notebook * NOTEBOOK_PAGES + page`. */
   readonly pages = signal<ReadonlySet<number>>(new Set());
+  /** Attuned zones, by zone bit (`rb_sim_content::zone_bit`): their waystones can be travelled to (issue #239). */
+  readonly ways = signal<ReadonlySet<number>>(new Set());
   readonly talk = signal<Talk | null>(null);
   readonly picked = signal(-1);
   readonly prompt = signal<Prompt | null>(null);
@@ -343,7 +346,10 @@ export class Quests {
     const at = 1 + 2 * JOURNAL_SET_WORDS;
     const offers = readBounties(words, at + 2, words[at] ?? 0);
     const held = readBounties(words, at + 2 + BOARD_SLOTS * ZONE_BOUNTY_WORDS, words[at + 1] ?? 0);
-    const pages = readSet(words, at + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS, JOURNAL_PAGE_WORDS);
+    const pagesAt = at + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS;
+    const pages = readSet(words, pagesAt, JOURNAL_PAGE_WORDS);
+    const ways = readSet(words, pagesAt + JOURNAL_PAGE_WORDS, JOURNAL_WAYS_WORDS);
+    if (!sameSet(ways, this.ways.peek())) this.ways.value = ways;
     if (!sameSet(pages, this.pages.peek())) this.pages.value = pages;
     this.offers.value = offers;
     if (held.length > 0) {
