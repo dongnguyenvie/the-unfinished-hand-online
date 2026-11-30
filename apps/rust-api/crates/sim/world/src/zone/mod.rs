@@ -8,6 +8,9 @@ mod alloc_tests;
 mod capstone_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod cyborg_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod emberwright_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
