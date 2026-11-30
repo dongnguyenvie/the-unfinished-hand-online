@@ -210,8 +210,6 @@ fn page_bit(db: &ContentDb, key: &str) -> Option<usize> {
     Some(n * NOTEBOOK_PAGES_MAX + p)
 }
 
-/// A saved key's affixes as `keys.json` row bits. `None` when the stack is empty or names an
-/// affix this content does not have: the sim cannot hold it, so the save keeps it as it is.
 /// A saved nemesis in the sim's form; `None` when its monster or zone left the content.
 fn nemesis_of(n: &NemesisDto, db: &ContentDb) -> Option<Nemesis> {
     let monster = db.monsters.find(&n.monster)? as u16;
@@ -241,6 +239,8 @@ fn nemesis_of(n: &NemesisDto, db: &ContentDb) -> Option<Nemesis> {
     Some(out)
 }
 
+/// A saved key's affixes as `keys.json` row bits. `None` when the stack is empty or names an
+/// affix this content does not have: the sim cannot hold it, so the save keeps it as it is.
 fn affix_mask(k: &KeyDto, db: &ContentDb) -> Option<u16> {
     if k.count == 0 || k.affixes.is_empty() {
         return None;
