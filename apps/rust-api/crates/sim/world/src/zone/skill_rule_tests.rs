@@ -13,7 +13,7 @@ use rb_sim_rng::Pcg32;
 use crate::rpg::build::CharacterSheet;
 use crate::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
 use crate::zone::state::MonsterRef;
-use crate::zone::systems::pets::{Pet, Pets};
+use crate::zone::systems::pets::{DraftSource, Pet, Pets, Soldier};
 use crate::zone::systems::resource;
 use crate::zone::systems::skills::CastRequest;
 use crate::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -180,6 +180,21 @@ impl Hero {
             max_hp: 1000.0,
             ..Pet::EMPTY
         };
+        p
+    }
+
+    /// Puts a sketch soldier of the hero `dx, dz` from the start point, in sketch slot `i`.
+    fn soldier(&mut self, i: usize, dx: f32, dz: f32) -> usize {
+        let from = self.pet(0, dx, dz);
+        let p = self.w.pets.sketch_slot(self.i(), i);
+        let mut soldier = Soldier::plain(DraftSource::Skill);
+        soldier.left = 600;
+        self.w.pets.list[p] = Pet {
+            kind: PetId(db().pets.find("draftsword").unwrap() as u16),
+            soldier: Some(soldier),
+            ..self.w.pets.list[from]
+        };
+        self.w.pets.list[from] = Pet::EMPTY;
         p
     }
 
@@ -394,6 +409,47 @@ fn bait_and_reorder_make_the_swapped_creature_taunt() {
             "{skill}: by the creature, not the hero"
         );
     }
+}
+
+#[test]
+fn transpose_swaps_with_a_sketch_soldier_and_reorder_makes_it_taunt() {
+    let mut h = Hero::with("transpose", &["transpose:b"]);
+    // The last sketch slot, and a monster farther from the pointed spot.
+    let p = h.soldier(10, 6.0, 0.0);
+    let m = h.foe(0.0, 1.5);
+    assert!(h.cast_at(1, 6.0, 0.0));
+    assert!(near(h.at(), (AT.0 + 6.0, AT.1), 0.2), "{:?}", h.at());
+    let soldier = h.w.pets.list[p];
+    assert!(near((soldier.x, soldier.z), AT, 0.6), "{soldier:?}");
+    assert!(h.foe_has(m, "taunted"));
+    let by = h.w.monsters.statuses[usize::from(m.slot)]
+        .get(status_id("taunted"))
+        .unwrap()
+        .potency;
+    assert!(close(by, (p + 1) as f32), "by the soldier, not the hero");
+
+    // Without Reorder the soldier does not taunt.
+    let mut h = Hero::new("transpose");
+    h.soldier(0, 6.0, 0.0);
+    let m = h.foe(0.0, 1.5);
+    assert!(h.cast_at(1, 6.0, 0.0));
+    assert!(!h.foe_has(m, "taunted"));
+
+    // Scamper takes companions only.
+    let mut h = Hero::new("scamper");
+    h.soldier(0, 6.0, 0.0);
+    assert!(!h.cast_at(1, 6.0, 0.0), "no soldier for Scamper");
+
+    // The story companion is nobody's partner.
+    let mut h = Hero::new("transpose");
+    let from = h.soldier(0, 6.0, 0.0);
+    let c = h.w.pets.companion_slot(h.i());
+    h.w.pets.list[c] = Pet {
+        soldier: None,
+        ..h.w.pets.list[from]
+    };
+    h.w.pets.list[from] = Pet::EMPTY;
+    assert!(!h.cast_at(1, 6.0, 0.0));
 }
 
 #[test]

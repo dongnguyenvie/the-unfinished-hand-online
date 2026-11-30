@@ -1087,13 +1087,14 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         assert_eq!(refund_cost(lvl), cost, "refund_cost({lvl})");
     }
 
-    // 18 skills of four nodes each, then the class's passives and key passives.
+    // 18 skills of four nodes each (the Glossator's 21, with the drafts), then the class's
+    // passives and key passives.
     for (key, nodes) in [
         ("warden", 89),
         ("emberwright", 89),
         ("strider", 88),
         ("cyborg", 86),
-        ("glossator", 86),
+        ("glossator", 98),
     ] {
         assert_eq!(
             build_tree(db(), class_id(key)).len(),

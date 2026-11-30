@@ -1,5 +1,5 @@
-//! Minions: what an avatar's creatures hit with (#202). The Tamer's companions use it now; the
-//! sketch soldiers (#189) and every later minion go through the same two calls, so a minion's
+//! Minions: what an avatar's creatures hit with (#202). The Tamer's companions, the sketch
+//! soldiers (#189) and every later minion go through the same two calls, so a minion's
 //! hit carries its owner's build the way the owner's own hits do:
 //!
 //! - the base is the minion's own damage plus [`WEAPON_SHARE`] of a roll of the owner's weapon,
@@ -32,12 +32,13 @@ pub const CRIT_CAP: f32 = 0.75;
 pub const TAGS: [SkillTag; 1] = [SkillTag::Minion];
 
 /// The base of one hit of a minion of avatar `a` whose own damage is `own`: `own` plus
-/// [`WEAPON_SHARE`] of a roll of the owner's weapon, times the owner's primary attribute
+/// `share` (a kind's `weapon_share`) of [`WEAPON_SHARE`] of a roll of the owner's weapon,
+/// times the owner's primary attribute
 /// (`main_mult`, which `own` already carries). Draws one number from the combat stream.
 #[inline]
-pub(crate) fn base(w: &mut ZoneWorld, a: usize, own: f32) -> f32 {
+pub(crate) fn base(w: &mut ZoneWorld, a: usize, own: f32, share: f32) -> f32 {
     let weapon = combat::weapon_roll(w, a) * w.avatars.build[a].derived.main_mult;
-    own + WEAPON_SHARE * weapon
+    own + WEAPON_SHARE * share * weapon
 }
 
 /// The attacker of a hit by a minion of avatar `a` at `hp_frac` of its own life: the owner's

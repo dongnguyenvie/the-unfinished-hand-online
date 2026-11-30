@@ -1405,6 +1405,49 @@ fn glossator_blankpage_stops_the_page() {
     assert!(t.sees(m, "freeze", 1.2));
 }
 
+// The drafts (#189): sketch soldiers; `tests/sketch_soldiers.rs` has their rules.
+
+impl Arena {
+    /// The kinds of the live sketch soldiers of the avatar under test, sorted.
+    fn soldiers(&self) -> Vec<rb_sim_content::ids::PetId> {
+        use rb_sim_world::zone::systems::pets::POOL_PER_AVATAR;
+        let mut kinds: Vec<_> = (0..POOL_PER_AVATAR)
+            .filter_map(|i| {
+                self.w
+                    .pets()
+                    .get(self.w.pets().owned_slot(self.i(), i))
+                    .filter(|x| x.live() && x.soldier.is_some())
+                    .map(|x| x.kind)
+            })
+            .collect();
+        kinds.sort_by_key(|k| k.0);
+        kinds
+    }
+}
+
+#[test]
+fn glossator_draft_sword_draws_a_swordsman() {
+    let mut t = Arena::new("draft_sword");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(t.soldiers(), vec![pet_id("draftsword")]);
+}
+
+#[test]
+fn glossator_draft_archer_draws_an_archer() {
+    let mut t = Arena::new("draft_archer");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(t.soldiers(), vec![pet_id("draftbow")]);
+}
+
+#[test]
+fn glossator_first_draft_draws_four_swordsmen_and_two_archers() {
+    let mut t = Arena::new("first_draft");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    let mut want = vec![pet_id("draftsword"); 4];
+    want.extend([pet_id("draftbow"); 2]);
+    assert_eq!(t.soldiers(), want);
+}
+
 // The Tamer (docs/content/variety.md): companions do the work, so most tests read the pool.
 
 fn pet_id(key: &str) -> rb_sim_content::ids::PetId {

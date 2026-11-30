@@ -90,6 +90,8 @@ const MORE_PCT = new Set([
   'implodeCoef',
   'perUnit',
   'trailHaste',
+  'toughness',
+  'inkBurst',
 ]);
 const SECONDS = new Set([
   'cooldown',

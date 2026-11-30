@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
-use rb_sim_content::combat::{ResourceKind, ResourceRule, Targeting};
+use rb_sim_content::combat::{PetPool, ResourceKind, ResourceRule, Targeting};
 use rb_sim_content::common::{BaseSlot, ItemKind, SlotGroup};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
@@ -122,6 +122,23 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     }
     let _ = writeln!(s, "];");
     item_art(&mut s, db);
+    let sketches: Vec<&str> = db
+        .pets
+        .rows()
+        .iter()
+        .map(|p| {
+            if p.pool == PetPool::Sketch {
+                "true"
+            } else {
+                "false"
+            }
+        })
+        .collect();
+    let _ = writeln!(
+        s,
+        "/** Per `PET_KEYS` row: a sketch soldier (any class can call one), not a Tamer companion. */\nexport const PET_SKETCH: readonly boolean[] = [{}];",
+        sketches.join(", ")
+    );
     let _ = writeln!(
         s,
         "/** Per `PET_KEYS` row: `[scale, attack (0 melee, 1 ranged, 2 mend), ...three pencils as r, g, b]` (0..255). */"

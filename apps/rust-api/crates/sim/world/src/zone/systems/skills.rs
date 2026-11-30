@@ -22,7 +22,7 @@ use crate::zone::state::{Cast, MonsterRef, NONE};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::movement::yaw_from_dir;
-use crate::zone::systems::{combat, monster_ref_live, mounts, resource, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -171,6 +171,9 @@ skill_keys! {
     trail_haste => "trailHaste", trail_length => "trailLength",
     nock => "nock", refill => "refill", steady => "steady",
     charges => "charges", swap_range => "range", swap_with => "with",
+    // Sketch soldiers (#189).
+    escorts => "escorts", ink_burst => "inkBurst", outside => "outside",
+    pet_range => "petRange", threat => "threat", toughness => "toughness",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -1206,6 +1209,20 @@ fn run_trigger(
                 coef,
                 element,
             } => behaviors::explode(w, a, target, radius, coef, element),
+            ResolvedTriggerAction::Sketch {
+                pet,
+                count,
+                cap,
+                power,
+                duration,
+            } => {
+                let soldier = pets::Soldier {
+                    power,
+                    ..pets::Soldier::plain(pets::DraftSource::Aspect)
+                };
+                let (count, cap) = (u32::from(count), usize::from(cap));
+                pets::draft(w, a, pet, count, cap, duration, soldier);
+            }
         }
     }
 }

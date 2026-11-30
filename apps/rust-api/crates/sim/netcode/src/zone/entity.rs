@@ -3,14 +3,15 @@
 //!
 //! Wire ids: avatars `0..128` (the avatar slot), monsters `128..896` (the pool slot), NPCs
 //! `896..960`, drops `960..1984`, monster hazards (clouds, shots) `1984..2240` and companions
-//! `2240..2752` (the companion pool slot: the tamer pets, avatar slot · 3 + entry, then one
-//! story companion per avatar slot of the room). Drops and hazards have
+//! `2240..4032` (the pet pool slot: the Tamer's avatar slot · 3 + entry, then every avatar's
+//! 11 sketch soldiers; a story companion takes its avatar's first Tamer id, which a class
+//! with a companion never fills). Drops and hazards have
 //! stable world ids; an [`IdMap`] gives each a wire slot while it lives, with a generation bump
 //! on reuse.
 
 use rb_sim_world::zone::systems::allies;
 use rb_sim_world::zone::systems::pets::PetState;
-use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, POOL_PER_AVATAR, Pets};
 use rb_sim_world::zone::systems::pvp::NameColour;
 use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, ZoneWorld};
 
@@ -29,14 +30,18 @@ pub const DROP_BASE: u16 = NPC_BASE + NPC_IDS;
 const DROP_IDS: u16 = 1024;
 pub const HAZARD_BASE: u16 = DROP_BASE + DROP_IDS;
 const HAZARD_IDS: u16 = 256;
-/// Companions: a block of [`PET_SLOTS`] tamer pets per avatar slot, then one story companion
-/// per avatar slot.
+/// The companion ids: the Tamer's [`PET_SLOTS`] per avatar slot, then the sketch soldiers. A
+/// story companion has no ids of its own (they would pass the 12-bit field): it takes its
+/// avatar's first Tamer id, free because the Tamer alone keeps a roster and has no story
+/// companion.
 pub const PET_BASE: u16 = HAZARD_BASE + HAZARD_IDS;
-pub const PET_IDS: u16 = MAX_AVATARS as u16 * FRAME_PETS as u16;
-/// The companions one avatar may have out: its pets and its story companion.
+pub const PET_IDS: u16 = MAX_AVATARS as u16 * POOL_PER_AVATAR as u16;
+/// The companions one avatar may have out at the HUD's roster: its pets and its story
+/// companion.
 pub const FRAME_PETS: usize = PET_SLOTS + Pets::COMPANIONS_PER_AVATAR;
 /// Every wire id is below this (fits the 12-bit id field).
 pub const ZONE_MAX_IDS: u16 = PET_BASE + PET_IDS;
+const _: () = assert!(ZONE_MAX_IDS <= 1 << 12);
 /// An avatar name on the wire, in bytes (UTF-8).
 pub const NAME_MAX: usize = 24;
 
@@ -58,6 +63,17 @@ pub const fn monster_wire(slot: u16) -> u16 {
 #[inline]
 pub const fn pet_wire(slot: u16) -> u16 {
     PET_BASE + slot
+}
+
+/// The wire id of pet pool slot `pool`, of a pool whose story companions start at
+/// `companion_base`: avatar `a`'s story companion takes the id of `a`'s first Tamer slot.
+#[inline]
+pub const fn pool_wire(pool: u16, companion_base: u16) -> u16 {
+    if pool < companion_base {
+        pet_wire(pool)
+    } else {
+        pet_wire((pool - companion_base) * PET_SLOTS as u16)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -510,17 +526,32 @@ impl ZoneFrame {
         &self.threat_items[self.threat_start[s] as usize..self.threat_start[s + 1] as usize]
     }
 
+    /// The wire id of pet pool slot `pool` ([`pool_wire`]), or `None` when it has none.
+    pub fn pet_pool_wire(&self, pool: u16) -> Option<u16> {
+        let in_range = if pool < self.companion_base {
+            pool < PET_IDS
+        } else {
+            usize::from(pool - self.companion_base) < MAX_AVATARS
+        };
+        in_range.then(|| pool_wire(pool, self.companion_base))
+    }
+
     /// Wire ids of avatar `slot`'s companions that are in this frame (`NONE` for an empty one).
     /// The last entry is its story companion.
     pub fn pets_of(&self, slot: u16) -> [u16; FRAME_PETS] {
         let mut out = [NONE; FRAME_PETS];
         for (i, o) in out.iter_mut().enumerate() {
-            let id = pet_wire(if i < PET_SLOTS {
+            if usize::from(slot) >= MAX_AVATARS {
+                break;
+            }
+            let pool = if i < PET_SLOTS {
                 slot * PET_SLOTS as u16 + i as u16
             } else {
                 self.companion_base + slot
-            });
-            if usize::from(slot) < MAX_AVATARS && self.get(id).is_some() {
+            };
+            // The source says which of the two that share an id is in the frame.
+            let id = pool_wire(pool, self.companion_base);
+            if self.get(id).is_some() && self.src[usize::from(id)] == pool {
                 *o = id;
             }
         }
@@ -855,7 +886,7 @@ impl ZoneFrame {
         // Companions: tamer pets and story companions.
         self.companion_base = w.pets().companion_base() as u16;
         let pets = &w.pets().list;
-        for (s, p) in pets.iter().enumerate().take(PET_IDS as usize) {
+        for (s, p) in pets.iter().enumerate() {
             if !p.used {
                 continue;
             }
@@ -876,7 +907,7 @@ impl ZoneFrame {
                 (zaction::NONE, 0)
             };
             let e = ZEntity {
-                id: pet_wire(s as u16),
+                id: pool_wire(s as u16, self.companion_base),
                 generation: p.generation as u8,
                 kind: ZKind::Pet as u8,
                 x: q.pos(p.x, 0),

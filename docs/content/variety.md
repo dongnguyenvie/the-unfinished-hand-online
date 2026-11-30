@@ -171,7 +171,7 @@ side. Everything is procedural, drawn by the same shader library as the vendored
 | Content table               | `pets` (`PetDef`, `Kind::Pet`), `CONTENT_FORMAT_VERSION` 15                         |
 | Stats                       | `petDamage`, `petLife`, `petSlots`, `petHaste`, `petSolo` (appended, `STAT_COUNT` 75); `petCrit`, `petCleave`, `petPierce`, `petBurst`, `petShield` (#203, `STAT_COUNT` 80) |
 | Skill tag, behaviours       | `minion`; `summon`, `command`, `rally`                                              |
-| Wire                        | `ZKind::Pet` 6, ids 2240..2752 (pets, then story companions, mmo.md §13.10), `Kind::ZonePet` 12, owner `PETS`, `Action::Pet`, events 42..=46 |
+| Wire                        | `ZKind::Pet` 6, ids 2240..4032 since #189 (pets, sketch soldiers and story companions, mmo.md §13.10), `Kind::ZonePet` 12 (render contract 4), owner `PETS`, `Action::Pet`, events 42..=46 |
 | Looks                       | `tunic_fern`, `hair_bramble` (creatable by every class)                             |
 
 ### Lore
