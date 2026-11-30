@@ -210,7 +210,10 @@ levels}]`, ascending from `left_s` 0: the keystone levels a clear in time gives)
   normal rift), `key_elite` and `key_boss` (its drop chances on `unlock_tier` and above); and `rewards` `{gold,
 gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`; `affix_levels`
   (ascending keystone levels, at most 3: a keystone rift of at least the n-th one runs n `keys.json` affixes, picked
-  from its key). A rift's guardian is
+  from its key); `weekly` (#198) `{level, affixes, gold, gems, counter, top, title}`: the weekly rift's fixed level
+  and key affix count, the chest of its first clear in a week (gold, first-grade gems; `counter` is a character
+  counter with a weekly reset that marks it paid), and the top `top` of a week's overall board who get the title
+  `title` by mail. A rift's guardian is
   the boss of its theme's delve roster. World tiers II and III also need the flags `chapter_3` and `chapter_5`
   (`tiers.json`), which the capstone quests `m6_09_not_him` and `m8_02_the_gutter` set.
 

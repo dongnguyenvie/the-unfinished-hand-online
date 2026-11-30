@@ -28,5 +28,14 @@
     "legendary_chance": 0.1,
     "legendary_per_level": 0.006
   },
-  "affix_levels": [5, 10, 20]
+  "affix_levels": [5, 10, 20],
+  "weekly": {
+    "level": 20,
+    "affixes": 2,
+    "gold": 1500,
+    "gems": 3,
+    "counter": "weekly_rift_chest",
+    "top": 10,
+    "title": "weekly_riftwalker"
+  }
 }

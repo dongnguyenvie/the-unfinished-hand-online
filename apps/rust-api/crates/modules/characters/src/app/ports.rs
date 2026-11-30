@@ -97,7 +97,8 @@ pub trait EconomyStore: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct LadderWrite {
     pub realm: u16,
-    pub board: u8,
+    /// [`crate::domain::Board::code`].
+    pub board: i16,
     pub character: Uuid,
     pub score: i64,
     pub time_ms: Option<u32>,
@@ -137,10 +138,12 @@ pub trait LadderStore: Send + Sync {
         &self,
         conn: Conn<'_>,
         realm: u16,
-        board: u8,
+        board: i16,
         class: Option<&str>,
         limit: i64,
     ) -> Result<Vec<LadderRow>, DbError>;
+    /// The realms with an entry on the board (the weekly rewards go to each).
+    async fn ladder_realms(&self, conn: Conn<'_>, board: i16) -> Result<Vec<u16>, DbError>;
 }
 
 /// A `seasons` row (§14.5, P26).
@@ -264,6 +267,13 @@ pub trait SeasonStore: Send + Sync {
         &self,
         tx: &mut Tx<'_>,
         r: &NewSeasonReward<'_>,
+    ) -> Result<bool, DbError>;
+    /// Whether anyone was granted `reward` of `season`.
+    async fn season_reward_granted(
+        &self,
+        conn: Conn<'_>,
+        season: u16,
+        reward: &str,
     ) -> Result<bool, DbError>;
     /// The rewards of `season` granted to the character.
     async fn season_rewards_of(

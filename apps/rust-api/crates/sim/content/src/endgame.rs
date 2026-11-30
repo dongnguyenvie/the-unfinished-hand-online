@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{Element, closed};
-use crate::ids::{EventId, FlagId, MaterialId, MonsterId};
+use crate::ids::{CounterId, EventId, FlagId, MaterialId, MonsterId, TitleId};
 use crate::items::BossPhaseDef;
 
 /// The material the tiers' scrap drops give.
@@ -241,6 +241,28 @@ pub struct RiftRules {
     /// Ascending keystone levels: a keystone rift of at least the n-th one runs n key affixes
     /// (`keys.json` rows, at most [`KEY_AFFIX_MAX`]; P26).
     pub affix_levels: Vec<u8>,
+    /// The weekly rift (#198): one seed, theme and affix set a week for everyone.
+    pub weekly: WeeklyRift,
+}
+
+/// The weekly rift (`rifts.json` `weekly`, #198). Its seed, theme and key affixes follow from
+/// the week (Monday 00:00 UTC) alone, so every character meets the same rift that week; the
+/// level is fixed. Opening it is free; the first clear of a week, in time or not, pays the chest.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeeklyRift {
+    /// The fixed rift level everyone runs (monster HP and attack × `level_factor^level`).
+    pub level: u8,
+    /// Key affixes it runs (at most [`KEY_AFFIX_MAX`]).
+    pub affixes: u8,
+    /// The chest of the week's first clear: gold and first-grade gems.
+    pub gold: u32,
+    pub gems: u8,
+    /// A character counter with a weekly reset and `max` 1: the chest was paid this week.
+    pub counter: Option<CounterId>,
+    /// The top `top` of the week's ladder (all classes) get `title` by mail when it ends.
+    pub top: u16,
+    pub title: Option<TitleId>,
 }
 
 impl RiftRules {

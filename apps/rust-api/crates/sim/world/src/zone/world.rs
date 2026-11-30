@@ -88,6 +88,8 @@ pub struct ZoneConfig {
     pub lair: u16,
     /// A rift instance (§14.3): the keystone level, 0 for a normal rift.
     pub rift: Option<u8>,
+    /// The week (`quests::week_of`) of a weekly rift instance (#198), 0 for any other.
+    pub rift_week: u16,
 }
 
 impl ZoneConfig {
@@ -110,6 +112,7 @@ impl ZoneConfig {
             key_affixes: 0,
             lair: NONE,
             rift: None,
+            rift_week: 0,
         }
     }
 

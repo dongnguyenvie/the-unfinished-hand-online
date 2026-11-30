@@ -60,8 +60,8 @@ pub enum ZoneTarget {
     /// The lair of `bosses.json` row `boss` (§5.2); `nonce` names this summon's instance.
     Lair { boss: u16, nonce: u32 },
     /// A rift (§14.3): `level` is the keystone level, 0 for a normal rift; `nonce` names
-    /// this opening's instance.
-    Rift { level: u8, nonce: u32 },
+    /// this opening's instance; `week` is the week of a weekly rift (#198), 0 for any other.
+    Rift { level: u8, nonce: u32, week: u16 },
 }
 
 impl ZoneTarget {

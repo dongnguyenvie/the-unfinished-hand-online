@@ -1516,6 +1516,7 @@ async fn a_rift_run_writes_ladder_entries_best_first() {
             })
             .collect(),
         present: who.iter().map(|id| id.hyphenated().to_string()).collect(),
+        week: 0,
     };
     let apply = async |r: &RiftResultDto| rig.cases.apply_rift_result(r).await.unwrap();
     let entries = async |id: Uuid| {

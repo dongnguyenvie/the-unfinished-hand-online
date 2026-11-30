@@ -1,5 +1,30 @@
 # Decisions
 
+## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
+
+Issue 198 (mmo.md §14.8a).
+
+- **Seed from the week, not a content row per week.** `rift::weekly` hashes the world seed and the week into the
+  layout seed, theme and affixes. Nothing has to be written each week, and a rebuilt room or another node gets the
+  same rift. Only the level, affix count, chest, top N and title are content (`rifts.json` `weekly`).
+- **A board per week in `ladder_entries`** (`board = 10000 + week`) instead of a new table or a week column. It keeps
+  the primary key `(realm, board, character_id)` and the "best row per character" upsert, and a week's board stays
+  readable after it closes. A smallint board holds weeks to 22767, the year 2406.
+- **Solo only on the board.** The issue asks for one ladder per class plus overall. A party run has several classes,
+  so it ranks nowhere; the class filter of the read gives the per-class view. Score is the fixed level, so the order
+  is by time.
+- **The chest pays on any clear**, in time or not ("a small chest for finishing"), once a week through a weekly
+  character counter. The title is mailed by a scheduled job after a 40-minute grace past Monday 00:00 UTC (a rift opened just before runs up to 30 minutes); results
+  that arrive later are kept in `rift_runs` but rank no more. The job pays a realm's week once and then skips it, so a
+  winner who deletes their character later does not move the next one up into a title.
+- **The weekly chest rolls a torn page** (added at the merge with torn pages, #195), once a week with the chest, as
+  every other rift chest does.
+- **Not a quest or journey "rift clear"**: a weekly clear raises no `RiftCleared` event, so it does not count for
+  objectives that ask for a rift clear.
+- **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
+  `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
+  event's weekly bits and `OpenRift` 2.
+
 ## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
 
 Issue 195. Three notebooks of five torn pages (`content/notebooks.json`): Bram's daybook (Hearthmere), the margins of

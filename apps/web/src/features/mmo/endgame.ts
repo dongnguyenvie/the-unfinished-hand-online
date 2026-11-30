@@ -12,6 +12,10 @@ import type { MmoApi } from './mmo-api';
 
 /** `rb_sim_netcode::zone::rift_state`. */
 export const RIFT_STATE = { none: 0, waiting: 1, running: 2, guardian: 3, cleared: 4, late: 5 } as const;
+/** `rb_sim_netcode::zone::rift_state::WEEKLY`: or'd onto the state in the weekly rift (#198). */
+const RIFT_STATE_WEEKLY = 0x40;
+/** The bits of the own `RIFT` quest event's `other` (`rb_sim_world::zone::systems::rift`). */
+const RIFT_NOTE = { inTime: 1, weekly: 2, chest: 4 } as const;
 /** `OwnerEndgame.rift_level` outside a rift. */
 const NO_RIFT = 0xff;
 /** `rb_sim_world::zone::systems::quests::quest_code`: the events of this file. */
@@ -19,12 +23,16 @@ export const QUEST_CODE = { bossWarn: 24, rift: 25 } as const;
 /** `ZoneSim::zone_endgame` ops. */
 const OP_TIER = 0;
 const OP_RIFT = 1;
+/** `ZoneSim::zone_endgame` `OP_RIFT` argument: 0 a rift key, 1 the keystone, 2 the weekly rift. */
+const RIFT_WITH = { key: 0, keystone: 1, weekly: 2 } as const;
 /** `rifts.json` `unlock_tier`: rifts open from this world tier. The server decides. */
 export const RIFT_UNLOCK_TIER = 3;
+/** `rifts.json` `weekly.top`: the week's best runs that earn the title. The server decides. */
+export const WEEKLY_TOP = 10;
 /** How long a world boss warning stays on screen. */
 const WARN_MS = 14_000;
 
-export const LADDER_BOARDS = ['level-race', 'rift-solo', 'rift-party', 'mastery'] as const;
+export const LADDER_BOARDS = ['level-race', 'rift-solo', 'rift-party', 'weekly', 'mastery'] as const;
 export type LadderBoard = (typeof LADDER_BOARDS)[number];
 
 export interface LadderEntry {
@@ -59,6 +67,8 @@ export class Endgame {
   /** The rift this zone is: its keystone level (0 a normal rift), or -1 outside one. */
   readonly riftLevel = signal(-1);
   readonly riftState = signal<number>(RIFT_STATE.none);
+  /** The rift is this week's weekly rift: its level is the week's, not a keystone. */
+  readonly riftWeekly = signal(false);
   readonly riftPercent = signal(0);
   /** Whole seconds to the time limit, or to the closing once cleared. */
   readonly riftSeconds = signal(0);
@@ -86,6 +96,7 @@ export class Endgame {
     batch(() => {
       this.riftLevel.value = -1;
       this.riftState.value = RIFT_STATE.none;
+      this.riftWeekly.value = false;
       this.riftPercent.value = 0;
       this.riftSeconds.value = 0;
     });
@@ -106,9 +117,11 @@ export class Endgame {
     this.tierOpen.value = (tiers >>> 8) & 0xff;
     this.keystone.value = (tiers >>> 16) & 0xff;
     const rift = w[ZONE_OWNER.RIFT] ?? 0;
-    const state = (rift >>> 8) & 0xff;
+    const stateByte = (rift >>> 8) & 0xff;
+    const state = stateByte & ~RIFT_STATE_WEEKLY;
     const level = rift & 0xff;
     this.riftState.value = state;
+    this.riftWeekly.value = (stateByte & RIFT_STATE_WEEKLY) !== 0;
     this.riftLevel.value = state === RIFT_STATE.none || level === NO_RIFT ? -1 : level;
     this.riftPercent.value = (rift >>> 16) & 0xff;
     const left = (w[ZONE_OWNER.RIFT_END_TICK] ?? 0) - (w[ZONE_OWNER.TICK] ?? 0);
@@ -128,9 +141,18 @@ export class Endgame {
     this.bossWarning.value = null;
   }
 
-  /** The own `RIFT` quest event: the guardian fell. */
-  onRiftCleared(inTime: boolean, keystone: number, seconds: number): void {
+  /** The own `RIFT` quest event: the guardian fell. `note` holds the `RIFT_NOTE` bits. */
+  onRiftCleared(note: number, keystone: number, seconds: number): void {
     const time = clockText(seconds);
+    const inTime = (note & RIFT_NOTE.inTime) !== 0;
+    if ((note & RIFT_NOTE.weekly) !== 0) {
+      showToast(
+        inTime ? t('endgame.weekly.clearedToast', { time }) : t('endgame.weekly.lateToast', { time }),
+        (note & RIFT_NOTE.chest) !== 0 ? t('endgame.weekly.chest') : '',
+        5,
+      );
+      return;
+    }
     showToast(
       inTime ? t('endgame.rift.clearedToast', { time }) : t('endgame.rift.lateToast', { time }),
       keystone > 0 ? t('endgame.rift.keystoneNow', { n: keystone }) : '',
@@ -150,7 +172,13 @@ export class Endgame {
 
   /** Opens a rift with a rift key, or with the keystone; the zone moves the party there. */
   openRift(keystone: boolean): void {
-    this.send?.({ kind: 'endgame', op: OP_RIFT, a: keystone ? 1 : 0 });
+    this.send?.({ kind: 'endgame', op: OP_RIFT, a: keystone ? RIFT_WITH.keystone : RIFT_WITH.key });
+    this.economy.close();
+  }
+
+  /** Opens this week's weekly rift (#198): free, the same rift for everyone this week. */
+  openWeekly(): void {
+    this.send?.({ kind: 'endgame', op: OP_RIFT, a: RIFT_WITH.weekly });
     this.economy.close();
   }
 

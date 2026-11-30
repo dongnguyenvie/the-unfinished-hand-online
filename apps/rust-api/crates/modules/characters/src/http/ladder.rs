@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::app::{LadderRow, UseCases};
-use crate::domain::{Board, starter};
+use crate::domain::{Board, WEEKLY_NAME, starter};
 
 // The filters of `ladder`.
 #[derive(Debug, Deserialize, IntoParams)]
@@ -25,6 +25,9 @@ pub struct LadderParams {
     #[serde(default)]
     #[param(max_length = 32)]
     class: Option<String>,
+    /// The week of the `weekly` board (weeks from 1970, Monday 00:00 UTC); left out: this week
+    #[serde(default)]
+    week: Option<u16>,
 }
 
 // One ranked character.
@@ -72,6 +75,9 @@ fn entry(rank: usize, r: &LadderRow) -> LadderEntryBody {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LadderOutputBody {
     board: String,
+    // The week of the `weekly` board, else absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    week: Option<u16>,
     entries: Vec<LadderEntryBody>,
 }
 
@@ -87,7 +93,7 @@ fn invalid(location: &str, message: &str) -> AppError {
     summary = "The top 1000 of a ladder",
     security(("memberBearer" = [])),
     params(
-        ("board" = String, Path, description = "level-race, rift-solo, rift-party or mastery"),
+        ("board" = String, Path, description = "level-race, rift-solo, rift-party, mastery or weekly"),
         LadderParams
     ),
     responses((status = 200, description = "OK", body = LadderOutputBody))
@@ -98,12 +104,21 @@ pub(super) async fn ladder(
     Path(board): Path<String>,
     Query(params): Query<LadderParams>,
 ) -> HttpResult<Json<LadderOutputBody>> {
-    let board = Board::from_name(&board).ok_or_else(|| {
-        invalid(
-            "path.board",
-            "one of level-race, rift-solo, rift-party, mastery",
-        )
-    })?;
+    let board = if board == WEEKLY_NAME {
+        let now = cases.current_week();
+        let week = params.week.unwrap_or(now);
+        if week == 0 || week > now {
+            return Err(invalid("query.week", "a week up to this one").into());
+        }
+        Board::Weekly(week)
+    } else {
+        Board::from_name(&board).ok_or_else(|| {
+            invalid(
+                "path.board",
+                "one of level-race, rift-solo, rift-party, mastery, weekly",
+            )
+        })?
+    };
     let class = params.class.as_deref().filter(|c| !c.is_empty());
     if class.is_some_and(|c| starter::class(c).is_none()) {
         return Err(invalid("query.class", "no such class").into());
@@ -111,6 +126,10 @@ pub(super) async fn ladder(
     let page = cases.ladder(params.realm, board, class).await?;
     Ok(Json(LadderOutputBody {
         board: board.name().to_owned(),
+        week: match board {
+            Board::Weekly(w) => Some(w),
+            _ => None,
+        },
         entries: page.iter().enumerate().map(|(i, r)| entry(i, r)).collect(),
     }))
 }
