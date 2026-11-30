@@ -180,9 +180,26 @@
     "stacking": "refresh",
     "mods": [
       {
-        "stat": "critChance",
+        "stat": "critDamage",
         "value": {
           "x": 1
+        }
+      }
+    ],
+    "effects": [
+      {
+        "trigger": {
+          "on": "crit",
+          "actions": [
+            {
+              "status": {
+                "status": "marked",
+                "duration": 8,
+                "potency": 0.3,
+                "to": "target"
+              }
+            }
+          ]
         }
       }
     ]
@@ -204,16 +221,6 @@
     "max_stacks": 3,
     "cast_bonus": {
       "more": 0.6,
-      "consume": true
-    }
-  },
-  {
-    "id": "poised",
-    "kind": "buff",
-    "stacking": "refresh",
-    "cast_bonus": {
-      "tag": "basic",
-      "crit": 1,
       "consume": true
     }
   },

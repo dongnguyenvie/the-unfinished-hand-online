@@ -1,5 +1,71 @@
 # Decisions
 
+## Strider kit: Breath, Steady and the Mark (2026-12-01)
+
+Issue 262 ([classes.md §5 and §11](content/classes.md)). Flurry (`flurry`) merges into Shadow Fang's first fork, the
+Ambusher key passive into Night Walker, Longdraw is new. `TREE_VERSION` is 4, one past the Glossator's, so every older
+character that spent a point gets its points back once, free. `CONTENT_FORMAT_VERSION` stays 34: the new params and
+stats are data, and the kit uses the base's `root`, a status's `effects` and the held-status `killRefill`. The zone
+wire and the render contract do not change. The status `poised` (only the old Tumble fork used it) is gone.
+**Deploy server and web at the same commit.**
+
+Numbers the design leaves out are first values; only the `class_dps` table and the sim tests measured them.
+
+**The Mark** (`systems/quarry.rs`).
+
+- **One quarry.** A new Hunter's Mark lifts every mark the caster laid, Pack Hunt's group included. Snare Trap and
+  Hawk's Eye **add** marks and lift none: with one mark only, Noose Line's three catches and "every crit Marks" would
+  each keep just the last.
+- **The jump** needs Hunter's Mark learned (it holds `markJump`); then any mark the Strider laid jumps when its holder
+  dies, whoever killed it, to the nearest foe within 10 paces that has none of the Strider's marks. It keeps its
+  strength and the time it had left. As before, a Marked foe takes more from every hero.
+- **Tumble's move** (#267's leftover). The faced foe is the cast's target within 14 paces, else the nearest within 60°
+  of the roll. The mark with the most time left moves there; the others stay. With no mark out, none is made.
+
+**Skills.**
+
+- **Snare Trap** (#267's leftover) catches one foe, the nearest of those that spring it, and no longer hits its whole
+  circle, so a trap no longer hits players. It Roots for 2 s (the base's `rooted`) in place of a 2.5 s Stun: the
+  snared foe can still strike what it reaches. Its Mark is 30% for 8 s, whatever Hunter's Mark's forks say. Noose
+  Line lays 3 snares 2.4 paces apart across the aim. The cooldown fork is gone.
+- **Caltrops** now drop at the caster's feet, and Scatter throws them to the aim, 8 paces at most (the range was 7). The
+  design's fork is "thrown 8 m away", which only changes the play if the base is not thrown. Their Vulnerable lasts
+  0.8 s and each tick renews it.
+- **Longdraw** has no hold input: "hold" is a long wind-up (1.1 s before attack speed, the arrow leaves at 80%). First
+  values: coefficient 2.4, cooldown 8 s (6 enhanced), 20 Breath at least, about 19 paces. "Crits if Steady" is a sure
+  crit, read when the cast starts. Pinning Roots for 2 s.
+- **Doubleback and Doubling Back** loose the free Quick Shot as the roll ends, with Quick Shot's own build (Split
+  looses two) and what Steady gives. It costs and gives no Breath, fires no cast triggers and leaves the piercing next
+  shot for the next real one. The fork reaches 12 paces; the aspect shoots up to 16 foes within 6.
+- **Reel In** drags only a foe that can be moved and that no wall hides, and lands the blow where the caster stands,
+  with no untouchable moment since nobody flies. A boss, a guard or an empty hook is a leap as before.
+- **Venom Burst** pays out only the Poison, and only of a foe somebody Marked. Spatter's three flasks land together,
+  so each pays out the Poison the one before it laid. The base pool no longer slows; that is Lingering's.
+- **Burst Pod** now needs a Poisoned foe, so it bursts wider and harder (1.8 paces, 60%; it was 1.2 and 30% on every
+  hit).
+- **Fire Arrows** converts and keeps its Burn. A `zone` now takes the cast's element, not the skill's.
+- **Shadow Fang's Flurry** is 6 hits at half the coefficient with the 40% Bleed. The Breath-on-kill fork is gone. Fang
+  of Night's text now says Stunned or Frozen: the sim never counted Slowed.
+- **Long Night** adds 2 s to each of the four: Stun, Vulnerable, the untouchable moment and haste.
+- **Hawk's Eye** loses its +35% crit chance. It holds Steady for its own length. Its crit Mark (30%, 8 s) is the
+  status's `effects`, so only a hit that runs triggers lays it (not an `explode` burst, and no hit on a player).
+  Second Breath gives 25 per kill.
+
+**Key passives and aspects.**
+
+- **Precision** loses the 20% against Vulnerable and the 5% crit. Its 40% multiplies the crit damage of every cast made
+  while Steady, for as long as what the cast leaves behind lasts. Hits on players do not get it.
+- **Fletcher's Patience** lowers the Steady line by 20 points, capped there so two copies do not stack. With Precision
+  the lower line wins (60). The three new aspects roll no range.
+- **Venomous** loses its poison on every hit and its Breath on kill (the redesign lists neither). A spread copies
+  length, strength and every stack to 3 foes within 5 paces. A foe that already has the status keeps the stronger of
+  the two, never the sum, so a pack passing Poison round does not grow it (Bloodrage's Bleed already worked this way).
+- **Night Walker** takes Ambusher's 3 stacks on Tumble and Smoke Pouch.
+- **Quarry's End** pays back what a Longdraw consumed when that Longdraw's own arrow kills a foe the caster Marked,
+  once per cast.
+- **The client's effect and icon** for a fork are the skill's own (a fork's own drawing is #209).
+- **A base test was stale:** `rpg.rs` still counted 98 Glossator tree nodes after #264; it counts 86.
+
 ## Skill effects: casts carry their fork and hit delay; later phases wait in a ring (2026-12-01)
 
 Issue 209 PR A ([skill-effects.md](content/skill-effects.md)).
@@ -16,6 +82,7 @@ Issue 209 PR A ([skill-effects.md](content/skill-effects.md)).
 - **`dashring` and `dots` stay two shapes** although the cold compile of the effect shader grew 24 % on Metal, past
   the design's 15 %: folding them cannot save that much ([performance](performance.md#skill-effect-shapes-issue-209-pr-a-2026-12-01)).
   The Windows compile is still to be measured.
+
 
 ## Glossator kit: written Words (2026-12-01)
 

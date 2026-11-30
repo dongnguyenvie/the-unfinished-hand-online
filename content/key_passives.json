@@ -191,54 +191,14 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsVulnerable",
-          "value": 0.2,
-          "more": true
+          "stat": "steadyCritMore",
+          "value": 0.4
         }
       },
       {
         "stat": {
-          "stat": "critChance",
-          "value": 0.05
-        }
-      }
-    ]
-  },
-  {
-    "id": "ambusher",
-    "class": "strider",
-    "icon": "smoke",
-    "effects": [
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "tumble",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "smokepouch",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
+          "stat": "steadyAt",
+          "value": 0.7
         }
       }
     ]
@@ -249,10 +209,9 @@
     "icon": "drop",
     "effects": [
       {
-        "on_hit": {
-          "status": "poison",
-          "duration": 4,
-          "potency": 0.15
+        "stat": {
+          "stat": "poisonStacks",
+          "value": 5
         }
       },
       {
@@ -260,8 +219,10 @@
           "on": "kill",
           "actions": [
             {
-              "resource": {
-                "amount": 3
+              "spread": {
+                "status": "poison",
+                "count": 3,
+                "radius": 5
               }
             }
           ]
@@ -450,6 +411,38 @@
                 "status": "ambush",
                 "duration": 4,
                 "potency": 0.6,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "tumble",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 6,
+                "stacks": 3,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "smokepouch",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 6,
+                "stacks": 3,
                 "to": "self"
               }
             }

@@ -26,6 +26,8 @@ use super::skills::SkillKeys;
 /// The reach of the fire nova of an overflow that starts (`overflowNova`) or that the full
 /// fill vents instead (`ventAtFull`).
 const OVERFLOW_NOVA_RADIUS: f32 = 4.0;
+/// The most `steadyLess` lowers the Steady line: two of its aspect do not stack past one.
+const MAX_STEADY_LESS: f32 = 0.2;
 
 /// The resource of avatar `a`'s class.
 #[inline]
@@ -232,6 +234,8 @@ pub(crate) struct Before {
     pub hot: bool,
     /// The resource held.
     pub held: f32,
+    /// The `steady` rule applies.
+    pub steady: bool,
 }
 
 /// Reads the `point_crit` (with the `pointCrit` stat on top) and `steady` rules for a cast of
@@ -259,7 +263,10 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
                 crit,
                 pierce,
                 status,
-            } if l.resource >= max * above - 1.0e-3 || w.avatars.statuses[a].has(status) => {
+            } if l.resource >= max * steady_line(w, a, above) - 1.0e-3
+                || w.avatars.statuses[a].has(status) =>
+            {
+                out.steady = true;
                 out.crit += crit;
                 if skill.behavior == Behavior::Projectile && skill.category == SkillCategory::Core {
                     out.pierce = pierce;
@@ -269,6 +276,38 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
         }
     }
     out
+}
+
+/// The share of the max from which a cast is Steady: the rule's `above`, lowered by
+/// `steadyLess` (Fletcher's Patience, [`MAX_STEADY_LESS`] at most) or by `steadyAt`
+/// (Precision), whichever is lower.
+fn steady_line(w: &ZoneWorld, a: usize, above: f32) -> f32 {
+    let totals = &w.avatars.build[a].totals;
+    let line = above
+        - totals
+            .add_of(StatId::SteadyLess)
+            .clamp(0.0, MAX_STEADY_LESS);
+    let at = totals.add_of(StatId::SteadyAt);
+    if at > 0.0 { line.min(at) } else { line }
+}
+
+/// `steadyCrit`: a cast made Steady is a sure crit (Longdraw).
+pub(crate) fn sure_crit(params: &CompiledParams, before: Before, k: &SkillKeys) -> f32 {
+    if before.steady && params.get(k.steady_crit).unwrap_or(0.0) > 0.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// How much harder the crits of a cast of avatar `a` hit when it is made Steady
+/// (`steadyCritMore`, Precision).
+pub(crate) fn crit_more(w: &ZoneWorld, a: usize, before: Before) -> f32 {
+    if before.steady {
+        w.avatars.build[a].totals.add_of(StatId::SteadyCritMore)
+    } else {
+        0.0
+    }
 }
 
 /// The status of the class's `steady` rule.

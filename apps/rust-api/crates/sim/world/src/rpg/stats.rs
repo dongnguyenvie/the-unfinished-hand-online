@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 91;
+pub const STAT_COUNT: usize = 95;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -139,6 +139,14 @@ pub enum StatId {
     VentNova = 89,
     /// Kiln-Heart: an overflow starts with a nova of this weapon share.
     OverflowNova = 90,
+    /// Strider (#262, Precision): the crits of a cast made Steady hit this much harder.
+    SteadyCritMore = 91,
+    /// Precision: the cast is Steady from this share of the resource.
+    SteadyAt = 92,
+    /// Fletcher's Patience: the Steady line is this share lower.
+    SteadyLess = 93,
+    /// Venomous: the avatar's Poison stacks this many higher.
+    PoisonStacks = 94,
 }
 
 impl StatId {
@@ -234,6 +242,10 @@ impl StatId {
         StatId::VentAtFull,
         StatId::VentNova,
         StatId::OverflowNova,
+        StatId::SteadyCritMore,
+        StatId::SteadyAt,
+        StatId::SteadyLess,
+        StatId::PoisonStacks,
     ];
 
     #[inline]
@@ -334,6 +346,10 @@ impl StatId {
             StatId::VentAtFull => "ventAtFull",
             StatId::VentNova => "ventNova",
             StatId::OverflowNova => "overflowNova",
+            StatId::SteadyCritMore => "steadyCritMore",
+            StatId::SteadyAt => "steadyAt",
+            StatId::SteadyLess => "steadyLess",
+            StatId::PoisonStacks => "poisonStacks",
         }
     }
 
@@ -430,6 +446,10 @@ impl StatId {
             "ventAtFull" => Some(StatId::VentAtFull),
             "ventNova" => Some(StatId::VentNova),
             "overflowNova" => Some(StatId::OverflowNova),
+            "steadyCritMore" => Some(StatId::SteadyCritMore),
+            "steadyAt" => Some(StatId::SteadyAt),
+            "steadyLess" => Some(StatId::SteadyLess),
+            "poisonStacks" => Some(StatId::PoisonStacks),
             _ => None,
         }
     }

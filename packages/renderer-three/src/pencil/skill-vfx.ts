@@ -239,7 +239,13 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   grapple: now({
     stamps: [line('links', 8, 0.28, 0.45, DUST), flat('click', 'aim', 0.9, 0.5)],
   }),
-  caltrops: now({ stamps: [flat('spikes', 'aim', 0, 1.4, INK)] }),
+  // Dropped at the hero's feet (the Scatter fork's own drawing is #209).
+  caltrops: now({ stamps: [flat('spikes', 'self', 0, 1.4, INK)] }),
+  // The draw: one ruler-straight graphite line along the aim, held as long as the string.
+  longdraw: now({
+    stamps: [line('lane', 14, 0.22, 0.9, INK), flat('ring', 'self', 1.1, 0.8, DUST)],
+    scatter: scatter('mote', 'line', 10, INK, 0.15, 0.4, 0.2, 0.5, 0.06, 0.8),
+  }),
   nightfall: now({
     stamps: [flat('inkblot', 'self', 0, 0.9, VIOLET), flat('shock', 'self', 0, 0.6, VIOLET)],
     scatter: scatter('puff', 'self', 10, INK, 3.5, 0.9, 0.7, 0, 0.35, 0.9),

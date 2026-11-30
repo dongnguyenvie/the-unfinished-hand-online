@@ -27,6 +27,7 @@ export const PCT_PARAMS = new Set([
   'ward',
   'barrierPerFoe',
   'reflectChill',
+  'mark',
   'coefWord',
   'coefBlot',
   'runOn',

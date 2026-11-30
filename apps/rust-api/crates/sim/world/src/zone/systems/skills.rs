@@ -112,6 +112,8 @@ pub(crate) struct CastCtx {
     /// Bonuses from consumed cast-bonus statuses (and, for `crit`, the resource rules).
     pub more: f32,
     pub crit: f32,
+    /// How much harder its crits hit (a cast made Steady with Precision).
+    pub crit_more: f32,
     /// Foes more its missiles go through.
     pub pierce: u8,
     /// Whom a `swap` trades places with, found when it was cast.
@@ -202,6 +204,14 @@ skill_keys! {
     blot_radius => "blotRadius", blot_dur => "blotDur", ditto_at => "dittoAt",
     twice => "twice", leave_ink => "leaveInk", dog_ear => "dogEar",
     coef_read => "coefRead",
+    // The Strider kit (#262).
+    always_steady => "alwaysSteady", at_feet => "atFeet",
+    consume_marked_poison => "consumeMarkedPoison",
+    crit_refill => "critRefill", explode_poisoned => "explodePoisoned",
+    mark => "mark", mark_dur => "markDur",
+    mark_jump => "markJump", mark_move => "markMove", mark_refund => "markRefund",
+    quick_all => "quickAll", quick_at => "quickAt", reel => "reel", snare => "snare",
+    steady_crit => "steadyCrit",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -292,6 +302,8 @@ pub(crate) struct AvatarSkills {
     /// The ink of the last basic attack: what `inscribe` writes.
     last_word: Word,
     pub(crate) pen: Option<Pen>,
+    /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
+    pub(crate) owed: f32,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -329,6 +341,7 @@ impl AvatarSkills {
             keep_ready: 0,
             last_word: Word::Night,
             pen: None,
+            owed: 0.0,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -343,6 +356,7 @@ impl AvatarSkills {
         self.reflect = Reflect::default();
         self.undying = Undying::default();
         self.pen = None;
+        self.owed = 0.0;
     }
 
     #[inline]
@@ -372,6 +386,8 @@ pub struct Skills {
     pub(crate) wardrum: StatusId,
     /// A Word on a foe with it goes off twice.
     pub(crate) annotated: StatusId,
+    /// The skill a dash looses free (`quickAt`, `quickAll`).
+    pub(crate) quickshot: SkillId,
     /// Position of each skill among its class's skills, by skill id.
     ordinal: Vec<u8>,
     pub(crate) avatars: Vec<AvatarSkills>,
@@ -420,6 +436,11 @@ impl Skills {
             nocked: status("nocked")?,
             wardrum: status("wardrum")?,
             annotated: status("annotated")?,
+            quickshot: db
+                .skills
+                .find("quickshot")
+                .map(|i| SkillId(i as u16))
+                .ok_or(ZoneError::Content("quickshot"))?,
             ordinal,
             avatars: vec![AvatarSkills::new(); max_avatars],
             rewind: vec![Rewind::EMPTY; max_avatars],
@@ -497,6 +518,7 @@ impl Skills {
             h.u64(s.keep_ready);
             h.u32(s.last_word as u32);
             h.u32(u32::from(s.pen.is_some()));
+            h.f32(s.owed);
         }
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
@@ -1019,6 +1041,32 @@ fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
     more
 }
 
+/// The context of a free cast of `skill` toward `aim` that the caller fires itself (the free
+/// Quick Shot of a Tumble): no cost, cooldown or cast triggers. It reads the build and the
+/// resource rules as a cast made now would, and uses up no cast bonus.
+pub(crate) fn free_ctx(w: &ZoneWorld, a: u16, skill: SkillId, aim: Aim) -> Option<CastCtx> {
+    let i = usize::from(a);
+    let def = w.db.skills.get(skill.index())?;
+    let (params, element) = w.avatars.build[i].skill(skill).map_or_else(
+        || (CompiledParams::from_params(&def.params), def.element),
+        |s| (s.params, s.element),
+    );
+    let before = resource::before(w, i, def, element);
+    Some(CastCtx {
+        owner: a,
+        skill,
+        element,
+        params,
+        aim,
+        more: 0.0,
+        crit: before.crit,
+        crit_more: resource::crit_more(w, i, before),
+        pierce: before.pierce,
+        partner: Partner::None,
+        ink: 0.0,
+    })
+}
+
 /// Casts bar slot `slot`. False when it cannot be cast now.
 fn cast(
     w: &mut ZoneWorld,
@@ -1098,6 +1146,10 @@ fn cast(
     }
     let (more, crit, pierce) = cast_bonus(w, a, def);
     let more = more + per_unit + spend_barrier(w, a, &params);
+    // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
+    if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
+        w.skills.avatars[a].owed = units;
+    }
     let bought = units + beam_vent;
     resource::scale(w, a, &mut params, def.behavior, element, bought, before, &k);
     let ctx = CastCtx {
@@ -1107,7 +1159,8 @@ fn cast(
         params,
         aim,
         more,
-        crit: crit + before.crit,
+        crit: crit + before.crit + resource::sure_crit(&params, before, &k),
+        crit_more: resource::crit_more(w, a, before),
         pierce: pierce.max(before.pierce),
         partner,
         ink: per_unit,

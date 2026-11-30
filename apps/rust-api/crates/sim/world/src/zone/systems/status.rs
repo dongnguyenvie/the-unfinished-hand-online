@@ -63,7 +63,14 @@ fn merge(
     let Some(def) = w.db.statuses.get(id.index()) else {
         return;
     };
-    let max = def.max_stacks.unwrap_or(MAX_STACKS);
+    let mut max = def.max_stacks.unwrap_or(MAX_STACKS);
+    // Venomous: the avatar that applies a Poison may stack it higher.
+    if id == w.keys.s.poison
+        && let Some(build) = src.and_then(|a| w.avatars.build.get(usize::from(a)))
+    {
+        let more = build.totals.add_of(StatId::PoisonStacks).max(0.0) as u8;
+        max = max.saturating_add(more);
+    }
     if let Some(s) = list.find_mut(id) {
         match def.stacking {
             Stacking::Stack => {

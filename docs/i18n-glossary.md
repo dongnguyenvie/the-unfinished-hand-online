@@ -102,6 +102,9 @@ Capitalize a status name where a line means the status.
 | Vent (Heat)             | xả (Nhiệt Lượng)                    |
 | Vent (the skill)        | Xả Nhiệt                            |
 | Steady                  | Vững Tay                            |
+| Mark, Marked            | Đánh Dấu, Bị Đánh Dấu (the mark itself: Dấu) |
+| Quarry                  | con mồi                             |
+| Longdraw (the skill)    | Căng Dây                            |
 | Swap places             | đổi chỗ                             |
 | Evade                   | Né Tránh                            |
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
