@@ -219,6 +219,7 @@ CREATE TABLE characters (
   rest jsonb NOT NULL DEFAULT '{}',       -- added by 20261128100600: {saved_unix_ms, meditation_day, meditation_s}
   bar jsonb NOT NULL,                     -- 6 skill ids or null
   materials jsonb NOT NULL DEFAULT '{}',
+  gems jsonb NOT NULL DEFAULT '{}',       -- added by 20261130230000: unsocketed gems, gem key -> count (§13.6)
   potions smallint NOT NULL, potion_tier smallint NOT NULL DEFAULT 0,
   journey jsonb NOT NULL,                 -- found/known/ways/lands/boon/satchel/dungeons (string keys)
   flags bytea NOT NULL DEFAULT '\x',      -- story flags bitset, index = content flag id order (stable: append-only list)
@@ -252,6 +253,8 @@ CREATE TABLE items (
   aspect jsonb, unique_id text, set_id text, class text,
   sockets jsonb NOT NULL DEFAULT '[]',    -- [gem id | null] × 0..3 (§13.6)
   upgrade smallint NOT NULL DEFAULT 0,    -- +0..+10 (§13.6)
+  reroll_slot smallint,                   -- added by 20261130230000: affix slot locked by the first reroll (§13.6)
+  reroll_count smallint NOT NULL DEFAULT 0, -- added by 20261130230000: rerolls done; the cost doubles per reroll
   durability smallint NOT NULL, durability_max smallint NOT NULL,
   bound boolean NOT NULL DEFAULT false,   -- soulbound: never drops on PK death, never trades or lists
   source smallint NOT NULL,               -- 0 drop, 1 vendor, 2 quest, 3 starter, 4 pk-loot, 5 trade, 6 gm, 7 craft, 8 market

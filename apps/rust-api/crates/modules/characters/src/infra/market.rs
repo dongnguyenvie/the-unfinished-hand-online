@@ -160,7 +160,8 @@ impl MarketStore for PgStore {
              unique_id = EXCLUDED.unique_id, set_id = EXCLUDED.set_id, class = EXCLUDED.class, \
              sockets = EXCLUDED.sockets, upgrade = EXCLUDED.upgrade, \
              durability = EXCLUDED.durability, durability_max = EXCLUDED.durability_max, \
-             power_roll = EXCLUDED.power_roll, rare_name = EXCLUDED.rare_name \
+             power_roll = EXCLUDED.power_roll, rare_name = EXCLUDED.rare_name, \
+             reroll_slot = EXCLUDED.reroll_slot, reroll_count = EXCLUDED.reroll_count \
              WHERE i.realm = EXCLUDED.realm AND i.owner_kind = 0 AND i.owner_id = $3 \
              AND NOT i.bound RETURNING uid"
         );
