@@ -1650,7 +1650,12 @@ change.
     chat's button alone, its last line is in the sheet) just over it, and on the right the attack button in the corner
     with the four skills round it as held sideways, the tonics and evade in a column left of them and next target over
     skill 4: 57.5 u wide by 54 u tall (u = 1.026vw, about 4 px on a 390 px phone).
-  - **Banners.** Target, toast, invites, auto-walk and the first-steps card stack up from just above the controls in
+  - **Target plate.** Out of the banner column (that is the middle of the play area): a slim plate at the top right
+    under the minimap, name and level on one line, a thin life bar under it, a 36 px ✕ at its end (`position: fixed`,
+    so the column's clip does not cut it). Beside a pet strip or a party pill it keeps to the band right of them; alone
+    it may grow to 240 px, never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" keeps
+    its 44 px cell. Held sideways and in rotated mode the plate stays in the top column, clear of the middle.
+  - **Banners.** Toast, invites, auto-walk and the first-steps card stack up from just above the controls in
     one column (cut at the party pill rather than laid over it); the talk prompt ("Nói chuyện với …") sits centred
     under them, the column moving up while it shows. Nothing lies under a button.
   - **Sheets.** Every panel and window attaches to the bottom edge with a strip of the view above (min(8vh, 64 px) under

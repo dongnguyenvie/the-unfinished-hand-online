@@ -3326,7 +3326,7 @@ body.touch .overlay.menu .btn {
   }
   body.touch.hud-compact #social-bar {
     right: calc(6px + var(--sr));
-    top: calc(14px + var(--map-w) + var(--st));
+    top: calc(18px + var(--map-w) + var(--st));
   }
   body.touch.hud-compact #tracker,
   body.touch.hud-compact .hud-left:has(#party, #pets) ~ .hud-right #tracker {
@@ -4995,10 +4995,37 @@ body.world-wait #view {
     box-sizing: border-box;
     pointer-events: auto;
   }
+  /* The target plate leaves the banner column (the middle of the play area) for a slim plate at the top right, under
+     the minimap: name and level on one line, a thin life bar under it, the ✕ at its end. Fixed, so the column's
+     clip does not cut it. Beside a pet strip or a party pill it keeps to the band right of them; alone it may
+     widen to 60vw (a boss's long name). */
   body.touch.upright .hud-center > #target {
-    width: min(100%, 260px);
-    padding: 4px 50px 7px 12px;
-    gap: 3px;
+    position: fixed;
+    top: calc(18px + var(--map-w) + var(--st));
+    right: calc(6px + var(--sr));
+    z-index: 4;
+    width: min(60vw, max(132px, calc(100vw - 244px - var(--sr))));
+    min-height: 40px;
+    padding: 3px 40px 4px 8px;
+    gap: 2px;
+    font-size: 13px;
+  }
+  body.touch.upright:not(:has(#pets, #party)) .hud-center > #target {
+    width: min(60vw, 240px);
+  }
+  body.touch.upright .hud-center > #target .who {
+    gap: 5px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  body.touch.upright .hud-center > #target .bar {
+    height: 7px;
+  }
+  body.touch.upright .hud-center > #target .target-clear {
+    top: 2px;
+    right: 2px;
+    bottom: 2px;
+    width: 36px;
   }
   body.touch.upright .hud-center > .mmo-invite {
     gap: 3px;
