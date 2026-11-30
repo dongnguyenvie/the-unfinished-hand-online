@@ -1788,6 +1788,34 @@ fn a_better_tonic_tier_heals_more() {
 // ---------------------------------------------------------------------------------------------
 // Triggers and cast bonuses
 
+/// The `flags` of the `SkillCast` of one cast: the fork, and the delay in 10 ms steps.
+fn cast_flags(mut t: Arena) -> (u8, u8) {
+    t.foe(1.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    for _ in 0..20 {
+        t.w.tick();
+        let cast =
+            t.w.events()
+                .iter()
+                .find(|e| e.kind == ZoneEventKind::SkillCast);
+        if let Some(e) = cast {
+            return (e.flags & 3, e.flags >> 2);
+        }
+    }
+    panic!("the skill was not cast");
+}
+
+#[test]
+fn a_skill_cast_event_carries_the_fork_and_the_hit_delay() {
+    let (fork, delay) = cast_flags(Arena::new("charge"));
+    assert_eq!((fork, delay), (0, 0), "a dash fires at once");
+    assert_eq!(cast_flags(Arena::with("charge", "charge:a")).0, 1);
+    assert_eq!(cast_flags(Arena::with("charge", "charge:b")).0, 2);
+    let (fork, delay) = cast_flags(Arena::new("rally"));
+    assert_eq!(fork, 0);
+    assert!(delay > 0, "a buff lands after its wind-up");
+}
+
 #[test]
 fn a_cast_trigger_of_an_upgrade_runs() {
     // Last Stand's second upgrade fills the resource on cast.

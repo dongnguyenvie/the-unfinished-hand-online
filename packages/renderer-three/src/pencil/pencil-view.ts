@@ -14,7 +14,7 @@ import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
-import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
+import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
 import { putRankRings } from './rank-rings';
@@ -149,6 +149,9 @@ export interface RenderProfile {
 }
 
 const PROFILE_FRAMES = 4096;
+/** The longest hit pause, and the shortest time from the end of one to the start of the next. */
+const PAUSE_MAX_MS = 120;
+const PAUSE_APART_S = 0.4;
 
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
@@ -196,6 +199,11 @@ export class PencilView {
   private readonly ambient: AmbientContext;
   private readonly addPropLight: (p: Prop) => void;
   private tick = -1;
+  // The hit pause (`pause()`), seconds: how much is left, and how long until another may start.
+  private pauseLeft = 0;
+  private pauseGap = 0;
+  /** This frame is inside a hit pause: the figures keep their drawing. */
+  private held = false;
   /** Frames drawn since the view was made (0 while its programs compile: the loading screen waits for one). */
   framesDrawn = 0;
   // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
@@ -294,6 +302,8 @@ export class PencilView {
     }
     this.world = world;
     this.renderer.setWorld(world);
+    // What a cast of the old ground left waiting is not drawn on the new one.
+    this.fx.casts.clear();
     this.siteCount = 0;
     this.sitesAt[0] = Infinity;
     this.sitesAt[1] = Infinity;
@@ -453,6 +463,23 @@ export class PencilView {
     if (this.renderer.lost) fn();
   }
 
+  /**
+   * A hit pause (docs/content/skill-effects.md §4.3), a picture-only stop of up to 120 ms: effects, figure poses and
+   * floaters hold, while the camera and the world clock run on. Refused (false) for a still camera and within 400 ms of
+   * the last one. The caller does not ask for one while its own hero dashes or leaps.
+   */
+  pause(ms: number): boolean {
+    if (this.camera.still || this.pauseGap > 0 || !(ms > 0)) return false;
+    this.pauseLeft = Math.min(ms, PAUSE_MAX_MS) / 1000;
+    this.pauseGap = this.pauseLeft + PAUSE_APART_S;
+    return true;
+  }
+
+  /** A hit pause is running: what moves over the picture (the floating numbers) holds too. */
+  get hitPaused(): boolean {
+    return this.pauseLeft > 0;
+  }
+
   /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
     if (!this.renderer.ready()) return;
@@ -470,7 +497,12 @@ export class PencilView {
     a.z = p.z;
     a.night = this.env.hourNight;
     a.particles = biome.particles;
-    this.fx.update(real, a);
+    const stopped = Math.min(this.pauseLeft, real);
+    this.pauseLeft -= stopped;
+    this.pauseGap = Math.max(0, this.pauseGap - real);
+    this.held = stopped > 0;
+    this.fx.low = r.quality === 'low';
+    this.fx.update(real - stopped, a);
 
     r.worldTex.update(p.x, p.z, 2);
     const focus = scene.focus;
@@ -639,8 +671,8 @@ export class PencilView {
     const ents = scene.entities;
     const time = scene.time;
     const tick = Math.floor(time * 12);
-    const newDrawing = tick !== this.tick;
-    this.tick = tick;
+    const newDrawing = !this.held && tick !== this.tick;
+    if (!this.held) this.tick = tick;
     f.timeTwos = tick / 12;
     let casters = 0;
     const N = WORLD.CHUNK;
@@ -882,15 +914,22 @@ export class PencilView {
       this.markFollow = null;
     }
     if (t && !t.dead && !this.mark && t.kind !== 'drop') {
-      this.mark = this.fx.spawn('mark', t.x, t.y, t.z, {
-        size: t.radius * 2.1 + 0.25,
-        color: t.kind === 'monster' ? MARK_FOE : MARK_FRIEND,
-        ground: true,
-        hold: true,
-        follow: t,
-        dy: 0.1,
-        alpha: 1.2,
-      });
+      this.mark = this.fx.spawn(
+        'mark',
+        t.x,
+        t.y,
+        t.z,
+        {
+          size: t.radius * 2.1 + 0.25,
+          color: t.kind === 'monster' ? MARK_FOE : MARK_FRIEND,
+          ground: true,
+          hold: true,
+          follow: t,
+          dy: 0.1,
+          alpha: 1.2,
+        },
+        FX_RESERVED,
+      );
       this.markFollow = t;
     }
   }

@@ -1,5 +1,22 @@
 # Decisions
 
+## Skill effects: casts carry their fork and hit delay; later phases wait in a ring (2026-12-01)
+
+Issue 209 PR A ([skill-effects.md](content/skill-effects.md)).
+
+- **No wire change.** `SkillCast` uses its free flag byte: the fork in bits 0 and 1, the hit delay in steps of 10 ms
+  (at most 630 ms) above them. The event layout, the protocol version and the wire fingerprint stay. An older client
+  ignores the byte; a newer one beside an older server reads no fork and no delay.
+- **The schedule is its own file.** The pending-stamp ring and the on-hit windows are `pencil/skill-schedule.ts`,
+  owned by `PencilFx`, not part of `pencil-fx.ts`. A new ground empties it.
+- **On-hit windows open 100 ms early**, because the cast and its damage come in separate messages. A caster's next
+  cast closes the earlier window.
+- **Held stamps and the distance and crowd rules are in PR C**, with the first recipes that need them. The design's
+  build plan named neither in a PR.
+- **`dashring` and `dots` stay two shapes** although the cold compile of the effect shader grew 24 % on Metal, past
+  the design's 15 %: folding them cannot save that much ([performance](performance.md#skill-effect-shapes-issue-209-pr-a-2026-12-01)).
+  The Windows compile is still to be measured.
+
 ## Glossator kit: written Words (2026-12-01)
 
 Issue 264 ([classes.md §8 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 34, one past the base: the content

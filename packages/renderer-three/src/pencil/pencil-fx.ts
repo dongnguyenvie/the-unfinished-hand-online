@@ -5,10 +5,20 @@ import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAM_FX } from './drop-beams';
 import { RANK_FX } from './rank-rings';
 import { GLYPH_FX } from './pencil-glyphs';
+import { SkillSchedule } from './skill-schedule';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
 const MAX = 900;
 const MAX_LIGHTS = 32;
+/**
+ * Spawn bands (docs/content/skill-effects.md §6.2): `spawn` hands out a particle while fewer than this many are live,
+ * so a crowd's decoration can never block a mark the player has to read. Reserved: telegraphs, the own hero's held
+ * marks, Words, the Barrier ring. Normal: area marks of a recipe, hit and kill bursts. Decor: every thin scatter and
+ * other heroes' wind-ups.
+ */
+export const FX_RESERVED = MAX;
+export const FX_NORMAL = 780;
+export const FX_DECOR = 640;
 const C = (r: number, g: number, b: number): Vec3 => [r / 255, g / 255, b / 255];
 
 export const FX_COLORS = {
@@ -24,6 +34,11 @@ export const FX_COLORS = {
   INK: C(74, 77, 94),
   VIOLET: C(150, 120, 190),
   POISON: C(132, 170, 80),
+  CYAN: C(86, 200, 222),
+  INDIGO: C(66, 72, 150),
+  OCHRE: C(196, 142, 72),
+  CHAR: C(64, 52, 46),
+  ASH: C(150, 146, 140),
 } as const;
 const { GOLD, WHITE, DUST, SKY, LEAFY, FLAME } = FX_COLORS;
 
@@ -161,6 +176,9 @@ const UP = Math.PI / 2;
  * marks, beams and every telegraph are always drawn.
  */
 const THIN: readonly FxType[] = ['mote', 'leaf', 'spark', 'puff', 'bit', 'streak'];
+export function isThinFx(type: FxType): boolean {
+  return THIN.includes(type);
+}
 /** Beyond this distance from the camera's focus (squared), thin particles are kept at half the density. */
 const FAR2 = 30 * 30;
 
@@ -183,6 +201,10 @@ export class PencilFx {
   readonly lights: FxLight[] = [];
   private ambientTimer = 0;
   private readonly T = new Map<FxType, number>();
+  /** Skill casts waiting on the effects' clock, and the on-hit windows (skill-vfx.ts). */
+  readonly casts = new SkillSchedule();
+  /** Graphics Low, set by the view each frame: some marks of other heroes are left out. */
+  low = false;
 
   /** 1 for a type in THIN, by type number. */
   private readonly thin = new Uint8Array(256);
@@ -192,8 +214,9 @@ export class PencilFx {
     for (const id of THIN) this.thin[this.T.get(id) as number] = 1;
   }
 
-  spawn(type: FxType, x: number, y: number, z: number, o: FxOpts = NO_OPTS): Particle | null {
-    if (this.live.length >= MAX) return null;
+  /** A new particle, or null when `band` (FX_RESERVED, FX_NORMAL, FX_DECOR) is full. */
+  spawn(type: FxType, x: number, y: number, z: number, o: FxOpts = NO_OPTS, band: number = FX_NORMAL): Particle | null {
+    if (this.live.length >= band) return null;
     const p = this.pool.pop() ?? ({} as Particle);
     p.type = this.T.get(type) ?? 0;
     p.x = x;
@@ -281,6 +304,8 @@ export class PencilFx {
       else this.lightPool.push(l);
     }
     this.lights.length = lw;
+    // After the pool has stepped, so a stamp that comes due is drawn from its start.
+    this.casts.step(dt, this);
     if (amb) this.ambient(dt, amb);
   }
 
@@ -289,6 +314,7 @@ export class PencilFx {
     this.live.length = 0;
     for (const l of this.lights) this.lightPool.push(l);
     this.lights.length = 0;
+    this.casts.clear();
   }
 
   /**

@@ -250,6 +250,9 @@ pub enum ZoneEventKind {
     TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
+    /// `flags` is not [`event_flags`] here: bits 0–1 the skill's fork (0 none, 1 the first, 2 the
+    /// second), bits 2–7 the seconds until the hit point, in 10 ms steps up to 630 ms (0 for a
+    /// behaviour that fires at once). It only drives the client's drawing.
     SkillCast = 32,
     /// Avatar `actor` evaded toward `a, b`.
     Evade = 33,

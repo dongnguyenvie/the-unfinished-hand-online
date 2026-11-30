@@ -153,7 +153,8 @@ fn zone_events_round_trip() {
     let events: Vec<WireEvent> = (0..5)
         .map(|i| WireEvent {
             kind: i as u8,
-            flags: 1,
+            // All eight bits: a `SkillCast` packs its fork and hit delay in them.
+            flags: 0xFF - i as u8,
             actor: 10 + i,
             other: 0xFFFF,
             x: 320 * i,

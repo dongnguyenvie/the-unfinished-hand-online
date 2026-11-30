@@ -22,8 +22,8 @@ use crate::rpg::items::{
 use crate::rpg::mastery::MasteryAlloc;
 use crate::rpg::stats::{Attributes, ClassNumbers, Derived, Mod, Totals, derive};
 use crate::rpg::tree::{
-    BAR_SIZE, NodeKind, PASSIVE_RANK_STEP, Tree, TreeAllocation, build_tree, points_earned,
-    points_spent,
+    BAR_SIZE, NodeKind, NodeSource, PASSIVE_RANK_STEP, Tree, TreeAllocation, build_tree,
+    points_earned, points_spent,
 };
 
 /// Maximum parameters on a compiled skill.
@@ -194,6 +194,8 @@ impl CompiledParams {
 pub struct SkillState {
     pub skill: SkillId,
     pub rank: u16,
+    /// The upgrade fork taken in the tree: 0 none, 1 the first (`:a`), 2 the second (`:b`).
+    pub fork: u8,
     /// The element it deals: its own, or the one an `element` effect gave it.
     pub element: Element,
     pub params: CompiledParams,
@@ -203,6 +205,7 @@ impl SkillState {
     const EMPTY: SkillState = SkillState {
         skill: SkillId(0),
         rank: 0,
+        fork: 0,
         element: Element::Physical,
         params: CompiledParams::new(),
     };
@@ -882,6 +885,7 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
             skills[skill_len] = SkillState {
                 skill: skill_id,
                 rank,
+                fork: upgrade_fork(tree, input.tree, skill_id),
                 element,
                 params,
             };
@@ -902,6 +906,19 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
         conds,
         when: input.when,
     }
+}
+
+/// The fork of `skill` that `alloc` took (the two upgrades exclude each other), 0 for none.
+fn upgrade_fork(tree: &Tree, alloc: &TreeAllocation, skill: SkillId) -> u8 {
+    tree.nodes()
+        .iter()
+        .find_map(|n| match n.source {
+            NodeSource::Upgrade { skill: s, branch } if s == skill && alloc.rank(n.index) > 0 => {
+                Some(branch + 1)
+            }
+            _ => None,
+        })
+        .unwrap_or(0)
 }
 
 /// Compiles a [`Build`] from `input` (`compileBuild` in `build.ts`, zero heap allocation).

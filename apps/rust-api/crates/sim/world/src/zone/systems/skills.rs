@@ -993,6 +993,13 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
     (more, crit, pierce)
 }
 
+/// The `flags` of a [`ZoneEventKind::SkillCast`]: the fork in bits 0–1, and the seconds from
+/// the cast to its hit point in bits 2–7, in 10 ms steps up to 630 ms.
+fn cast_flags(fork: u8, hit_at: f32) -> u8 {
+    let steps = (hit_at * 100.0).round().clamp(0.0, 63.0) as u8;
+    (fork & 3) | (steps << 2)
+}
+
 /// `spendBarrier`: the cast breaks the caster's Barrier and deals that much more for each
 /// tenth of max life broken. With `keepBarrier` seconds, once in that long the Barrier stays.
 fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
@@ -1146,6 +1153,10 @@ fn cast(
             a as u16,
             aim.target.map_or(NONE, |t| t.slot),
         )
+        .flags(cast_flags(
+            w.avatars.build[a].skill(skill).map_or(0, |s| s.fork),
+            hit_at,
+        ))
         .at(mv.x, mv.z)
         .ab(aim.x, aim.z)
         .value(u32::from(skill.0)),
