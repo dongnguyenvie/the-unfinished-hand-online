@@ -1673,6 +1673,8 @@ change.
     390x844, 375x667 and 430x932: no plate over a control or another plate, no round button over another, no banner
     under the controls, the view full height, the bag, map, chat and dialogue sheets inside the screen and at its
     bottom, then 844x390 again with the landscape HUD.
+  - **The talk prompt.** Its label wraps inside the button and never runs out toward the skills; held sideways and
+    at most 700 px wide it is 15 px print, so two lines fit the button's 44 px.
   - **A slot held.** A finger resting on one of the four skill slots (450 ms) opens its card instead of casting:
     what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
     swaps the two slots when the skill is on the bar already).

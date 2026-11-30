@@ -13,6 +13,8 @@ Issue #258. CSS only; the desktop HUD is unchanged.
 - **Chat preview.** No plate, replacing the "persistent plate" choice below: the lines stay as long as before, as
   text with a paper halo. Its width now ends before the tonics, which it overlapped beside a party or pet frame at
   667 × 375 and 568 × 320.
+- **Talk prompt.** The one-line vendored button let a long name run out of it on those two sizes; it now wraps, in
+  15 px print up to 700 px wide, keeping its 44 px height so nothing above it moves.
 
 ## Sketch soldiers are a second block of the companion pool (2026-12-01)
 

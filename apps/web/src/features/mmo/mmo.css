@@ -3948,6 +3948,18 @@ body.touch #prompt .mmo-prompt-use {
   font: inherit;
   color: inherit;
   text-align: center;
+  /* The vendored prompt is one line (`nowrap`): a long name ran out of the button, to the skills (#258). */
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+}
+/* A narrow phone held sideways: smaller print, so two lines stay inside the button's 44 px. */
+@media (orientation: landscape) and (max-width: 700px) {
+  body.touch #prompt .mmo-prompt-use {
+    padding: 4px 10px 6px;
+    font-size: 15px;
+    line-height: 16px;
+  }
 }
 
 /* An iPhone home-screen app held sideways can lay the page out short of the screen's bottom edge (app/standalone-gap.ts
