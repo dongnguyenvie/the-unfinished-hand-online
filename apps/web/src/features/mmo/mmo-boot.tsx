@@ -16,7 +16,7 @@ import {
   type PencilScene,
 } from '@repo/renderer-three/pencil';
 import { render } from 'preact';
-import { effect, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 
 import { bootLoader } from '../../app/boot-loader/boot-loader';
 import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
@@ -60,6 +60,7 @@ import { SettingsPanel } from './mmo-settings-panel';
 import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
+import { PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { startTouchMode, touchMode, touchSettings } from './touch-mode';
 import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
@@ -109,6 +110,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   // (the programs compile in the background: a first visit on Windows takes seconds), the saved session is checked
   // and the fonts are in; a notice with Reload comes up if the WebGL context is lost (graphics-ui.tsx).
   const gfxReady = signal(false);
+  // Page start to the first drawn world and to the sign-in card, for the performance report (perf-report.ts).
+  let firstLoadMs: number | null = null;
+  let signInMs: number | null = null;
   const sessionChecked = signal(false);
   const loaded = signal(false);
   // Where the first frame holds the page for seconds (ANGLE D3D11: Chrome and Edge on Windows), the loader does not
@@ -129,7 +133,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     loaded.value = true;
     // The title's faces, so the card does not change font as it shows (at most 3 s: a font is no reason to wait).
     const fonts = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
-    void fonts.then(() => bootLoader.done());
+    void fonts.then(() => {
+      bootLoader.done();
+      signInMs = performance.now();
+    });
   });
 
   const step = signal<MmoTitleStep>('signin');
@@ -158,8 +165,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   effect(() => view.setNightCap(settings.value.darkNights || !outdoors.value ? 1 : READABLE_NIGHT));
   // The frames drawn a second: the setting in play, 30 on the quiet screens (frame-rate.ts).
   const focused = windowFocus();
-  const fpsCap = frameCap(
-    () => settings.value.frameRate,
+  const quietScreen = computed(
     () =>
       hud.screen.value !== 'game' ||
       !focused.value ||
@@ -168,6 +174,26 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       settingsOpen.value ||
       accountOpen.value,
   );
+  const fpsCap = frameCap(
+    () => settings.value.frameRate,
+    () => quietScreen.value,
+  );
+  // Anonymous performance reports (issue 172, client.md §12.4): the frames of play only, never a quiet screen's.
+  let gpuName: string | null = null;
+  const perf = new PerfReporter(`${base}/perf/reports`, {
+    graphics: () => (forceLow ? 'low' : settings.peek().graphics),
+    frameCap: () => settings.peek().frameRate,
+    autoScale: () => view.renderScale,
+    gpu: () => (gpuName ??= view.gpuName()),
+    touch: () => touchMode.peek(),
+    zone: () => zoneKey,
+    firstLoadMs: () => firstLoadMs,
+    signInMs: () => signInMs,
+  });
+  const recordFrame = (ms: number): void => {
+    if (quietScreen.peek()) perf.skipNext();
+    else perf.record(ms);
+  };
   const titlePacer = new FramePacer();
 
   // Fullscreen (F10, the HUD button, Settings): the page resizes the view and the zone's HUD, and remembers the choice.
@@ -355,6 +381,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (view.framesDrawn >= 2) {
       bootLoader.progress('gfx', 1);
       document.body.classList.remove('world-wait');
+      firstLoadMs ??= performance.now();
       gfxReady.value = true;
       return;
     }
@@ -470,6 +497,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (economy.value) economy.value.worldTier.value = c.worldTier;
     const plates = new Plates(view, plateRoot, floatRoot);
     outdoors.value = zonePrefix(ticket.zone.key) === 'ow';
+    perf.skipNext();
     zoneHandle = await startMmoZone({
       canvas,
       view,
@@ -520,6 +548,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         return true;
       },
       onFatal: showFatal,
+      onFrameTime: recordFrame,
     });
     zoneKey = ticket.zone.key;
     zoneName = ticket.zone.name;

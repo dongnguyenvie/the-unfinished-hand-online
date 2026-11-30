@@ -363,6 +363,19 @@ export class PencilView {
     return this.renderer.heavyFirstDraws === true;
   }
 
+  /** The internal scale of the world pass: what Auto graphics reached, or the preset's (the performance report). */
+  get renderScale(): number {
+    return Number(this.renderer.scale) || 0;
+  }
+
+  /** The WebGL renderer string, unmasked where the browser allows (`WEBGL_debug_renderer_info`), else the masked one. */
+  gpuName(): string {
+    const gl = this.renderer.gl as WebGL2RenderingContext;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    return typeof name === 'string' ? name : '';
+  }
+
   /** The share of the programs linked (0 to 1). */
   compileProgress(): number {
     return this.renderer.progress();

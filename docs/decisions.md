@@ -1,5 +1,21 @@
 # Decisions
 
+## Anonymous performance reports, on by default (2026-11-30)
+
+Issue 172: the frame budget is tuned on a few machines; players' machines were unknown. The client now sends a
+performance report (client.md §12.4) to `POST /v1/perf/reports` (server.md §5.12, `rb_mod_perf`).
+
+- **On by default, off in Settings, per device.** The report holds no account, hero, e-mail, IP or user agent, only a
+  random id per page load, so no consent dialog: the first-visit notice still only informs. The off switch is kept in
+  `mmo.perfReports.v1` (privacy.md). Adding anything that identifies a person would need a real consent choice first.
+- **One row per session.** The client's report is cumulative (after 3 minutes, then on hide and on leave), so the
+  server upserts by session id instead of adding rows that would count the same frames twice.
+- **The beacon's body is `text/plain`.** The endpoint reads the raw body (JSON either way) instead of the `Json`
+  extractor, which answers 415 to a beacon.
+- **Rate limits fail open** (a Redis error stores the report): a lost limit costs a few rows, a refused report costs
+  nothing to a player either way.
+- **Hitch causes** are an optional field; the client fills it once the hitch log of #168 lands.
+
 ## Graphics default Low (2026-11-30)
 
 The owner's choice: Windows players stutter and Macs run hot at Auto, while phones (Low-like already) play smoothly.

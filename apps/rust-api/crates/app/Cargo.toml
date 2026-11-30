@@ -39,6 +39,7 @@ rb_mod_admin = { path = "../modules/admin" }
 rb_mod_characters = { path = "../modules/characters" }
 rb_mod_social = { path = "../modules/social" }
 rb_mod_zones = { path = "../modules/zones" }
+rb_mod_perf = { path = "../modules/perf" }
 async-trait.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

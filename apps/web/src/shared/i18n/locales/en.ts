@@ -251,6 +251,11 @@ export const en = {
     'On: every hero, you too, shows a small health bar overhead, also at full health. Off: only hurt heroes show one.',
   'mmo.settings.healthBarsOn': 'On',
   'mmo.settings.healthBarsOff': 'Off',
+  'mmo.settings.perfReports': 'Send anonymous performance data',
+  'mmo.settings.perfReportsHint':
+    'How smoothly the game runs here (frame times, graphics card, browser, screen size), so we can make it faster. Never your account or hero. Saved on this device.',
+  'mmo.settings.perfReportsOn': 'On',
+  'mmo.settings.perfReportsOff': 'Off',
   'mmo.settings.touch.title': 'Touch screen',
   'mmo.settings.touch.hint': 'Saved on this device only, never with your account.',
   'mmo.settings.touch.compactHud': 'Compact HUD',

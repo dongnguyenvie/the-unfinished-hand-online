@@ -78,6 +78,22 @@ pub async fn seed(cfg: Config) -> Result<(), AppRunError> {
     result
 }
 
+/// The players' performance reports of the last `days`, grouped by OS, browser and GPU vendor, as
+/// a text table (`rb_bin_cli perf summary [days]`; the API has `adminPerfSummary`). Needs the
+/// database.
+pub async fn perf_summary(cfg: Config, days: u32) -> Result<String, AppRunError> {
+    let rt = Runtime::build(cfg).await?;
+    let audit = std::sync::Arc::new(adapters::PerfAdmin::new(&rt.deps));
+    let result = rb_mod_perf::use_cases(&rt.deps, audit)
+        .summary(days)
+        .await
+        .map(|s| s.to_text())
+        .map_err(|e| AppRunError::Build(format!("perf summary: {e}")));
+    rt.close(tokio::time::Instant::now() + std::time::Duration::from_secs(5))
+        .await;
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use crate::testutil::*;

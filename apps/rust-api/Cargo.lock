@@ -3481,6 +3481,7 @@ dependencies = [
  "rb_mod_auth",
  "rb_mod_characters",
  "rb_mod_matchmaking",
+ "rb_mod_perf",
  "rb_mod_social",
  "rb_mod_users",
  "rb_mod_zones",
@@ -4175,6 +4176,32 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "rb_mod_perf"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "rb_infra_cache",
+ "rb_infra_queue",
+ "rb_infra_ratelimit",
+ "rb_infra_security",
+ "rb_kernel_core",
+ "rb_kernel_db",
+ "rb_kernel_http",
+ "rb_kernel_platform",
+ "rb_mod_admin_port",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
  "tracing",
  "utoipa",
  "uuid",

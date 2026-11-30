@@ -26,6 +26,9 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   install: ['mmo.install_hint'],
   touch: ['mmo.touch.v1'],
   camera: ['mmo.camera.v1'],
+  chat: ['mmo.chat.send', 'mmo.chat.fold'],
+  rotated: ['mmo.rotated'],
+  perfReports: ['mmo.perfReports.v1'],
 };
 
 const CONTACT = '<a href="mailto:dongnguyenvie@gmail.com">dongnguyenvie@gmail.com</a>';
