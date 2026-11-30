@@ -1,5 +1,28 @@
 # Decisions
 
+## The phone party frame fits its box (2026-11-30)
+
+On a real phone (landscape, compact HUD) the unfolded party frame of PR #148 overflowed: the touch rule for every
+`.btn` (44 px tall, 16 px side padding) made the header's ⋯ and ▴ wider than the 184 px frame, so ▴ and the alone
+row's Mời were cut off at the right, the hint wrapped to two lines and the frame's `overflow-y: auto` showed a
+horizontal scroll bar. Spec: client.md §9.5 (Party frame) and §11.1.
+
+- **One header line, one small button.** The ▴ is gone: on touch the header itself folds and unfolds the frame, and
+  the Party & Guild panel it used to open is the first row of the ⋯ sheet (with Mời and Rời đội). The count reads
+  "Tổ đội 1/5" (a touch key, `social.party.headShort`); the desktop keeps "Tổ đội (1/5)".
+- **One line per member.** Name and "Cấp n" (or the zone or "Ngoại tuyến") on one line, a 5 px HP bar under it; the
+  class moved to the Details card on touch. Alone: "Chỉ có bạn" (`social.party.aloneShort`) and a 30 px Mời.
+- **Below 36 px on purpose.** The ⋯ and Mời are 30 px (28 px below 330 px tall), under the 36 px the sheets keep: they
+  are HUD buttons in a 184 px column, like the menu row's 36 px icons, and a 44 px one does not fit there.
+- **No visible scroll bar** (`scrollbar-width: none`); many members still scroll, and the frame still ends above the
+  stick's base. All of it is under `body.touch`: the desktop frame is unchanged.
+- **The light strip under the game** in the owner's screenshot is not the party frame: it is the page background
+  (`--page`) under a layout viewport that ends about 20 px (the landscape home-indicator inset) above the screen's
+  edge (the HUD's bottom controls stand above it too). It is the iPhone home-screen app's gap that #139 fills
+  (`app/standalone-gap.ts`, measured only there); no change here. If it still shows on a build with #139 in the
+  home-screen app, the measurement missed, and that can only be checked on the phone (headless Chromium has no
+  WebKit standalone mode).
+
 ## Every app's browser, named or not, can leave the rotate hint (2026-11-30)
 
 The rotate hint stayed forever in Threads and Instagram too, not only Facebook. Spec: client.md §9.5 (Portrait).

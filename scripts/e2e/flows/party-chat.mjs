@@ -5,7 +5,7 @@
 // from that card (desktop: the row's "Chi tiết"; phone: the second tap) starting a follow that the badge's Dừng ends,
 // and leaving through the frame.
 import { sleep } from '../lib/stack.mjs';
-import { hudOverlaps, openCard, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
+import { hudOverlaps, openCard, partyFit, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
 const PHONES = [PHONE, { width: 667, height: 290 }, { width: 667, height: 375 }];
@@ -43,6 +43,12 @@ async function sizes(c, p, shot, label, screens, { strict = true } = {}) {
     c.assert(f, `${label} ${size(v)}: no #party`);
     const hits = (await hudOverlaps(p)).filter((h) => h.includes('party'));
     if (strict) c.assert(hits.length === 0, `${label} ${size(v)}: ${hits.join('; ')}`);
+    // On a phone nothing leaves the frame's sides and no scroll bar shows (the owner's report, 2026-11-30).
+    if (p.screen?.touch) {
+      const fit = await partyFit(p);
+      c.assert(!fit.wide && !fit.bar && fit.cut.length === 0, `${label} ${size(v)}: ${JSON.stringify(fit)}`);
+      c.assert(fit.hintLines <= 1 && !fit.overStick, `${label} ${size(v)}: ${JSON.stringify(fit)}`);
+    }
     await shot(p, `${label}-${size(v)}`);
     out.push(`${size(v)} [${f.box.join(',')}]${hits.length ? ` overlaps ${hits.join('; ')}` : ''}`);
   }
@@ -148,7 +154,9 @@ export default {
       await b.page.setViewportSize(PHONE);
       await compactHud(b, false);
       const full = await sizes(c, b, shot, 'party-two-full', [PHONE, PHONES[2]]);
-      await b.page.locator('.mmo-party-fold').tap();
+      // On touch the header folds it (the ⋯ sheet has the Party & Guild panel).
+      await b.page.locator('[data-testid=party-head]').tap();
+      await b.page.locator('#party.folded').waitFor({ timeout: 3000 });
       const fullFolded = await sizes(c, b, shot, 'party-two-full-folded', [PHONE, PHONES[2]]);
       await compactHud(b, true);
       await b.page.setViewportSize(PHONE);
@@ -276,7 +284,7 @@ export default {
         );
         await b.page.locator('#party.folded').waitFor({ timeout: 10_000 });
         const one = await frame(b);
-        c.assert(one.head.includes('(1/5)'), `B's header: ${one.head}`);
+        c.assert(one.head.includes('1/5'), `B's header: ${one.head}`);
         const folded = await sizes(c, b, shot, 'party-one-folded', PHONES);
         await b.page.setViewportSize(PHONE);
         await unfold(b);

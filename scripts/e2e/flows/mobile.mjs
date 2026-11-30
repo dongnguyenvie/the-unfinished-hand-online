@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ROOT, sleep } from '../lib/stack.mjs';
-import { hudOverlaps, stores, untilTrue } from '../lib/page.mjs';
+import { hudOverlaps, partyFit, stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -1683,8 +1683,107 @@ export default {
         return 'the ✕ shows on the phone only; a tap on it leaves no target and no frame';
       },
     );
+
+    await c.step(
+      'Phone: the party frame fits its box at 844x390, 667x290 and 932x430, alone and with three, compact and full HUD',
+      async ({ shot }) => {
+        const dee = await c.newPlayer({ name: 'Dee', locale: 'vi' });
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        // Aria invites Bo and Dee: a party of one until they accept.
+        for (const p of [b, dee]) {
+          c.assert(
+            await stores(a, (s, n) => s.social.inviteToParty(n), p.character.name),
+            `invite ${p.character.name}`,
+          );
+        }
+        await stores(a, (s) => s.social.refresh());
+        await a.page.locator('#party.folded').waitFor({ timeout: 10_000 });
+        await a.page.locator('[data-testid=party-head]').tap();
+        await a.page.locator('#party [data-testid=party-alone]').waitFor({ timeout: 5000 });
+        const out = [`alone: ${await partySizes(c, a, shot, 'party-one')}`];
+        for (const p of [b, dee]) {
+          const invite = await untilTrue(
+            `the invite to reach ${p.character.name}`,
+            async () => {
+              await stores(p, (s) => s.social.refresh());
+              return stores(p, (s) => s.social.overview.value?.invites?.find((i) => i.kind === 'party') ?? null);
+            },
+            { timeoutMs: 30_000, everyMs: 1_500 },
+          );
+          c.assert(await stores(p, (s, i) => s.social.accept(i), invite), `${p.character.name} could not accept`);
+        }
+        // Dee beside Aria, so both rows have their HP bar.
+        const pa = await a.probe();
+        await c.debug.op(dee.id, 'teleport', { x: Math.round(pa.x) - 2, z: Math.round(pa.z) + 1 });
+        await untilTrue(
+          'a party of three on the phone',
+          async () => {
+            await stores(a, (s) => s.social.refresh());
+            return (await a.page.locator('#party .mmo-member').count()) === 2;
+          },
+          { timeoutMs: 20_000, everyMs: 1_000 },
+        );
+        await sleep(1500);
+        out.push(`three: ${await partySizes(c, a, shot, 'party-three')}`);
+        await compactHud(a, false);
+        out.push(`three, full HUD: ${await partySizes(c, a, shot, 'party-three-full')}`);
+        await compactHud(a, true);
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        // The header folds it back to the pill; the ⋯ sheet keeps Invite, Leave and the Party & Guild panel.
+        await a.page.locator('[data-testid=party-head]').tap();
+        await a.page.locator('#party.folded').waitFor({ timeout: 3000 });
+        await shot(a, 'party-three-folded-844x390');
+        await a.page.locator('[data-testid=party-head]').tap();
+        await a.page.locator('[data-testid=party-self]').tap();
+        const sheet = a.page.locator('#party-member-sheet');
+        await sheet.waitFor({ timeout: 3000 });
+        const acts = await sheet.locator('[data-act]').evaluateAll((l) => l.map((e) => e.dataset.act).join(','));
+        c.assert(acts === 'panel,invite,leave', `the ⋯ sheet: ${acts}`);
+        await shot(a, 'party-self-sheet-844x390');
+        await sheet.locator('[data-act=leave]').tap();
+        await a.page.locator('#party').waitFor({ state: 'detached', timeout: 10_000 });
+        return `${out.join('; ')}; folds on the header, the ⋯ sheet has ${acts}`;
+      },
+    );
   },
 };
+
+/** The phone sizes the party frame is checked at (the owner's report, 2026-11-30). */
+const PARTY_SIZES = [PHONE, TINY, BIG];
+
+/** The touch party frame, unfolded, at each of `PARTY_SIZES`: nothing past its sides, no scroll bar, one line of hint,
+ *  clear of the stick and of the other plates; a shot of each. */
+async function partySizes(c, p, shot, label) {
+  const out = [];
+  for (const v of PARTY_SIZES) {
+    await p.page.setViewportSize({ width: v.width, height: v.height });
+    await sleep(700);
+    const at = `${label} ${v.width}x${v.height}`;
+    const fit = await partyFit(p);
+    c.assert(fit && fit.cls.includes('open'), `${at}: no open party frame`);
+    c.assert(!fit.wide, `${at}: the party frame overflows sideways`);
+    c.assert(!fit.bar, `${at}: the party frame shows a scroll bar`);
+    c.assert(fit.cut.length === 0, `${at}: cut by the frame's sides: ${fit.cut.join(', ')}`);
+    c.assert(fit.hintLines <= 1, `${at}: the alone hint takes ${fit.hintLines} lines`);
+    c.assert(!fit.overStick && (fit.stickGap === null || fit.stickGap >= 0), `${at}: over the stick (${fit.stickGap})`);
+    const hits = (await hudOverlaps(p)).filter((h) => h.includes('party'));
+    c.assert(hits.length === 0, `${at}: ${hits.join('; ')}`);
+    await shot(p, `${label}-${v.width}x${v.height}`);
+    out.push(
+      `${v.width}x${v.height} [${fit.rect.join(',')}] head ${fit.head}, rows ${fit.rows.join('/') || '-'}, ${fit.stickGap} px above the stick`,
+    );
+  }
+  return out.join(', ');
+}
+
+/** Turns the touch compact HUD on or off through the touch settings. */
+async function compactHud(p, on) {
+  await p.openPanel('settings');
+  await p.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+  await p.page.locator(`[data-testid=touch-compactHud-${on ? 'on' : 'off'}]`).tap();
+  await p.openPanel(false);
+  await sleep(400);
+}
 
 /** Every sheet and dialog card the touch UI opens (one at a time). */
 const SHEETS =
