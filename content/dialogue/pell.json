@@ -34,6 +34,9 @@
         "choices": [
           {
             "text": "dlg.pell.daily",
+            "show_if": {
+              "level_ge": 10
+            },
             "actions": [
               {
                 "offer_quest": "reink_near"

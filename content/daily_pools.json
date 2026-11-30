@@ -5,7 +5,7 @@
     "pick": 1,
     "period": "daily",
     "requires": {
-      "level_ge": 2
+      "level_ge": 10
     }
   }
 ]

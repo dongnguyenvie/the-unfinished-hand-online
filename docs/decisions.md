@@ -1,5 +1,18 @@
 # Decisions
 
+## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
+
+The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and
+"Examine the stone" did nothing inside most of the marked circle. It is now a circle (325, −995) r 18 on land that
+can be walked to from a gate. `ghost_roads` (level 4) and the Pell daily `reink_lanes` (level 2) send a player to
+Larkmeadow (min level 10), so both are level 10 and ask `level_ge: 10`. The client only knows circles: a box was sent
+with half its longest side, which marks ground the server rejects; it is now half its shortest side (the inscribed
+circle). Pell's daily pool and the "Anything fading?" line ask level 10 too, so a lower hero is never offered a
+quest that Accept refuses. The discover objective has its own line ("Find a Shrine") instead of "Carry on".
+`rb_sim_world/tests/quest_areas.rs` checks that every fixed overworld area is at least half walkable from a gate.
+Two more areas failed it and moved too: `faded_cells` (Pell's `reink_near`, 37% walkable, now (136, −756) r 36 and
+level 10 like `reink_lanes`) and the Hush Poser's `hush_poser_arena` (0% walkable, now (146, −1650) r 26).
+
 ## Great drops get a beam, an upgraded weapon a glow; its level rides in `EntityInfo.value` (2026-11-30)
 
 Issue 192 (docs/specs/client.md §10.3). A rare, legendary, unique or set item on the ground stands under a pencil beam
