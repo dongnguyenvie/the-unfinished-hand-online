@@ -1725,8 +1725,8 @@ change.
   120 % of that, up under 80 % only twice in a row and never back to a scale it stepped down from; a step down that
   takes less than 1.5 % off the frame (the figures fill it, not the world) is undone and ends the settle. Then it holds the
   scale through play and does what play asked only at a settle point: a zone load, or a menu, the map, Settings or the
-  window put aside. The canvas' pixel ratio (a resize) changes only at those points. Frames far over their time for
-  about 3 s still take the world scale a step down. Without a GPU timer (ANGLE Metal) it times one whole frame in 20
+  window put aside. The canvas' pixel ratio (a resize) changes only at those points. Frames dropped for about 3 s (the GPU
+  over 105 % of a frame) still take the world scale a step of 0.1 down, until a step takes under 1.5 % off. Without a GPU timer (ANGLE Metal) it times one whole frame in 20
   between two fences while it settles. It starts at 0.8 and climbs to 1.2 at most, 0.7 and 1.0 on an integrated GPU
   (the renderer string: Intel, an AMD APU, Apple, a phone's), 0.8 at most on battery.
 

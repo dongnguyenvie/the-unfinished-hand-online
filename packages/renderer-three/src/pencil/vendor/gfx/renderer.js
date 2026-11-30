@@ -96,7 +96,7 @@ export class Renderer {
     this.scale = RENDER.SCALE_START;
     // brushwild-online (issue 170): `settle` is the ms 'auto' may still move the scale (0: held), `still` its decisions
     // in a row without a change, `ceiling` a scale it stepped down from (no step back up to it until the next settle),
-    // `want` what the next settle point does (-1 down, 1 up), `severe` held decisions in a row far over the frame,
+    // `want` what the next settle point does (-1 down, 1 up), `severe` held decisions in a row over the frame,
     // `probe` frames to the next fence probe and `probed` whether `gpu` came from one in this settle. `downGpu` and
     // `downFrom` are the GPU ms and scale of the last step down, `noGain` a scale whose step down did not pay (the
     // frame was the figures', not the world's): nothing goes below it until the next zone.
@@ -309,8 +309,8 @@ export class Renderer {
    * scale only, every 0.7 s, to keep the GPU near `budget` (65 % of a 60 Hz frame, 50 % on battery): down over 120 % of
    * it, up under 80 % only twice in a row, when the step up is predicted to stay under it and below a scale it stepped
    * down from (no flip back and forth). Then it holds the scale through play, so nothing changes mid-fight, and only
-   * notes what the next settle point should do (`perf.want`); a frame far over its time for about 3 s still takes the
-   * world scale a step down. Without a GPU timer (ANGLE Metal) a fence times one whole frame in PROBE_EVERY while it
+   * notes what the next settle point should do (`perf.want`); frames dropped for about 3 s still take the world
+   * scale a step down. Without a GPU timer (ANGLE Metal) a fence times one whole frame in PROBE_EVERY while it
    * settles; with neither it goes by the frame time, as before.
    */
   adapt(dtMs) {
@@ -339,14 +339,19 @@ export class Renderer {
     let next = this.scale;
     const held = p.settle <= 0;
     if (held) {
-      // Held: what a settle point should do, and a step down only when frames are far over their time for long (the
-      // world scale only: no world program change mid-fight).
+      // Held: what a settle point should do, and a step down only when frames are dropped for about 3 s (the GPU over
+      // 105 % of a frame; the world scale only: no world program change mid-fight). A crowd that grows after the settle
+      // fills the frame there (issue 170). A step that took under 1.5 % off marks the floor for this zone.
       p.want = gpu ? (gpu > hi ? -1 : gpu < lo && !slow ? 1 : 0) : ema > 17.6 ? -1 : 0;
-      const severe = (gpu ? gpu > FRAME_MS * 1.3 : ema > 25) && this.scale > p.noGain + 0.001;
+      const judged = p.downGpu;
+      p.downGpu = 0;
+      if (judged && gpu && judged - gpu < Math.max(judged * 0.015, 0.2)) p.noGain = this.scale;
+      const severe = (gpu ? gpu > FRAME_MS * 1.05 : ema > 20) && this.scale > p.noGain + 0.001;
       if (!severe) p.severe = 0;
       else if (++p.severe >= 4) {
         p.severe = 0;
         p.ceiling = this.scale;
+        p.downGpu = gpu;
         next = Math.max(next - 0.1, p.noGain);
       }
     } else if (gpu) {
@@ -406,7 +411,7 @@ export class Renderer {
       // Only the world pass's targets: the canvas and the figure target keep their size until a settle point.
       this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
       // brushwild-online: for the debug kit's hitch log (issue 168); resize() notes what it made again.
-      this.gl.onNote?.(`auto scale ${next.toFixed(2)}${held ? ' (held, frames far over)' : ''}`);
+      this.gl.onNote?.(`auto scale ${next.toFixed(2)}${held ? ' (held, frames dropped)' : ''}`);
     } else if (p.settle > 0 && ++p.still >= SETTLE_STILL) {
       p.settle = 0;
       this.gl.onNote?.(`auto settled ${this.scale.toFixed(2)}`);

@@ -125,9 +125,26 @@ Creature-crowd stress (the old boss scene, the same runs; [compare](playtest/run
 | Auto | 636 → 673 | 57.7 → 52.2 | 52 → 45 | 31.06 → 31.01 | 90.3 → 95.1 | 14.6 → 16.56 |
 
 Auto's row is the one regression the compare flags: base stepped the world scale to 0.45 mid-fight (2 steps in the
-window) and head held 0.6 (none), with more figures. Head's rule then judged a 0.05 step that took under 3 % off the
-frame as not paying; it is now 1.5 % (or 0.2 ms), so a frame just over its time steps down as base did, and a frame the
-figures fill far beyond any world saving still holds (**not re-measured in this crowd after that change**). The first
+window) and head held 0.6 (none), with more figures.
+
+**Re-measured (Auto in the creature crowd only).** `PERF_BOSS_CROWD=1` (new: the old top-up by archetype) with
+`PERF_ONLY=boss PERF_GRAPHICS=high,medium,low,auto`: the three boss scenes before Auto are only there to grow the crowd
+as before; only Auto is read. Base is `wave/2026-12-01` at `2b60c3aa` (the branch's merge base after its rebase).
+Runs: `docs/playtest/runs/perf-bench/issue-170-crowd-{base-1,head-1,head-2}/`.
+
+| Auto, creature crowd | figures | fps avg | fps p5 | ft p95 | ft p99 | GPU busy % | GPU ms (world / entities / frame) | scale | steps in the window |
+| --- | --: | --: | --: | --: | --: | --: | --- | --: | --: |
+| base | 573 | 59.8 | 59 | 17.4 | 19.96 | 83.4 | 1.82 / 12.66 / 15.69 | 0.45 | 4 |
+| head, the 1.5 % rule, held step at 130 % of a frame | 610 | 55.1 | 48 | 22.53 | 30.03 | 92.8 | 4.1 / 13.09 / 18.54 | 0.7 | 0 |
+| head, held step at 105 % of a frame | 611 | 56.3 | 49 | 21.8 | 29.35 | 92.1 | 3.39 / 14.26 / 18.9 | 0.6 | 0 |
+
+Auto settles while the crowd is smaller (about 460 figures when the scene starts) and holds as it grows. At 130 % the
+held step never fired (18.5 ms is under 21.7); at 105 % one step came (0.7 → 0.6) before the window, and the next was
+judged not to pay (under 1.5 % off) while the crowd kept growing, which marked 0.6 as the zone's floor. Base, which
+steps mid-fight with no such judgement, reached 0.45. **Head is still 3.5 fps under base here** (single runs; the other
+three settings matched base within 0.2 fps). Not changed further: the issue asks for no scale change mid-fight, and
+the fixed boss fight, town and field hold 60 at every setting. A next step would be to not take a floor from a held
+step's judgement while the load is still rising. The first
 base and head runs (drops not cleared, [compare](playtest/runs/perf-bench/issue-170-base-vs-head.md)) went the same
 way: Low crowd 49.3 → 59.7 fps, Auto crowd 43.2 → 53.2; their High rows differ by a world pass 1.5 ms dearer in every
 head scene, code that did not change (the GPU's clock between runs).

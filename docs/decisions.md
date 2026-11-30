@@ -22,8 +22,10 @@ boss, crowd and Graphics Auto".
   60 Hz frame (50 % on battery), with hysteresis (down over 120 %, up under 80 % twice in a row, never back to a scale
   it stepped down from), and a step down that takes under 1.5 % off the frame is undone (the figures fill it). Then it
   holds through play; what play asks is done at a menu, the map, Settings or the window put aside. The canvas' pixel
-  ratio changes only at those points (a canvas resize may hitch on D3D11). Frames far over their time (GPU over 130 %
-  of a frame) for about 3 s still step the world scale down: dropping to 40 fps is worse than a step mid-fight.
+  ratio changes only at those points (a canvas resize may hitch on D3D11). Frames dropped for about 3 s (GPU over 105 % of
+  a frame) still step the world scale down by 0.1, until a step takes under 1.5 % off: a crowd that grows after the
+  settle would otherwise hold Auto under 60 (first set at 130 %: 55 fps against base's 60 in the creature crowd; at 105 % 56.3, still 3.5 fps under base, because
+  a held step judged not to pay under a still-growing crowd sets the floor; performance.md).
 - **Start and top by GPU** (the renderer string): 0.8 to 1.2 on a desktop GPU (was 1.5), 0.7 to 1.0 on an integrated
   one (Intel, an AMD APU, Apple, a phone's), 0.8 at most on battery (`navigator.getBattery`, Chrome and Edge).
 - **Without a GPU timer** (ANGLE Metal: the Mac) Auto used to climb by the frame time until frames came late, the GPU

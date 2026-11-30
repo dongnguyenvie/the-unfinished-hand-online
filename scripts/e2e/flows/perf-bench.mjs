@@ -24,7 +24,8 @@
 // 50 ms, in `profile.md`), PERF_PASSES=1 (after each window, `__debug.gfx(PERF_PASSES_MS, 'query')` while the scene
 // still runs: the GPU ms of each pass, world, entities, gear, fx and final, in `bench.json` and `passes` in `bench.md`;
 // timer queries, so it does not stall the GPU, but it is not part of the window; issue 170), PERF_NO_GPU_TIMER=1
-// (Graphics auto without its GPU timer, as on ANGLE Metal: it settles by timing a frame between two fences).
+// (Graphics auto without its GPU timer, as on ANGLE Metal: it settles by timing a frame between two fences),
+// PERF_BOSS_CROWD=1 (the boss scene as a growing creature crowd, see BOSS_CROWD).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -54,6 +55,12 @@ const PASSES = process.env.PERF_PASSES === '1';
 const PASSES_MS = Number(process.env.PERF_PASSES_MS ?? 4000);
 /** Graphics auto without its GPU timer query (`PERF_NO_GPU_TIMER=1`): it settles by fence probes, as on ANGLE Metal. */
 const NO_GPU_TIMER = process.env.PERF_NO_GPU_TIMER === '1';
+/**
+ * The creature-crowd stress (`PERF_BOSS_CROWD=1`): the boss fight's top-up counts its foes by archetype, as the bench
+ * did before issue 170. The inkblot is drawn as a puffcap, so 4 more come every 2 s: 250 to 670 figures by the fourth
+ * Graphics setting's boss scene.
+ */
+const BOSS_CROWD = process.env.PERF_BOSS_CROWD === '1';
 /** Figures added in town. */
 const CROWD = 20;
 /** The spill basin's fight: the boss, elites and normals kept up. */
@@ -326,7 +333,7 @@ export default {
       for (const f of FOES) {
         // By the monster's key: the inkblot is drawn as a puffcap, so its archetype never matched and 4 more were
         // spawned every 2 s (up to 640 figures by the run's end, before issue 170).
-        const have = mobs.filter((m) => m.key === f.monster).length;
+        const have = mobs.filter((m) => (BOSS_CROWD ? m.archetype : m.key) === f.monster).length;
         if (have < f.keep) {
           await c.debug.op(a.id, 'spawn', { monster: f.monster, rank: f.rank, level: f.level, count: f.keep - have });
         }
