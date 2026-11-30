@@ -29,6 +29,9 @@ const SHORT = { width: 844, height: 300, touch: true };
 const TINY = { width: 667, height: 290, touch: true };
 const BIG = { width: 932, height: 430, touch: true };
 const TABLET = { width: 1180, height: 820, touch: true };
+/** The phone HUD's three sizes of issue #258: with PHONE, an iPhone SE in an app and the smallest landscape phone. */
+const SE = { width: 667, height: 375, touch: true };
+const SMALL = { width: 568, height: 320, touch: true };
 const SIZES = [
   TINY,
   { width: 690, height: 300, touch: true },
@@ -740,11 +743,11 @@ export async function chatPreviewStep(c, a, shot) {
     );
     return lines;
   };
-  /** The plate at `at`: on screen, a plate that takes taps, over nothing, and (`want`) its lines or its hint. */
+  /** The preview at `at`: on screen, bare text that takes taps, over nothing, and (`want`) its lines or its hint. */
   const look = async (at, want) => {
     const m = await chatPreviewBox(a);
     c.assert(m, `${at}: no chat preview with the sheet closed`);
-    c.assert(m.taps && m.plate, `${at}: the preview takes no taps or has no plate`);
+    c.assert(m.taps && !m.plate, `${at}: the preview takes no taps or paints a plate`);
     const hits = m.over.filter((o) => !o.startsWith('banner'));
     c.assert(hits.length === 0, `${at}: the preview ${m.box.join(',')} covers ${hits.join(', ')}`);
     c.assert(m.over.length === 0, `${at}: a shown line lies under ${m.over.join(', ')}`);
@@ -780,7 +783,7 @@ export async function chatPreviewStep(c, a, shot) {
   };
   const landscape = async (label, want) => {
     const out = [];
-    for (const screen of [PHONE, TINY]) {
+    for (const screen of [PHONE, TINY, SE, SMALL]) {
       const at = `${screen.width}x${screen.height}`;
       await a.page.setViewportSize({ width: screen.width, height: screen.height });
       await sleep(700);
@@ -2016,6 +2019,7 @@ export default {
           await sleep(150);
           await a.openPanel(name);
           if (tab) {
+            if (tab === 'craft') await atSmith(a);
             await sleep(400);
             await a.page.locator(`[data-tab=${tab}]`).first().tap();
           }
@@ -2446,6 +2450,33 @@ export default {
         const hits = await hudOverlaps(a);
         c.assert(hits.length === 0, `the target frame with its ✕ overlaps: ${hits.join('; ')}`);
         await shot(a, 'target-with-clear');
+        // A player's frame: ⋯ and ✕ side by side, the same square, inside the frame and clear of the name and the bar.
+        for (const screen of [PHONE, SE, SMALL]) {
+          const at = `${screen.width}x${screen.height}`;
+          await a.page.setViewportSize({ width: screen.width, height: screen.height });
+          await sleep(600);
+          const bad = await a.page.evaluate(() => {
+            const box = (s) => globalThis.document.querySelector(s).getBoundingClientRect();
+            const frame = box('#target');
+            const menu = box('#target .target-menu');
+            const x = box('#target .target-clear');
+            const text = [box('#target .who > span:first-child'), box('#target .who > .dim'), box('#target .bar')];
+            const out = [];
+            if (Math.round(menu.width) !== 44 || Math.round(menu.height) !== 44) out.push('⋯ is not 44 px square');
+            if (Math.round(x.width) !== 44 || Math.round(x.height) !== 44) out.push('✕ is not 44 px square');
+            if (menu.right > x.left || Math.abs(menu.top - x.top) > 0.5) out.push('⋯ and ✕ not side by side');
+            if (text.some((t) => t.right > menu.left)) out.push('the name or the bar runs under ⋯');
+            if (menu.left < frame.left || x.right > frame.right || x.top < frame.top || x.bottom > frame.bottom)
+              out.push('a button leaves the frame');
+            return out;
+          });
+          c.assert(bad.length === 0, `${at}: ${bad.join('; ')}`);
+          const over = (await hudOverlaps(a)).filter((h) => h.includes('target'));
+          c.assert(over.length === 0, `${at}: ${over.join('; ')}`);
+          await shot(a, `target-player-${at}`);
+        }
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await sleep(600);
         await clear.tap();
         await untilTrue('no target', async () => (await a.probe()).target < 0, { timeoutMs: 5000, everyMs: 100 });
         await a.page.locator('#target').waitFor({ state: 'detached', timeout: 5000 });
@@ -2546,6 +2577,13 @@ export default {
     );
   },
 };
+
+/** A shop the debug kit opened has no keeper, and only the smith's shop has the forge tab (`ShopPanel`): stand it at
+ *  the smith's. */
+const atSmith = (p) =>
+  stores(p, (s) => {
+    s.economy.role.value = 0; // `ROLE.smith` (economy.ts)
+  });
 
 /** The phone sizes the party frame is checked at (the owner's report, 2026-11-30). */
 const PARTY_SIZES = [PHONE, TINY, BIG];
@@ -2953,6 +2991,7 @@ async function uprightSheetsStep(c, shot) {
     await sleep(150);
     await u.openPanel(name);
     await sleep(400);
+    if (tab === 'craft') await atSmith(u);
     if (tab) await u.page.locator(`[data-tab=${tab}]`).first().tap();
     if (name === 'bag') await stores(u, (s) => (s.economy.picked.value = s.economy.bag.value.findIndex(Boolean)));
     if (name === 'skills') {
@@ -3101,7 +3140,7 @@ export async function petStep(c, shot) {
     const f = await petFit(t);
     c.assert(f && f.shown, `${label}: no pet strip`);
     c.assert(f.h <= 80, `${label}: the pet strip is ${f.h} px tall`);
-    c.assert(f.orders.length === 3 && f.orders.every((o) => !o.cut), `${label}: orders ${JSON.stringify(f.orders)}`);
+    c.assert(f.orders.length === 4 && f.orders.every((o) => !o.cut), `${label}: orders ${JSON.stringify(f.orders)}`);
     c.assert(
       f.orders.every((o) => o.label && o.title),
       `${label}: an order without its word or hint`,
@@ -3166,6 +3205,22 @@ export async function petStep(c, shot) {
   await shot(t, `pet-${at(PHONE)}-guard`);
   await order(at(PHONE), 'attack');
   rows.push(`${(await petFit(t)).names.join(', ')}: Phòng thủ then Tấn công by taps`);
+
+  // The smaller phones held sideways, and the chat preview beside the strip, clear of the strip and the tonics.
+  const sideways = async (label, party) => {
+    for (const s of [SE, SMALL, TINY]) {
+      await t.page.setViewportSize({ width: s.width, height: s.height });
+      await sleep(1000);
+      rows.push(await check(`${at(s)}${label}`, party));
+      const chat = await chatPreviewBox(t);
+      const over = chat?.over.filter((o) => !o.startsWith('banner')) ?? [];
+      c.assert(chat && over.length === 0, `${at(s)}${label}: the chat preview covers ${over.join(', ')}`);
+      await shot(t, `pet-${at(s)}${party ? '-party3' : ''}`);
+    }
+    await t.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+    await sleep(800);
+  };
+  await sideways('');
 
   const upright = [PORTRAIT, { width: 375, height: 667, touch: true }];
   await t.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
@@ -3260,6 +3315,7 @@ export async function petStep(c, shot) {
   await shot(t, `pet-${at(PHONE)}-party3`);
   await order(`${at(PHONE)} party of three`, 'guard');
   await order(`${at(PHONE)} party of three`, 'attack');
+  await sideways(' party of three', true);
   // Unfolded, the party frame takes the column and the strip steps aside.
   await t.page.locator('[data-testid=party-head]').tap();
   await t.page.locator('#party.open').waitFor({ timeout: 3000 });
