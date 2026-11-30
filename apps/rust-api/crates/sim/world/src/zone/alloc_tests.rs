@@ -1705,23 +1705,30 @@ fn every_skill_of_every_class_does_not_allocate() {
                 foe.map(|t| (w.monsters.pos[t].x, w.monsters.pos[t].z))
             };
             let kind = if tick % BEAT == 0 {
-                ZoneCommandKind::Cast(CastRequest {
+                Some(ZoneCommandKind::Cast(CastRequest {
                     slot: ((tick / BEAT) % load.len() as u32) as u8,
                     target: foe
                         .filter(|_| !at_player)
                         .and_then(|t| w.monster_ref(t as u16)),
                     point,
-                })
-            } else if let Some(t) = foe {
-                ZoneCommandKind::Target {
-                    target: w.monster_ref(t as u16),
-                    pursue: true,
-                }
+                }))
             } else {
-                ZoneCommandKind::Stop
+                // Like a client, speak only when the target changes: a `Target` or a `Stop`
+                // drops a press that waits in the buffer behind a wind-up.
+                let wanted = foe.and_then(|t| w.monster_ref(t as u16));
+                let act = &w.avatars.act[usize::from(me)];
+                match wanted {
+                    Some(_) if wanted == act.target && act.pursue => None,
+                    Some(_) => Some(ZoneCommandKind::Target {
+                        target: wanted,
+                        pursue: true,
+                    }),
+                    None => act.target.is_some().then_some(ZoneCommandKind::Stop),
+                }
             };
+            let command = kind.map(|kind| ZoneCommand { avatar: me, kind });
             let before = w.avatars.life[usize::from(rival)].hp;
-            m.tick(&mut w, &[ZoneCommand { avatar: me, kind }]);
+            m.tick(&mut w, command.as_slice());
             hurt_players |= w.avatars.life[usize::from(rival)].hp < before;
             for e in w.events() {
                 if e.kind == ZoneEventKind::SkillCast && e.actor == me {

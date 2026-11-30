@@ -858,7 +858,8 @@ fn rpg_golden_derived_stats_all_classes_and_weapons() {
             0.014,
             0.0556,
             100,
-            8.0,
+            // Heat is a fill (#205): no `regen` rule, casts add to it.
+            0.0,
         ),
         (
             "strider",
@@ -1134,11 +1135,19 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
         1e-5,
         "eb coef",
     );
+    // A fill skill (#205): no cost; it adds Heat, whatever its rank, and has a cooldown.
+    assert_eq!(eb.params.get_by_key(db(), "cost"), None, "eb cost");
     assert_close(
-        eb.params.get_by_key(db(), "cost").unwrap(),
-        26.0,
+        eb.params.get_by_key(db(), "fill").unwrap(),
+        15.0,
         1e-5,
-        "eb cost",
+        "eb fill",
+    );
+    assert_close(
+        eb.params.get_by_key(db(), "cooldown").unwrap(),
+        3.0,
+        1e-5,
+        "eb cooldown",
     );
     assert_close(
         eb.params.get_by_key(db(), "count").unwrap(),
