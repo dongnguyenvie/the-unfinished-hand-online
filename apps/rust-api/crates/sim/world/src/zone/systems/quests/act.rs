@@ -219,6 +219,8 @@ fn rep(w: &mut ZoneWorld, a: usize, d: i16) {
     l.rep = l.rep.saturating_add(i32::from(d));
     l.version = l.version.wrapping_add(1);
     let level = l.rep_level();
+    let now_rep = l.rep;
+    w.crafting.set_house_rep(a, now_rep);
     note(w, a as u16, quest_code::REP, NONE, 0, d as u16 as u32);
     push(
         w,
