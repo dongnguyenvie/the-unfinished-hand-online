@@ -1,5 +1,19 @@
 # Decisions
 
+## Forge recipes follow the chapters: re-gated rares, house tiers, First Draft (2026-11-30)
+
+The recipe list against the chapter bands in `content/chapters.json` (mmo.md §13.6, §13.9).
+
+- **A recipe needs the chapter before its ilvl band**, the dungeon rule. Nine rare `make_*` recipes of ilvl 26 to 48
+  (chapter 2 and 3 gear) needed only `first_term`, so they opened at level 10. They now need `low_tide`.
+- **House recipes have three steps: 100, 300 and 600 reputation.** The code has no reputation tiers (only
+  `REP_PER_LEVEL` = 100), so these steps are a choice. Each house gets a legendary at 300 (ilvl 46 to 55, after
+  `overdrawn`) and one at 600 (ilvl 72 to 82, after `margin`), with an aspect slot.
+- **The endgame has recipes.** Four "First Draft" legendaries (ilvl 95 to 99, after `dog_ears`) cost a Fixative each.
+  Before, nothing past ilvl 48 could be crafted.
+- **The house recipes did not move.** The sorting sets `first_term_done` at level 10, and the house recipes already
+  need it, so they already open after the sorting.
+
 ## Forge: +7 waits for chapter 3, wards spent only by a saved failure, sockets on fresh items (2026-11-30)
 
 The forge against `docs/story/saga.md` and mmo.md §13.4, §13.6, §13.9.
