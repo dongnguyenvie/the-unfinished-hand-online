@@ -38,6 +38,7 @@ export const en = {
   'hud.mana': 'Mana',
   'hud.xp': 'Experience toward the next level',
   'hud.target': 'Your target',
+  'hud.clearTarget': 'Drop the target',
   'hud.targetHealth': '{name} health',
   'hud.compass': 'Map and place',
   'hud.map': 'Map',

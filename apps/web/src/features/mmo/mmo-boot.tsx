@@ -593,6 +593,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
     targetMenu: () => social.value?.openMenu(),
+    clearTarget: () => zoneHandle?.clearTarget(),
     frame: () => {
       if (touchMode.peek()) act.menu('character');
     },

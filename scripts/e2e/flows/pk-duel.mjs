@@ -1,8 +1,12 @@
 // PvP in two zones, in Vietnamese. Hearthmere is a safe zone with a duel ground (mmo.md §15.12): outside it a duel and
 // open PK are refused with a line that says where to go; inside it only an accepted duel hurts, a level 1 hero can
 // duel there, and the one who walks out loses. Then Larkmeadow: a waystone refuses with its own line, and two geared
-// heroes fight a duel out in the open until it ends. The skills are cast through the real hotbar.
+// heroes fight a duel out in the open until it ends. The skills are cast through the real hotbar. Last, auto-target in
+// a duel with a monster nearer than the opponent (and targeted): key 1 on a PC and the Attack button on a phone go for
+// the opponent, never the monster (client.md §9.5).
 import { seeOther, stores, untilTrue } from '../lib/page.mjs';
+import { spawn } from '../lib/audio.mjs';
+import { sleep } from '../lib/stack.mjs';
 
 /** Hearthmere's duel ground (`content/areas.json` `hearthmere_duel_ground`). */
 const GROUND = { x: -36, z: -64, r: 10 };
@@ -21,9 +25,60 @@ const toast = (p, part) =>
 /** Debug teleport takes whole world units. */
 const place = (c, p, x, z) => c.debug.op(p.id, 'teleport', { x: Math.round(x), z: Math.round(z) });
 
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/**
+ * `att` and `foe` duel by a monster 1 unit from `att` that `att` has targeted, the opponent 2 units away on the other
+ * side (inside a melee skill's reach: key 1 does not walk up); `press` is the attack (key 1, the Attack button), pressed until the opponent is hurt. Asserts the
+ * press made the opponent the target and hurt them, then ends the duel by a step out of the ring.
+ */
+async function duelByMonster(c, att, foe, press, label, shot) {
+  await Promise.all([att, foe].map((p) => c.debug.op(p.id, 'heal', {})));
+  const here = await att.probe();
+  const x = Math.round(here.x);
+  const z = Math.round(here.z);
+  await place(c, att, x, z);
+  await place(c, foe, x - 2, z);
+  await sleep(1200);
+  const m = await spawn(c, att, { monster: 'sproutling', rank: 1, level: 30, x: x + 1, z });
+  const them = await seeOther(att, foe.character.name);
+  await att.send({ kind: 'pvp', op: 1, a: them.slot });
+  await foe.waitFor('s.social.duelOffer', 15_000);
+  await stores(foe, (s) => s.social.answerDuel(true));
+  await Promise.all([att, foe].map((p) => p.waitFor('s.social.pk.duelPhase === 3', 20_000)));
+  // Targeted once the duel is on (an elite one, to outlast the swings of this moment): the stale monster target.
+  await att.target(m.slot);
+  await sleep(300);
+  const before = await att.probe();
+  const mob = before.mobs.find((e) => e.slot === m.slot);
+  const other = before.mobs.find((e) => e.slot === them.slot);
+  c.assert(mob && other, `the monster or ${foe.name} is out of view`);
+  c.assert(before.target === m.slot, `the monster is not the target before the press (target ${before.target})`);
+  c.assert(dist(mob, before) < dist(other, before), `the monster is not the nearer one`);
+  const hp0 = (await foe.snap()).hud.hp;
+  let presses = 0;
+  const hp1 = await untilTrue(
+    `${foe.name} hurt by ${label}`,
+    async () => {
+      if (presses++ % 6 === 0) await press();
+      const hp = (await foe.snap()).hud.hp;
+      return hp < hp0 ? hp : null;
+    },
+    { timeoutMs: 20_000, everyMs: 250 },
+  );
+  const after = await att.probe();
+  c.assert(after.target === them.slot, `${label} left the target on slot ${after.target}, not ${foe.name}`);
+  await shot(att, label.replace(/\W+/g, '-'));
+  // Out of the ring: the duel ends.
+  const pf = await foe.probe();
+  await place(c, foe, pf.x - 30, pf.z);
+  await Promise.all([att, foe].map((p) => p.waitFor('s.social.pk.duelPhase === 0', 15_000)));
+  return `monster ${dist(mob, before).toFixed(1)} away (targeted), ${foe.name} ${dist(other, before).toFixed(1)}: ${label} ×${Math.ceil(presses / 6)} → target ${foe.name}, hp ${Math.round(hp0)} → ${Math.round(hp1)}`;
+}
+
 export default {
   title:
-    'PvP refusals that say where to go, the Hearthmere duel ground (only duels, level 1 welcome, leaving loses), then a duel fight in Larkmeadow.',
+    'PvP refusals that say where to go, the Hearthmere duel ground (only duels, level 1 welcome, leaving loses), a duel fight in Larkmeadow, then key 1 and the phone Attack button going for the duel opponent over a nearer monster.',
   async run(c) {
     let a;
     let b;
@@ -234,7 +289,8 @@ export default {
       let n = 0;
       let stalled = false;
       const t0 = Date.now();
-      while (Date.now() - t0 < 90_000) {
+      // 150 s: the geared heroes roll their gear, and with large life pools a duel has run past 90 s.
+      while (Date.now() - t0 < 150_000) {
         const [sa, sb] = await Promise.all([a.snap(), b.snap()]);
         if (sa.social.pk.duelPhase === 0 && sb.social.pk.duelPhase === 0) break;
         if (sa.hud.hp < low[0] || sb.hud.hp < low[1]) {
@@ -283,5 +339,39 @@ export default {
       await shot(b, 'after');
       return `${stalled ? 'ended by the ring exit' : 'ended'} after ${Math.round((Date.now() - t0) / 1000)} s; lowest hp A ${Math.round(low[0])}, B ${Math.round(low[1])}; now ${Math.round(sa.hud.hp)} and ${Math.round(sb.hud.hp)}`;
     });
+
+    await c.step(
+      'PC, in a duel by a nearer monster it has targeted: key 1 goes for the opponent, never the monster',
+      async ({ shot }) => {
+        await a.page.keyboard.press('KeyF');
+        await a.waitFor('s.hud.mana >= 40', 10_000);
+        return duelByMonster(c, a, b, () => a.page.keyboard.press('1'), 'key 1', shot);
+      },
+    );
+
+    await c.step(
+      'Phone, in a duel by a nearer monster it has targeted: the Attack button goes for the opponent',
+      async ({ shot }) => {
+        const d = await c.newPlayer({
+          name: 'Dara',
+          preset: 'lvl30-geared',
+          locale: 'vi',
+          screen: { width: 844, height: 390, touch: true },
+          query: '&touch=1',
+        });
+        await d.waitFor('s.probe && s.probe.tick > 0', 45_000);
+        await c.debug.op(d.id, 'zone', { zx: 0, zz: -1 });
+        await d.waitFor("s.zone.key === 'ow:0:-1' && s.probe && s.probe.tick > 0", 45_000);
+        const pb = await b.probe();
+        await place(c, d, pb.x + 2, pb.z);
+        await seeOther(d, b.character.name);
+        c.assert(
+          await d.page.evaluate(() => globalThis.document.body.classList.contains('touch')),
+          'the phone page is not in touch mode',
+        );
+        const button = d.page.locator('[data-testid=touch-attack]');
+        return duelByMonster(c, d, b, () => button.tap(), 'Attack button', shot);
+      },
+    );
   },
 };

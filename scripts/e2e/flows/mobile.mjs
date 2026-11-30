@@ -8,7 +8,8 @@
 // Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on the notice
 // board from afar, the chat fold, the tracker's quest sheet, every panel and dialog as a sheet that fits 667x290, the
 // banners in their top-centre slot clear of the controls, the respawn card. Then the PC side: the desktop panels, and
-// the same picker with key 1 with no target and Tab / Shift+Tab, never a player. The camera view (client.md §9.7):
+// the same picker with key 1 with no target and Tab / Shift+Tab, never a player. Last the player menu as a full sheet at
+// 844x390 and 667x290 and the target frame's ✕ dropping the target. The camera view (client.md §9.7):
 // each preset with and without the lock on the phone, kept after a reload, and the desktop's own default and key.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1490,6 +1491,82 @@ export default {
       await shot(b, 'tab');
       return `targets ${seen.join(' → ')}`;
     });
+
+    await c.step(
+      'Phone: the player menu is a full sheet at 844x390 and 667x290, every button shown, the HUD under it',
+      async ({ shot }) => {
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await a.openPanel(false);
+        const pb = await b.probe();
+        await c.debug.op(a.id, 'teleport', { x: Math.round(pb.x) + 2, z: Math.round(pb.z) });
+        await sleep(1500);
+        await closeTalk(a);
+        const bo = await untilTrue('Bo in view', async () =>
+          (await a.probe()).mobs.find((m) => m.kind === 'player' && m.name.includes(b.character.name)),
+        );
+        await a.target(bo.slot);
+        await a.page.locator('[data-testid=target-menu]').tap();
+        const sheet = a.page.locator('#player-card.mmo-player-sheet');
+        await sheet.waitFor({ timeout: 5000 });
+        const rows = [];
+        for (const screen of [PHONE, TINY]) {
+          await a.page.setViewportSize({ width: screen.width, height: screen.height });
+          await sleep(600);
+          const at = `player menu ${screen.width}x${screen.height}`;
+          const fit = await sheetFit(a);
+          assertFit(c, fit, at);
+          // Every button whole inside the sheet's body, none scrolled away or cut.
+          const cut = await sheet.evaluate((el) => {
+            const body = el.querySelector('.body').getBoundingClientRect();
+            return [...el.querySelectorAll('.body button')]
+              .map((b) => [b.dataset.act, b.getBoundingClientRect()])
+              .filter(
+                ([, r]) => r.top < body.top || r.bottom > body.bottom || r.left < body.left || r.right > body.right,
+              )
+              .map(([act]) => act);
+          });
+          c.assert(cut.length === 0, `${at}: buttons cut: ${cut.join(', ')}`);
+          const n = await sheet.locator('.body button').count();
+          rows.push(`${screen.width}x${screen.height}: ${n} buttons in ${fit.rect.join(',')}`);
+          await shot(a, `player-sheet-${screen.width}x${screen.height}`);
+        }
+        // Its ✕ closes it and keeps the target.
+        await sheet.locator('header button').tap();
+        await sheet.waitFor({ state: 'detached', timeout: 5000 });
+        c.assert((await a.probe()).target === bo.slot, 'closing the player menu dropped the target');
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        return rows.join('; ');
+      },
+    );
+
+    await c.step(
+      "Phone: the target frame's ✕ drops the target (a mouse has no ✕; Esc and a click are as before)",
+      async ({ shot }) => {
+        await sleep(600);
+        const clear = a.page.locator('[data-testid=target-clear]');
+        await clear.waitFor({ state: 'visible', timeout: 5000 });
+        const hits = await overlaps(a);
+        c.assert(hits.length === 0, `the target frame with its ✕ overlaps: ${hits.join('; ')}`);
+        await shot(a, 'target-with-clear');
+        await clear.tap();
+        await untilTrue('no target', async () => (await a.probe()).target < 0, { timeoutMs: 5000, everyMs: 100 });
+        await a.page.locator('#target').waitFor({ state: 'detached', timeout: 5000 });
+        await shot(a, 'target-dropped');
+        // Bo, on a PC, targets Aria (the other player nearest it, brought beside it again): the frame shows its ⋯
+        // and no ✕.
+        const pb = await b.probe();
+        await c.debug.op(a.id, 'teleport', { x: Math.round(pb.x) + 2, z: Math.round(pb.z) });
+        const aria = await untilTrue('Aria in view', async () => {
+          const q = await b.probe();
+          const near = q.mobs.filter((m) => m.kind === 'player' && m.slot !== q.ownId && dist(m, q) < 6);
+          return near.sort((m, n) => dist(m, q) - dist(n, q))[0] ?? null;
+        });
+        await b.target(aria.slot);
+        await b.page.locator('[data-testid=target-menu]').waitFor({ state: 'visible', timeout: 5000 });
+        c.assert(!(await b.page.locator('[data-testid=target-clear]').isVisible()), 'the PC target frame shows a ✕');
+        return 'the ✕ shows on the phone only; a tap on it leaves no target and no frame';
+      },
+    );
   },
 };
 

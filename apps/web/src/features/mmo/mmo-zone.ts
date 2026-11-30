@@ -89,6 +89,12 @@ const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
 const ZFLAG_PARTY = 1 << 8;
+const ZFLAG_AGGRESSOR = 1 << 6;
+const ZFLAG_SAFE = 1 << 7;
+/** `PkMode::FreeKill`: anyone outside the party is fair game (mmo.md §15.1). */
+const PK_FREE_KILL = 4;
+/** The wire's "no target" (`u16::MAX`): a target command with it drops the server's target. */
+const NO_TARGET = 0xffff;
 
 /** `ZoneEventKind::Meditation`: `value` 1 sat down, 0 got up. */
 const ZEV_MEDITATION = 27;
@@ -304,10 +310,12 @@ export interface MmoZoneHandle {
   /** The touch HUD without its player frame: our own health bar always shows over the hero (client.md §9.5). */
   setOwnBar(on: boolean): void;
   useSlot(i: number): void;
-  /** The touch Attack button: the prompt's use or talk, else the target or the nearest monster (client.md §9.5). */
+  /** The touch Attack button: the prompt's use or talk, else the target or the nearest foe (client.md §9.5). */
   attack(): boolean;
-  /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next monster on the screen. */
+  /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next foe on the screen. */
   cycleTarget(dir: 1 | -1): boolean;
+  /** Drops the target (the touch target frame's ✕). */
+  clearTarget(): void;
   /** Space and the touch Evade button. */
   evade(): void;
   /** The touch stick: forward and right, -1 to 1 each (0, 0 lets go). */
@@ -454,6 +462,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
   const foes = new Foes(N);
+  /** The other live players in view this frame and not in the party, with their zone flags (`hostile` reads them). */
+  const rivals = new Foes(N);
+  /** Scratch lists the pickers fill at input rate: the hostile players, and Tab's monsters and hostile players. */
+  const hostiles = new Foes(N);
+  const tabList = new Foes(N * 2);
+  /** The own avatar's zone flags this frame. */
+  let ownZFlags = 0;
   const entityToSlot = new Map<PencilEntity, number>();
   // Debug-kit figures (`crowd()`): only a VITE_DEBUG_TOOLS build ever fills it.
   const debugCrowd: PencilEntity[] = [];
@@ -866,15 +881,99 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   /**
-   * A skill key with no live monster targeted picks the nearest one within the skill's reach (client.md §9.5): the
-   * same picker as Tab and the touch Attack. A targeted player keeps today's aim, and a player is never picked.
+   * Makes the player in wire slot `s` the target. The server takes monsters only, so it is told "no target": its
+   * last monster target must not take a cast meant for this player (a cast falls back to it, `skills::request`).
+   */
+  const targetPlayer = (s: number): void => {
+    const e = slots[s];
+    if (!e) return;
+    if (targetSlot !== s) {
+      targetSlot = s;
+      targetGen = Math.max(0, slotGen[s] ?? 0);
+      scene.target = e;
+      sendAction({ kind: 'target', entity: NO_TARGET, generation: 0, pursue: false });
+    }
+    social.noteTarget(playerPick(s), touchDown);
+  };
+
+  /** Drops the target (the touch target frame's ✕), on the server too. */
+  const clearTarget = (): void => {
+    if (targetSlot < 0) return;
+    targetSlot = -1;
+    scene.target = null;
+    social.pick.value = null;
+    sendAction({ kind: 'target', entity: NO_TARGET, generation: 0, pursue: false });
+  };
+
+  /**
+   * The hero is in a PK fight (mmo.md §15): a duel on, a combat mode, or a vendetta it declared. Only then does
+   * auto-target pick players.
+   */
+  const inPk = (): boolean => social.duelFoe() >= 0 || social.pk.mode.peek() !== 0 || social.hunting(performance.now());
+
+  /**
+   * Entry `i` of `rivals` is a player the hero may hurt, as far as the client can tell (mmo.md §15.1; the server's
+   * `pvp::can_damage` decides every hit). In a duel only the opponent; never in a safe area; a vendetta's target; in
+   * Free-kill anyone outside the party; in any other combat mode an orange name (an aggressor, or in Free-kill). A
+   * player of another mode the client cannot see is left out: a tap on them and Attack still swing (`canHurt`).
+   */
+  const hostile = (i: number): boolean => {
+    const s = rivals.slot[i] as number;
+    const duel = social.duelFoe();
+    if (duel >= 0) return s === duel;
+    if (((rivals.flags[i] as number) & ZFLAG_SAFE) !== 0 || (ownZFlags & ZFLAG_SAFE) !== 0) return false;
+    if (social.hunts(slotNames[s] ?? '', performance.now())) return true;
+    const mode = social.pk.mode.peek();
+    if (mode === PK_FREE_KILL) return true;
+    return mode !== 0 && ((rivals.flags[i] as number) & ZFLAG_AGGRESSOR) !== 0;
+  };
+
+  /** Fills `hostiles` with the hostile players in view. */
+  const fillHostiles = (): void => {
+    hostiles.clear();
+    if (!inPk()) return;
+    for (let i = 0; i < rivals.n; i++) if (hostile(i)) hostiles.copy(rivals, i);
+  };
+
+  /** The targeted player while the hero may hurt them (a duel on, or a hostile player in PK), else false. */
+  const hurtableTarget = (): boolean => {
+    if (targetSlot < 0 || slots[targetSlot]?.kind !== 'player' || targetSlot === ownId) return false;
+    fillHostiles();
+    return hostiles.indexOf(targetSlot) >= 0 || canHurt(targetSlot);
+  };
+
+  /**
+   * The player auto-target picks in PK, or -1: the duel opponent while a duel is on (before any monster, the
+   * targeted one too, within Tab's reach), else the nearest hostile player within `range`.
+   */
+  const pickRival = (range: number): number => {
+    fillHostiles();
+    if (hostiles.n === 0) return -1;
+    const duel = social.duelFoe();
+    const px = scene.player.x;
+    const pz = scene.player.z;
+    if (duel >= 0) return nearestFoe(hostiles, px, pz, TAB_RANGE, duel);
+    return nearestFoe(hostiles, px, pz, range, -1);
+  };
+
+  /**
+   * A skill key with no live foe targeted picks one within the skill's reach (client.md §9.5): the same picker as Tab
+   * and the touch Attack. In PK a hostile player comes first (the duel opponent before all), then the nearest
+   * monster; with no PK a player is never picked. A targeted player keeps the aim.
    */
   const pickForSkill = (skill: number): void => {
     const cur = targetSlot >= 0 ? slots[targetSlot] : null;
     if (cur && cur.kind === 'player') return;
-    if (targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
     const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
     const range = reach > 0 ? Math.max(reach, PICK_RANGE_MIN) : PICK_RANGE_DEFAULT;
+    const duel = social.duelFoe() >= 0;
+    if (!duel && targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
+    const r = pickRival(range);
+    if (r >= 0) {
+      targetPlayer(r);
+      return;
+    }
+    if (targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
     const s = nearestFoe(foes, scene.player.x, scene.player.z, range, -1);
     if (s >= 0) targetFoe(s, false);
   };
@@ -975,13 +1074,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const card = dead || s < 0 || s === ownId ? null : playerPick(s);
     const e = slots[s];
     if (!card || !e) return false;
-    if (targetSlot !== s) {
-      targetSlot = s;
-      targetGen = Math.max(0, slotGen[s] ?? 0);
-      scene.target = e;
-      sendAction({ kind: 'target', entity: s, generation: targetGen, pursue: false });
-    }
-    social.noteTarget(card, touchDown);
+    targetPlayer(s);
     social.openMenu(card);
     return true;
   };
@@ -1017,16 +1110,24 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   /**
-   * Tab (`dir` 1) and Shift+Tab (-1): the next hostile monster on the screen by distance (client.md §9.5). Never a
-   * player. False when none is in sight.
+   * Tab (`dir` 1) and Shift+Tab (-1): the next hostile monster on the screen by distance (client.md §9.5), and in PK
+   * the hostile players with them (`hostile`; in a duel the opponent). With no PK never a player. False when none is
+   * in sight.
    */
   const cycleTarget = (dir: 1 | -1): boolean => {
     if (dead) return false;
-    foes.markSeen(onScreen);
-    const cur = targetSlot >= 0 && slots[targetSlot]?.kind === 'monster' ? targetSlot : -1;
-    const s = cycleFoe(foes, scene.player.x, scene.player.z, TAB_RANGE, cur, dir);
+    tabList.clear();
+    for (let i = 0; i < foes.n; i++) tabList.copy(foes, i);
+    fillHostiles();
+    for (let i = 0; i < hostiles.n; i++) tabList.copy(hostiles, i);
+    tabList.markSeen(onScreen);
+    const cur = targetSlot >= 0 && tabList.indexOf(targetSlot) >= 0 ? targetSlot : -1;
+    const s = cycleFoe(tabList, scene.player.x, scene.player.z, TAB_RANGE, cur, dir);
     if (s < 0) return false;
-    if (s !== targetSlot) targetFoe(s, false);
+    if (s !== targetSlot) {
+      if (slots[s]?.kind === 'player') targetPlayer(s);
+      else targetFoe(s, false);
+    }
     return true;
   };
   const screenAt = { x: 0, y: 0, w: 0 };
@@ -1038,14 +1139,27 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     screenAt.y <= 1;
 
   /**
-   * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the current target
-   * while it is a live monster, else the nearest within reach; then the hero walks up and attacks (a click on it).
-   * False when there was nothing to do.
+   * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the targeted player
+   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster), else the
+   * current target while it is a live monster, else the nearest within reach; then the hero walks up and attacks (a
+   * click on it). False when there was nothing to do.
    */
   const attack = (): boolean => {
     if (dead) return false;
     walk.interrupt();
     if (quests.prompt.peek() && quests.interact(scene.player.x, scene.player.z)) return true;
+    const duel = social.duelFoe() >= 0;
+    if (hurtableTarget() && (!duel || targetSlot === social.duelFoe())) {
+      strike(targetSlot);
+      return true;
+    }
+    const keep = targetSlot >= 0 && foes.indexOf(targetSlot) >= 0;
+    const r = duel || !keep ? pickRival(PICK_RANGE_DEFAULT) : -1;
+    if (r >= 0) {
+      targetPlayer(r);
+      strike(r);
+      return true;
+    }
     const s = nearestFoe(foes, scene.player.x, scene.player.z, PICK_RANGE_DEFAULT, targetSlot);
     if (s < 0) return false;
     goalOn = false;
@@ -1079,7 +1193,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           // target frame's button. Attacking one takes a duel or a PK mode, and then the click swings (below).
           const player = picked.kind === 'player' && s !== ownId;
           social.noteTarget(player ? playerPick(s) : null, touchDown);
-          sendAction({ kind: 'target', entity: s, generation: gen, pursue: !player });
+          // The server takes monsters only: a player clears its target (`targetPlayer`).
+          sendAction({ kind: 'target', entity: player ? NO_TARGET : s, generation: player ? 0 : gen, pursue: !player });
           if (player) {
             pressSlot = s;
             if (canHurt(s)) strike(s);
@@ -1428,6 +1543,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
     foes.clear();
+    rivals.clear();
     for (let slot = 0; slot < cap; slot++) {
       const mAt = slot * Meta.WORDS;
       const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
@@ -1578,6 +1694,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const name = slotNames[slot] as string;
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac);
+        if (own) ownZFlags = zflags;
+        else if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN | ZFLAG_PARTY)) === 0) rivals.add(slot, e.x, e.z, zflags);
         // The hero a "Go to" or Follow walks after, in view: their position this frame (mmo.md §11.6).
         if (!own && name !== '' && name === walk.following) walk.see(e.x, e.z);
         avatarPlates.show(slot, e, name, level, hpFrac, zflags, own, scene.player.x, scene.player.z);
@@ -1907,6 +2025,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const picked = slots[slot];
         if (!picked) return false;
         // As a click does: the hotbar aims its casts at the client's target (a player is never a server target).
+        if (picked.kind === 'player') {
+          targetPlayer(slot);
+          return true;
+        }
         targetSlot = slot;
         targetGen = Math.max(0, slotGen[slot] ?? 0);
         scene.target = picked;
@@ -1975,6 +2097,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     },
     useSlot,
     attack,
+    clearTarget,
     cycleTarget,
     evade,
     setStick: (forward, right) => {

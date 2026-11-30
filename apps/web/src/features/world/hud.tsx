@@ -17,6 +17,8 @@ export interface HudActions {
   menu(id: string): void;
   /** Opens the menu of the targeted player (the target frame's "⋯" button). */
   targetMenu?(): void;
+  /** Drops the target (the target frame's ✕, shown in touch mode only: a mouse has Esc and the next click). */
+  clearTarget?(): void;
   /** A tap on the player frame (the MMO's touch HUD opens the character sheet with it). */
   frame?(): void;
 }
@@ -40,6 +42,7 @@ const TEXT = {
   xp: t('hud.xp'),
   target: t('hud.target'),
   playerMenu: t('social.player.menu'),
+  clearTarget: t('hud.clearTarget'),
   compass: t('hud.compass'),
   map: t('hud.map'),
   mapKey: `${t('hud.map')} (M)`,
@@ -124,6 +127,18 @@ function Target({ act }: { act: HudActions }) {
             onClick={act.targetMenu}
           >
             ⋯
+          </button>
+        )}
+        {act.clearTarget && (
+          <button
+            type="button"
+            class="btn small target-clear"
+            data-testid="target-clear"
+            aria-label={TEXT.clearTarget}
+            title={TEXT.clearTarget}
+            onClick={act.clearTarget}
+          >
+            ✕
           </button>
         )}
       </div>

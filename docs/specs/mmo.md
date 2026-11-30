@@ -2067,6 +2067,10 @@ zone, lawful, reason) through the save job (§4.4).
 - **Vendettas:** level 30, 500 gold, at most 3 live and 3 declared per UTC day (the day count is not saved: a relog
   resets it), 30 min of wall clock (`set_clock`), keyed by the target's character key so they survive a relog of
   either side. Saved in `pk_vendettas` (`VendettaDto`), restored through `PvpRestore`.
+- **Auto-target (client).** In PK the client's pickers (Attack, the skill keys, Tab) take hostile players as well as
+  monsters, the duel opponent first (client.md §9.5): from the zone flags (`AGGRESSOR`, `SAFE`, `PARTY`), the hero's
+  PK mode, the duel and the vendettas the hero declared this page (the vendetta event, kept 30 min; a reload forgets
+  them). The server is unchanged and still decides every hit.
 - **Heal gate (P7):** a recompile that raises max life adds the difference to hp only when the avatar is not engaged
   (aggressor, a PvP hit in the last 60 s, or a duel fight), so a gear swap is no free heal in PvP.
 

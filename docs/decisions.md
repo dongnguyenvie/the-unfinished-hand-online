@@ -1,5 +1,29 @@
 # Decisions
 
+## Phone player menu as a sheet, a ✕ to drop the target, and the duel opponent before monsters (2026-11-30)
+
+The owner's iPhone (the home-screen app, held sideways) showed three faults: the player menu cut off and over the
+skill buttons, no way to drop a hero as the target, and the Attack button in a duel going for the nearest monster.
+Spec: client.md §9.5 (Players, Player menu, Dropping the target, Hostile players), mmo.md §15.10 (Auto-target).
+
+- **The menu is a sheet, not a taller banner.** The card lived in the landscape banner slot, whose `max-height` and
+  `overflow: hidden` keep banners off the controls, so its rows were cut. On touch it is now rendered with the other
+  sheets (`PlayerSheet` in `SocialOverlays`, `.mmo-panel`): full screen, the HUD hidden under it. A button that acts
+  closes it so the player is back in the fight; the desktop card is unchanged.
+- **The ✕ alone drops the target.** A tap on open ground is tap-to-move, and a fight moves (kiting, leaving a
+  telegraph): dropping the target on every ground tap would lose it each time. So only the target frame's ✕ does,
+  on touch only; with a mouse Esc and a click are as before. It stands at the frame's right edge over both rows,
+  out of the flow: in the name row it made the frame taller and pushed the auto-walk banner out of the 667x290 slot.
+- **Two causes of the duel bug, both client side.** The pickers took monsters only, and targeting a player sent the
+  player's wire id, which the server refuses (it takes monsters only), so its old monster target stayed; a cast that
+  names no target falls back to it (`skills::request`). Targeting a player now sends "no target" (`0xffff`), and in
+  PK the pickers take hostile players (the duel opponent before any monster).
+- **Hostility is decided on the client from what it already has.** The zone flags (`AGGRESSOR`, `SAFE`, `PARTY`), the
+  hero's PK mode, the duel and the vendettas it declared. A per-viewer `HOSTILE` flag for avatars in the encoder was
+  left out: it would run `can_damage` for every pair each tick for a picker read at input rate. The cost is that a
+  Party, Guild or Faction foe who is not orange is not auto-picked (their mode is not on the wire); a tap and Attack
+  on them still swing. No sim or server change: the server needs no redeploy.
+
 ## The online list is one line a hero; the chat tabs one row; a Send button on the phone chat (2026-11-30)
 
 On a desktop at about 1150 px the online list wrapped each hero's buttons onto two lines and the level, class and zone
