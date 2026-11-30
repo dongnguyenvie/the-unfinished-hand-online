@@ -45,6 +45,8 @@ Names of places that are ordinary words are translated (see the world table).
 | Glossator | Chú Giải Sư   | Wet Ink: Mực Ướt  |
 | Cyborg    | Cyborg        | Compute: Tính Lực |
 
+Throttle (the Compute rule): Hạ Xung.
+
 Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
 a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class
 teacher: người thầy cùng hệ.

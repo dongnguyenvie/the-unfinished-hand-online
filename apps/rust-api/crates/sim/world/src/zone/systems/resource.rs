@@ -7,7 +7,8 @@
 //! (`noBurn`, `overheat`, `overEcho`), and the channel that drains it (`drain`, [`channel`]).
 //! The Emberwright kit (#261) adds the stats its key passives and Kiln-Heart read around the
 //! overflow (`overflowSeconds`, `overflowBurnLess`, `overflowNova`, `ventAtFull`) and a vent
-//! outside a cast ([`vent`]).
+//! outside a cast ([`vent`]). The Cyborg kit (#265) adds the other half of its `throttle` rule, a
+//! mastery skill cast at full Compute ([`full_free`]), and Liquid Cooling, which lifts the slow.
 //!
 //! No allocation: the rules are a slice of the static content, read in place.
 
@@ -207,20 +208,50 @@ pub(crate) fn affordable(w: &ZoneWorld, a: usize, params: &CompiledParams, k: &S
     cost <= have && min_unit <= have
 }
 
-/// How much longer a cast takes now: the `throttle` rule (1 when it does not apply).
-pub(crate) fn cast_slow(w: &ZoneWorld, a: usize) -> f32 {
-    let Some(res) = def(w, a) else { return 1.0 };
-    let Some((below, slow)) = res.rule(|r| match *r {
+/// The `throttle` rule of avatar `a`'s class: `(below, slow)`.
+fn throttle(w: &ZoneWorld, a: usize) -> Option<(f32, f32)> {
+    def(w, a)?.rule(|r| match *r {
         ResourceRule::Throttle { below, slow } => Some((below, slow)),
         _ => None,
-    }) else {
+    })
+}
+
+/// How much longer a cast takes now: the `throttle` rule (1 when it does not apply). While the
+/// avatar is Liquid Cooled (Overclock's fork) nothing is throttled.
+pub(crate) fn cast_slow(w: &ZoneWorld, a: usize) -> f32 {
+    let Some((below, slow)) = throttle(w, a) else {
         return 1.0;
     };
+    if w.avatars.statuses[a].has(w.keys.s.liquidcooled) {
+        return 1.0;
+    }
     let max = w.avatars.build[a].derived.max_resource as f32;
     if w.avatars.life[a].resource < max * below {
         1.0 + slow.max(0.0)
     } else {
         1.0
+    }
+}
+
+/// The `throttle` rule's other half: a mastery skill cast while the pool is full
+/// (`When::ResourceFull`) costs nothing. Read before the cast pays, as [`cast_slow`] is; a class
+/// without the rule pays, and so does any skill that is not a mastery skill.
+pub(crate) fn full_free(
+    w: &ZoneWorld,
+    a: usize,
+    def: &SkillDef,
+    params: &mut CompiledParams,
+    k: &SkillKeys,
+) {
+    if def.category != SkillCategory::Mastery || throttle(w, a).is_none() {
+        return;
+    }
+    let max = w.avatars.build[a].derived.max_resource as f32;
+    let full = max > 0.0 && w.avatars.life[a].resource >= max - 1.0e-3;
+    if full && let Some(cost) = params.get(k.cost)
+        && cost > 0.0
+    {
+        params.set(k.cost, 0.0);
     }
 }
 
