@@ -269,6 +269,11 @@ export const en = {
   'mmo.loot.gold': '{n} gold',
   'mmo.loot.tonic': 'Tonic',
   'mmo.loot.count': '{name} ×{n}',
+  'mmo.settings.impactMotion': 'Screen shake and hit pause',
+  'mmo.settings.impactMotionHint':
+    'On: big blows shake the camera, and your elite, boss and critical kills pause the picture for a moment. Off: no shake and no pause.',
+  'mmo.settings.impactMotionOn': 'On',
+  'mmo.settings.impactMotionOff': 'Off',
   'mmo.settings.healthBars': 'Health bars over heroes',
   'mmo.settings.healthBarsHint':
     'On: every hero, you too, shows a small health bar overhead, also at full health. Off: only hurt heroes show one.',

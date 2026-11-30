@@ -3,6 +3,7 @@
 // PencilFx pool through one shared options object, and the stamps of later phases wait in preallocated records
 // (skill-schedule.ts), so a cast allocates nothing once the pool is warm.
 import {
+  ELEMENT_FX,
   FX_COLORS,
   FX_DECOR,
   FX_NORMAL,
@@ -16,7 +17,6 @@ import { RANK_IMPACT, RANK_RELEASE, RANK_WIND, copyCast, newSkillCastFx, type Sk
 import type { PencilEntity, Vec3 } from './pencil-types';
 
 const { GOLD, WHITE, DUST, SKY, LEAFY, RED, FLAME, MUSTARD, FROST, INK, VIOLET, POISON, OCHRE, CHAR, ASH } = FX_COLORS;
-const ELEMENT_FX: readonly Vec3[] = [WHITE, FLAME, FROST, SKY, POISON, VIOLET];
 
 const DEG = Math.PI / 180;
 
@@ -142,6 +142,18 @@ export interface SkillFxRecipe {
   lands?: number;
   /** Camera shake at the release, own hero only. */
   shake?: number;
+  /** Milliseconds from the release to the shake, for a blast that lands later. */
+  shakeAt?: number;
+  /** What each jump of the cast's Chain events draws, in place of an arc in the cast's element colour. */
+  chain?: Chain;
+}
+
+/** A line from one struck figure to the next: its shape, half width, life and colour. */
+interface Chain {
+  shape: FxType;
+  size: number;
+  life: number;
+  color: Vec3;
 }
 
 /** A recipe that is all release. */
@@ -409,6 +421,7 @@ const inkfall = (size: number, lake: Stamp, pulse?: Pulse): SkillFxRecipe => ({
   },
   pulse,
   shake: 0.1,
+  shakeAt: 900,
 });
 const ventWind: Phase = { stamps: [flat('crack', 'self', 1.2, UNTIL_RELEASE, CHAR)] };
 const firestorm = (size: number, extra: Stamp[]): SkillFxRecipe => ({
@@ -1180,9 +1193,12 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [flat('inkblot', 'aim', 0, 1.1, VIOLET)],
     scatter: scatter('mote', 'aim', 12, INK, 0.8, 3, 2, 12, 0.12),
   }),
-  redline: now({
-    stamps: [flat('underline', 'aim', 1.4, 0.7, RED), upright('asterisk', 'aim', 0.55, 0.45, 1.6, RED)],
-  }),
+  redline: {
+    release: {
+      stamps: [flat('underline', 'aim', 1.4, 0.7, RED), upright('asterisk', 'aim', 0.55, 0.45, 1.6, RED)],
+    },
+    chain: { shape: 'strike', size: 0.06, life: 0.25, color: RED },
+  },
   stet: now({
     stamps: [worn('hex', 1.2, 0.9, 0.9, MUSTARD), worn('asterisk', 0.4, 0.8, 2.4, MUSTARD)],
   }),
@@ -1253,6 +1269,8 @@ const PHASE_PACK_WIND = 5;
 const PHASE_PACK = 6;
 /** How near a blast must fall to the trap it springs, in metres. */
 const SPRING_NEAR = 0.5;
+/** A pending record that is the recipe's camera shake, in place of a stamp. */
+const SHAKE_STAMP = -2;
 
 /**
  * Another hero outside the party: beyond the first distance only the release stamps are drawn, beyond the second
@@ -1467,7 +1485,8 @@ function paintDue(fx: PencilFx, c: SkillCastFx, phase: number, stamp: number): v
   const recipe = RECIPES[c.recipe] as SkillFxRecipe;
   const p = phaseOf(recipe, phase);
   if (!p) return;
-  if (phase === PHASE_PACK_WIND || phase === PHASE_PACK) {
+  if (stamp === SHAKE_STAMP) fx.shake(recipe.shake ?? 0);
+  else if (phase === PHASE_PACK_WIND || phase === PHASE_PACK) {
     paintPack(fx, c, recipe.pack as PackFx, p, stamp, phase === PHASE_PACK_WIND);
   } else paintOne(fx, c, p, stamp, phase === PHASE_WIND);
 }
@@ -1531,6 +1550,8 @@ export function castSkillFx(fx: PencilFx, floor: FxGround, c: SkillCastFx): void
   if (!recipe) return;
   ground = floor;
   fx.casts.paint = paintDue;
+  // Kept at any distance: the chain's jumps arrive as events of their own.
+  fx.casts.last(c.actor, c.recipe, c.element);
   // A set of held marks takes the place of the caster's last one, however far the caster is.
   if ((HOLDS[c.recipe] as number) > 0) fx.releaseHeld(c.actor);
   if (recipe.pulse) fx.casts.closePulse(c.actor);
@@ -1557,6 +1578,11 @@ export function castSkillFx(fx: PencilFx, floor: FxGround, c: SkillCastFx): void
     fx.casts.close(c.actor);
     return;
   }
+  if (recipe.shake && c.own) {
+    const after = release + (recipe.shakeAt ?? 0) / 1000;
+    if (after > 0) fx.casts.add(c, PHASE_RELEASE, SHAKE_STAMP, RANK_RELEASE, after);
+    else fx.shake(recipe.shake);
+  }
   const travels = c.behavior === 'projectile' || c.behavior === 'chain' || c.behavior === 'beam';
   const flight = travels ? Math.min(TRAVEL_MAX, aimOf(c) / TRAVEL_SPEED) : 0;
   if (recipe.impact) startPhase(fx, c, recipe.impact, PHASE_IMPACT, release + flight, RANK_IMPACT, false);
@@ -1570,6 +1596,36 @@ export function castSkillFx(fx: PencilFx, floor: FxGround, c: SkillCastFx): void
     const from = release + (pulse.from ?? 0) / 1000 - HIT_EARLY;
     fx.casts.openPulse(c, from, release + pulse.to / 1000 + HIT_LATE, (pulse.every ?? PULSE_EVERY) / 1000);
   }
+}
+
+/** The jump of a chain by a caster with no cast on record: an arc in the storm colour. */
+const PLAIN_ARC = 3;
+
+/**
+ * One jump of a chain by the avatar in slot `actor`, from (x, z) to (ax, az): the chain mark of the recipe it cast
+ * last, or an arc in that cast's element colour.
+ */
+export function skillFxChain(
+  fx: PencilFx,
+  floor: FxGround,
+  actor: number,
+  x: number,
+  z: number,
+  ax: number,
+  az: number,
+): void {
+  const chain = RECIPES[fx.casts.recipeOf(actor)]?.chain;
+  const half = Math.hypot(ax - x, az - z) / 2;
+  if (half < 0.05) return;
+  const size = chain?.size ?? 0.35;
+  const element = fx.casts.recipeOf(actor) === 0 ? PLAIN_ARC : fx.casts.elementOf(actor);
+  const o = reset(chain?.color ?? ELEMENT_FX[element] ?? SKY, size, chain?.life ?? 0.25);
+  o.ground = true;
+  o.aspect = half / size;
+  o.rot = Math.atan2(ax - x, az - z);
+  const mx = (x + ax) / 2;
+  const mz = (z + az) / 2;
+  fx.spawn(chain?.shape ?? 'arc', mx, floor.surface(mx, mz) + 0.8, mz, o);
 }
 
 const hitCast = newSkillCastFx();

@@ -362,6 +362,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
 
           <div class="setting choice">
             <div>
+              <strong>{t('mmo.settings.impactMotion')}</strong>
+              <small>{t('mmo.settings.impactMotionHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${settings.impactMotion === on ? 'on' : ''}`}
+                  aria-pressed={settings.impactMotion === on}
+                  data-testid={on ? 'impact-motion-on' : 'impact-motion-off'}
+                  onClick={() => onChange({ ...settings, impactMotion: on })}
+                >
+                  {t(on ? 'mmo.settings.impactMotionOn' : 'mmo.settings.impactMotionOff')}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div class="setting choice">
+            <div>
               <strong>{t('mmo.settings.fps')}</strong>
               <small>{t('mmo.settings.fpsHint')}</small>
             </div>
