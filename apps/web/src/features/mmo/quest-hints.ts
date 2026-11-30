@@ -7,14 +7,30 @@ import type { MessageKey } from '../../shared/i18n';
 
 /**
  * Cue key → its line, and what of the HUD it points at; `touch` and `touchPoints` stand in for them in touch mode
- * (client.md §9.5), where there is no mouse and no key to name.
+ * (client.md §9.5), where there is no mouse and no key to name. `locked` and `touchLocked` replace the lines while the
+ * camera view keeps north up (client.md §9.7), when a drag no longer turns it.
  */
 export const HINTS: Readonly<
-  Record<string, { line: MessageKey; points?: string; touch: MessageKey; touchPoints?: string }>
+  Record<
+    string,
+    {
+      line: MessageKey;
+      points?: string;
+      touch: MessageKey;
+      touchPoints?: string;
+      locked?: MessageKey;
+      touchLocked?: MessageKey;
+    }
+  >
 > = {
   wet_ink_intro: { line: 'quest.hint.talk', touch: 'quest.hint.touch.talk' },
   hint_move: { line: 'quest.hint.move', touch: 'quest.hint.touch.move' },
-  hint_camera: { line: 'quest.hint.camera', touch: 'quest.hint.touch.camera' },
+  hint_camera: {
+    line: 'quest.hint.camera',
+    touch: 'quest.hint.touch.camera',
+    locked: 'quest.hint.cameraLocked',
+    touchLocked: 'quest.hint.touch.cameraLocked',
+  },
   hint_attack: {
     line: 'quest.hint.attack',
     points: '#hotbar .slot.s0',

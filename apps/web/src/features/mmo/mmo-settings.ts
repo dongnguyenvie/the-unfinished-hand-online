@@ -103,7 +103,7 @@ export function saveSettings(s: MmoSettings, userId?: string): void {
 
 /**
  * The touch-screen settings (client.md §9.5): per device, never per account and never sent to the server, so a phone
- * and a desktop on one account keep their own. They change nothing outside touch mode. A new one (a camera view, say)
+ * and a desktop on one account keep their own. They change nothing outside touch mode. A new switch
  * is a field here, a default, a line in `parseTouch` and a row in the settings panel's `TOUCH_ROWS`.
  */
 export interface TouchSettings {
@@ -111,21 +111,28 @@ export interface TouchSettings {
   compactHud: boolean;
   /** No player frame at all; the hero's own health bar shows over its head instead. Off by default. */
   hideFrame: boolean;
+  /** The camera view in touch mode: high above with north up by default (a phone's short screen sees more ground). */
+  camera: CameraView;
 }
 
 const TOUCH_SETTINGS_KEY = 'mmo.touch.v1';
-const DEFAULT_TOUCH: TouchSettings = { compactHud: true, hideFrame: false };
+const DEFAULT_TOUCH: TouchSettings = {
+  compactHud: true,
+  hideFrame: false,
+  camera: { preset: 'top', lockYaw: true, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 },
+};
 
 function parseTouch(raw: string | null): TouchSettings {
-  if (!raw) return { ...DEFAULT_TOUCH };
+  if (!raw) return { ...DEFAULT_TOUCH, camera: copyView(DEFAULT_TOUCH.camera) };
   try {
     const p = JSON.parse(raw) as Partial<Record<keyof TouchSettings, unknown>>;
     return {
       compactHud: typeof p.compactHud === 'boolean' ? p.compactHud : DEFAULT_TOUCH.compactHud,
       hideFrame: typeof p.hideFrame === 'boolean' ? p.hideFrame : DEFAULT_TOUCH.hideFrame,
+      camera: parseCameraView(p.camera, DEFAULT_TOUCH.camera),
     };
   } catch {
-    return { ...DEFAULT_TOUCH };
+    return { ...DEFAULT_TOUCH, camera: copyView(DEFAULT_TOUCH.camera) };
   }
 }
 
@@ -133,13 +140,77 @@ export function loadTouchSettings(): TouchSettings {
   try {
     return parseTouch(localStorage.getItem(TOUCH_SETTINGS_KEY));
   } catch {
-    return { ...DEFAULT_TOUCH };
+    return parseTouch(null);
   }
 }
 
 export function saveTouchSettings(s: TouchSettings): void {
   try {
     localStorage.setItem(TOUCH_SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // Private mode
+  }
+}
+
+/**
+ * The camera view (client.md §9.7): a preset, whether the view keeps north up, and the zoom last left in each preset.
+ * Per device and per input: touch mode keeps it in `mmo.touch.v1`, the mouse and keys in `mmo.camera.v1`, so a phone
+ * and a desktop never change each other. Never per account, never sent.
+ */
+export type CameraPreset = 'default' | 'top' | 'free';
+export const CAMERA_PRESETS: readonly CameraPreset[] = ['default', 'top', 'free'];
+
+export interface CameraView {
+  /** 'default': the usual view, a drag turns and tilts it; 'top': high above, a drag only turns it; 'free': as
+   * 'default', and the tilt is kept too. */
+  preset: CameraPreset;
+  /** North up: a drag no longer turns the view (zoom, and the tilt where the preset has one, stay). */
+  lockYaw: boolean;
+  /** The camera distance (m) last zoomed to in each preset; 0: the preset's own. */
+  zoom: Record<CameraPreset, number>;
+  /** The tilt (rad) last left in 'free'; 0: the preset's own. */
+  tilt: number;
+}
+
+const CAMERA_KEY = 'mmo.camera.v1';
+/** The mouse-and-keys view: today's, unchanged (issue: camera view). */
+export const DEFAULT_CAMERA: CameraView = {
+  preset: 'default',
+  lockYaw: false,
+  zoom: { default: 0, top: 0, free: 0 },
+  tilt: 0,
+};
+
+function copyView(v: CameraView): CameraView {
+  return { ...v, zoom: { ...v.zoom } };
+}
+
+const metres = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 100 ? v : 0);
+
+function parseCameraView(raw: unknown, def: CameraView): CameraView {
+  if (!raw || typeof raw !== 'object') return copyView(def);
+  const p = raw as { preset?: unknown; lockYaw?: unknown; zoom?: unknown; tilt?: unknown };
+  const z = (p.zoom && typeof p.zoom === 'object' ? p.zoom : {}) as Partial<Record<CameraPreset, unknown>>;
+  return {
+    preset: CAMERA_PRESETS.includes(p.preset as CameraPreset) ? (p.preset as CameraPreset) : def.preset,
+    lockYaw: typeof p.lockYaw === 'boolean' ? p.lockYaw : def.lockYaw,
+    zoom: { default: metres(z.default), top: metres(z.top), free: metres(z.free) },
+    tilt: typeof p.tilt === 'number' && p.tilt >= 0.2 && p.tilt <= 1.35 ? p.tilt : 0,
+  };
+}
+
+export function loadDesktopCamera(): CameraView {
+  try {
+    const raw = localStorage.getItem(CAMERA_KEY);
+    return raw ? parseCameraView(JSON.parse(raw), DEFAULT_CAMERA) : copyView(DEFAULT_CAMERA);
+  } catch {
+    return copyView(DEFAULT_CAMERA);
+  }
+}
+
+export function saveDesktopCamera(v: CameraView): void {
+  try {
+    localStorage.setItem(CAMERA_KEY, JSON.stringify(v));
   } catch {
     // Private mode
   }

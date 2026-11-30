@@ -1399,7 +1399,8 @@ The desktop layout and input do not change.
 - **Players.** A tap on a player targets them as a left click does (the frame and its "⋯" button show); a long press
   (500 ms, ≤ 10 px) opens the player menu. Attack and the pickers below never choose a player.
 - **Camera.** A one-finger drag that starts on open ground turns the view; two fingers turn it (each adds half its
-  move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing.
+  move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing. Under the camera view setting
+  (§9.7) a phone starts high above with north up: a drag then does nothing and only the pinch zooms.
 - **HUD.** Sized by the landscape unit `--u` of the vendored sheet, inside the safe areas (`--sl/--sr/--st/--sb`).
   A player frame with the menu row under it, the minimap with the zone's name folded into its foot (no clock), and a
   quest tracker that is a compact summary (the current quest and its next objective, never clipped); the chat is one
@@ -1417,8 +1418,8 @@ The desktop layout and input do not change.
   chip. The HUD (frame, menu, tracker, minimap, chat, party, pets, PK timer) covers at most 13 % of a 667 × 290 screen
   (`pnpm e2e mobile` measures the union: 12.8 % there, 7.5 % at 844 × 390; the full HUD 31 % and 21.5 %).
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
-  a later setting, such as the camera view, is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân
-  vật' (`hideFrame`, off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
+  a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
+  the camera view rows of §9.7 ('Góc nhìn' Trên cao, 'Khóa xoay' on). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
   never sent to the account or the server, so a phone and a desktop on the same account keep their own. They show as
   `body.hud-compact` and `body.no-frame`, set only while touch mode is on. With the frame hidden, the hero's own HP
   bar shows over its head (`avatar-plates.ts` `ownBar`), as other players' do.
@@ -1558,6 +1559,33 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   `'arrived'` or `'failed'` after the last walk ended. In a debug build the map's top canvas has `toPx(x, z)`.
   `pnpm e2e auto-walk` drives all of this in Vietnamese; `pnpm e2e follow-online` drives the follow and the
   online list.
+
+### 9.7 Camera view
+
+A setting for how the zone's camera sits and turns. Files: `features/mmo/camera-view.ts` (`PRESETS`,
+`CameraControl`, the `cameraView` signal), `mmo-settings.ts` (`CameraView`, storage), `CameraRows` in
+`mmo-settings-panel.tsx`. The vendored `camera.js` is unchanged: the zone turns and zooms through `CameraControl`
+instead of `Camera.rotate` and `Camera.zoom`, and the camera still damps to its goal, so a change glides there.
+
+- **Presets** ('Góc nhìn'). 'Mặc định' (`default`): the vendored view, pitch 0.8 rad at 15.5 m, zoom 7 to 42 m; a
+  vertical drag tilts it (0.2 to 1.35 rad), a horizontal one turns it, as before. 'Trên cao' (`top`): near top-down,
+  pitch 1.15 rad at 20 m, zoom 12 to 32 m; a drag only turns it (the tilt is the preset). `LOOK_AHEAD` is 0 above
+  0.62 rad, so both views centre the hero alike. 'Tự do' (`free`): as 'Mặc định', and the tilt dragged to is kept too.
+- **Khóa xoay** (`lockYaw`). The camera's yaw goal is held at 0: the view looks north (−z), so the minimap, which
+  turns with the camera, is north-up like the zone map. A drag no longer turns it (with a mouse or one or two
+  fingers); the tilt (where the preset has one) and the zoom still work. W A S D and the stick stay camera-relative,
+  which is then north-relative. The camera hint (`hint_camera`) says the view is locked instead
+  (`quest.hint.cameraLocked`, `quest.hint.touch.cameraLocked`).
+- **Zoom.** The distance last zoomed to is kept per preset (`zoom.default|top|free`, metres, 0: the preset's own),
+  within the preset's range, and Free's tilt (`tilt`); stored 0.8 s after the last wheel, pinch or tilt and on leaving
+  the zone, not per event.
+- **Per device and per input.** Touch mode reads `mmo.touch.v1` (`camera`; default 'Trên cao' with 'Khóa xoay' on),
+  the mouse and keys `mmo.camera.v1` (default 'Mặc định', unlocked: today's view exactly). A phone never changes the
+  desktop's and the reverse; neither reaches the account or the server. Both in localStorage inside try/catch.
+- **When.** Applied at once (no glide) when the zone starts, glided to on every change while playing, and the title's
+  own view (0.8 rad, 15.5 m, its slow turn) given back when the zone ends.
+- **Debug kit.** `__debug.probe()` has `yaw`, `pitch` and `distance` (the camera's current ones). `pnpm e2e mobile`
+  switches the presets and the lock and checks them, and that they survive a reload.
 
 ---
 
