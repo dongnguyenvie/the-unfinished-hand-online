@@ -298,7 +298,7 @@ export default {
           for (const v of [PHONE, PHONES[1]]) {
             await b.page.setViewportSize({ width: v.width, height: v.height });
             if (open) await unfold(b);
-            else if (!(await frame(b))?.cls.includes('folded')) await b.page.locator('#party .mmo-party-fold').tap();
+            else if (!(await frame(b))?.cls.includes('folded')) await b.page.locator('[data-testid=party-head]').tap();
             n += 1;
             const text = `Tổ đội tập trung ở cổng làng (${n})`;
             await stores(
