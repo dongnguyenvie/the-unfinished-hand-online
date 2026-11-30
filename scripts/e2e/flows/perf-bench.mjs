@@ -16,7 +16,11 @@
 // Env: PERF_GRAPHICS (comma list of auto|high|medium|low, default `low,auto`), PERF_MS (default 60000),
 // PERF_SETTLE_MS (default 10000), PERF_ONLY (comma list of town|field|boss), PERF_DPR (device pixel ratio; default 2 on
 // macOS, 1 elsewhere), PERF_LABEL (a name for the run in bench.json, e.g. `main` or the branch), PERF_SHOTS=1 (a JPEG
-// of each scene).
+// of each scene), PERF_PROFILE=1 (a main-thread CPU profile of each window, lib/profile.mjs: `<graphics>-<scene>
+// .cpuprofile` and the top functions in `profile.md`; the profiler slows the page, so compare profiled runs only with
+// each other; `E2E_MINIFY=0` keeps the function names), PERF_TRACE=1 (a Chrome trace of each window instead,
+// `<graphics>-<scene>.trace.json`: the main thread's self time by event, style, layout, paint, GC, and its tasks over
+// 50 ms, in `profile.md`).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -25,6 +29,7 @@ import { join } from 'node:path';
 import { FRAMES, frameStats } from '../lib/frames.mjs';
 import { stores } from '../lib/page.mjs';
 import { chromeCpuPercent, chromeCpuTimes, HostSampler, WinGpuSampler } from '../lib/power.mjs';
+import { profileTable, startProfile, startTrace, traceTable } from '../lib/profile.mjs';
 import { ROOT } from '../lib/stack.mjs';
 
 const MS = Number(process.env.PERF_MS ?? 60_000);
@@ -36,6 +41,10 @@ const DPR = Number(process.env.PERF_DPR ?? (process.platform === 'darwin' ? 2 : 
 const SCREEN = { width: 1440, height: 900, dpr: DPR };
 /** A JPEG of each scene after its window (`PERF_SHOTS=1`), to check the scenes look right. */
 const SHOTS = process.env.PERF_SHOTS === '1';
+/** A main-thread CPU profile of each window (`PERF_PROFILE=1`). */
+const PROFILE = process.env.PERF_PROFILE === '1';
+/** A Chrome trace of each window instead (`PERF_TRACE=1`): `<graphics>-<scene>.trace.json`, summed in `profile.md`. */
+const TRACE = process.env.PERF_TRACE === '1';
 /** Figures added in town. */
 const CROWD = 20;
 /** The spill basin's fight: the boss, elites and normals kept up. */
@@ -133,6 +142,7 @@ export default {
       runs: {},
     };
     const warnings = [];
+    const profiles = [];
 
     let a;
     await c.step('A level 30 Glossator in gear, the frame probe on', async () => {
@@ -163,11 +173,23 @@ export default {
           })()
         : null;
       const cpu0 = await chromeCpuTimes(c.browser);
+      const prof = PROFILE ? await startProfile(a.page) : null;
+      const trace = TRACE && !PROFILE ? await startTrace(c.browser, a.page) : null;
       const t0 = Date.now();
       await a.page.evaluate(() => globalThis.__frames.start());
       await c.sleep(MS);
       const w = await a.page.evaluate(() => globalThis.__frames.stop());
       const t1 = Date.now();
+      if (prof) {
+        const p = await prof.stop(c.report.dir, `${graphics}-${scene}`);
+        profiles.push(profileTable(`${graphics} ${scene}`, p));
+        (out.profiles ??= {})[`${graphics}/${scene}`] = { busyPct: p.busyPct, gcPct: p.gcPct, top: p.top.slice(0, 10) };
+      }
+      if (trace) {
+        const p = await trace.stop(c.report.dir, `${graphics}-${scene}`);
+        profiles.push(traceTable(`${graphics} ${scene}`, p));
+        (out.traces ??= {})[`${graphics}/${scene}`] = { gcMs: p.gcMs, top: p.top.slice(0, 10), long: p.long };
+      }
       const cpu1 = await chromeCpuTimes(c.browser);
       run.on = false;
       await loop;
@@ -318,6 +340,10 @@ export default {
       '',
     ].join('\n');
     writeFileSync(join(c.report.dir, 'bench.md'), md);
+    if (profiles.length) {
+      writeFileSync(join(c.report.dir, 'profile.md'), `# Main-thread CPU profiles\n\n${profiles.join('\n')}`);
+      c.report.note('Profiles: [profile.md](profile.md) and a `.cpuprofile` per scene (DevTools, Performance).');
+    }
     c.report.note(`Numbers: [bench.json](bench.json), [bench.md](bench.md).`);
     for (const w of warnings) c.report.note(`WARNING: ${w}`);
   },

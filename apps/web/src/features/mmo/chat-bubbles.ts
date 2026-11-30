@@ -1,8 +1,10 @@
 // Chat over heads (mmo.md §11.1): a pencil speech bubble with three moving dots over a player who is typing a say line
 // (the room's `Typing` event), and a short-lived bubble with what a player said on the say channel. Party, guild,
 // world and whisper lines never show here, and `Social` drops muted players before a line reaches `say`. One pooled
-// node per avatar slot, like `avatar-plates.ts`: a frame writes a transform; text and classes change on events.
+// node per avatar slot, like `avatar-plates.ts`: a frame writes a transform when it moved; text and classes change on events.
 import type { PencilEntity, PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
+
+import { place, type Placed } from '../world/place';
 
 /** Seconds a said line stays up. */
 const SAY_S = 5;
@@ -12,7 +14,7 @@ const SAY_CHARS = 64;
 const TYPING_S = 4.5;
 const RANGE = 36;
 
-interface BubbleNode {
+interface BubbleNode extends Placed {
   el: HTMLDivElement;
   text: HTMLElement;
   /** '' hidden, 'typing' or 'say': the class written. */
@@ -94,7 +96,7 @@ export class ChatBubbles {
       n.text.textContent = say ? (this.sayText[slot] ?? '') : '';
     }
     const size = this.view.renderer.size;
-    n.el.style.transform = `translate(${(s.x * size.cssW).toFixed(1)}px, ${(s.y * size.cssH).toFixed(1)}px) translate(-50%, -100%)`;
+    place(n.el, n, s.x * size.cssW, s.y * size.cssH);
   }
 
   /** Hides the bubbles this frame did not place. */
@@ -122,7 +124,7 @@ export class ChatBubbles {
     dots.className = 'dots';
     dots.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 3; i++) dots.appendChild(document.createElement('i'));
-    const n: BubbleNode = { el, text, shown: '', frame: -1 };
+    const n: BubbleNode = { el, px: Number.NaN, py: Number.NaN, text, shown: '', frame: -1 };
     this.nodes[slot] = n;
     this.live.push(n);
     return n;

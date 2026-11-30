@@ -1,10 +1,11 @@
 // What quests draw over the world: name plates on the town folk, with "!" on one who has a quest and "?" on one a quest
 // is waiting for, and the arrow at the screen's edge towards the tracked goal. The plates are the HUD's `.np` and the
 // arrow is procedural-rpg src/ui/guide.tsx `GuideArrow` (MIT, THIRD_PARTY_NOTICES.md). One pooled node per entity slot,
-// so a frame only writes transforms; marks are worked out when the quests change.
+// so a frame only writes the transforms that moved (`place`); marks are worked out when the quests change.
 import type { PencilEntity, PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
 
 import type { ContentText } from '../../shared/i18n/content-text';
+import { place, type Placed } from '../world/place';
 import type { NpcSeen, Quests } from './quests';
 import { npcName } from './story-text';
 
@@ -13,7 +14,7 @@ const SYMBOL = ['', '!', '?'] as const;
 const ARROW =
   '<svg viewBox="0 0 44 44"><path d="M6 22h26M22 10l12 12-12 12" fill="none" stroke="#f1ebdc" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 22h26M22 10l12 12-12 12" fill="none" stroke="#d64634" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-interface PlateNode {
+interface PlateNode extends Placed {
   el: HTMLDivElement;
   mark: HTMLElement;
   name: HTMLElement;
@@ -93,7 +94,7 @@ export class QuestMarks {
       n.el.style.zIndex = String(mark);
     }
     const size = this.view.renderer.size;
-    n.el.style.transform = `translate(${(s.x * size.cssW).toFixed(1)}px, ${(s.y * size.cssH).toFixed(1)}px) translate(-50%, -100%)`;
+    place(n.el, n, s.x * size.cssW, s.y * size.cssH);
   }
 
   /** Hides the plates this frame did not place, and points the arrow. */
@@ -170,7 +171,7 @@ export class QuestMarks {
     const mark = el.appendChild(document.createElement('b'));
     mark.className = 'mmo-mark';
     const name = el.appendChild(document.createElement('span'));
-    const n: PlateNode = { el, mark, name, def: -1, shownMark: -1, frame: -1 };
+    const n: PlateNode = { el, px: Number.NaN, py: Number.NaN, mark, name, def: -1, shownMark: -1, frame: -1 };
     this.nodes[slot] = n;
     this.live.push(n);
     return n;

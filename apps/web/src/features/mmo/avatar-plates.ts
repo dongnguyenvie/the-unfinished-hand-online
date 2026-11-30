@@ -1,9 +1,10 @@
 // Name plates over players, in their PK name colour (mmo.md §15): white, orange (aggressor), red (red name) or dark
 // red (both). Same markup and classes as the pencil HUD's `.np` plates (features/world/plates.ts), one pooled node per
-// entity slot, so a frame only writes a transform; text and classes are written when they change.
+// entity slot, so a frame only writes a transform, and only when it moved (`place`); text and classes are written when they change.
 import type { PencilEntity, PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
+import { place, type Placed } from '../world/place';
 import { nameColourKey } from './pk';
 
 const AGGRESSOR = 1 << 6;
@@ -11,7 +12,7 @@ const RED_NAME = 1 << 5;
 const PARTY = 1 << 8;
 const RANGE = 40;
 
-interface PlateNode {
+interface PlateNode extends Placed {
   el: HTMLDivElement;
   name: HTMLElement;
   sub: HTMLElement;
@@ -107,7 +108,7 @@ export class AvatarPlates {
       n.fill.style.transform = `scaleX(${(hp / 100).toFixed(2)})`;
     }
     const size = this.view.renderer.size;
-    n.el.style.transform = `translate(${(s.x * size.cssW).toFixed(1)}px, ${(s.y * size.cssH).toFixed(1)}px) translate(-50%, -100%)`;
+    place(n.el, n, s.x * size.cssW, s.y * size.cssH);
   }
 
   /** Hides the plates this frame did not place. */
@@ -136,6 +137,8 @@ export class AvatarPlates {
     const fill = bar.appendChild(document.createElement('i'));
     const n: PlateNode = {
       el,
+      px: Number.NaN,
+      py: Number.NaN,
       name,
       sub,
       fill,

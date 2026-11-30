@@ -1,5 +1,31 @@
 # Decisions
 
+## Frame spikes: whole-tick pacing, plates written when they move, a Windows hint (2026-11-30)
+
+Issue 169: find and fix the in-game frame spikes that remain on Windows once the shaders are cached. On the Mac
+(`pnpm perf:bench` with a main-thread profile and a Chrome trace of each scene, performance.md "Frame spikes") Low
+has no frame over 50 ms, no long task and under 40 ms of GC in 30 s, and the main thread is at most 6 % busy in the
+boss fight; Auto's long tasks are its scale steps (#170). What the traces did show, and the changes:
+
+- **The frame cap counts display ticks when it can** (`FramePacer`, client.md §8.6 step 0). A 60 cap on a display a
+  hair off 60 Hz (a panel at 60.05 or 61 Hz) followed a 60 Hz clock, drifted against the refresh and
+  skipped one more tick now and then: a 33 ms frame among 16.7 ms ones, 3 to 59 a minute in a simulation of the
+  pacer. A cap within 0.1 of a whole number of ticks now draws every that many ticks, counted (none). Caps that are
+  not whole ticks (60 on 144 or 75 Hz) keep the clock: there an even cadence cannot be had.
+- **Plates, damage numbers, speech bubbles and quest plates write their transform only when it moved** (by 0.1 px,
+  the precision they were written at; `features/world/place.ts`), and a damage number its opacity only when it
+  changed. Every shown plate built a string and wrote its style each frame; a plate that stands still now builds no
+  string, and in one 20 s trace of the boss fight style recalculation fell from 484 to 344 ms. Kept as transform strings (the accepted HUD string writes).
+- **Settings › Graphics tells Windows players** (only them: `osOf` of the user agent) to turn on the browser's
+  graphics acceleration, give the browser the high-performance GPU in Windows' graphics settings, and keep Low on a
+  weak machine (`mmo.settings.qualityWindows`, en and vi). A browser on the integrated GPU or on software rendering is
+  a common cause of a slow game on a Windows laptop, and only the player can change it.
+- **Not changed:** GC (under 0.2 % of the main thread), audio (synthesised, nothing decoded in play), the chat and
+  HUD re-renders (the profile puts each under 0.1 %), the figure warm-up and loader (#168) and Auto's scale (#170).
+- **Tools kept:** `PERF_PROFILE=1` (a V8 CPU profile per scene, `scripts/e2e/lib/profile.mjs`), `PERF_TRACE=1` (a
+  Chrome trace per scene: style, layout, paint, GC, tasks over 50 ms, with `PERF_TRACE_EXTRA` for more categories)
+  and `E2E_MINIFY=0` (an unminified bundle for the names), so a Windows run can say where its spikes come from.
+
 ## Perf bench: fixed scenes, headed, and the GPU's watts (2026-11-30)
 
 Issue 173: a client change (renderer, frame loop, HUD, netcode) had no number to compare before and after on a real

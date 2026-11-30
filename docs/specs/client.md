@@ -1233,8 +1233,11 @@ Per rAF frame (`engine.ts`), in this order:
 
 0. The next `requestAnimationFrame` is asked for first. Nothing more is done while `document.hidden` (a browser that
    still runs rAF for a hidden page, or a page told it is hidden), nor on a tick the frame cap skips:
-   `FramePacer.due(now)` draws the rAF ticks nearest a steady `1000 / fps` cadence, with half a display period of
-   slack (a 60 cap draws every tick at 60 Hz and every other one at 120 Hz) and no burst after a hitch. The app sets
+   `FramePacer.due(now)`: a cap that is a whole number of display ticks (within 0.1 of one: 60 at 60 or 61 Hz, 60 at
+   120 Hz, 30 at 59.94 Hz) draws every that many ticks, counted, so the frame time never alternates (16.7 and 33 ms)
+   when the display's rate is a hair off the cap; any other cap draws the rAF ticks nearest a steady `1000 / fps`
+   cadence, with half a display period of slack (a 60 cap at 144 Hz draws every 2nd or 3rd tick), and no burst after
+   a hitch. The app sets
    the cap from the Frame rate setting (30, 60 (the default), unlimited) and lowers it to 30 on quiet screens (the
    title and hero list, the Esc menu, Settings, Account and the zone map over the world, a window without focus);
    `docs/performance.md` "Heat" has the measured cost.
