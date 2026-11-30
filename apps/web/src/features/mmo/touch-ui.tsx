@@ -2,9 +2,9 @@
 // target and evade buttons by the skills on the right, and the "turn your phone" hint. They show only in touch mode
 // (touch-mode.ts); the vendored sheets place `#stick` and the `.slot.act` / `.slot.next` buttons, mmo.css the rest.
 // The stick writes the zone's stick at input rate and nothing here runs per frame.
-import { signal } from '@preact/signals';
 import { useRef, useState } from 'preact/hooks';
 
+import { playRotated, rotatedFrame } from '../../app/rotated-mode';
 import { canFullscreen, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t } from '../../shared/i18n';
 import { copyPageLink, IN_APP_NAME, inAppBrowser, openInBrowserHref } from '../../shared/in-app-browser';
@@ -47,14 +47,12 @@ const TEXT = {
   inAppCopy: t('touch.inApp.copy'),
   inAppCopied: t('touch.inApp.copied'),
   inAppCopyFailed: t('touch.inApp.copyFailed'),
-  inAppPlay: t('touch.inApp.play'),
+  play: t('touch.playRotated'),
+  playNote: t('touch.playRotatedNote'),
 };
 
 /** The browser inside another app, read once from the user agent (shared/in-app-browser.ts). */
 const IN_APP = inAppBrowser();
-
-/** "Play anyway" was pressed: the rotate hint stays away for this page's life. */
-const playUpright = signal(false);
 
 /**
  * The switch to look for, drawn in pen like the install guide's pictures (shared/install-art.ts), no maker's artwork:
@@ -210,7 +208,7 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
  */
 export function RotateHint() {
   const ios = appleTouch();
-  if (playUpright.value) return null;
+  if (rotatedFrame()) return null;
   return (
     <div
       id="rotate-hint"
@@ -247,6 +245,7 @@ export function RotateHint() {
             <div class="rotate-escape" data-testid="rotate-escape">
               <CopyLink />
               <PlayAnyway />
+              <p class="rotate-play-note">{TEXT.playNote}</p>
             </div>
           </section>
         )}
@@ -258,7 +257,7 @@ export function RotateHint() {
 /**
  * Inside another app's browser: a warning to open the page in Safari or Chrome, the menu steps of this platform, a
  * button that tries to leave for the system browser (Chrome's intent on Android, `x-safari-https` on iOS), a button
- * that copies the page's address (the address stays on show, to copy by hand), and "Play anyway".
+ * that copies the page's address (the address stays on show, to copy by hand), and "Play anyway" (rotated mode).
  */
 function InAppCard({ ios }: { ios: boolean }) {
   const app = IN_APP == null ? '' : IN_APP_NAME[IN_APP];
@@ -284,6 +283,7 @@ function InAppCard({ ios }: { ios: boolean }) {
       </div>
       <p class="rotate-in-app-url">{location.href}</p>
       <PlayAnyway />
+      <p class="rotate-play-note">{TEXT.playNote}</p>
     </section>
   );
 }
@@ -310,18 +310,11 @@ function CopyLink() {
   );
 }
 
-/** "Play anyway": the hint goes for this page's life and the game runs upright. */
+/** "Play anyway": rotated mode (app/rotated-mode.ts), the game turned inside the upright page; the page reloads. */
 function PlayAnyway() {
   return (
-    <button
-      type="button"
-      class="btn primary rotate-play"
-      data-testid="rotate-play-anyway"
-      onClick={() => {
-        playUpright.value = true;
-      }}
-    >
-      {TEXT.inAppPlay}
+    <button type="button" class="btn primary rotate-play" data-testid="rotate-play-anyway" onClick={playRotated}>
+      {TEXT.play}
     </button>
   );
 }

@@ -3639,6 +3639,14 @@ body.touch .confirm .btn {
 #rotate-hint .rotate-escape .rotate-play {
   min-height: 44px;
 }
+/* How to hold the phone for rotated mode (app/rotated-mode.ts), under Chơi luôn on either card. */
+#rotate-hint p.rotate-play-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--dim);
+  font-size: 14px;
+  text-align: center;
+}
 @keyframes rotate-escape-show {
   from {
     visibility: hidden;

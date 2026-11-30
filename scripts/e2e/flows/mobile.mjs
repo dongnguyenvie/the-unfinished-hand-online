@@ -183,6 +183,95 @@ async function pushStick(p, dy, ms) {
   await cdp.detach();
 }
 
+/**
+ * Rotated mode (app/rotated-mode.ts): the game in a frame turned 90° clockwise inside an upright 390x844 page. `r` is
+ * the player seen through the frame: its `page` is the frame (locators, `__debug`), `top` the real page (touch, keys,
+ * screenshots). `at(x, y)` turns a point of the game's own landscape viewport into the page's: the frame's top-left
+ * corner sits at the page's top-right, its x running down the page and its y to the left.
+ */
+function rotated(p, frame) {
+  const r = Object.create(p);
+  r.page = frame;
+  r.top = p.page;
+  r.dbg = (fn, arg) => Object.getPrototypeOf(p).dbg.call(r, fn, arg);
+  r.probe = () => r.dbg((d) => d.probe());
+  r.snap = () => r.dbg((d) => d.snapshot());
+  r.waitFor = (expr, timeoutMs = 10_000) => r.dbg((d, a) => d.waitFor(a.expr, a.t), { expr, t: timeoutMs });
+  r.shot = (label) => p.shot(label);
+  r.at = (x, y) => ({ x: PORTRAIT.width - y, y: x });
+  /** A finger on the centre of `sel` in the game, through the turn. */
+  r.tapOn = async (sel) => {
+    const b = await frame
+      .locator(sel)
+      .first()
+      .evaluate((el) => {
+        const q = el.getBoundingClientRect();
+        return { x: q.left + q.width / 2, y: q.top + q.height / 2 };
+      });
+    const pt = r.at(b.x, b.y);
+    await r.top.touchscreen.tap(pt.x, pt.y);
+  };
+  return r;
+}
+
+/** The stick pushed `dy` px up the game's screen and held `ms`, as CDP touches on the turned page. */
+async function pushStickRotated(r, dy, ms) {
+  const box = await r.page.locator('[data-testid=touch-stick]').evaluate((el) => {
+    const q = el.getBoundingClientRect();
+    return { x: q.left, y: q.top, width: q.width, height: q.height };
+  });
+  const x = box.x + box.width * 0.35;
+  const y = box.y + box.height * 0.65;
+  const cdp = await r.top.context().newCDPSession(r.top);
+  const touch = (type, gy) => {
+    const pt = r.at(x, gy);
+    return cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(pt.x), y: Math.round(pt.y), id: 1 }],
+    });
+  };
+  await touch('touchStart', y);
+  for (let i = 1; i <= 6; i++) {
+    await touch('touchMove', y - (dy * i) / 6);
+    await sleep(40);
+  }
+  await sleep(ms);
+  await touch('touchEnd', y);
+  await cdp.detach();
+}
+
+/** After Chơi luôn: the page came back as rotated mode's host (a turned frame, no rotate hint, the choice kept). */
+async function playedRotated(v) {
+  await v.page.locator('[data-testid=rotated-frame]').waitFor({ timeout: 30_000 });
+  const got = await v.page.evaluate(() => ({
+    hint: !!globalThis.document.querySelector('[data-testid=rotate-hint]'),
+    kept: globalThis.localStorage.getItem('mmo.rotated'),
+  }));
+  if (got.hint || got.kept !== '1') throw new Error(`not rotated mode after Chơi luôn: ${JSON.stringify(got)}`);
+}
+
+/** The frame's viewport, the stage's turn and the hint, read from both sides. */
+function rotatedLayout(r) {
+  return Promise.all([
+    r.page.evaluate(() => ({
+      w: globalThis.innerWidth,
+      h: globalThis.innerHeight,
+      iso: globalThis.crossOriginIsolated,
+    })),
+    r.top.evaluate(() => {
+      const d = globalThis.document;
+      const stage = d.querySelector('#rot-stage');
+      const hint = d.querySelector('[data-testid=rotated-hint]');
+      return {
+        host: d.documentElement.classList.contains('rot-host'),
+        game: !!d.querySelector('#game'),
+        turned: stage ? globalThis.getComputedStyle(stage).transform !== 'none' : null,
+        hint: !!hint && globalThis.getComputedStyle(hint).display !== 'none',
+      };
+    }),
+  ]).then(([inner, outer]) => ({ ...inner, ...outer }));
+}
+
 /** The camera pitch of each preset (camera-view.ts `PRESETS`). */
 const CAMERA_PITCH = { default: 0.8, top: 1.15, free: 0.8 };
 const near = (a, b) => Math.abs(a - b) < 0.02;
@@ -462,10 +551,10 @@ export default {
             await shot(v, `in-app-${name}-390x844`);
             const ok = await copy();
             if (name === 'fb-ios') await shot(v, `in-app-${name}-copied-390x844`);
-            // Chơi luôn: the hint goes and the game is under it, upright.
+            // Chơi luôn: the page reloads as rotated mode's host, the game in a turned frame and no hint on top.
             await play.tap();
-            await hint.waitFor({ state: 'detached', timeout: 5000 });
-            seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}`);
+            await playedRotated(v);
+            seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}, rotated mode`);
           } else {
             // A real browser (or what passes for one): the lock card, and its way out hidden for the first 4 s.
             c.assert(got.escape === 'hidden', `${name}: the way out at once ${JSON.stringify(got)}`);
@@ -489,14 +578,124 @@ export default {
             });
             const ok = await copy();
             await play.tap();
-            await hint.waitFor({ state: 'detached', timeout: 5000 });
+            await playedRotated(v);
             seen.push(
-              `${name}: the rotation-lock card, Sao chép link (${ok}) and Chơi luôn after 4 s (again after a turn)`,
+              `${name}: the rotation-lock card, Sao chép link (${ok}) and Chơi luôn after 4 s (again after a turn), rotated mode`,
             );
           }
           await v.close();
         }
         return seen.join('; ');
+      },
+    );
+
+    await c.step(
+      'Rotated mode: Chơi luôn turns the game inside an upright 390x844 page; stick, tap to target, a skill, chat, a sheet',
+      async ({ shot }) => {
+        const p = await c.newPlayer({ name: 'Rota', locale: 'vi', screen: PHONE, query: '&touch=1' });
+        await c.debug.op(p.id, 'teleport', { x: FIELD.x + 30, z: FIELD.z - 20 });
+        await sleep(1000);
+        // Held upright: the rotate hint (a real browser: the lock card) and its Chơi luôn, which reloads as the host.
+        await p.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+        await p.page.locator('[data-testid=rotate-lock] [data-testid=rotate-play-anyway]').waitFor({ timeout: 10_000 });
+        await shot(p, 'rotated-0-lock-card-play');
+        await p.page.locator('[data-testid=rotate-play-anyway]').tap();
+        const frameEl = p.page.locator('[data-testid=rotated-frame]');
+        await frameEl.waitFor({ timeout: 30_000 });
+        const frame = await (await frameEl.elementHandle()).contentFrame();
+        const r = rotated(p, frame);
+        await frame.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
+        await r.tapOn('.mmo-realm-card:not([disabled])');
+        await frame.locator('.hero-play', { hasText: p.character.name }).first().waitFor({ timeout: 60_000 });
+        await r.tapOn('.hero-play');
+        await frame.waitForFunction(() => globalThis.__debug && globalThis.__debug.probe().tick > 0, null, {
+          timeout: 60_000,
+        });
+        await sleep(1500);
+        const lay = await rotatedLayout(r);
+        c.assert(lay.host && !lay.game && lay.turned && lay.hint, `host ${JSON.stringify(lay)}`);
+        c.assert(lay.w === PORTRAIT.height && lay.h === PORTRAIT.width && lay.iso, `frame ${JSON.stringify(lay)}`);
+        c.assert((await frame.locator('#rotate-hint').count()) === 0, 'a rotate hint inside the frame');
+        await shot(r, 'rotated-1-in-zone-390x844');
+        const out = [`frame ${lay.w}x${lay.h} turned in 390x844, isolated, hint shown`];
+
+        // The stick: pushed up the game's screen, the hero walks.
+        const before = await r.probe();
+        await pushStickRotated(r, 60, 1600);
+        await sleep(300);
+        const walked = dist(before, await r.probe());
+        c.assert(walked > 2, `the stick moved the hero ${walked.toFixed(1)}`);
+        await shot(r, 'rotated-2-stick');
+        out.push(`stick walked ${walked.toFixed(1)}`);
+
+        // A tap on a monster drawn on the turned screen targets it.
+        await c.debug.op(p.id, 'god', { on: true });
+        await clear(r);
+        const mob = await spawn(c, r, { monster: 'sproutling', level: 20 });
+        await sleep(600);
+        const sp = await r.dbg((d, m) => d.screenAt(m.x, m.z, 0.5), mob);
+        const pt = r.at(sp.sx, sp.sy);
+        await r.top.touchscreen.tap(pt.x, pt.y);
+        const tgt = await untilTrue(
+          'the tapped monster targeted',
+          async () => {
+            const at = await r.probe();
+            return at.target === mob.slot ? at : null;
+          },
+          { timeoutMs: 8000, everyMs: 150 },
+        );
+        await shot(r, 'rotated-3-target');
+        out.push(
+          `tapped ${mob.key} at game (${Math.round(sp.sx)}, ${Math.round(sp.sy)}) = page (${pt.x}, ${pt.y}): target ${tgt.target}`,
+        );
+
+        // Attack, tapped through the turn, fills the fury; then a skill slot casts at the target.
+        await r.tapOn('[data-testid=touch-attack]');
+        await r.waitFor(`s.hud.mana >= ${SKILL2_COST} && s.hud.target !== null`, 20_000);
+        await clear(r);
+        await r.tapOn('#hotbar .slot.s1');
+        await untilTrue('skill 2 cast', async () => ((await audio(r)).counts[`skill:${SKILL2}`] > 0 ? true : null), {
+          timeoutMs: 8000,
+          everyMs: 150,
+        });
+        await shot(r, 'rotated-4-skill');
+        out.push(`skill:${SKILL2} cast from its slot`);
+        await c.debug.op(p.id, 'god', { on: false });
+
+        // Chat: open, tap the field, type on the keyboard, send; the line is in the log.
+        const line = 'Chơi xoay vẫn gõ được';
+        await r.tapOn('[data-testid=chat-toggle]');
+        await frame.locator('#chat.open').waitFor({ timeout: 5000 });
+        await r.tapOn('#chat-input');
+        await r.top.keyboard.type(line);
+        await r.top.keyboard.press('Enter');
+        await untilTrue('the typed line in the log', () =>
+          stores(r, (s, t) => s.social.chat.value.some((l) => l.text === t), line),
+        );
+        await shot(r, 'rotated-5-chat');
+        await r.tapOn('[data-testid=chat-toggle]');
+        out.push('chat typed and sent');
+
+        // A sheet: the bag, inside the game's own viewport.
+        await r.tapOn('#menu button[data-menu="inventory"]');
+        await sleep(800);
+        const fit = await sheetFit(r);
+        assertFit(c, fit, 'rotated bag');
+        await shot(r, 'rotated-6-bag-sheet');
+        await r.top.keyboard.press('Escape');
+        out.push(`bag sheet ${fit.rect.join(',')} inside the frame, its list scrolls`);
+
+        // The hint's ✕ dismisses it; turned landscape the frame lies flat and the game goes on.
+        await r.top.locator('[data-testid=rotated-hint-close]').tap();
+        await r.top.locator('[data-testid=rotated-hint]').waitFor({ state: 'detached', timeout: 3000 });
+        await r.top.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await sleep(1200);
+        const flat = await rotatedLayout(r);
+        const tick = (await r.probe()).tick;
+        c.assert(!flat.turned && flat.w === PHONE.width && flat.h === PHONE.height && tick > 0, JSON.stringify(flat));
+        await shot(r, 'rotated-7-landscape-844x390');
+        out.push(`hint dismissed; landscape: frame flat ${flat.w}x${flat.h}, zone running`);
+        return out.join('; ');
       },
     );
 

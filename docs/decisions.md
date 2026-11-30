@@ -1,5 +1,26 @@
 # Decisions
 
+## Rotated mode is the game in a turned frame of itself, not a turned page with remapped input (2026-11-30)
+
+Facebook's browser on an iPhone never turns, so Chơi luôn has to draw the game sideways inside an upright page.
+Spec: client.md §9.5 (Rotated mode).
+
+- **A same-origin frame, turned by CSS.** The upright page becomes a host that boots no game and holds an
+  `<iframe>` of `/play/` on a stage turned 90°. The alternative, turning `#game` and `#hud` in place, would leave the
+  page's viewport upright: every media query, `vw` / `vh`, the canvas size, the compact-HUD rules and the sheet
+  layouts would read portrait, and every pointer, touch, drag, pinch and minimap point would need remapping by hand
+  in the engine and the HUD. In the frame the game sees an ordinary landscape viewport, and the browser hit-tests
+  touches through the transform, so none of that code changes and no per-frame work is added.
+- **What it costs.** The page loads twice (the host's script is small and boots nothing). The frame has no safe-area
+  insets of its own, so the host's stage keeps clear of them. It is same-origin, so storage, the sign-in and
+  cross-origin isolation carry over. Fullscreen is not offered in the frame (the Fullscreen API needs
+  `allow="fullscreen"`, and a turned page cannot go fullscreen usefully). Real iOS WKWebView behaviour with the
+  keyboard over a turned frame is not checked on a device.
+- **Which way.** Clockwise, read with the phone's top to the left (the usual way to hold a landscape game).
+- **Kept per device.** `mmo.rotated` in localStorage (try/catch; `window.name` carries it across the reload when
+  storage is refused). There is no "leave rotated mode" control: turning to landscape lays the stage flat and the
+  game goes on, and the persistent hint says to open a real browser.
+
 ## The phone party frame fits its box (2026-11-30)
 
 On a real phone (landscape, compact HUD) the unfolded party frame of PR #148 overflowed: the touch rule for every
@@ -52,8 +73,7 @@ so the rotate hint, with its rotation-lock card, stayed forever. Spec: client.md
   rotation-lock card; a real browser keeps the lock card. Its "open" link is best effort (Facebook may ignore
   `x-safari-https` on iOS), so the copy button and the address on show are always there.
 - **Chơi luôn, upright for now.** The owner asked for a way to play that works inside the app. This first step lifts
-  the hint for the page's life (not saved) and leaves the game upright; a rotated mode that draws the game turned
-  inside the upright page is the next change.
+  the hint for the page's life (not saved) and leaves the game upright; superseded by rotated mode (the entry above).
 - **The site pages are unchanged.** They are built ahead of time with no script for this; the game's own page is
   where the player lands from a shared link.
 
