@@ -429,6 +429,43 @@ async fn every_class_and_its_looks_round_trip() {
 
 /// M7: a save applies only under the current epoch and a newer seq; the queue may reorder and
 /// repeat, and a lease bump fences off everything the old node still sends.
+/// P19 crafting state (§13.6): the loose gems and an item's reroll lock and count survive a save
+/// and the next lease (a relog or a zone transfer reads them back from the database).
+#[tokio::test]
+async fn gems_and_reroll_state_survive_a_save() {
+    let Some(rig) = Rig::new().await else { return };
+    let id = rig.warden().await;
+    let (epoch, _) = rig.lease(id, None).await;
+    let mut s = rig.save(id, epoch, 1).await;
+    s.state.gems.insert("vermilion_grain".into(), 3);
+    s.state.gems.insert("ochre_chip".into(), 1);
+    s.items[0].reroll_slot = Some(1);
+    s.items[0].reroll_count = 2;
+    let uid = s.items[0].uid;
+    assert_eq!(
+        rig.cases.apply_save(&s).await.unwrap(),
+        SaveOutcome::Applied
+    );
+
+    let (epoch, _) = rig.lease(id, None).await;
+    let row = rig.cases.get(&rig.user(), &id.to_string()).await.unwrap();
+    assert_eq!(row.state.gems, s.state.gems, "the gem pouch is kept");
+    let (items, _) = rig.cases.lease_view(rig.user, id).await;
+    let it = items.iter().find(|i| i.uid == uid).unwrap();
+    assert_eq!((it.reroll_slot, it.reroll_count), (Some(1), 2));
+
+    // A later save that spends a gem writes the new counts.
+    let mut s = rig.save(id, epoch, 1).await;
+    s.state.gems.remove("ochre_chip");
+    assert_eq!(
+        rig.cases.apply_save(&s).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let row = rig.cases.get(&rig.user(), &id.to_string()).await.unwrap();
+    assert_eq!(row.state.gems.get("ochre_chip"), None);
+    assert_eq!(row.state.gems.get("vermilion_grain"), Some(&3));
+}
+
 #[tokio::test]
 async fn fencing_drops_stale_reordered_and_repeated_saves() {
     let Some(rig) = Rig::new().await else { return };
