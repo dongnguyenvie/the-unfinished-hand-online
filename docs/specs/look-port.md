@@ -44,7 +44,7 @@ is an export of `@repo/renderer-three` (it was beside the arena renderer, remove
 | `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |
 | (none: brushwild-online's own)                             | `…/pencil/pet-archetypes.js`: the Tamer's four companions (`docs/content/variety.md`), drawn with the vendored shader library |
 | `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
-| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped)                                |
+| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped: `pencil/dungeon-ground.ts` wraps the wasm one) |
 | `game/environment.ts`                                      | `packages/renderer-three/src/pencil/pencil-env.ts` (allocation-free)         |
 | `game/systems/fx.ts`                                       | `…/pencil/pencil-fx.ts` (pooled, allocation-free)                            |
 | `game/content/{looks,monsters}.ts`, `classes/*`, `spawner` | `…/pencil/pencil-looks.ts` (colours and sizes only)                          |

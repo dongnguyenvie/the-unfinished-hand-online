@@ -63,6 +63,7 @@ import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
 import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
 import { ZoneAudio } from './zone-audio';
+import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -504,6 +505,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let currentTick = 0;
   let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
   let welcomeDayMs = 0;
+  // The dungeon zones draw their own ground, not the overworld's.
+  const zoneGround = new ZoneGround(view);
   // Added to `performance.now()` it gives ms into the world day.
   let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;
@@ -1948,6 +1951,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           dayOffset = welcomeDayMs - performance.now() + WORLD_DAY_MS;
         }
         social.tickRate(serverTickHz);
+        if (info.state === NetState.Running) zoneGround.set(info.zone.terrain, info.zone.terrainSeed);
       }
       if (info.transfer && !transferHandled) {
         transferHandled = true;
@@ -2176,6 +2180,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return true;
     },
     dispose: () => {
+      zoneGround.dispose();
       social.onSay = null;
       social.onFollow = null;
       social.onTargetMember = null;

@@ -22,6 +22,10 @@ export {
   ZONE_PATH_MAX_POINTS,
   ZONE_OWNER,
   ZONE_QUEST_WORDS,
+  createZoneChunkOut,
+  loadSimWasm,
+  type ZoneChunkGenerator,
+  type ZoneChunkOut,
 } from '@repo/sim-wasm';
 export {
   NetState,
