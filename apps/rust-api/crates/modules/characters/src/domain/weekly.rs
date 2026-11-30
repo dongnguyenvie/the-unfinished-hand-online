@@ -5,7 +5,8 @@
 //! Week `w` starts Monday 00:00 UTC (the sim's `week_of`, which weekly counters reset by too). Its
 //! board is [`super::Board::Weekly`]. A run's result counts on it until [`GRACE_MS`] after the
 //! week ends; after that the board is closed and job `rift.weekly-rewards` mails its top
-//! [`WEEKLY_TOP`] the title [`WEEKLY_TITLE`], once (`season_rewards`, reward [`weekly_reward`]).
+//! [`WEEKLY_TOP`] the title [`WEEKLY_TITLE`], once per realm and week (`season_rewards`, reward
+//! [`weekly_reward`]).
 
 /// The top of each realm's overall weekly board who get the title (`weekly.top`).
 pub const WEEKLY_TOP: u16 = 10;

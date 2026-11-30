@@ -15,9 +15,15 @@ Issue 198 (mmo.md §14.8a).
   is by time.
 - **The chest pays on any clear**, in time or not ("a small chest for finishing"), once a week through a weekly
   character counter. The title is mailed by a scheduled job after a 40-minute grace past Monday 00:00 UTC (a rift opened just before runs up to 30 minutes); results
-  that arrive later are kept in `rift_runs` but rank no more, so the reward list cannot change after it is mailed.
-- **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the wire layout and its
-  version stay as they are.
+  that arrive later are kept in `rift_runs` but rank no more. The job pays a realm's week once and then skips it, so a
+  winner who deletes their character later does not move the next one up into a title.
+- **The weekly chest rolls a torn page** (added at the merge with torn pages, #195), once a week with the chest, as
+  every other rift chest does.
+- **Not a quest or journey "rift clear"**: a weekly clear raises no `RiftCleared` event, so it does not count for
+  objectives that ask for a rift clear.
+- **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
+  `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
+  event's weekly bits and `OpenRift` 2.
 
 ## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
 

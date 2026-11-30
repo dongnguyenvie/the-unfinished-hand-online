@@ -161,9 +161,10 @@ impl UseCases {
 
 impl UseCases {
     /// Job `rift.weekly-rewards` (#198): for each closed week of the last few, the top
-    /// [`WEEKLY_TOP`] of each realm's overall weekly board get [`WEEKLY_TITLE`] by mail. Once
-    /// each (`season_rewards` `weekly:<week>`), so a rerun, a retry or two workers grant nothing
-    /// twice. Returns the titles mailed.
+    /// [`WEEKLY_TOP`] of each realm's overall weekly board get [`WEEKLY_TITLE`] by mail. A realm's
+    /// week is paid once, in one transaction (`season_rewards` `weekly:<week>`): a later run skips
+    /// it, so a winner who deletes their character does not move the next one up into a title, and
+    /// the key keeps two workers from granting anything twice. Returns the titles mailed.
     pub async fn weekly_rewards(&self) -> Result<u32, AppError> {
         let now = self.clock.now().timestamp_millis();
         let mut granted = 0;
@@ -176,6 +177,13 @@ impl UseCases {
                 .await?;
             for realm in realms {
                 let mut tx = self.db.begin().await?;
+                if self
+                    .store
+                    .season_reward_granted(tx.conn(), realm, &reward)
+                    .await?
+                {
+                    continue;
+                }
                 let top = self
                     .store
                     .ladder(tx.conn(), realm, board.code(), None, i64::from(WEEKLY_TOP))

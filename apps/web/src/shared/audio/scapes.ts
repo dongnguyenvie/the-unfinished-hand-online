@@ -86,8 +86,11 @@ const TOWNS: Readonly<Record<string, Scape>> = Object.fromEntries(
   ]),
 );
 
-/** The instance-key prefix of a zone (`ow`, `dg`, `rf`, `jail`, ...). */
-export const zonePrefix = (zoneKey: string): string => zoneKey.split(':')[0] ?? '';
+/** The instance-key prefix of a zone (`ow`, `dg`, `rf`, `jail`, ...). A weekly rift (`wr`) sounds as any rift. */
+export const zonePrefix = (zoneKey: string): string => {
+  const prefix = zoneKey.split(':')[0] ?? '';
+  return prefix === 'wr' ? 'rf' : prefix;
+};
 
 /** The scape at a spot of a zone: `prefix` from `zonePrefix`, the pencil biome there, and whether it is in a town. */
 export function scapeFor(prefix: string, biome: string, town: boolean): Scape {

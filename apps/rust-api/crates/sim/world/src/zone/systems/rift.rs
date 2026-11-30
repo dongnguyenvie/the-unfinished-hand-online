@@ -12,7 +12,8 @@
 //! The **weekly rift** (#198) is a rift of the fixed level `rifts.json` `weekly.level` whose
 //! seed, theme and key affixes follow from the week alone ([`weekly`]): everyone meets the same
 //! rift from Monday 00:00 UTC to the next. It costs nothing to open, never touches the keystone,
-//! and its first clear of a week pays a small chest (`weekly.counter` marks it paid).
+//! and its first clear of a week pays a small chest (`weekly.counter` marks it paid) with the
+//! torn page roll of a rift chest.
 //!
 //! [`ZoneConfig::rift`]: crate::zone::world::ZoneConfig::rift
 
@@ -439,6 +440,8 @@ fn clear_weekly(w: &mut ZoneWorld, secs: u32, in_time: bool) {
             for _ in 0..rules.gems {
                 first_grade_gem(w, a);
             }
+            // The weekly chest is a rift chest: it rolls a torn page like any other (§13.4).
+            loot::torn_page(w, a, loot::PageSource::Chest, u32::from(w.cfg.rift_week));
         }
         let keystone = w.quests.logs[a].keystone;
         // `other`: bit 0 in time, then [`WEEKLY_NOTE`] and [`CHEST_NOTE`]; `a` the keystone,

@@ -268,6 +268,13 @@ pub trait SeasonStore: Send + Sync {
         tx: &mut Tx<'_>,
         r: &NewSeasonReward<'_>,
     ) -> Result<bool, DbError>;
+    /// Whether anyone was granted `reward` of `season`.
+    async fn season_reward_granted(
+        &self,
+        conn: Conn<'_>,
+        season: u16,
+        reward: &str,
+    ) -> Result<bool, DbError>;
     /// The rewards of `season` granted to the character.
     async fn season_rewards_of(
         &self,

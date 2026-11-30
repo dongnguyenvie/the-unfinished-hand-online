@@ -1953,7 +1953,8 @@ The numbers are `content/rifts.json` `weekly` ([format](../../content/README.md#
   (kind 5, mode 11, under tier 3 like every rift), built by the host from `rift::weekly` instead of the key hash.
   The owner message's `rift_state` carries `WEEKLY` (0x40) so the HUD names it.
 - **Clear.** No rift rewards and no keystone. The first clear of the week pays the chest (`weekly.gold` and
-  `weekly.gems` first-grade gems) and sets the weekly counter `weekly.counter`; later clears that week pay nothing.
+  `weekly.gems` first-grade gems), rolls a torn page as a rift chest (§13.4) and sets the weekly counter
+  `weekly.counter`; later clears that week pay nothing. A weekly clear raises no `RiftCleared` quest event.
   The own `RIFT` quest event's `other` carries bit 0 in time, bit 1 weekly, bit 2 the chest paid now.
 - **Ladder.** `rift.result` carries the `week`. A run cleared in time by one character (solo) puts a row on board
   `10000 + week` of `ladder_entries`, ranked by time (the level is the same for all); a party clear ranks
@@ -1962,7 +1963,8 @@ The numbers are `content/rifts.json` `weekly` ([format](../../content/README.md#
   the current one, never a future one), overall or per class.
 - **Rewards.** Job `rift.weekly-rewards` (every 5 minutes on the worker) looks at the last four closed weeks. For each
   realm with a row, the top `weekly.top` (10) of the overall board get the title `weekly.title` by mail, once
-  (`season_rewards` `weekly:<week>`, the realm in `season`).
+  (`season_rewards` `weekly:<week>`, the realm in `season`). A realm's week with any such row is skipped by later
+  runs, so the winners are fixed when it is first paid.
 - **Web.** The obelisk panel has the weekly button and its rules, the ladder panel a `weekly` board (this week), the
   rift bar says "Weekly rift", and the clear toast names the chest.
 
