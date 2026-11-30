@@ -42,10 +42,17 @@ function learnedChanges(
   return tree.flatMap((n, i) => (n.id === skill && (ranks[i] ?? 0) > 0 && keep(n) ? nodeChanges(n) : []));
 }
 
-/** A skill's cost with its learned nodes (0 when it costs nothing). */
-export function learnedCost(tree: readonly TreeNode[], ranks: readonly number[], skill: number): number {
+/** What a cast of `skill` asks of the resource, with its learned nodes: the `cost` it pays and the least that must be
+ *  there (`minUnit`, a fill's spender); the server checks both (`resource::affordable`). */
+export function learnedNeeds(
+  tree: readonly TreeNode[],
+  ranks: readonly number[],
+  skill: number,
+): { cost: number; min: number } {
   const changes = learnedChanges(tree, ranks, skill, () => true);
-  return Math.max(0, Math.round(applyChanges(story.SKILLS[skill]?.params ?? {}, changes)['cost'] ?? 0));
+  const params = applyChanges(story.SKILLS[skill]?.params ?? {}, changes);
+  const whole = (key: string): number => Math.max(0, Math.round(params[key] ?? 0));
+  return { cost: whole('cost'), min: whole('minUnit') };
 }
 
 /** A skill's params without and with node `at` (an enhancement or upgrade), the other learned nodes kept. The other

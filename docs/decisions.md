@@ -14,7 +14,8 @@ Issue #208. Everything is worked out in the web client from what the server alre
 - **Cooldown sweep.** The owner message names only the ready tick, so a cooldown's length is what is left when the tick
   is first seen to move later; for one already running it is at least the content's number. This replaces six
   hard-coded lengths.
-- **Cost** counts the learned enhancement and upgrade, not gear that changes a cost: near the limit the slot's "not
+- **Cost** is the cast's `cost`, or the least a fill's spender needs (`minUnit`, #205), the two things the server
+  checks. It counts the learned enhancement and upgrade, not gear that changes a cost: near the limit the slot's "not
   enough" can differ from the server, which decides.
 - **Quick swap** is the long press on a slot, using `SetBar`, which already swaps two slots.
 - **Proc highlight** is a hook (`ZoneHandle.procSlot`, the slot's `proc` look). The server sends no event when an

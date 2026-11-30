@@ -65,7 +65,7 @@ export const hud = {
   cool: Array.from({ length: SLOT_COUNT }, () => signal(0)),
   /** Per slot the stack count, or -1 for none. */
   count: Array.from({ length: SLOT_COUNT }, () => signal(-1)),
-  /** Per slot the resource the skill costs, 0 for none. */
+  /** Per slot the resource a cast asks for (its cost, or the least a spender needs), 0 for none. */
   cost: Array.from({ length: SLOT_COUNT }, () => signal(0)),
   /** Per slot: the resource cannot pay the cost. */
   dry: Array.from({ length: SLOT_COUNT }, () => signal(false)),

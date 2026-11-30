@@ -8,7 +8,7 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import { fillSkillParams } from '../../shared/skill-params';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
-import { learnedCost } from './skill-change';
+import { learnedNeeds } from './skill-change';
 import { skillIcon } from './skill-icons';
 import { paramsAtRank } from './skill-rules';
 import { text } from './story-text';
@@ -25,7 +25,7 @@ export function SlotCard({ e, c }: { e: Economy; c: ContentText }) {
   const nameOf = (id: number): string => text(c, `skill.${content.SKILL_KEYS[id] ?? ''}.name`);
   const rank = tree.reduce((r, n, i) => (n.kind === 'skill' && n.id === on ? (ranks[i] ?? 0) : r), 0);
   const params = on < 0 ? {} : paramsAtRank(story.SKILLS[on]?.params ?? {}, rank);
-  const cost = on < 0 ? 0 : learnedCost(tree, ranks, on);
+  const { cost, min } = on < 0 ? { cost: 0, min: 0 } : learnedNeeds(tree, ranks, on);
   const learned = tree.filter((n, i) => n.kind === 'skill' && (ranks[i] ?? 0) > 0);
   const title = on < 0 ? t('skills.card.empty') : nameOf(on);
   const close = (): void => {
@@ -47,6 +47,12 @@ export function SlotCard({ e, c }: { e: Economy; c: ContentText }) {
               <div>
                 <span>{t('skills.costs')}</span>
                 {cost} {text(c, `class.${e.classKey}.resource`)}
+              </div>
+            )}
+            {min > 0 && (
+              <div>
+                <span>{t('skills.param.minUnit')}</span>
+                {min} {text(c, `class.${e.classKey}.resource`)}
               </div>
             )}
             {params['cooldown'] !== undefined && (

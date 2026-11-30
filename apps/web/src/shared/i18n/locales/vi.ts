@@ -1307,6 +1307,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.param.reflect': 'Phản lại sát thương',
   'skills.param.shelter': 'Che chở đồng đội phía sau',
   'skills.param.taunt': 'Khiêu Khích kéo dài',
+  'skills.param.fill': 'Tài nguyên tích thêm',
+  'skills.param.minUnit': 'Cần ít nhất',
   'skills.param.cooldown': 'Hồi chiêu',
   'skills.param.cost': 'Tiêu hao',
   'skills.param.count': 'Số lượng',

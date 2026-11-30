@@ -61,7 +61,7 @@ import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
-import { learnedCost } from './skill-change';
+import { learnedNeeds } from './skill-change';
 import { skillIcon } from './skill-icons';
 import { SlotCooldowns } from './slot-cooldowns';
 import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
@@ -668,7 +668,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.slots.value = defs;
   };
 
-  /** Each skill slot's cost and whether the resource pays it. The costs are worked out again only when the bar or
+  /** What each skill slot asks of the resource (its cost, or a spender's least) and whether it is there. The costs are worked out again only when the bar or
    *  the tree changes; gear that changes a cost is not counted (the server decides). */
   const slotCosts = (res: number): void => {
     const ranks = economy.tree.peek();
@@ -678,7 +678,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const tree = story.SKILL_TREES[economy.classRow] ?? [];
       for (let i = 0; i < 4; i++) {
         const skill = barSkills[i] ?? -1;
-        (hud.cost[i] as (typeof hud.cost)[number]).value = skill < 0 ? 0 : learnedCost(tree, ranks, skill);
+        const needs = skill < 0 ? null : learnedNeeds(tree, ranks, skill);
+        (hud.cost[i] as (typeof hud.cost)[number]).value = needs ? Math.max(needs.cost, needs.min) : 0;
       }
     }
     for (let i = 0; i < 4; i++) {

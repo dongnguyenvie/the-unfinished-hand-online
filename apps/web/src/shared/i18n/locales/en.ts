@@ -1305,6 +1305,8 @@ export const en = {
   'skills.param.reflect': 'Damage reflected',
   'skills.param.shelter': 'Shelters allies behind you for',
   'skills.param.taunt': 'Taunt lasts',
+  'skills.param.fill': 'Resource added',
+  'skills.param.minUnit': 'Needs at least',
   'skills.param.cooldown': 'Cooldown',
   'skills.param.cost': 'Cost',
   'skills.param.count': 'Count',
