@@ -111,18 +111,17 @@ Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md
 
 ## Repository layout
 
-| Path                      | Contents                                                                                              |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `apps/web`                | Vite client: boot, the MMO's sign-in, HUD and controls, `?world` and `?bestiary`                      |
-| `apps/desktop`            | the desktop app: a Tauri 2 window over the client's `/play/` build ([README](apps/desktop/README.md)) |
-| `apps/rust-api`           | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets    |
-| `packages/engine`         | worker host, frame transport tiers, clock, input, net client, renderer interface                      |
-| `packages/renderer-three` | the 3D renderer (the only one)                                                                        |
-| `packages/contract`       | render contract views over the generated layout, and the generated content ids                        |
-| `content`                 | game content as JSON, the source of `content.bin` ([format](content/README.md))                       |
-| `packages/sim-wasm`       | TypeScript wrapper of the WASM sim (`pkg/` is generated)                                              |
-| `scripts`                 | `pnpm check`, code generators, WASM build, benches, Cloudflare Pages build                            |
-| `patches`                 | the pinned three.js patch                                                                             |
+| Path                      | Contents                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `apps/web`                | Vite client: boot, the MMO's sign-in, HUD and controls, `?world` and `?bestiary`                   |
+| `apps/rust-api`           | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets |
+| `packages/engine`         | worker host, frame transport tiers, clock, input, net client, renderer interface                   |
+| `packages/renderer-three` | the 3D renderer (the only one)                                                                     |
+| `packages/contract`       | render contract views over the generated layout, and the generated content ids                     |
+| `content`                 | game content as JSON, the source of `content.bin` ([format](content/README.md))                    |
+| `packages/sim-wasm`       | TypeScript wrapper of the WASM sim (`pkg/` is generated)                                           |
+| `scripts`                 | `pnpm check`, code generators, WASM build, benches, Cloudflare Pages build                         |
+| `patches`                 | the pinned three.js patch                                                                          |
 
 Crates in `apps/rust-api/crates` are named `rb_<group>_<folder>` (`modules` → `rb_mod_*`, `bins` → `rb_bin_*`;
 `app` is `rb_app`).
@@ -226,7 +225,6 @@ Run from the repository root.
 | `node apps/web/tools/make-icons.mjs`                         | redraw the app icons in `apps/web/public/icons/` from `tools/icon/glyph.svg` (client.md §9.5)                                                                                                                                                                                |
 | `node apps/web/tools/shader-bench.mjs`                       | every program's compile and link time in a headed Chrome or Edge with a cold shader cache; `--dump=<dir>` writes ANGLE's translated HLSL ([performance](docs/performance.md#windows-geekom-the-shader-compile-issue-119))                                                    |
 | `node apps/web/tools/load-bench.mjs`                         | a cold first visit of `/play/` in a headed Chrome or Edge: sign-in shown and usable, the world drawn, the card's typing lag; `--phone --net=4g` ([performance](docs/performance.md#windows-geekom-sign-in-before-the-world-2026-11-30))                                      |
-| `pnpm desktop:build`                                         | the macOS desktop app (`.app` and `.dmg`) on the live server; needs Rust and Xcode ([apps/desktop](apps/desktop/README.md))                                                                                                                                                  |
 | `pnpm --filter web preview`                                  | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                                                                                                                             |
 | `pnpm gen renderer --keep 2d\|3d`                            | remove the other renderer; preview with `--dry-run`                                                                                                                                                                                                                          |
 | `pnpm --filter rust-api openapi`                             | write the API's `openapi.yaml`                                                                                                                                                                                                                                               |
