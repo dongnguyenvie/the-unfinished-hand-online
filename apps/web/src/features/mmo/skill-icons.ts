@@ -20,8 +20,6 @@ const ELEMENTS = [
 
 const OWN: Record<string, (c: string) => string> = {
   // Warden
-  gash: (c) =>
-    `<path d="M8 12l22 18" stroke="${RED}" stroke-width="4"/><path d="M13 8l20 17M6 19l18 15" stroke-width="1.5"/><path d="M30 30c3 3 3 6 0 6s-3-3 0-6z" fill="${c}"/>`,
   brandblade: (c) =>
     `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
   reap: (c) =>

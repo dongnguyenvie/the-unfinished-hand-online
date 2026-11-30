@@ -415,7 +415,7 @@ passive and the class's own board. The shared boards are open to all.
 
 | Class       | Build                 | Core of it                                                                    |
 | ----------- | --------------------- | ----------------------------------------------------------------------------- |
-| Warden      | Red Ledger (bleed)    | Gash, Reaping; Open Veins; The Red Oath                                       |
+| Warden      | Red Ledger (bleed)    | Strike (Gash), Reaping; Open Veins; The Red Oath                              |
 | Warden      | Cinder Oath (fire)    | Cinder Stroke, Pyre Line; Ember Oath; key passive Cinder Oath                 |
 | Warden      | Wall (tank, control)  | Shield Wall, Gather the Line; Shield Arm; The Unbroken Vow                    |
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
@@ -441,9 +441,10 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Warden (6 new)
 
+Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--hộ-vệ)); the table keeps the other five.
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
-| Gash (`gash`) | basic | melee, physical | 0.9 × 1 | 0.35 | 1.22 | 0.48 s cast, +11, 2.53/s |
 | Cinder Stroke (`cinderstroke`) | basic | melee, fire | 0.85 × 1 | 0.35 | 1.15 | 0.46 s cast, +11, 2.49/s |
 | Reaping (`reaping`) | core | melee, physical | 1.3 × 1 | 0.8 | 2.34 | cost 28 |
 | Pyre Line (`pyreline`) | core | beam, fire | 0.55 × 3 | 0.5 | 2.48 | cost 30 |

@@ -19,7 +19,7 @@ use crate::zone::systems::skills::CastRequest;
 use crate::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld};
 
-fn db() -> &'static ContentDb {
+pub(super) fn db() -> &'static ContentDb {
     static CONTENT: OnceLock<Content> = OnceLock::new();
     &CONTENT
         .get_or_init(|| {
@@ -33,11 +33,11 @@ fn db() -> &'static ContentDb {
 }
 
 /// Open ground in the wilds, away from the town's safe area.
-const AT: (f32, f32) = (90.5, 90.5);
+pub(super) const AT: (f32, f32) = (90.5, 90.5);
 
 /// The overworld with everything around [`AT`] cleared; with `wall`, a wall 3 units east of it
 /// (the column of cells at `x = 93`, from `z = 80` to `z = 101`).
-fn ground(wall: bool) -> ZoneTerrain {
+pub(super) fn ground(wall: bool) -> ZoneTerrain {
     static T: OnceLock<ZoneTerrain> = OnceLock::new();
     let mut t = T
         .get_or_init(|| ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0))
@@ -53,31 +53,31 @@ fn ground(wall: bool) -> ZoneTerrain {
     t
 }
 
-fn skill_id(key: &str) -> SkillId {
+pub(super) fn skill_id(key: &str) -> SkillId {
     SkillId(db().skills.find(key).unwrap() as u16)
 }
 
-fn status_id(key: &str) -> StatusId {
+pub(super) fn status_id(key: &str) -> StatusId {
     StatusId(db().statuses.find(key).unwrap() as u16)
 }
 
 /// A level 50 hero with every skill of its class at rank 1, `skill` in bar slot 1.
-struct Hero {
-    w: ZoneWorld,
+pub(super) struct Hero {
+    pub(super) w: ZoneWorld,
     slot: u16,
 }
 
 impl Hero {
-    fn new(skill: &str) -> Self {
+    pub(super) fn new(skill: &str) -> Self {
         Self::build(skill, &[], false)
     }
 
     /// With the tree nodes in `nodes` too (`scamper:a` is its first upgrade).
-    fn with(skill: &str, nodes: &[&str]) -> Self {
+    pub(super) fn with(skill: &str, nodes: &[&str]) -> Self {
         Self::build(skill, nodes, false)
     }
 
-    fn build(skill: &str, nodes: &[&str], wall: bool) -> Self {
+    pub(super) fn build(skill: &str, nodes: &[&str], wall: bool) -> Self {
         let cfg = ZoneConfig {
             spawning: false,
             ..ZoneConfig::overworld(11)
@@ -101,47 +101,47 @@ impl Hero {
         Self { w, slot: a }
     }
 
-    fn slot(&self) -> u16 {
+    pub(super) fn slot(&self) -> u16 {
         self.slot
     }
 
     /// The hero's row in the avatar arrays.
-    fn i(&self) -> usize {
+    pub(super) fn i(&self) -> usize {
         usize::from(self.slot)
     }
 
-    fn res(&self) -> f32 {
+    pub(super) fn res(&self) -> f32 {
         self.w.avatars.life[self.i()].resource
     }
 
-    fn set(&mut self, resource: f32) {
+    pub(super) fn set(&mut self, resource: f32) {
         let i = self.i();
         self.w.avatars.life[i].resource = resource;
     }
 
-    fn hp(&self) -> f32 {
+    pub(super) fn hp(&self) -> f32 {
         self.w.avatars.life[self.i()].hp
     }
 
-    fn max_hp(&self) -> f32 {
+    pub(super) fn max_hp(&self) -> f32 {
         self.w.avatars.life[self.i()].max_hp
     }
 
-    fn at(&self) -> (f32, f32) {
+    pub(super) fn at(&self) -> (f32, f32) {
         let m = self.w.avatars.mv[self.i()];
         (m.x, m.z)
     }
 
-    fn has(&self, status: &str) -> bool {
+    pub(super) fn has(&self, status: &str) -> bool {
         self.w.avatars.statuses[self.i()].has(status_id(status))
     }
 
     /// A tough monster `dx, dz` from the start point.
-    fn foe(&mut self, dx: f32, dz: f32) -> MonsterRef {
+    pub(super) fn foe(&mut self, dx: f32, dz: f32) -> MonsterRef {
         self.spawn(MonsterRank::Normal, dx, dz)
     }
 
-    fn spawn(&mut self, rank: MonsterRank, dx: f32, dz: f32) -> MonsterRef {
+    pub(super) fn spawn(&mut self, rank: MonsterRank, dx: f32, dz: f32) -> MonsterRef {
         let id = MonsterId(db().monsters.find("cragling").unwrap() as u16);
         let m = self
             .w
@@ -151,16 +151,16 @@ impl Hero {
         m
     }
 
-    fn foe_at(&self, m: MonsterRef) -> (f32, f32) {
+    pub(super) fn foe_at(&self, m: MonsterRef) -> (f32, f32) {
         let p = self.w.monsters.pos[usize::from(m.slot)];
         (p.x, p.z)
     }
 
-    fn foe_has(&self, m: MonsterRef, status: &str) -> bool {
+    pub(super) fn foe_has(&self, m: MonsterRef, status: &str) -> bool {
         self.w.monsters.statuses[usize::from(m.slot)].has(status_id(status))
     }
 
-    fn foe_left(&self, m: MonsterRef, status: &str) -> f32 {
+    pub(super) fn foe_left(&self, m: MonsterRef, status: &str) -> f32 {
         self.w.monsters.statuses[usize::from(m.slot)]
             .get(status_id(status))
             .map_or(0.0, |s| s.left)
@@ -168,7 +168,7 @@ impl Hero {
 
     /// Puts a creature of the hero `dx, dz` from the start point, in pet entry `i`. A swap
     /// runs before the companions do, so it need not be on the roster.
-    fn pet(&mut self, i: usize, dx: f32, dz: f32) -> usize {
+    pub(super) fn pet(&mut self, i: usize, dx: f32, dz: f32) -> usize {
         let p = Pets::slot_of(self.i(), i);
         self.w.pets.list[p] = Pet {
             used: true,
@@ -184,7 +184,7 @@ impl Hero {
     }
 
     /// Puts a sketch soldier of the hero `dx, dz` from the start point, in sketch slot `i`.
-    fn soldier(&mut self, i: usize, dx: f32, dz: f32) -> usize {
+    pub(super) fn soldier(&mut self, i: usize, dx: f32, dz: f32) -> usize {
         let from = self.pet(0, dx, dz);
         let p = self.w.pets.sketch_slot(self.i(), i);
         let mut soldier = Soldier::plain(DraftSource::Skill);
@@ -199,7 +199,7 @@ impl Hero {
     }
 
     /// Casts bar slot `slot` at the point `dx, dz` from the start point and runs that tick.
-    fn cast_at(&mut self, slot: u8, dx: f32, dz: f32) -> bool {
+    pub(super) fn cast_at(&mut self, slot: u8, dx: f32, dz: f32) -> bool {
         self.w.apply(&[ZoneCommand {
             avatar: self.slot(),
             kind: ZoneCommandKind::Cast(CastRequest {
@@ -216,12 +216,12 @@ impl Hero {
         })
     }
 
-    fn cast(&mut self) -> bool {
+    pub(super) fn cast(&mut self) -> bool {
         self.cast_at(1, 4.0, 0.0)
     }
 
     /// Runs `seconds` with the hero's life topped up; the blasts that landed.
-    fn run(&mut self, seconds: f32) -> u32 {
+    pub(super) fn run(&mut self, seconds: f32) -> u32 {
         let mut blasts = 0;
         for _ in 0..(seconds * 20.0).ceil() as u32 {
             let i = self.i();
@@ -238,7 +238,7 @@ impl Hero {
         blasts
     }
 
-    fn before(&self, skill: &str) -> resource::Before {
+    pub(super) fn before(&self, skill: &str) -> resource::Before {
         resource::before(
             &self.w,
             self.i(),
@@ -247,18 +247,18 @@ impl Hero {
     }
 
     /// Forgets the monsters' blows: a test that reads the hero's life wants only the burn.
-    fn at_full_life(&mut self) {
+    pub(super) fn at_full_life(&mut self) {
         let i = self.i();
         let l = &mut self.w.avatars.life[i];
         l.hp = l.max_hp;
     }
 }
 
-fn near(a: (f32, f32), b: (f32, f32), within: f32) -> bool {
+pub(super) fn near(a: (f32, f32), b: (f32, f32), within: f32) -> bool {
     len2(a.0 - b.0, a.1 - b.1) <= within * within
 }
 
-fn close(a: f32, b: f32) -> bool {
+pub(super) fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1.0e-3
 }
 

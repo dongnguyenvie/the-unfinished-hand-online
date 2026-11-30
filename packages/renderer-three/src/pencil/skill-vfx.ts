@@ -118,10 +118,6 @@ const BEHAVIOR: Record<string, SkillFxRecipe> = {
 /** Skills with their own drawing, by content id. */
 export const SKILL_FX: Record<string, SkillFxRecipe> = {
   // Warden
-  gash: {
-    stamps: [flat('slash', 'self', 1.9, 0.3, RED)],
-    scatter: scatter('mote', 'aim', 6, RED, 0.3, 1.4, 1.2, 9, 0.1),
-  },
   cinderstroke: {
     stamps: [flat('slash', 'self', 1.9, 0.3, FLAME)],
     scatter: scatter('spark', 'aim', 7, FLAME, 0.3, 1.8),
@@ -137,6 +133,16 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   shieldwall: { stamps: [worn('hex', 1.7, 1.1, 0.9, MUSTARD), flat('shock', 'self', 3, 0.5, MUSTARD)] },
   hauling: {
     stamps: [line('links', 7, 0.45, 0.6, MUSTARD), flat('vortex', 'aim', 0, 1.2, DUST)],
+  },
+  // A spin that walks: its mark stays on the hero for the two seconds, not at the aim.
+  whirl: {
+    stamps: [worn('vortex', 2.2, 2, 0.7, WHITE), flat('ring', 'self', 0, 0.5, WHITE)],
+    scatter: scatter('puff', 'self', 8, DUST, 1.8, 0.7, 1.6, 0, 0.2),
+  },
+  // Boulders fall in a line toward the aim.
+  avalanche: {
+    stamps: [line('lane', 11, 1.6, 1.3, DUST)],
+    scatter: scatter('puff', 'line', 16, DUST, 0.9, 1.8, 0.8, 3, 0.3, 0.8),
   },
   // Emberwright
   cinderling: {

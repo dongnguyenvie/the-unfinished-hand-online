@@ -432,6 +432,9 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
     };
     // What a cast needs in hand: its `cost` and its `minUnit` (#205).
     let (cost_key, min_key) = (key("cost"), key("minUnit"));
+    // A channel (`drain`) is started with enough for its whole length, and not again while it
+    // runs: a player does not restart a spin every swing.
+    let (drain_key, dur_key, tick_key) = (key("drain"), key("duration"), key("tick"));
 
     let mut run = Run::default();
     let mut current: Option<usize> = None;
@@ -490,7 +493,20 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
                     .and_then(|s| k.and_then(|k| s.params.get(k)))
                     .unwrap_or(0.0)
             };
-            if need(cost_key).max(need(min_key)) > resource {
+            let drain = need(drain_key);
+            let whole = if drain > 0.0 {
+                if w.skills()
+                    .areas()
+                    .iter()
+                    .any(|z| z.follow && z.owner() == a)
+                {
+                    continue;
+                }
+                drain * (need(dur_key) / need(tick_key).max(0.05)).ceil()
+            } else {
+                0.0
+            };
+            if need(cost_key).max(need(min_key)).max(whole) > resource {
                 continue;
             }
             slot = s;

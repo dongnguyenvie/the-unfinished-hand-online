@@ -640,15 +640,16 @@ fn rpg_build_applies_conditional_modifiers_only_when_active() {
     let mut sheet = CharacterSheet::new_starter(db(), cid, &mut rng, &mut next_uid);
     assert!(sheet.tree.set_by_key(db(), &tree, "unbroken", 1));
 
+    let less = |b: &rb_sim_world::rpg::build::Build| b.totals.add_of(StatId::TauntedLess);
     let mut low = sheet.build_input();
-    low.when = WhenState::default().with(When::ResourceHigh, false);
+    low.when = WhenState::default().with(When::Barrier, false);
     let b_low = compile_build(db(), &low);
-    assert_close(b_low.derived.taken, 1.0, 1e-6, "resource_high=false");
+    assert_close(less(&b_low), 0.0, 1e-6, "no barrier");
 
     let mut high = sheet.build_input();
-    high.when = WhenState::default().with(When::ResourceHigh, true);
+    high.when = WhenState::default().with(When::Barrier, true);
     let b_high = compile_build(db(), &high);
-    assert_close(b_high.derived.taken, 0.85, 1e-6, "resource_high=true");
+    assert_close(less(&b_high), 0.2, 1e-6, "barrier");
     assert!(conds_changed(&b_low, high.when));
     assert!(!conds_changed(&b_low, low.when));
 }
@@ -1088,10 +1089,10 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         assert_eq!(refund_cost(lvl), cost, "refund_cost({lvl})");
     }
 
-    // 18 skills of four nodes each (the Glossator's 21, with the drafts), then the class's
-    // passives and key passives.
+    // 18 skills of four nodes each (the Warden's 17, the Glossator's 21 with the drafts), then
+    // the class's passives and key passives.
     for (key, nodes) in [
-        ("warden", 89),
+        ("warden", 85),
         ("emberwright", 89),
         ("strider", 88),
         ("cyborg", 86),

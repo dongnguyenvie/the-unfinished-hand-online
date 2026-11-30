@@ -557,6 +557,11 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           </Btn>
         </div>
       </header>
+      {tab === 'tree' && e.treeRefunded.value && (
+        <p class="respec-note" role="status" data-testid="free-respec">
+          {t('skills.respec.free')}
+        </p>
+      )}
       {tab === 'tree' ? <Tree e={e} c={c} tree={tree} left={left} /> : <Mastery e={e} c={c} />}
     </section>
   );

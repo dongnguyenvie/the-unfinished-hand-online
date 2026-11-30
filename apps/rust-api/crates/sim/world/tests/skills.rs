@@ -379,7 +379,7 @@ fn warden_whirl_hits_all_around() {
 fn warden_rally_buffs_and_cools_down() {
     let mut t = Arena::new("rally");
     t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("rally"));
+    assert!(t.me("warcry"));
     assert!(t.cooldown("rally") > 10.0);
 }
 
@@ -977,8 +977,11 @@ fn cast_watching(t: &mut Arena, m: MonsterRef, dx: f32, statuses: &[&str]) -> (L
 }
 
 #[test]
-fn warden_gash_opens_a_bleed() {
-    basic_hits_and_builds("gash", 1.4, Some("bleed"));
+fn warden_strikes_gash_fork_opens_a_bleed() {
+    let mut t = Arena::with("strike", "strike:a");
+    let m = t.foe(1.4, 0.0);
+    t.cast(Some(m), 1.4, 0.0);
+    assert!(t.sees(m, "bleed", 1.0));
 }
 
 #[test]
@@ -1804,30 +1807,12 @@ fn a_better_tonic_tier_heals_more() {
 
 #[test]
 fn a_cast_trigger_of_an_upgrade_runs() {
-    // Rally's first upgrade heals 15 % on cast.
-    let (mut sheet, _) = sheet_for("rally");
-    let tree = build_tree(db(), sheet.class_id);
-    let node = tree
-        .nodes()
-        .iter()
-        .find(|n| {
-            n.effects(db()).iter().any(|e| {
-                matches!(e, rb_sim_content::combat::Effect::Trigger { skill, .. }
-                        if *skill == Some(skill_id("rally")))
-            })
-        })
-        .expect("rally has a trigger upgrade");
-    sheet.tree.set_rank(node.index, 1);
-    let mut t = Arena::new("rally");
-    t.w.set_sheet(t.a, &sheet);
-    t.w.set_vitals(t.a, 10.0, 0.0);
+    // Last Stand's second upgrade fills the resource on cast.
+    let mut t = Arena::with("laststand", "laststand:b");
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
     t.cast(None, 1.0, 0.0);
     t.w.tick();
-    assert!(
-        t.hp() > 10.0 + t.w.avatars().life[t.i()].max_hp * 0.1,
-        "{}",
-        t.hp()
-    );
+    assert!(t.resource() > 90.0, "{}", t.resource());
 }
 
 #[test]

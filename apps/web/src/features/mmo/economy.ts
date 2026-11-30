@@ -248,6 +248,9 @@ export class Economy {
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
   readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
+  /** The skills changed and the points came back for free; false again once a skill is learned. */
+  readonly treeRefunded = signal(false);
+  private refundTold = false;
   /** The aspect codex (the Commonplace Book, mmo.md §13.6): learned `ASPECT_KEYS` rows, ascending. */
   readonly codex = signal<readonly number[]>([]);
   readonly level = signal(1);
@@ -333,6 +336,12 @@ export class Economy {
       todayS: words[MEDITATION_AT + 1] ?? 0,
       capS: words[MEDITATION_AT + 2] ?? 0,
     };
+    // A spare bit of the meditation byte (`meditation_flags::TREE_REFUNDED`).
+    const treeRefunded = (flags & 4) !== 0;
+    if (treeRefunded && !this.refundTold) {
+      this.refundTold = true;
+      showToast(t('skills.respec.free'), '', 7);
+    }
     const codex: number[] = [];
     for (let k = 0; k < GEAR_CODEX_WORDS; k++) {
       const bits = words[CODEX_AT + k] ?? 0;
@@ -343,6 +352,7 @@ export class Economy {
     batch(() => {
       this.loadouts.value = loadouts;
       this.meditation.value = meditation;
+      this.treeRefunded.value = treeRefunded;
       if (codexChanged) this.codex.value = codex;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);

@@ -11,7 +11,7 @@ export interface Build {
 
 export const BUILDS = [
   { id: 'wall', skills: ['bash', 'charge', 'shieldwall', 'ironhide', 'hauling', 'whirl'], key: 'unbroken' },
-  { id: 'ledger', skills: ['strike', 'gash', 'reaping', 'whirl', 'leap', 'earthsplitter'], key: 'bloodrage' },
+  { id: 'ledger', skills: ['strike', 'reaping', 'whirl', 'leap', 'earthsplitter'], key: 'bloodrage' },
   { id: 'cinder', skills: ['cinderstroke', 'pyreline', 'brand', 'avalanche'], key: 'cinderoath' },
   {
     id: 'pyre',

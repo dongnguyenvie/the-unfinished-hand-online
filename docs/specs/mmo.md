@@ -1694,6 +1694,10 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
+- **Free respec after a skill change** ([classes.md §2.5](../content/classes.md#25-ids-saves-and-text)): the state
+  keeps `journey.tree_version`. A character saved under an older `TREE_VERSION` (`rb_game_ticket::mmo`) that spent a
+  point beyond its starting skills gets every skill point back at its next zone load, free; the bar and the loadouts
+  lose what is no longer learned. The skill panel says why until a skill is learned.
 - **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
   mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
   respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage

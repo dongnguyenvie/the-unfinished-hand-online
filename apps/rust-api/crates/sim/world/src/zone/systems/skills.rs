@@ -18,7 +18,7 @@ use crate::rpg::build::{CompiledParams, MAX_TRIGGER_RULES, TriggerRule};
 use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
-use crate::zone::state::{Cast, MonsterRef, NONE};
+use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::movement::yaw_from_dir;
@@ -174,6 +174,10 @@ skill_keys! {
     // Sketch soldiers (#189).
     escorts => "escorts", ink_burst => "inkBurst", outside => "outside",
     pet_range => "petRange", threat => "threat", toughness => "toughness",
+    drain => "drain", spend_barrier => "spendBarrier", keep_barrier => "keepBarrier",
+    undying => "undying", undying_heal => "undyingHeal", line => "line",
+    consume_dot => "consumeDot", gen_per_taunted => "genPerTaunted", ally_heal => "allyHeal",
+    drum => "drum", ward => "ward", reflect_radius => "reflectRadius",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -222,13 +226,27 @@ pub(crate) struct Reflect {
     pub taunt: f32,
     /// The first tick it no longer holds.
     pub until: u64,
+    /// With a radius, the share also strikes every monster this near (Rebounding).
+    pub radius: f32,
+}
+
+/// Cannot fall (`undying`): life stops at 1 and a share of what the floor held back is healed
+/// when it ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Undying {
+    /// The tick it ends and heals; 0 when it does not hold.
+    pub until: u64,
+    /// Damage the floor of 1 life kept off.
+    pub held: f32,
+    /// The share of `held` healed at the end.
+    pub heal: f32,
 }
 
 /// One avatar's skill state.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AvatarSkills {
     /// Ticks left, by the skill's class ordinal.
-    cooldowns: [u16; SKILL_SLOTS],
+    pub(crate) cooldowns: [u16; SKILL_SLOTS],
     evade_cd: u16,
     tonic_cd: u16,
     potions: u16,
@@ -238,9 +256,12 @@ pub(crate) struct AvatarSkills {
     buffered: Option<(CastRequest, u16)>,
     wanted: Wanted,
     /// The cast that fires at its hit point.
-    winding: Option<CastCtx>,
+    pub(crate) winding: Option<CastCtx>,
     pub(crate) dash: Option<Dash>,
     pub(crate) reflect: Reflect,
+    pub(crate) undying: Undying,
+    /// The first tick a Barrier is kept through `spendBarrier` again (`keepBarrier`).
+    keep_ready: u64,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -266,7 +287,14 @@ impl AvatarSkills {
                 share: 0.0,
                 taunt: 0.0,
                 until: 0,
+                radius: 0.0,
             },
+            undying: Undying {
+                until: 0,
+                held: 0.0,
+                heal: 0.0,
+            },
+            keep_ready: 0,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -279,6 +307,7 @@ impl AvatarSkills {
         self.winding = None;
         self.dash = None;
         self.reflect = Reflect::default();
+        self.undying = Undying::default();
     }
 }
 
@@ -299,6 +328,8 @@ pub struct Skills {
     pub(crate) marked: StatusId,
     /// The next missile goes through more foes (`nock`).
     pub(crate) nocked: StatusId,
+    /// The party buff of a `drum` cast (War Drum).
+    pub(crate) wardrum: StatusId,
     /// Position of each skill among its class's skills, by skill id.
     ordinal: Vec<u8>,
     pub(crate) avatars: Vec<AvatarSkills>,
@@ -341,6 +372,7 @@ impl Skills {
             haste: status("haste")?,
             marked: status("marked")?,
             nocked: status("nocked")?,
+            wardrum: status("wardrum")?,
             ordinal,
             avatars: vec![AvatarSkills::new(); max_avatars],
             rewind: vec![Rewind::EMPTY; max_avatars],
@@ -405,6 +437,9 @@ impl Skills {
             h.u32(u32::from(s.dash.is_some()));
             h.f32(s.reflect.share);
             h.u64(s.reflect.until);
+            h.u64(s.undying.until);
+            h.f32(s.undying.held);
+            h.u64(s.keep_ready);
         }
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
@@ -891,6 +926,25 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
     (more, crit, pierce)
 }
 
+/// `spendBarrier`: the cast breaks the caster's Barrier and deals that much more for each
+/// tenth of max life broken. With `keepBarrier` seconds, once in that long the Barrier stays.
+fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
+    let k = w.skills.keys;
+    let per_tenth = params.get(k.spend_barrier).unwrap_or(0.0);
+    let l = w.avatars.life[a];
+    if per_tenth <= 0.0 || l.barrier <= 0.0 || l.max_hp <= 0.0 {
+        return 0.0;
+    }
+    let more = per_tenth * l.barrier / (l.max_hp * 0.1);
+    let keep = params.get(k.keep_barrier).unwrap_or(0.0);
+    if keep > 0.0 && w.tick >= w.skills.avatars[a].keep_ready {
+        w.skills.avatars[a].keep_ready = w.tick + ticks(w, keep);
+    } else {
+        combat::break_barrier(w, a);
+    }
+    more
+}
+
 /// Casts bar slot `slot`. False when it cannot be cast now.
 fn cast(
     w: &mut ZoneWorld,
@@ -913,6 +967,10 @@ fn cast(
         return false;
     }
     if !resource::affordable(w, a, &params, &k) {
+        return false;
+    }
+    // A channel holds the weapon: no basic attack feeds the resource it drains.
+    if def.category == SkillCategory::Basic && behaviors::channeling(w, a) {
         return false;
     }
     let mut aim = aim(w, a, def, target, point);
@@ -938,7 +996,7 @@ fn cast(
         *c = c.saturating_add(add);
     }
     let (more, crit, pierce) = cast_bonus(w, a, def);
-    let more = more + per_unit;
+    let more = more + per_unit + spend_barrier(w, a, &params);
     resource::scale(w, &mut params, def.behavior, units, before.hot, &k);
     let ctx = CastCtx {
         owner: a as u16,
@@ -1155,6 +1213,32 @@ pub(crate) fn fire_triggers(
     }
 }
 
+/// The `spread` rules of avatar `a`'s build for monster `m`, which it killed with the statuses
+/// `had`.
+pub(crate) fn spread_on_death(w: &mut ZoneWorld, a: usize, m: usize, had: &Statuses) {
+    if !w.avatars.used[a] || w.avatars.life[a].dead {
+        return;
+    }
+    let mut i = 0;
+    while let Some(t) = w.avatars.build[a].triggers().get(i).copied() {
+        i += 1;
+        if t.on != TriggerOn::Kill {
+            continue;
+        }
+        for &action in t.actions.as_slice() {
+            if let ResolvedTriggerAction::Spread {
+                status: id,
+                count,
+                radius,
+            } = action
+                && let Some(from) = had.get(id).copied()
+            {
+                behaviors::spread(w, a, m, &from, count, radius);
+            }
+        }
+    }
+}
+
 fn run_trigger(
     w: &mut ZoneWorld,
     a: usize,
@@ -1223,6 +1307,9 @@ fn run_trigger(
                 let (count, cap) = (u32::from(count), usize::from(cap));
                 pets::draft(w, a, pet, count, cap, duration, soldier);
             }
+            // It reads the statuses of the foe that died, so the death itself runs it
+            // (`spread_on_death`).
+            ResolvedTriggerAction::Spread { .. } => {}
         }
     }
 }
