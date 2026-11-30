@@ -17,8 +17,8 @@ use crate::rpg::stats::{ElementResists, StatId, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
-    ai, avatar_fair, behaviors, endgame, flood, loot, nemesis, pets, progression, pvp, quests,
-    resource, rift, skills, specials, stakes, status, vendors,
+    ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
+    quests, resource, rift, skills, specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -345,6 +345,9 @@ pub(crate) fn leave_statuses(
     if let Some(v) = p(k.p.slow).filter(|v| *v != 0.0) {
         let dur = p(k.p.slow_dur).unwrap_or(2.0) * d;
         status::apply_monster(w, m, k.s.slow, dur, v, 1, src);
+    }
+    if let Some(v) = p(k.p.root).filter(|v| *v != 0.0) {
+        status::apply_monster(w, m, k.s.rooted, v * d, 0.0, 1, src);
     }
     if let Some(v) = p(k.p.taunt).filter(|v| *v != 0.0) {
         status::taunt(w, m, a as u16, None, v * d);
@@ -889,6 +892,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         }
         skills::spread_on_death(w, a, m, &had);
         hearth_ward(w, a, &had);
+        glyphs::on_kill(w, a, pos.x, pos.z);
     }
     if info.affix_mask & k.a.blazing != 0 {
         specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);

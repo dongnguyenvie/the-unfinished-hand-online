@@ -95,6 +95,7 @@ const MORE_PCT = new Set([
   'inkBurst',
   'barrierPerUnit',
   'eyeMore',
+  'nightSlow',
 ]);
 const SECONDS = new Set([
   'keepBarrier',
@@ -120,6 +121,10 @@ const SECONDS = new Set([
   'stagger',
   'tick',
   'vuln',
+  'glyphLife',
+  'arm',
+  'nightVuln',
+  'wordFreeze',
 ]);
 const METRES = new Set([
   'allies',
@@ -150,6 +155,10 @@ const FLAGS = new Set([
   'explodeBurning',
   'explodeChilled',
   'rime',
+  'step',
+  'dogEar',
+  'annotate',
+  'linger',
 ]);
 
 export function paramUnit(key: string): ParamUnit {

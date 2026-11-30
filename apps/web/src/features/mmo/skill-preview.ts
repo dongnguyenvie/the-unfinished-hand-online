@@ -30,6 +30,8 @@ const SHAPES: Record<string, (c: string) => string> = {
     `<path d="M32 5a19 19 0 0 1 0 38 19 19 0 0 1 0-38z" stroke="${c}" stroke-width="5"/><circle cx="32" cy="24" r="19"/>${hero(32)}${foe(59, 24)}`,
   chain: (c) =>
     `<path d="M10 24l14-11 12 20 12-22 9 13" stroke="${c}" stroke-width="4"/>${hero()}${foe(24, 13)}${foe(36, 33)}${foe(48, 11)}${foe(57, 24)}`,
+  inscribe: (c) =>
+    `<ellipse cx="42" cy="28" rx="16" ry="11" fill="${c}" opacity="0.45"/><ellipse cx="42" cy="28" rx="16" ry="11" stroke-dasharray="4 3"/><path d="M35 25h14M42 21v15M37 36c6-2 9-6 11-11"/>${hero()}${arrow('M13 20C20 8 33 9 39 18', 'M32 17l7 2 1-7')}`,
   trap: (c) =>
     `<circle cx="40" cy="26" r="13" stroke-dasharray="3 3"/><path d="M31 31l4-12 5 9 5-9 4 12z" fill="${c}"/>${hero()}${foe(59, 11)}`,
   mark: (c) =>

@@ -1,8 +1,8 @@
 // Ported from Brushwild (MIT) src/game/systems/behaviors.ts and skills.ts (missiles, blasts,
 // areas, traps) — see THIRD_PARTY_NOTICES.md
-//! The 18 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
+//! The 19 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
 //! happens later is a [`Pending`] action (the reference's timer closures) or a [`Shot`],
-//! [`Blast`], [`Area`] or [`Trap`] that carries the cast with it. Dashes move in the movement
+//! [`Blast`], [`Area`], [`Trap`] or [`glyphs`] entry that carries the cast with it. Dashes move in the movement
 //! step ([`run_dash`]).
 
 use rb_sim_content::combat::{Behavior, PetPool, SkillDef, Targeting, TriggerOn};
@@ -13,6 +13,7 @@ use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::damage::StatusInstance;
 use crate::zone::state::{AiState, MonsterRef};
+use crate::zone::systems::glyphs::{self, Pen, Word, Wording};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::skills::{
@@ -27,6 +28,8 @@ use crate::zone::world::{
 
 /// A dash moves in steps no longer than this, so it cannot jump through an obstacle.
 const DASH_STEP: f32 = 0.4;
+/// Seconds before a beam cast twice starts over.
+const AGAIN: f32 = 0.35;
 /// Missiles check the ground at least this often along their path.
 const SHOT_STEP: f32 = 1.0;
 /// A missile's radius when the skill names none.
@@ -310,6 +313,8 @@ pub(crate) enum PendingKind {
         mult: f32,
         x: f32,
         z: f32,
+        /// A jump from one foe to another, not the first strike.
+        jumped: bool,
     },
     /// One more tick of a beam.
     Beam,
@@ -362,12 +367,48 @@ pub struct Blast {
     /// Seconds since the cast; it lands at `delay`.
     pub t: f32,
     pub delay: f32,
-    mult: f32,
+    pub(crate) mult: f32,
     echo: bool,
     /// It lands on a foe (`onFoes`): on `prey`, or another when that fell.
     seeks: bool,
     prey: Option<MonsterRef>,
+    /// It is a written Word going off ([`glyphs::land`]).
+    pub(crate) word: Option<Wording>,
     pub(crate) ctx: CastCtx,
+}
+
+impl Blast {
+    /// A circle `(x, z, r)` that lands after `delay` seconds.
+    pub(crate) fn plain((x, z, r): (f32, f32, f32), delay: f32, ctx: CastCtx) -> Self {
+        Self {
+            x,
+            z,
+            r,
+            t: 0.0,
+            delay,
+            mult: 1.0,
+            echo: false,
+            seeks: false,
+            prey: None,
+            word: None,
+            ctx,
+        }
+    }
+
+    /// A Word going off at `mult` of its damage.
+    pub(crate) fn worded(
+        circle: (f32, f32, f32),
+        delay: f32,
+        mult: f32,
+        wording: Wording,
+        ctx: CastCtx,
+    ) -> Self {
+        Self {
+            mult,
+            word: Some(wording),
+            ..Self::plain(circle, delay, ctx)
+        }
+    }
 }
 
 /// A lingering area (the reference's `Zone`).
@@ -424,7 +465,7 @@ macro_rules! owned {
 owned!(Shot, Blast, Area, Trap);
 
 /// Pushes into a fixed pool; a full pool drops the entry and counts it.
-fn push<T>(list: &mut Vec<T>, cap: usize, dropped: &mut u32, item: T) {
+pub(crate) fn push<T>(list: &mut Vec<T>, cap: usize, dropped: &mut u32, item: T) {
     if list.len() < cap {
         list.push(item);
     } else {
@@ -447,7 +488,7 @@ fn later(w: &mut ZoneWorld, seconds: f32, ctx: &CastCtx, kind: PendingKind) {
     );
 }
 
-fn add_blast(w: &mut ZoneWorld, blast: Blast) {
+pub(crate) fn add_blast(w: &mut ZoneWorld, blast: Blast) {
     let s = &mut w.skills;
     push(&mut s.blasts, MAX_BLASTS, &mut s.dropped, blast);
 }
@@ -654,7 +695,7 @@ fn hit_around(
 
 /// Companion `p` of another avatar is within `r` of `(x, z)` (PvP: the owner's rules decide
 /// in [`pets::hit_by_avatar`]).
-fn pet_near(w: &ZoneWorld, a: usize, p: usize, x: f32, z: f32, r: f32) -> bool {
+pub(crate) fn pet_near(w: &ZoneWorld, a: usize, p: usize, x: f32, z: f32, r: f32) -> bool {
     let pet = &w.pets.list[p];
     if !pet.live() || pet.owner as usize == a || w.pets.is_companion(p) {
         return false;
@@ -671,7 +712,7 @@ fn hit_pet(w: &mut ZoneWorld, ctx: &CastCtx, p: usize, coef: ParamId, mult: f32)
 }
 
 /// Avatar `b` is within `r` of `(x, z)` and avatar `a` may hurt it (PvP, P27).
-fn avatar_near(w: &ZoneWorld, a: usize, b: usize, x: f32, z: f32, r: f32) -> bool {
+pub(crate) fn avatar_near(w: &ZoneWorld, a: usize, b: usize, x: f32, z: f32, r: f32) -> bool {
     if b == a || !w.avatars.used[b] || w.avatars.life[b].dead {
         return false;
     }
@@ -710,7 +751,7 @@ fn chain_event(w: &mut ZoneWorld, a: u16, other: u16, from: (f32, f32), to: (f32
 }
 
 #[inline]
-const fn element_tag(el: Element) -> SkillTag {
+pub(crate) const fn element_tag(el: Element) -> SkillTag {
     match el {
         Element::Physical => SkillTag::Physical,
         Element::Fire => SkillTag::Fire,
@@ -820,6 +861,7 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Command => command(w, ctx),
         Behavior::Rally => rally(w, ctx),
         Behavior::Swap => swap(w, ctx),
+        Behavior::Inscribe => glyphs::inscribe(w, ctx, def),
     }
 }
 
@@ -1064,8 +1106,13 @@ fn summon(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
                 w.db.pets
                     .get(kind.index())
                     .map_or(0, |d| usize::from(d.cap));
-            pets::draft(w, a, kind, n, cap, seconds, soldier);
+            pets::draft(w, a, kind, n, cap, seconds, soldier, None);
         }
+    }
+    // A finisher's Blot lands at the drawer's feet.
+    if ctx.val(k.blot) > 0.0 {
+        let mv = w.avatars.mv[a];
+        glyphs::blot(w, ctx, mv.x, mv.z, 0.0);
     }
 }
 
@@ -1417,7 +1464,13 @@ fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
             }
         }
     }
-    pulse(w, ctx, 1.0);
+    // `speak`: the caster's Words go off. A reading with no `coef` has no pulse of its own.
+    if ctx.val(k.speak) > 0.0 {
+        glyphs::speak(w, ctx);
+    }
+    if ctx.val(k.speak) <= 0.0 || ctx.val(k.coef) != 0.0 {
+        pulse(w, ctx, 1.0);
+    }
     refill(w, ctx);
     // After the pulse, whose hits draw threat of their own.
     if ctx.val(k.drop_threat) > 0.0 {
@@ -1565,6 +1618,7 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
                 echo: ctx.val(k.echo) != 0.0,
                 seeks,
                 prey,
+                word: None,
                 ctx: *ctx,
             },
         );
@@ -1616,6 +1670,10 @@ fn nearest_foes(w: &ZoneWorld, a: u16, x: f32, z: f32, reach: f32) -> ([u16; STR
 }
 
 fn land_blast(w: &mut ZoneWorld, b: &Blast) {
+    if let Some(wording) = b.word {
+        glyphs::land(w, b, wording);
+        return;
+    }
     let mut b = *b;
     if b.seeks {
         retarget(w, &mut b);
@@ -1883,6 +1941,18 @@ fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let speed = ctx.or(k.speed, 26.0).max(1.0);
+    // `dogEar`: the trail is a Word of Night, written halfway along.
+    if ctx.val(k.dog_ear) > 0.0 {
+        let mv = w.avatars.mv[a];
+        let half = ctx.or(k.distance, 6.0) * 0.5;
+        let (x, z) = (mv.x + ctx.aim.dir_x * half, mv.z + ctx.aim.dir_z * half);
+        let (x, z) = if w.terrain.is_line_walkable(mv.x, mv.z, x, z) {
+            (x, z)
+        } else {
+            (mv.x, mv.z)
+        };
+        glyphs::write(w, ctx, x, z, Word::Night);
+    }
     let mut motion = Dash::line(ctx.aim.dir_x, ctx.aim.dir_z, speed, ctx.or(k.distance, 6.0));
     motion.ctx = Some(*ctx);
     w.skills.avatars[a].dash = Some(motion);
@@ -2059,6 +2129,20 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         if heal > 0.0 {
             let max = w.avatars.life[b].max_hp;
             combat::heal_avatar(w, b, max * heal, true);
+        }
+    }
+    // The Red Pen's forks hold as long as its status does.
+    if let Some(id) = status {
+        let (extra_jumps, kill_refill) = (ctx.val(k.extra_jumps), ctx.val(k.kill_refill));
+        let pen = &mut w.skills.avatars[a].pen;
+        if extra_jumps > 0.0 || kill_refill > 0.0 {
+            *pen = Some(Pen {
+                status: id,
+                extra_jumps,
+                kill_refill,
+            });
+        } else if pen.is_some_and(|p| p.status == id) {
+            *pen = None;
         }
     }
     if ctx.val(k.undying) > 0.0 {
@@ -2258,6 +2342,7 @@ fn chain(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
                 mult,
                 x: from.0,
                 z: from.1,
+                jumped: j > 0,
             },
         );
         from = (p.x, p.z);
@@ -2304,6 +2389,7 @@ fn mark(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let duration = ctx.or(k.duration, 8.0);
     let potency = ctx.or(k.potency, 0.3);
     let marked = w.skills.marked;
+    let annotated = (ctx.val(k.annotate) > 0.0).then_some(w.skills.annotated);
     for m in 0..w.monsters.used.len() {
         let chosen = if radius != 0.0 {
             near(w, a, m, at.x, at.z, radius)
@@ -2312,6 +2398,9 @@ fn mark(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         };
         if chosen {
             status::apply_monster(w, m, marked, duration, potency, 1, Some(a));
+            if let Some(id) = annotated {
+                status::apply_monster(w, m, id, duration, 0.0, 1, Some(a));
+            }
         }
     }
     chain_event(w, a, t.slot, (mv.x, mv.z), (at.x, at.z));
@@ -2326,6 +2415,28 @@ fn beam(w: &mut ZoneWorld, ctx: &CastCtx) {
     burn_beam(w, ctx);
     for i in 1..count {
         later(w, gap * i as f32, ctx, PendingKind::Beam);
+    }
+    let last = gap * (count - 1) as f32;
+    // `twice`: the whole line is struck out again (Overwrite).
+    if ctx.val(k.twice) > 0.0 {
+        for i in 0..count {
+            later(w, last + AGAIN + gap * i as f32, ctx, PendingKind::Beam);
+        }
+    }
+    // A finisher's Blot lands where the line was aimed.
+    if ctx.val(k.blot) > 0.0 {
+        let mv = w.avatars.mv[ctx.owner as usize];
+        let from = muzzle(&mv);
+        let length = ctx.or(
+            k.length,
+            w.db.skills.get(ctx.skill.index()).map_or(0.0, |d| d.range),
+        );
+        let reach = sqrt(len2(ctx.aim.x - from.0, ctx.aim.z - from.1)).min(length);
+        let (x, z) = (
+            from.0 + ctx.aim.dir_x * reach,
+            from.1 + ctx.aim.dir_z * reach,
+        );
+        glyphs::blot(w, ctx, x, z, last);
     }
 }
 
@@ -2442,13 +2553,24 @@ fn run_pending(w: &mut ZoneWorld) {
         let a = p.ctx.owner as usize;
         let dead = w.avatars.life[a].dead;
         match p.kind {
-            PendingKind::Hop { target, mult, x, z } => {
+            PendingKind::Hop {
+                target,
+                mult,
+                x,
+                z,
+                jumped,
+            } => {
                 if monster_ref_live(w, target) {
                     let m = target.slot as usize;
                     let to = w.monsters.pos[m];
                     chain_event(w, p.ctx.owner, target.slot, (x, z), (to.x, to.z));
                     let coef = w.skills.keys.coef;
                     hit(w, &p.ctx, m, coef, mult, Some((x, z)), false);
+                    // `jumpInk`: each jump writes ink (Margin Note).
+                    let ink = p.ctx.val(w.skills.keys.jump_ink);
+                    if jumped && ink > 0.0 && !dead {
+                        combat::gain(w, a, ink, false);
+                    }
                 }
             }
             // A fallen caster swings, shoots and burns no more.
@@ -2527,6 +2649,7 @@ fn shot_hit(w: &mut ZoneWorld, shot: &Shot, m: usize) {
                 mult: shot.mult * 0.7,
                 x: p.x,
                 z: p.z,
+                jumped: true,
             },
         );
         last = next;
@@ -2785,6 +2908,7 @@ pub(crate) fn run(w: &mut ZoneWorld) {
     run_blasts(w);
     run_areas(w);
     run_traps(w);
+    glyphs::run(w);
 }
 
 #[cfg(test)]

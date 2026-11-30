@@ -405,6 +405,10 @@ pub enum ResolvedTriggerAction {
         cap: u8,
         power: f32,
         duration: f32,
+        near: f32,
+    },
+    Cast {
+        skill: SkillId,
     },
     Spread {
         status: StatusId,
@@ -458,12 +462,14 @@ impl ResolvedTriggerAction {
                 cap,
                 power,
                 duration,
+                near,
             } => Self::Sketch {
                 pet,
                 count,
                 cap,
                 power: power.eval(x, 1.0),
                 duration: duration.eval(x, 1.0),
+                near,
             },
             TriggerAction::Spread {
                 status,
@@ -474,6 +480,7 @@ impl ResolvedTriggerAction {
                 count,
                 radius,
             },
+            TriggerAction::Cast { skill } => Self::Cast { skill },
         }
     }
 }

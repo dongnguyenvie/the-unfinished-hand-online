@@ -1293,14 +1293,6 @@ fn glossator_redline_jumps() {
 }
 
 #[test]
-fn glossator_whiteout_chills_all_around() {
-    let mut t = Arena::new("whiteout");
-    let m = t.foe(2.5, 0.0);
-    let (log, seen) = cast_watching(&mut t, m, 1.0, &["chill"]);
-    assert!(log.hits_on(m) >= 1 && seen[0], "{log:?}");
-}
-
-#[test]
 fn glossator_stet_rewind_restores_the_life_lost() {
     let mut t = Arena::new("stet");
     t.foe(1.2, 0.0);
@@ -1316,20 +1308,27 @@ fn glossator_stet_rewind_restores_the_life_lost() {
 #[test]
 fn glossator_footnote_waits_for_a_reader() {
     let mut t = Arena::new("footnote");
-    t.cast_and_run(None, 7.0, 0.0, 0.8);
-    assert_eq!(t.w.skills().traps().len(), 1);
-    let m = t.foe(7.0, 0.0);
-    assert!(t.sees(m, "vulnerable", 1.5));
-    assert!(t.w.skills().traps().is_empty());
+    t.cast_and_run(None, 0.0, 0.0, 0.8);
+    assert_eq!(t.w.skills().glyphs().len(), 1);
+    let m = t.foe(0.8, 0.0);
+    assert!(t.sees(m, "rooted", 1.5));
+    assert!(t.w.skills().glyphs().is_empty());
 }
 
 #[test]
-fn glossator_correction_heals() {
-    let mut t = Arena::new("correction");
-    t.w.set_vitals(t.a, 10.0, 1.0e9);
-    t.cast_and_run(None, 1.0, 0.0, 3.5);
-    let max = t.w.avatars().life[t.i()].max_hp;
-    assert!(t.hp() > max * 0.25, "{}", t.hp());
+fn glossator_write_word_waits_to_be_read() {
+    let mut t = Arena::new("write_word");
+    let log = t.cast_and_run(None, 7.0, 0.0, 0.8);
+    assert_eq!(log.blasts, 0);
+    assert_eq!(t.w.skills().glyphs().len(), 1);
+}
+
+#[test]
+fn glossator_read_aloud_needs_something_written() {
+    let mut t = Arena::new("read_aloud");
+    t.cast(None, 1.0, 0.0);
+    assert_eq!(t.run(0.5).casts, 0);
+    assert_eq!(t.cooldown("read_aloud"), 0.0);
 }
 
 #[test]
@@ -1374,20 +1373,6 @@ fn glossator_circle_marks_for_the_reader() {
 }
 
 #[test]
-fn glossator_underline_adds_weight() {
-    let mut t = Arena::new("underline");
-    t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("underlined"));
-}
-
-#[test]
-fn glossator_ditto_repeats_the_next_core() {
-    let mut t = Arena::new("ditto");
-    t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("ditto"));
-}
-
-#[test]
 fn glossator_palimpsest_writes_six_times() {
     let mut t = Arena::new("palimpsest");
     let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
@@ -1395,20 +1380,15 @@ fn glossator_palimpsest_writes_six_times() {
 }
 
 #[test]
-fn glossator_redpen_follows_and_marks_up() {
+fn glossator_redpen_adds_a_red_line_to_the_basic() {
     let mut t = Arena::new("redpen");
-    let m = t.foe(3.0, 0.0);
-    let (log, seen) = cast_watching(&mut t, m, 1.0, &["burn"]);
-    assert!(log.hits_on(m) >= 3 && seen[0], "{log:?}");
-    assert_eq!(t.w.skills().areas().len(), 1);
-}
-
-#[test]
-fn glossator_blankpage_stops_the_page() {
-    let mut t = Arena::new("blankpage");
-    let m = t.foe(5.0, 0.0);
-    t.cast(None, 1.0, 0.0);
-    assert!(t.sees(m, "freeze", 1.2));
+    let m = t.foe(6.0, 0.0);
+    t.cast_and_run(None, 1.0, 0.0, 0.8);
+    assert!(t.me("redpen"));
+    t.slot = 0;
+    let log = t.cast_and_run(Some(m), 6.0, 0.0, 1.0);
+    assert!(log.chains >= 1, "{log:?}");
+    assert_eq!(t.cooldown("redline"), 0.0);
 }
 
 // The drafts (#189): sketch soldiers; `tests/sketch_soldiers.rs` has their rules.
@@ -1851,6 +1831,10 @@ fn brawl(seed: u64, loadout: usize) -> ZoneWorld {
         let group = i / db().classes.len() + loadout;
         for slot in 1..BAR_SIZE {
             sheet.bar[slot] = Some(own[(slot + group * (BAR_SIZE - 1)) % own.len()]);
+        }
+        // Read Aloud is refused with nothing written: a writer takes the basic's slot.
+        if sheet.bar.contains(&Some(skill_id("read_aloud"))) {
+            sheet.bar[0] = Some(skill_id("write_word"));
         }
         // The second half of the avatars has every enhancement, upgrade and passive.
         if i >= 8 {

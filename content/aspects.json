@@ -564,6 +564,28 @@
     ]
   },
   {
+    "id": "smudged",
+    "range": [0.6, 1.2],
+    "format": "pct",
+    "classes": ["glossator"],
+    "slots": ["weapon", "offhand", "ring"],
+    "effects": [
+      { "param": { "skill": "draft_sword", "key": "inkBurst", "op": "add", "value": { "x": 1 } } },
+      { "param": { "skill": "draft_archer", "key": "inkBurst", "op": "add", "value": { "x": 1 } } },
+      { "param": { "skill": "first_draft", "key": "inkBurst", "op": "add", "value": { "x": 1 } } }
+    ]
+  },
+  {
+    "id": "run_on",
+    "range": [1, 1],
+    "format": "int",
+    "classes": ["glossator"],
+    "slots": ["weapon", "amulet", "helm"],
+    "effects": [
+      { "param": { "skill": "read_aloud", "key": "extraWord", "op": "add", "value": { "x": 1, "round": true } } }
+    ]
+  },
+  {
     "id": "kennelbite",
     "range": [0.4, 0.7],
     "format": "pct",

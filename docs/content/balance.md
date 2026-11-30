@@ -30,7 +30,8 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
   skill: Whirl) is cast only with the resource for its whole length, and not while one runs. The Tamer comes to the
   fight with its companions out: before the clock starts it sketches a mastiff and two finches (a summon has room
   while a slot is free and its kind is under its cap; the Rapport is refilled for it), then sends them in with `sic`
-  and lashes; the companions' damage counts.
+  and lashes; the companions' damage counts. The Glossator writes Words and casts `read_aloud` only with three of
+  them down.
 - **Single target:** a `cragling` of the hero's level at **boss rank**, 30 s. When it dies a new one steps up, so the
   number is sustained DPS and "boss dead in" is the first kill.
 - **Pack:** eight normal `cragling` of the hero's level in a ring of radius 5. "DPS pack" is the pack's hp over the
@@ -57,22 +58,28 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 | 30 | strider | 2113 | 2.3 s | 3879 | 2.6 s | 1505 / 50 |
 | 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
 | 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
-| 30 | glossator | 2456 | 3.1 s | 5272 | 1.9 s | 781 / 0 |
+| 30 | glossator | 2332 | 2.9 s | 3316 | 3.1 s | 630 / 54 |
 | 60 | warden | 6228 | 2.2 s | 10195 | 1.9 s | 1047 / 0 |
 | 60 | emberwright | 8076 | 1.4 s | 6627 | 3.0 s | 1438 / 136 |
 | 60 | strider | 4729 | 1.8 s | 4623 | 4.3 s | 5921 / 170 |
 | 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
 | 60 | tamer | 5513 | 1.9 s | 6212 | 3.2 s | 10418 / 129 |
-| 60 | glossator | 7000 | 1.9 s | 15904 | 1.2 s | 604 / 0 |
+| 60 | glossator | 7460 | 2.1 s | 6117 | 3.2 s | 945 / 252 |
 | 99 | warden | 14051 | 1.6 s | 15051 | 2.1 s | 711 / 0 |
 | 99 | emberwright | 20399 | 1.1 s | 15785 | 2.0 s | 1041 / 0 |
 | 99 | strider | 10517 | 1.8 s | 12690 | 2.5 s | 4946 / 290 |
 | 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
 | 99 | tamer | 10552 | 1.7 s | 11985 | 2.7 s | 20077 / 0 |
-| 99 | glossator | 15532 | 1.4 s | 34063 | 0.9 s | 573 / 0 |
+| 99 | glossator | 18405 | 1.8 s | 12944 | 2.5 s | 1010 / 165 |
 
 ## What it shows today
 
+- The Glossator kit (#264) moves only the Glossator rows. Single target goes from 2456 / 7000 / 15532 to
+  2332 / 7460 / 18405 at 30 / 60 / 99 (−5 % / +7 % / +18 %). Packs fall from 5272 / 15904 / 34063 to
+  3316 / 6117 / 12944 (−37 % / −62 % / −62 %): Whiteout, the wide nova the old bar used, is cut, and a Word waits to
+  be read. The class is now at 1.05× / 1.09× / 1.13× the median single target and 1.06× / 0.95× / 0.92× the
+  median pack; before, it killed the pack at 99 faster than the Cyborg. The rotation takes no fork, key passive,
+  aspect or ultimate, so Palimpsest, The Red Pen and The First Draft are not in the table.
 - The Emberwright kit (#261) moves **no row**: the table is the base's, byte for byte. The priority list casts Spark,
   Ember Bolt, Ice Lance, Chain Lightning and Inkfall, whose base numbers did not change, and takes no fork, key passive,
   aspect, defensive or ultimate. Bar slot 5 holds Vent where Blizzard was; neither is in the list. Four one-off runs
@@ -122,7 +129,8 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
   the mean Tamer/Warden single-target ratio is 1.00 / 0.86 / 0.94 before and 0.99 / 0.89 / 0.92 after, every seed
   between 0.74× and 1.18× either way. The level-99 dip of this seed is its rares rolling almost no damage affix. The
   table has no aspects, so the four Tamer aspects (cleave, pierce, burst, shield) are not in it.
-- Emberwright leads single target at 99 and falls to the middle in packs; Glossator and Warden lead the packs.
+- Emberwright is second to the Cyborg in single target at 99 and falls to the middle in packs at 60; behind the
+  Cyborg, the Strider (30), Warden (60) and Emberwright (99) lead the packs.
 
 ## Limits
 

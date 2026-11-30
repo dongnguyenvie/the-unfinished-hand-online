@@ -42,6 +42,8 @@ use rb_sim_world::zone::{
 const WINDOW: f32 = 30.0;
 /// Ticks a second (`ZoneConfig::dungeon`).
 const HZ: f32 = 20.0;
+/// Words the Glossator writes before reading them.
+const PAGE: usize = 3;
 /// Monsters in the pack.
 const PACK: usize = 8;
 /// A class's DPS may be this fraction of its level's median, at least.
@@ -135,8 +137,8 @@ const PLANS: [Plan; 6] = [
             "strikethrough",
             "blot",
             "redline",
-            "whiteout",
-            "circle",
+            "write_word",
+            "read_aloud",
         ],
         rotation: &[5, 2, 1, 3, 4, 0],
         passive: "",
@@ -485,6 +487,17 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
             }
             let def = db().skills.get(id.index()).unwrap();
             if def.pet.is_some_and(|pet| !room_for(&w, ai, pet)) {
+                continue;
+            }
+            // A page is read when it is full: `PAGE` Words down.
+            if plan.bar[s] == "read_aloud"
+                && w.skills()
+                    .glyphs()
+                    .iter()
+                    .filter(|g| g.owner() == a)
+                    .count()
+                    < PAGE
+            {
                 continue;
             }
             let need = |k: Option<rb_sim_content::ids::ParamId>| {

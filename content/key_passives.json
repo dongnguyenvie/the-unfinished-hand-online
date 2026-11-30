@@ -462,39 +462,18 @@
     "id": "scholiast",
     "class": "glossator",
     "icon": "ring",
-    "effects": [
-      {
-        "stat": {
-          "stat": "dmgVsMarked",
-          "value": 0.25,
-          "more": true
-        }
-      }
-    ]
+    "effects": [{ "param": { "skill": "read_aloud", "key": "markedInk", "op": "set", "value": 0.5 } }]
   },
   {
     "id": "overwrite",
     "class": "glossator",
-    "icon": "ditto",
+    "icon": "secondpass",
     "effects": [
-      {
-        "trigger": {
-          "on": "cast",
-          "tag": "core",
-          "chance": 0.2,
-          "actions": [
-            "refund",
-            {
-              "status": {
-                "status": "ditto",
-                "duration": 8,
-                "stacks": 1,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      }
+      { "param": { "skill": "strikethrough", "key": "dittoAt", "op": "set", "value": 100 } },
+      { "param": { "skill": "strikethrough", "key": "leaveInk", "op": "set", "value": 20 } },
+      { "param": { "skill": "read_aloud", "key": "leaveInk", "op": "set", "value": 20 } },
+      { "param": { "skill": "draft_sword", "key": "leaveInk", "op": "set", "value": 20 } },
+      { "param": { "skill": "draft_archer", "key": "leaveInk", "op": "set", "value": 20 } }
     ]
   },
   {
@@ -506,15 +485,7 @@
         "trigger": {
           "on": "kill",
           "icd": 0.5,
-          "actions": [
-            {
-              "explode": {
-                "radius": 2,
-                "coef": 0.5,
-                "element": "shadow"
-              }
-            }
-          ]
+          "actions": [{ "sketch": { "pet": "draftsword", "count": 1, "cap": 2, "power": 1, "duration": 6, "near": 6 } }]
         }
       }
     ]
