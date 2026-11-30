@@ -166,7 +166,7 @@ export default {
       await a.page.locator(`#person-card[data-name=${JSON.stringify(bn)}]`).waitFor({ timeout: 3000 });
       const card = await personCard(a);
       for (const act of ['follow', 'whisper', 'kick']) c.assert(card.acts.includes(act), `A's card on B: ${card.acts}`);
-      c.assert(card.text.includes('Cùng tổ đội'), `the card does not say same party: ${card.text}`);
+      c.assert(/In your party|Cùng tổ đội/.test(card.text), `the card does not say same party: ${card.text}`);
       await shot(a, 'tap-card');
       await a.page.locator('#person-card [data-act=close]').click();
       await a.page.locator('#person-card').waitFor({ state: 'detached', timeout: 3000 });
