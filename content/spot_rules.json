@@ -12,5 +12,7 @@
   "elite_min_level": 2,
   "pack_spread": 2.5,
   "spawn_clearance": 7,
-  "ambient_margin": 10
+  "ambient_margin": 10,
+  "treasure_chance": 0.005,
+  "treasure": "blot_thief"
 }

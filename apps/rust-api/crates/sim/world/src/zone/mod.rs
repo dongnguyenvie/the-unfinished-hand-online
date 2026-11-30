@@ -11,6 +11,9 @@ pub mod systems;
 pub mod terrain;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod treasure_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod variety_tests;
 pub mod world;
 

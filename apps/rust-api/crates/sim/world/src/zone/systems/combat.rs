@@ -476,6 +476,8 @@ pub(crate) fn damage_monster(
     }
     if fell {
         slay(w, m, src);
+    } else if let Some(s) = src {
+        loot::spill_drip(w, m, s);
     }
 }
 

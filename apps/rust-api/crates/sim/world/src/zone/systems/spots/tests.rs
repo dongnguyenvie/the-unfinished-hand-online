@@ -1,5 +1,5 @@
 //! Training spots: filling, the respawn timer, level bands, party scaling, the channel cap, night
-//! spots, elite and champion packs, and determinism. Reads `content/gen/content.bin`.
+//! spots, elite and champion packs, the treasure creature, and determinism. Reads `content/gen/content.bin`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -318,6 +318,39 @@ fn the_elite_chance_decides_the_pack_leader() {
         run_for(&mut w, 5.0);
         assert!(elites(&w).iter().all(|&n| n == want), "{:?}", elites(&w));
     }
+}
+
+#[test]
+fn the_top_of_the_pack_roll_brings_a_treasure_creature() {
+    let thief = db()
+        .spot_rules
+        .treasure
+        .expect("content names a treasure creature");
+    assert!(db().spot_rules.treasure_chance > 0.0 && db().spot_rules.treasure_chance <= 0.01);
+    let thieves = |w: &ZoneWorld| -> Vec<usize> {
+        packs(w, "commons_hedges")
+            .iter()
+            .map(|p| {
+                p.iter()
+                    .filter(|&&m| w.monsters.info[m].def == thief)
+                    .count()
+            })
+            .collect()
+    };
+    for (chance, want) in [(0.0, 0), (1.0, 1)] {
+        let content = db_with(|r| {
+            r.champion_chance = 0.0;
+            r.elite_chance = 0.0;
+            r.elite_night_bonus = 0.0;
+            r.treasure_chance = chance;
+        });
+        let (mut w, _) = at_spot(content, "commons_hedges", 16);
+        run_for(&mut w, 2.0);
+        let got = thieves(&w);
+        assert!(!got.is_empty());
+        assert!(got.iter().all(|&n| n == want), "{got:?}");
+    }
+    assert!(treasure(0.999, 0.005) && !treasure(0.99, 0.005) && !treasure(0.9999, 0.0));
 }
 
 #[test]
