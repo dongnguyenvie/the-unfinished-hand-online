@@ -60,6 +60,30 @@
     "spread": 12
   },
   {
+    "id": "blot_nest_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 20
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "rank": "elite",
+            "level": 1
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 14
+  },
+  {
     "id": "inkwell_rises",
     "members": [
       {

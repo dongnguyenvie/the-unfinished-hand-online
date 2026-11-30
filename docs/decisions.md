@@ -1,5 +1,21 @@
 # Decisions
 
+## Four quests gated to the level of the zone they send you to (2026-11-30)
+
+A quest-against-content audit found quests whose places sit in a zone the quest level cannot enter (`zones.json`
+`min_level`), and one kill quest with no steady source of its monsters.
+
+- **`blot_nest`** (co-op, Spill Basin in Larkmeadow, min 10) was level 6 with no gate. Only the `spillover` event
+  (14 blots, one elite, every 3 h) put Inkbound blots there; nothing ambient does. It is now level 10 with `level_ge`
+  10, and its stage spawns `blot_nest_pack` (20 blots and one elite, visible to the party) on entry, so it can be done
+  between events. Event blots still count.
+- **`the_gutter`** (raid, Hoarwood dungeon, min 25) was level 20: now level 25 with `level_ge` 25 beside its flag.
+- **`critique_notice`** (PvP, delivers to the Standing Stones in Hoarwood, min 25) opened at 10: now level 25, `level_ge` 25.
+- **`torn_folio`** (treasure, dig site in Larkmeadow, min 10) was level 7 with no gate: now level 10, `level_ge` 10.
+- **Not changed:** quests whose level sits under a zone's band but at or above its `min_level` (`cellar_raid`, the two
+  above in Hoarwood, band 30 to 32): they can be done, only hard. `long_walk` (level 10, cairns in zones that need 25,
+  45 and 70) reads as a quest meant to last across levels and is left to the owner.
+
 ## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
 
 - **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,

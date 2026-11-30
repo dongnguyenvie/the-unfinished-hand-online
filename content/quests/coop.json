@@ -2,9 +2,12 @@
   {
     "id": "blot_nest",
     "kind": "coop",
-    "level": 6,
+    "level": 10,
     "giver": {
       "npc": "bram"
+    },
+    "requires": {
+      "level_ge": 10
     },
     "group": {
       "party": {
@@ -24,7 +27,8 @@
               }
             },
             "count": 20,
-            "area": "spill_basin"
+            "area": "spill_basin",
+            "show_on_map": true
           },
           {
             "kind": {
@@ -34,6 +38,17 @@
             },
             "count": 1,
             "area": "spill_basin"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "blot_nest_pack",
+              "at": {
+                "area": "spill_basin"
+              },
+              "visibility": "party"
+            }
           }
         ],
         "next": "done"
@@ -51,7 +66,7 @@
   {
     "id": "the_gutter",
     "kind": "raid",
-    "level": 20,
+    "level": 25,
     "giver": {
       "npc": "grisaille"
     },
@@ -61,7 +76,14 @@
       }
     },
     "requires": {
-      "flag": "first_term_done"
+      "all": [
+        {
+          "flag": "first_term_done"
+        },
+        {
+          "level_ge": 25
+        }
+      ]
     },
     "repeat": "weekly",
     "stages": [
