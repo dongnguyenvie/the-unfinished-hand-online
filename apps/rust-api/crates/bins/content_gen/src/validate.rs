@@ -2232,8 +2232,6 @@ fn utc_time(t: &str) -> bool {
     )
 }
 
-/// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals
-/// unique and rewarded, ladder rewards one per board.
 /// Notebooks (issue #195): at most `MAX_NOTEBOOKS`, each with 3..=8 unique page keys, its own
 /// title (two notebooks never share one) and drop chances in 0..=1.
 fn notebooks(cx: &mut Ctx) {
@@ -2284,6 +2282,8 @@ fn notebooks(cx: &mut Ctx) {
     }
 }
 
+/// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals
+/// unique and rewarded, ladder rewards one per board.
 fn seasons(cx: &mut Ctx) {
     let db = cx.db;
     let mut last_end: Option<&str> = None;

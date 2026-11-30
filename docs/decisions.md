@@ -13,7 +13,8 @@ an Atelier copybook (the academy) and an almanac of the Low Tide shore (chapter 
 - **Roll**: a hash of the zone seed, the tick, the character and the source, not `rng_loot`, so adding notebooks moves
   no other drop. Chances are 2 % per notebook on an elite or boss kill and 15 % on a dungeon or rift clear.
 - **Wire**: `Journal` ends with the page bits (`pages_len u8 · u64 words`); the wasm journal view grew by 8 words.
-  Server and web deploy together.
+  `ZONE_WIRE_FINGERPRINT` is bumped, and `CONTENT_FORMAT_VERSION` is 22 (the `notebooks` table). Server and web
+  deploy together.
 
 ## Treasure creature: a Blot Thief that flees and spills loot (2026-11-30)
 
