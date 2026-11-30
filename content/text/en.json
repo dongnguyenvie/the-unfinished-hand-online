@@ -2201,7 +2201,7 @@
   "skill.laststand.desc": "Plant your feet. For {duration} seconds you cannot fall below 1 health. When it ends you heal {undyingHeal} of the damage that held you up against.",
   "skill.laststand.enhance": "Cooldown 15 seconds shorter.",
   "skill.laststand.name": "Last Stand",
-  "skill.laststand.upgrade.0.desc": "Lasts 5 seconds longer.",
+  "skill.laststand.upgrade.0.desc": "Lasts 3 seconds longer.",
   "skill.laststand.upgrade.0.name": "Lasting",
   "skill.laststand.upgrade.1.desc": "Also fills your Resolve.",
   "skill.laststand.upgrade.1.name": "Second Wind",

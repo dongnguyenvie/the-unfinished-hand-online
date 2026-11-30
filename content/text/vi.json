@@ -2201,7 +2201,7 @@
   "skill.laststand.desc": "Trụ vững đôi chân. Trong {duration} giây, máu của bạn không thể tụt dưới 1. Khi hết, bạn hồi {undyingHeal} lượng sát thương đã được chặn lại.",
   "skill.laststand.enhance": "Hồi chiêu ngắn hơn 15 giây.",
   "skill.laststand.name": "Tử Thủ",
-  "skill.laststand.upgrade.0.desc": "Kéo dài thêm 5 giây.",
+  "skill.laststand.upgrade.0.desc": "Kéo dài thêm 3 giây.",
   "skill.laststand.upgrade.0.name": "Bền Chí",
   "skill.laststand.upgrade.1.desc": "Còn làm đầy Ý Chí.",
   "skill.laststand.upgrade.1.name": "Hồi Sức",
