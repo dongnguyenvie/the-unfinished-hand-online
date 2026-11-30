@@ -200,8 +200,9 @@ fn class_id(key: &str) -> ClassId {
 }
 
 /// The best base of `slot` the class can wear at `level`: the one that drops highest, not above
-/// the level, among the plain (not regional, not special) bases; weapons of the class's first
-/// weapon type, offhands of its first offhand type.
+/// the level, among the plain (not regional) bases; weapons of the class's first weapon type,
+/// offhands of its first offhand type. A class's own special base (the Cyborg's arm cannon, its
+/// only weapon) is kept: without it the class would fight unarmed.
 fn best_base(
     class: ClassId,
     level: u8,
@@ -211,7 +212,12 @@ fn best_base(
     let mut best: Option<(u8, ItemBaseId)> = None;
     for (i, b) in db().item_bases.rows().iter().enumerate() {
         let id = ItemBaseId(i as u16);
-        if b.slot != slot || !usable_by(cls, id, b) || b.special || !b.zones.is_empty() {
+        let own_gear = cls.gear.contains(&id);
+        if b.slot != slot
+            || !usable_by(cls, id, b)
+            || (b.special && !own_gear)
+            || !b.zones.is_empty()
+        {
             continue;
         }
         match b.kind {
