@@ -452,6 +452,10 @@ export const vi: SiteText = {
         'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
       camera:
         'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
+      chat: 'Kênh chat bạn viết gần nhất, và khung xem trước chat trên điện thoại có đang thu gọn không, trên thiết bị này.',
+      rotated: 'Bạn đã chọn xoay ngang trò chơi trên điện thoại này (chế độ xoay).',
+      perfReports:
+        'Thiết bị này có gửi số liệu hiệu năng ẩn danh hay không (Cài đặt). Không bao giờ gửi lên tài khoản.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [
@@ -460,6 +464,7 @@ export const vi: SiteText = {
       'Dữ liệu chơi: nhân vật, vật phẩm, bạn bè, bang hội, hàng đang rao ở chợ, thư và báo cáo.',
       'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối.',
       '50 dòng chat công khai gần nhất của mỗi vùng, tổ đội và bang hội, cùng dòng báo một nhân vật vừa vào game, để người vào sau đọc được. Nơi nào 7 ngày không ai nói thì mất các dòng đó. Tin nhắn riêng không bao giờ được lưu theo cách này.',
+      'Số liệu hiệu năng ẩn danh, trong 30 ngày, để chúng tôi làm trò chơi chạy tốt hơn: khung hình được vẽ mượt đến đâu, cài đặt đồ họa, tên card đồ họa, loại trình duyệt và hệ điều hành, cỡ màn hình và vùng đang chơi. Số liệu chỉ kèm một số ngẫu nhiên tạo cho mỗi lần chơi, không bao giờ kèm tài khoản, nhân vật, email hay địa chỉ mạng. Tắt trong Cài đặt.',
     ],
     othersTitle: 'Ai khác thấy được',
     others: [

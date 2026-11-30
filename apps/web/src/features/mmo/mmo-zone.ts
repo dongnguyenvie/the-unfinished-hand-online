@@ -282,6 +282,8 @@ export interface MmoZoneOptions {
   /** Escape: closes the zone map when it is open (true), before anything else. */
   onCloseMap(): boolean;
   onFatal(err: EngineFatal): void;
+  /** Each frame's time since the last one (ms), for the performance report (`perf-report.ts`). Allocates nothing. */
+  onFrameTime?(ms: number): void;
 }
 
 /** Party members the zone map shows (`zone-map.tsx`). */
@@ -1531,6 +1533,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   buildHotbar();
 
   const onFrame = (ctx: FrameContext): void => {
+    opts.onFrameTime?.(ctx.frameMs);
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;

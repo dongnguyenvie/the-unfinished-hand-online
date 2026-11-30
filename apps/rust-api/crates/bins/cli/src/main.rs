@@ -16,7 +16,7 @@ use std::io::Write;
 
 use anyhow::Context;
 
-const USAGE: &str = "usage: rb_bin_cli <command>\n\ncommands:\n  openapi                      print the OpenAPI document (YAML)\n  migrate up                   run every pending migration\n  migrate status               list every migration and its state\n  migrate new <module>_<what>  write migrations/<UTC timestamp>_<module>_<what>.sql\n  seed                         write the reference data, run every module's seeder";
+const USAGE: &str = "usage: rb_bin_cli <command>\n\ncommands:\n  openapi                      print the OpenAPI document (YAML)\n  migrate up                   run every pending migration\n  migrate status               list every migration and its state\n  migrate new <module>_<what>  write migrations/<UTC timestamp>_<module>_<what>.sql\n  seed                         write the reference data, run every module's seeder\n  perf summary [days]          players' performance reports by OS, browser and GPU (default 7 days)";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -28,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
         ("migrate", "status") => migrate::status(&config()?).await,
         ("migrate", "new") => migrate::new(arg(2)),
         ("seed", _) => seed().await,
+        ("perf", "summary") => perf_summary(arg(2)).await,
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);
@@ -44,6 +45,18 @@ fn openapi() -> anyhow::Result<()> {
     let yaml =
         rb_kernel_http::openapi::to_yaml(&doc).map_err(|e| anyhow::anyhow!("openapi: {e}"))?;
     std::io::stdout().lock().write_all(yaml.as_bytes())?;
+    Ok(())
+}
+
+/// `perf summary [days]`: the summary of `adminPerfSummary` as a text table.
+async fn perf_summary(days: &str) -> anyhow::Result<()> {
+    let days = match days {
+        "" => 7,
+        d => d
+            .parse()
+            .context("perf summary: days is a number (1 to 30)")?,
+    };
+    print!("{}", rb_app::perf_summary(config()?, days).await?);
     Ok(())
 }
 

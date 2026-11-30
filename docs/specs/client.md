@@ -2185,6 +2185,28 @@ that paper too, so no blank colour shows before or after it.
 - **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
   reduced motion, Windows user agents) and `pnpm e2e first-visit`.
 
+### 12.4 Performance reports (`features/mmo/perf-report.ts`)
+
+How the game runs on real players' machines, without knowing who they are (issue #172; the server side is server.md
+§5.12).
+
+- **What is measured:** each zone frame's time (`MmoZoneOptions.onFrameTime`, the engine's `frameMs`) while the world
+  is played: not on the title, the Esc menu, Settings, Account or the map (the quiet screens of `frame-rate.ts`), not
+  while the window is hidden. The frame after a gap (zone start, a quiet screen, the tab shown again) and frames over
+  5 s are left out. A fixed `Uint32Array` histogram of 1 ms bins (and one for 1 s and more), the sum and the frames over
+  50 and 100 ms: `record` allocates nothing.
+- **The report:** fps average and the fps of the slowest 5 %, the p50/p95/p99 frame time, frames over 50 and 100 ms a
+  minute, the Graphics setting (`?lite` reads as low), the Frame rate setting, the render scale the auto resolution
+  reached, the WebGL renderer string (unmasked by `WEBGL_debug_renderer_info` where the browser allows), browser family
+  and major version and OS family (from the user agent, only to group reports), touch mode, the window's CSS size and
+  DPR, page start to the first drawn world and to the sign-in card, and the zone key. A random id made per page load
+  ties a session's reports together. Hitch causes are sent once the client has a hitch log.
+- **When:** once after 3 minutes of play, then again when the tab hides or the page closes (`visibilitychange`,
+  `pagehide`) if there are new frames, at most once a minute. `navigator.sendBeacon` with a JSON string (`text/plain`,
+  no preflight); a `keepalive` fetch where there is no beacon. Nothing is retried.
+- **Off switch:** Settings, "Send anonymous performance data" (`mmo.settings.perfReports*`), on by default, kept per
+  device in `mmo.perfReports.v1` (never per account, never synced). Off, nothing is sent.
+
 ## 13. Implementation chunks
 
 Each chunk is one PR-sized task for one worker, done = §0.1. Suggested model/effort follows the global worker

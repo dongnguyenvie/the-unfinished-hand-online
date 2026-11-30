@@ -1335,6 +1335,32 @@ The node under test runs `GAME_DIRECTORY=dev`, `GAME_TICKET_KEYS` including the 
 `GAME_ALLOW_LOADBOT_KEYS=true`. Ramp stop rule: server `step+publish` p99 > 0.5 ms (8p@60Hz) or lateness p99 > 500 µs
 or any `ticks_dropped` (the same 500 µs limits in every scenario). Rooms/core = max stable rooms / shard count. Loadbot itself: ≥ 500 non-verify bots per core.
 
+### 5.12 Performance reports: `modules/perf` (`rb_mod_perf`), served by `bins/api`
+
+Anonymous reports of how the game runs on players' machines (issue #172; the client side is client.md §12.4).
+
+- **`POST /v1/perf/reports`** (no sign-in, `perfReport`). The body is JSON, read from the raw bytes so a `sendBeacon`
+  (`text/plain`) is taken as well as `application/json`; at most 4 KiB (413), unknown fields refused (422), bad JSON
+  400. 204 when stored. Fields: `sessionId` (a UUID made per page load), `playSeconds`, `frames`, `fpsAvg`, `fpsP5`,
+  `frameP50Ms`, `frameP95Ms`, `frameP99Ms`, `hitch50PerMin`, `hitch100PerMin`, `hitchCauses?` (cause → count, at most
+  16), `graphics` (`auto|high|medium|low`), `frameCap` (`0|30|60`), `autoScale`, `gpu` (the WebGL renderer string),
+  `browser` + `browserMajor`, `os`, `touch`, `screenW`, `screenH`, `dpr`, `firstLoadMs?`, `signInMs?`, `zone`.
+- **Validated, then clamped** (`domain/report.rs`): a field out of its set (`sessionId`, `graphics`, `frameCap`,
+  `zone` `[a-z0-9:_-]{0,32}`, a cause key `[a-z0-9_.-]{1,32}`) or `frames = 0` is a 422; numbers are clamped to sane
+  ranges (frame times ≤ 10 s, fps ≤ 1000, DPR 0.25–8, screen ≤ 16384, …); `gpu` loses control characters and is cut
+  to 160 characters; a browser or OS outside the known families is stored as `other`. The GPU vendor (`nvidia`, `amd`,
+  `intel`, `apple`, `qualcomm`, `arm`, `imagination`, `microsoft`, `software`, `other`) is derived from `gpu`.
+- **One row per session** (`perf_reports`, keyed by `session_id`): the reports are cumulative, so a later one
+  replaces the earlier and counts `reports`. **No account, character, e-mail, IP or user agent is stored.**
+- **Rate limits** (Redis, fail open): 30 a 10 minutes per IP (`rl:perf.report:ip:<sha256 of the IP>`, counted before
+  the body is read, so garbage counts too) and 12 an hour per session id. 429 `RATE_LIMITED` with `Retry-After`.
+- **Kept 30 days:** the `perf.prune` job (03:30 daily) deletes older rows.
+- **Summary** (`GET /v1/admin/perf/summary?days=7`, admin bearer, `metrics.read`, `adminPerfSummary`; or
+  `rb_bin_cli perf summary [days]`): over the last 1–30 days, grouped by OS, browser and GPU vendor (with a total
+  row): sessions, minutes played, the median of the sessions' p50 frame time, the median and the worst-5 % of their
+  p95, mean fps, frames over 50 and 100 ms a minute (weighted by play time), and the top hitch causes. The JSON has a
+  `text` field with the same table the CLI prints.
+
 ---
 
 ## 6. Concurrency rules (all crates)

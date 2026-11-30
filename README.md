@@ -199,6 +199,8 @@ stack ([debug kit](docs/debug-kit.md)).
   ([mmo.md §11.7](docs/specs/mmo.md), variables in [deploy.md](docs/deploy.md)). `pnpm e2e wanderers` runs it.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
   (`/v1/admin/...`, GM commands).
+- Players' anonymous performance reports (`POST /v1/perf/reports`, server.md §5.12): `cargo run -p rb_bin_cli -- perf
+summary [days]` prints the summary by OS, browser and GPU vendor (also `GET /v1/admin/perf/summary`, admin bearer).
 - If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open
   `http://localhost:5173/play/?api=http://localhost:<port>/v1`.
 

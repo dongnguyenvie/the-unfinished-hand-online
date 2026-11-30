@@ -7,6 +7,7 @@ import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../sh
 import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
+import { perfReportsOn, setPerfReports } from './perf-report';
 import {
   CAMERA_PRESETS,
   FRAME_RATES,
@@ -389,6 +390,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
               </div>
             </div>
           )}
+
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.perfReports')}</strong>
+              <small>{t('mmo.settings.perfReportsHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${perfReportsOn.value === on ? 'on' : ''}`}
+                  aria-pressed={perfReportsOn.value === on}
+                  data-testid={on ? 'perf-reports-on' : 'perf-reports-off'}
+                  onClick={() => setPerfReports(on)}
+                >
+                  {t(on ? 'mmo.settings.perfReportsOn' : 'mmo.settings.perfReportsOff')}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div class="setting keys">
             <div>
