@@ -641,5 +641,33 @@
         }
       }
     ]
+  },
+  {
+    "id": "roughsketch",
+    "range": [0.3, 0.5],
+    "format": "pct",
+    "slots": ["weapon", "amulet", "ring"],
+    "effects": [
+      {
+        "trigger": {
+          "on": "kill",
+          "chance": 0.25,
+          "icd": 1,
+          "actions": [
+            {
+              "sketch": {
+                "pet": "draftsword",
+                "count": 1,
+                "cap": 2,
+                "power": {
+                  "x": 1
+                },
+                "duration": 8
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 ]

@@ -5,9 +5,9 @@
 //! [`Blast`], [`Area`] or [`Trap`] that carries the cast with it. Dashes move in the movement
 //! step ([`run_dash`]).
 
-use rb_sim_content::combat::{Behavior, SkillDef, Targeting};
+use rb_sim_content::combat::{Behavior, PetPool, SkillDef, Targeting};
 use rb_sim_content::common::{Element, SkillTag};
-use rb_sim_content::ids::ParamId;
+use rb_sim_content::ids::{ParamId, PetId};
 use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
 use crate::rpg::build::CompiledParams;
@@ -31,7 +31,7 @@ const SHOT_RADIUS: f32 = 0.45;
 /// Monsters one missile can reach in one tick.
 const SHOT_CONTACTS: usize = 48;
 /// Words of a shot's companion bitset: every pet slot of a full zone.
-const PET_WORDS: usize = crate::zone::world::MAX_AVATARS * pets::PET_SLOTS / 64;
+const PET_WORDS: usize = crate::zone::world::MAX_AVATARS * pets::POOL_PER_AVATAR / 64;
 /// A missile contact that is an avatar slot, not a monster (monster slots stay below it).
 const AVATAR_CONTACT: u16 = 0x8000;
 /// A shot contact on an enemy tamer companion: `PET_CONTACT | pet slot` (PvP).
@@ -721,8 +721,10 @@ pub(crate) enum Partner {
     Monster(MonsterRef),
 }
 
-/// `with` from which a swap also takes a monster. Below it (0 a companion, 1 a soldier) only a
-/// creature of the caster; a swap with a foe takes one of those too.
+/// `with` from which a swap also takes a sketch soldier (0: only a companion).
+const WITH_SOLDIER: f32 = 1.0;
+/// `with` from which a swap also takes a monster. Below it only a creature of the caster; a
+/// swap with a foe takes one of those too.
 const WITH_FOE: f32 = 2.0;
 
 /// The partner of a `swap` cast and the cast's aim turned onto where it stands: of those within
@@ -751,8 +753,15 @@ pub(crate) fn swap_partner(
             best = Some((score, partner, x, z));
         }
     };
-    for i in 0..pets::PET_SLOTS {
-        let p = pets::Pets::slot_of(a, i);
+    // The roster slots come first among a caster's own, then the soldiers'. The story
+    // companion's slot is not among them.
+    let mine = if with >= WITH_SOLDIER {
+        pets::POOL_PER_AVATAR
+    } else {
+        pets::PET_SLOTS
+    };
+    for i in 0..mine {
+        let p = w.pets.owned_slot(a, i);
         let pet = &w.pets.list[p];
         if pet.live() {
             offer(Partner::Pet(p as u16), pet.x, pet.z, pet.radius);
@@ -903,12 +912,52 @@ fn swap_wake(w: &mut ZoneWorld, ctx: &CastCtx, at: (f32, f32)) {
 // ---------------------------------------------------------------------------------------------
 // The tamer's companion behaviours (`pets`, `docs/content/variety.md`)
 
-/// `summon`: sketch `count` of the skill's `pet`.
+/// `summon`: sketch `count` of the skill's `pet`. A `sketch` pet is a soldier (#189), with
+/// `escorts` of the skill's `escort` beside it.
 fn summon(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
-    if let Some(kind) = def.pet {
-        let n = count_of(ctx, w.skills.keys.count, 1.0);
-        pets::summon(w, ctx.owner as usize, kind, n);
+    let Some(kind) = def.pet else {
+        return;
+    };
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    let n = count_of(ctx, k.count, 1.0);
+    if !is_soldier(w, kind) {
+        pets::summon(w, a, kind, n);
+        return;
     }
+    let source = if ctx.val(k.outside) > 0.0 {
+        pets::DraftSource::Extra
+    } else {
+        pets::DraftSource::Skill
+    };
+    let soldier = pets::Soldier {
+        life: 1.0 + ctx.val(k.toughness),
+        threat: ctx.or(k.threat, 1.0),
+        reach: ctx.or(k.pet_range, 1.0),
+        slow: ctx.val(w.keys.p.slow),
+        slow_dur: ctx.val(w.keys.p.slow_dur),
+        burst: ctx.val(k.ink_burst),
+        ..pets::Soldier::plain(source)
+    };
+    let seconds = ctx.val(k.duration);
+    let escorts = ctx.val(k.escorts).round().max(0.0) as u32;
+    for (kind, n) in [(Some(kind), n), (def.escort, escorts)] {
+        if let Some(kind) = kind
+            && n > 0
+        {
+            let cap =
+                w.db.pets
+                    .get(kind.index())
+                    .map_or(0, |d| usize::from(d.cap));
+            pets::draft(w, a, kind, n, cap, seconds, soldier);
+        }
+    }
+}
+
+fn is_soldier(w: &ZoneWorld, kind: PetId) -> bool {
+    w.db.pets
+        .get(kind.index())
+        .is_some_and(|d| d.pool == PetPool::Sketch)
 }
 
 /// `command`: `order` 0 sends the companions at the cast's target (faster for `duration` by

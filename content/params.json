@@ -385,5 +385,23 @@
   },
   {
     "id": "steady"
+  },
+  {
+    "id": "escorts"
+  },
+  {
+    "id": "outside"
+  },
+  {
+    "id": "toughness"
+  },
+  {
+    "id": "threat"
+  },
+  {
+    "id": "petRange"
+  },
+  {
+    "id": "inkBurst"
   }
 ]

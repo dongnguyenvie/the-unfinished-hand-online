@@ -104,6 +104,12 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M10 10c5-2 7 3 2 14M19 10c5-2 7 3 2 14M28 18c4-2 5 2 1 10M34 18c4-2 5 2 1 10" stroke="${c}" stroke-width="4"/><path d="M6 34h22" stroke-dasharray="3 3"/>`,
   palimpsest: (c) =>
     `<path d="M7 11l22-5 5 24-22 5z" fill="${c}"/><path d="M10 9h22v26H10z" fill="${PAPER}" opacity="0.82"/><path d="M14 16h14M14 22h14M14 28h9" stroke-width="1.4"/><path d="M13 31l16-19" stroke="${RED}" stroke-width="2.4"/>`,
+  draftsword: (c) =>
+    `<path d="M9 31L29 9l3 4-20 21z" fill="${c}"/><path d="M12 23l10 10" stroke-width="3"/><path d="M29 9l5-5-2 9" stroke-dasharray="3 2"/><path d="M5 37c8-2 14 1 22-2" stroke-width="1.2" stroke-dasharray="4 3"/>`,
+  draftbow: (c) =>
+    `<path d="M13 4c18 6 18 26 0 32" stroke="${c}" stroke-width="4.4"/><path d="M13 4v32" stroke-width="1.2" stroke-dasharray="3 2"/><path d="M5 20h30M35 20l-6-4M35 20l-6 4M5 20l4-4M5 20l4 4" stroke-width="2"/>`,
+  firstdraft: (c) =>
+    `<path d="M8 5h24v30H8z" fill="${PAPER}"/><circle cx="14" cy="14" r="3" fill="${c}"/><circle cx="26" cy="14" r="3" fill="${c}"/><circle cx="20" cy="23" r="3.6" fill="${c}"/><path d="M14 17v10M26 17v10M20 27v6" stroke-width="1.8"/><path d="M4 38l32-34" stroke="${RED}" stroke-width="2.2" stroke-dasharray="6 3"/>`,
   redpen: (c) =>
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
   blankpage: (c) =>

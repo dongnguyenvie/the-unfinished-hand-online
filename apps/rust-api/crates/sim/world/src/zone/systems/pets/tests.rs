@@ -274,3 +274,12 @@ fn a_companion_crits_with_its_owners_crit_chance() {
         .any(|e| e.kind == ZoneEventKind::Damage && e.flags & event_flags::CRIT != 0);
     assert!(crit, "a certain crit shows on the hit");
 }
+
+/// A story companion takes its avatar's first roster wire id, so no class may have both.
+#[test]
+fn only_the_tamer_keeps_a_roster() {
+    let w = world(1);
+    for (i, keeps) in w.pets.keepers.iter().enumerate() {
+        assert_eq!(*keeps, w.pets.tamer == Some(i as u16), "class {i}");
+    }
+}

@@ -10,7 +10,7 @@ use rb_sim_content::common::{
     BaseSlot, Element, ItemKind, MonsterRank, Rarity, SkillCategory, SkillTag, SlotGroup,
 };
 use rb_sim_content::ids::{
-    AffixId, AspectId, ClassId, GemId, ItemBaseId, MaterialId, MonsterId, ParamId, SkillId,
+    AffixId, AspectId, ClassId, GemId, ItemBaseId, MaterialId, MonsterId, ParamId, PetId, SkillId,
     StatusId, UniqueId, ZoneId,
 };
 use rb_sim_content::items::{AffixDef, AffixScale, ItemBaseDef, UniqueDef, ValueFormat};
@@ -399,6 +399,13 @@ pub enum ResolvedTriggerAction {
         pct: f32,
         duration: f32,
     },
+    Sketch {
+        pet: PetId,
+        count: u8,
+        cap: u8,
+        power: f32,
+        duration: f32,
+    },
 }
 
 impl ResolvedTriggerAction {
@@ -438,6 +445,19 @@ impl ResolvedTriggerAction {
             },
             TriggerAction::Barrier { pct, duration } => Self::Barrier {
                 pct: pct.eval(x, 1.0),
+                duration: duration.eval(x, 1.0),
+            },
+            TriggerAction::Sketch {
+                pet,
+                count,
+                cap,
+                power,
+                duration,
+            } => Self::Sketch {
+                pet,
+                count,
+                cap,
+                power: power.eval(x, 1.0),
                 duration: duration.eval(x, 1.0),
             },
         }

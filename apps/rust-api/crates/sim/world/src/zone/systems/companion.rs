@@ -193,6 +193,7 @@ pub(crate) fn numbers(w: &ZoneWorld, a: usize, role: usize) -> Option<PetNumbers
         damage: damage.max(0.0),
         armor,
         haste: (1.0 + effect(w, a, CompanionEffect::Haste)).clamp(0.3, 3.0),
+        weapon: d.weapon_share,
     })
 }
 

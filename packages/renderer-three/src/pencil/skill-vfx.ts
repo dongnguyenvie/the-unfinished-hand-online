@@ -247,6 +247,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [flat('sheet', 'self', 3.2, 1.1, DUST), flat('scrawl', 'self', 5, 1.2, VIOLET)],
     scatter: scatter('leaf', 'self', 18, WHITE, 5, 2.6),
   },
+  draft_sword: {
+    stamps: [flat('scrawl', 'self', 2, 0.8, INK)],
+    scatter: scatter('mote', 'self', 6, INK),
+  },
+  draft_archer: {
+    stamps: [flat('scrawl', 'self', 2, 0.8, VIOLET)],
+    scatter: scatter('mote', 'self', 6, INK),
+  },
+  first_draft: {
+    stamps: [flat('sheet', 'self', 4, 1.2, DUST), flat('scrawl', 'self', 5.5, 1.3, INK)],
+    scatter: scatter('leaf', 'self', 14, WHITE, 4, 2.4),
+  },
   redpen: {
     stamps: [flat('loop', 'self', 0, 1.2, RED), flat('zone', 'self', 0, 1.2, RED)],
     scatter: scatter('spark', 'self', 12, RED, 4, 2),
