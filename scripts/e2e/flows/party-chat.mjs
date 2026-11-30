@@ -4,9 +4,19 @@
 // a tap on a member row that targets them and a second that opens their Details card (client.md §11.2), Theo sau
 // from that card (desktop: the row's "Chi tiết"; phone: the second tap) starting a follow that the badge's Dừng ends,
 // and leaving through the frame. The default 'All' chat tab shows say and party lines together, tagged by channel,
-// its picker sends on Party, and on the phone party lines float over the game clear of the party frame.
+// its picker sends on Party, and on the phone party lines show on the chat preview plate clear of the party frame,
+// and of a party of three's frame and a tamer's companion card, sideways and upright.
 import { sleep } from '../lib/stack.mjs';
-import { chatFeedBox, hudOverlaps, openCard, partyFit, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
+import {
+  chatPreviewBox,
+  hudOverlaps,
+  openCard,
+  partyFit,
+  personCard,
+  seeOther,
+  stores,
+  untilTrue,
+} from '../lib/page.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
 const PHONES = [PHONE, { width: 667, height: 290 }, { width: 667, height: 375 }];
@@ -287,7 +297,7 @@ export default {
     });
 
     await c.step(
-      "B's phone: party lines float over the game clear of the party frame, folded and open, at 844x390 and 667x290",
+      "B's phone: party lines show on the chat preview clear of the party frame, folded and open, at 844x390 and 667x290",
       async ({ shot }) => {
         // B never picked a tab: the chat opens on 'All'.
         const tab = await stores(b, (s) => s.social.tab.value);
@@ -309,23 +319,24 @@ export default {
               },
               text,
             );
-            await untilTrue('the party line in the feed', () =>
+            await untilTrue('the party line on the chat preview', () =>
               b.page.evaluate(
-                (t) => globalThis.document.querySelector('[data-testid=chat-feed]')?.textContent.includes(t) ?? false,
+                (t) =>
+                  globalThis.document.querySelector('[data-testid=chat-preview]')?.textContent.includes(t) ?? false,
                 text,
               ),
             );
             await sleep(500);
-            const f = await chatFeedBox(b);
+            const f = await chatPreviewBox(b);
             const label = `${open ? 'open' : 'folded'} ${size(v)}`;
-            await shot(b, `chat-feed-party-${open ? 'open' : 'folded'}-${size(v)}`);
-            c.assert(f.over.length === 0, `${label}: the feed ${f.box.join(',')} covers ${f.over.join(', ')}`);
-            c.assert(!f.taps && !f.plate, `${label}: the feed takes taps or has a plate`);
+            await shot(b, `chat-preview-party-${open ? 'open' : 'folded'}-${size(v)}`);
+            c.assert(f.over.length === 0, `${label}: the preview ${f.box.join(',')} covers ${f.over.join(', ')}`);
+            c.assert(f.taps && f.plate, `${label}: the preview takes no taps or has no plate`);
             c.assert(
               f.lines.some((l) => l.cls === 'party' && !l.cut),
               `${label}: ${JSON.stringify(f.lines)}`,
             );
-            out.push(`${label}: feed [${f.box.join(',')}], party [${(await frame(b)).box.join(',')}]`);
+            out.push(`${label}: preview [${f.box.join(',')}], party [${(await frame(b)).box.join(',')}]`);
           }
         }
         await b.page.setViewportSize(PHONE);
@@ -388,6 +399,145 @@ export default {
         await sleep(800);
         await shot(a, 'invite-badge-panel');
         return `B "${one.head}": folded ${folded}; open ${open}; full HUD ${full}; A has the badge`;
+      },
+    );
+
+    await c.step(
+      "A tamer's phone in a party of three with its companion out: the chat preview stays clear of the party frame " +
+        '(844x390, 667x290, folded and open), then of the pet card once alone, sideways and upright (390x844, 375x667)',
+      async ({ shot }) => {
+        const tam = await c.newPlayer({ name: 'Tamsin', cls: 'tamer', locale: 'vi', screen: PHONE, query: '&touch=1' });
+        const cato = await c.newPlayer({ name: 'Cato' });
+        await c.debug.op(tam.id, 'god', { on: true });
+        for (const p of [a, cato]) {
+          c.assert(await stores(tam, (s, name) => s.social.inviteToParty(name), p.character.name), 'invite refused');
+          await untilTrue(
+            `the invite to reach ${p.name}`,
+            async () => {
+              await stores(p, (s) => s.social.refresh());
+              return stores(
+                p,
+                (s, from) => s.social.overview.value?.invites?.some((i) => i.fromName === from),
+                tam.character.name,
+              );
+            },
+            { timeoutMs: 30_000, everyMs: 1_500 },
+          );
+          c.assert(
+            await stores(
+              p,
+              (s, from) => s.social.accept(s.social.overview.value.invites.find((i) => i.fromName === from)),
+              tam.character.name,
+            ),
+            `${p.name} could not accept`,
+          );
+        }
+        await untilTrue(
+          'a party of three on the tamer',
+          () =>
+            stores(tam, async (s) => {
+              await s.social.refresh();
+              return (s.social.overview.value?.party?.members.length ?? 0) >= 3;
+            }),
+          { timeoutMs: 30_000, everyMs: 1_500 },
+        );
+        // Skills are off in town: sketch the companion out on the road, as the audio flow does.
+        await c.debug.op(tam.id, 'teleport', { x: 90, z: 60 });
+        await sleep(1500);
+        // On touch the pet card yields to the party frame (it shows again once the tamer is alone): the companion is
+        // out when the card, shown or not, holds a live entry.
+        await untilTrue(
+          "the tamer's companion",
+          async () => {
+            if ((await tam.page.locator('#pets .mmo-pet[data-pet]').count()) > 0) return true;
+            await tam.cast(1);
+            return false;
+          },
+          { timeoutMs: 30_000, everyMs: 2_000 },
+        );
+        // Three channels: World (Cato), party (A), a whisper (Cato to the tamer).
+        const said = ['Ai bán đá nâng cấp không?', 'Tổ đội ra cổng làng nhé', 'Mình gửi riêng bạn nè'];
+        await stores(
+          cato,
+          async (s, t) => {
+            s.social.openTab('world');
+            s.social.draft.value = t;
+            await s.social.say();
+          },
+          said[0],
+        );
+        await stores(
+          a,
+          async (s, t) => {
+            s.social.openTab('party');
+            s.social.draft.value = t;
+            await s.social.say();
+          },
+          said[1],
+        );
+        await stores(
+          cato,
+          async (s, [t, name]) => {
+            if (await s.social.whisper(name)) {
+              s.social.draft.value = t;
+              await s.social.say();
+            }
+          },
+          [said[2], tam.character.name],
+        );
+        await untilTrue('the three lines on the preview', () =>
+          tam.page.evaluate(
+            (t) =>
+              t.every((x) => globalThis.document.querySelector('[data-testid=chat-preview]')?.textContent.includes(x)),
+            said,
+          ),
+        );
+        const out = [];
+        const check = async (label) => {
+          await sleep(800);
+          const f = await chatPreviewBox(tam);
+          c.assert(f, `${label}: no chat preview`);
+          c.assert(f.over.length === 0, `${label}: the preview ${f.box.join(',')} covers ${f.over.join(', ')}`);
+          const hud = (await hudOverlaps(tam)).filter((h) => h.includes('chat-preview'));
+          c.assert(hud.length === 0, `${label}: ${hud.join('; ')}`);
+          c.assert(f.lines.filter((l) => !l.cut).length >= 1, `${label}: no line shows`);
+          const kinds = f.lines.map((l) => l.cls).join('/');
+          await shot(tam, `chat-preview-party3-pet-${label.replace(/ /g, '-')}`);
+          out.push(`${label}: [${f.box.join(',')}] ${kinds}`);
+        };
+        for (const open of [false, true]) {
+          for (const v of [PHONE, PHONES[1]]) {
+            await tam.page.setViewportSize({ width: v.width, height: v.height });
+            await sleep(400);
+            const isFolded = (await frame(tam))?.cls.includes('folded');
+            if (open && isFolded) await tam.page.locator('[data-testid=party-head]').tap();
+            if (!open && !isFolded) await tam.page.locator('[data-testid=party-head]').tap();
+            await check(`${open ? 'open' : 'folded'} ${size(v)}`);
+          }
+        }
+        // Alone again, the tamer's pet card shows in the frame's place: the preview stays clear of it too.
+        c.assert(await stores(tam, (s) => s.social.leaveParty()), 'the tamer could not leave');
+        await tam.page.locator('#party').waitFor({ state: 'detached', timeout: 15_000 });
+        await tam.page.locator('#pets').waitFor({ state: 'visible', timeout: 15_000 });
+        for (const v of [PHONE, PHONES[1]]) {
+          await tam.page.setViewportSize({ width: v.width, height: v.height });
+          await check(`pet card ${size(v)}`);
+        }
+        await tam.page.setViewportSize({ width: 390, height: 844 });
+        const play = tam.page.locator('[data-testid=rotate-play-upright]');
+        await play.waitFor({ state: 'visible', timeout: 15_000 });
+        await play.tap();
+        await tam.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+        for (const v of [
+          { width: 390, height: 844 },
+          { width: 375, height: 667 },
+        ]) {
+          await tam.page.setViewportSize(v);
+          await check(`upright ${size(v)}`);
+        }
+        await tam.close();
+        await cato.close();
+        return out.join('; ');
       },
     );
   },

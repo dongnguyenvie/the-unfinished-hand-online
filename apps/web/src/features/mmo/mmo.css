@@ -507,8 +507,8 @@ body:not(.touch) .hud-left #chat #log {
   user-select: text;
   -webkit-user-select: text;
 }
-/* The channel colours (client.md §9.5), shared by the chat log and the phone's feed (chat-channels.ts). Each is at
-   least 4.5:1 on the paper the log is printed on and the feed's paper halo. */
+/* The channel colours (client.md §9.5), shared by the chat log and the phone's chat preview (chat-channels.ts). Each is
+   at least 4.5:1 on the paper the log is printed on and the preview's paper halo. */
 :root {
   --chat-say: var(--ink);
   --chat-yell: var(--red-ink);
@@ -519,23 +519,23 @@ body:not(.touch) .hud-left #chat #log {
   --chat-system: var(--dim);
 }
 #log p.yell,
-.chat-feed p.yell {
+.chat-preview .yell {
   color: var(--chat-yell);
 }
 #log p.party,
-.chat-feed p.party {
+.chat-preview .party {
   color: var(--chat-party);
 }
 #log p.guild,
-.chat-feed p.guild {
+.chat-preview .guild {
   color: var(--chat-guild);
 }
 #log p.whisper,
-.chat-feed p.whisper {
+.chat-preview .whisper {
   color: var(--chat-whisper);
 }
 #log p.zone,
-.chat-feed p.zone {
+.chat-preview .zone {
   color: var(--chat-zone);
 }
 #log p.system {
@@ -3295,7 +3295,7 @@ body #ui {
   bottom: calc(-1 * var(--gap-b, 0px));
 }
 
-/* Chat: a button, folded (the newest lines float above it, `.chat-feed` below), as wide as itself so the ground beside
+/* Chat: a button, folded (the last lines show on a plate above it, `.chat-preview` below), as wide as itself so the ground beside
    it takes taps; open, a sheet on the left with the log, the tabs and the line to write in. */
 body.touch #chat {
   position: absolute;
@@ -3450,17 +3450,17 @@ body.touch #chat.open .chat-send {
   font-size: 16px;
 }
 
-/* The chat feed (chat-feed.tsx, client.md §9.5): with the sheet closed, the newest player lines float over the game
-   above the chat button, right of the stick's resting place: text only, no plate, in the log's channel colours with a
-   paper halo (the paper they are printed on in the log), so a line reads on bright stone and dark grass alike and
-   keeps the log's contrast; taps pass through. Its box is set by the variables below
-   (nudge them, not the rules, when a plate moves): the bottom-left corner, the width, and the height it may fill
-   (an older line that does not fit whole there is hidden; on a short screen it is lower, so it stays under the banners
-   of the top slot). The interact prompt sits over the chat button, so
-   the feed starts above it while it shows, in the same top edge. A party or pet frame in the left column (folded to
-   its pill or open down to the stick) keeps the feed to its right and a little narrower. Each line fades in, stays and
-   fades out over its life (8 s, whispers and party 12 s), set inline with a negative delay of its age when it
-   mounts. */
+/* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, a small translucent paper plate over the
+   game above the chat button, right of the stick's resting place, holds the last 3 player lines of 'Tất cả', one row
+   each in the log's channel colours (with a paper halo, so a line keeps the log's contrast where the plate lets a dark
+   night through), newest at the bottom, or a dim hint when nobody has spoken. A tap on it opens the sheet on 'Tất cả';
+   the chevron on its right folds it to the newest line; "+N" in its corner counts the lines since the sheet last
+   closed that it does not show. Only the plate takes taps: the game around it does. Its box is set by the variables
+   below (nudge them, not the rules, when a plate moves): the bottom-left corner, the width, and the height it may fill
+   (an older line that does not fit is hidden; on a short screen it is lower, so it stays under the banners of the top
+   slot). The interact prompt sits over the chat button, so the plate starts above it while it shows, still 3 lines
+   tall (on a short screen in the same top edge: one line left). A party or pet frame in the left column (folded to its pill or open down to
+   the stick) keeps the plate to its right and a little narrower. A new line lights up once (`.fresh`). */
 body.touch {
   --chat-feed-left: calc(var(--sl) + 38 * var(--u));
   --chat-feed-bottom: calc(var(--sb) + 48px);
@@ -3473,8 +3473,9 @@ body.touch.hud-compact {
 }
 body.touch:has(#prompt) {
   --chat-feed-lift: 52px;
+  --chat-feed-h: calc(min(30vh, 136px) + 52px);
 }
-body.touch .hud-left:has(#party, #pets) .chat-feed {
+body.touch .hud-left:has(#party, #pets) .chat-preview {
   --chat-feed-left: calc(var(--sl) + 18px + var(--frame-w, 226px));
   --chat-feed-w: min(30vw, 260px);
 }
@@ -3484,112 +3485,165 @@ body.touch #chat.folded {
 body.touch #chat.folded #log {
   display: none;
 }
-.chat-feed {
+.chat-preview {
   position: absolute;
-  z-index: 1;
+  /* Over the quest arrow (#guide-arrow, z-index 1), which circles the hero and crosses the plate at some angles: a
+     tap on the plate always opens the chat; the arrow still shows through the paper. */
+  z-index: 2;
   left: var(--chat-feed-left);
   bottom: calc(var(--chat-feed-bottom) + var(--chat-feed-lift));
   width: var(--chat-feed-w);
-  max-height: max(0px, calc(var(--chat-feed-h) - var(--chat-feed-lift)));
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  background: rgba(241, 235, 220, 0.86);
+  border: 1.2px solid rgba(98, 60, 30, 0.55);
+  border-radius: var(--wobble);
+  box-shadow: 1px 2px 0 rgba(98, 60, 30, 0.15);
+  pointer-events: auto;
+}
+body.contrast .chat-preview {
+  background: var(--paper);
+  border-color: var(--pen);
+}
+.chat-preview-lines {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: max(26px, calc(var(--chat-feed-h) - var(--chat-feed-lift) - 3px));
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  gap: 2px;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 3px 0 3px 7px;
   overflow: hidden;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--chat-say);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.chat-preview-line {
+  flex: none;
+  display: block;
+  margin: 0 -2px;
+  padding: 0 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--chat-say);
+  border-radius: 3px;
+  text-shadow:
+    -1px 0 0 var(--paper),
+    1px 0 0 var(--paper),
+    0 -1px 0 var(--paper),
+    0 1px 0 var(--paper),
+    0 0 3px var(--paper);
+}
+/* An older line that does not fit (chat-preview.tsx `fitLines`). */
+.chat-preview-line.cut {
+  display: none;
+}
+.chat-preview-line.hint {
+  color: var(--dim);
+  font-style: italic;
+}
+.chat-preview-line b {
+  font-weight: inherit;
+}
+.chat-preview-line .chat-tag {
+  font-size: 0.9em;
+}
+.chat-preview-line.fresh {
+  animation: chat-preview-new 1.4s ease-out both;
+}
+@keyframes chat-preview-new {
+  0% {
+    background: rgba(214, 170, 70, 0.55);
+  }
+  100% {
+    background: rgba(214, 170, 70, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-preview-line.fresh {
+    animation: none;
+  }
+}
+/* The fold chevron: a strip down the plate's right edge, the whole height (one row folded) and 28 px wide. */
+.chat-preview-fold {
+  flex: none;
+  width: 28px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 0 3px;
+  background: none;
+  border: 0;
+  border-left: 1px dashed rgba(98, 60, 30, 0.35);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--pen);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.chat-preview-more {
+  position: absolute;
+  top: -9px;
+  right: 22px;
+  min-width: 18px;
+  padding: 0 5px 1px;
+  box-sizing: border-box;
+  background: var(--red-ink);
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #fff;
+  text-align: center;
   pointer-events: none;
 }
 /* Held upright (the upright HUD at the end of this file): the stick, the chat button and the arc fill the bottom and
-   the banner column (target, toasts, the first-steps card, the talk prompt) stacks up from the controls, so the feed
-   hangs from the top of that column instead (`--banner-top`, under the tracker chip and the party pill) on the left,
-   where the column is empty but for a tall stack. An open party or pet frame runs down the left side: the feed then
-   takes the right side beside it. */
+   the banner column (target, toasts, the first-steps card, the talk prompt) stacks up from the controls, so the plate
+   hangs from the top of that column instead (`--banner-top`, under the tracker chip and the party pill) on the left.
+   An open party or pet frame runs down the left side: the plate then takes the right side beside it. The banner column
+   starts under the plate (`--chat-preview-h`: its height and a 4 px gap), so a tall stack is cut there, never laid over
+   it. */
 @media (orientation: portrait) {
-  body.touch.upright .chat-feed {
+  body.touch.upright:has(.chat-preview) {
+    --chat-preview-h: 66px;
+  }
+  body.touch.upright:has(.chat-preview.one) {
+    --chat-preview-h: 30px;
+  }
+  body.touch.upright .chat-preview {
     top: var(--banner-top);
     bottom: auto;
     left: calc(6px + var(--sl));
     width: min(64vw, 280px);
+  }
+  body.touch.upright .chat-preview-lines {
     max-height: min(18vh, 136px);
   }
-  body.touch.upright .hud-left:has(#party.open, #pets) .chat-feed {
+  body.touch.upright .hud-left:has(#party.open, #pets) .chat-preview {
     left: auto;
     right: calc(6px + var(--sr));
     width: calc(100vw - 244px - var(--sl) - var(--sr));
   }
 }
-/* A line that does not fit whole (chat-feed.tsx `cutLines`). */
-.chat-feed p.cut {
-  visibility: hidden;
-}
-/* A short screen: the feed stays under the top slot's banners, and with the interact prompt up it has about one row
-   left: one row a line. */
+/* A short screen: the plate stays under the top slot's banners. With the full HUD the quest tracker reaches down to the
+   interact prompt over the stick, so the plate moves right of the left column (the tracker's 226 px), clear of the
+   potions. */
 @media (max-height: 330px) {
-  body.touch {
+  body.touch,
+  body.touch:has(#prompt) {
     --chat-feed-h: min(26vh, 136px);
   }
-  body.touch:has(#prompt) .chat-feed p {
-    display: block;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-}
-.chat-feed p {
-  flex: none;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  margin: 0;
-  padding: 1px 3px;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  line-height: 1.2;
-  color: var(--chat-say);
-  text-align: left;
-  text-shadow:
-    -1px -1px 0 var(--paper),
-    0 -1px 0 var(--paper),
-    1px -1px 0 var(--paper),
-    -1px 0 0 var(--paper),
-    1px 0 0 var(--paper),
-    -1px 1px 0 var(--paper),
-    0 1px 0 var(--paper),
-    1px 1px 0 var(--paper),
-    0 0 2px var(--paper),
-    0 0 4px var(--paper);
-  animation: chat-feed-life 8s linear both;
-}
-.chat-feed b {
-  font-weight: inherit;
-}
-.chat-feed .chat-tag {
-  font-size: 0.9em;
-}
-@keyframes chat-feed-life {
-  0% {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  3% {
-    opacity: 1;
-    transform: none;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  @keyframes chat-feed-life {
-    0%,
-    88% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-    }
+  body.touch:not(.hud-compact):has(#tracker) {
+    --chat-feed-left: calc(var(--sl) + 246px);
+    --chat-feed-w: min(26vw, 180px);
   }
 }
 
@@ -4828,7 +4882,7 @@ body.touch .scrim > .panel .mmo-install-done {
     position: absolute;
     left: calc(6px + var(--sl));
     right: calc(6px + var(--sr));
-    top: var(--banner-top);
+    top: calc(var(--banner-top) + var(--chat-preview-h, 0px));
     bottom: calc(var(--controls-h) + 4px);
     display: flex;
     flex-direction: column;

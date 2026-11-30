@@ -51,7 +51,7 @@ export function hudOverlaps(p) {
     const plates = [
       ...d.querySelectorAll(
         '#status, #menu, #tracker, #compass, #place, #social-bar, #pk-timer, #economy-bar, #chat, #prompt, #guide, ' +
-          '#target, #party, #pets',
+          '#target, #party, #pets, .chat-preview',
       ),
     ].filter(shown);
     const out = [];
@@ -156,16 +156,16 @@ export async function openCard(p, rowSelector, name, { tap = false } = {}) {
   return personCard(p);
 }
 
-/** The phone's floating chat feed (chat-feed.tsx): its lines (`cut`: hidden, not fitting whole or under a banner),
- *  its box, the controls and plates the box overlaps and the banners a shown line lies under, and whether it takes
- *  taps or has a plate. */
-export function chatFeedBox(p) {
+/** The phone's chat preview (chat-preview.tsx): its lines (`cut`: hidden, not fitting), its box, the controls and
+ *  plates it overlaps and the banners a shown line lies under, whether it takes taps and has a plate, the hint, the
+ *  "+N" count and the fold. null without one. */
+export function chatPreviewBox(p) {
   return p.page.evaluate(() => {
     const d = globalThis.document;
-    const feed = d.querySelector('[data-testid=chat-feed]');
-    if (!feed) return null;
-    const r = feed.getBoundingClientRect();
-    const cs = globalThis.getComputedStyle(feed);
+    const box = d.querySelector('[data-testid=chat-preview]');
+    if (!box) return null;
+    const r = box.getBoundingClientRect();
+    const cs = globalThis.getComputedStyle(box);
     const meet = (a, b) => b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     const hit = (b) => meet(r, b);
     const sel =
@@ -174,25 +174,32 @@ export function chatFeedBox(p) {
     const over = [...d.querySelectorAll(sel)]
       .filter((el) => hit(el.getBoundingClientRect()))
       .map((el) => el.id || el.dataset.testid || el.className);
-    // A banner of the top slot may reach into the box: no line that shows may lie under it.
-    const shownLines = [...feed.querySelectorAll('p:not(.cut)')].map((el) => el.getBoundingClientRect());
+    const rows = [...box.querySelectorAll('.chat-preview-line')];
+    const shownLines = rows.filter((el) => !el.classList.contains('cut')).map((el) => el.getBoundingClientRect());
     for (const el of d.querySelectorAll('.hud-center > *')) {
       const b = el.getBoundingClientRect();
       if (shownLines.some((l) => meet(l, b))) over.push(`banner ${el.id || el.className}`);
     }
+    const hint = box.querySelector('.chat-preview-line.hint');
     return {
       box: [r.left, r.top, r.right, r.bottom].map(Math.round),
-      lines: [...feed.querySelectorAll('p')].map((el) => ({
-        text: el.textContent,
-        cls: el.classList[0] ?? '',
-        cut: el.classList.contains('cut'),
-        rows: Math.round(
-          el.getBoundingClientRect().height / Number.parseFloat(globalThis.getComputedStyle(el).lineHeight),
-        ),
-      })),
+      lines: rows
+        .filter((el) => !el.classList.contains('hint'))
+        .map((el) => ({
+          text: el.textContent,
+          cls: [...el.classList].find((c) => c !== 'chat-preview-line' && c !== 'fresh' && c !== 'cut') ?? '',
+          cut: el.classList.contains('cut'),
+          rows: Math.round(
+            el.getBoundingClientRect().height / Number.parseFloat(globalThis.getComputedStyle(el).lineHeight),
+          ),
+          ellipsis: el.scrollWidth > el.clientWidth,
+        })),
+      hint: hint?.textContent ?? '',
+      more: box.querySelector('[data-testid=chat-preview-more]')?.textContent ?? '',
+      folded: box.classList.contains('one'),
       over,
       taps: cs.pointerEvents !== 'none',
-      plate: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || Number.parseFloat(cs.borderTopWidth) > 0,
+      plate: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && Number.parseFloat(cs.borderTopWidth) > 0,
     };
   });
 }

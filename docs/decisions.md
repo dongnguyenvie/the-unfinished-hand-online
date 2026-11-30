@@ -1,5 +1,27 @@
 # Decisions
 
+## The phone's chat preview replaces the fading chat feed (2026-11-30)
+
+The owner played with the chat feed of PR #155 and still did not know what people were saying: its lines faded after
+8 to 12 s and nothing showed between them. Asked for: an always-visible preview of the 'Tất cả' chat on a phone, with
+"Trò chuyện" or a tap on the box opening the full sheet. Spec: client.md §9.5 (Chat preview).
+
+- **A persistent plate, not floating text.** The last 3 player lines stay on a small translucent paper plate until
+  newer ones push them out; there is no life or fade, so the time-derived fade of the feed (and its `animationend`
+  render) is gone. The plate makes the box readable as a "chat box" and tappable as one; the lines keep their channel
+  inks and a paper halo, because the plate lets a dark night through.
+- **One row a line.** Three fixed rows, ellipsised, keep the plate's height known (about 62 px), which is what lets it
+  fit above the chat button under the top banners at 290 px tall and lets the upright banner column start under it.
+- **The button stays.** "Trò chuyện" is the button the player already knows and it is the sheet's ✕ when open;
+  merging it into the plate would have moved the interact prompt, which sits over the button. The whole plate opens
+  the sheet as well, always on 'Tất cả' (a tap on a whisper or party line opening that tab was left out: a tap that
+  lands on a different tab by the line under the finger is hard to predict on three 18 px rows).
+- **"+N", not a dot.** The plate already shows the newest lines, so a plain unread dot says nothing; "+N" counts the
+  lines since the sheet last closed that it cannot show, i.e. how much the player would miss without opening it.
+- **The fold is per device**, in `localStorage` like the 'Tất cả' send picker: it is about the screen, not the player.
+- **The plate sits over the quest arrow.** The arrow circles the hero and crossed the plate's corner in the e2e run,
+  taking the fold's tap; the plate is the steady target, the arrow moves away as the hero turns.
+
 ## The rotate screen dressed as the title screen (2026-11-30)
 
 The owner found the upright phone's "turn your phone" screen flat: a beige page and an alarm-red box, the first thing a
