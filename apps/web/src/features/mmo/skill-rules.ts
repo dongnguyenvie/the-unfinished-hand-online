@@ -39,3 +39,20 @@ export function refusal(tree: readonly TreeNode[], ranks: readonly number[], at:
   if (left <= 0) return { why: 'noPoints' };
   return null;
 }
+
+/** Each skill rank above 1 adds this share of the base to its damage coefficients (`PASSIVE_RANK_STEP` in
+ *  `rb_sim_world::rpg::tree`). */
+export const RANK_STEP = 0.1;
+
+/** The params a skill's rank scales (`is_rank_scaled_param` in `rb_sim_world::rpg::build`). */
+export const rankScaled = (key: string): boolean =>
+  key.startsWith('coef') || key === 'zoneCoef' || key === 'explodeCoef';
+
+/** A skill's params at tree rank `rank` (1 and up): the rank-scaled ones grow by `RANK_STEP` of the base per rank.
+ *  Gear that adds ranks or changes params is not counted (the server's build is). */
+export function paramsAtRank(params: Readonly<Record<string, number>>, rank: number): Record<string, number> {
+  const grow = 1 + RANK_STEP * Math.max(0, rank - 1);
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(params)) out[k] = rankScaled(k) ? v * grow : v;
+  return out;
+}
