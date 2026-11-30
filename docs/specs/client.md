@@ -1545,9 +1545,18 @@ change.
   card is two columns inside the safe areas and 8 px clear of the window, the title, the Sign in / Create account tabs
   and Settings on the left, the form on the right with each label beside its field. Inputs are 40 px tall and print
   16 px (iOS does not zoom on focus); every tap target is 40 px or more. Sign in, Create account (username or email),
-  the code steps and Forgot password fit without scrolling. The create card stays beside the hero preview, with
-  smaller headings and class cards, and scrolls. In touch mode the title cards' header links, look chips and colour
-  swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on a desktop.
+  the code steps and Forgot password fit without scrolling. The hero cards (Chọn nhân vật, Tạo nhân vật; also the
+  realm and journey cards) are compact on a phone, upright (up to 760 px wide) or sideways (up to 500 px tall,
+  rotated mode too): the title is one line at 23 px, the header actions a row of small buttons beside it or under
+  it (never a stack); a hero row is one line, name and class beside Vào game and Xóa; a class card is two short
+  lines (the name with a locked class's level badge, then the tagline clamped to one line and the skill icons). The
+  hero list and the create card's choices (`.create-looks`: classes, description, look rows) scroll inside the card,
+  so "Nhân vật mới" and the name row with the create button (one line, under a dashed rule) are always in view.
+  Upright the hero preview keeps the top of the screen (at least 160 px or a third of it) and the card sits under
+  it, 8 px off the edges; sideways the card stays beside the preview. In touch mode the title cards' header links,
+  look chips and colour swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on
+  a desktop; `pnpm e2e mobile` checks Vào game and the create button in view at 390x844, 375x667, 360x740, 844x390
+  and 667x290 after Chơi dọc, and the desktop create card unchanged.
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
   Below the turning phone, a card says what to do when turning it changes nothing: the system's rotation lock is on.
   It shows the steps of this device's platform with a pen drawing of the switch (iOS and iPadOS: Control Centre's
