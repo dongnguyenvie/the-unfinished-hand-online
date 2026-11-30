@@ -1,5 +1,24 @@
 # Decisions
 
+## Trade compares the whole offered item; the smith shows locked recipes (2026-12-01)
+
+Two faults from the crafting audit.
+
+- **Trade swap.** The commit checked only each offered item's bag slot and uid. A player could offer a +7 item with
+  gems, let the partner look and confirm, then re-ink it down, unsocket or salvage-and-replace nothing but the stats,
+  and the partner got the weaker item with the same uid. The offer now keeps a copy of each item as it was offered
+  (`Offer::items`, `Copy`, no heap), and the commit cancels with `Changed` when any field differs. Only `fresh` (the
+  "new" mark, cleared by looking at the bag) may differ. Cancelling, not unlocking, matches the rest of the commit
+  checks; the partner sees the cancel and can offer again.
+- **Recipe gates in the UI.** 49 of 54 recipes wait on a chapter and 9 on a house and reputation, but `RECIPE_COST`
+  had no chapter and the list never checked either, so every craft button looked open and the server refused with
+  "locked". The client cannot read story flags, so the content compiler now writes `CHAPTER_DONE_QUEST` (the quest
+  whose stage sets each chapter's `done_flag`; all of them set it on the last stage) and `RECIPE_COST[].chapter`,
+  and the list locks a recipe whose quest is not in the journal's done set. The house and reputation come from the
+  house endpoint, read quietly each time a smith opens; until it answers, house recipes are not locked here (the
+  server still checks). `chapter_2` and `dog_ears_done` are set by no quest yet, so their recipes show as locked,
+  which is what the server does.
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).

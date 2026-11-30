@@ -873,6 +873,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'economy.forge.noReroll': 'Chỉ đồ Phép thuật, Hiếm và Huyền thoại mới đổi được thuộc tính.',
   'economy.forge.locked': 'đã khóa',
   'economy.forge.salvageGems': 'Ngọc đang khảm sẽ trở về túi ngọc.',
+  'economy.forge.chapter': 'Mở sau Chương {n}: {name}',
   'economy.forge.house': 'Cần {house}, danh vọng {rep}',
   'economy.forge.pickHint': 'Chọn một món trong túi để nâng cấp, đổi thuộc tính hoặc phân giải.',
   'economy.forge.wornHint': 'Hãy tháo ra trước: thợ chỉ làm với đồ trong túi.',

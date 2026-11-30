@@ -415,11 +415,11 @@ fn item_values(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s);
     let _ = writeln!(
         s,
-        "/** Per `RECIPE_KEYS` row: its gold, `[MATERIAL_KEYS row, count]` pairs, `HOUSE_KEYS` row (-1 none) and reputation. */"
+        "/** Per `RECIPE_KEYS` row: its gold, `[MATERIAL_KEYS row, count]` pairs, `CHAPTER_KEYS` row that must be done (-1 none), `HOUSE_KEYS` row (-1 none) and reputation. */"
     );
     let _ = writeln!(
         s,
-        "export const RECIPE_COST: readonly {{ gold: number; materials: readonly (readonly [number, number])[]; house: number; minRep: number }}[] = ["
+        "export const RECIPE_COST: readonly {{ gold: number; materials: readonly (readonly [number, number])[]; chapter: number; house: number; minRep: number }}[] = ["
     );
     for r in db.recipes.rows() {
         let mats: Vec<String> = r
@@ -427,17 +427,49 @@ fn item_values(s: &mut String, db: &ContentDb) {
             .iter()
             .map(|m| format!("[{}, {}]", m.material.index(), m.count))
             .collect();
+        let chapter = r.chapter.map_or(-1, |c| c.index() as i64);
         let house = r.house.map_or(-1, |h| h.index() as i64);
         let _ = writeln!(
             s,
-            "  {{ gold: {}, materials: [{}], house: {}, minRep: {} }},",
+            "  {{ gold: {}, materials: [{}], chapter: {}, house: {}, minRep: {} }},",
             r.gold,
             mats.join(", "),
+            chapter,
             house,
             r.min_rep
         );
     }
     let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    // The quest whose stage sets each chapter's done flag: the client's view of that flag (the server
+    // checks the flag itself, `crafting.rs`). -1 when no quest sets it yet.
+    let done_quests: Vec<String> = db
+        .chapters
+        .rows()
+        .iter()
+        .map(|c| {
+            db.quests
+                .rows()
+                .iter()
+                .position(|q| {
+                    q.stages.iter().any(|st| {
+                        st.on_complete.iter().any(|a| {
+                            matches!(a, rb_sim_content::quests::Action::SetFlag(f) if *f == c.done_flag)
+                        })
+                    })
+                })
+                .map_or_else(|| "-1".to_owned(), |i| i.to_string())
+        })
+        .collect();
+    let _ = writeln!(
+        s,
+        "/** Per `CHAPTER_KEYS` row: the quest whose completion sets the chapter's done flag (-1 none). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const CHAPTER_DONE_QUEST: readonly number[] = [{}];",
+        done_quests.join(", ")
+    );
     let _ = writeln!(s);
     let _ = writeln!(
         s,
