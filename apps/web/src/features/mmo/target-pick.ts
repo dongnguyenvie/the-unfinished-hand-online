@@ -1,7 +1,8 @@
-// Picking a monster to fight without aiming at it (issue 122, client spec §9.5): the touch Attack button, a skill key
+// Picking a foe to fight without aiming at it (issue 122, client spec §9.5): the touch Attack button, a skill key
 // pressed with no target, and Tab all go through here. The zone loop writes the live monsters in view into a `Foes`
-// list each frame (no allocation); the pickers read it at input rate. A player is never in the list: nothing here
-// ever picks one.
+// list each frame, and the other players in view (not in the party) into a second one with their zone flags (no
+// allocation); the pickers read them at input rate. Which players are hostile is the zone's call (`mmo-zone.ts`
+// `hostile`): outside PK a player is never picked.
 
 /** Tab looks no farther than the server lets a target be named (`MAX_TARGET_RANGE`). */
 export const TAB_RANGE = 40;
@@ -18,25 +19,34 @@ export class Foes {
   readonly z: Float32Array;
   /** 1 when drawn on the screen (`markSeen`). */
   readonly seen: Uint8Array;
+  /** The entity's zone flags (`zflags`), for a player list. */
+  readonly flags: Uint16Array;
 
   constructor(cap: number) {
     this.slot = new Int32Array(cap);
     this.x = new Float32Array(cap);
     this.z = new Float32Array(cap);
     this.seen = new Uint8Array(cap);
+    this.flags = new Uint16Array(cap);
   }
 
   clear(): void {
     this.n = 0;
   }
 
-  add(slot: number, x: number, z: number): void {
+  add(slot: number, x: number, z: number, flags = 0): void {
     if (this.n >= this.slot.length) return;
     const i = this.n++;
     this.slot[i] = slot;
     this.x[i] = x;
     this.z[i] = z;
     this.seen[i] = 1;
+    this.flags[i] = flags;
+  }
+
+  /** Adds entry `i` of `from` (input rate: the pickers build their candidate lists with it). */
+  copy(from: Foes, i: number): void {
+    this.add(from.slot[i] as number, from.x[i] as number, from.z[i] as number, from.flags[i] as number);
   }
 
   /** The entry of wire slot `slot`, or -1 when it is not a live monster in view. */

@@ -157,6 +157,8 @@ const BUS_CHANNEL: Record<string, number> = {
 /** A kept line matching a line already shown within this long (clock skew) is the same line. */
 const SAME_LINE_MS = 60_000;
 const DUEL_OFFER_MS = 30_000;
+/** How long a vendetta runs (`pvp::VENDETTA_MS`, mmo.md §15.10). */
+const VENDETTA_MS = 30 * 60_000;
 const CHAT_BYTES = 800;
 /** How often a typing flag is refreshed while the say field keeps text: under the room's timeout (`typing.rs`). */
 const TYPING_REFRESH_MS = 3_000;
@@ -227,6 +229,9 @@ export class Social {
   private quietEnd = 0;
   private duelEnd = 0;
   private duelWith = 0xffff;
+  /** The characters this one declared a vendetta on in this session, by name, with when it runs out
+   *  (`performance.now()` ms): auto-target counts them as hostile. Kept across zones, as the server keeps the pair. */
+  private hunted: { name: string; until: number }[] = [];
   private hintUntil = 0;
   private hintShown = false;
 
@@ -250,6 +255,21 @@ export class Social {
   /** The slot of the duel opponent while the fight runs, else -1. */
   duelFoe(): number {
     return this.pk.duelPhase.value === 3 ? this.duelWith : -1;
+  }
+
+  /** True while a vendetta this character declared on `name` runs (as far as this session saw it declared). */
+  hunts(name: string, now: number): boolean {
+    for (let i = 0; i < this.hunted.length; i++) {
+      const h = this.hunted[i] as { name: string; until: number };
+      if (h.name === name) return h.until > now;
+    }
+    return false;
+  }
+
+  /** True when a vendetta this character declared still runs. */
+  hunting(now: number): boolean {
+    for (let i = 0; i < this.hunted.length; i++) if ((this.hunted[i] as { until: number }).until > now) return true;
+    return false;
   }
 
   /** True when `name` is in our party: a swing at them would only miss. */
@@ -740,10 +760,17 @@ export class Social {
       this.onDuel(value, actor, other, own, zone);
     } else if (kind === ZEV.vendetta) {
       const name = zone.nameOf(actor === own ? other : actor);
+      if (actor === own) this.noteHunt(name, value === 0);
       let key: MessageKey = 'pk.vendetta.done';
       if (value === 0) key = actor === own ? 'social.vendetta.youDeclared' : 'social.vendetta.onYou';
       this.notice(t(key, { name }));
     }
+  }
+
+  /** A vendetta of ours on `name` began (`on`) or ended. */
+  private noteHunt(name: string, on: boolean): void {
+    this.hunted = this.hunted.filter((h) => h.name !== name && h.until > performance.now());
+    if (on && name) this.hunted.push({ name, until: performance.now() + VENDETTA_MS });
   }
 
   private onDuel(code: number, actor: number, other: number, own: number, zone: ZoneLink): void {

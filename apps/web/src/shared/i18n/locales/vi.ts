@@ -38,6 +38,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'hud.mana': 'Năng lượng',
   'hud.xp': 'Kinh nghiệm đến cấp tiếp theo',
   'hud.target': 'Mục tiêu của bạn',
+  'hud.clearTarget': 'Bỏ chọn mục tiêu',
   'hud.targetHealth': 'Máu của {name}',
   'hud.compass': 'Bản đồ và địa điểm',
   'hud.map': 'Bản đồ',

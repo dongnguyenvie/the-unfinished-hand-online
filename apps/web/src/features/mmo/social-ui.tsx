@@ -8,7 +8,7 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { FOLLOW } from './online';
 import { modeName, PK_MODES } from './pk';
-import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type Social } from './social';
+import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type PlayerPick, type Social } from './social';
 import { chatOpen, touchMode } from './touch-mode';
 import type { SocialInvite } from './social-api';
 
@@ -292,11 +292,57 @@ export function SocialLeft({ s, online }: { s: Social; online?: JSX.Element | nu
 
 // ---- Centre column: the picked player, the running duel, invite notices -----------------------------
 
-function PlayerCard({ s }: { s: Social }) {
-  const p = s.pick.value;
-  if (!p) return null;
+/** The picked player's buttons. `done` runs after a button that leaves the menu (the phone sheet closes on it). */
+function PlayerActions({ s, p, done }: { s: Social; p: PlayerPick; done(): void }) {
   const muted = s.muted.value.includes(p.name.toLowerCase());
   const busy = s.busy.value;
+  // On touch the chat is folded away: the whisper unfolds it once its tab is open.
+  const whisper = async () => {
+    if ((await s.whisper(p.name)) && touchMode.peek()) chatOpen.value = true;
+  };
+  const then = (run: () => unknown) => () => {
+    void run();
+    done();
+  };
+  return (
+    <div class="mmo-actions">
+      <Btn class="btn small" data-act="duel" onClick={then(() => (s.confirm.value = { kind: 'duel', pick: p }))}>
+        {t('social.player.duel')}
+      </Btn>
+      <Btn
+        class="btn small"
+        data-act="vendetta"
+        onClick={then(() => (s.confirm.value = { kind: 'vendetta', pick: p }))}
+      >
+        {t('pk.vendetta')}
+      </Btn>
+      <Btn class="btn small" data-act="party" disabled={busy} onClick={then(() => s.inviteToParty(p.name))}>
+        {t('social.player.inviteParty')}
+      </Btn>
+      {s.overview.value?.guild && (
+        <Btn class="btn small" data-act="guild" disabled={busy} onClick={then(() => s.inviteToGuild(p.name))}>
+          {t('social.player.inviteGuild')}
+        </Btn>
+      )}
+      <Btn class="btn small" data-act="whisper" onClick={then(whisper)}>
+        {t('social.player.whisper')}
+      </Btn>
+      {FOLLOW && (
+        <Btn class="btn small" data-act="follow" onClick={() => s.onFollow?.(p)}>
+          {t('follow.menu')}
+        </Btn>
+      )}
+      <Btn class="btn small" data-act="mute" onClick={() => s.toggleMute(p.name)}>
+        {t(muted ? 'social.player.unmute' : 'social.player.mute')}
+      </Btn>
+    </div>
+  );
+}
+
+/** The player menu on a mouse: a card in the HUD's centre column, kept open while its buttons are used. */
+function PlayerCard({ s }: { s: Social }) {
+  const p = s.pick.value;
+  if (!p || touchMode.value) return null;
   return (
     <section id="player-card" class="plate" aria-label={t('social.player.title', { name: p.name })}>
       <div class="who">
@@ -306,32 +352,35 @@ function PlayerCard({ s }: { s: Social }) {
           ✕
         </Btn>
       </div>
-      <div class="mmo-actions">
-        <Btn class="btn small" data-act="duel" onClick={() => (s.confirm.value = { kind: 'duel', pick: p })}>
-          {t('social.player.duel')}
+      <PlayerActions s={s} p={p} done={() => undefined} />
+    </section>
+  );
+}
+
+/** The player menu on touch (client.md §9.5): a full sheet like the other phone sheets, the HUD hidden under it, so
+ *  no row is cut and nothing sits over the skill buttons. A button that acts closes it (its confirm, the chat or the
+ *  walk takes over); the target stays. */
+function PlayerSheet({ s }: { s: Social }) {
+  const p = s.pick.value;
+  if (!p || !touchMode.value) return null;
+  const close = () => (s.pick.value = null);
+  return (
+    <section
+      id="player-card"
+      class="plate mmo-panel mmo-player-sheet"
+      role="dialog"
+      aria-label={t('social.player.title', { name: p.name })}
+    >
+      <header>
+        <h2>
+          {p.name} <span class="dim">{t('hud.level', { level: p.level })}</span>
+        </h2>
+        <Btn class="btn small" aria-label={t('social.close')} onClick={close}>
+          ✕
         </Btn>
-        <Btn class="btn small" data-act="vendetta" onClick={() => (s.confirm.value = { kind: 'vendetta', pick: p })}>
-          {t('pk.vendetta')}
-        </Btn>
-        <Btn class="btn small" data-act="party" disabled={busy} onClick={() => void s.inviteToParty(p.name)}>
-          {t('social.player.inviteParty')}
-        </Btn>
-        {s.overview.value?.guild && (
-          <Btn class="btn small" data-act="guild" disabled={busy} onClick={() => void s.inviteToGuild(p.name)}>
-            {t('social.player.inviteGuild')}
-          </Btn>
-        )}
-        <Btn class="btn small" data-act="whisper" onClick={() => void s.whisper(p.name)}>
-          {t('social.player.whisper')}
-        </Btn>
-        {FOLLOW && (
-          <Btn class="btn small" data-act="follow" onClick={() => s.onFollow?.(p)}>
-            {t('follow.menu')}
-          </Btn>
-        )}
-        <Btn class="btn small" data-act="mute" onClick={() => s.toggleMute(p.name)}>
-          {t(muted ? 'social.player.unmute' : 'social.player.mute')}
-        </Btn>
+      </header>
+      <div class="body">
+        <PlayerActions s={s} p={p} done={close} />
       </div>
     </section>
   );
@@ -855,6 +904,7 @@ export function SocialOverlays({
       {panel === 'pk' && <PkPanel s={s} />}
       {panel === 'social' && <SocialPanel s={s} online={online} />}
       {panel === 'house' && <HousePanel s={s} content={content} />}
+      <PlayerSheet s={s} />
       <Dialogs s={s} />
     </>
   );

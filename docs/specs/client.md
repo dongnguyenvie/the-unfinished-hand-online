@@ -1392,12 +1392,25 @@ The desktop layout and input do not change.
 - **Quest objects.** A click or a tap on a board, a book, a plate or the ring of such a spot (any `interact` or puzzle
   use of the active quests) walks up and uses it, as E does when standing there (`Quests.useAt`, `goalUse` in the zone
   loop). The same holds with a mouse.
-- **Fighting.** A big Attack button on the right: it keeps the current target while it is a live monster in view,
-  else picks the nearest live monster within 11 u, targets it with pursue and lets auto-attack run. It never picks a
-  player. While the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown
-  rings, potions R and F, evade (dashes along the stick, or the facing) and next target (Tab).
+- **Fighting.** A big Attack button on the right: it swings at the targeted player while the hero may hurt them
+  (below), keeps the current target while it is a live monster in view, else picks the nearest foe within 11 u,
+  targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
+  pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). While
+  the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown rings, potions R
+  and F, evade (dashes along the stick, or the facing) and next target (Tab).
 - **Players.** A tap on a player targets them as a left click does (the frame and its "⋯" button show); a long press
-  (500 ms, ≤ 10 px) opens the player menu. Attack and the pickers below never choose a player.
+  (500 ms, ≤ 10 px) or the "⋯" opens the player menu. Targeting a player tells the server "no target" (`0xffff`): it
+  takes monsters only, and a cast with no target named falls back to its last one, so a stale monster target would
+  take a cast meant for the player.
+- **Player menu.** On touch the player menu is a full sheet like the others (`PlayerSheet`, see Sheets): the name and
+  level as its title, the ✕ on the right, the buttons (duel, vendetta, party, guild, whisper, follow, mute) in a grid
+  of equal 44 px cells from the top, four or five to a row held sideways, so all show at 667 × 290 with no scrolling.
+  A button that acts closes it (its confirm, the chat or the walk takes over; whisper unfolds the chat); mute keeps
+  it open; the target stays. With a mouse it stays the card in the centre column.
+- **Dropping the target.** The target frame has a ✕ on touch (a finger has no Esc): it drops the target, on the
+  server too. A tap on open ground does not: it is tap-to-move, and a fight moves often (kiting, stepping out of a
+  telegraph), so a ground tap that also dropped the target would lose it every time. With a mouse the frame has no ✕
+  and Esc and a click are unchanged.
 - **Camera.** A one-finger drag that starts on open ground turns the view; two fingers turn it (each adds half its
   move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing. Under the camera view setting
   (§9.7) a phone starts in 'Tự do', unlocked: a drag turns and tilts the view as above.
@@ -1427,7 +1440,7 @@ The desktop layout and input do not change.
   close button, a body that scrolls inside the sheet, buttons and rows at least 36 px tall, and two columns where the
   width allows (character, bag, settings, journal, shop, market, house). That covers the character sheet, bag,
   skills, journal, menu, settings, Social, House, PK, ladders, mail, shop, market, crafting, tiers, rifts, an NPC's
-  talk, the quest board, and the confirm and death cards (cards, sized to their content and centred, scroll when
+  talk, the quest board, the player menu, and the confirm and death cards (cards, sized to their content and centred, scroll when
   taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. `pnpm e2e mobile` opens each at
   667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
   over it and no button under 36 px.
@@ -1519,10 +1532,17 @@ The desktop layout and input do not change.
 The same picker serves the keyboard (`target-pick.ts`, no allocation, read at input rate from the `Foes` list the
 zone loop fills each frame):
 
-- **Skill keys.** Keys 1 to 4 with no live target pick the nearest live monster within the skill's range
-  (`SKILL_RANGE` from the content, at least 8 u, 11 u for a skill with none), then cast. Never a player.
-- **Tab.** The nearest live monster drawn on the screen (within 40 u); again, the next one by distance, wrapping;
+- **Skill keys.** Keys 1 to 4 with no live target pick the nearest foe within the skill's range (`SKILL_RANGE` from
+  the content, at least 8 u, 11 u for a skill with none), then cast. In PK a hostile player comes before a monster;
+  in a duel the opponent comes before all, even a targeted monster (within 40 u). A targeted player keeps the aim.
+- **Tab.** The nearest live foe drawn on the screen (within 40 u); again, the next one by distance, wrapping;
   Shift+Tab goes back. Clicks and Space (evade) are unchanged.
+- **Hostile players.** With no PK a player is never picked. In PK (`mmo-zone.ts` `hostile`, from the zone flags of
+  the frame, the PK mode and the social events; the server's `pvp::can_damage` decides every hit, mmo.md §15): in a
+  duel only the opponent; never one in a safe area, nor the hero standing in one; a player the hero declared a
+  vendetta on (for its 30 min); in Free-kill anyone outside the party; in another combat mode an orange name (an
+  aggressor, or in Free-kill). The client cannot see another player's PK mode, so a Party, Guild or Faction foe who
+  is not orange is left out of auto-target; a tap on them and Attack still swing when the hero may hurt them.
 
 ### 9.6 Auto-walk
 

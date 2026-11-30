@@ -432,6 +432,37 @@ body:not(.touch) #chat .mmo-tabs .btn {
 body.touch #target .target-menu {
   min-width: 44px;
 }
+/* The target frame's ✕ (a finger has no Esc): touch only; a mouse keeps the frame as before. It stands at the frame's
+   right edge over both rows, out of the flow, so the frame is no taller than before (the banner slot's stack). */
+#target .target-clear {
+  display: none;
+}
+body.touch #target.plate {
+  padding-right: 52px;
+}
+body.touch #target .target-clear {
+  display: block;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: 4px;
+  width: 42px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 3px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+body.touch #target .who > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body.touch #target .who > .dim {
+  flex: none;
+}
 #menu-hint {
   padding: 5px 14px 7px;
   text-align: center;
@@ -2299,9 +2330,12 @@ body.touch .overlay.menu .btn {
     pointer-events: auto;
   }
   body.touch .hud-center > #target {
-    width: min(100%, 210px);
-    padding: 4px 12px 7px;
+    width: min(100%, 240px);
+    padding: 4px 50px 7px 12px;
     gap: 3px;
+  }
+  body.touch .hud-center > #target .who {
+    gap: 6px;
   }
   /* An invite: its line on one row, the three answers on a 36 px row under it. */
   body.touch .hud-center > .mmo-invite {
@@ -2876,6 +2910,27 @@ body.touch .scrim > .overlay.menu h2 {
   body.touch .scrim > .panel:not(.mmo-account) .setting.slider {
     grid-column: 1 / -1;
   }
+}
+/* The player menu sheet (social-ui.tsx PlayerSheet): the name and level as the title, the buttons in a grid of equal
+   cells from the top, four or five to a row held sideways, so every row shows at 667 x 290. The id rule of the desktop
+   card must not reach it. */
+body.touch #player-card.mmo-player-sheet {
+  display: flex;
+  gap: 0;
+  padding: 0;
+}
+body.touch .mmo-player-sheet h2 .dim {
+  font-size: 16px;
+}
+body.touch .mmo-player-sheet .mmo-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+body.touch .mmo-player-sheet .mmo-actions .btn {
+  min-height: 44px;
+  font-size: 18px;
 }
 /* While a sheet or a window is open the HUD hides under it (the sheet covers the view anyway; nothing of the HUD may
    show over it). */
