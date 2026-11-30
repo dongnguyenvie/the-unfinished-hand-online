@@ -906,7 +906,8 @@ export class PencilView {
       const m = marks[i] as { x: number; z: number; r?: number };
       if ((m.r ?? 0) > 0) mm.add(m, 6, m.r);
     }
-    // Then the guide: the minimap holds 32 blips, and the trail and the pin matter more than a far camp.
+    // Then the way out and the guide: the minimap holds 32 blips, and these matter more than a far camp or a crowd.
+    if (scene.exit) mm.add(scene.exit, 2, 4.5);
     const rect = mm.rect;
     this.guide.drawMap(mm, p.x, p.z, (rect[2] as number) * (rect[3] as number));
     const sx = p.x - this.sitesAt[0];
@@ -939,7 +940,6 @@ export class PencilView {
         mm.add(m, 4, 4.5);
       }
     }
-    if (scene.exit) mm.add(scene.exit, 2, 4.5);
     const grounds = scene.grounds;
     if (grounds) {
       for (let i = 0; i < grounds.length; i++) mm.add(grounds[i] as { x: number; z: number }, 3, 4.2);
