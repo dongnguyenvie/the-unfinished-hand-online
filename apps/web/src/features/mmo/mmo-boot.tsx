@@ -70,6 +70,7 @@ import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 import { GraphicsLost } from './graphics-ui';
+import { inputQuiet } from './input-quiet';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -110,6 +111,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const gfxReady = signal(false);
   const sessionChecked = signal(false);
   const loaded = signal(false);
+  // Where the first frame holds the page for seconds (ANGLE D3D11: Chrome and Edge on Windows), the loader does not
+  // wait for the world: the title's cards come up on the paper and the world is drawn behind them when the player is
+  // not typing (docs/performance.md, "Windows (geekom): sign-in before the world"). Elsewhere it is drawn at once.
+  const cardsFirst = view.heavyFirstDraws;
+  if (cardsFirst) document.body.classList.add('world-wait');
   // After the loading screen: the guide opens by itself once, over the title.
   startInstallGuide(() => hud.screen.value === 'title' && loaded.value);
   const gfxLost = signal(false);
@@ -119,7 +125,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     bootLoader.fail('gpu', 'WebGL context lost');
   });
   effect(() => {
-    if (!gfxReady.value || !sessionChecked.value || loaded.peek()) return;
+    if ((!gfxReady.value && !cardsFirst) || !sessionChecked.value || loaded.peek()) return;
     loaded.value = true;
     // The title's faces, so the card does not change font as it shows (at most 3 s: a font is no reason to wait).
     const fonts = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
@@ -342,19 +348,41 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const heroPreview = heroStage(view, titleFigures, (f) => {
     titleScene.focus = f;
   });
+  // The world is ready at its second frame, on the title or in a zone (with the cards first, a player can be in a zone
+  // before the title drew). The programs linked are 40 % of the loader's step, the first frame the rest: on ANGLE D3D11
+  // it builds the world and figure programs for their outputs, the longer wait (docs/performance.md, issue 119).
+  const watchGfx = (): void => {
+    if (view.framesDrawn >= 2) {
+      bootLoader.progress('gfx', 1);
+      document.body.classList.remove('world-wait');
+      gfxReady.value = true;
+      return;
+    }
+    bootLoader.progress('gfx', cardsFirst ? 1 : view.framesDrawn >= 1 ? 0.9 : view.compileProgress() * 0.4);
+    requestAnimationFrame(watchGfx);
+  };
+  requestAnimationFrame(watchGfx);
+  // Where a program's first draw freezes the page for seconds (ANGLE D3D11), the title's first world frame and the
+  // figures' warm-up wait until the player is not typing or clicking (input-quiet.ts); elsewhere they never wait.
+  const quiet = cardsFirst ? inputQuiet() : (): boolean => true;
   let last = performance.now();
   let lastWarm = 0;
+  /** The longest step between title frames since the last warm-up: the stall it caused on D3D11. */
+  let warmStall = 0;
   const titleFrame = (now: number): void => {
     if (hud.screen.value !== 'title') return;
     titleRaf = requestAnimationFrame(titleFrame);
     // A hidden page draws nothing, though a browser may still run rAF for it.
     if (document.hidden || !titlePacer.due(now)) return;
+    if (now - last > warmStall) warmStall = now - last;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     titleScene.time += dt;
     if (!heroPreview.frame(dt)) view.camera.goal.yaw += dt * 0.06;
     try {
-      view.render(titleScene, dt);
+      // Until the first frame is drawn, the programs' compiles are polled (the loading screen's share) without drawing.
+      if (view.framesDrawn > 0 || quiet(now)) view.render(titleScene, dt);
+      else view.ready();
     } catch (err) {
       // A program that failed to compile: the game cannot draw.
       cancelAnimationFrame(titleRaf);
@@ -362,18 +390,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       showFatal({ kind: 'renderer', message: e.message, stack: e.stack });
       return;
     }
-    if (!gfxReady.peek()) {
-      // The programs linked are 40 % of the step, the first frame the rest: on ANGLE D3D11 it builds the world and
-      // figure programs for their outputs, the longer wait (docs/performance.md, issue 119). Ready at the second frame.
-      bootLoader.progress('gfx', view.framesDrawn >= 1 ? 0.9 : view.compileProgress() * 0.4);
-      if (view.framesDrawn >= 2) {
-        bootLoader.progress('gfx', 1);
-        gfxReady.value = true;
-      }
-    } else if (now - lastWarm > 400) {
-      // On the title (a first visit signs up here), the figures' programs are built for their first draw one at a time,
-      // so that a creature or a story object does not stall the zone when it first shows (issue 119).
+    // On the title (a first visit signs up here), the figures' programs are built for their first draw one at a time,
+    // so that a creature or a story object does not stall the zone when it first shows (issue 119). Each waits at least
+    // twice the stall the one before caused, so that the page paints between them.
+    if (gfxReady.peek() && now - lastWarm > Math.max(400, 2 * warmStall) && quiet(now)) {
       lastWarm = now;
+      warmStall = 0;
       view.warmNext();
     }
   };

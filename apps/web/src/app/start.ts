@@ -5,7 +5,8 @@
 import { bootLoader } from './boot-loader/boot-loader';
 import { showCookieNotice } from '../features/notice/cookie-notice';
 import { showFatal } from '../features/overlay/fatal-overlay';
-import { t } from '../shared/i18n';
+import { lang, t } from '../shared/i18n';
+import { loadContentText } from '../shared/i18n/content-load';
 
 export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | null): void {
   if (!canvas) throw new Error('missing #game canvas');
@@ -38,6 +39,8 @@ export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | n
     );
     return;
   }
+  // The language's content text loads beside the boot's chunk, not after it (bootMmo asks for it first thing).
+  void loadContentText(lang).catch(() => {});
   run(
     // The notice goes up once the boot's chunk, and with it the paper styles, is in.
     import('../features/mmo/mmo-boot').then((m) => {

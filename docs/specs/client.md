@@ -2150,7 +2150,13 @@ that paper too, so no blank colour shows before or after it.
   (a time constant per step), so it always moves, never goes back and never reaches 100 % before `done`. The shown
   value follows with a short ease; it writes the DOM only when the % or the bar's position changes.
 - **Done:** `mmo-boot.tsx` calls `bootLoader.done()` once the title or sign-in screen is drawn (two frames after the
-  programs linked), the session is checked and the fonts are in (at most 3 s more). The bar runs to 100 % (at least 4
+  programs linked), the session is checked and the fonts are in (at most 3 s more). **On ANGLE D3D11** (Chrome and Edge
+  on Windows, `PencilView.heavyFirstDraws`) it does not wait for the frames: `gfx` counts as done at once, the cards
+  come up on the paper (`body.world-wait` hides the canvas until its second frame) and the world is drawn behind them.
+  There a program's first draw holds the GPU process, which also paints the page, for 0.5–3 s (the first frame several
+  seconds), so the title's first frame and the figures' warm-up (`warmNext`) wait until no key, click or text input
+  came for 2 s (15 s while a text field has the focus: `input-quiet.ts`), and each warm-up waits twice the stall the one
+  before caused (docs/performance.md, "Windows (geekom): sign-in before the world"). The bar runs to 100 % (at least 4
   bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it runs once the game does.
   `?world` and `?bestiary` call it when their boot returns.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the

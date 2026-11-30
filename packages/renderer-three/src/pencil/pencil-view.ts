@@ -354,6 +354,15 @@ export class PencilView {
     return this.renderer.warmNext();
   }
 
+  /**
+   * True where a program's first draw (the first frame, `warmNext()`) holds the GPU process, and with it the painting of
+   * the whole page, for 0.5–3 s: ANGLE D3D11 (Chrome and Edge on Windows). A screen with fields to type in then saves
+   * that work for when the player is not typing (mmo-boot.tsx).
+   */
+  get heavyFirstDraws(): boolean {
+    return this.renderer.heavyFirstDraws === true;
+  }
+
   /** The share of the programs linked (0 to 1). */
   compileProgress(): number {
     return this.renderer.progress();
