@@ -75,7 +75,7 @@ lớp.
 | Gold found / Finer finds      | tìm vàng / tìm đồ hiếm                          |
 | A skill "Gives" a resource    | Tạo ra ("Hồi" is only cooldown and healing)     |
 | Experience (xp)               | kinh nghiệm (EXP in a floating number)          |
-| Level / skill rank            | cấp / cấp kỹ năng                               |
+| Level / skill rank            | cấp (character level) / bậc (skill rank: `bậc {rank}/{max}`, `bậc cao nhất`) |
 | Injured (below 35% health)    | bị thương                                       |
 | Close / Distant               | ở gần / ở xa                                    |
 | Gold (the currency, "glint")  | vàng                                            |
@@ -102,7 +102,7 @@ Capitalize a status name where a line means the status.
 | Pet orders: Attack / Guard / Heel | Tấn công / Phòng thủ / Gọi về |
 
 Skill groups: Cơ Bản (Basic), Cốt Lõi (Core), Phòng Thủ (Defensive), Cơ Động (Mobility), Tinh Thông (Mastery),
-Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng tối.
+Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, lửa, băng, sét, độc, bóng tối.
 
 ## Items
 

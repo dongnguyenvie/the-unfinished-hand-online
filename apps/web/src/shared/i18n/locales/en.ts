@@ -1015,7 +1015,7 @@ export const en = {
   'quest.hint.skillTree':
     'Click the skills button in the menu: learn skills and put them on keys 1 to 4 (K also opens it).',
   'quest.hint.statPoints': 'Click the character button in the menu and spend your attribute points (C also opens it).',
-  'quest.hint.board': 'Click the Warden’s board to walk up and read it. Your journal is in the menu (J).',
+  'quest.hint.board': 'Click the board to walk up and read it. Your journal is in the menu (J).',
   'quest.hint.duel':
     'Hatching on the ground warns of a blow: click away from it or press Space. You may also just last in the ring.',
   'quest.hint.ghostline':
@@ -1032,7 +1032,7 @@ export const en = {
   'quest.hint.touch.skillTree':
     'Tap the skills button in the menu: learn skills and put them on the four skill buttons.',
   'quest.hint.touch.statPoints': 'Tap the character button in the menu and spend your attribute points.',
-  'quest.hint.touch.board': 'Tap the Warden’s board to walk up and read it. Your journal is in the menu.',
+  'quest.hint.touch.board': 'Tap the board to walk up and read it. Your journal is in the menu.',
   'quest.hint.touch.duel':
     'Hatching on the ground warns of a blow: walk out of it or press the evade button. You may also just last in the ring.',
   'quest.hint.touch.ghostline':
