@@ -485,6 +485,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'map.kind.farm': 'Nông trại',
   'map.kind.dungeon': 'Hầm Ngục',
   'map.kind.waystone': 'Đá Dẫn Đường',
+  'map.exit': 'Lối ra',
+  'map.exit.sub': 'Bước vào để rời đi',
   'map.kind.duel': 'Chỉ tỉ thí',
   'map.kind.war': 'Chiến tuyến',
   'map.kind.rift': 'Vết nứt',

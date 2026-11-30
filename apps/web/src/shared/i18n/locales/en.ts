@@ -483,6 +483,8 @@ export const en = {
   'map.kind.farm': 'Farm',
   'map.kind.dungeon': 'Dungeon',
   'map.kind.waystone': 'Waystone',
+  'map.exit': 'Way out',
+  'map.exit.sub': 'Step in to leave',
   'map.kind.war': 'Warfront',
   'map.kind.duel': 'Duels only',
   'map.kind.rift': 'Rift',

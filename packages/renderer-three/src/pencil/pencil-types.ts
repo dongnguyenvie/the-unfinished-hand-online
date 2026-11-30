@@ -92,6 +92,8 @@ export interface PencilScene {
   /** Places the minimap marks in red (quest goals), as the reference marks a bounty; `r` (m) above 0 also washes the
    * area the goal is spread over. */
   marks?: readonly { x: number; z: number; r?: number }[];
+  /** A dungeon's way out: a teal blip on the minimap. */
+  exit?: { x: number; z: number } | null;
   /** Duel grounds (content areas of kind `duel`): a paper blip on the minimap. */
   grounds?: readonly { x: number; z: number }[];
   /**

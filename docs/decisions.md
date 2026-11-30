@@ -1,5 +1,13 @@
 # Decisions
 
+## A dungeon's way out on the map and the minimap, from the client's own generator (2026-11-30)
+
+A dungeon is left by stepping within 2.6 m of the entrance room's centre (`zones.rs` `trigger_at`), but nothing
+showed where that room was. The client already rebuilds the dungeon from the welcome's seed and theme
+(`ZoneGround`), so the wasm `ZoneChunks` now answers `zone_exit_x`/`zone_exit_z` (`DungeonGen::entrance`, `NaN` on
+the overworld) and no wire field is added. The zone map (M) lists a "Way out" pin first, with the dungeon door icon;
+the minimap draws it as a teal blip (kind 2, no shader change). The point is set once per zone, so no frame allocates.
+
 ## Mounts: an 11th equipment slot, a speed bonus out of combat, `MOUNTED` shares bit 12 with `GUARD` (2026-11-30)
 
 Issue 211 (docs/specs/mmo.md §13.3). A worn mount multiplies the move speed by `1 + bonus` (by rarity, `item_rules.json`
