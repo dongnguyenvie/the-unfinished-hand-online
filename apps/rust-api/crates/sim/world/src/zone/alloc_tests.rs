@@ -2010,3 +2010,80 @@ fn companions_in_player_fights_and_across_a_rejoin_do_not_allocate() {
         ZoneEventKind::AvatarDied,
     ]);
 }
+
+/// The story companion (mmo.md §13.10) in each role: it fights monsters, steps back for a
+/// party and comes back, changes role and gear, falls with its avatar, and is saved and
+/// restored.
+#[test]
+fn the_story_companion_does_not_allocate() {
+    use crate::zone::systems::companion::UNLOCK_FLAG;
+    use crate::zone::systems::vendors::InvOp;
+    let mut w = ZoneWorld::new(quiet(23), db(), EAST.clone()).expect("zone");
+    w.set_clock(NOON_MS);
+    let home = open_ground(w.terrain(), ZONE_SIZE as f32, 0.0);
+    let a = join(&mut w, &caster("warden", 40), home);
+    let mut log = *w.quests(a).expect("a quest log");
+    log.flags
+        .set(db().flags.find(UNLOCK_FLAG).expect("the flag"));
+    w.set_quests(a, &log);
+    edit(&mut w, a, |s| {
+        s.inventory.companion[0] = s.inventory.equipment.get(EquipSlot::Mainhand).copied();
+    });
+    let sproutling = MonsterId(db().monsters.find("sproutling").expect("sproutling") as u16);
+    let mut m = Meter::new("the story companion");
+    let mut fought = false;
+    for role in 0..3_u8 {
+        let ops = [
+            InvOp::CompanionRole { role },
+            InvOp::CompanionLearn { node: 0 },
+            InvOp::CompanionLearn { node: 1 },
+            InvOp::CompanionLearn { node: 2 },
+            InvOp::CompanionLearn { node: 3 },
+            InvOp::CompanionUnequip { slot: 0 },
+        ];
+        for op in ops {
+            m.send(&mut w, a, ZoneCommandKind::Inventory(op));
+        }
+        for k in 0..4 {
+            let (s, c) = rb_sim_math::sin_cos(k as f32 * 1.5);
+            w.spawn_monster(
+                sproutling,
+                MonsterRank::Elite,
+                30,
+                home.0 + c * 4.0,
+                home.1 + s * 4.0,
+            );
+        }
+        for tick in 0..20 * 12_u32 {
+            heal(&mut w, a);
+            if tick == 100 {
+                w.set_party(a, 3);
+            } else if tick == 140 {
+                w.set_party(a, 0);
+            }
+            let at = nearest(&w, a, 30.0).and_then(|t| w.monster_ref(t as u16));
+            m.tick(
+                &mut w,
+                &[ZoneCommand {
+                    avatar: a,
+                    kind: ZoneCommandKind::Target {
+                        target: at,
+                        pursue: true,
+                    },
+                }],
+            );
+            fought |= w
+                .pets()
+                .list
+                .iter()
+                .any(|p| p.live() && p.target != crate::zone::systems::pets::PetTarget::None);
+        }
+        let mut save = w.companion_save(a);
+        m.call("the companion's save", || save = w.companion_save(a));
+        m.call("the companion's restore", || w.set_companion(a, &save));
+        m.run(&mut w, 20);
+        m.send(&mut w, a, ZoneCommandKind::Inventory(InvOp::CompanionReset));
+    }
+    assert!(fought, "it took a foe");
+    m.saw(&[ZoneEventKind::PetSummoned]);
+}

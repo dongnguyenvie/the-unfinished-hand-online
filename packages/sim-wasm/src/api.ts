@@ -25,7 +25,7 @@ export const ZONE_QUEST_WORDS = 4;
  *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
  *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
  *  nemeses (`ZONE_OWNER.NEMESES`, two words each), then the ink flood (`ZONE_OWNER.FLOOD*`). */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6;
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6;
 /** Ink chests a flood places at most (`INK_CHESTS_MAX`, mmo.md §14.11). */
 export const INK_CHEST_SLOTS = 6;
 /** Nemeses a character can have at once (mmo.md §14.10). */
@@ -129,17 +129,20 @@ export const ZONE_OWNER = {
   /** Per roster entry `i` (0..3) at `PET + i * 3`: `[wire id | pet row << 16, hp 0..255 | bond << 8,
    *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */
   PET: 39,
+  /** The story companion (mmo.md §13.10): `[flags (1 unlocked, 2 stepped back) | role << 8 | picks << 16 |
+   *  free points << 24, hp 0..255 | weapon % << 8 | relic % << 16, ready tick]`. */
+  COMPANION: 48,
   /** The first quest slot (`ZONE_QUEST_WORDS` each, `QUEST_SLOTS` of them). */
-  QUESTS: 48,
+  QUESTS: 51,
   /** Per nemesis `i` (0..3) at `NEMESES + i * 2`: `[monster row | wire id << 16, level | first name
    *  << 8 | second name << 16]`; monster row 0xffff for none, wire id 0xffff while it is away. */
-  NEMESES: 148,
+  NEMESES: 151,
   /** The ink flood of this zone: the tick it ends on, 0 without one. */
-  FLOOD_END_TICK: 154,
+  FLOOD_END_TICK: 157,
   /** `own ink drops | opened chest bits << 16 | chests << 24`. */
-  FLOOD_INK: 155,
+  FLOOD_INK: 158,
   /** Per chest `i` at `FLOOD_CHEST + i`: `x | z << 16`, signed half metres. */
-  FLOOD_CHEST: 156,
+  FLOOD_CHEST: 159,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */

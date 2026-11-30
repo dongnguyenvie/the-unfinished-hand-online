@@ -39,9 +39,9 @@ pub use events::{
 pub use gear::{
     BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_CODEX_WORDS, GEAR_COUNTS_PER_MSG,
     GEAR_ITEMS_PER_MSG, GEAR_MAX, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress,
-    GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP,
-    SLOT_SHOP, SavedLoadout, counts_of, gear_sections, item_at, item_block, item_flags,
-    meditation_flags, own_slot,
+    GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK,
+    SLOT_COMPANION, SLOT_EQUIP, SLOT_SHOP, SavedLoadout, counts_of, gear_sections, item_at,
+    item_block, item_flags, meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
@@ -52,8 +52,9 @@ pub use msg::{
 };
 pub use owner::{
     BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
-    NO_SKILL, OWNER_STATUSES, OwnerEndgame, OwnerFlood, OwnerNemesis, OwnerPet, OwnerPets,
-    OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
+    NO_SKILL, OWNER_STATUSES, OwnerCompanion, OwnerEndgame, OwnerFlood, OwnerNemesis, OwnerPet,
+    OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, companion_flags,
+    owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -87,8 +88,10 @@ const _: () = assert!(
 /// aspect codex at the end of `OwnerGear`'s progress section; teleport: the attuned zones at the
 /// end of `Journal`, event kind 48 and the transfer refusals 12 and 13, with 3 now `INSTANCE`;
 /// the ink flood: the flood block at the end of the `ENDGAME` owner section, `ActionOp::InkChest`
-/// and the two ink quest codes).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0018;
+/// and the two ink quest codes; the story companion: five `InvAction`s, its
+/// block at the end of the `PETS` owner section, gear item slots 56 and 57 and a second block of
+/// companion wire ids).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0019;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -97,7 +100,8 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions, the pursuit, the nemeses and the ink flood fit (624 bytes).
+/// the companions with the story companion, the pursuit, the nemeses and the ink flood fit
+/// (635 bytes).
 pub const OWNER_STATE_MAX: usize = 640;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;

@@ -144,6 +144,14 @@ point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companio
 `petShield` are the perk values; the skill tag
 `minion` marks companion skills.
 
+A **story companion role** (`companions.json`, [mmo.md §13.10](../docs/specs/mmo.md); format 31) is
+`{ id, body, nodes }`: exactly 3 rows (`guard`, `archer`, `mender`; text `companion.<id>.name` and `.desc`, and
+`companion.corvin.name`). `body` has a pet's fields without `perk` (its `cap` and `pencils` are not used). `nodes`
+(3..=5) are `{ id, effect: life | damage | armor | haste | taunt | mend | cleave | pierce | shield, value, requires? }`
+(text `companion.<role>.node.<id>.name` and `.desc`): `value` is a fraction, `requires` lists indices of earlier
+nodes, any one of which opens it. `cleave` needs a melee body, `pierce` a ranged one, `mend` and `shield` a mending
+one. Saves name roles and nodes by id. The flag `companion_corvin` unlocks the companion.
+
 A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
 in reading order (text `notebook.<id>.name`, `.place` and `.page.<page>`), the `titles` row a character earns when it
 holds them all (one title per notebook), and the chance of a page per earning avatar on an elite or boss kill

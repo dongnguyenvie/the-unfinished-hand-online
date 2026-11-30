@@ -11,7 +11,7 @@ use rb_sim_content::ContentDb;
 use rb_sim_content::world::MAX_MASTERY_NODES;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{
-    BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, GEM_CAP, Inventory, MATERIAL_CAP,
+    BAG_SIZE, COMPANION_SLOTS, EQUIP_SLOT_COUNT, EquipSlot, GEM_CAP, Inventory, MATERIAL_CAP,
 };
 use rb_sim_world::rpg::items::{
     ItemInstance, MAX_DURABILITY, MAX_SOCKETS, affix_value, aspect_value,
@@ -30,9 +30,12 @@ pub const SLOT_BAG: usize = 0;
 pub const SLOT_EQUIP: usize = BAG_SIZE;
 pub const SLOT_BUYBACK: usize = SLOT_EQUIP + EQUIP_SLOT_COUNT;
 pub const BUYBACK_SLOTS: usize = 12;
+/// The story companion's two gear slots (weapon, relic).
+pub const SLOT_COMPANION: usize = SLOT_BUYBACK + BUYBACK_SLOTS;
 pub const SLOT_SHOP: usize = 64;
 pub const SHOP_SLOTS: usize = 16;
 pub const GEAR_SLOTS: usize = SLOT_SHOP + SHOP_SLOTS;
+const _: () = assert!(SLOT_COMPANION + COMPANION_SLOTS <= SLOT_SHOP);
 /// Items in one message.
 pub const GEAR_ITEMS_PER_MSG: usize = 8;
 /// Count entries (`kind u8 · index u8 · count u32`) in one message.
@@ -402,7 +405,9 @@ pub fn own_slot(
     sell: impl Fn(&ItemInstance) -> u32,
     repair: impl Fn(&ItemInstance) -> u32,
 ) -> Option<ItemBlock> {
-    let it = if slot < SLOT_EQUIP {
+    let it = if (SLOT_COMPANION..SLOT_COMPANION + COMPANION_SLOTS).contains(&slot) {
+        sheet.inventory.companion[slot - SLOT_COMPANION].as_ref()
+    } else if slot < SLOT_EQUIP {
         sheet.inventory.bag[slot].as_ref()
     } else {
         sheet

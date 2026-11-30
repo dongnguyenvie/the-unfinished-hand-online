@@ -410,6 +410,9 @@ CREATE TABLE arena_ratings (character_id uuid NOT NULL, bracket smallint NOT NUL
                             wins integer NOT NULL DEFAULT 0, losses integer NOT NULL DEFAULT 0, PRIMARY KEY (character_id, bracket));
 ```
 
+Later columns and places come in their own migrations; the story companion's `characters.companion` and `items.place`
+4 are in §13.10.
+
 ### 4.3 Load at zone entry
 
 `POST /v1/mmo/enter { characterId }` (`rb_mod_zones::app::enter`), one transaction:
@@ -936,7 +939,7 @@ own: `other` 1 in time, `value` the keystone it holds now, then the clear time i
 …0008.
 
 **As built (the Tamer, [variety.md](../content/variety.md)).** `ZKind::Pet` (6) is a tamer companion: wire ids
-2240..2624 (one block of three per avatar slot: avatar · 3 + roster entry), `EntityInfo` `def` its `pets.json` row,
+2240..2624 (2240..2752 since §13.10; one block of three per avatar slot: avatar · 3 + roster entry), `EntityInfo` `def` its `pets.json` row,
 `level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
 companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
 `ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
@@ -1040,9 +1043,9 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
   `FrameHeader.zone_offset` (was `reserved`) points at a `ZoneMeta` array, one entry per instance slot:
   `archetype` = def | level << 16 | rank << 24, `look`, `action` = action | (phase × 255) << 8 | status << 16,
   `state` = hp × 255 | flags << 16.
-- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 624) uses the wire id as the instance slot. The static
+- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 752) uses the wire id as the instance slot. The static
   ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240,
-  companions 2240..2624.
+  companions 2240..2752 (pets, then story companions, §13.10).
   `ZoneMissile` and `ZoneArea` both cover the hazard block, and the renderer draws an instance only when its
   `Meta.kind` is the range's kind.
 - Pose: x = zone x, y = −zone z, z = terrain height, rot = −yaw − π/2. The statics carry no walls (the terrain comes
@@ -1854,6 +1857,62 @@ Chapters give the progression its shape. Each chapter is a main-quest arc (§12.
   1's). **Soft gates**: monster levels of the zone band.
 - Side quests, bounties and training spots fill each band so a player who skips side content still levels at spots.
 - Story beats, names and text come from the story task; the chapter table above is the progression contract.
+
+### 13.10 Story companion (#190)
+
+Every class but the Tamer gets one story companion, Corvin, so solo play has company and a second gear target.
+
+**Unlock.** The side quest `corvin_walks_with_you` (level 8, after `m2_03_through_the_keyhole`, given by
+`corvin_waiting`: settle 6 inkbound, then talk to him) sets the character flag `companion_corvin`. The Tamer is
+not offered the quest and the sim never gives it the companion (by class key, so another class that sketches
+something keeps Corvin). His hits feed no class resource (`on_pet_hit` is for kept pets).
+
+**When he is out.** He follows and fights while the avatar is solo. He **steps back** (leaves the field, keeping his
+life fraction) while the avatar is in a party (`party != 0`, wherever its members are), in a duel from the countdown
+on, or in an arena room, and returns on the first tick after. He never targets a player and player attacks pass
+him by. He falls when he runs out of life or his avatar falls, and gets up 20 s later (the role's `resummon`).
+
+**Roles** (`content/companions.json`, one row each; any time, free; the body keeps its life fraction):
+
+| Role | Fights | Tree: root; two that need it; one that needs either of those |
+|---|---|---|
+| `guard` | melee, draws threat (`taunt` 2.5) | life +20 %; threat +60 %, armor +40 %; cleave 40 % |
+| `archer` | ranged (8 m) | damage +15 %; haste +15 %, life +25 %; pierce 50 % |
+| `mender` | mends the most hurt of the avatar and himself, else strikes | healing +20 %; life +25 %, haste +15 %; shield 50 % of a mend |
+
+The threat node multiplies the body's `taunt`; the healing node multiplies a mend.
+Tree points come with the avatar's level (1, 18, 28, 40: 4 at most). Each role keeps its own picks, and a role's
+tree resets for free.
+
+**Numbers.** Life, damage and armor are the role's `[base, per level]` at the avatar's level. Damage also takes the
+avatar's main-attribute multiplier and, like a pet's hit, is a minion hit with the owner's build (#202,
+`systems/minions.rs`); life takes its Vigor as a pet's does. Pet stats and bonds do not apply.
+
+**Gear.** Two slots, fed by normal drops: a **weapon** (any weapon base, whatever the class) and a **relic** (a ring
+or an amulet). The avatar's level must meet the item's required level. A held item gives
+`(10 % + 5 % × rarity rank + 2 % × upgrade) × min(1, ilvl / level)`: the weapon on damage, the relic on life and
+armor. Affixes, aspects, sockets and durability do nothing while he holds it; it never wears, never drops at a
+death and cannot be traded, listed, salvaged or sold until it is taken back to the bag.
+
+**Runtime.** The body is a companion of the Tamer runtime (`zone/systems/pets.rs`) with `kind` `0x100 + role`, in
+its own block of the pool after the pet slots, one per avatar slot, so no pet cap counts it. What is its own is in
+`zone/systems/companion.rs` (run right after the pet system). Nothing allocates after the world is made.
+
+**Save (§4.2, §4.4).** `characters.companion` (jsonb, migration `20261201120000_characters_companion.sql`) holds
+`CompanionDto {role, nodes: {role: [node]}, down_s, hp}` with content keys; unknown ones drop out and picks the tree
+or the level no longer allow are dropped at load. The two held items are `items` rows of the character with `place`
+4 (`Place::Companion`, slot 0 weapon, 1 relic). Both ride the full save, so the epoch and `seq` fence of §4.4, the
+foreign-uid refusal and the handoff cover them. The shape check refuses another slot or an oversized record.
+
+**Wire.** Five `InvAction`s appended (`CompanionRole`, `CompanionLearn`, `CompanionReset`, `CompanionEquip{bag}`,
+`CompanionUnequip{slot}`), answered by `OpResult` like any inventory step. The `PETS` owner section ends with 11
+bytes: `flags (1 unlocked, 2 stepped back) · role · picks · free points · hp · weapon % · relic % (u8 each) ·
+ready tick u32` (`OWNER_STATE_MAX` 640). `OwnerGear` item slots 56 and 57 are the held items. The body is a
+`ZKind::Pet` entity (`EntityInfo` `def` = `0x100 + role`) in a second block of companion wire ids, which grows the
+block to 2240..2752 (`ZONE_INSTANCE_CAP` 2 752, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
+
+**Client.** A one-button frame under the hero plate (where a Tamer's pet frames are) opens one sheet on desktop and
+phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look.
 
 ---
 

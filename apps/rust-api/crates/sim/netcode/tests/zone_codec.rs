@@ -1041,6 +1041,125 @@ fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
     assert_eq!(owner.pets.entries[0].hp, 255);
 }
 
+/// The story companion (mmo.md §13.10) on the wire: its body in the room's second companion
+/// block, its owner block, its gear in the gear table and its five actions.
+#[test]
+fn the_story_companion_crosses_the_wire() {
+    use rb_sim_netcode::zone::{
+        InvAction, PET_BASE, SLOT_COMPANION, ZKind, companion_flags, own_slot,
+    };
+    use rb_sim_world::zone::systems::companion::{COMPANION_KIND, CompanionSave, UNLOCK_FLAG};
+    use rb_sim_world::zone::systems::vendors::InvOp;
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let (x, z) = spawn(&terrain);
+    let mut world = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(3)
+        },
+        db(),
+        terrain,
+    )
+    .unwrap();
+    let class = ClassId(db().classes.find("warden").unwrap() as u16);
+    let mut rng = Pcg32::new(1, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = 20;
+    let weapon = sheet
+        .inventory
+        .equipment
+        .get(EquipSlot::Mainhand)
+        .copied()
+        .unwrap();
+    sheet.inventory.companion[0] = Some(weapon);
+    let a = world.join_avatar(&sheet, x, z).unwrap();
+    let mut log = *world.quests(a).unwrap();
+    log.flags.set(db().flags.find(UNLOCK_FLAG).unwrap());
+    world.set_quests(a, &log);
+    world.set_companion(
+        a,
+        &CompanionSave {
+            role: 1,
+            picks: [0, 1, 0],
+            ..CompanionSave::EMPTY
+        },
+    );
+    world.tick();
+    let mut frame = ZoneFrame::new();
+    frame.fill(&world);
+    let ids = frame.pets_of(a);
+    let id = ids[3];
+    let avatars = world.avatars().used.len() as u16;
+    assert_eq!(id, PET_BASE + avatars * 3 + a);
+    assert_eq!(frame.get(id).unwrap().kind, ZKind::Pet as u8);
+    let info = frame.info(&world, id).unwrap();
+    assert_eq!(info.def, COMPANION_KIND + 1);
+    assert_eq!(info.value, u32::from(avatar_wire(a)));
+
+    let mut owner = OwnerState::default();
+    assert!(owner.fill(&world, a));
+    let c = owner.pets.companion;
+    assert_eq!(c.flags, companion_flags::UNLOCKED);
+    assert_eq!((c.role, c.picks, c.free, c.hp, c.ready), (1, 1, 1, 255, 0));
+    assert!(c.weapon > 0 && c.relic == 0);
+    let mut buf = [0u8; rb_sim_netcode::zone::OWNER_STATE_MAX];
+    let n = owner.encode(owner_sections::ALL, &mut buf).unwrap();
+    let mut client = OwnerState::default();
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.pets, owner.pets);
+    world.set_party(a, 4);
+    let mut back = OwnerState::default();
+    assert!(back.fill(&world, a));
+    assert_eq!(
+        back.pets.companion.flags,
+        companion_flags::UNLOCKED | companion_flags::STEPPED_BACK
+    );
+    assert_eq!(
+        back.changed(&owner) & owner_sections::PETS,
+        owner_sections::PETS
+    );
+
+    let sheet = &world.avatars().sheet[usize::from(a)];
+    let block = own_slot(db(), sheet, SLOT_COMPANION, |_| 0, |_| 0).unwrap();
+    assert_eq!(block[rb_sim_netcode::zone::item_at::FLAGS] & 1, 1);
+    let empty = own_slot(db(), sheet, SLOT_COMPANION + 1, |_| 0, |_| 0).unwrap();
+    assert_eq!(empty[0], 0);
+
+    let ops = [
+        (
+            InvAction::CompanionRole { role: 2 },
+            InvOp::CompanionRole { role: 2 },
+        ),
+        (
+            InvAction::CompanionLearn { node: 3 },
+            InvOp::CompanionLearn { node: 3 },
+        ),
+        (InvAction::CompanionReset, InvOp::CompanionReset),
+        (
+            InvAction::CompanionEquip { bag: 32 },
+            InvOp::CompanionEquip { bag: 32 },
+        ),
+        (
+            InvAction::CompanionUnequip { slot: 1 },
+            InvOp::CompanionUnequip { slot: 1 },
+        ),
+    ];
+    for (k, (wire, sim)) in ops.into_iter().enumerate() {
+        let action = Action {
+            seq: k as u16,
+            op: ActionOp::Inventory(wire),
+        };
+        let n = encode_control(&action, &mut buf).unwrap();
+        assert!(n <= MsgTag::Action.max_size());
+        assert_eq!(decode_control::<Action>(&buf[..n]).unwrap(), action);
+        assert!(matches!(
+            action_command(&action.op, &world),
+            Ok(ZoneCommandKind::Inventory(op)) if op == sim
+        ));
+    }
+}
+
 /// A quest NPC can take the slot another one left between two frames. Its generation moves on,
 /// so the client drops the old name and look and is sent the new `EntityInfo`.
 #[test]

@@ -457,3 +457,40 @@ pub struct PetDef {
     #[serde(default)]
     pub perk: Option<PetPerk>,
 }
+
+/// Roles of the story companion (`content/companions.json`, one row each, mmo.md §13.10).
+pub const COMPANION_ROLES: usize = 3;
+/// Tree nodes one role has at most (a save keeps the picks as bits).
+pub const COMPANION_NODES: usize = 5;
+
+closed!(
+    /// What one node of a companion's tree adds. `Cleave`, `Pierce` and `Shield` are the
+    /// Tamer aspects' perks with the node's value as their share.
+    CompanionEffect { Life, Damage, Armor, Haste, Taunt, Mend, Cleave, Pierce, Shield }
+);
+
+/// One node of a role's tree.
+#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionNodeDef {
+    /// The key a save names it by.
+    #[serde(rename = "id")]
+    pub key: String,
+    pub effect: CompanionEffect,
+    /// A fraction: +20 % is 0.2.
+    pub value: f32,
+    /// Indices of earlier nodes, any one of which opens this one; empty for a root.
+    #[serde(default)]
+    pub requires: Vec<u8>,
+}
+
+/// One role of the story companion: how it fights, and its tree.
+#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    /// The body the companion runtime drives (`cap`, `perk` and `pencils` are not used).
+    pub body: PetDef,
+    pub nodes: Vec<CompanionNodeDef>,
+}

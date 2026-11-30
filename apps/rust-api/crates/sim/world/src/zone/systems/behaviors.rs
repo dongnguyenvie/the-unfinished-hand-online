@@ -559,7 +559,7 @@ fn hit_around(
 /// in [`pets::hit_by_avatar`]).
 fn pet_near(w: &ZoneWorld, a: usize, p: usize, x: f32, z: f32, r: f32) -> bool {
     let pet = &w.pets.list[p];
-    if !pet.live() || pet.owner as usize == a {
+    if !pet.live() || pet.owner as usize == a || w.pets.is_companion(p) {
         return false;
     }
     let reach = r + pet.radius;
@@ -892,7 +892,7 @@ fn strike_pet(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
     let aim = ctx.aim;
     let mut best = None;
     let mut best_d = f32::MAX;
-    for p in 0..w.pets.list.len() {
+    for p in 0..w.pets.companion_base() {
         let pet = &w.pets.list[p];
         if !pet.live() || pet.owner as usize == a {
             continue;
@@ -1821,7 +1821,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         n = (n + 1).min(SHOT_CONTACTS);
     }
     // Enemy companions (PvP): only when the owner may hurt their owner.
-    for q in 0..w.pets.list.len().min(PET_WORDS * 64) {
+    for q in 0..w.pets.companion_base().min(PET_WORDS * 64) {
         let pet = w.pets.list[q];
         if !pet.live()
             || usize::from(pet.owner) == owner

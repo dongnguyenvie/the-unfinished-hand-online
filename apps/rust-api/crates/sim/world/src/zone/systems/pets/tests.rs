@@ -29,12 +29,12 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
 static OW_1_0: LazyLock<ZoneTerrain> =
     LazyLock::new(|| ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, 0));
 
-pub(super) fn db() -> &'static ContentDb {
+pub(crate) fn db() -> &'static ContentDb {
     &CONTENT.db
 }
 
 /// Open ground of ow:1:0, far from every site.
-pub(super) fn open_ground() -> (f32, f32) {
+pub(crate) fn open_ground() -> (f32, f32) {
     let t = &*OW_1_0;
     let cx = ZONE_SIZE as f32;
     for i in -50..=50 {
@@ -56,7 +56,7 @@ pub(super) fn open_ground() -> (f32, f32) {
 }
 
 /// Zone ow:1:0 with no spawning.
-pub(super) fn world(seed: u64) -> ZoneWorld {
+pub(crate) fn world(seed: u64) -> ZoneWorld {
     ZoneWorld::new(
         ZoneConfig {
             spawning: false,

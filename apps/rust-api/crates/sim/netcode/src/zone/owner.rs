@@ -73,8 +73,16 @@ pub const NO_NEMESIS: u16 = 0xFFFF;
 pub const NEMESIS_AWAY: u16 = 0xFFFF;
 /// `OwnerEndgame.rift_level` outside a rift.
 pub const NO_RIFT: u8 = 0xFF;
-/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`.
-const PETS_BYTES: usize = 2 + PET_SLOTS * 10;
+/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`, then
+/// the story companion: `flags, role, picks, free, hp, weapon %, relic % (u8 each) · ready u32`.
+const PETS_BYTES: usize = 2 + PET_SLOTS * 10 + 11;
+/// `OwnerCompanion.flags`.
+pub mod companion_flags {
+    /// The avatar has a story companion.
+    pub const UNLOCKED: u8 = 1 << 0;
+    /// It keeps out of it: a party, a duel or an arena.
+    pub const STEPPED_BACK: u8 = 1 << 1;
+}
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
 /// `target u16 · stop f32`.
@@ -155,6 +163,51 @@ impl Default for OwnerPet {
     }
 }
 
+/// The own story companion (mmo.md §13.10); all zero without one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerCompanion {
+    /// [`companion_flags`].
+    pub flags: u8,
+    pub role: u8,
+    /// The role's taken tree nodes, and the points left to spend.
+    pub picks: u8,
+    pub free: u8,
+    /// Life × 255 (0: down).
+    pub hp: u8,
+    /// The weapon's and the relic's bonus in percent.
+    pub weapon: u8,
+    pub relic: u8,
+    /// The tick a fallen one gets up on, 0 while it is not down.
+    pub ready: u32,
+}
+
+impl OwnerCompanion {
+    fn fill(w: &ZoneWorld, slot: u16, tick: u32) -> Self {
+        let Some(v) = w.companion_view(slot) else {
+            return Self::default();
+        };
+        let percent = |x: f32| (x * 100.0).round().clamp(0.0, 255.0) as u8;
+        let mut flags = companion_flags::UNLOCKED;
+        if v.stepped_back {
+            flags |= companion_flags::STEPPED_BACK;
+        }
+        Self {
+            flags,
+            role: v.role,
+            picks: v.picks,
+            free: v.free,
+            hp: if v.hp > 0.0 {
+                (v.hp.min(1.0) * 255.0).round().max(1.0) as u8
+            } else {
+                0
+            },
+            weapon: percent(v.bonus[0]),
+            relic: percent(v.bonus[1]),
+            ready: ready_tick(tick, v.down),
+        }
+    }
+}
+
 /// The own companions (`pets`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwnerPets {
@@ -163,6 +216,7 @@ pub struct OwnerPets {
     /// Entries the build opens (0 for a class without companions).
     pub slots: u8,
     pub entries: [OwnerPet; PET_SLOTS],
+    pub companion: OwnerCompanion,
 }
 
 impl OwnerPets {
@@ -173,6 +227,7 @@ impl OwnerPets {
         let mut s = Self {
             order: o.order as u8,
             slots: w.pet_slots(slot) as u8,
+            companion: OwnerCompanion::fill(w, slot, tick),
             ..Self::default()
         };
         for (i, (out, e)) in s.entries.iter_mut().zip(o.roster.iter()).enumerate() {
@@ -838,6 +893,11 @@ impl OwnerState {
                 c.u8(e.bond);
                 c.u32(e.ready);
             }
+            let x = &p.companion;
+            for v in [x.flags, x.role, x.picks, x.free, x.hp, x.weapon, x.relic] {
+                c.u8(v);
+            }
+            c.u32(x.ready);
         }
         if sections & owner_sections::PURSUIT != 0 {
             c.u16(self.pursuit.target);
@@ -992,6 +1052,16 @@ impl OwnerState {
                     ready: r.u32()?,
                 };
             }
+            p.companion = OwnerCompanion {
+                flags: r.u8()?,
+                role: r.u8()?,
+                picks: r.u8()?,
+                free: r.u8()?,
+                hp: r.u8()?,
+                weapon: r.u8()?,
+                relic: r.u8()?,
+                ready: r.u32()?,
+            };
             s.pets = p;
         }
         if sections & owner_sections::PURSUIT != 0 {

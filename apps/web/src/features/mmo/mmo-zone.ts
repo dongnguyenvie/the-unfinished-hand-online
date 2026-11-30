@@ -50,8 +50,9 @@ import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
-import { applyHeroLook, applyNpcLook, applyPetLook } from './mmo-looks';
+import { applyHeroLook, applyNpcLook, applyPetLook, CONTENT_NPC } from './mmo-looks';
 import type { Pets } from './pets';
+import type { Companion } from './companion';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
@@ -85,6 +86,8 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** A story companion's `EntityInfo` def is this plus its role (`companion::COMPANION_KIND`): a person, not a pet. */
+const STORY_COMPANION = 0x100;
 /** An avatar's `EntityInfo.value`: the party id, and the weapon's upgrade level from this bit (its glow). */
 const AVATAR_UPGRADE_SHIFT = 16;
 /** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
@@ -269,6 +272,7 @@ export interface MmoZoneOptions {
   /** Auto-walk to quests and the map pin (client spec §9.6). */
   walk: AutoWalk;
   pets: Pets;
+  companion: Companion;
   content: ContentText;
   ticket: ZoneTicket;
   heroName: string;
@@ -581,6 +585,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (kind === 10 || kind === 11) {
       pKind = 'missile';
       archetype = 'arrow';
+    } else if (kind === KIND_PET && archDef >= STORY_COMPANION) {
+      pKind = 'npc';
+      archetype = 'humanoid';
     } else if (kind === KIND_PET) {
       // A tamer companion: its archetype is its `pets.json` key (pet-archetypes.js).
       archetype = content.PET_KEYS[archDef] ?? 'blotmastiff';
@@ -616,6 +623,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.rank = rank;
     } else if (kind === 8) {
       applyNpcLook(e, def, rank);
+    } else if (kind === KIND_PET && def >= STORY_COMPANION) {
+      applyNpcLook(e, content.NPC.corvin, CONTENT_NPC);
     } else if (kind === KIND_PET) {
       applyPetLook(e, def);
     } else if (kind === 10 || kind === 11) {
@@ -694,6 +703,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     economy.setGold(w[ZONE_OWNER.GOLD] ?? 0);
     endgame.onOwner(w, serverTickHz);
     opts.pets.onOwner(w, currentTick, serverTickHz);
+    opts.companion.onOwner(w, currentTick, serverTickHz);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));

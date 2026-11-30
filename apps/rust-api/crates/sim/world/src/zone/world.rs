@@ -32,9 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, flood, loot, mail, market, mounts, movement,
-    nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes, status,
-    trade, typing, vendors, zones,
+    ai, allies, arena, combat, companion, crafting, discover, flood, loot, mail, market, mounts,
+    movement, nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes,
+    status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -1588,6 +1588,7 @@ impl ZoneWorld {
         specials::run_hazards(self);
         skills::run(self);
         pets::run(self);
+        companion::run(self);
         allies::run(self);
         combat::run(self);
         status::run(self);
@@ -1822,6 +1823,7 @@ impl ZoneWorld {
         arena::hash_state(&mut h, self);
         endgame::hash_state(&mut h, self);
         pets::hash(&mut h, self);
+        companion::hash(&mut h, self);
         rift::hash_state(&mut h, self);
         nemesis::hash_state(&mut h, self);
         flood::hash_state(&mut h, self);

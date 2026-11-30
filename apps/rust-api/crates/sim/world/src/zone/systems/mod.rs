@@ -5,6 +5,7 @@ pub mod allies;
 pub mod arena;
 pub mod behaviors;
 pub mod combat;
+pub mod companion;
 pub mod crafting;
 #[cfg(feature = "debug-tools")]
 pub mod debug;

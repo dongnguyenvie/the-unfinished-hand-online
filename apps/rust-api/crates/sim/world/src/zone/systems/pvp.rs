@@ -346,7 +346,7 @@ pub struct PkKill {
 
 #[derive(Clone, Debug)]
 pub struct PvpState {
-    per: Vec<PvpSlot>,
+    pub(super) per: Vec<PvpSlot>,
     kills: Vec<PkKill>,
 }
 

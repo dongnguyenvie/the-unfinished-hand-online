@@ -69,6 +69,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     vendors(&mut cx);
     mastery(&mut cx);
     pets(&mut cx);
+    companions(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -229,6 +230,79 @@ fn pets(cx: &mut Ctx) {
             (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
             (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
             _ => {}
+        }
+    }
+}
+
+/// The story companion (mmo.md §13.10): exactly one row per role, bodies in the sim's ranges and
+/// a small tree whose nodes open from earlier ones.
+fn companions(cx: &mut Ctx) {
+    use rb_sim_content::combat::{COMPANION_NODES, COMPANION_ROLES, CompanionEffect, PetAttack};
+    let db = cx.db;
+    if db.companions.is_empty() {
+        return;
+    }
+    if db.companions.len() != COMPANION_ROLES {
+        cx.errs.push(format!(
+            "content/companions.json: exactly {COMPANION_ROLES} roles"
+        ));
+    }
+    if db.flags.find("companion_corvin").is_none() {
+        cx.errs.push(
+            "content/companions.json: the `companion_corvin` flag unlocks the companion".to_owned(),
+        );
+    }
+    for (i, c) in db.companions.rows().iter().enumerate() {
+        let b = &c.body;
+        let positive = [
+            b.life[0],
+            b.damage[0],
+            b.speed,
+            b.radius,
+            b.attack_time,
+            b.cooldown,
+            b.resummon,
+            b.scale,
+        ];
+        let non_negative = [
+            b.life[1],
+            b.damage[1],
+            b.armor[0],
+            b.armor[1],
+            b.range,
+            b.taunt,
+        ];
+        if positive.iter().any(|v| !(v.is_finite() && *v > 0.0))
+            || non_negative.iter().any(|v| !(v.is_finite() && *v >= 0.0))
+            || b.perk.is_some()
+        {
+            cx.err(Kind::Companion, i, &c.key, "a body number is out of range");
+        }
+        if !(3..=COMPANION_NODES).contains(&c.nodes.len()) {
+            cx.err(
+                Kind::Companion,
+                i,
+                &c.key,
+                format!("a tree has 3..={COMPANION_NODES} nodes"),
+            );
+        }
+        for (n, node) in c.nodes.iter().enumerate() {
+            let fits = match node.effect {
+                CompanionEffect::Cleave => b.attack == PetAttack::Melee,
+                CompanionEffect::Pierce => b.attack == PetAttack::Ranged,
+                CompanionEffect::Mend | CompanionEffect::Shield => b.attack == PetAttack::Mend,
+                _ => true,
+            };
+            let ordered = node.requires.iter().all(|&r| usize::from(r) < n);
+            let unique = c.nodes[..n].iter().all(|o| o.key != node.key);
+            if !fits || !ordered || !unique || !(node.value.is_finite() && node.value > 0.0) {
+                cx.err(
+                    Kind::Companion,
+                    i,
+                    &c.key,
+                    format!("node `{}` is not valid", node.key),
+                );
+            }
         }
     }
 }
