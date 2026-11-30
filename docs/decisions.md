@@ -1,5 +1,22 @@
 # Decisions
 
+## The sign-in card fits a phone held sideways (2026-11-30)
+
+On an iPhone in landscape the sign-in card's inputs looked too big, and every screen of it scrolled (Sign in by
+173 px at 844x390, Create account by 430 px). Spec: client.md §9.5 (Title cards).
+
+- **Two columns, not a smaller one-column card.** A short landscape screen (`orientation: landscape` and at most
+  500 px tall) has width to spare and no height: the title, tabs and Settings take a left column, the form the right,
+  each label beside its field. One compact column could not fit Sign in inside 375 px; two fit every screen, Create
+  account with a username (the longest, with the no-recovery note) included. The card body is one wrapper element in
+  `mmo-sign-in.tsx` so the grid can place it; in the desktop's block layout it changes nothing.
+- **Same numbers as the phone sheets.** Inside the safe areas, 8 px clear of the window, inputs 40 px and 16 px (no
+  iOS zoom on focus), tap targets 40 px. By window size, not touch mode, so a short desktop window gets it too; the
+  desktop at ordinary sizes is unchanged (`pnpm e2e auth-phone` measures the same cards before and after).
+- **The create card keeps its preview beside it** on a short landscape phone. Under 760 px wide it went above the
+  card as on an upright phone, which left the card 197 px tall at 667x375. It still scrolls: six classes and five look
+  rows do not fit 375 px.
+
 ## The phone chat sheet reads like the desktop chat, and the iPhone app's bottom strip (2026-11-30)
 
 The owner's iPhone (the installed app, held sideways) showed the opened chat as centred boxed notes under a large

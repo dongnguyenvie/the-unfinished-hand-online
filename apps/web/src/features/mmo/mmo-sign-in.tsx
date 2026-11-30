@@ -237,79 +237,113 @@ export function SignInFlow(props: SignInFlowProps) {
         </div>
       )}
 
-      {screen === 'signin' && (
-        <form class="mmo-signin-form" data-testid="auth-signin" onSubmit={submit(signIn)}>
-          <Field
-            label={t('auth.field.identifier')}
-            name="username"
-            autocomplete="username"
-            maxLength={320}
-            value={identifier}
-            busy={busy}
-            onInput={setIdentifier}
-          />
-          {pw(t('auth.field.password'), password, setPassword, 'password', false)}
-          <div class="title-actions">
-            <button type="submit" class="primary" disabled={busy}>
-              {busy ? t('auth.signIn.busy') : t('auth.signIn.button')}
-            </button>
-          </div>
-          <div class="mmo-auth-links">
-            <button type="button" class="link" disabled={busy} onClick={() => go('forgot')}>
-              {t('auth.forgot.link')}
-            </button>
-            <button
-              type="button"
-              class="link"
-              disabled={busy}
-              data-testid="auth-use-code"
-              onClick={() => {
-                if (identifier.includes('@')) setEmail(identifier.trim());
-                go('code');
-              }}
-            >
-              {t('auth.code.link')}
-            </button>
-          </div>
-        </form>
-      )}
+      {/* The forms and their messages: the right column of the card on a short landscape screen (mmo.css). */}
+      <div class="mmo-auth-body">
+        {screen === 'signin' && (
+          <form class="mmo-signin-form" data-testid="auth-signin" onSubmit={submit(signIn)}>
+            <Field
+              label={t('auth.field.identifier')}
+              name="username"
+              autocomplete="username"
+              maxLength={320}
+              value={identifier}
+              busy={busy}
+              onInput={setIdentifier}
+            />
+            {pw(t('auth.field.password'), password, setPassword, 'password', false)}
+            <div class="title-actions">
+              <button type="submit" class="primary" disabled={busy}>
+                {busy ? t('auth.signIn.busy') : t('auth.signIn.button')}
+              </button>
+            </div>
+            <div class="mmo-auth-links">
+              <button type="button" class="link" disabled={busy} onClick={() => go('forgot')}>
+                {t('auth.forgot.link')}
+              </button>
+              <button
+                type="button"
+                class="link"
+                disabled={busy}
+                data-testid="auth-use-code"
+                onClick={() => {
+                  if (identifier.includes('@')) setEmail(identifier.trim());
+                  go('code');
+                }}
+              >
+                {t('auth.code.link')}
+              </button>
+            </div>
+          </form>
+        )}
 
-      {screen === 'create' && (
-        <form class="mmo-signin-form" data-testid="auth-create" onSubmit={submit(create)}>
-          <div class="chips mmo-auth-kind" role="group" aria-label={t('auth.create.kind')}>
-            <button
-              type="button"
-              class={`chip ${kind === 'username' ? 'on' : ''}`}
-              aria-pressed={kind === 'username'}
-              data-testid="auth-kind-username"
-              onClick={() => setKind('username')}
-            >
-              {t('auth.create.withUsername')}
-            </button>
-            <button
-              type="button"
-              class={`chip ${kind === 'email' ? 'on' : ''}`}
-              aria-pressed={kind === 'email'}
-              data-testid="auth-kind-email"
-              onClick={() => setKind('email')}
-            >
-              {t('auth.create.withEmail')}
-            </button>
-          </div>
-          {kind === 'username' ? (
-            <>
+        {screen === 'create' && (
+          <form class="mmo-signin-form" data-testid="auth-create" onSubmit={submit(create)}>
+            <div class="chips mmo-auth-kind" role="group" aria-label={t('auth.create.kind')}>
+              <button
+                type="button"
+                class={`chip ${kind === 'username' ? 'on' : ''}`}
+                aria-pressed={kind === 'username'}
+                data-testid="auth-kind-username"
+                onClick={() => setKind('username')}
+              >
+                {t('auth.create.withUsername')}
+              </button>
+              <button
+                type="button"
+                class={`chip ${kind === 'email' ? 'on' : ''}`}
+                aria-pressed={kind === 'email'}
+                data-testid="auth-kind-email"
+                onClick={() => setKind('email')}
+              >
+                {t('auth.create.withEmail')}
+              </button>
+            </div>
+            {kind === 'username' ? (
+              <>
+                <Field
+                  label={t('auth.field.username')}
+                  name="username"
+                  autocomplete="username"
+                  maxLength={20}
+                  value={username}
+                  busy={busy}
+                  onInput={setUsername}
+                />
+                <small class="dim">{t('auth.create.usernameRule')}</small>
+              </>
+            ) : (
               <Field
-                label={t('auth.field.username')}
-                name="username"
-                autocomplete="username"
-                maxLength={20}
-                value={username}
+                label={t('auth.field.email')}
+                type="email"
+                name="email"
+                autocomplete="email"
+                inputMode="email"
+                maxLength={320}
+                value={email}
                 busy={busy}
-                onInput={setUsername}
+                onInput={setEmail}
               />
-              <small class="dim">{t('auth.create.usernameRule')}</small>
-            </>
-          ) : (
+            )}
+            {pw(t('auth.field.password'), password, setPassword, 'new-password', true)}
+            {pw(t('auth.field.repeat'), repeat, setRepeat, 'repeat-password', true)}
+            <small class="dim">{t('auth.create.passwordRule', { min: PASSWORD_MIN })}</small>
+            {kind === 'username' && (
+              <p class="mmo-auth-warn" role="note" data-testid="auth-no-recovery">
+                {t('auth.create.noRecovery')}
+              </p>
+            )}
+            <div class="title-actions">
+              <button type="submit" class="primary" disabled={busy}>
+                {busy ? t('auth.create.busy') : t('auth.create.button')}
+              </button>
+            </div>
+            <small class="dim">{t('auth.create.legal')}</small>
+          </form>
+        )}
+
+        {screen === 'code' && (
+          <form class="mmo-signin-form" data-testid="auth-code" onSubmit={submit(sendCode)}>
+            <h2>{t('auth.code.title')}</h2>
             <Field
               label={t('auth.field.email')}
               type="email"
@@ -321,154 +355,123 @@ export function SignInFlow(props: SignInFlowProps) {
               busy={busy}
               onInput={setEmail}
             />
-          )}
-          {pw(t('auth.field.password'), password, setPassword, 'new-password', true)}
-          {pw(t('auth.field.repeat'), repeat, setRepeat, 'repeat-password', true)}
-          <small class="dim">{t('auth.create.passwordRule', { min: PASSWORD_MIN })}</small>
-          {kind === 'username' && (
-            <p class="mmo-auth-warn" role="note" data-testid="auth-no-recovery">
-              {t('auth.create.noRecovery')}
-            </p>
-          )}
-          <div class="title-actions">
-            <button type="submit" class="primary" disabled={busy}>
-              {busy ? t('auth.create.busy') : t('auth.create.button')}
+            <div class="title-actions">
+              <button type="submit" class="primary" disabled={busy}>
+                {busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {screen === 'verify' && (
+          <form class="mmo-signin-form" data-testid="auth-verify" onSubmit={submit(verify)}>
+            <h2>{t('mmo.otp.title')}</h2>
+            <p class="dim">{t('mmo.otp.sent', { email: sentTo })}</p>
+            <Field
+              label={t('mmo.otp.codeLabel')}
+              name="otp"
+              autocomplete="one-time-code"
+              inputMode="numeric"
+              maxLength={16}
+              value={code}
+              busy={busy}
+              onInput={setCode}
+            />
+            <div class="title-actions">
+              <button type="submit" class="primary" disabled={busy}>
+                {busy ? t('mmo.otp.verifying') : t('mmo.otp.verify')}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {screen === 'forgot' && (
+          <form class="mmo-signin-form" data-testid="auth-forgot" onSubmit={submit(forgot)}>
+            <h2>{t('auth.forgot.title')}</h2>
+            <p class="dim">{t('auth.forgot.hint')}</p>
+            <Field
+              label={t('auth.field.identifier')}
+              name="username"
+              autocomplete="username"
+              maxLength={320}
+              value={identifier}
+              busy={busy}
+              onInput={setIdentifier}
+            />
+            <div class="title-actions">
+              <button type="submit" class="primary" disabled={busy}>
+                {busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {screen === 'reset' && (
+          <form class="mmo-signin-form" data-testid="auth-reset" onSubmit={submit(reset)}>
+            <h2>{t('auth.reset.title')}</h2>
+            <Field
+              label={t('mmo.otp.codeLabel')}
+              name="otp"
+              autocomplete="one-time-code"
+              inputMode="numeric"
+              maxLength={16}
+              value={code}
+              busy={busy}
+              onInput={setCode}
+            />
+            {pw(t('auth.field.newPassword'), password, setPassword, 'new-password', true)}
+            {pw(t('auth.field.repeat'), repeat, setRepeat, 'repeat-password', true)}
+            <div class="title-actions">
+              <button type="submit" class="primary" disabled={busy}>
+                {busy ? t('auth.reset.busy') : t('auth.reset.button')}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {!tabs && (
+          <div class="mmo-auth-links">
+            <button type="button" class="link" disabled={busy} data-testid="auth-back" onClick={() => go('signin')}>
+              {t('auth.back')}
             </button>
           </div>
-          <small class="dim">{t('auth.create.legal')}</small>
-        </form>
-      )}
+        )}
 
-      {screen === 'code' && (
-        <form class="mmo-signin-form" data-testid="auth-code" onSubmit={submit(sendCode)}>
-          <h2>{t('auth.code.title')}</h2>
-          <Field
-            label={t('auth.field.email')}
-            type="email"
-            name="email"
-            autocomplete="email"
-            inputMode="email"
-            maxLength={320}
-            value={email}
-            busy={busy}
-            onInput={setEmail}
-          />
-          <div class="title-actions">
-            <button type="submit" class="primary" disabled={busy}>
-              {busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
-            </button>
+        {tabs && (showGoogle || showApple) && (
+          <div class="mmo-oauth">
+            {showGoogle && (
+              <button
+                type="button"
+                class="btn"
+                disabled={busy}
+                onClick={() => setError(t('mmo.signIn.oauthUnavailable'))}
+              >
+                {t('mmo.signIn.google')}
+              </button>
+            )}
+            {showApple && (
+              <button
+                type="button"
+                class="btn"
+                disabled={busy}
+                onClick={() => setError(t('mmo.signIn.oauthUnavailable'))}
+              >
+                {t('mmo.signIn.apple')}
+              </button>
+            )}
           </div>
-        </form>
-      )}
-
-      {screen === 'verify' && (
-        <form class="mmo-signin-form" data-testid="auth-verify" onSubmit={submit(verify)}>
-          <h2>{t('mmo.otp.title')}</h2>
-          <p class="dim">{t('mmo.otp.sent', { email: sentTo })}</p>
-          <Field
-            label={t('mmo.otp.codeLabel')}
-            name="otp"
-            autocomplete="one-time-code"
-            inputMode="numeric"
-            maxLength={16}
-            value={code}
-            busy={busy}
-            onInput={setCode}
-          />
-          <div class="title-actions">
-            <button type="submit" class="primary" disabled={busy}>
-              {busy ? t('mmo.otp.verifying') : t('mmo.otp.verify')}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {screen === 'forgot' && (
-        <form class="mmo-signin-form" data-testid="auth-forgot" onSubmit={submit(forgot)}>
-          <h2>{t('auth.forgot.title')}</h2>
-          <p class="dim">{t('auth.forgot.hint')}</p>
-          <Field
-            label={t('auth.field.identifier')}
-            name="username"
-            autocomplete="username"
-            maxLength={320}
-            value={identifier}
-            busy={busy}
-            onInput={setIdentifier}
-          />
-          <div class="title-actions">
-            <button type="submit" class="primary" disabled={busy}>
-              {busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {screen === 'reset' && (
-        <form class="mmo-signin-form" data-testid="auth-reset" onSubmit={submit(reset)}>
-          <h2>{t('auth.reset.title')}</h2>
-          <Field
-            label={t('mmo.otp.codeLabel')}
-            name="otp"
-            autocomplete="one-time-code"
-            inputMode="numeric"
-            maxLength={16}
-            value={code}
-            busy={busy}
-            onInput={setCode}
-          />
-          {pw(t('auth.field.newPassword'), password, setPassword, 'new-password', true)}
-          {pw(t('auth.field.repeat'), repeat, setRepeat, 'repeat-password', true)}
-          <div class="title-actions">
-            <button type="submit" class="primary" disabled={busy}>
-              {busy ? t('auth.reset.busy') : t('auth.reset.button')}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {!tabs && (
-        <div class="mmo-auth-links">
-          <button type="button" class="link" disabled={busy} data-testid="auth-back" onClick={() => go('signin')}>
-            {t('auth.back')}
-          </button>
-        </div>
-      )}
-
-      {tabs && (showGoogle || showApple) && (
-        <div class="mmo-oauth">
-          {showGoogle && (
-            <button
-              type="button"
-              class="btn"
-              disabled={busy}
-              onClick={() => setError(t('mmo.signIn.oauthUnavailable'))}
-            >
-              {t('mmo.signIn.google')}
-            </button>
-          )}
-          {showApple && (
-            <button
-              type="button"
-              class="btn"
-              disabled={busy}
-              onClick={() => setError(t('mmo.signIn.oauthUnavailable'))}
-            >
-              {t('mmo.signIn.apple')}
-            </button>
-          )}
-        </div>
-      )}
-      {notice && !error && (
-        <p class="dim" role="status">
-          {notice}
-        </p>
-      )}
-      {(error || props.error) && (
-        <p class="mmo-error" role="alert" data-testid="auth-error">
-          {error || props.error}
-        </p>
-      )}
+        )}
+        {notice && !error && (
+          <p class="dim" role="status">
+            {notice}
+          </p>
+        )}
+        {(error || props.error) && (
+          <p class="mmo-error" role="alert" data-testid="auth-error">
+            {error || props.error}
+          </p>
+        )}
+      </div>
       <div class="mmo-title-foot">
         <button type="button" class="btn small" onClick={props.onOpenSettings}>
           {t('mmo.settings.title')}
