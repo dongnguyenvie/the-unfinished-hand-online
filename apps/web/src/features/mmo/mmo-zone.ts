@@ -29,6 +29,7 @@ import {
   petMendFx,
   petSummonedFx,
   skillFxBlast,
+  skillFxChain,
   skillFxHit,
   skillFxIndex,
   GEAR_PIECES,
@@ -751,6 +752,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
       maxHp,
     );
+    resourceFx.build(economy.tree.peek(), economy.worn.peek());
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -799,7 +801,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.hit(x, y - 0.3, z, hurt ? FX_COLORS.RED : FX_COLORS.GOLD, crit);
         // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
         if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
-          skillFxHit(view.fx, actor, ent);
+          skillFxHit(view.fx, actor, ent, crit);
         }
       } else if (kind === ZEV_MISS) {
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
@@ -876,14 +878,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.ax = a;
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
-          if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], castFx.delay);
+          if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
         }
       } else if (kind === ZEV_BLAST) {
         const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
-        skillFxBlast(view.fx, view.world, actor, x, z);
+        skillFxBlast(view.fx, view.world, actor, x, z, value);
+        if (actor === ownId) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_CHAIN) {
-        view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
+        // A skill that draws its own jumps takes the place of the sparkle.
+        if (!skillFxChain(view.fx, view.world, actor, x, z, a, b)) {
+          view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
+        }
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_PET_SUMMONED) {
@@ -897,7 +903,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (ent) ent.flash = 1;
       } else if (kind === ZEV_PET_FELL) {
         view.fx.dust(x, y - 0.9, z, 8);
-        petFellFx(content.PET_KEYS[value] ?? '', x, z);
+        petFellFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z);
       } else if (kind === ZEV_PET_MEND) {
         petMendFx(view.fx, view.world, x, z);
       } else if (kind === ZEV_TYPING) {
@@ -2351,6 +2357,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       slotGen.fill(-1);
       infoReqGen.fill(-1);
       ownId = 0;
+      resourceFx.reset();
       targetSlot = -1;
       lostTold = false;
       fresh = true;

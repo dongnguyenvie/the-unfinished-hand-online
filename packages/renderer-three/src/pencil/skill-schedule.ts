@@ -1,5 +1,5 @@
 // What a skill cast leaves for later (docs/content/skill-effects.md §3.1): the stamps of its later phases, in a ring,
-// and an on-hit window, a pulse window and an armed trap per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
+// and an on-hit window, a pulse window, a falls window, a chain window and an armed trap per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
 // clock is the effects' own: it stands still during a hit pause, and so does everything waiting on it. What a stamp
 // looks like is skill-vfx.ts's business; it hands this class the function that draws one.
 import type { PencilFx } from './pencil-fx';
@@ -115,8 +115,9 @@ interface PulseWindow {
   readonly cast: SkillCastFx;
 }
 
-/** What a trap cast leaves armed: its marks wait for the blast that springs it. */
+/** What a cast leaves armed for later events: a trap's blast, the blasts that fall for it, the jumps of its chain. */
 interface ArmedWindow {
+  from: number;
   to: number;
   readonly cast: SkillCastFx;
 }
@@ -134,6 +135,8 @@ export class SkillSchedule {
   /** The game's companions, for the strokes drawn around each (skill-vfx.ts); null draws none. */
   companions: Companions | null = null;
   private readonly traps: ArmedWindow[] = [];
+  private readonly falls: ArmedWindow[] = [];
+  private readonly links: ArmedWindow[] = [];
   private readonly pending: PendingStamp[] = [];
   private readonly windows: HitWindow[] = [];
   private readonly pulses: PulseWindow[] = [];
@@ -146,7 +149,9 @@ export class SkillSchedule {
     }
     for (let i = 0; i < WINDOW_SLOTS; i++) {
       this.windows.push({ from: 0, to: 0, left: 0, cast: newSkillCastFx() });
-      this.traps.push({ to: 0, cast: newSkillCastFx() });
+      this.traps.push({ from: 0, to: 0, cast: newSkillCastFx() });
+      this.falls.push({ from: 0, to: 0, cast: newSkillCastFx() });
+      this.links.push({ from: 0, to: 0, cast: newSkillCastFx() });
       this.pulses.push({ from: 0, to: 0, every: 0, next: 0, left: 0, cast: newSkillCastFx() });
     }
   }
@@ -232,6 +237,12 @@ export class SkillSchedule {
     if (w) w.to = 0;
   }
 
+  /** The cast whose pulse window is open for `actor`, or null: asking spends nothing. */
+  pulsing(actor: number): SkillCastFx | null {
+    const w = this.pulses[actor];
+    return w && this.clock >= w.from && this.clock <= w.to ? w.cast : null;
+  }
+
   /** The lasting cast whose pulse marks a monster struck by `actor` now, or null. */
   pulsed(actor: number): SkillCastFx | null {
     const w = this.pulses[actor];
@@ -259,6 +270,48 @@ export class SkillSchedule {
     return w && this.clock <= w.to ? w.cast : null;
   }
 
+  /** Keeps `cast` for the blasts of its caster from `after` to `until` seconds from now. */
+  openFalls(cast: SkillCastFx, after: number, until: number): void {
+    this.openAt(this.falls[cast.actor], cast, after, until);
+  }
+
+  /** The cast whose blasts fall now for `actor`, or null. */
+  falling(actor: number): SkillCastFx | null {
+    return this.openOf(this.falls[actor]);
+  }
+
+  /** Keeps `cast` for the chain jumps of its caster, up to `until` seconds from now. */
+  openChain(cast: SkillCastFx, until: number): void {
+    this.openAt(this.links[cast.actor], cast, 0, until);
+  }
+
+  /** The cast that draws the chain jumps of `actor` now, or null. */
+  chained(actor: number): SkillCastFx | null {
+    return this.openOf(this.links[actor]);
+  }
+
+  /** Seconds the chain window of `actor` has left. */
+  chainLeft(actor: number): number {
+    return this.chained(actor) ? (this.links[actor] as ArmedWindow).to - this.clock : 0;
+  }
+
+  private openAt(w: ArmedWindow | undefined, cast: SkillCastFx, after: number, until: number): void {
+    if (!w) return;
+    w.from = this.clock + after;
+    w.to = this.clock + until;
+    copyCast(w.cast, cast);
+  }
+
+  private openOf(w: ArmedWindow | undefined): SkillCastFx | null {
+    return w && this.clock >= w.from && this.clock <= w.to ? w.cast : null;
+  }
+
+  private shut(w: ArmedWindow): void {
+    w.to = 0;
+    w.cast.caster = null;
+    w.cast.target = null;
+  }
+
   clear(): void {
     for (let i = 0; i < PENDING_MAX; i++) {
       const p = this.pending[i] as PendingStamp;
@@ -274,10 +327,9 @@ export class SkillSchedule {
       const q = this.pulses[i] as PulseWindow;
       q.to = 0;
       q.cast.caster = null;
-      const t = this.traps[i] as ArmedWindow;
-      t.to = 0;
-      t.cast.caster = null;
-      t.cast.target = null;
+      this.shut(this.traps[i] as ArmedWindow);
+      this.shut(this.falls[i] as ArmedWindow);
+      this.shut(this.links[i] as ArmedWindow);
     }
   }
 }

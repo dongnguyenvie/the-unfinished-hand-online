@@ -28,6 +28,7 @@ export {
   petMendFx,
   petSummonedFx,
   skillFxBlast,
+  skillFxChain,
   skillFxHit,
   skillFxIndex,
   SKILL_FX,
