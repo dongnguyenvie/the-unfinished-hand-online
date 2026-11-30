@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use rb_sim_content::ContentDb;
+use rb_sim_content::combat::Effect;
 use rb_sim_content::ids::{ClassId, QuestId};
 use rb_sim_content::quests::{
     Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
@@ -141,6 +142,13 @@ export interface StoryTreeNode {
   /** Nodes of one group exclude each other, -1 none. */
   group: number;
 }
+/** A passive's stat effect for one rank (`value` a fraction below 1, else a flat number). */
+export interface StoryStatEffect {
+  stat: string;
+  value: number;
+  more: boolean;
+}
+
 export interface StorySkill {
   category: string;
   element: string;
@@ -740,6 +748,30 @@ fn skills(db: &ContentDb) -> Value {
         .collect()
 }
 
+/// Per passive: its stat effects. The build multiplies each by the passive's rank (`gather_effects`
+/// in `rb_sim_world::rpg::build`); other effect kinds do not scale and are left out.
+fn passive_effects(db: &ContentDb) -> Value {
+    db.passives
+        .rows()
+        .iter()
+        .map(|p| {
+            p.effects
+                .iter()
+                .filter_map(|e| match e {
+                    Effect::Stat {
+                        stat, value, more, ..
+                    } => Some(json!({
+                        "stat": db.stats.get(stat.index())?.key,
+                        "value": (f64::from(value.eval(0.0, 0.0)) * 1000.0).round() / 1000.0,
+                        "more": more,
+                    })),
+                    _ => None,
+                })
+                .collect::<Value>()
+        })
+        .collect()
+}
+
 pub fn emit(db: &ContentDb) -> String {
     let offered = offered(db);
     let quests: Value = db
@@ -841,6 +873,11 @@ pub fn emit(db: &ContentDb) -> String {
     table("SKILLS", "readonly StorySkill[]", &skills(db));
     let icons: Value = db.passives.rows().iter().map(|p| json!(p.icon)).collect();
     table("PASSIVE_ICONS", "readonly string[]", &icons);
+    table(
+        "PASSIVE_EFFECTS",
+        "readonly (readonly StoryStatEffect[])[]",
+        &passive_effects(db),
+    );
     let icons: Value = db
         .key_passives
         .rows()
