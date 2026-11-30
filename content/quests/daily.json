@@ -37,9 +37,12 @@
   {
     "id": "reink_lanes",
     "kind": "daily",
-    "level": 2,
+    "level": 10,
     "giver": {
       "npc": "pell"
+    },
+    "requires": {
+      "level_ge": 10
     },
     "repeat": "daily",
     "stages": [

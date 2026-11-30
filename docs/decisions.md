@@ -1,5 +1,16 @@
 # Decisions
 
+## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
+
+The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and
+"Examine the stone" did nothing inside most of the marked circle. It is now a circle (325, −995) r 18 on land that
+can be walked to from a gate. `ghost_roads` (level 4) and the Pell daily `reink_lanes` (level 2) send a player to
+Larkmeadow (min level 10), so both are level 10 and ask `level_ge: 10`. The client only knows circles: a box was sent
+with half its longest side, which marks ground the server rejects; it is now half its shortest side (the inscribed
+circle). The discover objective has its own line ("Find a Shrine") instead of "Carry on".
+`rb_sim_world/tests/quest_areas.rs` checks that every fixed overworld area is at least half walkable from a gate;
+`faded_cells` and `hush_poser_arena` fail it today and are listed there until they move.
+
 ## Class kits redesign: design only, Heat for the Emberwright, Breath kept for the Strider (2026-11-30)
 
 [classes.md](content/classes.md) is the class kit design for #207, for the owner's review before any code. Choices
