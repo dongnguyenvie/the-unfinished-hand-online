@@ -64,6 +64,12 @@ of the same realm see name, level, class, zone and party/guild marks in the onli
 /v1/mmo/characters/{id}/online`); the position is returned only to a caller in the same zone instance, who already
 sees the hero there.
 
+Friends (mmo.md §11.8; `friend_requests`, `friends`) are kept per character until either side removes the other or
+the character is deleted, which removes both rows of each friendship and its waiting requests. A friend sees the
+character's name, level, class, online flag (presence) and the zone of its last save (`GET
+/v1/mmo/characters/{id}/friends`); the target of a request sees the sender's name and level. Sending a request is
+rate-limited per character in Redis (`rl:social.friendRequest:char:<id>`, 10 minutes).
+
 The wanderers service (computer-played heroes, mmo.md §11.7) reads, every 20 s, the realm, level, zone and position
 of the characters online that saved in the last 2 minutes (`GET /v1/internal/wanderers/demand`, behind
 `WANDERERS_KEY`), with no character id, name or account, and keeps none of it. Its own accounts (`wanderer.<slot>`,

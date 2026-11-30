@@ -130,6 +130,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | House (the player's allegiance, in the interface) | môn phái; the three themselves are Studio Chalk, ...      |
 | House reputation                                | danh vọng môn phái                                          |
 | Market, list for sale / take off sale           | chợ, đăng bán / hủy đăng bán                                |
+| Friends / Add friend / friend request           | bạn bè / Kết bạn / lời mời kết bạn                          |
 
 ## World
 

@@ -1304,6 +1304,22 @@ impl CharacterStore for PgStore {
         Ok(row.map(CharacterRow::from))
     }
 
+    async fn get_by_ids(&self, conn: Conn<'_>, ids: &[Uuid]) -> Result<Vec<CharacterRow>, DbError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut g = conn.acquire().await?;
+        let sql = format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE id = ANY($1) AND deleted_at IS NULL"
+        );
+        let rows: Vec<CharacterDbRow> = sqlx::query_as(&sql)
+            .bind(ids)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(CharacterRow::from).collect())
+    }
+
     async fn get_by_name_key(
         &self,
         conn: Conn<'_>,

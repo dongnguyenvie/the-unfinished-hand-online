@@ -50,6 +50,15 @@ impl UseCases {
         Ok(self.store.get_by_id(conn, id).await?)
     }
 
+    /// The live characters of `ids`, in no order (one query).
+    pub async fn get_rows_by_ids(
+        &self,
+        conn: rb_kernel_db::Conn<'_>,
+        ids: &[uuid::Uuid],
+    ) -> Result<Vec<CharacterRow>, AppError> {
+        Ok(self.store.get_by_ids(conn, ids).await?)
+    }
+
     pub async fn get_row_by_name(
         &self,
         conn: rb_kernel_db::Conn<'_>,
@@ -68,6 +77,11 @@ impl UseCases {
 
     pub async fn is_character_online(&self, id: uuid::Uuid) -> Result<bool, AppError> {
         self.presence.online(id).await
+    }
+
+    /// [`Self::is_character_online`] of each of `ids`, in their order.
+    pub async fn are_characters_online(&self, ids: &[uuid::Uuid]) -> Result<Vec<bool>, AppError> {
+        self.presence.online_many(ids).await
     }
 
     pub async fn open_mail_count(

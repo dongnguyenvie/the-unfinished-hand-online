@@ -5,8 +5,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::app::{
-    CharacterHouseRow, GuildDetails, HistoryLine, HouseCupRow, PartyDetails, ReportRow,
-    SanctionRow, SocialInviteKind, SocialOverview,
+    CharacterHouseRow, FriendList, FriendRequestView, FriendView, GuildDetails, HistoryLine,
+    HouseCupRow, PartyDetails, ReportRow, SanctionRow, SocialInviteKind, SocialOverview,
 };
 use crate::domain::{House, RepTier};
 
@@ -272,6 +272,10 @@ pub struct SocialOverviewBody {
     pub invites: Vec<SocialInviteBody>,
     /// Unclaimed, unexpired mails.
     pub mail: u32,
+    /// Friend requests waiting on the character (§11.8).
+    pub friend_requests: Vec<FriendRequestBody>,
+    /// Friend requests the character sent that still wait.
+    pub friend_requests_sent: Vec<FriendRequestBody>,
 }
 
 impl From<SocialOverview> for SocialOverviewBody {
@@ -322,6 +326,8 @@ impl From<SocialOverview> for SocialOverviewBody {
                 })
                 .collect(),
             mail: u32::try_from(o.mail).unwrap_or(0),
+            friend_requests: o.friend_requests.into_iter().map(Into::into).collect(),
+            friend_requests_sent: o.friend_requests_sent.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -358,4 +364,85 @@ impl From<HistoryLine> for ChatHistoryLineBody {
 pub struct ChatHistoryBody {
     /// Oldest first.
     pub lines: Vec<ChatHistoryLineBody>,
+}
+
+/// One friend (§11.8). `zoneKey` is the zone of the friend's last save (where they are when
+/// online).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendBody {
+    pub character_id: String,
+    pub name: String,
+    pub level: u16,
+    pub class: String,
+    pub zone_key: String,
+    pub online: bool,
+    pub since: DateTime<Utc>,
+}
+
+impl From<FriendView> for FriendBody {
+    fn from(f: FriendView) -> Self {
+        Self {
+            character_id: f.character_id.hyphenated().to_string(),
+            name: f.name,
+            level: u16::try_from(f.level).unwrap_or(0),
+            class: f.class,
+            zone_key: f.zone_key,
+            online: f.online,
+            since: f.since,
+        }
+    }
+}
+
+/// A waiting friend request; `characterId`/`name`/`level` are the other side.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendRequestBody {
+    pub id: String,
+    pub character_id: String,
+    pub name: String,
+    pub level: u16,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<FriendRequestView> for FriendRequestBody {
+    fn from(r: FriendRequestView) -> Self {
+        Self {
+            id: r.id.hyphenated().to_string(),
+            character_id: r.character_id.hyphenated().to_string(),
+            name: r.name,
+            level: u16::try_from(r.level).unwrap_or(0),
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendListBody {
+    /// Online first, then by name.
+    pub friends: Vec<FriendBody>,
+    /// Requests waiting on the character, oldest first.
+    pub incoming: Vec<FriendRequestBody>,
+    /// Requests it sent that still wait, oldest first.
+    pub outgoing: Vec<FriendRequestBody>,
+}
+
+impl From<FriendList> for FriendListBody {
+    fn from(l: FriendList) -> Self {
+        Self {
+            friends: l.friends.into_iter().map(Into::into).collect(),
+            incoming: l.incoming.into_iter().map(Into::into).collect(),
+            outgoing: l.outgoing.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// What a sent request did: it waits (`requestId`), or the other side had asked first and the
+/// two are friends now (`friends`).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendRequestSentBody {
+    pub request_id: Option<String>,
+    pub friends: bool,
 }

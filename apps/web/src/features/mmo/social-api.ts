@@ -34,12 +34,45 @@ export interface SocialInvite {
   expiresAt: string;
 }
 
+/** A waiting friend request (mmo.md §11.8); `characterId`, `name`, `level` are the other side. */
+export interface FriendRequest {
+  id: string;
+  characterId: string;
+  name: string;
+  level: number;
+  createdAt: string;
+}
+
 export interface SocialOverview {
   party: SocialParty | null;
   guild: SocialGuild | null;
   invites: SocialInvite[];
   /** Mail with something still to claim. */
   mail: number;
+  /** Friend requests waiting on us. */
+  friendRequests: FriendRequest[];
+  /** Friend requests we sent that still wait. */
+  friendRequestsSent: FriendRequest[];
+}
+
+/** One friend (`characterFriends`, mmo.md §11.8). */
+export interface Friend {
+  characterId: string;
+  name: string;
+  level: number;
+  /** The class key (`warden`, ...). */
+  class: string;
+  /** The zone of their last save: where they are when online. */
+  zoneKey: string;
+  online: boolean;
+  since: string;
+}
+
+export interface FriendList {
+  /** Online first, then by name. */
+  friends: Friend[];
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
 }
 
 export interface CharacterHouse {
@@ -108,6 +141,27 @@ export class SocialApi {
 
   private async post<T = unknown>(path: string, body?: unknown): Promise<T> {
     return (await this.api.call<T>('POST', path, body)) as T;
+  }
+
+  friends(characterId: string): Promise<FriendList> {
+    return this.get(`/mmo/characters/${seg(characterId)}/friends`);
+  }
+
+  /** Asks `name` to be friends; `friends` when they had asked first (we are friends now). */
+  async sendFriendRequest(characterId: string, name: string): Promise<{ friends: boolean }> {
+    const body = await this.post<{ requestId: string | null; friends: boolean }>(
+      `/mmo/characters/${seg(characterId)}/friends/requests`,
+      { characterName: name },
+    );
+    return { friends: body.friends };
+  }
+
+  async answerFriendRequest(id: string, answer: 'accept' | 'decline' | 'cancel'): Promise<void> {
+    await this.post(`/mmo/friends/requests/${seg(id)}/${answer}`);
+  }
+
+  async removeFriend(characterId: string, friendId: string): Promise<void> {
+    await this.api.call('DELETE', `/mmo/characters/${seg(characterId)}/friends/${seg(friendId)}`);
   }
 
   overview(characterId: string): Promise<SocialOverview> {
@@ -199,6 +253,11 @@ const CODES: readonly (readonly [string, MessageKey])[] = [
   ['HOUSE_CHANGE_COOLDOWN', 'social.error.houseCooldown'],
   ['INSUFFICIENT_GOLD', 'social.error.gold'],
   ['CHARACTER_ONLINE', 'social.error.online'],
+  ['ALREADY_FRIENDS', 'social.error.alreadyFriends'],
+  ['FRIEND_LIMIT', 'social.error.friendLimit'],
+  ['FRIEND_REQUESTS_FULL', 'social.error.friendRequestsFull'],
+  ['FRIEND_REQUEST_PENDING', 'social.error.friendPending'],
+  ['REALM_MISMATCH', 'social.error.realm'],
 ];
 
 export function socialErrorLine(e: unknown): string {

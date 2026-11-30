@@ -8,8 +8,8 @@ use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 pub use rb_mod_admin_port::StaffAction;
 use rb_mod_social_port::{
-    ChatHistoryLine, ChatLogEntry, GuildChanged, GuildInviteNotice, KickNotice, PartyChanged,
-    PartyInviteNotice,
+    ChatHistoryLine, ChatLogEntry, FriendNotice, GuildChanged, GuildInviteNotice, KickNotice,
+    PartyChanged, PartyInviteNotice,
 };
 use uuid::Uuid;
 
@@ -23,6 +23,18 @@ pub struct CharacterSummary {
     pub gold: i64,
     pub realm: i16,
     pub faction: Option<i16>,
+}
+
+/// What a friend list shows of a character (§11.8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CharacterCard {
+    pub id: Uuid,
+    pub name: String,
+    pub level: i16,
+    /// The class key; empty when the directory does not know it.
+    pub class: String,
+    /// The zone of the character's last save; empty when unknown.
+    pub zone_key: String,
 }
 
 /// Port to `rb_mod_characters` (adapted in `rb_app`).
@@ -54,6 +66,18 @@ pub trait CharacterDirectory: Send + Sync {
     ) -> Result<Vec<Uuid>, AppError>;
 
     async fn is_online(&self, character_id: Uuid) -> Result<bool, AppError>;
+
+    /// The live characters of `ids`, in no order (one read); deleted ones are left out.
+    async fn cards(&self, conn: Conn<'_>, ids: &[Uuid]) -> Result<Vec<CharacterCard>, AppError>;
+
+    /// [`CharacterDirectory::is_online`] of each of `ids`, in their order.
+    async fn online_many(&self, ids: &[Uuid]) -> Result<Vec<bool>, AppError> {
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            out.push(self.is_online(*id).await?);
+        }
+        Ok(out)
+    }
 
     /// Unclaimed, unexpired mails of a character.
     async fn unclaimed_mail(&self, conn: Conn<'_>, character_id: Uuid) -> Result<i64, AppError>;
@@ -110,6 +134,10 @@ pub trait SocialBus: Send + Sync {
         msg: &GuildInviteNotice,
     ) -> Result<(), AppError>;
     async fn publish_kick(&self, character_id: &str, msg: &KickNotice) -> Result<(), AppError>;
+    /// A friend request or acceptance on the target's whisper channel (§11.8).
+    async fn publish_friend(&self, _target_id: &str, _msg: &FriendNotice) -> Result<(), AppError> {
+        Ok(())
+    }
     /// `GuildChanged` on the whisper channel of a character that just joined (or created) the
     /// guild: its node is not subscribed to the guild yet (P14).
     async fn publish_guild_to(
@@ -119,6 +147,22 @@ pub trait SocialBus: Send + Sync {
     ) -> Result<(), AppError> {
         Ok(())
     }
+}
+
+/// A waiting friend request (§11.8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FriendRequestRow {
+    pub id: Uuid,
+    pub from_character: Uuid,
+    pub to_character: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
+/// One side of a friendship.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FriendRow {
+    pub friend_id: Uuid,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,6 +331,64 @@ pub trait SocialStore: Send + Sync {
         target: Uuid,
         now: DateTime<Utc>,
     ) -> Result<Vec<PartyInviteRow>, DbError>;
+
+    // ---- Friends (§11.8)
+    /// Serialises the friend list changes of `a` and `b` until the transaction ends (both
+    /// locked in one order, so two of them never wait on each other).
+    async fn lock_friend_lists(&self, tx: &mut Tx<'_>, a: Uuid, b: Uuid) -> Result<(), DbError>;
+    /// The friends of `character`, oldest friendship first.
+    async fn list_friends(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+    ) -> Result<Vec<FriendRow>, DbError>;
+    async fn count_friends(&self, conn: Conn<'_>, character: Uuid) -> Result<i64, DbError>;
+    async fn are_friends(&self, conn: Conn<'_>, a: Uuid, b: Uuid) -> Result<bool, DbError>;
+    /// Both rows of a friendship; an existing one is kept.
+    async fn insert_friendship(&self, tx: &mut Tx<'_>, a: Uuid, b: Uuid) -> Result<(), DbError>;
+    /// Deletes both rows; `false` when they were not friends.
+    async fn delete_friendship(&self, tx: &mut Tx<'_>, a: Uuid, b: Uuid) -> Result<bool, DbError>;
+    async fn insert_friend_request(
+        &self,
+        tx: &mut Tx<'_>,
+        r: &FriendRequestRow,
+    ) -> Result<(), DbError>;
+    /// The request from `from` to `to`, if one waits.
+    async fn friend_request_between(
+        &self,
+        conn: Conn<'_>,
+        from: Uuid,
+        to: Uuid,
+    ) -> Result<Option<FriendRequestRow>, DbError>;
+    /// Deletes and returns a request.
+    async fn take_friend_request(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+    ) -> Result<Option<FriendRequestRow>, DbError>;
+    /// Deletes the requests both ways between `a` and `b`.
+    async fn delete_friend_requests_between(
+        &self,
+        tx: &mut Tx<'_>,
+        a: Uuid,
+        b: Uuid,
+    ) -> Result<(), DbError>;
+    /// Requests waiting on `to`, oldest first, at most `limit`.
+    async fn friend_requests_to(
+        &self,
+        conn: Conn<'_>,
+        to: Uuid,
+        limit: i64,
+    ) -> Result<Vec<FriendRequestRow>, DbError>;
+    /// Requests `from` sent that still wait, oldest first, at most `limit`.
+    async fn friend_requests_from(
+        &self,
+        conn: Conn<'_>,
+        from: Uuid,
+        limit: i64,
+    ) -> Result<Vec<FriendRequestRow>, DbError>;
+    async fn count_friend_requests_to(&self, conn: Conn<'_>, to: Uuid) -> Result<i64, DbError>;
+    async fn count_friend_requests_from(&self, conn: Conn<'_>, from: Uuid) -> Result<i64, DbError>;
 
     // ---- Guilds
     async fn character_guild(

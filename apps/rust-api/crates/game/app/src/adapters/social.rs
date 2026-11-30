@@ -427,6 +427,12 @@ mod tests {
             decode(&SocialTopic::Whisper("c2".into()), invite),
             SocialEvent::Invite
         );
+        // A friend request or acceptance (`FriendNotice`, §11.8) reads as an invite too.
+        let friend = br#"{"inviteId":"r","fromId":"c","fromName":"W","kind":"request"}"#;
+        assert_eq!(
+            decode(&SocialTopic::Whisper("c2".into()), friend),
+            SocialEvent::Invite
+        );
         // A notice the node does not know.
         assert_eq!(
             decode(&SocialTopic::Whisper("c2".into()), br#"{"newThing":1}"#),

@@ -5,12 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
+import { zoneLabel } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { FOLLOW } from './online';
 import { modeName, PK_MODES } from './pk';
 import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type PlayerPick, type Social } from './social';
 import { chatOpen, touchMode } from './touch-mode';
-import type { SocialInvite } from './social-api';
+import type { Friend, FriendRequest, SocialInvite } from './social-api';
 
 const TAB_NAMES: Record<ChatTab, MessageKey> = {
   say: 'social.tab.say',
@@ -327,6 +328,11 @@ function PlayerActions({ s, p, done }: { s: Social; p: PlayerPick; done(): void 
       <Btn class="btn small" data-act="whisper" onClick={then(whisper)}>
         {t('social.player.whisper')}
       </Btn>
+      {!isFriend(s, p.name) && (
+        <Btn class="btn small" data-act="friend" disabled={busy} onClick={then(() => s.addFriend(p.name))}>
+          {t('social.player.addFriend')}
+        </Btn>
+      )}
       {FOLLOW && (
         <Btn class="btn small" data-act="follow" onClick={() => s.onFollow?.(p)}>
           {t('follow.menu')}
@@ -386,6 +392,18 @@ function PlayerSheet({ s }: { s: Social }) {
   );
 }
 
+/** True when `name` is on the friends list or already asked (either way). */
+export function isFriend(s: Social, name: string): boolean {
+  const key = name.toLowerCase();
+  const same = (n: { name: string }): boolean => n.name.toLowerCase() === key;
+  const o = s.overview.value;
+  return (
+    (s.friends.value?.friends.some(same) ?? false) ||
+    (o?.friendRequestsSent?.some(same) ?? false) ||
+    (o?.friendRequests?.some(same) ?? false)
+  );
+}
+
 /** Shown once per browser, the first time a player is targeted. */
 function MenuHint({ s }: { s: Social }) {
   const hint = s.hint.value;
@@ -422,6 +440,39 @@ function Invites({ s }: { s: Social }) {
   return <InviteNotice s={s} invite={first} />;
 }
 
+/** The first friend request not put aside, unless the Friends panel lists it already (or a party invite asks). */
+function FriendRequests({ s }: { s: Social }) {
+  const dismissed = s.friendDismissed.value;
+  const first = s.overview.value?.friendRequests?.find((r) => !dismissed.includes(r.id));
+  const invites = s.overview.value?.invites.filter((i) => !s.dismissed.value.includes(i.id)).length ?? 0;
+  if (!first || invites > 0 || s.panel.value === 'friends') return null;
+  return <FriendRequestNotice s={s} req={first} />;
+}
+
+function FriendRequestNotice({ s, req }: { s: Social; req: FriendRequest }) {
+  return (
+    <section class="plate mmo-invite" role="alert" data-testid="friend-request">
+      <p>{t('social.friends.requestFrom', { name: req.name })}</p>
+      <div class="mmo-actions">
+        <Btn
+          class="btn small primary"
+          data-act="friend-accept"
+          disabled={s.busy.value}
+          onClick={() => void s.answerFriend(req, 'accept')}
+        >
+          {t('social.friends.accept')}
+        </Btn>
+        <Btn class="btn small" data-act="friend-decline" onClick={() => void s.answerFriend(req, 'decline')}>
+          {t('social.invite.decline')}
+        </Btn>
+        <Btn class="btn small" onClick={() => s.dismissFriendRequest(req)}>
+          {t('social.invite.dismiss')}
+        </Btn>
+      </div>
+    </section>
+  );
+}
+
 function InviteNotice({ s, invite }: { s: Social; invite: SocialInvite }) {
   const line =
     invite.kind === 'party'
@@ -452,6 +503,7 @@ export function SocialCentre({ s }: { s: Social }) {
       <MenuHint s={s} />
       <DuelStatus s={s} />
       <Invites s={s} />
+      <FriendRequests s={s} />
     </>
   );
 }
@@ -475,6 +527,7 @@ export function SocialRight({ s }: { s: Social }) {
   const mail = o?.mail ?? 0;
   const mode = s.pk.mode.value;
   const timer = pkTimer(s);
+  const asks = o?.friendRequests?.length ?? 0;
   const toggle = (panel: 'social' | 'pk'): void => {
     s.panel.value = s.panel.value === panel ? '' : panel;
   };
@@ -498,6 +551,15 @@ export function SocialRight({ s }: { s: Social }) {
           {t('social.title')}
           {invites > 0 && <b class="mmo-badge">{invites}</b>}
         </Btn>
+        <Btn
+          class="btn small"
+          id="friends-button"
+          aria-expanded={s.panel.value === 'friends'}
+          onClick={() => (s.panel.value === 'friends' ? (s.panel.value = '') : s.openFriends())}
+        >
+          {t('social.friends.title')}
+          {asks > 0 && <b class="mmo-badge">{asks}</b>}
+        </Btn>
         <Btn class="btn small" id="house-button" onClick={() => void s.openHouse()}>
           {t('social.house.title')}
         </Btn>
@@ -517,6 +579,7 @@ export function TouchMenuRows({ s, ladders, close }: { s: Social; ladders?: () =
   const dismissed = s.dismissed.value;
   const invites = o?.invites.filter((i) => !dismissed.includes(i.id)).length ?? 0;
   const mail = o?.mail ?? 0;
+  const asks = o?.friendRequests?.length ?? 0;
   const mode = s.pk.mode.value;
   const open = (panel: 'social' | 'pk'): void => {
     close();
@@ -527,6 +590,17 @@ export function TouchMenuRows({ s, ladders, close }: { s: Social; ladders?: () =
       <Btn class="btn" id="touch-social-button" onClick={() => open('social')}>
         {t('social.title')}
         {invites > 0 && <b class="mmo-badge">{invites}</b>}
+      </Btn>
+      <Btn
+        class="btn"
+        id="touch-friends-button"
+        onClick={() => {
+          close();
+          s.openFriends();
+        }}
+      >
+        {t('social.friends.title')}
+        {asks > 0 && <b class="mmo-badge">{asks}</b>}
       </Btn>
       <Btn
         class="btn"
@@ -782,6 +856,158 @@ function SocialPanel({ s, online }: { s: Social; online?: JSX.Element | null }) 
   );
 }
 
+function FriendRow({ s, f, content }: { s: Social; f: Friend; content: ContentText }) {
+  const zone = zoneLabel(content, f.zoneKey, f.zoneKey);
+  const cls = content[`class.${f.class}.name`] ?? f.class;
+  const busy = s.busy.value;
+  const inParty = s.inParty(f.name);
+  return (
+    <div class={`row mmo-friend ${f.online ? 'on' : 'off'}`} data-name={f.name} data-online={f.online ? '1' : '0'}>
+      <span class="who">
+        <span>
+          <i class="mmo-dot" aria-hidden="true" />
+          {f.name}
+          <span class="sr"> · {t(f.online ? 'social.friends.online' : 'social.friends.offline')}</span>
+        </span>
+        <span class="dim small">
+          {t('hud.level', { level: f.level })} · {cls}
+          {f.online ? ` · ${zone}` : ` · ${t('social.friends.offline')}`}
+        </span>
+      </span>
+      <span class="mmo-actions">
+        <Btn class="btn small" data-act="whisper" onClick={() => void s.whisper(f.name)}>
+          {t('social.player.whisper')}
+        </Btn>
+        <Btn
+          class="btn small"
+          data-act="party"
+          disabled={busy || !f.online || inParty}
+          onClick={() => void s.inviteToParty(f.name)}
+        >
+          {t('social.player.inviteParty')}
+        </Btn>
+        <RemoveFriend s={s} f={f} />
+      </span>
+    </div>
+  );
+}
+
+/** Remove asks once more on the same button, so a stray tap does not end a friendship. */
+function RemoveFriend({ s, f }: { s: Social; f: Friend }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const id = window.setTimeout(() => setSure(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [sure]);
+  return (
+    <Btn
+      class={`btn small ${sure ? 'danger' : ''}`}
+      data-act={sure ? 'remove-sure' : 'remove'}
+      disabled={s.busy.value}
+      onClick={() => {
+        if (!sure) setSure(true);
+        else void s.removeFriend(f);
+      }}
+    >
+      {t(sure ? 'social.friends.removeSure' : 'social.friends.remove')}
+    </Btn>
+  );
+}
+
+function RequestRow({ s, r, incoming }: { s: Social; r: FriendRequest; incoming: boolean }) {
+  const busy = s.busy.value;
+  return (
+    <div class="row mmo-friend-request" data-name={r.name}>
+      <span class="who">
+        <span>{r.name}</span>
+        <span class="dim small">{t('hud.level', { level: r.level })}</span>
+      </span>
+      <span class="mmo-actions">
+        {incoming ? (
+          <>
+            <Btn
+              class="btn small primary"
+              data-act="friend-accept"
+              disabled={busy}
+              onClick={() => void s.answerFriend(r, 'accept')}
+            >
+              {t('social.friends.accept')}
+            </Btn>
+            <Btn
+              class="btn small"
+              data-act="friend-decline"
+              disabled={busy}
+              onClick={() => void s.answerFriend(r, 'decline')}
+            >
+              {t('social.invite.decline')}
+            </Btn>
+          </>
+        ) : (
+          <Btn
+            class="btn small"
+            data-act="friend-cancel"
+            disabled={busy}
+            onClick={() => void s.answerFriend(r, 'cancel')}
+          >
+            {t('social.cancel')}
+          </Btn>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function FriendsPanel({ s, content }: { s: Social; content: ContentText }) {
+  const list = s.friends.value;
+  const friends = list?.friends ?? [];
+  const online = friends.filter((f) => f.online).length;
+  return (
+    <Panel s={s} title={t('social.friends.title')}>
+      <NameForm
+        label={t('social.player.name')}
+        button={t('social.friends.add')}
+        busy={s.busy.value}
+        run={(name) => void s.addFriend(name)}
+      />
+      {!list ? (
+        <p class="dim small">{t('social.loading')}</p>
+      ) : (
+        <>
+          {list.incoming.length > 0 && (
+            <>
+              <h3>{t('social.friends.incoming')}</h3>
+              <div class="mmo-list" data-testid="friend-incoming">
+                {list.incoming.map((r) => (
+                  <RequestRow s={s} r={r} incoming key={r.id} />
+                ))}
+              </div>
+            </>
+          )}
+          <h3>{t('social.friends.count', { online, count: friends.length })}</h3>
+          <div class="mmo-list mmo-friends" data-testid="friend-list">
+            {friends.length === 0 ? (
+              <p class="dim small">{t('social.friends.none')}</p>
+            ) : (
+              friends.map((f) => <FriendRow s={s} f={f} content={content} key={f.characterId} />)
+            )}
+          </div>
+          {list.outgoing.length > 0 && (
+            <>
+              <h3>{t('social.friends.outgoing')}</h3>
+              <div class="mmo-list" data-testid="friend-outgoing">
+                {list.outgoing.map((r) => (
+                  <RequestRow s={s} r={r} incoming={false} key={r.id} />
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function HousePanel({ s, content }: { s: Social; content: ContentText }) {
   const view = s.house.value;
   const houseName = (key: string): string => content[`house.${key}.name`] ?? key;
@@ -905,6 +1131,7 @@ export function SocialOverlays({
       {panel === 'social' && <SocialPanel s={s} online={online} />}
       {panel === 'house' && <HousePanel s={s} content={content} />}
       <PlayerSheet s={s} />
+      {panel === 'friends' && <FriendsPanel s={s} content={content} />}
       <Dialogs s={s} />
     </>
   );

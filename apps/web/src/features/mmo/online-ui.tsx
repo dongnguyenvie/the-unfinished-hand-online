@@ -10,7 +10,7 @@ import type { AutoWalk } from './auto-walk';
 import { canGoTo, type Online } from './online';
 import type { Social } from './social';
 import type { OnlinePlayer } from './social-api';
-import { Btn, Panel } from './social-ui';
+import { Btn, isFriend, Panel } from './social-ui';
 
 /** The small "Online" button beside the chat tabs and in the Social panel. */
 export function OnlineButton({ o, id }: { o: Online; id: string }) {
@@ -87,6 +87,11 @@ function Row({
         <Btn class="btn small" data-act="party" disabled={busy || p.party} onClick={() => void s.inviteToParty(p.name)}>
           {t('social.player.inviteParty')}
         </Btn>
+        {!isFriend(s, p.name) && (
+          <Btn class="btn small" data-act="friend" disabled={busy} onClick={() => void s.addFriend(p.name)}>
+            {t('social.player.addFriend')}
+          </Btn>
+        )}
       </span>
     </div>
   );

@@ -1181,8 +1181,10 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
 **As built (P30).** `GET /v1/mmo/characters/{id}/social` (owner only) returns what the HUD shows: the party with
 member names, levels, online state and slots; the guild; pending party and guild invites with who sent them; and the
 count of mail with something left to claim. `GET /v1/mmo/social/lookup/{name}` returns a character's id for a whisper.
-The client polls the first every 5 s and after its own actions: the node does not forward invite notices, so an invite
-shows within 5 s. There is no decline call; "Not now" hides the notice on that client and the invite expires. Party
+The client reads the first after its own actions and every 30 s. An invite also reaches the target's node on its
+whisper channel (`PartyInviteNotice`, `GuildInviteNotice`); the node sends the client a marker chat frame (guild tag
+`"\u0001invite"`, `SocialEvent::Invite`) and the client reads the overview at once. "Decline" removes the invite;
+"Not now" hides the notice on that client and the invite expires. Party
 health bars come from the entities in sight (matched by name), so a member out of view has no bar.
 
 ### 11.3 Guilds
@@ -1286,6 +1288,41 @@ no wanderer code path beyond the rules below.
   one is online), and makes a new one with a new name from `content/wanderers/names.json`.
 - **Switch.** `WANDERERS_ENABLED=false` (or no key) and the service idles; stopping it logs every wanderer off.
   Defaults and compose settings: `docs/deploy.md`.
+
+### 11.8 Friends
+
+A friends list per character (the same unit as party and guild membership: a name, a realm, a level and an online
+state are per character). Two tables (`20261130100000_social_friends.sql`): `friend_requests` (one row per waiting
+request, unique per ordered pair, never to oneself) and `friends` (two rows per friendship, one per side, so each list
+is one index read).
+
+- **Rules.** Both characters in the same realm (M16). At most 100 friends a character, 20 requests it sent and 50
+  waiting on it; the check counts both sides (`FRIEND_LIMIT`, `FRIEND_REQUESTS_FULL`). No second request either way
+  while one waits (`FRIEND_REQUEST_PENDING`), none to a friend (`ALREADY_FRIENDS`) or to oneself (422). A request to
+  someone who had already asked us accepts theirs. Changes to two lists take a transaction advisory lock on each id
+  (`friends:<id>`, in id order), so two requests at once cannot pass a cap. There is no block list yet (moderation has
+  mutes and bans only); a refused player can only decline. Sending is limited to 20 per character per 10 minutes
+  (`rl:social.friendRequest:char:<id>`, the shared limiter, fails open; 429 `RATE_LIMITED`).
+- **REST** (`rb_mod_social`, owner only: a caller acts only for a character of its own account):
+  - `GET /v1/mmo/characters/{id}/friends` (`characterFriends`): friends with name, level, class, the zone of the last
+    save and an online flag (presence, one `MGET`), online first, then by name; the waiting requests both ways.
+  - `POST /v1/mmo/characters/{id}/friends/requests { characterName | characterId }` → 201 `{ requestId, friends }`
+    (`friends` true when it accepted theirs).
+  - `POST /v1/mmo/friends/requests/{id}/accept` (the target), `…/decline` (the target), `…/cancel` (the sender): 204.
+  - `DELETE /v1/mmo/characters/{id}/friends/{friendId}`: ends the friendship on both lists, 204.
+  - The overview (§11.2) also lists `friendRequests` (waiting on us) and `friendRequestsSent`.
+- **Notice.** A new request, and an acceptance, publish `FriendNotice { inviteId, fromId, fromName, kind }` on the
+  target's whisper channel. It has the invite notices' `inviteId`, so the node reads it as `SocialEvent::Invite` and
+  sends the marker frame of §11.2: no new socket message. The client reads the overview, shows a new request as a
+  notice with Accept, Decline and Not now, and when a request it sent is gone and that player is now on the list,
+  says so.
+- **Client** (`social.ts`, `social-ui.tsx`, `online-ui.tsx`): "Add friend" in the player menu (the card on a mouse,
+  the sheet on touch) and on each row of the online list, hidden for a friend or a waiting request; a Friends button in the right column and in the touch menu, with the number of waiting requests; the
+  panel has an add-by-name field, the waiting requests, the friends (online dot, name, level, class, zone; Whisper,
+  Invite to party, Remove, which asks once more) and the requests we sent (Cancel). The list is read when the panel
+  opens, after each action and once per character, so the player menu knows who is a friend.
+- **Deletion.** Purging a character (a deleted character, or the account purge of §3) deletes its requests and both
+  rows of each friendship.
 
 ---
 

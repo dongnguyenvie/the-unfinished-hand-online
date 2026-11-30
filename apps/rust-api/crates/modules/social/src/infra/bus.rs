@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use rb_infra_pubsub::PubSub;
 use rb_kernel_core::AppError;
 use rb_mod_social_port::{
-    GuildChanged, GuildInviteNotice, KickNotice, PartyChanged, PartyInviteNotice, guild_topic,
-    kick_topic, party_topic, whisper_topic,
+    FriendNotice, GuildChanged, GuildInviteNotice, KickNotice, PartyChanged, PartyInviteNotice,
+    guild_topic, kick_topic, party_topic, whisper_topic,
 };
 use serde::Serialize;
 
@@ -65,5 +65,9 @@ impl SocialBus for PubSubBus {
 
     async fn publish_kick(&self, character_id: &str, msg: &KickNotice) -> Result<(), AppError> {
         self.publish_json(&kick_topic(character_id), msg).await
+    }
+
+    async fn publish_friend(&self, target_id: &str, msg: &FriendNotice) -> Result<(), AppError> {
+        self.publish_json(&whisper_topic(target_id), msg).await
     }
 }

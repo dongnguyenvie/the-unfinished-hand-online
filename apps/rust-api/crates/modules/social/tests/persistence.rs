@@ -14,7 +14,8 @@ use rb_kernel_core::{AppError, FixedClock};
 use rb_kernel_db::{Conn, Db, Tx};
 use rb_kernel_http::Guards;
 use rb_mod_social::app::{
-    Audit, CharacterDirectory, CharacterSummary, SessionRevoker, StaffAction, UseCases,
+    Audit, CharacterCard, CharacterDirectory, CharacterSummary, SessionRevoker, StaffAction,
+    UseCases,
 };
 use rb_mod_social::domain::{HOUSE_CHANGE_COST, RepTier};
 use rb_mod_social::infra::{CacheMute, PgStore, PubSubBus};
@@ -142,6 +143,28 @@ impl CharacterDirectory for PgCharacterDir {
 
     async fn is_online(&self, _character_id: Uuid) -> Result<bool, AppError> {
         Ok(false)
+    }
+
+    async fn cards(&self, conn: Conn<'_>, ids: &[Uuid]) -> Result<Vec<CharacterCard>, AppError> {
+        let mut g = conn.acquire().await.map_err(AppError::internal)?;
+        let rows: Vec<(Uuid, String, i16, String, String)> = sqlx::query_as(
+            "SELECT id, name, level, class, zone_key FROM characters \
+             WHERE id = ANY($1) AND deleted_at IS NULL",
+        )
+        .bind(ids)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(AppError::internal)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| CharacterCard {
+                id: r.0,
+                name: r.1,
+                level: r.2,
+                class: r.3,
+                zone_key: r.4,
+            })
+            .collect())
     }
 
     async fn unclaimed_mail(&self, conn: Conn<'_>, character_id: Uuid) -> Result<i64, AppError> {

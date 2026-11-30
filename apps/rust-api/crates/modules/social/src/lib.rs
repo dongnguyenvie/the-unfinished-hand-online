@@ -52,6 +52,7 @@ pub fn use_cases(deps: &Deps, consumers: Consumers) -> UseCases {
     )
     .with_audit(consumers.audit)
     .with_history(Arc::new(infra::CacheChatHistory(deps.cache.clone())))
+    .with_limiter(deps.ratelimit.clone())
 }
 
 /// Lightweight read-only provider for `rb_mod_characters` (zone lease `party_id` and `guild_id`).
@@ -316,6 +317,13 @@ mod tests {
         }
         async fn is_online(&self, _character_id: Uuid) -> Result<bool, AppError> {
             Ok(false)
+        }
+        async fn cards(
+            &self,
+            _conn: Conn<'_>,
+            _ids: &[Uuid],
+        ) -> Result<Vec<app::CharacterCard>, AppError> {
+            Ok(Vec::new())
         }
         async fn unclaimed_mail(&self, _conn: Conn<'_>, _id: Uuid) -> Result<i64, AppError> {
             Ok(0)

@@ -490,6 +490,8 @@ pub trait CharacterStore:
     async fn purge_user(&self, tx: &mut Tx<'_>, user: Uuid) -> Result<Purged, DbError>;
     /// A live character by id (for social lookups).
     async fn get_by_id(&self, conn: Conn<'_>, id: Uuid) -> Result<Option<CharacterRow>, DbError>;
+    /// The live characters of `ids` (for a friend list), in no order; missing ones are left out.
+    async fn get_by_ids(&self, conn: Conn<'_>, ids: &[Uuid]) -> Result<Vec<CharacterRow>, DbError>;
     /// A live character by normalized `name_key` (for social invites).
     async fn get_by_name_key(
         &self,
@@ -540,6 +542,14 @@ pub trait UidSource: Send + Sync {
 #[async_trait]
 pub trait Presence: Send + Sync {
     async fn online(&self, character: Uuid) -> Result<bool, AppError>;
+    /// [`Presence::online`] of each of `characters`, in their order.
+    async fn online_many(&self, characters: &[Uuid]) -> Result<Vec<bool>, AppError> {
+        let mut out = Vec::with_capacity(characters.len());
+        for c in characters {
+            out.push(self.online(*c).await?);
+        }
+        Ok(out)
+    }
 }
 
 /// Party, guild and house reputation access for zone lease and saves (`rb_mod_social`, P13/P23).

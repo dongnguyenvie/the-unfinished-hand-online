@@ -143,6 +143,19 @@ pub struct PartyInviteNotice {
     pub inviter_name: String,
 }
 
+/// Published on `mmo:whisper:<target_character_id>` when a friend request reaches the character
+/// (`kind` `request`) or the other side accepts theirs (`accepted`, §11.8). It carries an
+/// `inviteId` (the request), so a game node takes it for an invite and tells the session to read
+/// the social overview again: friends need no change on the node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendNotice {
+    pub invite_id: String,
+    pub from_id: String,
+    pub from_name: String,
+    pub kind: String,
+}
+
 /// Published on `mmo:whisper:<target_character_id>` when a character is invited to a guild.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
