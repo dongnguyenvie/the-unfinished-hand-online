@@ -4,7 +4,7 @@
 // pose is a per-figure Float32Array, the site blips are cached.
 import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
-import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
+import { ARCHETYPES, INSTANCE_FLOATS, RANK_FLAG } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
@@ -17,6 +17,7 @@ import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
+import { putRankRings } from './rank-rings';
 import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
@@ -708,7 +709,8 @@ export class PencilView {
       d[o + 8] = e.seed;
       d[o + 9] = e.flash;
       d[o + 10] = e.shade;
-      d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0);
+      const rank = e.kind === 'monster' ? e.rank : 0;
+      d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0) + RANK_FLAG * rank;
       const t = e.tint;
       const k = t ? 0.45 : 0;
       d[o + 12] = c[0][0] + (t ? (t[0] - c[0][0]) * k : 0);
@@ -781,6 +783,7 @@ export class PencilView {
     this.guide.drawWorld(this.fx, this.surfaceOf, p.x, p.z, time);
     const focus = cam.target as V3;
     putDropBeams(this.fx, ents, focus[0], focus[2], this.renderer.quality === 'low');
+    putRankRings(this.fx, ents, focus[0], focus[2]);
     this.minimap(scene);
     return f;
   }

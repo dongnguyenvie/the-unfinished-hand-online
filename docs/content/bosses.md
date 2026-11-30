@@ -124,6 +124,7 @@ burrowed) for the shield plate, the sink and mound, and the usual action ids for
   them as hatched rings.
 
 `?bestiary` params: `set=families|new|older|all`, `cols`, `sp` (spacing), `dist`, `pitch`, `yaw`, `act` (action id),
+`rank` (1 elite or 2 boss ink, rim and ring; default 0),
 `guard=1`, `under=1`, `x`, `z`, `look`, `face`, `hour`, `lite`. The sheet was shot with
 `?bestiary&set=families&cols=6&sp=3.8&dist=11&pitch=0.55&look=0&x=0&z=2&face=0`, then `set=new` and `set=older`
 (see the sheet's three bands).

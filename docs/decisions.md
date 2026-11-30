@@ -19,6 +19,48 @@ filled keyed dungeons and lairs (P24 left "unkeyed dungeons as before"), so §14
   boss-rank monster is already in when the fill runs; the halls fill as usual.
 - Not a wire or contract change; the server deploys alone.
 
+## Monster rank in the world: its own pencil and a ground ring, no new program (2026-12-01)
+
+Issue 246: bosses, elites and commons were drawn in one ink, and `rank` changed only the minimap blip
+([client.md §10.3](specs/client.md)).
+
+- **Colours:** a boss is madder crimson, an elite gold ochre. The PK name colours (orange, red, dark red), the party's
+  blue and the vermilion hover and target mark keep their meaning, so a boss is not "red ink". PK colours are only on
+  player plates and rank colours only on monsters. Players, NPCs and pets get nothing (`kind === 'monster'`); the sketch
+  soldiers (#189, not built) get nothing unless they are sent as ranked monsters.
+- **No new program, attribute or wire field:** the rank is added to the flags float of the figure's instance (4 per
+  rank), and the entity shader branches on it; the rings are two more cases of the effect shader. So the figure warm-up
+  (#168) covers it, a rank change re-marches the sprite cache's cell as a hover does, and a frame allocates nothing.
+- **Hover does not replace a rank's ink** (half mix): in a fight the boss is usually the target.
+- **The coloured name and health bar are the target frame's.** The online game has no overhead plate on monsters, and
+  this adds none.
+- **Not measured:** no perf bench or phone run. The added work is a rim mix on a ranked figure's hit pixels and at most
+  32 ground quads. Before and after shots are taken on the base branch.
+
+## Class rules, first half: what the parameters do where classes.md leaves it open (2026-12-01)
+
+Issue 204. Eight rules are parameters of the existing behaviours (`content/skills.json`); content format 29 adds
+`Cc::Taunt`.
+
+- **Taunt** is the monster status `taunted`; its source is the taunter and the latest one wins. A taunted monster
+  attacks that avatar (or the companion that taunted it) over its threat table, while they can be fought inside its
+  leash. It also adds 1 threat. It works on bosses at full length.
+- **Reflect** returns a share of what the barrier **soaks**, for direct monster hits only: not damage over time,
+  not players, not guards. The last barrier cast that sets a `pct` decides whether the barrier reflects.
+- **Rewind** restores the life really lost (not what a barrier soaked), from a 64-tick ring per avatar sized with
+  the world. It takes the healing cut of the world tier but no other healing bonus, and empties the ring.
+- **dropThreat** forgets the caster after the smoke's own hits, so kill credit stays but threat does not. A monster
+  with nobody else on its threat table goes home once its stun ends, and heals there. This is intended: Smoke Pouch
+  is an exit.
+- **Shield Wall** gives 15 % barrier plus 5 % per foe it holds Taunted (at most 5). Hold Fast's "behind" is the half
+  plane behind the way the caster faces.
+- **Carry** moves what the dash struck along with it. Bosses, guards, Stonehide and a monster in a special stay,
+  as with knockback.
+- **Forks:** the shared `invuln+` / `distance+` forks are replaced on Charge, Iron Hide, Shield Wall, Stet and Heel,
+  and on Smoke Pouch's second fork (Vanish). Turn the Page keeps its current two forks: its class forks (Dog-Ear,
+  Page Turner) need `inscribe` and charges, which come in a later PR. Choking Smoke was already the class fork.
+  Numbers are first values, not balance-tested.
+
 ## The skill tree says what the next point adds (2026-12-01)
 
 The node detail showed a skill's base numbers and a passive's line only, so a player could not tell what a second or

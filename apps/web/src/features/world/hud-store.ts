@@ -41,6 +41,8 @@ export const hud = {
   targetLevel: signal(0),
   /** The target is another player: its frame offers the player menu. */
   targetPlayer: signal(false),
+  /** A monster target's rank (0 common, 1 elite, 2 boss): the colour of its name and bar. */
+  targetRank: signal(0),
   /** 0..1, three decimals. */
   targetHp: signal(1),
   place: signal(''),

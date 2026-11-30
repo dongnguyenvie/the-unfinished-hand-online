@@ -163,6 +163,45 @@ impl Arena {
         arena
     }
 
+    /// [`Arena::new`] with a tree node bought too (`charge:b` is its second upgrade).
+    fn with(skill: &str, node: &str) -> Self {
+        let mut t = Arena::new(skill);
+        let (mut sheet, _) = sheet_for(skill);
+        let tree = build_tree(db(), sheet.class_id);
+        assert!(sheet.tree.set_by_key(db(), &tree, node, 1), "{node}");
+        t.w.set_sheet(t.a, &sheet);
+        t.top_up();
+        t
+    }
+
+    /// A second avatar of the same sheet, `dx, dz` from the start point.
+    fn friend(&mut self, dx: f32, dz: f32) -> u16 {
+        let (sheet, _) = sheet_for("shieldwall");
+        let b = self
+            .w
+            .join_avatar(&sheet, self.x + dx, self.z + dz)
+            .unwrap();
+        let max = self.w.avatars().life[b as usize].max_hp;
+        self.w.set_vitals(b, max, 1.0e9);
+        b
+    }
+
+    fn target_of(&self, m: MonsterRef) -> u16 {
+        self.w.monsters().ai[m.slot as usize].target
+    }
+
+    /// Runs until the avatar has lost life, at most `seconds`.
+    fn gets_hurt(&mut self, seconds: f32) -> bool {
+        let mut log = Log::default();
+        for _ in 0..(seconds * 20.0).ceil() as u32 {
+            self.step(&mut log);
+            if self.hp() < self.w.avatars().life[self.i()].max_hp {
+                return true;
+            }
+        }
+        false
+    }
+
     fn top_up(&mut self) {
         let max = self.w.avatars().life[self.i()].max_hp;
         self.w.set_vitals(self.a, max, 1.0e9);
@@ -360,6 +399,22 @@ fn warden_ironhide_raises_a_barrier() {
 }
 
 #[test]
+fn warden_ironhide_reflects_what_its_barrier_soaks() {
+    let mut t = Arena::new("ironhide");
+    let m = t.foe(1.2, 0.0);
+    t.cast(None, 1.0, 0.0);
+    let log = t.run(4.0);
+    assert!(log.hits_on(m) >= 1, "nothing came back: {log:?}");
+
+    // Tempered trades the reflection for a bigger barrier.
+    let mut t = Arena::with("ironhide", "ironhide:b");
+    let m = t.foe(1.2, 0.0);
+    t.cast(None, 1.0, 0.0);
+    let log = t.run(4.0);
+    assert_eq!(log.hits_on(m), 0, "{log:?}");
+}
+
+#[test]
 fn warden_leap_lands_on_its_foes() {
     let mut t = Arena::new("leap");
     let m = t.foe(7.0, 0.0);
@@ -380,6 +435,16 @@ fn warden_charge_runs_through_its_foes() {
         assert_eq!(log.hits_on(m), 1, "{log:?}");
     }
     assert_eq!(log.hits_on(aside), 0);
+}
+
+#[test]
+fn warden_charge_taunts_and_the_ram_carries_its_foes() {
+    let mut t = Arena::with("charge", "charge:b");
+    let m = t.foe(3.0, 0.2);
+    t.cast_and_run(None, 9.0, 0.0, 0.45);
+    assert!(t.on(m, "taunted"));
+    let at = t.w.monsters().pos[m.slot as usize];
+    assert!(at.x - t.x > 6.0, "carried only to {}", at.x - t.x);
 }
 
 #[test]
@@ -666,6 +731,17 @@ fn strider_smokepouch_stuns_and_hastens() {
 }
 
 #[test]
+fn strider_smokepouch_drop_threat_clears_aggro() {
+    let mut t = Arena::new("smokepouch");
+    let m = t.foe(2.0, 0.0);
+    t.run(1.0);
+    assert_eq!(t.target_of(m), t.a);
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.on(m, "stun"));
+    assert_ne!(t.target_of(m), t.a, "the monster still remembers");
+}
+
+#[test]
 fn strider_snaretrap_springs() {
     let mut t = Arena::new("snaretrap");
     t.cast_and_run(None, 8.0, 0.0, 0.5);
@@ -942,6 +1018,50 @@ fn warden_shieldwall_shields_and_stuns() {
 }
 
 #[test]
+fn warden_shieldwall_taunt_retargets_a_monster() {
+    let mut t = Arena::new("shieldwall");
+    let m = t.foe(2.4, 0.0);
+    let b = t.friend(3.8, 0.0);
+    t.w.apply(&[ZoneCommand {
+        avatar: b,
+        kind: ZoneCommandKind::Target {
+            target: Some(m),
+            pursue: true,
+        },
+    }]);
+    t.run(3.0);
+    assert_eq!(t.target_of(m), b, "the friend holds it first");
+    t.w.apply(&[ZoneCommand {
+        avatar: b,
+        kind: ZoneCommandKind::Stop,
+    }]);
+    t.cast_and_run(None, 1.0, 0.0, 1.5);
+    assert!(t.on(m, "taunted"));
+    assert_eq!(t.target_of(m), t.a);
+}
+
+#[test]
+fn warden_shieldwall_covers_the_party_and_holds_fast() {
+    let mut t = Arena::with("shieldwall", "shieldwall:b");
+    // The cast does not turn the caster: "behind" follows the way it already faces.
+    let (s, fz) = sin_cos(t.w.avatars().mv[t.i()].yaw);
+    let fx = -s;
+    let behind = t.friend(-3.0 * fx, -3.0 * fz);
+    let ahead = t.friend(3.0 * fx, 3.0 * fz);
+    let stranger = t.friend(-4.0 * fx, -4.0 * fz);
+    for a in [t.a, behind, ahead] {
+        t.w.set_party(a, 5);
+    }
+    t.cast_and_run(None, 5.0, 0.0, 0.5);
+    let barrier = |w: &ZoneWorld, a: u16| w.avatars().life[a as usize].barrier;
+    let sheltered =
+        |w: &ZoneWorld, a: u16| w.avatars().statuses[a as usize].has(status_id("sheltered"));
+    assert!(barrier(&t.w, behind) > 0.0 && barrier(&t.w, ahead) > 0.0);
+    assert_eq!(barrier(&t.w, stranger), 0.0, "not in the party");
+    assert!(sheltered(&t.w, behind) && !sheltered(&t.w, ahead));
+}
+
+#[test]
 fn warden_hauling_drags_its_foes_in() {
     let mut t = Arena::new("hauling");
     let m = t.foe(6.0, 3.0);
@@ -1175,10 +1295,15 @@ fn glossator_whiteout_chills_all_around() {
 }
 
 #[test]
-fn glossator_stet_holds_the_line() {
+fn glossator_stet_rewind_restores_the_life_lost() {
     let mut t = Arena::new("stet");
-    t.cast_and_run(None, 1.0, 0.0, 0.4);
-    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+    t.foe(1.2, 0.0);
+    assert!(t.gets_hurt(8.0), "the foe never struck");
+    let hurt = t.hp();
+    // Stet takes 0.25 s to write: no second blow lands in that time.
+    t.cast_and_run(None, 1.0, 0.0, 0.3);
+    assert!(t.hp() > hurt, "{} after {hurt}", t.hp());
+    assert_eq!(t.w.avatars().life[t.i()].barrier, 0.0);
     assert!(t.cooldown("stet") > 10.0);
 }
 
@@ -1206,6 +1331,19 @@ fn glossator_turnpage_slips_away() {
     let mut t = Arena::new("turnpage");
     t.cast_and_run(None, 7.0, 0.0, 0.5);
     assert!((t.moved() - 7.0).abs() < 0.3, "moved {}", t.moved());
+}
+
+#[test]
+fn glossator_turnpage_trail_slows_foes() {
+    let mut t = Arena::new("turnpage");
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    t.cast_and_run(None, 7.0, 0.0, 0.4);
+    assert!(t.resource() >= 10.0, "{}", t.resource());
+    assert!(t.w.skills().areas().len() >= 2);
+    let m = t.foe(3.5, 0.0);
+    assert!(t.sees(m, "slow", 1.0));
+    t.run(3.5);
+    assert!(t.w.skills().areas().is_empty());
 }
 
 #[test]

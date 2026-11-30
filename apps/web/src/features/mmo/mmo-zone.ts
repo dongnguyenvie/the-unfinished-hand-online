@@ -1766,6 +1766,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 ? (monsterNames[archDef] ?? '')
                 : (slotNames[slot] as string);
           hud.targetPlayer.value = kind === 6 && slot !== ownId;
+          hud.targetRank.value = kind === 7 ? e.rank : 0;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
@@ -1842,6 +1843,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       hud.targetName.value = '';
       hud.targetLevel.value = 0;
       hud.targetPlayer.value = false;
+      hud.targetRank.value = 0;
       if (social.targeted.peek()) social.noteTarget(null, false);
     }
 

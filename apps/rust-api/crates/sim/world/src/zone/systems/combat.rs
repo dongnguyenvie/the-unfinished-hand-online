@@ -346,6 +346,9 @@ pub(crate) fn leave_statuses(
         let dur = p(k.p.slow_dur).unwrap_or(2.0) * d;
         status::apply_monster(w, m, k.s.slow, dur, v, 1, src);
     }
+    if let Some(v) = p(k.p.taunt).filter(|v| *v != 0.0) {
+        status::taunt(w, m, a as u16, None, v * d);
+    }
 }
 
 /// `applyOnHitRules`.
@@ -676,12 +679,14 @@ pub(crate) fn damage_avatar(
     let l = &mut w.avatars.life[a];
     let mut amount = amount as f32;
     let mut barrier_gone = false;
+    let mut soak = 0.0;
     if l.barrier > 0.0 {
-        let soak = l.barrier.min(amount);
+        soak = l.barrier.min(amount);
         l.barrier -= soak;
         amount -= soak;
         barrier_gone = l.barrier <= 0.0;
     }
+    let lost = amount.min(l.hp);
     l.hp = (l.hp - amount).max(0.0);
     l.calm = 0.0;
     let fell = l.hp <= 0.0;
@@ -689,6 +694,7 @@ pub(crate) fn damage_avatar(
     if barrier_gone {
         w.avatars.statuses[a].remove(k.s.warded);
     }
+    w.skills.rewind[a].record(w.tick, lost);
     progression::mark_combat(w, a);
     let mv = w.avatars.mv[a];
     let from = if src == NONE || flags & event_flags::FROM_AVATAR != 0 {
@@ -709,6 +715,9 @@ pub(crate) fn damage_avatar(
     {
         gain(w, a, amount / max_hp * 100.0 * per, false);
     }
+    if flags & (event_flags::FROM_AVATAR | event_flags::FROM_GUARD | event_flags::DOT) == 0 {
+        reflect(w, a, src, soak);
+    }
     pvp::hurt(w, a);
     // Any hit breaks a war capture (§15.7).
     crate::zone::systems::quests::war_damaged(w, a);
@@ -720,6 +729,26 @@ pub(crate) fn damage_avatar(
             pvp::on_guard_kill(w, a);
         }
         fall(w, a, src, who);
+    }
+}
+
+/// Sends a share of the `soaked` damage back at monster `src` while a reflecting barrier holds.
+/// Monsters only: a player's hit never comes back.
+fn reflect(w: &mut ZoneWorld, a: usize, src: u16, soaked: f32) {
+    let r = w.skills.avatars[a].reflect;
+    let m = usize::from(src);
+    let back = (soaked * r.share).round();
+    if back >= 1.0
+        && w.tick < r.until
+        && w.monsters.used.get(m).copied().unwrap_or(false)
+        && !w.monsters.life[m].dead
+    {
+        status::taunt(w, m, a as u16, None, r.taunt);
+        damage_monster(w, m, back as u32, Some(a as u16), Element::Physical, 0);
+    }
+    // The barrier broke: what is raised next does not reflect.
+    if w.avatars.life[a].barrier <= 0.0 {
+        w.skills.avatars[a].reflect.share = 0.0;
     }
 }
 
