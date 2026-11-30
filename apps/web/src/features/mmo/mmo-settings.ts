@@ -1,7 +1,10 @@
 // Per-device and per-account settings (sound, graphics quality, frame rate, dark nights, fullscreen; language is in shared/i18n + /me/locale).
-import { DEFAULT_AUDIO, parseAudio, type AudioSettings } from '../../shared/audio/mix';
+import { DEFAULT_AUDIO, parseAudio, type AudioSettings } from '../../shared/audio/mix.ts';
 
-/** The Graphics setting (PencilView.setGraphics): 'auto' adapts the resolution to the frame time. */
+/**
+ * The Graphics setting (PencilView.setGraphics): 'auto' adapts the resolution to the frame time. 'low' by default on
+ * every device (docs/decisions.md, "Graphics default Low"): the smoothest, and the coolest machine.
+ */
 export type GraphicsQuality = 'auto' | 'high' | 'medium' | 'low';
 export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['auto', 'high', 'medium', 'low'];
 
@@ -28,11 +31,17 @@ export interface MmoSettings {
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
+/**
+ * Written with every save: the default the stored Graphics was chosen under. A setting saved without it was saved
+ * while 'auto' was the default, so its 'auto' is the old default, not a choice, and loads as 'low' (once: the next
+ * save writes the mark, and a later Auto or High stays).
+ */
+const GRAPHICS_DEFAULT_MARK = 2;
 const ACCOUNT_SETTINGS_PREFIX = 'mmo.settings.acct.';
 
 const DEFAULT_SETTINGS: MmoSettings = {
   audio: { ...DEFAULT_AUDIO },
-  graphics: 'auto',
+  graphics: 'low',
   frameRate: 60,
   fullscreen: false,
   darkNights: false,
@@ -46,6 +55,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       audio?: unknown;
       audioVolume?: unknown;
       graphics?: unknown;
+      graphicsDefault?: unknown;
       quality?: unknown;
       frameRate?: unknown;
       fullscreen?: unknown;
@@ -53,7 +63,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       healthBars?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
-    const graphics = readGraphics(parsed.graphics, parsed.quality);
+    const graphics = readGraphics(parsed.graphics, parsed.quality, parsed.graphicsDefault === GRAPHICS_DEFAULT_MARK);
     const frameRate = FRAME_RATES.includes(parsed.frameRate as FrameRate)
       ? (parsed.frameRate as FrameRate)
       : DEFAULT_SETTINGS.frameRate;
@@ -71,12 +81,12 @@ function parseSettings(raw: string | null): MmoSettings | null {
 }
 
 /**
- * The stored Graphics setting. Settings saved before it have `quality` instead: 'lite' is now 'low', and 'high' (the
- * old default, which adapted the resolution) is 'auto'.
+ * The stored Graphics setting. Without the mark, 'auto' was the old default and is now 'low'. Settings saved before
+ * Graphics have `quality` instead ('lite' or 'high', the old default): both are 'low' now.
  */
-function readGraphics(v: unknown, old: unknown): GraphicsQuality {
-  if (GRAPHICS_QUALITIES.includes(v as GraphicsQuality)) return v as GraphicsQuality;
-  return old === 'lite' ? 'low' : DEFAULT_SETTINGS.graphics;
+function readGraphics(v: unknown, old: unknown, marked: boolean): GraphicsQuality {
+  if (!GRAPHICS_QUALITIES.includes(v as GraphicsQuality)) return old === 'lite' ? 'low' : DEFAULT_SETTINGS.graphics;
+  return v === 'auto' && !marked ? 'low' : (v as GraphicsQuality);
 }
 
 export function loadSettings(userId?: string): MmoSettings {
@@ -92,7 +102,7 @@ export function loadSettings(userId?: string): MmoSettings {
 }
 
 export function saveSettings(s: MmoSettings, userId?: string): void {
-  const json = JSON.stringify(s);
+  const json = JSON.stringify({ ...s, graphicsDefault: GRAPHICS_DEFAULT_MARK });
   try {
     localStorage.setItem(DEVICE_SETTINGS_KEY, json);
     if (userId) localStorage.setItem(`${ACCOUNT_SETTINGS_PREFIX}${userId}`, json);

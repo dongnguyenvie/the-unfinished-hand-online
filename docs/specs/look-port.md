@@ -76,7 +76,8 @@ flat), drawn from `PencilScene.props`: no shadow blob, never picked, no collisio
 Render cost changes (marked `brushwild-online:`, [decisions.md](../decisions.md) "Pencil renderer: the output pixel
 ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`: Auto, High, Medium, Low) sets the
 render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the
-reference's `adapt()` with the pixel ratio following the scale. Figures and particles outside the view are not drawn,
+reference's `adapt()` with the pixel ratio following the scale. Low is the default (`PencilView` without a setting, and
+the Settings default). Figures and particles outside the view are not drawn,
 the entity billboard is an octagon, and the world march stops at the sky.
 
 Round 2 ([decisions.md](../decisions.md) "Pencil renderer round 2"): figures that are not too near or too large are

@@ -1,5 +1,19 @@
 # Decisions
 
+## Graphics default Low (2026-11-30)
+
+The owner's choice: Windows players stutter and Macs run hot at Auto, while phones (Low-like already) play smoothly.
+Graphics is now **Low by default on every device**: desktop, Mac, Windows and phones.
+
+- `DEFAULT_SETTINGS.graphics` is `'low'`, and so is `PencilView`'s own default; the `?world` demo and the
+  `?bestiary` sheet follow the stored setting too (the game's title and hero preview share the game's view).
+- **One-time migration.** Settings are stored whole, so most players have `graphics: 'auto'` saved only because it was
+  the default. Every save now writes `graphicsDefault: 2`; a stored setting without it loads 'auto' as 'low'. A
+  player who picks Auto or High afterwards keeps it. Settings from before Graphics (`quality`) load as 'low'. The
+  touch settings are untouched and stay per device.
+- The cost: Low draws softer (render scale 0.6, pixel ratio 1). Auto and High stay one tap away, and the Settings
+  hint says so. Measured effect: docs/performance.md "Heat" (the "Graphics Low" rows).
+
 ## Windows: the sign-in card before the world (2026-11-30)
 
 Windows players said signing up "is stuck" and the game lags; Mac players did not. On ANGLE D3D11 a program's first

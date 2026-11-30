@@ -98,7 +98,7 @@ export type PencilGraphics = 'auto' | 'high' | 'medium' | 'low';
 
 export interface PencilViewOptions {
   seed?: number;
-  /** The Graphics setting (default 'auto'). */
+  /** The Graphics setting (default 'low', as the Settings default). */
   graphics?: PencilGraphics;
   /** The same as `graphics: 'low'` (the `?lite` URL flag). */
   lite?: boolean;
@@ -204,7 +204,7 @@ export class PencilView {
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, {
-      graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto'),
+      graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
       worldSplit: opts.worldSplit,
     });

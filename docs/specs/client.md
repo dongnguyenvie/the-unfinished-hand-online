@@ -1696,8 +1696,10 @@ change.
   again any time from the touch settings ("Thêm vào Màn hình chính" → "Xem hướng dẫn") and from the menu sheet, both
   hidden in the installed app. The site's landing page shows the same steps and pictures in "Chơi trên điện thoại"
   (`site/render/phone.ts`, `#phone`, linked from the hero's play note), its step lines read from the game's locale.
-- **Graphics.** A page that starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render
-  scale and climbs no higher than the desktop start. An explicit Graphics setting is kept as is.
+- **Graphics.** Low by default on every device (desktop and touch); a setting saved while Auto was the default loads
+  as Low once, and a later choice is kept (`mmo-settings.ts`, docs/decisions.md "Graphics default Low"). A page that
+  starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render scale and climbs no higher
+  than the desktop start. An explicit Graphics setting is kept as is.
 
 The same picker serves the keyboard (`target-pick.ts`, no allocation, read at input rate from the `Foes` list the
 zone loop fills each frame):
