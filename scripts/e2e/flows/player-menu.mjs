@@ -1,6 +1,7 @@
 // The player menu (issue 107): a left click on a player only targets them, a right click without a drag opens the menu,
-// a right drag still turns the camera, the target frame has a "⋯" button, a finger held on a player opens the menu, and
-// in a duel the left click on the opponent attacks. All with the real mouse and a real touch, in Vietnamese.
+// a right drag still turns the camera, the target frame has a "⋯" button, a finger held on a player opens the phone
+// sheet and a finger on its ✕ closes it, and in a duel the left click on the opponent attacks. All with the real mouse
+// and a real touch, in Vietnamese.
 import { seeOther, untilTrue } from '../lib/page.mjs';
 
 /** Hearthmere's duel ground (`content/areas.json` `hearthmere_duel_ground`). */
@@ -101,13 +102,25 @@ export default {
       await c.sleep(900);
       await touch('touchEnd', p);
       await card(a).waitFor({ timeout: 5_000 });
+      // A finger turns touch mode on, so the menu is the phone sheet (#144), not the mouse card.
+      c.assert(
+        await card(a).evaluate((el) => el.classList.contains('mmo-player-sheet')),
+        'the long press opened no sheet',
+      );
       await shot(a, 'long-press');
-      await card(a).locator('button').first().click();
+      // Closed the way a phone does, with a finger on its ✕. A mouse click would turn touch mode off on its press and
+      // swap the sheet for the mouse card under the pointer, so the click would miss and the menu stay open.
+      const box = await card(a).locator('header button').boundingBox();
+      const x = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await touch('touchStart', x);
+      await touch('touchEnd', x);
+      await untilTrue('the sheet closed', async () => (await card(a).count()) === 0, { timeoutMs: 5_000 });
       await cdp.detach();
-      return 'tap targets, long press opens';
+      return 'tap targets, long press opens the sheet, its ✕ closes it';
     });
 
     await c.step('In a duel the left click on the opponent attacks, without a menu', async ({ shot }) => {
+      c.assert((await card(a).count()) === 0, 'a menu from an earlier step was still open');
       await Promise.all([a, b].map((p) => c.debug.op(p.id, 'heal', {})));
       await place(c, a, GROUND.x - 1, GROUND.z);
       await place(c, b, GROUND.x + 1, GROUND.z);
