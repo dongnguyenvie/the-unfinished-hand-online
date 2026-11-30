@@ -545,6 +545,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'social.loading': 'Đang tải…',
   'social.chat.title': 'Trò chuyện',
   'social.chat.input': 'Tin nhắn',
+  'social.chat.send': 'Gửi',
   'social.chat.placeholder': 'Nhấn Enter để chat',
   'social.chat.to': 'Gửi {name}',
   'social.chat.whisperHint': 'Gõ /w Tên nội dung để nhắn riêng.',

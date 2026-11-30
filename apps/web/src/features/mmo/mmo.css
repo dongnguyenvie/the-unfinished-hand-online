@@ -379,6 +379,16 @@ body:not(.touch) .hud-left #chat #log {
   position: relative;
   padding: 2px 8px 4px;
 }
+/* The desktop chat: the five channels and Online in one row as wide as the log (the column is 330 px from 1081 px
+   wide; narrower, the row may still wrap). A wrapped tab starts its row on the left. */
+body:not(.touch) #chat .mmo-tabs {
+  justify-content: space-between;
+  gap: 3px;
+}
+body:not(.touch) #chat .mmo-tabs .btn {
+  padding: 2px 6px 4px;
+  white-space: nowrap;
+}
 .mmo-tabs .btn.unread::after,
 .mmo-badge {
   background: var(--vermilion);
@@ -548,6 +558,54 @@ body.touch #target .target-menu {
 /* Economy panels (P29) */
 .mmo-panel.wide {
   width: min(560px, calc(100vw - 32px));
+}
+/* The online list (issue 115): one line a hero, the name, the level, class and zone (cut short with an ellipsis rather
+   than wrapped), then every button side by side. The panel grows to its widest row inside the window; where even that
+   is too narrow (a small window, a phone's sheet) the buttons move under the name together, never one by one. */
+.mmo-panel.online {
+  width: max-content;
+  min-width: min(420px, calc(100vw - 32px));
+  max-width: min(880px, calc(100vw - 32px));
+}
+/* From 1000 px wide it is centred in the room right of the chat column, so the chat (and its tabs) stays in view while
+   the list is open; wider than that room, it starts by the column and reaches over the right one. */
+@media (min-width: 1000px) {
+  body:not(.touch) .mmo-panel.online {
+    left: calc(var(--hl) * var(--ui-scale) + 32px);
+    right: 16px;
+    margin: 0 auto;
+    transform: translateY(-50%);
+    min-width: 0;
+    max-width: calc(100vw - var(--hl) * var(--ui-scale) - 48px);
+  }
+}
+.mmo-online-row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 14px;
+}
+.mmo-online-row .who {
+  flex: 1 1 12em;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.mmo-online-row .who > :first-child {
+  flex: none;
+  white-space: nowrap;
+}
+.mmo-online-row .info {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mmo-online-row .mmo-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+.mmo-online-row .mmo-actions .btn {
+  white-space: nowrap;
 }
 .mmo-grid {
   display: grid;
@@ -2660,10 +2718,22 @@ body.touch #chat.open .mmo-tabs .btn {
 }
 body.touch #chat.open .mmo-say {
   flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
   margin-right: 4px;
 }
 body.touch #chat.open .mmo-say input {
+  flex: 1 1 auto;
   min-height: 40px;
+  font-size: 16px;
+}
+/* The Send button beside the field: as tall as the field, wide enough to tap, pale while the field is empty. */
+body.touch #chat.open .chat-send {
+  flex: none;
+  min-width: 64px;
+  min-height: 40px;
+  padding: 3px 14px 5px;
   font-size: 16px;
 }
 

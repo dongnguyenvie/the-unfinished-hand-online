@@ -58,7 +58,7 @@ function Row({
             </b>
           )}
         </span>
-        <span class="dim small">
+        <span class="dim small info">
           {t('hud.level', { level: p.level })} · {cls} · {p.sameZone ? t('online.here', { zone }) : zone}
         </span>
       </span>
@@ -102,7 +102,7 @@ export function OnlinePanel({ s, o, walk, content }: { s: Social; o: Online; wal
   const players = o.players.value;
   const ownZone = o.zoneKey.value;
   return (
-    <Panel s={s} title={t('online.title')}>
+    <Panel s={s} title={t('online.title')} cls="online">
       <p class="dim small">{t('online.hint')}</p>
       {!o.loaded.value ? (
         <p class="dim small">{t('online.loading')}</p>

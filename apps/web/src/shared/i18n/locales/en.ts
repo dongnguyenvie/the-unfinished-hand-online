@@ -543,6 +543,7 @@ export const en = {
   'social.loading': 'Loading…',
   'social.chat.title': 'Chat',
   'social.chat.input': 'Chat message',
+  'social.chat.send': 'Send',
   'social.chat.placeholder': 'Press Enter to chat',
   'social.chat.to': 'To {name}',
   'social.chat.whisperHint': 'Type /w Name message to whisper.',

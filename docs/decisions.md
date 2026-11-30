@@ -1,5 +1,22 @@
 # Decisions
 
+## The online list is one line a hero; the chat tabs one row; a Send button on the phone chat (2026-11-30)
+
+On a desktop at about 1150 px the online list wrapped each hero's buttons onto two lines and the level, class and zone
+onto three, and the chat's "Online" tab fell to a second row. On a phone a player who missed the keyboard's return key
+could not send a chat line. Specs: mmo.md §11.6, client.md §9.5 (Chat sheet).
+
+- **The panel grows to its rows, not the rows to a fixed panel.** `.mmo-panel.online` is `max-content` wide inside the
+  window, so a fourth button (friends) still fits on one line. Where the window is too narrow the buttons move under
+  the name together; the details are cut with an ellipsis rather than wrapped.
+- **Right of the chat column from 1000 px wide.** The wider panel, centred, covered the chat and its tabs (330 px from
+  the left), which the list's Whisper button sends the player to. It is centred in the room right of the column and,
+  when wider than that room, reaches over the right column (tracker) instead.
+- **Tabs: tighter, not smaller.** 6 px side padding and a 3 px gap put the five channels and Online in the 330 px
+  column (1081 px wide and up); narrower windows may still wrap to a second row, which starts on the left.
+- **Send keeps the keyboard up.** The button does not take the focus on press (pointer and mouse down are cancelled)
+  and the field is focused again after sending; the input asks for the keyboard's Send key (`enterkeyhint`). Touch
+  only: on a desktop Enter is the way and the column has no room for it.
 ## The rotate hint names the rotation lock (2026-11-30)
 
 A player turned an upright iPhone and nothing happened: Portrait Orientation Lock was on, the page never rotated,
