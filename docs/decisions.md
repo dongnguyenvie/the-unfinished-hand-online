@@ -1,5 +1,38 @@
 # Decisions
 
+## A first-load screen in the page itself, with a measured % (2026-11-30)
+
+The owner saw a beige blank page for seconds on a first visit (the paper background with nothing on it until the boot
+chunk had arrived and the old graphics loading card rendered), and wanted a real loading screen with a smooth % on every
+platform: phones (iOS Safari, Android Chrome, in-app browsers), macOS and Windows. Spec: client.md §12.3.
+
+- **Painted by the page, not the app.** The screen's markup, CSS and a small script are written into
+  `play/index.html` by a Vite plugin (`app/boot-loader/vite-plugin.ts`), so it is on the first paint, before any
+  bundle. Its lines come from the web locales at build time (the page has no `t()` yet). The entry's own 0.8 kB
+  stylesheet goes in the page too: as a file it held the first paint a round trip (over half a second on slow 4G).
+- **Bytes from the build.** The build knows each boot file and its size, so the script counts the files that arrived
+  (resource timing, which also reports cached files) against that list. Raw bytes, not transfer sizes: they are the same
+  for a cached and a fresh file and they keep the shares of the files right. `code` and `world` split 70 % of the bar
+  by their bytes, `gfx` has 25 % and `account` 5 %. One split cannot fit every platform (over slow 4G a phone spends
+  about 94 % of the wait downloading, a Windows PC about 95 % on the programs and the first frame), so it leans to the
+  slow step of each: a step that ends early makes the bar run ahead to the next, which looks fine, while a share too
+  small leaves the bar crawling for seconds.
+- **Eased, never stuck.** Between reports the bar eases to at most 85 % of what is left of its step, so it moves, does
+  not run ahead of the work, never goes back, and never sits at 99 %: 100 % comes only with `done`, and then fast.
+- **The old graphics loading card is gone.** `GraphicsLoading` (mmo-boot.tsx, issue 119) covered only the program
+  compile; the new screen covers that as the `gfx` phase, so there is one loader. Its `mmo.gfx.loading*` keys went.
+- **Done waits for the session and the fonts.** Without that, the sign-in card or the hero list would pop in after the
+  screen left. The fonts wait is capped at 3 s; the session check is the server's first answer.
+- **Not counted: the wasm.** The sim's wasm and the zone textures load at zone entry, after the title, so this screen
+  never waits for them. Counting them would have made the title wait for files it does not need.
+- **Rotated mode hands over.** The host page boots no game, so its screen would never finish; the frame's script removes
+  the host's at once and goes on from its %, so there is never a second screen and the bar does not restart.
+- **Return visits skip it.** A boot done within 400 ms removes the screen before its card has faded in (the card starts
+  fading in at 200 ms), so a warm page shows no loader.
+- **Failures on the same card.** While the screen is up, `showFatal` goes to it (the reason told from the message:
+  network, WebGL2, GPU, isolation, or the bare error) with Tải lại; after it, the old overlays as before. Isolation is a
+  reason only when the error names it: the MMO runs without SharedArrayBuffer (tier B).
+
 ## The phone's chat preview replaces the fading chat feed (2026-11-30)
 
 The owner played with the chat feed of PR #155 and still did not know what people were saying: its lines faded after

@@ -1,0 +1,236 @@
+/* The first-load screen (client.md §12.3; inline.ts, written into play/index.html by vite-plugin.ts). The paper of the
+   title screen, the app icon and the game's name, a hand-drawn bar filled with pencil hatching and the pencil at its
+   edge, the % and the step. Only transforms and opacity move, so the pencil keeps moving while the page works. */
+#boot {
+  --ink: #4a2e18;
+  --pen: #623c1e;
+  --dim: #7a5f48;
+  --paper: #f1ebdc;
+  --page: #e8e2d4;
+  --red-ink: #b3341f;
+  --mustard: #e2b034;
+  --wobble: 9px 4px 10px 5px / 5px 10px 4px 9px;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 16px;
+  background: radial-gradient(110% 80% at 50% 38%, var(--paper) 0 35%, transparent 75%), var(--page);
+  color: var(--ink);
+  font:
+    400 19px/1.3 'Patrick Hand',
+    'Comic Sans MS',
+    'Segoe Print',
+    'Bradley Hand',
+    cursive;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  transition: opacity 0.26s ease;
+}
+#boot.boot-out {
+  opacity: 0;
+}
+/* Rotated mode's host held upright: turned like its frame (app/rotated-mode.ts), so the player reads it sideways. */
+@media (orientation: portrait) {
+  #boot.boot-rot {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: 0 0;
+    transform: translateX(100vw) rotate(90deg);
+  }
+}
+.boot-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(440px, 100%);
+  text-align: center;
+  animation: boot-in 0.2s ease-out 0.2s both;
+}
+@keyframes boot-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.boot-mark {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  box-shadow: 0 2px 0 rgba(98, 60, 30, 0.25);
+}
+.boot-name {
+  margin: 0 0 6px;
+  font:
+    700 clamp(26px, 6.4vmin, 40px) / 1.05 Alegreya,
+    'Iowan Old Style',
+    Georgia,
+    serif;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+/* The bar: a pen outline with a wobble, the fill slides in under hatching that stays put, the pencil on its edge. */
+.boot-bar {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  border: 2px solid var(--pen);
+  border-radius: var(--wobble);
+  background: rgba(255, 252, 244, 0.7);
+  box-shadow: 1px 2px 0 rgba(98, 60, 30, 0.18);
+  overflow: hidden;
+}
+.boot-fill,
+.boot-ink {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.boot-fill {
+  overflow: hidden;
+  transform: translateX(-100%);
+}
+.boot-ink {
+  transform: translateX(100%);
+  background:
+    repeating-linear-gradient(-58deg, rgba(74, 46, 24, 0.62) 0 2px, transparent 2px 6px),
+    linear-gradient(rgba(226, 176, 52, 0.55), rgba(226, 176, 52, 0.4));
+}
+.boot-head {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  will-change: transform;
+  pointer-events: none;
+}
+/* Its tip (6, 38 in the 44 box) on the fill's edge, a little above the bar's middle. */
+.boot-pencil {
+  position: absolute;
+  top: -26px;
+  left: calc(100% - 6px);
+  width: 44px;
+  height: 44px;
+}
+.boot-pencil svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 14% 86%;
+  animation: boot-scribble 0.42s ease-in-out infinite alternate;
+}
+@keyframes boot-scribble {
+  from {
+    transform: rotate(-7deg) translateY(1px);
+  }
+  to {
+    transform: rotate(5deg) translateY(-2px);
+  }
+}
+.boot-track {
+  position: relative;
+  width: 100%;
+  margin-top: 14px;
+}
+.boot-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  color: var(--dim);
+}
+.boot-pct {
+  color: var(--ink);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.boot-hint {
+  margin: 0;
+  font-size: 16px;
+  color: var(--dim);
+}
+.boot-help {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px 14px;
+  border: 1.6px dashed var(--red-ink);
+  border-radius: var(--wobble);
+  background: rgba(255, 252, 244, 0.85);
+}
+.boot-help-title {
+  margin: 0;
+  font-size: 22px;
+  color: var(--red-ink);
+}
+.boot-help-body {
+  margin: 0;
+}
+.boot-help-detail {
+  max-width: 100%;
+  max-height: 5.5em;
+  margin: 0;
+  overflow: auto;
+  font:
+    12px/1.35 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.boot-reload {
+  min-width: 140px;
+  min-height: 48px;
+  padding: 6px 22px;
+  border: 2px solid var(--pen);
+  border-radius: var(--wobble);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  box-shadow: 1px 2px 0 rgba(98, 60, 30, 0.3);
+}
+.boot-reload:focus-visible {
+  outline: 2px solid #1f58a8;
+  outline-offset: 2px;
+}
+#boot [hidden] {
+  display: none;
+}
+#boot.boot-failed .boot-pencil svg,
+#boot.boot-calm .boot-pencil svg {
+  animation: none;
+}
+#boot.boot-calm .boot-card {
+  animation: none;
+}
+#boot.boot-calm {
+  transition: none;
+}
+/* A short window (a phone held sideways): the name beside nothing, the icon smaller. */
+@media (max-height: 420px) {
+  .boot-card {
+    gap: 6px;
+  }
+  .boot-mark {
+    width: 52px;
+    height: 52px;
+    border-radius: 13px;
+  }
+}

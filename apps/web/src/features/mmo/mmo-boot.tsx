@@ -18,6 +18,7 @@ import {
 import { render } from 'preact';
 import { effect, signal } from '@preact/signals';
 
+import { bootLoader } from '../../app/boot-loader/boot-loader';
 import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
 import { armFullscreen, disarmFullscreen, fullscreenOn, installFullscreen } from '../../shared/fullscreen';
 import { chooseLang, lang, t } from '../../shared/i18n';
@@ -68,7 +69,7 @@ import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
-import { GraphicsLoading, GraphicsLost } from './graphics-ui';
+import { GraphicsLost } from './graphics-ui';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -84,6 +85,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   const auth = new MmoAuth(base);
   const content = await loadContentText(lang);
+  bootLoader.progress('world', 1);
   const initialSettings = loadSettings(auth.currentUserId || undefined);
   // `?lite` forces the Low preset (as before the Graphics setting); otherwise the setting applies, live.
   const forceLow = q.has('lite');
@@ -102,14 +104,27 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     compact: touchMode.peek(),
   });
   view.fill(3.5, 6.5);
-  // The graphics' loading screen until the first world frames are drawn (the programs compile in the background: a
-  // first visit on Windows takes seconds), and a notice with Reload if the WebGL context is lost (graphics-ui.tsx).
+  // The first-load screen (app/boot-loader, client.md §12.3) covers the page until the first world frames are drawn
+  // (the programs compile in the background: a first visit on Windows takes seconds), the saved session is checked
+  // and the fonts are in; a notice with Reload comes up if the WebGL context is lost (graphics-ui.tsx).
   const gfxReady = signal(false);
+  const sessionChecked = signal(false);
+  const loaded = signal(false);
   // After the loading screen: the guide opens by itself once, over the title.
-  startInstallGuide(() => hud.screen.value === 'title' && gfxReady.value);
-  const gfxProgress = signal(0);
+  startInstallGuide(() => hud.screen.value === 'title' && loaded.value);
   const gfxLost = signal(false);
-  view.onContextLost(() => (gfxLost.value = true));
+  view.onContextLost(() => {
+    gfxLost.value = true;
+    // Before the title: the loader says so (and the notice is under it); after it, the notice.
+    bootLoader.fail('gpu', 'WebGL context lost');
+  });
+  effect(() => {
+    if (!gfxReady.value || !sessionChecked.value || loaded.peek()) return;
+    loaded.value = true;
+    // The title's faces, so the card does not change font as it shows (at most 3 s: a font is no reason to wait).
+    const fonts = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
+    void fonts.then(() => bootLoader.done());
+  });
 
   const step = signal<MmoTitleStep>('signin');
   const busy = signal(false);
@@ -348,9 +363,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       return;
     }
     if (!gfxReady.peek()) {
-      gfxProgress.value = view.compileProgress();
-      // The second frame: the first one builds the world and figure programs for their outputs on ANGLE D3D11.
-      if (view.framesDrawn >= 2) gfxReady.value = true;
+      // The programs linked are 40 % of the step, the first frame the rest: on ANGLE D3D11 it builds the world and
+      // figure programs for their outputs, the longer wait (docs/performance.md, issue 119). Ready at the second frame.
+      bootLoader.progress('gfx', view.framesDrawn >= 1 ? 0.9 : view.compileProgress() * 0.4);
+      if (view.framesDrawn >= 2) {
+        bootLoader.progress('gfx', 1);
+        gfxReady.value = true;
+      }
     } else if (now - lastWarm > 400) {
       // On the title (a first visit signs up here), the figures' programs are built for their first draw one at a time,
       // so that a creature or a story object does not stall the zone when it first shows (issue 119).
@@ -922,7 +941,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {hud.screen.value === 'game' && link.value.kind === 'lost' && (
           <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />
         )}
-        {!gfxReady.value && !gfxLost.value && <GraphicsLoading progress={gfxProgress.value} />}
         <InstallGuide />
         {gfxLost.value && <GraphicsLost />}
       </>
@@ -931,16 +949,21 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   render(<MmoShell />, hudRoot);
 
-  // Auto sign-in via stored refresh token / access token.
+  // Auto sign-in via stored refresh token / access token. The loader waits for it, so the sign-in card does not flash
+  // before the realm card.
   if (auth.token || auth.hasRefresh) {
     busy.value = true;
+    bootLoader.progress('account', 0.1);
     const me = await auth.restoreSession();
     busy.value = false;
     if (me) {
+      bootLoader.progress('account', 0.5);
       settings.value = loadSettings(me.id);
       initApis();
       await loadHeroes();
       step.value = 'realm';
     }
   }
+  bootLoader.progress('account', 1);
+  sessionChecked.value = true;
 }

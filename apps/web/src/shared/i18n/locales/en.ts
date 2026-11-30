@@ -8,6 +8,25 @@ export const en = {
   // Fatal error
   'fatal.title': 'The game stopped ({kind})',
   'fatal.reload': 'Reload',
+  // The first-load screen (app/boot-loader): read before any bundle, so only plain lines, no {slots}.
+  'boot.label': 'Loading',
+  'boot.step.code': 'Loading the game…',
+  'boot.step.world': 'Loading the world…',
+  'boot.step.gfx': 'Sharpening the pencils…',
+  'boot.step.account': 'Checking your account…',
+  'boot.step.done': 'Ready!',
+  'boot.hint': 'The first visit takes a little while; the next ones are quick.',
+  'boot.stall.title': 'This is taking longer than usual',
+  'boot.stall.body': 'Still loading. If the bar stops moving, reload the page.',
+  'boot.fail.title': 'The game could not load',
+  'boot.reason.network': 'The connection dropped or is too slow. Check it, then reload.',
+  'boot.reason.webgl':
+    'This browser has no WebGL2, which the game draws with. Update the browser or turn on hardware acceleration.',
+  'boot.reason.gpu': 'The graphics card could not start the game’s drawing. Reload, or update the graphics driver.',
+  'boot.reason.isolation':
+    'The page was opened without cross-origin isolation (no SharedArrayBuffer). Open the game’s address in the browser itself.',
+  'boot.reason.error': 'Something went wrong while starting. Reloading usually fixes it.',
+  'boot.reload': 'Reload',
   // Sign-in
   'lobby.email.label': 'Email',
   'lobby.email.placeholder': 'you@example.com',
@@ -292,8 +311,6 @@ export const en = {
   'mmo.lost.reconnect': 'Reconnect',
   'mmo.lost.reload': 'Reload',
   // The graphics: compiling on a first visit, and a lost WebGL context (graphics-ui.tsx)
-  'mmo.gfx.loading': 'Preparing the graphics…',
-  'mmo.gfx.loadingHint': 'The first visit can take a little while.',
   'mmo.gfx.lost.title': 'The graphics stopped',
   'mmo.gfx.lost.body':
     'Your graphics card or its driver restarted, and the game can no longer draw. Reload the page to carry on.',

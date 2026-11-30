@@ -64,13 +64,13 @@ export function setRotated(on: boolean): void {
  * height. Landscape lays it flat. The hint rides on the stage, at the top centre of what the player sees.
  */
 const CSS = `
-html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden;background:#1b2330;
+html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden;background:#e8e2d4;
   overscroll-behavior:none;touch-action:none}
 #rot-stage{--rot-w:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
   --rot-h:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
   position:fixed;top:env(safe-area-inset-top,0px);left:env(safe-area-inset-left,0px);
   width:var(--rot-w);height:var(--rot-h)}
-#rot-stage>iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0;background:#1b2330}
+#rot-stage>iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0;background:#e8e2d4}
 @media (orientation:portrait){#rot-stage{width:var(--rot-h);height:var(--rot-w);transform-origin:0 0;
   transform:translateX(var(--rot-w)) rotate(90deg)}}
 #rot-hint{position:absolute;top:4px;left:50%;z-index:1;display:flex;align-items:center;gap:6px;max-width:70%;

@@ -10,6 +10,34 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## First load (2026-11-30)
+
+The first-load screen of `/play/` ([client.md](specs/client.md) §12.3, [decisions.md](decisions.md) "A first-load
+screen in the page itself"). Apple M4 (10 cores, 16 GB), headless Chrome (Playwright), the production web bundle with
+the debug kit on the local e2e stack, `pnpm e2e loader` (report and shots: `docs/playtest/runs/loader/`). Slow 4G is
+Chrome DevTools' preset through CDP (562.5 ms latency, 1.44 Mbit/s down, 675 kbit/s up) with the cache off.
+
+| | Number |
+|---|---|
+| `play/index.html` with the screen (markup, CSS with the two font faces, script, the lines of both languages) | 19.3 KB raw |
+| Files the bar counts (the entry, the boot chunk and their static imports, raw) | 1.34 MB, the text of a language 191 KB (en) / 224 KB (vi) |
+| Slow 4G, cold (vi, 1280 × 720): first byte → first paint, the screen in it | 571 → 655 ms (budget: on screen within 500 ms of the first byte: **met**, 84 ms) |
+| Slow 4G: 100 %, the screen gone, sign-in | 6.28 s, 6.60 s; 71 steps of the %, never back, the biggest step 7 points |
+| Slow 4G: where the wait goes | the code 4.15 s, the text 5.08 s, the first frame 5.22 s: about 94 % downloading |
+| Return visit (en, warm cache, 3 reloads) | the screen left 161–167 ms after the page drew it, the card (it fades in from 200 ms) never visible |
+| A stall (the boot chunk never answered) | the stall card at 21.5 s, the bar held at 55 % |
+| Windows Chrome and Edge user agents (en, 1920 × 1080, slow 4G) | 100 % at 6.04 s and 6.01 s, 68 and 71 steps, never back |
+| Reduced motion (the boot chunk held 1.5 s) | no fade, the screen gone 174 ms after 100 % |
+
+**The weights.** The bar gives the two downloads 70 % (shared by their bytes in the build), the graphics 25 % and the
+account 5 %. Over slow 4G the downloads are about 94 % of the wait; on Windows (ANGLE D3D11, "Windows (geekom): the
+shader compile" below) the files come in a fraction of a second and the first frame is drawn at about 9.6 s. Both
+are inside what the bar absorbs without a long crawl: a step done early lets the bar run ahead at once, and the eased
+step keeps moving (at most to 85 % of what is left of it) while nothing is reported.
+
+**Not measured:** a real Windows, iPhone or Android device (the Windows runs above are a user agent on this Mac, the
+phone sizes an emulated viewport with touch), Safari and Firefox, a real 4G network.
+
 ## Wasm size after the arena removal (2026-11-29)
 
 Apple M4 (10 cores, 16 GB), `pnpm --filter rust-api build:wasm` (`wasm-release` + `wasm-opt -O3`), the size step of

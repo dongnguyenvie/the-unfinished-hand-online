@@ -22,7 +22,8 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
-        background: #1b2330;
+        /* The paper of the title screen: the first-load screen is drawn on it (client.md §12.3). */
+        background: #e8e2d4;
         overscroll-behavior: none;
         /* No double-tap zoom (iOS ignores maximum-scale): with app/no-page-zoom.ts, the page never zooms. */
         touch-action: manipulation;
@@ -58,6 +59,8 @@
   <body>
     <canvas id="game"></canvas>
     <div id="hud"></div>
+    <!-- The first-load screen: markup and script written here by src/app/boot-loader/vite-plugin.ts. -->
+    <!--boot-loader-->
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

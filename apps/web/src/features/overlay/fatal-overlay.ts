@@ -1,9 +1,15 @@
-// Full-screen error overlay with a reload button (minimal recovery, spec §8.6).
+// Full-screen error overlay with a reload button (minimal recovery, spec §8.6). Before the title is up the first-load
+// screen says it instead, with the reason it can tell (app/boot-loader, client.md §12.3).
 import type { EngineFatal } from '@repo/engine';
 
+import { bootLoader } from '../../app/boot-loader/boot-loader';
 import { t } from '../../shared/i18n';
 
 export function showFatal(err: EngineFatal): void {
+  if (bootLoader.fail(null, err.message)) {
+    console.error(err.message, err.stack ?? '');
+    return;
+  }
   if (document.getElementById('fatal')) return;
   const box = document.createElement('div');
   box.id = 'fatal';
