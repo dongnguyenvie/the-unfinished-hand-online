@@ -149,7 +149,15 @@ export interface StoryStatEffect {
   more: boolean;
 }
 
+/** One effect of a skill's enhancement or upgrade, for the tree's before/after lines. */
+export type StorySkillChange =
+  | { kind: 'param'; key: string; op: 'add' | 'mul' | 'set'; value: number }
+  | { kind: 'stat'; stat: string; value: number; more: boolean }
+  | { kind: 'trigger'; on: string };
+
 export interface StorySkill {
+  enhance: readonly StorySkillChange[];
+  upgrades: readonly (readonly StorySkillChange[])[];
   category: string;
   element: string;
   icon: string;
@@ -739,11 +747,40 @@ fn skills(db: &ContentDb) -> Value {
                 })
                 .collect();
             json!({
+                "enhance": skill_changes(db, &s.enhance.effects),
+                "upgrades": s.upgrades.iter().map(|u| skill_changes(db, &u.effects)).collect::<Value>(),
                 "category": name(&s.category),
                 "element": name(&s.element),
                 "icon": s.icon,
                 "params": params,
             })
+        })
+        .collect()
+}
+
+/// The effects of an enhancement or upgrade the tree can put in numbers. A `param` effect changes
+/// the skill's own params; other effect kinds are left to the node's text.
+fn skill_changes(db: &ContentDb, effects: &[Effect]) -> Value {
+    let round = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Param { key, op, value, .. } => Some(json!({
+                "kind": "param",
+                "key": db.params.get(key.index())?.key,
+                "op": name(op),
+                "value": round(value.eval(0.0, 0.0)),
+            })),
+            Effect::Stat {
+                stat, value, more, ..
+            } => Some(json!({
+                "kind": "stat",
+                "stat": db.stats.get(stat.index())?.key,
+                "value": round(value.eval(0.0, 0.0)),
+                "more": more,
+            })),
+            Effect::Trigger { on, .. } => Some(json!({ "kind": "trigger", "on": name(on) })),
+            _ => None,
         })
         .collect()
 }

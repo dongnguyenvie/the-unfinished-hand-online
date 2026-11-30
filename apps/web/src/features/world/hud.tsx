@@ -2,7 +2,7 @@
 // src/ui/hud.tsx and src/ui/App.tsx (MIT, THIRD_PARTY_NOTICES.md); the same markup and classes, so the vendored
 // styles (./styles) apply unchanged. It reads only `hud` signals.
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState, useRef } from 'preact/hooks';
 
 import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t, type MessageKey } from '../../shared/i18n';
@@ -14,6 +14,8 @@ import { Title } from './title';
 export interface HudActions {
   begin(): void;
   useSlot(i: number): void;
+  /** A long press on a slot by a finger; a game without it leaves the press to `useSlot`. */
+  holdSlot?(i: number): void;
   menu(id: string): void;
   /** Opens the menu of the targeted player (the target frame's "⋯" button). */
   targetMenu?(): void;
@@ -192,19 +194,43 @@ function Compass({ act }: { act: HudActions }) {
   );
 }
 
+/** How long a finger rests on a slot before its card opens. */
+const HOLD_MS = 450;
+
 function Slot({ i, act }: { i: number; act: HudActions }) {
   const s = hud.slots.value[i];
   const cool = hud.cool[i]?.value ?? 0;
   const count = hud.count[i]?.value ?? -1;
+  const cost = hud.cost[i]?.value ?? 0;
+  // The long press: its timer, and whether it fired, so the click that follows the lift casts nothing.
+  const press = useRef({ timer: 0, held: false });
+  const lift = (): void => window.clearTimeout(press.current.timer);
+  useEffect(() => lift, []);
   if (!s) return null;
   const state = s.locked ? 'locked' : count === 0 ? 'empty' : '';
+  const look = `${hud.fired[i]?.value ? 'fired' : ''} ${hud.dry[i]?.value ? 'dry' : ''} ${hud.ready[i]?.value ? 'ready' : ''} ${hud.proc[i]?.value ? 'proc' : ''}`;
   return (
     <button
       type="button"
-      class={`slot s${i} ${state} ${hud.fired[i]?.value ? 'fired' : ''}`}
+      class={`slot s${i} ${state} ${look}`}
       title={s.title}
       aria-label={`${s.title}, ${s.key}`}
+      onPointerDown={(e) => {
+        lift();
+        press.current.held = false;
+        if (e.pointerType !== 'touch' || !act.holdSlot) return;
+        press.current.timer = window.setTimeout(() => {
+          press.current.held = true;
+          act.holdSlot?.(i);
+        }, HOLD_MS);
+      }}
+      onPointerUp={lift}
+      onPointerCancel={lift}
       onClick={(e) => {
+        if (press.current.held) {
+          press.current.held = false;
+          return;
+        }
         act.useSlot(i);
         if (e.detail) (e.currentTarget as HTMLElement).blur();
       }}
@@ -213,6 +239,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
       <Icon svg={s.icon} />
       <span class="cool" style={{ '--left': `${Math.round(cool * 100)}%` } as JSX.CSSProperties} />
       <span class="key">{s.key}</span>
+      {cost > 0 && <span class="cost">{cost}</span>}
       {count >= 0 && <span class="count">{count}</span>}
     </button>
   );

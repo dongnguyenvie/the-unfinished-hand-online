@@ -37,6 +37,7 @@ import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } 
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
+import { heldSlot, SlotCard } from './slot-card';
 import { pointsEarned, pointsSpent } from './skill-rules';
 import { SkillsPanel } from './skills-ui';
 import { content as ids, story } from '@repo/contract';
@@ -724,6 +725,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const act: HudActions = {
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
+    // Touch mode: the four skill slots have a card; the tonics have nothing to swap.
+    holdSlot: (i) => {
+      if (touchMode.value && i < 4) heldSlot.value = i;
+    },
     targetMenu: () => social.value?.openMenu(),
     clearTarget: () => zoneHandle?.clearTarget(),
     frame: () => {
@@ -823,6 +828,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
         {s && <PersonCard s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
+        {hud.screen.value === 'game' && eco && <SlotCard e={eco} c={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {touchMode.value && <RotateHint />}
         {hud.screen.value === 'title' && (

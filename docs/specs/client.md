@@ -1667,9 +1667,12 @@ change.
     390x844, 375x667 and 430x932: no plate over a control or another plate, no round button over another, no banner
     under the controls, the view full height, the bag, map, chat and dialogue sheets inside the screen and at its
     bottom, then 844x390 again with the landscape HUD.
+  - **A slot held.** A finger resting on one of the four skill slots (450 ms) opens its card instead of casting:
+    what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
+    swaps the two slots when the skill is on the bar already).
   - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
     one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
-    width on top in a tighter grid (50 px skills, 36 px upgrades, 40 px passives); the chosen node's card sits under
+    width on top in a tighter grid (56 px skills, 44 px upgrades, passives and keys); the chosen node's card sits under
     it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
     buttons on one line, and the four bar slots as one row of small buttons showing the slot's skill icon and name.
     Held sideways the card stays beside the tree. Every other sheet already fits upright as it is. `pnpm e2e mobile`
