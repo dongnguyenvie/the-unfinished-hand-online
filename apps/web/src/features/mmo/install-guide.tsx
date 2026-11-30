@@ -11,6 +11,7 @@
 import { effect, signal } from '@preact/signals';
 
 import { t } from '../../shared/i18n';
+import { inAppBrowser } from '../../shared/in-app-browser';
 import { INSTALL_ART, INSTALL_STEPS } from '../../shared/install-art';
 import { touchMode } from './touch-mode';
 
@@ -61,17 +62,6 @@ export function installed(): boolean {
  */
 export function appleTouch(): boolean {
   return ('standalone' in navigator && navigator.maxTouchPoints > 0) || /iPhone|iPad|iPod/.test(navigator.userAgent);
-}
-
-/**
- * The browser inside another app (Zalo, Facebook, Messenger, Instagram, TikTok, LINE, WeChat, an Android WebView):
- * none of them can add to the Home Screen, so the guide first says to open the page in Safari or Chrome. Only their
- * user agents tell them apart (docs/decisions.md); a miss just leaves the note out.
- */
-const IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Zalo|Line\/|MicroMessenger|TikTok|musical_ly|BytedanceWebview|; wv\)/i;
-
-function inAppBrowser(): boolean {
-  return IN_APP.test(navigator.userAgent);
 }
 
 /** Opens the guide, from the touch settings or the menu. */
@@ -159,7 +149,7 @@ export function InstallGuide() {
   if (!guideOpen.value) return null;
   const platform = tab.value;
   const prompt = offer.value;
-  const inApp = inAppBrowser();
+  const inApp = inAppBrowser() != null;
   return (
     <div
       class="scrim mmo-install-scrim"

@@ -1504,6 +1504,15 @@ The desktop layout and input do not change.
   (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
   CSS animation rings the card in red ink (no timer in script). The hint scrolls if it is taller than the screen and
   keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a scroll.
+  Inside another app's browser (`shared/in-app-browser.ts`: Facebook, Messenger, Instagram, Zalo, TikTok, LINE, X,
+  WeChat or an Android WebView, by user agent only) the rotation-lock card is wrong advice: Facebook's browser on an
+  iPhone never turns. A warning card takes its place: "Trình duyệt trong Facebook không xoay ngang được", "Nên mở bằng
+  Safari hoặc Chrome để chơi mượt nhất", the platform's menu step (••• → Mở bằng trình duyệt / Mở trong Safari; ⋮ → Mở
+  bằng Chrome), **Mở bằng trình duyệt** (Android: an `intent://` for Chrome with the plain address as its fallback;
+  iOS: `x-safari-https://`), **Sao chép link** (Clipboard API, else a selected field and `execCommand('copy')`, with
+  "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, and
+  **Chơi luôn**, which takes the hint away for the page's life so the game runs upright. An in-app browser that does
+  turn sideways never sees the hint.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on

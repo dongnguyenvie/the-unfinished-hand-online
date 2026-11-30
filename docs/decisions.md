@@ -1,5 +1,22 @@
 # Decisions
 
+## Inside an in-app browser the rotate hint says to open Safari or Chrome, and lets the player play anyway (2026-11-30)
+
+A player opened the game from a Facebook post on an iPhone. Facebook's browser (a WKWebView) never turns sideways,
+so the rotate hint, with its rotation-lock card, stayed forever. Spec: client.md §9.5 (Portrait).
+
+- **One module for the user-agent check.** `shared/in-app-browser.ts` names the app (Messenger and Instagram before
+  Facebook, whose tokens they also carry), with a comment per token; the install guide and the rotate hint both read
+  it. It is the only user-agent check besides the iPhone one, and a miss shows the old card.
+- **A warning card, not the lock card.** In-app, the rotate hint shows the open-in-browser card in place of the
+  rotation-lock card; a real browser keeps the lock card. Its "open" link is best effort (Facebook may ignore
+  `x-safari-https` on iOS), so the copy button and the address on show are always there.
+- **Chơi luôn, upright for now.** The owner asked for a way to play that works inside the app. This first step lifts
+  the hint for the page's life (not saved) and leaves the game upright; a rotated mode that draws the game turned
+  inside the upright page is the next change.
+- **The site pages are unchanged.** They are built ahead of time with no script for this; the game's own page is
+  where the player lands from a shared link.
+
 ## One Details card for a person, with Follow inside (2026-11-30)
 
 Friends, the party frame, the party tab and the online list each had their own short set of buttons, and only the
@@ -177,7 +194,7 @@ The install card on the title screen was small and hard to read. Spec: client.md
   and the site reads each step's line from the game's locale with `c.ui()`, so the two cannot drift. No screenshot or
   logo of Apple or Google; the share square, ⋮, ••• and an open-out box are generic glyphs.
 - **One user-agent check, for in-app browsers.** Touch mode and the platform tab go by features, but the browsers
-  inside Zalo, Facebook and the like are only known by their user agent (`IN_APP` in install-guide.tsx). A match only
+  inside Zalo, Facebook and the like are only known by their user agent (`shared/in-app-browser.ts`). A match only
   adds a note ("Mở bằng Safari" / "Mở bằng Chrome") above the steps; a miss leaves it out and nothing else changes.
 - **Quoted menu labels.** The iOS step quotes the system's own vi label "Thêm vào MH chính"; every other line writes
   "Màn hình chính" in full (docs/i18n-glossary.md). The Android button says "Cài đặt", Chrome's word.

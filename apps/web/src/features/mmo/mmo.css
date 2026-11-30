@@ -3516,6 +3516,64 @@ body.touch .confirm .btn {
     transform: scale(1.14) rotate(-8deg);
   }
 }
+/* Inside another app's browser (touch-ui.tsx, shared/in-app-browser.ts): a warning card in vermilion ink in place of
+   the rotation-lock card, with two side-by-side buttons (open in the browser, copy the link), the address to copy by
+   hand, and "Play anyway" in full width below. */
+#rotate-hint .rotate-in-app {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px 14px;
+  border: 1.6px solid var(--vermilion, var(--red-ink));
+  border-radius: var(--wobble, 10px);
+  background: color-mix(in srgb, var(--vermilion, var(--red-ink)) 8%, var(--page, var(--paper)));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--vermilion, var(--red-ink)) 18%, transparent);
+  text-align: left;
+}
+#rotate-hint .rotate-in-app h2 {
+  margin: 0;
+  font: 400 21px/1.15 var(--hand);
+  color: var(--red-ink);
+}
+#rotate-hint .rotate-in-app p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+#rotate-hint .rotate-in-app-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#rotate-hint .rotate-in-app .btn {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ink);
+  font-size: 16px;
+}
+#rotate-hint .rotate-in-app-play {
+  width: 100%;
+  min-height: 48px;
+  font-size: 18px;
+}
+#rotate-hint .rotate-in-app p.rotate-in-app-copied {
+  color: var(--green-ink);
+}
+#rotate-hint .rotate-in-app p.rotate-in-app-copied[data-ok='0'] {
+  color: var(--red-ink);
+}
+#rotate-hint .rotate-in-app p.rotate-in-app-url {
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: 13px;
+  user-select: all;
+  -webkit-user-select: all;
+}
 /* A short screen (320x568, 375x667): a smaller turning phone, so the card stays in view without a scroll. */
 @media (orientation: portrait) and (max-height: 700px) {
   #rotate-hint .rotate-body {
