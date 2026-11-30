@@ -66,6 +66,7 @@ export type FxType =
   | 'hex'
   | 'bit'
   | 'shock'
+  | 'laser'
   | (typeof GLYPH_FX)[number]
   | (typeof BEAM_FX)[number]
   | (typeof RANK_FX)[number];
@@ -94,6 +95,7 @@ const FX_IDS: readonly FxType[] = [
   'hex',
   'bit',
   'shock',
+  'laser',
   ...GLYPH_FX,
   ...BEAM_FX,
   ...RANK_FX,
@@ -118,6 +120,10 @@ export interface FxOpts {
   dy?: number;
   hold?: boolean;
   sway?: number;
+  /** Seconds this stays as a held mark (docs/content/skill-effects.md §3.2): drawn complete, then it fades. */
+  held?: number;
+  /** The avatar slot whose held mark it is, for `releaseHeld`. */
+  owner?: number;
 }
 
 export interface Particle {
@@ -145,6 +151,9 @@ export interface Particle {
   hold: boolean;
   seed: number;
   sway: number;
+  /** Seconds left of a timed hold, 0 for none. */
+  left: number;
+  owner: number;
 }
 
 export interface FxLight {
@@ -168,6 +177,19 @@ export interface AmbientContext {
 }
 
 const NO_OPTS: FxOpts = {};
+/** The point of its life a timed hold is drawn at: every shape is complete there and none has begun to fade. */
+const HELD_POSE = 0.5;
+/** A held mark that ends plays its shape's own fade, from here, over this many seconds. */
+const FADE_FROM = 0.76;
+const FADE_S = 0.35;
+
+function endHold(p: Particle): void {
+  p.left = 0;
+  p.owner = -1;
+  p.hold = false;
+  p.life = FADE_FROM;
+  p.max = FADE_S / (1 - FADE_FROM);
+}
 /** An upright quad's axis pitch (fx.js FX_VS `iMore.w`). */
 const UP = Math.PI / 2;
 
@@ -242,8 +264,22 @@ export class PencilFx {
     p.hold = o.hold ?? false;
     p.seed = Math.random();
     p.sway = o.sway ?? 0;
+    p.left = o.held ?? 0;
+    p.owner = p.left > 0 ? (o.owner ?? -1) : -1;
+    if (p.left > 0) {
+      p.hold = true;
+      p.life = HELD_POSE;
+    }
     this.live.push(p);
     return p;
+  }
+
+  /** Ends the held marks of the avatar in slot `owner`: its next set takes their place. */
+  releaseHeld(owner: number): void {
+    for (let i = 0; i < this.live.length; i++) {
+      const p = this.live[i] as Particle;
+      if (p.left > 0 && p.owner === owner) endHold(p);
+    }
   }
 
   release(p: Particle | null | undefined): void {
@@ -271,7 +307,9 @@ export class PencilFx {
     for (let i = 0; i < live.length; i++) {
       const p = live[i] as Particle;
       if (!p.hold) p.life += dt / p.max;
-      if (p.life >= 1 || (p.follow && p.follow.dead && !p.hold)) {
+      else if (p.left > 0 && (p.left -= dt) <= 0) endHold(p);
+      // A timed hold goes with the figure it follows; an untimed one waits for its `release`.
+      if (p.life >= 1 || (p.follow && p.follow.dead && (!p.hold || p.left > 0))) {
         this.pool.push(p);
         continue;
       }
@@ -357,7 +395,8 @@ export class PencilFx {
 
   /**
    * Adds one held quad after `write`, for a mark placed again every frame (the auto-walk guide, pencil-guide.ts): no
-   * particle, so nothing to release. False when the list is full.
+   * particle, so nothing to release. `life` is the point of its shape's life it is drawn at: a shape that draws itself
+   * on needs one past its drawing. False when the list is full.
    */
   put(
     type: FxType,
@@ -371,6 +410,7 @@ export class PencilFx {
     alpha: number,
     ground: boolean,
     seed: number,
+    life = 0,
   ): boolean {
     if (this.count >= MAX) return false;
     const d = this.data;
@@ -380,7 +420,7 @@ export class PencilFx {
     d[o + 2] = z;
     d[o + 3] = size;
     d[o + 4] = this.T.get(type) ?? 0;
-    d[o + 5] = 0;
+    d[o + 5] = life;
     d[o + 6] = seed;
     d[o + 7] = rot;
     d[o + 8] = color[0];
