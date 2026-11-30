@@ -1,5 +1,19 @@
 # Decisions
 
+## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
+
+Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
+
+- **Grouping is client-only and by payload kind** (`drop-groups.ts`): gold, materials (per material) and tonics within
+  3 m of an earlier drop of the same kind share the first drop's label (gold: the sum; a material: its count; tonics:
+  `name ×n`). Gear keeps a label each, since each is a different thing to pick. No wire or content change.
+- **No label inside the server's magnet** (`LOOT_MAGNET` = `MAGNET` = 4 m, mirrored by hand): the drop is on its way
+  in, so its label only ever named something already taken.
+- **A tonic the belt cannot hold is not drawn in** (`loot.rs` `belt_full`, checked before `tx`/`tz` are set, owned
+  and public drops): the owner's screenshot showed tonics gliding after a hero whose belt was full. It stays where it
+  fell and comes in once a charge is used. Deploy is server + web.
+- **"Tonic ×6"** is "Thuốc ×6" (the glossary's tonic).
+
 ## The Commonplace Book reaches the client: codex in `OwnerGear`, imprint and aspect crafts in the smith's tab (2026-12-01)
 
 The server has kept the aspect codex since P19 and taken `CraftOp::Imprint` and a recipe's aspect, but the client

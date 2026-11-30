@@ -525,12 +525,13 @@ pub fn run(w: &mut ZoneWorld) {
                 gone = attract(w, &mut d, owner as usize, item);
             } else {
                 // Public: the nearest live avatar within the magnet range draws it; an item,
-                // the nearest one that asked for it.
+                // the nearest one that asked for it; a tonic, one with a free charge.
                 let (mut best, mut best_d2) = (NONE, MAGNET * MAGNET);
                 for a in 0..w.avatars.used.len() {
                     if !w.avatars.used[a]
                         || w.avatars.life[a].dead
                         || (item && w.drops.wanted[a] != d.id)
+                        || belt_full(w, &d, a)
                     {
                         continue;
                     }
@@ -567,7 +568,7 @@ fn attract(w: &mut ZoneWorld, d: &mut Drop, a: usize, item: bool) -> bool {
     let v = &w.avatars.mv[a];
     let d2 = len2(v.x - d.x, v.z - d.z);
     let range = if item { ITEM_RANGE } else { MAGNET };
-    if d2 >= range * range || (item && w.drops.wanted[a] != d.id) {
+    if d2 >= range * range || (item && w.drops.wanted[a] != d.id) || belt_full(w, d, a) {
         return false;
     }
     d.tx = v.x;
@@ -590,6 +591,15 @@ fn attract(w: &mut ZoneWorld, d: &mut Drop, a: usize, item: bool) -> bool {
             false
         }
         Take::No => false,
+    }
+}
+
+/// A tonic whose taker has no room for it: the belt is full (`add_potion` would refuse). The drop
+/// stays where it fell until a charge is used (issue 238): it is never drawn after the avatar.
+fn belt_full(w: &ZoneWorld, d: &Drop, a: usize) -> bool {
+    matches!(d.payload, DropPayload::Potion(_)) && {
+        let full = w.avatars.build[a].derived.potion_charges.max(0) as u16;
+        w.potions(a as u16) >= full
     }
 }
 
@@ -863,5 +873,107 @@ mod page_tests {
             .filter(|e| e.kind == ZoneEventKind::Quest && e.value == quest_code::TITLE)
             .count();
         assert_eq!(titles, 1);
+    }
+}
+
+/// A tonic the hero has no room for stays where it fell (issue 238): the magnet draws in only what
+/// `take` can take.
+#[cfg(test)]
+mod tonic_tests {
+    use std::sync::LazyLock;
+
+    use rb_sim_content::Content;
+    use rb_sim_content::ids::ClassId;
+    use rb_sim_rng::Pcg32;
+
+    use super::{DropPayload, MAGNET, spawn};
+    use crate::rpg::build::CharacterSheet;
+    use crate::zone::state::NONE;
+    use crate::zone::systems::zones::{ZoneEntry, entry_point};
+    use crate::zone::terrain::{DungeonTheme, ZoneTerrain};
+    use crate::zone::world::{ZoneConfig, ZoneWorld};
+
+    fn content() -> &'static Content {
+        static CONTENT: LazyLock<Content> = LazyLock::new(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            Content::decode(&std::fs::read(path).unwrap()).unwrap()
+        });
+        &CONTENT
+    }
+
+    fn world() -> (ZoneWorld, (f32, f32)) {
+        let content = content();
+        let terrain = ZoneTerrain::generate_dungeon(9, DungeonTheme::from_u8(0));
+        let mut w = ZoneWorld::new(ZoneConfig::dungeon(9), &content.db, terrain).unwrap();
+        let class = ClassId(content.db.classes.find("warden").unwrap() as u16);
+        let start = entry_point(&w.terrain, ZoneEntry::Start, u16::MAX);
+        for i in 0..2u16 {
+            let mut uid = 1;
+            let s = CharacterSheet::new_starter(
+                &content.db,
+                class,
+                &mut Pcg32::new(5, u64::from(i)),
+                &mut uid,
+            );
+            w.join_avatar(&s, start.0 + f32::from(i) * 0.5, start.1)
+                .unwrap();
+        }
+        (w, start)
+    }
+
+    fn potions(w: &ZoneWorld, a: usize) -> u16 {
+        w.potions(a as u16)
+    }
+
+    fn only_drop(w: &ZoneWorld) -> (f32, f32) {
+        assert_eq!(w.drops.list.len(), 1, "the tonic is still on the ground");
+        (w.drops.list[0].x, w.drops.list[0].z)
+    }
+
+    #[test]
+    fn a_full_belt_leaves_the_tonic_where_it_fell() {
+        let (mut w, start) = world();
+        let a = 0;
+        let (x, z) = (start.0 + MAGNET - 1.0, start.1);
+        let full = potions(&w, a);
+        assert!(full > 0, "a warden carries tonics");
+        for owner in [a as u16, NONE] {
+            for b in 0..2u16 {
+                w.set_potions(b, full, 0);
+            }
+            spawn(&mut w, DropPayload::Potion(0), owner, x, z, x, z, false).unwrap();
+            for _ in 0..40 {
+                w.tick();
+            }
+            let (dx, dz) = only_drop(&w);
+            assert!(
+                (dx - x).abs() < 0.01 && (dz - z).abs() < 0.01,
+                "it did not glide"
+            );
+            assert_eq!(potions(&w, a), full);
+            w.drops.list.clear();
+        }
+    }
+
+    #[test]
+    fn a_free_charge_draws_the_tonic_in() {
+        let (mut w, start) = world();
+        let a = 0;
+        let (x, z) = (start.0 + MAGNET - 1.0, start.1);
+        let full = potions(&w, a);
+        // One drunk: the belt has room, and the tonic on the ground comes in. Public: the other
+        // avatar, full and nearer, is skipped.
+        for owner in [a as u16, NONE] {
+            w.set_potions(a as u16, full - 1, 0);
+            spawn(&mut w, DropPayload::Potion(0), owner, x, z, x, z, false).unwrap();
+            for _ in 0..40 {
+                w.tick();
+            }
+            assert!(w.drops.list.is_empty(), "the tonic was taken");
+            assert_eq!(potions(&w, a), full, "by avatar a, not the full one");
+        }
     }
 }

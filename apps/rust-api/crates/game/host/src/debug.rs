@@ -30,6 +30,17 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
             material: name(material)?,
             count: *count,
         },
+        DebugOpDto::DropLoot {
+            kind,
+            amount,
+            count,
+            distance,
+        } => DebugOp::DropLoot {
+            kind: name(kind)?,
+            amount: amount.unwrap_or(1),
+            count: count.unwrap_or(1),
+            distance: distance.unwrap_or(8),
+        },
         DebugOpDto::SetTier { tier } => DebugOp::SetTier { tier: *tier },
         DebugOpDto::SetKeystone { level } => DebugOp::SetKeystone { level: *level },
         DebugOpDto::SetFlag { flag, on } => DebugOp::SetFlag {
