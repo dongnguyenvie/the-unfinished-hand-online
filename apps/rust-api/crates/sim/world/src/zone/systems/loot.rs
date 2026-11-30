@@ -10,8 +10,8 @@ use rb_sim_math::{len2, sin_cos};
 
 use crate::rpg::inventory::add_material;
 use crate::rpg::items::{DropRank, ItemInstance, RollOptions, WorldTier, generate_item};
-use crate::rpg::loot::{DropContext, DropList, LootPayload, roll_drops};
-use crate::rpg::rng_chance;
+use crate::rpg::loot::{DropContext, DropList, LootPayload, NIGHT_GOLD_BONUS, roll_drops};
+use crate::rpg::{rng_chance, rng_int_u32};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
@@ -183,6 +183,64 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         }
         endgame::bosses::lair_unique(w, m, b, x, z);
         signature_unique(w, m, b, x, z);
+        spill_kill(w, m, b, x, z);
+    }
+}
+
+/// A treasure creature's drip (`MonsterDef.spill`): a hit from avatar `a` may spill one drop
+/// for that avatar alone, gold or one of the row's materials, up to `drips` while it lives.
+pub(crate) fn spill_drip(w: &mut ZoneWorld, m: usize, a: u16) {
+    let db = w.db;
+    let info = w.monsters.info[m];
+    let Some(def) = db.monsters.get(info.def.index()) else {
+        return;
+    };
+    let Some(spill) = def.spill else {
+        return;
+    };
+    let ai = usize::from(a);
+    if !w.avatars.used.get(ai).copied().unwrap_or(false) || w.monsters.ai[m].drips >= spill.drips {
+        return;
+    }
+    if !rng_chance(&mut w.rng_loot, spill.chance) {
+        return;
+    }
+    w.monsters.ai[m].drips += 1;
+    let payload = if !def.mats.is_empty() && rng_chance(&mut w.rng_loot, spill.mat) {
+        let mat = &def.mats[w.rng_loot.below(def.mats.len() as u32) as usize];
+        DropPayload::Material {
+            id: mat.material,
+            count: u16::from(mat.count[0].max(1)),
+        }
+    } else {
+        let night = stakes::night(w);
+        let gold = rng_int_u32(&mut w.rng_loot, spill.gold[0], spill.gold[1]) as f32
+            * (1.0 + f32::from(info.level.saturating_sub(1)) * 0.3)
+            * w.avatars.build[ai].derived.gold_find
+            * (1.0 + NIGHT_GOLD_BONUS * night);
+        DropPayload::Gold((gold.round() as u32).max(1))
+    };
+    let p = w.monsters.pos[m];
+    scatter_one(w, payload, a, p.x, p.z);
+}
+
+/// A treasure creature's kill roll for avatar `a`, on top of its normal drops: `chests` chest
+/// rolls at its level, and first-grade gems straight into the gem pouch (gems have no drop).
+fn spill_kill(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
+    let info = w.monsters.info[m];
+    let Some(spill) = w.db.monsters.get(info.def.index()).and_then(|d| d.spill) else {
+        return;
+    };
+    for _ in 0..spill.chests {
+        chest(w, a as u16, x, z, u16::from(info.level), DropRank::Chest);
+    }
+    let gems = rng_int_u32(
+        &mut w.rng_loot,
+        u32::from(spill.gems[0]),
+        u32::from(spill.gems[1]),
+    );
+    for _ in 0..gems {
+        rift::first_grade_gem(w, a);
     }
 }
 

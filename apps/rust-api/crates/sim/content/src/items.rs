@@ -366,8 +366,9 @@ pub struct ItemRules {
 }
 
 closed!(
-    /// Monster specials (mmo.md M4): code, with data parameters.
-    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard, Volley, Summon, Burrow, Frenzy, Bulwark }
+    /// Monster specials (mmo.md M4): code, with data parameters. `Flee` is a whole behaviour, not
+    /// a move: the monster never attacks and runs from the nearest avatar (a treasure creature).
+    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard, Volley, Summon, Burrow, Frenzy, Bulwark, Flee }
 );
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -445,6 +446,25 @@ pub struct BossPhaseDef {
     pub burst_element: Option<Element>,
 }
 
+/// What a treasure creature spills (issue 191): drips of gold or materials as avatars hit it,
+/// and a big roll for each avatar that earns the kill. All of it is personal loot (M9).
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpillDef {
+    /// Chance that a hit from an avatar spills one drop for that avatar.
+    pub chance: f32,
+    /// Drops it spills at most while it lives, over every hitter.
+    pub drips: u8,
+    /// Gold of one drip before the level, find and night factors of a kill's gold.
+    pub gold: [u32; 2],
+    /// Chance that a drip is one of the row's `mats` (picked evenly) instead of gold.
+    pub mat: f32,
+    /// On the kill, each avatar that earns it gets this many chest rolls on top of its drops…
+    pub chests: u8,
+    /// …and this many first-grade gems (`[lo, hi]`), straight into its gem pouch.
+    pub gems: [u8; 2],
+}
+
 /// A boss's own unique (variety.md): each eligible player's roll on the kill.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -493,6 +513,9 @@ pub struct MonsterDef {
     /// text `monster.<id>.lore`.
     #[serde(default)]
     pub drop_unique: Option<DropUnique>,
+    /// A treasure creature's loot (a `flee` monster): drips on hits and a big roll on the kill.
+    #[serde(default)]
+    pub spill: Option<SpillDef>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

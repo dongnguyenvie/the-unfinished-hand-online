@@ -925,6 +925,7 @@ export const en = {
   'quest.obj.rift': 'Clear a rift',
   'quest.obj.bounty': 'Finish the bounty',
   'quest.obj.questsDone': 'Finish quests',
+  'quest.obj.discover': 'Find a {site}',
   'quest.obj.other': 'Carry on',
   'quest.object.0': 'lever',
   'quest.object.1': 'rune',

@@ -11,7 +11,7 @@ use rb_sim_content::endgame::{
     MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
-use rb_sim_content::ids::{Kind, QuestId, ZoneId};
+use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
 use rb_sim_content::items::{
     BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
     MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
@@ -277,11 +277,29 @@ fn spot_rules(cx: &mut Ctx) {
                 && r.ambient_margin >= 0.0,
             "distances are not negative",
         ),
+        (
+            (0.0..=0.05).contains(&r.treasure_chance)
+                && r.treasure_chance + r.champion_chance + r.elite_chance + r.elite_night_bonus
+                    <= 1.0,
+            "treasure_chance is 0..=0.05 and leaves the elite and champion bands room",
+        ),
     ];
     for (ok, msg) in checks {
         if !ok {
             cx.errs.push(format!("content/spot_rules.json: {msg}"));
         }
+    }
+    // The treasure creature (§13.2): a `flee` monster with a `spill`.
+    match r.treasure.and_then(|t| cx.db.monsters.get(t.index())) {
+        Some(m) if m.special.kind == SpecialKind::Flee && m.spill.is_some() => {}
+        Some(m) => cx.errs.push(format!(
+            "content/spot_rules.json: treasure `{}` needs a `flee` special and a `spill`",
+            m.key
+        )),
+        None if r.treasure_chance > 0.0 => cx.errs.push(
+            "content/spot_rules.json: a treasure_chance above 0 needs a `treasure` monster".into(),
+        ),
+        None => {}
     }
 }
 
@@ -1451,6 +1469,43 @@ fn monsters(cx: &mut Ctx) {
                 i,
                 &m.key,
                 "`drop_unique` needs an existing unique and a `chance` in (0, 1]",
+            );
+        }
+        let flee = m.special.kind == SpecialKind::Flee;
+        if flee != m.spill.is_some() {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `flee` special and a `spill` go together (a treasure creature)",
+            );
+        }
+        if flee
+            && (!m.phases.is_empty()
+                || db
+                    .params
+                    .find("life")
+                    .is_none_or(|k| m.special.params.get(ParamId(k as u16)).is_none()))
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `flee` monster has no phases and sets `life` in its special's params",
+            );
+        }
+        if let Some(sp) = &m.spill
+            && !((0.0..=1.0).contains(&sp.chance)
+                && (0.0..=1.0).contains(&sp.mat)
+                && sp.drips > 0
+                && sp.gold[0] <= sp.gold[1]
+                && sp.gems[0] <= sp.gems[1])
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "`spill`: chance and mat are 0..=1, drips above 0, gold and gems are [lo, hi]",
             );
         }
         if m.phases.is_empty() {

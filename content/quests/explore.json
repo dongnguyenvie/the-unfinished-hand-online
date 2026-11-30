@@ -2,14 +2,14 @@
   {
     "id": "ghost_roads",
     "kind": "explore",
-    "level": 4,
+    "level": 10,
     "giver": {
       "auto": {
         "world_hour_in": [18, 21]
       }
     },
     "requires": {
-      "chapter_ge": "first_term"
+      "all": [{ "chapter_ge": "first_term" }, { "level_ge": 10 }]
     },
     "stages": [
       {

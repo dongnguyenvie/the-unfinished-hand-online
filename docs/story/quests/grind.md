@@ -129,7 +129,7 @@ Each town has one **zone daily NPC** with a pool of 3–5 short dailies (`daily_
 
 | Town / zone                                   | NPC                         | Pool (examples)                                                                                       | Levels |
 | --------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- | ------ |
-| Hearthmere                                    | Pell                        | `reink_near`, `reink_lanes` (P1 sample rows): re-ink the faded stones by the cells and the ghost road | 2–10   |
+| Hearthmere                                    | Pell                        | `reink_near`, `reink_lanes` (P1 sample rows): re-ink the faded stones by the cells and the ghost road | 10+    |
 | Fallowgate (Larkmeadow)                       | Kite-maker Orrin            | Mend kites (collect), chase lark-blots off the barrows, read a stone that moved                       | 10–15  |
 | Marrowby (Petalwood)                          | Hen's mother, Bel           | Press flowers for luck, clear Puffcaps from the drying racks                                          | 13–18  |
 | Sallow Ferry (Reedmarsh)                      | Ferrywoman Sedge            | Clear eel-blots from the weirs, carry reed bundles, a lullaby check on Grandmother Blot's mire        | 17–22  |

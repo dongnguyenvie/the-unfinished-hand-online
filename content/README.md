@@ -152,12 +152,14 @@ and `packs × spot_rules.party_max` is at most 24.
 
 `spot_rules.json` is how the sim fills every spot (mmo.md §13.2): `{ active_radius, despawn_radius, party_margin,
 party_step, party_max, channel_cap, elite_chance, elite_night_bonus, champion_chance, champion_size, elite_min_level,
-pack_spread, spawn_clearance, ambient_margin }`. A spot is filled while an avatar is within `active_radius` of its
+pack_spread, spawn_clearance, ambient_margin, treasure_chance?, treasure? }`. A spot is filled while an avatar is within `active_radius` of its
 centre and idle packs are removed past `despawn_radius`. With `n` parties within `party_margin` of the circle it keeps
 `packs × min(1 + party_step·(n−1), party_max)` packs; all spots of one zone instance hold at most `channel_cap`
 monsters. A new pack of level `elite_min_level` or more is a champion pack with `champion_chance` (`champion_size`
 elites of one kind and the same affixes), else has an elite leader with `elite_chance + elite_night_bonus·night`. A
-change to the elite or champion chances moves the numbers of `pace.rs`.
+change to the elite or champion chances moves the numbers of `pace.rs`. A pack that is neither also brings the
+`treasure` monster along (one more member at the pack's level) when the same roll falls in its top `treasure_chance`
+(at most 0.05); the treasure monster has a `flee` special and a `spill`.
 
 A **look** is `{ id, kind (tunic | hair | face | hair_style | cloak), rgb?, shape?, house? }`: `rgb` is the pencil of
 a tunic, hair colour or cloak, `shape` the renderer's variant (a face, a hair style or a cloak cut) and `house` marks a
@@ -356,9 +358,15 @@ burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier
 - **Monster variety** ([docs/content/bosses.md](../docs/content/bosses.md)): a monster's `special.kind` is one of
   `leap`, `charge`, `cloud`, `shot`, `slam`, `guard` and the newer `volley` (params `count`, `spread`, `speed`, `r`,
   `life`), `summon` (special `group`, param `cap`), `burrow` (`r`), `frenzy` (`r`, `hold`, `haste`) and `bulwark` (`r`,
-  `hold`, `block`). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
+  `hold`, `block`), and `flee` (params `life`, `r`, `speed`), a whole behaviour rather than a move: the monster never
+  attacks, runs from the nearest avatar within `r` at `speed` × its speed once it notices one or is hit, and vanishes
+  `life` seconds later (its `every`, `min`, `max`, `windup` and `mult` are unused). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
   compiler writes `MONSTER_LOOK` for the client from it). `drop_unique: {unique, chance}` is a boss's own unique: each
-  eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore.
+  eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore. `spill: {chance,
+drips, gold: [lo, hi], mat, chests, gems: [lo, hi]}` is a treasure creature's loot and goes with a `flee` special: a
+  hit from a player spills one drop for that player with `chance` (one of the row's `mats` with `mat`, else gold that
+  scales like the normal gold roll), at most `drips` while it lives; each player who earns the kill gets the normal
+  roll, `chests` chest rolls at its level and `gems` first-grade gems into the gem pouch.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.

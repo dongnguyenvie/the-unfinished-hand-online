@@ -130,6 +130,10 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
             sp.left = param(sp_def, k.hold, 2.4);
             w.monsters.life[m].shield = true;
         }
+        // A whole behaviour the AI runs (`ai::flee`), never begun as a move.
+        SpecialKind::Flee => {
+            sp.done = true;
+        }
     }
     w.monsters.sp[m] = sp;
     w.events.push(
@@ -190,6 +194,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
             SpecialKind::Volley | SpecialKind::Frenzy => 0.4,
             SpecialKind::Summon => 0.6,
             SpecialKind::Burrow | SpecialKind::Bulwark => 0.5,
+            SpecialKind::Flee => 0.0,
         };
         sp.done = sp.t >= recover;
         w.monsters.sp[m] = sp;
@@ -434,6 +439,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                 sp.t = 0.0;
             }
         }
+        SpecialKind::Flee => sp.done = true,
     }
     w.monsters.sp[m] = sp;
     (out.0, out.1, sp.done)

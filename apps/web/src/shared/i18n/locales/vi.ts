@@ -927,6 +927,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.obj.rift': 'Dọn sạch một vết nứt',
   'quest.obj.bounty': 'Hoàn thành nhiệm vụ treo thưởng',
   'quest.obj.questsDone': 'Hoàn thành nhiệm vụ',
+  'quest.obj.discover': 'Tìm một {site}',
   'quest.obj.other': 'Tiếp tục',
   'quest.object.0': 'cần gạt',
   'quest.object.1': 'cổ tự',

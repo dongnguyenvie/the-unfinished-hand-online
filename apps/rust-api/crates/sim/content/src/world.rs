@@ -227,6 +227,13 @@ pub struct SpotRules {
     pub spawn_clearance: f32,
     /// The ambient spawner keeps this far outside every spot circle, so a spot keeps its levels.
     pub ambient_margin: f32,
+    /// Chance that a new pack brings a treasure creature along (issue 191), never with an elite
+    /// leader or a champion pack.
+    #[serde(default)]
+    pub treasure_chance: f32,
+    /// The treasure creature: a monster whose special is `flee` and that has a `spill`.
+    #[serde(default)]
+    pub treasure: Option<MonsterId>,
 }
 
 /// Where an area is. The world is generated from the server seed, so most areas are placed

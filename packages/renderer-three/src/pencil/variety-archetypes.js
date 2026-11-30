@@ -1,6 +1,7 @@
 // The monster and boss figures of docs/content/bosses.md, drawn in the pencil style of the vendored critters:
 // ray-marched signed-distance figures, hatched and outlined. Six families (scrawlhorn, wickmoth, needlewife, rubworm,
-// midge, mantlet), eight new bosses and fourteen older ones. Every shape is procedural: no mesh, no bitmap.
+// midge, mantlet), eight new bosses, fourteen older ones and the treasure creature (blot_thief). Every shape is
+// procedural: no mesh, no bitmap.
 // Plain JavaScript like endgame-props.js: it registers into the vendored archetype table (and so is loaded after it).
 //
 // A figure is a `body` (signed distance and a material id) and an optional `detail` (ink and cover for the
@@ -895,6 +896,44 @@ void detail(vec3 q, float mat, inout Surf s) {
     vec2 v = voronoi(q.xy * 7.0 + q.z * 3.0);
     s.cover = mix(0.88, 0.45, smoothstep(0.14, 0.06, v.x));
   }
+}`,
+);
+
+// ---- the treasure creature (issue #191) ------------------------------------------------------------------------
+// An ink blot on two stubby legs with a fat satchel on its back, coins peeking out, dripping as it runs. It never
+// attacks, so it has no attack pose of its own; the satchel swings with its stride.
+
+figure(
+  'blot_thief',
+  0.6,
+  0.8,
+  glsl`
+float body(vec3 p, out float mat) {
+  float wob = sin(uTime * 5.0 + eLook.x * 7.0);
+  float d = sdEllipsoid(p - vec3(0.0, 0.5, 0.0), vec3(0.3, 0.34 + 0.02 * wob, 0.28)); mat = 0.0;
+  d = smin(d, length(p - vec3(0.2, 0.32, 0.12)) - 0.12, 0.1);
+  d = smin(d, length(p - vec3(-0.18, 0.62, 0.08)) - 0.1, 0.1);
+  d = smin(d, length(p - vec3(0.06, 0.8 + 0.02 * wob, -0.04)) - 0.09, 0.08);
+  d += (vnoise3(p * 7.0) - 0.5) * 0.04;
+  ADD(legs2(p, vec3(0.12, 0.24, 0.0), 0.24, 0.05), 0.0)
+  vec3 sp = p - vec3(0.0, 0.52, -0.34);
+  sp.xy = rot2(0.25 * sin(ePose.x) * ePose.w) * sp.xy;
+  ADD(sdRoundBox(sp, vec3(0.2, 0.16, 0.1), 0.05), 1.0)
+  ADD(sdRoundBox(sp - vec3(0.0, 0.14, 0.07), vec3(0.21, 0.035, 0.06), 0.02), 1.0)
+  ADD(sdCapsule(p, vec3(-0.22, 0.72, -0.28), vec3(0.24, 0.3, 0.2), 0.025), 1.0)
+  ADD(length(sp - vec3(0.1, 0.2, 0.0)) - 0.05, 4.0)
+  ADD(length(sp - vec3(-0.06, 0.22, -0.02)) - 0.045, 4.0)
+  ADD(eyes(p, vec3(0.0, 0.62, 0.24), 0.09, 0.055), 2.0)
+  ADD(eyes(p, vec3(0.0, 0.62, 0.29), 0.09, 0.022), 3.0)
+  float t = fract(uTime * 0.8 + eLook.x);
+  ADD(length(p - vec3(0.16, 0.34 - t * 0.3, 0.18)) - 0.035 * (1.0 - t), 0.0)
+  return d;
+}`,
+  glsl`
+void detail(vec3 q, float mat, inout Surf s) {
+  if (mat < 0.5) { s.albedo = mix(eColA, INK_BLACK, 0.35); s.ink = max(scribble(q, 11.0, 0.9) * 0.5, scribble(q, 7.0, -0.7) * 0.3); }
+  if (mat > 0.5 && mat < 1.5) s.ink = rings(q.y + q.x * 0.3, 16.0) * 0.45;
+  if (mat > 1.5 && mat < 2.5) { s.albedo = P_CREAM; s.cover = 0.9; }
 }`,
 );
 
