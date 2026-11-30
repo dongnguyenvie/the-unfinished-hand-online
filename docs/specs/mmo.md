@@ -1231,7 +1231,9 @@ in the caller's realm, with the ones in the caller's zone first.
   at most 200 rows. **`x`/`z` are given only for a hero in the caller's zone instance**, who is visible there anyway.
 - **Client.** `features/mmo/online.ts` polls every 3 s while the panel is open, a follow runs or a follow waits for a
   gate transfer, and never otherwise. Rows show name, level, class, zone and party/guild marks, with Go to, Whisper
-  and Invite to party.
+  and Invite to party. On a desktop each row is one line (the details cut short with an ellipsis, never wrapped, the
+  buttons side by side) and the panel widens to fit it inside the window; narrower, the buttons move under the name
+  together. `pnpm e2e online-panel` checks it at 1280 × 720, 1150 × 500, 844 × 390 and 667 × 375.
 - **Go to** ("Đi tới") is the auto-walk of client spec §9.6 in a follow mode: same path, guide line and stop rules.
   It walks to the hero, retargets as they move and then follows 2.5 m behind. A hero in another zone that a road
   gate leads toward gets a gate leg; after the transfer the follow resumes for 30 s once the list places the hero in

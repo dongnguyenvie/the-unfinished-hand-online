@@ -1437,8 +1437,11 @@ The desktop layout and input do not change.
   sits at the bottom next to the tabs and the input, and follows new lines unless the player scrolled up. It holds the
   whole kept history of the tab (50 lines; the desktop column shows 8). The lines are plain and left-aligned, time,
   name, then text, as on the desktop, system lines too. The channel tabs and the online list's button are 36 px tall
-  and stay on one row, which scrolls sideways if it does not fit. `pnpm e2e mobile` checks this at 844 × 390 and
-  667 × 290 with login lines and player lines.
+  and stay on one row, which scrolls sideways if it does not fit. The input asks the keyboard for a Send key
+  (`enterkeyhint="send"`), and a Send button ('Gửi', 40 px tall) beside it sends the line as Enter does, empties the
+  field and keeps the focus there, so the keyboard stays up; it is pale while the field is empty. `pnpm e2e mobile`
+  checks this at 844 × 390 and 667 × 290 with login lines and player lines, `pnpm e2e online-panel` the Send button.
+  On the desktop the channel tabs and the online button share one row as wide as the log.
 - **Quest sheet.** A tap on the tracker in touch mode opens a full-screen sheet (`QuestSheet`, `questSheetOpen`)
   instead of unfolding it: the tracked quests with their objectives and progress, and a 'Đi tới' button per objective
   that starts the auto-walk (§9.6) and closes the sheet. With a mouse the tracker unfolds as before.

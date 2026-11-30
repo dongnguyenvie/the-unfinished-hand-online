@@ -229,6 +229,8 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
         onSubmit={(e) => {
           e.preventDefault();
           void s.say();
+          // The Send button: the field keeps its focus, so the phone's keyboard stays up for the next line.
+          if (touch) input.current?.focus();
         }}
       >
         <input
@@ -236,6 +238,7 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
           id="chat-input"
           maxLength={400}
           autocomplete="off"
+          enterKeyHint="send"
           aria-label={t('social.chat.input')}
           placeholder={
             tab === 'whisper'
@@ -258,6 +261,20 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
             e.stopPropagation();
           }}
         />
+        {touch && (
+          // A phone's player may miss the keyboard's return key: a Send button beside the field, sending as Enter does.
+          // Pressing it does not take the focus from the field (the keyboard would close).
+          <button
+            type="submit"
+            class="btn small chat-send"
+            data-testid="chat-send"
+            disabled={!s.draft.value.trim()}
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {t('social.chat.send')}
+          </button>
+        )}
       </form>
     </section>
   );
@@ -497,9 +514,20 @@ export function TouchMenuRows({ s, ladders, close }: { s: Social; ladders?: () =
 
 // ---- Panels and dialogs ---------------------------------------------------------------------------
 
-export function Panel({ s, title, children }: { s: Social; title: string; children: JSX.Element | JSX.Element[] }) {
+/** `cls`: more classes on the plate (`online` sizes the online list to its one-line rows). */
+export function Panel({
+  s,
+  title,
+  cls,
+  children,
+}: {
+  s: Social;
+  title: string;
+  cls?: string;
+  children: JSX.Element | JSX.Element[];
+}) {
   return (
-    <section class="plate mmo-panel" role="dialog" aria-label={title}>
+    <section class={cls ? `plate mmo-panel ${cls}` : 'plate mmo-panel'} role="dialog" aria-label={title}>
       <header>
         <h2>{title}</h2>
         <Btn class="btn small" aria-label={t('social.close')} onClick={() => (s.panel.value = '')}>
