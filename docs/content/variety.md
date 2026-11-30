@@ -132,7 +132,7 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
 - **Recipes** (`recipes.json` `make_<base>`, 35): any smith, from creature materials of the base's country. Magic up
   to level 24, rare above; the item level is the base's level and up. From level 10 they wait on a chapter flag that
   content really sets: `first_term` for levels 10–44, `overdrawn` for 45–69, `margin` from 70.
-  No content sets `chapter_2`, so nothing can wait on `low_tide`.
+  No content sets `chapter_2`, so no recipe can wait on `low_tide`.
 
 ### Not done
 

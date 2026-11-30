@@ -123,7 +123,7 @@
     "slot": "weapon",
     "type": "cannon",
     "hands": 2,
-    "dmg": [120, 160],
+    "dmg": [30, 40],
     "speed": 1.5,
     "special": true,
     "implicit": [

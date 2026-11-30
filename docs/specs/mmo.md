@@ -1479,7 +1479,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
   bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
   reputation, PK points, guild rank, realm, tier, bounties done and a per-character seed. It travels in
-  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 15 of
+  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 14 of
   `stage`, a bounty's fill rides in `counters[4..]`, an active quest's fail time in `available_unix_ms`), the done
   list, `flags` and `pk_points`. Per zone: world flags and counters, 64 instances (escort, puzzle, defend), up to 16
   world event runs, the resolved areas.
@@ -1717,7 +1717,7 @@ The smith of a generated town (a site NPC) works the forge like a content smith;
 | Op | Rule |
 |---|---|
 | Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
-| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate, and house recipes step up at 100, 300 and 600 reputation |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate (except that no recipe waits on `low_tide` until Act II is built: nothing sets `chapter_2`, so the chapter 3 band's rares wait on `first_term`), and house recipes step up at 100, 300 and 600 reputation |
 | Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials; the aspect's value is rolled like a dropped one's (so is a crafted aspect's) |
 | Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item; the new affix keeps to the class the item was rolled for (the customer's class for an item rolled for none) |
 | Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`) |
