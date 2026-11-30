@@ -236,11 +236,26 @@ A `summon` skill names its `pet` (and only a `summon` skill has one); `count` sk
 pet may also name an `escort` (a second `sketch` pet; `escorts` is how many) and read `duration` (instead of the kind's
 `fade`), `outside` (outside the caps), `toughness` (more life), `threat`, `petRange` (reach multiplier), `slow` and
 `slowDur` (its hits slow) and `inkBurst` (it bursts as it fades or falls, for this share of its damage). A `command`
-skill reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct`
+skill reads `order` (0 attack its target, 1 heel, 2 pounce), `potency` and `duration` (companion attack speed), `pct`
 (mend) and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the
 fallen now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
 point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companion out) and `petCrit` scale them, and
 `petCleave`, `petPierce`, `petBurst`, `petShield` are the perk values; the skill tag `minion` marks companion skills.
+
+More parameters from the Tamer kit (#263). A `melee` with `point` leaves the first foe it strikes Pointed (status
+`pointed`) for that many seconds: the caster's companions go for it and hit it harder, one foe a caster. `petStrike`
+has the companions within reach of that foe each strike it at once for that share of their hit, and `genPerPet` is
+resource for each that did. A `command` with `order` 2 pounces: every companion leaps at the target (`petStrike`, and
+`pileOn` more for each that leapt before it); `petFollow` 1 leaps the caster too. `perOut` adds attack speed for each
+companion out, beside `potency`; `slow` and `slowDur` make their hits slow meanwhile. A `leap` reads `petFollow` 1
+(the companions land beside the caster) and `trail`. A `rally` with `consume` and `perUnit` boosts companion damage by
+the resource it spends, `share` gives the caster that part of the boost as the `boldstrokes` status, and `escorts` of
+its `escort` come as **guests** for the `duration`: soldiers outside the roster's cap. A rally's `escort` is a
+companion that is not a sketch. The params `petMore` (more of what the kind does), `toughness`, `pounceStun`, `blind`
+(a mend kind: the share of basic attacks that Blinded monsters miss) and `taunt` on a roster kind's `summon` skill hold
+for every companion of that kind. The stats `commandThrift` takes that share off resource costs for each roster
+companion out (90% at most), with `soloPoint` a lone companion's hits leave their foe Pointed, and `tandem` is the
+weapon share of the blow struck when the avatar and a companion hit one foe within 0.6 s.
 
 A **story companion role** (`companions.json`, [mmo.md §13.10](../docs/specs/mmo.md); format 31) is
 `{ id, body, nodes }`: exactly 3 rows (`guard`, `archer`, `mender`; text `companion.<id>.name` and `.desc`, and

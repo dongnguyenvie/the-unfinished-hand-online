@@ -504,6 +504,9 @@ pub(crate) struct StatusKeys {
     pub taunted: StatusId,
     pub sheltered: StatusId,
     pub rooted: StatusId,
+    pub pointed: StatusId,
+    pub blinded: StatusId,
+    pub boldstrokes: StatusId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -604,6 +607,9 @@ impl Keys {
             taunted: status_key(db, "taunted")?,
             sheltered: status_key(db, "sheltered")?,
             rooted: status_key(db, "rooted")?,
+            pointed: status_key(db, "pointed")?,
+            blinded: status_key(db, "blinded")?,
+            boldstrokes: status_key(db, "boldstrokes")?,
         };
         let p = ParamKeys {
             reach: param_key(db, "reach"),

@@ -36,7 +36,11 @@ export const BUILDS = [
     skills: ['lash', 'sic', 'sketch_finch', 'sketch_mastiff', 'sketch_moth', 'heel', 'bold_strokes', 'crowded_margin'],
     key: 'pack_leader',
   },
-  { id: 'bonded', skills: ['lash', 'sketch_mastiff', 'scamper', 'great_sketch'], key: 'bonded_hand' },
+  {
+    id: 'bonded',
+    skills: ['lash', 'sketch_mastiff', 'whipcrack', 'pounce', 'scamper', 'bound', 'great_sketch'],
+    key: 'bonded_hand',
+  },
   { id: 'brood', skills: ['sketch_beetle', 'sketch_moth', 'sic', 'redraw', 'heel'], key: 'great_beast' },
   {
     id: 'summoner',

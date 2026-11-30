@@ -60,6 +60,10 @@ pub(crate) const REFLECT_CHILL_S: f32 = 3.0;
 pub(crate) const MAX_CAST_TAGS: usize = 8;
 /// How near a foe the caster Taunted must be for `genPerTaunted` to count it.
 const TAUNTED_SEEK: f32 = 8.0;
+/// The seconds a leap beside the companions takes (Leap With Them).
+const POUNCE_AIR: f32 = 0.35;
+/// Where that leap ends, short of the foe's edge.
+const POUNCE_GAP: f32 = 1.2;
 /// A `pull` landing drags a foe to this far from the landing point.
 const GATHER_GAP: f32 = 1.0;
 /// Turn between two heads of a beam, in radians.
@@ -915,7 +919,7 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Beam => beam(w, ctx),
         Behavior::Summon => summon(w, ctx, def),
         Behavior::Command => command(w, ctx),
-        Behavior::Rally => rally(w, ctx),
+        Behavior::Rally => rally(w, ctx, def),
         Behavior::Swap => swap(w, ctx),
         Behavior::Inscribe => glyphs::inscribe(w, ctx, def),
     }
@@ -1178,13 +1182,19 @@ fn is_soldier(w: &ZoneWorld, kind: PetId) -> bool {
         .is_some_and(|d| d.pool == PetPool::Sketch)
 }
 
-/// `command`: `order` 0 sends the companions at the cast's target (faster for `duration` by
-/// `potency`, the target Vulnerable for `vuln` seconds), 1 calls them back to guard. `pct`
-/// mends them, `barrierPct` shields them for `barrierDur`.
+/// `command`: `order` 0 sends the companions at the cast's target, with `potency` attack speed
+/// (and `perOut` more for each companion out) and `slow` on their hits for `duration`; 1 calls
+/// them back to guard; 2 is a [`pounce`]. `pct` mends them, `barrierPct` shields them for
+/// `barrierDur`.
 fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
-    let order = if ctx.val(k.order) >= 0.5 {
+    let order = ctx.val(k.order);
+    if order >= 1.5 {
+        pounce(w, ctx);
+        return;
+    }
+    let order = if order >= 0.5 {
         pets::PetOrder::Heel
     } else {
         pets::PetOrder::Attack
@@ -1192,14 +1202,9 @@ fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
     let target = ctx.aim.target.filter(|&t| monster_ref_live(w, t));
     pets::order(w, a, order, target);
     if order == pets::PetOrder::Attack {
-        pets::boost(w, a, 0.0, ctx.val(k.potency), ctx.val(k.duration), false);
-        let vuln = ctx.val(w.keys.p.vuln);
-        if let Some(t) = target
-            && vuln > 0.0
-        {
-            let id = w.keys.s.vulnerable;
-            status::apply_monster(w, t.slot as usize, id, vuln, 0.0, 1, Some(a as u16));
-        }
+        let haste = ctx.val(k.potency) + ctx.val(k.per_out) * pets::live_count(w, a) as f32;
+        let (slow, slow_dur) = (ctx.val(w.keys.p.slow), ctx.val(w.keys.p.slow_dur));
+        pets::rush(w, a, haste, slow, slow_dur, ctx.val(k.duration));
     }
     pets::mend_all(
         w,
@@ -1219,18 +1224,65 @@ fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
 }
 
+/// Pounce: the companions leap on the target for `petStrike` of their blow (`pileOn` more for
+/// each beyond the first); with `petFollow` the caster leaps in beside them. A target that fell
+/// during the cast takes nothing.
+fn pounce(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    let Some(t) = ctx.aim.target.filter(|&t| monster_ref_live(w, t)) else {
+        return;
+    };
+    let at = w.monsters.pos[usize::from(t.slot)];
+    let edge = w.monsters.info[usize::from(t.slot)].radius;
+    pets::pounce(w, a, t, ctx.val(k.pet_strike), ctx.val(k.pile_on));
+    if ctx.val(k.pet_follow) > 0.0 {
+        leap_beside(w, a, at.x, at.z, edge + POUNCE_GAP);
+    }
+}
+
+/// A leap of avatar `a` toward `(x, z)` that stops `gap` short of it and lands no blow.
+fn leap_beside(w: &mut ZoneWorld, a: usize, x: f32, z: f32, gap: f32) {
+    let mv = w.avatars.mv[a];
+    let (dx, dz) = (x - mv.x, z - mv.z);
+    let l = sqrt(len2(dx, dz));
+    let d = l - gap;
+    if d <= 0.0 {
+        return;
+    }
+    let (ux, uz) = (dx / l, dz / l);
+    w.avatars.mv[a].yaw = yaw_from_dir(ux, uz);
+    let mut motion = Dash::line(ux, uz, d / POUNCE_AIR, d);
+    motion.leap = true;
+    w.skills.avatars[a].dash = Some(motion);
+    let life = &mut w.avatars.life[a];
+    life.invuln = life.invuln.max(POUNCE_AIR + 0.05);
+}
+
 /// `rally`: `revive` sketches the fallen at once, then every companion (with `solo`, only the
 /// first) gets `more` damage and `potency` attack speed for `duration`, `pct` mending and a
-/// `barrierPct` shield.
-fn rally(w: &mut ZoneWorld, ctx: &CastCtx) {
+/// `barrierPct` shield. With `consume` the Rapport it spent is more damage too (`perUnit`), and
+/// the caster gets `share` of all of it. `escorts` draws the skill's `escort` for the same time.
+fn rally(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     if ctx.val(k.revive) > 0.0 {
         pets::revive_all(w, a);
     }
     let solo = ctx.val(k.solo) > 0.0;
-    let more = ctx.val(w.keys.p.more);
-    pets::boost(w, a, more, ctx.val(k.potency), ctx.val(k.duration), solo);
+    let spent = if ctx.val(k.consume) > 0.0 {
+        ctx.ink
+    } else {
+        0.0
+    };
+    let more = ctx.val(w.keys.p.more) + spent;
+    let duration = ctx.val(k.duration);
+    pets::boost(w, a, more, ctx.val(k.potency), duration, solo);
+    let share = ctx.val(k.share);
+    if share > 0.0 && more > 0.0 {
+        let id = w.keys.s.boldstrokes;
+        status::apply_avatar(w, a, id, duration, more * share, 1);
+    }
     pets::mend_all(
         w,
         a,
@@ -1238,6 +1290,14 @@ fn rally(w: &mut ZoneWorld, ctx: &CastCtx) {
         ctx.val(k.barrier_pct),
         ctx.val(k.barrier_dur),
     );
+    let escorts = ctx.val(k.escorts).round().max(0.0) as u32;
+    if let Some(kind) = def.escort
+        && escorts > 0
+    {
+        let guest = pets::Soldier::plain(pets::DraftSource::Guest);
+        let cap = escorts as usize;
+        pets::draft(w, a, kind, escorts, cap, duration, guest, None);
+    }
 }
 
 /// A whole number of at least one (`Math.max(1, Math.round(P.x ?? 1))`).
@@ -1251,7 +1311,10 @@ fn melee(w: &mut ZoneWorld, ctx: &CastCtx) {
     let k = w.skills.keys;
     w.avatars.mv[a].yaw = yaw_from_dir(ctx.aim.dir_x, ctx.aim.dir_z);
     let hits = count_of(ctx, k.hits, 1.0);
-    strike(w, ctx, 1.0);
+    let (struck, first) = strike(w, ctx, 1.0);
+    if let Some(first) = first {
+        pack_strike(w, ctx, &struck, first);
+    }
     rebuke(w, ctx);
     for i in 1..hits {
         later(w, 0.09 * i as f32, ctx, PendingKind::Swing { mult: 1.0 });
@@ -1259,6 +1322,27 @@ fn melee(w: &mut ZoneWorld, ctx: &CastCtx) {
     let echo = ctx.val(k.echo);
     if echo != 0.0 {
         later(w, 0.22, ctx, PendingKind::Swing { mult: echo });
+    }
+}
+
+/// What a swing asks of the companions, aimed at the first foe it struck: `point` makes it
+/// Pointed (Lash); `petStrike` has every companion in reach of a struck foe strike too, for
+/// `genPerPet` resource each (Whipcrack).
+fn pack_strike(w: &mut ZoneWorld, ctx: &CastCtx, struck: &MonsterSet, first: usize) {
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    let point = ctx.val(k.point);
+    if point > 0.0 {
+        pets::point(w, a, first, point);
+    }
+    let coef = ctx.val(k.pet_strike);
+    if coef <= 0.0 {
+        return;
+    }
+    let n = pets::pet_strike(w, a, struck, first, coef);
+    let per = ctx.val(k.gen_per_pet);
+    if per > 0.0 && n > 0 {
+        combat::gain(w, a, per * n as f32, true);
     }
 }
 
@@ -1279,8 +1363,9 @@ fn rebuke(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
 }
 
-/// One swing: the aimed foe first, then the closest in the arc, up to `targets`.
-fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
+/// One swing: the aimed foe first, then the closest in the arc, up to `targets`. Returns the
+/// monsters it struck and the first of them.
+fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<usize>) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let reach = ctx.or(w.keys.p.reach, 1.9);
@@ -1289,6 +1374,7 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
     let mv = w.avatars.mv[a];
     let aim = ctx.aim;
     let mut struck = MonsterSet::EMPTY;
+    let mut first = None;
     let mut n = 0;
     for _ in 0..targets {
         let mut best = None;
@@ -1317,10 +1403,11 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
         let Some(m) = best else {
             // No monster left in the arc: the rest of the swing may find players (P27).
             strike_players(w, ctx, mult, targets - n);
-            return;
+            break;
         };
         n += 1;
         struck.insert(m);
+        first = first.or(Some(m));
         let burning = w.monsters.statuses[m].has(w.keys.s.burn);
         hit(w, ctx, m, k.coef, mult, None, false);
         let radius = ctx.val(k.explode);
@@ -1328,6 +1415,7 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
             burst(w, ctx, m, radius, mult);
         }
     }
+    (struck, first)
 }
 
 /// A melee skill's `explode`: a Burning foe it strikes bursts on every foe within `radius`,
@@ -2202,6 +2290,13 @@ fn land_leap(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
     refill(w, ctx);
+    // Bound: the companions land with the caster; Scatter Ink leaves a blot there.
+    if ctx.val(k.pet_follow) > 0.0 {
+        pets::follow_leap(w, ctx.owner as usize);
+    }
+    if ctx.val(k.trail) > 0.0 {
+        trail_patch(w, ctx, mv.x, mv.z);
+    }
     let duration = ctx.val(k.zone_dur);
     if duration != 0.0 {
         add_area(
@@ -2757,7 +2852,9 @@ fn run_pending(w: &mut ZoneWorld) {
             }
             // A fallen caster swings, shoots and burns no more.
             _ if dead => {}
-            PendingKind::Swing { mult } => strike(w, &p.ctx, mult),
+            PendingKind::Swing { mult } => {
+                strike(w, &p.ctx, mult);
+            }
             PendingKind::Volley { mult } => volley(w, &p.ctx, mult),
             PendingKind::Pulse { mult } => pulse(w, &p.ctx, mult),
             PendingKind::Beam => burn_beam(w, &p.ctx),

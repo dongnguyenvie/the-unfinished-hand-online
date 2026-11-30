@@ -286,5 +286,14 @@
   },
   {
     "id": "poisonStacks"
+  },
+  {
+    "id": "commandThrift"
+  },
+  {
+    "id": "soloPoint"
+  },
+  {
+    "id": "tandem"
   }
 ]

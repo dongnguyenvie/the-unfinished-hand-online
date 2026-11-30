@@ -212,6 +212,11 @@ skill_keys! {
     mark_jump => "markJump", mark_move => "markMove", mark_refund => "markRefund",
     quick_all => "quickAll", quick_at => "quickAt", reel => "reel", snare => "snare",
     steady_crit => "steadyCrit",
+    // The Tamer kit (#263).
+    point => "point", per_out => "perOut", pounce_stun => "pounceStun",
+    pet_more => "petMore", blind => "blind", pet_strike => "petStrike",
+    pet_follow => "petFollow", pile_on => "pileOn", gen_per_pet => "genPerPet",
+    share => "share",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -1088,6 +1093,7 @@ fn cast(
     {
         return false;
     }
+    pets::thrift(w, a, &mut params, k.cost);
     if !resource::affordable(w, a, &params, &k) {
         return false;
     }
@@ -1103,6 +1109,10 @@ fn cast(
             return false;
         };
         (partner, aim) = found;
+    }
+    // A pounce with no foe or no companion to leap is not cast.
+    if pets::pounce_needs_target(w, a, def, &params, &aim) {
+        return false;
     }
     // A reading with nothing written is not cast either.
     if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {

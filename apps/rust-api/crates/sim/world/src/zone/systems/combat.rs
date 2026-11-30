@@ -165,11 +165,56 @@ pub(crate) struct HeroHit<'a> {
 }
 
 /// `heroHit`: one hit of avatar `a` on monster `m`, with its statuses, on-hit rules, knock and
-/// triggers.
+/// triggers. With the `tandem` stat it may answer a companion's hit with a Tandem strike.
 pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
     if w.monsters.life[m].dead {
         return;
     }
+    let amount = land_hit(w, a, m, h);
+    let t = &w.avatars.build[a].totals;
+    let share = t.add_of(StatId::Tandem) * t.more_of(StatId::Tandem);
+    if share > 0.0 && amount > 0 && !w.monsters.life[m].dead && pets::tandem_mark(w, a, m, false) {
+        tandem_strike(w, a, m, share);
+    }
+}
+
+/// Tandem — Hợp Kích (Bonded Hand): one more blow for `share` of the weapon. It marks nothing
+/// and fires no trigger.
+pub(crate) fn tandem_strike(w: &mut ZoneWorld, a: usize, m: usize, share: f32) {
+    if w.monsters.life[m].dead {
+        return;
+    }
+    let base = weapon_roll(w, a) * share;
+    let mv = w.avatars.mv[a];
+    let hit = HeroHit {
+        skill: None,
+        element: Element::Physical,
+        tags: &[],
+        base,
+        more: 0.0,
+        crit_bonus: 0.0,
+        crit_more: 0.0,
+        from_x: mv.x,
+        from_z: mv.z,
+        params: None,
+        triggers: false,
+    };
+    land_hit(w, a, m, &hit);
+}
+
+/// A Blinded monster `m` (Night Moth) misses a blow this often.
+pub(crate) fn blinded(w: &mut ZoneWorld, m: usize) -> bool {
+    let Some(chance) = w.monsters.statuses[m]
+        .get(w.keys.s.blinded)
+        .map(|s| s.potency)
+    else {
+        return false;
+    };
+    w.rng_combat.next_f32() < chance
+}
+
+/// The blow of [`hero_hit`] on a live monster. Returns the damage dealt.
+fn land_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) -> u32 {
     let k = w.keys;
     let p = |key| h.params.and_then(|p| p.get(key)).unwrap_or(0.0);
     let (knock, pull, gph) = (p(k.p.knock), p(k.p.pull), p(k.p.gen_per_hit));
@@ -286,6 +331,7 @@ pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
             skills::fire_triggers(w, a, TriggerOn::Kill, h.skill, h.tags, at);
         }
     }
+    res.amount
 }
 
 #[inline]
@@ -557,6 +603,10 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
             .map_or(1.0, |d| d.range);
     let reach = range + w.monsters.info[m].radius + 0.55;
     if len2(mv.x - mp.x, mv.z - mp.z) > reach * reach {
+        miss_avatar(w, a, miss::DODGED);
+        return;
+    }
+    if blinded(w, m) {
         miss_avatar(w, a, miss::DODGED);
         return;
     }

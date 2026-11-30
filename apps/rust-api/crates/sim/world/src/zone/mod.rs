@@ -22,6 +22,9 @@ pub mod state;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod strider_tests;
 pub mod systems;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tamer_tests;
 pub mod terrain;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

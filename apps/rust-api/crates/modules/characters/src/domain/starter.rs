@@ -21,8 +21,9 @@ pub struct StarterClass {
     pub gear: &'static [(&'static str, &'static str)],
     /// The skill bar (`bar`, else `start`).
     pub bar: &'static [&'static str],
-    /// `resource.start_full`.
-    pub resource_full: bool,
+    /// The resource a new character holds: [`FILL_AT_LOAD`] for a pool that starts full
+    /// (`resource.start_full`), else a number below its `max`.
+    pub start_resource: i32,
 }
 
 pub const CLASSES: &[StarterClass] = &[
@@ -31,35 +32,36 @@ pub const CLASSES: &[StarterClass] = &[
         start: &["strike", "cleave"],
         gear: &[("sword", "mainhand"), ("jerkin", "chest")],
         bar: &["strike", "cleave"],
-        resource_full: false,
+        start_resource: 0,
     },
     StarterClass {
         id: "emberwright",
         start: &["spark", "emberbolt"],
         gear: &[("staff", "mainhand"), ("robe", "chest")],
         bar: &["spark", "emberbolt"],
-        resource_full: false,
+        start_resource: 0,
     },
     StarterClass {
         id: "strider",
         start: &["quickshot", "arrowfan"],
         gear: &[("shortbow", "mainhand"), ("jerkin", "chest")],
         bar: &["quickshot", "arrowfan"],
-        resource_full: true,
+        start_resource: FILL_AT_LOAD,
     },
     StarterClass {
         id: "glossator",
         start: &["inkflick", "strikethrough"],
         gear: &[("quill", "mainhand"), ("robe", "chest")],
         bar: &["inkflick", "strikethrough"],
-        resource_full: false,
+        start_resource: 0,
     },
     StarterClass {
         id: "tamer",
         start: &["lash", "sketch_mastiff"],
         gear: &[("rawhide_lash", "mainhand"), ("jerkin", "chest")],
         bar: &["lash", "sketch_mastiff"],
-        resource_full: true,
+        // Rapport starts at half (`docs/content/classes.md` §7).
+        start_resource: 50,
     },
 ];
 
@@ -77,7 +79,7 @@ pub const CYBORG: StarterClass = StarterClass {
         "phaseshift",
         "scalinglaw",
     ],
-    resource_full: true,
+    start_resource: FILL_AT_LOAD,
 };
 
 /// `state` at the level class `c` begins at.
@@ -207,7 +209,7 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
         pos_x: START_POS.0,
         pos_z: START_POS.1,
         hp: FILL_AT_LOAD,
-        resource: if c.resource_full { FILL_AT_LOAD } else { 0 },
+        resource: c.start_resource,
         played_s: 0,
     }
 }
@@ -293,11 +295,18 @@ mod tests {
                 &c["start"]
             };
             assert_eq!(strs(bar), row.bar, "{id} bar");
-            assert_eq!(
-                c["resource"]["start_full"].as_bool().unwrap_or(false),
-                row.resource_full,
-                "{id} resource"
-            );
+            let full = c["resource"]["start_full"].as_bool().unwrap_or(false);
+            match row.start_resource {
+                FILL_AT_LOAD => assert!(full, "{id} resource"),
+                0 => assert!(!full, "{id} resource"),
+                n => {
+                    let max = c["resource"]["max"].as_f64().unwrap();
+                    assert!(
+                        full && n > 0 && f64::from(n) < max,
+                        "{id} resource {n} of {max}"
+                    );
+                }
+            }
             let gear = strs(&c["gear"]);
             assert_eq!(gear.len(), row.gear.len(), "{id} gear");
             for (base, (rbase, rslot)) in gear.iter().zip(row.gear) {

@@ -32,6 +32,7 @@ export const PCT_PARAMS = new Set([
   'coefBlot',
   'runOn',
   'markedInk',
+  'petStrike',
 ]);
 
 /** Shares so small that a whole percent would hide them (per point of a resource). */

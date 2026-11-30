@@ -19,7 +19,7 @@ fn cast_run(h: &mut Hero, dx: f32, dz: f32, seconds: f32) {
 }
 
 /// Puts `skill` in bar slot 1 and takes every cooldown off.
-fn ready(h: &mut Hero, skill: &str) {
+pub(super) fn ready(h: &mut Hero, skill: &str) {
     let mut sheet = h.w.avatars.sheet[h.i()];
     sheet.bar[1] = Some(skill_id(skill));
     h.w.set_sheet(h.slot(), &sheet);
@@ -29,7 +29,7 @@ fn ready(h: &mut Hero, skill: &str) {
 }
 
 /// Targets `m`, then casts bar slot 1 at where it stands.
-fn cast_on(h: &mut Hero, m: MonsterRef) {
+pub(super) fn cast_on(h: &mut Hero, m: MonsterRef) {
     let (x, z) = h.foe_at(m);
     let slot = h.slot();
     h.w.apply(&[ZoneCommand {
@@ -51,13 +51,13 @@ fn pin(h: &mut Hero, foes: &[MonsterRef]) {
 }
 
 /// A [`post`] that stands still, with no stun on it.
-fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
+pub(super) fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     let m = post(h, dx, dz);
     h.w.monsters.info[usize::from(m.slot)].speed_mul = 0.0;
     m
 }
 
-fn status_of(h: &Hero, m: MonsterRef, key: &str) -> Option<StatusInstance> {
+pub(super) fn status_of(h: &Hero, m: MonsterRef, key: &str) -> Option<StatusInstance> {
     h.w.monsters.statuses[usize::from(m.slot)]
         .get(status_id(key))
         .copied()
@@ -67,7 +67,7 @@ fn marked(h: &Hero, m: MonsterRef) -> bool {
     status_of(h, m, "marked").is_some()
 }
 
-fn potency(h: &Hero, m: MonsterRef, key: &str) -> f32 {
+pub(super) fn potency(h: &Hero, m: MonsterRef, key: &str) -> f32 {
     status_of(h, m, key).map_or(0.0, |s| s.potency)
 }
 

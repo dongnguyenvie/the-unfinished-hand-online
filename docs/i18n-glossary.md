@@ -120,6 +120,12 @@ Capitalize a status name where a line means the status.
 | Nemesis                 | túc địch (title case: Túc Địch)     |
 | Companions              | bầy thú (a single one: thú)         |
 | Pet orders: Attack / Guard / Heel | Tấn công / Phòng thủ / Gọi về |
+| Whipcrack (the skill)   | Roi Vang                            |
+| Pounce (the skill)      | Vồ Mồi                              |
+| Bound (the skill)       | Phóng Cùng Bầy                      |
+| Pointed                 | Bị Chỉ Điểm                         |
+| Blinded                 | Bị Lóa Mắt                          |
+| Tandem                  | Hợp Kích                            |
 
 Skill groups: Cơ Bản (Basic), Cốt Lõi (Core), Phòng Thủ (Defensive), Cơ Động (Mobility), Tinh Thông (Mastery),
 Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, lửa, băng, sét, độc, bóng tối.
