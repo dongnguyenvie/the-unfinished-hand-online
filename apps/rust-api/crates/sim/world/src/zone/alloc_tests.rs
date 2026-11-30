@@ -1680,6 +1680,9 @@ fn every_skill_of_every_class_does_not_allocate() {
         let mut m = Meter::new("every skill");
         m.run(&mut w, 20 * 12);
         let mut cast = [false; BAR_SIZE];
+        // The last target sent: like a client, a target (or a stop) goes out only when it changes, since each
+        // one drops a cast buffered during a wind-up (`skills::clear_queue`).
+        let mut aimed: Option<Option<crate::zone::state::MonsterRef>> = None;
         for tick in 0..BEAT * ROUNDS * load.len() as u32 + 200 {
             let near = (0..w.monsters.used.len())
                 .filter(|&i| w.monsters.used[i] && !w.monsters.life[i].dead)
@@ -1704,24 +1707,28 @@ fn every_skill_of_every_class_does_not_allocate() {
             } else {
                 foe.map(|t| (w.monsters.pos[t].x, w.monsters.pos[t].z))
             };
+            let foe_ref = foe.and_then(|t| w.monster_ref(t as u16));
             let kind = if tick % BEAT == 0 {
-                ZoneCommandKind::Cast(CastRequest {
+                Some(ZoneCommandKind::Cast(CastRequest {
                     slot: ((tick / BEAT) % load.len() as u32) as u8,
-                    target: foe
-                        .filter(|_| !at_player)
-                        .and_then(|t| w.monster_ref(t as u16)),
+                    target: foe_ref.filter(|_| !at_player),
                     point,
-                })
-            } else if let Some(t) = foe {
-                ZoneCommandKind::Target {
-                    target: w.monster_ref(t as u16),
-                    pursue: true,
-                }
+                }))
+            } else if aimed == Some(foe_ref) {
+                None
             } else {
-                ZoneCommandKind::Stop
+                aimed = Some(foe_ref);
+                Some(match foe_ref {
+                    Some(t) => ZoneCommandKind::Target {
+                        target: Some(t),
+                        pursue: true,
+                    },
+                    None => ZoneCommandKind::Stop,
+                })
             };
+            let cmd = kind.map(|kind| ZoneCommand { avatar: me, kind });
             let before = w.avatars.life[usize::from(rival)].hp;
-            m.tick(&mut w, &[ZoneCommand { avatar: me, kind }]);
+            m.tick(&mut w, cmd.as_slice());
             hurt_players |= w.avatars.life[usize::from(rival)].hp < before;
             for e in w.events() {
                 if e.kind == ZoneEventKind::SkillCast && e.actor == me {
