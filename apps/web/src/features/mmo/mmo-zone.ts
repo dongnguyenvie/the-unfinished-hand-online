@@ -92,6 +92,16 @@ const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
+/** `zflags::MOUNTED` on an avatar: the same bit as `GUARD` on a monster (avatar-plates.ts). */
+const ZFLAG_MOUNTED = 1 << 12;
+/** How high a rider sits on the paper steed (mount-archetypes.js: its saddle is about 1.1 m up). */
+const MOUNT_LIFT = 0.62;
+/** The paper steed's pencils: the sheet, the saddle cloth with mane and tail, the hooves and eye. */
+const MOUNT_PENCILS: readonly [number, number, number][] = [
+  [0.88, 0.84, 0.74],
+  [0.6, 0.25, 0.2],
+  [0.18, 0.17, 0.2],
+];
 const ZFLAG_PARTY = 1 << 8;
 const ZFLAG_AGGRESSOR = 1 << 6;
 const ZFLAG_SAFE = 1 << 7;
@@ -467,6 +477,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotAffix = new Uint8Array(N);
   const slotDropRow = new Int16Array(N).fill(-1);
   const slotDropClass = new Uint8Array(N);
+  // The paper steed under each riding avatar (mmo.md §13.3): made on the slot's first ride and kept, and 1 while
+  // that slot rides. Other players' clients only see the MOUNTED bit, not which mount, so every rider sits on one look.
+  const slotMount: (PencilEntity | null)[] = new Array(N).fill(null);
+  const slotRides = new Uint8Array(N);
+  const makeMount = (): PencilEntity => {
+    const m = makeEntity('mount', 'paper_steed');
+    for (let i = 0; i < 3; i++) m.colors[i] = [...(MOUNT_PENCILS[i] as [number, number, number])];
+    m.radius = 0.5;
+    m.height = 1.5;
+    return m;
+  };
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
@@ -1658,6 +1679,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
         slotEntity[slot] = null;
+        slotRides[slot] = 0;
         bubbles.forget(slot);
       }
       const e = ensureSlotEntity(slot, kind, archDef);
@@ -1717,6 +1739,33 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.flash = Math.max(0, e.flash - dt * 5);
       e.dead = (zflags & ZFLAG_DEAD) !== 0;
       e.ghost = slot === ownId;
+      if (kind === 6) {
+        // A rider sits still on the paper steed, which walks for both; getting down unfolds it into scraps.
+        const rides = (zflags & ZFLAG_MOUNTED) !== 0 && !e.dead;
+        const m = rides ? (slotMount[slot] ??= makeMount()) : slotMount[slot];
+        if (rides && m) {
+          if (slotRides[slot] === 0) {
+            m.grow = 0;
+            m.walk = e.walk;
+          }
+          m.x = e.x;
+          m.y = e.y;
+          m.z = e.z;
+          m.yaw = e.yaw;
+          m.walk += distMoved * 1.3;
+          // Its own walk blend: the rider's is held at 0.
+          m.move = damp(m.move, speed > 0.25 ? 1 : 0, 12, dt);
+          m.grow = Math.min(1, m.grow + dt * 5);
+          m.ghost = e.ghost;
+          e.move = 0;
+          e.lift = MOUNT_LIFT * m.grow;
+          activeEntities.push(m);
+        } else {
+          if (slotRides[slot] === 1 && m && !e.dead) view.fx.scraps(m, m.colors[0]);
+          e.lift = 0;
+        }
+        slotRides[slot] = rides ? 1 : 0;
+      }
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
         // Only the owner knows its nemesis (§14.10): the owner words name its wire id, the minimap rings it.

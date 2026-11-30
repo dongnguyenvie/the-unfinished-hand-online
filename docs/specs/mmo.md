@@ -1670,8 +1670,10 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
   (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
   (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
-  yet.
+  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. Every client draws a
+  rider on a 3D **paper steed** (`mount-archetypes.js`, a folded paper horse whose legs swing with its speed): the
+  rider sits 0.62 m up and stops walking, the steed grows in on mounting and bursts into paper scraps on getting
+  down. The wire does not say which mount a hero rides, so every rider shows the same steed.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which

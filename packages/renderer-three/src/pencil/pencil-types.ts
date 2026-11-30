@@ -5,7 +5,8 @@ export type Vec3 = [number, number, number];
 /** Three pencil colours of a figure (0..1): body, trim, hair or detail. What each means is up to the archetype. */
 export type Pencils = [Vec3, Vec3, Vec3];
 
-export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile';
+/** `mount`: the steed under a rider (mount-archetypes.js), drawn and shadowed but never picked. */
+export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile' | 'mount';
 
 /** One drawn figure. The renderer only reads it, except for `shade`, `pose` and `sprite`, which it owns. */
 export interface PencilEntity {
