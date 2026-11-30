@@ -1135,8 +1135,8 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     assert_eq!(eb.rank, 4);
     assert_close(
         eb.params.get_by_key(db(), "coef").unwrap(),
-        // 2.99 at rank 4, at the Trefoil fork's 60%.
-        1.794,
+        // 2.34 at rank 4, at the Trefoil fork's 60%.
+        1.404,
         1e-5,
         "eb coef",
     );
@@ -1163,13 +1163,13 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     );
     assert_close(
         eb.params.get_by_key(db(), "explode").unwrap(),
-        2.08,
+        2.6,
         1e-5,
         "eb explode",
     );
     assert_close(
         eb.params.get_by_key(db(), "explodeCoef").unwrap(),
-        0.65,
+        0.975,
         1e-5,
         "eb explodeCoef",
     );

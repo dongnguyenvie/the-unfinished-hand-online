@@ -164,7 +164,8 @@ fn companions_hit_a_pointed_foe_a_fifth_harder_for_one_more_rapport() {
 
 #[test]
 fn sic_costs_rapport_and_frenzy_grows_with_the_pack() {
-    for (nodes, haste) in [(&[][..], 0.2), (&["sic:a"][..], 0.6)] {
+    // 0.35 haste (#266); Frenzy adds 0.2 for each of the two companions.
+    for (nodes, haste) in [(&[][..], 0.35), (&["sic:a"][..], 0.75)] {
         let mut h = tamer("sic", nodes, &["blotmastiff", "quillfinch"]);
         let m = dummy(&mut h, 5.0, 0.0);
         ready(&mut h, "sic");

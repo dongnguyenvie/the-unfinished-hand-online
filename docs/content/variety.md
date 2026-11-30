@@ -332,11 +332,13 @@ swinging; 4 seeds per level, the duel ends at 1 life.
 
 | Level | Tamer wins | Ticks to end (20 Hz) | Damage dealt, tamer / warden |
 | ----- | ---------- | -------------------- | ---------------------------- |
-| 20 | 0 / 4 | 207–211 | 450–492 / 734–735 |
-| 30 | 0 / 4 | 251–279 | 641–720 / 1043–1049 |
-| 40 | 3 / 4 | 299–335 | 925–942 / 1289–1361 |
+| 20 | 0 / 4 | 155–159 | 448–506 / 723–723 |
+| 30 | 1 / 4 | 191–211 | 652–718 / 982–1028 |
+| 40 | 3 / 4 | 211–255 | 840–925 / 1209–1327 |
 
-At `PVP_SCALE` 0.17 the tamer won 3 of 12; at 0.2 5 of 12, at 0.25 7 of 12 and at 0.4 (the old value) 12 of 12. The tamer's bigger life pool (Vigor primary: 692 life
+At `PVP_SCALE` 0.17 the tamer wins 4 of 12 (the table: after the #266 number pass, with Lash at 1.0 and Strike at 1.25).
+The scale was chosen on the numbers before it: 3 of 12 at 0.17, 5 of 12 at 0.2, 7 of 12 at 0.25 and 12 of 12 at 0.4 (the
+old value). The tamer's bigger life pool (Vigor primary: 692 life
 against 494 at level 20) is what keeps it in the fight; it deals less. The harness keeps both on starter gear, so the
 warden's damage does not grow with level while the hound's does: that is why level 40 tips toward the tamer, and
 real weapons move the warden up. The test fails if the tamer wins more than half.

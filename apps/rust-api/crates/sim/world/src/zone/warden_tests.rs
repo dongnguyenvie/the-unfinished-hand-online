@@ -580,7 +580,7 @@ fn last_stand_stops_life_at_one_then_heals_half_of_what_it_held() {
         (held - (max.floor() - (max * 0.2 - 1.0))).abs() < 1.5,
         "{held}"
     );
-    // When it ends (10 s), half of that comes back; run() tops life up, so tick by hand.
+    // When it ends (6 s), half of that comes back; run() tops life up, so tick by hand.
     let healing = h.w.avatars.build[i].derived.healing;
     while h.w.skills.avatars[i].undying.until != 0 {
         h.w.avatars.life[i].hp = 1.0;
