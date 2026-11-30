@@ -374,14 +374,35 @@ export default {
       'Camera view: Mặc định, Trên cao and Tự do, with and without Khóa xoay, at 667x290 and 844x390; kept after a reload',
       async ({ shot }) => {
         const rows = [];
-        // A fresh phone starts high above with north up (camera-view.ts `PRESETS`, mmo-settings.ts `DEFAULT_TOUCH`).
+        // A fresh phone starts in Tự do, unlocked (camera-view.ts `PRESETS`, mmo-settings.ts `DEFAULT_TOUCH`): the
+        // usual pitch and distance, and a drag turns it.
         const p0 = await a.probe();
         c.assert(
-          near(p0.pitch, CAMERA_PITCH.top) && near(north(p0.yaw), 0),
-          `phone default pitch ${p0.pitch} yaw ${p0.yaw}`,
+          near(p0.pitch, CAMERA_PITCH.free) && Math.abs(p0.distance - 15.5) < 0.05,
+          `phone default pitch ${p0.pitch} distance ${p0.distance}`,
         );
+        await shot(a, 'camera-fresh-phone-844x390');
+        await dragView(a, 160);
+        const p1 = await a.probe();
+        const turned0 = Math.abs(north(p1.yaw - p0.yaw));
+        c.assert(turned0 > 0.2, `a fresh phone's drag turned ${turned0}`);
+        await dragView(a, -160);
+        await a.openPanel('settings');
+        const pressed = await a.page.evaluate(() =>
+          [...globalThis.document.querySelectorAll('[data-testid^=touch-camera-][aria-pressed=true]')].map(
+            (el) => el.dataset.testid,
+          ),
+        );
+        c.assert(
+          pressed.join() === 'touch-camera-view-free,touch-camera-lock-off',
+          `fresh phone rows ${pressed.join()}`,
+        );
+        await a.page.locator('[data-testid=touch-camera-view-free]').scrollIntoViewIfNeeded();
+        await shot(a, 'settings-camera-fresh-phone-844x390');
+        await a.openPanel(false);
         rows.push(
-          `fresh phone: pitch ${p0.pitch.toFixed(2)}, ${p0.distance.toFixed(1)} m, yaw ${north(p0.yaw).toFixed(3)}`,
+          `fresh phone: Tự do + Khóa xoay off, pitch ${p0.pitch.toFixed(2)}, ${p0.distance.toFixed(1)} m, ` +
+            `a drag turned ${turned0.toFixed(2)} rad`,
         );
         for (const preset of ['default', 'top', 'free']) {
           for (const lock of [true, false]) {
@@ -459,23 +480,42 @@ export default {
         // The phone wrote nothing under the desktop's key.
         const desk = await a.page.evaluate(() => globalThis.localStorage.getItem('mmo.camera.v1'));
         c.assert(desk === null, `the phone wrote mmo.camera.v1 = ${desk}`);
-        // Back to the phone's default for the steps after this one.
+        // Back to the phone's default (Tự do, unlocked) for the steps after this one. Tự do keeps the tilt and zoom
+        // just left, so those are dropped from storage and the game reloaded: the later steps see a fresh phone's view.
         await a.page.setViewportSize({ width: TINY.width, height: TINY.height });
         await a.openPanel('settings');
-        await a.page.locator('[data-testid=touch-camera-view-top]').tap();
-        await a.page.locator('[data-testid=touch-camera-lock-on]').tap();
-        await a.page.locator('[data-testid=touch-camera-view-top]').scrollIntoViewIfNeeded();
+        await a.page.locator('[data-testid=touch-camera-view-free]').tap();
+        await a.page.locator('[data-testid=touch-camera-lock-off]').tap();
+        await a.page.locator('[data-testid=touch-camera-view-free]').scrollIntoViewIfNeeded();
         await shot(a, 'settings-camera-667x290');
         await a.openPanel(false);
-        await sleep(1200);
-        const top = await a.probe();
+        const unlocked = JSON.parse(await a.page.evaluate(() => globalThis.localStorage.getItem('mmo.touch.v1')));
         c.assert(
-          near(top.pitch, CAMERA_PITCH.top) && near(north(top.yaw), 0),
-          `back to Trên cao: ${top.pitch} ${top.yaw}`,
+          unlocked.camera.preset === 'free' && unlocked.camera.lockYaw === false,
+          `back to Tự do: ${JSON.stringify(unlocked.camera)}`,
         );
+        await a.page.evaluate(() => {
+          const s = JSON.parse(globalThis.localStorage.getItem('mmo.touch.v1'));
+          s.camera = { ...s.camera, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 };
+          globalThis.localStorage.setItem('mmo.touch.v1', JSON.stringify(s));
+        });
+        await a.enterGame();
+        await sleep(2500);
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await sleep(600);
+        const free = await a.probe();
+        c.assert(
+          near(free.pitch, CAMERA_PITCH.free) && Math.abs(free.distance - 15.5) < 0.05,
+          `back to Tự do: ${free.pitch} ${free.distance}`,
+        );
+        await dragView(a, 160);
+        const freeTurned = Math.abs(north((await a.probe()).yaw - free.yaw));
+        c.assert(freeTurned > 0.2, `back to Tự do: a drag turned ${freeTurned}`);
+        await dragView(a, -160);
         rows.push(
           `Tự do tilted to ${kept.pitch.toFixed(2)} and pinched to ${kept.distance.toFixed(1)} m, the same after a reload ` +
-            `(${back.pitch.toFixed(2)}, ${back.distance.toFixed(1)} m); stored as mmo.touch.v1 = ${stored}; no mmo.camera.v1`,
+            `(${back.pitch.toFixed(2)}, ${back.distance.toFixed(1)} m); stored as mmo.touch.v1 = ${stored}; no mmo.camera.v1; ` +
+            `back to Tự do unlocked: pitch ${free.pitch.toFixed(2)}, ${free.distance.toFixed(1)} m, a drag turned ${freeTurned.toFixed(2)} rad`,
         );
         return rows.join('; ');
       },
@@ -551,8 +591,8 @@ export default {
       await c.debug.op(a.id, 'setQuest', { quest: BOARD_QUEST, state: 'active' });
       await a.waitFor(`s.quests.active.some((q) => q.key === '${BOARD_QUEST}' && q.stage === 0)`, 15_000);
       // The walk up steers straight at the board (no path finding): a stall or the fountain in the way stops it, so
-      // a blocked walk tries the next spot round the board. High above (the phone's view) draws fewer spots 9 units
-      // off on a short screen, so closer rings follow.
+      // a blocked walk tries the next spot round the board. A short screen may not draw the board from every spot 9
+      // units off, so closer rings follow.
       const read = `s.quests.active.some((q) => q.key === '${BOARD_QUEST}' && q.stage >= 1)`;
       const at = () => a.dbg((d, b) => d.screenAt(b.x, b.z, 0), BOARD);
       let from = 0;
@@ -1005,7 +1045,7 @@ export default {
       return 'no body.touch, no stick or Attack button, no touch settings; character and journal as before';
     });
 
-    await c.step('PC: the camera view is today’s by default, has its own rows and its own key', async ({ shot }) => {
+    await c.step('PC: the camera view is Tự do by default, has its own rows and its own key', async ({ shot }) => {
       const p0 = await b.probe();
       c.assert(
         near(p0.pitch, 0.8) && Math.abs(p0.distance - 15.5) < 0.05,
@@ -1023,7 +1063,7 @@ export default {
           (e) => e.dataset.testid,
         ),
       );
-      c.assert(on.join() === 'camera-view-default,camera-lock-off', `desktop rows ${on.join()}`);
+      c.assert(on.join() === 'camera-view-free,camera-lock-off', `desktop rows ${on.join()}`);
       await b.page.locator('[data-testid=camera-view-top]').click();
       await b.page.locator('[data-testid=camera-lock-on]').click();
       await shot(b, 'settings-camera-desktop-1280x720');
@@ -1044,7 +1084,7 @@ export default {
       const still = await b.probe();
       c.assert(near(north(still.yaw), 0), `a right-drag turned the locked view: ${still.yaw}`);
       await b.openPanel('settings');
-      await b.page.locator('[data-testid=camera-view-default]').click();
+      await b.page.locator('[data-testid=camera-view-free]').click();
       await b.page.locator('[data-testid=camera-lock-off]').click();
       await b.openPanel(false);
       await sleep(1500);
@@ -1059,9 +1099,9 @@ export default {
       ]);
       c.assert(keys[0] !== null && keys[1] === null, `desktop storage after ${JSON.stringify(keys)}`);
       return (
-        `default pitch ${p0.pitch.toFixed(2)}, ${p0.distance.toFixed(1)} m (the vendored camera's), no key stored; ` +
+        `Tự do by default: pitch ${p0.pitch.toFixed(2)}, ${p0.distance.toFixed(1)} m, unlocked, no key stored; ` +
         `Trên cao + Khóa xoay: pitch ${top.pitch.toFixed(2)}, ${top.distance.toFixed(1)} m, yaw 0, a right-drag held; ` +
-        `back to Mặc định ${back.pitch.toFixed(2)}, ${back.distance.toFixed(1)} m; mmo.camera.v1 = ${keys[0]}, no mmo.touch.v1`
+        `back to Tự do ${back.pitch.toFixed(2)}, ${back.distance.toFixed(1)} m; mmo.camera.v1 = ${keys[0]}, no mmo.touch.v1`
       );
     });
 
