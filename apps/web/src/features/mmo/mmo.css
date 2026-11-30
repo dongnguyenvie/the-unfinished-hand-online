@@ -1526,6 +1526,165 @@ body:not(.touch) .scrim > .panel {
   }
 }
 
+/* A short screen held sideways (a phone in landscape, 844x390 and 667x375 with the safe areas): the title cards fit
+   the window, sized like the phone sheets (inside the safe areas, 8px clear of the edges). The sign-in card takes two
+   columns, the title, tabs and Settings on the left and the form on the right, each field one row with its label
+   beside it: Sign in, the code steps and Forgot password fit without scrolling. Inputs stay 16px (iOS does not zoom
+   on focus) and 40px tall, as every tap target here. The create card stays beside the hero preview, smaller. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .title-card.mmo-auth {
+    display: grid;
+    grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    column-gap: 22px;
+    align-items: start;
+    width: min(760px, calc(100vw - 24px - var(--sl) - var(--sr)));
+    max-height: calc(var(--vh) - 16px - var(--st) - var(--sb));
+    padding: 10px 18px;
+  }
+  .title-card.mmo-auth h1,
+  .title-card.mmo-auth .tag,
+  .title-card.mmo-auth .mmo-auth-tabs,
+  .title-card.mmo-auth .mmo-title-foot {
+    grid-column: 1;
+  }
+  .title-card.mmo-auth h1 {
+    grid-row: 1;
+    font-size: 32px;
+    line-height: 1.05;
+  }
+  .title-card.mmo-auth .tag {
+    grid-row: 2;
+    margin: 6px 0 12px;
+    font-size: 17px;
+  }
+  .mmo-auth-tabs {
+    grid-row: 3;
+    flex-direction: column;
+    margin: 0;
+    gap: 8px;
+  }
+  .title-card.mmo-auth .mmo-title-foot {
+    grid-row: 5;
+    align-self: end;
+    margin-top: 10px;
+  }
+  .mmo-auth-body {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    min-width: 0;
+  }
+  .mmo-auth .mmo-signin-form {
+    width: 100%;
+    margin: 0;
+    gap: 6px;
+  }
+  .mmo-auth .mmo-signin-form h2 {
+    font-size: 24px;
+  }
+  .mmo-auth .mmo-signin-form p,
+  .mmo-auth .mmo-signin-form small {
+    margin: 0;
+    line-height: 1.2;
+  }
+  .mmo-auth .mmo-field {
+    grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 10px;
+    font-size: 15px;
+    line-height: 1.15;
+  }
+  .mmo-auth .mmo-signin-form .mmo-field input {
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+  .mmo-auth-warn {
+    padding: 4px 8px;
+  }
+  .mmo-auth-links {
+    margin-top: 2px;
+    gap: 0 16px;
+  }
+  .mmo-auth-links .link,
+  .mmo-auth .btn {
+    min-height: 40px;
+  }
+  .title-card .title-actions button {
+    min-height: 40px;
+    padding: 5px 26px 7px;
+    font-size: 20px;
+  }
+  .mmo-auth .mmo-error {
+    margin-top: 4px;
+  }
+
+  /* The hero cards: the create card beside the preview (not above it, as on a narrow upright phone). */
+  #title.with-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+    padding-left: var(--sl);
+  }
+  #title.with-hero > .title-card,
+  #title.with-hero.side > .title-card.create {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    margin-left: 8px;
+    width: min(540px, calc(64vw - var(--sl)));
+    max-height: calc(var(--vh) - 16px - var(--st) - var(--sb));
+  }
+  .hero-stage {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .title-card.heroes,
+  .title-card.create {
+    gap: 10px;
+    padding: 12px 18px 14px;
+  }
+  .title-card.heroes h2,
+  .title-card.create h2 {
+    font-size: 26px;
+    margin: 0;
+  }
+  .title-card.create .class-card {
+    padding: 6px 10px 8px;
+    gap: 2px;
+  }
+  .title-card.create .class-card strong {
+    font-size: 19px;
+  }
+  .title-card.create .class-skills .ico {
+    width: 24px;
+    height: 24px;
+  }
+  .title-card.create .swatches > span {
+    min-width: 56px;
+    font-size: 16px;
+  }
+  .title-card.create .name-field {
+    font-size: 16px;
+  }
+  .title-card.create .name-field input {
+    min-height: 40px;
+  }
+}
+
+/* A finger on the title cards: 40px tap targets for the header links, the look chips and the colour swatches. */
+body.touch #title .head-actions .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+body.touch .title-card .mmo-chip {
+  min-height: 40px;
+}
+body.touch .title-card .swatch {
+  width: 40px;
+  height: 40px;
+}
+
 /* The zone's link while it is down (mmo.md §9.5): the badge while it tries, the modal when the tries gave up. */
 .mmo-reconnect {
   position: fixed;

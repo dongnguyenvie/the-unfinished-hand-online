@@ -1467,6 +1467,13 @@ The desktop layout and input do not change.
   `app/standalone-gap.ts` measures the shortfall (the screen's height in the current orientation less the root's
   `clientHeight`, when the window is as wide as the screen and the gap is at most 48 px) on start, a resize and a turn,
   and sets `--gap-b`; the canvas and `#ui` reach that far below the layout viewport. Elsewhere `--gap-b` is unset (0).
+- **Title cards.** On a short screen held sideways (landscape, at most 500 px tall: 844x390, 667x375) the sign-in
+  card is two columns inside the safe areas and 8 px clear of the window, the title, the Sign in / Create account tabs
+  and Settings on the left, the form on the right with each label beside its field. Inputs are 40 px tall and print
+  16 px (iOS does not zoom on focus); every tap target is 40 px or more. Sign in, Create account (username or email),
+  the code steps and Forgot password fit without scrolling. The create card stays beside the hero preview, with
+  smaller headings and class cards, and scrolls. In touch mode the title cards' header links, look chips and colour
+  swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on a desktop.
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,

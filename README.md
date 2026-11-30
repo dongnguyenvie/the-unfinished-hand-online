@@ -192,7 +192,8 @@ stack ([debug kit](docs/debug-kit.md)).
 - **The worker**, `cargo run -p rb_bin_worker`: it sends the mail. Without it no code arrives.
 - The title screen signs in with a username or e-mail and a password, or with an e-mail code; **Create account** takes
   a username (no e-mail, no recovery) or an e-mail verified with one code. Settings → Account adds an e-mail or a
-  password later ([mmo.md §3.1](docs/specs/mmo.md#31-passwords-and-usernames)). `pnpm e2e auth` runs it end to end.
+  password later ([mmo.md §3.1](docs/specs/mmo.md#31-passwords-and-usernames)). `pnpm e2e auth` runs it end to end,
+  `pnpm e2e auth-phone` measures the card on a phone held sideways.
 - Optional: **the wanderers**, `cargo run -p rb_bin_wanderers` with the same `WANDERERS_KEY` for it and the API
   (`openssl rand -hex 32`) and `pnpm generate` run once: a few characters that play while a real player is online
   ([mmo.md §11.7](docs/specs/mmo.md), variables in [deploy.md](docs/deploy.md)). `pnpm e2e wanderers` runs it.
