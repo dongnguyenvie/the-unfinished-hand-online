@@ -13,6 +13,31 @@ Two content faults at Bậc Xuống Hầm (`cellar_steps`, Hearthmere), both fou
   inside a 16 m spot. Blots that chased the player and died a few metres out did not count. The area is now 16 m, like
   `commons_hedges` for `m1_04`. The reach objective of the chain quest and Hask's place keep the same centre.
 
+## Teleport from anywhere: a gold fare and a channel, free from a waystone as before (2026-12-01)
+
+Issue #239. Maps are long to cross on foot, and a jump only worked while standing at a waystone. The behaviour is in
+mmo.md §7.2 and the fare in §13.8.
+
+- **The knobs are in `content/progression.json`** (`waystone.fare_per_zone` 5, `cast_s` 3), beside `respec` and
+  `meditation`, not in `economy.json`. `CONTENT_FORMAT_VERSION` 28.
+- **Zone distance is the longer axis, at least 1.** It matches how level rings count. A jump to the hero's own zone
+  from away from its stone would otherwise cost nothing, so it counts as one zone. From the stone itself it stays a
+  no-op.
+- **At a stone nothing changed:** free, at once and with no combat check, as before. Away from one, the jump is refused
+  in combat, and the channel breaks on movement, any combat or death, so it is no way out of a fight.
+- **Paid on completion.** The gold leaves only when the channel ends, after the refusals are checked again, so a broken
+  channel needs no refund.
+- **A blow dealt to a player now marks combat.** Only the avatar hurt was marked, so a PK attacker could have started a
+  channel mid-fight. The same mark drives the other out-of-combat rules (§13.3).
+- **The refusal "no waystone in reach" is gone;** its code (3) is now `INSTANCE`. `ZONE_WIRE_FINGERPRINT` …0017.
+  `ZONE_RULES_VERSION` is unchanged.
+- **The map lists waystones instead of pinning them.** The zone map draws only the zone the hero is in, and attunement
+  is per zone, so the buttons are a list in the map's side panel, one row per attuned zone (phone and desktop alike).
+  The price is on the button and one press confirms it: the 3 s channel can still be broken by moving.
+- **The client repeats the fare formula** and the "at a waystone" test (2.7 units, inside the server's 3.2) only to
+  label the buttons (`features/mmo/waystones.ts`; change it with `zones.rs`). The server judges every jump.
+- **Arrival is unchanged (P12):** just outside the stone's reach, so jumping onward for free takes a step up to it.
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
@@ -94,6 +119,25 @@ The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studi
   `snaretrap` is wide control, `footnote` a small long-lived trap that leaves foes Vulnerable; `deepfreeze` is the
   freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
   fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
+
+## Desktop app: a Tauri 2 shell over the `/play/` build (2026-11-30)
+
+- **Tauri 2, not Electron.** The window is the system web view (WKWebView on macOS, WebView2 on Windows), so the app
+  is about 25 MB instead of 100 MB or more, and the shell is a few lines of Rust. The game is the web client
+  unchanged: `apps/web/dist` is bundled and the window opens `play/index.html`. WebGL and the WASM worker run as in
+  Safari.
+- **Its own cargo workspace** (`apps/desktop/src-tauri`, crate `rb_desktop`), outside `apps/rust-api`: no game crate
+  depends on it, and `pnpm check` and the server images do not build Tauri. Its pins are exact in its own
+  `Cargo.toml`.
+- **The live server, bundled client.** `desktop:build` builds the web client with `VITE_API_URL` of the live API
+  (override with the variable). The page's origin is `tauri://localhost` (macOS) or `http://tauri.localhost`
+  (Windows), so the server must list it in `CORS_ALLOWED_ORIGINS` and `GAME_ALLOWED_ORIGINS` (`docs/deploy.md`);
+  without it the API and the game socket refuse the app. Matching is exact, so no code changed.
+- **Tier A in the app.** The shell sends `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` on its own
+  pages (`app.security.headers`), so `SharedArrayBuffer` works as on the site.
+- **macOS only for now,** unsigned and not notarized: Gatekeeper asks on the first open (right click, Open). Windows
+  needs a build on Windows. No auto-update, no native menu or command (`capabilities/default.json` grants none),
+  CSP left off as on the site.
 
 ## Five quests gated to the level of the zone they send you to (2026-11-30)
 
@@ -213,7 +257,6 @@ stopped by walls that were not drawn.
   sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
 - The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
 
-
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 
 Issue 198 (mmo.md §14.8a).
@@ -238,7 +281,6 @@ Issue 198 (mmo.md §14.8a).
 - **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
   `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
   event's weekly bits and `OpenRift` 2.
-
 
 ## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
 
@@ -1240,7 +1282,6 @@ docs/deploy.md (Wanderers).
 - **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
   needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
   of failing to start.
-
 
 ## New-player guidance leads with the mouse (2026-11-30)
 

@@ -878,6 +878,68 @@ fn trade_and_progress_actions_round_trip_and_map() {
     );
 }
 
+/// The paid waystone jump (#239): `Travel` round-trips and maps to the sim (off the grid it is
+/// refused), the journal tells the map which zones are attuned, and a step of the channel goes to
+/// its owner alone with its fare.
+#[test]
+fn a_paid_waystone_jump_rides_the_wire() {
+    use rb_sim_netcode::zone::{ActionCode, JOURNAL_MAX, Journal, Scope, event_scope};
+    use rb_sim_world::zone::ZoneEventKind;
+    use rb_sim_world::zone::systems::zones::{recall, zone_bit};
+
+    let mut server = Server::new();
+    let travel = Action {
+        seq: 9,
+        op: ActionOp::Travel { zx: -1, zz: 0 },
+    };
+    let mut buf = [0u8; JOURNAL_MAX];
+    let n = encode_control(&travel, &mut buf).unwrap();
+    assert!(n <= MsgTag::Action.max_size());
+    assert_eq!(decode_control::<Action>(&buf[..n]).unwrap(), travel);
+    assert_eq!(
+        action_command(&travel.op, &server.world),
+        Ok(ZoneCommandKind::Travel { zx: -1, zz: 0 })
+    );
+    assert_eq!(
+        action_command(&ActionOp::Travel { zx: 4, zz: 0 }, &server.world),
+        Err(ActionCode::Invalid)
+    );
+
+    let slot = server.slot;
+    let ways = 1 << zone_bit(0, 0).unwrap() | 1 << zone_bit(3, 3).unwrap();
+    server.world.set_transit(slot, ways);
+    let mut sent = Journal::default();
+    assert!(sent.fill(&server.world, slot));
+    let n = sent.encode(&mut buf).unwrap();
+    let mut got = Journal::default();
+    got.apply(&buf[..n]).unwrap();
+    assert_eq!(got.ways, ways);
+
+    // From away from any waystone, with the gold for the fare: the channel starts.
+    let mut goods = *server.world.goods(slot).unwrap();
+    goods.gold = 1_000;
+    server.world.set_goods(slot, &goods);
+    server.world.apply(&[ZoneCommand {
+        avatar: slot,
+        kind: ZoneCommandKind::Travel { zx: 0, zz: 0 },
+    }]);
+    server.world.tick();
+    let started = *server
+        .world
+        .events()
+        .iter()
+        .find(|e| e.kind == ZoneEventKind::Recall)
+        .expect("a channel");
+    server.frame.fill(&server.world);
+    let (wire, scope) = event_scope(&started, &server.frame);
+    assert_eq!(scope, Scope::Owner(slot));
+    assert_eq!(
+        (wire.kind, wire.flags, wire.value),
+        (ZoneEventKind::Recall as u8, recall::STARTED, started.value)
+    );
+    assert!(started.value > 0, "the fare");
+}
+
 #[test]
 fn match_and_zone_protocol_versions_cannot_collide() {
     assert_ne!(NET_PROTO_VERSION, ZONE_PROTO_VERSION);

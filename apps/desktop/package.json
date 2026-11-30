@@ -1,0 +1,16 @@
+{
+  "name": "desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "desktop:web": "VITE_API_URL=${VITE_API_URL:-https://api-unfinishedhand.birchapps.com} pnpm --filter web build",
+    "desktop:icons": "tauri icon src-tauri/icons/source.png",
+    "desktop:dev": "pnpm desktop:web && tauri dev --no-watch",
+    "desktop:build": "pnpm desktop:web && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.5"
+  }
+}
