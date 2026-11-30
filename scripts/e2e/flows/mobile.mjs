@@ -2,7 +2,9 @@
 // production web build (`web: 'build'`: the stylesheet order of the live site, which the dev server does not have):
 // the HUD at landscape sizes from 290 px tall (no plate over a control or another plate, none off the screen, the
 // share of the screen it covers) and the rotate hint in portrait, the touch settings (compact HUD, hidden frame; kept
-// on the device), the app manifest and cross-origin isolation, the install hint, the menu's Social, House, PK and
+// on the device), the app manifest and cross-origin isolation, the install guide (iOS and Android steps, Chrome's
+// Install button, the in-app browser note, once per device, opened again from Settings and the menu) and the site's
+// "Play on your phone" section, the menu's Social, House, PK and
 // Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on the notice
 // board from afar, the chat fold, the tracker's quest sheet, every panel and dialog as a sheet that fits 667x290, the
 // banners in their top-centre slot clear of the controls, the respawn card. Then the PC side: the desktop panels, and
@@ -50,10 +52,44 @@ const PANELS = [
   'rift',
   'ladder',
 ];
-/** An iOS WebKit page as far as the install hint can tell (`navigator.standalone` exists there only). */
+/** An iOS WebKit page as far as the install guide can tell (`navigator.standalone` exists there only). */
 const IOS = () => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false, configurable: true });
 /** The same page opened from the home screen. */
 const IOS_APP = () => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+/** The browser inside Zalo, as its user agent says. */
+const ZALO = () =>
+  Object.defineProperty(Navigator.prototype, 'userAgent', {
+    get: () =>
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Zalo iOS',
+    configurable: true,
+  });
+const PORTRAIT = { width: 390, height: 844, touch: true };
+const guide = (p) => p.page.locator('[data-testid=install-guide]');
+
+/**
+ * The open guide's layout: inside the viewport, over the rotate hint (the point at its centre is the guide's), the
+ * step lines' print size, and the steps of which platform are drawn with a picture each.
+ */
+function guideLayout(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const g = d.querySelector('[data-testid=install-guide]');
+    const r = g.getBoundingClientRect();
+    const W = globalThis.innerWidth;
+    const H = globalThis.innerHeight;
+    const top = d.elementFromPoint(W / 2, H / 2);
+    const steps = [...g.querySelectorAll('.mmo-install-steps li')];
+    const line = g.querySelector('.mmo-install-steps p');
+    return {
+      inside: r.left >= 0 && r.top >= 0 && r.right <= W + 0.5 && r.bottom <= H + 0.5,
+      onTop: !!top && g.contains(top),
+      platform: g.dataset.platform,
+      steps: steps.length,
+      pictures: steps.filter((li) => li.querySelector('svg')).length,
+      font: line ? parseFloat(globalThis.getComputedStyle(line).fontSize) : 0,
+    };
+  });
+}
 /** Open ground east of the town (flows/audio.mjs) where the debug kit brings monsters. */
 const FIELD = { x: 90, z: 60 };
 /** The notice board of m1_05_the_board (`content/areas.json` bram_board). */
@@ -263,43 +299,150 @@ export default {
     });
 
     await c.step(
-      'The install hint (iOS page): beside the title card, gone when installed or closed',
+      'The install guide (iPhone): opens once by itself, readable at 390x844 and 844x390, over the rotate hint',
       async ({ shot }) => {
-        const v = await c.newVisitor({ name: 'ios', locale: 'vi', screen: PHONE, init: [IOS] });
-        const hint = v.page.locator('[data-testid=install-hint]');
-        await hint.waitFor({ state: 'visible', timeout: 30_000 });
-        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
-        await sleep(800);
-        const clear = await v.page.evaluate(() => {
-          const d = globalThis.document;
-          const a = d.querySelector('#install-hint').getBoundingClientRect();
-          const b = d.querySelector('#title .title-card').getBoundingClientRect();
-          return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
-        });
-        c.assert(clear, 'the install hint covers the title card');
-        await shot(v, 'install-hint-ios');
-        await v.page.setViewportSize({ width: SHORT.width, height: SHORT.height });
-        await sleep(500);
-        await shot(v, 'install-hint-ios-844x300');
-        // Opened from the home screen (iOS says so with `navigator.standalone`): no hint.
-        const app = await c.newVisitor({ name: 'ios-app', locale: 'vi', screen: PHONE, init: [IOS_APP] });
-        await app.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
-        await sleep(1500);
-        const inApp = await app.page.locator('[data-testid=install-hint]').count();
-        await app.close();
-        c.assert(inApp === 0, 'the install hint shows in the installed app');
-        // Closed once: never again.
+        const v = await c.newVisitor({ name: 'ios', locale: 'vi', screen: PORTRAIT, init: [IOS], installGuide: true });
+        await guide(v).waitFor({ state: 'visible', timeout: 60_000 });
+        await sleep(600);
+        const up = await guideLayout(v);
+        c.assert(up.platform === 'ios', `opened on ${up.platform}`);
+        c.assert(up.inside && up.onTop, `390x844: ${JSON.stringify(up)}`);
+        c.assert(up.steps === 4 && up.pictures === 4 && up.font >= 18, `390x844: ${JSON.stringify(up)}`);
+        await shot(v, 'install-guide-ios-390x844');
+        await v.page.locator('.mmo-install > .body').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+        await sleep(300);
+        await shot(v, 'install-guide-ios-390x844-end');
+        await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await sleep(600);
+        const side = await guideLayout(v);
+        c.assert(side.inside && side.onTop && side.steps === 4, `844x390: ${JSON.stringify(side)}`);
+        await v.page.locator('.mmo-install > .body').evaluate((el) => el.scrollTo(0, 0));
+        await shot(v, 'install-guide-ios-844x390');
+        // The Android guide is one tap away.
+        await v.page.locator('[data-testid=install-tab-android]').tap();
+        await v.page.locator('[data-testid=install-steps-android]').waitFor({ timeout: 5000 });
+        await shot(v, 'install-guide-android-tab-844x390');
+        // Closed once: it does not open by itself again on this device.
+        await v.page.locator('[data-testid=install-done]').tap();
+        await guide(v).waitFor({ state: 'detached', timeout: 5000 });
         await v.page.reload({ waitUntil: 'domcontentloaded' });
-        await hint.waitFor({ state: 'visible', timeout: 30_000 });
-        await v.page.locator('#install-hint .mmo-install-close').tap();
-        await v.page.reload({ waitUntil: 'domcontentloaded' });
-        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
-        await sleep(1500);
-        const again = await hint.count();
+        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 60_000 });
+        await sleep(2500);
+        const again = await guide(v).count();
         const kept = await v.page.evaluate(() => globalThis.localStorage.getItem('mmo.install_hint'));
         await v.close();
-        c.assert(again === 0 && kept === '1', `after close: ${again} hint(s), flag ${kept}`);
-        return 'shown beside the card at 844x390 and 844x300, none from the home screen (navigator.standalone), none after ✕ (mmo.install_hint = 1)';
+        c.assert(again === 0 && kept === '1', `after Đã hiểu: ${again} guide(s), flag ${kept}`);
+        return (
+          `iOS guide first (navigator.standalone), 4 steps with 4 pictures, ${up.font} px print, inside and on top ` +
+          `at 390x844 (over the rotate hint) and 844x390; the Android tab; none after Đã hiểu and a reload (mmo.install_hint = 1)`
+        );
+      },
+    );
+
+    await c.step(
+      'The install guide (Android): Chrome’s Install button where it offers one, the ⋮ steps otherwise',
+      async ({ shot }) => {
+        const v = await c.newVisitor({ name: 'android', locale: 'vi', screen: PORTRAIT, installGuide: true });
+        await guide(v).waitFor({ state: 'visible', timeout: 60_000 });
+        await sleep(600);
+        const up = await guideLayout(v);
+        c.assert(up.platform === 'android' && up.steps === 4 && up.pictures === 4, JSON.stringify(up));
+        c.assert((await v.page.locator('[data-testid=install-now]').count()) === 0, 'an Install button with no prompt');
+        await shot(v, 'install-guide-android-390x844');
+        // Chrome's `beforeinstallprompt`, as the test browser (incognito) never fires it: the button calls prompt().
+        await v.page.evaluate(() => {
+          const e = new Event('beforeinstallprompt', { cancelable: true });
+          e.prompt = async () => {
+            globalThis.__prompted = (globalThis.__prompted ?? 0) + 1;
+          };
+          e.userChoice = Promise.resolve({ outcome: 'accepted' });
+          globalThis.dispatchEvent(e);
+        });
+        const now = v.page.locator('[data-testid=install-now]');
+        await now.waitFor({ state: 'visible', timeout: 5000 });
+        await shot(v, 'install-guide-android-button-390x844');
+        await now.tap();
+        await guide(v).waitFor({ state: 'detached', timeout: 5000 });
+        const prompted = await v.page.evaluate(() => globalThis.__prompted ?? 0);
+        const kept = await v.page.evaluate(() => globalThis.localStorage.getItem('mmo.install_hint'));
+        await v.close();
+        c.assert(prompted === 1 && kept === '1', `prompted ${prompted}, flag ${kept}`);
+        return 'Android guide first off iOS, the ⋮ steps; a beforeinstallprompt adds Cài đặt, which calls prompt() once and closes the guide';
+      },
+    );
+
+    await c.step(
+      'The install guide: “Mở bằng Safari” first inside Zalo; never in the app opened from the Home Screen',
+      async ({ shot }) => {
+        const z = await c.newVisitor({
+          name: 'zalo',
+          locale: 'vi',
+          screen: PORTRAIT,
+          init: [IOS, ZALO],
+          installGuide: true,
+        });
+        await guide(z).waitFor({ state: 'visible', timeout: 60_000 });
+        await z.page.locator('[data-testid=install-in-app]').waitFor({ state: 'visible', timeout: 5000 });
+        await sleep(600);
+        await shot(z, 'install-guide-zalo-390x844');
+        await z.close();
+        const app = await c.newVisitor({
+          name: 'ios-app',
+          locale: 'vi',
+          screen: PHONE,
+          init: [IOS_APP],
+          installGuide: true,
+        });
+        await app.page.locator('[data-testid=auth-card]').waitFor({ timeout: 60_000 });
+        await sleep(3000);
+        const inApp = await guide(app).count();
+        await app.close();
+        c.assert(inApp === 0, 'the install guide opens in the installed app');
+        return 'the in-app note with its picture for a Zalo user agent; no guide with navigator.standalone true';
+      },
+    );
+
+    await c.step(
+      'The site’s “Play on your phone” section, linked from the hero, at 390 and 1280 px in Vietnamese and English',
+      async ({ shot }) => {
+        const rows = [];
+        for (const [lang, path] of [
+          ['vi', '/vi/'],
+          ['en', '/'],
+        ]) {
+          for (const screen of [PORTRAIT, { width: 1280, height: 900 }]) {
+            const v = await c.newVisitor({ name: `site-${lang}`, locale: lang, screen });
+            await v.page.goto(`${c.stack.webUrl}${path}`, { waitUntil: 'load' });
+            const link = v.page.locator('.play-note a[href="#phone"]');
+            c.assert((await link.count()) === 1, `${path}: no link to #phone in the hero`);
+            await link.click();
+            await sleep(800);
+            const s = await v.page.evaluate(() => {
+              const d = globalThis.document;
+              const sec = d.getElementById('phone');
+              const r = sec.getBoundingClientRect();
+              return {
+                top: Math.round(r.top),
+                hash: globalThis.location.hash,
+                guides: sec.querySelectorAll('.phone-guide').length,
+                pictures: sec.querySelectorAll('.phone-steps li svg').length,
+                wide: d.documentElement.scrollWidth <= globalThis.innerWidth,
+              };
+            });
+            c.assert(
+              s.hash === '#phone' && s.guides === 2 && s.pictures === 8,
+              `${path} ${screen.width}: ${JSON.stringify(s)}`,
+            );
+            c.assert(s.wide, `${path} ${screen.width}: the page scrolls sideways`);
+            await shot(v, `site-phone-${lang}-${screen.width}`);
+            await v.page.evaluate(() => globalThis.scrollBy(0, globalThis.innerHeight * 0.8));
+            await sleep(300);
+            await shot(v, `site-phone-${lang}-${screen.width}-more`);
+            await v.close();
+            rows.push(`${path} at ${screen.width} px: 2 guides, 8 pictures, no sideways scroll`);
+          }
+        }
+        return rows.join('; ');
       },
     );
 
@@ -369,6 +512,34 @@ export default {
         return `${rows.join('; ')}; stored as mmo.touch.v1 = ${kept}`;
       },
     );
+
+    await c.step('The install guide opens again from the touch settings and from the menu', async ({ shot }) => {
+      await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+      await a.openPanel('settings');
+      const row = a.page.locator('[data-testid=touch-install-guide]');
+      await row.scrollIntoViewIfNeeded();
+      await shot(a, 'settings-install-row-844x390');
+      await row.tap();
+      await guide(a).waitFor({ state: 'visible', timeout: 5000 });
+      await sleep(400);
+      const g = await guideLayout(a);
+      c.assert(g.inside && g.onTop && g.steps === 4, `from Settings: ${JSON.stringify(g)}`);
+      await shot(a, 'install-guide-from-settings-844x390');
+      await a.page.locator('.mmo-install header .x').tap();
+      await guide(a).waitFor({ state: 'detached', timeout: 5000 });
+      await a.openPanel(false);
+      await a.openPanel('menu');
+      const item = a.page.locator('[data-testid=menu-install]');
+      await item.scrollIntoViewIfNeeded();
+      await item.tap();
+      await guide(a).waitFor({ state: 'visible', timeout: 5000 });
+      await shot(a, 'install-guide-from-menu-844x390');
+      await a.page.locator('.mmo-install header .x').tap();
+      await guide(a).waitFor({ state: 'detached', timeout: 5000 });
+      await a.openPanel(false);
+      await sleep(400);
+      return 'Settings → Thêm vào Màn hình chính → Xem hướng dẫn, and Menu → Thêm vào Màn hình chính, each open the guide';
+    });
 
     await c.step(
       'Camera view: Mặc định, Trên cao and Tự do, with and without Khóa xoay, at 667x290 and 844x390; kept after a reload',

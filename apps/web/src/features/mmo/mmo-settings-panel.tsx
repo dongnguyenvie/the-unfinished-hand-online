@@ -4,6 +4,7 @@ import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
 import { cameraView, setCameraView } from './camera-view';
+import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
 import {
   CAMERA_PRESETS,
@@ -138,6 +139,17 @@ function TouchSection() {
         </div>
       ))}
       <CameraRows id="touch-camera" />
+      {!installed() && (
+        <div class="setting">
+          <div>
+            <strong>{t('install.open')}</strong>
+            <small>{t('install.openHint')}</small>
+          </div>
+          <button type="button" class="btn small" data-testid="touch-install-guide" onClick={openInstallGuide}>
+            {t('install.openButton')}
+          </button>
+        </div>
+      )}
     </>
   );
 }

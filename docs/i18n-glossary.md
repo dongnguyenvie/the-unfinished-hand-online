@@ -174,6 +174,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Pinch (to zoom) / two-finger drag | chụm hai ngón / kéo bằng hai ngón           |
 | Turn your phone sideways     | Xoay ngang điện thoại                            |
 | Install (the game) / Add to Home Screen / Share | Cài vào máy / Thêm vào Màn hình chính (iOS: Thêm vào MH chính) / Chia sẻ |
+| Install (Chrome's button) / Open in Safari / Open in Chrome | Cài đặt / Mở bằng Safari / Mở bằng Chrome |
 
 ## Account
 

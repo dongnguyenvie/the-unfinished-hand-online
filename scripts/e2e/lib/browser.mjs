@@ -28,10 +28,11 @@ export async function launchBrowser({ headed = false } = {}) {
 export class Player {
   /**
    * @param {{browser: any, stack: any, account: any, character: any, report: any, name: string, locale?: string,
-   *   screen?: {width: number, height: number, dpr?: number, touch?: boolean}, init?: Function[], query?: string}} o
+   *   screen?: {width: number, height: number, dpr?: number, touch?: boolean}, init?: Function[], query?: string,
+   *   installGuide?: boolean}} o
    *   `init`: more scripts to run in the page before its own (flows/intro-video.mjs taps the sound). `screen.touch`: a
    *   phone or tablet (touch events, `(pointer: coarse)`; flows/mobile.mjs). `query`: more of the page's query string
-   *   (`&touch=1`).
+   *   (`&touch=1`). `installGuide`: the install guide is left to open by itself (flows/mobile.mjs).
    */
   constructor(o) {
     Object.assign(this, o);
@@ -54,10 +55,12 @@ export class Player {
       (entries) => {
         for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
       },
-      // The notice of what the browser keeps is closed, so it is in no screenshot and under no click.
+      // The notice of what the browser keeps and the phone's install guide are closed, so they are in no screenshot and
+      // under no click (`installGuide`: a flow that tests the guide).
       {
         ...this.account.storage(),
         'game.cookieNotice': '1',
+        ...(this.installGuide ? {} : { 'mmo.install_hint': '1' }),
         ...(this.locale ? { 'game.lang': this.locale } : {}),
       },
     );

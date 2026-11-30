@@ -1465,11 +1465,23 @@ The desktop layout and input do not change.
   draws them, and the 180 px `apple-touch-icon.png`, from `tools/icon/glyph.svg`). `/play/` and the site pages link
   it; `/play/` has the Apple home-screen tags. There is no service worker: Chrome installs without one, and nothing
   may cache the API or the socket. The installed app keeps the COOP/COEP headers, so it is cross-origin isolated with
-  `SharedArrayBuffer` (checked in Chrome and in the iOS Simulator's home-screen app). On the title screen of a touch
-  page in a browser tab, `install-hint.tsx` shows a small card left of the sign-in card: on iOS (where
-  `navigator.standalone` exists) the Share → Add to Home Screen steps, on Chrome a button that calls the saved
-  `beforeinstallprompt`. Never on a desktop or in the installed app (`display-mode` standalone or fullscreen,
-  `navigator.standalone`), and never again once closed or installed (localStorage `mmo.install_hint`).
+  `SharedArrayBuffer` (checked in Chrome and in the iOS Simulator's home-screen app).
+- **The install guide.** `install-guide.tsx` is a sheet like the other touch sheets (over everything, the rotate
+  hint too, so it reads held either way): a line on why (full screen like an app), an iPhone / iPad tab and an Android
+  tab, and four numbered steps in 19 px print with one picture each (`shared/install-art.ts`: a generic phone in pen,
+  the button to press ringed in red ink and shown large in a round callout; no maker's screenshot or logo). iOS:
+  Share (inside ••• on iOS 26) → "Thêm vào MH chính" / "Add to Home Screen" (the iOS menu's own label) → Add → open
+  the new icon, with a note that only Safari can do it. Android: ⋮ → "Thêm vào màn hình chính" or "Cài đặt ứng dụng"
+  → Install → open; where Chrome fired `beforeinstallprompt` a big Cài đặt button above the steps calls it. The iOS
+  tab is first where `navigator.standalone` exists (WebKit only), the Android one elsewhere. In the browser inside
+  another app (Zalo, Facebook, Messenger, Instagram, TikTok, LINE, WeChat, an Android WebView, told by the user agent
+  only: `IN_APP`), a note with its own picture first says to open the page in Safari or Chrome.
+  It opens by itself once, on the title screen after the loading screen, on a touch page in a browser tab: never on a
+  desktop or in the installed app (`display-mode` standalone or fullscreen, `navigator.standalone`). Closing it
+  (✕, "Đã hiểu", the scrim) or installing sets localStorage `mmo.install_hint` on this device, never synced; it opens
+  again any time from the touch settings ("Thêm vào Màn hình chính" → "Xem hướng dẫn") and from the menu sheet, both
+  hidden in the installed app. The site's landing page shows the same steps and pictures in "Chơi trên điện thoại"
+  (`site/render/phone.ts`, `#phone`, linked from the hero's play note), its step lines read from the game's locale.
 - **Graphics.** A page that starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render
   scale and climbs no higher than the desktop start. An explicit Graphics setting is kept as is.
 

@@ -70,6 +70,17 @@ export const vi: SiteText = {
       'Thế giới này được vẽ trên giấy, đè lên một thế giới cũ mà ai đó đã tẩy đi. Mực thì vẫn nhớ. Cầm bút lên và vẽ trang giấy rộng thêm.',
     play: 'Chơi ngay',
     playNote: 'Miễn phí, chơi trên trình duyệt, không cần tải. Đăng nhập bằng mã gửi qua email.',
+    phoneLink: 'Chơi được trên điện thoại: thêm vào Màn hình chính',
+    phone: {
+      title: 'Chơi trên điện thoại',
+      lead: 'Game chạy ngay trên trình duyệt của điện thoại, với nút bấm và cần điều khiển dành cho ngón tay. Thêm game vào Màn hình chính là game mở toàn màn hình như một ứng dụng, không còn thanh trình duyệt: không cần cửa hàng ứng dụng, không cần tải.',
+      ios: 'iPhone và iPad (Safari)',
+      iosNote:
+        'Chỉ Safari mới thêm được vào Màn hình chính. Nếu đang mở trong trình duyệt của Zalo hay Facebook, hãy chọn “Mở bằng Safari” trước.',
+      android: 'Android (Chrome)',
+      androidNote: 'Chrome có thể tự hiện nút Cài đặt: chạm vào là xong. Nếu không, dùng menu của Chrome.',
+      after: 'Trong game, các bước này luôn có lại trong phần Cài đặt trên điện thoại.',
+    },
     readStory: 'Đọc cốt truyện',
     stepsTitle: 'Bắt đầu trong ba bước',
     steps: [
@@ -436,7 +447,7 @@ export const vi: SiteText = {
       muted: 'Những người chơi mỗi nhân vật đã tắt tiếng.',
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
-      install: 'Bạn đã đóng hoặc đã dùng thẻ hướng dẫn thêm trò chơi vào Màn hình chính.',
+      install: 'Bạn đã đóng hướng dẫn thêm trò chơi vào Màn hình chính, hoặc đã cài trò chơi, trên thiết bị này.',
       touch:
         'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
       camera:

@@ -71,6 +71,17 @@ export const en = {
       'The world was drawn on paper over an older one somebody rubbed out. The ink remembers. Pick up your pencil and walk the page wider.',
     play: 'Play now',
     playNote: 'Free, in the browser, no download. Sign in with an email code.',
+    phoneLink: 'Plays on phones too: add it to your Home Screen',
+    phone: {
+      title: 'Play on your phone',
+      lead: 'The game runs in your phone’s browser, with buttons and a stick made for fingers. Add it to the Home Screen and it opens full screen like an app, with no browser bars: no store and no download.',
+      ios: 'iPhone and iPad (Safari)',
+      iosNote:
+        'Only Safari adds to the Home Screen. In the browser inside Zalo or Facebook, choose “Open in Safari” first.',
+      android: 'Android (Chrome)',
+      androidNote: 'Chrome may offer an Install button by itself: tap it and you are done. Otherwise use its menu.',
+      after: 'The game shows these steps again on your phone, under Settings.',
+    },
     readStory: 'Read the story',
     stepsTitle: 'Start in three steps',
     steps: [
@@ -436,7 +447,8 @@ export const en = {
       muted: 'The players each hero has muted.',
       mended: 'A story choice of each hero, so it reads the same later.',
       menuHint: 'That you have been shown how to open a player’s menu.',
-      install: 'That you have closed or used the card about adding the game to your home screen.',
+      install:
+        'That you have closed the guide to adding the game to your Home Screen, or installed the game, on this device.',
       touch:
         'The phone layout and camera view you chose on this device (compact HUD, hidden hero frame, camera view and zoom). Never sent to your account.',
       camera: 'The camera view and zoom you chose with a mouse on this device. Never sent to your account.',

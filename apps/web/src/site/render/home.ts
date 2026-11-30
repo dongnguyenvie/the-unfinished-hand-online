@@ -1,8 +1,9 @@
 // The landing page (`/`, `/vi/`): the title over a slow loop of scenes, the big Play button, the intro video, three
-// steps to start, what the game holds and links to the other pages.
+// steps to start, how to play on a phone, what the game holds and links to the other pages.
 import { pageUrl, playUrl } from '../pages.ts';
 import { esc, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
+import { phone } from './phone.ts';
 import { introVideo } from './video.ts';
 
 /** The scenes behind the title, in the order they fade in (client/site.ts). */
@@ -39,7 +40,7 @@ export function home(c: Ctx): string {
       <a class="primary" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(h.play)}</a>
       <a href="${pageUrl(c.lang, 'story')}">${esc(h.readStory)}</a>
     </div>
-    <p class="play-note">${esc(h.playNote)}</p>
+    <p class="play-note">${esc(h.playNote)} <a href="#phone">${esc(h.phoneLink)}</a></p>
   </div>
 </section>
 <div class="wrap">
@@ -48,6 +49,7 @@ export function home(c: Ctx): string {
     <h2 id="steps-title">${esc(h.stepsTitle)}</h2>
     <ol class="steps">${steps.join('')}</ol>
   </section>
+  ${phone(c)}
   <section aria-labelledby="features-title">
     <h2 id="features-title">${esc(h.featuresTitle)}</h2>
     <div class="features">${features.join('')}</div>
