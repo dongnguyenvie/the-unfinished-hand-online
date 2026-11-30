@@ -419,7 +419,7 @@ passive and the class's own board. The shared boards are open to all.
 | Warden      | Cinder Oath (fire)    | Cinder Stroke, Pyre Line; Ember Oath; key passive Cinder Oath                 |
 | Warden      | Wall (tank, control)  | Shield Wall, Gather the Line; Shield Arm; The Unbroken Vow                    |
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
-| Emberwright | Frost                 | Rime Lance with the older frost skills; Rime Reader; Rime Note, Frost Flower  |
+| Emberwright | Frost                 | Ice Lance (Rime) with the older frost skills; Rime Reader; Rime Note, Frost Flower |
 | Emberwright | Storm                 | Call the Storm, Static Margin; Live Wire; key passive Living Storm            |
 | Strider     | Longshot              | the older bow skills; True Fletching, Far Mark                                |
 | Strider     | Venom and traps       | Thorn Shot, Venom Burst, Caltrops; Snarecraft; Nettle Sap                     |
@@ -453,6 +453,9 @@ Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--h�
 
 #### Emberwright (6 new)
 
+Rime Lance is now Ice Lance's first fork (#261, [classes.md §4](classes.md#4-emberwright--hỏa-sư)); the table keeps
+the other five. Call the Storm's numbers are today's in `content/skills.json`.
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
 | Cinderling (`cinderling`) | basic | projectile, fire | 0.95 × 1 | 0.25 | 1.19 | 0.6 s cast, +10, 1.98/s |
@@ -460,7 +463,6 @@ Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--h�
 | Ember Step (`emberstep`) | mobility | leap, fire | 0.8 × 1 | — | 0.80 | cd 9 s |
 | Call the Storm (`stormcall`) | ultimate | blast, storm | 2.2 × 8 | — | 17.60 | cd 55 s |
 | Static Margin (`stormring`) | mastery | zone, storm | 0.35 × 12 | — | 4.20 | cost 40 |
-| Rime Lance (`glaciate`) | core | beam, frost | 0.5 × 4 | — | 2.00 | cost 30 |
 
 #### Strider (6 new)
 

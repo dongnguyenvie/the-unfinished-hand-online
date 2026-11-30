@@ -73,6 +73,23 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 
 ## What it shows today
 
+- The Emberwright kit (#261) moves **no row**: the table is the base's, byte for byte. The priority list casts Spark,
+  Ember Bolt, Ice Lance, Chain Lightning and Inkfall, whose base numbers did not change, and takes no fork, key passive,
+  aspect, defensive or ultimate. Bar slot 5 holds Vent where Blizzard was; neither is in the list. Four one-off runs
+  (the plan edited by hand, not committed) put numbers on what the table does not see:
+
+  | Emberwright rotation (level 30 / 60 / 99)             | DPS single            | DPS pack               |
+  | ----------------------------------------------------- | --------------------- | ---------------------- |
+  | no Ice Lance                                          | 2296 / 7258 / 16652   | 2670 / 7502 / 15785    |
+  | no Ice Lance, Vent first from 80 Heat                 | 2275 / 7108 / 16652   | 2670 / 7502 / 15785    |
+  | the table's list, Call the Storm first                | 2751 / 8615 / 21841   | 6425 / 12826 / 23970   |
+  | the table's list, Firestorm first                     | 3063 / 9953 / 20764   | 8224 / 26507 / 46229   |
+
+  With the lance in the list Heat never reaches 80, so Vent from 80 is never cast and the row equals the table.
+  Without it, Vent does not raise sustained DPS (−2 % to 0 %): it trades the Overheat window for one burst. Call the
+  Storm now lands every bolt on a foe, at coefficient 0.8 (it was 1.8, scattered at random), and stays under
+  Firestorm in packs. Deep Freeze (numbers unchanged here) wipes the pack in one cast and breaks the 4× pack bound
+  at 60 when it leads the list.
 - The Warden kit (#260) moves only the Warden rows, and little: level 30 is the same, single target is +2% at 60
   and +4% at 99 (Earthsplitter now spends the Barrier that Hold the Line built), packs are unchanged. Damage taken
   moves both ways (Rallying Cry no longer cuts it; it gives Resolve and damage). The priority list spends Resolve on

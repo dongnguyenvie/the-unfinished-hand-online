@@ -119,9 +119,22 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsBurning",
-          "value": 0.2,
-          "more": true
+          "stat": "overflowSeconds",
+          "value": 2
+        }
+      },
+      {
+        "stat": {
+          "stat": "overflowBurnLess",
+          "value": 0.5
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.25,
+          "more": true,
+          "when": "resource_full"
         }
       }
     ]
@@ -132,20 +145,15 @@
     "icon": "orb",
     "effects": [
       {
-        "trigger": {
-          "on": "cast",
-          "tag": "core",
-          "chance": 0.25,
-          "actions": [
-            "refund",
-            {
-              "status": {
-                "status": "overflow",
-                "duration": 8,
-                "to": "self"
-              }
-            }
-          ]
+        "stat": {
+          "stat": "ventAtFull",
+          "value": 50
+        }
+      },
+      {
+        "stat": {
+          "stat": "ventNova",
+          "value": 2
         }
       }
     ]
@@ -157,7 +165,19 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsCC",
+          "stat": "ventFreezeAt",
+          "value": 40
+        }
+      },
+      {
+        "stat": {
+          "stat": "ventFreeze",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgVsFrozen",
           "value": 0.25,
           "more": true
         }
@@ -390,15 +410,21 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgStorm",
-          "value": 0.2,
-          "more": true
+          "stat": "pointCrit",
+          "value": 0.002
         }
       },
       {
-        "stat": {
-          "stat": "critChance",
-          "value": 0.08
+        "trigger": {
+          "on": "crit",
+          "tag": "storm",
+          "actions": [
+            {
+              "resource": {
+                "amount": -3
+              }
+            }
+          ]
         }
       }
     ]

@@ -9,7 +9,7 @@
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{Anim, Behavior, SkillDef, Target, TriggerOn, When};
-use rb_sim_content::common::{SkillCategory, SkillTag};
+use rb_sim_content::common::{Element, SkillCategory, SkillTag};
 use rb_sim_content::ids::{ParamId, SkillId, StatusId};
 use rb_sim_math::{len2, sin_cos, sqrt};
 
@@ -101,6 +101,8 @@ pub(crate) struct Aim {
 pub(crate) struct CastCtx {
     pub owner: u16,
     pub skill: SkillId,
+    /// The element it deals: the skill's, or the one the build converts it to.
+    pub element: Element,
     /// The compiled skill parameters at the time of the cast.
     pub params: CompiledParams,
     pub aim: Aim,
@@ -178,6 +180,12 @@ skill_keys! {
     undying => "undying", undying_heal => "undyingHeal", line => "line",
     consume_dot => "consumeDot", gen_per_taunted => "genPerTaunted", ally_heal => "allyHeal",
     drum => "drum", ward => "ward", reflect_radius => "reflectRadius",
+    // The Emberwright kit (#261).
+    barrier_per_foe => "barrierPerFoe", column => "column", eye => "eye", eye_more => "eyeMore",
+    explode_burning => "explodeBurning", explode_chilled => "explodeChilled",
+    freeze_at => "freezeAt", freeze_for => "freezeFor", last_stun => "lastStun",
+    on_foes => "onFoes", reflect_chill => "reflectChill", rime => "rime", split => "split",
+    split_at => "splitAt", strike_vent => "strikeVent", units_per_count => "unitsPerCount",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -228,6 +236,9 @@ pub(crate) struct Reflect {
     pub until: u64,
     /// With a radius, the share also strikes every monster this near (Rebounding).
     pub radius: f32,
+    /// What comes back: this element (none: physical), which Chills by `chill` (Glaze).
+    pub element: Option<Element>,
+    pub chill: f32,
 }
 
 /// Cannot fall (`undying`): life stops at 1 and a share of what the floor held back is healed
@@ -288,6 +299,8 @@ impl AvatarSkills {
                 taunt: 0.0,
                 until: 0,
                 radius: 0.0,
+                element: None,
+                chill: 0.0,
             },
             undying: Undying {
                 until: 0,
@@ -985,9 +998,19 @@ fn cast(
     if cleanse {
         status::cleanse_avatar(w, a);
     }
+    // A fork may convert the skill; its element tag goes with it.
+    let element = w.avatars.build[a]
+        .skill(skill)
+        .map_or(def.element, |s| s.element);
     // The throttle reads the resource before this cast pays.
     let slow = resource::cast_slow(w, a);
-    let before = resource::before(w, a, def);
+    let before = resource::before(w, a, def, element);
+    // A beam that vents over its ticks splits by what it is about to take.
+    let beam_vent = if params.get(k.rime).unwrap_or(0.0) > 0.0 {
+        resource::ventable(w, a, &params, &k)
+    } else {
+        0.0
+    };
     let (per_unit, units) = resource::pay(w, a, &params, &k);
     if let Some(cd) = params.get(k.cooldown) {
         // A skill with charges owes one cooldown a cast; without them nothing is left to add to.
@@ -997,10 +1020,12 @@ fn cast(
     }
     let (more, crit, pierce) = cast_bonus(w, a, def);
     let more = more + per_unit + spend_barrier(w, a, &params);
-    resource::scale(w, &mut params, def.behavior, units, before.hot, &k);
+    let bought = units + beam_vent;
+    resource::scale(w, a, &mut params, def.behavior, element, bought, before, &k);
     let ctx = CastCtx {
         owner: a as u16,
         skill,
+        element,
         params,
         aim,
         more,
@@ -1054,7 +1079,9 @@ fn cast(
     } else {
         w.skills.avatars[a].winding = Some(ctx);
     }
-    fire_triggers(w, a, TriggerOn::Cast, Some(skill), &def.tags, None);
+    let mut tags = [SkillTag::Basic; behaviors::MAX_CAST_TAGS];
+    let tags = behaviors::cast_tags(def, element, &mut tags);
+    fire_triggers(w, a, TriggerOn::Cast, Some(skill), tags, None);
     true
 }
 
@@ -1165,6 +1192,7 @@ fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
         When::Injured => l.hp < l.max_hp * 0.35,
         When::Healthy => l.hp > l.max_hp * 0.8,
         When::Barrier => l.barrier > 0.0,
+        When::ResourceFull => l.resource >= max_res - 1.0e-3,
         When::ResourceHigh => l.resource >= max_res * 0.5,
         When::ResourceLow => l.resource < max_res * 0.25,
     }
@@ -1266,6 +1294,10 @@ fn run_trigger(
                     }
                 }
             },
+            // Less than nothing is a vent (Living Storm).
+            ResolvedTriggerAction::Resource { amount } if amount < 0.0 => {
+                resource::vent(w, a, -amount);
+            }
             ResolvedTriggerAction::Resource { amount } => combat::gain(w, a, amount, false),
             ResolvedTriggerAction::Heal { pct } => {
                 let max = w.avatars.life[a].max_hp;

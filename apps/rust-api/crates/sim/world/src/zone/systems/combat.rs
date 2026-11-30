@@ -15,6 +15,7 @@ use crate::rpg::damage::{AttackerView, DefenderView, HitResult, HitSpec, resolve
 use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, StatId, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
+use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, loot, nemesis, pets, progression, pvp, quests,
     resource, rift, skills, specials, stakes, status, vendors,
@@ -59,6 +60,9 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     when.set(When::Healthy, life.hp > life.max_hp * 0.8);
     when.set(When::Injured, life.hp < life.max_hp * 0.35);
     when.set(When::Barrier, life.barrier > 0.0);
+    // The first compile has no max yet: nothing is full then.
+    let full = max_res > 0.0 && life.resource >= max_res - 1.0e-3;
+    when.set(When::ResourceFull, full);
     if !force && !w.avatars.dirty[a] && !conds_changed(&w.avatars.build[a], when) {
         return;
     }
@@ -751,13 +755,13 @@ fn reflect(w: &mut ZoneWorld, a: usize, src: u16, soaked: f32) {
     let back = (soaked * r.share).round();
     if back >= 1.0 && w.tick < r.until {
         if w.monsters.used.get(source).copied().unwrap_or(false) {
-            reflect_at(w, a, source, back, r.taunt);
+            reflect_at(w, a, source, back, r);
         }
         if r.radius > 0.0 {
             let at = w.avatars.mv[a];
             for m in 0..w.monsters.used.len() {
                 if m != source && behaviors::near(w, a as u16, m, at.x, at.z, r.radius) {
-                    reflect_at(w, a, m, back, r.taunt);
+                    reflect_at(w, a, m, back, r);
                 }
             }
         }
@@ -768,10 +772,16 @@ fn reflect(w: &mut ZoneWorld, a: usize, src: u16, soaked: f32) {
     }
 }
 
-fn reflect_at(w: &mut ZoneWorld, a: usize, m: usize, back: f32, taunt: f32) {
+fn reflect_at(w: &mut ZoneWorld, a: usize, m: usize, back: f32, r: Reflect) {
     if !w.monsters.life[m].dead {
-        status::taunt(w, m, a as u16, None, taunt);
-        damage_monster(w, m, back as u32, Some(a as u16), Element::Physical, 0);
+        status::taunt(w, m, a as u16, None, r.taunt);
+        if r.chill > 0.0 {
+            let id = w.keys.s.chill;
+            let dur = behaviors::REFLECT_CHILL_S * w.avatars.build[a].derived.status_duration;
+            status::apply_monster(w, m, id, dur, r.chill, 1, Some(a as u16));
+        }
+        let element = r.element.unwrap_or(Element::Physical);
+        damage_monster(w, m, back as u32, Some(a as u16), element, 0);
     }
 }
 

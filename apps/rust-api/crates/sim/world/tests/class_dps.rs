@@ -84,7 +84,7 @@ const PLANS: [Plan; 6] = [
             "icelance",
             "chainlightning",
             "inkfall",
-            "blizzard",
+            "vent",
         ],
         rotation: &[4, 1, 2, 3, 0],
         passive: "",

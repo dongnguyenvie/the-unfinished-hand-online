@@ -7,7 +7,7 @@ use core::ops::Deref;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{ParamOp, SkillDef, TriggerOn, When};
-use rb_sim_content::common::{Rarity, SkillCategory, SkillTag};
+use rb_sim_content::common::{Element, Rarity, SkillCategory, SkillTag};
 use rb_sim_content::ids::{BoonId, ClassId, ParamId, SkillId, StatusId};
 use rb_sim_content::items::MAX_ITEM_SETS;
 use rb_sim_content::num::Params;
@@ -48,6 +48,7 @@ const fn when_bit(when: When) -> u8 {
         When::Healthy => 1 << 2,
         When::Injured => 1 << 3,
         When::Barrier => 1 << 4,
+        When::ResourceFull => 1 << 5,
     }
 }
 
@@ -193,6 +194,8 @@ impl CompiledParams {
 pub struct SkillState {
     pub skill: SkillId,
     pub rank: u16,
+    /// The element it deals: its own, or the one an `element` effect gave it.
+    pub element: Element,
     pub params: CompiledParams,
 }
 
@@ -200,6 +203,7 @@ impl SkillState {
     const EMPTY: SkillState = SkillState {
         skill: SkillId(0),
         rank: 0,
+        element: Element::Physical,
         params: CompiledParams::new(),
     };
 }
@@ -703,6 +707,8 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
                     param_fx_len += 1;
                 }
             }
+            // Read per skill below.
+            ResolvedEffect::Element { .. } => {}
             ResolvedEffect::Ranks {
                 skill,
                 category,
@@ -849,10 +855,20 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
             params.set(c_id, (cost * derived.cost_mul).round());
         }
 
+        let element = effects
+            .iter()
+            .rev()
+            .find_map(|&(e, _)| match e {
+                ResolvedEffect::Element { skill, element } if skill == skill_id => Some(element),
+                _ => None,
+            })
+            .unwrap_or(def.element);
+
         if skill_len < MAX_COMPILED_SKILLS {
             skills[skill_len] = SkillState {
                 skill: skill_id,
                 rank,
+                element,
                 params,
             };
             skill_len += 1;

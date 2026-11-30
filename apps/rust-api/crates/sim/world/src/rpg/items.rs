@@ -563,6 +563,10 @@ pub enum ResolvedEffect {
         when: Option<When>,
         actions: TriggerActions,
     },
+    Element {
+        skill: SkillId,
+        element: Element,
+    },
 }
 
 /// Evaluates a content [`Effect`] with runtime roll/potency `x`.
@@ -641,6 +645,7 @@ pub fn resolve_effect(db: &ContentDb, effect: &Effect, x: f32) -> Option<Resolve
                 actions: resolved_actions,
             })
         }
+        &Effect::Element { skill, element } => Some(ResolvedEffect::Element { skill, element }),
     }
 }
 

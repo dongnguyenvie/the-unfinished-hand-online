@@ -13,7 +13,7 @@ use crate::zone::systems::{combat, status};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
 
 /// Puts key passive `key` on the hero.
-fn with_key(h: &mut Hero, key: &str) {
+pub(super) fn with_key(h: &mut Hero, key: &str) {
     let mut sheet = h.w.avatars.sheet[h.i()];
     let tree = build_tree(db(), sheet.class_id);
     assert!(sheet.tree.set_by_key(db(), &tree, key, 1), "{key}");
@@ -21,7 +21,7 @@ fn with_key(h: &mut Hero, key: &str) {
 }
 
 /// Puts a legendary amulet with aspect `key` on the hero.
-fn with_aspect(h: &mut Hero, key: &str) {
+pub(super) fn with_aspect(h: &mut Hero, key: &str) {
     let mut sheet = h.w.avatars.sheet[h.i()];
     let base = ItemBaseId(db().item_bases.find("amulet").unwrap() as u16);
     let mut amulet = ItemInstance::new(900, base, Rarity::Legendary, 1);
@@ -36,20 +36,20 @@ fn with_aspect(h: &mut Hero, key: &str) {
     h.w.set_sheet(h.slot(), &sheet);
 }
 
-fn life(h: &Hero, m: MonsterRef) -> f32 {
+pub(super) fn life(h: &Hero, m: MonsterRef) -> f32 {
     h.w.monsters.life[usize::from(m.slot)].hp
 }
 
-fn dead(h: &Hero, m: MonsterRef) -> bool {
+pub(super) fn dead(h: &Hero, m: MonsterRef) -> bool {
     h.w.monsters.life[usize::from(m.slot)].dead
 }
 
 /// The life of a [`post`]: more than any test's blows take, small enough that an `f32` keeps
 /// the smallest of them.
-const POST: f32 = 1.0e6;
+pub(super) const POST: f32 = 1.0e6;
 
 /// A monster that outlives the test's blows and does the hero no harm.
-fn post(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
+pub(super) fn post(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     let m = h.foe(dx, dz);
     let i = usize::from(m.slot);
     h.w.monsters.life[i].max_hp = POST;
@@ -58,11 +58,11 @@ fn post(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     m
 }
 
-fn hurt(h: &Hero, m: MonsterRef) -> bool {
+pub(super) fn hurt(h: &Hero, m: MonsterRef) -> bool {
     life(h, m) < POST
 }
 
-fn give(h: &mut Hero, m: MonsterRef, key: &str, seconds: f32, potency: f32) {
+pub(super) fn give(h: &mut Hero, m: MonsterRef, key: &str, seconds: f32, potency: f32) {
     let src = Some(h.slot());
     status::apply_monster(
         &mut h.w,
@@ -75,12 +75,12 @@ fn give(h: &mut Hero, m: MonsterRef, key: &str, seconds: f32, potency: f32) {
     );
 }
 
-fn barrier(h: &Hero) -> f32 {
+pub(super) fn barrier(h: &Hero) -> f32 {
     h.w.avatars.life[h.i()].barrier
 }
 
 /// A blow of `amount` on the hero from nobody.
-fn strike_hero(h: &mut Hero, amount: u32) {
+pub(super) fn strike_hero(h: &mut Hero, amount: u32) {
     let i = h.i();
     combat::damage_avatar(&mut h.w, i, amount, NONE, Element::Physical, 0);
 }
@@ -99,7 +99,7 @@ fn friend_has(h: &Hero, b: u16, key: &str) -> bool {
 }
 
 /// Direct hits of the hero on monster `m` over `seconds`, as their damage.
-fn blows(h: &mut Hero, m: MonsterRef, seconds: f32) -> Vec<u32> {
+pub(super) fn blows(h: &mut Hero, m: MonsterRef, seconds: f32) -> Vec<u32> {
     let mut out = Vec::new();
     for _ in 0..(seconds * 20.0).ceil() as u32 {
         h.run(0.05);

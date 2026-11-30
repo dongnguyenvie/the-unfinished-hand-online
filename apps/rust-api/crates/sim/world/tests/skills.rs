@@ -608,13 +608,14 @@ fn emberwright_inkfall_leaves_fire() {
 }
 
 #[test]
-fn emberwright_blizzard_chills_an_area() {
-    let mut t = Arena::new("blizzard");
-    let m = t.foe(5.0, 0.0);
-    t.cast(None, 5.0, 0.0);
-    assert!(t.sees(m, "chill", 1.5));
-    let log = t.run(3.0);
-    assert!(log.hits_on(m) >= 4, "{log:?}");
+fn emberwright_vent_dumps_its_heat_around_it() {
+    let mut t = Arena::new("vent");
+    let near = [t.foe(3.0, 0.0), t.foe(-3.0, 0.0)];
+    let log = t.cast_and_run(None, 1.0, 0.0, 0.8);
+    for m in near {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+    assert!(t.resource() < 1.0e-3, "{}", t.resource());
 }
 
 #[test]
@@ -1082,7 +1083,7 @@ fn emberwright_cinderling_flies_and_burns() {
 }
 
 #[test]
-fn emberwright_flamewreath_burns_and_shields() {
+fn emberwright_flamewreath_burns_and_raises_no_barrier() {
     let mut t = Arena::new("flamewreath");
     let m = t.foe(2.0, 0.0);
     t.cast(None, 1.0, 0.0);
@@ -1093,7 +1094,7 @@ fn emberwright_flamewreath_burns_and_shields() {
         shielded |= t.w.avatars().life[t.i()].barrier > 0.0;
         burnt |= t.on(m, "burn");
     }
-    assert!(log.hits_on(m) >= 1 && shielded && burnt, "{log:?}");
+    assert!(log.hits_on(m) >= 1 && !shielded && burnt, "{log:?}");
 }
 
 #[test]
@@ -1109,6 +1110,8 @@ fn emberwright_emberstep_leaps_and_leaves_fire() {
 #[test]
 fn emberwright_stormcall_strikes_ten_times() {
     let mut t = Arena::new("stormcall");
+    // With no Heat held: each 20 would add a bolt.
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
     let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
     assert_eq!(log.blasts, 10, "{log:?}");
 }
@@ -1123,8 +1126,8 @@ fn emberwright_stormring_follows_and_strikes() {
 }
 
 #[test]
-fn emberwright_glaciate_chills_a_line() {
-    let mut t = Arena::new("glaciate");
+fn emberwright_icelance_rime_fork_chills_a_line_with_a_beam() {
+    let mut t = Arena::with("icelance", "icelance:a");
     let line = [t.foe(3.0, 0.0), t.foe(6.0, 0.0), t.foe(8.0, 0.0)];
     let (log, seen) = cast_watching(&mut t, line[0], 3.0, &["chill"]);
     for m in line {
@@ -1817,7 +1820,7 @@ fn a_cast_trigger_of_an_upgrade_runs() {
 
 #[test]
 fn leaving_takes_the_missiles_and_areas_away() {
-    let mut t = Arena::new("blizzard");
+    let mut t = Arena::new("rainofarrows");
     t.foe(5.0, 0.0);
     t.cast_and_run(None, 5.0, 0.0, 1.0);
     assert_eq!(t.w.skills().areas().len(), 1);

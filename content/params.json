@@ -439,5 +439,53 @@
   },
   {
     "id": "reflectRadius"
+  },
+  {
+    "id": "barrierPerFoe"
+  },
+  {
+    "id": "column"
+  },
+  {
+    "id": "eye"
+  },
+  {
+    "id": "eyeMore"
+  },
+  {
+    "id": "explodeBurning"
+  },
+  {
+    "id": "explodeChilled"
+  },
+  {
+    "id": "freezeAt"
+  },
+  {
+    "id": "freezeFor"
+  },
+  {
+    "id": "lastStun"
+  },
+  {
+    "id": "onFoes"
+  },
+  {
+    "id": "reflectChill"
+  },
+  {
+    "id": "rime"
+  },
+  {
+    "id": "split"
+  },
+  {
+    "id": "splitAt"
+  },
+  {
+    "id": "strikeVent"
+  },
+  {
+    "id": "unitsPerCount"
   }
 ]

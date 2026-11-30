@@ -16,6 +16,7 @@ use rb_sim_content::common::{BaseSlot, Difficulty, Element, Rarity, SkillCategor
 use rb_sim_content::ids::{
     AffixId, AspectId, BoonId, ClassId, ItemBaseId, MaterialId, SkillId, StatusId,
 };
+use rb_sim_content::items::ValueFormat;
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::{
@@ -582,15 +583,16 @@ fn rpg_build_resolves_skills_with_rank_scaling_and_upgrades() {
 
     let b2 = compile_build(db(), &sheet.build_input());
     let eb2 = b2.skill_by_key(db(), "emberbolt").unwrap();
+    // Trefoil, the first fork: three bolts, each for 60%.
     assert_close(
         eb2.params.get_by_key(db(), "count").unwrap(),
-        2.0,
+        3.0,
         1e-6,
         "count r3",
     );
     assert_close(
         eb2.params.get_by_key(db(), "coef").unwrap(),
-        coef1 * 1.2,
+        coef1 * 1.2 * 0.6,
         1e-5,
         "coef r3",
     );
@@ -625,7 +627,8 @@ fn rpg_build_adds_ranks_from_gear_and_applies_aspects_after_upgrades() {
     assert_eq!(eb.rank, 2);
     assert_close(
         eb.params.get_by_key(db(), "count").unwrap(),
-        4.0,
+        // The Trefoil fork's three and the aspect's two.
+        5.0,
         1e-6,
         "count",
     );
@@ -1032,7 +1035,6 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
 
     let bulwark = db().aspects.get(aspect_id("bulwark").index()).unwrap();
     let trefoil = db().aspects.get(aspect_id("trefoil").index()).unwrap();
-    let glacier = db().aspects.get(aspect_id("glacier").index()).unwrap();
     assert_close(
         aspect_value_unit(bulwark.range, bulwark.format, 0.0, 1),
         0.1,
@@ -1058,10 +1060,10 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         "trefoil_1",
     );
     assert_close(
-        aspect_value_unit(glacier.range, glacier.format, 0.5, 25),
+        aspect_value_unit([0.8, 1.5], ValueFormat::Sec, 0.5, 25),
         1.2604,
         1e-5,
-        "glacier_0.5",
+        "seconds_0.5",
     );
 
     let sword25 = ItemInstance::new(1, base_id("sword"), Rarity::Common, 25);
@@ -1089,11 +1091,11 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         assert_eq!(refund_cost(lvl), cost, "refund_cost({lvl})");
     }
 
-    // 18 skills of four nodes each (the Warden's 17, the Glossator's 21 with the drafts), then
-    // the class's passives and key passives.
+    // 18 skills of four nodes each (the Warden's and Emberwright's 17, the Glossator's 21 with
+    // the drafts), then the class's passives and key passives.
     for (key, nodes) in [
         ("warden", 85),
-        ("emberwright", 89),
+        ("emberwright", 85),
         ("strider", 88),
         ("cyborg", 86),
         ("glossator", 98),
@@ -1132,7 +1134,8 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     assert_eq!(eb.rank, 4);
     assert_close(
         eb.params.get_by_key(db(), "coef").unwrap(),
-        2.99,
+        // 2.99 at rank 4, at the Trefoil fork's 60%.
+        1.794,
         1e-5,
         "eb coef",
     );
@@ -1152,7 +1155,8 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     );
     assert_close(
         eb.params.get_by_key(db(), "count").unwrap(),
-        4.0,
+        // The Trefoil fork's three and the aspect's two.
+        5.0,
         1e-5,
         "eb count",
     );

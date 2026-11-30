@@ -5,20 +5,27 @@
 //! what a cast reads before it pays (`point_crit`, `steady`), what vented Heat buys
 //! (`barrierPerUnit`, `freezePerUnit`, a heal's `perUnit`, `bank`) and what bends Overheat
 //! (`noBurn`, `overheat`, `overEcho`), and the channel that drains it (`drain`, [`channel`]).
+//! The Emberwright kit (#261) adds the stats its key passives and Kiln-Heart read around the
+//! overflow (`overflowSeconds`, `overflowBurnLess`, `overflowNova`, `ventAtFull`) and a vent
+//! outside a cast ([`vent`]).
 //!
 //! No allocation: the rules are a slice of the static content, read in place.
 
 use rb_sim_content::combat::{Behavior, Idle, ResourceDef, ResourceRule, SkillDef};
 use rb_sim_content::common::{Element, SkillCategory};
-use rb_sim_content::ids::StatusId;
+use rb_sim_content::ids::{ParamId, StatusId};
 
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{combat, status};
+use crate::zone::systems::{behaviors, combat, status};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
+
+/// The reach of the fire nova of an overflow that starts (`overflowNova`) or that the full
+/// fill vents instead (`ventAtFull`).
+const OVERFLOW_NOVA_RADIUS: f32 = 4.0;
 
 /// The resource of avatar `a`'s class.
 #[inline]
@@ -103,7 +110,8 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize, lost: f32, max_hp: f32, dot: boo
     }
 }
 
-/// After a gain: a fill with an `overflow` rule that reached its max starts to overflow.
+/// After a gain: a fill with an `overflow` rule that reached its max starts to overflow, for
+/// `overflowSeconds` longer. With `ventAtFull` it never does: that much is vented as a nova.
 pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
     let Some(res) = def(w, a) else { return };
     let Some((id, seconds)) = res.rule(|r| match *r {
@@ -114,14 +122,56 @@ pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
     }) else {
         return;
     };
-    let max = w.avatars.build[a].derived.max_resource as f32;
+    let build = &w.avatars.build[a];
+    let max = build.derived.max_resource as f32;
+    let stat = |s| build.totals.add_of(s);
+    let vented = stat(StatId::VentAtFull);
+    let vent_nova = stat(StatId::VentNova);
+    let seconds = seconds + stat(StatId::OverflowSeconds);
+    let opening = stat(StatId::OverflowNova);
     let l = &mut w.avatars.life[a];
     if l.overflow > 0.0 || l.resource < max - 1.0e-3 || seconds <= 0.0 {
+        return;
+    }
+    // The state moves before the nova, whose kills may give resource back.
+    if vented > 0.0 {
+        l.resource = (max - vented).max(0.0);
+        nova(w, a, vent_nova);
         return;
     }
     l.resource = max;
     l.overflow = seconds;
     status::apply_avatar(w, a, id, seconds, 0.0, 1);
+    nova(w, a, opening);
+}
+
+/// A fire nova of `coef` weapon damage around avatar `a`; it fires no triggers.
+fn nova(w: &mut ZoneWorld, a: usize, coef: f32) {
+    if coef > 0.0 && !w.avatars.life[a].dead {
+        behaviors::explode(w, a, None, OVERFLOW_NOVA_RADIUS, coef, Element::Fire);
+    }
+}
+
+/// Takes up to `amount` out of avatar `a`'s resource as a vent, which ends an overflow.
+/// Returns what it took.
+pub(crate) fn vent(w: &mut ZoneWorld, a: usize, amount: f32) -> f32 {
+    let l = &mut w.avatars.life[a];
+    let took = amount.min(l.resource).max(0.0);
+    if took <= 1.0e-3 {
+        return 0.0;
+    }
+    l.resource -= took;
+    if l.overflow > 0.0 {
+        end_overflow(w, a);
+    }
+    took
+}
+
+/// What a vent of the cast's `vent` would take from avatar `a` now (down to `bank`).
+pub(crate) fn ventable(w: &ZoneWorld, a: usize, params: &CompiledParams, k: &SkillKeys) -> f32 {
+    let vent = params.get(k.vent).unwrap_or(0.0).max(0.0);
+    let bank = params.get(k.bank).unwrap_or(0.0).max(0.0);
+    vent.min((w.avatars.life[a].resource - bank).max(0.0))
 }
 
 /// Whether a gain is refused now (overflowing: no resource is gained).
@@ -180,21 +230,29 @@ pub(crate) struct Before {
     pub pierce: u8,
     /// The fill was overflowing (Overheated).
     pub hot: bool,
+    /// The resource held.
+    pub held: f32,
 }
 
-/// Reads the `point_crit` and `steady` rules for a cast of `skill`, before [`pay`].
-pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef) -> Before {
+/// Reads the `point_crit` (with the `pointCrit` stat on top) and `steady` rules for a cast of
+/// `skill` that deals `element`, before [`pay`].
+pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element) -> Before {
     let l = &w.avatars.life[a];
     let mut out = Before {
         hot: l.overflow > 0.0,
+        held: l.resource,
         ..Before::default()
     };
+    let more_crit = w.avatars.build[a].totals.add_of(StatId::PointCrit);
     let Some(res) = def(w, a) else { return out };
     let max = w.avatars.build[a].derived.max_resource as f32;
     for rule in &res.rules {
         match *rule {
-            ResourceRule::PointCrit { element, per_point } if element == skill.element => {
-                out.crit += per_point * l.resource;
+            ResourceRule::PointCrit {
+                element: of,
+                per_point,
+            } if of == element => {
+                out.crit += (per_point + more_crit) * l.resource;
             }
             ResourceRule::Steady {
                 above,
@@ -228,16 +286,23 @@ pub(crate) fn make_steady(w: &mut ZoneWorld, a: usize, seconds: f32) {
     }
 }
 
-/// What a cast buys with the `units` it vented or consumed, and what Overheat adds to it,
-/// written into the cast's own parameters: `barrierPerUnit` (barrier a point), `freezePerUnit`
-/// (seconds of freeze a point), a heal's `perUnit` (life a point) and `overEcho` (a blast cast
-/// while `hot` falls again).
+/// What a cast of `behavior` and `element` by avatar `a` buys with the `units` it vented or
+/// consumed (a beam that vents over its ticks: what it will take), what it read before it paid
+/// and what Overheat adds to it, written into the cast's own parameters: `barrierPerUnit`
+/// (barrier a point), `freezePerUnit` (seconds of freeze a point), a heal's `perUnit` (life a
+/// point), `overEcho` (a blast cast while overflowing falls again), `freezeAt` (from that much
+/// a frost cast Freezes for `freezeFor`), the stats `ventFreeze` and `ventFreezeAt` (any such
+/// cast does), `splitAt` (from that much, `split` missiles or beam heads) and `unitsPerCount`
+/// (one more `count` for each that much held).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn scale(
     w: &ZoneWorld,
+    a: usize,
     params: &mut CompiledParams,
     behavior: Behavior,
+    element: Element,
     units: f32,
-    hot: bool,
+    before: Before,
     k: &SkillKeys,
 ) {
     let heals = behavior == Behavior::Heal;
@@ -253,8 +318,36 @@ pub(crate) fn scale(
         }
     }
     let again = params.get(k.over_echo).unwrap_or(0.0);
-    if hot && again > params.get(k.echo).unwrap_or(0.0) {
+    if before.hot && again > params.get(k.echo).unwrap_or(0.0) {
         params.set(k.echo, again);
+    }
+    let reached = |at: f32| at > 0.0 && units >= at - 1.0e-3;
+    let freeze_at = params.get(k.freeze_at).unwrap_or(0.0);
+    if element == Element::Frost && reached(freeze_at) {
+        let seconds = params.get(k.freeze_for).unwrap_or(0.0);
+        raise(params, w.keys.p.freeze, seconds);
+    }
+    let totals = &w.avatars.build[a].totals;
+    if reached(totals.add_of(StatId::VentFreezeAt)) {
+        raise(params, w.keys.p.freeze, totals.add_of(StatId::VentFreeze));
+    }
+    if reached(params.get(k.split_at).unwrap_or(0.0)) {
+        let split = params.get(k.split).unwrap_or(0.0);
+        raise(params, k.count, split);
+        raise(params, k.heads, split);
+    }
+    let each = params.get(k.units_per_count).unwrap_or(0.0);
+    if each > 0.0 {
+        let more = ((before.held + 1.0e-3) / each).floor().max(0.0);
+        let count = params.get(k.count).unwrap_or(1.0);
+        params.set(k.count, count + more);
+    }
+}
+
+/// Sets `key` to `value` when that is more than it holds.
+fn raise(params: &mut CompiledParams, key: ParamId, value: f32) {
+    if value > params.get(key).unwrap_or(0.0) {
+        params.set(key, value);
     }
 }
 
@@ -262,7 +355,8 @@ pub(crate) fn scale(
 /// what there is), then `fill` and `generate`. Runs `on_spend` on what was spent, the `overflow`
 /// burn of a cast made while overflowing (none while a `noBurn` or `overheat` cast covers it),
 /// and ends the overflow when the cast took resource out. An `overheat` cast then overflows for
-/// its `duration`. Returns the cast's `more` from `perUnit` and the points vented or consumed.
+/// its `duration`. A `rime` beam vents over its ticks, not here. Returns the cast's `more`
+/// from `perUnit` and the points vented or consumed.
 pub(crate) fn pay(
     w: &mut ZoneWorld,
     a: usize,
@@ -271,7 +365,12 @@ pub(crate) fn pay(
 ) -> (f32, f32) {
     let get = |key| params.get(key).unwrap_or(0.0);
     let cost = get(k.cost).max(0.0);
-    let (vent, consume) = (get(k.vent).max(0.0), get(k.consume).max(0.0));
+    let vent = if get(k.rime) > 0.0 {
+        0.0
+    } else {
+        get(k.vent).max(0.0)
+    };
+    let consume = get(k.consume).max(0.0);
     let was_over = w.avatars.life[a].overflow > 0.0;
     let overheat = if get(k.overheat) > 0.0 {
         get(k.duration)
@@ -308,6 +407,8 @@ pub(crate) fn pay(
                 })
             })
             .unwrap_or(0.0);
+        let less = w.avatars.build[a].totals.add_of(StatId::OverflowBurnLess);
+        let burn = burn * (1.0 - less.clamp(0.0, 1.0));
         if burn > 0.0 && w.avatars.life[a].no_burn <= 0.0 {
             let hp = w.avatars.life[a].max_hp * burn;
             combat::damage_avatar(
@@ -365,7 +466,8 @@ pub(crate) fn channel(w: &mut ZoneWorld, a: usize, amount: f32, before: f32) -> 
     took
 }
 
-/// Fills the resource and overflows for `seconds` at the least (an `overheat` cast: Firestorm).
+/// Fills the resource and overflows for `seconds` at the least (an `overheat` cast:
+/// Firestorm).
 fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
     let Some(res) = def(w, a) else { return };
     let Some(id) = res.rule(|r| match *r {
@@ -374,15 +476,23 @@ fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
     }) else {
         return;
     };
-    let max = w.avatars.build[a].derived.max_resource as f32;
+    let build = &w.avatars.build[a];
+    let max = build.derived.max_resource as f32;
+    let opening = build.totals.add_of(StatId::OverflowNova);
+    // `ventAtFull`: an avatar that never overflows is not made to.
+    let never = build.totals.add_of(StatId::VentAtFull) > 0.0;
     let l = &mut w.avatars.life[a];
-    if l.dead {
+    if l.dead || never {
         return;
     }
+    let opens = l.overflow <= 0.0;
     l.resource = max;
     l.overflow = l.overflow.max(seconds);
     let left = l.overflow;
     status::apply_avatar(w, a, id, left, 0.0, 1);
+    if opens {
+        nova(w, a, opening);
+    }
 }
 
 /// Ends an overflow early (a vent or consume during it): the status goes, the timer stops.

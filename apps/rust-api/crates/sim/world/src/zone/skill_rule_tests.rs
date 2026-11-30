@@ -239,11 +239,8 @@ impl Hero {
     }
 
     pub(super) fn before(&self, skill: &str) -> resource::Before {
-        resource::before(
-            &self.w,
-            self.i(),
-            db().skills.get(skill_id(skill).index()).unwrap(),
-        )
+        let def = db().skills.get(skill_id(skill).index()).unwrap();
+        resource::before(&self.w, self.i(), def, def.element)
     }
 
     /// Forgets the monsters' blows: a test that reads the hero's life wants only the burn.
