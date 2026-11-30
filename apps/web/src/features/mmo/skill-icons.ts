@@ -94,8 +94,8 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M9 32l11-18 11 18" stroke="${c}" stroke-width="5"/><path d="M9 32l11-18 11 18"/><path d="M20 3v8M16 7h8" stroke="${RED}" stroke-width="2.4"/>`,
   page: (c) =>
     `<path d="M9 5h22v30H9z" fill="${PAPER}"/><path d="M31 5c-9 3-12 9-11 30l11-9z" fill="${c}"/><path d="M13 12h6M13 18h4M13 24h4" stroke-width="1.4"/>`,
-  margin: (c) =>
-    `<path d="M13 5v30" stroke="${RED}"/><path d="M17 11h17M17 17h12M17 23h17" stroke-width="1.3"/><path d="M5 31c4-12 14-16 22-5M27 26l-1-7M27 26l-7 1" stroke="${c}" stroke-width="3"/>`,
+  transpose: (c) =>
+    `<path d="M5 27c0-18 14-18 15-7s15 11 15-7" stroke="${RED}" stroke-width="3.4"/><path d="M8 33h9M23 7h9" stroke="${c}" stroke-width="4"/><path d="M5 27l-3-6M5 27l6-4M35 13l-6 4M35 13l3 6" stroke-width="1.8"/>`,
   ring: (c) =>
     `<path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke="${c}" stroke-width="4.4"/><path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke-width="1.2"/><circle cx="21" cy="21" r="3.4" fill="${PEN}"/>`,
   underline: (c) =>
@@ -104,6 +104,12 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M10 10c5-2 7 3 2 14M19 10c5-2 7 3 2 14M28 18c4-2 5 2 1 10M34 18c4-2 5 2 1 10" stroke="${c}" stroke-width="4"/><path d="M6 34h22" stroke-dasharray="3 3"/>`,
   palimpsest: (c) =>
     `<path d="M7 11l22-5 5 24-22 5z" fill="${c}"/><path d="M10 9h22v26H10z" fill="${PAPER}" opacity="0.82"/><path d="M14 16h14M14 22h14M14 28h9" stroke-width="1.4"/><path d="M13 31l16-19" stroke="${RED}" stroke-width="2.4"/>`,
+  draftsword: (c) =>
+    `<path d="M9 31L29 9l3 4-20 21z" fill="${c}"/><path d="M12 23l10 10" stroke-width="3"/><path d="M29 9l5-5-2 9" stroke-dasharray="3 2"/><path d="M5 37c8-2 14 1 22-2" stroke-width="1.2" stroke-dasharray="4 3"/>`,
+  draftbow: (c) =>
+    `<path d="M13 4c18 6 18 26 0 32" stroke="${c}" stroke-width="4.4"/><path d="M13 4v32" stroke-width="1.2" stroke-dasharray="3 2"/><path d="M5 20h30M35 20l-6-4M35 20l-6 4M5 20l4-4M5 20l4 4" stroke-width="2"/>`,
+  firstdraft: (c) =>
+    `<path d="M8 5h24v30H8z" fill="${PAPER}"/><circle cx="14" cy="14" r="3" fill="${c}"/><circle cx="26" cy="14" r="3" fill="${c}"/><circle cx="20" cy="23" r="3.6" fill="${c}"/><path d="M14 17v10M26 17v10M20 27v6" stroke-width="1.8"/><path d="M4 38l32-34" stroke="${RED}" stroke-width="2.2" stroke-dasharray="6 3"/>`,
   redpen: (c) =>
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
   blankpage: (c) =>

@@ -4,14 +4,18 @@
 //! both ways, a fall and a timed re-sketch, the leash, PvP through [`pvp::can_damage`] and a
 //! save that rides along every zone transfer.
 //!
-//! The pool is a fixed array: avatar slot `a` owns pet slots `a·3 .. a·3+3`, so a pet slot is
-//! never searched for and never allocated after [`Pets::new`]. After the pet slots comes one
-//! body per avatar for the story companion ([`super::companion`]), which this runtime drives
-//! too; no pet cap counts it. A slot's generation moves on at
-//! every sketch, so the wire and the monster AI tell one companion from the next.
+//! The pool is a fixed array in three blocks. The first holds the Tamer's: avatar slot `a` owns
+//! pet slots `a·3 .. a·3+3`. The second, after every avatar's first block, holds the **sketch
+//! soldiers** (#189, `pool: sketch` in `content/pets.json`): [`SKETCH_SLOTS`] per avatar, drawn
+//! by a skill or a trigger, apart from the Tamer's roster. A soldier has no entry, no bond and
+//! no timer back: it fades after its time or on a fall and is never saved. The third, last,
+//! holds one body per avatar for the story companion ([`super::companion`]); no pet cap counts
+//! it. All blocks share the AI, the damage paths and the wire. Nothing is allocated after
+//! [`Pets::new`]. A slot's generation moves on at every sketch, so the wire and the monster AI
+//! tell one companion from the next.
 
 use rb_sim_content::ContentDb;
-use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetDef, PetPerk};
+use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetDef, PetPerk, PetPool};
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::PetId;
 use rb_sim_math::{len2, sin_cos, sqrt};
@@ -29,6 +33,12 @@ use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss}
 
 /// Companions one avatar keeps at most ([`BASE_SLOTS`] open, the build's `petSlots` the 3rd).
 pub const PET_SLOTS: usize = 3;
+/// Sketch soldiers one avatar has out at most: the skills' caps (3 swordsmen and 2 archers)
+/// beside The First Draft's 6 outside them. A trigger's weak soldiers take what is free and
+/// give way to a skill's.
+pub const SKETCH_SLOTS: usize = 11;
+/// Pool slots per avatar in the two pet blocks (the story companion's is not counted).
+pub const POOL_PER_AVATAR: usize = PET_SLOTS + SKETCH_SLOTS;
 /// Farther than this from the owner, a companion is drawn again at its side (the leash).
 pub const LEASH: f32 = 26.0;
 /// Farther than this, it drops the fight and runs back.
@@ -119,6 +129,54 @@ pub enum PetTarget {
     Avatar(u16),
 }
 
+/// What drew a sketch soldier: it decides which cap it counts against.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DraftSource {
+    /// A skill, under the kind's `cap`.
+    Skill,
+    /// A skill that draws outside the cap (The First Draft).
+    Extra,
+    /// A trigger (the Rough Sketch aspect), under the rule's own cap.
+    Aspect,
+}
+
+/// What makes a pool companion a sketch soldier, fixed when it is drawn.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Soldier {
+    pub source: DraftSource,
+    /// Ticks until it fades.
+    pub left: u32,
+    /// Its share of a full soldier's life and damage (a weak draft is below 1).
+    pub power: f32,
+    /// Life and threat multipliers (Heavy Draft).
+    pub life: f32,
+    pub threat: f32,
+    /// Attack reach multiplier (Long Bow).
+    pub reach: f32,
+    /// The slow its hits leave on monsters, and for how long (Smudged Arrows; 0: none).
+    pub slow: f32,
+    pub slow_dur: f32,
+    /// It bursts in ink when it fades or falls, for this share of its hit (Rough Edges).
+    pub burst: f32,
+}
+
+impl Soldier {
+    /// A full soldier with no upgrade.
+    pub const fn plain(source: DraftSource) -> Self {
+        Self {
+            source,
+            left: 0,
+            power: 1.0,
+            life: 1.0,
+            threat: 1.0,
+            reach: 1.0,
+            slow: 0.0,
+            slow_dur: 0.0,
+            burst: 0.0,
+        }
+    }
+}
+
 /// One companion in the pool.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Pet {
@@ -149,6 +207,8 @@ pub struct Pet {
     pub struck: bool,
     /// Seconds since it last moved (the walk blend on the wire comes from positions).
     pub idle: f32,
+    /// Set for a sketch soldier, `None` for a Tamer's companion.
+    pub soldier: Option<Soldier>,
 }
 
 impl Pet {
@@ -176,6 +236,7 @@ impl Pet {
         action_dur: 0.5,
         struck: false,
         idle: 0.0,
+        soldier: None,
     };
 
     /// Alive and in the world.
@@ -300,8 +361,9 @@ impl PetSave {
 /// The companion pool of a zone.
 #[derive(Clone, Debug)]
 pub struct Pets {
-    /// `owners.len() · PET_SLOTS` companions (avatar `a` owns `a·3 .. a·3+3`), then one
-    /// story companion body per avatar ([`Pets::companion_slot`]).
+    /// `owners.len() · POOL_PER_AVATAR` slots (avatar `a` owns the Tamer's `a·3 .. a·3+3`
+    /// and, after every avatar's, its [`SKETCH_SLOTS`] soldiers, [`Pets::sketch_slot`]), then
+    /// one story companion body per avatar ([`Pets::companion_slot`]).
     pub list: Vec<Pet>,
     pub owners: Vec<PetOwner>,
     /// Per avatar: the nearest monster attacking it this tick, or [`NONE`].
@@ -320,14 +382,17 @@ pub struct Pets {
 impl Pets {
     pub(crate) fn new(db: &ContentDb, avatars: usize) -> Self {
         let sketches = |class| {
-            db.skills
-                .rows()
-                .iter()
-                .any(|s| s.behavior == Behavior::Summon && s.class.index() == class)
+            db.skills.rows().iter().any(|s| {
+                s.behavior == Behavior::Summon
+                    && s.class.index() == class
+                    && s.pet
+                        .and_then(|k| db.pets.get(k.index()))
+                        .is_some_and(|d| d.pool == PetPool::Pet)
+            })
         };
         Self {
             keepers: (0..db.classes.len()).map(sketches).collect(),
-            list: vec![Pet::EMPTY; avatars * (PET_SLOTS + Self::COMPANIONS_PER_AVATAR)],
+            list: vec![Pet::EMPTY; avatars * (POOL_PER_AVATAR + Self::COMPANIONS_PER_AVATAR)],
             hired: vec![companion::Hired::NEW; avatars],
             tamer: db.classes.find("tamer").map(|i| i as u16),
             unlock_flag: db
@@ -349,10 +414,10 @@ impl Pets {
         self.companion_base() + a
     }
 
-    /// The first story companion slot: below it are the Tamer pets.
+    /// The first story companion slot: below it are the Tamer pets and the sketch soldiers.
     #[inline]
     pub fn companion_base(&self) -> usize {
-        self.owners.len() * PET_SLOTS
+        self.owners.len() * POOL_PER_AVATAR
     }
 
     /// Pool slot `p` holds a story companion.
@@ -365,6 +430,22 @@ impl Pets {
     #[inline]
     pub const fn slot_of(a: usize, i: usize) -> usize {
         a * PET_SLOTS + i
+    }
+
+    /// The pool slot of sketch soldier `j` of avatar `a`.
+    #[inline]
+    pub fn sketch_slot(&self, a: usize, j: usize) -> usize {
+        self.owners.len() * PET_SLOTS + a * SKETCH_SLOTS + j
+    }
+
+    /// Pool slot `i` of avatar `a`, `0..POOL_PER_AVATAR`: its companions, then its soldiers.
+    #[inline]
+    pub fn owned_slot(&self, a: usize, i: usize) -> usize {
+        if i < PET_SLOTS {
+            Self::slot_of(a, i)
+        } else {
+            self.sketch_slot(a, i - PET_SLOTS)
+        }
     }
 
     /// Companion `p`, live or a corpse.
@@ -381,6 +462,8 @@ pub(crate) struct PetNumbers {
     pub damage: f32,
     pub armor: f32,
     pub haste: f32,
+    /// The share of the minion weapon share its hits add ([`minions::base`]).
+    pub weapon: f32,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -428,9 +511,13 @@ pub(crate) fn numbers(w: &ZoneWorld, a: usize, p: usize, kind: PetId) -> Option<
     let b = &w.avatars.build[a];
     let t = &b.totals;
     let o = &w.pets.owners[a];
+    let soldier = w.pets.list.get(p).and_then(|x| x.soldier);
     let bond = o.bonds.get(kind.index()).map_or(1, |x| x.level);
     let bond_mul = 1.0 + BOND_STEP * f32::from(bond.saturating_sub(1));
-    let solo = if live_count(w, a) <= 1 {
+    // A soldier takes the owner's minion stats, not what only a roster gets: the lone-companion
+    // bonus and the Tamer's timed boosts.
+    let (power, tough) = soldier.map_or((1.0, 1.0), |s| (s.power, s.life));
+    let solo = if soldier.is_none() && live_count(w, a) <= 1 {
         1.0 + t.add_of(StatId::PetSolo) * t.more_of(StatId::PetSolo)
     } else {
         1.0
@@ -441,9 +528,16 @@ pub(crate) fn numbers(w: &ZoneWorld, a: usize, p: usize, kind: PetId) -> Option<
         * t.more_of(StatId::PetLife)
         * bond_mul
         * solo
-        * (1.0 + vigor * 0.004);
-    let mut more = 1.0 + o.boost.more;
-    let mut haste = 1.0 + o.boost.haste;
+        * (1.0 + vigor * 0.004)
+        * power
+        * tough;
+    let boost = if soldier.is_none() {
+        o.boost
+    } else {
+        PetBoost::default()
+    };
+    let mut more = 1.0 + boost.more;
+    let mut haste = 1.0 + boost.haste;
     if first_live(w, a) == Some(p) {
         more *= 1.0 + o.solo.more;
         haste += o.solo.haste;
@@ -454,13 +548,15 @@ pub(crate) fn numbers(w: &ZoneWorld, a: usize, p: usize, kind: PetId) -> Option<
         * bond_mul
         * solo
         * b.derived.main_mult
-        * more;
+        * more
+        * power;
     let haste = (haste + t.add_of(StatId::PetHaste)) * t.more_of(StatId::PetHaste);
     Some(PetNumbers {
         max_hp: life.max(1.0),
         damage: damage.max(0.0),
         armor: d.armor[0] + d.armor[1] * level,
         haste: haste.clamp(0.3, 3.0),
+        weapon: d.weapon_share * power,
     })
 }
 
@@ -495,8 +591,8 @@ pub const fn bond_to_next(level: u8) -> u32 {
 
 /// A fresh avatar in slot `a`: no companions, default order, bonds from the save (set later).
 pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
-    for i in 0..PET_SLOTS {
-        let p = Pets::slot_of(a, i);
+    for i in 0..POOL_PER_AVATAR {
+        let p = w.pets.owned_slot(a, i);
         let g = w.pets.list[p].generation;
         w.pets.list[p] = Pet {
             generation: g,
@@ -504,7 +600,11 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
         };
     }
     let c = w.pets.companion_slot(a);
-    let g = w.pets.list[c].generation;
+    // The story companion shares its wire id with the first roster slot (a class has one or
+    // the other): both go on from the higher generation, so the next body in either is new.
+    let first = Pets::slot_of(a, 0);
+    let g = w.pets.list[c].generation.max(w.pets.list[first].generation);
+    w.pets.list[first].generation = g;
     w.pets.list[c] = Pet {
         generation: g,
         ..Pet::EMPTY
@@ -515,8 +615,9 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
 
 /// Avatar `a` left: its companions go with it.
 pub(crate) fn leave(w: &mut ZoneWorld, a: usize) {
-    for i in 0..PET_SLOTS {
-        despawn(w, Pets::slot_of(a, i));
+    for i in 0..POOL_PER_AVATAR {
+        let p = w.pets.owned_slot(a, i);
+        despawn(w, p);
     }
     despawn(w, w.pets.companion_slot(a));
     w.pets.owners[a] = PetOwner::NEW;
@@ -525,10 +626,11 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: usize) {
     forget_owner(w, a as u16);
 }
 
-/// Avatar `a` fell: its companions fall with it and come back on their timers.
+/// Avatar `a` fell: its companions fall with it and come back on their timers; its sketch
+/// soldiers are gone.
 pub(crate) fn owner_fell(w: &mut ZoneWorld, a: usize) {
-    for i in 0..PET_SLOTS {
-        let p = Pets::slot_of(a, i);
+    for i in 0..POOL_PER_AVATAR {
+        let p = w.pets.owned_slot(a, i);
         if w.pets.list[p].live() {
             fall(w, p, false);
         }
@@ -667,7 +769,8 @@ pub(super) fn despawn(w: &mut ZoneWorld, p: usize) {
     };
 }
 
-/// Companion `p` falls: a corpse for a moment, its entry's timer starts.
+/// Companion `p` falls (a soldier also when its time is up): a corpse for a moment; a
+/// companion's entry starts its timer.
 fn fall(w: &mut ZoneWorld, p: usize, event: bool) {
     let pet = w.pets.list[p];
     if !pet.live() {
@@ -676,25 +779,30 @@ fn fall(w: &mut ZoneWorld, p: usize, event: bool) {
     let a = pet.owner as usize;
     // Its numbers while it still stands (a burst is a share of its own hit).
     let burst = if event {
-        let v = perk(w, a, pet.kind, PetPerk::Burst);
+        let v = match pet.soldier {
+            Some(s) => s.burst,
+            None => perk(w, a, pet.kind, PetPerk::Burst),
+        };
         numbers(w, a, p, pet.kind)
             .filter(|_| v > 0.0)
             .map(|n| (v, n))
     } else {
         None
     };
-    let resummon = def(w, pet.kind).map_or(10.0, |d| d.resummon);
-    let ticks = skills::ticks(w, resummon) as u32;
-    if w.pets.is_companion(p) {
-        companion::fell(w, a, ticks);
-    } else if let Some(e) = w
-        .pets
-        .owners
-        .get_mut(a)
-        .and_then(|o| o.roster.get_mut(p - Pets::slot_of(a, 0)))
-    {
-        e.respawn = ticks.max(1);
-        e.restore_hp = 1.0;
+    if pet.soldier.is_none() {
+        let resummon = def(w, pet.kind).map_or(10.0, |d| d.resummon);
+        let ticks = skills::ticks(w, resummon) as u32;
+        if w.pets.is_companion(p) {
+            companion::fell(w, a, ticks);
+        } else if let Some(e) = w
+            .pets
+            .owners
+            .get_mut(a)
+            .and_then(|o| o.roster.get_mut(p - Pets::slot_of(a, 0)))
+        {
+            e.respawn = ticks.max(1);
+            e.restore_hp = 1.0;
+        }
     }
     let x = &mut w.pets.list[p];
     x.dead = true;
@@ -715,19 +823,41 @@ fn fall(w: &mut ZoneWorld, p: usize, event: bool) {
     }
 }
 
-/// A fallen companion with the `burst` perk bursts in its element (#203): every foe of its
+/// A fallen companion with the `burst` perk (#203), or a Rough Edges soldier that fades or
+/// falls (#189), bursts in its element: every foe of its
 /// owner within [`BURST_RADIUS`] takes a minion hit of `v` times its own hit (no threat: it is
 /// gone). Monsters only.
 fn burst_on_fall(w: &mut ZoneWorld, p: usize, a: usize, n: &PetNumbers, v: f32) {
     let pet = w.pets.list[p];
     let el = def(w, pet.kind).map_or(Element::Poison, |d| d.element);
     behaviors::blast_event(w, a as u16, pet.x, pet.z, BURST_RADIUS, el);
-    let base = minions::base(w, a, n.damage * v);
+    let base = minions::base(w, a, n.damage * v, n.weapon);
     for m in 0..w.monsters.used.len() {
         if behaviors::near(w, a as u16, m, pet.x, pet.z, BURST_RADIUS) {
             hit_monster(w, p, a, m, base, el, n.damage * 0.1, false);
         }
     }
+}
+
+/// Where pool slot `i` of an owner (`0..POOL_PER_AVATAR`) is drawn and waits, from behind the
+/// owner: `(angle, distance)`. The soldiers fan out in two rows past the companions.
+fn spot(i: usize) -> (f32, f32) {
+    if i < PET_SLOTS {
+        ((i as f32 - 1.0) * 0.8, 1.8 + 0.5 * i as f32)
+    } else {
+        let j = i - PET_SLOTS;
+        let mid = (SKETCH_SLOTS - 1) as f32 * 0.5;
+        ((j as f32 - mid) * 0.42, 2.3 + 0.8 * (j % 2) as f32)
+    }
+}
+
+/// A free place at the owner's side for pool slot `i` of avatar `a`, `r` away.
+fn beside(w: &ZoneWorld, a: usize, i: usize, r: f32, radius: f32) -> (f32, f32) {
+    let mv = w.avatars.mv[a];
+    let ang = mv.yaw + core::f32::consts::PI + spot(i).0;
+    let (s, c) = sin_cos(ang);
+    w.terrain
+        .move_circle(mv.x, mv.z, -s * r, c * r, radius.min(AVATAR_RADIUS))
 }
 
 /// Draws entry `i` of avatar `a` into its pool slot, next to the owner.
@@ -760,17 +890,25 @@ pub(super) fn spawn_body(
     bond: u8,
     restore: f32,
 ) {
+    appear(w, a, i, p, kind, bond, None, restore);
+}
+
+/// Puts a new `kind` into pool slot `p`, formation place `i`, with `hp_frac` of its life.
+#[allow(clippy::too_many_arguments)]
+fn appear(
+    w: &mut ZoneWorld,
+    a: usize,
+    i: usize,
+    p: usize,
+    kind: PetId,
+    bond: u8,
+    soldier: Option<Soldier>,
+    hp_frac: f32,
+) {
     let Some(d) = def(w, kind) else {
         return;
     };
-    let mv = w.avatars.mv[a];
-    // Behind the owner, fanned out by entry.
-    let ang = mv.yaw + core::f32::consts::PI + (i as f32 - 1.0) * 0.9;
-    let (s, c) = sin_cos(ang);
-    let (dx, dz) = (-s * 1.6, c * 1.6);
-    let (x, z) = w
-        .terrain
-        .move_circle(mv.x, mv.z, dx, dz, d.radius.min(AVATAR_RADIUS));
+    let (x, z) = beside(w, a, i, 1.6, d.radius);
     let generation = w.pets.list[p].generation.wrapping_add(1);
     w.pets.list[p] = Pet {
         used: true,
@@ -780,23 +918,101 @@ pub(super) fn spawn_body(
         bond,
         x,
         z,
-        yaw: mv.yaw,
+        yaw: w.avatars.mv[a].yaw,
         radius: d.radius * d.scale.max(0.5),
         hp: 1.0,
         max_hp: 1.0,
         cd: 0.4,
+        soldier,
         ..Pet::EMPTY
     };
     if let Some(n) = numbers(w, a, p, kind) {
         let x = &mut w.pets.list[p];
         x.max_hp = n.max_hp;
-        x.hp = (n.max_hp * restore).max(1.0);
+        x.hp = (n.max_hp * hp_frac).max(1.0);
     }
     w.events.push(
         ZoneEvent::new(ZoneEventKind::PetSummoned, a as u16, p as u16)
             .at(x, z)
             .value(u32::from(kind.0)),
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sketch soldiers (#189)
+
+/// The pool slot a new soldier of `kind` from `source` takes. Under a cap (`source` other than
+/// [`DraftSource::Extra`]) with `cap` of its kind and source out, the one nearest its fade is
+/// drawn again. Else a free slot, then a corpse; a skill's soldier then takes a weak one's
+/// place, or last the place of its own kind of draft nearest its fade. `None`: no room.
+fn draft_slot(
+    w: &ZoneWorld,
+    a: usize,
+    kind: PetId,
+    cap: usize,
+    source: DraftSource,
+) -> Option<usize> {
+    let slots = || (0..SKETCH_SLOTS).map(|j| w.pets.sketch_slot(a, j));
+    let live = |p: usize, from: DraftSource| {
+        let x = &w.pets.list[p];
+        x.soldier.filter(|s| x.live() && s.source == from)
+    };
+    let oldest = |from: DraftSource, of: Option<PetId>| {
+        slots()
+            .filter_map(|p| {
+                let s = live(p, from)?;
+                of.is_none_or(|k| w.pets.list[p].kind == k)
+                    .then_some((s.left, p))
+            })
+            .min()
+            .map(|(_, p)| p)
+    };
+    if source != DraftSource::Extra {
+        let same = slots()
+            .filter(|&p| live(p, source).is_some() && w.pets.list[p].kind == kind)
+            .count();
+        if same >= cap {
+            return oldest(source, Some(kind));
+        }
+    }
+    slots()
+        .find(|&p| !w.pets.list[p].used)
+        .or_else(|| slots().find(|&p| w.pets.list[p].dead))
+        .or_else(|| {
+            (source != DraftSource::Aspect)
+                .then(|| oldest(DraftSource::Aspect, None).or_else(|| oldest(source, None)))
+                .flatten()
+        })
+}
+
+/// Draws `count` sketch soldiers of `kind` for avatar `a`, as `soldier`, for `seconds` (0: the
+/// kind's `fade`), at most `cap` of the kind from this source (a draft outside the cap takes
+/// none).
+pub(crate) fn draft(
+    w: &mut ZoneWorld,
+    a: usize,
+    kind: PetId,
+    count: u32,
+    cap: usize,
+    seconds: f32,
+    soldier: Soldier,
+) {
+    let Some(d) = def(w, kind).filter(|d| d.pool == PetPool::Sketch) else {
+        return;
+    };
+    if !w.avatars.used.get(a).copied().unwrap_or(false) || w.avatars.life[a].dead {
+        return;
+    }
+    let seconds = if seconds > 0.0 { seconds } else { d.fade };
+    let left = skills::ticks(w, seconds).max(1) as u32;
+    for _ in 0..count.min(SKETCH_SLOTS as u32) {
+        let Some(p) = draft_slot(w, a, kind, cap, soldier.source) else {
+            return;
+        };
+        despawn(w, p);
+        let i = PET_SLOTS + (p - w.pets.sketch_slot(a, 0));
+        appear(w, a, i, p, kind, 1, Some(Soldier { left, ..soldier }), 1.0);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -882,8 +1098,8 @@ pub(crate) fn order(w: &mut ZoneWorld, a: usize, order: PetOrder, focus: Option<
         PetOrder::Attack => {
             o.focus = focus.or(w.avatars.act[a].target);
             let f = o.focus;
-            for i in 0..PET_SLOTS {
-                let p = Pets::slot_of(a, i);
+            for i in 0..POOL_PER_AVATAR {
+                let p = w.pets.owned_slot(a, i);
                 let x = &mut w.pets.list[p];
                 if x.live()
                     && let Some(t) = f
@@ -895,8 +1111,9 @@ pub(crate) fn order(w: &mut ZoneWorld, a: usize, order: PetOrder, focus: Option<
         }
         PetOrder::Guard | PetOrder::Heel => {
             o.focus = None;
-            for i in 0..PET_SLOTS {
-                let x = &mut w.pets.list[Pets::slot_of(a, i)];
+            for i in 0..POOL_PER_AVATAR {
+                let p = w.pets.owned_slot(a, i);
+                let x = &mut w.pets.list[p];
                 if x.live() {
                     x.target = PetTarget::None;
                     x.action = false;
@@ -949,14 +1166,9 @@ pub(crate) fn taunted_to(w: &mut ZoneWorld, m: usize, p: usize) -> Option<(f32, 
     Some((pet.x, pet.z, pet.radius))
 }
 
-/// Draws live companion `p` (entry `i` of avatar `a`) again at its owner's side.
+/// Draws live companion `p` (pool slot `i` of avatar `a`) again at its owner's side.
 fn redraw_at_side(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
-    let mv = w.avatars.mv[a];
-    let pet = w.pets.list[p];
-    let ang = mv.yaw + core::f32::consts::PI + (i as f32 - 1.0) * 0.9;
-    let (s, c) = sin_cos(ang);
-    let r = pet.radius.min(AVATAR_RADIUS);
-    let (x, z) = w.terrain.move_circle(mv.x, mv.z, -s * 1.6, c * 1.6, r);
+    let (x, z) = beside(w, a, i, 1.6, w.pets.list[p].radius);
     let q = &mut w.pets.list[p];
     q.x = x;
     q.z = z;
@@ -969,8 +1181,8 @@ fn redraw_at_side(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
 /// Every live companion of `a` jumps to its side (`recall`). With `taunt` seconds, the foes
 /// within `radius` of where one arrives attack that companion.
 pub(crate) fn recall(w: &mut ZoneWorld, a: usize, taunt: f32, radius: f32) {
-    for i in 0..PET_SLOTS {
-        let p = Pets::slot_of(a, i);
+    for i in 0..POOL_PER_AVATAR {
+        let p = w.pets.owned_slot(a, i);
         if !w.pets.list[p].live() {
             continue;
         }
@@ -1245,7 +1457,7 @@ fn strike_monster(
     el: Element,
 ) -> f32 {
     let roll = 0.9 + w.rng_combat.next_f32() * 0.2;
-    let base = minions::base(w, a, n.damage * roll);
+    let base = minions::base(w, a, n.damage * roll, n.weapon);
     hit_monster(w, p, a, m, base, el, n.damage * 0.1, true);
     base
 }
@@ -1269,7 +1481,8 @@ fn hit_monster(
     let hp_frac = pet.hp / pet.max_hp.max(1.0);
     let res = minions::hit_monster(w, a, m, base, el, hp_frac, distance);
     if threat {
-        let taunt = def(w, pet.kind).map_or(1.0, |d| d.taunt);
+        let taunt =
+            def(w, pet.kind).map_or(1.0, |d| d.taunt) * pet.soldier.map_or(1.0, |s| s.threat);
         // The companion draws threat onto itself; the owner gets the credit (xp, loot, quests).
         let ai = &mut w.monsters.ai[m];
         let tag = p as u16 + 1;
@@ -1290,6 +1503,13 @@ fn hit_monster(
     if el == Element::Poison && !w.monsters.life[m].dead {
         let k = w.keys.s.poison;
         status::apply_monster(w, m, k, 3.0, poison, 1, Some(a as u16));
+    }
+    if let Some(s) = pet.soldier
+        && s.slow > 0.0
+        && !w.monsters.life[m].dead
+    {
+        let k = w.keys.s.slow;
+        status::apply_monster(w, m, k, s.slow_dur, s.slow, 1, Some(a as u16));
     }
 }
 
@@ -1375,7 +1595,7 @@ fn strike_avatar(w: &mut ZoneWorld, p: usize, a: usize, b: usize, n: &PetNumbers
     if !pvp::can_damage(w, a, b) {
         return;
     }
-    let base = minions::base(w, a, n.damage) * PVP_SCALE;
+    let base = minions::base(w, a, n.damage, n.weapon) * PVP_SCALE;
     let hp_frac = pet.hp / pet.max_hp.max(1.0);
     pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z, hp_frac);
 }
@@ -1599,8 +1819,8 @@ pub fn run(w: &mut ZoneWorld) {
             w.pets.owners[a].focus = None;
         }
         upkeep(w, a);
-        for i in 0..PET_SLOTS {
-            let p = Pets::slot_of(a, i);
+        for i in 0..POOL_PER_AVATAR {
+            let p = w.pets.owned_slot(a, i);
             if !w.pets.list[p].used {
                 continue;
             }
@@ -1610,6 +1830,14 @@ pub fn run(w: &mut ZoneWorld) {
                     despawn(w, p);
                 }
                 continue;
+            }
+            if let Some(s) = &mut w.pets.list[p].soldier {
+                s.left = s.left.saturating_sub(1);
+                if s.left == 0 {
+                    // Its time is up: it smudges away.
+                    fall(w, p, true);
+                    continue;
+                }
             }
             step(w, a, i, p);
         }
@@ -1657,6 +1885,11 @@ fn upkeep(w: &mut ZoneWorld, a: usize) {
             sketch(w, a, i);
         }
     }
+}
+
+/// A companion's attack reach from its body's edge (Long Bow stretches a soldier's).
+fn range_of(d: &PetDef, pet: &Pet) -> f32 {
+    d.range * pet.soldier.map_or(1.0, |s| s.reach)
 }
 
 /// One companion's tick.
@@ -1744,7 +1977,7 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
             }
             w.pets.list[p].target = t;
             if let Some((tx, tz, tr)) = target_pos(w, a, t) {
-                let reach = d.range + tr + w.pets.list[p].radius;
+                let reach = range_of(d, &w.pets.list[p]) + tr + w.pets.list[p].radius;
                 let q = w.pets.list[p];
                 let dist = sqrt(len2(tx - q.x, tz - q.z));
                 if dist <= reach {
@@ -1764,9 +1997,8 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
             } else {
                 // Follow: a spot behind the owner, fanned out by entry.
                 w.pets.list[p].state = PetState::Follow;
-                let ang = mv.yaw + core::f32::consts::PI + (i as f32 - 1.0) * 0.8;
-                let (s, c) = sin_cos(ang);
-                let r = 1.8 + 0.5 * i as f32;
+                let (off, r) = spot(i);
+                let (s, c) = sin_cos(mv.yaw + core::f32::consts::PI + off);
                 let (fx, fz) = (mv.x - s * r, mv.z + c * r);
                 if len2(fx - pet.x, fz - pet.z) > 1.0 {
                     goal = Some((fx, fz, 0.3));
@@ -1796,8 +2028,10 @@ fn walk(w: &mut ZoneWorld, a: usize, p: usize, speed: f32, goal: Option<(f32, f3
         }
     }
     // Apart from the owner's other companions and off the owner's body.
-    for j in 0..PET_SLOTS {
-        let q = Pets::slot_of(a, j);
+    let kin = (0..POOL_PER_AVATAR)
+        .map(|j| w.pets.owned_slot(a, j))
+        .chain([w.pets.companion_slot(a)]);
+    for q in kin {
         if q == p || !w.pets.list[q].live() {
             continue;
         }
@@ -1849,7 +2083,7 @@ pub(super) fn land_attack(w: &mut ZoneWorld, a: usize, p: usize, d: &PetDef, n: 
         return;
     };
     // A melee bite misses a foe that stepped out of reach; a shot does not.
-    let reach = d.range + tr + pet.radius + 0.5;
+    let reach = range_of(d, &pet) + tr + pet.radius + 0.5;
     if d.attack == PetAttack::Melee && len2(tx - pet.x, tz - pet.z) > reach * reach {
         if let PetTarget::Avatar(b) = pet.target {
             combat::miss_avatar(w, b as usize, miss::DODGED);
@@ -1965,13 +2199,16 @@ pub(crate) fn hash(h: &mut StateHasher, w: &ZoneWorld) {
             h.u32(e.respawn);
             h.u32(e.town);
         }
-        for i in 0..PET_SLOTS {
-            let x = &w.pets.list[Pets::slot_of(a, i)];
+        for i in 0..POOL_PER_AVATAR {
+            let x = &w.pets.list[w.pets.owned_slot(a, i)];
             if x.used {
                 h.f32(x.x);
                 h.f32(x.z);
                 h.f32(x.hp);
                 h.u32(u32::from(x.generation));
+                if let Some(s) = x.soldier {
+                    h.u32(s.left);
+                }
             }
         }
     }

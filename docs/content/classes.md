@@ -44,8 +44,9 @@ Skills read the resource through **spend parameters** ★ (data, any damage beha
 consumed), `minUnit` (cannot cast under N). `cost` and `generate` stay for pools.
 
 **Built** (#205): the rules and spend parameters above, `systems/resource.rs`, the format in
-[content/README.md](../../content/README.md). Not built from this section yet: Rapport starting at 50 (it starts
-full), the Steady, Pointed and Blot signatures, and `perUnit` on heals and barriers (it raises damage only). Where the
+[content/README.md](../../content/README.md). **Built** (#204): the Steady signature (rule `steady`), storm crit per
+Heat (rule `point_crit`) and `perUnit` on heals (a Barrier from vented points is `barrierPerUnit`). Not built from
+this section yet: Rapport starting at 50 (it starts full) and the Pointed and Blot signatures. Where the
 build differs (cooldowns on the fill classes' heavy skills, `minUnit` on frost spenders), see
 [decisions.md](../decisions.md).
 
@@ -533,6 +534,8 @@ weapon and Marked) and #203 (companion items). Without #202 no Tamer build here 
 
 - They reuse the companion system (`pets.rs`, `PetDef`) with `pool: sketch`: their own cap, not the Tamer's slots,
   not saved (they fade on a zone change), no bond levels. They take the owner's damage path from #202.
+- Built in #189 (`docs/decisions.md`): the three skills, their forks and Rough Sketch. With #205's fill resource, each of the
+  two drafts spends 30 Wet Ink (`consume` and `minUnit`; 24 enhanced); The First Draft has only its cooldown. Transpose (#204) swaps with a soldier too, with Reorder. Draftsmanship, the Smudged aspect and Pentimento are not built.
 - Any class can call weaker ones through the aspect below. Kinds: 4 companions + 2 soldiers = 6 of
   `MAX_PET_KINDS` 8.
 

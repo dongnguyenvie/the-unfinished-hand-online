@@ -66,6 +66,17 @@ pub enum TriggerAction {
         pct: Num,
         duration: Num,
     },
+    /// Draws weak sketch soldiers (#189): `count` of `pet` (a [`PetPool::Sketch`] kind), at
+    /// `power` of their own life and damage, for `duration` seconds, at most `cap` of them at
+    /// once from triggers.
+    Sketch {
+        pet: PetId,
+        #[serde(default = "one")]
+        count: u8,
+        cap: u8,
+        power: Num,
+        duration: Num,
+    },
 }
 
 const fn one() -> u8 {
@@ -132,9 +143,10 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 17 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
-    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally }
+    /// The 18 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
+    /// `swap` trades places with a companion, a soldier or a monster (`classes.md` §2.2).
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap }
 );
 closed!(Anim {
     Swing,
@@ -182,6 +194,10 @@ pub struct SkillDef {
     /// The companion a `summon` skill sketches to life.
     #[serde(default)]
     pub pet: Option<PetId>,
+    /// A second kind a `summon` skill of sketch soldiers draws beside `pet` (its `escorts`
+    /// parameter says how many).
+    #[serde(default)]
+    pub escort: Option<PetId>,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -264,6 +280,18 @@ pub enum ResourceRule {
     },
     /// Under `below` of the max, casts take `slow` longer (1 + slow).
     Throttle { below: f32, slow: f32 },
+    /// A cast of `element` gets `per_point` crit chance for each point held when it starts
+    /// (Heat: storm leaves it alone and reads it).
+    PointCrit { element: Element, per_point: f32 },
+    /// Steady: at `above` of the max when a cast starts, or while `status` holds (a skill gave
+    /// it), the cast gets `crit` crit chance and a core projectile goes through `pierce` more
+    /// foes.
+    Steady {
+        above: f32,
+        crit: f32,
+        pierce: u8,
+        status: StatusId,
+    },
 }
 
 /// A class resource (text `class.<id>.resource`).
@@ -352,6 +380,10 @@ pub struct CastBonus {
     pub more: Option<f32>,
     #[serde(default)]
     pub crit: Option<f32>,
+    /// The missiles go through this many more foes. A bonus with `pierce` is only for a
+    /// `projectile` cast: no other cast uses it up.
+    #[serde(default)]
+    pub pierce: Option<u8>,
     pub consume: bool,
 }
 
@@ -420,8 +452,24 @@ closed!(
     PetPerk { Cleave, Pierce, Burst, Shield }
 );
 
-/// A tamer companion (text `pet.<id>.name`, `.desc`; `docs/content/variety.md`). Numbers at
-/// level 1 and per tamer level: `value = base + per_level · (level − 1)`.
+/// Which pool a companion kind is drawn into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PetPool {
+    /// A Tamer companion: a roster entry of the keeper, re-sketched on a timer, bonded and saved.
+    #[default]
+    Pet,
+    /// A sketch soldier (#189): its own cap, apart from the Tamer's slots; it fades after
+    /// `fade` seconds or on a fall, never comes back on its own and is never saved.
+    Sketch,
+}
+
+const fn whole() -> f32 {
+    1.0
+}
+
+/// A companion or sketch soldier (text `pet.<id>.name`, `.desc`; `docs/content/variety.md`).
+/// Numbers at level 1 and per owner level: `value = base + per_level · (level − 1)`.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PetDef {
@@ -446,10 +494,20 @@ pub struct PetDef {
     pub cooldown: f32,
     /// Threat its damage draws onto itself, as a multiple of the damage.
     pub taunt: f32,
-    /// Seconds before a fallen companion is sketched again.
+    /// Seconds before a fallen companion is sketched again (`pet` pool only).
+    #[serde(default)]
     pub resummon: f32,
-    /// The most of this kind one tamer keeps at once (the build's slots cap it too).
+    /// The most of this kind one owner keeps at once: a Tamer's companions (the build's slots
+    /// cap them too) or a skill's sketch soldiers (an ultimate draws outside it).
     pub cap: u8,
+    #[serde(default)]
+    pub pool: PetPool,
+    /// Seconds a sketch soldier lasts (`sketch` pool only).
+    #[serde(default)]
+    pub fade: f32,
+    /// The share of the minion weapon share (`minions::WEAPON_SHARE`) each of its hits adds.
+    #[serde(default = "whole")]
+    pub weapon_share: f32,
     /// The pencil look: the archetype draws these three colours.
     pub pencils: [Rgb; 3],
     pub scale: f32,

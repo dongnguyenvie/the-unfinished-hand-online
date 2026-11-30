@@ -89,8 +89,9 @@ const _: () = assert!(
 /// end of `Journal`, event kind 48 and the transfer refusals 12 and 13, with 3 now `INSTANCE`;
 /// the ink flood: the flood block at the end of the `ENDGAME` owner section, `ActionOp::InkChest`
 /// and the two ink quest codes; the story companion: five `InvAction`s, its
-/// block at the end of the `PETS` owner section, gear item slots 56 and 57 and a second block of
-/// companion wire ids).
+/// block at the end of the `PETS` owner section and gear item slots 56 and 57; sketch soldiers:
+/// the companion id block holds 14 slots an avatar, ids `2240..4032`, and a story companion
+/// takes its avatar's first one).
 pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0019;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.

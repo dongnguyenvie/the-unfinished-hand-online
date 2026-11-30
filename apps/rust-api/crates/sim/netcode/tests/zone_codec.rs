@@ -1090,8 +1090,9 @@ fn the_story_companion_crosses_the_wire() {
     frame.fill(&world);
     let ids = frame.pets_of(a);
     let id = ids[3];
-    let avatars = world.avatars().used.len() as u16;
-    assert_eq!(id, PET_BASE + avatars * 3 + a);
+    // It takes its avatar's first roster id, which only the Tamer fills.
+    assert_eq!(id, PET_BASE + a * 3);
+    assert_eq!(ids[..3], [u16::MAX; 3]);
     assert_eq!(frame.get(id).unwrap().kind, ZKind::Pet as u8);
     let info = frame.info(&world, id).unwrap();
     assert_eq!(info.def, COMPANION_KIND + 1);
@@ -1158,6 +1159,82 @@ fn the_story_companion_crosses_the_wire() {
             Ok(ZoneCommandKind::Inventory(op)) if op == sim
         ));
     }
+}
+
+#[test]
+fn a_story_companion_stays_beside_the_sketch_soldiers() {
+    use rb_sim_netcode::zone::{PET_BASE, ZKind};
+    use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
+    use rb_sim_world::zone::CastRequest;
+    use rb_sim_world::zone::systems::companion::{COMPANION_KIND, CompanionSave, UNLOCK_FLAG};
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let (x, z) = spawn(&terrain);
+    let mut world = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(3)
+        },
+        db(),
+        terrain,
+    )
+    .unwrap();
+    let class = ClassId(db().classes.find("glossator").unwrap() as u16);
+    let mut rng = Pcg32::new(1, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = 60;
+    let tree = build_tree(db(), class);
+    sheet.tree = TreeAllocation::new();
+    assert!(sheet.tree.set_by_key(db(), &tree, "draft_sword", 1));
+    sheet.bar = [None; BAR_SIZE];
+    sheet.bar[1] = Some(rb_sim_content::ids::SkillId(
+        db().skills.find("draft_sword").unwrap() as u16,
+    ));
+    let a = world.join_avatar(&sheet, x, z).unwrap();
+    let mut log = *world.quests(a).unwrap();
+    log.flags.set(db().flags.find(UNLOCK_FLAG).unwrap());
+    world.set_quests(a, &log);
+    world.set_companion(
+        a,
+        &CompanionSave {
+            role: 1,
+            ..CompanionSave::EMPTY
+        },
+    );
+    world.tick();
+    let mut frame = ZoneFrame::new();
+    frame.fill(&world);
+    let companion = frame.pets_of(a)[3];
+    assert_eq!(companion, PET_BASE + a * 3);
+    let generation = frame.get(companion).unwrap().generation;
+
+    world.set_vitals(a, 1.0e9, 1.0e9);
+    world.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Cast(CastRequest {
+            slot: 1,
+            target: None,
+            point: None,
+        }),
+    }]);
+    for _ in 0..30 {
+        world.tick();
+    }
+    frame.fill(&world);
+    let ids = frame.pets_of(a);
+    assert_eq!(ids, [u16::MAX, u16::MAX, u16::MAX, companion]);
+    assert_eq!(frame.get(companion).unwrap().generation, generation);
+    let info = frame.info(&world, companion).unwrap();
+    assert_eq!(info.def, COMPANION_KIND + 1);
+    // The soldier has its own id, after every avatar's roster ids.
+    let avatars = world.avatars().used.len() as u16;
+    let soldier = PET_BASE + avatars * 3 + a * 11;
+    let e = frame.get(soldier).unwrap();
+    assert_eq!(e.kind, ZKind::Pet as u8);
+    assert_eq!(
+        frame.info(&world, soldier).unwrap().value,
+        u32::from(avatar_wire(a))
+    );
 }
 
 /// A quest NPC can take the slot another one left between two frames. Its generation moves on,

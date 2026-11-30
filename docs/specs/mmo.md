@@ -939,7 +939,9 @@ own: `other` 1 in time, `value` the keystone it holds now, then the clear time i
 …0008.
 
 **As built (the Tamer, [variety.md](../content/variety.md)).** `ZKind::Pet` (6) is a tamer companion: wire ids
-2240..2624 (2240..2752 since §13.10; one block of three per avatar slot: avatar · 3 + roster entry), `EntityInfo` `def` its `pets.json` row,
+2240..4032 (the pool slot: first one block of three per avatar slot, avatar · 3 + roster entry, then one block of
+11 sketch soldiers per avatar slot, #189; a story companion takes its avatar's first roster id, §13.10;
+`ZONE_WIRE_FINGERPRINT` …0019), `EntityInfo` `def` its `pets.json` row,
 `level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
 companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
 `ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
@@ -1043,9 +1045,9 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
   `FrameHeader.zone_offset` (was `reserved`) points at a `ZoneMeta` array, one entry per instance slot:
   `archetype` = def | level << 16 | rank << 24, `look`, `action` = action | (phase × 255) << 8 | status << 16,
   `state` = hp × 255 | flags << 16.
-- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 752) uses the wire id as the instance slot. The static
+- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 4 032) uses the wire id as the instance slot. The static
   ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240,
-  companions 2240..2752 (pets, then story companions, §13.10).
+  companions 2240..4032 (pets, sketch soldiers and story companions, §13.10).
   `ZoneMissile` and `ZoneArea` both cover the hazard block, and the renderer draws an instance only when its
   `Meta.kind` is the range's kind.
 - Pose: x = zone x, y = −zone z, z = terrain height, rot = −yaw − π/2. The statics carry no walls (the terrain comes
@@ -1680,8 +1682,15 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - **Mobility and defensive rules** (#204, first half; [classes.md §2.2](../content/classes.md)) are parameters
   on the existing behaviours: `taunt`, `carry`, `reflect`, `rewind`, `allies`, the movement trail (`trail`,
   `trailCoef`, `trailSlow`, `trailDur`), `dropThreat` and `recall`. Taunt and `dropThreat` act on monsters only,
-  never on players, and nothing is reflected to a player. `swap`, `inscribe`, the new resources and the
-  Emberwright's rules are not built yet.
+  never on players, and nothing is reflected to a player.
+- **Mobility and class rules, second half** (#204): the `swap` behaviour (the caster and its partner trade places:
+  the caster's companion; with `with` 1 or more also a sketch soldier of theirs, with 2 also a monster, nearest the aimed point within `range`; every grid
+  cell on the straight line between them must be walkable; players, bosses and monsters that cannot be knocked back
+  stay; with no partner the cast does not happen), skill `charges`, Scamper and Transpose on it, the Emberwright's
+  Heat rules (storm reads Heat as crit, frost damage and Frost Ward's Barrier grow with what is vented, Gale Step's
+  fire line, Cauterize, Flame Wreath and Firestorm against the self-burn, Inkfall twice while Overheated, Deep
+  Freeze longer) and the Strider's Steady (resource rule `steady`, `CastBonus.pierce`) and Breath refills.
+  `inscribe` is not built; the sketch soldiers are #189.
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
@@ -1722,8 +1731,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   (once per 0.2 s), spent by commands and sketches. Glossator Wet Ink: fill, casts write it, dries 10/s 2.5 s after
   the last cast, Strikethrough spends all of it (+1.2 % per point, at least 20). Cyborg Compute: pool, casts are 30 %
   slower under 25 %. The hero plate draws a fill with quarter marks, a throttle line, and an overflow warning near
-  the top and while it burns. Not built yet: the signature statuses (Steady, Pointed, Blot at 80+ ink), `perUnit` on
-  heals and barriers, the storm crit per Heat.
+  the top and while it burns, and Steady's line at 80 Breath. Not built yet: the Pointed and Blot (at 80+ ink)
+  signatures.
 
 ### 13.4 Loot (Diablo-style)
 
@@ -1908,8 +1917,9 @@ foreign-uid refusal and the handoff cover them. The shape check refuses another 
 `CompanionUnequip{slot}`), answered by `OpResult` like any inventory step. The `PETS` owner section ends with 11
 bytes: `flags (1 unlocked, 2 stepped back) · role · picks · free points · hp · weapon % · relic % (u8 each) ·
 ready tick u32` (`OWNER_STATE_MAX` 640). `OwnerGear` item slots 56 and 57 are the held items. The body is a
-`ZKind::Pet` entity (`EntityInfo` `def` = `0x100 + role`) in a second block of companion wire ids, which grows the
-block to 2240..2752 (`ZONE_INSTANCE_CAP` 2 752, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
+`ZKind::Pet` entity (`EntityInfo` `def` = `0x100 + role`). Its wire id is its avatar's first roster id: only the
+Tamer fills those, and the Tamer has no story companion. The companion block is 2240..4032 since #189
+(`ZONE_INSTANCE_CAP` 4 032, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
 
 **Client.** A one-button frame under the hero plate (where a Tamer's pet frames are) opens one sheet on desktop and
 phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look.

@@ -30,6 +30,7 @@ pub(crate) fn fill_up(w: &mut ZoneWorld, a: usize) {
     l.hurt_t = 10.0;
     l.cast_t = 10.0;
     l.overflow = 0.0;
+    l.no_burn = 0.0;
 }
 
 /// The respawn system.
@@ -86,6 +87,7 @@ fn revive(w: &mut ZoneWorld, a: usize) {
     l.hurt_t = 10.0;
     l.cast_t = 10.0;
     l.overflow = 0.0;
+    l.no_burn = 0.0;
     skills::waystone_refill(w, a);
     pvp::revived(w, a);
     w.events

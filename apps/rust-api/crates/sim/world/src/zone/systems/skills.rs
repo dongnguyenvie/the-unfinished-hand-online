@@ -20,9 +20,9 @@ use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
 use crate::zone::state::{Cast, MonsterRef, NONE};
 use crate::zone::systems::behaviors::DashMove;
-use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Pending, Shot, Trap};
+use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::movement::yaw_from_dir;
-use crate::zone::systems::{combat, monster_ref_live, mounts, resource, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -104,9 +104,13 @@ pub(crate) struct CastCtx {
     /// The compiled skill parameters at the time of the cast.
     pub params: CompiledParams,
     pub aim: Aim,
-    /// Bonuses from consumed cast-bonus statuses.
+    /// Bonuses from consumed cast-bonus statuses (and, for `crit`, the resource rules).
     pub more: f32,
     pub crit: f32,
+    /// Foes more its missiles go through.
+    pub pierce: u8,
+    /// Whom a `swap` trades places with, found when it was cast.
+    pub partner: Partner,
 }
 
 impl CastCtx {
@@ -162,6 +166,14 @@ skill_keys! {
     pct_per_foe => "pctPerFoe", recall => "recall", reflect => "reflect", rewind => "rewind",
     shelter => "shelter", trail => "trail", trail_coef => "trailCoef", trail_dur => "trailDur",
     trail_slow => "trailSlow",
+    bank => "bank", barrier_per_unit => "barrierPerUnit", freeze_per_unit => "freezePerUnit",
+    no_burn => "noBurn", over_echo => "overEcho", overheat => "overheat",
+    trail_haste => "trailHaste", trail_length => "trailLength",
+    nock => "nock", refill => "refill", steady => "steady",
+    charges => "charges", swap_range => "range", swap_with => "with",
+    // Sketch soldiers (#189).
+    escorts => "escorts", ink_burst => "inkBurst", outside => "outside",
+    pet_range => "petRange", threat => "threat", toughness => "toughness",
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -285,6 +297,8 @@ pub struct Skills {
     pub(crate) keys: SkillKeys,
     pub(crate) haste: StatusId,
     pub(crate) marked: StatusId,
+    /// The next missile goes through more foes (`nock`).
+    pub(crate) nocked: StatusId,
     /// Position of each skill among its class's skills, by skill id.
     ordinal: Vec<u8>,
     pub(crate) avatars: Vec<AvatarSkills>,
@@ -326,6 +340,7 @@ impl Skills {
             keys: SkillKeys::resolve(db),
             haste: status("haste")?,
             marked: status("marked")?,
+            nocked: status("nocked")?,
             ordinal,
             avatars: vec![AvatarSkills::new(); max_avatars],
             rewind: vec![Rewind::EMPTY; max_avatars],
@@ -429,6 +444,14 @@ fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
     ticks(w, seconds).min(u64::from(u16::MAX)) as u16
 }
 
+/// The cooldown that may still run while a skill with `charges` has one left.
+fn spare_ticks(w: &ZoneWorld, params: &CompiledParams) -> u16 {
+    let k = &w.skills.keys;
+    let extra = (params.get(k.charges).unwrap_or(1.0).round() - 1.0).clamp(0.0, 8.0) as u16;
+    let one = short_ticks(w, params.get(k.cooldown).unwrap_or(0.0));
+    one.saturating_mul(extra)
+}
+
 /// `dirFromYaw`.
 #[inline]
 pub(crate) fn dir_from_yaw(yaw: f32) -> (f32, f32) {
@@ -448,13 +471,7 @@ impl ZoneWorld {
 
     /// Seconds until avatar `slot` may cast `skill` again.
     pub fn cooldown_left(&self, slot: u16, skill: SkillId) -> f32 {
-        match (
-            self.skills.avatars.get(slot as usize),
-            self.skills.ordinal.get(skill.index()),
-        ) {
-            (Some(s), Some(&o)) => f32::from(s.cooldowns[o as usize]) * self.dt,
-            _ => 0.0,
-        }
+        f32::from(self.cooldown_ticks(slot, skill)) * self.dt
     }
 
     /// What the wire and the client's prediction need of avatar `slot`'s skill state: the dash in
@@ -471,13 +488,22 @@ impl ZoneWorld {
             })
     }
 
-    /// Ticks left on bar skill `ordinal` (the skill's position among its class's skills).
+    /// Ticks until `skill` is ready again. With `charges`, the ticks until the next one is
+    /// back: 0 while one is left.
     pub fn cooldown_ticks(&self, slot: u16, skill: SkillId) -> u16 {
         match (
             self.skills.avatars.get(slot as usize),
             self.skills.ordinal.get(skill.index()),
         ) {
-            (Some(s), Some(&o)) => s.cooldowns[o as usize],
+            (Some(s), Some(&o)) => {
+                let spare = self
+                    .avatars
+                    .build
+                    .get(slot as usize)
+                    .and_then(|b| b.skill(skill))
+                    .map_or(0, |c| spare_ticks(self, &c.params));
+                s.cooldowns[o as usize].saturating_sub(spare)
+            }
             _ => 0,
         }
     }
@@ -730,6 +756,7 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
 // The cast
 
 /// `aim`: the named target, else the current one, else the point, else the best foe in front.
+/// A `swap` takes the point first: it picks its partner by where the player points.
 fn aim(
     w: &ZoneWorld,
     a: usize,
@@ -738,9 +765,11 @@ fn aim(
     point: Option<(f32, f32)>,
 ) -> Aim {
     let live = |t: &MonsterRef| monster_ref_live(w, *t) && foe(w, a as u16, t.slot as usize);
+    let pointed = def.behavior == Behavior::Swap && point.is_some();
     let mut target = asked
         .filter(live)
-        .or_else(|| w.avatars.act[a].target.filter(live));
+        .or_else(|| w.avatars.act[a].target.filter(live))
+        .filter(|_| !pointed);
     let mv = w.avatars.mv[a];
     let mut at = None;
     if let Some(t) = target {
@@ -822,10 +851,10 @@ fn assist_target(w: &ZoneWorld, a: usize, range: f32) -> Option<MonsterRef> {
     best.and_then(|m| w.monster_ref(m as u16))
 }
 
-/// The `more` and crit bonus of the statuses this cast consumes (`castBonus`).
-fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32) {
+/// The `more`, crit and pierce bonus of the statuses this cast consumes (`castBonus`).
+fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
     let db = w.db;
-    let (mut more, mut crit) = (0.0, 0.0);
+    let (mut more, mut crit, mut pierce) = (0.0, 0.0, 0);
     for st in w.avatars.statuses[a].as_mut_slice() {
         let Some(bonus) = db
             .statuses
@@ -846,11 +875,12 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32) {
                 )
             }),
         };
-        if !fits {
+        if !fits || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile) {
             continue;
         }
         more += bonus.more.unwrap_or(0.0);
         crit += bonus.crit.unwrap_or(0.0);
+        pierce = pierce.max(bonus.pierce.unwrap_or(0));
         if bonus.consume {
             st.stacks -= 1;
             if st.stacks == 0 {
@@ -858,7 +888,7 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32) {
             }
         }
     }
-    (more, crit)
+    (more, crit, pierce)
 }
 
 /// Casts bar slot `slot`. False when it cannot be cast now.
@@ -869,7 +899,7 @@ fn cast(
     target: Option<MonsterRef>,
     point: Option<(f32, f32)>,
 ) -> bool {
-    let Some((skill, def, params)) = skill_in_slot(w, a, slot) else {
+    let Some((skill, def, mut params)) = skill_in_slot(w, a, slot) else {
         return false;
     };
     let k = w.skills.keys;
@@ -878,32 +908,47 @@ fn cast(
     if w.avatars.life[a].dead
         || (!cleanse && status::stopped(&w.avatars.statuses[a], &w.keys))
         || w.skills.avatars[a].dash.is_some()
-        || w.skills.avatars[a].cooldowns[ord] > 0
+        || w.skills.avatars[a].cooldowns[ord] > spare_ticks(w, &params)
     {
         return false;
     }
     if !resource::affordable(w, a, &params, &k) {
         return false;
     }
-    let aim = aim(w, a, def, target, point);
+    let mut aim = aim(w, a, def, target, point);
+    // A swap with nobody to trade with is not cast: it costs and cools down nothing.
+    let mut partner = Partner::None;
+    if def.behavior == Behavior::Swap {
+        let Some(found) = behaviors::swap_partner(w, a, def, &params, &aim) else {
+            return false;
+        };
+        (partner, aim) = found;
+    }
     if cleanse {
         status::cleanse_avatar(w, a);
     }
     // The throttle reads the resource before this cast pays.
     let slow = resource::cast_slow(w, a);
-    let per_unit = resource::pay(w, a, &params, &k);
+    let before = resource::before(w, a, def);
+    let (per_unit, units) = resource::pay(w, a, &params, &k);
     if let Some(cd) = params.get(k.cooldown) {
-        w.skills.avatars[a].cooldowns[ord] = short_ticks(w, cd);
+        // A skill with charges owes one cooldown a cast; without them nothing is left to add to.
+        let add = short_ticks(w, cd);
+        let c = &mut w.skills.avatars[a].cooldowns[ord];
+        *c = c.saturating_add(add);
     }
-    let (more, crit) = cast_bonus(w, a, def);
+    let (more, crit, pierce) = cast_bonus(w, a, def);
     let more = more + per_unit;
+    resource::scale(w, &mut params, def.behavior, units, before.hot, &k);
     let ctx = CastCtx {
         owner: a as u16,
         skill,
         params,
         aim,
         more,
-        crit,
+        crit: crit + before.crit,
+        pierce: pierce.max(before.pierce),
+        partner,
     };
 
     if def.targeting != rb_sim_content::combat::Targeting::Own || def.behavior == Behavior::Nova {
@@ -1164,6 +1209,20 @@ fn run_trigger(
                 coef,
                 element,
             } => behaviors::explode(w, a, target, radius, coef, element),
+            ResolvedTriggerAction::Sketch {
+                pet,
+                count,
+                cap,
+                power,
+                duration,
+            } => {
+                let soldier = pets::Soldier {
+                    power,
+                    ..pets::Soldier::plain(pets::DraftSource::Aspect)
+                };
+                let (count, cap) = (u32::from(count), usize::from(cap));
+                pets::draft(w, a, pet, count, cap, duration, soldier);
+            }
         }
     }
 }

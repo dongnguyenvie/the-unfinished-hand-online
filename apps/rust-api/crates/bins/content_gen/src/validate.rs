@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rb_sim_content::combat::Effect;
+use rb_sim_content::combat::{Effect, TriggerAction};
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy, Rarity};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
@@ -172,10 +172,19 @@ fn classes(cx: &mut Ctx) {
     }
 }
 
+/// The most weak soldiers one trigger rule keeps out (the sim's sketch pool holds them).
+const TRIGGER_SOLDIERS_MAX: u8 = 2;
+
+fn sketch(db: &ContentDb, pet: rb_sim_content::ids::PetId) -> bool {
+    db.pets
+        .get(pet.index())
+        .is_some_and(|p| p.pool == rb_sim_content::combat::PetPool::Sketch)
+}
+
 /// Tamer companions (`docs/content/variety.md`): a `summon` skill names one, nothing else does,
 /// and every number is in the range the sim's fixed pools hold.
 fn pets(cx: &mut Ctx) {
-    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetPerk};
+    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetPerk, PetPool};
     let db = cx.db;
     if db.pets.len() > MAX_PET_KINDS {
         cx.errs.push(format!(
@@ -190,7 +199,6 @@ fn pets(cx: &mut Ctx) {
             p.radius,
             p.attack_time,
             p.cooldown,
-            p.resummon,
             p.scale,
         ];
         let non_negative = [
@@ -200,6 +208,9 @@ fn pets(cx: &mut Ctx) {
             p.armor[1],
             p.range,
             p.taunt,
+            p.resummon,
+            p.fade,
+            p.weapon_share,
         ];
         if positive.iter().any(|v| !(v.is_finite() && *v > 0.0))
             || non_negative.iter().any(|v| !(v.is_finite() && *v >= 0.0))
@@ -208,6 +219,28 @@ fn pets(cx: &mut Ctx) {
         }
         if !(1..=3).contains(&p.cap) {
             cx.err(Kind::Pet, i, &p.key, "`cap` is 1..=3");
+        }
+        match p.pool {
+            PetPool::Pet if p.resummon <= 0.0 || p.fade != 0.0 => cx.err(
+                Kind::Pet,
+                i,
+                &p.key,
+                "a `pet` companion has a `resummon` and no `fade`",
+            ),
+            PetPool::Sketch
+                if p.fade <= 0.0
+                    || p.resummon != 0.0
+                    || p.perk.is_some()
+                    || p.attack == PetAttack::Mend =>
+            {
+                cx.err(
+                    Kind::Pet,
+                    i,
+                    &p.key,
+                    "a `sketch` soldier has a `fade`, fights, and has no `resummon` or `perk`",
+                )
+            }
+            _ => {}
         }
         // A perk acts on one attack: a bite cleaves, a shot pierces, a mend shields (#203).
         let fits = match p.perk {
@@ -230,6 +263,45 @@ fn pets(cx: &mut Ctx) {
             (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
             (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
             _ => {}
+        }
+        if let Some(escort) = s.escort
+            && !(s.behavior == Behavior::Summon
+                && sketch(db, escort)
+                && s.pet.is_some_and(|p| sketch(db, p)))
+        {
+            cx.err(
+                Kind::Skill,
+                i,
+                &s.key,
+                "an `escort` is a sketch soldier beside a sketch `pet` of a `summon` skill",
+            );
+        }
+    }
+    for (i, a) in db.aspects.rows().iter().enumerate() {
+        for e in &a.effects {
+            let Effect::Trigger { actions, .. } = e else {
+                continue;
+            };
+            let ok = actions.iter().all(|action| match *action {
+                TriggerAction::Sketch {
+                    pet, count, cap, ..
+                } => {
+                    sketch(db, pet)
+                        && (1..=TRIGGER_SOLDIERS_MAX).contains(&cap)
+                        && (1..=cap).contains(&count)
+                }
+                _ => true,
+            });
+            if !ok {
+                cx.err(
+                    Kind::Aspect,
+                    i,
+                    &a.key,
+                    format!(
+                        "a `sketch` action draws a sketch soldier, `count` <= `cap` <= {TRIGGER_SOLDIERS_MAX}"
+                    ),
+                );
+            }
         }
     }
 }

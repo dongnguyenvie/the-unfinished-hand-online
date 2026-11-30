@@ -1,5 +1,91 @@
 # Decisions
 
+## Sketch soldiers are a second block of the companion pool (2026-12-01)
+
+Issue 189 ([classes.md §2.2 and §8](content/classes.md)). The Glossator's drafts reuse the Tamer's companion runtime.
+
+- **One pool, two blocks.** `pets.rs` keeps one list: 3 roster slots per avatar, then 11 sketch slots per avatar. So
+  targeting, threat, PvP, hazards, the wire and the view treat a soldier as a companion with no new path. A soldier
+  has no roster entry, bond, resummon timer, town trip or save: `PetSave` walks the roster only, so a zone change,
+  a leave or the owner's fall removes it. The Tamer's own bonuses that need a roster (lone companion, Sic and Redraw
+  boosts, perks, bonds) do not reach it; `petDamage`, `petLife` and `petHaste` do.
+- **11 slots** = the caps (3 swordsmen, 2 archers) plus The First Draft's 6 outside them. A second ultimate while the
+  first still stands redraws the one nearest its fade. The aspect's weak soldiers take free slots only, and give way
+  to a skill's: with all 11 full it draws none.
+- **Wire and render size.** The companion id block is 14 per avatar (ids 2240..4032, still within 12 bits; a
+  compile-time assert holds it): `ZONE_INSTANCE_CAP` 4032 and `CONTENT_FORMAT_VERSION` 32.
+  `ZONE_WIRE_FINGERPRINT` (…0019) and `RENDER_CONTRACT_VERSION` (4) are not bumped again: the wave ships in one
+  deploy. Deploy is server + web.
+- **Wet Ink, with #205's spend parameters.** Draft: Swordsman and Draft: Archer have `consume` 30 and `minUnit` 30:
+  each spends 30 ink and cannot be cast under 30, with no new code. The First Draft costs no ink (the design names
+  none) and has a 60 s cooldown, like the other fill-class heavy skills. Soldier hits go through the companion hit
+  path, so they run `on_pet_hit` for a class that has it (a Tamer with Rough Sketch).
+- **`weapon_share` 0.4.** The minion weapon share (#202) was tuned for at most 3 companions; a Glossator can field
+  11, so each soldier takes 0.4 of it. These numbers are not measured against the class DPS bands.
+- **Rough Sketch** (any class): a kill by the owner's own hit has a 25 % chance (1 s inner cooldown) to call a draft
+  swordsman at 30–50 % strength for 8 s, up to 2 (classes.md says 40 %: that is the middle roll). Soldiers' kills do
+  not fire it, so it cannot feed itself.
+- **Forks**: all six of the table are built, as summon parameters. Not built, since they are not part of #189:
+  Draftsmanship, the Smudged aspect and Pentimento.
+- **Transpose (#204) takes soldiers.** `swap_partner` walks the caster's sketch slots when `with` is 1 or more, so
+  Transpose (`with` 2) swaps with a soldier or a monster, the one nearest the pointed spot, and Reorder makes a
+  swapped soldier Taunt. Scamper (`with` 0) keeps to the roster. The story companion is never a partner.
+- **With the story companion (#190).** The pool is 3 roster and 11 sketch slots per avatar, then one story companion
+  body per avatar. A fifteenth wire id per avatar would pass the 12-bit field (4160), so a story companion takes its
+  avatar's first roster id (`pool_wire`). That id is free: the Tamer alone keeps a roster and gets no story
+  companion, and a test holds it. The two slots share one generation count, so a reused avatar slot never repeats
+  one. A second roster-keeper class that also gets a story companion would need another id. A summon or a recall walks
+  the roster and sketch slots only, so it neither removes nor counts the story companion.
+
+## Class rules, second half: swap and the Heat and Breath skill rules where classes.md leaves it open (2026-12-01)
+
+Issue 204. Content format and the zone wire stay at the base's numbers (the wave ships in one deploy; no new event,
+field or table shape beyond closed enum variants and one optional `CastBonus` field).
+
+- **`swap` and walls.** "Never through walls" is an exact walk over the 1-unit collision cells of the straight line
+  (`CollisionGrid::is_line_walkable`; a line through a cell corner needs both cells beside it), not the sampled sight
+  line over heights. Trees and rocks are walls to the grid, so they block a swap too. Each end is pushed off a wall
+  its new body would overlap.
+- **Partner.** Of the allowed partners in `range` with a clear line, the one nearest the aimed point; a `swap` takes
+  the pointed spot before the locked target. Players are never partners. A monster that cannot be knocked back (boss,
+  guard, Stonehide, in a special) or is under the ground stays. With no partner nothing is cast, paid or cooled down.
+  A swapped monster is angered. The story companion (#190) is never a partner: like summon, recall and revive, `swap`
+  reads only the caster's three pet slots.
+- **`with` 0 and 1 (companion, soldier)** read the same pool on #204's base. With the sketch soldiers (#189), `with` 0
+  keeps to companions and 1 or more takes the soldier slots too.
+- **"Foes near it are knocked"** (Scamper): near where the companion arrives, the spot the Tamer left. The knock does
+  no damage and draws no threat (`coef` 0), so the companion can hold what Bait Taunts.
+- **Twice Shy** needed charges, which did not exist. A skill with `charges` adds one cooldown to the timer per cast
+  and may be cast while no more than `charges − 1` are owed. The client is told only the time to the next charge, so
+  the wire is unchanged; the HUD shows no charge count.
+- **Reorder** ("soldiers swap too, Taunt") is read as the design's synergy line does ("put the soldier where you stood,
+  they Taunt"): the creature swapped with Taunts. The Glossator's creatures are
+  the sketch soldiers (#189).
+- **Transpose replaces Skip to the Margin** (`margin_leap` is cut, in its place in `skills.json`). Saved ranks of it
+  are dropped on load and the points come back by themselves; a bar slot with it comes back empty. `tree_version` is
+  still not built, so a later node whose cluster gate counted those points keeps its rank.
+- **Gale Step is now fire** (it was storm): it leaves a fire line and vents Heat, and as storm it would have read Heat
+  as crit. The line is laid whether or not there was Heat to vent. **Wildfire**'s second length lies behind the start,
+  so the dash does not carry farther.
+- **Cauterize** keeps the id `mend`. It heals nothing at 0 Heat. Frost Ward gives no Barrier at 0 Heat; Thick Rime
+  still adds its flat 15 %.
+- **Deep Freeze** adds 1 s per 25 Heat (continuously) to the 3.5 s it had; the design names no new base.
+- **Overheated** is read when the cast starts: the Inkfall that reaches 100 falls once. A `vent` still ends an
+  overflow early, Firestorm's included.
+- **Steady** is read before the cast pays, and its crit is fixed to that cast, so an arrow fired Steady keeps it
+  though the shot spent the Breath. "The next core projectile pierces" needs no counter: a core shot costs more than
+  the 20 Breath above the line. It pierces one more foe. Tumble's "next shot" (any projectile) is the status `nocked`,
+  held for Tumble's 2 s.
+- **Forks:** Scamper's `invuln+` / `distance+` are now Bait and Twice Shy. Gale Step and Cauterize got their class
+  forks (Wildfire / Tailwind, Searing / Banked). Other skills keep their forks.
+- **Numbers** the design leaves out (ranges, radii, knock, Searing's hit, the fire line's size and damage, Tailwind's
+  30 %) are first values, not balance-tested. The `class_dps` bands pass.
+- **Left out:** the Vent, Longdraw and Footnote `inscribe` rules (new skills or `inscribe`); Call the Storm's strikes
+  on foes and per Heat, Firestorm's Eye of the Storm, and the other Emberwright forks; the Heat key passives and
+  aspects; Tumble moving the Mark to "the foe you face" (unclear which way a roll faces, and the single quarry is not
+  built); Snare Trap marking the foe it catches (no potency or time given); Hawk's Eye "always Steady" (needs status
+  triggers); Precision's and Fletcher's Patience's lower Steady line.
+
 ## Story companion: Corvin for every class but the Tamer, on the pet runtime in its own pool block (2026-12-01)
 
 Issue 190 ([mmo.md §13.10](specs/mmo.md)).
@@ -11,7 +97,8 @@ Issue 190 ([mmo.md §13.10](specs/mmo.md)).
   take Corvin from the class that gets them.
 - **Reuse by pool block, not by copy.** The body is a `Pet` with `kind` `0x100 + role`, so the AI, monster
   targeting, threat, specials, damage and entity replication work unchanged. It sits after all pet slots
-  (`Pets::companion_slot`), so pet caps, rosters, orders and bonds never see it. The price is 128 more wire ids:
+  (`Pets::companion_slot`), so pet caps, rosters, orders and bonds never see it. The price was 128 more wire ids
+  (since #189 it shares ids instead, see above):
   `ZONE_INSTANCE_CAP` 2 752, `RENDER_CONTRACT_VERSION` 4. Also `ZONE_WIRE_FINGERPRINT` …0019 and content format 31.
 - **No player fights.** He steps back in duels and arenas and never targets or is hit by a player, so PvP balance
   does not change. He does count in solo rifts and dungeons, ladder runs included, as a Tamer's pets do.

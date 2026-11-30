@@ -19,6 +19,8 @@ const SHAPES: Record<string, (c: string) => string> = {
     `<ellipse cx="40" cy="26" rx="20" ry="14" fill="${c}" opacity="0.45"/><ellipse cx="40" cy="26" rx="20" ry="14" stroke-dasharray="4 3"/>${foe(33, 24)}${foe(47, 30)}${hero()}`,
   dash: (c) =>
     `<path d="M14 19h26M10 24h34M14 29h26" stroke="${c}" stroke-width="2.6"/>${arrow('M44 24h12', 'M51 19l6 5-6 5')}${hero()}`,
+  swap: (c) =>
+    `<circle cx="45" cy="26" r="7" fill="${c}" opacity="0.55"/>${arrow('M13 17C22 5 36 7 43 16', 'M36 15l7 3 1-8')}${arrow('M42 36C33 45 21 43 13 33', 'M20 34l-8-2-1 8')}${hero()}${foe(45, 26)}`,
   leap: (c) =>
     `<ellipse cx="47" cy="33" rx="13" ry="6" fill="${c}" opacity="0.55"/>${arrow('M11 32C18 4 40 4 47 30', 'M40 25l7 6 3-9')}${hero(9, 34)}`,
   buff: (c) =>

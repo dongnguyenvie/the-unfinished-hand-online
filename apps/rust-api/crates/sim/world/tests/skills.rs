@@ -561,16 +561,16 @@ fn emberwright_chainlightning_jumps() {
 }
 
 #[test]
-fn emberwright_mend_heals_over_time() {
+fn emberwright_mend_cauterizes_over_time_from_its_heat() {
     let mut t = Arena::new("mend");
-    t.w.set_vitals(t.a, 10.0, 1.0e9);
+    t.w.set_vitals(t.a, 10.0, 60.0);
     t.cast_and_run(None, 1.0, 0.0, 0.5);
     assert!(t.me("mending"));
     let half = t.hp();
     t.run(3.0);
     let max = t.w.avatars().life[t.i()].max_hp;
     assert!(
-        half > 10.0 && t.hp() > half && t.hp() >= 10.0 + max * 0.25,
+        half > 10.0 && t.hp() > half && t.hp() >= 10.0 + max * 0.4,
         "{}",
         t.hp()
     );
@@ -1347,12 +1347,14 @@ fn glossator_turnpage_trail_slows_foes() {
 }
 
 #[test]
-fn glossator_margin_leap_lands_in_ink() {
-    let mut t = Arena::new("margin_leap");
+fn glossator_transpose_trades_places_with_a_foe() {
+    let mut t = Arena::new("transpose");
     let m = t.foe(8.0, 0.0);
-    let log = t.cast_and_run(None, 8.0, 0.0, 0.6);
-    assert!(t.moved() > 5.0, "moved {}", t.moved());
-    assert!(log.hits_on(m) >= 1, "{log:?}");
+    let log = t.cast_and_run(None, 8.0, 0.0, 0.1);
+    assert!(t.moved() > 7.0, "moved {}", t.moved());
+    let p = t.w.monsters().pos[m.slot as usize];
+    assert!(len2(p.x - t.x, p.z - t.z) < 4.0, "{} {}", p.x, p.z);
+    assert!(log.hits.is_empty());
 }
 
 #[test]
@@ -1401,6 +1403,49 @@ fn glossator_blankpage_stops_the_page() {
     let m = t.foe(5.0, 0.0);
     t.cast(None, 1.0, 0.0);
     assert!(t.sees(m, "freeze", 1.2));
+}
+
+// The drafts (#189): sketch soldiers; `tests/sketch_soldiers.rs` has their rules.
+
+impl Arena {
+    /// The kinds of the live sketch soldiers of the avatar under test, sorted.
+    fn soldiers(&self) -> Vec<rb_sim_content::ids::PetId> {
+        use rb_sim_world::zone::systems::pets::POOL_PER_AVATAR;
+        let mut kinds: Vec<_> = (0..POOL_PER_AVATAR)
+            .filter_map(|i| {
+                self.w
+                    .pets()
+                    .get(self.w.pets().owned_slot(self.i(), i))
+                    .filter(|x| x.live() && x.soldier.is_some())
+                    .map(|x| x.kind)
+            })
+            .collect();
+        kinds.sort_by_key(|k| k.0);
+        kinds
+    }
+}
+
+#[test]
+fn glossator_draft_sword_draws_a_swordsman() {
+    let mut t = Arena::new("draft_sword");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(t.soldiers(), vec![pet_id("draftsword")]);
+}
+
+#[test]
+fn glossator_draft_archer_draws_an_archer() {
+    let mut t = Arena::new("draft_archer");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(t.soldiers(), vec![pet_id("draftbow")]);
+}
+
+#[test]
+fn glossator_first_draft_draws_four_swordsmen_and_two_archers() {
+    let mut t = Arena::new("first_draft");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    let mut want = vec![pet_id("draftsword"); 4];
+    want.extend([pet_id("draftbow"); 2]);
+    assert_eq!(t.soldiers(), want);
 }
 
 // The Tamer (docs/content/variety.md): companions do the work, so most tests read the pool.
@@ -1504,10 +1549,17 @@ fn tamer_redraw_brings_a_fallen_companion_back_at_once() {
 }
 
 #[test]
-fn tamer_scamper_darts_away() {
+fn tamer_scamper_trades_places_with_a_companion() {
     let mut t = Arena::new("scamper");
-    t.cast_and_run(None, 5.0, 0.0, 0.5);
-    assert!((t.moved() - 5.0).abs() < 0.3, "moved {}", t.moved());
+    t.give_pet("blotmastiff", true, 0.0);
+    // The hound steps out to its place beside the hero first.
+    t.run(1.0);
+    let (p, _) = t.pets()[0];
+    let at = t.w.pets().get(p).map(|x| (x.x, x.z)).unwrap();
+    t.cast_and_run(None, 5.0, 0.0, 0.05);
+    let me = t.w.avatars().mv[t.i()];
+    assert!(len2(me.x - at.0, me.z - at.1) < 0.1, "{} {}", me.x, me.z);
+    assert!(t.moved() > 0.5, "moved {}", t.moved());
 }
 
 #[test]

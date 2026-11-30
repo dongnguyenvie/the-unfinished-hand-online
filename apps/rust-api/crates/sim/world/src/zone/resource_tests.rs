@@ -127,7 +127,7 @@ impl Hero {
             .unwrap()
             .params;
         let k = self.w.skills.keys;
-        resource::pay(&mut self.w, usize::from(self.slot), &params, &k)
+        resource::pay(&mut self.w, usize::from(self.slot), &params, &k).0
     }
 
     fn affordable(&self, skill: &str) -> bool {

@@ -95,6 +95,10 @@ Capitalize a status name where a line means the status.
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
+| Heat / Overheat         | Nhiệt Lượng / Quá Nhiệt             |
+| Vent (Heat)             | xả (Nhiệt Lượng)                    |
+| Steady                  | Vững Tay                            |
+| Swap places             | đổi chỗ                             |
 | Evade                   | Né Tránh                            |
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
 | Crowd control           | khống chế                           |

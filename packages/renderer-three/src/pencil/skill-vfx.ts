@@ -108,6 +108,11 @@ const BEHAVIOR: Record<string, SkillFxRecipe> = {
   trap: { stamps: [flat('mark', 'aim', 0, 0.9)] },
   mark: { stamps: [flat('sigil', 'aim', 1.2, 0.9)] },
   beam: { stamps: [line('lane', 8, 0.7, 0.5)] },
+  // The aim of a swap is where its partner stood: both ends are marked.
+  swap: {
+    stamps: [flat('loop', 'self', 1.1, 0.5), flat('loop', 'aim', 1.1, 0.5)],
+    scatter: scatter('puff', 'self', 5, DUST, 0.5, 0.6, 0.9, 0, 0.18),
+  },
 };
 
 /** Skills with their own drawing, by content id. */
@@ -222,8 +227,13 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [line('lane', 7, 0.9, 0.45, DUST), upright('sheet', 'self', 0.9, 0.6, 1)],
     scatter: scatter('leaf', 'line', 12, WHITE, 0.8, 1.6),
   },
-  margin_leap: {
-    stamps: [flat('inkblot', 'self', 1.2, 0.7, INK), flat('inkblot', 'aim', 0, 0.8, VIOLET)],
+  transpose: {
+    stamps: [
+      flat('inkblot', 'self', 1.1, 0.6, INK),
+      flat('loop', 'aim', 1.1, 0.7, RED),
+      upright('caret', 'aim', 0.45, 0.6, 1.9, RED),
+    ],
+    scatter: scatter('mote', 'self', 8, INK, 0.5, 1.8, 1.4, 6, 0.12),
   },
   circle: { stamps: [flat('loop', 'aim', 0, 1.2, RED)] },
   underline: {
@@ -236,6 +246,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   palimpsest: {
     stamps: [flat('sheet', 'self', 3.2, 1.1, DUST), flat('scrawl', 'self', 5, 1.2, VIOLET)],
     scatter: scatter('leaf', 'self', 18, WHITE, 5, 2.6),
+  },
+  draft_sword: {
+    stamps: [flat('scrawl', 'self', 2, 0.8, INK)],
+    scatter: scatter('mote', 'self', 6, INK),
+  },
+  draft_archer: {
+    stamps: [flat('scrawl', 'self', 2, 0.8, VIOLET)],
+    scatter: scatter('mote', 'self', 6, INK),
+  },
+  first_draft: {
+    stamps: [flat('sheet', 'self', 4, 1.2, DUST), flat('scrawl', 'self', 5.5, 1.3, INK)],
+    scatter: scatter('leaf', 'self', 14, WHITE, 4, 2.4),
   },
   redpen: {
     stamps: [flat('loop', 'self', 0, 1.2, RED), flat('zone', 'self', 0, 1.2, RED)],

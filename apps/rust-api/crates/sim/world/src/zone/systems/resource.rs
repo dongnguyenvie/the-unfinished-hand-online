@@ -1,12 +1,16 @@
 //! Class resource rules (`docs/content/classes.md` §2.1, issue #205): the closed
 //! [`ResourceRule`] list of each class's `ResourceDef`, and the spend parameters a cast reads
 //! (`fill`, `vent`, `consume`, `perUnit`, `minUnit`). A pool spends `cost`; a fill starts at 0,
-//! casts add to it and some skills empty it.
+//! casts add to it and some skills empty it. The class skill rules on top (#204, §4 and §5):
+//! what a cast reads before it pays (`point_crit`, `steady`), what vented Heat buys
+//! (`barrierPerUnit`, `freezePerUnit`, a heal's `perUnit`, `bank`) and what bends Overheat
+//! (`noBurn`, `overheat`, `overEcho`).
 //!
 //! No allocation: the rules are a slice of the static content, read in place.
 
-use rb_sim_content::combat::{Idle, ResourceDef, ResourceRule};
-use rb_sim_content::common::Element;
+use rb_sim_content::combat::{Behavior, Idle, ResourceDef, ResourceRule, SkillDef};
+use rb_sim_content::common::{Element, SkillCategory};
+use rb_sim_content::ids::StatusId;
 
 use crate::rpg::build::CompiledParams;
 use crate::zone::state::NONE;
@@ -35,6 +39,7 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     l.hurt_t += dt;
     l.cast_t += dt;
     l.pet_icd = (l.pet_icd - dt).max(0.0);
+    l.no_burn = (l.no_burn - dt).max(0.0);
     if l.overflow > 0.0 {
         // Overflowing: nothing regenerates or decays until it ends, then the fill empties.
         l.overflow -= dt;
@@ -163,20 +168,120 @@ pub(crate) fn cast_slow(w: &ZoneWorld, a: usize) -> f32 {
     }
 }
 
-/// Pays for a cast: `cost`, then `vent` and `consume` (each up to what there is), then `fill`
-/// and `generate`. Runs `on_spend` on what was spent, the `overflow` burn of a cast made while
-/// overflowing, and ends the overflow when the cast took resource out. Returns the cast's `more`
-/// from `perUnit` (per point vented or consumed).
-pub(crate) fn pay(w: &mut ZoneWorld, a: usize, params: &CompiledParams, k: &SkillKeys) -> f32 {
+/// What the resource says about a cast before it pays.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Before {
+    /// Crit chance from `point_crit` and `steady`.
+    pub crit: f32,
+    /// Foes more a missile of this cast goes through (`steady`).
+    pub pierce: u8,
+    /// The fill was overflowing (Overheated).
+    pub hot: bool,
+}
+
+/// Reads the `point_crit` and `steady` rules for a cast of `skill`, before [`pay`].
+pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef) -> Before {
+    let l = &w.avatars.life[a];
+    let mut out = Before {
+        hot: l.overflow > 0.0,
+        ..Before::default()
+    };
+    let Some(res) = def(w, a) else { return out };
+    let max = w.avatars.build[a].derived.max_resource as f32;
+    for rule in &res.rules {
+        match *rule {
+            ResourceRule::PointCrit { element, per_point } if element == skill.element => {
+                out.crit += per_point * l.resource;
+            }
+            ResourceRule::Steady {
+                above,
+                crit,
+                pierce,
+                status,
+            } if l.resource >= max * above - 1.0e-3 || w.avatars.statuses[a].has(status) => {
+                out.crit += crit;
+                if skill.behavior == Behavior::Projectile && skill.category == SkillCategory::Core {
+                    out.pierce = pierce;
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The status of the class's `steady` rule.
+fn steady_status(w: &ZoneWorld, a: usize) -> Option<StatusId> {
+    def(w, a)?.rule(|r| match *r {
+        ResourceRule::Steady { status, .. } => Some(status),
+        _ => None,
+    })
+}
+
+/// Holds the class Steady for `seconds`, whatever the resource says (Tumble).
+pub(crate) fn make_steady(w: &mut ZoneWorld, a: usize, seconds: f32) {
+    if let Some(id) = steady_status(w, a) {
+        status::apply_avatar(w, a, id, seconds, 0.0, 1);
+    }
+}
+
+/// What a cast buys with the `units` it vented or consumed, and what Overheat adds to it,
+/// written into the cast's own parameters: `barrierPerUnit` (barrier a point), `freezePerUnit`
+/// (seconds of freeze a point), a heal's `perUnit` (life a point) and `overEcho` (a blast cast
+/// while `hot` falls again).
+pub(crate) fn scale(
+    w: &ZoneWorld,
+    params: &mut CompiledParams,
+    behavior: Behavior,
+    units: f32,
+    hot: bool,
+    k: &SkillKeys,
+) {
+    let heals = behavior == Behavior::Heal;
+    for (per, into) in [
+        (k.barrier_per_unit, k.barrier_pct),
+        (k.freeze_per_unit, w.keys.p.freeze),
+        (k.per_unit, k.pct),
+    ] {
+        let rate = params.get(per).unwrap_or(0.0);
+        if rate != 0.0 && (per != k.per_unit || heals) {
+            let base = params.get(into).unwrap_or(0.0);
+            params.set(into, base + rate * units);
+        }
+    }
+    let again = params.get(k.over_echo).unwrap_or(0.0);
+    if hot && again > params.get(k.echo).unwrap_or(0.0) {
+        params.set(k.echo, again);
+    }
+}
+
+/// Pays for a cast: `cost`, then `vent` (down to `bank` at the least) and `consume` (each up to
+/// what there is), then `fill` and `generate`. Runs `on_spend` on what was spent, the `overflow`
+/// burn of a cast made while overflowing (none while a `noBurn` or `overheat` cast covers it),
+/// and ends the overflow when the cast took resource out. An `overheat` cast then overflows for
+/// its `duration`. Returns the cast's `more` from `perUnit` and the points vented or consumed.
+pub(crate) fn pay(
+    w: &mut ZoneWorld,
+    a: usize,
+    params: &CompiledParams,
+    k: &SkillKeys,
+) -> (f32, f32) {
     let get = |key| params.get(key).unwrap_or(0.0);
     let cost = get(k.cost).max(0.0);
     let (vent, consume) = (get(k.vent).max(0.0), get(k.consume).max(0.0));
     let was_over = w.avatars.life[a].overflow > 0.0;
+    let overheat = if get(k.overheat) > 0.0 {
+        get(k.duration)
+    } else {
+        0.0
+    };
+    let no_burn = get(k.no_burn).max(overheat);
+    let bank = get(k.bank).max(0.0);
     let (mut units, mut spent) = (0.0, cost);
     {
         let l = &mut w.avatars.life[a];
         l.resource = (l.resource - cost).max(0.0);
-        let vented = vent.min(l.resource);
+        let vented = vent.min((l.resource - bank).max(0.0));
         l.resource -= vented;
         let consumed = consume.min(l.resource);
         l.resource -= consumed;
@@ -184,6 +289,7 @@ pub(crate) fn pay(w: &mut ZoneWorld, a: usize, params: &CompiledParams, k: &Skil
         spent += consumed;
         l.calm = l.calm.min(2.0);
         l.cast_t = 0.0;
+        l.no_burn = l.no_burn.max(no_burn);
     }
     let res = def(w, a);
     if was_over {
@@ -195,7 +301,7 @@ pub(crate) fn pay(w: &mut ZoneWorld, a: usize, params: &CompiledParams, k: &Skil
                 })
             })
             .unwrap_or(0.0);
-        if burn > 0.0 {
+        if burn > 0.0 && w.avatars.life[a].no_burn <= 0.0 {
             let hp = w.avatars.life[a].max_hp * burn;
             combat::damage_avatar(
                 w,
@@ -226,7 +332,30 @@ pub(crate) fn pay(w: &mut ZoneWorld, a: usize, params: &CompiledParams, k: &Skil
     if let Some(g) = params.get(k.generate) {
         combat::gain(w, a, g, true);
     }
-    get(k.per_unit) * units
+    if overheat > 0.0 {
+        force_overflow(w, a, overheat);
+    }
+    (get(k.per_unit) * units, units)
+}
+
+/// Fills the resource and overflows for `seconds` at the least (an `overheat` cast: Firestorm).
+fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
+    let Some(res) = def(w, a) else { return };
+    let Some(id) = res.rule(|r| match *r {
+        ResourceRule::Overflow { status, .. } => Some(status),
+        _ => None,
+    }) else {
+        return;
+    };
+    let max = w.avatars.build[a].derived.max_resource as f32;
+    let l = &mut w.avatars.life[a];
+    if l.dead {
+        return;
+    }
+    l.resource = max;
+    l.overflow = l.overflow.max(seconds);
+    let left = l.overflow;
+    status::apply_avatar(w, a, id, left, 0.0, 1);
 }
 
 /// Ends an overflow early (a vent or consume during it): the status goes, the timer stops.
