@@ -1,5 +1,36 @@
 # Decisions
 
+## Strider and Tamer recipes: strokes round companions and sprung traps (2026-12-01)
+
+Issue 209, PR D ([skill-effects.md](content/skill-effects.md) §3.5, §3.6, §5). Client only.
+
+- **The strokes round each companion ride on SkillCast, not PetOrder.** PetOrder reaches only its owner, the HUD's pet
+  buttons send it too, and rally skills never do. The client draws round the companions it sees, whose owner their
+  EntityInfo names (`pet-sightings.ts`), at most three. A companion whose info has not come yet gets none.
+- **A sprung trap is matched by place.** A Blast event names no skill: one within 0.5 m of where the caster's trap cast
+  laid a trap draws the spring and ends that trap's loop. Brood Burst is found the same way, from the PetFell before it.
+- **What the client is not told is left out:** Tandem strikes (a plain Damage event), Hawk's Eye's marking crits, a
+  Steady threshold lowered by a node (the resource effect uses 80 %), and Longdraw's full hit delay (630 ms is the most
+  a SkillCast carries; its shot is drawn 200 ms later).
+- **The design's cells that disagreed with the sim were changed,** and §3.5 and §3.6 list each one.
+
+## Warden and Emberwright recipes: held marks, pulses and distance (2026-12-01)
+
+Issue 209, PR C ([skill-effects.md](content/skill-effects.md) §3, §5, §6.3). Client only.
+
+- **A held mark ends at the next cast that holds marks, not at any next cast.** Every basic attack is a cast, so the
+  design's rule as written removed a banner or a channel's ring almost at once. It also ends after a fixed time from the
+  content's base duration. The client is not told when a buff ends early (Rage spent on Whirl's Long Spin, a Barrier
+  broken under Frost Ward's ring), so such a mark can outlast its skill.
+- **Pulses have their own window.** The on-hit window closes at the next cast, and the hero keeps casting while a zone
+  runs. A Damage event names no skill, so any hit by that hero in the time is marked. At most 4 foes a pulse.
+- **The tables follow the content where they disagreed:** Cleave's forks were swapped, delayed blasts (Inkfall,
+  Earthsplitter, Avalanche) now draw when the sim lands them, lengths follow the content, and cut skills (`gash`,
+  `glaciate`, `blizzard`) have no row. Cells over the stroke budget lost a stroke or two.
+- **Iron Hide draws no ring of its own:** the Barrier ring of the resource effect is the same ring, from the real
+  Barrier. Other heroes' Barriers are not in the snapshot, so they show the hex only. "Full" Barrier is 25 % of max life.
+- **Camera shake values are in the recipes only.** Triggering them belongs to impact feedback (PR B).
+
 ## Windows D3D11: the one loop for large figures only, a sprite cache of 1024, and a Graphics Auto that settles then holds (#170, #133, 2026-12-01)
 
 Issue 170 (takes over 133). Measured on the geekom (Radeon 780M, ANGLE D3D11) with `pnpm perf:bench`, its new GPU ms

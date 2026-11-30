@@ -11,10 +11,23 @@ export {
   type Site,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
-export { PencilFx, FX_COLORS, FX_RESERVED, type FxOpts, type FxType, type Particle } from './pencil-fx';
+export {
+  PencilFx,
+  FX_COLORS,
+  FX_RESERVED,
+  FX_NORMAL,
+  FX_DECOR,
+  type FxOpts,
+  type FxType,
+  type Particle,
+} from './pencil-fx';
 export {
   castSkillFx,
   checkSkillFxBudget,
+  petFellFx,
+  petMendFx,
+  petSummonedFx,
+  skillFxBlast,
   skillFxHit,
   skillFxIndex,
   SKILL_FX,
