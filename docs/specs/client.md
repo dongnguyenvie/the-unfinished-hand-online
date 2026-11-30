@@ -1993,6 +1993,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   frame and draws from then on (motes, dust), the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
 
+- **Monster rank (issue 246).** A common monster is drawn as before. An elite or a boss (`PencilEntity.rank` 1 or 2,
+  monsters only) gets its own pencil, gold ochre or madder crimson (`ELITE_PENCIL`, `BOSS_PENCIL`): on its ink lines,
+  as a rim where its surface turns from the eye (light on an elite), and, for a boss, a heavier outline. The rank rides
+  in the figure's instance flags (`RANK_FLAG`, beside ghost and hover), so it is a uniform branch of each archetype's
+  one program. A hovered or targeted one keeps its ink, mixed half way to the hover's. Under its feet `PencilView` puts
+  one ground decal a frame (`pencil/rank-rings.ts`, effects `rank_elite`: one thin ring; `rank_boss`: a halo, a double
+  ring and turning ticks, wider than the target's mark): at most 32, within 60 m of the camera's focus, none under a
+  dead or burrowed monster, on every Graphics tier. The target frame's border, name and health bar take the same colour
+  (`#target.elite`, `#target.boss`, game.css).
+
 ### 10.4 Drop labels and the loot filter (issue 193)
 
 - **Labels.** Every drop within 18 m of the hero and on screen has a name label (`features/mmo/drop-labels.ts`): the

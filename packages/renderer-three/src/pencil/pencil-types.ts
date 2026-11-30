@@ -62,7 +62,7 @@ export interface PencilEntity {
   /** Lights the ground around it at night. */
   glow: boolean;
   dead: boolean;
-  /** 0 common, 1 elite, 2 boss or quarry: the minimap blip. */
+  /** 0 common, 1 elite, 2 boss or quarry. On a monster: its ink, rim and ground ring, and its minimap blip. */
   rank: number;
   /** The viewer's own nemesis (mmo.md §14.10): a ringed crimson minimap blip. */
   nemesis: boolean;

@@ -971,6 +971,7 @@ export class DemoGame {
     const t = this.target && !this.target.npc ? this.target : null;
     hud.targetName.value = t ? t.name : '';
     hud.targetLevel.value = t ? t.level : 0;
+    hud.targetRank.value = t ? t.e.rank : 0;
     hud.targetHp.value = t ? quant(t.hp / t.maxHp, 0.001) : 1;
     hud.place.value = this.started ? this.place : '';
     const hour = hourName(this.scene.hour);

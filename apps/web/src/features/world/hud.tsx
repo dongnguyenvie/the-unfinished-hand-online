@@ -109,11 +109,14 @@ function Status({ act }: { act: HudActions }) {
   );
 }
 
+/** The target frame's class by `hud.targetRank` (game.css). */
+const TARGET_CLASS = ['plate', 'plate elite', 'plate boss'] as const;
+
 function Target({ act }: { act: HudActions }) {
   const name = hud.targetName.value;
   if (!name) return null;
   return (
-    <section id="target" class="plate" aria-label={TEXT.target}>
+    <section id="target" class={TARGET_CLASS[hud.targetRank.value] ?? 'plate'} aria-label={TEXT.target}>
       <div class="who">
         <span>{name}</span>
         <span class="dim">{t('hud.level', { level: hud.targetLevel.value })}</span>

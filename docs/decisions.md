@@ -1,5 +1,23 @@
 # Decisions
 
+## Monster rank in the world: its own pencil and a ground ring, no new program (2026-12-01)
+
+Issue 246: bosses, elites and commons were drawn in one ink, and `rank` changed only the minimap blip
+([client.md §10.3](specs/client.md)).
+
+- **Colours:** a boss is madder crimson, an elite gold ochre. The PK name colours (orange, red, dark red), the party's
+  blue and the vermilion hover and target mark keep their meaning, so a boss is not "red ink". PK colours are only on
+  player plates and rank colours only on monsters. Players, NPCs and pets get nothing (`kind === 'monster'`); the sketch
+  soldiers (#189, not built) get nothing unless they are sent as ranked monsters.
+- **No new program, attribute or wire field:** the rank is added to the flags float of the figure's instance (4 per
+  rank), and the entity shader branches on it; the rings are two more cases of the effect shader. So the figure warm-up
+  (#168) covers it, a rank change re-marches the sprite cache's cell as a hover does, and a frame allocates nothing.
+- **Hover does not replace a rank's ink** (half mix): in a fight the boss is usually the target.
+- **The coloured name and health bar are the target frame's.** The online game has no overhead plate on monsters, and
+  this adds none.
+- **Not measured:** no perf bench or phone run. The added work is a rim mix on a ranked figure's hit pixels and at most
+  32 ground quads. Before and after shots are taken on the base branch.
+
 ## Class rules, first half: what the parameters do where classes.md leaves it open (2026-12-01)
 
 Issue 204. Eight rules are parameters of the existing behaviours (`content/skills.json`); content format 29 adds
