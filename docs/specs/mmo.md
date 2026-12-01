@@ -698,6 +698,10 @@ client          zone A node (room + side)                 API (rb_mod_zones)    
   `Ready` (send `ZoneTransfer`, retire the session) or `Failed` (kick). The token is single use (`GETDEL`); a
   pending trade save (P20) answers 409 and the token is kept for a retry. Dungeon doors and waystone jumps use the
   same path with entry `Door { site }` or `Waystone`. See `docs/decisions.md` (P12).
+- **The client never waits silently.** After `ZoneTransfer` the page asks for the ticket (`zone-travel.ts`
+  `travel`); one not there in `TRAVEL_MS` (15 s) is given up: the page shows `zone.travel.slow` and goes the
+  reconnect way of §9.5 (`/mmo/enter`, the reconnect badge, the lost-link modal when its tries run out). Once the next
+  zone is launched its own socket watchdog takes over.
 - **Waystone travel (teleport, #239).** A character attunes a zone's waystone by walking up to it
   (`zones.per[a].ways`, one bit per overworld zone) and may then jump to that zone from the zone map. The server
   decides (`zone/systems/zones.rs`, `Travel{zx, zz}`); the same refusals hold wherever the hero stands: an instance

@@ -326,6 +326,9 @@ export default {
                   play.changes.push([key, Date.now() - t0, !play.seen.has(key)]);
                   play.seen.add(key);
                   play.zones++;
+                  // God mode lives in the room's sim: each new zone needs it again, or a fight there can fell the
+                  // hero (the next `zone` op then revives it first, sim `debug.rs`).
+                  await c.debug.op(characterId, 'god', { on: true });
                   if (area) await c.debug.op(characterId, 'teleportArea', { area });
                   await sleep(1000);
                   await page.evaluate(() => /** @type {any} */ (window.__sp.paused = false));
