@@ -416,9 +416,12 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
 - **Mounts** (format 25, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
   `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
   keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,
-rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]] }`: the chance an
-  elite or a world boss drops a mount, and the rarity of a dropped one. `vendors.mount` (optional) is `{ base, price,
-level, zones }`: the smith of those zones sells that non-special mount, common and bound, from `level`.
+rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]], boss_pity? }`: the
+  chance an elite or a world boss drops a mount, and the rarity of a dropped one. `boss_pity` (format 35) is
+  `{ counter, step }`: each world boss kill without a mount adds `step` to that character's next chance, counted on a
+  character counter that never resets and cleared by a mount. `vendors.mounts` (format 35, was the single `mount`) is
+  a list of `{ base, price, level, zones }`: the smith of those zones sells each non-special mount, common and bound,
+  from `level`, after its rolled stock. A quest that gives a mount base gives it bound.
 
 The compiler checks that a form fits its base's slot and type, that bands are ordered, that every source zone is
 placed and its level band meets the item's, that sets can be worn and their bonuses rise, and that item and unique

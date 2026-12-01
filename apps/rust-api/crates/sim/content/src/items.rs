@@ -13,8 +13,8 @@ use crate::common::{
     SlotGroup, closed,
 };
 use crate::ids::{
-    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, ItemSetId, MaterialId, MonsterId,
-    SpawnGroupId, StatId, TagId, UniqueId, ZoneId,
+    AffixId, ChapterId, ClassId, CounterId, GemId, HouseId, ItemBaseId, ItemSetId, MaterialId,
+    MonsterId, SpawnGroupId, StatId, TagId, UniqueId, ZoneId,
 };
 use crate::num::Params;
 
@@ -384,6 +384,20 @@ pub struct MountRules {
     pub boss_chance: f32,
     /// The rarity of a dropped mount, by weight. Unique is not here: it is a season reward.
     pub drop_rarity: Vec<(Rarity, u16)>,
+    /// A world boss's bad-luck protection: each kill without a mount adds `step` to the next
+    /// kill's chance, counted per character on `counter` and cleared by a mount.
+    #[serde(default)]
+    pub boss_pity: Option<MountPity>,
+}
+
+/// The world boss mount pity (`item_rules.json` `mount.boss_pity`).
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountPity {
+    /// A character counter (`reset: never`) holding the kills without a mount.
+    pub counter: CounterId,
+    /// The chance each miss adds.
+    pub step: f32,
 }
 
 impl MountRules {

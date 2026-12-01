@@ -320,13 +320,16 @@ fn mount_drops(b: &ItemBaseDef, level: u16) -> bool {
 }
 
 /// A mount, rarely, from an elite or a world boss (§13.3): magic and better, by
-/// `item_rules.mount.drop_rarity`, never bound (it trades).
+/// `item_rules.mount.drop_rarity`, never bound (it trades). A world boss adds its pity
+/// (`mount.boss_pity`): each kill without a mount raises the next one's chance.
 fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z: f32) {
     let info = w.monsters.info[m];
     let db = w.db;
     let rules = &db.item_rules.mount;
+    let pity = rules.boss_pity.filter(|_| world_boss);
     let chance = if world_boss {
-        rules.boss_chance
+        let misses = pity.map_or(0, |p| quests::counter(w, a, p.counter.index()));
+        rules.boss_chance + pity.map_or(0.0, |p| p.step) * f32::from(misses)
     } else if DropRank::from(info.rank) == DropRank::Elite {
         rules.elite_chance
     } else {
@@ -335,7 +338,13 @@ fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z
     let seed =
         w.cfg.seed ^ w.tick.rotate_left(17) ^ ((m as u64) << 40) ^ ((a as u64) << 56) ^ w.next_uid;
     let mut rng = Pcg32::new(seed, MOUNT_STREAM);
-    if !rng_chance(&mut rng, chance) {
+    let won = rng_chance(&mut rng, chance.min(1.0));
+    if let Some(p) = pity {
+        // A miss counts up (to the counter's `max`); a mount starts the count again.
+        let n = if won { i16::MIN } else { 1 };
+        quests::counter_add(w, a as u16, p.counter.index(), n);
+    }
+    if !won {
         return;
     }
     let total: u32 = rules.drop_rarity.iter().map(|&(_, wt)| u32::from(wt)).sum();
