@@ -291,13 +291,13 @@
     "level": 8,
     "chapter": "first_term",
     "giver": {
-      "npc": "corvin_waiting"
+      "area": "swept_step"
     },
     "requires": {
       "all": [
         {
           "quest_state": {
-            "quest": "m2_03_through_the_keyhole",
+            "quest": "m2_04_what_the_inkbound_are",
             "state": "done"
           }
         },
@@ -321,7 +321,9 @@
                 "tag": "inkbound"
               }
             },
-            "count": 6
+            "count": 6,
+            "area": "commons",
+            "show_on_map": true
           }
         ],
         "next": {
@@ -334,6 +336,17 @@
           {
             "kind": {
               "talk": "corvin_waiting"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_waiting",
+              "at": {
+                "area": "swept_step"
+              },
+              "visibility": "personal"
             }
           }
         ],
