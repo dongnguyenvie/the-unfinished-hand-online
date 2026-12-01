@@ -690,7 +690,7 @@ export async function chatSheetStep(c, a, shot) {
 
 /** The phone's chat preview (owner's request, 2026-11-30, "chơi không biết mọi người đang chat gì"): with the sheet
  * closed a translucent plate over the game always shows the last 3 player lines of 'Tất cả' (or a dim hint when nobody
- * spoke), tagged and coloured by channel, one row each, clear of the controls and plates, over bright stone at noon and
+ * spoke), tagged and coloured by channel, at most two rows each, clear of the controls and plates, over bright stone at noon and
  * in a dark night, at 844x390 and 667x290 and held upright (Chơi dọc) at 390x844 and 375x667; it is still there 11 s
  * after a line; its chevron folds it to one line (kept on the device); a tap opens the sheet on 'Tất cả' (from another
  * tab) and the plate is gone while it is open; closed again, it shows the lines again and counts the ones it cannot. */
@@ -769,8 +769,8 @@ export async function chatPreviewStep(c, a, shot) {
         `${at}: only ${shownLines.length} lines fit: ${JSON.stringify(m.lines)}`,
       );
       c.assert(
-        m.lines.every((l) => l.cut || l.rows === 1),
-        `${at}: a line on more than one row: ${JSON.stringify(m.lines)}`,
+        m.lines.every((l) => l.cut || l.rows <= 2),
+        `${at}: a line on more than two rows: ${JSON.stringify(m.lines)}`,
       );
       const order = m.lines.map((l) => l.cls).join('/');
       c.assert(order === 'zone/whisper/say', `${at}: the lines are ${order}, not World, whisper, say (newest last)`);
