@@ -18,8 +18,8 @@ pub mod zone;
 
 pub use bits::{BitReader, BitWriter};
 pub use chat::{
-    CHAT_FROM_MAX, CHAT_MAX, CHAT_SEND_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS, Chat,
-    ChatChannel, ChatSend,
+    CHAT_FROM_MAX, CHAT_MAX, CHAT_SEND_MAX, CHAT_SHARE_BYTES, CHAT_SHARE_CLOSE, CHAT_SHARE_OPEN,
+    CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS, Chat, ChatChannel, ChatLoc, ChatSend,
 };
 pub use clock::{ClockSync, LeadController};
 pub use delta::{DELTA_HEADER, DeltaHeader, NO_OWN_ID};
@@ -41,7 +41,7 @@ pub use timeline::TickTimeline;
 pub const NET_PROTO_VERSION: u16 = 1;
 
 /// Hand-maintained: changes with every layout change of §4 (checked by golden vectors in T1).
-pub const WIRE_FINGERPRINT: u64 = 0x7262_6e65_7401_0002;
+pub const WIRE_FINGERPRINT: u64 = 0x7262_6e65_7401_0003;
 
 /// The `Hello.fingerprint`: render contract, wire layout and gameplay rules. Two builds that
 /// differ in any of them never share a room.

@@ -9,6 +9,7 @@ import { zoneLabel } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { ChatPreview } from './chat-preview';
 import { channelClass, chatTag } from './chat-channels';
+import type { SharedLoc } from './chat-share';
 import { FOLLOW, ONLINE_LIST } from './online';
 import { modeName, PK_MODES } from './pk';
 import {
@@ -368,8 +369,79 @@ function clock(at: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** "Larkmeadow (120, -45)", or "Larkmeadow (in a dungeon)". */
+function shareLabel(text: ContentText, loc: SharedLoc): string {
+  const zone = zoneLabel(text, loc.key, t('social.share.unknownZone'));
+  return loc.instance
+    ? t('social.share.inInstance', { zone })
+    : t('social.share.at', { zone, x: String(loc.x), z: String(loc.z) });
+}
+
+/** A shared location's chip (issue 305) and, once clicked, its menu: Go there, Show the way, Show on map. */
+function ShareChip({ s, line, content }: { s: Social; line: ChatEntry; content: ContentText }) {
+  const loc = line.loc;
+  if (!loc) return null;
+  const label = shareLabel(content, loc);
+  const open = s.shareMenu.value === line.id;
+  const who = line.sent ? s.name : line.name || label;
+  const pick = (run: () => void) => () => {
+    s.shareMenu.value = 0;
+    run();
+  };
+  return (
+    <span class="chat-share">
+      <button
+        type="button"
+        class="chat-share-chip"
+        data-testid="chat-share-chip"
+        data-zone={loc.key}
+        data-x={loc.x}
+        data-z={loc.z}
+        aria-expanded={open}
+        title={t('social.share.menu')}
+        onClick={() => (s.shareMenu.value = open ? 0 : line.id)}
+      >
+        <span aria-hidden="true">📍</span> {label}
+      </button>
+      {open && (
+        <span class="chat-share-menu" role="menu" data-testid="chat-share-menu">
+          <button
+            type="button"
+            role="menuitem"
+            class="btn small"
+            data-act="share-walk"
+            onClick={pick(() => s.onShareWalk?.(loc, who, 'walk'))}
+          >
+            {t('social.share.go')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="btn small"
+            data-act="share-guide"
+            onClick={pick(() => s.onShareWalk?.(loc, who, 'guide'))}
+          >
+            {t('social.share.guide')}
+          </button>
+          {loc.key === s.zoneKey.value && (
+            <button
+              type="button"
+              role="menuitem"
+              class="btn small"
+              data-act="share-map"
+              onClick={pick(() => s.onShareMap?.(loc))}
+            >
+              {t('social.share.map')}
+            </button>
+          )}
+        </span>
+      )}{' '}
+    </span>
+  );
+}
+
 /** `tagged`: the 'all' tab, where each line names its channel. */
-function Line({ s, line, tagged }: { s: Social; line: ChatEntry; tagged: boolean }) {
+function Line({ s, line, tagged, content }: { s: Social; line: ChatEntry; tagged: boolean; content: ContentText }) {
   const cls = channelClass(line.channel);
   const label = line.sent ? t('social.chat.to', { name: line.name }) : line.name;
   return (
@@ -392,12 +464,13 @@ function Line({ s, line, tagged }: { s: Social; line: ChatEntry; tagged: boolean
           {': '}
         </>
       )}
+      <ShareChip s={s} line={line} content={content} />
       {line.text}
     </p>
   );
 }
 
-function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
+function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; content: ContentText }) {
   const tab = s.tab.value;
   const bit = 1 << CHAT_TABS.indexOf(tab);
   const unread = s.unread.value;
@@ -475,7 +548,7 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
         }
       >
         {lines.map((l) => (
-          <Line s={s} line={l} key={l.id} tagged={tab === 'all'} />
+          <Line s={s} line={l} key={l.id} tagged={tab === 'all'} content={content} />
         ))}
       </div>
       <div class="mmo-tabs" role="tablist">
@@ -543,13 +616,29 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
           }}
           onBlur={() => s.typing(false)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape' || (e.key === 'Enter' && !s.draft.value.trim())) {
+            if (e.key === 'Escape' || (e.key === 'Enter' && !s.draft.value.trim() && !s.shareArmed.value)) {
               e.preventDefault();
               e.currentTarget.blur();
             }
             e.stopPropagation();
           }}
         />
+        <button
+          type="button"
+          class={`btn small chat-share-pin ${s.shareArmed.value ? 'on' : ''}`}
+          data-testid="chat-share-pin"
+          aria-pressed={s.shareArmed.value}
+          aria-label={t('social.share.pin')}
+          title={s.shareArmed.value ? t('social.share.armed') : t('social.share.pin')}
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            s.armShare();
+            input.current?.focus();
+          }}
+        >
+          📍
+        </button>
         {touch && (
           // A phone's player may miss the keyboard's return key: a Send button beside the field, sending as Enter does.
           // Pressing it does not take the focus from the field (the keyboard would close).
@@ -557,7 +646,7 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
             type="submit"
             class="btn small chat-send"
             data-testid="chat-send"
-            disabled={!s.draft.value.trim()}
+            disabled={!s.draft.value.trim() && !s.shareArmed.value}
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
           >
@@ -570,10 +659,10 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
 }
 
 /** `online`: the online list's button, beside the chat tabs (issue 115). */
-export function SocialLeft({ s, online }: { s: Social; online?: JSX.Element | null }) {
+export function SocialLeft({ s, online, content }: { s: Social; online?: JSX.Element | null; content: ContentText }) {
   return (
     <>
-      <Chat s={s} extra={online} />
+      <Chat s={s} extra={online} content={content} />
       <ChatPreview s={s} />
     </>
   );

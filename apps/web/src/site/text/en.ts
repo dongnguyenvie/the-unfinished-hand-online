@@ -469,7 +469,7 @@ export const en = {
       'Your account: email address or username, a one-way hash of your password if you set one, and your language.',
       'Your sign-in sessions and your acceptance of the terms, with the network (IP) address and browser type they came from. Addresses are also used to limit repeated sign-in attempts.',
       'Your game: heroes, items, friends, guilds, market listings, mail and reports.',
-      'Chat messages, for 14 days, so that reports of abuse can be checked.',
+      'Chat messages, for 14 days, so that reports of abuse can be checked. A location you share in chat is part of that message: the zone and the spot you stood on when you shared it, never where you go after.',
       'The last 50 public chat lines of each zone, party and guild, and a line saying when a hero came online, so that players who join later can read them. A place nobody has spoken in for 7 days loses its lines. Whispers are never kept this way.',
       'Anonymous performance data, for 30 days, so we can make the game run better: how smoothly frames were drawn, your graphics settings, the graphics card’s name, the browser and system family, the screen size and the zone. It carries a random number made for each visit, never your account, hero, email or network address. Turn it off in Settings.',
     ],

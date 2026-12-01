@@ -241,8 +241,9 @@ export interface ZoneSimHandle extends SimHandle {
   /** The chat line the last `zone_on_message` received (`zone_chat_len` bytes, 0: none). */
   zone_chat_ptr(): number;
   zone_chat_len(): number;
-  /** The inbox holds 16 bytes of whisper target id, then `len` bytes of UTF-8 text. */
-  zone_chat_send(channel: number, hasTarget: boolean, len: number): boolean;
+  /** The inbox holds 16 bytes of whisper target id, then `len` bytes of UTF-8 text. `share` attaches the
+   *  position (`x`, `z`, whole metres; issue 305). */
+  zone_chat_send(channel: number, hasTarget: boolean, len: number, share: boolean, x: number, z: number): boolean;
   /** PK step (P27): 0 mode, 1 duel invite, 2 accept, 3 decline, 4 vendetta; see `ZoneSim::zone_pvp`. */
   zone_pvp(op: number, a: number): number;
   zone_own_id(): number;
