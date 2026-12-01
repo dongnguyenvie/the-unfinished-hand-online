@@ -1,0 +1,1023 @@
+{
+  "label": "",
+  "minutes": 5,
+  "runs": [
+    {
+      "channel": "chrome",
+      "visit": "cold",
+      "version": "158.0.8127.38",
+      "loaderUp": 156,
+      "loaderGone": 1460,
+      "card": 511,
+      "cardUsable": 1461,
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+      "keys": {
+        "over16": 48,
+        "p50": 32,
+        "p95": 80,
+        "worst": 112,
+        "over200": 0
+      },
+      "signIn": 1826,
+      "realmToNext": 48,
+      "realmClick": 0,
+      "enterMs": 2473,
+      "play": {
+        "seconds": 312.218,
+        "rounds": 7,
+        "zoneChanges": 18,
+        "changes": [
+          [
+            "ow:0:-1",
+            2340,
+            true
+          ],
+          [
+            "ow:1:-1",
+            2134,
+            true
+          ],
+          [
+            "ow:0:0",
+            409,
+            true
+          ],
+          [
+            "ow:0:-1",
+            407,
+            false
+          ],
+          [
+            "ow:1:-1",
+            412,
+            false
+          ],
+          [
+            "ow:0:0",
+            410,
+            false
+          ],
+          [
+            "ow:0:-1",
+            411,
+            false
+          ],
+          [
+            "ow:1:-1",
+            411,
+            false
+          ],
+          [
+            "ow:0:0",
+            412,
+            false
+          ],
+          [
+            "ow:0:-1",
+            509,
+            false
+          ],
+          [
+            "ow:1:-1",
+            413,
+            false
+          ],
+          [
+            "ow:0:0",
+            411,
+            false
+          ],
+          [
+            "ow:0:-1",
+            411,
+            false
+          ],
+          [
+            "ow:1:-1",
+            514,
+            false
+          ],
+          [
+            "ow:0:0",
+            411,
+            false
+          ],
+          [
+            "ow:0:-1",
+            512,
+            false
+          ],
+          [
+            "ow:1:-1",
+            413,
+            false
+          ],
+          [
+            "ow:0:0",
+            522,
+            false
+          ]
+        ],
+        "changeOver50": 1,
+        "changeWorst": 184,
+        "monsters": [
+          "inkblot",
+          "wisp",
+          "puffcap",
+          "inkwell",
+          "bristlehog",
+          "cragling",
+          "shellsnap",
+          "scrawlhorn"
+        ],
+        "kinds": [
+          "player",
+          "monster"
+        ],
+        "frames": 16947,
+        "over50": 2,
+        "over100": 1,
+        "worst": 217,
+        "gaps": [
+          [
+            21177,
+            50
+          ],
+          [
+            37661,
+            217
+          ]
+        ],
+        "hitchLog": [
+          {
+            "at": 21177.1,
+            "ms": 50.00499999999738,
+            "screen": "game",
+            "causes": [
+              "long frame 53 ms"
+            ]
+          },
+          {
+            "at": 37660.54,
+            "ms": 216.66500000000087,
+            "screen": "game",
+            "causes": [
+              "GC -2.4 MB",
+              "long frame 211 ms"
+            ]
+          },
+          {
+            "at": 68377.405,
+            "ms": 184.33000000000175,
+            "screen": "game",
+            "causes": [
+              "long frame 201 ms"
+            ]
+          }
+        ],
+        "firstDraws": [
+          [
+            516,
+            "world:low",
+            "title"
+          ],
+          [
+            516,
+            "ink",
+            "title"
+          ],
+          [
+            516,
+            "final",
+            "title"
+          ],
+          [
+            580,
+            "entity:humanoid",
+            "title"
+          ],
+          [
+            1227,
+            "fx",
+            "title"
+          ],
+          [
+            1629,
+            "entity:story_object",
+            "title"
+          ],
+          [
+            2027,
+            "entity:story_mark",
+            "title"
+          ],
+          [
+            2462,
+            "entity:sproutling",
+            "title"
+          ],
+          [
+            2861,
+            "entity:puffcap",
+            "title"
+          ],
+          [
+            3277,
+            "entity:bristlehog",
+            "title"
+          ],
+          [
+            3678,
+            "entity:wisp",
+            "title"
+          ],
+          [
+            4111,
+            "entity:cragling",
+            "title"
+          ],
+          [
+            4511,
+            "entity:shellsnap",
+            "title"
+          ],
+          [
+            4911,
+            "entity:drop",
+            "title"
+          ],
+          [
+            5343,
+            "entity:arrow",
+            "title"
+          ],
+          [
+            5744,
+            "entity:scrawlhorn",
+            "title"
+          ],
+          [
+            6177,
+            "entity:wickmoth",
+            "title"
+          ],
+          [
+            6578,
+            "entity:needlewife",
+            "title"
+          ],
+          [
+            6977,
+            "entity:rubworm",
+            "title"
+          ],
+          [
+            7412,
+            "entity:midge",
+            "title"
+          ],
+          [
+            7811,
+            "entity:mantlet",
+            "title"
+          ],
+          [
+            8248,
+            "entity:old_hog",
+            "title"
+          ],
+          [
+            8644,
+            "entity:amber_matron",
+            "title"
+          ],
+          [
+            9044,
+            "entity:hush_poser",
+            "title"
+          ],
+          [
+            9477,
+            "entity:lantern_mother",
+            "title"
+          ],
+          [
+            9877,
+            "entity:gall",
+            "title"
+          ],
+          [
+            10277,
+            "entity:undermarker",
+            "title"
+          ],
+          [
+            10694,
+            "entity:thread_widow",
+            "title"
+          ],
+          [
+            11094,
+            "entity:last_frame",
+            "title"
+          ],
+          [
+            11494,
+            "entity:inkwell",
+            "title"
+          ],
+          [
+            11927,
+            "entity:cellar_heart",
+            "title"
+          ],
+          [
+            12345,
+            "entity:varnam_shroud",
+            "title"
+          ],
+          [
+            12412,
+            "sprite composite",
+            "title"
+          ],
+          [
+            12412,
+            "gear",
+            "title"
+          ],
+          [
+            12811,
+            "entity:blotmastiff",
+            "title"
+          ],
+          [
+            12944,
+            "entity:pourer",
+            "title"
+          ],
+          [
+            12944,
+            "entity:gilt_kite",
+            "title"
+          ],
+          [
+            12944,
+            "entity:blot_grandmother",
+            "title"
+          ],
+          [
+            12944,
+            "entity:colossus",
+            "title"
+          ],
+          [
+            12944,
+            "entity:rasp_mother",
+            "title"
+          ],
+          [
+            12944,
+            "entity:pumice_gutter",
+            "title"
+          ],
+          [
+            12944,
+            "entity:study_flood",
+            "title"
+          ],
+          [
+            12944,
+            "entity:study_fire",
+            "title"
+          ],
+          [
+            12944,
+            "entity:study_grief",
+            "title"
+          ],
+          [
+            12944,
+            "entity:study_road",
+            "title"
+          ],
+          [
+            12944,
+            "entity:study_pumice",
+            "title"
+          ],
+          [
+            12944,
+            "entity:blot_thief",
+            "title"
+          ],
+          [
+            12944,
+            "entity:draftsword",
+            "title"
+          ],
+          [
+            12944,
+            "entity:draftbow",
+            "title"
+          ],
+          [
+            12944,
+            "entity:quillfinch",
+            "title"
+          ],
+          [
+            12944,
+            "entity:hatchbeetle",
+            "title"
+          ],
+          [
+            12944,
+            "entity:smudgemoth",
+            "title"
+          ],
+          [
+            14322,
+            "minimap",
+            "game"
+          ],
+          [
+            23962,
+            "final:paper",
+            "game"
+          ],
+          [
+            23962,
+            "composite",
+            "game"
+          ]
+        ],
+        "events": [
+          [
+            29294,
+            "zone ow:0:-1"
+          ],
+          [
+            49627,
+            "zone ow:1:-1"
+          ],
+          [
+            67794,
+            "zone ow:0:0"
+          ],
+          [
+            82178,
+            "zone ow:0:-1"
+          ],
+          [
+            100578,
+            "zone ow:1:-1"
+          ],
+          [
+            116944,
+            "zone ow:0:0"
+          ],
+          [
+            131311,
+            "zone ow:0:-1"
+          ],
+          [
+            149727,
+            "zone ow:1:-1"
+          ],
+          [
+            166061,
+            "zone ow:0:0"
+          ],
+          [
+            180461,
+            "zone ow:0:-1"
+          ],
+          [
+            198961,
+            "zone ow:1:-1"
+          ],
+          [
+            215378,
+            "zone ow:0:0"
+          ],
+          [
+            229762,
+            "zone ow:0:-1"
+          ],
+          [
+            248228,
+            "zone ow:1:-1"
+          ],
+          [
+            264678,
+            "zone ow:0:0"
+          ],
+          [
+            279062,
+            "zone ow:0:-1"
+          ],
+          [
+            297630,
+            "zone ow:1:-1"
+          ],
+          [
+            314063,
+            "zone ow:0:0"
+          ]
+        ],
+        "hitchLines": [
+          "[hitch] 517 ms at 1.1 s (title): long frame 527 ms",
+          "[hitch] 101 ms at 1.4 s (title): long frame 111 ms",
+          "[hitch] 183 ms at 1.9 s (title): long frame 159 ms",
+          "[hitch] 150 ms at 2.2 s (title): long frame 121 ms",
+          "[hitch] 167 ms at 3.0 s (title): first draw entity:puffcap (title); long frame 184 ms (DOMWindow.onpointerdown mmo-boot-CPGKsCfy.js:unlock)",
+          "[hitch] 150 ms at 12.2 s (title): long frame 167 ms",
+          "[hitch] 300 ms at 12.7 s (title): long frame 313 ms",
+          "[hitch] 267 ms at 13.1 s (game): first draw entity:pourer (title); first draw entity:gilt_kite (title); first draw entity:blot_grandmother (title); first draw entity:colossus (title); first draw entity:rasp_mother (title); first draw entity:pumice_gutter (title); first draw entity:study_flood (title); first draw entity:study_fire (title); first draw entity:study_grief (title); first draw entity:study_road (title); first draw entity:study_pumice (title); first draw entity:blot_thief (title); first draw entity:draftsword (title); first draw entity:draftbow (title); first draw entity:quillfinch (title); first draw entity:hatchbeetle (title); first draw entity:smudgemoth (title)",
+          "[hitch] 1200 ms at 14.3 s (game): first draw entity:pourer (title); first draw entity:gilt_kite (title); first draw entity:blot_grandmother (title); first draw entity:colossus (title); first draw entity:rasp_mother (title); first draw entity:pumice_gutter (title); first draw entity:study_flood (title); first draw entity:study_fire (title); first draw entity:study_grief (title); first draw entity:study_road (title); first draw entity:study_pumice (title); first draw entity:blot_thief (title); first draw entity:draftsword (title); first draw entity:draftbow (title); first draw entity:quillfinch (title); first draw entity:hatchbeetle (title); first draw entity:smudgemoth (title); zone ow:0:0; long frame 1477 ms (FrameRequestCallback mmo-boot-CPGKsCfy.js:frame)",
+          "[hitch] 166 ms at 15.6 s (game): long frame 171 ms",
+          "[hitch] 50 ms at 21.2 s (game): long frame 53 ms",
+          "[hitch] 217 ms at 37.7 s (game): GC -2.4 MB; long frame 211 ms",
+          "[hitch] 184 ms at 68.4 s (game): long frame 201 ms"
+        ],
+        "notes": [],
+        "pet": {
+          "pet:summon": 460,
+          "pet:attack": 474,
+          "pet:hurt": 169
+        },
+        "firstDrawsInPlay": [
+          "minimap",
+          "final:paper",
+          "composite"
+        ]
+      },
+      "errors": [
+        "Failed to load resource: net::ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep"
+      ]
+    },
+    {
+      "channel": "chrome",
+      "visit": "warm",
+      "version": "158.0.8127.38",
+      "loaderUp": 30,
+      "loaderGone": 408,
+      "card": 323,
+      "cardUsable": 410,
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+      "keys": {
+        "over16": 31,
+        "p50": 32,
+        "p95": 56,
+        "worst": 80,
+        "over200": 0
+      },
+      "signIn": 1837,
+      "realmToNext": 36,
+      "realmClick": 0,
+      "enterMs": 408,
+      "play": {
+        "seconds": 312.514,
+        "rounds": 5,
+        "zoneChanges": 10,
+        "changes": [
+          [
+            "ow:0:-1",
+            420,
+            true
+          ],
+          [
+            "ow:1:-1",
+            422,
+            true
+          ],
+          [
+            "ow:0:0",
+            412,
+            true
+          ],
+          [
+            "ow:0:-1",
+            518,
+            false
+          ],
+          [
+            "ow:1:-1",
+            410,
+            false
+          ],
+          [
+            "ow:0:0",
+            416,
+            false
+          ],
+          [
+            "ow:0:-1",
+            414,
+            false
+          ],
+          [
+            "ow:1:-1",
+            409,
+            false
+          ],
+          [
+            "ow:0:0",
+            519,
+            false
+          ],
+          [
+            "ow:0:-1",
+            416,
+            false
+          ]
+        ],
+        "changeOver50": 0,
+        "changeWorst": 19,
+        "monsters": [
+          "inkblot",
+          "wisp",
+          "puffcap",
+          "inkwell",
+          "bristlehog",
+          "cragling",
+          "shellsnap",
+          "scrawlhorn"
+        ],
+        "kinds": [
+          "player",
+          "monster"
+        ],
+        "frames": 10674,
+        "over50": 1,
+        "over100": 1,
+        "worst": 167,
+        "gaps": [
+          [
+            171204,
+            167
+          ]
+        ],
+        "hitchLog": [
+          {
+            "at": 171204.155,
+            "ms": 166.6700000000128,
+            "screen": "game",
+            "causes": [
+              "long frame 170 ms"
+            ]
+          }
+        ],
+        "firstDraws": [
+          [
+            327,
+            "world:low",
+            "title"
+          ],
+          [
+            327,
+            "ink",
+            "title"
+          ],
+          [
+            328,
+            "final",
+            "title"
+          ],
+          [
+            410,
+            "entity:humanoid",
+            "title"
+          ],
+          [
+            804,
+            "entity:story_object",
+            "title"
+          ],
+          [
+            1235,
+            "entity:story_mark",
+            "title"
+          ],
+          [
+            1637,
+            "entity:sproutling",
+            "title"
+          ],
+          [
+            1968,
+            "fx",
+            "title"
+          ],
+          [
+            2070,
+            "entity:puffcap",
+            "title"
+          ],
+          [
+            2504,
+            "entity:bristlehog",
+            "title"
+          ],
+          [
+            2904,
+            "entity:wisp",
+            "title"
+          ],
+          [
+            3320,
+            "entity:cragling",
+            "title"
+          ],
+          [
+            3754,
+            "entity:shellsnap",
+            "title"
+          ],
+          [
+            4154,
+            "entity:drop",
+            "title"
+          ],
+          [
+            4587,
+            "entity:arrow",
+            "title"
+          ],
+          [
+            4987,
+            "entity:scrawlhorn",
+            "title"
+          ],
+          [
+            5418,
+            "entity:wickmoth",
+            "title"
+          ],
+          [
+            5820,
+            "entity:needlewife",
+            "title"
+          ],
+          [
+            6254,
+            "entity:rubworm",
+            "title"
+          ],
+          [
+            6693,
+            "entity:midge",
+            "title"
+          ],
+          [
+            7087,
+            "entity:mantlet",
+            "title"
+          ],
+          [
+            7520,
+            "entity:old_hog",
+            "title"
+          ],
+          [
+            7954,
+            "entity:amber_matron",
+            "title"
+          ],
+          [
+            8387,
+            "entity:hush_poser",
+            "title"
+          ],
+          [
+            8827,
+            "entity:lantern_mother",
+            "title"
+          ],
+          [
+            9219,
+            "entity:gall",
+            "title"
+          ],
+          [
+            9660,
+            "entity:undermarker",
+            "title"
+          ],
+          [
+            9788,
+            "entity:blotmastiff",
+            "title"
+          ],
+          [
+            9788,
+            "sprite composite",
+            "title"
+          ],
+          [
+            9788,
+            "gear",
+            "title"
+          ],
+          [
+            9833,
+            "entity:thread_widow",
+            "title"
+          ],
+          [
+            9833,
+            "entity:last_frame",
+            "title"
+          ],
+          [
+            9833,
+            "entity:inkwell",
+            "title"
+          ],
+          [
+            9833,
+            "entity:cellar_heart",
+            "title"
+          ],
+          [
+            9833,
+            "entity:varnam_shroud",
+            "title"
+          ],
+          [
+            9833,
+            "entity:pourer",
+            "title"
+          ],
+          [
+            9833,
+            "entity:gilt_kite",
+            "title"
+          ],
+          [
+            9833,
+            "entity:blot_grandmother",
+            "title"
+          ],
+          [
+            9833,
+            "entity:colossus",
+            "title"
+          ],
+          [
+            9833,
+            "entity:rasp_mother",
+            "title"
+          ],
+          [
+            9833,
+            "entity:pumice_gutter",
+            "title"
+          ],
+          [
+            9833,
+            "entity:study_flood",
+            "title"
+          ],
+          [
+            9833,
+            "entity:study_fire",
+            "title"
+          ],
+          [
+            9833,
+            "entity:study_grief",
+            "title"
+          ],
+          [
+            9833,
+            "entity:study_road",
+            "title"
+          ],
+          [
+            9833,
+            "entity:study_pumice",
+            "title"
+          ],
+          [
+            9833,
+            "entity:blot_thief",
+            "title"
+          ],
+          [
+            9833,
+            "entity:draftsword",
+            "title"
+          ],
+          [
+            9833,
+            "entity:draftbow",
+            "title"
+          ],
+          [
+            9833,
+            "entity:quillfinch",
+            "title"
+          ],
+          [
+            9833,
+            "entity:hatchbeetle",
+            "title"
+          ],
+          [
+            9833,
+            "entity:smudgemoth",
+            "title"
+          ],
+          [
+            9901,
+            "minimap",
+            "game"
+          ],
+          [
+            14854,
+            "final:paper",
+            "game"
+          ],
+          [
+            14854,
+            "composite",
+            "game"
+          ]
+        ],
+        "events": [
+          [
+            31270,
+            "zone ow:0:-1"
+          ],
+          [
+            49719,
+            "zone ow:1:-1"
+          ],
+          [
+            66187,
+            "zone ow:0:0"
+          ],
+          [
+            80620,
+            "zone ow:0:-1"
+          ],
+          [
+            99203,
+            "zone ow:1:-1"
+          ],
+          [
+            115587,
+            "zone ow:0:0"
+          ],
+          [
+            129971,
+            "zone ow:0:-1"
+          ],
+          [
+            148420,
+            "zone ow:1:-1"
+          ],
+          [
+            164837,
+            "zone ow:0:0"
+          ],
+          [
+            179286,
+            "zone ow:0:-1"
+          ],
+          [
+            199952,
+            "zone ow:0:0"
+          ],
+          [
+            322121,
+            "zone ow:0:-1"
+          ]
+        ],
+        "hitchLines": [
+          "[hitch] 117 ms at 0.6 s (title): long frame 131 ms (FrameRequestCallback mmo-boot-CPGKsCfy.js:Xa)",
+          "[hitch] 119 ms at 3.0 s (title): first draw entity:wisp (title); long frame 135 ms (DOMWindow.onpointerdown mmo-boot-CPGKsCfy.js:unlock)",
+          "[hitch] 167 ms at 171.2 s (game): long frame 170 ms"
+        ],
+        "notes": [
+          "round 4 to ow:1:-1: page.evaluate: Error: waitFor timed out after 120000 ms: s.zone.key === 'ow:1:-1' && s.probe && s.probe.tick > 0"
+        ],
+        "pet": {
+          "pet:attack": 269,
+          "pet:summon": 256,
+          "pet:hurt": 166
+        },
+        "firstDrawsInPlay": [
+          "minimap",
+          "final:paper",
+          "composite"
+        ]
+      },
+      "errors": [
+        "Failed to load resource: net::ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep"
+      ]
+    }
+  ]
+}

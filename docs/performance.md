@@ -10,6 +10,103 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## macOS: "it stutters now and then" (2026-12-01)
+
+The Mac half of the check in the Windows section below: the **client only**, on macOS. **No recurring or periodic hitch
+was found.** Single long frames did come, a few in half an hour, with no period and no cause named for the long ones.
+No code changed.
+
+**Machine.** Mac mini Mac16,10 (Apple M4, 10 cores, 16 GB), macOS 26.1 (Darwin 25.1.0), AC power. Headed Chrome
+158.0.8127.38, `ANGLE (Apple, ANGLE Metal Renderer: Apple M4)`, under `caffeinate`, about 09:45 to 11:20. Node 24.22.1,
+pnpm 10.34.8. Postgres and Redis in Podman; API and game server native, over loopback. This was not a quiet machine:
+agent sessions, an editor, Orca and another project's containers were open (load average about 3 to 6). Edge is not
+installed, so `smooth-play` ran Chrome only (`SMOOTH_CHANNELS=chrome`). Safari and Firefox were not run.
+
+**Build.** `main` at `a41282c4`, the production web bundle with the debug kit (see the Windows section for how it
+differs from the live build). `main` moved on during the runs; the later commits were not measured.
+
+### Perf bench, two rounds
+
+`pnpm perf:bench` (1440 × 900 at ratio 2, 60 s a scene after 10 s). All 12 windows (town, field and boss at Low and
+Auto, twice): **no frame over 50 ms, no long task, no Auto scale step or resize**. fps average 60, p5 59–60, frame p95
+17.2–18.4 ms, p99 17.5–18.6 ms, longest frame 25.1 ms.
+[Round 1](playtest/runs/perf-bench/stutter-mac-r1/bench.md),
+[round 2](playtest/runs/perf-bench/stutter-mac-r2/bench.md).
+
+### `smooth-play`
+
+[Data](playtest/runs/smooth-play/stutter-mac/smooth.json): 5 minutes of play a visit, 1600 × 900, the default Graphics
+(Low). Frames during zone changes are counted apart.
+
+| Visit | Frames in play | Over 50 / 100 ms | The frames: time since page start (s), length (ms) | Sign-in usable (s) |
+| --- | --: | --: | --- | --: |
+| cold profile | 16 947 | 2 / 1 | 21.2: 50; 37.7: 217 | 1.46 |
+| warm | 10 674 | 1 / 1 | 171.2: 167 | 0.41 |
+
+- No figure program was first drawn in play (only the minimap, the held frame's paper and the post composite).
+- The three long animation frames had no script. For the 217 ms one the hitch log also saw the JS heap shrink by
+  2.4 MB, which it treats as a hint only; neither of the other two had that.
+- One zone change in the cold visit had a frame over 50 ms (worst 184 ms); none in the warm one (worst 19 ms).
+- **Miss, not looked into:** in the warm visit one transfer to Kitefield (`ow:1:-1`) did not reach a ticking zone within
+  120 s (the log has a change to `ow:0:0` at about the time of the request). The Windows run and the issue 168 section
+  saw this transfer fail too. The warm row has fewer frames because of the wait.
+
+### Longer field sessions
+
+A temporary flow (not committed): a level 30 Tamer in gear and god mode walking in Larkmeadow with the camera turning,
+three more monsters of the next type spawned every 20 s and skills cast for 10 s of each 20 s. 1440 × 900 at ratio 2.
+[`sessions.json`](playtest/runs/stutter-watch-mac/sessions.json) has every frame gap over 25 ms. Times are from the
+window's start.
+
+| Session (Graphics) | Seconds measured | Frames | Gaps over 50 ms: time (s), length (ms) |
+| --- | --: | --: | --- |
+| untraced (Low) | 300 | 17 969 | 3.1: 404; 80.8: 142 |
+| untraced, the same page right after (Auto) | 300 | 18 000 | none (longest 31) |
+| traced in 20 s chunks (Low) | 482 | 28 949 | 170.3: 54 |
+| traced in 20 s chunks (Low) | 729 | 43 545 | seven: one of 2473 at 67.3 s, six of 56–90 |
+
+- **Untraced, all runs:** about 30 minutes of measured play (bench 12, `smooth-play` about 8, field 10) had 5 frames
+  over 50 ms (one of them 50.0 ms), 4 of them over 100 ms (142–404 ms). Their times show no period. The Windows
+  section's early pair (two frames about 0.3 s apart) was not seen.
+- The two long ones in the field had no long task, and their long animation frames had no script and 0 ms of blocking
+  time. The hitch log saw no first draw by the game and no Auto change. This is the same shape as the 348 ms gap noted
+  under "Skill effects: final compare" below.
+- **None of the frames over 100 ms of the untraced runs was caught in a trace, so their cause is not known.** "No script"
+  does not by itself prove that the GPU process or the compositor held them.
+- The traced sessions cost more (Chrome CPU 52–57 % against 24–26 % untraced), so their counts are not compared with the
+  others. The 2473 ms gap in the last one came with no long task, long animation frame or hitch-log entry, as when Chrome
+  stops drawing a page (a covered window, say); that was not confirmed, and its trace chunk was not kept.
+
+**What the traces of shorter gaps show** (four gaps, 47–73 ms between animation frames, categories `gpu`, `viz`, `cc`
+and the DevTools timeline; more for the first):
+
+- In two (49 and 73 ms) no thread of any process had a task over 19 ms: the main thread and the GPU process' main thread
+  were mostly idle. The first had a display-link callback about 6 ms late, the second a 19 ms one on the compositor
+  thread.
+- In one (48 ms) a 40 ms main-thread frame task started late in the gap; no single call inside it explains the time.
+- In one (65 ms) a canvas `pointermove` took 31 ms, 30 of them a forced style recalculation and layout:
+  `normPointer` (`features/mmo/mmo-zone.ts`, from `onMove`) reads `canvas.getBoundingClientRect()`. The recalculation
+  took 23 ms for 247 elements, where the same trace's others have a median of 0.13 ms and a p99 of 1.25 ms (the next
+  longest, for about as many elements, 2.4 ms). The read only brings forward work that was already waiting, and it was
+  slow once. It was left as it is.
+
+### A cause these frame times cannot see: late updates (from the code, not measured)
+
+A player may call it lag when frames are on time and the others in the world stand still, then jump. The client draws
+them at the estimated server tick minus half the minimum round trip minus `INTERP_TICKS` (2 ticks, 100 ms at 20 Hz;
+`ZoneClient::advance`, `crates/sim/netcode/src/zone/client.rs`), and `ZReplica::sample` (`zone/replica.rs`) clamps to
+the newest frame it holds, with no extrapolation. The delay has no term for jitter (the measured jitter goes to the
+input lead only). So an update that is later than the best round trip by more than the margin left (50 to 100 ms: the
+100 ms less the wait for the next tick) holds every other entity in place. On a WebSocket, a lost TCP segment on a path
+with a longer round trip than that can do it. The own hero is predicted and keeps moving. All runs here were on
+loopback, so none of them tests this.
+
+### What this does not cover
+
+A real network and a busy live server, sessions over 12 minutes, a quiet machine, a laptop on battery, a 120 Hz display,
+Intel Macs, Safari, Firefox, phones. Real players' frames over 50 and 100 ms a minute are in the anonymous performance
+reports (`rb_bin_cli perf summary`); they were not read for this check.
+
 ## Windows: "it stutters now and then" (2026-12-01)
 
 Players said the game hitches every so often. This is the **client on native Windows** only (no WSL for the game or the
