@@ -1,5 +1,23 @@
 # Decisions
 
+## Mounts wave 3a: each rider's own mount on the wire, and a mount per boss (2026-12-01)
+
+Wave 3 of the mount plan ([mmo.md §13.3](specs/mmo.md)), first part.
+
+- **The mount is the 8th `GearLook` piece**, not a new field. `GEAR_LOOK_SLOTS` gains `EquipSlot::Mount`, so the
+  mount rides in the same `EntityInfo` words (the wasm view already had room for 8 pieces), `gear_digest` covers it
+  and a changed mount re-sends the info as a changed weapon does. `ZONE_WIRE_FINGERPRINT` is bumped. The renderer
+  still dresses 7 pieces; `mmo-zone.ts` reads the 8th itself.
+- **Two more figures**, `ink_stag` and `quillwing`, chosen by the base's `form`. They are not in `zone-figures.ts`
+  `BASE`: only the paper steed is warmed in every zone, and another figure is asked for (`wantFigures`) when its
+  first rider is seen. On ANGLE D3D11 that first sight may hitch once, against two more programs on every loading
+  screen.
+- **Boss mounts are looks, not power.** Twelve `special` bases, one per world and lair boss, with a `trim` pencil
+  (new, mounts only). The roll is per earning avatar at `own_chance` 1.5 %, on its own stream, beside the ordinary
+  mount drop and without pity.
+- **Not in this part.** Achievement rewards are skipped: the game has no achievement system to hang them on. The
+  stable (mounts kept per account, out of the bag) and dye from materials are wave 3b, a separate PR.
+
 ## Mounts get one 3D look, the paper steed, drawn by the client from the MOUNTED bit (2026-12-01)
 
 Wave 2 of the mount plan ([mmo.md §13.3](specs/mmo.md)). A riding avatar is drawn on a folded paper horse

@@ -1029,5 +1029,113 @@
     "form": "quillbird",
     "tint": [238, 232, 218],
     "special": true
+  },
+  {
+    "id": "inkwell_steed",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "steed",
+    "tint": [40, 38, 52],
+    "trim": [226, 176, 52],
+    "special": true
+  },
+  {
+    "id": "blot_stag",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "stag",
+    "tint": [70, 96, 78],
+    "trim": [196, 148, 52],
+    "special": true
+  },
+  {
+    "id": "old_hog_steed",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "steed",
+    "tint": [74, 77, 94],
+    "trim": [226, 176, 52],
+    "special": true
+  },
+  {
+    "id": "amber_wing",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "quillbird",
+    "tint": [226, 176, 52],
+    "trim": [136, 84, 120],
+    "special": true
+  },
+  {
+    "id": "drowned_steed",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "steed",
+    "tint": [84, 108, 156],
+    "trim": [226, 214, 180],
+    "special": true
+  },
+  {
+    "id": "kiln_stag",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "stag",
+    "tint": [178, 74, 52],
+    "trim": [226, 176, 52],
+    "special": true
+  },
+  {
+    "id": "eraser_steed",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "steed",
+    "tint": [226, 214, 180],
+    "trim": [122, 62, 44],
+    "special": true
+  },
+  {
+    "id": "road_stag",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "stag",
+    "tint": [176, 128, 84],
+    "trim": [226, 176, 52],
+    "special": true
+  },
+  {
+    "id": "pumice_steed",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "steed",
+    "tint": [150, 142, 132],
+    "trim": [236, 232, 220],
+    "special": true
+  },
+  {
+    "id": "underline_stag",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "stag",
+    "tint": [150, 142, 132],
+    "trim": [214, 188, 120],
+    "special": true
+  },
+  {
+    "id": "widow_wing",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "quillbird",
+    "tint": [40, 38, 52],
+    "trim": [214, 70, 52],
+    "special": true
+  },
+  {
+    "id": "last_frame_wing",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "quillbird",
+    "tint": [214, 188, 120],
+    "trim": [122, 62, 44],
+    "special": true
   }
 ]

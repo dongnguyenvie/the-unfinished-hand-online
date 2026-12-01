@@ -8,8 +8,9 @@ use rb_sim_content::ContentDb;
 use rb_sim_world::rpg::inventory::{EquipSlot, Equipment};
 use rb_sim_world::rpg::items::{ItemInstance, tier_index};
 
-/// The drawn slots, in wire order. Amulets and rings are too small to see.
-pub const GEAR_LOOK_SLOTS: [EquipSlot; 7] = [
+/// The drawn slots, in wire order; the last is the mount, drawn under its rider. Amulets and
+/// rings are too small to see.
+pub const GEAR_LOOK_SLOTS: [EquipSlot; 8] = [
     EquipSlot::Mainhand,
     EquipSlot::Offhand,
     EquipSlot::Helm,
@@ -17,6 +18,7 @@ pub const GEAR_LOOK_SLOTS: [EquipSlot; 7] = [
     EquipSlot::Gloves,
     EquipSlot::Legs,
     EquipSlot::Boots,
+    EquipSlot::Mount,
 ];
 
 pub const GEAR_PIECES: usize = GEAR_LOOK_SLOTS.len();

@@ -8,7 +8,7 @@
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{MonsterRank, Rarity};
 use rb_sim_content::endgame::{BossDef, BossRule, MAX_WORLD_BOSSES};
-use rb_sim_content::ids::MonsterId;
+use rb_sim_content::ids::{ItemBaseId, MonsterId};
 use rb_sim_content::items::DelveRoster;
 use rb_sim_math::{TAU, cos, len2, sin};
 
@@ -187,6 +187,25 @@ pub(crate) fn claim_loot(w: &mut ZoneWorld, m: usize, a: usize) -> bool {
     log.claim_boss(boss.row, day);
     log.version = log.version.wrapping_add(1);
     true
+}
+
+/// The mount of boss slot `m` (`BossDef.mount`, mmo.md §13.3) when it is the tracked world
+/// boss or this lair's boss.
+pub(crate) fn own_mount(w: &ZoneWorld, m: usize) -> Option<ItemBaseId> {
+    let lair = w
+        .endgame
+        .bosses
+        .lair
+        .is_some_and(|r| usize::from(r.slot) == m && r.generation == w.monsters.generation[m]);
+    if !lair && !is_world_boss(w, m) {
+        return None;
+    }
+    let def = w.monsters.info[m].def;
+    w.db.bosses
+        .rows()
+        .iter()
+        .find(|b| b.monster == def)
+        .and_then(|b| b.mount)
 }
 
 /// The lair boss's own roll for one more unique, for eligible avatar `a`.

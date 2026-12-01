@@ -1,6 +1,7 @@
 //! Mounts (issue 211, `docs/specs/mmo.md` §13.3): the worn mount's speed bonus applies only out of
 //! combat and outside instances; a cast, an attack or a hit dismounts at once; the mount comes back
-//! by itself after five seconds; it never adds damage; the Hearthmere smith sells a bound common one.
+//! by itself after five seconds; it never adds damage; the Hearthmere smith sells a bound common one;
+//! every boss has a mount of its own, a look and no more speed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -325,4 +326,23 @@ fn the_hearthmere_smith_sells_a_bound_common_mount() {
         OpResult::CannotEquip
     );
     assert_eq!(w.goods(b).unwrap().gold, 4000);
+}
+
+#[test]
+fn every_boss_has_its_own_special_mount_that_is_no_faster() {
+    let db = db();
+    let mut seen = std::collections::BTreeSet::new();
+    for b in db.bosses.rows() {
+        let mount = b.mount.expect("every boss names its own mount");
+        assert!(seen.insert(mount), "{}: a mount of its own", b.key);
+        let def = db.item_bases.get(mount.index()).unwrap();
+        assert!(def.special, "{}: kept out of drops and stock", b.key);
+        assert!(def.trim.is_some(), "{}: in the boss's colours", b.key);
+        // Its speed is the rarity's, as any other mount's.
+        let own = mount_item(1, mount, Rarity::Rare, 60);
+        let other = mount_item(2, base("paper_steed"), Rarity::Rare, 60);
+        assert!((mount_bonus(db, &own) - mount_bonus(db, &other)).abs() < 1e-6);
+    }
+    let own = db.item_rules.mount.own_chance;
+    assert!(own > 0.0 && own <= 0.02, "a rare look, 1–2 %");
 }

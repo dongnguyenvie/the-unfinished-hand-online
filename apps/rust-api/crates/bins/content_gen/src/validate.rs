@@ -1785,6 +1785,15 @@ fn endgame(cx: &mut Ctx) {
         if !met.insert(b.monster) {
             cx.err(Kind::Boss, i, &b.key, "two bosses use one monster");
         }
+        if let Some(mb) = b.mount {
+            let ok = db
+                .item_bases
+                .get(mb.index())
+                .is_some_and(|ib| ib.kind == ItemKind::Mount && ib.special);
+            if !ok {
+                cx.err(Kind::Boss, i, &b.key, "`mount` names a special mount base");
+            }
+        }
         match b.rule {
             BossRule::World {
                 contribution,
@@ -1994,9 +2003,10 @@ fn item_rules(cx: &mut Ctx) {
             .push("content/item_rules.json: mount.speed rises by rarity, in (0, 1]".to_owned());
     }
     let chance = |c: f32| (0.0..=1.0).contains(&c);
-    if !chance(m.elite_chance) || !chance(m.boss_chance) {
+    if !chance(m.elite_chance) || !chance(m.boss_chance) || !chance(m.own_chance) {
         cx.errs.push(
-            "content/item_rules.json: mount.elite_chance and boss_chance are in [0, 1]".to_owned(),
+            "content/item_rules.json: mount.elite_chance, boss_chance and own_chance are in [0, 1]"
+                .to_owned(),
         );
     }
     if let Some(p) = m.boss_pity {
@@ -2035,6 +2045,9 @@ fn item_rules(cx: &mut Ctx) {
                 &b.key,
                 "a mount has kind and slot `mount`",
             );
+        }
+        if !mount && b.trim.is_some() {
+            cx.err(Kind::ItemBase, i, &b.key, "only a mount has a `trim`");
         }
         if mount
             && (b.dmg.is_some()
