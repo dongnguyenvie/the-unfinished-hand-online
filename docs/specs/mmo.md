@@ -1796,6 +1796,10 @@ family, and one part list per family, tier and unique ornament draws both the me
 - **Potions**: the reference potion charges and `potionTier`; refill at the alchemist (cost by tier) and on
   waystones (free up to half charges). The hotbar drinks them two ways from the one count: R heals (the reference
   tonic), F restores the class resource. Tonics (timed buffs) from the alchemist.
+  A belt holds `4 + potionCharges` tonics, **at most 6**. R heals 35 % of max life at once and 15 % more over 3 s
+  (`mending`), F restores 50 % of the max resource at once; both are × (1 + `potionHeal`) × (1 + 0.10 × `potionTier`),
+  so tier 4 is ×1.4 (49 % + 21 % = 70 % life). One shared cooldown of **2.0 s** between two tonics. The numbers are
+  `TONIC_*` in `zone/systems/skills.rs` and `POTION_*_CHARGES` in `rpg/stats.rs` (decisions.md, 2026-12-01).
 
 ### 13.6 Crafting, upgrading, socketing
 

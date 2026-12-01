@@ -16,8 +16,9 @@ use rb_sim_world::rpg::inventory::Inventory;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
-    CastRequest, InputFrame, MonsterRef, Tonic, ZoneCommand, ZoneCommandKind, ZoneConfig,
-    ZoneEventKind, ZoneWorld, event_flags,
+    CastRequest, InputFrame, MonsterRef, TONIC_COOLDOWN, TONIC_HEAL, TONIC_MEND,
+    TONIC_MEND_SECONDS, TONIC_RESOURCE, TONIC_TIER_STEP, Tonic, ZoneCommand, ZoneCommandKind,
+    ZoneConfig, ZoneEventKind, ZoneWorld, event_flags,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1778,7 +1779,7 @@ fn the_healing_tonic_heals_and_runs_out() {
     t.send(ZoneCommandKind::Tonic(Tonic::Healing));
     t.w.tick();
     let max = t.w.avatars().life[t.i()].max_hp;
-    assert!(t.hp() >= 5.0 + max * 0.4, "{}", t.hp());
+    assert!(t.hp() >= 5.0 + max * 0.3, "{}", t.hp());
     assert!(t.me("mending"));
     assert_eq!(t.w.potions(t.a), full - 1);
 
@@ -1817,6 +1818,95 @@ fn a_better_tonic_tier_heals_more() {
         t.hp()
     };
     assert!(healed(2) > healed(0));
+}
+
+/// Hit points the healing tonic gives at `tier`: (instant after one tick, total after the mend), each measured
+/// against the same arena left alone, so life regen cancels out.
+fn tonic_heal(tier: u8) -> (f32, f32, f32) {
+    let start = |drink: bool| {
+        let mut t = Arena::new("cleave");
+        t.w.set_potions(t.a, 1, tier);
+        t.w.set_vitals(t.a, 1.0, 0.0);
+        if drink {
+            t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+        }
+        t
+    };
+    let (mut with, mut without) = (start(true), start(false));
+    with.w.tick();
+    without.w.tick();
+    let instant = with.hp() - without.hp();
+    with.run(TONIC_MEND_SECONDS + 0.5);
+    without.run(TONIC_MEND_SECONDS + 0.5);
+    let total = with.hp() - without.hp();
+    let unit =
+        with.w.avatars().life[with.i()].max_hp * with.w.avatars().build[with.i()].derived.healing;
+    (
+        instant / unit,
+        total / unit,
+        TONIC_MEND / TONIC_MEND_SECONDS * 0.1,
+    )
+}
+
+#[test]
+fn the_healing_tonic_heals_a_third_at_once_and_half_in_all() {
+    // Tier 0: 35 % at once (plus at most one mend tick), 50 % once the mend has run.
+    let (instant, total, tick) = tonic_heal(0);
+    assert!(
+        instant >= TONIC_HEAL - 1e-3 && instant <= TONIC_HEAL + tick + 1e-3,
+        "{instant}"
+    );
+    assert!((total - (TONIC_HEAL + TONIC_MEND)).abs() < 0.01, "{total}");
+    assert!((total - 0.50).abs() < 0.01, "{total}");
+}
+
+#[test]
+fn the_top_tonic_tier_heals_seventy_percent() {
+    // Tier 4 is x1.4: 49 % at once, 70 % in all.
+    let (instant, total, tick) = tonic_heal(4);
+    let mul = 1.0 + 4.0 * TONIC_TIER_STEP;
+    assert!(
+        instant >= TONIC_HEAL * mul - 1e-3 && instant <= (TONIC_HEAL + tick) * mul + 1e-3,
+        "{instant}"
+    );
+    assert!((total - 0.70).abs() < 0.01, "{total}");
+}
+
+#[test]
+fn the_resource_tonic_gives_half_the_resource() {
+    let mut t = Arena::new("cleave");
+    let max = t.w.avatars().build[t.i()].derived.max_resource as f32;
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Resource));
+    t.w.tick();
+    let got = t.resource() / max;
+    assert!((TONIC_RESOURCE - 0.50).abs() < 1e-6);
+    // One tick of resource regen (or decay, for a rage class) either way.
+    assert!((0.49..=0.55).contains(&got), "{got}");
+}
+
+#[test]
+fn a_second_tonic_waits_two_seconds() {
+    assert!((TONIC_COOLDOWN - 2.0).abs() < 1e-6);
+    let mut t = Arena::new("cleave");
+    t.w.set_potions(t.a, 4, 0);
+    t.w.set_vitals(t.a, 1.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(t.run(0.05).tonics, 1);
+    t.run(1.8);
+    t.w.set_vitals(t.a, 1.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(
+        t.run(0.05).tonics,
+        0,
+        "1.85 s after the first: still on its cooldown"
+    );
+    assert_eq!(t.w.potions(t.a), 3);
+    t.run(0.2);
+    t.w.set_vitals(t.a, 1.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(t.run(0.05).tonics, 1, "after 2 s it drinks");
+    assert_eq!(t.w.potions(t.a), 2);
 }
 
 // ---------------------------------------------------------------------------------------------

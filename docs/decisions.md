@@ -1,5 +1,29 @@
 # Decisions
 
+## Tonics rebalanced toward Diablo IV: a bottle saves one mistake, it cannot replace dodging (2026-12-01)
+
+Tonics healed 45 % at once plus 10 % over 3 s, +25 % per tier (tier 4: ×2.0, ~110 % life in one bottle), every
+1.2 s, and `potionCharges` had no cap. A player could chain-chug through any boss pattern. Diablo IV gives about 4 to
+5 charges and heals about 35 % at once. The new numbers ([mmo.md §13.5](specs/mmo.md)):
+
+| | was | now |
+| --- | --- | --- |
+| charges | 4 + `potionCharges` | 4 + `potionCharges`, **at most 6** (`POTION_MAX_CHARGES`) |
+| instant heal | 45 % max life | **35 %** (× (1 + `potionHeal`)) |
+| `mending` over 3 s | 10 % | **15 %** (total 50 % at tier 0) |
+| per tier | +25 % (tier 4 ×2.0) | **+10 %** (tier 4 ×1.4, 70 % in all) |
+| cooldown | 1.2 s | **2.0 s** |
+| resource tonic (F) | 45 % × tier | **50 %** × (1 + `potionHeal`) × tier, the healing tonic's whole worth (it has no mend) |
+
+- The mend now scales with `potionHeal` too (it did not), so the affix "Tonics heal x more" means the whole bottle.
+- `Derived::potion_heal` (the 0.45 fraction) became `potion_power` (the `1 + potionHeal` multiplier); the fractions
+  are named constants beside `TONIC_COOLDOWN` in `skills.rs`, the charge numbers in `stats.rs`. One source each.
+- Unchanged: drops, the waystone half refill, alchemist refill and brew prices. A save with more than 6 tonics keeps
+  them until it drinks below the cap (pickups and refills stop at 6).
+- No client constant: the client shows the tonic cooldown from the server's `tonic_ready_tick`, and no player text
+  states these numbers. Server and web need not deploy together (no wire, contract or content change); the wasm
+  sim used for prediction carries the same numbers, so ship both for an exact match.
+
 ## Site smiths work, the forge greys out refused ops, a full craft ledger refuses (2026-12-01)
 
 The rest of the crafting audit (after the trade and recipe gate fixes below).

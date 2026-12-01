@@ -44,10 +44,18 @@ pub const EVADE_DISTANCE: f32 = 4.2;
 pub const EVADE_SPEED: f32 = 22.0;
 pub const EVADE_INVULN: f32 = 0.32;
 pub const EVADE_COOLDOWN: f32 = 4.0;
-/// Seconds between two tonics.
-pub const TONIC_COOLDOWN: f32 = 1.2;
-/// Extra tonic strength per potion tier.
-pub const TONIC_TIER_STEP: f32 = 0.25;
+/// Seconds between two tonics: long enough that chugging cannot outheal a fight.
+pub const TONIC_COOLDOWN: f32 = 2.0;
+/// Extra tonic strength per potion tier (tier 4 is x1.4).
+pub const TONIC_TIER_STEP: f32 = 0.10;
+/// The healing tonic's instant heal, a fraction of max life (x `potion_power` x tier).
+pub const TONIC_HEAL: f32 = 0.35;
+/// The healing tonic's `mending` over [`TONIC_MEND_SECONDS`], a fraction of max life (x `potion_power` x tier).
+pub const TONIC_MEND: f32 = 0.15;
+pub const TONIC_MEND_SECONDS: f32 = 3.0;
+/// The resource tonic restores this fraction of the max resource at once (x `potion_power` x tier): the healing
+/// tonic's whole worth, since it has no mend.
+pub const TONIC_RESOURCE: f32 = TONIC_HEAL + TONIC_MEND;
 /// The reference's default `aimAssist` setting: how much the facing weighs against distance.
 pub const AIM_ASSIST: f32 = 0.6;
 /// A cast command may name a target this far away at most (§16.3).
@@ -1357,14 +1365,15 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
     let entry = &mut w.skills.avatars[a];
     entry.potions -= 1;
     entry.tonic_cd = cd;
-    let tier = 1.0 + f32::from(s.potion_tier) * TONIC_TIER_STEP;
+    let power = d.potion_power * (1.0 + f32::from(s.potion_tier) * TONIC_TIER_STEP);
     match tonic {
         Tonic::Healing => {
-            combat::heal_avatar(w, a, l.max_hp * d.potion_heal * tier, true);
+            combat::heal_avatar(w, a, l.max_hp * TONIC_HEAL * power, true);
             let mending = w.keys.s.mending;
-            status::apply_avatar(w, a, mending, 3.0, l.max_hp * 0.1 * tier / 3.0, 1);
+            let per_second = l.max_hp * TONIC_MEND * power / TONIC_MEND_SECONDS;
+            status::apply_avatar(w, a, mending, TONIC_MEND_SECONDS, per_second, 1);
         }
-        Tonic::Resource => combat::gain(w, a, max_res * d.potion_heal * tier, false),
+        Tonic::Resource => combat::gain(w, a, max_res * TONIC_RESOURCE * power, false),
     }
     let mv = w.avatars.mv[a];
     w.events.push(
