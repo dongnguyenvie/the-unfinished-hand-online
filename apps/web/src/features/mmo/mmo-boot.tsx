@@ -584,6 +584,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
+      // The smith's recipe gates (chapter done, house and reputation) read the journal and the house.
+      const s = social.value;
+      economy.value.storyDone = quests.value.done;
+      economy.value.myHouse = s.myHouse;
+      economy.value.onSmith = () => void s.loadHouse();
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;

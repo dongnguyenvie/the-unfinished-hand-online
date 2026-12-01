@@ -240,6 +240,45 @@ fn an_offered_item_that_moved_cancels_the_trade() {
     assert!(w.trade_table(a).unwrap().partner == rb_sim_world::zone::NONE);
 }
 
+/// The swap attempt: offer a +5 item, let the partner see it and confirm, then take the
+/// upgrade (or a gem) off before the commit. The uid is the same, but the item is not.
+#[test]
+fn an_offered_item_changed_after_the_offer_cancels_the_trade() {
+    let (mut w, a, b) = pair();
+    let mut sh = w.avatars().sheet[usize::from(a)];
+    sh.inventory.bag[0].as_mut().unwrap().upgrade = 5;
+    w.set_sheet(a, &sh);
+    locked(&mut w, a, b, 0, 0);
+    let mut sh = w.avatars().sheet[usize::from(a)];
+    sh.inventory.bag[0].as_mut().unwrap().upgrade = 0;
+    w.set_sheet(a, &sh);
+    confirm_both(&mut w, a, b);
+    assert!(w.trade_commits().is_empty());
+    assert!(
+        trade_events(&w)
+            .iter()
+            .any(|e| e.1 == trade_event::CANCELLED && e.2 == TradeResult::Changed as u8)
+    );
+    assert_eq!(uids(&w, a), vec![1001]);
+    assert_eq!(uids(&w, b), vec![2001]);
+}
+
+/// Only the "new" mark may change: looking at the bag does not cancel a trade.
+#[test]
+fn the_new_mark_alone_does_not_cancel_the_trade() {
+    let (mut w, a, b) = pair();
+    let mut sh = w.avatars().sheet[usize::from(a)];
+    sh.inventory.bag[0].as_mut().unwrap().fresh = true;
+    w.set_sheet(a, &sh);
+    locked(&mut w, a, b, 0, 0);
+    let mut sh = w.avatars().sheet[usize::from(a)];
+    sh.inventory.bag[0].as_mut().unwrap().fresh = false;
+    w.set_sheet(a, &sh);
+    confirm_both(&mut w, a, b);
+    assert_eq!(uids(&w, a), vec![2001]);
+    assert_eq!(uids(&w, b), vec![1001]);
+}
+
 /// Another dupe attempt: a discarded offered item (it becomes a ground drop) must not also
 /// reach the other bag.
 #[test]

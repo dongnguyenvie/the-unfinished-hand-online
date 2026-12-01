@@ -1805,7 +1805,7 @@ The smith of a generated town (a site NPC) works the forge like a content smith;
 | Op | Rule |
 |---|---|
 | Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
-| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate (except that no recipe waits on `low_tide` until Act II is built: nothing sets `chapter_2`, so the chapter 3 band's rares wait on `first_term`), and house recipes step up at 100, 300 and 600 reputation |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate (except that no recipe waits on `low_tide` until Act II is built: nothing sets `chapter_2`, so the chapter 3 band's rares wait on `first_term`), and house recipes step up at 100, 300 and 600 reputation. The smith's list shows a locked recipe as locked with its reason: the chapter from the journal (the quest that sets the chapter's done flag, `CHAPTER_DONE_QUEST`), the house and reputation from `GET /mmo/characters/{id}/house`, read again each time a smith opens |
 | Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials; the aspect's value is rolled like a dropped one's (so is a crafted aspect's) |
 | Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item; the new affix keeps to the class the item was rolled for (the customer's class for an item rolled for none) |
 | Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`); the `OpResult` event of an upgrade carries the level the item ended at in `b`, so the forge can say whether the roll held |
@@ -2513,8 +2513,9 @@ overflow forces a save).
 - **Trade** (phase P20, `zone/systems/trade.rs`): both avatars in one zone room, both within 6 units; `Open{with}`
   from both sides → `Offer{bag}` (≤ 8 items) / `Gold` → `Lock` (both) → `Confirm` (both) → commit inside one tick →
   `characters.save-pair` (§4.4). Bound items cannot be offered. Any offer change unlocks both sides. At the commit
-  every offered item must still be in its bag slot with the same uid, purses must cover the gold and bags must have
-  room, or the trade is cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
+  every offered item must still be in its bag slot exactly as it was offered (same uid, upgrade, sockets, gems and
+  affixes; only the "new" mark may differ), purses must cover the gold and bags must have room, or the trade is
+  cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
   The room queues both saves back to back before any other save of either character; the side runtime joins them
   by trade id into one job.
 - Sinks and the weekly sink target: §13.8.

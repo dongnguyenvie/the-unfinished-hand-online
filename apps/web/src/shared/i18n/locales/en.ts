@@ -947,6 +947,7 @@ export const en = {
   'economy.forge.noReroll': 'Only magic, rare and legendary items can be rerolled.',
   'economy.forge.locked': 'locked',
   'economy.forge.salvageGems': 'The gems set in it go back to your gem pouch.',
+  'economy.forge.chapter': 'Opens after Chapter {n}: {name}',
   'economy.forge.house': 'Needs {house}, reputation {rep}',
   'economy.forge.pickHint': 'Pick an item in your bag to upgrade, reroll or salvage it.',
   'economy.forge.wornHint': 'Take it off first: the work is done on items in the bag.',

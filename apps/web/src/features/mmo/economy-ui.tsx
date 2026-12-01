@@ -1,6 +1,6 @@
 // The bag, vendor and market panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
 // `.offer`) and the `mmo-*` rules of mmo.css. They read only `Economy` signals; item words come from `content` text.
-import { content } from '@repo/contract';
+import { content, story } from '@repo/contract';
 import { isWeapon, rarityClass, tierOf, upgradeGlow, type ItemRef } from '@repo/renderer-three/gear';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
@@ -533,6 +533,28 @@ function RecipeCraft({ e, c, id, can }: { e: Economy; c: ContentText; id: number
   );
 }
 
+type RecipeRow = (typeof content.RECIPE_COST)[number];
+
+/** Why recipe `r` cannot be crafted yet (the chapter it waits for, its house or reputation), or null. The server
+ *  checks the same in `crafting.rs`; a house not read yet locks nothing here. */
+function recipeLock(e: Economy, c: ContentText, r: RecipeRow): string | null {
+  if (r.chapter >= 0) {
+    const quest = content.CHAPTER_DONE_QUEST[r.chapter] ?? -1;
+    if (quest < 0 || !e.storyDone.value.has(quest)) {
+      return t('economy.forge.chapter', {
+        n: story.CHAPTER_NUMBERS[r.chapter] ?? 0,
+        name: text(c, `chapter.${content.CHAPTER_KEYS[r.chapter] ?? ''}.name`),
+      });
+    }
+  }
+  const house = r.house >= 0 ? content.HOUSE_KEYS[r.house] : undefined;
+  const mine = e.myHouse.value;
+  if (house && mine !== undefined && (mine?.house !== house || mine.reputation < r.minRep)) {
+    return t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep });
+  }
+  return null;
+}
+
 function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
   return (
     <div class="mmo-list">
@@ -541,6 +563,7 @@ function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
         if (!r) return null;
         const cost: Cost = { gold: r.gold, mats: r.materials.map(([m, n]) => ({ id: m, n })) };
         const house = r.house >= 0 ? content.HOUSE_KEYS[r.house] : undefined;
+        const lock = recipeLock(e, c, r);
         return (
           <div class="offer mmo-recipe-row" key={key} data-recipe={key}>
             <div class="mmo-item">
@@ -549,13 +572,23 @@ function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
                 {text(c, `recipe.${key}.name`)}
               </strong>
               <CostLine cost={cost} e={e} c={c} />
-              {house && (
-                <small class="off">
-                  {t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep })}
+              {lock ? (
+                <small class="off" data-lock="">
+                  {lock}
                 </small>
+              ) : (
+                house && (
+                  <small class="mmo-hint">
+                    {t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep })}
+                  </small>
+                )
               )}
             </div>
-            <RecipeCraft e={e} c={c} id={id} can={affords(cost, e.gold.value, e.counts.value.materials)} />
+            {lock ? (
+              <small class="off">{t('economy.forge.locked')}</small>
+            ) : (
+              <RecipeCraft e={e} c={c} id={id} can={affords(cost, e.gold.value, e.counts.value.materials)} />
+            )}
           </div>
         );
       })}
