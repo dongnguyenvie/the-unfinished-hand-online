@@ -867,6 +867,14 @@ pub(crate) fn forget(w: &mut ZoneWorld, s: u16) {
     }
 }
 
+/// Debug kit: moves every unkept drop of avatar `s` to its last half minute, so it is `expiring`.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn age_to_expiry(w: &mut ZoneWorld, s: u16) {
+    for d in w.drops.list.iter_mut().filter(|d| d.owner == s && !d.keep) {
+        d.age = d.age.max(d.life - WARN_LEFT / 2.0);
+    }
+}
+
 /// Hashes the drop pool.
 pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
     for d in &w.drops.list {
