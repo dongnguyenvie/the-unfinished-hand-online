@@ -412,3 +412,94 @@ fn a_pool_cost_is_never_negative() {
     resource::pay(&mut h.w, usize::from(h.slot), &params, &k);
     assert!(h.res() <= 50.0, "{}", h.res());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Idle curves: what each class's bar does for 20 s with no casts
+
+/// Idles a hero of `class` for 20 s from `start` and checks the bar after every second against
+/// `want(second)`, within `tol`. `fighting` lands a 1-damage hit at the start of each second,
+/// which keeps the hero in combat (`calm` and `hurt_t` start again).
+fn idle(class: &str, skill: &str, start: f32, fighting: bool, tol: f32, want: impl Fn(f32) -> f32) {
+    let mut h = Hero::new(class, skill);
+    let a = usize::from(h.slot);
+    let second = (1.0 / h.w.dt()).round() as u32;
+    // One tick first, so the build is settled. Then the fight (or the last cast) ends now.
+    h.tick(1);
+    h.set(start);
+    let l = &mut h.w.avatars.life[a];
+    (l.calm, l.hurt_t, l.cast_t) = (0.0, 0.0, 0.0);
+    for t in 1..=20 {
+        if fighting {
+            h.hit(1, false);
+        }
+        h.tick(second);
+        let (got, want) = (h.res(), want(t as f32));
+        assert!(
+            (got - want).abs() <= tol,
+            "{class} fighting={fighting} at {t} s: {got}, want {want}"
+        );
+    }
+}
+
+/// Resolve falls 4/s after 6 s calm; in a fight it only grows from the hits.
+#[test]
+fn idle_curve_warden() {
+    idle("warden", "cleave", 50.0, false, 0.3, |t| {
+        (50.0 - 4.0 * (t - 6.0).max(0.0)).max(0.0)
+    });
+    let h = Hero::new("warden", "cleave");
+    let a = usize::from(h.slot);
+    // 1.2 for each % of life lost.
+    let per_hit = 100.0 / h.w.avatars.life[a].max_hp * 1.2;
+    idle("warden", "cleave", 50.0, true, 0.1, |t| 50.0 + per_hit * t);
+}
+
+/// Heat dries 8/s from 2 s after the last cast, in a fight or not.
+#[test]
+fn idle_curve_emberwright() {
+    for fighting in [false, true] {
+        idle("emberwright", "emberbolt", 90.0, fighting, 0.5, |t| {
+            (90.0 - 8.0 * (t - 2.0).max(0.0)).max(0.0)
+        });
+    }
+}
+
+/// Wet Ink dries 10/s from 2.5 s after the last cast, in a fight or not.
+#[test]
+fn idle_curve_glossator() {
+    for fighting in [false, true] {
+        idle("glossator", "strikethrough", 90.0, fighting, 0.6, |t| {
+            (90.0 - 10.0 * (t - 2.5).max(0.0)).max(0.0)
+        });
+    }
+}
+
+/// Breath only rises while idle: 12/s, doubled after 2 s unhurt, ×1.6 after 5 s calm. A hit
+/// takes 10, so a hit a second nets +2/s.
+#[test]
+fn idle_curve_strider() {
+    idle("strider", "arrowfan", 0.0, false, 2.0, |t| {
+        let quiet = 12.0 * t.min(2.0) + 24.0 * (t - 2.0).clamp(0.0, 3.0);
+        (quiet + 38.4 * (t - 5.0).max(0.0)).min(100.0)
+    });
+    idle("strider", "arrowfan", 50.0, true, 0.2, |t| 50.0 + 2.0 * t);
+}
+
+/// Rapport only rises while idle: 2/s, ×1.6 after 5 s calm.
+#[test]
+fn idle_curve_tamer() {
+    idle("tamer", "sic", 10.0, false, 0.3, |t| {
+        10.0 + 2.0 * t + 1.2 * (t - 5.0).max(0.0)
+    });
+    idle("tamer", "sic", 10.0, true, 0.2, |t| 10.0 + 2.0 * t);
+}
+
+/// Compute only rises while idle: 80/s of 400.
+#[test]
+fn idle_curve_cyborg() {
+    for fighting in [false, true] {
+        idle("cyborg", "attentionbeam", 0.0, fighting, 4.5, |t| {
+            (80.0 * t).min(400.0)
+        });
+    }
+}
