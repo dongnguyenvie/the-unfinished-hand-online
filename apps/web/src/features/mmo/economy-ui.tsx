@@ -9,8 +9,9 @@ import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { itemIcon } from '../world/icons';
-import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, type GearItem, type MarketTab, type ShopTab } from './economy';
+import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, SHEET, type GearItem, type MarketTab, type ShopTab } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
+import { compareItems, EQUIP, fitsSlot, hasPower, isBroken, targetSlot, verdict, type StatDiff } from './item-compare';
 import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
 import {
   addSocketCost,
@@ -246,24 +247,45 @@ export function Cell({
   c,
   on,
   onClick,
+  onDblClick,
+  mark = 0,
+  dim = false,
 }: {
   item: GearItem | null;
   c: ContentText;
   on: boolean;
   onClick(): void;
+  /** Double-click: wear a bag item (the bag's paper doll). */
+  onDblClick?: () => void;
+  /** Against the worn item it would replace: 1 every number up, -1 every number down. */
+  mark?: -1 | 0 | 1;
+  /** Faded: it does not fit the worn slot picked. */
+  dim?: boolean;
 }) {
   if (!item) return <span class="mmo-cell empty" aria-hidden="true" />;
+  const broken = isBroken(item);
+  const name = broken ? `${itemName(item, c)} (${t('economy.item.broken')})` : itemName(item, c);
   return (
     <Btn
-      class={`btn small mmo-cell ${rarityStyle(item.rarity, refOf(item).unique)} ${on ? 'on' : ''}`}
+      class={`btn small mmo-cell ${rarityStyle(item.rarity, refOf(item).unique)}${on ? ' on' : ''}${broken ? ' broken' : ''}${dim ? ' dim' : ''}`}
       aria-pressed={on}
-      aria-label={itemName(item, c)}
-      title={itemName(item, c)}
+      aria-label={name}
+      title={name}
       onClick={onClick}
+      onDblClick={onDblClick}
     >
       <ItemIcon item={refOf(item)} rarity={item.rarity} upgrade={item.upgrade} />
+      {item.upgrade > 0 && <i class="mmo-up">+{item.upgrade}</i>}
       {item.sockets > 0 && <i class="mmo-pip">{item.sockets}</i>}
       {(item.flags & 2) !== 0 && <i class="mmo-junk">✕</i>}
+      {mark !== 0 && (
+        <i
+          class={mark > 0 ? 'mmo-mark up' : 'mmo-mark down'}
+          title={t(mark > 0 ? 'economy.compare.up' : 'economy.compare.down')}
+        >
+          {mark > 0 ? '▲' : '▼'}
+        </i>
+      )}
     </Btn>
   );
 }
@@ -294,14 +316,16 @@ export function EPanel({
 
 // ---- Bag --------------------------------------------------------------------------------------------
 
-function Detail({ e, c, shop }: { e: Economy; c: ContentText; shop: boolean }) {
+function Detail({ e, c, shop, compare = false }: { e: Economy; c: ContentText; shop: boolean; compare?: boolean }) {
   const slot = e.picked.value;
   const item = slot < 0 ? null : slot < WORN_AT ? e.bag.value[slot] : e.worn.value[slot - WORN_AT];
-  if (!item) return <p class="mmo-hint">{t('economy.bag.pick')}</p>;
+  if (!item) {
+    return <p class="mmo-hint">{t(compare && slot >= WORN_AT ? 'economy.doll.empty' : 'economy.bag.pick')}</p>;
+  }
   const inBag = slot < WORN_AT;
   return (
     <div class="offer mmo-detail">
-      <ItemLines item={item} c={c} worn={e.worn.value} />
+      {compare && inBag ? <Compare e={e} c={c} item={item} /> : <ItemLines item={item} c={c} worn={e.worn.value} />}
       <div class="mmo-actions">
         {inBag ? (
           <>
@@ -334,10 +358,221 @@ function Detail({ e, c, shop }: { e: Economy; c: ContentText; shop: boolean }) {
   );
 }
 
-function BagGrid({ e, c }: { e: Economy; c: ContentText }) {
+// ---- Paper doll and compare (the bag panel) ---------------------------------------------------------
+
+/** The worn slots down the doll's left and right sides (`EQUIP` rows); the mount sits under the figure. */
+const DOLL_LEFT = [EQUIP.helm, EQUIP.chest, EQUIP.gloves, EQUIP.legs, EQUIP.boots];
+const DOLL_RIGHT = [EQUIP.amulet, EQUIP.ring1, EQUIP.ring2, EQUIP.offhand, EQUIP.mainhand];
+const SLOT_WORD = [
+  'helm',
+  'chest',
+  'gloves',
+  'legs',
+  'boots',
+  'amulet',
+  'ring1',
+  'ring2',
+  'mainhand',
+  'offhand',
+] as const;
+
+function slotName(slot: number): string {
+  const word = SLOT_WORD[slot];
+  return word ? t(`economy.slot.${word}`) : t('economy.slot.mount');
+}
+
+/** The faint outline an empty worn slot shows, one per slot (24 × 24, stroked). */
+const GHOST: readonly string[] = [
+  'M5 16a7 7 0 0 1 14 0v3H5zM10 19v-4h4v4M12 6v3',
+  'M8 4 4 8l3 3v9h10v-9l3-3-4-4h-2a2 2 0 0 1-4 0z',
+  'M8 20v-7l-2-3 1-1 2 2V5h1.5v6V4H12v7V4.5h1.5V11V6H15v9l-2 5z',
+  'M7 3h10l1 18h-4l-2-11-2 11H6z',
+  'M8 3h5v10l6 3v4H6l1-4z',
+  'M6 3c0 5 3 8 6 9 3-1 6-4 6-9M12 12l-3 4 3 5 3-5z',
+  'M6 14a6 6 0 1 0 12 0a6 6 0 1 0-12 0M10 6l2-3 2 3-2 2z',
+  'M6 14a6 6 0 1 0 12 0a6 6 0 1 0-12 0M10 6l2-3 2 3-2 2z',
+  'M5 19 17 7l2-4-4 2L3 17zM4 14l6 6',
+  'M12 3l7 3v6c0 5-4 8-7 9-3-1-7-4-7-9V6z',
+];
+
+function DollSlot({ e, c, slot, target }: { e: Economy; c: ContentText; slot: number; target: boolean }) {
+  const item = e.worn.value[slot] ?? null;
+  const at = WORN_AT + slot;
+  const on = e.picked.value === at;
+  const pick = (): void => {
+    e.picked.value = on ? -1 : at;
+  };
+  if (item) {
+    return (
+      <span class={target ? 'mmo-doll-slot target' : 'mmo-doll-slot'}>
+        <Cell item={item} c={c} on={on} onClick={pick} />
+      </span>
+    );
+  }
+  const name = slot === EQUIP.mount ? t('economy.slot.mount') : slotName(slot);
+  return (
+    <span class={target ? 'mmo-doll-slot target' : 'mmo-doll-slot'}>
+      <Btn
+        class={`mmo-cell empty mmo-ghost${slot === EQUIP.mount ? ' mmo-mount-slot' : ''}${on ? ' on' : ''}`}
+        aria-pressed={on}
+        aria-label={name}
+        title={name}
+        onClick={pick}
+      >
+        {GHOST[slot] && (
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={GHOST[slot]} />
+          </svg>
+        )}
+      </Btn>
+    </span>
+  );
+}
+
+/** The hero in pencil, holding what the weapon and off-hand slots hold. */
+function DollFigure({ worn }: { worn: readonly (GearItem | null)[] }) {
+  return (
+    <svg class="mmo-doll-figure" viewBox="0 0 120 170" aria-hidden="true">
+      <ellipse class="shade" cx="60" cy="162" rx="34" ry="5" />
+      <circle cx="60" cy="30" r="13" />
+      {worn[EQUIP.helm] && <path d="M45 28a15 14 0 0 1 30 0z" />}
+      <path class="hatch" d="M44 50q16-7 32 0l6 54H38z" />
+      <path d="M44 53 32 88M76 53l10 32M47 104l-4 52M73 104l4 52" />
+      {worn[EQUIP.offhand] && <ellipse cx="30" cy="92" rx="10" ry="13" />}
+      {worn[EQUIP.mainhand] && <path class="weapon" d="M84 88l22-34M102 50l8 6-5 4z" />}
+    </svg>
+  );
+}
+
+function DollTotals({ e }: { e: Economy }) {
+  const s = e.sheet.value;
+  const n = (i: number): number => s[i] ?? 0;
+  const pct = (v: number): string => formatValue(v, 'pct', lang, (x) => x);
+  return (
+    <dl class="mmo-doll-totals">
+      <dt>{t('sheet.weapon')}</dt>
+      <dd>
+        {Math.round(n(SHEET.weaponMin))}–{Math.round(n(SHEET.weaponMax))}
+      </dd>
+      <dt>{t('sheet.armor')}</dt>
+      <dd>{Math.round(n(SHEET.armor))}</dd>
+      <dt>{t('sheet.critChance')}</dt>
+      <dd>{pct(n(SHEET.critChance))}</dd>
+      <dt>{t('hud.health')}</dt>
+      <dd>{hud.maxHp.value}</dd>
+    </dl>
+  );
+}
+
+/** Worn gear placed on the body, Diablo style: a slot is where the piece is worn, the totals under the figure. */
+function PaperDoll({ e, c }: { e: Economy; c: ContentText }) {
+  const picked = e.picked.value;
+  const bagItem = picked >= 0 && picked < WORN_AT ? e.bag.value[picked] : null;
+  const target = bagItem ? targetSlot(bagItem, e.worn.value) : -1;
+  const side = (slots: readonly number[]) =>
+    slots.map((s) => <DollSlot key={s} e={e} c={c} slot={s} target={s === target} />);
+  return (
+    <div class="mmo-doll" data-testid="paper-doll">
+      <div class="mmo-doll-side">{side(DOLL_LEFT)}</div>
+      <div class="mmo-doll-mid">
+        <DollFigure worn={e.worn.value} />
+        <DollTotals e={e} />
+        <DollSlot e={e} c={c} slot={EQUIP.mount} target={target === EQUIP.mount} />
+      </div>
+      <div class="mmo-doll-side">{side(DOLL_RIGHT)}</div>
+    </div>
+  );
+}
+
+function diffName(f: StatDiff, c: ContentText): string {
+  if (f.key === 'weapon') return t('economy.forge.damage');
+  if (f.key === 'mount') return t('economy.compare.mount');
+  const named = c[`stat.${f.key}.name`];
+  if (named) return named;
+  const affix = content.AFFIX_KEYS[f.affix];
+  return affix
+    ? text(c, `affix.${affix}.text`)
+        .replace('{v}', '')
+        .replace(/^\s*\+\s*/, '')
+        .trim()
+    : f.key;
+}
+
+function diffValue(f: StatDiff): string {
+  const sign = (f.d[0] ?? 0) + (f.d[1] ?? 0) < 0 ? '−' : '+';
+  const abs = f.d.map(Math.abs);
+  if (f.key === 'weapon') return `${sign}${abs[0] ?? 0}–${abs[1] ?? 0}`;
+  return sign + formatValue(abs[0] ?? 0, f.pct ? 'pct' : f.key === 'armor' ? 'int' : 'num', lang, (x) => x);
+}
+
+/** A bag item beside the worn one it would replace, and what changes, line by line. */
+function Compare({ e, c, item }: { e: Economy; c: ContentText; item: GearItem }) {
+  const slot = targetSlot(item, e.worn.value);
+  const worn = slot >= 0 ? (e.worn.value[slot] ?? null) : null;
+  const diffs = compareItems(item, worn);
+  return (
+    <>
+      <div class="mmo-compare">
+        <div>
+          <small class="mmo-compare-tag">{t('economy.compare.bag')}</small>
+          <ItemLines item={item} c={c} worn={e.worn.value} />
+        </div>
+        <div>
+          <small class="mmo-compare-tag">{t('economy.compare.worn', { slot: slotName(slot) })}</small>
+          {worn ? (
+            <ItemLines item={worn} c={c} worn={e.worn.value} />
+          ) : (
+            <small class="mmo-hint">{t('economy.compare.empty')}</small>
+          )}
+        </div>
+      </div>
+      <div class="mmo-diff">
+        <small class="mmo-compare-tag">{t('economy.compare.title')}</small>
+        {worn && isBroken(worn) && <small class="down">{t('economy.compare.brokenWorn')}</small>}
+        {diffs.length === 0 && <small>{t('economy.compare.same')}</small>}
+        {diffs.map((f) => {
+          const up = (f.d[0] ?? 0) + (f.d[1] ?? 0) > 0;
+          return (
+            <small key={f.key} class={up ? 'up' : 'down'}>
+              {up ? '▲' : '▼'} {diffName(f, c)} {diffValue(f)}
+            </small>
+          );
+        })}
+        {(hasPower(item) || hasPower(worn)) && <small>{t('economy.compare.power')}</small>}
+      </div>
+    </>
+  );
+}
+
+function BagGrid({ e, c, doll = false }: { e: Economy; c: ContentText; doll?: boolean }) {
   const bag = e.bag.value;
   const worn = e.worn.value;
   const picked = e.picked.value;
+  if (doll) {
+    const filter = picked >= WORN_AT ? picked - WORN_AT : -1;
+    return (
+      <>
+        <h3>{t('economy.worn')}</h3>
+        <PaperDoll e={e} c={c} />
+        <h3>{t('economy.bag')}</h3>
+        <div class="mmo-grid">
+          {bag.map((it, i) => (
+            <Cell
+              key={i}
+              item={it}
+              c={c}
+              on={picked === i}
+              onClick={() => (e.picked.value = picked === i ? -1 : i)}
+              onDblClick={() => it && e.equip(i)}
+              dim={!!it && filter >= 0 && !fitsSlot(it, filter)}
+              mark={it ? bagMark(it, worn) : 0}
+            />
+          ))}
+        </div>
+        <small class="mmo-hint">{t('economy.doll.hint')}</small>
+      </>
+    );
+  }
   return (
     <>
       <h3>{t('economy.worn')}</h3>
@@ -360,16 +595,25 @@ function BagGrid({ e, c }: { e: Economy; c: ContentText }) {
   );
 }
 
+/** ▲ or ▼ on a bag item when every number it changes goes the same way; nothing when mixed or a power is involved. */
+function bagMark(item: GearItem, worn: readonly (GearItem | null)[]): -1 | 0 | 1 {
+  const slot = targetSlot(item, worn);
+  const on = slot >= 0 ? (worn[slot] ?? null) : null;
+  // A unique power or an aspect is not a number: the mark would only weigh half of it.
+  if (slot < 0 || hasPower(item) || hasPower(on)) return 0;
+  return verdict(compareItems(item, on));
+}
+
 function BagPanel({ e, c }: { e: Economy; c: ContentText }) {
   return (
     <EPanel e={e} title={t('economy.bag.title')}>
       <p class="mmo-hint" id="gold-line">
         {t('economy.gold', { gold: e.gold.value })}
       </p>
-      <BagGrid e={e} c={c} />
+      <BagGrid e={e} c={c} doll />
+      <Detail e={e} c={c} shop={false} compare />
       <MaterialList e={e} c={c} />
       <GemLine e={e} c={c} />
-      <Detail e={e} c={c} shop={false} />
       <div class="mmo-actions">
         <Btn class="btn small" data-act="sort" onClick={() => e.sort()}>
           {t('economy.sort')}

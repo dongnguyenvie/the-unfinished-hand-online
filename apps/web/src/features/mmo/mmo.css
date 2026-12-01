@@ -1018,6 +1018,148 @@ body.touch #target .who > .dim {
   font-size: 12px;
   font-style: normal;
 }
+.mmo-up,
+.mmo-mark {
+  position: absolute;
+  top: 0;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.1;
+}
+.mmo-up {
+  right: 3px;
+  color: var(--blue-ink);
+}
+.mmo-mark {
+  left: 3px;
+}
+.mmo-mark.up,
+.mmo-diff .up {
+  color: var(--green-ink);
+}
+.mmo-mark.down,
+.mmo-diff .down {
+  color: var(--red-ink);
+}
+.mmo-cell.dim {
+  opacity: 0.3;
+}
+.mmo-cell.broken {
+  border-color: var(--red-ink);
+  background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(179, 52, 31, 0.12) 5px 8px);
+}
+/* The bag's paper doll: worn slots down both sides of the hero, the totals and the mount under the figure. */
+.mmo-doll {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 46px;
+  gap: 8px;
+  align-items: start;
+}
+.mmo-doll-side {
+  display: grid;
+  gap: 5px;
+}
+.mmo-doll-slot {
+  display: grid;
+  border-radius: var(--wobble);
+}
+.mmo-doll-slot > * {
+  width: 46px;
+  height: 46px;
+  min-height: 46px;
+}
+.mmo-doll-slot.target {
+  outline: 2px dashed var(--blue-ink);
+  outline-offset: 2px;
+}
+.mmo-doll-mid {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+}
+.mmo-ghost {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink);
+}
+.mmo-ghost svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.3;
+}
+.mmo-ghost.on {
+  border-color: var(--blue-ink);
+  border-style: solid;
+}
+.mmo-doll-figure {
+  width: min(100%, 120px);
+  height: 150px;
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mmo-doll-figure .shade {
+  fill: rgba(98, 60, 30, 0.13);
+  stroke: none;
+}
+.mmo-doll-figure .hatch {
+  fill: rgba(98, 60, 30, 0.1);
+}
+.mmo-doll-figure .weapon {
+  stroke-width: 3;
+}
+.mmo-doll-totals {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 12px;
+  margin: 0;
+  font-size: 15px;
+}
+.mmo-doll-totals dt {
+  color: var(--dim);
+}
+.mmo-doll-totals dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.mmo-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.mmo-compare > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.mmo-compare .mmo-item {
+  grid-column: auto;
+}
+.mmo-compare-tag {
+  color: var(--dim);
+  font-size: 13px;
+}
+.mmo-diff {
+  display: grid;
+  gap: 1px;
+  padding-top: 6px;
+  border-top: 1.2px dashed var(--faint);
+}
+.mmo-diff small {
+  font-size: 15px;
+}
 .mmo-junk {
   left: 3px;
   right: auto;
