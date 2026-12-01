@@ -1537,6 +1537,17 @@ change.
 
   On the desktop the six tabs and the online list's button share one row as wide as the log (`pnpm e2e
   online-panel` at 1280 × 720 and 1150 × 500).
+- **Shared location (issue 305, mmo.md §11.1).** The pin button (📍) beside the chat field, on a desktop and in the
+  phone's sheet, lights up and sends the next line with the hero's position (the line may then have no words); `/pos
+  words` or `/loc words` does the same in one go; the map's 'Chia sẻ vị trí' closes the map and opens the chat with
+  the pin lit. It goes on the channel the line goes to (World first: Thế giới sends on the zone channel). Not in the jail
+  or the arena; one per 10 s (a toast says how long to wait). In a dungeon, rift or lair it shares the door the hero
+  came in by (`Social.leftZone`). A line with a token (`chat-share.ts` `splitShare`, once per line as it arrives, and
+  for kept lines) shows a chip before its words: 📍, the zone's name from the content text and the point, or "(trong
+  hầm ngục)", in the reader's language. A click on the chip opens its menu: **Đi đến** (auto-walk `walk` to the point,
+  across zones gate by gate, §9.6), **Chỉ đường** (`guide`), and **Xem trên bản đồ** for a point in this zone (the
+  map opens centred on it with the walk pin there). The say bubble shows the words, or 📍 alone; the preview a 📍
+  before the words. `pnpm e2e map-chat` shares in World from the map and walks the other player there.
 - **Chat sheet.** Folded, the chat is a button (and the preview above it). Opened, it is a sheet on the left (at most 440 px
   wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
   button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which

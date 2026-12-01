@@ -16,6 +16,7 @@
     "test:i18n": "node --test test/i18n.test.ts",
     "test:gear": "node --test test/gear-art.test.ts",
     "test:drops": "node --test test/drop-groups.test.ts",
+    "test:share": "node --test test/chat-share.test.ts",
     "test:settings": "node --test test/mmo-settings.test.ts",
     "test:site": "node --test test/site-rates.test.ts test/site-pages.test.ts"
   },

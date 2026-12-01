@@ -1186,6 +1186,16 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
+- **Shared location (as built, issue 305).** `ChatSend.loc` (`ChatLoc { x, z }`, whole metres) shares the sender's
+  position on any channel a client sends on; the text may then be empty and is at most `CHAT_TEXT_BYTES −
+  CHAT_SHARE_BYTES` (48). The node (`rb_game_host` `share.rs`) never takes a zone from the client: it parses the
+  sender's own session zone key, clamps the point into that overworld cell (`ZoneTerrain::zone_bounds`) and puts the
+  token `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}` before the words. A dungeon, raid, rift, lair or event instance
+  names the cell of its town with `instance` 1 (the point is the door the sender's client last stood at in that cell,
+  else the cell's middle); the jail and the arena share nothing (dropped). One share per 10 s per character
+  (`SHARE_EVERY_MS`, dropped past it, on top of the chat rate). It is a one-time snapshot, PK zones included: nothing
+  follows the hero. The token rides in `Chat.text`, the bus, the history and `chat.log` unchanged; no player can type
+  it (control characters are stripped from what a client sends).
 - **History (as built, issue 114).** The node keeps every accepted Zone, Party/Raid and Guild line, and each login line,
   in a capped Redis list `mmo:chat:hist:<scope>` (`world`, `zone:<zone_key>`, `party:<id>`, `guild:<id>`): the newest
   50 per scope, oldest first, each a `ChatHistoryDto` (the bus line, the sender's account, the time in Unix ms). A

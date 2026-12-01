@@ -1,5 +1,27 @@
 # Decisions
 
+## Share location in chat (2026-12-01)
+
+Issue 305: a player shares where they stand in any chat channel, and a reader walks there, is shown the way or sees it
+on the map. Spec: mmo.md §11.1 (Shared location), client.md §9.5 (Shared location). Server and web deploy together
+(`ChatSend` gained a field; `WIRE_FINGERPRINT` bumped).
+
+- **The token rides in the text.** The client sends `ChatSend.loc` (x, z); the node writes
+  `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}` before the words. It is structured (each reader words it in their own
+  language) and only the node can write it (control characters are stripped from what a client sends), so `Chat`,
+  `LocalChat`, the bus DTO, the history and `chat.log` carry it without a new field, and a kept line keeps its chip.
+- **The zone is the server's, the point is the client's, clamped.** The node takes the zone cell from the sender's own
+  session key and clamps the point into it: a share cannot name a zone the hero is not in. The point is not checked
+  against the room's avatar (the hub has no positions); the issue accepted a clamped token.
+- **Instances share the door.** From a dungeon, raid, rift, lair or event the token names the town's cell with
+  `instance` 1, and the point is where the hero last stood in that cell (the door it came in by, kept by the client),
+  else the cell's middle. Go there walks to it. The jail and the arena share nothing.
+- **The map shares the hero, not a picked spot.** The map's pin is the walk pin, not a place to share; its Share
+  button arms the chat (the line can carry words, as the issue asks) instead of sending at once.
+- **Show on map is for this zone only.** The map draws only the zone the hero is in; for a shared spot elsewhere the
+  menu offers Go there and Show the way.
+- **Rate:** one share per 10 s per character on the node (dropped past it), mirrored by a client toast.
+
 ## A monster's ground cloud is damage over time to the class resource (2026-12-01)
 
 A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider

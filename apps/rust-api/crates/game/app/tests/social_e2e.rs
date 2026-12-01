@@ -488,6 +488,7 @@ async fn say(ws: &mut Ws, channel: ChatChannel, target: Option<&str>, text: &str
             channel,
             target: target.map(uuid_bytes),
             text,
+            loc: None,
         },
         &mut buf,
     )

@@ -56,7 +56,7 @@ import { AvatarPlates } from './avatar-plates';
 import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
-import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
+import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook, applyPetLook, CONTENT_NPC } from './mmo-looks';
 import { PetSightings } from './pet-sightings';
@@ -1020,6 +1020,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (!e || dead || p.slot === ownId) return;
     social.pick.value = null;
     walk.goTo(p.name, e.x, e.z, '');
+  };
+  // Shared locations (issue 305): the point a share sends, and a chip's Go there / Show the way.
+  social.heroAt = () => (mapFrame.frame > 0 ? { x: Math.round(mapFrame.x), z: Math.round(mapFrame.z) } : null);
+  social.onShareWalk = (loc, name, mode) => {
+    if (dead) return;
+    const label = t('social.share.label', { name });
+    walk.go({ x: loc.x, z: loc.z, reach: REACH_NPC, label, zone: -1, quest: -1, pin: false, zoneKey: loc.key }, mode);
   };
   // A say line puts a bubble over its speaker, found by name among the avatars in view (one scan per line).
   social.onSay = (name, text) => {
@@ -2394,6 +2401,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     },
     dispose: () => {
       zoneGround.dispose();
+      social.leftZone(ticket.zone.key, mapFrame.x, mapFrame.z);
+      social.heroAt = null;
+      social.onShareWalk = null;
       social.onSay = null;
       social.onFollow = null;
       social.onTargetMember = null;
