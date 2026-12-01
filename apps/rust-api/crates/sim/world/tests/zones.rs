@@ -1,7 +1,9 @@
 //! Zone transfers in the sim (MMO P12, `docs/specs/mmo.md` §7.1, §5.1): a road gate raises a
 //! `TransferOut` to the next zone at the mirrored point and freezes the avatar; an arrival in a
 //! gate must step out first; a level gate and a waystone jump that cannot happen turn the avatar
-//! back with a `TransferRefused` reason; an attuned waystone jumps to the other zone.
+//! back with a `TransferRefused` reason; an attuned waystone jumps to the other zone, free from a
+//! waystone and, from anywhere else, for a gold fare after a channel that moving breaks (a fight
+//! breaking or refusing it is in `zones.rs`, which can deal damage).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -16,12 +18,13 @@ use rb_sim_world::zone::systems::movement::ATTUNE_RANGE;
 use rb_sim_world::zone::systems::zones::{
     entry_point, min_level, refused, walkable_near, zone_bit,
 };
+use rb_sim_world::zone::systems::zones::{recall, waystone_fare};
 use rb_sim_world::zone::terrain::{
-    DEFAULT_WORLD_SEED, GateSide, ZONE_HALF, ZONE_SIZE, ZoneGate, ZoneTerrain,
+    DEFAULT_WORLD_SEED, DungeonTheme, GateSide, ZONE_HALF, ZONE_SIZE, ZoneGate, ZoneTerrain,
 };
 use rb_sim_world::zone::{
-    InputFrame, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEntry, ZoneEventKind, ZoneTarget,
-    ZoneWorld,
+    GoldReason, InputFrame, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEntry, ZoneEventKind,
+    ZoneTarget, ZoneWorld,
 };
 
 static CONTENT: LazyLock<Content> = LazyLock::new(|| {
@@ -234,19 +237,201 @@ fn a_waystone_jumps_to_an_attuned_zone_only() {
     let out = *w.transfers().first().expect("a jump");
     assert_eq!(out.target, ZoneTarget::Overworld { zx: 1, zz: 0 });
     assert_eq!(out.entry, ZoneEntry::Waystone);
+}
 
-    // Away from any waystone.
-    let mut w = world(t);
-    let (fx, fz) = walkable_near(t, x + 40.0, z);
-    let near_any = t
-        .sites()
+/// Open ground of `t` far from every waystone.
+fn away_from_stones(t: &ZoneTerrain) -> (f32, f32) {
+    let stone = t.sites().iter().find(|s| s.waystone).expect("a waystone");
+    for k in 4..20 {
+        let (x, z) = walkable_near(t, stone.x + 10.0 * k as f32, stone.z);
+        let near = t
+            .sites()
+            .iter()
+            .any(|s| s.waystone && len2(s.x - x, s.z - z) < 16.0 * ATTUNE_RANGE * ATTUNE_RANGE);
+        if !near {
+            return (x, z);
+        }
+    }
+    panic!("no open ground away from the waystones");
+}
+
+fn set_gold(w: &mut ZoneWorld, a: u16, gold: u32) {
+    let mut goods = *w.goods(a).unwrap();
+    goods.gold = gold;
+    w.set_goods(a, &goods);
+}
+
+fn gold(w: &ZoneWorld, a: u16) -> u32 {
+    w.goods(a).unwrap().gold
+}
+
+/// The channel steps of avatar `a` in the last tick: `(step, fare)`.
+fn recalls(w: &ZoneWorld, a: u16) -> Vec<(u8, u32)> {
+    w.events()
         .iter()
-        .any(|s| s.waystone && len2(s.x - fx, s.z - fz) < ATTUNE_RANGE * ATTUNE_RANGE);
-    assert!(!near_any);
-    let a = w.join_avatar(&sheet(level), fx, fz).unwrap();
-    w.set_transit(a, 1 << bit);
+        .filter(|e| e.kind == ZoneEventKind::Recall && e.actor == a)
+        .map(|e| (e.flags, e.value))
+        .collect()
+}
+
+/// A world with one avatar away from every waystone, attuned to `(0, 0)` and `(1, 0)`.
+fn afield(level: u8, purse: u32) -> (ZoneWorld, u16) {
+    let t = &*OW_0_0;
+    let (x, z) = away_from_stones(t);
+    let mut w = world(t);
+    let a = w.join_avatar(&sheet(level), x, z).unwrap();
+    set_gold(&mut w, a, purse);
+    w.set_transit(
+        a,
+        1 << zone_bit(0, 0).unwrap() | 1 << zone_bit(1, 0).unwrap(),
+    );
+    w.tick();
+    (w, a)
+}
+
+/// The ticks of the whole channel after the one that started it.
+fn cast_ticks() -> u32 {
+    db().progression.waystone.cast_s * u32::from(ZoneConfig::overworld(7).tick_hz)
+}
+
+#[test]
+fn the_fare_is_five_gold_a_zone_and_level() {
+    assert_eq!(waystone_fare(db(), (0, 0), (1, 0), 10), 50);
+    assert_eq!(waystone_fare(db(), (0, 0), (0, 0), 10), 50, "never free");
+    assert_eq!(waystone_fare(db(), (-3, 0), (3, 2), 80), 5 * 6 * 80);
+}
+
+#[test]
+fn a_jump_from_afield_is_paid_after_a_channel() {
+    let level = min_level(db(), 1, 0);
+    let fare = waystone_fare(db(), (0, 0), (1, 0), level);
+    let (mut w, a) = afield(level, fare + 7);
+
+    travel(&mut w, a, 1, 0);
+    assert_eq!(recalls(&w, a), vec![(recall::STARTED, fare)]);
+    assert_eq!(refusals(&w, a), vec![]);
+    for _ in 1..cast_ticks() {
+        w.tick();
+        assert!(w.transfers().is_empty(), "still channelling");
+        assert_eq!(gold(&w, a), fare + 7, "nothing paid yet");
+    }
+    w.tick();
+    let out = *w.transfers().first().expect("the jump");
+    assert_eq!(out.target, ZoneTarget::Overworld { zx: 1, zz: 0 });
+    assert_eq!(out.entry, ZoneEntry::Waystone);
+    assert_eq!(recalls(&w, a), vec![(recall::DONE, fare)]);
+    assert_eq!(gold(&w, a), 7);
+    let flows: Vec<_> = w.take_gold_flows(a).moved().collect();
+    assert_eq!(flows, vec![(GoldReason::WaystoneFare, -i64::from(fare))]);
+}
+
+#[test]
+fn a_jump_from_a_waystone_stays_free_and_instant() {
+    let t = &*OW_0_0;
+    let stone = t.sites().iter().find(|s| s.waystone).unwrap();
+    let (x, z) = walkable_near(t, stone.x + ATTUNE_RANGE - 1.0, stone.z);
+    let mut w = world(t);
+    let a = w.join_avatar(&sheet(min_level(db(), 1, 0)), x, z).unwrap();
+    set_gold(&mut w, a, 0);
+    w.set_transit(a, 1 << zone_bit(1, 0).unwrap());
     w.tick();
     travel(&mut w, a, 1, 0);
-    assert!(w.transfers().is_empty());
-    assert_eq!(refusals(&w, a), vec![(refused::NO_WAYSTONE, 0)]);
+    assert_eq!(w.transfers().len(), 1);
+    assert_eq!(recalls(&w, a), vec![]);
+    assert_eq!(gold(&w, a), 0);
+}
+
+#[test]
+fn a_jump_inside_the_zone_lands_at_its_waystone() {
+    let level = 10;
+    let fare = waystone_fare(db(), (0, 0), (0, 0), level);
+    let (mut w, a) = afield(level, fare);
+    travel(&mut w, a, 0, 0);
+    for _ in 0..cast_ticks() {
+        w.tick();
+        assert!(w.transfers().is_empty(), "the avatar stays in the zone");
+    }
+    assert_eq!(recalls(&w, a), vec![(recall::DONE, fare)]);
+    assert_eq!(gold(&w, a), 0);
+    let mv = w.avatars().mv[usize::from(a)];
+    let nearest = OW_0_0
+        .sites()
+        .iter()
+        .filter(|s| s.waystone)
+        .map(|s| len2(s.x - mv.x, s.z - mv.z).sqrt())
+        .fold(f32::MAX, f32::min);
+    assert!(nearest < ATTUNE_RANGE + 6.0, "beside a waystone: {nearest}");
+}
+
+#[test]
+fn a_jump_from_afield_needs_the_gold() {
+    let level = min_level(db(), 1, 0);
+    let fare = waystone_fare(db(), (0, 0), (1, 0), level);
+    let (mut w, a) = afield(level, fare - 1);
+    travel(&mut w, a, 1, 0);
+    assert_eq!(refusals(&w, a), vec![(refused::NO_GOLD, fare)]);
+    assert_eq!(recalls(&w, a), vec![]);
+    for _ in 0..=cast_ticks() {
+        w.tick();
+        assert!(w.transfers().is_empty());
+    }
+    assert_eq!(gold(&w, a), fare - 1);
+
+    // Spent during the channel: refused at its end, and nothing is taken.
+    set_gold(&mut w, a, fare);
+    travel(&mut w, a, 1, 0);
+    set_gold(&mut w, a, 1);
+    let mut seen = Vec::new();
+    for _ in 0..cast_ticks() {
+        w.tick();
+        assert!(w.transfers().is_empty());
+        seen.extend(refusals(&w, a));
+    }
+    assert_eq!(seen, vec![(refused::NO_GOLD, fare)]);
+    assert_eq!(gold(&w, a), 1);
+}
+
+#[test]
+fn moving_cancels_the_channel() {
+    let level = min_level(db(), 1, 0);
+    let (mut w, a) = afield(level, 10_000);
+    travel(&mut w, a, 1, 0);
+    for _ in 0..10 {
+        w.tick();
+    }
+    walk_east(&mut w, a);
+    w.tick();
+    assert_eq!(recalls(&w, a), vec![(recall::CANCELLED, 0)]);
+    // Standing still again does not resume it.
+    w.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Input(InputFrame::default()),
+    }]);
+    for _ in 0..=cast_ticks() {
+        w.tick();
+        assert!(w.transfers().is_empty());
+        assert_eq!(recalls(&w, a), vec![]);
+    }
+    assert_eq!(gold(&w, a), 10_000);
+}
+
+#[test]
+fn no_jump_out_of_an_instance() {
+    let t = ZoneTerrain::generate_dungeon(DEFAULT_WORLD_SEED, DungeonTheme::from_u8(0));
+    let mut w = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::dungeon(7)
+        },
+        db(),
+        t,
+    )
+    .unwrap();
+    let (x, z) = entry_point(w.terrain(), ZoneEntry::Start, u16::MAX);
+    let a = w.join_avatar(&sheet(20), x, z).unwrap();
+    set_gold(&mut w, a, 10_000);
+    w.set_transit(a, 1 << zone_bit(0, 0).unwrap());
+    travel(&mut w, a, 0, 0);
+    assert_eq!(refusals(&w, a), vec![(refused::INSTANCE, 0)]);
+    assert_eq!(recalls(&w, a), vec![]);
 }

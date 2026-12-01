@@ -718,7 +718,7 @@ impl Bot<'_> {
                 ChatChannel::Say
             };
             let text = format!("load {} line {}", self.plan.index, brain.chat_n);
-            if client.send_chat(channel, None, &text) {
+            if client.send_chat(channel, None, &text, None) {
                 self.st.chat_out += u64::from(sh.measuring());
             }
         }

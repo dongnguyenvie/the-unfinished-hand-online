@@ -76,7 +76,9 @@ flat), drawn from `PencilScene.props`: no shadow blob, never picked, no collisio
 Render cost changes (marked `brushwild-online:`, [decisions.md](../decisions.md) "Pencil renderer: the output pixel
 ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`: Auto, High, Medium, Low) sets the
 render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the
-reference's `adapt()` with the pixel ratio following the scale. Low is the default (`PencilView` without a setting, and
+reference's `adapt()` to a GPU budget (65 % of a 60 Hz frame) while it settles after a zone loads, then holds the scale
+in play; the pixel ratio follows the scale at settle points only (a zone load, a menu; issue 170). Past 240 thin
+particles their share shrinks too (`pencil-fx.ts` `THIN_MAX`). Low is the default (`PencilView` without a setting, and
 the Settings default). Figures and particles outside the view are not drawn,
 the entity billboard is an octagon, and the world march stops at the sky.
 
@@ -92,7 +94,8 @@ ANGLE D3D11 only, the world pass is two programs (`WORLD_STAGE` 1, the trace int
 shading); the trace runs the reference's `marchScene`, `propNormal` and `shadowMarch` as the phases of one loop
 (`traceScene` in `passes/world.js`) with one call of the SDF, so that FXC does not inline it eight times. Elsewhere it
 is the reference's one pass with those functions. The entity shader's march and `entNormal` are likewise one loop on
-ANGLE D3D11 only (`ENT_ONE_LOOP` in `passes/entities.js`), the reference's elsewhere. The world target is ordered sheet, gbuf, mark, lay (the reference: lay first).
+ANGLE D3D11 only, and there only for a figure whose GLSL is over `ONE_LOOP_GLSL` (6000 characters: the humanoid and the
+story's two; `ENT_ONE_LOOP` in `passes/entities.js`, issue 170), the reference's elsewhere and for every creature. The world target is ordered sheet, gbuf, mark, lay (the reference: lay first).
 `gl.js` `Program` compiles in the background (`poll()`, `KHR_parallel_shader_compile`) instead of reading its status at
 once, and `Target.bind(n)` lists only the `n` buffers drawn.
 

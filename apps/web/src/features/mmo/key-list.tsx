@@ -10,6 +10,7 @@ const KEYS: readonly (readonly [string, MessageKey])[] = [
   ['Tab', 'keys.cycleTarget'],
   ['Space', 'keys.evade'],
   ['E', 'keys.interact'],
+  ['Alt', 'keys.showLabels'],
   ['C', 'keys.character'],
   ['I', 'keys.bag'],
   ['K', 'keys.tree'],

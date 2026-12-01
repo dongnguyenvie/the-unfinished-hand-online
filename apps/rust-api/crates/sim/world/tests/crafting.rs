@@ -18,8 +18,9 @@ use rb_sim_world::rpg::items::{
 };
 use rb_sim_world::rpg::stats::StatId;
 use rb_sim_world::zone::systems::crafting::{
-    CraftOp, CraftProgress, UPGRADE_GATE_AT, UPGRADE_GATE_CHAPTER, add_socket_gold_cost,
-    imprint_gold_cost, reroll_gold_cost, unsocket_gold_cost, upgrade_gold_cost,
+    CraftOp, CraftProgress, MAX_CRAFT_LEDGER, UPGRADE_GATE_AT, UPGRADE_GATE_CHAPTER,
+    add_socket_gold_cost, imprint_gold_cost, reroll_gold_cost, unsocket_gold_cost,
+    upgrade_gold_cost,
 };
 use rb_sim_world::zone::systems::vendors::{self, Goods, OP_CRAFTING, OpResult};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -146,6 +147,7 @@ fn run_craft(w: &mut ZoneWorld, a: u16, op: CraftOp) -> (OpResult, u32) {
                 28 => OpResult::NoSockets,
                 29 => OpResult::MaxSockets,
                 20 => OpResult::Locked,
+                33 => OpResult::Busy,
                 _ => panic!("unexpected OpResult flag {}", e.flags),
             };
             return (res, e.a as u32);
@@ -465,7 +467,10 @@ fn ward_is_kept_when_the_upgrade_holds() {
     let fixative = || mat("fixative");
     let mut held = 0;
     let mut failed = 0;
+    let mut ledger = [Default::default(); MAX_CRAFT_LEDGER];
     for _ in 0..40 {
+        // As a save would: a full ledger refuses the next op.
+        r.w.drain_craft_ledger(r.a, &mut ledger);
         set_bag(&mut r.w, r.a, 0, Some(sword));
         let before = material_count(
             &r.w.avatars().sheet[r.a as usize].inventory.materials,
@@ -493,6 +498,44 @@ fn ward_is_kept_when_the_upgrade_holds() {
         }
     }
     assert!(held > 0 && failed > 0, "{held} held, {failed} failed");
+}
+
+/// A full ledger refuses the next op (the item stays) instead of doing it without its row;
+/// once the save drains the ledger, the op goes through.
+#[test]
+fn full_ledger_refuses_instead_of_dropping_rows() {
+    let mut r = setup(0);
+    let salvage = CraftOp::Salvage {
+        npc: r.smith,
+        bag: 0,
+    };
+    for k in 0..MAX_CRAFT_LEDGER as u64 {
+        set_bag(
+            &mut r.w,
+            r.a,
+            0,
+            Some(ItemInstance::new(
+                1000 + k,
+                base("jerkin"),
+                Rarity::Magic,
+                5,
+            )),
+        );
+        assert_eq!(run_craft(&mut r.w, r.a, salvage).0, OpResult::Ok);
+    }
+    let last = ItemInstance::new(2000, base("jerkin"), Rarity::Magic, 5);
+    set_bag(&mut r.w, r.a, 0, Some(last));
+    assert_eq!(run_craft(&mut r.w, r.a, salvage).0, OpResult::Busy);
+    assert_eq!(
+        r.w.avatars().sheet[r.a as usize].inventory.bag[0].map(|i| i.uid),
+        Some(2000)
+    );
+
+    let mut ledger = [Default::default(); MAX_CRAFT_LEDGER];
+    assert_eq!(r.w.drain_craft_ledger(r.a, &mut ledger), MAX_CRAFT_LEDGER);
+    assert_eq!(run_craft(&mut r.w, r.a, salvage).0, OpResult::Ok);
+    assert_eq!(r.w.drain_craft_ledger(r.a, &mut ledger), 1);
+    assert_eq!(ledger[0].item_uid, 2000);
 }
 
 #[test]

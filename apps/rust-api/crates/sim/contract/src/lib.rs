@@ -40,6 +40,6 @@ pub const PROJECTILE_CAP_MAX: u32 = 4096;
 /// Largest decoration count a world accepts.
 pub const DECO_CAP_MAX: u32 = 65_536;
 /// Instance slots of a zone frame: every zone wire id (`rb_sim_netcode` checks it).
-pub const ZONE_INSTANCE_CAP: u32 = 2624;
+pub const ZONE_INSTANCE_CAP: u32 = 4032;
 /// Events one tick can hold; more are counted as dropped.
 pub const EVENT_CAP: u32 = 256;

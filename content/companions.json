@@ -1,0 +1,152 @@
+[
+  {
+    "id": "guard",
+    "body": {
+      "id": "corvin_guard",
+      "attack": "melee",
+      "element": "physical",
+      "life": [110, 26],
+      "damage": [5, 1.3],
+      "armor": [12, 2.4],
+      "speed": 6.4,
+      "range": 1.2,
+      "radius": 0.45,
+      "attack_time": 0.6,
+      "cooldown": 1.3,
+      "taunt": 2.5,
+      "resummon": 20,
+      "cap": 1,
+      "pencils": [
+        [94, 88, 104],
+        [214, 170, 60],
+        [232, 222, 200]
+      ],
+      "scale": 1.0
+    },
+    "nodes": [
+      {
+        "id": "thick_coat",
+        "effect": "life",
+        "value": 0.2
+      },
+      {
+        "id": "loud_voice",
+        "effect": "taunt",
+        "value": 0.6,
+        "requires": [0]
+      },
+      {
+        "id": "buckram_lining",
+        "effect": "armor",
+        "value": 0.4,
+        "requires": [0]
+      },
+      {
+        "id": "wide_sweep",
+        "effect": "cleave",
+        "value": 0.4,
+        "requires": [1, 2]
+      }
+    ]
+  },
+  {
+    "id": "archer",
+    "body": {
+      "id": "corvin_archer",
+      "attack": "ranged",
+      "element": "physical",
+      "life": [60, 13],
+      "damage": [6, 1.6],
+      "armor": [4, 0.9],
+      "speed": 7.0,
+      "range": 8.0,
+      "radius": 0.4,
+      "attack_time": 0.5,
+      "cooldown": 1.4,
+      "taunt": 0.4,
+      "resummon": 20,
+      "cap": 1,
+      "pencils": [
+        [94, 88, 104],
+        [214, 170, 60],
+        [232, 222, 200]
+      ],
+      "scale": 1.0
+    },
+    "nodes": [
+      {
+        "id": "sharp_nib",
+        "effect": "damage",
+        "value": 0.15
+      },
+      {
+        "id": "quick_hand",
+        "effect": "haste",
+        "value": 0.15,
+        "requires": [0]
+      },
+      {
+        "id": "long_coat",
+        "effect": "life",
+        "value": 0.25,
+        "requires": [0]
+      },
+      {
+        "id": "through_line",
+        "effect": "pierce",
+        "value": 0.5,
+        "requires": [1, 2]
+      }
+    ]
+  },
+  {
+    "id": "mender",
+    "body": {
+      "id": "corvin_mender",
+      "attack": "mend",
+      "element": "shadow",
+      "life": [60, 13],
+      "damage": [4, 1.0],
+      "armor": [4, 0.9],
+      "speed": 7.0,
+      "range": 7.0,
+      "radius": 0.4,
+      "attack_time": 0.6,
+      "cooldown": 2.0,
+      "taunt": 0.3,
+      "resummon": 20,
+      "cap": 1,
+      "pencils": [
+        [94, 88, 104],
+        [214, 170, 60],
+        [232, 222, 200]
+      ],
+      "scale": 1.0
+    },
+    "nodes": [
+      {
+        "id": "steady_hand",
+        "effect": "mend",
+        "value": 0.2
+      },
+      {
+        "id": "long_coat",
+        "effect": "life",
+        "value": 0.25,
+        "requires": [0]
+      },
+      {
+        "id": "quick_hand",
+        "effect": "haste",
+        "value": 0.15,
+        "requires": [0]
+      },
+      {
+        "id": "dry_margin",
+        "effect": "shield",
+        "value": 0.5,
+        "requires": [1, 2]
+      }
+    ]
+  }
+]

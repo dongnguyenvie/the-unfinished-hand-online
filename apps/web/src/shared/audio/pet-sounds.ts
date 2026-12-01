@@ -80,7 +80,24 @@ const CALLS: Readonly<Record<string, Call>> = {
   },
 };
 
-const callOf = (pet: string | undefined): Call => CALLS[pet ?? ''] ?? (CALLS.blotmastiff as Call);
+const scrapes = (k: Kit, at: number, from: number, to: number, count: number, gap: number, gain: number): void => {
+  for (let i = 0; i < count; i++) {
+    k.noise({ freq: from, to, glide: 0.05, q: 2.4, at: at + i * gap, attack: 0.004, decay: 0.05, gain });
+  }
+};
+
+// The sketch soldiers (#189) have no voice, only paper and pencil: two rough strokes, and a plucked line.
+const DRAFTS: Readonly<Record<string, Call>> = {
+  draftsword(k, at, pitch, bend, gain) {
+    scrapes(k, at, 1500 * pitch, 3200 * pitch * bend, 2, 0.07, gain * 0.55);
+  },
+  draftbow(k, at, pitch, bend, gain) {
+    scrapes(k, at, 2800 * pitch, 3900 * pitch * bend, 1, 0, gain * 0.4);
+    k.tone({ type: 'triangle', freq: 330 * pitch, to: 300 * pitch * bend, at, attack: 0.003, decay: 0.12, gain });
+  },
+};
+
+const callOf = (pet: string | undefined): Call => CALLS[pet ?? ''] ?? DRAFTS[pet ?? ''] ?? (CALLS.blotmastiff as Call);
 
 export const PET_SOUNDS: Readonly<Record<string, SoundFn<never>>> = {
   'pet:summon': ((k, { pet }) => {

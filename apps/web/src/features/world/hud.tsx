@@ -2,7 +2,7 @@
 // src/ui/hud.tsx and src/ui/App.tsx (MIT, THIRD_PARTY_NOTICES.md); the same markup and classes, so the vendored
 // styles (./styles) apply unchanged. It reads only `hud` signals.
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState, useRef } from 'preact/hooks';
 
 import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t, type MessageKey } from '../../shared/i18n';
@@ -14,6 +14,8 @@ import { Title } from './title';
 export interface HudActions {
   begin(): void;
   useSlot(i: number): void;
+  /** A long press on a slot by a finger; a game without it leaves the press to `useSlot`. */
+  holdSlot?(i: number): void;
   menu(id: string): void;
   /** Opens the menu of the targeted player (the target frame's "⋯" button). */
   targetMenu?(): void;
@@ -22,6 +24,9 @@ export interface HudActions {
   /** A tap on the player frame (the MMO's touch HUD opens the character sheet with it). */
   frame?(): void;
 }
+
+/** The resource bar's class per `hud.resHot`. */
+const HOT = ['', 'near', 'over'] as const;
 
 const pct = (v: number): string => `scaleX(${Math.max(0, Math.min(1, v)).toFixed(3)})`;
 
@@ -56,6 +61,8 @@ function Status({ act }: { act: HudActions }) {
   const max = hud.maxHp.value;
   const mana = hud.mana.value;
   const maxMana = hud.maxMana.value;
+  const hot = hud.resHot.value;
+  const mark = hud.resMark.value;
   return (
     <section id="status" class="plate" aria-label={TEXT.hero} onClick={act.frame}>
       <div class="badge" title={TEXT.level}>
@@ -87,19 +94,19 @@ function Status({ act }: { act: HudActions }) {
         <div class="meter">
           <Icon svg={MANA} />
           <div
-            class="bar res"
-            style={{ '--res': '#4f86b4' } as JSX.CSSProperties}
+            class={`bar res ${hud.resFill.value ? 'fill' : 'pool'} ${HOT[hot] ?? ''}`}
+            style={{ '--res': hud.resColor.value } as JSX.CSSProperties}
             role="meter"
-            aria-label={TEXT.mana}
+            title={hud.resTitles.value[hot] || undefined}
+            aria-label={hud.resName.value || TEXT.mana}
             aria-valuemin={0}
             aria-valuemax={maxMana}
             aria-valuenow={mana}
           >
             <i style={{ transform: pct(mana / maxMana) }} />
+            {mark > 0 && <s class="mark" style={{ left: `${(mark * 100).toFixed(1)}%` }} />}
           </div>
-          <b>
-            {mana} / {maxMana}
-          </b>
+          <b>{hot === 2 && hud.resHotName.value ? hud.resHotName.value : `${mana} / ${maxMana}`}</b>
         </div>
         <div class="bar xp" role="meter" aria-label={TEXT.xp}>
           <i style={{ transform: pct(hud.xp.value) }} />
@@ -109,11 +116,14 @@ function Status({ act }: { act: HudActions }) {
   );
 }
 
+/** The target frame's class by `hud.targetRank` (game.css). */
+const TARGET_CLASS = ['plate', 'plate elite', 'plate boss'] as const;
+
 function Target({ act }: { act: HudActions }) {
   const name = hud.targetName.value;
   if (!name) return null;
   return (
-    <section id="target" class="plate" aria-label={TEXT.target}>
+    <section id="target" class={TARGET_CLASS[hud.targetRank.value] ?? 'plate'} aria-label={TEXT.target}>
       <div class="who">
         <span>{name}</span>
         <span class="dim">{t('hud.level', { level: hud.targetLevel.value })}</span>
@@ -184,19 +194,43 @@ function Compass({ act }: { act: HudActions }) {
   );
 }
 
+/** How long a finger rests on a slot before its card opens. */
+const HOLD_MS = 450;
+
 function Slot({ i, act }: { i: number; act: HudActions }) {
   const s = hud.slots.value[i];
   const cool = hud.cool[i]?.value ?? 0;
   const count = hud.count[i]?.value ?? -1;
+  const cost = hud.cost[i]?.value ?? 0;
+  // The long press: its timer, and whether it fired, so the click that follows the lift casts nothing.
+  const press = useRef({ timer: 0, held: false });
+  const lift = (): void => window.clearTimeout(press.current.timer);
+  useEffect(() => lift, []);
   if (!s) return null;
   const state = s.locked ? 'locked' : count === 0 ? 'empty' : '';
+  const look = `${hud.fired[i]?.value ? 'fired' : ''} ${hud.dry[i]?.value ? 'dry' : ''} ${hud.ready[i]?.value ? 'ready' : ''} ${hud.proc[i]?.value ? 'proc' : ''}`;
   return (
     <button
       type="button"
-      class={`slot s${i} ${state} ${hud.fired[i]?.value ? 'fired' : ''}`}
+      class={`slot s${i} ${state} ${look}`}
       title={s.title}
       aria-label={`${s.title}, ${s.key}`}
+      onPointerDown={(e) => {
+        lift();
+        press.current.held = false;
+        if (e.pointerType !== 'touch' || !act.holdSlot) return;
+        press.current.timer = window.setTimeout(() => {
+          press.current.held = true;
+          act.holdSlot?.(i);
+        }, HOLD_MS);
+      }}
+      onPointerUp={lift}
+      onPointerCancel={lift}
       onClick={(e) => {
+        if (press.current.held) {
+          press.current.held = false;
+          return;
+        }
         act.useSlot(i);
         if (e.detail) (e.currentTarget as HTMLElement).blur();
       }}
@@ -205,6 +239,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
       <Icon svg={s.icon} />
       <span class="cool" style={{ '--left': `${Math.round(cool * 100)}%` } as JSX.CSSProperties} />
       <span class="key">{s.key}</span>
+      {cost > 0 && <span class="cost">{cost}</span>}
       {count >= 0 && <span class="count">{count}</span>}
     </button>
   );

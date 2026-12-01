@@ -4,10 +4,13 @@
     "primary": "might",
     "resource": {
       "max": 100,
-      "regen": 0,
+      "kind": "pool",
       "start_full": false,
-      "on_hurt": 1.2,
-      "decay": [6, 4],
+      "rules": [
+        { "on_hurt": { "per_pct": 1.2 } },
+        { "decay": { "after": 6, "per_s": 4 } },
+        { "on_spend": { "barrier": 0.001, "duration": 4 } }
+      ],
       "color": [179, 52, 31]
     },
     "weapons": ["sword", "axe", "mace", "greatsword", "greataxe"],
@@ -26,9 +29,14 @@
     "primary": "mind",
     "resource": {
       "max": 100,
-      "regen": 8,
-      "start_full": true,
-      "color": [72, 96, 143]
+      "kind": "fill",
+      "start_full": false,
+      "rules": [
+        { "decay": { "after": 2, "per_s": 8, "idle": "cast" } },
+        { "overflow": { "status": "overheat", "seconds": 4, "burn": 0.03 } },
+        { "point_crit": { "element": "storm", "per_point": 0.0015 } }
+      ],
+      "color": [214, 96, 44]
     },
     "weapons": ["staff", "wand"],
     "offhands": ["focus"],
@@ -46,8 +54,14 @@
     "primary": "grace",
     "resource": {
       "max": 100,
-      "regen": 12,
+      "kind": "pool",
       "start_full": true,
+      "rules": [
+        { "regen": { "per_s": 12 } },
+        { "unhurt": { "after": 2, "mul": 2 } },
+        { "hurt_loss": { "amount": 10 } },
+        { "steady": { "above": 0.8, "crit": 0.15, "pierce": 1, "status": "steady" } }
+      ],
       "color": [61, 115, 50]
     },
     "weapons": ["bow", "dagger"],
@@ -66,8 +80,9 @@
     "primary": "mind",
     "resource": {
       "max": 400,
-      "regen": 80,
+      "kind": "pool",
       "start_full": true,
+      "rules": [{ "regen": { "per_s": 80 } }, { "throttle": { "below": 0.25, "slow": 0.3 } }],
       "color": [47, 168, 200]
     },
     "weapons": ["cannon"],
@@ -91,8 +106,9 @@
     "primary": "vigor",
     "resource": {
       "max": 100,
-      "regen": 7,
+      "kind": "pool",
       "start_full": true,
+      "rules": [{ "regen": { "per_s": 2 } }, { "on_pet_hit": { "amount": 2, "icd": 0.2 } }],
       "color": [150, 160, 70]
     },
     "weapons": ["lash"],
@@ -111,8 +127,9 @@
     "primary": "mind",
     "resource": {
       "max": 100,
-      "regen": 5,
-      "start_full": true,
+      "kind": "fill",
+      "start_full": false,
+      "rules": [{ "decay": { "after": 2.5, "per_s": 10, "idle": "cast" } }],
       "color": [74, 77, 150]
     },
     "weapons": ["quill", "wand"],

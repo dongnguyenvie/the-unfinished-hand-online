@@ -32,9 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, loot, mail, market, mounts, movement, nemesis,
-    pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing,
-    vendors, zones,
+    ai, allies, arena, combat, companion, crafting, discover, flood, loot, mail, market, mounts,
+    movement, nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes,
+    status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -91,6 +91,13 @@ pub struct ZoneConfig {
     pub rift: Option<u8>,
     /// The week (`quests::week_of`) of a weekly rift instance (#198), 0 for any other.
     pub rift_week: u16,
+    /// A dungeon behind a site door (`dg:` keys, keyed or not): it fills with the trash packs
+    /// and the boss of its theme (§14.2). Rifts, the jail, arenas, lairs and event instances
+    /// leave it false.
+    pub delve: bool,
+    /// The `[min, max]` monster level of the content zone the door stands in (`zones.json`
+    /// `band`), `[0, 0]` without one: the fill then takes its players' level.
+    pub delve_band: [u8; 2],
 }
 
 impl ZoneConfig {
@@ -114,6 +121,8 @@ impl ZoneConfig {
             lair: NONE,
             rift: None,
             rift_week: 0,
+            delve: false,
+            delve_band: [0, 0],
         }
     }
 
@@ -169,9 +178,12 @@ impl std::error::Error for ZoneError {}
 #[repr(u8)]
 pub enum ZoneEventKind {
     /// A monster wind-up: `x, z` centre, `a` radius (lane: length), `b` seconds, `value` shape
-    /// ([`telegraph_shape`]), `other` lane angle as `angle_to_u16`.
+    /// ([`telegraph_shape`]), `other` the avatar slot aimed at (`NONE` for none), and `flags` a
+    /// lane's half-width in decimetres, rounded up (0 for a circle).
     Telegraph = 0,
-    /// `actor` hit `other` for `value`; `a` is the element index. See [`event_flags`].
+    /// `actor` hit `other` for `value`; `a` is the element index, `b` what a barrier soaked of
+    /// the hit: a `value` of 0 with `b` above 0 is a hit the barrier took whole. See
+    /// [`event_flags`].
     Damage = 1,
     /// A miss on `other`; `value` is a [`miss`] reason.
     Miss = 2,
@@ -241,12 +253,16 @@ pub enum ZoneEventKind {
     TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
+    /// `flags` is not [`event_flags`] here: bits 0–1 the skill's fork (0 none, 1 the first, 2 the
+    /// second), bits 2–7 the seconds until the hit point, in 10 ms steps up to 630 ms (0 for a
+    /// behaviour that fires at once). It only drives the client's drawing.
     SkillCast = 32,
     /// Avatar `actor` evaded toward `a, b`.
     Evade = 33,
     /// Avatar `actor` drank tonic `value` ([`Tonic`] index).
     Tonic = 34,
-    /// A blow of avatar `actor` over radius `a` at `x, z`; `value` is the element index.
+    /// A blow of avatar `actor` over radius `a` at `x, z`; `value` is the element index and
+    /// `flags` the [`blast_flags`] bits.
     Blast = 35,
     /// Avatar `actor` arced from `x, z` to `a, b`; `other` is the monster or `NONE`.
     Chain = 36,
@@ -268,7 +284,8 @@ pub enum ZoneEventKind {
     /// Avatar `actor` sketched companion `other` at `x, z`; `value` the `pets.json` row.
     PetSummoned = 42,
     /// Companion `other` took `value` damage from `actor`: a monster with
-    /// [`event_flags::FROM_MONSTER`], an avatar with [`event_flags::FROM_AVATAR`]; `a` the element.
+    /// [`event_flags::FROM_MONSTER`], an avatar with [`event_flags::FROM_AVATAR`]; `a` the element,
+    /// `b` what its barrier soaked.
     PetHurt = 43,
     /// Companion `other` of avatar `actor` fell at `x, z`; `value` the `pets.json` row.
     PetFell = 44,
@@ -279,6 +296,9 @@ pub enum ZoneEventKind {
     /// Avatar `actor` started (`value` 1, repeated every few seconds) or stopped (0) typing a chat line
     /// (`typing`).
     Typing = 47,
+    /// A paid waystone jump of avatar `actor` (`zones`): `flags` a `zones::recall` step,
+    /// `value` the fare in gold (0 for a cancelled one).
+    Recall = 48,
 }
 
 pub mod event_flags {
@@ -296,6 +316,9 @@ pub mod event_flags {
     pub const FROM_AVATAR: u8 = 1 << 6;
     /// The source is a town guard (`actor` is `NONE`).
     pub const FROM_GUARD: u8 = 1 << 7;
+    /// With [`TO_MONSTER`] on a Damage event: the blow is `actor`'s story companion's, not the
+    /// avatar's own. It is the bit of [`FROM_AVATAR`], which no hit on a monster carries.
+    pub const BY_COMPANION: u8 = FROM_AVATAR;
 }
 
 pub mod miss {
@@ -309,6 +332,12 @@ pub mod miss {
 pub mod telegraph_shape {
     pub const CIRCLE: u32 = 0;
     pub const LANE: u32 = 1;
+}
+
+/// The `flags` of a Blast event.
+pub mod blast_flags {
+    /// A written Word went off (a reading, or a step on it), not another blast of the caster's.
+    pub const WORD: u8 = 1 << 0;
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -446,7 +475,8 @@ pub enum ZoneCommandKind {
     Mail(MailOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
-    /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
+    /// Jump to the attuned waystone of overworld zone `(zx, zz)`: free from a waystone in reach,
+    /// else for a gold fare after a channel (`zones`).
     Travel { zx: i8, zz: i8 },
     /// A PK mode switch, a duel step or a vendetta (P27).
     Pvp(pvp::PvpOp),
@@ -485,6 +515,14 @@ pub(crate) struct StatusKeys {
     pub brand: StatusId,
     pub mending: StatusId,
     pub warded: StatusId,
+    pub taunted: StatusId,
+    pub sheltered: StatusId,
+    pub rooted: StatusId,
+    pub pointed: StatusId,
+    pub blinded: StatusId,
+    pub boldstrokes: StatusId,
+    pub miraged: StatusId,
+    pub liquidcooled: StatusId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -527,6 +565,9 @@ pub(crate) struct ParamKeys {
     pub cap: ParamId,
     pub block: ParamId,
     pub haste: ParamId,
+    pub taunt: ParamId,
+    pub root: ParamId,
+    pub mirage: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -580,6 +621,14 @@ impl Keys {
             brand: status_key(db, "brand")?,
             mending: status_key(db, "mending")?,
             warded: status_key(db, "warded")?,
+            taunted: status_key(db, "taunted")?,
+            sheltered: status_key(db, "sheltered")?,
+            rooted: status_key(db, "rooted")?,
+            pointed: status_key(db, "pointed")?,
+            blinded: status_key(db, "blinded")?,
+            boldstrokes: status_key(db, "boldstrokes")?,
+            miraged: status_key(db, "miraged")?,
+            liquidcooled: status_key(db, "liquidcooled")?,
         };
         let p = ParamKeys {
             reach: param_key(db, "reach"),
@@ -620,6 +669,9 @@ impl Keys {
             cap: param_key(db, "cap"),
             block: param_key(db, "block"),
             haste: param_key(db, "haste"),
+            taunt: param_key(db, "taunt"),
+            root: param_key(db, "root"),
+            mirage: param_key(db, "mirage"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),
@@ -800,6 +852,7 @@ pub struct ZoneWorld {
     pub(crate) rift: rift::RiftState,
     /// Nemeses hunting their owners (§14.10).
     pub(crate) nemesis: nemesis::NemesisState,
+    pub(crate) flood: flood::FloodState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
@@ -934,6 +987,7 @@ impl ZoneWorld {
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
             nemesis: nemesis::NemesisState::new(na),
+            flood: flood::FloodState::default(),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
@@ -1572,6 +1626,7 @@ impl ZoneWorld {
         specials::run_hazards(self);
         skills::run(self);
         pets::run(self);
+        companion::run(self);
         allies::run(self);
         combat::run(self);
         status::run(self);
@@ -1739,6 +1794,8 @@ impl ZoneWorld {
             h.f32(l.hp);
             h.f32(l.max_hp);
             h.f32(l.resource);
+            h.f32(l.overflow);
+            h.f32(l.no_burn);
             h.f32(l.barrier);
             h.f32(l.respawn);
             h.u32(a.progress[i].xp);
@@ -1805,8 +1862,10 @@ impl ZoneWorld {
         arena::hash_state(&mut h, self);
         endgame::hash_state(&mut h, self);
         pets::hash(&mut h, self);
+        companion::hash(&mut h, self);
         rift::hash_state(&mut h, self);
         nemesis::hash_state(&mut h, self);
+        flood::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

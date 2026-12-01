@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
-use rb_sim_content::combat::Targeting;
+use rb_sim_content::combat::{PetPool, ResourceKind, ResourceRule, Targeting};
 use rb_sim_content::common::{BaseSlot, ItemKind, SlotGroup};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
@@ -122,6 +122,23 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     }
     let _ = writeln!(s, "];");
     item_art(&mut s, db);
+    let sketches: Vec<&str> = db
+        .pets
+        .rows()
+        .iter()
+        .map(|p| {
+            if p.pool == PetPool::Sketch {
+                "true"
+            } else {
+                "false"
+            }
+        })
+        .collect();
+    let _ = writeln!(
+        s,
+        "/** Per `PET_KEYS` row: a sketch soldier (any class can call one), not a Tamer companion. */\nexport const PET_SKETCH: readonly boolean[] = [{}];",
+        sketches.join(", ")
+    );
     let _ = writeln!(
         s,
         "/** Per `PET_KEYS` row: `[scale, attack (0 melee, 1 ranged, 2 mend), ...three pencils as r, g, b]` (0..255). */"
@@ -147,6 +164,31 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
             c[2][1],
             c[2][2]
         );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `COMPANION_KEYS` row (a role): its tree nodes in order: key, `CompanionEffect` (0 life, 1 damage, 2 armor, 3 haste, 4 taunt, 5 mend, 6 cleave, 7 pierce, 8 shield) and the earlier node indices any one of which opens it. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const COMPANION_NODES: readonly (readonly {{ readonly key: string; readonly effect: number; readonly requires: readonly number[] }}[])[] = ["
+    );
+    for c in db.companions.rows() {
+        let nodes: Vec<String> = c
+            .nodes
+            .iter()
+            .map(|n| {
+                let req: Vec<String> = n.requires.iter().map(u8::to_string).collect();
+                format!(
+                    "{{ key: '{}', effect: {}, requires: [{}] }}",
+                    n.key,
+                    n.effect as u8,
+                    req.join(", ")
+                )
+            })
+            .collect();
+        let _ = writeln!(s, "  [{}],", nodes.join(", "));
     }
     let _ = writeln!(s, "];");
     let _ = writeln!(
@@ -325,6 +367,33 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
             )
         }),
     );
+    list(
+        s,
+        "Per `CLASS_KEYS` row, the resource bar (#205): `fill` (starts at 0, casts add) or a pool; the bar colour; the `throttle` or `steady` line (a fraction of the max, 0: none); the `overflow` status (`STATUS_KEYS` row, -1: none).",
+        "CLASS_RESOURCE",
+        "readonly { readonly fill: boolean; readonly color: readonly [number, number, number]; readonly mark: number; readonly overflow: number }[]",
+        db.classes.rows().iter().map(|c| {
+            let r = &c.resource;
+            let mark = r
+                .rule(|x| match *x {
+                    ResourceRule::Throttle { below, .. } => Some(below),
+                    ResourceRule::Steady { above, .. } => Some(above),
+                    _ => None,
+                })
+                .unwrap_or(0.0);
+            let overflow = r
+                .rule(|x| match *x {
+                    ResourceRule::Overflow { status, .. } => Some(status.index() as i64),
+                    _ => None,
+                })
+                .unwrap_or(-1);
+            format!(
+                "{{ fill: {}, color: {}, mark: {mark}, overflow: {overflow} }}",
+                r.kind == ResourceKind::Fill,
+                rgb(r.color),
+            )
+        }),
+    );
     let radius = db
         .params
         .find("radius")
@@ -415,11 +484,11 @@ fn item_values(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s);
     let _ = writeln!(
         s,
-        "/** Per `RECIPE_KEYS` row: its gold, `[MATERIAL_KEYS row, count]` pairs, `HOUSE_KEYS` row (-1 none) and reputation. */"
+        "/** Per `RECIPE_KEYS` row: its gold, `[MATERIAL_KEYS row, count]` pairs, `CHAPTER_KEYS` row that must be done (-1 none), `HOUSE_KEYS` row (-1 none) and reputation. */"
     );
     let _ = writeln!(
         s,
-        "export const RECIPE_COST: readonly {{ gold: number; materials: readonly (readonly [number, number])[]; house: number; minRep: number }}[] = ["
+        "export const RECIPE_COST: readonly {{ gold: number; materials: readonly (readonly [number, number])[]; chapter: number; house: number; minRep: number }}[] = ["
     );
     for r in db.recipes.rows() {
         let mats: Vec<String> = r
@@ -427,17 +496,49 @@ fn item_values(s: &mut String, db: &ContentDb) {
             .iter()
             .map(|m| format!("[{}, {}]", m.material.index(), m.count))
             .collect();
+        let chapter = r.chapter.map_or(-1, |c| c.index() as i64);
         let house = r.house.map_or(-1, |h| h.index() as i64);
         let _ = writeln!(
             s,
-            "  {{ gold: {}, materials: [{}], house: {}, minRep: {} }},",
+            "  {{ gold: {}, materials: [{}], chapter: {}, house: {}, minRep: {} }},",
             r.gold,
             mats.join(", "),
+            chapter,
             house,
             r.min_rep
         );
     }
     let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    // The quest whose stage sets each chapter's done flag: the client's view of that flag (the server
+    // checks the flag itself, `crafting.rs`). -1 when no quest sets it yet.
+    let done_quests: Vec<String> = db
+        .chapters
+        .rows()
+        .iter()
+        .map(|c| {
+            db.quests
+                .rows()
+                .iter()
+                .position(|q| {
+                    q.stages.iter().any(|st| {
+                        st.on_complete.iter().any(|a| {
+                            matches!(a, rb_sim_content::quests::Action::SetFlag(f) if *f == c.done_flag)
+                        })
+                    })
+                })
+                .map_or_else(|| "-1".to_owned(), |i| i.to_string())
+        })
+        .collect();
+    let _ = writeln!(
+        s,
+        "/** Per `CHAPTER_KEYS` row: the quest whose completion sets the chapter's done flag (-1 none). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const CHAPTER_DONE_QUEST: readonly number[] = [{}];",
+        done_quests.join(", ")
+    );
     let _ = writeln!(s);
     let _ = writeln!(
         s,
@@ -609,18 +710,38 @@ fn item_art(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s, "/** Per `ITEM_BASE_KEYS` row. */");
     let _ = writeln!(
         s,
-        "export const ITEM_BASE_ART: readonly {{ form: ItemForm; slot: ItemSlot; tint: readonly [number, number, number] }}[] = ["
+        "export const ITEM_BASE_ART: readonly {{ form: ItemForm; slot: ItemSlot; tint: readonly [number, number, number]; trim?: readonly [number, number, number] }}[] = ["
     );
     for b in db.item_bases.rows() {
+        let trim = b
+            .trim
+            .map(|t| format!(", trim: {}", rgb(t)))
+            .unwrap_or_default();
         let _ = writeln!(
             s,
-            "  {{ form: '{}', slot: '{}', tint: {} }},",
+            "  {{ form: '{}', slot: '{}', tint: {}{trim} }},",
             word(&b.form),
             word(&b.slot),
             rgb(b.tint)
         );
     }
     let _ = writeln!(s, "];");
+    let sockets: Vec<String> = db
+        .item_bases
+        .rows()
+        .iter()
+        .map(|b| b.slot.sockets(b.hands == Some(2)).to_string())
+        .collect();
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_BASE_KEYS` row: the sockets a Jeweller may carve into it (`BaseSlot::sockets`). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ITEM_BASE_SOCKETS: readonly number[] = [{}];",
+        sockets.join(", ")
+    );
     item_base_classes(s, db);
     let _ = writeln!(s);
     let _ = writeln!(

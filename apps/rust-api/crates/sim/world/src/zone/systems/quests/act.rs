@@ -9,7 +9,7 @@ use rb_sim_content::quests::{Action, ItemRef, Reward, SpawnAt, TeleportTo};
 use rb_sim_content::world::{FlagScope, SpawnWho, Visibility};
 
 use crate::rpg::inventory::{add_material, add_to_bag, material_count, spend_material};
-use crate::rpg::items::{DropSource, ItemOrigin, RollOptions, base_drops, generate_item};
+use crate::rpg::items::{DropSource, ItemOrigin, RollOptions, base_drops, generate_item, is_mount};
 use crate::zone::state::{NONE, NpcSlot};
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{discover, progression, spawner};
@@ -303,6 +303,8 @@ fn put_item(w: &mut ZoneWorld, a: usize, opts: &RollOptions) {
     let uid = loot::take_uid(w);
     let mut it = generate_item(w.db, &mut w.quests.rng, uid, opts);
     it.origin = ItemOrigin::Quest;
+    // A mount a quest gives is bound, like the smith's (§13.3): it is not a trade good.
+    it.bound |= is_mount(w.db, it.base);
     if add_to_bag(&mut w.avatars.sheet[a].inventory.bag, it).is_none() {
         let (x, z) = (w.avatars.mv[a].x, w.avatars.mv[a].z);
         loot::scatter_one(w, DropPayload::Item(it), a as u16, x, z);
@@ -546,6 +548,39 @@ pub(crate) fn spawn(
     }
     let level = spawn_level(w, a);
     spawner::spawn_group_owned(w, group.index(), x, z, level, owner, party);
+}
+
+/// Avatar `a` leaves the zone: what a `party` spawn made for it (a co-op pack) passes to a member
+/// of that party still here, so the rest of the party keeps fighting it (§12.4). With nobody
+/// left it stays `a`'s and [`despawn_owned`] removes it.
+pub(crate) fn hand_over(w: &mut ZoneWorld, a: u16) {
+    // Not a hot loop: once per leave, avatars × spawned slots.
+    let heir = |w: &ZoneWorld, party: u16| -> u16 {
+        (0..w.avatars.used.len())
+            .find(|&b| b != a as usize && w.avatars.used[b] && w.avatars.party[b] == party)
+            .map_or(NONE, |b| b as u16)
+    };
+    for m in 0..w.monsters.used.len() {
+        let info = &w.monsters.info[m];
+        if !w.monsters.used[m] || info.group == NONE || info.personal_to != a || info.party_to == 0
+        {
+            continue;
+        }
+        let to = heir(w, info.party_to);
+        if to != NONE {
+            w.monsters.info[m].personal_to = to;
+        }
+    }
+    for n in 0..w.npcs.list.len() {
+        let slot = &w.npcs.list[n];
+        if slot.npc.is_none() || slot.group == NONE || slot.owner != a || slot.party == 0 {
+            continue;
+        }
+        let to = heir(w, slot.party);
+        if to != NONE {
+            w.npcs.list[n].owner = to;
+        }
+    }
 }
 
 /// Removes the monsters and NPCs of `group` (`NONE`: every group) spawned for `owner` (`NONE`:

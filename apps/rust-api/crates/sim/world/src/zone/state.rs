@@ -144,6 +144,16 @@ pub struct AvatarLife {
     pub invuln: f32,
     /// Seconds since the avatar last took damage (`calm` in `player.ts`).
     pub calm: f32,
+    /// Seconds since a hit last took life (no cast caps it, unlike `calm`): the `unhurt` rule.
+    pub hurt_t: f32,
+    /// Seconds since the last cast: a `decay` rule with `idle: cast`.
+    pub cast_t: f32,
+    /// Seconds of the `overflow` rule left (Overheat); at 0 the resource empties.
+    pub overflow: f32,
+    /// Seconds until a companion hit gives resource again (`on_pet_hit`).
+    pub pet_icd: f32,
+    /// Seconds in which a cast made while overflowing does not burn (`noBurn`, `overheat`).
+    pub no_burn: f32,
     /// Seconds left until the respawn (`respawn` in `combat.ts`).
     pub respawn: f32,
     /// Inside a safe area: monsters ignore the avatar.

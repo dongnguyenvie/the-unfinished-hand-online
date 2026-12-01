@@ -41,6 +41,16 @@ body.calm *, body.calm *::before, body.calm *::after { transition-duration: 0.01
 #target.boss { border-width: 2.2px; }
 #target.boss .who { font-size: 21px; }
 #target.boss .bar { height: 15px; }
+/* A monster's rank (issue 246): the madder and ochre of its figure and ring (BOSS_PENCIL, ELITE_PENCIL in
+   renderer-three's entities.js), on the frame's border, name and health bar. */
+#target.elite { border-color: #a8780f; }
+#target.boss { border-color: #94145a; }
+#target.elite .who > span:first-child { color: #765200; }
+#target.boss .who > span:first-child { color: #94145a; }
+#target.elite .bar.hp i { background: repeating-linear-gradient(118deg, #b98a12 0 2.5px, rgba(185, 138, 18, 0.45) 2.5px 3.6px); }
+#target.boss .bar.hp i { background: repeating-linear-gradient(118deg, #a51a64 0 2.5px, rgba(165, 26, 100, 0.45) 2.5px 3.6px); }
+body.contrast #target.elite .who > span:first-child { color: #4f3700; }
+body.contrast #target.boss .who > span:first-child { color: #6d0c41; }
 
 #prompt { padding: 6px 16px 8px 8px; font-size: 18px; display: flex; gap: 10px; align-items: center; white-space: nowrap; }
 #prompt .key { min-width: 32px; padding: 2px 8px 4px; background: var(--paper); border: 1.4px solid var(--pen); border-radius: var(--wobble); font: inherit; }

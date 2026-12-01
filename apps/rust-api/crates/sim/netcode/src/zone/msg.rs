@@ -10,6 +10,7 @@
 
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
+use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
@@ -100,6 +101,21 @@ pub enum InvAction {
     },
     Discard {
         bag: u16,
+    },
+    /// The story companion (mmo.md §13.10): its role, a tree node, a tree reset and its gear.
+    CompanionRole {
+        role: u8,
+    },
+    CompanionLearn {
+        node: u8,
+    },
+    CompanionReset,
+    CompanionEquip {
+        bag: u16,
+    },
+    /// Gear slot 0 weapon, 1 relic.
+    CompanionUnequip {
+        slot: u8,
     },
 }
 
@@ -215,7 +231,8 @@ pub enum ActionOp {
     BoardTake {
         slot: u8,
     },
-    /// Jump from the waystone in reach to the attuned waystone of zone `ow:<zx>:<zz>` (P12).
+    /// Jump to the attuned waystone of zone `ow:<zx>:<zz>` (P12): free from a waystone in reach,
+    /// else for a gold fare after a channel.
     Travel {
         zx: i8,
         zz: i8,
@@ -257,6 +274,12 @@ pub enum ActionOp {
     /// The player is typing a chat line, or stopped (§11.1): the room times it out.
     Typing {
         on: bool,
+    },
+    /// Pay ink for ink chest `chest` of the flood here and take an item for slot `slot` (a
+    /// `BaseSlot` index) (§14.11).
+    InkChest {
+        chest: u8,
+        slot: u8,
     },
 }
 
@@ -534,14 +557,15 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             InvAction::Sort => InvOp::Sort,
             InvAction::Junk { bag, junk } => InvOp::Junk { bag, junk },
             InvAction::Discard { bag } => InvOp::Discard { bag },
+            InvAction::CompanionRole { role } => InvOp::CompanionRole { role },
+            InvAction::CompanionLearn { node } => InvOp::CompanionLearn { node },
+            InvAction::CompanionReset => InvOp::CompanionReset,
+            InvAction::CompanionEquip { bag } => InvOp::CompanionEquip { bag },
+            InvAction::CompanionUnequip { slot } => InvOp::CompanionUnequip { slot },
         }),
         ActionOp::Vendor { npc, op } => {
             let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
-            if w.npcs()
-                .list
-                .get(idx as usize)
-                .is_none_or(|n| n.npc.is_none())
-            {
+            if w.npcs().list.get(idx as usize).is_none_or(|n| n.is_free()) {
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Vendor {
@@ -625,11 +649,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
         ActionOp::Craft(c) => {
             let npc_idx = |npc: u16| -> Result<u16, ActionCode> {
                 let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
-                if w.npcs()
-                    .list
-                    .get(idx as usize)
-                    .is_none_or(|n| n.npc.is_none())
-                {
+                if w.npcs().list.get(idx as usize).is_none_or(|n| n.is_free()) {
                     return Err(ActionCode::Invalid);
                 }
                 Ok(idx)
@@ -804,6 +824,12 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Endgame(EndgameOp::OpenRift(how))
+        }
+        ActionOp::InkChest { chest, slot } => {
+            if usize::from(chest) >= INK_CHESTS_MAX || usize::from(slot) >= BaseSlot::ALL.len() {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Endgame(EndgameOp::InkChest { chest, slot })
         }
         ActionOp::Pet { order } => {
             ZoneCommandKind::Pet(PetOrder::from_u8(order).ok_or(ActionCode::Invalid)?)

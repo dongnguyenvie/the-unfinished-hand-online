@@ -1,5 +1,6 @@
-//! World bosses and boss lairs (`docs/specs/mmo.md` §14.4, §5.2), and the monsters of a keyed or
-//! lair dungeon. `bosses.json` says which monster is what.
+//! World bosses and boss lairs (`docs/specs/mmo.md` §14.4, §5.2), and the monsters of every
+//! dungeon behind a site door (keyed or not, §14.2) and of a lair. `bosses.json` says which
+//! monster is what.
 //!
 //! A world boss grows with the players around it and pays each player who dealt its share of the
 //! damage, once a day. A lair boss is summoned with materials from a town; the lair closes a
@@ -8,13 +9,13 @@
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{MonsterRank, Rarity};
 use rb_sim_content::endgame::{BossDef, BossRule, MAX_WORLD_BOSSES};
-use rb_sim_content::ids::MonsterId;
+use rb_sim_content::ids::{ItemBaseId, MonsterId};
 use rb_sim_content::items::DelveRoster;
 use rb_sim_math::{TAU, cos, len2, sin};
 
 use crate::rpg::inventory::spend_material;
 use crate::rpg::items::{DropSource, RollOptions, generate_item};
-use crate::rpg::rng_chance;
+use crate::rpg::{rng_chance, rng_int_u32};
 use crate::zone::state::{MonsterRef, NONE};
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::quests::{self, day_of};
@@ -28,12 +29,12 @@ const CROWD_RANGE: f32 = 40.0;
 const SUMMON_RANGE: f32 = 30.0;
 /// The most players a summon takes along, the summoner included (a raid group).
 const LAIR_GROUP: usize = 20;
-/// A keyed or lair dungeon fills this long after its first player, so the rest of the group is in
+/// A door or lair dungeon fills this long after its first player, so the rest of the group is in
 /// when its boss counts them.
 const POPULATE_S: f32 = 3.0;
 /// A lair closes this long after its boss died (§5.2).
 const LAIR_CLOSE_S: f32 = 60.0;
-/// Monsters in each hall of a keyed dungeon.
+/// Monsters in each hall of a door dungeon.
 const HALL_PACK: usize = 4;
 /// The chance that a hall pack is led by an elite.
 const HALL_ELITE: f32 = 0.5;
@@ -189,6 +190,25 @@ pub(crate) fn claim_loot(w: &mut ZoneWorld, m: usize, a: usize) -> bool {
     true
 }
 
+/// The mount of boss slot `m` (`BossDef.mount`, mmo.md §13.3) when it is the tracked world
+/// boss or this lair's boss.
+pub(crate) fn own_mount(w: &ZoneWorld, m: usize) -> Option<ItemBaseId> {
+    let lair = w
+        .endgame
+        .bosses
+        .lair
+        .is_some_and(|r| usize::from(r.slot) == m && r.generation == w.monsters.generation[m]);
+    if !lair && !is_world_boss(w, m) {
+        return None;
+    }
+    let def = w.monsters.info[m].def;
+    w.db.bosses
+        .rows()
+        .iter()
+        .find(|b| b.monster == def)
+        .and_then(|b| b.mount)
+}
+
 /// The lair boss's own roll for one more unique, for eligible avatar `a`.
 pub(crate) fn lair_unique(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
     let is_lair_boss = w
@@ -303,13 +323,49 @@ pub(super) fn floor_striker(w: &ZoneWorld) -> Option<(f32, u8)> {
     Some((atk, level))
 }
 
-/// The monsters of a keyed or lair dungeon, once, a moment after its first player.
+/// Whether [`populate`] fills this world: a dungeon behind a site door (keyed or not, §14.2)
+/// or a boss lair (§14.4). A rift fills itself (`rift::populate`); the jail, an arena and an
+/// event instance (its waves come from the event) stay as they are.
+fn fills(w: &ZoneWorld) -> bool {
+    w.cfg.kind == ZoneKind::Dungeon
+        && w.cfg.rift.is_none()
+        && !w.cfg.jail
+        && !w.cfg.arena
+        && !quests::in_event_instance(w)
+        && (w.cfg.delve || w.cfg.key_affixes != 0 || w.cfg.lair != NONE)
+}
+
+/// The `[min, max]` level of a dungeon's monsters: the band of the zone its door stands in,
+/// or, without one, the highest level among its players. The tier's `level_floor` still
+/// lifts it in `spawn` (§14.1).
+fn delve_band(w: &ZoneWorld) -> [u8; 2] {
+    let [lo, hi] = w.cfg.delve_band;
+    if hi > 0 {
+        return [lo.clamp(1, hi), hi];
+    }
+    let top = (0..w.avatars.used.len())
+        .filter(|&a| w.avatars.used[a])
+        .map(|a| w.avatars.sheet[a].level)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    [top, top]
+}
+
+/// A live boss-rank monster is already in (a quest spawned the story's own boss).
+fn has_boss(w: &ZoneWorld) -> bool {
+    (0..w.monsters.used.len()).any(|m| {
+        w.monsters.used[m]
+            && !w.monsters.life[m].dead
+            && w.monsters.info[m].rank == MonsterRank::Boss
+    })
+}
+
+/// The monsters of a door dungeon (keyed or not) or a lair, once, a moment after its first
+/// player: a pack in each hall, perhaps led by an elite, and the theme's boss in the boss room
+/// unless a boss is already in.
 fn populate(w: &mut ZoneWorld) {
-    if w.endgame.bosses.populated
-        || w.cfg.kind != ZoneKind::Dungeon
-        || (w.cfg.key_affixes == 0 && w.cfg.lair == NONE)
-        || w.avatars.count == 0
-    {
+    if w.endgame.bosses.populated || w.avatars.count == 0 || !fills(w) {
         return;
     }
     w.endgame.bosses.populate_t += w.dt;
@@ -325,12 +381,14 @@ fn populate(w: &mut ZoneWorld) {
         return;
     };
     let lair = db.bosses.get(usize::from(w.cfg.lair));
+    let [lo, hi] = delve_band(w);
+    let boss_in = has_boss(w);
     let mut next = 0;
     for i in 0..w.terrain.dungeon_rooms().len() {
         let room = w.terrain.dungeon_rooms()[i];
         match room.kind {
-            DungeonRoomKind::Boss => {
-                let (def, level) = lair.map_or((roster.boss, 1), |b| (b.monster, b.level));
+            DungeonRoomKind::Boss if lair.is_some() || !boss_in => {
+                let (def, level) = lair.map_or((roster.boss, hi), |b| (b.monster, b.level));
                 let (x, z) = zones::walkable_near(&w.terrain, room.x, room.z);
                 let r = spawner::spawn_monster(w, def, MonsterRank::Boss, level, x, z, 0);
                 if lair.is_some() {
@@ -341,10 +399,12 @@ fn populate(w: &mut ZoneWorld) {
                 for k in 0..HALL_PACK {
                     let def = roster.trash[next % roster.trash.len()];
                     next += 1;
-                    let rank = if k == 0 && rng_chance(&mut w.rng_spawn, HALL_ELITE) {
-                        MonsterRank::Elite
+                    // An elite leads at the band's top, the rest roll inside it (as a den elite).
+                    let (rank, level) = if k == 0 && rng_chance(&mut w.rng_spawn, HALL_ELITE) {
+                        (MonsterRank::Elite, hi)
                     } else {
-                        MonsterRank::Normal
+                        let level = rng_int_u32(&mut w.rng_spawn, u32::from(lo), u32::from(hi));
+                        (MonsterRank::Normal, level as u8)
                     };
                     let ang = k as f32 / HALL_PACK as f32 * TAU;
                     let (x, z) = zones::walkable_near(
@@ -352,7 +412,7 @@ fn populate(w: &mut ZoneWorld) {
                         room.x + cos(ang) * 2.0,
                         room.z + sin(ang) * 2.0,
                     );
-                    spawner::spawn_monster(w, def, rank, 1, x, z, 0);
+                    spawner::spawn_monster(w, def, rank, level, x, z, 0);
                 }
             }
             _ => {}
@@ -473,7 +533,7 @@ pub(super) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
             h.f32(*d);
         }
     }
-    if w.cfg.key_affixes != 0 || w.cfg.lair != NONE {
+    if fills(w) {
         h.u32(u32::from(b.populated));
         h.f32(b.populate_t);
         h.f32(b.lair_dead_t);

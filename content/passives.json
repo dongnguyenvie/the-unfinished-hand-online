@@ -277,7 +277,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "resourceRegen",
+          "stat": "resourceGen",
           "value": 0.1
         }
       }
@@ -957,19 +957,12 @@
     "icon": "penknife"
   },
   {
-    "id": "chalkcraft",
+    "id": "draftsmanship",
     "class": "glossator",
     "cluster": "core",
     "max": 3,
-    "effects": [
-      {
-        "stat": {
-          "stat": "dmgFrost",
-          "value": 0.08
-        }
-      }
-    ],
-    "icon": "whiteout"
+    "effects": [{ "stat": { "stat": "petDamage", "value": 0.08 } }],
+    "icon": "draftsword"
   },
   {
     "id": "blotter",

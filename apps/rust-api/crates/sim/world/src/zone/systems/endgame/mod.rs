@@ -14,7 +14,7 @@ use rb_sim_math::len2;
 
 use crate::rpg::items::WorldTier;
 use crate::zone::state::NONE;
-use crate::zone::systems::{quests, rift, zones};
+use crate::zone::systems::{flood, quests, rift, zones};
 use crate::zone::terrain::ZoneAreaKind;
 use crate::zone::world::{ZoneKind, ZoneWorld};
 
@@ -33,6 +33,9 @@ pub enum EndgameOp {
     /// Open a rift at the town's obelisk (§14.3): [`rift::OPEN_NORMAL`] with a rift key,
     /// [`rift::OPEN_KEYSTONE`] with the keystone.
     OpenRift(u8),
+    /// Pay ink for ink chest `chest` and take an item for slot `slot` (a `BaseSlot` index,
+    /// §14.11).
+    InkChest { chest: u8, slot: u8 },
 }
 
 /// [`EndgameOp::UseKey`] with no slot.
@@ -169,6 +172,7 @@ pub(crate) fn run_op(w: &mut ZoneWorld, a: usize) {
         EndgameOp::UseKey(slot) => keys::arm(w, a, slot),
         EndgameOp::Summon(boss) => bosses::summon(w, a, boss),
         EndgameOp::OpenRift(how) => rift::open(w, a, how),
+        EndgameOp::InkChest { chest, slot } => flood::open(w, a, chest, slot),
     }
 }
 

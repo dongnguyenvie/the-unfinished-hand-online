@@ -223,6 +223,7 @@ fn character(id: u8) -> CharacterDto {
             gems: BTreeMap::new(),
             potions: 0,
             potion_tier: 0,
+            companion: Default::default(),
             journey: JourneyDto::default(),
             flags: Vec::new(),
             tally: TallyDto::default(),

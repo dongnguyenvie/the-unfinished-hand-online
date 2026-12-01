@@ -8,11 +8,25 @@ import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { fillSkillParams } from '../../shared/skill-params';
 import type { Economy } from './economy';
+import { Loadouts } from './character-ui';
 import { Btn } from './economy-ui';
 import { Tabs } from './pencil-panel';
-import { pointsAbove, pointsEarned, pointsSpent, refusal, type Refusal, type TreeNode } from './skill-rules';
+import { buildsOf } from './skill-builds';
+import { arcDegrees, nodeChanges, paramsAround, paramUnit } from './skill-change';
+import { skillPreview } from './skill-preview';
+import {
+  paramsAtRank,
+  pointsAbove,
+  pointsEarned,
+  pointsSpent,
+  RANK_STEP,
+  rankScaled,
+  refusal,
+  type Refusal,
+  type TreeNode,
+} from './skill-rules';
 import { text } from './story-text';
-import { namedIcon, skillIcon } from './skill-icons';
+import { namedIcon, skillColor, skillIcon } from './skill-icons';
 
 /** Hotbar slots the web casts from (keys 1 to 4). */
 const BAR_KEYS = ['1', '2', '3', '4'] as const;
@@ -20,8 +34,9 @@ const BAR_KEYS = ['1', '2', '3', '4'] as const;
 const skillKey = (id: number): string => content.SKILL_KEYS[id] ?? '';
 const skillName = (c: ContentText, id: number): string => text(c, `skill.${skillKey(id)}.name`);
 
-function skillText(c: ContentText, id: number): string {
-  return fillSkillParams(text(c, `skill.${skillKey(id)}.desc`), story.SKILLS[id]?.params ?? {});
+/** A skill's line with its params at tree rank `rank` (rank 0 reads as rank 1). */
+function skillText(c: ContentText, id: number, rank: number): string {
+  return fillSkillParams(text(c, `skill.${skillKey(id)}.desc`), paramsAtRank(story.SKILLS[id]?.params ?? {}, rank));
 }
 
 function nodeName(c: ContentText, n: TreeNode): string {
@@ -32,12 +47,256 @@ function nodeName(c: ContentText, n: TreeNode): string {
   return n.kind === 'enhance' ? t('skills.enhanced', { name }) : name;
 }
 
-function nodeDesc(c: ContentText, n: TreeNode): string {
+function nodeDesc(c: ContentText, n: TreeNode, rank: number): string {
   if (n.kind === 'passive') return text(c, `passive.${content.PASSIVE_KEYS[n.id] ?? ''}.desc`);
   if (n.kind === 'key') return text(c, `key_passive.${content.KEY_PASSIVE_KEYS[n.id] ?? ''}.desc`);
   if (n.kind === 'upgrade') return text(c, `skill.${skillKey(n.id)}.upgrade.${n.branch}.desc`);
   if (n.kind === 'enhance') return text(c, `skill.${skillKey(n.id)}.enhance`);
-  return skillText(c, n.id);
+  return skillText(c, n.id, rank);
+}
+
+interface RankRow {
+  name: string;
+  now: string;
+  next: string;
+}
+
+const pct = (v: number): string => `${Math.round(v * 1000) / 10}%`;
+
+/** A skill's rank-scaled params at `rank` and one rank up. */
+function skillRows(id: number, rank: number): RankRow[] {
+  const base = story.SKILLS[id]?.params ?? {};
+  const now = paramsAtRank(base, rank);
+  const next = paramsAtRank(base, rank + 1);
+  return Object.keys(base)
+    .filter(rankScaled)
+    .map((k) => ({
+      name: t(`skills.param.${k}` as MessageKey),
+      now: rank > 0 ? pct(now[k] ?? 0) : '—',
+      next: pct(next[k] ?? 0),
+    }));
+}
+
+/** A passive's stat bonuses at `rank` and one rank up (the build adds each once per rank). */
+function passiveRows(c: ContentText, id: number, rank: number): RankRow[] {
+  return (story.PASSIVE_EFFECTS[id] ?? []).map((fx) => {
+    const show = (r: number): string => {
+      const v = fx.value * r;
+      return `+${fx.value < 1 ? pct(v) : Math.round(v * 10) / 10}${fx.more ? ' (×)' : ''}`;
+    };
+    return { name: text(c, `stat.${fx.stat}.name`), now: rank > 0 ? show(rank) : '—', next: show(rank + 1) };
+  });
+}
+
+/** What the next point on a multi-rank node adds: each number now and after it. */
+function PerRank({ c, n, rank }: { c: ContentText; n: TreeNode; rank: number }) {
+  if (n.max <= 1) return null;
+  const rows = n.kind === 'skill' ? skillRows(n.id, rank) : n.kind === 'passive' ? passiveRows(c, n.id, rank) : [];
+  if (rows.length === 0) return null;
+  const top = rank >= n.max;
+  return (
+    <div class="sheet small" data-testid="per-rank">
+      <div class="label">{top ? t('skills.perRank.max') : t('skills.perRank.next', { rank: rank + 1 })}</div>
+      {rows.map((r) => (
+        <div key={r.name}>
+          <span>{r.name}</span>
+          {top ? r.now : `${r.now} → ${r.next}`}
+        </div>
+      ))}
+      <div class="dim">
+        {n.kind === 'skill'
+          ? t('skills.perRank.skill', { pct: Math.round(RANK_STEP * 100) })
+          : t('skills.perRank.passive')}
+      </div>
+    </div>
+  );
+}
+
+/** A param's value as the change lines write it; `—` for one the skill does not have. */
+function paramValue(key: string, v: number | undefined): string {
+  if (v === undefined) return '—';
+  const unit = paramUnit(key);
+  if (unit === 'pct') return pct(v);
+  if (unit === 'flag') return t(v > 0 ? 'skills.change.yes' : 'skills.change.no');
+  if (unit === 'degrees') return `${arcDegrees(v)}°`;
+  if (unit === 'radians') return `${Math.round((v * 180) / Math.PI)}°`;
+  const n = Math.round(v * 100) / 100;
+  if (unit === 'seconds') return t('skills.seconds', { n });
+  return unit === 'metres' ? t('skills.metres', { n }) : String(n);
+}
+
+/** The rows of an enhancement or upgrade: each number without it and with it, and the effects it adds. */
+function changeRows(c: ContentText, tree: readonly TreeNode[], ranks: readonly number[], at: number): RankRow[] {
+  const node = tree[at];
+  const around = node && paramsAround(tree, ranks, at);
+  if (!node || !around) return [];
+  const rows: RankRow[] = [];
+  const seen = new Set<string>();
+  for (const fx of nodeChanges(node)) {
+    if (fx.kind === 'param') {
+      if (seen.has(fx.key)) continue;
+      seen.add(fx.key);
+      rows.push({
+        name: t(`skills.param.${fx.key}` as MessageKey),
+        now: paramValue(fx.key, around.before[fx.key]),
+        next: paramValue(fx.key, around.after[fx.key]),
+      });
+    } else if (fx.kind === 'stat') {
+      const v = fx.value < 1 ? pct(fx.value) : String(fx.value);
+      rows.push({ name: text(c, `stat.${fx.stat}.name`), now: '—', next: `+${v}` });
+    } else {
+      const name = t(`skills.trigger.${fx.on}` as MessageKey);
+      if (!rows.some((r) => r.name === name)) rows.push({ name, now: '—', next: t('skills.trigger.added') });
+    }
+  }
+  return rows;
+}
+
+/** The before → after lines of an enhancement, an upgrade or a one-rank passive (`PerRank` covers the others). */
+function Change(props: TreeProps & { at: number }) {
+  const { e, c, tree, at } = props;
+  const n = tree[at];
+  if (!n) return null;
+  const ranks = e.tree.value;
+  const rows =
+    n.kind === 'passive' && n.max <= 1 ? passiveRows(c, n.id, ranks[at] ?? 0) : changeRows(c, tree, ranks, at);
+  if (rows.length === 0) return null;
+  return (
+    <div class="sheet small" data-testid="node-change">
+      <div class="label">{t('skills.change.title')}</div>
+      {rows.map((r) => (
+        <div key={r.name}>
+          <span>{r.name}</span>
+          {n.kind === 'passive' && (ranks[at] ?? 0) > 0 ? r.now : `${r.now} → ${r.next}`}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Where the node sits: the clusters down to its own, then for a skill's node the skill, its enhancement and the two
+ *  upgrades side by side. */
+function ClusterPath(props: TreeProps & { at: number; onSel(at: number): void }) {
+  const { e, c, tree, at, onSel } = props;
+  const n = tree[at];
+  if (!n) return null;
+  const ranks = e.tree.value;
+  const clusters = [...new Set(tree.map((x) => x.cluster))].filter((i) => i <= n.cluster).sort((a, b) => a - b);
+  const grouped = n.kind === 'skill' || n.kind === 'enhance' || n.kind === 'upgrade';
+  const root = grouped ? tree.findIndex((x) => x.kind === 'skill' && x.id === n.id) : -1;
+  const step = (i: number, label: string) => (
+    <Btn
+      class={`step ${i === at ? 'here' : ''} ${(ranks[i] ?? 0) > 0 ? 'has' : ''}`}
+      title={tree[i] ? nodeName(c, tree[i]) : undefined}
+      aria-current={i === at ? 'step' : undefined}
+      data-step={i}
+      onClick={() => onSel(i)}
+    >
+      {label}
+    </Btn>
+  );
+  return (
+    <div class="skill-path" data-testid="cluster-path">
+      <div class="clusters">
+        {clusters.map((ci) => {
+          const cluster = story.CLUSTERS[ci];
+          if (!cluster) return null;
+          const open = pointsAbove(tree, ranks, ci) >= cluster.req;
+          return (
+            <span key={ci} class={`${ci === n.cluster ? 'here' : ''} ${open ? 'open' : 'shut'}`}>
+              {text(c, `cluster.${cluster.key}.name`)}
+            </span>
+          );
+        })}
+      </div>
+      {root >= 0 && (
+        <div class="forks">
+          {step(root, skillName(c, n.id))}
+          <i aria-hidden="true">›</i>
+          {step(root + 1, '+')}
+          <i aria-hidden="true">›</i>
+          {[2, 3].map((o) => {
+            const up = tree[root + o];
+            return up ? step(root + o, `${o === 2 ? 'A' : 'B'} · ${nodeName(c, up)}`) : null;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A skill's picture with its shape in words, and the builds a skill or key passive belongs to. */
+function About({ n }: { n: TreeNode }) {
+  if (n.kind === 'passive') return null;
+  const isKey = n.kind === 'key';
+  const builds = buildsOf(isKey ? 'key' : 'skill', (isKey ? content.KEY_PASSIVE_KEYS[n.id] : skillKey(n.id)) ?? '');
+  const info = isKey ? undefined : content.SKILL_INFO[n.id];
+  const art = info ? skillPreview(info[2], skillColor(n.id)) : '';
+  if (!art && builds.length === 0) return null;
+  return (
+    <div class="skill-about">
+      {art && info && (
+        <figure data-testid="skill-preview" data-shape={info[2]}>
+          <span dangerouslySetInnerHTML={{ __html: art }} />
+          <figcaption>{t(`skills.shape.${info[2]}` as MessageKey)}</figcaption>
+        </figure>
+      )}
+      {builds.length > 0 && (
+        <ul class="builds" aria-label={t('skills.builds')} data-testid="build-tags">
+          {builds.map((b) => (
+            <li key={b.id} data-build={b.id}>
+              <b>{t(`skills.build.${b.id}.name`)}</b> <small>{t(`skills.build.${b.id}.play`)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The bar and what changes a build: swap two slots, the saved loadouts, and how points come back. */
+function Flow({ e, c }: { e: Economy; c: ContentText }) {
+  const [from, setFrom] = useState(-1);
+  const bar = e.bar.value;
+  const pick = (i: number): void => {
+    if (from < 0 || from === i) {
+      setFrom(from === i ? -1 : i);
+      return;
+    }
+    // The server swaps two slots when the skill it is given is already on the bar; an empty slot is filled from the
+    // other one.
+    const a = bar[from] ?? -1;
+    const b = bar[i] ?? -1;
+    if (a >= 0) e.setBar(i, a);
+    else if (b >= 0) e.setBar(from, b);
+    setFrom(-1);
+  };
+  return (
+    <details class="skill-flow" data-testid="skill-flow">
+      <summary>{t('skills.flow.title')}</summary>
+      <div class="label">{t('skills.flow.swap')}</div>
+      <div class="swap-row">
+        {BAR_KEYS.map((key, i) => {
+          const on = bar[i] ?? -1;
+          return (
+            <Btn
+              key={key}
+              class={`btn slotswap ${from === i ? 'on' : ''}`}
+              aria-pressed={from === i}
+              data-swap={i}
+              onClick={() => pick(i)}
+            >
+              <b>{key}</b>
+              <span>{on >= 0 ? skillName(c, on) : '—'}</span>
+            </Btn>
+          );
+        })}
+      </div>
+      <p class="dim small">{t('skills.flow.respec')}</p>
+      <p class="dim small">{t('skills.flow.loadouts')}</p>
+      <Loadouts e={e} c={c} />
+    </details>
+  );
 }
 
 function nodeIcon(n: TreeNode): string {
@@ -93,7 +352,7 @@ function NodeButton(props: TreeProps & { at: number; sel: number; onSel(at: numb
   );
 }
 
-function Detail(props: TreeProps & { at: number }) {
+function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
   const { e, c, tree, at, left } = props;
   const n = tree[at];
   if (!n) return null;
@@ -109,7 +368,11 @@ function Detail(props: TreeProps & { at: number }) {
         {t(`skills.kind.${n.kind}`)}
         {n.max > 1 ? ` · ${t('skills.rankOf', { rank, max: n.max })}` : rank ? ` · ${t('skills.learned')}` : ''}
       </div>
-      <p>{nodeDesc(c, n)}</p>
+      <ClusterPath {...props} />
+      <p>{nodeDesc(c, n, rank)}</p>
+      <PerRank c={c} n={n} rank={rank} />
+      <Change {...props} />
+      <About n={n} />
       {params && (
         <div class="sheet small">
           {params['cost'] !== undefined && (
@@ -182,6 +445,7 @@ function Tree(props: TreeProps) {
   return (
     <div class="tree-layout">
       <div class="branches">
+        <Flow e={e} c={c} />
         {story.CLUSTERS.map((cluster, ci) => {
           const nodes = tree.map((n, i) => [n, i] as const).filter(([n]) => n.cluster === ci);
           if (nodes.length === 0) return null;
@@ -217,7 +481,7 @@ function Tree(props: TreeProps) {
         })}
       </div>
       <aside class="detail" aria-live="polite">
-        <Detail {...props} at={sel} />
+        <Detail {...props} at={sel} onSel={setSel} />
       </aside>
     </div>
   );
@@ -294,6 +558,11 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           </Btn>
         </div>
       </header>
+      {tab === 'tree' && e.treeRefunded.value && (
+        <p class="respec-note" role="status" data-testid="free-respec">
+          {t('skills.respec.free')}
+        </p>
+      )}
       {tab === 'tree' ? <Tree e={e} c={c} tree={tree} left={left} /> : <Mastery e={e} c={c} />}
     </section>
   );

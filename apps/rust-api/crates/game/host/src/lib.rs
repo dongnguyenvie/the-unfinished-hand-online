@@ -13,6 +13,7 @@ mod metrics;
 mod outbox;
 mod ports;
 mod router;
+mod share;
 mod social;
 mod state;
 mod zone;
