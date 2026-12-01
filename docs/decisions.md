@@ -1,5 +1,23 @@
 # Decisions
 
+## Chapter 2 gets its capstone: `m4_11_odette_on_the_step` sets `chapter_2` (2026-12-01)
+
+No quest set `chapter_2`, the done flag of `low_tide`. Everything gated on it never opened: the dungeons of the chapter
+3 zones (`dungeon_chapter` needs the previous chapter's flag), re-inking to +7 (§13.6) and `ChapterGe(overdrawn)`.
+
+- **One quest, not Act II.** `m4_11_odette_on_the_step` keeps the id and giver of the designed chapter flag quest
+  (`docs/story/quests/main-act-2.md` m4.11), but m4.01 to m4.10 are not built, so it carries the act's fight itself, like
+  `m6_09_not_him`: Odette briefs, the party reaches the Tidestones Walk Cairn and kills the Pourer (boss rank, three
+  shellsnaps, `pourer_at_low_tide`, party-visible), then talks to Odette, which sets `chapter_2`.
+- **Gate:** `first_term_done` and level 24 (the chapter is 10–25); level 25, 0.4 of a level and 300 gold. Party of 1–5
+  with shared credit.
+- **Not changed:** `m6_09_not_him` still needs only `first_term_done`, so a character past level 40 is not sent back.
+  The designed dialogue, the `odette_confessed` flag, the Hob's Halt waystone and the act cue wait for Act II.
+- **Recipes back on `low_tide`:** the nine rare recipes of ilvl 26 to 48 that #228 put on `first_term` need `low_tide`
+  again (`make_fir_bough`, `make_needle_mail`, `make_loaded_brush`, `make_hog_recurve`, `make_amber_crescent`,
+  `make_resin_band`, `make_nib_sword`, `make_engravers_burin`, `make_kiln_gauntlets`). A character who could craft
+  them with only `first_term_done` sees them locked until `chapter_2`; items already crafted are kept.
+
 ## The 3D steed and mount figures are reverted for now, pending the owner's check (2026-12-01)
 
 The 3D paper steed (issue 270) and the 3D part of mounts wave 3a (issue 301: the stag and quillwing figures and the
@@ -1147,6 +1165,9 @@ Issue 203 (docs/content/variety.md "Tamer items").
   redesign (#201, #204–#209), which may rename the skills a set would name.
 
 ## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
+
+**Done (2026-12-01):** `m4_11_odette_on_the_step` sets `chapter_2`, and the nine recipes are back on `low_tide` (see
+that quest's entry above). Act II itself is still not built. What follows is the state before.
 
 - **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,
   [story](story/quests/main-act-2.md#m411-odette-on-the-step)) is not built, nor is the rest of Act II. The forge

@@ -288,6 +288,8 @@ fn the_capstone_quests_open_the_higher_tiers() {
     let mut log = QuestLog::default();
     log.flags.set(db().flags.find("first_term_done").unwrap());
 
+    play_capstone("m4_11_odette_on_the_step", &mut sheet, &mut log);
+    assert!(flag(&log, "chapter_2") && !flag(&log, "chapter_3"));
     play_capstone("m6_09_not_him", &mut sheet, &mut log);
     assert!(flag(&log, "chapter_3"));
     assert!(!flag(&log, "chapter_5"));

@@ -1,5 +1,13 @@
 [
   {
+    "id": "pourer_at_low_tide",
+    "members": [
+      { "who": { "monster": { "monster": "the_pourer", "rank": "boss", "level": 1 } }, "count": 1 },
+      { "who": { "monster": { "monster": "shellsnap" } }, "count": 3 }
+    ],
+    "spread": 5
+  },
+  {
     "id": "rasp_scrapers",
     "members": [{ "who": { "monster": { "monster": "frame_hanger" } }, "count": 2 }],
     "spread": 4

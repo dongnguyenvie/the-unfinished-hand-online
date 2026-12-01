@@ -1813,7 +1813,7 @@ socket cap per slot from `ITEM_BASE_SOCKETS`), and salvage asks once before it b
 | Op | Rule |
 |---|---|
 | Salvage | item → materials by rarity and slot (reference; a common or magic item also gives one `soot`), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
-| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate (except that no recipe waits on `low_tide` until Act II is built: nothing sets `chapter_2`, so the chapter 3 band's rares wait on `first_term`), and house recipes step up at 100, 300 and 600 reputation |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate, and house recipes step up at 100, 300 and 600 reputation |
 | Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials; the aspect's value is rolled like a dropped one's (so is a crafted aspect's) |
 | Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item; the new affix keeps to the class the item was rolled for (the customer's class for an item rolled for none) |
 | Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level (`soot` and `scrap` to +4, `oak_gall` and `thread` to +7, `lampblack` and `inkstone` to +10; `soot` comes from salvage and from inkblots and wisps from level 5, not only from the level 38 Cinderfell monsters); success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`); the `OpResult` event of an upgrade carries the level the item ended at in `b`, so the forge can say whether the roll held |
@@ -2113,10 +2113,12 @@ The sim code is `zone/systems/rift.rs`; the numbers are `content/rifts.json`
 - **Ladders.** `GET /v1/mmo/ladders/{board}?realm=&class=` (signed-in member) serves `level-race` (first to level 99),
   `rift-solo`, `rift-party` and `mastery`, ordered by score, then time, then when it was set; `class` filters and
   ranks from 1. The save job writes the level race and mastery rows. Each API process caches a page for 60 s.
-- **Capstone quests.** `m6_09_not_him` (level 40, the Overdraw) sets `chapter_3`, which opens tier II.
+- **Capstone quests.** `m4_11_odette_on_the_step` (level 25, from Odette; the Pourer at the Tidestones cairn) sets
+  `chapter_2`, which opens the dungeons of the chapter 3 zones and re-inking to +7. `m6_09_not_him` (level 40, the
+  Overdraw) sets `chapter_3`, which opens tier II.
   `m8_02_the_gutter` (needs `chapter_3` and level 70, the Margin) sets `chapter_4` and `chapter_5`, which open III at
   level 70 and IV at 99. `chapters.json` now names `dog_ears_done` as the done flag of the 70–99 chapter, so
-  `chapter_5` means only the capstone. No quest sets that new flag or `chapter_2` yet.
+  `chapter_5` means only the capstone. No quest sets that new flag yet.
 - **Town and web.** Each town has a tier statue and a rift obelisk (`PropId` 33 and 34, in the Rust terrain and the
   pencil renderer). Clicking one opens its panel. The web client also has the ladder panel, the rift bar and clock,
   and the world boss warning sign, all through `t()` in English and Vietnamese. The panels read `ENDGAME`; the client

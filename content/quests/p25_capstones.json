@@ -1,5 +1,42 @@
 [
   {
+    "id": "m4_11_odette_on_the_step",
+    "kind": "main",
+    "level": 25,
+    "chapter": "low_tide",
+    "giver": { "npc": "odette" },
+    "requires": { "all": [{ "flag": "first_term_done" }, { "level_ge": 24 }] },
+    "group": { "party": { "min": 1, "max": 5, "shared_credit": true } },
+    "stages": [
+      { "id": "brief", "objectives": [{ "kind": { "talk": "odette" } }], "next": { "stage": "tide" } },
+      {
+        "id": "tide",
+        "objectives": [
+          { "kind": "reach", "area": "tidestones_walk_cairn", "show_on_map": true },
+          { "kind": { "kill": { "monster": "the_pourer" } }, "area": "tidestones_walk_cairn" }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "pourer_at_low_tide",
+              "at": { "area": "tidestones_walk_cairn" },
+              "visibility": "party"
+            }
+          }
+        ],
+        "next": { "stage": "step" }
+      },
+      {
+        "id": "step",
+        "objectives": [{ "kind": { "talk": "odette" } }],
+        "on_complete": [{ "set_flag": "chapter_2" }],
+        "next": "done"
+      }
+    ],
+    "rewards": [{ "xp_pct": 0.4 }, { "gold": 300 }]
+  },
+  {
     "id": "m6_09_not_him",
     "kind": "main",
     "level": 40,
