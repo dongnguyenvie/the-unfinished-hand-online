@@ -1789,7 +1789,8 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
     wall: it is refused with a toast.
   - The pin shows on the map (a teardrop), on the minimap (a sun blip) and in the world (a pencil pin over a ring).
   - A small choice offers "walk there", "just show the way" and "remove", with a ✕ that only closes it (the pin
-    stays). With a mouse it sits over the pin. In touch mode it sits inside the map away from the pin, never off it
+    stays). With a mouse it sits over the pin, or under it when the map has no room above (a pin near the top
+    edge), and is kept inside the map sideways. In touch mode it sits inside the map away from the pin, never off it
     or over the zoom buttons: held sideways (and in rotated mode, a landscape viewport) in the top corner on the side
     away from the pin; upright (§9.5) as a bar across the map along the edge away from the pin, its title and ✕ on
     one line and the answers under them, stopping short of the zoom buttons at the top. Its buttons are 38 px tall.

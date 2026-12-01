@@ -2982,7 +2982,8 @@ body.touch .mmo-walk {
   gap: 5px;
   padding: 8px 10px 10px;
   min-width: 160px;
-  transform: translate(-50%, calc(-100% - 30px));
+  box-sizing: border-box;
+  max-width: calc(100% - 12px);
   font: 400 15px/1.2 var(--hand);
 }
 .mmo-pin-choice .btn {
