@@ -1,5 +1,13 @@
 # Decisions
 
+## The 3D mounts come back: draft for the owner's check (2026-12-01)
+
+This undoes the revert of the 3D paper steed and the mount figures (issues 270 and 301). It stays a draft until the
+owner has looked at the mounts. Added with it: `mount-looks.ts` (the zone's figure and pencil tables, moved unchanged so
+that the bench page draws the same mounts), `?bestiary&riders=n` and `scripts/perf/mounts-bench.mjs`. No wire fingerprint
+or content format change. Cost: frame pacing held on an M4, but in crowds every figure animates less often
+([performance](performance.md)). Phones are not measured.
+
 ## The Kitefield transfer stall was the debug kit; the client stops waiting after 15 s (2026-12-01)
 
 `pnpm e2e smooth-play` lost some zone changes (into Kitefield, once into Hearthmere) to a 120 s timeout on macOS and

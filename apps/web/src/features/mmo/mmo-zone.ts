@@ -59,6 +59,7 @@ import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook, applyPetLook, CONTENT_NPC } from './mmo-looks';
+import { MOUNT_LIFT, makeMountEntity } from './mount-looks';
 import { PetSightings } from './pet-sightings';
 import type { Pets } from './pets';
 import type { Companion } from './companion';
@@ -130,20 +131,6 @@ const ZFLAG_EXPIRING = ZFLAG_GUARD;
 const ZFLAG_PERSONAL = 1 << 10;
 /** `zflags::MOUNTED` on an avatar: the same bit as `GUARD` on a monster (avatar-plates.ts). */
 const ZFLAG_MOUNTED = 1 << 12;
-/** How high a rider sits on a mount (mount-archetypes.js: each saddle is about 1.1 m up). */
-const MOUNT_LIFT = 0.62;
-/** A mount's default pencils: the sheet, the saddle cloth with mane and tail (a base's `trim`), the hooves and eye. */
-const MOUNT_PENCILS: readonly [number, number, number][] = [
-  [0.88, 0.84, 0.74],
-  [0.6, 0.25, 0.2],
-  [0.18, 0.17, 0.2],
-];
-/** The figure of each mount form (`ITEM_BASE_ART.form`), mount-archetypes.js. */
-const MOUNT_FIGURE: Readonly<Record<string, string>> = {
-  steed: 'paper_steed',
-  stag: 'ink_stag',
-  quillbird: 'quillwing',
-};
 /** The mount piece of an avatar's `GearLook`: the 8th, after the seven worn pieces the renderer dresses. */
 const MOUNT_PIECE = 7;
 const ZFLAG_PARTY = 1 << 8;
@@ -553,18 +540,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotMountRow = new Int16Array(N).fill(-1);
   const slotRides = new Uint8Array(N);
   const makeMount = (row: number): PencilEntity => {
-    const art = row >= 0 ? content.ITEM_BASE_ART[row] : undefined;
-    const figure = MOUNT_FIGURE[art?.form ?? ''] ?? 'paper_steed';
+    const m = makeMountEntity(row);
     // The zones warm only the paper steed (zone-figures.ts); another figure builds after its first rider's frame.
-    if (figure !== 'paper_steed') view.wantFigures([figure]);
-    const m = makeEntity('mount', figure);
-    for (let i = 0; i < 3; i++) m.colors[i] = [...(MOUNT_PENCILS[i] as [number, number, number])];
-    if (art?.slot === 'mount') {
-      m.colors[0] = [art.tint[0] / 255, art.tint[1] / 255, art.tint[2] / 255];
-      if (art.trim) m.colors[1] = [art.trim[0] / 255, art.trim[1] / 255, art.trim[2] / 255];
-    }
-    m.radius = 0.5;
-    m.height = 1.5;
+    if (m.archetype !== 'paper_steed') view.wantFigures([m.archetype]);
     return m;
   };
   const gearWords = new Uint16Array(GEAR_PIECES);

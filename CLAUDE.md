@@ -99,6 +99,8 @@ server metrics, CPU, RAM, Redis and Postgres load in `docs/playtest/runs/load-zo
 `pnpm load:ramp` runs it at rising bot counts until a server budget breaks (`<prefix>/ramp.md`).
 `pnpm perf:bench` is the client perf bench (headed Chrome, town, field and boss at Graphics Low and Auto, `bench.json`);
 `pnpm perf:compare base.json head.json` flags regressions ([performance](docs/performance.md#perf-bench-2026-11-30)).
+`node scripts/perf/mounts-bench.mjs` measures and screenshots many mounted riders on `?bestiary&riders=n`, without a
+server stack ([performance](docs/performance.md#3d-mounts-the-cost-with-many-riders-2026-12-01)).
 
 - The kit is **never** in a production build: new debug code goes behind `#[cfg(feature = "debug-tools")]` or
   `import.meta.env.VITE_DEBUG_TOOLS`. `pnpm check:prod-build` proves a production web bundle and release binaries hold

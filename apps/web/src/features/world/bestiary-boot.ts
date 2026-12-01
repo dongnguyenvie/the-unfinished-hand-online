@@ -3,7 +3,8 @@
 // URL options: `set=families|new|older|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
 // `pitch=r`, `yaw=r`, `act=0..5` plays that action in a loop, `guard=1` raises shields, `under=1` buries them,
 // `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`,
-// `mount=1` adds riders on the paper steed (mount-archetypes.js) in front of the grid, one still and one walking. Dev tool: it allocates per frame where it likes.
+// `mount=1` adds riders on the paper steed (mount-archetypes.js) in front of the grid, one still and one walking;
+// `riders=n` shows only a field of mounted heroes instead (riders-boot.ts). Dev tool: it allocates per frame where it likes.
 import '@fontsource/patrick-hand/400.css';
 
 import { content } from '@repo/contract';
@@ -20,6 +21,7 @@ import {
 import { lang } from '../../shared/i18n';
 import { loadSettings } from '../mmo/mmo-settings';
 import { loadContentText } from '../../shared/i18n/content-text';
+import { bootRiders } from './riders-boot';
 
 /** The first six archetypes of `VARIETY_ARCHETYPES` are the new monster families, the next eight the new bosses. */
 const FAMILIES = 6;
@@ -28,6 +30,7 @@ const MAX_DT = 0.1;
 
 export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLElement): Promise<void> {
   const q = new URLSearchParams(location.search);
+  if (q.has('riders')) return bootRiders(canvas, hudRoot, q);
   const text = await loadContentText(lang);
   canvas.id = 'view';
   canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block';

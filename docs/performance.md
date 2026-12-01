@@ -10,6 +10,63 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## 3D mounts: the cost with many riders (2026-12-01)
+
+The draft that brings the 3D mounts back, measured with `node scripts/perf/mounts-bench.mjs` on its page
+`/play/?bestiary&riders=n` (the production web build). "without" is the same heroes walking with no mount figure, which
+is what the game draws for a rider without the 3D mounts. The heroes wear no gear, and there are no name plates, HUD,
+netcode or zone ride code, so these numbers are the renderer's alone. `pnpm perf:bench` has no riders.
+
+**Machine.** Mac mini Mac16,10 (Apple M4, 10-core GPU, 16 GB), headed Chrome 157.0.8103.81, ANGLE Metal, 1440 × 900 at
+ratio 2, vsync on. 8 s to settle, a 20 s window, then 4 s of fence-timed GPU ms; two rounds, the second backwards.
+Other agents' work ran on the machine: load average 1.4 to 4.6 in round 1, 0.9 to 2.0 in round 2. Every row:
+[bench.md](playtest/mounts-3d/bench.md).
+
+**Frame pacing.** Every run: 60 fps, p50 16.7 ms, p95 16.9 to 18.3 ms, no frame over 50 ms, no long task. Vsync caps
+the rate, so the GPU ms below are what shows the cost. Graphics Auto held scale 0.7 in every run.
+
+Round 2, GPU ms a frame, without → with (three figures in turn; "burst": all riders get down and up every 2 s):
+
+| Riders | Low, entity pass | Low, all passes | Auto, entity pass | Auto, all passes |
+| --- | --- | --- | --- | --- |
+| 10 | 3.52 → 3.57 | 8.16 → 8.22 | 5.25 → 4.97 | 10.79 → 10.61 |
+| 30 | 3.54 → 3.67 | 7.76 → 8.44 | 5.24 → 5.13 | 10.85 → 11.19 |
+| 60 | 3.59 → 3.79 | 7.90 → 8.57 | 5.26 → 5.21 | 10.86 → 11.13 |
+| 30, burst | 3.56 → 3.69 | 7.75 → 8.62 | 5.23 → 5.12 | 10.92 → 11.32 |
+
+Round 1's Low runs moved more with the same page (without mounts, 30 riders: 2.74 ms in round 1, 3.54 ms in round 2),
+so differences under about 0.8 ms are not resolved. GPU busy and watts showed no steady difference (Low 21 to 25 %,
+Auto 38 to 41 % in the runs of 30 and 60 riders). One mount figure at a time (30 riders, Low, entity ms, rounds 1 / 2):
+paper steed 3.50 / 3.55, ink stag 3.47 / 3.49, quillwing 3.30 / 3.30.
+
+**The cost is bounded, and paid in animation.** The sprite cache re-marches figures up to 9 % of the entity target's
+pixels a frame (`sprite-cache.ts` `BUDGET`). A mount doubles the figures that share it. Redraws a second for each
+figure at Low (from the cache's counts; the pencil look needs 12 for every pose):
+
+| Riders | without | with mounts |
+| --- | --- | --- |
+| 10 | 39 | 19 |
+| 30 | 13.5 | 6.3 |
+| 60 | 6.1 | 2.9 |
+
+So from about 15 mounted riders on screen at this camera, riders and mounts animate below 12 poses a second, and so does
+every other cached figure there. The blob shadows have a cap too (`MAX_CASTERS`, 24): mounts take caster places.
+
+**Draws, triangles, memory.** Draw calls a frame +1 (one figure) to +2.2 (three). Triangles stay in the hundreds
+(30 riders: about 117 → 175; in a burst about 500 at Auto). GL texture bytes are the same (110.7 MB Low, 154.6 MB
+Auto). GL buffer bytes are the same but in a burst (+15 KB Low, +33 KB Auto: the scraps, 80 to 180 particles on average
+against 6 to 15). JS heap about 5 MB in both, growth under 0.2 MB a window. The GPU process's resident memory showed no
+steady difference.
+
+**Warm-up.** Each figure alone in a fresh Chrome, every fragment shader's source changed so that no shader cache
+answers, three times ([warm.json](playtest/mounts-3d/warm.json)). Linking took 80 to 96 ms in the background for the mounts
+(one outlier of 247 ms), with no frame gap over 19 ms. The first draw, waited for with `readPixels`: paper steed 88 to
+90 ms, ink stag 94 to 96 ms, quillwing 80 to 82 ms (a monster, `puffcap`: 67 to 69 ms). Every zone's loading screen
+gains the paper steed's program; the other two build when their first rider is seen.
+
+**Not measured.** Phones and tablets (the phone screenshots are a phone-sized window on the M4). Windows, ANGLE D3D11,
+where one program's first draw can hold the GPU process for up to about 2 s (issue 168).
+
 ## Remote entities under jitter (2026-12-01)
 
 Occasional stutter of monsters and other players: the client drew remote entities a fixed 2 ticks behind the ping
