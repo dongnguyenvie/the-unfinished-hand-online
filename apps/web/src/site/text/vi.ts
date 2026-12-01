@@ -62,6 +62,7 @@ export const vi: SiteText = {
     hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
     notices: 'Ghi công bên thứ ba',
     source: 'Mã nguồn của chúng tôi (MIT)',
+    community: 'Group Facebook',
     top: 'Lên đầu trang',
   },
   home: {
@@ -82,6 +83,10 @@ export const vi: SiteText = {
       after: 'Trong game, các bước này luôn có lại trong phần Cài đặt trên điện thoại.',
     },
     readStory: 'Đọc cốt truyện',
+    community: {
+      text: 'Có câu hỏi, góp ý hay đang tìm tổ đội?',
+      link: 'Tham gia group Facebook của người chơi',
+    },
     stepsTitle: 'Bắt đầu trong ba bước',
     steps: [
       {

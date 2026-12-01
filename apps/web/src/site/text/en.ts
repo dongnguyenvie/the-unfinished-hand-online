@@ -63,6 +63,7 @@ export const en = {
     hobby: 'The Unfinished Hand is a fun hobby project. It is free to play and has no shop.',
     notices: 'Third-party notices',
     source: 'Our source code (MIT)',
+    community: 'Facebook group',
     top: 'Back to top',
   },
   home: {
@@ -83,6 +84,10 @@ export const en = {
       after: 'The game shows these steps again on your phone, under Settings.',
     },
     readStory: 'Read the story',
+    community: {
+      text: 'Questions, ideas or looking for a party?',
+      link: 'Join the players’ Facebook group',
+    },
     stepsTitle: 'Start in three steps',
     steps: [
       {
