@@ -96,6 +96,12 @@ pub(crate) fn translate(w: &mut ZoneWorld) {
                     .info
                     .get(m)
                     .map_or(0, |inf| crate::zone::world::rank_index(inf.rank));
+                // The slot still holds the corpse this tick: its home is where it was spawned.
+                let (hx, hz) = w
+                    .monsters
+                    .ai
+                    .get(m)
+                    .map_or((f32::NAN, f32::NAN), |ai| (ai.hx, ai.hz));
                 push(
                     w,
                     QuestEvent {
@@ -103,6 +109,8 @@ pub(crate) fn translate(w: &mut ZoneWorld) {
                         c: e.other,
                         x: e.x,
                         z: e.z,
+                        hx,
+                        hz,
                         ..QuestEvent::new(Ev::Killed, a, e.value as u16)
                     },
                 );

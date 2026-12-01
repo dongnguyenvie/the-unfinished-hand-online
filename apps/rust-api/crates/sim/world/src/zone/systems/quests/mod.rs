@@ -14,6 +14,8 @@ mod dialogue;
 pub(crate) mod engine;
 pub(crate) mod events;
 pub(crate) mod instances;
+#[cfg(test)]
+mod kill_area_tests;
 pub mod log;
 #[cfg(test)]
 mod party_spawn_tests;
@@ -235,6 +237,10 @@ pub struct QuestEvent {
     pub amount: u32,
     pub x: f32,
     pub z: f32,
+    /// `Killed`: where the monster was spawned (its home), so a fight that drifted out of an
+    /// objective's area still counts.
+    pub hx: f32,
+    pub hz: f32,
 }
 
 impl QuestEvent {
@@ -248,6 +254,8 @@ impl QuestEvent {
             amount: 1,
             x: 0.0,
             z: 0.0,
+            hx: f32::NAN,
+            hz: f32::NAN,
         }
     }
 }

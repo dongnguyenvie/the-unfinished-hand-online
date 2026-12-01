@@ -129,7 +129,8 @@ pub(crate) fn matches(
                 }
                 KillTarget::Rank(r) => usize::from(e.b) == rank_index(*r),
             };
-            (ok && in_area(e.x, e.z)).then_some(Progress::Add(1))
+            // Died in the area, or was spawned there and the fight drifted out (a boss chases).
+            (ok && (in_area(e.x, e.z) || in_area(e.hx, e.hz))).then_some(Progress::Add(1))
         }
         (Objective::KillPlayer { enemy_house }, Ev::PvpKill) => {
             ((!enemy_house || e.b == 1) && me_in()).then_some(Progress::Add(1))
