@@ -4233,9 +4233,10 @@ body.touch #chat.open .chat-send {
   font-size: 16px;
 }
 
-/* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, the last 3 player lines of 'Tất cả' as
-   bare text over the game above the chat button, right of the stick's resting place: no plate, no border, one 16 px row
-   each in the log's channel colours with a paper halo behind the glyphs, so a line keeps the log's contrast over the
+/* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, the last 3 lines of 'Tất cả' as
+   bare text over the game above the chat button, right of the stick's resting place: no plate, no border, each line in
+   the log's channel colours (up to two 16 px rows, then an ellipsis; the welcome line, a system line with a link, whole
+   for 10 s) with a paper halo behind the glyphs, so a line keeps the log's contrast over the
    map by day and by night (with "high contrast" on, a paper highlight as wide as its words); newest at the bottom, or a
    dim hint when nobody has spoken. A tap on it opens the sheet on 'Tất cả'; the chevron on its right folds it to the
    newest line; "+N" in its corner counts the lines since the sheet last closed that it does not show. Only its box (the
@@ -4283,6 +4284,8 @@ body.touch #chat.folded #log {
   box-sizing: border-box;
   pointer-events: auto;
 }
+/* Scrolls only when its newest line is taller than the box on its own (a whole system line); fitLines hides the older
+   lines first. */
 .chat-preview-lines {
   flex: 1 1 auto;
   min-width: 0;
@@ -4292,7 +4295,9 @@ body.touch #chat.folded #log {
   justify-content: flex-start;
   margin: 0;
   padding: 1px 0 1px 4px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
   background: none;
   border: 0;
   font: inherit;
@@ -4303,12 +4308,14 @@ body.touch #chat.folded #log {
 }
 .chat-preview-line {
   flex: none;
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 0 -2px;
   padding: 0 2px;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 16px;
   color: var(--chat-say);
@@ -4321,6 +4328,10 @@ body.touch #chat.folded #log {
     0 0 3px var(--paper),
     0 0 4px var(--paper),
     0 0 5px var(--paper);
+}
+/* A system line with a link (the welcome) whole for 10 s after it arrived (chat-preview.tsx `isWhole`). */
+.chat-preview-line.full {
+  display: block;
 }
 body.contrast .chat-preview-line {
   align-self: flex-start;
@@ -4400,13 +4411,10 @@ body.contrast .chat-preview-line {
    hangs from the top of that column instead, on the left under the left column (`--plate-top`: `--banner-top`, under
    the tracker chip, the party pill and the pet strip; under an open party frame, which then scrolls sooner), as wide as
    a phone allows (273 px at 390, 262 at 375), never squeezed beside the column. The banner column starts under the
-   plate (`--chat-preview-h`: its height and a 4 px gap), so a tall stack is cut there, never laid over it. */
+   plate (`--chat-preview-h`: its cap and a 4 px gap, since two-row lines may fill it), so a tall stack is cut there, never laid over it. */
 @media (orientation: portrait) {
   body.touch.upright:has(.chat-preview) {
-    --chat-preview-h: 54px;
-  }
-  body.touch.upright:has(.chat-preview.one) {
-    --chat-preview-h: 28px;
+    --chat-preview-h: calc(min(18vh, 136px) + 4px);
   }
   body.touch.upright .chat-preview {
     top: var(--plate-top);
