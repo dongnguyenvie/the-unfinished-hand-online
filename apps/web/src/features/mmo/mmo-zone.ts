@@ -108,6 +108,8 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** An NPC info's rank when it is a content NPC (`NpcSlot.role`); a generated site's NPC carries its role there. */
+const NO_SITE_ROLE = 0xff;
 /** A story companion's `EntityInfo` def is this plus its role (`companion::COMPANION_KIND`): a person, not a pet. */
 const STORY_COMPANION = 0x100;
 /** An avatar's `EntityInfo.value`: the party id, and the weapon's upgrade level from this bit (its glow). */
@@ -530,6 +532,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotNames: string[] = new Array(N).fill('');
   const slotValues = new Uint32Array(N);
   const slotDefs = new Int32Array(N).fill(-1);
+  // A generated site's NPC (no content row, `def` 0 on the wire): its `SiteNpcRole` index from the info's rank,
+  // else -1. Its def stays -1, so no quest, mark or dialogue of content NPC 0 attaches to it.
+  const slotSite = new Int8Array(N).fill(-1);
   const slotLevels = new Uint8Array(N);
   // Worn gear and item drops (docs/content/variety.md): the appearance word last seen of each slot, the outfit
   // outfit row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
@@ -976,7 +981,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const onZoneInfo = (id: number, w: Uint32Array): void => {
     slotValues[id] = w[5] ?? 0;
-    slotDefs[id] = w[0] ?? -1;
+    const rank = w[2] ?? NO_SITE_ROLE;
+    const site = slotKind[id] === 8 && rank !== NO_SITE_ROLE ? rank : -1;
+    slotSite[id] = site;
+    slotDefs[id] = site >= 0 ? -1 : (w[0] ?? -1);
     const len = Math.min(24, w[7] ?? 0);
     for (let i = 0; i < len; i++) {
       const word = w[8 + (i >>> 2)] ?? 0;
@@ -1034,7 +1042,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const sendAction = (action: ZoneAction): void => {
     engine?.sendZoneAction(action);
   };
-  economy.bind({ send: sendAction, npcDef: (slot) => slotDefs[slot] ?? -1, npcName: (slot) => slotNames[slot] ?? '' });
+  economy.bind({
+    send: sendAction,
+    npcDef: (slot) => slotDefs[slot] ?? -1,
+    siteRole: (slot) => slotSite[slot] ?? -1,
+    npcName: (slot) => slotNames[slot] ?? '',
+  });
   endgame.bind(sendAction);
   quests.bind(
     {
@@ -1052,6 +1065,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     contentText,
   );
 
+  /** Talks to the folk in wire slot `slot`, within reach. A generated site's NPC has no lines: its counter opens. */
+  const talkNow = (slot: number, distance: number): void => {
+    if ((slotSite[slot] ?? -1) >= 0) {
+      quests.closeTalk();
+      economy.openNpc(slot);
+    } else quests.talkAt(slot, slotDefs[slot] ?? -1, distance);
+  };
+
   /** Talks to the town folk in wire slot `slot`; one too far off is walked towards. */
   const talkTo = (slot: number): void => {
     const e = slots[slot];
@@ -1064,7 +1085,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return;
     }
     goalOn = false;
-    quests.talkAt(slot, slotDefs[slot] ?? -1, distance);
+    talkNow(slot, distance);
   };
   opts.pets.bind(sendAction);
   social.bind(
@@ -1902,6 +1923,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotGen[slot] = gen;
         slotNames[slot] = '';
         slotDefs[slot] = -1;
+        slotSite[slot] = -1;
         slotLook[slot] = 0;
         slotOutfit[slot] = 0;
         slotAffix[slot] = 0;
@@ -1925,7 +1947,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       // The info can arrive after the entity does: a player still without a name, or anyone else still without a
       // def (an NPC then has no name and cannot be talked to), is asked for again.
-      const told = kind === 6 ? !!slotNames[slot] : (slotDefs[slot] ?? -1) >= 0;
+      const told = kind === 6 ? !!slotNames[slot] : (slotDefs[slot] ?? -1) >= 0 || (slotSite[slot] ?? -1) >= 0;
       if (
         (kind === 6 || kind === 7 || kind === 8 || kind === 9 || kind === KIND_PET) &&
         (infoReqGen[slot] !== gen || (!told && scene.time - (infoAskedAt[slot] ?? 0) > 1))
@@ -2207,7 +2229,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           goalOn = false;
           const s = goalTalk;
           goalTalk = -1;
-          quests.talkAt(s, slotDefs[s] ?? -1, td);
+          talkNow(s, td);
         }
       }
       if (goalUse && !quests.stillWanted(goalUse)) goalUse = null;

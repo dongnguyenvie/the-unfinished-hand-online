@@ -97,6 +97,9 @@ export const ROLE = {
   clerk: 7,
 } as const;
 
+/** `ROLE` of each `SiteNpcRole` index, the roles a generated town's NPCs have. */
+const SITE_ROLE: readonly number[] = [ROLE.alchemist, ROLE.warden, ROLE.smith, ROLE.stash, ROLE.tinker];
+
 export const RARITY_CLASS = ['common', 'magic', 'rare', 'legendary', 'unique'] as const;
 export const ATTR_KEYS = ['might', 'grace', 'vigor', 'mind'] as const;
 
@@ -231,6 +234,8 @@ export interface EconomyZone {
   send(action: ZoneAction): void;
   /** The NPC's content id (`NPC_KEYS` index), -1 before its info came. */
   npcDef(slot: number): number;
+  /** A generated site's NPC: its `SiteNpcRole` index (alchemist, warden, smith, stash, tinker); else -1. */
+  siteRole(slot: number): number;
   npcName(slot: number): string;
 }
 
@@ -436,7 +441,7 @@ export class Economy {
     const zone = this.zone;
     if (!zone) return false;
     const def = zone.npcDef(slot);
-    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1;
+    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : (SITE_ROLE[zone.siteRole(slot)] ?? -1);
     if (role === ROLE.clerk || role === ROLE.stash) {
       this.beginNpc(slot, role);
       this.marketTab.value = 'browse';

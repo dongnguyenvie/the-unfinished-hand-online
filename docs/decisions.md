@@ -1,5 +1,21 @@
 # Decisions
 
+## Site smiths work, the forge greys out refused ops, a full craft ledger refuses (2026-12-01)
+
+The rest of the crafting audit (after the trade and recipe gate fixes below).
+
+- **Smiths of generated towns.** The sim (`need_npc_role`, `vendor_at`) already took a site NPC by its role, but the
+  netcode refused every `Vendor` and `Craft` action whose NPC had no content row, and the client read the site NPC's
+  wire `def` 0 as the first content NPC (Grisaille), so a click opened her dialogue and her quest marks. The netcode
+  now refuses only a free slot and leaves the role to the sim; the client reads the site role from the info's `rank`
+  (0xFF for a content NPC), keeps the def at -1 and opens the counter on a click.
+- **Buttons the server would refuse.** Add socket at the cap (the cap now lives on `BaseSlot::sockets` in the
+  content crate so the content compiler can write `ITEM_BASE_SOCKETS`), remove gem without the gold, and re-inking to
+  +7 before the chapter that opens it (from `CHAPTER_DONE_QUEST`; nothing sets `chapter_2` yet, so +7 shows as
+  locked, which is what the server does). Salvage asks once.
+- **Ledger overflow.** A craft op past 32 buffered rows was done but its row was dropped. Like the market's pending
+  list, the op is now refused with `Busy` until a save drains the buffer; the busy line no longer names the clerk.
+
 ## Trade compares the whole offered item; the smith shows locked recipes (2026-12-01)
 
 Two faults from the crafting audit.

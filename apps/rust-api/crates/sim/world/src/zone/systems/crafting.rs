@@ -234,6 +234,15 @@ impl CraftState {
         }
     }
 
+    /// Whether avatar `a`'s ledger takes one more entry before the save drains it. An op is
+    /// refused ([`OpResult::Busy`]) rather than done without its row (mmo.md §13.6).
+    #[inline]
+    pub(crate) fn ledger_room(&self, a: usize) -> bool {
+        self.ledger_len
+            .get(a)
+            .is_some_and(|&n| usize::from(n) < MAX_CRAFT_LEDGER)
+    }
+
     fn push_ledger(&mut self, a: usize, entry: CraftLedgerEntry) {
         let Some(len) = self.ledger_len.get_mut(a) else {
             return;
@@ -447,6 +456,9 @@ pub(crate) fn salvage_bag(w: &mut ZoneWorld, a: usize, bag: u16) -> (OpResult, u
     else {
         return (OpResult::NothingThere, 0);
     };
+    if !w.crafting.ledger_room(a) {
+        return (OpResult::Busy, 0);
+    }
     w.avatars.sheet[a].inventory.bag[bag as usize] = None;
     let yield_ = salvage_yield(w.db, &item);
     let inv = &mut w.avatars.sheet[a].inventory;
@@ -480,6 +492,9 @@ pub(crate) fn salvage_bag(w: &mut ZoneWorld, a: usize, bag: u16) -> (OpResult, u
 
 pub(crate) fn run_op(w: &mut ZoneWorld, a: usize, op: CraftOp) -> (OpResult, u32) {
     let code = op.code();
+    if !w.crafting.ledger_room(a) {
+        return (OpResult::Busy, 0);
+    }
     let res = match op {
         CraftOp::Salvage { npc, bag } => {
             if let Err(e) = need_npc_role(w, a, npc, NpcRole::Smith) {
