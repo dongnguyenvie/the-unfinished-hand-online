@@ -25,13 +25,17 @@
 // still runs: the GPU ms of each pass, world, entities, gear, fx and final, in `bench.json` and `passes` in `bench.md`;
 // timer queries, so it does not stall the GPU, but it is not part of the window; issue 170), PERF_NO_GPU_TIMER=1
 // (Graphics auto without its GPU timer, as on ANGLE Metal: it settles by timing a frame between two fences),
-// PERF_BOSS_CROWD=1 (the boss scene as a growing creature crowd, see BOSS_CROWD).
+// PERF_BOSS_CROWD=1 (the boss scene as a growing creature crowd, see BOSS_CROWD), PERF_HEAP=1 (the JS heap after a
+// forced GC before and after each window, `heapStartMB` and `heapGrowthMB`; both GCs are outside the window),
+// PERF_ALLOC=1 (V8's sampled allocations of each window, `allocMB` in `bench.json` and `<graphics>-<scene>.heap.json`;
+// the sampler costs frames, so compare such runs only with each other), lib/heap.mjs.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 
 import { FRAMES, frameStats } from '../lib/frames.mjs';
+import { heapMeter, startAllocSample } from '../lib/heap.mjs';
 import { stores } from '../lib/page.mjs';
 import { chromeCpuPercent, chromeCpuTimes, HostSampler, WinGpuSampler } from '../lib/power.mjs';
 import { profileTable, startProfile, startTrace, traceTable } from '../lib/profile.mjs';
@@ -53,6 +57,10 @@ const TRACE = process.env.PERF_TRACE === '1';
 /** GPU ms per pass after each window (`PERF_PASSES=1`), sampled for `PERF_PASSES_MS` (default 4000). */
 const PASSES = process.env.PERF_PASSES === '1';
 const PASSES_MS = Number(process.env.PERF_PASSES_MS ?? 4000);
+/** The JS heap retained across each window (`PERF_HEAP=1`). */
+const HEAP = process.env.PERF_HEAP === '1';
+/** Sampled allocations of each window (`PERF_ALLOC=1`). */
+const ALLOC = process.env.PERF_ALLOC === '1';
 /** Graphics auto without its GPU timer query (`PERF_NO_GPU_TIMER=1`): it settles by fence probes, as on ANGLE Metal. */
 const NO_GPU_TIMER = process.env.PERF_NO_GPU_TIMER === '1';
 /**
@@ -192,6 +200,9 @@ export default {
             while (run.on) await busy().catch(() => {});
           })()
         : null;
+      const meter = HEAP ? await heapMeter(a.page) : null;
+      const heap0 = meter ? await meter.retained() : null;
+      const alloc = ALLOC ? await startAllocSample(a.page) : null;
       const cpu0 = await chromeCpuTimes(c.browser);
       const prof = PROFILE ? await startProfile(a.page) : null;
       const trace = TRACE && !PROFILE ? await startTrace(c.browser, a.page) : null;
@@ -201,6 +212,7 @@ export default {
       const w = await a.page.evaluate(() => globalThis.__frames.stop());
       const p1 = await a.page.evaluate(() => globalThis.performance.now());
       const t1 = Date.now();
+      const allocated = alloc ? await alloc.stop(c.report.dir, `${graphics}-${scene}`) : null;
       // What Auto changed inside the window (issue 170: it should hold still in play): scale steps and resizes.
       const events = await a.dbg(
         (d, [from, to]) => d.hitches().events.filter(([at]) => at >= from && at <= to),
@@ -231,6 +243,8 @@ export default {
         : null;
       run.on = false;
       await loop;
+      const heap1 = meter ? await meter.retained() : null;
+      await meter?.close();
       const h = host.summary(t0, t1);
       const view = await a.dbg(async (d) => {
         const g = await d.gfx(1000, 'cpu');
@@ -251,6 +265,8 @@ export default {
         cap,
         changes,
         ...(passes ? { passes: roundAll(passes) } : {}),
+        ...(meter ? { heapStartMB: r(heap0), heapGrowthMB: r(heap1 - heap0) } : {}),
+        ...(allocated ? { allocMB: allocated.totalMB, allocTop: allocated.top } : {}),
       };
       if (view.graphics !== graphics) warnings.push(`${graphics}/${scene}: the page reports Graphics ${view.graphics}`);
       if (cap === 30) warnings.push(`${graphics}/${scene}: the page drew at the quiet 30 (window without focus?)`);
@@ -260,7 +276,9 @@ export default {
         `${m.over50} over 50 ms, ${m.over100} over 100 ms, ${m.longTasks} long tasks (${m.longTaskMs} ms); ` +
         `GPU ${cell(m.gpuBusy)} %${m.gpuW == null ? '' : ` ${m.gpuW} W`}, Chrome CPU ${cell(m.chromeCpu)} %; ` +
         `scale ${m.scale} ratio ${m.dpr}, ${m.figures} figures, ${m.particles} particles, cap ${cap}; in the window ` +
-        `${changes.scaleSteps} scale steps, ${changes.canvasResizes} canvas and ${changes.targetResizes} target resizes`
+        `${changes.scaleSteps} scale steps, ${changes.canvasResizes} canvas and ${changes.targetResizes} target resizes` +
+        (meter ? `; JS heap ${m.heapStartMB} MB, ${m.heapGrowthMB >= 0 ? '+' : ''}${m.heapGrowthMB} MB` : '') +
+        (allocated ? `; ${m.allocMB} MB allocated (sampled)` : '')
       );
     };
 
