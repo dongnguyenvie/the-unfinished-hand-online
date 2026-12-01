@@ -1,5 +1,15 @@
 # Decisions
 
+## Soot from level 5: salvage and two early monsters give it (2026-12-01)
+
+The +1 to +4 re-ink needs `soot`, but only level 38 to 45 monsters (slaghorn, bobbin sexton) and the Gall event boss
+dropped it, so a character below 38 could not upgrade at all while +5 (`oak_gall`, from level 4) was within reach.
+
+- **Salvage:** a common or magic item now gives one `soot` beside its scrap (`salvage_yield`, still at most two
+  materials). Rare and better are unchanged.
+- **Drops:** wisps (level 8 and up, 30 %) and inkblots (level 5 and up, 20 %) drop one `soot`.
+- **Not changed:** the upgrade costs and gold, and the Cinderfell sources, which stay the bulk supply.
+
 ## A monster's ground cloud is damage over time to the class resource (2026-12-01)
 
 A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider
