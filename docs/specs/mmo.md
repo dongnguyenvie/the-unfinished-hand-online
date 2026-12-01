@@ -1564,7 +1564,8 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   finished stage writes. `shared_credit` parties share interact, discover, puzzle, dungeon, rift, PvP and reach
   progress within 50 units; kills are shared by kill credit (§8.4).
 - **Givers.** `npc` within talk range (4) or an `offer_quest` offer, `board` at a site of that kind or the quest's
-  turn-in NPC (a board with no terrain twin), `item` held, `area` on entering, `auto` checked each second, `event` by
+  turn-in NPC (a board with no terrain twin), `item` held, `area` on entering (and each second while
+  inside, so a quest that opens there is given without walking out and back), `auto` checked each second, `event` by
   joining the run. A quest in a daily pool is taken only on a day (week) it is in the character's pick
   (`hash(seed, period)`). `Talk` turns in ready quests whose turn-in is that NPC (unless a reward is picked: then
   `QuestTurnIn`), counts `talk` and `deliver` (the goods are taken), and opens the NPC's dialogue.

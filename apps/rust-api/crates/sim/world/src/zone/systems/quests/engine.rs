@@ -904,6 +904,7 @@ pub(crate) fn each_second(w: &mut ZoneWorld) {
             }
         }
         auto_givers(w, a);
+        area_givers_inside(w, a);
         push(w, QuestEvent::new(Ev::Second, a as u16, 0));
         touch_all(w, a);
     }
@@ -917,6 +918,17 @@ fn auto_givers(w: &mut ZoneWorld, a: usize) {
             continue;
         };
         if refusal(w, a, q).is_none() && cond::eval(w, a, c, None) {
+            let _ = accept(w, a, q, Fill::NONE);
+        }
+    }
+}
+
+/// Quests given in an area `a` already stands in: one that opens there (a level reached, a quest
+/// handed in) is given without walking out and back in.
+fn area_givers_inside(w: &mut ZoneWorld, a: usize) {
+    for i in 0..w.quests.area_givers.len() {
+        let (area, q) = w.quests.area_givers[i];
+        if areas::inside(w, a, area) && refusal(w, a, q).is_none() {
             let _ = accept(w, a, q, Fill::NONE);
         }
     }

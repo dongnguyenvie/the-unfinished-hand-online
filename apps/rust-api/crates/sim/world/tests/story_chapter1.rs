@@ -934,3 +934,37 @@ fn story_areas_lie_on_open_ground_in_their_zones() {
     }
     assert!(checked > 60, "only {checked} areas checked");
 }
+
+/// An area-given quest that opens while the hero already stands in its area (here the level the
+/// Herald asks for, reached at the South Road) is given there, with its NPC, without walking out
+/// and back in.
+#[test]
+fn an_area_quest_opening_inside_its_area_is_given_there() {
+    let mut p = Play::new("warden");
+    for key in chapter_one("warden") {
+        if key == "m2_02_the_herald" {
+            break;
+        }
+        p.play(&key);
+    }
+    let q = quest_id("m2_02_the_herald");
+    let corvin = NpcId(db().npcs.find("corvin").unwrap() as u16);
+    let mut sheet = p.w.avatars().sheet[p.i()];
+    sheet.level = 5;
+    p.w.set_sheet(p.a, &sheet);
+    p.now = "the South Road at level 5".into();
+    p.walk_into(AreaId(db().areas.find("south_road").unwrap() as u16));
+    p.step(30);
+    assert!(p.slot(q).is_none(), "the Herald was given below its level");
+    assert!(p.npc(corvin).is_none(), "Corvin stands before the quest");
+    p.raise_level(6);
+    p.step(30);
+    assert!(
+        p.slot(q).is_some(),
+        "the Herald was not given inside the South Road"
+    );
+    assert!(
+        p.npc(corvin).is_some(),
+        "Corvin did not appear on the South Road"
+    );
+}
