@@ -44,6 +44,9 @@ The compose file publishes no host ports. Do not add a domain for the admin port
 | game `GET :7001/readyz` | not draining | inside the network only |
 | game `GET :7001/metrics` | Prometheus | inside the network only |
 
+| api `GET /v1/mmo/version` | the content hash and zone fingerprint of the game node, never cached | the web client |
+| web `GET /version.json` | the content hash and build id of the web, `no-store` | the web client |
+
 The healthchecks use `/healthz` because Traefik removes an unhealthy container from routing.
 
 ## Dokploy
@@ -244,6 +247,21 @@ does not set it.
 The build writes the site's pages ([README](../README.md#the-site)) as `index.html`, `about/index.html`, ...,
 `vi/...`, and the game as `play/index.html`. Without `VITE_SITE_URL` the canonical, `hreflang` and `og:` URLs are
 relative; link previews need it absolute, so set it to the address the site is served at.
+
+## What players see during a release
+
+The game node and the web switch a few minutes apart. A page that can read the versions (it shipped with this
+feature, so it takes effect from the deploy after the one that ships it) tells by itself, when entering the world
+fails, the zone drops, or right after sign-in:
+
+- the web already serves the node's version: "Có bản mới, đang tải lại…", and the page reloads (once per version);
+- the node or the web has not switched yet: "Máy chủ đang phát hành bản mới" with a 5:00 countdown, both versions read
+  every 10 s; when they match the page reloads (web changed) or enters again (only the node changed). After 5:00:
+  "Lâu hơn dự kiến" and a Retry button. The hero list stays usable behind it;
+- same versions: the usual reconnect.
+
+Deploy the game node and the web together and in either order; nothing needs to be set. The node's versions
+reach the API through its heartbeat, so the API must be the build that has `/v1/mmo/version` too.
 
 ## Check after deploying
 

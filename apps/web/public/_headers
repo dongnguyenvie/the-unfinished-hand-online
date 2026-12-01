@@ -12,6 +12,10 @@
 /assets/*.wasm
   Content-Type: application/wasm
 
+# The build's content hash and id (src/app/version-json): the client reads it to tell a release in progress (client.md §9.8).
+/version.json
+  Cache-Control: no-store
+
 # The site's pictures (public/site, `pnpm e2e site-shots`) keep their names when they are taken again: a day.
 /site/*
   Cache-Control: public, max-age=86400

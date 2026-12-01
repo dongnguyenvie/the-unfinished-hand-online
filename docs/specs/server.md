@@ -351,6 +351,15 @@ Max 256 bytes. The API returns it base64url (no padding) in JSON; the client dec
 Expiry 30 s. A ticket for a slot that already has a connected session **replaces** it (reconnect): the old session gets
 `Kick{Replaced}`. The zone client asks `/mmo/enter` for a fresh ticket on every reconnect try (mmo.md §9.5). Ticket theft within 30 s is mitigated by TLS and short expiry; single-use enforcement is not done.
 
+### 4.7a Server version
+
+`ServerStatusDto` (the heartbeat) carries `content_hash` and `zone_fingerprint` of the node (`0`: no zone rooms, or an
+older build). The API's `GET /v1/mmo/version` (`rb_mod_zones`, `serverVersion`, public, `Cache-Control: no-store`)
+answers `{contentHash, zoneFingerprint}`, 16 hex digits each, from the nodes' statuses (a node that is not draining
+first), and `{}` while no zone node is up. The web client compares it with its own versions (client.md §9.8). A
+mismatching `Hello` is refused at admission with the typed `Reject{FingerprintMismatch}`, and a `ZoneWelcome` of
+other content closes the client with `Protocol`: `ZoneStats.close` 101 and 1.
+
 ### 4.8 Directory keys (Redis through `rb_infra_cache`, JSON values)
 
 | Key | Writer | TTL | Value (`rb_game_ticket::directory`) |

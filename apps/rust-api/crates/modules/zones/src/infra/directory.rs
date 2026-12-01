@@ -22,7 +22,7 @@ use rb_kernel_core::AppError;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
-use crate::app::{PickedServer, ServerPicker, ZoneDirectory};
+use crate::app::{PickedServer, ServerPicker, ServerVersions, ZoneDirectory};
 
 pub struct CacheZoneDirectory {
     cache: Arc<dyn Cache>,
@@ -263,6 +263,19 @@ impl ServerPicker for CacheServerPicker {
         Ok(best.map(|s| PickedServer {
             server_id: s.server_id.clone(),
             public_url: s.public_url.clone(),
+        }))
+    }
+
+    async fn versions(&self) -> Result<Option<ServerVersions>, AppError> {
+        let list = self.statuses().await?;
+        // Zone nodes only; one that is draining is the old build of a release, so it ranks last.
+        let best = list
+            .iter()
+            .filter(|s| s.zone_fingerprint != 0)
+            .min_by_key(|s| s.draining);
+        Ok(best.map(|s| ServerVersions {
+            content_hash: s.content_hash,
+            zone_fingerprint: s.zone_fingerprint,
         }))
     }
 

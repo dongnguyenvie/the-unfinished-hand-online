@@ -20,7 +20,7 @@ pub use self::enter::{EnterRequest, Entered};
 pub use self::online::{ONLINE_MAX, OnlineList, OnlinePlayer};
 pub use self::ports::{
     CharacterLeases, DueWar, HouseCup, InstanceRow, InstanceStore, Lease, LockedWar, NewInstance,
-    PickedServer, ServerPicker, TerritoryStore, ZoneDirectory, ZoneTicketMinter,
+    PickedServer, ServerPicker, ServerVersions, TerritoryStore, ZoneDirectory, ZoneTicketMinter,
 };
 pub use self::transfer::TransferRequest;
 /// The lease's handoff type, for the `rb_app` adapter (which does not name game crates).

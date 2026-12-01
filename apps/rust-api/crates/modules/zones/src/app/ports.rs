@@ -226,10 +226,22 @@ pub struct PickedServer {
     pub public_url: String,
 }
 
+/// What a game node's zone admission compares a client's `Hello` with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerVersions {
+    pub content_hash: u64,
+    pub zone_fingerprint: u64,
+}
+
 #[async_trait]
 pub trait ServerPicker: Send + Sync {
     /// Same region, same proto, not draining, the lowest load; `None` when none fits.
     async fn pick(&self, region: &str) -> Result<Option<PickedServer>, AppError>;
+    /// The zone content hash and `Hello` fingerprint the game nodes accept: a node that is not
+    /// draining first; `None` when no node with zone rooms is up (a release in progress).
+    async fn versions(&self) -> Result<Option<ServerVersions>, AppError> {
+        Ok(None)
+    }
     /// The public URL of a server that is up.
     async fn url_of(&self, server_id: &str) -> Result<Option<String>, AppError>;
     /// The `mmo:roster:*` of every game server that wrote one lately (the online list, §11.6).

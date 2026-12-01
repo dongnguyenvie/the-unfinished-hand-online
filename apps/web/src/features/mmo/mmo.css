@@ -2827,6 +2827,27 @@ body.touch .title-card .swatch {
   }
 }
 
+/* The release notice (client.md §9.8): a plate at the top with no scrim, so Back and Sign out keep working. */
+.mmo-release {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 10px;
+  max-width: calc(100vw - 32px);
+  font: 400 19px/1.25 var(--hand);
+  color: var(--ink);
+}
+
+.mmo-release-text {
+  display: flex;
+  flex-direction: column;
+}
+
 /* The zone's link while it is down (mmo.md §9.5): the badge while it tries, the modal when the tries gave up. */
 .mmo-reconnect {
   position: fixed;

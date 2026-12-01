@@ -77,6 +77,9 @@ import { nextFrame, ZoneLoading } from './zone-loading';
 import { ZonePreload } from './zone-preload';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
+import { VersionBanner } from './version-ui';
+import { debugSeen } from './version-debug';
+import { fetchServerVersion, fetchWebVersion, VersionWatch, type WatchState } from './version-watch';
 import { GraphicsLost } from './graphics-ui';
 import { neighbourFigures, START_ZONE, zoneFigures } from './zone-figures';
 
@@ -207,6 +210,33 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const link = signal<LinkState>({ kind: 'up' });
   let zoneKey = '';
   let zoneName = '';
+  // A release in progress (client.md §9.8): the notice, and the hero whose entry is tried again once the versions match.
+  const releaseState = signal<WatchState>({ kind: 'idle' });
+  let retryHero: CharacterSummary | null = null;
+  const release = new VersionWatch({
+    own: { contentHash: ids.CONTENT_HASH, build: __BUILD_ID__ },
+    fetchWeb: () => debugSeen('web') ?? fetchWebVersion('/version.json'),
+    fetchServer: () => debugSeen('server') ?? fetchServerVersion(base),
+    reload: () => location.reload(),
+    retryEnter: () => {
+      const hero = retryHero;
+      retryHero = null;
+      if (hero && hud.screen.value !== 'game') void enterCharacter(hero);
+    },
+    onState: (s) => {
+      releaseState.value = s;
+    },
+    storage: (() => {
+      try {
+        return sessionStorage;
+      } catch {
+        return null;
+      }
+    })(),
+    now: () => Date.now(),
+    setInterval: (fn, ms) => window.setInterval(fn, ms),
+    clearInterval: (id) => window.clearInterval(id),
+  });
   const settingsOpen = signal(false);
   const accountOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
@@ -701,16 +731,19 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         link.value = { kind: 'up' };
         void handleTransfer(tr);
       },
-      onLost: (final) => {
+      onLost: (final, version) => {
         dropLoading();
+        // A release in progress is told from a dropped network by the versions (client.md §9.8).
+        const hero = activeCharacter;
         if (!final) {
           // The modal stays up until the player picks: its stale world does not try by itself.
           if (link.value.kind !== 'lost') reconnect.lost();
-          return;
+        } else {
+          reconnect.cancel();
+          leaveToTitle('heroes');
+          error.value = t('mmo.zone.disconnected');
         }
-        reconnect.cancel();
-        leaveToTitle('heroes');
-        error.value = t('mmo.zone.disconnected');
+        void releaseCheck(hero, version, true);
       },
       onBack: () => {
         performance.mark('zone-change:running');
@@ -789,6 +822,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       if (run !== travelRun) return;
       dropLoading();
       showToast(errorLine(e), '', 4);
+      const hero = activeCharacter;
       zoneHandle?.dispose();
       zoneHandle = null;
       dropSocial();
@@ -796,6 +830,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       hud.screen.value = 'title';
       step.value = 'heroes';
       startTitleLoop();
+      void releaseCheck(hero, false, false);
     }
   };
 
@@ -844,6 +879,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     },
   });
 
+  /**
+   * After a failed entry or a zone drop: the versions say a release is on (the notice shows, the entry is tried again
+   * once they match) or nothing (the error stays as it is). `leave`: the zone is still up and goes back to the heroes.
+   */
+  const releaseCheck = async (hero: CharacterSummary | null, rejected: boolean, leave: boolean): Promise<void> => {
+    if (!(await release.check(rejected))) return;
+    retryHero = hero;
+    error.value = '';
+    if (leave && hud.screen.value === 'game') leaveToTitle('heroes');
+  };
+
   const enterCharacter = async (c: CharacterSummary): Promise<void> => {
     if (!zoneApi || busy.value) return;
     busy.value = true;
@@ -859,6 +905,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       error.value = errorLine(e);
       document.body.classList.add('titled');
       hud.screen.value = 'title';
+      void releaseCheck(c, false, false);
     } finally {
       busy.value = false;
     }
@@ -884,6 +931,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   const doSignOut = async (): Promise<void> => {
     await auth.signOut();
+    release.cancel();
+    retryHero = null;
     accountOpen.value = false;
     api = null;
     zoneApi = null;
@@ -1039,6 +1088,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               initApis();
               await loadHeroes();
               if (api) step.value = 'realm';
+              // Right after sign-in: a release already on shows before the player clicks Enter.
+              void release.check(false);
             }}
             onSelectRealm={(realm) => {
               selectedRealm.value = realm;
@@ -1249,6 +1300,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         )}
         {accountOpen.value && <AccountPanel auth={auth} onClose={() => (accountOpen.value = false)} />}
         <ZoneEntering />
+        <VersionBanner state={releaseState.value} onRetry={() => release.retry()} />
         {hud.screen.value === 'game' && link.value.kind === 'trying' && <ReconnectBadge state={link.value} />}
         {hud.screen.value === 'game' && link.value.kind === 'lost' && (
           <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />
@@ -1274,6 +1326,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       initApis();
       await loadHeroes();
       step.value = 'realm';
+      void release.check(false);
     }
   }
   bootLoader.progress('account', 1);

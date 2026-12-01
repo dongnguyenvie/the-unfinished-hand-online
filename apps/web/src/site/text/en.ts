@@ -468,6 +468,8 @@ export const en = {
       perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',
       gfxWarmed:
         'On Windows, that this browser has prepared the game’s graphics once, so the loading screen stops saying so.',
+      versionReload:
+        'For this tab only (session storage): the version the page reloaded to during a release, so it reloads once and never in a loop.',
     },
     serverTitle: 'Kept on the server',
     server: [

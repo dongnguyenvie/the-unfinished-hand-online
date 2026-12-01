@@ -34,10 +34,13 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.perfReports.v1`       | `features/mmo/perf-report.ts`   | anonymous performance reports turned on or off on this device, never synced | never |
 | `mmo.gfxWarmed`            | `features/mmo/mmo-boot.tsx`     | ANGLE D3D11 (Windows): the figures were prepared once, so the loading screen's first-time line is not shown again | never |
 
+`mmo.versionReload` is the one `sessionStorage` key (`features/mmo/version-watch.ts`): the build id this tab
+reloaded to during a release (client.md §9.8), so it reloads once per build. It goes with the tab.
+
 `mmo.cyborg_unlocked` is read by `mmo-boot.tsx` and never written by the app.
 
 - **No cookies.** Neither the web client nor the API sets one. The API takes the token in the `Authorization` header.
-- **No `sessionStorage`, IndexedDB, Cache API or service worker.** Files are only in the browser's HTTP cache.
+- **No IndexedDB, Cache API or service worker.** Files are only in the browser's HTTP cache.
 - **No third-party requests, analytics scripts or ads.** Fonts are bundled (`@fontsource`), and the pages load code and
   pictures from their own origin; requests go to the game's own API and WebSocket (`VITE_API_URL` and the ticket's
   URL). The Google and Apple buttons (shown only with a client id) load no provider script yet. Links to GitHub and the

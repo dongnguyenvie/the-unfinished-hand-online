@@ -354,6 +354,12 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.zone.reconnecting': 'Đang kết nối lại ({tries}/{max})…',
   'mmo.zone.disconnected': 'Đã mất kết nối khỏi vùng.',
   'mmo.zone.transferring': 'Đang đi tới {zone}…',
+  'mmo.version.reloading': 'Có bản mới, đang tải lại…',
+  'mmo.version.title': 'Máy chủ đang phát hành bản mới',
+  'mmo.version.body': 'Trò chơi sẽ tự tiếp tục. Còn khoảng {time}, đây chỉ là ước tính.',
+  'mmo.version.slowTitle': 'Lâu hơn dự kiến',
+  'mmo.version.slowBody': 'Bản mới chưa sẵn sàng ở cả hai phía.',
+  'mmo.version.retry': 'Thử lại',
   'mmo.lost.trying': 'Đang kết nối lại…',
   'mmo.lost.title': 'Mất kết nối',
   'mmo.lost.body':

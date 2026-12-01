@@ -1913,6 +1913,34 @@ instead of `Camera.rotate` and `Camera.zoom`, and the camera still damps to its 
 
 ---
 
+### 9.8 Release detection
+
+During a deploy the game node and the web switch a few minutes apart, so for a while the client and the node
+disagree (`CONTENT_HASH`, the zone wire fingerprint) and entering the world fails. The client tells this from a
+dropped network by itself; no admin action. Files: `features/mmo/version-watch.ts` (the decision `decide`, the wait
+`VersionWatch`, the two reads), `version-ui.tsx` (the notice), `version-debug.ts`, `app/version-json/vite-plugin.ts`.
+
+- **Versions, never cached.** The web writes `/version.json` (`{contentHash, build}`; `build` is also compiled in as
+  `__BUILD_ID__`) with `Cache-Control: no-store` (`public/_headers`). The API answers `GET /v1/mmo/version`
+  (server.md §4.8) with the node's `contentHash` and `zoneFingerprint`. Both are fetched with `cache: 'no-store'`.
+- **When it runs.** Only on these events, never per frame and never while the versions match: `/mmo/enter` or a
+  transfer fails, the zone drops (`onLost`; `version` is true for `ZoneStats.close` 1, 100 `ProtoMismatch` or 101
+  `FingerprintMismatch`, the typed refusals), and once right after sign-in, so the hero list shows a release before
+  Enter.
+- **Decision.** The web serves another build than this page's and its `contentHash` is the server's: `reload`
+  ("Có bản mới, đang tải lại…"), at most once per build (`sessionStorage` `mmo.versionReload`; without storage it never
+  reloads by itself). Otherwise, if the server answers with no zone node or a `contentHash` that is not this page's
+  (or the web moved and the server did not): `wait`. A refusal the hashes do not explain (the wire layout moved)
+  waits until the node's fingerprint changes. Same versions, or the API unreachable: nothing changes, the existing
+  reconnect and "Đã mất kết nối khỏi vùng." stay (a real network drop).
+- **Wait.** A plate at the top, no scrim (Back and Sign out work): "Máy chủ đang phát hành bản mới" and a 5:00
+  countdown (an estimate). Both versions are read every 10 s. When the web changed: reload; when only the server
+  changed: the failed entry is tried again. After 5:00 the plate says "Lâu hơn dự kiến" with a Retry button (a new
+  estimate and a read now; a reload held back by the once-per-build guard goes ahead). Signing out cancels it.
+- **Debug.** With `VITE_DEBUG_TOOLS=1`, `localStorage['debug.version'] = '{"server":{"contentHash":"…","zoneFingerprint":"…"}}'`
+  (or `"none"`, `null`, and `"web"`) fakes one side.
+- Effective from the deploy after the one that ships it: an older page has no detection.
+
 ## 10. Renderers
 
 ### 10.1 `@repo/renderer-three` (3D)
