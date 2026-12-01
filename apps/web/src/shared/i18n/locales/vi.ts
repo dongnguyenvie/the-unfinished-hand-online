@@ -896,6 +896,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'economy.item.level': 'Cấp vật phẩm {n}',
   'economy.item.sockets': 'Ổ khảm',
   'economy.item.durability': 'Độ bền {n}',
+  'economy.item.upgrade': 'Nâng cấp +{n}: chỉ số gốc +{p}%',
+  'economy.item.atZero': 'Ở +0: {v}',
   'economy.item.mount': '+{pct} % tốc độ chạy khi không giao chiến',
   'economy.slot.mount': 'Thú cưỡi (trống)',
   'economy.slot.mountOn': 'Đang cưỡi thú',

@@ -894,6 +894,8 @@ export const en = {
   'economy.item.level': 'Item level {n}',
   'economy.item.sockets': 'Sockets',
   'economy.item.durability': 'Durability {n}',
+  'economy.item.upgrade': 'Upgrade +{n}: base stats +{p}%',
+  'economy.item.atZero': 'At +0: {v}',
   'economy.item.mount': '+{pct} % run speed out of combat',
   'economy.slot.mount': 'Mount (empty)',
   'economy.slot.mountOn': 'Riding',

@@ -86,6 +86,8 @@ export const UPGRADE_STAT_PCT = 0.05;
 export interface UpgradeGain {
   /** `dmg`, `armor`, or a `STAT_KEYS` row for an implicit. */
   stat: 'dmg' | 'armor' | number;
+  /** The values at +0, at `+upgrade` and at `+upgrade+1`. */
+  base: readonly number[];
   now: readonly number[];
   next: readonly number[];
   /** An implicit below 1 is a fraction, read as a percentage. */
@@ -97,7 +99,7 @@ function growth(ilvl: number, per: number): number {
 }
 
 /**
- * What one more upgrade level adds to item base `base` of `ilvl` at `+upgrade`: weapon damage, armor and the
+ * The base numbers of item base `base` of `ilvl` at +0, at `+upgrade` and one level up: weapon damage, armor and the
  * implicits, as `weapon_of`, `armor_of` and `item_effects` compute them (affixes, gems and powers do not scale).
  */
 export function upgradeGains(base: number, ilvl: number, upgrade: number): UpgradeGain[] {
@@ -110,19 +112,20 @@ export function upgradeGains(base: number, ilvl: number, upgrade: number): Upgra
   if (dmg) {
     const g = growth(ilvl, 0.28);
     const at = (m: number): number[] => [Math.round(dmg[0] * g * m), Math.round(dmg[1] * g * m)];
-    out.push({ stat: 'dmg', now: at(now), next: at(next), pct: false });
+    out.push({ stat: 'dmg', base: at(1), now: at(now), next: at(next), pct: false });
   }
   if (row.armor > 0) {
     const g = growth(ilvl, 0.22);
     out.push({
       stat: 'armor',
+      base: [Math.round(row.armor * g)],
       now: [Math.round(row.armor * g * now)],
       next: [Math.round(row.armor * g * next)],
       pct: false,
     });
   }
   for (const [stat, v] of row.implicit) {
-    out.push({ stat, now: [v * now], next: [v * next], pct: Math.abs(v) < 1 });
+    out.push({ stat, base: [v], now: [v * now], next: [v * next], pct: Math.abs(v) < 1 });
   }
   return out;
 }
