@@ -152,6 +152,57 @@ function mountPct(i: GearItem): number {
   return Math.round((content.MOUNT_SPEED[i.rarity] ?? 0) * 100);
 }
 
+function gainName(g: UpgradeGain, c: ContentText): string {
+  if (g.stat === 'dmg') return t('economy.forge.damage');
+  return text(c, `stat.${g.stat === 'armor' ? 'armor' : (content.STAT_KEYS[g.stat] ?? '')}.name`);
+}
+
+function gainNumber(g: UpgradeGain, v: number): string {
+  return formatValue(v, g.pct ? 'pct' : g.stat === 'armor' ? 'int' : 'num', lang, (n) => n);
+}
+
+function gainValues(g: UpgradeGain, vals: readonly number[]): string {
+  if (g.stat === 'dmg') return `${vals[0] ?? 0}–${vals[1] ?? 0}`;
+  return gainNumber(g, vals[0] ?? 0);
+}
+
+/** What `to` adds over `from`, in points: `+15–23`, `+3,2 %`. */
+function gainDiff(g: UpgradeGain, from: readonly number[], to: readonly number[]): string {
+  const d = (i: number): number => (to[i] ?? 0) - (from[i] ?? 0);
+  const signed = (v: number, s: string): string => (v < 0 ? s : `+${s}`);
+  if (g.stat === 'dmg') return signed(d(0), `${d(0)}–${d(1)}`);
+  return signed(d(0), gainNumber(g, d(0)));
+}
+
+/**
+ * The base numbers the item's level and upgrade scale (weapon damage, armor, implicits), each with what the upgrade
+ * adds in points; hovering a line shows its value at +0.
+ */
+function BaseLines({ item, c }: { item: GearItem; c: ContentText }) {
+  const gains = upgradeGains(item.base, item.ilvl, item.upgrade);
+  if (gains.length === 0) return null;
+  const up = item.upgrade;
+  return (
+    <>
+      {up > 0 && (
+        <small class="mmo-upgrade">
+          {t('economy.item.upgrade', { n: up, p: Math.round(UPGRADE_STAT_PCT * 100 * up) })}
+        </small>
+      )}
+      {gains.map((g) => (
+        <small
+          key={String(g.stat)}
+          class="mmo-base"
+          title={up > 0 ? t('economy.item.atZero', { v: gainValues(g, g.base) }) : undefined}
+        >
+          {gainName(g, c)} {gainValues(g, g.now)}
+          {up > 0 && <b> ({gainDiff(g, g.base, g.now)})</b>}
+        </small>
+      ))}
+    </>
+  );
+}
+
 export function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: readonly (GearItem | null)[] }) {
   const unique = item.unique !== NONE16 ? content.UNIQUE_KEYS[item.unique] : undefined;
   return (
@@ -162,6 +213,7 @@ export function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; w
         {rarityName(item.rarity)} · {t('economy.item.level', { n: item.ilvl })}
         {item.quality > 0 ? ` · ${t(`economy.quality.${item.quality}` as 'economy.quality.1')}` : ''}
       </small>
+      <BaseLines item={item} c={c} />
       {item.affixes.map((a, i) => (
         <small key={i} class={a.greater ? 'greater' : ''}>
           {affixLine(a, c)}
@@ -436,11 +488,6 @@ function chapterDone(e: Economy, chapter: number): boolean {
 /** The chapter row whose done flag opens re-inking to `UPGRADE_GATE_AT`, or -1 (then the gate is open, as the sim). */
 const UPGRADE_GATE_ROW = story.CHAPTER_NUMBERS.indexOf(UPGRADE_GATE_CHAPTER - 1);
 
-function gainValues(g: UpgradeGain, vals: readonly number[]): string {
-  if (g.stat === 'dmg') return `${vals[0] ?? 0}–${vals[1] ?? 0}`;
-  return formatValue(vals[0] ?? 0, g.pct ? 'pct' : g.stat === 'armor' ? 'int' : 'num', lang, (n) => n);
-}
-
 /** What the next level adds: each level scales the base numbers (damage, armor, implicits), not the affixes. */
 function UpgradeGains({ c, item }: { c: ContentText; item: GearItem }) {
   const gains = upgradeGains(item.base, item.ilvl, item.upgrade);
@@ -452,11 +499,9 @@ function UpgradeGains({ c, item }: { c: ContentText; item: GearItem }) {
         {gains.map((g) => (
           <li key={String(g.stat)}>
             <small>
-              {g.stat === 'dmg'
-                ? t('economy.forge.damage')
-                : text(c, `stat.${g.stat === 'armor' ? 'armor' : (content.STAT_KEYS[g.stat] ?? '')}.name`)}
+              {gainName(g, c)}
               {': '}
-              {gainValues(g, g.now)} → <b>{gainValues(g, g.next)}</b>
+              {gainValues(g, g.now)} → <b>{gainValues(g, g.next)}</b> ({gainDiff(g, g.now, g.next)})
             </small>
           </li>
         ))}
