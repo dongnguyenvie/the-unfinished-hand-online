@@ -37,7 +37,15 @@
   margin-top: 14px;
   display: flex;
   justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+/* A button that is a link (the community row in Settings). */
+.setting a.btn {
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .mmo-realm-list {
@@ -2522,6 +2530,11 @@ body:not(.touch) .scrim > .panel {
 
 /* A finger on the title cards: 40px tap targets for the header links, the look chips and the colour swatches. */
 body.touch #title .head-actions .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+body.touch .mmo-title-foot .link {
   display: inline-flex;
   align-items: center;
   min-height: 40px;

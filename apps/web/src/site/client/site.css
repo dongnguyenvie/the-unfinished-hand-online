@@ -238,6 +238,10 @@ body.site {
   margin: 48px 0 0;
   text-align: center;
 }
+.community {
+  margin-top: 18px;
+  text-align: center;
+}
 .contents {
   margin: 28px 0 8px;
   font-family: var(--hand);

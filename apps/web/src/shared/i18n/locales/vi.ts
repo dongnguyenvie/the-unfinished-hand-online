@@ -289,6 +289,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Bật: mọi nhân vật, cả bạn, có thanh máu nhỏ trên đầu, kể cả khi đầy máu. Tắt: chỉ nhân vật bị thương mới hiện thanh máu.',
   'mmo.settings.healthBarsOn': 'Bật',
   'mmo.settings.healthBarsOff': 'Tắt',
+  'community.title': 'Cộng đồng',
+  'community.hint': 'Tham gia group Facebook của người chơi',
+  'community.open': 'Mở group',
   'mmo.settings.perfReports': 'Gửi số liệu hiệu năng ẩn danh',
   'mmo.settings.perfReportsHint':
     'Trò chơi chạy mượt đến đâu trên máy này (thời gian khung hình, card đồ họa, trình duyệt, cỡ màn hình) để chúng tôi làm trò chơi nhanh hơn. Không bao giờ gửi tài khoản hay nhân vật. Lưu trên thiết bị này.',

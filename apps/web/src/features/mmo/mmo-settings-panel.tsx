@@ -2,6 +2,7 @@
 // fullscreen, the keys) used from the title and Esc menu.
 import { rotatedOn, setRotated } from '../../app/rotated-mode';
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
+import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
 import { cameraView, setCameraView } from './camera-view';
@@ -522,6 +523,22 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
                 </button>
               ))}
             </div>
+          </div>
+
+          <div class="setting">
+            <div>
+              <strong>{t('community.title')}</strong>
+              <small>{t('community.hint')}</small>
+            </div>
+            <a
+              class="btn small"
+              href={FACEBOOK_GROUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="community-link"
+            >
+              {t('community.open')}
+            </a>
           </div>
 
           <div class="setting keys">
