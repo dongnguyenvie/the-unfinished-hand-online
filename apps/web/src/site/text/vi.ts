@@ -15,62 +15,64 @@ export const vi: SiteText = {
     guide: 'Cách chơi',
     rates: 'Tỉ lệ chế tạo',
     privacy: 'Quyền riêng tư và cookie',
-    play: 'Chơi ngay',
+    play: 'Thử bản demo',
   },
   meta: {
     siteName: 'The Unfinished Hand',
     home: {
-      title: 'The Unfinished Hand: game nhập vai hành động vẽ bút chì, chơi ngay trên trình duyệt',
+      title: 'The Unfinished Hand: bản demo game nhập vai vẽ bút chì mã nguồn mở',
       description:
-        'Game nhập vai hành động trực tuyến miễn phí, vẽ bằng bút mực và bút chì. Sáu hệ nhân vật, một thế giới chung, hầm ngục, vết nứt, chế độ PK và một truyện cổ tích u tối. Chơi trên trình duyệt, không cần tải.',
+        'Bản demo chạy thử của dự án mã nguồn mở (MIT): game nhập vai hành động vẽ bằng bút mực và bút chì trên trình duyệt, mở để thử nghiệm và nhận góp ý. Không thu phí, không quảng cáo.',
     },
     about: {
-      title: 'Giới thiệu The Unfinished Hand',
+      title: 'Giới thiệu The Unfinished Hand (bản demo mã nguồn mở)',
       description:
-        'Ai làm game này và làm thế nào: một dự án sở thích dựng trên nét vẽ Brushwild của kevintngo (MIT), với máy chủ MMO viết bằng Rust, khu vực, PK, bang hội, chợ và cốt truyện riêng.',
+        'Cách dự án mã nguồn mở (MIT) này được dựng trên nét vẽ Brushwild của kevintngo (MIT), với máy chủ nhiều người chơi viết bằng Rust, khu vực, bang hội, chợ và cốt truyện, đang chạy thử để lấy góp ý.',
     },
     story: {
       title: 'Cốt truyện: truyện cổ tích u tối trong mười một chương',
       description:
-        'Câu chuyện của The Unfinished Hand: một thế giới vẽ đè lên thế giới cũ đã bị tẩy xóa, Mực Ám, Đá Bọt và người Lữ Khách đi vẽ rộng trang giấy.',
+        'Phần cốt truyện của bản demo mã nguồn mở The Unfinished Hand: một thế giới vẽ đè lên thế giới cũ đã bị tẩy xóa, Mực Ám, Đá Bọt và người Lữ Khách đi vẽ rộng trang giấy.',
     },
     classes: {
       title: 'Sáu hệ nhân vật: Hộ Vệ, Hỏa Sư, Du Hiệp, Thuần Thú Sư, Chú Giải Sư, Cyborg',
       description:
-        'Mọi hệ nhân vật của The Unfinished Hand: vai trò, tài nguyên, vũ khí và kỹ năng tiêu biểu, vẽ đúng như trong game.',
+        'Mọi hệ nhân vật trong bản demo mã nguồn mở The Unfinished Hand: vai trò, tài nguyên, vũ khí và kỹ năng tiêu biểu, vẽ đúng như trong bản chạy thử.',
     },
     guide: {
-      title: 'Cách chơi: điều khiển, chiến đấu, nhiệm vụ, PK, chợ và vết nứt',
+      title: 'Cách chơi bản demo: điều khiển, chiến đấu, nhiệm vụ, PK, chợ và vết nứt',
       description:
-        'Hướng dẫn The Unfinished Hand: điều khiển, chiến đấu, nhật ký, tổ đội và chat, chế độ PK và hồng danh, chợ và thư, chế tạo, hầm ngục, vết nứt, sự kiện và mùa giải.',
+        'Hướng dẫn bản chạy thử The Unfinished Hand: điều khiển, chiến đấu, nhật ký, tổ đội và chat, chế độ PK và hồng danh, chợ và thư, chế tạo, hầm ngục, vết nứt, sự kiện và mùa giải.',
     },
     rates: {
-      title: 'Tỉ lệ chế tạo và nâng cấp',
+      title: 'Tỉ lệ chế tạo và nâng cấp (dữ liệu bản demo)',
       description:
-        'Mọi tỉ lệ nâng cấp, ổ khảm và ngọc, chi phí khắc ấn và đổi thuộc tính, tỉ lệ rơi đồ theo độ hiếm và công thức chế tạo của The Unfinished Hand, lấy thẳng từ dữ liệu game.',
+        'Mọi tỉ lệ nâng cấp, ổ khảm và ngọc, chi phí khắc ấn và đổi thuộc tính, tỉ lệ rơi đồ theo độ hiếm và công thức chế tạo của The Unfinished Hand, lấy thẳng từ dữ liệu bản demo mã nguồn mở.',
     },
     privacy: {
-      title: 'Quyền riêng tư và cookie',
+      title: 'Quyền riêng tư và cookie (bản chạy thử)',
       description:
-        'The Unfinished Hand lưu gì trong trình duyệt và trên máy chủ, và để làm gì. Không quảng cáo, không script phân tích, không cookie theo dõi.',
+        'Bản demo chạy thử mã nguồn mở này lưu gì trong trình duyệt và trên máy chủ thử nghiệm, và để làm gì. Không quảng cáo, không script phân tích, không cookie theo dõi.',
     },
   },
   footer: {
     credit:
       'Bên thứ ba: nét vẽ bút chì, bộ tạo thế giới và các sinh vật dựa trên {link}, một dự án riêng của kevintngo (giấy phép MIT). Xin cảm ơn.',
     creditLink: 'Brushwild (procedural-rpg)',
-    hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
+    hobby:
+      'Đây là bản demo chạy thử của một dự án mã nguồn mở (MIT), mở ra để thử nghiệm và nhận góp ý qua GitHub Issues hoặc group Facebook. Không thu phí, không cửa hàng, không quảng cáo; nhân vật và dữ liệu có thể bị xóa làm lại bất cứ lúc nào, và bản thử nghiệm có thể tạm dừng hoặc thay đổi không báo trước.',
     notices: 'Ghi công bên thứ ba',
-    source: 'Mã nguồn của chúng tôi (MIT)',
+    source: 'Mã nguồn trên GitHub (MIT)',
     community: 'Group Facebook',
     top: 'Lên đầu trang',
   },
   home: {
-    kicker: 'Game nhập vai hành động vẽ bút chì, chơi trên trình duyệt',
+    kicker: 'Bản demo mã nguồn mở (MIT) · Dùng để thử nghiệm & góp ý',
     tagline:
-      'Thế giới này được vẽ trên giấy, đè lên một thế giới cũ mà ai đó đã tẩy đi. Mực thì vẫn nhớ. Cầm bút lên và vẽ trang giấy rộng thêm.',
-    play: 'Chơi ngay',
-    playNote: 'Miễn phí, chơi trên trình duyệt, không cần tải. Đăng nhập bằng mã email hoặc mật khẩu.',
+      'Dự án nhập vai hành động vẽ bút chì, chia sẻ mã nguồn mở để thử nghiệm và nhận góp ý. Thế giới vẽ trên giấy đè lên nét cũ bị tẩy đi—mời bạn vào chạy thử và góp ý.',
+    play: 'Thử bản demo',
+    playNote:
+      'Bản chạy thử trên trình duyệt, không cần tải. Không thu phí, không cửa hàng, không quảng cáo. Nhân vật và dữ liệu có thể bị xóa làm lại bất cứ lúc nào, và trang có thể tạm ngưng hoặc đổi mà không báo trước. Rất mong nhận góp ý qua GitHub Issues hoặc group Facebook.',
     phoneLink: 'Chơi được trên điện thoại: thêm vào Màn hình chính',
     phone: {
       title: 'Chơi trên điện thoại',
@@ -84,18 +86,18 @@ export const vi: SiteText = {
     },
     readStory: 'Đọc cốt truyện',
     community: {
-      text: 'Có câu hỏi, góp ý hay đang tìm tổ đội?',
+      text: 'Gặp lỗi, có góp ý hay muốn tìm người test cùng?',
       link: 'Tham gia group Facebook của người chơi',
     },
     stepsTitle: 'Bắt đầu trong ba bước',
     steps: [
       {
         title: 'Đăng nhập',
-        body: 'Bấm Chơi ngay rồi đăng nhập bằng mã dùng một lần gửi qua email, hoặc đặt mật khẩu nếu bạn thích.',
+        body: 'Bấm Thử bản demo rồi đăng nhập bằng mã dùng một lần gửi qua email, hoặc đặt mật khẩu nếu bạn thích.',
       },
       {
         title: 'Chọn máy chủ và nhân vật',
-        body: 'Chọn một máy chủ, rồi vẽ một nhân vật thuộc một trong sáu hệ. Nhân vật của bạn được lưu trên máy chủ.',
+        body: 'Chọn một máy chủ thử nghiệm, rồi vẽ một nhân vật thuộc một trong sáu hệ. Nhân vật lưu trên máy chủ thử nghiệm và có thể bị xóa khi cập nhật.',
       },
       {
         title: 'Bước vào bức vẽ',
@@ -130,17 +132,17 @@ export const vi: SiteText = {
     },
   },
   about: {
-    title: 'Giới thiệu game',
-    lead: 'The Unfinished Hand là một game nhập vai hành động trực tuyến vẽ bằng bút mực và bút chì, do một nhóm nhỏ làm cho vui.',
+    title: 'Giới thiệu bản demo',
+    lead: 'The Unfinished Hand là dự án sở thích mã nguồn mở (MIT)—một bản demo nhập vai hành động vẽ bút chì đưa lên mạng để thử nghiệm và nhận góp ý.',
     creditTitle: 'Dựng trên Brushwild (bên thứ ba)',
     credit: [
-      'Nét vẽ của game này vốn không phải của chúng tôi. Nó đến từ {link}, game nhập vai hành động trên trình duyệt của kevintngo: cách vẽ bút chì trên giấy, nét gạch bóng và viền mực, thế giới tạo tự động, địa hình, các sinh vật cùng những luật chiến đấu và rơi đồ đầu tiên. Dự án phát hành theo giấy phép MIT, và chúng tôi giữ lời ghi công trong mọi tệp đã lấy và trong phần ghi công bên thứ ba.',
+      'Nét vẽ của game này vốn không phải của chúng tôi. Nó đến từ {link}, game nhập vai hành động trên trình duyệt của kevintngo: cách vẽ bút chì trên giấy, nét gạch bóng và viền mực, thế giới tạo tự động, địa hình, các sinh vật cùng những luật chiến đấu và rơi đồ đầu tiên. Dự án chia sẻ theo giấy phép MIT, và chúng tôi giữ lời ghi công trong mọi tệp đã lấy và trong phần ghi công bên thứ ba.',
       'Brushwild là game một người chơi, vẽ cả một thế giới lên trang giấy. Chúng tôi mê nó, và muốn được đi khắp thế giới ấy cùng người khác.',
     ],
     builtTitle: 'Những gì chúng tôi làm thêm',
     built: [
       {
-        title: 'Máy chủ MMO viết bằng Rust',
+        title: 'Máy chủ nhiều người chơi viết bằng Rust',
         body: 'Luật chơi chạy trên máy chủ, viết bằng Rust, 20 nhịp mỗi giây. Cùng bộ luật ấy được dịch sang WebAssembly cho trình duyệt, đoán trước bước đi của bạn để game phản hồi tức thì.',
       },
       {
@@ -177,25 +179,25 @@ export const vi: SiteText = {
       },
       {
         title: 'Bộ công cụ gỡ lỗi',
-        body: 'Một bộ công cụ kiểm thử điều khiển game thật trong trình duyệt không giao diện, chơi trọn từng luồng từ đầu đến cuối, và đã chụp những bức ảnh trên trang này. Nó không bao giờ có mặt trong bản game chính thức.',
+        body: 'Một bộ công cụ kiểm thử điều khiển game thật trong trình duyệt không giao diện, chơi trọn từng luồng từ đầu đến cuối, và đã chụp những bức ảnh trên trang này. Nó không bao giờ có mặt trong bản chạy thử.',
       },
     ],
-    hobbyTitle: 'Một dự án sở thích',
+    hobbyTitle: 'Bản chạy thử, không phải dịch vụ thương mại',
     hobby: [
-      'Đây là một dự án sở thích làm cho vui, vào những buổi tối rảnh rỗi. Không có công ty nào đứng sau, không có cửa hàng, không có gì để mua. Game có thể hỏng, thế giới có thể bị làm lại từ đầu, và vài tính năng vẫn mới vẽ được một nửa.',
-      'Nếu bạn thấy vui, hãy rủ thêm bạn bè cùng chơi. Nếu có gì hỏng, chúng tôi rất muốn được biết.',
+      'Đây là bản demo của một dự án làm cho vui vào những buổi tối rảnh rỗi, mở ra để thử nghiệm và thu thập góp ý. Không có công ty đứng sau, không thu phí, không cửa hàng và không quảng cáo.',
+      'Nhân vật và dữ liệu có thể bị xóa làm lại bất cứ lúc nào, và bản thử nghiệm có thể tạm dừng hoặc thay đổi mà không báo trước. Nếu gặp lỗi hay có ý kiến, rất mong bạn báo qua GitHub Issues hoặc group Facebook.',
     ],
     openTitle: 'Mã nguồn mở',
     open: [
-      'The Unfinished Hand là mã nguồn mở theo giấy phép MIT. Toàn bộ mã nguồn được công khai: bạn có thể đọc, học hỏi và fork. Kho mã nằm tại {repo}.',
+      'The Unfinished Hand là mã nguồn mở theo giấy phép MIT. Toàn bộ mã nguồn đều công khai: bạn có thể đọc, học hỏi, fork hoặc gửi góp ý, báo lỗi tại {repo}.',
     ],
     makerTitle: 'Về tác giả',
     maker: [
-      'Xin chào, mình là Dong Nguyen, một lập trình viên. Đồng hành cùng mình là biệt đội trợ lý AI gồm Claude, Gemini, Codex và vài phụ tá khác. Từ server MMO bằng Rust, chia zone, netcode, thiết kế hệ nhân vật, cốt truyện đến trang web này đều do cả nhóm cùng xoay xở.',
+      'Xin chào, mình là Dong Nguyen, một lập trình viên. Đồng hành cùng mình là biệt đội trợ lý AI gồm Claude, Gemini, Codex và vài phụ tá khác. Từ server nhiều người chơi bằng Rust, chia zone, netcode, thiết kế hệ nhân vật, cốt truyện đến trang web này đều do cả nhóm cùng xoay xở.',
       'Muốn ngó qua mấy dự án linh tinh khác của mình, bạn có thể ghé GitHub tại {github}. Nếu có góp ý, nhặt được bug (kiểu gì chả có) hoặc chỉ muốn ghé chào một câu thì cứ tự nhiên nha.',
       'Email của mình: {email}',
     ],
-    play: 'Chơi ngay',
+    play: 'Thử bản demo',
   },
   story: {
     title: 'Cốt truyện',
@@ -355,7 +357,7 @@ export const vi: SiteText = {
         list: [],
       },
     ],
-    play: 'Thử ngay',
+    play: 'Thử bản demo',
   },
   rates: {
     title: 'Tỉ lệ chế tạo và nâng cấp',
@@ -434,7 +436,7 @@ export const vi: SiteText = {
   },
   privacy: {
     title: 'Quyền riêng tư và cookie',
-    lead: 'The Unfinished Hand là một game làm cho vui. Game chỉ lưu những gì cần để đăng nhập, nhớ lựa chọn của bạn và chạy được.',
+    lead: 'The Unfinished Hand là bản demo của một dự án mã nguồn mở làm cho vui. Trang chỉ lưu những gì cần để đăng nhập, nhớ lựa chọn của bạn và chạy bản thử nghiệm.',
     cookiesTitle: 'Cookie và theo dõi',
     cookies: [
       'Game và các trang này không đặt cookie nào. Những gì trình duyệt giữ cho game nằm trong bộ nhớ cục bộ (local storage), liệt kê bên dưới.',
@@ -470,7 +472,7 @@ export const vi: SiteText = {
       gfxWarmed:
         'Trên Windows, trình duyệt này đã chuẩn bị đồ họa của trò chơi một lần, nên màn hình tải không nhắc lại nữa.',
       versionReload:
-        'Chỉ cho thẻ này (session storage): phiên bản mà trang đã tải lại tới trong lúc ra bản mới, để chỉ tải lại một lần, không lặp.',
+        'Chỉ cho thẻ này (session storage): phiên bản mà trang đã tải lại tới trong lúc cập nhật, để chỉ tải lại một lần, không lặp.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [
