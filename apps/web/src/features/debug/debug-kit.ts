@@ -76,6 +76,7 @@ const SOUNDS_KEPT = 80;
 const ECONOMY_PANELS: readonly Panel[] = [
   'bag',
   'character',
+  'sage',
   'skills',
   'journal',
   'shop',

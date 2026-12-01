@@ -40,6 +40,9 @@ import { CutsceneOverlay } from './cutscene-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
 import { heldSlot, SlotCard } from './slot-card';
 import { pointsEarned, pointsSpent } from './skill-rules';
+import { SagePanel, RESPEC } from './sage-ui';
+import { markRespecHint } from './sage-rules';
+import { nearestSage } from './sage-way';
 import { SkillsPanel } from './skills-ui';
 import { content as ids, story } from '@repo/contract';
 import { MmoAuth } from './mmo-auth';
@@ -690,6 +693,24 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       // The smith's recipe gates (chapter done, house and reputation) read the journal and the house.
       const s = social.value;
       economy.value.storyDone = quests.value.done;
+      // Away from a sage: the map opens on the nearest one (a pin here, else the way to its zone as for a shared place).
+      const eco = economy.value;
+      eco.onFindSage = () => {
+        const loc = nearestSage(zoneKey, social.value?.heroAt?.() ?? null);
+        if (!loc) {
+          showToast(t('sage.way.none'), '', 4);
+          return;
+        }
+        eco.close();
+        if (loc.key !== zoneKey) showToast(t('sage.way.town', { name: zoneLabel(content, loc.key, loc.key) }), '', 5);
+        social.value?.onShareMap?.(loc, t('sage.title'));
+      };
+      // One System line a level before respecs start to cost gold, once per hero.
+      effect(() => {
+        const level = eco.level.value;
+        if (level === RESPEC.freeBelow - 1 && markRespecHint(c.id))
+          social.value?.announce(t('sage.hint.free', { n: RESPEC.freeBelow }));
+      });
       economy.value.myHouse = s.myHouse;
       economy.value.onSmith = () => void s.loadHouse();
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
@@ -1061,6 +1082,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
         {s && <PersonCard s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
+        {hud.screen.value === 'game' && eco && panel === 'sage' && <SagePanel e={eco} c={content} />}
         {hud.screen.value === 'game' && eco && <SlotCard e={eco} c={content} />}
         {hud.screen.value === 'game' && eco && panel === 'companion' && (
           <CompanionPanel p={companion} e={eco} c={content} />

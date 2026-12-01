@@ -213,9 +213,19 @@ export function Cell({
   );
 }
 
-export function EPanel({ e, title, children }: { e: Economy; title: string; children: ComponentChildren }) {
+export function EPanel({
+  e,
+  title,
+  id,
+  children,
+}: {
+  e: Economy;
+  title: string;
+  id?: string;
+  children: ComponentChildren;
+}) {
   return (
-    <section class="plate mmo-panel wide" role="dialog" aria-label={title}>
+    <section class="plate mmo-panel wide" role="dialog" aria-label={title} data-testid={id ? `panel-${id}` : undefined}>
       <header>
         <h2>{title}</h2>
         <Btn class="btn small" aria-label={t('social.close')} onClick={() => e.close()}>

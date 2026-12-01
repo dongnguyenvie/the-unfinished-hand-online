@@ -153,7 +153,18 @@ export interface HouseStanding {
 
 /** The one sheet open over the zone; `tier`, `rift` and `ladder` are the endgame's (endgame-ui.tsx). */
 export type Panel =
-  '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder' | 'companion';
+  | ''
+  | 'bag'
+  | 'character'
+  | 'sage'
+  | 'skills'
+  | 'journal'
+  | 'shop'
+  | 'market'
+  | 'tier'
+  | 'rift'
+  | 'ladder'
+  | 'companion';
 export type ShopTab = 'buy' | 'sell' | 'craft';
 export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
 
@@ -436,6 +447,23 @@ export class Economy {
     this.sage.value = false;
   }
 
+  /** From the sage panel to the skill tree with the sage still at hand, so the per-node refunds work. */
+  openSkillsAtSage(): void {
+    if (this.sage.value) this.panel.value = 'skills';
+  }
+
+  /** Back from the skill tree to the sage panel it was opened from. */
+  backToSage(): void {
+    if (this.sage.value && this.npc.value >= 0) this.panel.value = 'sage';
+  }
+
+  /** Away from a sage: shows the way to the nearest one (wired at boot: the map opens with a pin or a guide). */
+  onFindSage: () => void = () => {};
+
+  findSage(): void {
+    this.onFindSage();
+  }
+
   /** A click on NPC `slot`. Opens the panel its role asks for; true when it did. */
   openNpc(slot: number): boolean {
     const zone = this.zone;
@@ -460,7 +488,7 @@ export class Economy {
     }
     if (role === ROLE.sage) {
       this.beginNpc(slot, role);
-      this.panel.value = 'character';
+      this.panel.value = 'sage';
       return true;
     }
     return false;

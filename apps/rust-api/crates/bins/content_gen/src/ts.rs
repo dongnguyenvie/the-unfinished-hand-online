@@ -89,6 +89,16 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    let r = &db.progression.respec;
+    let _ = writeln!(
+        s,
+        "/** `content/progression.json` `respec`: `[free_below_level, level_sq_div, node_div]`; the sage's price is `respec_cost` in the sim. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const RESPEC_RULES: readonly [number, number, number] = [{}, {}, {}];",
+        r.free_below_level, r.level_sq_div, r.node_div
+    );
     emit_looks(&mut s, db);
     emit_classes(&mut s, db);
     let _ = writeln!(
