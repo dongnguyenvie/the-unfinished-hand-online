@@ -4,13 +4,16 @@
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
 //! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
 //! is the avatar's PK state (§15), with its timers as end ticks too. `ENDGAME` (P25) is the world
-//! tier, the keystone, the rift of the instance and the avatar's nemeses (§14, §14.10). `PETS` is the tamer's companions
+//! tier, the keystone, the rift of the instance, the avatar's nemeses and the ink flood here with
+//! its chests and the avatar's ink (§14, §14.10, §14.11). `PETS` is the tamer's companions
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
 //! (§9.3). Inventory comes with its phase.
 
+use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::endgame;
+use rb_sim_world::zone::systems::flood;
 use rb_sim_world::zone::systems::movement;
 use rb_sim_world::zone::systems::nemesis;
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
@@ -61,16 +64,25 @@ pub const NO_MODE: u8 = 0xFF;
 /// `OwnerPvp.duel_with` outside a duel.
 pub const NO_DUEL: u16 = 0xFFFF;
 /// `world_tier u8 · tier_open u8 · keystone u8 · rift level, state, percent u8 · rift end u32 ·
-/// 3 × nemesis (monster u16 · level u8 · first u8 · second u8 · wire id u16)`.
-const ENDGAME_BYTES: usize = 10 + NEMESES * 7;
+/// 3 × nemesis (monster u16 · level u8 · first u8 · second u8 · wire id u16)`, then the flood:
+/// `end u32 · ink u16 · opened u8 · chests u8 · 6 × (x i16 · z i16)`.
+const ENDGAME_BYTES: usize = 10 + NEMESES * 7 + 8 + INK_CHESTS_MAX * 4;
 /// `OwnerNemesis.monster` of an empty entry.
 pub const NO_NEMESIS: u16 = 0xFFFF;
 /// `OwnerNemesis.id` while the nemesis is not in the world.
 pub const NEMESIS_AWAY: u16 = 0xFFFF;
 /// `OwnerEndgame.rift_level` outside a rift.
 pub const NO_RIFT: u8 = 0xFF;
-/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`.
-const PETS_BYTES: usize = 2 + PET_SLOTS * 10;
+/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`, then
+/// the story companion: `flags, role, picks, free, hp, weapon %, relic % (u8 each) · ready u32`.
+const PETS_BYTES: usize = 2 + PET_SLOTS * 10 + 11;
+/// `OwnerCompanion.flags`.
+pub mod companion_flags {
+    /// The avatar has a story companion.
+    pub const UNLOCKED: u8 = 1 << 0;
+    /// It keeps out of it: a party, a duel or an arena.
+    pub const STEPPED_BACK: u8 = 1 << 1;
+}
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
 /// `target u16 · stop f32`.
@@ -151,6 +163,51 @@ impl Default for OwnerPet {
     }
 }
 
+/// The own story companion (mmo.md §13.10); all zero without one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerCompanion {
+    /// [`companion_flags`].
+    pub flags: u8,
+    pub role: u8,
+    /// The role's taken tree nodes, and the points left to spend.
+    pub picks: u8,
+    pub free: u8,
+    /// Life × 255 (0: down).
+    pub hp: u8,
+    /// The weapon's and the relic's bonus in percent.
+    pub weapon: u8,
+    pub relic: u8,
+    /// The tick a fallen one gets up on, 0 while it is not down.
+    pub ready: u32,
+}
+
+impl OwnerCompanion {
+    fn fill(w: &ZoneWorld, slot: u16, tick: u32) -> Self {
+        let Some(v) = w.companion_view(slot) else {
+            return Self::default();
+        };
+        let percent = |x: f32| (x * 100.0).round().clamp(0.0, 255.0) as u8;
+        let mut flags = companion_flags::UNLOCKED;
+        if v.stepped_back {
+            flags |= companion_flags::STEPPED_BACK;
+        }
+        Self {
+            flags,
+            role: v.role,
+            picks: v.picks,
+            free: v.free,
+            hp: if v.hp > 0.0 {
+                (v.hp.min(1.0) * 255.0).round().max(1.0) as u8
+            } else {
+                0
+            },
+            weapon: percent(v.bonus[0]),
+            relic: percent(v.bonus[1]),
+            ready: ready_tick(tick, v.down),
+        }
+    }
+}
+
 /// The own companions (`pets`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwnerPets {
@@ -159,6 +216,7 @@ pub struct OwnerPets {
     /// Entries the build opens (0 for a class without companions).
     pub slots: u8,
     pub entries: [OwnerPet; PET_SLOTS],
+    pub companion: OwnerCompanion,
 }
 
 impl OwnerPets {
@@ -169,6 +227,7 @@ impl OwnerPets {
         let mut s = Self {
             order: o.order as u8,
             slots: w.pet_slots(slot) as u8,
+            companion: OwnerCompanion::fill(w, slot, tick),
             ..Self::default()
         };
         for (i, (out, e)) in s.entries.iter_mut().zip(o.roster.iter()).enumerate() {
@@ -245,6 +304,42 @@ pub struct OwnerEndgame {
     pub rift_end: u32,
     /// The avatar's nemeses (§14.10), only ever sent to their owner.
     pub nemeses: [OwnerNemesis; NEMESES],
+    /// The ink flood of this zone as the avatar sees it (§14.11).
+    pub flood: OwnerFlood,
+}
+
+/// The ink flood here, with the avatar's own ink.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerFlood {
+    /// The tick the flood ends, 0 without one.
+    pub end: u32,
+    pub ink: u16,
+    /// Bit `i`: the avatar opened chest `i`.
+    pub opened: u8,
+    /// How many of `at` are chests.
+    pub chests: u8,
+    /// Where the chests stand, in half metres.
+    pub at: [(i16, i16); INK_CHESTS_MAX],
+}
+
+impl OwnerFlood {
+    fn fill(w: &ZoneWorld, slot: u16) -> Self {
+        let Some((state, run)) = flood::status(w).and_then(|s| Some((s, s.run()?))) else {
+            return Self::default();
+        };
+        let (ink, opened) = flood::purse(w, usize::from(slot));
+        let mut f = Self {
+            end: u32::try_from(run.end_tick).unwrap_or(u32::MAX).max(1),
+            ink,
+            opened,
+            chests: state.chests().len() as u8,
+            ..Self::default()
+        };
+        for (out, &(x, z)) in f.at.iter_mut().zip(state.chests()) {
+            *out = ((x * 2.0) as i16, (z * 2.0) as i16);
+        }
+        f
+    }
 }
 
 /// One of the avatar's nemeses (§14.10).
@@ -283,6 +378,7 @@ impl Default for OwnerEndgame {
             rift_percent: 0,
             rift_end: 0,
             nemeses: [OwnerNemesis::default(); NEMESES],
+            flood: OwnerFlood::default(),
         }
     }
 }
@@ -292,6 +388,7 @@ impl OwnerEndgame {
         let mut e = Self {
             world_tier: w.config().world_tier,
             tier_open: endgame::tier_open(w, slot),
+            flood: OwnerFlood::fill(w, slot),
             keystone: w.quests(slot).map_or(0, |log| log.keystone),
             ..Self::default()
         };
@@ -775,6 +872,15 @@ impl OwnerState {
                 c.u8(n.second);
                 c.u16(n.id);
             }
+            let f = &e.flood;
+            c.u32(f.end);
+            c.u16(f.ink);
+            c.u8(f.opened);
+            c.u8(f.chests);
+            for (x, z) in f.at {
+                c.u16(x as u16);
+                c.u16(z as u16);
+            }
         }
         if sections & owner_sections::PETS != 0 {
             let p = &self.pets;
@@ -787,6 +893,11 @@ impl OwnerState {
                 c.u8(e.bond);
                 c.u32(e.ready);
             }
+            let x = &p.companion;
+            for v in [x.flags, x.role, x.picks, x.free, x.hp, x.weapon, x.relic] {
+                c.u8(v);
+            }
+            c.u32(x.ready);
         }
         if sections & owner_sections::PURSUIT != 0 {
             c.u16(self.pursuit.target);
@@ -897,6 +1008,7 @@ impl OwnerState {
                 rift_percent: r.u8()?,
                 rift_end: r.u32()?,
                 nemeses: [OwnerNemesis::default(); NEMESES],
+                flood: OwnerFlood::default(),
             };
             for n in &mut s.endgame.nemeses {
                 *n = OwnerNemesis {
@@ -907,6 +1019,20 @@ impl OwnerState {
                     id: r.u16()?,
                 };
             }
+            let mut f = OwnerFlood {
+                end: r.u32()?,
+                ink: r.u16()?,
+                opened: r.u8()?,
+                chests: r.u8()?,
+                ..OwnerFlood::default()
+            };
+            if usize::from(f.chests) > INK_CHESTS_MAX {
+                return Err(DecodeError::BadValue);
+            }
+            for at in &mut f.at {
+                *at = (r.u16()? as i16, r.u16()? as i16);
+            }
+            s.endgame.flood = f;
         }
         if sections & owner_sections::PETS != 0 {
             let mut p = OwnerPets {
@@ -926,6 +1052,16 @@ impl OwnerState {
                     ready: r.u32()?,
                 };
             }
+            p.companion = OwnerCompanion {
+                flags: r.u8()?,
+                role: r.u8()?,
+                picks: r.u8()?,
+                free: r.u8()?,
+                hp: r.u8()?,
+                weapon: r.u8()?,
+                relic: r.u8()?,
+                ready: r.u32()?,
+            };
             s.pets = p;
         }
         if sections & owner_sections::PURSUIT != 0 {

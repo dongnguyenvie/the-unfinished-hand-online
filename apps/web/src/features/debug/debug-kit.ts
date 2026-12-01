@@ -129,6 +129,11 @@ export interface DebugApi {
    */
   pinScale(scale: number, quality?: 'high' | 'medium' | 'low', dpr?: number): number;
   /**
+   * Graphics 'auto' with or without its GPU timer query (off: as on ANGLE Metal, it settles by timing a frame between
+   * two fences, issue 170), then a zone's settle. Returns whether the timer is on.
+   */
+  gpuTimer(on: boolean): boolean;
+  /**
    * Turns held frames on or off (docs/performance.md "Held frames": a still camera redraws only what changed), for
    * A/B measurements and shots. Returns the setting.
    */
@@ -495,6 +500,17 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       const out = view.readProfile();
       view.profile(false);
       return out;
+    },
+    gpuTimer: (on) => {
+      const r = ctx.view().renderer as unknown as {
+        gpuTimer: unknown;
+        kitTimer?: unknown;
+        settle(open: boolean): void;
+      };
+      if (r.kitTimer === undefined) r.kitTimer = r.gpuTimer;
+      r.gpuTimer = on ? r.kitTimer : null;
+      r.settle(true);
+      return !!r.gpuTimer;
     },
     pinScale: (scale, quality, dpr) => {
       ctx.view().renderer.pinScale(scale, quality, dpr);

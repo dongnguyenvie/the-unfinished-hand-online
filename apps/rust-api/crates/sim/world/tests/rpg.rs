@@ -16,6 +16,7 @@ use rb_sim_content::common::{BaseSlot, Difficulty, Element, Rarity, SkillCategor
 use rb_sim_content::ids::{
     AffixId, AspectId, BoonId, ClassId, ItemBaseId, MaterialId, SkillId, StatusId,
 };
+use rb_sim_content::items::ValueFormat;
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::{
@@ -582,15 +583,16 @@ fn rpg_build_resolves_skills_with_rank_scaling_and_upgrades() {
 
     let b2 = compile_build(db(), &sheet.build_input());
     let eb2 = b2.skill_by_key(db(), "emberbolt").unwrap();
+    // Trefoil, the first fork: three bolts, each for 60%.
     assert_close(
         eb2.params.get_by_key(db(), "count").unwrap(),
-        2.0,
+        3.0,
         1e-6,
         "count r3",
     );
     assert_close(
         eb2.params.get_by_key(db(), "coef").unwrap(),
-        coef1 * 1.2,
+        coef1 * 1.2 * 0.6,
         1e-5,
         "coef r3",
     );
@@ -625,7 +627,8 @@ fn rpg_build_adds_ranks_from_gear_and_applies_aspects_after_upgrades() {
     assert_eq!(eb.rank, 2);
     assert_close(
         eb.params.get_by_key(db(), "count").unwrap(),
-        4.0,
+        // The Trefoil fork's three and the aspect's two.
+        5.0,
         1e-6,
         "count",
     );
@@ -640,15 +643,16 @@ fn rpg_build_applies_conditional_modifiers_only_when_active() {
     let mut sheet = CharacterSheet::new_starter(db(), cid, &mut rng, &mut next_uid);
     assert!(sheet.tree.set_by_key(db(), &tree, "unbroken", 1));
 
+    let less = |b: &rb_sim_world::rpg::build::Build| b.totals.add_of(StatId::TauntedLess);
     let mut low = sheet.build_input();
-    low.when = WhenState::default().with(When::ResourceHigh, false);
+    low.when = WhenState::default().with(When::Barrier, false);
     let b_low = compile_build(db(), &low);
-    assert_close(b_low.derived.taken, 1.0, 1e-6, "resource_high=false");
+    assert_close(less(&b_low), 0.0, 1e-6, "no barrier");
 
     let mut high = sheet.build_input();
-    high.when = WhenState::default().with(When::ResourceHigh, true);
+    high.when = WhenState::default().with(When::Barrier, true);
     let b_high = compile_build(db(), &high);
-    assert_close(b_high.derived.taken, 0.85, 1e-6, "resource_high=true");
+    assert_close(less(&b_high), 0.2, 1e-6, "barrier");
     assert!(conds_changed(&b_low, high.when));
     assert!(!conds_changed(&b_low, low.when));
 }
@@ -858,7 +862,8 @@ fn rpg_golden_derived_stats_all_classes_and_weapons() {
             0.014,
             0.0556,
             100,
-            8.0,
+            // Heat is a fill (#205): no `regen` rule, casts add to it.
+            0.0,
         ),
         (
             "strider",
@@ -1030,7 +1035,6 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
 
     let bulwark = db().aspects.get(aspect_id("bulwark").index()).unwrap();
     let trefoil = db().aspects.get(aspect_id("trefoil").index()).unwrap();
-    let glacier = db().aspects.get(aspect_id("glacier").index()).unwrap();
     assert_close(
         aspect_value_unit(bulwark.range, bulwark.format, 0.0, 1),
         0.1,
@@ -1056,10 +1060,10 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         "trefoil_1",
     );
     assert_close(
-        aspect_value_unit(glacier.range, glacier.format, 0.5, 25),
+        aspect_value_unit([0.8, 1.5], ValueFormat::Sec, 0.5, 25),
         1.2604,
         1e-5,
-        "glacier_0.5",
+        "seconds_0.5",
     );
 
     let sword25 = ItemInstance::new(1, base_id("sword"), Rarity::Common, 25);
@@ -1087,11 +1091,13 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         assert_eq!(refund_cost(lvl), cost, "refund_cost({lvl})");
     }
 
-    // 18 skills of four nodes each, then the class's passives and key passives.
+    // Skills of four nodes each (18; the Warden's and Emberwright's 17), then the class's
+    // passives and key passives (the Strider's keys are 3 since Ambusher merged into Night
+    // Walker).
     for (key, nodes) in [
-        ("warden", 89),
-        ("emberwright", 89),
-        ("strider", 88),
+        ("warden", 85),
+        ("emberwright", 85),
+        ("strider", 87),
         ("cyborg", 86),
         ("glossator", 86),
     ] {
@@ -1129,31 +1135,41 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     assert_eq!(eb.rank, 4);
     assert_close(
         eb.params.get_by_key(db(), "coef").unwrap(),
-        2.99,
+        // 2.34 at rank 4, at the Trefoil fork's 60%.
+        1.404,
         1e-5,
         "eb coef",
     );
+    // A fill skill (#205): no cost; it adds Heat, whatever its rank, and has a cooldown.
+    assert_eq!(eb.params.get_by_key(db(), "cost"), None, "eb cost");
     assert_close(
-        eb.params.get_by_key(db(), "cost").unwrap(),
-        26.0,
+        eb.params.get_by_key(db(), "fill").unwrap(),
+        15.0,
         1e-5,
-        "eb cost",
+        "eb fill",
+    );
+    assert_close(
+        eb.params.get_by_key(db(), "cooldown").unwrap(),
+        3.0,
+        1e-5,
+        "eb cooldown",
     );
     assert_close(
         eb.params.get_by_key(db(), "count").unwrap(),
-        4.0,
+        // The Trefoil fork's three and the aspect's two.
+        5.0,
         1e-5,
         "eb count",
     );
     assert_close(
         eb.params.get_by_key(db(), "explode").unwrap(),
-        2.08,
+        2.6,
         1e-5,
         "eb explode",
     );
     assert_close(
         eb.params.get_by_key(db(), "explodeCoef").unwrap(),
-        0.65,
+        0.975,
         1e-5,
         "eb explodeCoef",
     );

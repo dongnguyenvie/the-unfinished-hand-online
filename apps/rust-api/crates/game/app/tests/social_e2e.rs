@@ -288,6 +288,9 @@ impl Node {
         let thread = std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
+                // As the game server's side runtime (bins/game): a zone is built on it, and a debug build
+                // overflows tokio's 2 MiB default there.
+                .thread_stack_size(8 << 20)
                 .enable_all()
                 .build()
                 .unwrap();
@@ -391,6 +394,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
             gems: BTreeMap::new(),
             potions: 3,
             potion_tier: 1,
+            companion: Default::default(),
             journey: JourneyDto::default(),
             flags: Vec::new(),
             tally: TallyDto::default(),
@@ -484,6 +488,7 @@ async fn say(ws: &mut Ws, channel: ChatChannel, target: Option<&str>, text: &str
             channel,
             target: target.map(uuid_bytes),
             text,
+            loc: None,
         },
         &mut buf,
     )

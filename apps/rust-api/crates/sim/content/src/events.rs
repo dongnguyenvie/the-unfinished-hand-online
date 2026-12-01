@@ -347,3 +347,72 @@ pub struct DailyPoolDef {
     #[serde(default)]
     pub requires: Condition,
 }
+
+/// Ink chests one flood places, at most (the owner state carries this many places).
+pub const INK_CHESTS_MAX: usize = 6;
+
+/// How a flooded zone spawns. The monster pool and the training spots' `channel_cap` still
+/// bound it.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FloodDensity {
+    /// The ambient monsters kept around each avatar, times this.
+    pub ambient_cap_mul: f32,
+    /// Monsters added to each ambient pack.
+    pub ambient_pack_add: u8,
+    /// Monsters added to each training spot pack.
+    pub spot_pack_add: u8,
+    /// Packs added to what each training spot keeps.
+    pub spot_extra_packs: u8,
+    /// Added to the chance a pack is led by an elite.
+    pub elite_chance: f32,
+}
+
+/// Ink drops a kill pays to each hero with credit, by rank. A champion counts as an elite.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FloodInk {
+    pub normal: u16,
+    pub elite: u16,
+    pub boss: u16,
+}
+
+/// The ink chests of a flooded zone. Each hero opens each chest once per flood.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FloodChests {
+    /// Chests placed (1..=[`INK_CHESTS_MAX`]).
+    pub count: u8,
+    /// Ink drops one opening costs.
+    pub cost: u16,
+    /// How near a hero stands to open one.
+    pub range: f32,
+    /// The least distance between two chests.
+    pub gap: f32,
+    /// The chances of a legendary and of a rare item; the rest is magic.
+    pub legendary_chance: f32,
+    pub rare_chance: f32,
+}
+
+/// One band's flood: each occurrence of `schedule` floods the next zone of the list.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FloodDef {
+    /// `every` only: occurrence `n` floods `zones[n % len]`.
+    pub schedule: Schedule,
+    pub zones: Vec<ZoneId>,
+}
+
+/// The ink flood (`content/ink_flood.json`, mmo.md §14.11): a timed takeover of one
+/// overworld zone of each band. One block, not rows; no `floods` turns it off.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InkFloodRules {
+    pub duration_s: u32,
+    /// Minutes before a flood that it is announced.
+    pub warn_min: u8,
+    pub density: FloodDensity,
+    pub ink: FloodInk,
+    pub chests: FloodChests,
+    pub floods: Vec<FloodDef>,
+}

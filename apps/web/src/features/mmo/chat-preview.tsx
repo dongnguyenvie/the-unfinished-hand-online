@@ -163,6 +163,7 @@ function PreviewLine({ l }: { l: ChatEntry }) {
     <span class={`chat-preview-line ${channelClass(l.channel)}${fresh ? ' fresh' : ''}`}>
       <span class="chat-tag">{chatTag(l.channel)}</span> {l.guildTag && `[${l.guildTag}] `}
       {who && <b>{who}: </b>}
+      {l.loc && <span aria-hidden="true">📍 </span>}
       {l.text}
     </span>
   );

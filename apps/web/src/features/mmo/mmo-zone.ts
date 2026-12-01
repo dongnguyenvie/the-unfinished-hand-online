@@ -22,7 +22,16 @@ import {
 import {
   CREATURES,
   FX_COLORS,
+  ELEMENT_FX,
   castSkillFx,
+  checkSkillFxBudget,
+  newSkillCastFx,
+  petFellFx,
+  petMendFx,
+  petSummonedFx,
+  skillFxBlast,
+  skillFxHit,
+  skillFxIndex,
   GEAR_PIECES,
   creatureFromRow,
   hourName,
@@ -34,7 +43,6 @@ import {
   type PencilEntity,
   type PencilScene,
   type PencilView,
-  type Vec3,
 } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
@@ -48,21 +56,38 @@ import { AvatarPlates } from './avatar-plates';
 import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
-import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
+import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
-import { applyHeroLook, applyNpcLook, applyPetLook } from './mmo-looks';
+import { applyHeroLook, applyNpcLook, applyPetLook, CONTENT_NPC } from './mmo-looks';
+import { PetSightings } from './pet-sightings';
 import type { Pets } from './pets';
+import type { Companion } from './companion';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
+import { ResourceBar } from './resource-bar';
+import { ResourceFx } from './resource-fx';
 import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
+import { learnedNeeds } from './skill-change';
 import { skillIcon } from './skill-icons';
-import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
+import { SlotCooldowns } from './slot-cooldowns';
+import {
+  cycleFoe,
+  Foes,
+  keepOrPick,
+  nearestFoe,
+  pickRange,
+  PICK_RANGE_DEFAULT,
+  PICK_RANGE_MIN,
+  TAB_RANGE,
+} from './target-pick';
+import { touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
+import { ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
@@ -71,6 +96,9 @@ const HOLD_EVERY = 0.14;
 /** A right click moves at most this many px, or it is a camera drag. */
 const CLICK_SLOP = 4;
 /** A finger held this long (ms) on a player opens the menu, and may stray this many px. */
+/** How long a slot's ready flash and proc highlight last, seconds (their CSS animations). */
+const READY_FLASH_S = 0.5;
+const PROC_S = 1.6;
 const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 10;
 /** A click on a player this close swings without walking up first. */
@@ -79,6 +107,8 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** A story companion's `EntityInfo` def is this plus its role (`companion::COMPANION_KIND`): a person, not a pet. */
+const STORY_COMPANION = 0x100;
 /** An avatar's `EntityInfo.value`: the party id, and the weapon's upgrade level from this bit (its glow). */
 const AVATAR_UPGRADE_SHIFT = 16;
 /** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
@@ -107,8 +137,10 @@ const ZEV_MEDITATION = 27;
 const FOCUS_RANGE = 30;
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind). */
+const ZEV_TELEGRAPH = 0;
 const ZEV_DAMAGE = 1;
 const ZEV_MISS = 2;
+const ZEV_MONSTER_DIED = 3;
 const ZEV_XP = 5;
 const ZEV_LEVEL_UP = 6;
 const ZEV_AVATAR_DIED = 7;
@@ -126,6 +158,8 @@ const ZEV_PET_HURT = 43;
 const ZEV_PET_FELL = 44;
 const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
+/** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
+const ZEV_RECALL = 48;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -138,18 +172,17 @@ function finalClose(code: number): boolean {
 }
 
 /** `event_flags` bits. */
+const EFLAG_FROM_MONSTER = 1 << 0;
+const EFLAG_TO_MONSTER = 1 << 1;
 const EFLAG_CRIT = 1 << 2;
+const EFLAG_DOT = 1 << 3;
 const EFLAG_QUIET = 1 << 5;
 
-/** Element colors for missiles and FX (physical, fire, frost, storm, poison, shadow). */
-const ELEM_COLORS: readonly Vec3[] = [
-  FX_COLORS.WHITE,
-  FX_COLORS.FLAME,
-  FX_COLORS.FROST,
-  FX_COLORS.SKY,
-  FX_COLORS.POISON,
-  FX_COLORS.VIOLET,
-];
+/** The effect recipe of every skill and fork, by number (`skill * 3 + fork`). */
+const SKILL_FX_TABLE = skillFxIndex(content.SKILL_KEYS, content.SKILL_INFO);
+if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
+  checkSkillFxBudget(content.SKILL_KEYS, SKILL_FX_TABLE, (i) => story.SKILLS[i]?.category ?? '');
+}
 
 /** A click on a quest prop reaches this far past its spot's range; one on the ground this far from the spot. */
 const PROP_REACH = 1.2;
@@ -261,6 +294,7 @@ export interface MmoZoneOptions {
   /** Auto-walk to quests and the map pin (client spec §9.6). */
   walk: AutoWalk;
   pets: Pets;
+  companion: Companion;
   content: ContentText;
   ticket: ZoneTicket;
   heroName: string;
@@ -269,6 +303,8 @@ export interface MmoZoneOptions {
   frameRate: number;
   /** Health bars over heroes, own included (`MmoZoneHandle.setHealthBars` changes it). */
   healthBars: boolean;
+  /** The Settings switch "Screen shake and hit pause" (`MmoZoneHandle.setImpactMotion` changes it). */
+  impactMotion: boolean;
   /** Our own hero's health bar whatever `healthBars` says (`MmoZoneHandle.setOwnBar` changes it). */
   ownBar: boolean;
   onDeadChange(dead: boolean): void;
@@ -307,17 +343,28 @@ export interface MapFrame {
   frame: number;
   /** A dungeon's way out (`ZoneGround`), or `null`. */
   exit: { x: number; z: number } | null;
+  /** This zone is in an ink flood (mmo.md §14.11), and the chests not opened yet. */
+  flooded: boolean;
+  chests: readonly { x: number; z: number }[];
 }
 
 export interface MmoZoneHandle {
   respawn(): void;
+  /** The zone map's teleport to the attuned waystone of zone `ow:<zx>:<zz>` (§7.1); stops an auto-walk, which
+   *  would break the channel. */
+  travel(zx: number, zz: number): void;
   /** Caps the frames drawn a second (0: every display refresh), `Engine.setFrameRate`. */
   setFrameRate(fps: number): void;
   /** Settings > Health bars over heroes (issue 110). */
   setHealthBars(on: boolean): void;
+  /** Camera shake and hit pause, on or off. */
+  setImpactMotion(on: boolean): void;
   /** The touch HUD without its player frame: our own health bar always shows over the hero (client.md §9.5). */
   setOwnBar(on: boolean): void;
   useSlot(i: number): void;
+  /** Points at bar slot `i` for a moment: the hook for a combo or upgrade proc. The server sends no proc event yet,
+   *  so nothing calls it. */
+  procSlot(i: number): void;
   /** The touch Attack button: the prompt's use or talk, else the target or the nearest foe (client.md §9.5). */
   attack(): boolean;
   /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next foe on the screen. */
@@ -406,6 +453,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   avatarPlates.bars = opts.healthBars;
   avatarPlates.ownBar = opts.ownBar;
+  view.impactMotion = opts.impactMotion;
   const bubbles = new ChatBubbles(view, opts.plateRoot);
   const mapFrame: MapFrame = {
     x: 0,
@@ -416,6 +464,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     partyN: 0,
     frame: 0,
     exit: null,
+    flooded: false,
+    chests: endgame.flood.blips,
   };
   const ui = document.getElementById('ui') ?? opts.plateRoot;
   // The guide arrow walks the hero to the goal it points at.
@@ -469,6 +519,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotDropClass = new Uint8Array(N);
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
+  const impact = new ZoneImpact(view, plates, slots, slotKind);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
@@ -502,6 +553,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   let fadeGoal = 1;
+  // Filled for every cast, so drawing one allocates nothing.
+  const castFx = newSkillCastFx();
   let ownId = 0;
   let targetSlot = -1;
   let targetGen = 0;
@@ -527,14 +580,25 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let backDue = true;
   const barSkills = new Int32Array(6).fill(-1);
   const barReady = new Uint32Array(6);
-  const barMaxCd = new Float32Array([0.4, 4, 6, 8, 1.2, 1.2]);
+  const barCd = new SlotCooldowns();
+  let costsOf: readonly number[] | null = null;
+  let costsBar = '';
   const firedUntil = new Float32Array(6);
+  const readyUntil = new Float32Array(6);
+  const procUntil = new Float32Array(6);
   let lastSlotsBuilt = '';
   const decoder = new TextDecoder();
   const nameBytes = new Uint8Array(24);
   const plateActors: never[] = [];
 
   const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
+  const resourceBar = new ResourceBar(opts.heroClass, contentText);
+  const resourceFx = new ResourceFx(opts.heroClass);
+  view.heldMarks = resourceFx;
+  const petsSeen = new PetSightings(slots, slotValues);
+  view.fx.casts.companions = petsSeen.collect;
+  /** Which avatar slots are the player's party: their casts are drawn in full however far (skill-effects.md §6.3). */
+  const partySlots: boolean[] = [];
   const adapter = new PencilRendererAdapter(view, scene);
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -557,6 +621,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (kind === 10 || kind === 11) {
       pKind = 'missile';
       archetype = 'arrow';
+    } else if (kind === KIND_PET && archDef >= STORY_COMPANION) {
+      pKind = 'npc';
+      archetype = 'humanoid';
     } else if (kind === KIND_PET) {
       // A tamer companion: its archetype is its `pets.json` key (pet-archetypes.js).
       archetype = content.PET_KEYS[archDef] ?? 'blotmastiff';
@@ -592,10 +659,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.rank = rank;
     } else if (kind === 8) {
       applyNpcLook(e, def, rank);
+    } else if (kind === KIND_PET && def >= STORY_COMPANION) {
+      applyNpcLook(e, content.NPC.corvin, CONTENT_NPC);
     } else if (kind === KIND_PET) {
       applyPetLook(e, def);
     } else if (kind === 10 || kind === 11) {
-      const elemCol = ELEM_COLORS[def % ELEM_COLORS.length] ?? FX_COLORS.WHITE;
+      const elemCol = ELEMENT_FX[def % ELEMENT_FX.length] ?? FX_COLORS.WHITE;
       e.colors[0] = elemCol;
       e.colors[1] = elemCol;
       e.colors[2] = elemCol;
@@ -644,12 +713,33 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.slots.value = defs;
   };
 
+  /** What each skill slot asks of the resource (its cost, or a spender's least) and whether it is there. The costs are worked out again only when the bar or
+   *  the tree changes; gear that changes a cost is not counted (the server decides). */
+  const slotCosts = (res: number): void => {
+    const ranks = economy.tree.peek();
+    if (ranks !== costsOf || costsBar !== lastSlotsBuilt) {
+      costsOf = ranks;
+      costsBar = lastSlotsBuilt;
+      const tree = story.SKILL_TREES[economy.classRow] ?? [];
+      for (let i = 0; i < 4; i++) {
+        const skill = barSkills[i] ?? -1;
+        const needs = skill < 0 ? null : learnedNeeds(tree, ranks, skill);
+        (hud.cost[i] as (typeof hud.cost)[number]).value = needs ? Math.max(needs.cost, needs.min) : 0;
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      // The shown resource is rounded: within half a point the server decides.
+      (hud.dry[i] as (typeof hud.dry)[number]).value = (hud.cost[i]?.peek() ?? 0) > res + 0.5;
+    }
+  };
+
   const onZoneOwner = (w: Uint32Array): void => {
     currentTick = w[ZONE_OWNER.TICK] ?? 0;
     social.onOwner(w);
     economy.setGold(w[ZONE_OWNER.GOLD] ?? 0);
     endgame.onOwner(w, serverTickHz);
     opts.pets.onOwner(w, currentTick, serverTickHz);
+    opts.companion.onOwner(w, currentTick, serverTickHz);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -663,6 +753,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.maxHp.value = maxHp;
     hud.mana.value = res;
     hud.maxMana.value = maxRes;
+    resourceBar.update(res, maxRes);
+    resourceFx.owner(
+      bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
+      maxHp,
+    );
+    resourceFx.build(economy.tree.peek(), economy.worn.peek());
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -677,13 +775,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     barReady[4] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
     barReady[5] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
+    barCd.owner(barSkills, barReady, currentTick, serverTickHz);
     buildHotbar();
     economy.setOwner(level, xp, barSkills);
+    slotCosts(res);
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
+    impact.begin(ownId, ownZFlags, targetSlot, scene.player);
     for (let i = 0; i < count; i++) {
       const at = i * ZONE_EVENT_WORDS;
       const head = words[at] ?? 0;
@@ -701,12 +802,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
-        const crit = (flags & EFLAG_CRIT) !== 0;
-        const hurt = other === ownId;
-        plates.float(null, x, y, z, String(value), hurt ? 'hurt' : crit ? 'crit' : '');
+        impact.damage(flags, actor, other, x, y - 1.1, z, a, value);
         const ent = slots[other];
         if (ent) ent.flash = 1;
-        view.fx.hit(x, y - 0.3, z, hurt ? FX_COLORS.RED : FX_COLORS.GOLD, crit);
+        // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
+        if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
+          skillFxHit(view.fx, actor, ent, (flags & EFLAG_CRIT) !== 0);
+        }
+      } else if (kind === ZEV_TELEGRAPH) {
+        impact.telegraph(actor, other, x, y - 1.1, z, a, b, value);
+      } else if (kind === ZEV_MONSTER_DIED) {
+        impact.monsterDied(actor, other, x, y - 1.1, z);
       } else if (kind === ZEV_MISS) {
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
       } else if (kind === ZEV_XP && actor === ownId) {
@@ -732,11 +838,26 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_QUEST) {
         // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
         if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
+        else if (value === QUEST_CODE.inkWarn) endgame.flood.onWarn(other, b);
+        // The flood's start and end are the zone's (no avatar); a chest's answer is the asker's.
+        else if (value === QUEST_CODE.ink) endgame.flood.onNote(other, actor === ownId, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
         else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
+      } else if (kind === ZEV_RECALL && actor === ownId) {
+        if (flags === 1) {
+          const seconds = story.WAYSTONE_CAST_S;
+          showToast(t('zone.recall.start', { seconds }), '', seconds);
+        } else if (flags === 2) {
+          // As after a respawn: the camera crosses to the new spot under a short fade.
+          scene.fade = 0.2;
+          fadeGoal = 1;
+          showToast(t('zone.recall.done', { gold: value }), '', 2.5);
+        } else {
+          showToast(t('zone.recall.cancelled'), '', 2.5);
+        }
       } else if (kind === ZEV_MEDITATION && actor === ownId) {
         showToast(t(value === 1 ? 'toast.meditation.start' : 'toast.meditation.stop'), '', 2.5);
       } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
@@ -748,29 +869,50 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
         const info = content.SKILL_INFO[value];
-        const key = content.SKILL_KEYS[value];
-        if (info && key) {
-          const caster = slots[actor] ?? null;
-          castSkillFx(view.fx, view.world, key, info[2], info[1], info[5], caster, x, z, a, b);
+        if (info) {
+          // SkillCast `flags`: the fork in bits 0–1, the hit delay in 10 ms steps in bits 2–7.
+          const fork = flags & 3;
+          castFx.recipe = SKILL_FX_TABLE[value * 3 + (fork < 3 ? fork : 0)] ?? 0;
+          castFx.delay = (flags >>> 2) / 100;
+          castFx.behavior = info[2];
+          castFx.element = info[1];
+          castFx.radius = info[5];
+          castFx.actor = actor;
+          castFx.own = actor === ownId;
+          castFx.party = partySlots[actor] === true;
+          castFx.dist = Math.hypot(x - scene.player.x, z - scene.player.z);
+          castFx.caster = slots[actor] ?? null;
+          castFx.target = slots[other] ?? null;
+          castFx.x = x;
+          castFx.z = z;
+          castFx.ax = a;
+          castFx.az = b;
+          castSkillFx(view.fx, view.world, castFx);
+          if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
         }
       } else if (kind === ZEV_BLAST) {
-        const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
+        const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
+        skillFxBlast(view.fx, view.world, actor, x, z, value);
+        if (actor === ownId) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_CHAIN) {
-        view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
+        impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_PET_SUMMONED) {
-        view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
-        view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
+        if (!petSummonedFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z)) {
+          view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
+          view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
+        }
       } else if (kind === ZEV_PET_HURT && (flags & EFLAG_QUIET) === 0) {
         plates.float(null, x, y - 0.3, z, String(value), '');
         const ent = slots[other];
         if (ent) ent.flash = 1;
       } else if (kind === ZEV_PET_FELL) {
         view.fx.dust(x, y - 0.9, z, 8);
+        petFellFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z);
       } else if (kind === ZEV_PET_MEND) {
-        view.fx.sparkle(x, y - 0.3, z, FX_COLORS.LEAFY, 5);
+        petMendFx(view.fx, view.world, x, z);
       } else if (kind === ZEV_TYPING) {
         // A muted player's dots stay hidden, like their lines.
         if (actor !== ownId) bubbles.typing(actor, value === 1 && !social.isMuted(slotNames[actor] ?? ''), scene.time);
@@ -879,6 +1021,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     social.pick.value = null;
     walk.goTo(p.name, e.x, e.z, '');
   };
+  // Shared locations (issue 305): the point a share sends, and a chip's Go there / Show the way.
+  social.heroAt = () => (mapFrame.frame > 0 ? { x: Math.round(mapFrame.x), z: Math.round(mapFrame.z) } : null);
+  social.onShareWalk = (loc, name, mode) => {
+    if (dead) return;
+    const label = t('social.share.label', { name });
+    walk.go({ x: loc.x, z: loc.z, reach: REACH_NPC, label, zone: -1, quest: -1, pin: false, zoneKey: loc.key }, mode);
+  };
   // A say line puts a bubble over its speaker, found by name among the avatars in view (one scan per line).
   social.onSay = (name, text) => {
     for (let s = 0; s < N; s++) {
@@ -962,9 +1111,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return hostiles.indexOf(targetSlot) >= 0 || canHurt(targetSlot);
   };
 
+  const screenAt = { x: 0, y: 0, w: 0 };
+  const onScreen = (x: number, z: number): boolean =>
+    view.project(x, ground(x, z) + 1, z, screenAt) &&
+    screenAt.x >= 0 &&
+    screenAt.x <= 1 &&
+    screenAt.y >= 0 &&
+    screenAt.y <= 1;
+
   /**
    * The player auto-target picks in PK, or -1: the duel opponent while a duel is on (before any monster, the
-   * targeted one too, within Tab's reach), else the nearest hostile player within `range`.
+   * targeted one too, within Tab's reach), else the nearest hostile player within `range` (on touch within the
+   * shorter pick range, and on the screen).
    */
   const pickRival = (range: number): number => {
     fillHostiles();
@@ -972,14 +1130,28 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const duel = social.duelFoe();
     const px = scene.player.x;
     const pz = scene.player.z;
-    if (duel >= 0) return nearestFoe(hostiles, px, pz, TAB_RANGE, duel);
-    return nearestFoe(hostiles, px, pz, range, -1);
+    // In a duel the opponent is the only hostile.
+    if (duel >= 0) return nearestFoe(hostiles, px, pz, TAB_RANGE);
+    const touch = touchMode.peek();
+    if (touch) hostiles.markSeen(onScreen);
+    return nearestFoe(hostiles, px, pz, pickRange(range, touch), touch);
   };
 
   /**
-   * A skill key with no live foe targeted picks one within the skill's reach (client.md §9.5): the same picker as Tab
-   * and the touch Attack. In PK a hostile player comes first (the duel opponent before all), then the nearest
-   * monster; with no PK a player is never picked. A targeted player keeps the aim.
+   * The monster an action with `skill` (an id, or -1) fights: the targeted one or another (`keepOrPick`), picking
+   * within `range` on desktop. Read at input rate.
+   */
+  const pickMonster = (range: number, skill: number): number => {
+    const touch = touchMode.peek();
+    if (touch) foes.markSeen(onScreen);
+    const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
+    return keepOrPick(foes, scene.player.x, scene.player.z, range, reach, targetSlot, touch);
+  };
+
+  /**
+   * A skill key picks a foe when no target holds (client.md §9.5): none, or a monster that `keepOrPick` gives up for
+   * a nearer one. The same picker as the touch Attack. In PK a hostile player comes first (the duel opponent before
+   * all), then the nearest monster; with no PK a player is never picked. A targeted player keeps the aim.
    */
   const pickForSkill = (skill: number): void => {
     const cur = targetSlot >= 0 ? slots[targetSlot] : null;
@@ -987,15 +1159,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
     const range = reach > 0 ? Math.max(reach, PICK_RANGE_MIN) : PICK_RANGE_DEFAULT;
     const duel = social.duelFoe() >= 0;
-    if (!duel && targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
+    const s = pickMonster(range, skill);
+    const holds = targetSlot >= 0 && s === targetSlot;
+    if (!duel && holds) return;
     const r = pickRival(range);
     if (r >= 0) {
       targetPlayer(r);
       return;
     }
-    if (targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
-    const s = nearestFoe(foes, scene.player.x, scene.player.z, range, -1);
-    if (s >= 0) targetFoe(s, false);
+    if (s >= 0 && !holds) targetFoe(s, false);
   };
 
   const useSlot = (i: number): void => {
@@ -1177,19 +1349,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     return true;
   };
-  const screenAt = { x: 0, y: 0, w: 0 };
-  const onScreen = (x: number, z: number): boolean =>
-    view.project(x, ground(x, z) + 1, z, screenAt) &&
-    screenAt.x >= 0 &&
-    screenAt.x <= 1 &&
-    screenAt.y >= 0 &&
-    screenAt.y <= 1;
 
   /**
    * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the targeted player
-   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster), else the
-   * current target while it is a live monster, else the nearest within reach; then the hero walks up and attacks (a
-   * click on it). False when there was nothing to do.
+   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster, and before a
+   * monster other than the one that holds), else the monster `keepOrPick` gives: the current one or a nearer one;
+   * then the hero walks up and attacks (a click on it). False when there was nothing to do.
    */
   const attack = (): boolean => {
     if (dead) return false;
@@ -1200,14 +1365,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       strike(targetSlot);
       return true;
     }
-    const keep = targetSlot >= 0 && foes.indexOf(targetSlot) >= 0;
+    const s = pickMonster(PICK_RANGE_DEFAULT, barSkills[0] ?? -1);
+    const keep = targetSlot >= 0 && s === targetSlot;
     const r = duel || !keep ? pickRival(PICK_RANGE_DEFAULT) : -1;
     if (r >= 0) {
       targetPlayer(r);
       strike(r);
       return true;
     }
-    const s = nearestFoe(foes, scene.player.x, scene.player.z, PICK_RANGE_DEFAULT, targetSlot);
     if (s < 0) return false;
     goalOn = false;
     targetFoe(s, true);
@@ -1597,6 +1762,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     questMarks.begin();
     questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
+    petsSeen.reset();
     foes.clear();
     rivals.clear();
     for (let slot = 0; slot < cap; slot++) {
@@ -1749,12 +1915,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 ? (monsterNames[archDef] ?? '')
                 : (slotNames[slot] as string);
           hud.targetPlayer.value = kind === 6 && slot !== ownId;
+          hud.targetRank.value = kind === 7 ? e.rank : 0;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
       }
+      // A story companion is a person, not part of a pack.
+      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) petsSeen.see(slot);
       if (kind === 6) {
         slotLevels[slot] = level;
+        partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
+        impact.avatar(slot, archDef, zflags);
         const name = slotNames[slot] as string;
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac, slot, (zflags & ZFLAG_PARTY) !== 0);
@@ -1817,6 +1988,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     mapFrame.x = ownEntity.x;
     mapFrame.z = ownEntity.z;
     mapFrame.yaw = ownEntity.yaw;
+    mapFrame.flooded = endgame.flood.active.peek();
+    endgame.flood.nearAt(ownEntity.x, ownEntity.z);
     mapFrame.frame++;
     quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
     questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
@@ -1825,6 +1998,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       hud.targetName.value = '';
       hud.targetLevel.value = 0;
       hud.targetPlayer.value = false;
+      hud.targetRank.value = 0;
       if (social.targeted.peek()) social.noteTarget(null, false);
     }
 
@@ -1833,10 +2007,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.clock.value = HOUR_TEXT[hName] ?? hName;
     for (let i = 0; i < 6; i++) {
       const readyTick = barReady[i] ?? 0;
-      const leftSec = readyTick > currentTick ? (readyTick - currentTick) / serverTickHz : 0;
-      const maxCd = barMaxCd[i] ?? 1;
-      (hud.cool[i] as (typeof hud.cool)[number]).value =
-        maxCd > 0 && leftSec > 0 ? quant(Math.min(1, leftSec / maxCd), 0.02) : 0;
+      const left = barCd.share(i, readyTick, currentTick);
+      if (barCd.ended(i, left)) readyUntil[i] = scene.time + READY_FLASH_S;
+      // A sweep never reads as ready while a tick is left.
+      (hud.cool[i] as (typeof hud.cool)[number]).value = left > 0 ? Math.max(0.02, quant(left, 0.02)) : 0;
+      (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
+      (hud.proc[i] as (typeof hud.proc)[number]).value = scene.time < (procUntil[i] ?? 0);
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }
 
@@ -2025,7 +2201,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // The duel grounds of the zone: fixed, so built once; the story's props are added to them.
   const grounds = new DuelGrounds(ticket.zone.key, (x, z) => view.surfaceAt(x, z));
   scene.grounds = grounds.centres;
-  scene.props = grounds.list;
+  // What stands besides the figures: the duel grounds, the story's props and the ink chests.
+  let storyList: readonly PencilEntity[] = [];
+  const standing = (): void => {
+    const ink = endgame.flood.props;
+    scene.props = storyList.length || ink.length ? [...grounds.list, ...storyList, ...ink] : grounds.list;
+  };
+  endgame.flood.bind(
+    sendAction,
+    contentText,
+    (x, z) => view.surfaceAt(x, z),
+    (line) => social.announce(line),
+  );
+  scene.inkChests = endgame.flood.blips;
+  endgame.flood.onProps = standing;
+  standing();
   if (ticket.zone.key === STORY_ZONE) {
     const props = new StoryProps((x, z) => view.surfaceAt(x, z));
     const mending = new Mending(quests.characterId);
@@ -2034,7 +2224,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       props.update(quests.storySeen(mending));
       if (props.list === shown) return;
       shown = props.list;
-      scene.props = grounds.list.length ? [...grounds.list, ...props.list] : props.list;
+      storyList = props.list;
+      standing();
     });
     storyIds = () => props.ids;
   }
@@ -2156,7 +2347,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
+    travel: (zx, zz) => {
+      walk.stop();
+      sendAction({ kind: 'travel', zx, zz });
+    },
     setFrameRate: (fps) => engine?.setFrameRate(fps),
+    setImpactMotion: (on) => {
+      view.impactMotion = on;
+    },
     setHealthBars: (on) => {
       avatarPlates.bars = on;
     },
@@ -2164,6 +2362,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       avatarPlates.ownBar = on;
     },
     useSlot,
+    procSlot: (i) => {
+      procUntil[i] = scene.time + PROC_S;
+    },
     attack,
     clearTarget,
     cycleTarget,
@@ -2190,6 +2391,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       slotGen.fill(-1);
       infoReqGen.fill(-1);
       ownId = 0;
+      resourceFx.reset();
       targetSlot = -1;
       lostTold = false;
       fresh = true;
@@ -2199,6 +2401,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     },
     dispose: () => {
       zoneGround.dispose();
+      social.leftZone(ticket.zone.key, mapFrame.x, mapFrame.z);
+      social.heroAt = null;
+      social.onShareWalk = null;
       social.onSay = null;
       social.onFollow = null;
       social.onTargetMember = null;
@@ -2227,6 +2432,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       dropLabels.dispose();
       questMarks.dispose();
       questGlow.dispose();
+      impact.dispose();
       engine?.dispose();
     },
   };

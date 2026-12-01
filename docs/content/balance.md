@@ -12,24 +12,28 @@ cd apps/rust-api
 cargo test -p rb_sim_world --test class_dps -- --nocapture
 ```
 
-It takes about a second in a debug build, is deterministic (fixed seeds, no clock) and prints the table below.
+It takes about a second in a debug build, is deterministic (fixed seeds, no clock) and prints the table below. The
+[target band](#target-band-the-number-pass-266) is a second, ignored test.
 
 ## What it measures
 
 - Six classes at levels **30, 60 and 99**. The Cyborg normally starts at 99 with legendary gear; here it is rebuilt
   like the others, so it has a 30 and a 60 row too.
-  the offhand empty), no aspects. The base is the highest-dropping plain base of the class's first weapon and
-  offhand type (a class's own special base counts: the Cyborg's arm cannon is its only weapon; before #201 the
-  Cyborg fought unarmed here); affixes are rolled from a fixed seed per level.
+- **Gear:** one rare of the level per slot (a two-handed weapon leaves the offhand empty), no aspects. The base is the
+  highest-dropping plain base of the class's first weapon and offhand type (a class's own special base counts: the
+  Cyborg's arm cannon is its only weapon; before #201 the Cyborg fought unarmed here); affixes are rolled from a fixed
+  seed per level (and per roll, for the target band).
 - **Build:** every class skill learned at rank 1, no passives (except the Tamer's `full_page`, the third
   companion), no mastery, no boon, all stat points on the class's primary attribute.
 - **Rotation:** a fixed priority list per class (`PLANS`). Each tick the first skill that is off cooldown, affordable
   and (a summon) has room is cast at the nearest foe; the basic attack is the fallback. The bars are the
   starting skills plus the core skills the class leans on (the Cyborg's bar is its starting bar). No defensive or
-  mobility skills, no ultimates (the Cyborg's `scalinglaw` is part of its starting bar). The Tamer comes to the
+  mobility skills, no ultimates (the Cyborg's `scalinglaw` is part of its starting bar). A channel (a `drain`
+  skill: Whirl) is cast only with the resource for its whole length, and not while one runs. The Tamer comes to the
   fight with its companions out: before the clock starts it sketches a mastiff and two finches (a summon has room
-  while a slot is free and its kind is under its cap; the Rapport is refilled for it), then sends them in with `sic`
-  and lashes; the companions' damage counts.
+  while a slot is free and its kind is under its cap; the Rapport is refilled for it), then orders them with `pounce`,
+  `whipcrack` and `sic` and lashes; the companions' damage counts. The Glossator writes Words and casts `read_aloud` only with three of
+  them down.
 - **Single target:** a `cragling` of the hero's level at **boss rank**, 30 s. When it dies a new one steps up, so the
   number is sustained DPS and "boss dead in" is the first kill.
 - **Pack:** eight normal `cragling` of the hero's level in a ring of radius 5. "DPS pack" is the pack's hp over the
@@ -40,63 +44,129 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
 
 ## The gate
 
-The test asserts only loose bounds: every class deals damage, and at each level no class is below **0.25x** or
-above **4x** the median of its level, for single target and for the pack. They are bounds against breakage, not
-a balance target. A change that moves a class out of them on purpose edits `LOW` / `HIGH` (or the plan) in the
-same PR and says why.
+The default test asserts only loose bounds: every class deals damage, and at each level no class is below **0.25x** or
+above **4x** the median of its level (all six classes), for single target and for the pack. They are bounds against
+breakage. A change that moves a class out of them on purpose edits `LOW` / `HIGH` (or the plan) in the same PR and
+says why.
 
-## Today's table (2026-12-01)
+## Target band (the number pass, #266)
+
+Every **creatable** class (all but the Cyborg) stays within **0.80x to 1.25x** of the creatable classes' median, at
+levels 30, 60 and 99, on three numbers: single-target sustained DPS, pack DPS and the **time to the first boss kill**
+(the two ends are the same factor, either way). And no creatable class kills the first boss in under **0.7 s**.
+
+One gear roll is too noisy for a band this tight (a class moves by tens of percent between two rolls of rares), so the
+band is the **mean over 32 gear rolls** of each roll's ratio. It is a second test, ignored by default (about 30 s in a
+debug build). Run it after any balance change; it prints the table below and fails on a miss:
+
+```sh
+cargo test -p rb_sim_world --test class_dps -- --ignored --nocapture
+```
+
+Roll 0 is the single-roll table's gear; on that one roll the same ratios reach 0.70x to 1.62x (Strider and Warden packs
+at 60). Judge a class on the 32-roll mean, not on one cell of the single-roll table.
+
+## Today's table (2026-12-01, after #266)
 
 Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects.
 
 | level | class | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 30 | warden | 1619 | 4.5 s | 2937 | 3.5 s | 1303 / 0 |
-| 30 | emberwright | 2227 | 2.4 s | 2636 | 3.9 s | 1529 / 141 |
-| 30 | strider | 2139 | 2.5 s | 1904 | 5.4 s | 2017 / 230 |
-| 30 | cyborg | 3620 | 1.5 s | 8224 | 1.2 s | 1205 / 0 |
-| 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
-| 30 | glossator | 1671 | 3.5 s | 3545 | 2.9 s | 1125 / 54 |
-| 60 | warden | 6086 | 2.2 s | 10195 | 1.9 s | 1746 / 0 |
-| 60 | emberwright | 8615 | 1.4 s | 5097 | 3.9 s | 1936 / 163 |
-| 60 | strider | 5859 | 2.0 s | 8460 | 2.4 s | 2603 / 0 |
-| 60 | cyborg | 10949 | 1.2 s | 15904 | 1.2 s | 1221 / 0 |
-| 60 | tamer | 5510 | 1.9 s | 6212 | 3.2 s | 10697 / 129 |
-| 60 | glossator | 6461 | 1.8 s | 8114 | 2.5 s | 1005 / 126 |
-| 99 | warden | 14023 | 1.6 s | 15051 | 2.1 s | 1558 / 0 |
-| 99 | emberwright | 17730 | 1.2 s | 8297 | 3.9 s | 2746 / 287 |
-| 99 | strider | 13050 | 1.7 s | 6885 | 4.7 s | 2961 / 408 |
-| 99 | cyborg | 35145 | 1.2 s | 25888 | 1.2 s | 357 / 0 |
-| 99 | tamer | 10517 | 1.7 s | 11985 | 2.7 s | 21328 / 0 |
-| 99 | glossator | 14312 | 1.4 s | 16180 | 2.0 s | 189 / 0 |
+| 30 | warden | 1798 | 3.9 s | 2778 | 3.7 s | 441 / 0 |
+| 30 | emberwright | 2292 | 3.9 s | 2419 | 4.2 s | 1268 / 199 |
+| 30 | strider | 2226 | 2.1 s | 4283 | 2.4 s | 2454 / 0 |
+| 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
+| 30 | tamer | 1934 | 3.2 s | 3738 | 2.8 s | 4361 / 69 |
+| 30 | glossator | 2332 | 2.9 s | 3316 | 3.1 s | 630 / 54 |
+| 60 | warden | 6573 | 2.1 s | 9940 | 2.0 s | 486 / 0 |
+| 60 | emberwright | 7224 | 1.8 s | 6024 | 3.3 s | 1260 / 219 |
+| 60 | strider | 5835 | 1.7 s | 4275 | 4.7 s | 3772 / 158 |
+| 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
+| 60 | tamer | 6461 | 2.1 s | 7363 | 2.7 s | 10347 / 0 |
+| 60 | glossator | 7460 | 2.1 s | 6117 | 3.2 s | 945 / 252 |
+| 99 | warden | 15774 | 1.6 s | 17032 | 1.9 s | 493 / 0 |
+| 99 | emberwright | 17278 | 1.1 s | 15785 | 2.0 s | 1088 / 0 |
+| 99 | strider | 12703 | 1.5 s | 13208 | 2.5 s | 2517 / 0 |
+| 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
+| 99 | tamer | 12308 | 1.5 s | 17978 | 1.8 s | 18748 / 0 |
+| 99 | glossator | 18405 | 1.8 s | 12944 | 2.5 s | 1010 / 165 |
+
+### The band over 32 gear rolls, before and after
+
+Each cell is `before -> after`. "Fastest kill" is the quickest first boss kill of the 32 rolls.
+
+| level | class | DPS single | DPS pack | boss dead in | fastest kill |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 30 | warden | 0.87x -> 0.94x | 1.19x -> 1.23x | **1.42x** -> 1.23x | 2.75 -> 2.40 s |
+| 30 | emberwright | **1.39x** -> 1.13x | 0.86x -> 0.85x | 1.04x -> 1.09x | 2.10 -> 3.00 s |
+| 30 | strider | **0.77x** -> 0.84x | **0.72x** -> 0.84x | 0.96x -> 0.84x | 2.30 -> 2.10 s |
+| 30 | tamer | 0.95x -> 0.88x | 1.00x -> 0.96x | 0.92x -> 1.02x | 1.90 -> 2.75 s |
+| 30 | glossator | 1.23x -> 1.15x | 1.16x -> 1.22x | 0.96x -> 0.92x | 2.75 -> 2.75 s |
+| 60 | warden | 0.86x -> 0.93x | 1.18x -> 1.18x | **1.45x** -> 1.22x | 1.90 -> 1.75 s |
+| 60 | emberwright | **1.37x** -> 1.13x | 0.98x -> 0.89x | **0.78x** -> 0.91x | 1.05 -> 1.20 s |
+| 60 | strider | 0.82x -> 0.95x | **0.78x** -> 0.82x | 1.01x -> 0.89x | 1.50 -> 1.25 s |
+| 60 | tamer | 0.98x -> 0.94x | 1.04x -> 1.12x | **0.69x** -> 0.98x | **0.40** -> 1.50 s |
+| 60 | glossator | 1.18x -> 1.15x | 1.05x -> 1.03x | 1.15x -> 1.07x | 1.80 -> 1.80 s |
+| 99 | warden | 0.81x -> 0.88x | 1.11x -> 1.06x | **1.36x** -> 1.16x | 1.00 -> 1.00 s |
+| 99 | emberwright | **1.48x** -> 1.18x | 0.99x -> 0.93x | 0.87x -> 0.86x | 0.80 -> 0.95 s |
+| 99 | strider | 0.94x -> 1.09x | 0.85x -> 0.87x | 1.03x -> 0.92x | 0.95 -> 0.85 s |
+| 99 | tamer | 0.90x -> 0.84x | 0.96x -> 1.07x | **0.29x** -> 1.07x | **0.15** -> 0.75 s |
+| 99 | glossator | 1.12x -> 1.09x | 1.05x -> 0.99x | 1.19x -> 1.11x | 0.75 -> 0.75 s |
+
+Bold: outside the band (the old numbers had 14 misses, the new ones none).
 
 ## What it shows today
 
-- Damage taken in the single-target run is only the boss's hits on the hero; with ~2 s boss lifetimes at level 60
-  and up, the boss of the test dies before it can do much. Monster hp is low next to a geared hero's damage.
-- The Cyborg (#201: coefficients brought in line with the cannon, which now hits like the heaviest two-handed
-  weapon) is at 1.82× / 1.75× / 2.48× the median single-target DPS at 30 / 60 / 99 and kills the pack in the
-  1.2 s floor (2.93× / 1.92× / 1.99×). With its cannon and the old numbers it was at 73.8× / 48.6× / 36.3×;
-  unarmed, as the table showed before, 0.65× / 0.35× / 0.30×. It is the locked end-game class, so above the
-  median is intended; whether it should be closer to 1× is the owner's call (#207).
-- The Tamer (#199, #200, #202: companions hit with the owner's build and a share of its weapon, three of them out)
-  is at 1.13× / 0.80× / 0.96× the Warden's single-target DPS at 30 / 60 / 99 and 0.91× / 0.60× / 0.73× its pack DPS
-  (each companion hits one target). It was at 0.41× / 0.33× / 0.38× and 0.36× / 0.24× / 0.40×. It still takes the
-  most damage, more than before (the hero stands in lash reach of the boss; its own defence is not part of this
-  change).
-- The Tamer's pet affixes (#203: `petDamage`, `petLife`, `petCrit`, `petHaste`, Tamer-only) joined the rare pool, so
-  its gear in this table rolled differently: 0.98× / 0.91× / 0.75× the Warden single target and 0.85× / 0.61× / 0.80×
-  in packs (it was 1.13× / 0.80× / 0.96×). The other classes did not move. One roll per level is noisy: over four gear
-  seeds, measured before the #201 retune (the test's seed + 0, 1, 5, 6 × 7919; seeds 2, 3, 4 and 7 tripped the
-  gate's own Cyborg bound at 99 then, unrelated),
-  the mean Tamer/Warden single-target ratio is 1.00 / 0.86 / 0.94 before and 0.99 / 0.89 / 0.92 after, every seed
-  between 0.74× and 1.18× either way. The level-99 dip of this seed is its rares rolling almost no damage affix. The
-  table has no aspects, so the four Tamer aspects (cleave, pierce, burst, shield) are not in it.
-- Emberwright leads single target at 99 and falls to the middle in packs; Glossator and Warden lead the packs.
+- **What #266 changed** (numbers only; the list with old and new values is in
+  [decisions.md](../decisions.md)): the Tamer's opener (Pounce and Whipcrack's companion blow) is cut and its sustained
+  damage moved into Lash, Whipcrack's own hit and Sic; the Emberwright's single target is down (Ember Bolt, Ice Lance,
+  Chain Lightning, Inkfall) with Ember Bolt's burst wider and stronger for packs; the Warden's Strike is up and Cleave a
+  little down; the Strider's Quick Shot, Piercing Shot, Arrow Fan and Rain of Arrows are up. The Glossator and the
+  Cyborg have no number change and their rows are the old ones.
+- **The first boss.** The Tamer comes to the fight with full Rapport and its companions beside it, so its opener lands
+  in one half second. With the old numbers one Pounce took 61 % of a level-99 boss and the fastest roll killed it in
+  0.15 s. Now the single-roll table's kill takes 1.5 s and the fastest of 32 rolls 0.75 s, the same as the Glossator's.
+- **The Cyborg** is locked and stays overpowered on purpose ([decisions.md](../decisions.md), #201): on roll 0 it is at
+  1.42× / 1.22× / 1.68× the creatable median single target and 2.48× / 2.60× / 1.64× in packs at 30 / 60 / 99, inside
+  the gate's 4× bound. Its coefficients follow #201 (written like every other class's, no cannon factor) and did not
+  change here. Its four mastery skills cost 80 Compute (#265); the rotation casts Scaling Law only among them.
+- **Spread between gear rolls** is large and is not something a skill number fixes: for one class and level, single
+  rolls run from about 0.4× to 2× of the median (the Strider at 99 is the widest, in both scenarios).
+- **Damage taken** is not balanced here. The Tamer takes by far the most (the hero stands in lash reach of the boss).
+  The dummy boss dies in 1 to 4 s, so it is a weak measure of defence.
+
+### Rotations the table does not play
+
+One-off runs on the #266 numbers (the plan edited by hand, not committed), roll 0, level 30 / 60 / 99:
+
+| Rotation                                    | DPS single            | DPS pack               |
+| ------------------------------------------- | --------------------- | ---------------------- |
+| Warden, the table's (Cleave before Whirl)   | 1798 / 6573 / 15774   | 2778 / 9940 / 17032    |
+| Warden, Whirl before Cleave                 | 1285 / 4307 / 12946   | 3671 / 10463 / 17032   |
+| Warden, Whirl and no Cleave                 | 797 / 2759 / 7011     | 2507 / 5847 / 11159    |
+| Strider, the table's                        | 2226 / 5835 / 12703   | 4283 / 4275 / 13208    |
+| Strider, Longdraw right after the Mark      | 1889 / 6431 / 11993   | 3069 / 9698 / 11159    |
+| Strider, Longdraw after the other spenders  | 2227 / 5727 / 10517   | 2705 / 4142 / 13208    |
+| Strider, Mark, Rain, Longdraw, Quick Shot   | 3211 / 7808 / 16652   | 2896 / 8114 / 12211    |
+| Strider, the table's, Hawk's Eye first      | 2731 / 6742 / 16309   | 4470 / 4467 / 13208    |
+| Emberwright, the table's                    | 2292 / 7224 / 17278   | 2419 / 6024 / 15785    |
+| Emberwright, no Ice Lance                   | 2227 / 6602 / 15776   | 2336 / 6739 / 15785    |
+| Emberwright, the table's, Call the Storm first | 2268 / 7443 / 18837 | 6425 / 13253 / 23970   |
+| Emberwright, the table's, Firestorm first   | 2482 / 8414 / 18635   | 8224 / 26507 / 46229   |
+
+- Whirl, whose numbers were first values (#260), is a pack tool: casting it first trades single target for at most
+  +32 % in the level-30 pack. It was left as it is.
+- The band holds for the table's fixed rotations. The Strider's best single-target list (Mark, Rain of Arrows,
+  Longdraw, Quick Shot) is 31 % to 44 % above its table row: 1.44× / 1.19× / 1.06× the creatable median on roll 0, so
+  at 30 it is above the band.
+- The ultimates that are not in a rotation were not retuned. Firestorm leading the list is far outside the pack numbers
+  of any rotation without one (one cast in the 30 s window, on a 65 s cooldown).
+- No run takes a fork, key passive, aspect or mastery, so those are not measured.
 
 ## Limits
 
-- One gear roll per level and one rotation per class: it shows where a class stands, not its ceiling. Skill
+- One rotation per class (and one gear roll per level in the single-roll table): it shows where a class stands, not
+  its ceiling. Skill
   upgrades, key passives and aspects are not in it yet (issue #206 part 2 adds them to the sim so they can be
   compared against this table).
 - Monsters are `cragling` only, and the hero stands still once in reach: no kiting, no dodging, no boss mechanics.

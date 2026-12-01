@@ -167,6 +167,17 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.key_affixes, "key_affix", &["name", "desc"]);
     each(o, &db.bosses, "boss", &["name"]);
     each(o, &db.pets, "pet", &["name", "desc"]);
+    each(o, &db.companions, "companion", &["name", "desc"]);
+    for c in db.companions.rows() {
+        for n in &c.nodes {
+            for f in ["name", "desc"] {
+                o.push(format!("companion.{}.node.{}.{f}", c.key, n.key));
+            }
+        }
+    }
+    if !db.companions.is_empty() {
+        o.push("companion.corvin.name".to_owned());
+    }
     for b in db.bosses.rows() {
         if matches!(b.rule, BossRule::World { .. }) {
             o.push(format!("boss.{}.warn", b.key));

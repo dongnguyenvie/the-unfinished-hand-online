@@ -29,7 +29,7 @@ export interface HitchStats {
   log: Hitch[];
   /** Every program's first draw since the page started: [ms, name, screen]. */
   firstDraws: [number, string, string][];
-  /** Every other event since the page started (Auto's changes, resizes, zones; the first 500): [ms, what]. */
+  /** Every other event since the page started (Auto's changes, resizes, zones; the last 2000): [ms, what]. */
   events: [number, string][];
 }
 
@@ -38,6 +38,7 @@ const HITCH_MS = 50;
 /** A hitch is named this long after it, when the browser has reported its long animation frames. */
 const SETTLE_MS = 600;
 const RING = 128;
+const EVENTS = 2000;
 
 export interface HitchLog {
   start(): void;
@@ -72,6 +73,11 @@ export function hitchLog(view: () => PencilView, screen: () => string, zoneKey: 
   let heap = 0;
   let zone = '';
 
+  // The last EVENTS events (a long perf bench reads its later windows' too, issue 170).
+  const keepEvent = (e: [number, string]): void => {
+    if (events.length >= EVENTS) events.shift();
+    events.push(e);
+  };
   const event = (what: string): void => {
     const i = evN++ % RING;
     evAt[i] = performance.now();
@@ -112,7 +118,7 @@ export function hitchLog(view: () => PencilView, screen: () => string, zoneKey: 
       zone = z;
       if (z) {
         event(`zone ${z}`);
-        if (events.length < 500) events.push([Math.round(now), `zone ${z}`]);
+        keepEvent([Math.round(now), `zone ${z}`]);
       }
     }
     const h = memory();
@@ -182,7 +188,7 @@ export function hitchLog(view: () => PencilView, screen: () => string, zoneKey: 
         },
         (what) => {
           event(what);
-          if (events.length < 500) events.push([Math.round(performance.now()), what]);
+          keepEvent([Math.round(performance.now()), what]);
         },
       );
       observe();

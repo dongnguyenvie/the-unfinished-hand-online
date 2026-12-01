@@ -24,9 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Ten files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+- Eleven files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
-  `rifts.json`, `nemesis.json`.
+  `rifts.json`, `nemesis.json`, `ink_flood.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -95,6 +95,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A tagged choice is a one-key object, `{"<case>": value}`, or a plain string when the case has no value:
   `{"kill": {"monster": "sproutling"}}`, `{"level_ge": 5}`, `"reach"`, `"always"`, `"done"`.
 - `self` means the caster (`"to": "self"`, `"targeting": "self"`).
+- A status's `cc` is `"stop"` (cannot act), `"slow"` or `"taunt"` (a monster attacks the status's source; only
+  `taunted` carries it, and the sim applies it from the `taunt` skill param, to monsters only).
 - A number that scales (`Num`) is a plain number, or `{"x": m, "add": a, "min": lo, "max": hi, "round": true}`
   (`m·x + a`, `x` the roll or the status potency), or `{"stacks": m}`.
 - `params` is a map of parameter key (from `params.json`) to number.
@@ -110,24 +112,158 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                                   |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`                                                                                                                       |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
 
-Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
-`hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
-actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`, and the tamer's `summon`, `command`,
-`rally`) with data parameters.
+A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`
+or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
+`element { skill, element }` (format 33) makes a skill deal another element: its hits, marks and element tag.
+
+Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit`, `element` or `trigger` (on `cast`,
+`hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`,
+`sketch` and `cast` actions). `sketch` (#189) is `{ pet, count, cap, power, duration, near? }`: it calls `count` sketch
+soldiers of `pet` at `power` (a `Num`, share of a full soldier's life and damage) for `duration` seconds, at most `cap`
+of them out from triggers; `1 <= count <= cap <= 2`. With `near` (format 34, only `on: kill`) it draws only for a foe
+that fell within that many metres of one of the owner's soldiers, where it fell, on the next tick. `cast { skill }`
+(format 34, only `on: cast`) casts `skill` free, aimed where the triggering cast aimed: no cost, cooldown or cast
+triggers, and never a skill whose own status casts for free. A status may carry `effects` (format 34): they hold while
+the status does, gathered into the build like a passive's, a `Num` reading the status's potency. A skill's behaviour is
+one of 19 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap` and `inscribe`) with data
+parameters. A `swap` skill trades places with a partner
+within `range`: `with` 0 takes only a companion of the caster, 1 a sketch soldier too, 2 a monster too; around where the
+partner arrives (`radius`) foes get `knock` and `coef`, a creature then Taunts them (`taunt`), and a swapped monster is
+Stunned (`stun`). Any skill with `charges` holds that many uses, each coming back after `cooldown`, one after another. A
+`status` with `cast_bonus: { pierce }` makes the next `projectile` cast go through that many more foes.
+
+A class **resource** (`classes.json` `resource`, #205, [classes.md §2.1](../docs/content/classes.md#21-resources-205))
+is `{ max, kind: pool | fill, start_full, rules: [...], color }`. A `pool` is spent with a skill's `cost`; a `fill`
+starts at 0, casts add to it and some skills empty it. `rules` is a closed list, each one object with its data
+parameters: `regen { per_s }`, `on_hurt { per_pct }` (per % of life a hit takes), `decay { after, per_s, idle: calm |
+cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `cast`: seconds since the last cast),
+`unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
+tick), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
+`overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
+burns `burn` of max life, then the fill is 0; a vent or consume ends it early), `throttle { below, slow }` (casts
+take `1 + slow` longer under `below` of the max), `point_crit { element, per_point }` (a cast of that element gets
+crit chance for each point held when it starts) and `steady { above, crit, pierce, status }` (at `above` of the max,
+or while `status` holds, a cast gets `crit`, and a core projectile goes through `pierce` more foes). Skills read it
+through **spend parameters** (`params.json`): `cost`
+and `generate` (pools), `fill` (adds on cast), `vent` and `consume` (take up to N, `999` all; `consume` counts as
+spent for `on_spend`), `perUnit` (more damage per point vented or consumed; on a `heal`, also that much of max life
+per point), `bank` (a vent leaves this much), `barrierPerUnit` and `freezePerUnit` (barrier, as a share of max life,
+and seconds of freeze per point) and `minUnit` (cannot cast under N). Against an overflow: `noBurn` (seconds in which
+no cast burns), `overheat` 1 (overflow for the skill's `duration`, without the burn) and `overEcho` (a `blast` cast
+while overflowing falls again at this share). For Breath: `refill` (given back by a `nova`, or by a `leap` when it
+lands), and on a `dash`, `steady` and `nock` (seconds of Steady and of the piercing next shot). A dash's `trail` also
+reads `trailLength` (in dashes; the part beyond one lies behind the start, up to a wall) and `trailHaste`.
+
+More parameters from the Emberwright kit (#261). A `projectile` with `rime` fires no missile: it is a beam of
+`length`, `width` and `ticks` every `gap` that vents its `vent` evenly over the ticks (down to `bank`), each tick
+`perUnit` harder for the Heat taken so far. `explodeBurning` and `explodeChilled` (1) let a missile's `explode` burst
+only on a foe that was Burning, or Chilled or Frozen, when struck. A `chain` has `lastStun` (the jump it ends on Stuns
+this long). A `nova` has `column` (a line that long toward the aim in place of the ring, `width` to each side),
+`barrierPerFoe` (Barrier, a share of max life, for each foe it leaves Frozen, at most 5) and, on its own barrier,
+`reflect` with `reflectChill` (what comes back is the skill's element and Chills). A `zone` has `eye` and `eyeMore`
+(what is within `eye` of its centre takes that much more). A `blast` with `onFoes` 1 spreads its circles over the foes
+within `scatter`, nearest first (at most 16); each follows its foe until it lands and takes the nearest other when that
+one fell. `strikeVent` vents that much as each circle lands. Any skill: `unitsPerCount` (one more `count` for each
+that much resource held at the cast), `splitAt` and `split` (venting or consuming that much raises `count` and `heads`
+to `split`), and `freezeAt` and `freezeFor` (consuming that much, a **frost** cast Freezes that long). A trigger's
+`resource` action with a negative amount is a **vent** (it ends an overflow). The stats `overflowSeconds` and
+`overflowBurnLess` lengthen an overflow and cut its burn, `overflowNova` starts one with a fire nova of that weapon
+share (4 m), `ventAtFull` replaces the overflow by venting that much as a nova of `ventNova` weapon share,
+`ventFreeze` Freezes for that long what a cast hits that vented or consumed `ventFreezeAt` or more, `pointCrit` adds to
+the `point_crit` rule per point, and `dmgVsFrozen` is damage against Frozen foes.
+
+More parameters from the Warden kit (#260). A `zone` with `drain` is a **channel**: each tick takes that much resource
+(spent for `on_spend`, whose Barrier reads the channel's total), the zone ends when none is left, the caster makes no
+basic attack while it runs, casting it again replaces it, and `perUnit` makes it harder per point drained. A `consume`
+beside a `cost` counts both in `perUnit`. Any hit: `consumeDot` (what is left of the foe's Bleed and Poison lands
+first), `spendBarrier` (the cast breaks the caster's Barrier, this much more per 10% of max life broken) with
+`keepBarrier` (once in that many seconds it is kept). A `melee`: `explode` and `explodeCoef` (a foe that was Burning
+bursts), `genPerTaunted` (resource per foe near that the caster holds Taunted, at most 5). A `blast`: `line` (the
+circles fall that far apart toward the aim, not scattered). A `beam`: `zoneDur` (its line stays as fire, hitting with
+`zoneCoef`). A `leap`: `pull` (foes within it are dragged to the landing). A `buff`: `allies` (party within it gets
+it too), `allyHeal`, `drum` (attack speed of the `wardrum` status in place of the skill's status), `undying` 1 (life
+stops at 1 for its `duration`) with `undyingHeal` (the share of what that held off, healed at the end), `ward` (on
+the Hearthfire Brand: a Barrier on each Burning kill while it burns). A `barrier`: `reflectRadius` (the reflection
+also strikes every monster that near). The trigger action `spread {status, count, radius}` (only `on: kill`) copies
+the dead foe's `status` to the foes nearest it. The stats `holdDecay` (the resource does not decay) and `tauntedLess`
+(Taunted monsters deal that much less to the avatar) are the Warden's Unbroken.
+
+**Written Words** (the Glossator, #264, [classes.md §8](../docs/content/classes.md#8-glossator--chú-giải-sư); format
+34). An `inscribe` skill writes `count` glyphs, one at the aim (under the caster for a `self` skill), the rest on a ring
+of `scatter`. `word` names the ink (1 Night, 2 Fire, 3 Iron, 4 Binding); without it a glyph takes the ink of the
+caster's last basic attack, by its element, and each further one the next ink. A writer keeps `glyphs` of them (at most
+8; past that the oldest goes) for `glyphLife` s; with `step` 1 a foe walking in sets one off once `arm` s have passed.
+A Word that goes off hits for `coefWord` in its element within `radius`, with its ink's numbers: Night `nightSlow`
+(`slowDur`) and `nightVuln`, Fire `fireBurn` (`burnDur`), Iron `ironStun`; Binding keeps the row's `root` and `vuln`.
+`speak` 1 sets off every glyph of the caster in the order written (on an `inscribe`, those just written too): `delay`
+and `stagger` pace them, `runOn` (each this much stronger than the one before), `reads` (times each is read), `linger`
+(they stay for one more reading), `extraWord` (copies of the last one), `wordFreeze` (seconds), `coefRead` (the
+reading's multiplier, which skill ranks raise) and `markedInk` (the share by which spent ink counts more on a foe the
+reader Marked). A `nova` with `speak` and no `coef` only reads, and is not cast with nothing written. `annotate` 1 on a
+`mark` leaves Annotated too: a Word on that foe goes off twice. A `dash` with `dogEar` 1 writes a Word of Night halfway
+along. A `chain`'s `jumpInk` writes that much resource a jump. A finisher (a drafting `summon`, a `beam` or a `speak`)
+cast with `blotAt` or more of the resource leaves a Blot (`coefBlot`, `blotRadius`, a slow pool for `blotDur` s); one with `dittoAt` or more is struck twice
+(`beam`); `leaveInk` is how much of the resource a `consume` leaves. A `buff` with `extraJumps` or `killRefill` adds
+them to what its status does while it holds (The Red Pen).
+
+More parameters from the Strider kit (#262). A `mark` with `markJump` is the caster's one quarry: casting it lifts the
+marks the caster laid, and from then on any mark of that caster jumps, when its holder dies, to the nearest unmarked
+foe within `markJump`. `critRefill` gives that much resource for a crit on a foe the caster Marked. A `trap` with
+`snare` 1 catches only the nearest foe that sprang it, and Marks it at `mark` strength for `markDur` s; `count` traps lie
+`line` apart across the aim. A `zone` with `atFeet` 1 is dropped where the caster stands. A `dash` with `markMove` moves
+the caster's mark to the foe it faces within that range, and with `quickAt` (the nearest foe within it) or `quickAll`
+(every foe within it, 16 at most) looses a free Quick Shot as it ends. A `leap` with `reel` 1 drags the hooked foe to
+the caster instead, when it can be moved. A `projectile` with `explodePoisoned` 1 bursts only on a Poisoned foe, with
+`steadyCrit` 1 is a sure crit when cast Steady, and with `markRefund` 1 gets back what it consumed when its hit kills a
+foe the caster Marked. `consumeMarkedPoison` 1 is `consumeDot` for the Poison of a Marked foe only. A `buff` with
+`alwaysSteady` 1 holds the class Steady for its `duration`. The stats `steadyAt` and `steadyLess` lower the `steady`
+rule's line (to that share; by that share, 0.2 at most), `steadyCritMore` makes the crits of a cast made Steady hit
+harder, and `poisonStacks` raises how high the avatar's Poison stacks. A `spread` copies a status's stacks too, and a
+foe that has the status keeps the stronger of the two.
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
-attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk? }` (`perk`: `cleave` (melee only), `pierce`
-(ranged only), `burst` or `shield` (mend only), the Tamer aspect it reads, #203) (text `pet.<id>.name`, `.desc`; at most 8 rows). A
-`summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A `command` skill
-reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct` (mend)
-and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the fallen
-now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
-point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companion out) and `petCrit` scale them, and `petCleave`, `petPierce`, `petBurst`,
-`petShield` are the perk values; the skill tag
-`minion` marks companion skills.
+attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk?, pool?, fade?, weapon_share? }` (text
+`pet.<id>.name`, `.desc`; at most 8 rows). `perk` is `cleave` (melee only), `pierce` (ranged only), `burst` or `shield`
+(mend only): the Tamer aspect it reads (#203). `pool` (format 32, #189) is `pet` (the default: a roster companion, with a
+positive `resummon` and no `fade`) or `sketch` (a **sketch soldier**: a positive `fade` in seconds, no `resummon`, no
+`perk`, not `mend`; its `cap` counts apart from the roster). `weapon_share` (default 1) is the share its hits take of the
+minion weapon share.
+
+A `summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A summon of a `sketch`
+pet may also name an `escort` (a second `sketch` pet; `escorts` is how many) and read `duration` (instead of the kind's
+`fade`), `outside` (outside the caps), `toughness` (more life), `threat`, `petRange` (reach multiplier), `slow` and
+`slowDur` (its hits slow) and `inkBurst` (it bursts as it fades or falls, for this share of its damage). A `command`
+skill reads `order` (0 attack its target, 1 heel, 2 pounce), `potency` and `duration` (companion attack speed), `pct`
+(mend) and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the
+fallen now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
+point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companion out) and `petCrit` scale them, and
+`petCleave`, `petPierce`, `petBurst`, `petShield` are the perk values; the skill tag `minion` marks companion skills.
+
+More parameters from the Tamer kit (#263). A `melee` with `point` leaves the first foe it strikes Pointed (status
+`pointed`) for that many seconds: the caster's companions go for it and hit it harder, one foe a caster. `petStrike`
+has the companions within reach of that foe each strike it at once for that share of their hit, and `genPerPet` is
+resource for each that did. A `command` with `order` 2 pounces: every companion leaps at the target (`petStrike`, and
+`pileOn` more for each that leapt before it); `petFollow` 1 leaps the caster too. `perOut` adds attack speed for each
+companion out, beside `potency`; `slow` and `slowDur` make their hits slow meanwhile. A `leap` reads `petFollow` 1
+(the companions land beside the caster) and `trail`. A `rally` with `consume` and `perUnit` boosts companion damage by
+the resource it spends, `share` gives the caster that part of the boost as the `boldstrokes` status, and `escorts` of
+its `escort` come as **guests** for the `duration`: soldiers outside the roster's cap. A rally's `escort` is a
+companion that is not a sketch. The params `petMore` (more of what the kind does), `toughness`, `pounceStun`, `blind`
+(a mend kind: the share of basic attacks that Blinded monsters miss) and `taunt` on a roster kind's `summon` skill hold
+for every companion of that kind. The stats `commandThrift` takes that share off resource costs for each roster
+companion out (90% at most), with `soloPoint` a lone companion's hits leave their foe Pointed, and `tandem` is the
+weapon share of the blow struck when the avatar and a companion hit one foe within 0.6 s.
+
+A **story companion role** (`companions.json`, [mmo.md §13.10](../docs/specs/mmo.md); format 31) is
+`{ id, body, nodes }`: exactly 3 rows (`guard`, `archer`, `mender`; text `companion.<id>.name` and `.desc`, and
+`companion.corvin.name`). `body` has a pet's fields without `perk` (its `cap` and `pencils` are not used). `nodes`
+(3..=5) are `{ id, effect: life | damage | armor | haste | taunt | mend | cleave | pierce | shield, value, requires? }`
+(text `companion.<role>.node.<id>.name` and `.desc`): `value` is a fraction, `requires` lists indices of earlier
+nodes, any one of which opens it. `cleave` needs a melee body, `pierce` a ranged one, `mend` and `shield` a mending
+one. Saves name roles and nodes by id. The flag `companion_corvin` unlocks the companion.
 
 A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
 in reading order (text `notebook.<id>.name`, `.place` and `.page.<page>`), the `titles` row a character earns when it
@@ -137,7 +273,10 @@ may be added at the end but never renamed.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
-`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `cup` is
+`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `waystone` is
+`{fare_per_zone, cast_s}`: a jump from away from a waystone costs `fare_per_zone × zone distance × level` gold after
+a channel of `cast_s` seconds (§13.8). The compiler writes both numbers to `content-story.ts`, so the map shows the
+same price. `cup` is
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
 `{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
 
@@ -232,6 +371,17 @@ gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_
   appears at, `far` at most 80); `names_first` and `names_second` (how many name halves the text has); `counter` (a
   character counter that counts nemeses slain) and `title`, granted at `title_at`; the reward: an item of
   `reward_rarity` (`rare` or `legendary`), legendary instead with `legendary_chance`, and `gold`.
+- **Ink flood** (`ink_flood.json`, one object, mmo.md §14.11; content format 30): `floods`, one per level band:
+  `{schedule, zones}`, where `schedule` is `{"every": {minutes, offset}}` and each occurrence floods the next zone of
+  the list (no `floods`: off). Every flood has the same `minutes`, which divides a day, and the offsets are at least
+  `duration_s` apart, so two floods never run at once (the saved ink is keyed by the flood's start minute). A zone is
+  in one list only, is not `safe` and has training spots (its chests stand around them). `duration_s` (at least 60);
+  `warn_min` (the announcement, below `minutes`). `density`: `ambient_cap_mul` (1 to 2), `ambient_pack_add`,
+  `spot_pack_add`, `spot_extra_packs` (each at most 4) and `elite_chance` (added, at most 0.5). `ink`: what a kill
+  pays by rank (`normal` ≤ `elite` ≤ `boss`). `chests`: `count` (1 to 6), `cost` (ink), `range` (1 to 8 m), `gap`
+  (metres between two chests), `legendary_chance` and `rare_chance` (the rest is magic). After a change to the zones,
+  the spots or the chest rules, check that every zone still places all its chests:
+  `cargo test --release -p rb_sim_world --test ink_flood -- --ignored`.
 
 ## Seasons
 
@@ -267,9 +417,9 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
   `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
   keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,
 rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]], boss_pity? }`: the
-  chance an elite or a world boss drops a mount, and the rarity of a dropped one. `boss_pity` (format 28) is
+  chance an elite or a world boss drops a mount, and the rarity of a dropped one. `boss_pity` (format 35) is
   `{ counter, step }`: each world boss kill without a mount adds `step` to that character's next chance, counted on a
-  character counter that never resets and cleared by a mount. `vendors.mounts` (format 28, was the single `mount`) is
+  character counter that never resets and cleared by a mount. `vendors.mounts` (format 35, was the single `mount`) is
   a list of `{ base, price, level, zones }`: the smith of those zones sells each non-special mount, common and bound,
   from `level`, after its rolled stock. A quest that gives a mount base gives it bound.
 

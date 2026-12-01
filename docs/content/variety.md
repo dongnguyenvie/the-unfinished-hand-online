@@ -171,7 +171,7 @@ side. Everything is procedural, drawn by the same shader library as the vendored
 | Content table               | `pets` (`PetDef`, `Kind::Pet`), `CONTENT_FORMAT_VERSION` 15                         |
 | Stats                       | `petDamage`, `petLife`, `petSlots`, `petHaste`, `petSolo` (appended, `STAT_COUNT` 75); `petCrit`, `petCleave`, `petPierce`, `petBurst`, `petShield` (#203, `STAT_COUNT` 80) |
 | Skill tag, behaviours       | `minion`; `summon`, `command`, `rally`                                              |
-| Wire                        | `ZKind::Pet` 6, ids 2240..2624, `Kind::ZonePet` 12 (render contract 3), owner `PETS`, `Action::Pet`, events 42..=46 |
+| Wire                        | `ZKind::Pet` 6, ids 2240..4032 since #189 (pets, sketch soldiers and story companions, mmo.md §13.10), `Kind::ZonePet` 12 (render contract 4), owner `PETS`, `Action::Pet`, events 42..=46 |
 | Looks                       | `tunic_fern`, `hair_bramble` (creatable by every class)                             |
 
 ### Lore
@@ -332,11 +332,13 @@ swinging; 4 seeds per level, the duel ends at 1 life.
 
 | Level | Tamer wins | Ticks to end (20 Hz) | Damage dealt, tamer / warden |
 | ----- | ---------- | -------------------- | ---------------------------- |
-| 20 | 0 / 4 | 207–211 | 450–492 / 734–735 |
-| 30 | 0 / 4 | 251–279 | 641–720 / 1043–1049 |
-| 40 | 3 / 4 | 299–335 | 925–942 / 1289–1361 |
+| 20 | 0 / 4 | 155–159 | 448–506 / 723–723 |
+| 30 | 1 / 4 | 191–211 | 652–718 / 982–1028 |
+| 40 | 3 / 4 | 211–255 | 840–925 / 1209–1327 |
 
-At `PVP_SCALE` 0.17 the tamer won 3 of 12; at 0.2 5 of 12, at 0.25 7 of 12 and at 0.4 (the old value) 12 of 12. The tamer's bigger life pool (Vigor primary: 692 life
+At `PVP_SCALE` 0.17 the tamer wins 4 of 12 (the table: after the #266 number pass, with Lash at 1.0 and Strike at 1.25).
+The scale was chosen on the numbers before it: 3 of 12 at 0.17, 5 of 12 at 0.2, 7 of 12 at 0.25 and 12 of 12 at 0.4 (the
+old value). The tamer's bigger life pool (Vigor primary: 692 life
 against 494 at level 20) is what keeps it in the fight; it deals less. The harness keeps both on starter gear, so the
 warden's damage does not grow with level while the hound's does: that is why level 40 tips toward the tamer, and
 real weapons move the warden up. The test fails if the tamer wins more than half.
@@ -415,11 +417,11 @@ passive and the class's own board. The shared boards are open to all.
 
 | Class       | Build                 | Core of it                                                                    |
 | ----------- | --------------------- | ----------------------------------------------------------------------------- |
-| Warden      | Red Ledger (bleed)    | Gash, Reaping; Open Veins; The Red Oath                                       |
+| Warden      | Red Ledger (bleed)    | Strike (Gash), Reaping; Open Veins; The Red Oath                              |
 | Warden      | Cinder Oath (fire)    | Cinder Stroke, Pyre Line; Ember Oath; key passive Cinder Oath                 |
 | Warden      | Wall (tank, control)  | Shield Wall, Gather the Line; Shield Arm; The Unbroken Vow                    |
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
-| Emberwright | Frost                 | Rime Lance with the older frost skills; Rime Reader; Rime Note, Frost Flower  |
+| Emberwright | Frost                 | Ice Lance (Rime) with the older frost skills; Rime Reader; Rime Note, Frost Flower |
 | Emberwright | Storm                 | Call the Storm, Static Margin; Live Wire; key passive Living Storm            |
 | Strider     | Longshot              | the older bow skills; True Fletching, Far Mark                                |
 | Strider     | Venom and traps       | Thorn Shot, Venom Burst, Caltrops; Snarecraft; Nettle Sap                     |
@@ -441,9 +443,10 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Warden (6 new)
 
+Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--hộ-vệ)); the table keeps the other five.
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
-| Gash (`gash`) | basic | melee, physical | 0.9 × 1 | 0.35 | 1.22 | 0.48 s cast, +11, 2.53/s |
 | Cinder Stroke (`cinderstroke`) | basic | melee, fire | 0.85 × 1 | 0.35 | 1.15 | 0.46 s cast, +11, 2.49/s |
 | Reaping (`reaping`) | core | melee, physical | 1.3 × 1 | 0.8 | 2.34 | cost 28 |
 | Pyre Line (`pyreline`) | core | beam, fire | 0.55 × 3 | 0.5 | 2.48 | cost 30 |
@@ -452,6 +455,9 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Emberwright (6 new)
 
+Rime Lance is now Ice Lance's first fork (#261, [classes.md §4](classes.md#4-emberwright--hỏa-sư)); the table keeps
+the other five. Call the Storm's numbers are today's in `content/skills.json`.
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
 | Cinderling (`cinderling`) | basic | projectile, fire | 0.95 × 1 | 0.25 | 1.19 | 0.6 s cast, +10, 1.98/s |
@@ -459,7 +465,6 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 | Ember Step (`emberstep`) | mobility | leap, fire | 0.8 × 1 | — | 0.80 | cd 9 s |
 | Call the Storm (`stormcall`) | ultimate | blast, storm | 2.2 × 8 | — | 17.60 | cd 55 s |
 | Static Margin (`stormring`) | mastery | zone, storm | 0.35 × 12 | — | 4.20 | cost 40 |
-| Rime Lance (`glaciate`) | core | beam, frost | 0.5 × 4 | — | 2.00 | cost 30 |
 
 #### Strider (6 new)
 
@@ -498,7 +503,7 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 | Footnote (`footnote`) | defensive | trap, shadow | 1.3 × 1 | — | 1.30 | cd 9 s |
 | Correction (`correction`) | defensive | heal, frost | — | — | — | cd 14 s |
 | Turn the Page (`turnpage`) | mobility | dash, physical | — | — | — | cd 7 s |
-| Skip to the Margin (`margin_leap`) | mobility | leap, shadow | 0.9 × 1 | — | 0.90 | cd 10 s |
+| Transpose (`transpose`) | mobility | swap, physical | — | — | — | cd 10 s |
 | Circle It (`circle`) | mastery | mark, shadow | — | — | — | cd 12 s |
 | Underline (`underline`) | mastery | buff, fire | — | — | — | cd 18 s |
 | Ditto (`ditto`) | mastery | buff, physical | — | — | — | cd 20 s |

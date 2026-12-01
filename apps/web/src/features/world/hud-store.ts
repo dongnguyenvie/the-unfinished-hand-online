@@ -33,6 +33,19 @@ export const hud = {
   maxHp: signal(1),
   mana: signal(0),
   maxMana: signal(1),
+  /** The class resource's look (#205): a fill starts empty and casts add to it, a pool is spent. */
+  resFill: signal(false),
+  /** Its bar colour, a CSS colour. */
+  resColor: signal('#4f86b4'),
+  /** A line on the bar at this fraction (the Cyborg's Throttle), 0 for none. */
+  resMark: signal(0),
+  /** 0 calm, 1 near the overflow, 2 overflowing (Overheat). */
+  resHot: signal(0),
+  /** The resource's name (aria label), and the bar's tooltip for each `resHot`, resolved once. */
+  resName: signal(''),
+  resTitles: signal<readonly [string, string, string]>(['', '', '']),
+  /** The overflow status's name, shown in place of the numbers while it lasts. */
+  resHotName: signal(''),
   /** 0..1, two decimals. */
   xp: signal(0),
   low: signal(false),
@@ -41,6 +54,8 @@ export const hud = {
   targetLevel: signal(0),
   /** The target is another player: its frame offers the player menu. */
   targetPlayer: signal(false),
+  /** A monster target's rank (0 common, 1 elite, 2 boss): the colour of its name and bar. */
+  targetRank: signal(0),
   /** 0..1, three decimals. */
   targetHp: signal(1),
   place: signal(''),
@@ -50,6 +65,14 @@ export const hud = {
   cool: Array.from({ length: SLOT_COUNT }, () => signal(0)),
   /** Per slot the stack count, or -1 for none. */
   count: Array.from({ length: SLOT_COUNT }, () => signal(-1)),
+  /** Per slot the resource a cast asks for (its cost, or the least a spender needs), 0 for none. */
+  cost: Array.from({ length: SLOT_COUNT }, () => signal(0)),
+  /** Per slot: the resource cannot pay the cost. */
+  dry: Array.from({ length: SLOT_COUNT }, () => signal(false)),
+  /** Per slot: its cooldown has just ended (the ready flash). */
+  ready: Array.from({ length: SLOT_COUNT }, () => signal(false)),
+  /** Per slot: a combo or upgrade proc to point at. */
+  proc: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   /** Briefly pressed (key or click), for the pressed look. */
   fired: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   toast: signal<Toast | null>(null),

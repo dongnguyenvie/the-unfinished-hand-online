@@ -9,6 +9,7 @@ import { ZONE_OWNER, type ZoneAction, type ZoneChatLine } from '@repo/engine';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
+import { canShareIn, cellOf, SHARE_EVERY_MS, shareCommand, splitShare, type SharedLoc } from './chat-share';
 import { duelLine, killLine, modeLine, pvpRefusedLine } from './pk';
 import {
   SocialApi,
@@ -109,6 +110,8 @@ export interface ChatEntry {
   at: number;
   /** A notice about `name` (a login line): shown as `text` alone. */
   notice: boolean;
+  /** A shared location (issue 305): the chip before `text` (the speaker's own words, maybe empty). */
+  loc: SharedLoc | null;
 }
 
 export interface PartyRow {
@@ -209,6 +212,8 @@ const DUEL_OFFER_MS = 30_000;
 /** How long a vendetta runs (`pvp::VENDETTA_MS`, mmo.md §15.10). */
 const VENDETTA_MS = 30 * 60_000;
 const CHAT_BYTES = 800;
+/** Bytes a shared location's token takes from a line (`CHAT_SHARE_BYTES`, rb_sim_netcode). */
+const SHARE_BYTES = 48;
 /** How often a typing flag is refreshed while the say field keeps text: under the room's timeout (`typing.rs`). */
 const TYPING_REFRESH_MS = 3_000;
 const utf8 = new TextEncoder();
@@ -221,6 +226,10 @@ export class Social {
   /** `tabMask` bits of the tabs with lines not read ('all' never). */
   readonly unread = signal(0);
   readonly draft = signal('');
+  /** The next line goes with the hero's location (the pin button, the map's Share, `/pos`; issue 305). */
+  readonly shareArmed = signal(false);
+  /** The chat line whose location menu is open (its id), or 0. */
+  readonly shareMenu = signal(0);
   readonly whisperTo = signal<{ id: string; name: string } | null>(null);
   /** Names whose lines are hidden, lower case. Kept on this device. */
   readonly muted = signal<readonly string[]>([]);
@@ -284,6 +293,18 @@ export class Social {
   onWalkToAvatar: ((p: PlayerPick) => void) | null = null;
   /** The card's "Go to" on a hero out of sight in this zone: to their place in the online list, and stop there. */
   onWalkToName: ((name: string) => void) | null = null;
+  /** The hero's position in this zone (whole metres), or null when the zone has not drawn it yet. */
+  heroAt: (() => { x: number; z: number } | null) | null = null;
+  /** A shared location's Go there / Show the way (auto-walk `walk` or `guide`). */
+  onShareWalk: ((loc: SharedLoc, label: string, mode: 'walk' | 'guide') => void) | null = null;
+  /** A shared location's Show on map (one in this zone): the map opens on it with the walk pin there. */
+  onShareMap: ((loc: SharedLoc) => void) | null = null;
+  /** Where the hero last stood in the overworld (the door of the instance it is in now), from `leftOverworld`. */
+  private doorKey = '';
+  private doorX = 0;
+  private doorZ = 0;
+  /** When this character last shared a location (`performance.now()`), for the node's one per 10 s. */
+  private sharedAt = -Infinity;
   /** A party flag in sight disagreed with the frame's members; when the overview was last read for it. */
   private partyStale = false;
   private staleAt = 0;
@@ -430,16 +451,30 @@ export class Social {
 
   // ---- Chat -----------------------------------------------------------------------------------
 
-  private push(entry: Omit<ChatEntry, 'id' | 'tabs' | 'at' | 'notice'> & { notice?: boolean }): void {
+  private push(
+    entry: Omit<ChatEntry, 'id' | 'tabs' | 'at' | 'notice' | 'loc'> & { notice?: boolean; loc?: SharedLoc | null },
+  ): void {
     const tabs = tabMask(entry.channel);
     const log = this.chat.value;
     const next = log.length >= LOG_LINES ? log.slice(log.length - LOG_LINES + 1) : log.slice();
-    next.push({ ...entry, notice: entry.notice ?? false, at: Date.now(), id: ++this.lineId, tabs });
+    next.push({
+      ...entry,
+      notice: entry.notice ?? false,
+      loc: entry.loc ?? null,
+      at: Date.now(),
+      id: ++this.lineId,
+      tabs,
+    });
     const here = 1 << CHAT_TABS.indexOf(this.tab.value);
     batch(() => {
       this.chat.value = next;
       if ((tabs & here) === 0 && !entry.sent) this.unread.value |= tabs & ~ALL_BIT;
     });
+  }
+
+  /** A line of the game's own in the chat log (the ink flood's announcement, mmo.md §14.11). */
+  announce(line: string): void {
+    this.system(line);
   }
 
   private system(text: string): void {
@@ -470,8 +505,9 @@ export class Social {
       });
       return;
     }
-    if (line.channel === CHANNEL.say && line.name) this.onSay?.(line.name, line.text);
-    this.push({ channel: line.channel, name: line.name, guildTag: line.guildTag, text: line.text, sent: false });
+    const { loc, words } = splitShare(line.text);
+    if (line.channel === CHANNEL.say && line.name) this.onSay?.(line.name, words || (loc ? '📍' : ''));
+    this.push({ channel: line.channel, name: line.name, guildTag: line.guildTag, text: words, sent: false, loc });
   }
 
   /** Reads the kept public lines (World, this zone, party, guild; mmo.md §11.1) once per character and again for
@@ -493,10 +529,15 @@ export class Social {
       if (channel === undefined || this.isMuted(k.from)) continue;
       if (k.from && k.fromCharacter) this.ids.set(k.from.toLowerCase(), k.fromCharacter);
       const login = k.guildTag === LOGIN_TAG;
-      const text = login ? onlineLine(k.from, k.text) : k.text;
+      const { loc, words } = login ? { loc: null, words: k.text } : splitShare(k.text);
+      const text = login ? onlineLine(k.from, k.text) : words;
       const guildTag = login ? '' : k.guildTag;
       const seen = (l: ChatEntry): boolean =>
-        l.channel === channel && l.name === k.from && l.text === text && Math.abs(l.at - k.unixMs) < SAME_LINE_MS;
+        l.channel === channel &&
+        l.name === k.from &&
+        l.text === text &&
+        (l.loc === null) === (loc === null) &&
+        Math.abs(l.at - k.unixMs) < SAME_LINE_MS;
       if (log.some(seen) || add.some(seen)) continue;
       add.push({
         id: 0,
@@ -508,6 +549,7 @@ export class Social {
         sent: false,
         at: k.unixMs,
         notice: login,
+        loc,
       });
     }
     if (add.length === 0) return;
@@ -527,7 +569,14 @@ export class Social {
   /** Sends the typed line on the open tab. `/w Name text` whispers from any tab. */
   async say(): Promise<void> {
     let text = this.draft.value.trim();
-    if (!text || !this.zone) return;
+    // `/pos words` (or `/loc`) sends the words with the hero's location, as the pin button does.
+    const command = shareCommand(text);
+    if (command !== null) {
+      text = command;
+      this.shareArmed.value = true;
+    }
+    const share = this.shareArmed.value;
+    if ((!text && !share) || !this.zone) return;
     const tab = this.tab.value;
     let channel = SEND_ON[tab === 'all' ? this.sendTab.value : tab];
     const whisper = /^\/w\s+(\S+)\s*([\s\S]*)$/i.exec(text);
@@ -536,11 +585,28 @@ export class Social {
       channel = CHANNEL.whisper;
       text = (whisper[2] as string).trim();
       this.draft.value = text;
-      if (!text) return;
+      if (!text && !share) return;
     }
-    if (utf8.encode(text).length > CHAT_BYTES) {
+    if (utf8.encode(text).length > (share ? CHAT_BYTES - SHARE_BYTES : CHAT_BYTES)) {
       showToast(t('social.chat.tooLong'), '', 3);
       return;
+    }
+    let loc: { x: number; z: number } | null = null;
+    if (share) {
+      loc = this.sharePoint();
+      if (!loc) {
+        showToast(t('social.share.cannot'), '', 3);
+        return;
+      }
+      const now = performance.now();
+      if (now - this.sharedAt < SHARE_EVERY_MS) {
+        showToast(
+          t('social.share.wait', { s: String(Math.ceil((SHARE_EVERY_MS - (now - this.sharedAt)) / 1000)) }),
+          '',
+          3,
+        );
+        return;
+      }
     }
     let target: string | null = null;
     if (channel === CHANNEL.whisper) {
@@ -551,7 +617,7 @@ export class Social {
       }
       target = to.id;
       // The server sends a whisper to its target only: show our copy.
-      this.push({ channel, name: to.name, guildTag: '', text, sent: true });
+      this.push({ channel, name: to.name, guildTag: '', text, sent: true, loc: loc && this.ownLoc(loc) });
     } else if (channel === CHANNEL.party && !this.overview.value?.party) {
       this.system(t('social.chat.noParty'));
       return;
@@ -559,9 +625,49 @@ export class Social {
       this.system(t('social.chat.noGuild'));
       return;
     }
-    this.zone.send({ kind: 'chat', channel, target, text });
-    this.draft.value = '';
+    this.zone.send({ kind: 'chat', channel, target, text, loc });
+    if (loc) this.sharedAt = performance.now();
+    batch(() => {
+      this.draft.value = '';
+      this.shareArmed.value = false;
+    });
     this.typing(false);
+  }
+
+  /** The pin button and the map's Share: the next line goes with the hero's location (again: it does not). */
+  armShare(on = !this.shareArmed.peek()): void {
+    if (on && !canShareIn(this.zoneKey.peek())) {
+      showToast(t('social.share.cannot'), '', 3);
+      return;
+    }
+    this.shareArmed.value = on;
+  }
+
+  /** The zone is left: from the overworld, the hero's last spot there is the door of an instance entered next. */
+  leftZone(zoneKey: string, x: number, z: number): void {
+    if (!zoneKey.startsWith('ow:')) return;
+    this.doorKey = zoneKey;
+    this.doorX = Math.round(x);
+    this.doorZ = Math.round(z);
+  }
+
+  /** The point a share sends: the hero's, or in an instance the door it came in by (else its town's cell middle). */
+  private sharePoint(): { x: number; z: number } | null {
+    const key = this.zoneKey.peek();
+    if (!canShareIn(key)) return null;
+    if (key.startsWith('ow:')) return this.heroAt?.() ?? null;
+    const cell = cellOf(key);
+    if (!cell) return null;
+    if (this.doorKey === `ow:${cell.zx}:${cell.zz}`) return { x: this.doorX, z: this.doorZ };
+    return { x: cell.zx * 1024, z: cell.zz * 1024 };
+  }
+
+  /** Our own copy of a whispered share, as the node words it (the node clamps it into the zone alike). */
+  private ownLoc(p: { x: number; z: number }): SharedLoc | null {
+    const key = this.zoneKey.peek();
+    const cell = cellOf(key);
+    if (!cell) return null;
+    return { ...cell, x: p.x, z: p.z, instance: !key.startsWith('ow:'), key: `ow:${cell.zx}:${cell.zz}` };
   }
 
   /**
