@@ -203,6 +203,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat / Mute (chat)           | chat / chặn chat (not "tắt tiếng", which is audio) |
 | Mailbox / Boon               | hộp thư (not "hòm thư") / phước lành             |
+| Absorbed (a barrier takes a hit) | Chặn                                         |
 | Connection lost / Reconnect / Reload | Mất kết nối / Kết nối lại / Tải lại      |
 | Auto-walk / Show the way     | tự đi / chỉ đường                                |
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |

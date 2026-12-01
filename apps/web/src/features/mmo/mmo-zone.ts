@@ -87,7 +87,8 @@ import {
 } from './target-pick';
 import { touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
-import { ZoneImpact } from './zone-impact';
+import { damageText } from './damage-label';
+import { absorbedText, ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
@@ -177,6 +178,7 @@ const EFLAG_TO_MONSTER = 1 << 1;
 const EFLAG_CRIT = 1 << 2;
 const EFLAG_DOT = 1 << 3;
 const EFLAG_QUIET = 1 << 5;
+const EFLAG_BY_COMPANION = 1 << 6;
 
 /** The effect recipe of every skill and fork, by number (`skill * 3 + fork`). */
 const SKILL_FX_TABLE = skillFxIndex(content.SKILL_KEYS, content.SKILL_INFO);
@@ -784,7 +786,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
-    impact.begin(ownId, ownZFlags, targetSlot, scene.player);
+    impact.begin(ownId, ownZFlags, targetSlot, scene.player, scene.time);
     for (let i = 0; i < count; i++) {
       const at = i * ZONE_EVENT_WORDS;
       const head = words[at] ?? 0;
@@ -802,11 +804,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
-        impact.damage(flags, actor, other, x, y - 1.1, z, a, value);
+        impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
         const ent = slots[other];
         if (ent) ent.flash = 1;
-        // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
-        if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
+        // A skill's mark on each monster it strikes: a hit from an avatar itself, not damage over time.
+        if (
+          ent &&
+          (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT | EFLAG_BY_COMPANION)) === EFLAG_TO_MONSTER
+        ) {
           skillFxHit(view.fx, actor, ent, (flags & EFLAG_CRIT) !== 0);
         }
       } else if (kind === ZEV_TELEGRAPH) {
@@ -905,7 +910,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
         }
       } else if (kind === ZEV_PET_HURT && (flags & EFLAG_QUIET) === 0) {
-        plates.float(null, x, y - 0.3, z, String(value), '');
+        const text = damageText(value, b, absorbedText);
+        if (text !== null) plates.float(null, x, y - 0.3, z, text, value > 0 ? '' : 'miss');
         const ent = slots[other];
         if (ent) ent.flash = 1;
       } else if (kind === ZEV_PET_FELL) {

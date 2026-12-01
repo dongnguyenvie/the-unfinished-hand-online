@@ -183,6 +183,38 @@ fn bulwark_blocks_the_front_and_not_the_back() {
     assert!(!s.w.monsters.life[m].shield);
 }
 
+/// Issue #294: a Warded elite's barrier takes a whole hit, so its Damage event has a `value`
+/// of 0. Such an event says what the barrier soaked; the client shows that, never a bare 0.
+#[test]
+fn a_hit_a_barrier_takes_whole_says_what_it_soaked() {
+    let mut s = Arena::new();
+    let m = s.spawn("mantlet", MonsterRank::Elite, -3.0, 0.0);
+    let (hp, max_hp) = (s.w.monsters.life[m].hp, s.w.monsters.life[m].max_hp);
+    // The barrier a Warded elite spawns with (spawner.rs).
+    s.w.monsters.life[m].barrier = max_hp * 0.3;
+    let hit = |s: &mut Arena, amount: u32| {
+        let from = s.w.events().len();
+        combat::damage_monster(&mut s.w, m, amount, Some(s.a), Element::Physical, 0);
+        let e = *s.w.events()[from..]
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::Damage)
+            .unwrap();
+        (e.value, e.b)
+    };
+    let barrier = s.w.monsters.life[m].barrier;
+    assert!(barrier > 40.0, "the barrier is bigger than the first hit");
+    assert_eq!(hit(&mut s, 40), (0, 40.0), "all of it soaked");
+    assert_eq!(s.w.monsters.life[m].hp, hp, "no life lost");
+    // The hit that breaks it: the rest reaches its life.
+    let left = s.w.monsters.life[m].barrier;
+    let over = left.ceil() as u32 + 20;
+    let (value, soaked) = hit(&mut s, over);
+    assert_eq!(soaked, left);
+    assert!(value >= 19, "{value} got through");
+    assert!(s.w.monsters.life[m].hp < hp);
+    assert_eq!(hit(&mut s, 10), (10, 0.0), "no barrier, nothing soaked");
+}
+
 #[test]
 fn burrow_is_untouchable_underground_and_hurts_where_it_surfaces() {
     let mut s = Arena::new();
