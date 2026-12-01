@@ -1,5 +1,25 @@
 # Decisions
 
+## A blow a barrier takes says "Absorbed", and Corvin's blows are his own on screen (2026-12-01)
+
+Issue 294. Spec: skill-effects.md §4.2, mmo.md §13.10. Server and web deploy together for both fixes to show; either
+one alone behaves as before.
+
+- **The elite 0 was a barrier, not lost damage.** A Warded elite spawns with a barrier of 30 % of its life, and a
+  Damage event's `value` is the life taken, so every hit the barrier took whole said 0. The rules did not change.
+  Damage and PetHurt events now carry what the barrier soaked in `b` (unused before: the 22-byte record is the
+  same), and the client shows "Absorbed n" ("Chặn n") in the grey of a block for a `value` of 0. This covers the
+  barriers of monsters, heroes and companions.
+- **No number ever says 0.** With nothing taken and nothing absorbed (a hero held at 1 life by a cannot-fall
+  window) no number is drawn.
+- **Corvin's blows were drawn as the hero's.** The sim credits them to the avatar (threat, kills, quests), so on
+  the wire they were the hero's: same number, same class burst, and they spent the hero's on-hit skill stamps.
+  `event_flags::BY_COMPANION` marks them. It reuses the bit of `FROM_AVATAR`, which no hit on a monster carries,
+  as all eight bits were taken. Tamer pets stay as they were: they are the Tamer's own damage.
+- **His look:** a burst and a drawn cut on the target and numbers in the gold of his trim, smaller and a little
+  lower than the hero's. At most one number and cut each 0.5 s, so a sweep or a piercing shot shows its first
+  target; every target keeps its burst. A stranger's companion draws the burst alone. The sounds did not change.
+
 ## Share location in chat (2026-12-01)
 
 Issue 305: a player shares where they stand in any chat channel, and a reader walks there, is shown the way or sees it

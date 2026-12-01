@@ -628,7 +628,7 @@ actor's class def, known from the slot).
 These are the DOM floaters in `apps/web/src/features/world/plates.ts`: 32 pooled elements whose `className` is set
 at float time. The boss scene already pays a style recalculation every frame for rising numbers (performance.md, issue
 #169). So the styles below are fixed CSS classes, and the animation stays on `transform` and `opacity` only. Numbers
-are digits, so no new text keys are needed.
+are digits; the one word with a number is the barrier's.
 
 | Case                                      | Class               | Look                                                                                         |
 | ----------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------- |
@@ -638,6 +638,12 @@ are digits, so no new text keys are needed.
 | others' hits (party)                      | `fl far`            | 20 px, grey; drawn only for party members' hits on the own target                            |
 | hurt (own hero hit)                       | `fl hurt`           | unchanged                                                                                    |
 | blocked                                   | `fl miss`           | unchanged grey                                                                               |
+| taken whole by a barrier (own hit or wound) | `fl miss`         | "Absorbed n" / "Chặn n", `n` the soaked amount (`zone.float.absorbed`); party hits keep `far` |
+| own story companion's hit                 | `fl ally`, `ally crit` | 22 px (28 px crit; 19 and 24 on touch), the gold of Corvin's trim, a little under the hero's; at most one each 0.5 s, with a `slash` stroke on the target |
+
+A number never says 0: a `value` of 0 shows what a barrier soaked (the event's `b`), or nothing (`damage-label.ts`).
+A story companion's hits (`event_flags::BY_COMPANION`) draw a burst in his gold on every target, spend none of the
+hero's on-hit stamps and cause no crit-kill pause.
 
 A hit with no row here draws no number. "Blocked" is the own hero's hit being blocked, or a blow the own hero
 blocks. The element classes set the colour and a thinner 2.6 px outline; `e0` ink also takes a paper outline, because
