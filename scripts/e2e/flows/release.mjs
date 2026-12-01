@@ -5,7 +5,6 @@
 // still works, the entry is tried again once it matches); the web already serves the node's version (the page
 // reloads, once); the same again after that reload (held back: Retry).
 import { untilTrue } from '../lib/page.mjs';
-import { sleep } from '../lib/stack.mjs';
 
 const FAKE = 'debug.version';
 
