@@ -12,6 +12,7 @@ import { itemIcon } from '../world/icons';
 import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, SHEET, type GearItem, type MarketTab, type ShopTab } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
 import { compareItems, EQUIP, fitsSlot, hasPower, isBroken, targetSlot, verdict, type StatDiff } from './item-compare';
+import { touchMode } from './touch-mode';
 import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
 import {
   addSocketCost,
@@ -268,11 +269,22 @@ function Detail({ e, c, shop, compare = false }: { e: Economy; c: ContentText; s
   const slot = e.picked.value;
   const item = slot < 0 ? null : slot < WORN_AT ? e.bag.value[slot] : e.worn.value[slot - WORN_AT];
   if (!item) {
-    return <p class="mmo-hint">{t(compare && slot >= WORN_AT ? 'economy.doll.empty' : 'economy.bag.pick')}</p>;
+    // An empty worn slot names itself in the touch sheet too: there is no hover to read the slot's name from.
+    const empty = compare && slot >= WORN_AT;
+    return (
+      <p class={empty && touchMode.value ? 'mmo-hint mmo-detail mmo-sheet' : 'mmo-hint'}>
+        {empty ? t('economy.doll.empty', { slot: slotName(slot - WORN_AT) }) : t('economy.bag.pick')}
+      </p>
+    );
   }
   const inBag = slot < WORN_AT;
+  // On a touch screen the bag's detail is a sheet held to the bottom of the panel, so a tap shows it without a scroll.
+  const sheet = compare && touchMode.value;
   return (
-    <div class="offer mmo-detail">
+    <div
+      class={sheet ? 'offer mmo-detail mmo-sheet' : 'offer mmo-detail'}
+      data-testid={sheet ? 'bag-sheet' : undefined}
+    >
       {compare && inBag ? <Compare e={e} c={c} item={item} /> : <ItemLines item={item} c={c} worn={e.worn.value} />}
       <div class="mmo-actions">
         {inBag ? (
@@ -299,6 +311,11 @@ function Detail({ e, c, shop, compare = false }: { e: Economy; c: ContentText; s
         ) : (
           <Btn class="btn small" data-act="unequip" onClick={() => e.unequip(slot)}>
             {t('economy.unequip')}
+          </Btn>
+        )}
+        {sheet && (
+          <Btn class="btn small mmo-sheet-x" aria-label={t('social.close')} onClick={() => (e.picked.value = -1)}>
+            ✕
           </Btn>
         )}
       </div>
@@ -499,26 +516,30 @@ function BagGrid({ e, c, doll = false }: { e: Economy; c: ContentText; doll?: bo
   if (doll) {
     const filter = picked >= WORN_AT ? picked - WORN_AT : -1;
     return (
-      <>
-        <h3>{t('economy.worn')}</h3>
-        <PaperDoll e={e} c={c} />
-        <h3>{t('economy.bag')}</h3>
-        <div class="mmo-grid">
-          {bag.map((it, i) => (
-            <Cell
-              key={i}
-              item={it}
-              c={c}
-              on={picked === i}
-              onClick={() => (e.picked.value = picked === i ? -1 : i)}
-              onDblClick={() => it && e.equip(i)}
-              dim={!!it && filter >= 0 && !fitsSlot(it, filter)}
-              mark={it ? bagMark(it, worn) : 0}
-            />
-          ))}
+      <div class="mmo-doll-bag">
+        <div>
+          <h3>{t('economy.worn')}</h3>
+          <PaperDoll e={e} c={c} />
         </div>
-        <small class="mmo-hint">{t('economy.doll.hint')}</small>
-      </>
+        <div>
+          <h3>{t('economy.bag')}</h3>
+          <div class="mmo-grid">
+            {bag.map((it, i) => (
+              <Cell
+                key={i}
+                item={it}
+                c={c}
+                on={picked === i}
+                onClick={() => (e.picked.value = picked === i ? -1 : i)}
+                onDblClick={() => it && e.equip(i)}
+                dim={!!it && filter >= 0 && !fitsSlot(it, filter)}
+                mark={it ? bagMark(it, worn) : 0}
+              />
+            ))}
+          </div>
+          <small class="mmo-hint">{t(touchMode.value ? 'economy.doll.hintTouch' : 'economy.doll.hint')}</small>
+        </div>
+      </div>
     );
   }
   return (
