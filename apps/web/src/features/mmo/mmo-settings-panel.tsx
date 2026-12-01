@@ -2,11 +2,13 @@
 // fullscreen, the keys) used from the title and Esc menu.
 import { rotatedOn, setRotated } from '../../app/rotated-mode';
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
+import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
 import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
+import { LABEL_MODES, type LabelMode } from './drop-visibility';
 import { LOOT_SHOWS, lootSettings, setLootSettings, type LootShow } from './loot-filter';
 import { osOf, perfReportsOn, setPerfReports } from './perf-report';
 import {
@@ -42,6 +44,12 @@ const LOOT_SHOW_LABEL = {
   magic: 'mmo.settings.loot.magic',
   rare: 'mmo.settings.loot.rare',
 } as const satisfies Record<LootShow, MessageKey>;
+
+const LABEL_MODE_LABEL = {
+  auto: 'mmo.settings.loot.auto',
+  always: 'mmo.settings.loot.always',
+  hold: 'mmo.settings.loot.hold',
+} as const satisfies Record<LabelMode, MessageKey>;
 
 const CAMERA_LABEL = {
   default: 'mmo.settings.camera.default',
@@ -106,6 +114,27 @@ function LootRows() {
   const now = lootSettings.value;
   return (
     <>
+      <div class="setting choice" data-testid="loot-labels">
+        <div>
+          <strong>{t('mmo.settings.loot.labels')}</strong>
+          <small>{t('mmo.settings.loot.labelsHint')}</small>
+          {touchMode.value && <small>{t('mmo.settings.loot.labelsTouchHint')}</small>}
+        </div>
+        <div class="chips">
+          {LABEL_MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              class={`chip ${now.labels === mode ? 'on' : ''}`}
+              aria-pressed={now.labels === mode}
+              data-testid={`loot-labels-${mode}`}
+              onClick={() => setLootSettings({ ...lootSettings.peek(), labels: mode })}
+            >
+              {t(LABEL_MODE_LABEL[mode])}
+            </button>
+          ))}
+        </div>
+      </div>
       <div class="setting choice" data-testid="loot-settings">
         <div>
           <strong>{t('mmo.settings.loot.show')}</strong>
@@ -494,6 +523,22 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
                 </button>
               ))}
             </div>
+          </div>
+
+          <div class="setting">
+            <div>
+              <strong>{t('community.title')}</strong>
+              <small>{t('community.hint')}</small>
+            </div>
+            <a
+              class="btn small"
+              href={FACEBOOK_GROUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="community-link"
+            >
+              {t('community.open')}
+            </a>
           </div>
 
           <div class="setting keys">

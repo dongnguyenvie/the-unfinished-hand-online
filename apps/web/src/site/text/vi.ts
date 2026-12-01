@@ -62,6 +62,7 @@ export const vi: SiteText = {
     hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
     notices: 'Ghi công bên thứ ba',
     source: 'Mã nguồn của chúng tôi (MIT)',
+    community: 'Group Facebook',
     top: 'Lên đầu trang',
   },
   home: {
@@ -82,6 +83,10 @@ export const vi: SiteText = {
       after: 'Trong game, các bước này luôn có lại trong phần Cài đặt trên điện thoại.',
     },
     readStory: 'Đọc cốt truyện',
+    community: {
+      text: 'Có câu hỏi, góp ý hay đang tìm tổ đội?',
+      link: 'Tham gia group Facebook của người chơi',
+    },
     stepsTitle: 'Bắt đầu trong ba bước',
     steps: [
       {
@@ -457,7 +462,7 @@ export const vi: SiteText = {
         'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
       camera:
         'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
-      loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
+      loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, nhãn có tự ẩn sau khi đồ rơi hay không, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
       chat: 'Kênh chat bạn viết gần nhất, và khung xem trước chat trên điện thoại có đang thu gọn không, trên thiết bị này.',
       rotated: 'Bạn đã chọn xoay ngang trò chơi trên điện thoại này (chế độ xoay).',
       perfReports:
@@ -470,7 +475,7 @@ export const vi: SiteText = {
       'Tài khoản: địa chỉ email hoặc tên đăng nhập, mã băm một chiều của mật khẩu nếu bạn đặt, và ngôn ngữ của bạn.',
       'Các phiên đăng nhập và việc bạn chấp nhận điều khoản, kèm địa chỉ mạng (IP) và loại trình duyệt đã dùng. Địa chỉ mạng còn được dùng để chặn việc thử đăng nhập liên tục.',
       'Dữ liệu chơi: nhân vật, vật phẩm, bạn bè, bang hội, hàng đang rao ở chợ, thư và báo cáo.',
-      'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối.',
+      'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối. Vị trí bạn chia sẻ trong chat là một phần của tin nhắn đó: vùng và chỗ bạn đứng lúc chia sẻ, không bao giờ là nơi bạn đi sau đó.',
       '50 dòng chat công khai gần nhất của mỗi vùng, tổ đội và bang hội, cùng dòng báo một nhân vật vừa vào game, để người vào sau đọc được. Nơi nào 7 ngày không ai nói thì mất các dòng đó. Tin nhắn riêng không bao giờ được lưu theo cách này.',
       'Số liệu hiệu năng ẩn danh, trong 30 ngày, để chúng tôi làm trò chơi chạy tốt hơn: khung hình được vẽ mượt đến đâu, cài đặt đồ họa, tên card đồ họa, loại trình duyệt và hệ điều hành, cỡ màn hình và vùng đang chơi. Số liệu chỉ kèm một số ngẫu nhiên tạo cho mỗi lần chơi, không bao giờ kèm tài khoản, nhân vật, email hay địa chỉ mạng. Tắt trong Cài đặt.',
     ],

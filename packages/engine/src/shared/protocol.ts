@@ -33,8 +33,9 @@ export type ZoneAction =
    *  (`a` the other avatar's wire id). */
   | { kind: 'pvp'; op: number; a: number }
   /** A chat line (§11.1). `channel` is the `ChatChannel` number; `target` is the whisper
-   *  target's character id. */
-  | { kind: 'chat'; channel: number; target: string | null; text: string }
+   *  target's character id. `loc` shares the hero's position in whole metres (issue 305): the
+   *  node writes the location token, and `text` may then be empty. */
+  | { kind: 'chat'; channel: number; target: string | null; text: string; loc?: { x: number; z: number } | null }
   | { kind: 'info'; id: number }
   /** Inventory (P29): 0 equip, 1 unequip, 2 move, 3 sort, 4 junk, 5 discard (`ZoneSim::zone_inventory`). */
   | { kind: 'inventory'; op: number; a: number; b: number }

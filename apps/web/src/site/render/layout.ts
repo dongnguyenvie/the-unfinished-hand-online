@@ -1,6 +1,7 @@
 // The frame every site page shares: the head (title, description, canonical and hreflang links, Open Graph), the
 // language redirect, the header with its nav, language switch and Play button, the credit footer and the notice of
 // what the browser keeps.
+import { FACEBOOK_GROUP_URL } from '../../shared/community.ts';
 import { DEFAULT_LANG, LANGS, type Lang } from '../../shared/i18n/core.ts';
 import { en as uiEn } from '../../shared/i18n/locales/en.ts';
 import { vi as uiVi } from '../../shared/i18n/locales/vi.ts';
@@ -157,7 +158,7 @@ function footer(c: Ctx): string {
   return `<footer class="site-foot">
   <div class="wrap">
     <p>${esc(f.hobby)}</p>
-    <p class="foot-links"><a href="${pageUrl(c.lang, 'privacy')}">${esc(c.s.nav.privacy)}</a> · <a href="/third-party-notices.txt">${esc(f.notices)}</a> · <a href="https://github.com/dongnguyenvie/the-unfinished-hand-online" rel="noopener" target="_blank">${esc(f.source)}</a> · <a href="#top">${esc(f.top)}</a></p>
+    <p class="foot-links"><a href="${pageUrl(c.lang, 'privacy')}">${esc(c.s.nav.privacy)}</a> · <a href="/third-party-notices.txt">${esc(f.notices)}</a> · <a href="https://github.com/dongnguyenvie/the-unfinished-hand-online" rel="noopener" target="_blank">${esc(f.source)}</a> · <a href="${FACEBOOK_GROUP_URL}" rel="noopener noreferrer" target="_blank">${esc(f.community)}</a> · <a href="#top">${esc(f.top)}</a></p>
     <p class="credit">${fill(esc(f.credit), { link })}</p>
   </div>
 </footer>`;

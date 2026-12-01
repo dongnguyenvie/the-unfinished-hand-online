@@ -20,7 +20,7 @@ use rb_sim_netcode::zone::{
     ZoneClient,
 };
 use rb_sim_netcode::{
-    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
+    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, ChatLoc, InputFrame, MsgTag,
     decode_control, peek_tag,
 };
 use rb_sim_world::rpg::tree::BAR_SIZE;
@@ -689,8 +689,17 @@ impl ZoneSim {
 
     /// Sends a chat line. The inbox holds the whisper target's 16-byte character id (zeros
     /// without `has_target`), then `len` bytes of UTF-8 text. `channel` is the `ChatChannel`
-    /// number. False when it was not queued.
-    pub fn zone_chat_send(&mut self, channel: u8, has_target: bool, len: u32) -> bool {
+    /// number. `share` attaches the hero's position (`x`, `z`, whole metres; issue 305). False
+    /// when it was not queued.
+    pub fn zone_chat_send(
+        &mut self,
+        channel: u8,
+        has_target: bool,
+        len: u32,
+        share: bool,
+        x: i32,
+        z: i32,
+    ) -> bool {
         let Some(&channel) = CHAT_CHANNELS.get(usize::from(channel)) else {
             return false;
         };
@@ -700,8 +709,12 @@ impl ZoneSim {
         };
         let mut target = [0u8; 16];
         target.copy_from_slice(&self.inbox[..16]);
-        self.client
-            .send_chat(channel, has_target.then_some(target), text)
+        self.client.send_chat(
+            channel,
+            has_target.then_some(target),
+            text,
+            share.then_some(ChatLoc { x, z }),
+        )
     }
 
     pub fn zone_info_ptr(&self) -> u32 {

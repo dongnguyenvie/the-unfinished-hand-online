@@ -565,11 +565,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
         }),
         ActionOp::Vendor { npc, op } => {
             let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
-            if w.npcs()
-                .list
-                .get(idx as usize)
-                .is_none_or(|n| n.npc.is_none())
-            {
+            if w.npcs().list.get(idx as usize).is_none_or(|n| n.is_free()) {
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Vendor {
@@ -653,11 +649,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
         ActionOp::Craft(c) => {
             let npc_idx = |npc: u16| -> Result<u16, ActionCode> {
                 let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
-                if w.npcs()
-                    .list
-                    .get(idx as usize)
-                    .is_none_or(|n| n.npc.is_none())
-                {
+                if w.npcs().list.get(idx as usize).is_none_or(|n| n.is_free()) {
                     return Err(ActionCode::Invalid);
                 }
                 Ok(idx)

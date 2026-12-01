@@ -1,5 +1,218 @@
 # Decisions
 
+## Tonics rebalanced toward Diablo IV: a bottle saves one mistake, it cannot replace dodging (2026-12-01)
+
+Tonics healed 45 % at once plus 10 % over 3 s, +25 % per tier (tier 4: ×2.0, ~110 % life in one bottle), every
+1.2 s, and `potionCharges` had no cap. A player could chain-chug through any boss pattern. Diablo IV gives about 4 to
+5 charges and heals about 35 % at once. The new numbers ([mmo.md §13.5](specs/mmo.md)):
+
+| | was | now |
+| --- | --- | --- |
+| charges | 4 + `potionCharges` | 4 + `potionCharges`, **at most 6** (`POTION_MAX_CHARGES`) |
+| instant heal | 45 % max life | **35 %** (× (1 + `potionHeal`)) |
+| `mending` over 3 s | 10 % | **15 %** (total 50 % at tier 0) |
+| per tier | +25 % (tier 4 ×2.0) | **+10 %** (tier 4 ×1.4, 70 % in all) |
+| cooldown | 1.2 s | **2.0 s** |
+| resource tonic (F) | 45 % × tier | **50 %** × (1 + `potionHeal`) × tier, the healing tonic's whole worth (it has no mend) |
+
+- The mend now scales with `potionHeal` too (it did not), so the affix "Tonics heal x more" means the whole bottle.
+- `Derived::potion_heal` (the 0.45 fraction) became `potion_power` (the `1 + potionHeal` multiplier); the fractions
+  are named constants beside `TONIC_COOLDOWN` in `skills.rs`, the charge numbers in `stats.rs`. One source each.
+- Unchanged: drops, the waystone half refill, alchemist refill and brew prices. A save with more than 6 tonics keeps
+  them until it drinks below the cap (pickups and refills stop at 6).
+- No client constant: the client shows the tonic cooldown from the server's `tonic_ready_tick`, and no player text
+  states these numbers. Server and web need not deploy together (no wire, contract or content change); the wasm
+  sim used for prediction carries the same numbers, so ship both for an exact match.
+
+## Site smiths work, the forge greys out refused ops, a full craft ledger refuses (2026-12-01)
+
+The rest of the crafting audit (after the trade and recipe gate fixes below).
+
+- **Smiths of generated towns.** The sim (`need_npc_role`, `vendor_at`) already took a site NPC by its role, but the
+  netcode refused every `Vendor` and `Craft` action whose NPC had no content row, and the client read the site NPC's
+  wire `def` 0 as the first content NPC (Grisaille), so a click opened her dialogue and her quest marks. The netcode
+  now refuses only a free slot and leaves the role to the sim; the client reads the site role from the info's `rank`
+  (0xFF for a content NPC), keeps the def at -1 and opens the counter on a click.
+- **Buttons the server would refuse.** Add socket at the cap (the cap now lives on `BaseSlot::sockets` in the
+  content crate so the content compiler can write `ITEM_BASE_SOCKETS`), remove gem without the gold, and re-inking to
+  +7 before the chapter that opens it (from `CHAPTER_DONE_QUEST`; nothing sets `chapter_2` yet, so +7 shows as
+  locked, which is what the server does). Salvage asks once.
+- **Ledger overflow.** A craft op past 32 buffered rows was done but its row was dropped. Like the market's pending
+  list, the op is now refused with `Busy` until a save drains the buffer; the busy line no longer names the clerk.
+
+## Trade compares the whole offered item; the smith shows locked recipes (2026-12-01)
+
+Two faults from the crafting audit.
+
+- **Trade swap.** The commit checked only each offered item's bag slot and uid. A player could offer a +7 item with
+  gems, let the partner look and confirm, then re-ink it down, unsocket or salvage-and-replace nothing but the stats,
+  and the partner got the weaker item with the same uid. The offer now keeps a copy of each item as it was offered
+  (`Offer::items`, `Copy`, no heap), and the commit cancels with `Changed` when any field differs. Only `fresh` (the
+  "new" mark, cleared by looking at the bag) may differ. Cancelling, not unlocking, matches the rest of the commit
+  checks; the partner sees the cancel and can offer again.
+- **Recipe gates in the UI.** 49 of 54 recipes wait on a chapter and 9 on a house and reputation, but `RECIPE_COST`
+  had no chapter and the list never checked either, so every craft button looked open and the server refused with
+  "locked". The client cannot read story flags, so the content compiler now writes `CHAPTER_DONE_QUEST` (the quest
+  whose stage sets each chapter's `done_flag`; all of them set it on the last stage) and `RECIPE_COST[].chapter`,
+  and the list locks a recipe whose quest is not in the journal's done set. The house and reputation come from the
+  house endpoint, read quietly each time a smith opens; until it answers, house recipes are not locked here (the
+  server still checks). `chapter_2` and `dog_ears_done` are set by no quest yet, so their recipes show as locked,
+  which is what the server does.
+
+## Drop lifetimes by rarity, a cap per owner, and the killer's claim on a red name's gear (2026-12-01)
+
+Every item lay on the ground 10 minutes and everything else 2, whatever it was, and a red name's dropped gear was
+public the moment it fell. Now (`loot.rs`):
+
+- **Life by what it holds** (`life_of`): gold, materials and tonics 2 min; an item by rarity, common 2, magic 5,
+  rare 10, legendary and unique 20 min; a mount 20 min whatever its rarity. A kept drop (a satchel) still never goes.
+  Common gear goes faster than before (it was 10 min): it is the bulk of the pool and worth little.
+- **A warning** (`Drop::expiring`): in its last minute a drop carries `zflags::EXPIRING`, which reuses GUARD's bit
+  (only monsters set GUARD; the kind tells them apart, as for `MOUNTED`). Its label blinks while it shows (labels hide after 8 s, issue 303), and the owner's rare or
+  better item starting to fade raises one toast. Zone wire fingerprint `…001c`; no layout change.
+- **At most 80 unkept drops per owner** (`OWNER_DROPS`): the next one evicts the owner's least worth drop (gold,
+  materials and tonics first, then items by their life), the oldest of equal worth; a new drop worth less than all
+  of them is refused. One player farming fast can no longer fill the shared 1024 pool for the whole instance.
+- **The killer's claim** (`scatter_pk`, §15.5): a red name's dropped gear is the player killer's for 30 s
+  (`PK_PRIORITY`), then public; a guard's kill, or the killer leaving, makes it public at once. It lasts at least
+  10 min (`PK_LIFE`). The claim is outside the killer's cap: it is never refused and never evicted, so the cap cannot
+  destroy an item taken off the victim. M9 said "public": a passer-by could take what someone else had just fought for.
+
+Not done (later): a lost-and-found mail for a rare item that vanished, and client loot options. Sim, wire flag and
+client only; no content or save change.
+
+## Mounts wave 3a: each rider's own mount on the wire, and a mount per boss (2026-12-01)
+
+Wave 3 of the mount plan ([mmo.md §13.3](specs/mmo.md)), first part.
+
+- **The mount is the 8th `GearLook` piece**, not a new field. `GEAR_LOOK_SLOTS` gains `EquipSlot::Mount`, so the
+  mount rides in the same `EntityInfo` words (the wasm view already had room for 8 pieces), `gear_digest` covers it
+  and a changed mount re-sends the info as a changed weapon does. `ZONE_WIRE_FINGERPRINT` is bumped (…001b). The renderer
+  still dresses 7 pieces; `mmo-zone.ts` reads the 8th itself.
+- **Two more figures**, `ink_stag` and `quillwing`, chosen by the base's `form`. They are not in `zone-figures.ts`
+  `BASE`: only the paper steed is warmed in every zone, and another figure is asked for (`wantFigures`) when its
+  first rider is seen. On ANGLE D3D11 that first sight may hitch once, against two more programs on every loading
+  screen.
+- **Boss mounts are looks, not power.** Twelve `special` bases, one per world and lair boss, with a `trim` pencil
+  (new, mounts only). The roll is per earning avatar at `own_chance` 1.5 %, on its own stream, beside the ordinary
+  mount drop and without pity.
+- **Not in this part.** Achievement rewards are skipped: the game has no achievement system to hang them on. The
+  stable (mounts kept per account, out of the bag) and dye from materials are wave 3b, a separate PR.
+
+## Mounts get one 3D look, the paper steed, drawn by the client from the MOUNTED bit (2026-12-01)
+
+Wave 2 of the mount plan ([mmo.md §13.3](specs/mmo.md)). A riding avatar is drawn on a folded paper horse
+(`packages/renderer-three/src/pencil/mount-archetypes.js`, original work), with no wire, contract or server change.
+
+- **One look for everyone.** Other clients only receive the `MOUNTED` zone flag, not the mount's base, so a per-mount
+  look (the ink stag, the quillwing) would need a wire field. That waits for wave 3; until then every rider sits on
+  the paper steed.
+- **A new `PencilKind`, `mount`.** The steed is its own figure under the rider, in the same instance list. It casts a
+  shadow but `pickEntity` skips it, so a click on a steed never targets anything; the rider stays the pick.
+- **The client owns the ride's look.** `mmo-zone.ts` keeps one steed per wire slot, made on that slot's first ride and
+  reused (no allocation per frame), lifts the rider by 0.62 m, holds the rider's walk blend at 0 and gives the steed
+  its own walk cycle. Getting down (not dying) spawns `PencilFx.scraps`.
+- **Warmed in every zone.** `paper_steed` joins `zone-figures.ts` `BASE`, since any hero may ride anywhere: one more
+  figure program on the loading screen.
+
+## Mounts wave 1: a quest steed, two mounts per smith, world boss pity (2026-12-01)
+
+The mount slot shipped (issue 211) with one source a new player could find: a Paper Steed at one smith for 2000 gold.
+Elites drop a mount at 0.4 %, so the slot looked empty. Choices:
+
+- **A quest gives the first steed.** `paper_steed` (side, level 10, Tamsin) asks for materials Hearthmere's
+  Bristlehogs drop and rewards a bound Paper Steed. A quest's mount is bound like the smith's (`act::put_item`), so
+  it is not a gold source. The shelf stays for a lost or second one.
+- **`vendors.mount` became `vendors.mounts`** (content format 35): a list after the rolled stock. Hearthmere and Hob's
+  Halt sell the Paper Steed and the Ink Stag (8000 gold, level 20), a gold sink. The shop already has 16 wire slots
+  and 8 rolled ones at most, so the wire does not change. Mount slots never sell out, so `sold` bits stay for the rolled
+  stock.
+- **World boss pity on a quest counter.** `item_rules.mount.boss_pity` names a character counter that never resets;
+  each kill without a mount adds `step` (2 %) to the next chance, and a mount sets it back to 0. A counter already
+  saves with the quest log, so no new save field or migration is needed. Elites have no pity: they die often.
+- **Left out:** a server-wide line for a legendary mount (there is no broadcast for drops yet) and the 3D mount (wave 2).
+
+## Lanes as wide as their hit, and a more accurate page of Words (2026-12-01)
+
+Issue 288, in part. Spec: [skill-effects.md](content/skill-effects.md) §3.7 and §4.5. No layout change:
+`ZONE_WIRE_FINGERPRINT` is bumped because two event `flags` bytes that were 0 now mean something. Server and web
+deploy together.
+
+- **A Telegraph lane's half-width is in its `flags`,** in decimetres rounded up, not in `value` bits 8–15 as the
+  design suggested: `flags` was free, and `value` stays the plain shape the sound reads.
+- **A volley is still one lane,** as wide as its fan at the far end. The event has no direction or shot count, so
+  one lane per shot would need a wider wire record. The lane over-warns near the monster and between the shots.
+  The lane's 9 m length is unchanged, although the shots fly farther.
+- **A Word going off says so** on its Blast (`flags` bit 0). The client no longer guesses from the ink alone.
+- **A cast cut short** is read from the player's own Evade event or death, the only two ends of a wind-up in the
+  sim. The client keeps a copy of the page from before its last ink cast (`word-page.ts`). What is left: the page is
+  still rebuilt from events, so a stepped Word can differ if the writer stood off from where the cast saw them.
+- **Left open on 288:** the Tandem flash (all 8 SkillCast flag bits are taken, so it needs a wire change), and
+  other heroes' pages.
+
+## A blow a barrier takes says "Absorbed", and Corvin's blows are his own on screen (2026-12-01)
+
+Issue 294. Spec: skill-effects.md §4.2, mmo.md §13.10. Server and web deploy together for both fixes to show; either
+one alone behaves as before.
+
+- **The elite 0 was a barrier, not lost damage.** A Warded elite spawns with a barrier of 30 % of its life, and a
+  Damage event's `value` is the life taken, so every hit the barrier took whole said 0. The rules did not change.
+  Damage and PetHurt events now carry what the barrier soaked in `b` (unused before: the 22-byte record is the
+  same), and the client shows "Absorbed n" ("Chặn n") in the grey of a block for a `value` of 0. This covers the
+  barriers of monsters, heroes and companions.
+- **No number ever says 0.** With nothing taken and nothing absorbed (a hero held at 1 life by a cannot-fall
+  window) no number is drawn.
+- **Corvin's blows were drawn as the hero's.** The sim credits them to the avatar (threat, kills, quests), so on
+  the wire they were the hero's: same number, same class burst, and they spent the hero's on-hit skill stamps.
+  `event_flags::BY_COMPANION` marks them. It reuses the bit of `FROM_AVATAR`, which no hit on a monster carries,
+  as all eight bits were taken. Tamer pets stay as they were: they are the Tamer's own damage.
+- **His look:** a burst and a drawn cut on the target and numbers in the gold of his trim, smaller and a little
+  lower than the hero's. At most one number and cut each 0.5 s, so a sweep or a piercing shot shows its first
+  target; every target keeps its burst. A stranger's companion draws the burst alone. The sounds did not change.
+
+## Share location in chat (2026-12-01)
+
+Issue 305: a player shares where they stand in any chat channel, and a reader walks there, is shown the way or sees it
+on the map. Spec: mmo.md §11.1 (Shared location), client.md §9.5 (Shared location). Server and web deploy together
+(`ChatSend` gained a field; `WIRE_FINGERPRINT` bumped).
+
+- **The token rides in the text.** The client sends `ChatSend.loc` (x, z); the node writes
+  `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}` before the words. It is structured (each reader words it in their own
+  language) and only the node can write it (control characters are stripped from what a client sends), so `Chat`,
+  `LocalChat`, the bus DTO, the history and `chat.log` carry it without a new field, and a kept line keeps its chip.
+- **The zone is the server's, the point is the client's, clamped.** The node takes the zone cell from the sender's own
+  session key and clamps the point into it: a share cannot name a zone the hero is not in. The point is not checked
+  against the room's avatar (the hub has no positions); the issue accepted a clamped token.
+- **Instances share the door.** From a dungeon, raid, rift, lair or event the token names the town's cell with
+  `instance` 1, and the point is where the hero last stood in that cell (the door it came in by, kept by the client),
+  else the cell's middle. Go there walks to it. The jail and the arena share nothing.
+- **The map shares the hero, not a picked spot.** The map's pin is the walk pin, not a place to share; its Share
+  button arms the chat (the line can carry words, as the issue asks) instead of sending at once.
+- **Show on map is for this zone only.** The map draws only the zone the hero is in; for a shared spot elsewhere the
+  menu offers Go there and Show the way.
+- **Rate:** one share per 10 s per character on the node (dropped past it), mirrored by a client toast.
+
+## Drop labels show after a drop, then hide; Alt, hover or the settings bring them back (2026-12-01)
+
+Issue 303 (docs/specs/client.md §10.4). Web only, a web-only deploy.
+
+- **8 seconds.** `SHOW_FOR` is one constant in `drop-visibility.ts`, the middle of the issue's 5 to 10 s; the fade is
+  0.3 s of CSS opacity, so a frame writes a style only when a label's showing changes. The time starts again when a
+  drop joins a group (its label's time is the latest first-seen time of the group's drops), so a pack that is still
+  landing stays labelled.
+- **Great drops follow the same time.** The issue allowed legendary, unique and set drops to stay labelled longer or
+  always. Kept one rule for every drop: their beam and minimap mark already hold the eye (client.md §10.3), and a
+  label that never leaves is the "always on" screen the issue wants to clean. A setting that would differ per rarity
+  was not asked for.
+- **Touch: a row of the touch menu, not a button on the HUD.** Touch has no hover and no Alt key. A HUD button would
+  be a new round control in both the sideways and the upright layout, which the `mobile` flow measures for overlap at
+  five sizes; a tap-and-hold on the ground is already the player menu's gesture and the stick's. The menu's
+  **Drop labels** row is a switch: on, every label in view shows until it is turned off. For this page only, never
+  stored.
+- **Alt, a fixed key.** The game has no key bindings; the key is listed with the others (`keys.showLabels`). The key
+  is prevented on keydown and keyup, or Windows would focus its menu bar on release.
+- **The setting is per device**, in `mmo.loot.v1` with the filter: Auto (default), Always on, Only when held.
+
 ## A monster's ground cloud is damage over time to the class resource (2026-12-01)
 
 A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider
@@ -93,8 +306,8 @@ Issue 209, PR E ([skill-effects.md](content/skill-effects.md) §3.7, §3.8, §5)
 
 - **Words are rebuilt from events, for the player's own hero only.** No snapshot or event names a glyph.
   `resource-fx.ts` follows the player's casts and Blasts by the rules of `systems/glyphs.rs` and holds one quad per
-  Word, outside the six held marks. It can be wrong where the client is not told: a cast cut short, or a blast of the
-  same ink within 1.5 m of a Word that can be stepped on. Another hero shows only the last Word they wrote, in Night.
+  Word, outside the six held marks. It could be wrong after a cast cut short or a nearby blast of the same ink (fixed
+  by issue 288, above). Another hero shows only the last Word they wrote, in Night.
 - **Blasts and chains carry no skill,** so `falls` matches the caster, the element and a time window. Chains use PR B's
   mark of the last cast; The Red Pen's is held for its 8 s, because its basics would otherwise replace it.
 - **Hawk's Eye's marks and a lowered Steady line are drawn** (left out in PR D): crits are on Damage events, and the
@@ -3990,7 +4203,8 @@ Not in the reference or the spec (tune with the vendor content, P18):
   the UTC day, at the character's level, so a level-up also rerolls it.
 - Alchemist refill: 3, 9, 27, 81 or 243 gold per charge by tonic tier. A timed boon costs 1 gold per 10 s.
 - Tonic tier costs are constants in `vendors.rs` (the reference's `TONIC_TIERS`), not content yet.
-- A discarded item despawns after 600 s like any item (the reference keeps it): the 1024-drop pool is shared.
+- A discarded item despawns like any item (the reference keeps it): the 1024-drop pool is shared. Since drop
+  lifetimes (2026-12-01) that is by its rarity.
 - A full drop pool refuses new drops. A satchel that does not fit leaves the gold in the purse.
 
 Left for later phases:

@@ -37,7 +37,15 @@
   margin-top: 14px;
   display: flex;
   justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+/* A button that is a link (the community row in Settings). */
+.setting a.btn {
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .mmo-realm-list {
@@ -596,6 +604,33 @@ body:not(.touch) .hud-left #chat #log {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+/* A shared location in a chat line (issue 305): a chip that opens its menu (Go there, Show the way, Show on map). The
+   desktop log lets clicks through to the game (`#log`, ui.css); the chip and its menu take them. */
+.chat-share-chip,
+.chat-share-menu {
+  pointer-events: auto;
+}
+.chat-share-chip {
+  padding: 0 4px;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--pen);
+  border-radius: var(--wobble);
+}
+.chat-share-menu {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 4px;
+}
+/* The pin button beside the field: lit while the next line carries the location. */
+.chat-share-pin {
+  flex: none;
+}
+.chat-share-pin.on {
+  background: var(--mustard);
+}
 .mmo-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1054,10 +1089,12 @@ body.touch #target .who > .dim {
   color: var(--blue-ink);
 }
 /* Drop labels (drop-labels.ts, client.md §10.4): smaller than a name plate, the ink and border of the item's rarity
-   (the rare one is bluer in the vendored sheet), and a tick before gear the hero's class can use. They take no pointer. */
+   (the rare one is bluer in the vendored sheet), and a tick before gear the hero's class can use. They take no pointer.
+   A label fades in and out in 0.3 s (`FADE` in drop-visibility.ts): the frame writes `opacity` only when it changes. */
 #ui .np.loot,
 .np.loot {
   pointer-events: none;
+  transition: opacity 0.3s linear;
 }
 .np.loot.r-magic {
   color: var(--blue-ink);
@@ -1083,6 +1120,21 @@ body.touch #target .who > .dim {
 .np.loot.material {
   color: var(--ink);
   border-style: dashed;
+}
+/* A drop with a minute left before it vanishes blinks (drop lifetimes, docs/decisions.md). */
+.np.loot.fading {
+  animation: loot-fading 0.9s steps(2, jump-none) infinite;
+}
+@keyframes loot-fading {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np.loot.fading {
+    animation: none;
+    opacity: 0.55;
+  }
 }
 .np.loot.usable::before {
   content: '✓ ';
@@ -2493,6 +2545,11 @@ body:not(.touch) .scrim > .panel {
 
 /* A finger on the title cards: 40px tap targets for the header links, the look chips and the colour swatches. */
 body.touch #title .head-actions .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+body.touch .mmo-title-foot .link {
   display: inline-flex;
   align-items: center;
   min-height: 40px;
@@ -4124,6 +4181,10 @@ body.touch #chat.open .chat-send-on {
   font-size: 16px;
 }
 /* The Send button beside the field: as tall as the field, wide enough to tap, pale while the field is empty. */
+body.touch #chat.open .chat-share-pin {
+  min-width: 44px;
+  min-height: 40px;
+}
 body.touch #chat.open .chat-send {
   flex: none;
   min-width: 64px;

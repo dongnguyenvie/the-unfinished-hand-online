@@ -8,8 +8,6 @@ import type { PencilEntity, Vec3 } from './pencil-types';
 export const WARN_MAX = 16;
 /** The smallest radius (a lane's length) drawn: a smaller one is lost on a phone. */
 const MIN_SIZE = 1.5;
-/** A lane's half width. The wire does not carry it (§4.5). */
-const LANE_HALF = 1;
 const RESOLVE_LIFE = 0.3;
 
 /** One live telegraph. The book owns it: a listener reads it and keeps nothing. */
@@ -28,6 +26,8 @@ export interface Telegraph {
   y: number;
   /** A circle's radius, or a lane's length, as drawn. */
   size: number;
+  /** How far a lane reaches to each side of its centre line: the special's hit width. 0 for a circle. */
+  half: number;
   /** A lane's direction. */
   dirX: number;
   dirZ: number;
@@ -59,6 +59,7 @@ export class TelegraphBook {
         z: 0,
         y: 0,
         size: 0,
+        half: 0,
         dirX: 0,
         dirZ: 1,
         turn: null,
@@ -70,7 +71,7 @@ export class TelegraphBook {
 
   /**
    * Draws a countdown of `seconds` on the ground at height `y`. `size` is a circle's radius or a lane's length. A lane
-   * points along (`dirX`, `dirZ`), or along the yaw of `turn` while it counts down.
+   * reaches `half` to each side and points along (`dirX`, `dirZ`), or along the yaw of `turn` while it counts down.
    */
   add(
     fx: PencilFx,
@@ -81,6 +82,7 @@ export class TelegraphBook {
     z: number,
     lane: boolean,
     size: number,
+    half: number,
     seconds: number,
     color: Vec3,
     dirX: number,
@@ -109,13 +111,14 @@ export class TelegraphBook {
     w.z = z;
     w.y = y;
     w.size = Math.max(MIN_SIZE, size);
+    w.half = lane ? half : 0;
     w.dirX = dirX;
     w.dirZ = dirZ;
     w.turn = lane ? turn : null;
     const o = this.opts;
     o.color = color;
-    o.size = lane ? LANE_HALF : w.size;
-    o.aspect = lane ? w.size / 2 / LANE_HALF : 1;
+    o.size = lane ? w.half : w.size;
+    o.aspect = lane ? w.size / 2 / w.half : 1;
     o.life = seconds;
     o.ground = true;
     o.rot = 0;
@@ -146,8 +149,8 @@ export class TelegraphBook {
       const o = this.opts;
       o.color = FX_COLORS.INK;
       // A lane's shock is the lane's own box.
-      o.size = w.lane ? LANE_HALF : w.size;
-      o.aspect = w.lane ? w.size / 2 / LANE_HALF : 1;
+      o.size = w.lane ? w.half : w.size;
+      o.aspect = w.lane ? w.size / 2 / w.half : 1;
       o.life = RESOLVE_LIFE;
       o.ground = true;
       o.rot = Math.atan2(w.dirX, w.dirZ);
@@ -201,5 +204,5 @@ export function telegraphHolds(w: Telegraph, x: number, z: number): boolean {
   const dz = z - w.z;
   if (!w.lane) return dx * dx + dz * dz <= w.size * w.size;
   const along = dx * w.dirX + dz * w.dirZ;
-  return along >= 0 && along <= w.size && Math.abs(dx * w.dirZ - dz * w.dirX) <= LANE_HALF;
+  return along >= 0 && along <= w.size && Math.abs(dx * w.dirZ - dz * w.dirX) <= w.half;
 }
