@@ -1190,16 +1190,61 @@ export default {
         await r.tapOn('[data-act=pin-walk]');
         out.push(`map pin: choice ${pc.box.join(',')} in the frame, Tự đi tới đó → ${await walkStarted(r, r.tapOn)}`);
 
-        // The hint's ✕ dismisses it; turned landscape the frame lies flat and the game goes on.
         await r.top.locator('[data-testid=rotated-hint-close]').tap();
         await r.top.locator('[data-testid=rotated-hint]').waitFor({ state: 'detached', timeout: 3000 });
-        await r.top.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await sleep(1200);
-        const flat = await rotatedLayout(r);
-        const tick = (await r.probe()).tick;
-        c.assert(!flat.turned && flat.w === PHONE.width && flat.h === PHONE.height && tick > 0, JSON.stringify(flat));
-        await shot(r, 'rotated-7-landscape-844x390');
-        out.push(`hint dismissed; landscape: frame flat ${flat.w}x${flat.h}, zone running`);
+        out.push('hint dismissed');
+
+        // `__stayed` lives as long as the document: gone, the top page reloaded.
+        const mark = () => p.page.evaluate(() => (globalThis.__stayed = true));
+        const stayed = () => p.page.evaluate(() => globalThis.__stayed === true);
+        const turn = (size) => p.page.setViewportSize({ width: size.width, height: size.height });
+        // No reload for a wobble that turns back at once, nor for a keyboard that leaves the page wider than tall.
+        await mark();
+        await turn(PHONE);
+        await sleep(80);
+        await turn(PORTRAIT);
+        await sleep(900);
+        await turn({ width: PORTRAIT.width, height: 360 });
+        await sleep(900);
+        await turn(PORTRAIT);
+        await sleep(900);
+        c.assert((await stayed()) && (await frameEl.count()) === 1, 'the host reloaded for a wobble or a keyboard');
+        out.push('no reload for a wobble or a 390x360 resize');
+
+        // The page really turns: it reloads into the plain game, with no frame, and touch lands where it is drawn.
+        await turn(PHONE);
+        await p.page.waitForFunction(() => globalThis.__stayed !== true, null, { timeout: 15_000 });
+        await p.page.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
+        await p.page.locator('#boot').waitFor({ state: 'detached', timeout: 120_000 });
+        await p.page.locator('.mmo-realm-card:not([disabled])').first().tap();
+        await p.page.locator('.hero-play', { hasText: p.character.name }).first().tap({ timeout: 60_000 });
+        await p.page.waitForFunction(() => globalThis.__debug && globalThis.__debug.probe().tick > 0, null, {
+          timeout: 60_000,
+        });
+        await sleep(1500);
+        const plain = await p.page.evaluate(() => ({
+          frame: !!globalThis.document.querySelector('[data-testid=rotated-frame]'),
+          host: globalThis.document.documentElement.classList.contains('rot-host'),
+          kept: globalThis.localStorage.getItem('mmo.rotated'),
+        }));
+        c.assert(!plain.frame && !plain.host && plain.kept === '1', `landscape: ${JSON.stringify(plain)}`);
+        const from = await p.probe();
+        await pushStick(p, 60, 1600);
+        await sleep(300);
+        const moved = dist(from, await p.probe());
+        c.assert(moved > 2, `after the turn the stick moved the hero ${moved.toFixed(1)}`);
+        await shot(p, 'rotated-7-landscape-844x390');
+        out.push(`landscape: reloaded into the plain game, stick walked ${moved.toFixed(1)}`);
+
+        // Upright again: it reloads into the host and its frame.
+        await mark();
+        await turn(PORTRAIT);
+        await p.page.waitForFunction(() => globalThis.__stayed !== true, null, { timeout: 15_000 });
+        await frameEl.waitFor({ timeout: 30_000 });
+        const again = await (await frameEl.elementHandle()).contentFrame();
+        await again.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
+        await shot(p, 'rotated-8-upright-host-390x844');
+        out.push('upright again: the host and its frame');
         return out.join('; ');
       },
     );

@@ -1,5 +1,19 @@
 # Decisions
 
+## Rotated mode reloads on a real turn instead of laying its frame flat (2026-12-01)
+
+On a real phone with the rotation lock off, a player who chose Xoay ngang and then turned the phone got the stage laid
+flat by CSS around the same live frame: the buttons were drawn away from where touches landed, and taps did nothing.
+The touch code reads rects live, so the likely cause is WebKit's hit-testing of a frame whose transform, size and safe
+area change under it (not reproduced in desktop Chrome). Spec: client.md §9.5 (Rotated mode).
+
+- **The frame is only for an upright page.** The top page reloads when the host turns landscape (it boots the plain
+  game) and when a plain touch page with the choice turns upright (it boots the host). The flat-landscape CSS is gone.
+- **What it costs.** Each turn loads the page again and the player goes through the title cards again.
+- **Guards.** The turn has to hold 300 ms, and the width has to differ from the one the page started with: an Android
+  keyboard that resizes the page can make an upright one read as landscape, but changes only the height.
+- **Refused storage.** The `window.name` fallback is now kept by the host, or the first turn would forget the choice.
+
 ## The class number pass: a target band over 32 gear rolls (#266, 2026-12-01)
 
 The last step of [classes.md](content/classes.md) §11 (row 17). Numbers only: no rule, skill, rank or node changed, so
@@ -1481,7 +1495,7 @@ inside an upright page. Spec: client.md §9.5 (Rotated mode).
   stored states never conflict.
 - **Which way.** Clockwise, read with the phone's top to the left (the usual way to hold a landscape game).
 - **Kept per device.** `mmo.rotated` in localStorage (try/catch; `window.name` carries it across the reload when
-  storage is refused). Turning to landscape lays the stage flat and the game goes on. Since the choice outlives the
+  storage is refused). Turning the page reloads it (the entry at the top). Since the choice outlives the
   page, it has two ways off (added after #153, which had none and so kept a player who once chose Xoay ngang in the
   turned frame for good): **Tắt** on the host's hint and 'Chế độ xoay ngang' in the touch settings. Both clear the
   key and reload the top page (`window.top`: the switch runs inside the frame), so no state has to be torn down in

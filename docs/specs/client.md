@@ -1636,12 +1636,17 @@ change.
   them; it is same-origin, so it stays cross-origin isolated (COOP/COEP) and signed in. Fullscreen is not offered in
   the frame (no `allow="fullscreen"`), and the frame never shows the rotate hint. A small hint on the stage, at the
   top centre of what the player sees, says "Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn", with a small
-  **Tắt** and a ✕ (which only hides it). When the page really turns landscape the stage lies flat (CSS only) and the hint hides; the game goes on in
-  the frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
+  **Tắt** and a ✕ (which only hides it). The frame is only for an upright page. When the host's page really turns
+  landscape it reloads, and the game boots with no frame (a live frame laid flat with CSS left taps landing beside
+  what is drawn on a real phone); a top-level touch page with the choice reloads into the host again when it turns
+  upright. The choice stays saved through both. A turn has to hold 300 ms, and the page's width has to differ from the
+  one it started with, so neither a wobble nor an on-screen keyboard that resizes the page reloads it. The frame never
+  reloads for a turn, and nothing here runs per frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
   off: the hint's Tắt, or 'Chế độ xoay ngang' Tắt in the touch settings (inside the frame), clears `mmo.rotated` and
   reloads the top page (`window.top`), which comes back upright with the rotate hint and its two choices
   (`setRotated`). `pnpm e2e mobile` plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed
-  and sent, the bag sheet, the hint's ✕, then landscape; Chơi dọc on both cards (the hint stays away after a turn,
+  and sent, the bag sheet, the hint's ✕, then landscape (a reload into the plain game, the stick there) and upright
+  again (the host); Chơi dọc on both cards (the hint stays away after a turn,
   no frame, nothing kept); and both ways off (the hint's Tắt, the Settings switch read on inside the frame), then
   Xoay ngang on again.
 - **Upright.** Chơi dọc sets `body.upright` (`features/mmo/upright-mode.ts`, once, for the page's life), and every
