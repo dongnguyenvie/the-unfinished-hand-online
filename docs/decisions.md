@@ -2372,6 +2372,19 @@ docs/deploy.md (Wanderers).
 - **Reset by delete, not rename.** Every `WANDERERS_RESET_S` (3 days) a slot's characters are purged with all they
   own and the next one gets a new name, so no old wanderer gathers a history. A purge is refused while the character
   is online, so it runs at the start of the next session.
+- **A name keeps its level, never down (2026-12).** Players spotted wanderers because one name showed lv 8, then
+  lv 31, then lv 12: a random slot was bent to the level of whichever player it was sent to. Now a level never goes
+  down and rises at most 1 per session and 1 per 2 h; the director sends a zone the free slot whose character is
+  closest to the wanted level; a character more than 5 above or 4 below it is retired (reset, new name at the wanted
+  level), and a retired name rests 24 h. State is in memory (`levels.rs`), so a restart only loosens the caps.
+- **A busier early game (2026-12).** A player saw only 1 to 2 wanderers. Defaults are now `WANDERERS_MAX` 48,
+  `WANDERERS_PER_ZONE` 8 and the new `WANDERERS_PER_ZONE_MIN` 4 (a zone wants 4 to 8, hourly). Below its minimum a
+  zone gets the next wanderer about 15 s after the last, so a newcomer sees 4 within about a minute; above it, the
+  old minute. They are placed 12 to 60 m from the player (was 35). When every pool name rests (48 slots, 157 names),
+  the longest-retired names no slot holds are offered rather than none. Each wanderer is a real socket: at most 8 in
+  a zone against the 80-player soft cap (two thirds of 120) and 128 avatars; 512 accounts. Wanderers of one zone
+  spread over the hunting grounds (fewest taken first, and away from the player they were sent to), so they do not
+  take every kill a player is chasing.
 - **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
   needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
   of failing to start.
