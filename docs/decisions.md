@@ -1,5 +1,15 @@
 # Decisions
 
+## Auto-target lets go of a far monster (2026-12-01)
+
+The owner, on a phone: auto-target picked or kept a far monster, often off the screen, and walking up to another one
+changed nothing. The picker kept any live monster in view as the target, at any distance. It now holds it only within
+a leash, and gives it up for a monster within the skill's reach when it is out of that reach itself; touch picks
+within 9 u and only on the screen. Tapped and picked targets follow one rule (no "chosen by hand" flag): within the
+reach neither is taken away. A ranged hero therefore keeps a target within its (capped) reach even with a nearer
+monster. Web only: the server's `assist_target` runs only for a cast with no target and keeps nothing, and every new
+pick sends the server a `target`. Spec: client.md §9.5 (Keeping a target).
+
 ## Rotated mode reloads on a real turn instead of laying its frame flat (2026-12-01)
 
 On a real phone with the rotation lock off, a player who chose Xoay ngang and then turned the phone got the stage laid
