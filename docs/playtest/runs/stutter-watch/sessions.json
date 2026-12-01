@@ -1,0 +1,285 @@
+{
+ "note": "gaps: [ms from the window start to the end of the gap, gap ms], drawn frames more than 34 ms apart. pipes: [ms from the window start, event, duration ms, pipeline].",
+ "sessions": [
+  {
+   "method": "plain",
+   "graphics": "low",
+   "minutes": 5,
+   "frames": 17997,
+   "over34": 4,
+   "over50": 3,
+   "over100": 2,
+   "longTasks": 0,
+   "gaps": [
+    [
+     57139,
+     56
+    ],
+    [
+     57396,
+     131
+    ],
+    [
+     147431,
+     133
+    ],
+    [
+     156532,
+     35
+    ]
+   ],
+   "loaf": [
+    {
+     "ms": 55,
+     "blockingMs": 0,
+     "scripts": []
+    },
+    {
+     "ms": 133,
+     "blockingMs": 0,
+     "scripts": []
+    },
+    {
+     "ms": 133,
+     "blockingMs": 0,
+     "scripts": []
+    }
+   ],
+   "net": {
+    "corrections": 7,
+    "snaps": 0,
+    "resyncs": 0
+   }
+  },
+  {
+   "method": "plain, same page after Low",
+   "graphics": "auto",
+   "minutes": 5,
+   "frames": 18002,
+   "over34": 1,
+   "over50": 0,
+   "over100": 0,
+   "longTasks": 0,
+   "gaps": [
+    [
+     10333,
+     34
+    ]
+   ],
+   "loaf": [],
+   "net": {
+    "corrections": 11,
+    "snaps": 0,
+    "resyncs": 0
+   }
+  },
+  {
+   "method": "traced in chunks (copied from the run output; its folder was overwritten by a later run, so no net or LoAF detail)",
+   "graphics": "low",
+   "minutes": 8,
+   "frames": 28838,
+   "over34": 2,
+   "over50": 2,
+   "over100": 1,
+   "longTasks": 0,
+   "gaps": [
+    [
+     54980,
+     85
+    ],
+    [
+     55241,
+     162
+    ]
+   ]
+  },
+  {
+   "method": "traced in chunks",
+   "graphics": "low",
+   "minutes": 4,
+   "frames": 14538,
+   "over34": 2,
+   "over50": 2,
+   "over100": 1,
+   "longTasks": 0,
+   "gaps": [
+    [
+     70892,
+     57
+    ],
+    [
+     71170,
+     153
+    ]
+   ],
+   "loaf": [
+    {
+     "ms": 58,
+     "blockingMs": 0,
+     "scripts": []
+    },
+    {
+     "ms": 155,
+     "blockingMs": 0,
+     "scripts": []
+    }
+   ],
+   "net": {
+    "corrections": 6,
+    "snaps": 0,
+    "resyncs": 0
+   }
+  },
+  {
+   "method": "traced in chunks, Skia and Dawn categories",
+   "graphics": "low",
+   "minutes": 3,
+   "frames": 10838,
+   "over34": 2,
+   "over50": 2,
+   "over100": 1,
+   "longTasks": 0,
+   "gaps": [
+    [
+     53971,
+     86
+    ],
+    [
+     54225,
+     156
+    ]
+   ],
+   "loaf": [
+    {
+     "ms": 86,
+     "blockingMs": 0,
+     "scripts": []
+    },
+    {
+     "ms": 157,
+     "blockingMs": 0,
+     "scripts": []
+    }
+   ],
+   "net": {
+    "corrections": 2,
+    "snaps": 0,
+    "resyncs": 0
+   }
+  },
+  {
+   "method": "pipeline events traced for the whole window",
+   "graphics": "low",
+   "minutes": 5,
+   "frames": 17964,
+   "over34": 3,
+   "over50": 3,
+   "over100": 2,
+   "longTasks": 0,
+   "gaps": [
+    [
+     53971,
+     59
+    ],
+    [
+     54232,
+     136
+    ],
+    [
+     111698,
+     687
+    ]
+   ],
+   "loaf": [
+    {
+     "ms": 59,
+     "blockingMs": 0,
+     "scripts": []
+    },
+    {
+     "ms": 140,
+     "blockingMs": 0,
+     "scripts": []
+    },
+    {
+     "ms": 689,
+     "blockingMs": 0,
+     "scripts": []
+    }
+   ],
+   "net": {
+    "corrections": 11,
+    "snaps": 1,
+    "resyncs": 0
+   },
+   "pipes": [
+    [
+     2330,
+     "createGraphicsPipeline",
+     0.3,
+     "RP((BGRA8+D24_S8 x4->1).rgba w/ msaa load) + CoverBoundsRenderStep[NonAAFill] + SolidColor SrcOver "
+    ],
+    [
+     53881,
+     "createGraphicsPipeline",
+     3,
+     "RP((BGRA8+D16 x1).rgba) + CoverBoundsRenderStep[NonAAFill] + LocalMatrix[LinearGradient4+PreAlpha+sRGB+Gamut+sRGB+PostAlpha]+Dither SrcOver "
+    ],
+    [
+     53885,
+     "CompileShaderFXC",
+     8.4,
+     ""
+    ],
+    [
+     53897,
+     "CompileShaderFXC",
+     61.8,
+     ""
+    ],
+    [
+     54087,
+     "createGraphicsPipeline",
+     4.9,
+     "RP((BGRA8+D16 x1).rgba) + AnalyticRRectRenderStep + LocalMatrix[LinearGradient4+PreAlpha+sRGB+Gamut+sRGB+PostAlpha]+Dither SrcOver "
+    ],
+    [
+     54092,
+     "createGraphicsPipeline",
+     0.6,
+     "RP((BGRA8+D24_S8 x4->1).rgba w/ msaa load) + AnalyticRRectRenderStep + LocalMatrix[CoordNormalize[HardwareImage(0)]+PreAlpha] SrcOver "
+    ],
+    [
+     54095,
+     "CompileShaderFXC",
+     39.1,
+     ""
+    ],
+    [
+     54138,
+     "CompileShaderFXC",
+     87.6,
+     ""
+    ],
+    [
+     70565,
+     "createGraphicsPipeline",
+     1.1,
+     "RP((BGRA8+D24_S8 x4->1).rgba w/ msaa load) + AnalyticRRectRenderStep + LocalMatrix[LinearGradient4+PreAlpha+sRGB+Gamut+sRGB+PostAlpha]+Dither SrcOver "
+    ],
+    [
+     70748,
+     "createGraphicsPipeline",
+     1.1,
+     "RP((BGRA8+D24_S8 x4->1).rgba) + AnalyticRRectRenderStep + LocalMatrix[LinearGradient4+PreAlpha+sRGB+Gamut+sRGB+PostAlpha]+Dither SrcOver "
+    ],
+    [
+     114347,
+     "createGraphicsPipeline",
+     0.9,
+     "RP((BGRA8+D16 x1).rgba) + AnalyticRRectRenderStep + LocalMatrix[CoordNormalize[HardwareImage(0)]+PreAlpha] SrcOver "
+    ]
+   ]
+  }
+ ]
+}
