@@ -1,0 +1,166 @@
+{
+  "bench": "perf-bench",
+  "version": 1,
+  "label": "after279",
+  "date": "2026-12-01T00:20:49.779Z",
+  "commit": "80b6bfae",
+  "branch": "HEAD",
+  "dirty": true,
+  "machine": {
+    "platform": "darwin",
+    "os": "Darwin 25.1.0",
+    "model": "Mac16,10",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memGB": 16
+  },
+  "browser": "chromium 158.0.8127.38",
+  "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "screen": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "ms": 60000,
+  "settleMs": 10000,
+  "web": "build",
+  "runs": {
+    "low": {
+      "boss": {
+        "seconds": 60,
+        "frames": 3600,
+        "fpsAvg": 60,
+        "fpsP5": 60,
+        "fpsMin": 60,
+        "ftP50": 16.66,
+        "ftP95": 18.52,
+        "ftP99": 18.74,
+        "ftMax": 19.98,
+        "over50": 0,
+        "over100": 0,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "longTaskMax": 0,
+        "gpuBusy": 84.1,
+        "gpuW": 3.21,
+        "gpuMHz": 1015,
+        "chromeCpu": 44.1,
+        "scale": 0.55,
+        "dpr": 1,
+        "graphics": "low",
+        "figures": 21,
+        "particles": 19,
+        "cap": 60,
+        "changes": {
+          "scaleSteps": 0,
+          "canvasResizes": 0,
+          "targetResizes": 0
+        },
+        "allocMB": 92.2,
+        "allocTop": [
+          {
+            "fn": "(anonymous) debug-kit-6Y6vad_Z.js:199",
+            "kb": 35262
+          },
+          {
+            "fn": "(V8 API)",
+            "kb": 6284
+          },
+          {
+            "fn": "onFrame mmo-boot-VxmmW2Fe.js:28094",
+            "kb": 4754
+          },
+          {
+            "fn": "innerSerialize",
+            "kb": 4343
+          },
+          {
+            "fn": "(anonymous) mmo-boot-VxmmW2Fe.js:28565",
+            "kb": 2675
+          },
+          {
+            "fn": "update plates-BTpb-drY.js:2112",
+            "kb": 2385
+          },
+          {
+            "fn": "build mmo-settings-D89L0wqg.js:15862",
+            "kb": 2177
+          },
+          {
+            "fn": "minimap mmo-settings-D89L0wqg.js:16115",
+            "kb": 1985
+          },
+          {
+            "fn": "markCaster mmo-settings-D89L0wqg.js:4414",
+            "kb": 1825
+          },
+          {
+            "fn": "screen mmo-boot-VxmmW2Fe.js:28560",
+            "kb": 1569
+          },
+          {
+            "fn": "show mmo-boot-VxmmW2Fe.js:25009",
+            "kb": 1393
+          },
+          {
+            "fn": "Slot plates-BTpb-drY.js:1790",
+            "kb": 1377
+          },
+          {
+            "fn": "end mmo-boot-VxmmW2Fe.js:25028",
+            "kb": 1344
+          },
+          {
+            "fn": "add mmo-settings-D89L0wqg.js:4020",
+            "kb": 1184
+          },
+          {
+            "fn": "u$2 plates-BTpb-drY.js:240",
+            "kb": 1042
+          },
+          {
+            "fn": "hypot",
+            "kb": 976
+          },
+          {
+            "fn": "l.peek plates-BTpb-drY.js:530",
+            "kb": 897
+          },
+          {
+            "fn": "q plates-BTpb-drY.js:115",
+            "kb": 865
+          },
+          {
+            "fn": "update mmo-settings-D89L0wqg.js:14022",
+            "kb": 832
+          },
+          {
+            "fn": "source.onended mmo-boot-VxmmW2Fe.js:3898",
+            "kb": 688
+          },
+          {
+            "fn": "entries",
+            "kb": 673
+          },
+          {
+            "fn": "update mmo-settings-D89L0wqg.js:1479",
+            "kb": 641
+          },
+          {
+            "fn": "update mmo-settings-D89L0wqg.js:135",
+            "kb": 576
+          },
+          {
+            "fn": "forEachProp mmo-settings-D89L0wqg.js:8783",
+            "kb": 560
+          },
+          {
+            "fn": "dist2 debug-kit-6Y6vad_Z.js:181",
+            "kb": 544
+          }
+        ]
+      }
+    }
+  },
+  "warnings": []
+}
