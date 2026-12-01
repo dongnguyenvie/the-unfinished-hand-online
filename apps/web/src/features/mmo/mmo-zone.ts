@@ -152,6 +152,8 @@ const ZEV_SKILL_CAST = 32;
 const ZEV_EVADE = 33;
 const ZEV_TONIC = 34;
 const ZEV_BLAST = 35;
+/** A Blast's `flags` bit for a written Word going off (`blast_flags::WORD`). */
+const BLAST_WORD = 1;
 const ZEV_CHAIN = 36;
 /** Tamer companions (`ZoneEventKind::Pet*`); `other` (`actor` for a mend) is the companion's wire id. */
 const ZEV_PET_SUMMONED = 42;
@@ -815,7 +817,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           skillFxHit(view.fx, actor, ent, (flags & EFLAG_CRIT) !== 0);
         }
       } else if (kind === ZEV_TELEGRAPH) {
-        impact.telegraph(actor, other, x, y - 1.1, z, a, b, value);
+        // Telegraph `flags`: a lane's half-width in decimetres.
+        impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
       } else if (kind === ZEV_MONSTER_DIED) {
         impact.monsterDied(actor, other, x, y - 1.1, z);
       } else if (kind === ZEV_MISS) {
@@ -871,6 +874,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_OP_RESULT && actor === ownId) {
         economy.onOpDone(value, b);
       } else if (kind === ZEV_EVADE) {
+        if (actor === ownId) resourceFx.cutShort();
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
         const info = content.SKILL_INFO[value];
@@ -899,7 +903,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
-        if (actor === ownId) resourceFx.blast(view.fx, x, z, value);
+        if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
