@@ -20,8 +20,6 @@ const ELEMENTS = [
 
 const OWN: Record<string, (c: string) => string> = {
   // Warden
-  gash: (c) =>
-    `<path d="M8 12l22 18" stroke="${RED}" stroke-width="4"/><path d="M13 8l20 17M6 19l18 15" stroke-width="1.5"/><path d="M30 30c3 3 3 6 0 6s-3-3 0-6z" fill="${c}"/>`,
   brandblade: (c) =>
     `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
   reap: (c) =>
@@ -43,9 +41,17 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M7 17l6 5 7-12 7 12 6-5-3 13H10z" fill="${c}"/><path d="M13 33l-3 5M21 32l-3 6M29 33l-2 5" stroke="#88b4d8"/><path d="M22 3l-4 5h3l-2 5"/>`,
   stormring: (c) =>
     `<ellipse cx="20" cy="24" rx="15" ry="8" stroke="${c}" stroke-width="4"/><ellipse cx="20" cy="24" rx="15" ry="8" stroke-width="1"/><path d="M22 4l-8 15h7l-3 13 10-18h-7z" fill="${PAPER}"/>`,
-  frostray: (c) =>
-    `<path d="M4 27l30-16 3 6L6 31z" fill="${c}"/><path d="M12 16l3 6M22 10l3 7M18 30l4 5M28 25l5 4" stroke-width="1.6"/><path d="M33 4v10M28 9h10M30 6l6 6M36 6l-6 6" stroke-width="1.2"/>`,
+  // A column of heat let out of the page: a flame fan over a burst ring.
+  vent: (c) =>
+    `<ellipse cx="20" cy="31" rx="15" ry="5" stroke="${c}" stroke-width="3.6"/><ellipse cx="20" cy="31" rx="15" ry="5" stroke-width="1"/><path d="M20 27c-7-3-6-10-1-14 0 4 2 5 3 5 2-5 0-9-3-13 8 3 13 10 10 17-2 4-5 6-9 5z" fill="${c}"/><path d="M6 20l4 3M34 20l-4 3M7 9l5 5M34 9l-4 4" stroke-width="1.6"/>`,
+  frostward: (c) =>
+    `<path d="M20 4l13 5v11c0 8-5 13-13 16-8-3-13-8-13-16V9z" fill="${c}"/><path d="M20 11v18M12 16l16 9M28 16l-16 9" stroke="${PAPER}" stroke-width="2.6"/><path d="M20 11v18M12 16l16 9M28 16l-16 9" stroke-width="1"/>`,
+  cauterize: (c) =>
+    `<path d="M20 34C9 27 5 21 7 14c2-6 10-7 13-1 3-6 11-5 13 1 2 7-2 13-13 20z" fill="${c}"/><path d="M11 25l18-12" stroke="${PAPER}" stroke-width="4"/><path d="M11 25l18-12M14 19l3 5M19 16l3 5M24 13l3 5" stroke-width="1.4"/>`,
   // Strider
+  // A bow drawn to its full, the long arrow nocked.
+  longdraw: (c) =>
+    `<path d="M24 4c13 8 13 24 0 32" stroke="${c}" stroke-width="4.4"/><path d="M24 4c13 8 13 24 0 32"/><path d="M24 4L9 20l15 16" stroke-width="1.2"/><path d="M5 20h32" stroke-width="2.2"/><path d="M39 20l-6-4v8z" fill="${c}"/><path d="M5 20l3-4M5 20l3 4M10 20l3-4M10 20l3 4" stroke-width="1.4"/>`,
   thorn: (c) =>
     `<path d="M5 35C14 30 24 20 34 6" stroke-width="2.4"/><path d="M34 6l-9 3 5 6z" fill="${c}"/><path d="M13 29l-6-3 5-2zM20 23l-6-5 6-1zM20 24l5 7 1-6z" fill="${c}"/>`,
   vial: (c) =>
@@ -71,6 +77,16 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M7 8v24M33 8v24M7 8h5M7 32h5M33 8h-5M33 32h-5" stroke-width="2.4"/><path d="M12 24c3-14 5 8 8-4s5 6 8-2" stroke="${c}" stroke-width="3.4"/>`,
   benchmark: (c) =>
     `<path d="M5 35h30"/><rect x="8" y="23" width="6" height="12" fill="${c}"/><rect x="17" y="15" width="6" height="20" fill="${c}"/><rect x="26" y="6" width="6" height="29" fill="${c}"/><path d="M7 15l8-7 5 3 7-8" stroke="${RED}"/>`,
+  // Tamer
+  // A rawhide lash looping out to its crack.
+  whipcrack: (c) =>
+    `<path d="M5 36l7-8" stroke-width="4.4"/><path d="M12 28C23 21 5 15 12 9s21 2 17 12c-2 5 0 8 4 6" stroke="${c}" stroke-width="3.6"/><path d="M12 28C23 21 5 15 12 9s21 2 17 12c-2 5 0 8 4 6" stroke-width="1.1"/><path d="M35 23l3-4M36 29h4M33 32l2 5" stroke="${RED}" stroke-width="2.2"/>`,
+  // A paw coming down out of a high leap.
+  pounce: (c) =>
+    `<path d="M4 27C5 10 17 4 26 10" stroke="${RED}" stroke-width="3"/><path d="M27 5l-1 6-6-1" stroke="${RED}" stroke-width="2.2"/><path d="M17 32c0-5 5-8 8-8s8 3 8 8c0 4-4 4-8 3-4 1-8 1-8-3z" fill="${c}"/><ellipse cx="16" cy="23" rx="2.6" ry="3.4" fill="${c}"/><ellipse cx="22" cy="18" rx="2.6" ry="3.4" fill="${c}"/><ellipse cx="29" cy="18" rx="2.6" ry="3.4" fill="${c}"/><ellipse cx="35" cy="23" rx="2.6" ry="3.4" fill="${c}"/>`,
+  // One long leap, and the pack's prints landing beside yours.
+  bound: (c) =>
+    `<path d="M5 31C9 6 27 6 31 25" stroke="${c}" stroke-width="3.8"/><path d="M5 31C9 6 27 6 31 25" stroke-width="1.1" stroke-dasharray="4 3"/><path d="M25 23l6 5 3-8"/><ellipse cx="29" cy="34" rx="9" ry="3" stroke="${RED}" stroke-width="1.8"/><circle cx="13" cy="35" r="2.4" fill="${PEN}"/><circle cx="10" cy="31" r="1.1" fill="${PEN}"/><circle cx="14" cy="30" r="1.1" fill="${PEN}"/><circle cx="17" cy="32" r="1.1" fill="${PEN}"/>`,
   // Glossator
   nib: (c) =>
     `<path d="M20 36L10 20l4-12h12l4 12z" fill="${PAPER}"/><path d="M20 36V21"/><circle cx="20" cy="18" r="2.6" fill="${PEN}"/><path d="M14 8V4h12v4" fill="${c}"/><circle cx="31" cy="31" r="3.4" fill="${INK}"/><circle cx="35" cy="24" r="1.6" fill="${INK}"/>`,
@@ -84,8 +100,12 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M19 8c5 1 4 6 9 7s7 6 3 9-1 8-7 8-5-4-10-3-9-4-5-8-1-6 2-9 4-5 8-4z" fill="${c}"/><circle cx="33" cy="8" r="3" fill="${c}"/><circle cx="7" cy="34" r="2" fill="${c}"/><circle cx="35" cy="33" r="1.6" fill="${c}"/>`,
   redline: (c) =>
     `<path d="M4 30L13 12l8 16 8-18 7 12" stroke="${RED}" stroke-width="3.4"/><circle cx="13" cy="12" r="3.6" fill="${c}"/><circle cx="21" cy="28" r="3.6" fill="${c}"/><circle cx="29" cy="10" r="3.6" fill="${c}"/>`,
-  whiteout: (c) =>
-    `<path d="M5 24c6-10 12-2 17-10s11-4 13-1l-5 11c-6 0-9 9-15 7s-7 2-10 0z" fill="#fffdf4"/><path d="M27 29l7 7M24 32l5 5" stroke="${c}" stroke-width="3"/><path d="M8 12h12M8 17h6" stroke-dasharray="2 3"/>`,
+  word: (c) =>
+    `<ellipse cx="20" cy="31" rx="15" ry="5" fill="${c}" opacity="0.55"/><path d="M10 11h20M20 6v22M12 28c8-3 12-8 15-17M13 17c3 6 8 10 15 11" stroke-width="2.2"/><circle cx="33" cy="7" r="2.4" fill="${INK}"/>`,
+  readaloud: (c) =>
+    `<path d="M6 8h15v24H6z" fill="${PAPER}"/><path d="M10 14h7M10 20h7M10 26h5" stroke-width="1.4"/><path d="M25 14c4 3 4 9 0 12M30 10c6 5 6 15 0 20" stroke="${c}" stroke-width="3.6"/>`,
+  secondpass: (c) =>
+    `<path d="M8 12h24M8 20h18M8 28h22" stroke-width="1.4"/><path d="M3 22L37 11M3 31L37 20" stroke="${c}" stroke-width="5"/><path d="M3 22L37 11M3 31L37 20" stroke="${RED}" stroke-width="2.2"/>`,
   stet: (c) =>
     `<path d="M8 22V12c0-3 5-3 5 0M20 22V9M17 14h8M29 22V12M26 17h7" stroke-width="2.4"/><circle cx="9" cy="31" r="2.8" fill="${c}"/><circle cx="20" cy="31" r="2.8" fill="${c}"/><circle cx="31" cy="31" r="2.8" fill="${c}"/>`,
   asterisk: (c) =>
@@ -94,20 +114,20 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M9 32l11-18 11 18" stroke="${c}" stroke-width="5"/><path d="M9 32l11-18 11 18"/><path d="M20 3v8M16 7h8" stroke="${RED}" stroke-width="2.4"/>`,
   page: (c) =>
     `<path d="M9 5h22v30H9z" fill="${PAPER}"/><path d="M31 5c-9 3-12 9-11 30l11-9z" fill="${c}"/><path d="M13 12h6M13 18h4M13 24h4" stroke-width="1.4"/>`,
-  margin: (c) =>
-    `<path d="M13 5v30" stroke="${RED}"/><path d="M17 11h17M17 17h12M17 23h17" stroke-width="1.3"/><path d="M5 31c4-12 14-16 22-5M27 26l-1-7M27 26l-7 1" stroke="${c}" stroke-width="3"/>`,
+  transpose: (c) =>
+    `<path d="M5 27c0-18 14-18 15-7s15 11 15-7" stroke="${RED}" stroke-width="3.4"/><path d="M8 33h9M23 7h9" stroke="${c}" stroke-width="4"/><path d="M5 27l-3-6M5 27l6-4M35 13l-6 4M35 13l3 6" stroke-width="1.8"/>`,
   ring: (c) =>
     `<path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke="${c}" stroke-width="4.4"/><path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke-width="1.2"/><circle cx="21" cy="21" r="3.4" fill="${PEN}"/>`,
-  underline: (c) =>
-    `<path d="M10 21l6-15 6 15M12 16h8M26 21V9c8 0 8 12 0 12" stroke-width="2.2"/><path d="M5 28c10-3 20 2 30-2M8 34c9-2 17 1 24-1" stroke="${c}" stroke-width="3.6"/>`,
-  ditto: (c) =>
-    `<path d="M10 10c5-2 7 3 2 14M19 10c5-2 7 3 2 14M28 18c4-2 5 2 1 10M34 18c4-2 5 2 1 10" stroke="${c}" stroke-width="4"/><path d="M6 34h22" stroke-dasharray="3 3"/>`,
   palimpsest: (c) =>
     `<path d="M7 11l22-5 5 24-22 5z" fill="${c}"/><path d="M10 9h22v26H10z" fill="${PAPER}" opacity="0.82"/><path d="M14 16h14M14 22h14M14 28h9" stroke-width="1.4"/><path d="M13 31l16-19" stroke="${RED}" stroke-width="2.4"/>`,
+  draftsword: (c) =>
+    `<path d="M9 31L29 9l3 4-20 21z" fill="${c}"/><path d="M12 23l10 10" stroke-width="3"/><path d="M29 9l5-5-2 9" stroke-dasharray="3 2"/><path d="M5 37c8-2 14 1 22-2" stroke-width="1.2" stroke-dasharray="4 3"/>`,
+  draftbow: (c) =>
+    `<path d="M13 4c18 6 18 26 0 32" stroke="${c}" stroke-width="4.4"/><path d="M13 4v32" stroke-width="1.2" stroke-dasharray="3 2"/><path d="M5 20h30M35 20l-6-4M35 20l-6 4M5 20l4-4M5 20l4 4" stroke-width="2"/>`,
+  firstdraft: (c) =>
+    `<path d="M8 5h24v30H8z" fill="${PAPER}"/><circle cx="14" cy="14" r="3" fill="${c}"/><circle cx="26" cy="14" r="3" fill="${c}"/><circle cx="20" cy="23" r="3.6" fill="${c}"/><path d="M14 17v10M26 17v10M20 27v6" stroke-width="1.8"/><path d="M4 38l32-34" stroke="${RED}" stroke-width="2.2" stroke-dasharray="6 3"/>`,
   redpen: (c) =>
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
-  blankpage: (c) =>
-    `<path d="M10 4h15l7 7v25H10z" fill="#fffdf4"/><path d="M25 4v7h7"/><path d="M3 12l6 3M3 28l6-3M37 20h-4" stroke="${c}" stroke-width="3.4"/>`,
 };
 
 /** The icon content names `name`: one of ours, else the reference's. */
@@ -116,8 +136,12 @@ export function namedIcon(name: string, color: string): string {
   return own ? iconFrame(own(color)) : glyph(name, color);
 }
 
+/** The pencil of a skill row's element. */
+export const skillColor = (skill: number): string =>
+  ELEMENTS[content.SKILL_INFO[skill]?.[1] ?? 0] ?? ELEMENT_PENCIL.physical;
+
 /** The icon of a skill row, filled with its element's pencil. */
 export function skillIcon(skill: number): string {
   const info = content.SKILL_INFO[skill];
-  return namedIcon(info?.[0] ?? 'slash', ELEMENTS[info?.[1] ?? 0] ?? ELEMENT_PENCIL.physical);
+  return namedIcon(info?.[0] ?? 'slash', skillColor(skill));
 }

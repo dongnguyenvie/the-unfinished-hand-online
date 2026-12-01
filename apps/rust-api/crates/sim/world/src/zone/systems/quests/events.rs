@@ -10,7 +10,7 @@ use rb_sim_content::quests::{Next, Objective, StageMode};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::discover::found;
-use crate::zone::systems::{stakes, zones};
+use crate::zone::systems::{flood, stakes, zones};
 use crate::zone::world::{MAX_AVATARS, ZoneEventKind, ZoneWorld, event_flags};
 
 use super::log::{AvatarBits, OBJECTIVES, QuestSlot};
@@ -601,7 +601,7 @@ fn advance(w: &mut ZoneWorld, r: usize) {
     }
 }
 
-fn minute_due(schedule: Schedule, minute: u64) -> bool {
+pub(crate) fn minute_due(schedule: Schedule, minute: u64) -> bool {
     let m = (minute % 1440) as u16;
     match schedule {
         Schedule::Every { minutes, offset } => {
@@ -708,6 +708,7 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
     let new_hour = hour != w.quests.hour;
     w.quests.hour = hour;
     let in_event_instance = w.quests.event_instance.is_some();
+    flood::schedule(w, now, new_minute);
     for r in 0..w.quests.runs.len() {
         let Some(d) = def(w, r) else {
             continue;

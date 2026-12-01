@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
-use rb_sim_content::combat::Targeting;
+use rb_sim_content::combat::{PetPool, ResourceKind, ResourceRule, Targeting};
 use rb_sim_content::common::{BaseSlot, ItemKind, SlotGroup};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
@@ -122,6 +122,23 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     }
     let _ = writeln!(s, "];");
     item_art(&mut s, db);
+    let sketches: Vec<&str> = db
+        .pets
+        .rows()
+        .iter()
+        .map(|p| {
+            if p.pool == PetPool::Sketch {
+                "true"
+            } else {
+                "false"
+            }
+        })
+        .collect();
+    let _ = writeln!(
+        s,
+        "/** Per `PET_KEYS` row: a sketch soldier (any class can call one), not a Tamer companion. */\nexport const PET_SKETCH: readonly boolean[] = [{}];",
+        sketches.join(", ")
+    );
     let _ = writeln!(
         s,
         "/** Per `PET_KEYS` row: `[scale, attack (0 melee, 1 ranged, 2 mend), ...three pencils as r, g, b]` (0..255). */"
@@ -147,6 +164,31 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
             c[2][1],
             c[2][2]
         );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `COMPANION_KEYS` row (a role): its tree nodes in order: key, `CompanionEffect` (0 life, 1 damage, 2 armor, 3 haste, 4 taunt, 5 mend, 6 cleave, 7 pierce, 8 shield) and the earlier node indices any one of which opens it. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const COMPANION_NODES: readonly (readonly {{ readonly key: string; readonly effect: number; readonly requires: readonly number[] }}[])[] = ["
+    );
+    for c in db.companions.rows() {
+        let nodes: Vec<String> = c
+            .nodes
+            .iter()
+            .map(|n| {
+                let req: Vec<String> = n.requires.iter().map(u8::to_string).collect();
+                format!(
+                    "{{ key: '{}', effect: {}, requires: [{}] }}",
+                    n.key,
+                    n.effect as u8,
+                    req.join(", ")
+                )
+            })
+            .collect();
+        let _ = writeln!(s, "  [{}],", nodes.join(", "));
     }
     let _ = writeln!(s, "];");
     let _ = writeln!(
@@ -322,6 +364,33 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
                 rows(&mut c.gear.iter().map(|b| b.index())),
                 c.start_level.unwrap_or(0),
                 pet
+            )
+        }),
+    );
+    list(
+        s,
+        "Per `CLASS_KEYS` row, the resource bar (#205): `fill` (starts at 0, casts add) or a pool; the bar colour; the `throttle` or `steady` line (a fraction of the max, 0: none); the `overflow` status (`STATUS_KEYS` row, -1: none).",
+        "CLASS_RESOURCE",
+        "readonly { readonly fill: boolean; readonly color: readonly [number, number, number]; readonly mark: number; readonly overflow: number }[]",
+        db.classes.rows().iter().map(|c| {
+            let r = &c.resource;
+            let mark = r
+                .rule(|x| match *x {
+                    ResourceRule::Throttle { below, .. } => Some(below),
+                    ResourceRule::Steady { above, .. } => Some(above),
+                    _ => None,
+                })
+                .unwrap_or(0.0);
+            let overflow = r
+                .rule(|x| match *x {
+                    ResourceRule::Overflow { status, .. } => Some(status.index() as i64),
+                    _ => None,
+                })
+                .unwrap_or(-1);
+            format!(
+                "{{ fill: {}, color: {}, mark: {mark}, overflow: {overflow} }}",
+                r.kind == ResourceKind::Fill,
+                rgb(r.color),
             )
         }),
     );
