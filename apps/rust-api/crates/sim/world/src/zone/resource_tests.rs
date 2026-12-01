@@ -6,7 +6,8 @@
 use std::sync::OnceLock;
 
 use rb_sim_content::common::Element;
-use rb_sim_content::ids::{ClassId, SkillId, StatusId};
+use rb_sim_content::common::MonsterRank;
+use rb_sim_content::ids::{ClassId, MonsterId, SkillId, StatusId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_rng::Pcg32;
 
@@ -14,7 +15,7 @@ use crate::rpg::build::CharacterSheet;
 use crate::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
 use crate::zone::state::NONE;
 use crate::zone::systems::skills::CastRequest;
-use crate::zone::systems::{combat, resource};
+use crate::zone::systems::{combat, resource, spawner, specials};
 use crate::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use crate::zone::world::{
     ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld, event_flags,
@@ -502,4 +503,98 @@ fn idle_curve_cyborg() {
             (80.0 * t).min(400.0)
         });
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ground clouds are damage over time to the resource rules
+
+/// Leaves a monster's cloud under the hero for `seconds`, ticking every 0.5 s, with no monster
+/// left to attack.
+fn stand_in_cloud(h: &mut Hero, seconds: f32) {
+    let id = MonsterId(db().monsters.find("puffcap").unwrap() as u16);
+    let m =
+        h.w.spawn_monster(id, MonsterRank::Normal, 50, AT.0, AT.1)
+            .unwrap()
+            .slot as usize;
+    specials::cloud(
+        &mut h.w,
+        m,
+        AT.0,
+        AT.1,
+        6.0,
+        seconds,
+        0.5,
+        0.45,
+        Element::Poison,
+    );
+    spawner::free_monster(&mut h.w, m);
+}
+
+/// Runs `seconds`, life topped up; the ticks that cost life, and whether the resource ever fell.
+fn soak_ticks(h: &mut Hero, seconds: f32) -> (u32, bool) {
+    let (mut hits, mut fell) = (0, false);
+    for _ in 0..(seconds / h.w.dt()).round() as u32 {
+        let before = h.res();
+        h.tick(1);
+        fell |= h.res() < before - 1.0e-3;
+        hits +=
+            h.w.events()
+                .iter()
+                .filter(|e| {
+                    e.kind == ZoneEventKind::Damage
+                        && e.other == h.slot
+                        && e.value > 0
+                        && e.flags & event_flags::QUIET != 0
+                        && e.flags & event_flags::DOT == 0
+                })
+                .count() as u32;
+    }
+    (hits, fell)
+}
+
+#[test]
+fn a_ground_cloud_takes_no_breath_but_a_direct_hit_does() {
+    let mut h = Hero::new("strider", "arrowfan");
+    h.tick(1);
+    h.set(20.0);
+    stand_in_cloud(&mut h, 4.0);
+    let (hits, fell) = soak_ticks(&mut h, 4.0);
+    assert!(hits >= 3, "the cloud hurt the hero: {hits}");
+    assert!(!fell, "Breath only rises in a cloud");
+    assert!(h.res() > 60.0, "{}", h.res());
+
+    let before = h.res();
+    h.hit(10, false);
+    assert!(close(h.res(), before - 10.0), "{before} → {}", h.res());
+
+    // A floor burst hits once: a direct hit, though it is a quiet cloud too.
+    let before = h.res();
+    specials::floor_burst(
+        &mut h.w,
+        AT.0,
+        AT.1,
+        6.0,
+        0.01,
+        0.45,
+        Element::Fire,
+        50.0,
+        50,
+    );
+    // A dodge takes nothing, so only a burst that landed must cost.
+    let (hits, fell) = soak_ticks(&mut h, 0.1);
+    assert_eq!(fell, hits > 0, "{before} → {}", h.res());
+    assert_eq!(hits, 1, "the burst landed");
+}
+
+#[test]
+fn a_ground_cloud_builds_no_resolve() {
+    let mut h = Hero::new("warden", "cleave");
+    h.tick(1);
+    h.set(20.0);
+    // Just out of a fight, so Resolve does not decay before the first tick lands.
+    h.w.avatars.life[usize::from(h.slot)].calm = 0.0;
+    stand_in_cloud(&mut h, 4.0);
+    let (hits, _) = soak_ticks(&mut h, 4.0);
+    assert!(hits >= 3, "the cloud hurt the hero: {hits}");
+    assert!(close(h.res(), 20.0), "{}", h.res());
 }

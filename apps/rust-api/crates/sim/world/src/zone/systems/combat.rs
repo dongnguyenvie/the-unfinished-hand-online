@@ -682,6 +682,24 @@ pub(crate) fn hurt_avatar(
     quiet: bool,
     el: Element,
 ) -> bool {
+    strike_avatar(w, s, a, mult, quiet, el, false)
+}
+
+/// One tick of a monster's ground cloud on avatar `a`: a quiet [`hurt_avatar`] that the resource
+/// rules read as damage over time.
+pub(crate) fn tick_avatar(w: &mut ZoneWorld, s: Striker, a: usize, mult: f32, el: Element) -> bool {
+    strike_avatar(w, s, a, mult, true, el, true)
+}
+
+fn strike_avatar(
+    w: &mut ZoneWorld,
+    s: Striker,
+    a: usize,
+    mult: f32,
+    quiet: bool,
+    el: Element,
+    over_time: bool,
+) -> bool {
     if !w.avatars.used[a] || w.avatars.life[a].dead {
         return false;
     }
@@ -737,7 +755,7 @@ pub(crate) fn hurt_avatar(
     if quiet {
         flags |= event_flags::QUIET;
     }
-    damage_avatar(w, a, res.amount, s.slot, el, flags);
+    land_damage(w, a, res.amount, s.slot, el, flags, over_time);
     let k = w.keys;
     if s.affix_mask & k.a.frostbound != 0 {
         status::apply_avatar(w, a, k.s.chill, 2.0, 0.3, 1);
@@ -782,6 +800,21 @@ pub(crate) fn damage_avatar(
     src: u16,
     el: Element,
     flags: u8,
+) {
+    let over_time = flags & event_flags::DOT != 0;
+    land_damage(w, a, amount, src, el, flags, over_time);
+}
+
+/// [`damage_avatar`], where `over_time` is what the resource rules read (`hurt_loss`, `on_hurt`
+/// skip damage over time).
+fn land_damage(
+    w: &mut ZoneWorld,
+    a: usize,
+    amount: u32,
+    src: u16,
+    el: Element,
+    flags: u8,
+    over_time: bool,
 ) {
     if w.avatars.life[a].dead {
         return;
@@ -829,7 +862,7 @@ pub(crate) fn damage_avatar(
             .ab(element_index(el), 0.0)
             .flags(flags | from),
     );
-    resource::hurt(w, a, amount, max_hp, flags & event_flags::DOT != 0);
+    resource::hurt(w, a, amount, max_hp, over_time);
     if flags & (event_flags::FROM_AVATAR | event_flags::FROM_GUARD | event_flags::DOT) == 0 {
         reflect(w, a, src, soak);
     }
