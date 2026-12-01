@@ -801,35 +801,36 @@ impl Play {
     }
 }
 
-/// The tutorial chain and chapter 1, in the order a player meets it.
+/// The tutorial chain and chapter 1, in the order a player meets it. A class without a
+/// first-line lesson (`m1_04_first_line_<class>`) goes from Pell's page to the board.
 fn chapter_one(class: &str) -> Vec<String> {
     let first_line = format!("m1_04_first_line_{class}");
-    [
-        "m1_01_wet_ink",
-        "m1_02_swept_step",
-        "m1_03_pells_page",
-        &first_line,
-        "m1_05_the_board",
-        "m1_06_odettes_tonics",
-        "m1_07_linnets_critique",
-        "m1_08_the_stone",
-        "m1_09_lines_in_the_plaza",
-        "m1_10_the_cellar",
-        "m2_01_blots",
-        "m2_02_the_herald",
-        "m2_03_through_the_keyhole",
-        "m2_04_what_the_inkbound_are",
-        "m2_05_heat_writing",
-        "m2_06_gall_night_watch",
-        "m2_06_plumb_tracing",
-        "m2_06_whiting_bench",
-        "m2_07_into_the_cellar",
-        "m2_08_heart_of_the_cellar",
-        "m2_09_the_mending",
-        "m2_10_ask_your_master",
-    ]
-    .map(String::from)
-    .to_vec()
+    let first_line = db().quests.find(&first_line).map(|_| first_line.as_str());
+    ["m1_01_wet_ink", "m1_02_swept_step", "m1_03_pells_page"]
+        .into_iter()
+        .chain(first_line)
+        .chain([
+            "m1_05_the_board",
+            "m1_06_odettes_tonics",
+            "m1_07_linnets_critique",
+            "m1_08_the_stone",
+            "m1_09_lines_in_the_plaza",
+            "m1_10_the_cellar",
+            "m2_01_blots",
+            "m2_02_the_herald",
+            "m2_03_through_the_keyhole",
+            "m2_04_what_the_inkbound_are",
+            "m2_05_heat_writing",
+            "m2_06_gall_night_watch",
+            "m2_06_plumb_tracing",
+            "m2_06_whiting_bench",
+            "m2_07_into_the_cellar",
+            "m2_08_heart_of_the_cellar",
+            "m2_09_the_mending",
+            "m2_10_ask_your_master",
+        ])
+        .map(String::from)
+        .collect()
 }
 
 fn play_chapter_one(class: &str, pick: u8, studio: &str) {
@@ -858,6 +859,23 @@ fn an_emberwright_plays_chapter_one_and_mends_beside() {
 #[test]
 fn a_strider_plays_chapter_one_and_wipes() {
     play_chapter_one("strider", 2, "studio_chalk");
+}
+
+#[test]
+fn classes_without_a_first_line_reach_the_board() {
+    for class in ["cyborg", "glossator", "tamer"] {
+        let mut p = Play::new(class);
+        for key in chapter_one(class)
+            .iter()
+            .take_while(|k| *k != "m1_06_odettes_tonics")
+        {
+            p.play(key);
+        }
+        assert!(
+            p.done(quest_id("m1_05_the_board")),
+            "{class} did not reach the board"
+        );
+    }
 }
 
 #[test]
