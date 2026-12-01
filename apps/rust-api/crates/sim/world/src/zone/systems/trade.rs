@@ -8,7 +8,9 @@
 //!
 //! Rules: both avatars alive and within [`TRADE_RANGE`] the whole time; bound items are never
 //! offered; an offer change (`Offer`, `Withdraw`, `Gold`, `Unlock`) unlocks both sides; at the
-//! commit every offered item must still be in its bag slot with the same uid, the purses must
+//! commit every offered item must still be in its bag slot exactly as it was offered (same uid,
+//! upgrade, sockets, gems, affixes: an item upgraded down or unsocketed after the partner saw it
+//! cancels the trade), the purses must
 //! cover the gold and each bag must have room, or the trade is cancelled whole. A commit moves
 //! nothing when a check fails, so no item can be in both bags or in neither.
 //!
@@ -116,11 +118,14 @@ pub mod trade_event {
     pub const REFUSED: u32 = 7;
 }
 
-/// One side's offer: bag slots with the uid they held when offered, and gold.
+/// One side's offer: bag slots with the uid they held when offered, the item as it was then,
+/// and gold.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Offer {
     bags: [u16; TRADE_ITEMS],
     uids: [u64; TRADE_ITEMS],
+    /// Each offered item when it was put on the table; the commit refuses any change to it.
+    items: [Option<ItemInstance>; TRADE_ITEMS],
     len: u8,
     pub gold: u32,
 }
@@ -129,6 +134,7 @@ impl Offer {
     pub const EMPTY: Offer = Offer {
         bags: [0; TRADE_ITEMS],
         uids: [0; TRADE_ITEMS],
+        items: [None; TRADE_ITEMS],
         len: 0,
         gold: 0,
     };
@@ -147,13 +153,14 @@ impl Offer {
         self.bags().contains(&bag)
     }
 
-    fn push(&mut self, bag: u16, uid: u64) -> bool {
+    fn push(&mut self, bag: u16, item: ItemInstance) -> bool {
         let n = usize::from(self.len);
         if n >= TRADE_ITEMS || self.has(bag) {
             return false;
         }
         self.bags[n] = bag;
-        self.uids[n] = uid;
+        self.uids[n] = item.uid;
+        self.items[n] = Some(item);
         self.len += 1;
         true
     }
@@ -166,7 +173,9 @@ impl Offer {
         for j in k..n - 1 {
             self.bags[j] = self.bags[j + 1];
             self.uids[j] = self.uids[j + 1];
+            self.items[j] = self.items[j + 1];
         }
+        self.items[n - 1] = None;
         self.len -= 1;
         true
     }
@@ -389,7 +398,7 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: TradeOp) -> TradeResult {
             if item.bound {
                 return TradeResult::Bound;
             }
-            if !w.trade.slots[a].offer.push(bag, item.uid) {
+            if !w.trade.slots[a].offer.push(bag, item) {
                 return TradeResult::TableFull;
             }
             unlock_both(w, a);
@@ -450,12 +459,19 @@ fn bag_item(w: &ZoneWorld, a: usize, bag: u16) -> Option<ItemInstance> {
         .flatten()
 }
 
-/// Every offered item is still where it was offered, with the same uid, and unbound.
+/// Every offered item is still where it was offered, unbound, and unchanged since the offer.
+/// Only the "new" mark (`fresh`) may differ: the client clears it by looking at the bag.
 fn offer_holds(w: &ZoneWorld, a: usize, o: &Offer) -> bool {
     o.bags()
         .iter()
-        .zip(o.uids())
-        .all(|(&bag, &uid)| bag_item(w, a, bag).is_some_and(|it| it.uid == uid && !it.bound))
+        .zip(&o.items)
+        .all(|(&bag, then)| match (bag_item(w, a, bag), then) {
+            (Some(mut now), Some(then)) => {
+                now.fresh = then.fresh;
+                !now.bound && now == *then
+            }
+            _ => false,
+        })
 }
 
 /// Free bag slots of `a` once its own offer has left the bag.

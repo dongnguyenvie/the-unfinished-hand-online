@@ -1537,6 +1537,17 @@ change.
 
   On the desktop the six tabs and the online list's button share one row as wide as the log (`pnpm e2e
   online-panel` at 1280 × 720 and 1150 × 500).
+- **Shared location (issue 305, mmo.md §11.1).** The pin button (📍) beside the chat field, on a desktop and in the
+  phone's sheet, lights up and sends the next line with the hero's position (the line may then have no words); `/pos
+  words` or `/loc words` does the same in one go; the map's 'Chia sẻ vị trí' closes the map and opens the chat with
+  the pin lit. It goes on the channel the line goes to (World first: Thế giới sends on the zone channel). Not in the jail
+  or the arena; one per 10 s (a toast says how long to wait). In a dungeon, rift or lair it shares the door the hero
+  came in by (`Social.leftZone`). A line with a token (`chat-share.ts` `splitShare`, once per line as it arrives, and
+  for kept lines) shows a chip before its words: 📍, the zone's name from the content text and the point, or "(trong
+  hầm ngục)", in the reader's language. A click on the chip opens its menu: **Đi đến** (auto-walk `walk` to the point,
+  across zones gate by gate, §9.6), **Chỉ đường** (`guide`), and **Xem trên bản đồ** for a point in this zone (the
+  map opens centred on it with the walk pin there). The say bubble shows the words, or 📍 alone; the preview a 📍
+  before the words. `pnpm e2e map-chat` shares in World from the map and walks the other player there.
 - **Chat sheet.** Folded, the chat is a button (and the preview above it). Opened, it is a sheet on the left (at most 440 px
   wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
   button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which
@@ -1778,7 +1789,8 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
     wall: it is refused with a toast.
   - The pin shows on the map (a teardrop), on the minimap (a sun blip) and in the world (a pencil pin over a ring).
   - A small choice offers "walk there", "just show the way" and "remove", with a ✕ that only closes it (the pin
-    stays). With a mouse it sits over the pin. In touch mode it sits inside the map away from the pin, never off it
+    stays). With a mouse it sits over the pin, or under it when the map has no room above (a pin near the top
+    edge), and is kept inside the map sideways. In touch mode it sits inside the map away from the pin, never off it
     or over the zoom buttons: held sideways (and in rotated mode, a landscape viewport) in the top corner on the side
     away from the pin; upright (§9.5) as a bar across the map along the edge away from the pin, its title and ✕ on
     one line and the answers under them, stopping short of the zoom buttons at the top. Its buttons are 38 px tall.
@@ -2047,6 +2059,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
   (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
   that, up to 64. Labels take no pointer.
+- **Showing** (issue 303, `features/mmo/drop-visibility.ts`): in the default **Auto** mode a label shows by itself for
+  `SHOW_FOR` (8 s) after its drop was first seen, counted from the latest drop of its group (a drop that joins a pack
+  starts its time again), then fades out over `FADE` (0.3 s): a CSS opacity transition, written by a frame only when it
+  changes. After that a label shows while the player asks for labels: the Alt key is held (`keys.showLabels`; `AltLeft`
+  and `AltRight` in `mmo-zone.ts`, prevented on both key events so Windows keeps its menu bar), the mouse is on a drop
+  of its group (the figure under the pointer, found at input rate by `pickEntity` on a pointer move, cleared on
+  `pointerleave`), or, on a touch screen, the **Drop labels** row of the touch menu is on (`touchLabels`, for this page
+  only). **Always on** keeps every label on (the behaviour before the issue). **Only when held** never shows a label by
+  itself. Legendary, unique and set gear follow the same rule: their beam and minimap mark (§10.3) already hold the
+  eye, and one time for all keeps the rule plain. A label that is not shown takes no place in the stacking.
 - **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
   an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
   material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and
@@ -2059,6 +2081,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 - **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
   base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
+- **About to vanish.** A drop with a minute or less left carries `zflags::EXPIRING` (GUARD's bit, read on a drop
+  only): its label takes the `fading` class and blinks (a steady dim with reduced motion). When the hero's own
+  (personal) rare or better item starts to fade, a toast says so (`mmo.loot.fading`), at most one per ~10 s. Lifetimes
+  are the server's ([mmo.md §8.3](mmo.md) step 7).
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 

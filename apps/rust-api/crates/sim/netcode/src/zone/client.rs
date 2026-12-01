@@ -9,7 +9,7 @@ use rb_sim_world::zone::ZoneEventKind;
 use rb_sim_world::zone::systems::stakes;
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
-use crate::chat::{CHAT_TEXT_BYTES, ChatChannel, ChatSend};
+use crate::chat::{CHAT_SHARE_BYTES, CHAT_TEXT_BYTES, ChatChannel, ChatLoc, ChatSend};
 use crate::clock::{ClockSync, LeadController};
 use crate::error::DecodeError;
 use crate::input::{InputFrame, MAX_REDUNDANCY, encode_input, sanitize};
@@ -628,18 +628,25 @@ impl ZoneClient {
         seq
     }
 
-    /// Queues a chat line (§11.1). `target` is the whisper target's character id. The node
-    /// answers on `Chat`; false when the zone is not running or the line cannot be sent.
+    /// Queues a chat line (§11.1). `target` is the whisper target's character id; `loc` shares
+    /// the hero's position (issue 305), and the text may then be empty. The node answers on
+    /// `Chat`; false when the zone is not running or the line cannot be sent.
     pub fn send_chat(
         &mut self,
         channel: ChatChannel,
         target: Option<[u8; 16]>,
         text: &str,
+        loc: Option<ChatLoc>,
     ) -> bool {
+        let room = if loc.is_some() {
+            CHAT_TEXT_BYTES - CHAT_SHARE_BYTES
+        } else {
+            CHAT_TEXT_BYTES
+        };
         if self.state != ZoneClientState::Running
             || !channel.client_may_send()
-            || text.is_empty()
-            || text.len() > CHAT_TEXT_BYTES
+            || (text.is_empty() && loc.is_none())
+            || text.len() > room
         {
             return false;
         }
@@ -648,6 +655,7 @@ impl ZoneClient {
             channel,
             target,
             text,
+            loc,
         });
         self.sync_stats();
         self.stats.msgs_out != queued

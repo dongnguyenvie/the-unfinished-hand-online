@@ -5,13 +5,15 @@
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::ParamId;
 use rb_sim_content::items::{SpecialDef, SpecialKind};
-use rb_sim_math::{PI, cos, len2, sin, sqrt};
+use rb_sim_math::{PI, cos, len2, sin, sqrt, tan};
 
 use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
 use crate::zone::systems::combat::{self, Striker};
 use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
 use crate::zone::systems::{avatar_fair, monster_ref_live, pets, spawner};
-use crate::zone::world::{MAX_HAZARDS, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape};
+use crate::zone::world::{
+    MAX_HAZARDS, ParamKeys, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape,
+};
 
 #[inline]
 fn param(sp: &SpecialDef, key: ParamId, or: f32) -> f32 {
@@ -35,14 +37,58 @@ fn reach_mul(w: &ZoneWorld, m: usize) -> f32 {
     }
 }
 
-fn telegraph(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, t: f32, shape: u32) {
+/// How far past its own and an avatar's radius a charge reaches (`update`): its lane is as wide.
+const CHARGE_REACH: f32 = 0.3;
+/// A shot's radius when its special names none (`shot`), and how long a shot's lane is drawn: it
+/// marks the bearing, not the flight.
+const SHOT_R: f32 = 0.4;
+const SHOT_LEN: f32 = 0.9;
+/// The radians between a boss's middle shot and its two side ones (`update`).
+const BOSS_SHOT_SPREAD: f32 = 0.3;
+/// How long a volley's lane runs.
+const VOLLEY_LEN: f32 = 9.0;
+
+/// A circle of radius `r` at `(x, z)` that lands `t` seconds from now.
+fn telegraph(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, t: f32) {
+    wind_up(w, m, (x, z), r, t, None);
+}
+
+/// A lane `len` long from `(x, z)` that lands `t` seconds from now. `half` is how far it reaches
+/// to each side of its centre line: the lane is drawn as wide as the hit.
+fn lane(w: &mut ZoneWorld, m: usize, x: f32, z: f32, len: f32, t: f32, half: f32) {
+    wind_up(w, m, (x, z), len, t, Some(half));
+}
+
+/// The Telegraph event: a lane when it has a `half`-width. That rides in `flags`, in decimetres
+/// rounded up, so the lane drawn is never narrower than the hit. A circle carries 0.
+fn wind_up(w: &mut ZoneWorld, m: usize, at: (f32, f32), a: f32, t: f32, half: Option<f32>) {
     let target = w.monsters.ai[m].target;
+    let shape = if half.is_some() {
+        telegraph_shape::LANE
+    } else {
+        telegraph_shape::CIRCLE
+    };
+    let width = half.map_or(0, |h| ((h * 10.0).ceil() as i32).clamp(1, 255) as u8);
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Telegraph, m as u16, target)
-            .at(x, z)
-            .ab(r, t)
-            .value(shape),
+            .at(at.0, at.1)
+            .ab(a, t)
+            .value(shape)
+            .flags(width),
     );
+}
+
+/// How far a shot reaches to each side of its flight: its radius and an avatar's.
+fn shot_reach(sp_def: &SpecialDef, k: ParamKeys) -> f32 {
+    param(sp_def, k.r, SHOT_R) + AVATAR_RADIUS
+}
+
+/// A volley's shots, and the radians between neighbours.
+fn volley_fan(sp_def: &SpecialDef, k: ParamKeys) -> (f32, f32) {
+    (
+        param(sp_def, k.count, 3.0).clamp(1.0, 9.0),
+        param(sp_def, k.spread, 0.3),
+    )
 }
 
 /// Starts the special of monster `m` at its target.
@@ -78,26 +124,40 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
     match sp_def.kind {
         SpecialKind::Leap => {
             sp.r = param(sp_def, k.r, 2.2) * rm;
-            telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
+            telegraph(w, m, tx, tz, sp.r, wind);
         }
         SpecialKind::Charge => {
             sp.left = param(sp_def, k.dist, 11.0) * rm;
             sp.r = w.monsters.info[m].radius;
-            telegraph(w, m, p.x, p.z, sp.left, wind, telegraph_shape::LANE);
+            // Its body runs the lane: as far as its own radius, an avatar's and `CHARGE_REACH`.
+            lane(
+                w,
+                m,
+                p.x,
+                p.z,
+                sp.left,
+                wind,
+                sp.r + AVATAR_RADIUS + CHARGE_REACH,
+            );
         }
         SpecialKind::Cloud => {
             sp.r = param(sp_def, k.r, 3.0) * rm;
-            telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
+            telegraph(w, m, tx, tz, sp.r, wind);
         }
         SpecialKind::Shot => {
-            sp.r = 0.9;
-            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::LANE);
+            // A boss's two side shots leave the middle one: the lane is as wide as they reach at its end.
+            let fan = if w.monsters.info[m].boss() {
+                tan(BOSS_SHOT_SPREAD) * SHOT_LEN
+            } else {
+                0.0
+            };
+            lane(w, m, p.x, p.z, SHOT_LEN, wind, shot_reach(sp_def, k) + fan);
         }
         SpecialKind::Slam => {
             sp.r = param(sp_def, k.r, 3.5) * rm;
             sp.lx = p.x;
             sp.lz = p.z;
-            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
+            telegraph(w, m, p.x, p.z, sp.r, wind);
         }
         SpecialKind::Guard => {
             sp.r = param(sp_def, k.r, 3.0) * rm;
@@ -105,12 +165,22 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
             w.monsters.life[m].guard = true;
         }
         SpecialKind::Volley => {
-            sp.r = 0.9;
-            telegraph(w, m, p.x, p.z, 9.0, wind, telegraph_shape::LANE);
+            // As wide as the fan is at the far end of the lane, where it is widest.
+            let (n, spread) = volley_fan(sp_def, k);
+            let fan = tan((n - 1.0) * 0.5 * spread) * VOLLEY_LEN;
+            lane(
+                w,
+                m,
+                p.x,
+                p.z,
+                VOLLEY_LEN,
+                wind,
+                shot_reach(sp_def, k) + fan,
+            );
         }
         SpecialKind::Summon => {
             sp.r = 2.4;
-            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
+            telegraph(w, m, p.x, p.z, sp.r, wind);
         }
         SpecialKind::Burrow => {
             // It goes under at once and surfaces where the ring is.
@@ -119,11 +189,11 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
             let l = &mut w.monsters.life[m];
             l.under = true;
             w.monsters.pos[m].lift = -1.2;
-            telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
+            telegraph(w, m, tx, tz, sp.r, wind);
         }
         SpecialKind::Frenzy => {
             sp.r = param(sp_def, k.r, 6.0);
-            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
+            telegraph(w, m, p.x, p.z, sp.r, wind);
         }
         SpecialKind::Bulwark => {
             sp.r = param(sp_def, k.r, 2.8) * rm;
@@ -247,7 +317,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                         continue;
                     }
                     let v = &w.avatars.mv[a];
-                    let reach = sp.r + v.radius + 0.3;
+                    let reach = sp.r + v.radius + CHARGE_REACH;
                     if len2(v.x - p.x, v.z - p.z) < reach * reach {
                         combat::hurt_avatar(w, s, a, mult, false, el);
                         hit = true;
@@ -255,7 +325,9 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                     }
                 }
                 // A companion in the way stops the charge as well.
-                if !hit && let Some(q) = pets::first_within(w, p.x, p.z, sp.r + 0.3, m as u16) {
+                if !hit
+                    && let Some(q) = pets::first_within(w, p.x, p.z, sp.r + CHARGE_REACH, m as u16)
+                {
                     hit = pets::hurt_by_monster(w, s, q, mult, false, el);
                 }
                 if hit {
@@ -305,7 +377,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                 }
                 shot(w, m, sp_def, ux, uz, mult, el);
                 if w.monsters.info[m].boss() {
-                    for side in [-0.3_f32, 0.3] {
+                    for side in [-BOSS_SHOT_SPREAD, BOSS_SHOT_SPREAD] {
                         let (s, c) = (sin(side), cos(side));
                         shot(w, m, sp_def, ux * c - uz * s, ux * s + uz * c, mult, el);
                     }
@@ -334,7 +406,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
             let hold = sp.left;
             if !sp.warned && sp.t >= hold - sp.wind {
                 sp.warned = true;
-                telegraph(w, m, p.x, p.z, sp.r, sp.wind, telegraph_shape::CIRCLE);
+                telegraph(w, m, p.x, p.z, sp.r, sp.wind);
             }
             if sp.t >= hold {
                 w.monsters.life[m].guard = false;
@@ -358,8 +430,8 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                         uz = dz / d;
                     }
                 }
-                let n = param(sp_def, k.count, 3.0).clamp(1.0, 9.0) as u32;
-                let spread = param(sp_def, k.spread, 0.3);
+                let (count, spread) = volley_fan(sp_def, k);
+                let n = count as u32;
                 let mid = (n - 1) as f32 * 0.5;
                 for i in 0..n {
                     let a = (i as f32 - mid) * spread;
@@ -428,7 +500,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
             let hold = sp.left;
             if !sp.warned && sp.t >= hold - sp.wind {
                 sp.warned = true;
-                telegraph(w, m, p.x, p.z, sp.r, sp.wind, telegraph_shape::CIRCLE);
+                telegraph(w, m, p.x, p.z, sp.r, sp.wind);
             }
             if sp.t >= hold {
                 w.monsters.life[m].shield = false;
@@ -577,7 +649,7 @@ fn shot(
     h.y = w.terrain.surface_at(h.x, h.z) + 0.9;
     h.vx = ux * speed;
     h.vz = uz * speed;
-    h.r = param(sp_def, k.r, 0.4);
+    h.r = param(sp_def, k.r, SHOT_R);
     h.left = param(sp_def, k.life, 1.7);
     h.mult = mult;
     push_hazard(w, h);

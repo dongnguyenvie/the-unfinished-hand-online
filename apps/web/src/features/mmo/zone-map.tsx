@@ -621,6 +621,8 @@ export function ZoneMap({
   walk,
   economy,
   onTravel,
+  focus,
+  onShare,
   content,
   onClose,
 }: {
@@ -635,6 +637,10 @@ export function ZoneMap({
   economy: Economy | null;
   /** Teleports to the attuned waystone of zone `ow:<zx>:<zz>`. */
   onTravel: (zx: number, zz: number) => void;
+  /** Where the map opens instead of on the hero (a shared location's Show on map; issue 305). */
+  focus?: { x: number; z: number } | null;
+  /** Share location: the chat's next line goes with the hero's position (issue 305). */
+  onShare?: () => void;
   content: ContentText;
   onClose: () => void;
 }) {
@@ -671,8 +677,8 @@ export function ZoneMap({
   const st = useRef<ViewState | null>(null);
   if (!st.current) {
     st.current = {
-      cx: frame.x,
-      cz: frame.z,
+      cx: focus?.x ?? frame.x,
+      cz: focus?.z ?? frame.z,
       zoom: sheet.chart.size > AWAY_SIZE ? 2.5 : 1,
       w: 0,
       h: 0,
@@ -681,9 +687,9 @@ export function ZoneMap({
       drag: -1,
       lastX: 0,
       lastY: 0,
-      focusX: 0,
-      focusZ: 0,
-      focusUntil: 0,
+      focusX: focus?.x ?? 0,
+      focusZ: focus?.z ?? 0,
+      focusUntil: focus ? performance.now() + FOCUS_MS : 0,
       downX: 0,
       downY: 0,
       moved: 0,
@@ -1327,6 +1333,11 @@ export function ZoneMap({
           {t('map.title')}
           {zoneName && <small class="map-zone"> · {zoneName}</small>}
         </h2>
+        {onShare && (
+          <button type="button" class="btn small map-share" data-testid="map-share" onClick={onShare}>
+            <span aria-hidden="true">📍</span> {t('social.share.button')}
+          </button>
+        )}
         <button type="button" class="btn small" aria-label={t('social.close')} onClick={onClose}>
           ✕
         </button>

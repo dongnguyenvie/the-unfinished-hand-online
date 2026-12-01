@@ -885,21 +885,22 @@ pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
         quests::external(w, e);
     }
     if !war {
-        penalise(w, b);
+        penalise(w, b, a as u16);
     }
 }
 
 /// Avatar `a` fell to a guard: the red penalties, and jail at dark red.
 pub(crate) fn on_guard_kill(w: &mut ZoneWorld, a: usize) {
-    penalise(w, a);
+    penalise(w, a, NONE);
     if points(w, a) >= DARK_RED && !w.cfg.jail {
         w.pvp.per[a].jail = true;
     }
 }
 
 /// The death penalties of a red name (§15.5): `points %` of the level's xp, and a
-/// `10 % × points` chance per equipped item that is not bound to drop as public loot.
-fn penalise(w: &mut ZoneWorld, b: usize) {
+/// `10 % × points` chance per equipped item that is not bound to drop as loot: `killer`'s for
+/// [`loot::PK_PRIORITY`] seconds, then public ([`NONE`] for a guard: public at once).
+fn penalise(w: &mut ZoneWorld, b: usize, killer: u16) {
     let p = points(w, b);
     if p <= 0 {
         return;
@@ -923,7 +924,7 @@ fn penalise(w: &mut ZoneWorld, b: usize) {
             continue;
         }
         w.avatars.sheet[b].inventory.equipment.take(slot);
-        loot::scatter_one(w, DropPayload::Item(item), NONE, mv.x, mv.z);
+        loot::scatter_pk(w, DropPayload::Item(item), killer, mv.x, mv.z);
         dropped += 1;
     }
     if dropped > 0 {

@@ -61,7 +61,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 | M6 | Game nodes still have **no database access** (check-structure denies `sqlx` for game crates). Loads come from the cache (written by the API), saves go through the queue to `bins/worker`. | Keeps server.md's split. The API and worker are the only Postgres writers. |
 | M7 | **Lease epoch fencing.** `characters.lease_epoch` is bumped by the API every time a character enters a zone; every save carries `(epoch, seq)` and is applied only if `epoch = lease_epoch AND seq > save_seq`. | A zombie node or a reordered job can never overwrite newer progress or duplicate items. |
 | M8 | **One online character per account.** The account's stash is loaded with that character and saved with it. | The reference stash is shared by every hero; one holder at a time removes a cross-zone stash race. |
-| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
+| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are the killer's for 30 s, then public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
 | M10 | **Zone borders are transitions**, not seamless. Borders sit on roads at gates; crossing shows a short pencil page-turn while the client reconnects (≤ 1 s target). | Seamless borders need cross-node ghosting; out of scope for MMO-lite. The transfer path is also the drain path (§7.4). |
 | M11 | `rb_infra_pubsub` joins `GAME_SAFE_API` (check-structure). Game nodes subscribe to party, guild, whisper and kick channels and publish chat. | Cross-zone chat and party updates must reach players on other nodes with sub-second latency. |
 | M12 | Zone DTOs between API and nodes go in **`rb_game_ticket::mmo`** (serde derives only), next to `directory` (D9). Ticket **version 2** adds `character_id` and `lease_epoch`. | `rb_game_ticket` is the only game crate the API may use. |
@@ -770,7 +770,7 @@ Port rules:
 | avatars (128) | session-free slot state; pos, vel, yaw, hp, resource, barrier, invuln, cast, dash, cooldowns `[u16; 24]`, statuses `[_; 8]`, target, `Build` (recomputed only on gear/tree/status change: `dirty`), the `AvatarRecord` (inventory, quests, journey, flags), pk state, party/guild/faction ids, interest-relevant flags |
 | monsters (768) | def id, rank, affixes `[u8; 4]`, level, hp, armor, dr, pos, AI state (`AIState` of the reference), threat table `[(avatar, f32); 4]`, home, leash, personal-to (quest spawns, §12.4) |
 | npcs (64) | def id, role (smith, alchemist, warden, stash, tinker, sage, quest giver, guard), site, dialogue id, escort state |
-| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, despawn tick |
+| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, life (gold, materials, tonics 2 min; an item by rarity: common 2, magic 5, rare 10, legendary, unique and mounts 20 min; `EXPIRING` in its last minute), the age it turns public (a red name's drop); at most 80 unkept drops per owner, the least worth evicted first |
 | missiles + areas (1024) | shots, blasts, zones, traps of `skills.ts`, monster shots; owner, team for PvP |
 | world | tick, `unix_ms`, world hour, night factor, spawn timers per site cell, event state, item uid counter, rng streams |
 
@@ -1186,6 +1186,16 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
+- **Shared location (as built, issue 305).** `ChatSend.loc` (`ChatLoc { x, z }`, whole metres) shares the sender's
+  position on any channel a client sends on; the text may then be empty and is at most `CHAT_TEXT_BYTES −
+  CHAT_SHARE_BYTES` (48). The node (`rb_game_host` `share.rs`) never takes a zone from the client: it parses the
+  sender's own session zone key, clamps the point into that overworld cell (`ZoneTerrain::zone_bounds`) and puts the
+  token `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}` before the words. A dungeon, raid, rift, lair or event instance
+  names the cell of its town with `instance` 1 (the point is the door the sender's client last stood at in that cell,
+  else the cell's middle); the jail and the arena share nothing (dropped). One share per 10 s per character
+  (`SHARE_EVERY_MS`, dropped past it, on top of the chat rate). It is a one-time snapshot, PK zones included: nothing
+  follows the hero. The token rides in `Chat.text`, the bus, the history and `chat.log` unchanged; no player can type
+  it (control characters are stripped from what a client sends).
 - **History (as built, issue 114).** The node keeps every accepted Zone, Party/Raid and Guild line, and each login line,
   in a capped Redis list `mmo:chat:hist:<scope>` (`world`, `zone:<zone_key>`, `party:<id>`, `guild:<id>`): the newest
   50 per scope, oldest first, each a `ChatHistoryDto` (the bus line, the sender's account, the time in Unix ms). A
@@ -1712,12 +1722,21 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   jail. It is on in towns and open zones. A cast, an attack or a hit dismounts at once, and so does entering an
   instance. The mount comes back by itself after 5 s out of combat. There is no button, because the sim works the
   state out every tick (`systems/mounts.rs`). A mount has no affixes, sockets, durability loss or combat effect, and
-  it never raises damage. Sources: the Hearthmere smith sells a common one for 2000 gold at level 10+
-  (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
-  (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
+  it never raises damage. Sources: Tamsin, the Hearthmere smith, gives a bound Paper Steed for the level 10 side
+  quest `paper_steed` (6 hog bristle, 4 oak planks). The smiths of Hearthmere and Hob's Halt sell a common Paper Steed
+  for 2000 gold at level 10+ and an Ink Stag for 8000 gold at level 20+ (`vendors.json` `mounts`, always in stock,
+  bound when bought). Elites (`elite_chance`) and world bosses (`boss_chance`) rarely drop a magic, rare or legendary
+  one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
+  character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
   (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
-  yet.
+  yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
+  and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
+  rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
+  flag and draw a mount mark left of the name. Every client draws a rider on its 3D mount (`mount-archetypes.js`): the
+  form of the mount's base picks the figure (`steed` a folded paper horse, `stag` a paper deer with antlers,
+  `quillbird` a great bird with quill wings), its `tint` and `trim` the two pencils. The mount is the 8th piece of an
+  avatar's `GearLook` in its `EntityInfo`. The rider sits 0.62 m up and stops walking, the mount grows in on mounting
+  and bursts into paper scraps on getting down.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
@@ -1777,11 +1796,21 @@ family, and one part list per family, tier and unique ornament draws both the me
 - **Potions**: the reference potion charges and `potionTier`; refill at the alchemist (cost by tier) and on
   waystones (free up to half charges). The hotbar drinks them two ways from the one count: R heals (the reference
   tonic), F restores the class resource. Tonics (timed buffs) from the alchemist.
+  A belt holds `4 + potionCharges` tonics, **at most 6**. R heals 35 % of max life at once and 15 % more over 3 s
+  (`mending`), F restores 50 % of the max resource at once; both are × (1 + `potionHeal`) × (1 + 0.10 × `potionTier`),
+  so tier 4 is ×1.4 (49 % + 21 % = 70 % life). One shared cooldown of **2.0 s** between two tonics. The numbers are
+  `TONIC_*` in `zone/systems/skills.rs` and `POTION_*_CHARGES` in `rpg/stats.rs` (decisions.md, 2026-12-01).
 
 ### 13.6 Crafting, upgrading, socketing
 
 All at town NPCs, as `Action::Vendor{op}` validated by range; results are rolled with the `LOOT` stream on the server.
-The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller.
+The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller. A site
+NPC has no content row: its `EntityInfo` carries `def` 0 and its `SiteNpcRole` in `rank` (a content NPC's is 0xFF),
+and the client opens its counter on a click instead of talking.
+Each op that succeeds writes one craft ledger row, buffered per avatar (`MAX_CRAFT_LEDGER`, 32) until a save takes
+them; with the buffer full the next op is refused with `Busy` (nothing changes) rather than done without its row.
+The forge and jeweller panels grey out an op the server would refuse (price, materials, the +7 chapter gate, the
+socket cap per slot from `ITEM_BASE_SOCKETS`), and salvage asks once before it breaks the item.
 
 | Op | Rule |
 |---|---|
@@ -1927,7 +1956,10 @@ Tamer fills those, and the Tamer has no story companion. The companion block is 
 (`ZONE_INSTANCE_CAP` 4 032, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
 
 **Client.** A one-button frame under the hero plate (where a Tamer's pet frames are) opens one sheet on desktop and
-phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look.
+phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look. His hits
+carry `event_flags::BY_COMPANION` (the `FROM_AVATAR` bit, with `TO_MONSTER`; `actor` stays his avatar), so the
+client draws them in his own pencil ([skill-effects.md](../content/skill-effects.md) §4.2). A `Damage` or `PetHurt`
+event's `b` is what a barrier soaked of the hit.
 
 ---
 
@@ -2301,7 +2333,7 @@ Entering a safe area while flagged keeps the flag; red names (≥ 3) are refused
 |---|---|
 | any, killed by a monster | reference rule: drop part of the carried gold as a satchel at the death point (personal), respawn at the last waystone |
 | white, killed by a player | gold satchel only (personal); no xp loss |
-| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as **public** loot (max 2 items) |
+| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as loot, the killer's for 30 s and then **public**, lasting at least 10 min (max 2 items) |
 | dark red (≥ 5) | as red with 50 % max chance and up to 4 items; plus jail (§15.6) when killed by a guard |
 
 Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner changes on pickup (ledger `pk-loot`).
@@ -2367,7 +2399,8 @@ zone, lawful, reason) through the save job (§4.4).
   `MAX_KILLS` (32) kills per tick are recorded; a save carries the last 8 (`PK_KILLS_KEPT`) as `pk_kills` rows.
 - **Death penalties** (§15.5) run on any player or guard kill of a red name: `points %` of the level's xp, and
   `10 % × points` per equipped non-bound item (cap 100 % and 2 items when red, 50 % and 4 items when dark red),
-  dropped as public loot. Monster kills keep the reference rule.
+  dropped as loot for the player killer alone for `PK_PRIORITY` (30 s), then public (at once for a guard; at once
+  too if the killer leaves), lasting at least `PK_LIFE` (10 min). Monster kills keep the reference rule.
 - **Guards:** a content NPC of role `guard` or a site `warden` within 14 units of an outlaw (≥ 3 points) standing in
   a safe ring strikes after 2 s in sight, then every 1 s, for 20 % of max life. Killed by a guard at ≥ 5 points →
   `TransferOut` to `ZoneTarget::Jail` on the first alive tick after the respawn.
@@ -2490,8 +2523,9 @@ overflow forces a save).
 - **Trade** (phase P20, `zone/systems/trade.rs`): both avatars in one zone room, both within 6 units; `Open{with}`
   from both sides → `Offer{bag}` (≤ 8 items) / `Gold` → `Lock` (both) → `Confirm` (both) → commit inside one tick →
   `characters.save-pair` (§4.4). Bound items cannot be offered. Any offer change unlocks both sides. At the commit
-  every offered item must still be in its bag slot with the same uid, purses must cover the gold and bags must have
-  room, or the trade is cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
+  every offered item must still be in its bag slot exactly as it was offered (same uid, upgrade, sockets, gems and
+  affixes; only the "new" mark may differ), purses must cover the gold and bags must have room, or the trade is
+  cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
   The room queues both saves back to back before any other save of either character; the side runtime joins them
   by trade id into one job.
 - Sinks and the weekly sink target: §13.8.

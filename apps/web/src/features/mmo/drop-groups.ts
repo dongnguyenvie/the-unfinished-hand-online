@@ -133,4 +133,19 @@ export class DropGroups {
     out.sy = this.gsy[g] as number;
     return out;
   }
+
+  /** The drops pushed this frame. */
+  get pushedCount(): number {
+    return this.pushed;
+  }
+
+  /** The slot of the pushed drop `i`. */
+  slotAt(i: number): number {
+    return this.slot[i] as number;
+  }
+
+  /** The group the pushed drop `i` joined, after `gather`. */
+  groupAt(i: number): number {
+    return this.groupOf[i] as number;
+  }
 }

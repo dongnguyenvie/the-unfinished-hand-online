@@ -99,7 +99,7 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
     let scope = match e.kind {
         K::Telegraph => {
             w.actor = monster(e.actor);
-            // `other` is the lane angle.
+            // `other` is the avatar slot aimed at; `flags` a lane's half-width in decimetres.
             w.other = e.other;
             Scope::Interest(w.actor, NO_WIRE)
         }

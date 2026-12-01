@@ -16,8 +16,9 @@ use rb_sim_world::rpg::inventory::Inventory;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
-    CastRequest, InputFrame, MonsterRef, Tonic, ZoneCommand, ZoneCommandKind, ZoneConfig,
-    ZoneEventKind, ZoneWorld, event_flags,
+    CastRequest, InputFrame, MonsterRef, TONIC_COOLDOWN, TONIC_HEAL, TONIC_MEND,
+    TONIC_MEND_SECONDS, TONIC_RESOURCE, TONIC_TIER_STEP, Tonic, ZoneCommand, ZoneCommandKind,
+    ZoneConfig, ZoneEventKind, ZoneWorld, event_flags,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1673,6 +1674,70 @@ fn a_cast_during_a_wind_up_is_buffered() {
     assert_eq!(log.casts, 1, "the buffered strike follows: {log:?}");
 }
 
+/// Cleave on target `m`, a second cleave pressed during its wind-up (buffered), then `then` on the next tick:
+/// how many more cleaves follow.
+fn buffered_cleave_after(then: impl Fn(MonsterRef, MonsterRef) -> ZoneCommandKind) -> u32 {
+    let mut t = Arena::new("cleave");
+    let m = t.foe(1.5, 0.0);
+    let other = t.foe(-1.5, 0.0);
+    t.send(ZoneCommandKind::Target {
+        target: Some(m),
+        pursue: false,
+    });
+    t.w.tick();
+    t.cast(Some(m), 1.5, 0.0);
+    t.w.tick();
+    let cast = t.w.avatars().act[t.i()].cast.expect("cleave winds up");
+    assert!(cast.t < cast.hit_at, "still winding up");
+    t.cast(Some(m), 1.5, 0.0);
+    t.w.tick();
+    t.send(then(m, other));
+    let cleave = u32::from(skill_id("cleave").0);
+    let mut more = 0;
+    for _ in 0..20 {
+        t.w.tick();
+        more += t
+            .w
+            .events()
+            .iter()
+            .filter(|e| e.kind == ZoneEventKind::SkillCast && e.actor == t.a && e.value == cleave)
+            .count() as u32;
+    }
+    more
+}
+
+#[test]
+fn clicking_the_same_target_keeps_a_buffered_cast() {
+    let same = |m: MonsterRef, _| ZoneCommandKind::Target {
+        target: Some(m),
+        pursue: true,
+    };
+    assert_eq!(
+        buffered_cleave_after(same),
+        1,
+        "the buffered cleave still follows"
+    );
+}
+
+#[test]
+fn a_new_target_or_a_stop_drops_a_buffered_cast() {
+    let new = |_, o: MonsterRef| ZoneCommandKind::Target {
+        target: Some(o),
+        pursue: true,
+    };
+    assert_eq!(buffered_cleave_after(new), 0, "a new target");
+    assert_eq!(
+        buffered_cleave_after(|_, _| ZoneCommandKind::Stop),
+        0,
+        "a stop"
+    );
+    let none = |_, _| ZoneCommandKind::Target {
+        target: None,
+        pursue: false,
+    };
+    assert_eq!(buffered_cleave_after(none), 0, "no target");
+}
+
 #[test]
 fn an_enemy_skill_out_of_reach_walks_in_first() {
     let mut t = Arena::new("chainlightning");
@@ -1778,7 +1843,7 @@ fn the_healing_tonic_heals_and_runs_out() {
     t.send(ZoneCommandKind::Tonic(Tonic::Healing));
     t.w.tick();
     let max = t.w.avatars().life[t.i()].max_hp;
-    assert!(t.hp() >= 5.0 + max * 0.4, "{}", t.hp());
+    assert!(t.hp() >= 5.0 + max * 0.3, "{}", t.hp());
     assert!(t.me("mending"));
     assert_eq!(t.w.potions(t.a), full - 1);
 
@@ -1817,6 +1882,95 @@ fn a_better_tonic_tier_heals_more() {
         t.hp()
     };
     assert!(healed(2) > healed(0));
+}
+
+/// Hit points the healing tonic gives at `tier`: (instant after one tick, total after the mend), each measured
+/// against the same arena left alone, so life regen cancels out.
+fn tonic_heal(tier: u8) -> (f32, f32, f32) {
+    let start = |drink: bool| {
+        let mut t = Arena::new("cleave");
+        t.w.set_potions(t.a, 1, tier);
+        t.w.set_vitals(t.a, 1.0, 0.0);
+        if drink {
+            t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+        }
+        t
+    };
+    let (mut with, mut without) = (start(true), start(false));
+    with.w.tick();
+    without.w.tick();
+    let instant = with.hp() - without.hp();
+    with.run(TONIC_MEND_SECONDS + 0.5);
+    without.run(TONIC_MEND_SECONDS + 0.5);
+    let total = with.hp() - without.hp();
+    let unit =
+        with.w.avatars().life[with.i()].max_hp * with.w.avatars().build[with.i()].derived.healing;
+    (
+        instant / unit,
+        total / unit,
+        TONIC_MEND / TONIC_MEND_SECONDS * 0.1,
+    )
+}
+
+#[test]
+fn the_healing_tonic_heals_a_third_at_once_and_half_in_all() {
+    // Tier 0: 35 % at once (plus at most one mend tick), 50 % once the mend has run.
+    let (instant, total, tick) = tonic_heal(0);
+    assert!(
+        instant >= TONIC_HEAL - 1e-3 && instant <= TONIC_HEAL + tick + 1e-3,
+        "{instant}"
+    );
+    assert!((total - (TONIC_HEAL + TONIC_MEND)).abs() < 0.01, "{total}");
+    assert!((total - 0.50).abs() < 0.01, "{total}");
+}
+
+#[test]
+fn the_top_tonic_tier_heals_seventy_percent() {
+    // Tier 4 is x1.4: 49 % at once, 70 % in all.
+    let (instant, total, tick) = tonic_heal(4);
+    let mul = 1.0 + 4.0 * TONIC_TIER_STEP;
+    assert!(
+        instant >= TONIC_HEAL * mul - 1e-3 && instant <= (TONIC_HEAL + tick) * mul + 1e-3,
+        "{instant}"
+    );
+    assert!((total - 0.70).abs() < 0.01, "{total}");
+}
+
+#[test]
+fn the_resource_tonic_gives_half_the_resource() {
+    let mut t = Arena::new("cleave");
+    let max = t.w.avatars().build[t.i()].derived.max_resource as f32;
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Resource));
+    t.w.tick();
+    let got = t.resource() / max;
+    assert!((TONIC_RESOURCE - 0.50).abs() < 1e-6);
+    // One tick of resource regen (or decay, for a rage class) either way.
+    assert!((0.49..=0.55).contains(&got), "{got}");
+}
+
+#[test]
+fn a_second_tonic_waits_two_seconds() {
+    assert!((TONIC_COOLDOWN - 2.0).abs() < 1e-6);
+    let mut t = Arena::new("cleave");
+    t.w.set_potions(t.a, 4, 0);
+    t.w.set_vitals(t.a, 1.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(t.run(0.05).tonics, 1);
+    t.run(1.8);
+    t.w.set_vitals(t.a, 1.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(
+        t.run(0.05).tonics,
+        0,
+        "1.85 s after the first: still on its cooldown"
+    );
+    assert_eq!(t.w.potions(t.a), 3);
+    t.run(0.2);
+    t.w.set_vitals(t.a, 1.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(t.run(0.05).tonics, 1, "after 2 s it drinks");
+    assert_eq!(t.w.potions(t.a), 2);
 }
 
 // ---------------------------------------------------------------------------------------------

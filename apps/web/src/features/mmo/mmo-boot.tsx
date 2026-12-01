@@ -65,7 +65,7 @@ import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
 import { PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
-import { startTouchMode, touchMode, touchSettings } from './touch-mode';
+import { chatOpen, startTouchMode, touchMode, touchSettings } from './touch-mode';
 import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
@@ -164,6 +164,21 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
+  /** Where the map opens next instead of on the hero (a shared location's Show on map), once. */
+  let mapFocus: { x: number; z: number } | null = null;
+  const takeMapFocus = (): { x: number; z: number } | null => {
+    const f = mapFocus;
+    mapFocus = null;
+    return f;
+  };
+  /** The map's Share location: the map closes, the chat opens with the location on its next line (issue 305). */
+  const shareFromMap = (s: Social): void => {
+    s.armShare(true);
+    if (!s.shareArmed.peek()) return;
+    mapOpen.value = false;
+    if (touchMode.peek()) chatOpen.value = true;
+    requestAnimationFrame(() => document.getElementById('chat-input')?.focus());
+  };
   /** The zone's link while it is down (mmo.md §9.5): the badge while it tries, the modal when the tries gave up. */
   const link = signal<LinkState>({ kind: 'up' });
   let zoneKey = '';
@@ -555,6 +570,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       const socialApi = new SocialApi(api);
       social.value = new Social(socialApi, c.id, c.name);
+      // A shared location's Show on map (issue 305): the walk pin goes there and the map opens on it.
+      social.value.onShareMap = (loc) => {
+        walk.dropPin(loc.x, loc.z);
+        mapFocus = { x: loc.x, z: loc.z };
+        mapOpen.value = true;
+      };
       if (ONLINE_LIST) {
         const o = new Online(socialApi, social.value, walk, () => content);
         online.value = o;
@@ -563,6 +584,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
+      // The smith's recipe gates (chapter done, house and reputation) read the journal and the house.
+      const s = social.value;
+      economy.value.storyDone = quests.value.done;
+      economy.value.myHouse = s.myHouse;
+      economy.value.onSmith = () => void s.loadHouse();
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;
@@ -788,7 +814,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                       <PartyFrame s={s} content={content} />
                       <PetFrames p={pets} />
                       {eco && <CompanionFrame p={companion} e={eco} c={content} />}
-                      <SocialLeft s={s} online={o && <OnlineButton o={o} id="online-chat-button" />} />
+                      <SocialLeft
+                        s={s}
+                        content={content}
+                        online={o && <OnlineButton o={o} id="online-chat-button" />}
+                      />
                     </>
                   ),
                   center: (
@@ -830,6 +860,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             walk={walk}
             economy={eco}
             onTravel={(zx, zz) => zoneHandle?.travel(zx, zz)}
+            focus={takeMapFocus()}
+            onShare={social.value ? () => social.value && shareFromMap(social.value) : undefined}
             content={content}
             onClose={() => (mapOpen.value = false)}
           />
