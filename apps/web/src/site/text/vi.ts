@@ -62,6 +62,7 @@ export const vi: SiteText = {
     hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
     notices: 'Ghi công bên thứ ba',
     source: 'Mã nguồn của chúng tôi (MIT)',
+    community: 'Group Facebook',
     top: 'Lên đầu trang',
   },
   home: {
@@ -69,7 +70,7 @@ export const vi: SiteText = {
     tagline:
       'Thế giới này được vẽ trên giấy, đè lên một thế giới cũ mà ai đó đã tẩy đi. Mực thì vẫn nhớ. Cầm bút lên và vẽ trang giấy rộng thêm.',
     play: 'Chơi ngay',
-    playNote: 'Miễn phí, chơi trên trình duyệt, không cần tải. Đăng nhập bằng mã gửi qua email.',
+    playNote: 'Miễn phí, chơi trên trình duyệt, không cần tải. Đăng nhập bằng mã email hoặc mật khẩu.',
     phoneLink: 'Chơi được trên điện thoại: thêm vào Màn hình chính',
     phone: {
       title: 'Chơi trên điện thoại',
@@ -82,11 +83,15 @@ export const vi: SiteText = {
       after: 'Trong game, các bước này luôn có lại trong phần Cài đặt trên điện thoại.',
     },
     readStory: 'Đọc cốt truyện',
+    community: {
+      text: 'Có câu hỏi, góp ý hay đang tìm tổ đội?',
+      link: 'Tham gia group Facebook của người chơi',
+    },
     stepsTitle: 'Bắt đầu trong ba bước',
     steps: [
       {
         title: 'Đăng nhập',
-        body: 'Bấm Chơi ngay rồi nhập email. Chúng tôi gửi một mã dùng một lần: không cần nhớ mật khẩu.',
+        body: 'Bấm Chơi ngay rồi đăng nhập bằng mã dùng một lần gửi qua email, hoặc đặt mật khẩu nếu bạn thích.',
       },
       {
         title: 'Chọn máy chủ và nhân vật',
@@ -113,7 +118,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Chinh phục không hồi kết',
-        body: 'Hầm ngục có chìa khóa, vết nứt tính giờ với ấn khóa, trùm thế giới, bốn bậc thế giới và các mùa giải.',
+        body: 'Hầm ngục ở mọi cánh cửa, vết nứt ấn khóa và vết nứt tuần có bảng xếp hạng, Mực Tràn, Túc Địch, trùm thế giới, bốn bậc thế giới và các mùa giải.',
       },
     ],
     moreTitle: 'Đọc thêm',
@@ -160,7 +165,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Vết nứt và bậc thế giới',
-        body: 'Vết nứt tính giờ với ấn khóa lên tới cấp 150, bảng xếp hạng vết nứt, và bốn bậc thế giới từ Phiêu Lưu đến Khổ Hình.',
+        body: 'Vết nứt ấn khóa tính giờ lên tới cấp 150, vết nứt tuần cố định cùng bảng xếp hạng, và bốn bậc thế giới từ Phiêu Lưu đến Khổ Hình.',
       },
       {
         title: 'Sáu hệ nhân vật',
@@ -204,7 +209,7 @@ export const vi: SiteText = {
   },
   classes: {
     title: 'Sáu hệ nhân vật',
-    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và khoảng hai mươi lăm kỹ năng trên cây kỹ năng, trong đó bốn kỹ năng được gắn lên phím.',
+    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 18 kỹ năng trên cây kỹ năng, trong đó bốn kỹ năng được gắn lên phím.',
     role: 'Vai trò',
     resource: 'Tài nguyên',
     primary: 'Thuộc tính chính',
@@ -250,9 +255,10 @@ export const vi: SiteText = {
         id: 'combat',
         title: 'Chiến đấu',
         paras: [
-          'Mỗi hệ tích một loại tài nguyên riêng rồi dùng nó cho kỹ năng: Ý Chí, Tập Trung, Hơi Sức, Gắn Kết, Mực Ướt hoặc Tính Lực. Kỹ năng Cơ Bản tạo ra tài nguyên, kỹ năng Cốt Lõi tiêu nó.',
-          'Hãy nhìn mặt đất. Nét gạch bóng trên mặt đất báo trước một đòn sắp giáng xuống: bước ra khỏi đó hoặc nhấn phím cách. Quái tinh anh đánh đau hơn và có thêm sức mạnh; trùm đánh theo nhiều giai đoạn.',
-          'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng trên cây rồi gắn chúng lên phím. Về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
+          'Mỗi hệ vận hành theo một tài nguyên riêng: Ý Chí (Hộ Vệ), Nhiệt Lượng (Hỏa Sư), Hơi Sức (Du Hiệp), Gắn Kết (Thuần Thú Sư), Mực Ướt (Chú Giải Sư) hoặc Tính Lực (Cyborg). Một số hệ tích hoặc hồi tài nguyên rồi tiêu vào kỹ năng; riêng Nhiệt Lượng và Mực Ướt đầy dần khi bạn ra chiêu và xả bớt hoặc khô đi khi bạn ngừng tay.',
+          'Mỗi kỹ năng đều có nét vẽ mực riêng, và nét gạch bóng trên mặt đất báo trước đòn sắp giáng xuống (vàng mù tạt cho quái tinh anh, đỏ cho quái thường): hãy bước ra khỏi đó hoặc bấm phím cách. Quái tinh anh và trùm hiện rõ cấp bậc ngoài thế giới, đánh đau hơn và có thêm sức mạnh; trùm đánh theo nhiều giai đoạn.',
+          'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng và các nhánh rẽ trên cây—các nút nhiều bậc hiện rõ điểm kế tiếp sẽ cộng gì—rồi gắn bốn kỹ năng lên phím. Dưới cấp 20 được hoàn điểm miễn phí (và được hoàn điểm miễn phí một lần khi kỹ năng thay đổi qua bản cập nhật); về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
+          'Mọi hệ trừ Thuần Thú Sư đều có thể mời Sứ Giả Corvin đồng hành ngay trong Chương 1 (vai trò cận vệ, cung thủ hoặc người vá nét). Thuần Thú Sư điều khiển tối đa hai thú cùng lúc, sức mạnh ăn theo chính trang bị và chỉ số của chủ, và có thể cử thú về phố bán đồ rác đã đánh dấu; Chú Giải Sư cũng có thể triệu hồi lính phác thảo. Ô trang bị thứ 11 dành cho thú cưỡi giúp chạy nhanh hơn khi không giao chiến.',
         ],
         list: [],
       },
@@ -260,8 +266,8 @@ export const vi: SiteText = {
         id: 'quests',
         title: 'Nhiệm vụ và nhật ký',
         paras: [
-          'Dấu “!” trên đầu ai đó nghĩa là họ có việc cho bạn; dấu “?” nghĩa là họ đang chờ bạn quay lại. Nhật ký (J) có bốn thẻ: Đang làm, Cốt truyện, Ngày & tuần và Đã xong. Theo dõi một nhiệm vụ để thấy các bước trên màn hình và các địa điểm trên bản đồ.',
-          'Cốt truyện chính chia thành từng chương, có đoạn phim dọc đường. Bảng Treo Thưởng ở mỗi thị trấn có việc hằng ngày và hằng tuần. Vài cánh cửa chỉ mở khi cốt truyện cho phép.',
+          'Dấu “!” trên đầu ai đó nghĩa là họ có việc cho bạn; dấu “?” nghĩa là họ đang chờ bạn quay lại. Nhật ký (J) có năm thẻ: Đang làm, Cốt truyện, Ngày & tuần, Đã xong và Sổ tay. Theo dõi một nhiệm vụ để thấy các bước trên màn hình và các địa điểm trên bản đồ.',
+          'Cốt truyện chính chia thành từng chương, có đoạn phim dọc đường, còn các vùng đất và nhiệm vụ cấp cao sẽ mở khi bạn đủ cấp (như Larkmeadow và Con Đường Ma ở cấp 10). Bảng Treo Thưởng ở mỗi thị trấn có việc hằng ngày và hằng tuần. Hãy kích hoạt Đá Dẫn Đường trên đường đi để dịch chuyển về từ bản đồ—miễn phí khi đứng cạnh đá, hoặc trả một khoản vàng nếu đang ở chỗ khác, trừ kẻ hồng danh.',
         ],
         list: [],
       },
@@ -269,7 +275,8 @@ export const vi: SiteText = {
         id: 'party',
         title: 'Tổ đội, bang hội và chat',
         paras: [
-          'Mời tối đa bốn người bạn vào tổ đội năm người: cả đội chia kinh nghiệm và công hạ quái, và thấy nhau trên bản đồ. Bang hội có chức vị và tên bang hiện trên đầu bạn. Ở cấp 10, chương một khép lại bằng lễ phân môn phái, đưa bạn vào một trong ba môn phái của học viện: Studio Chalk, Studio Graphite hoặc Studio Sepia.',
+          'Mời tối đa bốn người bạn vào tổ đội năm người: cả đội chia kinh nghiệm, bầy quái nhiệm vụ phối hợp và công hạ quái, đồng thời thấy nhau trên bản đồ. Bang hội có chức vị và tên bang hiện trên đầu bạn. Ở cấp 10, chương một khép lại bằng lễ phân môn phái, đưa bạn vào một trong ba môn phái của học viện: Studio Chalk, Studio Graphite hoặc Studio Sepia.',
+          'Danh vọng môn phái mở khóa hàng hiếm và huyền thoại ở thợ rèn và nhà giả kim trong thị trấn, còn khi môn phái nắm giữ lãnh thổ, thành viên được hưởng đặc quyền tại đó như giảm giá sửa đồ của Studio Sepia hay thêm hàng huyền thoại của Studio Graphite.',
           'Khung chat có năm thẻ: Gần (người quanh bạn), Tổ đội, Bang, Mật và Thế giới. Gõ /w Tên nội dung để nhắn riêng.',
         ],
         list: [],
@@ -305,7 +312,8 @@ export const vi: SiteText = {
         id: 'crafting',
         title: 'Chế tạo và nâng cấp',
         paras: [
-          'Phân giải đồ không cần dùng để lấy nguyên liệu, rồi mang đến các thợ trong thị trấn. Thợ rèn chế tạo theo công thức, nâng cấp đồ đến +10, khắc ấn sức mạnh huyền thoại và đổi lại một thuộc tính. Thợ kim hoàn đục thêm ổ khảm, khảm ngọc vào đó và ghép ba viên ngọc thành một viên bậc cao hơn.',
+          'Vàng, nguyên liệu và thuốc được tự động nhặt khi bạn đi tới gần. Đồ xịn rơi ra—từ Hiếm, Huyền thoại, Độc nhất đến đồ bộ—đều có cột sáng bút chì trên mặt đất, và trong Cài đặt bạn có thể lọc nhãn đồ rơi theo độ hiếm hoặc đánh dấu đồ hợp hệ.',
+          'Phân giải đồ không cần dùng để lấy nguyên liệu, rồi mang đến các thợ trong thị trấn. Thợ rèn chế tạo theo công thức mở dần qua từng chương, nâng cấp đồ đến +10, khắc dấu ấn từ Sổ Chép Tay và đổi lại một thuộc tính. Thợ kim hoàn đục thêm ổ khảm, khảm ngọc vào đó và ghép ba viên ngọc thành một viên bậc cao hơn. Cả hai bảng đều hiện rõ giá, tỉ lệ và kết quả.',
           'Nâng cấp từ +5 trở lên có thể thất bại, và khi món đồ đã đạt +7, thất bại sẽ làm nó tụt một cấp, trừ khi bạn dùng bùa giữ. Trang tỉ lệ chế tạo có đủ mọi tỉ lệ và chi phí.',
         ],
         list: [],
@@ -314,8 +322,9 @@ export const vi: SiteText = {
         id: 'endgame',
         title: 'Hầm ngục, vết nứt và trùm thế giới',
         paras: [
-          'Hầm ngục là những hầm mộ và hang động, cuối đường có trùm. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa giúp quái trong hầm mạnh hơn và đồ rơi ở cuối tốt hơn.',
-          'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở trụ đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ vệ thần. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất.',
+          'Mọi cánh cửa hầm mộ hay hang động đều dẫn vào một hầm ngục đầy quái và một con trùm theo khoảng cấp của khu vực đó, kèm ghim lối ra trên bản đồ. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa giúp quái trong hầm mạnh hơn và đồ rơi ở cuối tốt hơn.',
+          'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở trụ đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ vệ thần. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất. Ngoài ra còn có vết nứt tuần miễn phí với cùng bản đồ, cấp độ và thuộc tính cho mọi người trong tuần, thưởng rương cho lần phá đầu và bảng xếp hạng mười người đi đơn nhanh nhất.',
+          'Quái tinh anh từng hạ gục bạn có thể trở thành Túc Địch—mạnh lên và truy lùng bạn khắp vùng đất cho tới khi bạn hạ được nó để lấy thêm chiến lợi phẩm—còn Kẻ Trộm Vết Mực hiếm gặp sẽ tách khỏi bầy chạy trốn cùng vàng, nguyên liệu và ngọc nếu bạn không chặn kịp.',
           'Trùm thế giới xuất hiện theo lịch: ai góp sức hạ trùm cũng nhận đồ, mỗi ngày một lần cho mỗi trùm. Trùm hang ổ được triệu hồi bằng nguyên liệu hiếm, cho bạn và tổ đội.',
         ],
         list: [],
@@ -330,9 +339,10 @@ export const vi: SiteText = {
       },
       {
         id: 'events',
-        title: 'Việc hằng ngày và sự kiện',
+        title: 'Việc hằng ngày, Mực Tràn và Sổ tay',
         paras: [
           'Bảng Treo Thưởng và dân làng có việc hằng ngày và hằng tuần. Sự kiện thế giới diễn ra định kỳ ngoài thế giới mở, như Mực Tràn ở Larkmeadow vài giờ một lần, Nghiên Mực trỗi dậy cũng ở đó, hay Buổi Treo Tranh ở Đầm Liễu vào Chủ nhật. Một tấm biển báo trước khi trùm thế giới xuất hiện.',
+          'Những đợt Mực Tràn tính giờ cũng tràn qua cả một vùng trong 30 phút với bầy quái dày hơn, Giọt Mực và Rương Mực—hãy tiêu hết Giọt Mực trước khi nước mực rút đi. Dọc đường, quái tinh anh cùng rương hầm ngục và vết nứt có thể rơi trang rách của ba cuốn sổ tay (*Nhật Ký Của Bram*, *Lề Vở Chép* và *Lịch Mép Triều*); hoàn thành một cuốn trong Nhật ký để nhận danh hiệu.',
         ],
         list: [],
       },
@@ -452,7 +462,7 @@ export const vi: SiteText = {
         'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
       camera:
         'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
-      loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
+      loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, nhãn có tự ẩn sau khi đồ rơi hay không, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
       chat: 'Kênh chat bạn viết gần nhất, và khung xem trước chat trên điện thoại có đang thu gọn không, trên thiết bị này.',
       rotated: 'Bạn đã chọn xoay ngang trò chơi trên điện thoại này (chế độ xoay).',
       perfReports:
@@ -465,7 +475,7 @@ export const vi: SiteText = {
       'Tài khoản: địa chỉ email hoặc tên đăng nhập, mã băm một chiều của mật khẩu nếu bạn đặt, và ngôn ngữ của bạn.',
       'Các phiên đăng nhập và việc bạn chấp nhận điều khoản, kèm địa chỉ mạng (IP) và loại trình duyệt đã dùng. Địa chỉ mạng còn được dùng để chặn việc thử đăng nhập liên tục.',
       'Dữ liệu chơi: nhân vật, vật phẩm, bạn bè, bang hội, hàng đang rao ở chợ, thư và báo cáo.',
-      'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối.',
+      'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối. Vị trí bạn chia sẻ trong chat là một phần của tin nhắn đó: vùng và chỗ bạn đứng lúc chia sẻ, không bao giờ là nơi bạn đi sau đó.',
       '50 dòng chat công khai gần nhất của mỗi vùng, tổ đội và bang hội, cùng dòng báo một nhân vật vừa vào game, để người vào sau đọc được. Nơi nào 7 ngày không ai nói thì mất các dòng đó. Tin nhắn riêng không bao giờ được lưu theo cách này.',
       'Số liệu hiệu năng ẩn danh, trong 30 ngày, để chúng tôi làm trò chơi chạy tốt hơn: khung hình được vẽ mượt đến đâu, cài đặt đồ họa, tên card đồ họa, loại trình duyệt và hệ điều hành, cỡ màn hình và vùng đang chơi. Số liệu chỉ kèm một số ngẫu nhiên tạo cho mỗi lần chơi, không bao giờ kèm tài khoản, nhân vật, email hay địa chỉ mạng. Tắt trong Cài đặt.',
     ],

@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::mmo::{
-    AffixDto, AspectDto, CharacterStateDto, ItemDto, ItemSource, JourneyDto, LedgerEntryDto,
-    LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, RestDto,
-    TallyDto, VendettaDto,
+    AffixDto, AspectDto, CharacterStateDto, CompanionDto, ItemDto, ItemSource, JourneyDto,
+    LedgerEntryDto, LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto,
+    QuestState, RestDto, TallyDto, VendettaDto,
 };
 use rb_kernel_db::{Conn, DbError, Tx, first};
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold
      bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
      realm, world_tier, rested_xp, rest, bar, materials, gems, potions, potion_tier, journey, \
      flags, tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
-     lease_epoch, save_seq, created_at, updated_at, deleted_at, wanderer";
+     lease_epoch, save_seq, created_at, updated_at, deleted_at, wanderer, companion";
 
 pub(super) const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
      unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
@@ -81,6 +81,7 @@ struct CharacterDbRow {
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
     wanderer: bool,
+    companion: Json<CompanionDto>,
 }
 
 pub(super) fn u16_of(v: i16) -> u16 {
@@ -142,6 +143,7 @@ impl From<CharacterDbRow> for CharacterRow {
                 potions: u16_of(r.potions),
                 potion_tier: u8_of(r.potion_tier),
                 journey: r.journey.0,
+                companion: r.companion.0,
                 flags: r.flags,
                 tally: r.tally.0,
                 faction: r.faction.map(u8_of),
@@ -382,9 +384,10 @@ impl CharacterStore for PgStore {
              skill_ranks, bonus_points, stat_points, attributes, mastery_level, mastery_xp, \
              mastery_board, loadouts, realm, world_tier, rested_xp, bar, materials, potions, \
              potion_tier, journey, flags, tally, faction, pk_mode, pk_points, pk_decay_s, \
-             zone_key, pos_x, pos_z, hp, resource, played_s, data_version, rest, gems) VALUES ($1, $2, $3, \
+             zone_key, pos_x, pos_z, hp, resource, played_s, data_version, rest, gems, companion) \
+             VALUES ($1, $2, $3, \
              $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, \
-             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40)",
+             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41)",
         )
         .bind(c.id)
         .bind(c.user_id)
@@ -426,6 +429,7 @@ impl CharacterStore for PgStore {
         .bind(DATA_VERSION)
         .bind(Json(&s.rest))
         .bind(Json(&s.gems))
+        .bind(Json(&s.companion))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
@@ -554,7 +558,7 @@ impl CharacterStore for PgStore {
              rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
              journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
              pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
-             hp = $31, resource = $32, played_s = $33, rest = $34, gems = $35, \
+             hp = $31, resource = $32, played_s = $33, rest = $34, gems = $35, companion = $36, \
              save_seq = COALESCE($3, save_seq), updated_at = now() \
              WHERE id = $1 AND lease_epoch = $2 AND ($3::bigint IS NULL OR save_seq < $3) \
              AND deleted_at IS NULL",
@@ -594,6 +598,7 @@ impl CharacterStore for PgStore {
         .bind(i64_of(s.played_s))
         .bind(Json(&s.rest))
         .bind(Json(&s.gems))
+        .bind(Json(&s.companion))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;

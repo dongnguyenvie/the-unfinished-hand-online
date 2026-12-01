@@ -155,6 +155,28 @@ body.titled #ui { opacity: 0; visibility: hidden; transition: opacity 0.6s ease,
 .fl.heal { color: #86c06a; font-size: 22px; }
 .fl.xp { font-size: 20px; color: #9db4d8; -webkit-text-stroke-width: 3px; }
 .fl.miss { font-size: 20px; color: var(--paper); -webkit-text-stroke-width: 3px; }
+/* Damage by element (docs/content/skill-effects.md §4.2), not in the reference: physical, fire, frost, storm, poison,
+   shadow. Ink figures take a paper outline: the pen outline would swallow them. */
+.fl.dot, .fl.far { font-size: 20px; -webkit-text-stroke-width: 2.6px; }
+.fl.e0, .fl.e1, .fl.e2, .fl.e3, .fl.e4, .fl.e5 { -webkit-text-stroke-width: 2.6px; }
+.fl.e0 { color: #4a4d5e; -webkit-text-stroke-color: var(--paper); }
+.fl.e1 { color: #f09e4a; }
+.fl.e2 { color: #96c4e2; }
+.fl.e3 { color: #88b4d8; }
+.fl.e4 { color: #84aa50; }
+.fl.e5 { color: #9678be; }
+.fl.far { color: #b4b0a6; }
+.fl.crit { font-weight: 700; -webkit-text-stroke-width: 1px; }
+/* The story companion's blows, in the gold of his trim: smaller than the hero's (issue 294). */
+.fl.ally { color: #d6aa3c; font-size: 22px; -webkit-text-stroke-width: 2.6px; }
+.fl.ally.crit { color: #d6aa3c; font-size: 28px; -webkit-text-stroke-width: 1px; }
+/* The kick adds to the transform that places the number; a browser that cannot add shows the size alone. */
+@supports (animation-composition: add) {
+  @media (prefers-reduced-motion: no-preference) {
+    .fl.crit { animation: fl-kick 120ms ease-out; animation-composition: add; }
+    @keyframes fl-kick { from { transform: scale(1.35); } to { transform: scale(1); } }
+  }
+}
 
 #panels { position: absolute; inset: 0; pointer-events: none; }
 .panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - 210px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
@@ -285,8 +307,10 @@ body.touch .slot.next { right: calc(44 * var(--u)); bottom: calc(19.4 * var(--u)
 body.touch .slot.d0, body.touch .slot.d1 { width: calc(11.5 * var(--u)); height: calc(11.5 * var(--u)); }
 
 body.touch .fl { font-size: 22px; -webkit-text-stroke-width: 3px; }
-body.touch .fl.crit { font-size: 30px; }
-body.touch .fl.heal, body.touch .fl.xp, body.touch .fl.miss { font-size: 18px; }
+body.touch .fl.crit { font-size: 30px; -webkit-text-stroke-width: 1px; }
+body.touch .fl.ally { font-size: 19px; }
+body.touch .fl.ally.crit { font-size: 24px; }
+body.touch .fl.heal, body.touch .fl.xp, body.touch .fl.miss, body.touch .fl.dot, body.touch .fl.far { font-size: 18px; }
 body.touch .np { font-size: 14px; padding: 0 8px 2px; }
 body.touch .np small { font-size: 13px; }
 

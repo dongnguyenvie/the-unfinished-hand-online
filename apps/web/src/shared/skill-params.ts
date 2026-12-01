@@ -2,7 +2,7 @@
 // build-time pages (src/site) use the same rule.
 
 /** Params shown as a percent besides every `*coef`. */
-const PCT_PARAMS = new Set([
+export const PCT_PARAMS = new Set([
   'stunChance',
   'potency',
   'pct',
@@ -18,13 +18,32 @@ const PCT_PARAMS = new Set([
   'vulnChance',
   'hasteSelf',
   'falloff',
+  'reflect',
+  'pctPerFoe',
+  'spendBarrier',
+  'undyingHeal',
+  'allyHeal',
+  'drum',
+  'ward',
+  'barrierPerFoe',
+  'reflectChill',
+  'mark',
+  'coefWord',
+  'coefBlot',
+  'runOn',
+  'markedInk',
+  'petStrike',
 ]);
+
+/** Shares so small that a whole percent would hide them (per point of a resource). */
+const FINE_PCT_PARAMS = new Set(['perUnit', 'barrierPerUnit']);
 
 /** `line` with each `{param}` written as the skill tree writes it; a slot with no param stays. */
 export function fillSkillParams(line: string, params: Readonly<Record<string, number>>): string {
   return line.replace(/\{(\w+)\}/g, (slot, k: string) => {
     const v = params[k];
     if (v === undefined) return slot;
+    if (FINE_PCT_PARAMS.has(k)) return `${+(v * 100).toFixed(1)}%`;
     if (/coef$/i.test(k) || PCT_PARAMS.has(k)) return `${Math.round(v * 100)}%`;
     return String(+v.toFixed(1));
   });

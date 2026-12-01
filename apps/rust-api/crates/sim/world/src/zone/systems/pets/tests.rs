@@ -29,12 +29,12 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
 static OW_1_0: LazyLock<ZoneTerrain> =
     LazyLock::new(|| ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, 0));
 
-pub(super) fn db() -> &'static ContentDb {
+pub(crate) fn db() -> &'static ContentDb {
     &CONTENT.db
 }
 
 /// Open ground of ow:1:0, far from every site.
-pub(super) fn open_ground() -> (f32, f32) {
+pub(crate) fn open_ground() -> (f32, f32) {
     let t = &*OW_1_0;
     let cx = ZONE_SIZE as f32;
     for i in -50..=50 {
@@ -56,7 +56,7 @@ pub(super) fn open_ground() -> (f32, f32) {
 }
 
 /// Zone ow:1:0 with no spawning.
-pub(super) fn world(seed: u64) -> ZoneWorld {
+pub(crate) fn world(seed: u64) -> ZoneWorld {
     ZoneWorld::new(
         ZoneConfig {
             spawning: false,
@@ -218,7 +218,7 @@ fn hound_hit(w: &ZoneWorld, a: usize, p: usize, m: usize) -> f32 {
     let mut w = w.clone();
     let n = numbers(&w, a, p, w.pets.list[p].kind).unwrap();
     let before = w.monsters.life[m].hp;
-    strike_monster(&mut w, p, a, m, &n, Element::Physical);
+    strike_monster(&mut w, p, a, m, &n, Element::Physical, 1.0);
     before - w.monsters.life[m].hp
 }
 
@@ -268,9 +268,18 @@ fn a_companion_crits_with_its_owners_crit_chance() {
     w.avatars.build[a].derived.crit_chance = 1.0;
     let n = numbers(&w, a, p, w.pets.list[p].kind).unwrap();
     let seen = w.events.as_slice().len();
-    strike_monster(&mut w, p, a, m, &n, Element::Physical);
+    strike_monster(&mut w, p, a, m, &n, Element::Physical, 1.0);
     let crit = w.events.as_slice()[seen..]
         .iter()
         .any(|e| e.kind == ZoneEventKind::Damage && e.flags & event_flags::CRIT != 0);
     assert!(crit, "a certain crit shows on the hit");
+}
+
+/// A story companion takes its avatar's first roster wire id, so no class may have both.
+#[test]
+fn only_the_tamer_keeps_a_roster() {
+    let w = world(1);
+    for (i, keeps) in w.pets.keepers.iter().enumerate() {
+        assert_eq!(*keeps, w.pets.tamer == Some(i as u16), "class {i}");
+    }
 }

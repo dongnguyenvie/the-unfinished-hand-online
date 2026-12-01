@@ -16,6 +16,9 @@ pub const BAG_SIZE: usize = 33;
 /// Equipped gear slot count (`types.ts` `EQUIP_SLOTS`, plus the mount, `mmo.md` §13.3).
 pub const EQUIP_SLOT_COUNT: usize = 11;
 
+/// The story companion's gear slots (`mmo.md` §13.10): its weapon, then its relic.
+pub const COMPANION_SLOTS: usize = 2;
+
 /// Slots per account stash tab (`character.ts` `STASH_TAB_SIZE = 50`).
 pub const STASH_TAB_SIZE: usize = 50;
 
@@ -126,6 +129,8 @@ impl Equipment {
 pub struct Inventory {
     pub bag: [Option<ItemInstance>; BAG_SIZE],
     pub equipment: Equipment,
+    /// What the story companion holds: never the avatar's stats, never lost at death.
+    pub companion: [Option<ItemInstance>; COMPANION_SLOTS],
     pub materials: [u32; MATERIAL_CAP],
     pub gems: [u32; GEM_CAP],
 }
@@ -142,6 +147,7 @@ impl Inventory {
         Self {
             bag: [None; BAG_SIZE],
             equipment: Equipment::new(),
+            companion: [None; COMPANION_SLOTS],
             materials: [0; MATERIAL_CAP],
             gems: [0; GEM_CAP],
         }

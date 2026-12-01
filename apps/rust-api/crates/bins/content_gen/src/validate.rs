@@ -3,14 +3,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rb_sim_content::combat::Effect;
+use rb_sim_content::combat::{Effect, TriggerAction, TriggerOn};
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy, Rarity};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
     BossRule, KEY_AFFIX_MAX, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_RIFT_LEVEL,
     MAX_WORLD_BOSSES, NEMESIS_MAX, SCRAP_MATERIAL, TIERS,
 };
-use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
+use rb_sim_content::events::{
+    BountyTarget, INK_CHESTS_MAX, PuzzleKind, Schedule, Solution, ZonePick,
+};
 use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
 use rb_sim_content::items::{
     BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
@@ -23,8 +25,8 @@ use rb_sim_content::quests::{
 };
 use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::world::{
-    AreaKind, AreaShape, CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS, MAX_SPOT_PACK_SIZE,
-    MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpawnWho, SpotRules,
+    AreaKind, AreaShape, CounterReset, CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS,
+    MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpawnWho, SpotRules,
 };
 use rb_sim_content::{ContentDb, Keyed};
 
@@ -67,6 +69,8 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     vendors(&mut cx);
     mastery(&mut cx);
     pets(&mut cx);
+    companions(&mut cx);
+    actions(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -78,6 +82,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     endgame(&mut cx);
     rifts(&mut cx);
     nemesis(&mut cx);
+    ink_flood(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -168,10 +173,19 @@ fn classes(cx: &mut Ctx) {
     }
 }
 
+/// The most weak soldiers one trigger rule keeps out (the sim's sketch pool holds them).
+const TRIGGER_SOLDIERS_MAX: u8 = 2;
+
+fn sketch(db: &ContentDb, pet: rb_sim_content::ids::PetId) -> bool {
+    db.pets
+        .get(pet.index())
+        .is_some_and(|p| p.pool == rb_sim_content::combat::PetPool::Sketch)
+}
+
 /// Tamer companions (`docs/content/variety.md`): a `summon` skill names one, nothing else does,
 /// and every number is in the range the sim's fixed pools hold.
 fn pets(cx: &mut Ctx) {
-    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetPerk};
+    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetPerk, PetPool};
     let db = cx.db;
     if db.pets.len() > MAX_PET_KINDS {
         cx.errs.push(format!(
@@ -186,7 +200,6 @@ fn pets(cx: &mut Ctx) {
             p.radius,
             p.attack_time,
             p.cooldown,
-            p.resummon,
             p.scale,
         ];
         let non_negative = [
@@ -196,6 +209,9 @@ fn pets(cx: &mut Ctx) {
             p.armor[1],
             p.range,
             p.taunt,
+            p.resummon,
+            p.fade,
+            p.weapon_share,
         ];
         if positive.iter().any(|v| !(v.is_finite() && *v > 0.0))
             || non_negative.iter().any(|v| !(v.is_finite() && *v >= 0.0))
@@ -204,6 +220,28 @@ fn pets(cx: &mut Ctx) {
         }
         if !(1..=3).contains(&p.cap) {
             cx.err(Kind::Pet, i, &p.key, "`cap` is 1..=3");
+        }
+        match p.pool {
+            PetPool::Pet if p.resummon <= 0.0 || p.fade != 0.0 => cx.err(
+                Kind::Pet,
+                i,
+                &p.key,
+                "a `pet` companion has a `resummon` and no `fade`",
+            ),
+            PetPool::Sketch
+                if p.fade <= 0.0
+                    || p.resummon != 0.0
+                    || p.perk.is_some()
+                    || p.attack == PetAttack::Mend =>
+            {
+                cx.err(
+                    Kind::Pet,
+                    i,
+                    &p.key,
+                    "a `sketch` soldier has a `fade`, fights, and has no `resummon` or `perk`",
+                )
+            }
+            _ => {}
         }
         // A perk acts on one attack: a bite cleaves, a shot pierces, a mend shields (#203).
         let fits = match p.perk {
@@ -226,6 +264,180 @@ fn pets(cx: &mut Ctx) {
             (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
             (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
             _ => {}
+        }
+        if let Some(escort) = s.escort {
+            let beside = s.behavior == Behavior::Summon
+                && sketch(db, escort)
+                && s.pet.is_some_and(|p| sketch(db, p));
+            // A rally draws a companion kind as a guest for its time (Overflowing).
+            let guest = s.behavior == Behavior::Rally && !sketch(db, escort);
+            if !(beside || guest) {
+                cx.err(
+                    Kind::Skill,
+                    i,
+                    &s.key,
+                    "an `escort` is a sketch soldier beside a sketch `pet` of a `summon` skill, \
+                     or a companion a `rally` skill draws",
+                );
+            }
+        }
+    }
+}
+
+/// Every effect list in the content, with the row that holds it.
+fn effect_lists(db: &ContentDb) -> Vec<(Kind, usize, &str, &[Effect])> {
+    let mut out = Vec::new();
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        out.push((Kind::Skill, i, s.key.as_str(), &s.enhance.effects[..]));
+        for u in &s.upgrades {
+            out.push((Kind::Skill, i, s.key.as_str(), &u.effects[..]));
+        }
+    }
+    for (i, p) in db.passives.rows().iter().enumerate() {
+        out.push((Kind::Passive, i, p.key.as_str(), &p.effects[..]));
+    }
+    for (i, p) in db.key_passives.rows().iter().enumerate() {
+        out.push((Kind::KeyPassive, i, p.key.as_str(), &p.effects[..]));
+    }
+    for (i, a) in db.aspects.rows().iter().enumerate() {
+        out.push((Kind::Aspect, i, a.key.as_str(), &a.effects[..]));
+    }
+    for (i, s) in db.statuses.rows().iter().enumerate() {
+        out.push((Kind::Status, i, s.key.as_str(), &s.effects[..]));
+    }
+    out
+}
+
+/// What a trigger's actions need of their trigger: a `spread` reads the foe that died, a
+/// `sketch` draws a soldier the sim's pool holds (`near` looks at the spot of a kill), and a
+/// free `cast` aims where the cast in progress does.
+fn actions(cx: &mut Ctx) {
+    let db = cx.db;
+    for (kind, i, key, effects) in effect_lists(db) {
+        for e in effects {
+            let Effect::Trigger { on, actions, .. } = e else {
+                continue;
+            };
+            for action in actions {
+                match *action {
+                    TriggerAction::Spread { count, radius, .. }
+                        if *on != TriggerOn::Kill || count == 0 || radius <= 0.0 =>
+                    {
+                        cx.err(
+                            kind,
+                            i,
+                            key,
+                            "a `spread` action needs an `on: kill` trigger, a `count` and a `radius`",
+                        );
+                    }
+                    TriggerAction::Sketch {
+                        pet,
+                        count,
+                        cap,
+                        near,
+                        ..
+                    } => {
+                        if !(sketch(db, pet)
+                            && (1..=TRIGGER_SOLDIERS_MAX).contains(&cap)
+                            && (1..=cap).contains(&count))
+                        {
+                            cx.err(
+                                kind,
+                                i,
+                                key,
+                                format!(
+                                    "a `sketch` action draws a sketch soldier, `count` <= `cap` <= {TRIGGER_SOLDIERS_MAX}"
+                                ),
+                            );
+                        }
+                        if near < 0.0 || (near > 0.0 && *on != TriggerOn::Kill) {
+                            cx.err(
+                                kind,
+                                i,
+                                key,
+                                "a `sketch` with `near` needs an `on: kill` trigger",
+                            );
+                        }
+                    }
+                    TriggerAction::Cast { .. } if *on != TriggerOn::Cast => {
+                        cx.err(kind, i, key, "a `cast` action needs an `on: cast` trigger");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// The story companion (mmo.md §13.10): exactly one row per role, bodies in the sim's ranges and
+/// a small tree whose nodes open from earlier ones.
+fn companions(cx: &mut Ctx) {
+    use rb_sim_content::combat::{COMPANION_NODES, COMPANION_ROLES, CompanionEffect, PetAttack};
+    let db = cx.db;
+    if db.companions.is_empty() {
+        return;
+    }
+    if db.companions.len() != COMPANION_ROLES {
+        cx.errs.push(format!(
+            "content/companions.json: exactly {COMPANION_ROLES} roles"
+        ));
+    }
+    if db.flags.find("companion_corvin").is_none() {
+        cx.errs.push(
+            "content/companions.json: the `companion_corvin` flag unlocks the companion".to_owned(),
+        );
+    }
+    for (i, c) in db.companions.rows().iter().enumerate() {
+        let b = &c.body;
+        let positive = [
+            b.life[0],
+            b.damage[0],
+            b.speed,
+            b.radius,
+            b.attack_time,
+            b.cooldown,
+            b.resummon,
+            b.scale,
+        ];
+        let non_negative = [
+            b.life[1],
+            b.damage[1],
+            b.armor[0],
+            b.armor[1],
+            b.range,
+            b.taunt,
+        ];
+        if positive.iter().any(|v| !(v.is_finite() && *v > 0.0))
+            || non_negative.iter().any(|v| !(v.is_finite() && *v >= 0.0))
+            || b.perk.is_some()
+        {
+            cx.err(Kind::Companion, i, &c.key, "a body number is out of range");
+        }
+        if !(3..=COMPANION_NODES).contains(&c.nodes.len()) {
+            cx.err(
+                Kind::Companion,
+                i,
+                &c.key,
+                format!("a tree has 3..={COMPANION_NODES} nodes"),
+            );
+        }
+        for (n, node) in c.nodes.iter().enumerate() {
+            let fits = match node.effect {
+                CompanionEffect::Cleave => b.attack == PetAttack::Melee,
+                CompanionEffect::Pierce => b.attack == PetAttack::Ranged,
+                CompanionEffect::Mend | CompanionEffect::Shield => b.attack == PetAttack::Mend,
+                _ => true,
+            };
+            let ordered = node.requires.iter().all(|&r| usize::from(r) < n);
+            let unique = c.nodes[..n].iter().all(|o| o.key != node.key);
+            if !fits || !ordered || !unique || !(node.value.is_finite() && node.value > 0.0) {
+                cx.err(
+                    Kind::Companion,
+                    i,
+                    &c.key,
+                    format!("node `{}` is not valid", node.key),
+                );
+            }
         }
     }
 }
@@ -425,13 +637,18 @@ fn vendors(cx: &mut Ctx) {
     if v.tiers.is_empty() || !numbered {
         bad.push("tiers are numbered 1, 2, … in order".to_owned());
     }
-    if let Some(m) = &v.mount {
+    for (i, m) in v.mounts.iter().enumerate() {
         let base = db.item_bases.get(m.base.index());
         if !base.is_some_and(|b| b.kind == ItemKind::Mount && !b.special) {
-            bad.push("mount.base is a mount that is not special".to_owned());
+            bad.push(format!("mounts[{i}].base is a mount that is not special"));
         }
         if m.price == 0 || m.level == 0 || m.zones.is_empty() {
-            bad.push("mount has a price, a level and at least one zone".to_owned());
+            bad.push(format!(
+                "mounts[{i}] has a price, a level and at least one zone"
+            ));
+        }
+        if v.mounts[..i].iter().any(|o| o.base == m.base) {
+            bad.push(format!("mounts[{i}].base is sold twice"));
         }
     }
     let stocks = [&v.smith, &v.alchemist];
@@ -543,9 +760,10 @@ fn mastery(cx: &mut Ctx) {
         || p.respec.level_sq_div == 0
         || p.respec.node_div == 0
         || p.meditation.chunk_s == 0
+        || p.waystone.cast_s == 0
     {
         cx.errs.push(
-            "content/progression.json: rested.period_s, respec.level_sq_div, respec.node_div and meditation.chunk_s must be positive"
+            "content/progression.json: rested.period_s, respec.level_sq_div, respec.node_div, meditation.chunk_s and waystone.cast_s must be positive"
                 .to_owned(),
         );
     }
@@ -1674,6 +1892,89 @@ fn nemesis(cx: &mut Ctx) {
     }
 }
 
+/// The ink flood (mmo.md §14.11). Two floods never run at once, so a flood's start minute names
+/// it (the saved ink purse is keyed by it).
+fn ink_flood(cx: &mut Ctx) {
+    let db = cx.db;
+    let r = &db.ink_flood;
+    if r.floods.is_empty() {
+        return;
+    }
+    let mut bad = |what: &str| cx.errs.push(format!("content/ink_flood.json: {what}"));
+    let d = &r.density;
+    let c = &r.chests;
+    if r.duration_s < 60 || r.warn_min == 0 {
+        bad("`duration_s` is at least 60 and `warn_min` at least 1");
+    }
+    if !(1.0..=2.0).contains(&d.ambient_cap_mul)
+        || d.ambient_pack_add > 4
+        || d.spot_pack_add > 4
+        || d.spot_extra_packs > 4
+        || !(0.0..=0.5).contains(&d.elite_chance)
+    {
+        bad("a `density` value is out of range");
+    }
+    if r.ink.normal == 0 || r.ink.elite < r.ink.normal || r.ink.boss < r.ink.elite {
+        bad("`ink` pays at least 1, and no rank less than the one below it");
+    }
+    if !(1..=INK_CHESTS_MAX).contains(&usize::from(c.count))
+        || c.cost == 0
+        || !(1.0..=8.0).contains(&c.range)
+        || !(c.gap >= 0.0 && c.gap <= 200.0)
+        || c.legendary_chance < 0.0
+        || c.rare_chance < 0.0
+        || c.legendary_chance + c.rare_chance > 1.0
+    {
+        bad("a `chests` value is out of range");
+    }
+    let mut period = None;
+    let mut zones = Vec::new();
+    let mut offsets = Vec::new();
+    for f in &r.floods {
+        match f.schedule {
+            Schedule::Every { minutes, offset }
+                if minutes > 0 && 1440 % minutes == 0 && offset < minutes =>
+            {
+                if period.is_some_and(|p| p != minutes) {
+                    bad("every flood has the same `minutes`");
+                }
+                period = Some(minutes);
+                offsets.push(u32::from(offset));
+            }
+            _ => bad("a schedule is `every`, `minutes` divides a day and `offset` is below it"),
+        }
+        if f.zones.is_empty() {
+            bad("a flood names at least one zone");
+        }
+        for &z in &f.zones {
+            let open = db
+                .zones
+                .get(z.index())
+                .is_some_and(|d| d.pvp != PvpPolicy::Safe);
+            let spots = db.spots.rows().iter().any(|s| s.zone == z);
+            if !open || !spots || zones.contains(&z) {
+                bad("a zone floods in one band only, is not `safe` and has training spots");
+            }
+            zones.push(z);
+        }
+    }
+    if let Some(p) = period {
+        let p = u32::from(p);
+        let minutes = r.duration_s.div_ceil(60);
+        offsets.sort_unstable();
+        let overlap = (0..offsets.len()).any(|i| {
+            let next = offsets.get(i + 1).copied().unwrap_or(offsets[0] + p);
+            next - offsets[i] < minutes
+        });
+        if overlap {
+            bad("two floods would run at once: space the offsets by `duration_s`");
+        }
+        if u32::from(r.warn_min) >= p {
+            bad("`warn_min` is below the schedule's `minutes`");
+        }
+    }
+}
+
 /// World tiers, key affixes, bosses and keyed-dungeon rosters (mmo.md §14).
 fn endgame(cx: &mut Ctx) {
     let db = cx.db;
@@ -1779,6 +2080,15 @@ fn endgame(cx: &mut Ctx) {
         }
         if !met.insert(b.monster) {
             cx.err(Kind::Boss, i, &b.key, "two bosses use one monster");
+        }
+        if let Some(mb) = b.mount {
+            let ok = db
+                .item_bases
+                .get(mb.index())
+                .is_some_and(|ib| ib.kind == ItemKind::Mount && ib.special);
+            if !ok {
+                cx.err(Kind::Boss, i, &b.key, "`mount` names a special mount base");
+            }
         }
         match b.rule {
             BossRule::World {
@@ -1989,10 +2299,24 @@ fn item_rules(cx: &mut Ctx) {
             .push("content/item_rules.json: mount.speed rises by rarity, in (0, 1]".to_owned());
     }
     let chance = |c: f32| (0.0..=1.0).contains(&c);
-    if !chance(m.elite_chance) || !chance(m.boss_chance) {
+    if !chance(m.elite_chance) || !chance(m.boss_chance) || !chance(m.own_chance) {
         cx.errs.push(
-            "content/item_rules.json: mount.elite_chance and boss_chance are in [0, 1]".to_owned(),
+            "content/item_rules.json: mount.elite_chance, boss_chance and own_chance are in [0, 1]"
+                .to_owned(),
         );
+    }
+    if let Some(p) = m.boss_pity {
+        let never = cx
+            .db
+            .counters
+            .get(p.counter.index())
+            .is_some_and(|c| c.scope == FlagScope::Character && c.reset == CounterReset::Never);
+        if !never || !(p.step > 0.0 && p.step <= 1.0) {
+            cx.errs.push(
+                "content/item_rules.json: mount.boss_pity names a character counter that never resets, and a step in (0, 1]"
+                    .to_owned(),
+            );
+        }
     }
     let rarities: BTreeSet<Rarity> = m.drop_rarity.iter().map(|(r, _)| *r).collect();
     if m.drop_rarity.is_empty()
@@ -2017,6 +2341,9 @@ fn item_rules(cx: &mut Ctx) {
                 &b.key,
                 "a mount has kind and slot `mount`",
             );
+        }
+        if !mount && b.trim.is_some() {
+            cx.err(Kind::ItemBase, i, &b.key, "only a mount has a `trim`");
         }
         if mount
             && (b.dmg.is_some()

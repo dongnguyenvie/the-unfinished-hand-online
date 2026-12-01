@@ -37,6 +37,7 @@ import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } 
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
+import { heldSlot, SlotCard } from './slot-card';
 import { pointsEarned, pointsSpent } from './skill-rules';
 import { SkillsPanel } from './skills-ui';
 import { content as ids, story } from '@repo/contract';
@@ -46,6 +47,8 @@ import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
 import { Pets } from './pets';
 import { PetFrames } from './pets-ui';
+import { Companion } from './companion';
+import { CompanionFrame, CompanionPanel } from './companion-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -62,7 +65,7 @@ import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
 import { PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
-import { startTouchMode, touchMode, touchSettings } from './touch-mode';
+import { chatOpen, startTouchMode, touchMode, touchSettings } from './touch-mode';
 import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
@@ -161,6 +164,21 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
+  /** Where the map opens next instead of on the hero (a shared location's Show on map), once. */
+  let mapFocus: { x: number; z: number } | null = null;
+  const takeMapFocus = (): { x: number; z: number } | null => {
+    const f = mapFocus;
+    mapFocus = null;
+    return f;
+  };
+  /** The map's Share location: the map closes, the chat opens with the location on its next line (issue 305). */
+  const shareFromMap = (s: Social): void => {
+    s.armShare(true);
+    if (!s.shareArmed.peek()) return;
+    mapOpen.value = false;
+    if (touchMode.peek()) chatOpen.value = true;
+    requestAnimationFrame(() => document.getElementById('chat-input')?.focus());
+  };
   /** The zone's link while it is down (mmo.md §9.5): the badge while it tries, the modal when the tries gave up. */
   const link = signal<LinkState>({ kind: 'up' });
   let zoneKey = '';
@@ -188,6 +206,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     () => settings.value.frameRate,
     () => quietScreen.value,
   );
+  // A menu, the map or the window put aside is a settle point for Graphics 'auto' (issue 170): what play asked of the
+  // scale is done there, unseen, never mid-fight.
+  effect(() => {
+    if (quietScreen.value) view.settle(false);
+  });
   // Anonymous performance reports (issue 172, client.md §12.4): the frames of play only, never a quiet screen's.
   let gpuName: string | null = null;
   const perf = new PerfReporter(`${base}/perf/reports`, {
@@ -253,6 +276,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   effect(() => {
     const on = settings.value.healthBars;
     zoneHandle?.setHealthBars(on);
+  });
+  effect(() => {
+    const on = settings.value.impactMotion;
+    zoneHandle?.setImpactMotion(on);
   });
   /** The touch HUD without its player frame shows our own health over the hero (client.md §9.5). */
   const ownBar = (): boolean => touchMode.value && touchSettings.value.hideFrame;
@@ -326,6 +353,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   });
   /** The tamer's companion frames (a class without companions shows none). */
   const pets = new Pets(content);
+  /** The story companion of every other class (nothing before its quest). */
+  const companion = new Companion();
 
   // The debug kit (docs/debug-kit.md): `window.__debug` and the F9 overlay. The flag is a build-time literal, so a build
   // without `VITE_DEBUG_TOOLS=1` drops this branch and the module with it.
@@ -522,6 +551,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     // has not warmed yet (a quick player can be here first).
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
     else while (view.warmNext());
+    // Graphics 'auto' settles again for the new zone (issue 170): its scale may move in the zone's first seconds, then
+    // holds through play.
+    view.settle(true);
     document.body.classList.remove('titled');
     hud.screen.value = 'game';
     menuOpen.value = false;
@@ -538,6 +570,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       const socialApi = new SocialApi(api);
       social.value = new Social(socialApi, c.id, c.name);
+      // A shared location's Show on map (issue 305): the walk pin goes there and the map opens on it.
+      social.value.onShareMap = (loc) => {
+        walk.dropPin(loc.x, loc.z);
+        mapFocus = { x: loc.x, z: loc.z };
+        mapOpen.value = true;
+      };
       if (ONLINE_LIST) {
         const o = new Online(socialApi, social.value, walk, () => content);
         online.value = o;
@@ -568,12 +606,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       quests: quests.value as Quests,
       walk,
       pets,
+      companion,
       content,
       ticket,
       heroName: c.name,
       heroClass: c.class,
       frameRate: fpsCap.peek(),
       healthBars: settings.peek().healthBars,
+      impactMotion: settings.peek().impactMotion,
       ownBar: touchMode.peek() && touchSettings.peek().hideFrame,
       onDeadChange: (d) => {
         dead.value = d;
@@ -729,6 +769,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const act: HudActions = {
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
+    // Touch mode: the four skill slots have a card; the tonics have nothing to swap.
+    holdSlot: (i) => {
+      if (touchMode.value && i < 4) heldSlot.value = i;
+    },
     targetMenu: () => social.value?.openMenu(),
     clearTarget: () => zoneHandle?.clearTarget(),
     frame: () => {
@@ -769,7 +813,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     <>
                       <PartyFrame s={s} content={content} />
                       <PetFrames p={pets} />
-                      <SocialLeft s={s} online={o && <OnlineButton o={o} id="online-chat-button" />} />
+                      {eco && <CompanionFrame p={companion} e={eco} c={content} />}
+                      <SocialLeft
+                        s={s}
+                        content={content}
+                        online={o && <OnlineButton o={o} id="online-chat-button" />}
+                      />
                     </>
                   ),
                   center: (
@@ -809,6 +858,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             frame={zoneHandle.mapFrame}
             quests={log ?? null}
             walk={walk}
+            economy={eco}
+            onTravel={(zx, zz) => zoneHandle?.travel(zx, zz)}
+            focus={takeMapFocus()}
+            onShare={social.value ? () => social.value && shareFromMap(social.value) : undefined}
             content={content}
             onClose={() => (mapOpen.value = false)}
           />
@@ -826,6 +879,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
         {s && <PersonCard s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
+        {hud.screen.value === 'game' && eco && <SlotCard e={eco} c={content} />}
+        {hud.screen.value === 'game' && eco && panel === 'companion' && (
+          <CompanionPanel p={companion} e={eco} c={content} />
+        )}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {touchMode.value && <RotateHint />}
         {hud.screen.value === 'title' && (

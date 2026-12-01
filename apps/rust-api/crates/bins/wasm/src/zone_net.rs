@@ -20,11 +20,12 @@ use rb_sim_netcode::zone::{
     ZoneClient,
 };
 use rb_sim_netcode::{
-    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
+    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, ChatLoc, InputFrame, MsgTag,
     decode_control, peek_tag,
 };
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
+use rb_sim_world::zone::systems::flood::INK_CHESTS_MAX;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
 use rb_sim_world::zone::terrain::path::PathFinder;
@@ -63,12 +64,14 @@ pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 pub const ZONE_QUEST_WORDS: u32 = 4;
 /// Words of `zone_journal_ptr`: seq (0: none yet), the done quests (a bit per quest id), then the
 /// quests open to take, the number of board offers and of bounties held, their rows, then the torn
-/// pages found (bit `notebook * 8 + page`, issue #195).
+/// pages found (bit `notebook * 8 + page`, issue #195), then the attuned zones (two words, bit
+/// `rb_sim_content::zone_bit`, issue #239).
 pub const ZONE_JOURNAL_WORDS: u32 = 1
     + 4 * JOURNAL_WORDS as u32
     + 2
     + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS
-    + 2 * PAGE_WORDS as u32;
+    + 2 * PAGE_WORDS as u32
+    + 2;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -79,13 +82,18 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// id | phase << 16, duel end]`, then the endgame state `[world tier | highest open tier << 8
 /// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`, then
 /// the companions `[order | slots << 8]` and per roster entry `[wire id | pet << 16, hp | bond
-/// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the quest slots
+/// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the story companion
+/// `[flags | role << 8 | picks << 16 | free points << 24, hp | weapon % << 8 | relic % << 16,
+/// ready tick]` (flags 0: none), then the quest slots
 /// (`ZONE_QUEST_WORDS` each), then per nemesis (§14.10) `[monster | wire id << 16, level |
 /// first name << 8 | second name << 16]` (monster `0xFFFF` for none, wire id `0xFFFF` while it
-/// is away).
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
+/// is away), then the ink flood here (§14.11): `[end tick (0: none), ink | opened << 16 |
+/// chests << 24]` and per chest `[x | z << 16]` (half metres, signed).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
+const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
 const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
-const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
+const ZONE_OWNER_COMPANION: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
+const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_COMPANION + 3;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
 const ZONE_OWNER_PETS: u32 = ZONE_OWNER_ENDGAME + 3;
@@ -332,6 +340,11 @@ impl ZoneSim {
             w[2 + i * 3] = u32::from(e.hp) | (u32::from(e.bond) << 8);
             w[3 + i * 3] = e.ready;
         }
+        let c = &p.companion;
+        let w = &mut self.owner[ZONE_OWNER_COMPANION as usize..];
+        w[0] = u32::from_le_bytes([c.flags, c.role, c.picks, c.free]);
+        w[1] = u32::from_le_bytes([c.hp, c.weapon, c.relic, 0]);
+        w[2] = c.ready;
         let slots = &mut self.owner[ZONE_OWNER_QUESTS as usize..];
         let (slots, _) = slots.as_chunks_mut::<{ ZONE_QUEST_WORDS as usize }>();
         for (w, q) in slots.iter_mut().zip(o.quests.iter()) {
@@ -345,6 +358,13 @@ impl ZoneSim {
             w[i * 2] = u32::from(n.monster) | (u32::from(n.id) << 16);
             w[1 + i * 2] =
                 u32::from(n.level) | (u32::from(n.first) << 8) | (u32::from(n.second) << 16);
+        }
+        let f = &o.endgame.flood;
+        let w = &mut self.owner[ZONE_OWNER_FLOOD as usize..];
+        w[0] = f.end;
+        w[1] = u32::from(f.ink) | (u32::from(f.opened) << 16) | (u32::from(f.chests) << 24);
+        for (out, &(x, z)) in w[2..].iter_mut().zip(&f.at) {
+            *out = u32::from(x as u16) | (u32::from(z as u16) << 16);
         }
     }
 
@@ -369,6 +389,9 @@ impl ZoneSim {
             rest[1] = taken.len() as u32;
             let (held, bounties) = rest[2..].split_at_mut(BOARD_SLOTS * ZONE_BOUNTY_WORDS as usize);
             let (bounties, pages) = bounties.split_at_mut(QUEST_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            let (pages, ways) = pages.split_at_mut(2 * PAGE_WORDS);
+            ways[0] = journal.ways as u32;
+            ways[1] = (journal.ways >> 32) as u32;
             for (pair, word) in (pages.as_chunks_mut::<2>().0.iter_mut()).zip(&journal.pages.words)
             {
                 pair[0] = *word as u32;
@@ -666,8 +689,17 @@ impl ZoneSim {
 
     /// Sends a chat line. The inbox holds the whisper target's 16-byte character id (zeros
     /// without `has_target`), then `len` bytes of UTF-8 text. `channel` is the `ChatChannel`
-    /// number. False when it was not queued.
-    pub fn zone_chat_send(&mut self, channel: u8, has_target: bool, len: u32) -> bool {
+    /// number. `share` attaches the hero's position (`x`, `z`, whole metres; issue 305). False
+    /// when it was not queued.
+    pub fn zone_chat_send(
+        &mut self,
+        channel: u8,
+        has_target: bool,
+        len: u32,
+        share: bool,
+        x: i32,
+        z: i32,
+    ) -> bool {
         let Some(&channel) = CHAT_CHANNELS.get(usize::from(channel)) else {
             return false;
         };
@@ -677,8 +709,12 @@ impl ZoneSim {
         };
         let mut target = [0u8; 16];
         target.copy_from_slice(&self.inbox[..16]);
-        self.client
-            .send_chat(channel, has_target.then_some(target), text)
+        self.client.send_chat(
+            channel,
+            has_target.then_some(target),
+            text,
+            share.then_some(ChatLoc { x, z }),
+        )
     }
 
     pub fn zone_info_ptr(&self) -> u32 {
@@ -949,7 +985,9 @@ impl ZoneSim {
 
     /// An inventory step (P29): 0 equip (`a` bag, `b` slot or `0xFF` for the default), 1 unequip
     /// (`a` slot, `b` bag or `0xFFFF` for the first free), 2 move (`a` from, `b` to), 3 sort,
-    /// 4 junk mark (`a` bag, `b` 1 on), 5 discard (`a` bag). Unknown ops return `u32::MAX`.
+    /// 4 junk mark (`a` bag, `b` 1 on), 5 discard (`a` bag); the story companion: 6 role (`a`),
+    /// 7 learn tree node (`a`), 8 reset the tree, 9 give it the bag item `a`, 10 take back its
+    /// gear slot `a`. Unknown ops return `u32::MAX`.
     pub fn zone_inventory(&mut self, op: u8, a: u32, b: u32) -> u32 {
         let (a8, a16) = (
             u8::try_from(a).unwrap_or(u8::MAX),
@@ -975,6 +1013,11 @@ impl ZoneSim {
                 junk: b != 0,
             },
             5 => InvAction::Discard { bag: a16 },
+            6 => InvAction::CompanionRole { role: a8 },
+            7 => InvAction::CompanionLearn { node: a8 },
+            8 => InvAction::CompanionReset,
+            9 => InvAction::CompanionEquip { bag: a16 },
+            10 => InvAction::CompanionUnequip { slot: a8 },
             _ => return u32::MAX,
         };
         self.act(ActionOp::Inventory(i))
@@ -1105,8 +1148,10 @@ impl ZoneSim {
         self.act(ActionOp::Progress(p))
     }
 
-    /// Travel from the waystone in reach to the attuned waystone of zone `ow:<zx>:<zz>` (P12):
-    /// the server answers with a `ZoneTransfer`, or a `TransferRefused` event.
+    /// Travel to the attuned waystone of zone `ow:<zx>:<zz>` (P12): free at once from a
+    /// waystone in reach, else after a channel for a gold fare (`Recall` events). The server
+    /// answers with a `ZoneTransfer` (a move inside the room for the own zone), or a
+    /// `TransferRefused` event.
     pub fn zone_travel(&mut self, zx: i32, zz: i32) -> u32 {
         let (Ok(zx), Ok(zz)) = (i8::try_from(zx), i8::try_from(zz)) else {
             return u32::MAX;
@@ -1136,10 +1181,15 @@ impl ZoneSim {
     /// An endgame step (P24, P25) in a town: 0 move to world tier `a`, 1 open a rift (`a` 0
     /// with a rift key, 1 with the keystone, 2 the weekly rift). Unknown ops return `u32::MAX` (nothing sent).
     pub fn zone_endgame(&mut self, op: u8, a: u32) -> u32 {
-        let a = u8::try_from(a).unwrap_or(u8::MAX);
+        let byte = u8::try_from(a).unwrap_or(u8::MAX);
         let action = match op {
-            0 => ActionOp::WorldTier { tier: a },
-            1 => ActionOp::OpenRift { how: a },
+            0 => ActionOp::WorldTier { tier: byte },
+            1 => ActionOp::OpenRift { how: byte },
+            // Ink chest `a & 0xff`, for slot `a >> 8` (§14.11).
+            2 => ActionOp::InkChest {
+                chest: a as u8,
+                slot: (a >> 8) as u8,
+            },
             _ => return u32::MAX,
         };
         self.act(action)

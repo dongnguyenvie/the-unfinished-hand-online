@@ -1,4 +1,5 @@
-// The pencil map (M, en and vi), the chat typing and say bubbles between two players, the key list and fullscreen.
+// The pencil map (M, en and vi), the chat typing and say bubbles between two players, a shared location in World chat
+// (issue 305: the map's Share, the chip, Go there), the key list and fullscreen.
 import { seeOther, stores, untilTrue } from '../lib/page.mjs';
 
 /** Opens the map with M and waits for the chart to finish painting (`.map-drawing` goes away). */
@@ -17,7 +18,8 @@ const bubble = (p, kind) =>
   );
 
 export default {
-  title: 'The pencil map (en, vi), typing and say bubbles between two players, the key list and fullscreen.',
+  title:
+    'The pencil map (en, vi), typing and say bubbles between two players, a shared location, the key list and fullscreen.',
   async run(c) {
     let a;
     let b;
@@ -77,6 +79,55 @@ export default {
       await shot(b, 'say');
       const typingLeft = await b.page.locator('[data-testid=chat-bubble].typing').count();
       return `say bubble shown; ${typingLeft} typing bubble(s) left`;
+    });
+
+    let shared;
+    await c.step('A shares a location in World from the map, with words', async ({ shot }) => {
+      // B steps away first, so "Go there" has a way to walk.
+      const at = await a.probe();
+      await b.walkTo(at.x + 18, at.z + 6, { within: 3 }).catch(() => {});
+      await stores(a, (s) => s.social.openTab('world'));
+      await openMap(a);
+      await a.page.locator('[data-testid=map-share]').click();
+      await a.page.locator('[data-testid=map-canvas]').waitFor({ state: 'detached', timeout: 5_000 });
+      const armed = await a.page.locator('[data-testid=chat-share-pin]').getAttribute('aria-pressed');
+      c.assert(armed === 'true', `the pin is not lit after the map's Share (${armed})`);
+      await a.page.locator('#chat-input').fill('boss here');
+      await a.page.locator('#chat-input').press('Enter');
+      const chip = a.page.locator('#log [data-testid=chat-share-chip]').last();
+      await chip.waitFor({ timeout: 10_000 });
+      shared = { x: Number(await chip.getAttribute('data-x')), z: Number(await chip.getAttribute('data-z')) };
+      c.assert(
+        Math.hypot(shared.x - at.x, shared.z - at.z) < 3,
+        `the shared point ${JSON.stringify(shared)} is not A's`,
+      );
+      await shot(a, 'share-sent');
+      // The field keeps the focus after Enter: Escape gives the keys back to the game.
+      await a.page.locator('#chat-input').press('Escape');
+      return `A's own line shows the chip "${(await chip.innerText()).trim()}"`;
+    });
+
+    await c.step('B sees the chip in Vietnamese, clicks it and Đi đến walks B there', async ({ shot }) => {
+      const chip = b.page.locator('#log [data-testid=chat-share-chip]').last();
+      await chip.waitFor({ timeout: 15_000 });
+      const line = await chip.locator('xpath=..').locator('xpath=..').innerText();
+      c.assert(line.includes('boss here'), `B's line lacks the words: "${line}"`);
+      await chip.click();
+      await b.page.locator('[data-testid=chat-share-menu]').waitFor({ timeout: 5_000 });
+      await shot(b, 'share-menu');
+      const menu = await b.page.locator('[data-testid=chat-share-menu]').innerText();
+      await b.page.locator('[data-testid=chat-share-menu] [data-act=share-walk]').click();
+      const there = await untilTrue(
+        'B walks to the shared spot',
+        async () => {
+          const p = await b.probe();
+          return Math.hypot(p.x - shared.x, p.z - shared.z) < 3.5;
+        },
+        { timeoutMs: 30_000, everyMs: 300 },
+      );
+      c.assert(there, 'B did not reach the shared spot');
+      await shot(b, 'share-arrived');
+      return `menu "${menu.replace(/\s+/g, ' ')}"; B reached the spot`;
     });
 
     await c.step('Esc menu lists the keys', async ({ shot }) => {

@@ -3,7 +3,14 @@
 // are worked out when the quests change (an effect on the marks); a frame only moves held particles of the pencil
 // effects pool, so it allocates nothing. Done objectives, other zones and anything beyond RANGE show nothing.
 import { content, story } from '@repo/contract';
-import { FX_COLORS, type FxOpts, type Particle, type PencilEntity, type PencilFx } from '@repo/renderer-three/pencil';
+import {
+  FX_COLORS,
+  FX_RESERVED,
+  type FxOpts,
+  type Particle,
+  type PencilEntity,
+  type PencilFx,
+} from '@repo/renderer-three/pencil';
 import { effect } from '@preact/signals';
 
 import type { Quests } from './quests';
@@ -159,7 +166,7 @@ export class QuestGlow {
     o.follow = follow;
     o.dy = dy;
     o.alpha = type === 'mark' ? 1.1 : 1;
-    return this.fx.spawn(type, x, y, z, o);
+    return this.fx.spawn(type, x, y, z, o, FX_RESERVED);
   }
 
   private drop(g: Glow): void {

@@ -14,8 +14,17 @@ pub const CHAT_TEXT_BYTES: usize = 4 * CHAT_TEXT_CHARS;
 pub const CHAT_FROM_MAX: usize = 32;
 /// Bytes of a guild tag in `Chat`.
 pub const CHAT_TAG_MAX: usize = 8;
-/// The largest `ChatSend`: tag, channel, target, text and its length varint.
-pub const CHAT_SEND_MAX: usize = 1 + 1 + 17 + 2 + CHAT_TEXT_BYTES + 3;
+/// The largest `ChatSend`: tag, channel, target, text and its length varint, and a location
+/// (two zigzag varints of up to 5 bytes).
+pub const CHAT_SEND_MAX: usize = 1 + 1 + 17 + 2 + CHAT_TEXT_BYTES + 3 + 1 + 5 + 5;
+/// Bytes kept free in a line's text for the location token the node writes (issue 305).
+pub const CHAT_SHARE_BYTES: usize = 48;
+/// The first character of a location token in `Chat.text` (a control character: no player can
+/// type it, `clean_text` strips them). The token is `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}`
+/// and comes before the player's words.
+pub const CHAT_SHARE_OPEN: char = '\u{2}';
+/// The last character of a location token.
+pub const CHAT_SHARE_CLOSE: char = '\u{3}';
 /// The largest `Chat`.
 pub const CHAT_MAX: usize =
     1 + 1 + 16 + 1 + CHAT_FROM_MAX + 1 + CHAT_TAG_MAX + 2 + CHAT_TEXT_BYTES + 4;
@@ -54,13 +63,23 @@ impl ChatChannel {
     }
 }
 
-/// C→S. `target` is the whisper target's character id (other channels: `None`).
+/// A shared location (issue 305): the hero's world position in whole metres. The node takes the
+/// zone from the sender's own session, clamps the point to that zone and writes the token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatLoc {
+    pub x: i32,
+    pub z: i32,
+}
+
+/// C→S. `target` is the whisper target's character id (other channels: `None`). `loc` shares
+/// the sender's position; the text may then be empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatSend<'a> {
     pub channel: ChatChannel,
     pub target: Option<[u8; 16]>,
     #[serde(borrow)]
     pub text: &'a str,
+    pub loc: Option<ChatLoc>,
 }
 
 /// S→C. `from_character` is zero for system lines.
@@ -98,6 +117,10 @@ mod tests {
             channel: ChatChannel::Whisper,
             target: Some([0xFF; 16]),
             text: &text,
+            loc: Some(ChatLoc {
+                x: i32::MIN,
+                z: i32::MIN,
+            }),
         };
         let n = encode_control(&send, &mut buf[..CHAT_SEND_MAX]).unwrap();
         assert_eq!(decode_control::<ChatSend<'_>>(&buf[..n]).unwrap(), send);

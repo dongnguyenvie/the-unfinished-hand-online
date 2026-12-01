@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use rb_game_ticket::mmo::{
     BAR_SIZE, CharacterStateDto, EQUIP_SLOTS, FILL_AT_LOAD, ItemDto, ItemSource, JourneyDto, Place,
-    RestDto, TallyDto, WaypointDto,
+    RestDto, TREE_VERSION, TallyDto, WaypointDto,
 };
 
 /// One creatable class. Cyborg (starts at 99) is not creatable at launch (§20).
@@ -21,8 +21,9 @@ pub struct StarterClass {
     pub gear: &'static [(&'static str, &'static str)],
     /// The skill bar (`bar`, else `start`).
     pub bar: &'static [&'static str],
-    /// `resource.start_full`.
-    pub resource_full: bool,
+    /// The resource a new character holds: [`FILL_AT_LOAD`] for a pool that starts full
+    /// (`resource.start_full`), else a number below its `max`.
+    pub start_resource: i32,
 }
 
 pub const CLASSES: &[StarterClass] = &[
@@ -31,35 +32,36 @@ pub const CLASSES: &[StarterClass] = &[
         start: &["strike", "cleave"],
         gear: &[("sword", "mainhand"), ("jerkin", "chest")],
         bar: &["strike", "cleave"],
-        resource_full: false,
+        start_resource: 0,
     },
     StarterClass {
         id: "emberwright",
         start: &["spark", "emberbolt"],
         gear: &[("staff", "mainhand"), ("robe", "chest")],
         bar: &["spark", "emberbolt"],
-        resource_full: true,
+        start_resource: 0,
     },
     StarterClass {
         id: "strider",
         start: &["quickshot", "arrowfan"],
         gear: &[("shortbow", "mainhand"), ("jerkin", "chest")],
         bar: &["quickshot", "arrowfan"],
-        resource_full: true,
+        start_resource: FILL_AT_LOAD,
     },
     StarterClass {
         id: "glossator",
         start: &["inkflick", "strikethrough"],
         gear: &[("quill", "mainhand"), ("robe", "chest")],
         bar: &["inkflick", "strikethrough"],
-        resource_full: true,
+        start_resource: 0,
     },
     StarterClass {
         id: "tamer",
         start: &["lash", "sketch_mastiff"],
         gear: &[("rawhide_lash", "mainhand"), ("jerkin", "chest")],
         bar: &["lash", "sketch_mastiff"],
-        resource_full: true,
+        // Rapport starts at half (`docs/content/classes.md` §7).
+        start_resource: 50,
     },
 ];
 
@@ -77,7 +79,7 @@ pub const CYBORG: StarterClass = StarterClass {
         "phaseshift",
         "scalinglaw",
     ],
-    resource_full: true,
+    start_resource: FILL_AT_LOAD,
 };
 
 /// `state` at the level class `c` begins at.
@@ -189,10 +191,12 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
         gems: BTreeMap::new(),
         potions: START_POTIONS,
         potion_tier: 0,
+        companion: Default::default(),
         journey: JourneyDto {
             ways: vec![home.clone()],
             waystone: Some(home),
             tier_unlocked: 1,
+            tree_version: TREE_VERSION,
             ..JourneyDto::default()
         },
         flags: Vec::new(),
@@ -205,7 +209,7 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
         pos_x: START_POS.0,
         pos_z: START_POS.1,
         hp: FILL_AT_LOAD,
-        resource: if c.resource_full { FILL_AT_LOAD } else { 0 },
+        resource: c.start_resource,
         played_s: 0,
     }
 }
@@ -291,11 +295,18 @@ mod tests {
                 &c["start"]
             };
             assert_eq!(strs(bar), row.bar, "{id} bar");
-            assert_eq!(
-                c["resource"]["start_full"].as_bool().unwrap_or(false),
-                row.resource_full,
-                "{id} resource"
-            );
+            let full = c["resource"]["start_full"].as_bool().unwrap_or(false);
+            match row.start_resource {
+                FILL_AT_LOAD => assert!(full, "{id} resource"),
+                0 => assert!(!full, "{id} resource"),
+                n => {
+                    let max = c["resource"]["max"].as_f64().unwrap();
+                    assert!(
+                        full && n > 0 && f64::from(n) < max,
+                        "{id} resource {n} of {max}"
+                    );
+                }
+            }
             let gear = strs(&c["gear"]);
             assert_eq!(gear.len(), row.gear.len(), "{id} gear");
             for (base, (rbase, rslot)) in gear.iter().zip(row.gear) {
@@ -334,6 +345,8 @@ mod tests {
         assert_eq!(s.bar.len(), BAR_SIZE);
         assert_eq!(s.bar[1].as_deref(), Some("cleave"));
         assert_eq!(s.skill_ranks.get("strike"), Some(&1));
+        // A new character is on today's trees: no refund line at its first load.
+        assert_eq!(s.journey.tree_version, TREE_VERSION);
         assert_eq!((s.hp, s.resource), (FILL_AT_LOAD, 0));
         let items = starter_items(w, &[7, 8]);
         assert_eq!(items[0].slot, 8);

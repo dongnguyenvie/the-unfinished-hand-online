@@ -5,7 +5,8 @@ export type Vec3 = [number, number, number];
 /** Three pencil colours of a figure (0..1): body, trim, hair or detail. What each means is up to the archetype. */
 export type Pencils = [Vec3, Vec3, Vec3];
 
-export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile';
+/** `mount`: the steed under a rider (mount-archetypes.js), drawn and shadowed but never picked. */
+export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile' | 'mount';
 
 /** One drawn figure. The renderer only reads it, except for `shade`, `pose` and `sprite`, which it owns. */
 export interface PencilEntity {
@@ -62,7 +63,7 @@ export interface PencilEntity {
   /** Lights the ground around it at night. */
   glow: boolean;
   dead: boolean;
-  /** 0 common, 1 elite, 2 boss or quarry: the minimap blip. */
+  /** 0 common, 1 elite, 2 boss or quarry. On a monster: its ink, rim and ground ring, and its minimap blip. */
   rank: number;
   /** The viewer's own nemesis (mmo.md §14.10): a ringed crimson minimap blip. */
   nemesis: boolean;
@@ -94,6 +95,8 @@ export interface PencilScene {
   marks?: readonly { x: number; z: number; r?: number }[];
   /** A dungeon's way out: a teal blip on the minimap. */
   exit?: { x: number; z: number } | null;
+  /** The ink chests not opened yet (mmo.md §14.11): a ringed ink blip on the minimap. */
+  inkChests?: readonly { x: number; z: number }[];
   /** Duel grounds (content areas of kind `duel`): a paper blip on the minimap. */
   grounds?: readonly { x: number; z: number }[];
   /**

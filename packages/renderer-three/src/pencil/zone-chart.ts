@@ -36,6 +36,7 @@ interface ChartSite {
   kind?: string;
   name?: string;
   door?: { x: number; z: number };
+  waystone?: boolean;
   structures?: readonly { id: string; x: number; z: number }[];
 }
 
@@ -51,6 +52,8 @@ export interface ChartPlace {
   door: { x: number; z: number } | null;
   /** A town's rift obelisk. */
   rift: { x: number; z: number } | null;
+  /** A waystone stands at (x, z), as in the sim's terrain (`TerrainSite::waystone`). */
+  waystone: boolean;
 }
 interface BiomeDef {
   id: string;
@@ -204,6 +207,7 @@ export class ZoneChart {
           z: s.z,
           door: s.door ? { x: s.door.x, z: s.door.z } : null,
           rift: obelisk ? { x: obelisk.x, z: obelisk.z } : null,
+          waystone: s.waystone === true,
         });
       }
     }

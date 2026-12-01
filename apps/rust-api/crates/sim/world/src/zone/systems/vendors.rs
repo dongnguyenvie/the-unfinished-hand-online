@@ -29,7 +29,7 @@ use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::mail::{self, MailOp};
 use crate::zone::systems::market::{self, MarketOp};
 use crate::zone::systems::progression::{self, ProgressOp};
-use crate::zone::systems::{discover, pvp};
+use crate::zone::systems::{companion, discover, pvp};
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -148,6 +148,23 @@ pub enum InvOp {
     Discard {
         bag: u16,
     },
+    /// The story companion's role (`content/companions.json` row).
+    CompanionRole {
+        role: u8,
+    },
+    /// Takes node `node` of the current role's tree.
+    CompanionLearn {
+        node: u8,
+    },
+    /// Gives back the current role's tree points.
+    CompanionReset,
+    /// Gives the companion the bag item (a weapon, or an amulet or ring).
+    CompanionEquip {
+        bag: u16,
+    },
+    CompanionUnequip {
+        slot: u8,
+    },
 }
 
 /// `Action::Vendor{op}`: only next to the matching NPC (§8.3 step 7).
@@ -199,6 +216,11 @@ impl InvOp {
                 Self::Sort => 3,
                 Self::Discard { .. } => 4,
                 Self::Junk { .. } => 5,
+                Self::CompanionRole { .. } => 6,
+                Self::CompanionLearn { .. } => 7,
+                Self::CompanionReset => 8,
+                Self::CompanionEquip { .. } => 9,
+                Self::CompanionUnequip { .. } => 10,
             }
     }
 }
@@ -467,7 +489,7 @@ fn offered(
 }
 
 /// The `n`-th offered base.
-fn nth_usable(
+pub(crate) fn nth_usable(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
@@ -485,7 +507,7 @@ fn nth_usable(
 }
 
 /// How many bases are offered.
-fn usable_count(
+pub(crate) fn usable_count(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
@@ -564,26 +586,32 @@ pub fn stock_size(db: &ContentDb, vendor: Vendor) -> u8 {
     stock_rules(&db.vendors, vendor).map_or(0, |s| s.size)
 }
 
-/// The mount on this smith's shelf (§13.3): in the zones `vendors.mount.zones` lists only.
-fn mount_stock(w: &ZoneWorld, vendor: Vendor) -> Option<&MountStock> {
-    if vendor != Vendor::Smith {
-        return None;
-    }
-    let m = w.db.vendors.mount.as_ref()?;
-    let zone = w.quests.zone?;
-    m.zones.contains(&zone).then_some(m)
+/// The mounts on this smith's shelf (§13.3): those whose `vendors.mounts[].zones` lists this zone.
+fn mounts_here(w: &ZoneWorld, vendor: Vendor) -> impl Iterator<Item = &MountStock> {
+    let zone = w.quests.zone.filter(|_| vendor == Vendor::Smith);
+    w.db.vendors
+        .mounts
+        .iter()
+        .filter(move |m| zone.is_some_and(|z| m.zones.contains(&z)))
 }
 
-/// How many shop slots `vendor` fills here: its rolled stock, then the mount where one is sold.
+/// The `k`-th mount on this smith's shelf.
+fn mount_stock(w: &ZoneWorld, vendor: Vendor, k: u8) -> Option<&MountStock> {
+    mounts_here(w, vendor).nth(usize::from(k))
+}
+
+/// How many shop slots `vendor` fills here: its rolled stock, then the mounts sold here.
 #[inline]
 pub fn shop_size(w: &ZoneWorld, vendor: Vendor) -> u8 {
-    stock_size(w.db, vendor) + u8::from(mount_stock(w, vendor).is_some())
+    let mounts = mounts_here(w, vendor).count().min(usize::from(u8::MAX)) as u8;
+    stock_size(w.db, vendor).saturating_add(mounts)
 }
 
-/// Whether shop slot `i` of `vendor` is the mount (always in stock, bound when bought).
+/// Whether shop slot `i` of `vendor` is a mount (always in stock, bound when bought).
 #[inline]
 fn is_mount_slot(w: &ZoneWorld, vendor: Vendor, i: u8) -> bool {
-    i == stock_size(w.db, vendor) && mount_stock(w, vendor).is_some()
+    i.checked_sub(stock_size(w.db, vendor))
+        .is_some_and(|k| mount_stock(w, vendor, k).is_some())
 }
 
 /// The stock tier of this zone's town: its content zone's `vendor_tier`, else the config's.
@@ -615,8 +643,8 @@ pub fn stock_item(
     let db = w.db;
     let rules = stock_rules(&db.vendors, vendor)?;
     if i >= rules.size {
-        // The mount needs `level`: its item level is two above (`required_level`).
-        let m = mount_stock(w, vendor).filter(|_| i == rules.size)?;
+        // A mount needs `level`: its item level is two above (`required_level`).
+        let m = mount_stock(w, vendor, i - rules.size)?;
         return Some(mount_item(
             0,
             m.base,
@@ -684,10 +712,9 @@ pub fn stock_bought(w: &ZoneWorld, a: usize, npc: u16, i: u8) -> bool {
 
 /// Vendor price of `item`: its sell value times `buy_markup` (§13.5).
 pub fn stock_price(w: &ZoneWorld, item: &ItemInstance) -> u32 {
-    // The mount has a set price (`vendors.mount.price`).
-    if let Some(m) = &w.db.vendors.mount
-        && item.base == m.base
-        && is_mount(w.db, item.base)
+    // A mount has a set price (`vendors.mounts[].price`).
+    if is_mount(w.db, item.base)
+        && let Some(m) = w.db.vendors.mounts.iter().find(|m| m.base == item.base)
     {
         return m.price;
     }
@@ -848,6 +875,11 @@ fn run_inventory(w: &mut ZoneWorld, a: usize, op: InvOp) -> (OpResult, u32) {
                 Err(e) => (inv_err(e), 0),
             }
         }
+        InvOp::CompanionRole { role } => (companion::set_role(w, a, role), 0),
+        InvOp::CompanionLearn { node } => (companion::learn(w, a, node), 0),
+        InvOp::CompanionReset => (companion::reset_tree(w, a), 0),
+        InvOp::CompanionEquip { bag } => (companion::equip(w, a, bag), 0),
+        InvOp::CompanionUnequip { slot } => (companion::unequip(w, a, slot), 0),
         InvOp::Move { from, to } => {
             if from as usize >= BAG_SIZE || to as usize >= BAG_SIZE {
                 return (OpResult::NothingThere, 0);

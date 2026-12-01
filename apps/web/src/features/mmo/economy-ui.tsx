@@ -149,7 +149,7 @@ function mountPct(i: GearItem): number {
   return Math.round((content.MOUNT_SPEED[i.rarity] ?? 0) * 100);
 }
 
-function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: readonly (GearItem | null)[] }) {
+export function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: readonly (GearItem | null)[] }) {
   const unique = item.unique !== NONE16 ? content.UNIQUE_KEYS[item.unique] : undefined;
   return (
     <div class="mmo-item">
@@ -186,7 +186,17 @@ function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: re
   );
 }
 
-function Cell({ item, c, on, onClick }: { item: GearItem | null; c: ContentText; on: boolean; onClick(): void }) {
+export function Cell({
+  item,
+  c,
+  on,
+  onClick,
+}: {
+  item: GearItem | null;
+  c: ContentText;
+  on: boolean;
+  onClick(): void;
+}) {
   if (!item) return <span class="mmo-cell empty" aria-hidden="true" />;
   return (
     <Btn

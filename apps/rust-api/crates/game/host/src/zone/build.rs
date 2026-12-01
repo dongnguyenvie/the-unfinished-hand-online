@@ -91,8 +91,13 @@ pub(crate) fn build_zone(
     zone.afk_xp = b.afk_xp;
     zone.world_seed = b.zone.world_seed;
     zone.world_tier = b.zone.tier.clamp(1, TIERS);
-    if matches!(key, ZoneKey::Dungeon { .. }) {
+    if let ZoneKey::Dungeon { zx, zz, .. } = key {
         zone.key_affixes = affix_mask(&b.zone.key_affixes, content);
+        // The fill's monster level comes from the zone the door stands in (§14.2).
+        zone.delve = true;
+        zone.delve_band = content_zone(content, zx, zz)
+            .and_then(|z| content.zones.get(z.index()))
+            .map_or([0, 0], |z| z.band);
     }
     let (terrain, zone_row, event_row) = match key {
         ZoneKey::Overworld { zx, zz } if b.mode.id == 5 => (

@@ -35,6 +35,973 @@ Two faults from the crafting audit.
   server still checks). `chapter_2` and `dog_ears_done` are set by no quest yet, so their recipes show as locked,
   which is what the server does.
 
+## Drop lifetimes by rarity, a cap per owner, and the killer's claim on a red name's gear (2026-12-01)
+
+Every item lay on the ground 10 minutes and everything else 2, whatever it was, and a red name's dropped gear was
+public the moment it fell. Now (`loot.rs`):
+
+- **Life by what it holds** (`life_of`): gold, materials and tonics 2 min; an item by rarity, common 2, magic 5,
+  rare 10, legendary and unique 20 min; a mount 20 min whatever its rarity. A kept drop (a satchel) still never goes.
+  Common gear goes faster than before (it was 10 min): it is the bulk of the pool and worth little.
+- **A warning** (`Drop::expiring`): in its last minute a drop carries `zflags::EXPIRING`, which reuses GUARD's bit
+  (only monsters set GUARD; the kind tells them apart, as for `MOUNTED`). Its label blinks while it shows (labels hide after 8 s, issue 303), and the owner's rare or
+  better item starting to fade raises one toast. Zone wire fingerprint `…001c`; no layout change.
+- **At most 80 unkept drops per owner** (`OWNER_DROPS`): the next one evicts the owner's least worth drop (gold,
+  materials and tonics first, then items by their life), the oldest of equal worth; a new drop worth less than all
+  of them is refused. One player farming fast can no longer fill the shared 1024 pool for the whole instance.
+- **The killer's claim** (`scatter_pk`, §15.5): a red name's dropped gear is the player killer's for 30 s
+  (`PK_PRIORITY`), then public; a guard's kill, or the killer leaving, makes it public at once. It lasts at least
+  10 min (`PK_LIFE`). The claim is outside the killer's cap: it is never refused and never evicted, so the cap cannot
+  destroy an item taken off the victim. M9 said "public": a passer-by could take what someone else had just fought for.
+
+Not done (later): a lost-and-found mail for a rare item that vanished, and client loot options. Sim, wire flag and
+client only; no content or save change.
+
+## Mounts wave 3a: each rider's own mount on the wire, and a mount per boss (2026-12-01)
+
+Wave 3 of the mount plan ([mmo.md §13.3](specs/mmo.md)), first part.
+
+- **The mount is the 8th `GearLook` piece**, not a new field. `GEAR_LOOK_SLOTS` gains `EquipSlot::Mount`, so the
+  mount rides in the same `EntityInfo` words (the wasm view already had room for 8 pieces), `gear_digest` covers it
+  and a changed mount re-sends the info as a changed weapon does. `ZONE_WIRE_FINGERPRINT` is bumped (…001b). The renderer
+  still dresses 7 pieces; `mmo-zone.ts` reads the 8th itself.
+- **Two more figures**, `ink_stag` and `quillwing`, chosen by the base's `form`. They are not in `zone-figures.ts`
+  `BASE`: only the paper steed is warmed in every zone, and another figure is asked for (`wantFigures`) when its
+  first rider is seen. On ANGLE D3D11 that first sight may hitch once, against two more programs on every loading
+  screen.
+- **Boss mounts are looks, not power.** Twelve `special` bases, one per world and lair boss, with a `trim` pencil
+  (new, mounts only). The roll is per earning avatar at `own_chance` 1.5 %, on its own stream, beside the ordinary
+  mount drop and without pity.
+- **Not in this part.** Achievement rewards are skipped: the game has no achievement system to hang them on. The
+  stable (mounts kept per account, out of the bag) and dye from materials are wave 3b, a separate PR.
+
+## Mounts get one 3D look, the paper steed, drawn by the client from the MOUNTED bit (2026-12-01)
+
+Wave 2 of the mount plan ([mmo.md §13.3](specs/mmo.md)). A riding avatar is drawn on a folded paper horse
+(`packages/renderer-three/src/pencil/mount-archetypes.js`, original work), with no wire, contract or server change.
+
+- **One look for everyone.** Other clients only receive the `MOUNTED` zone flag, not the mount's base, so a per-mount
+  look (the ink stag, the quillwing) would need a wire field. That waits for wave 3; until then every rider sits on
+  the paper steed.
+- **A new `PencilKind`, `mount`.** The steed is its own figure under the rider, in the same instance list. It casts a
+  shadow but `pickEntity` skips it, so a click on a steed never targets anything; the rider stays the pick.
+- **The client owns the ride's look.** `mmo-zone.ts` keeps one steed per wire slot, made on that slot's first ride and
+  reused (no allocation per frame), lifts the rider by 0.62 m, holds the rider's walk blend at 0 and gives the steed
+  its own walk cycle. Getting down (not dying) spawns `PencilFx.scraps`.
+- **Warmed in every zone.** `paper_steed` joins `zone-figures.ts` `BASE`, since any hero may ride anywhere: one more
+  figure program on the loading screen.
+
+## Mounts wave 1: a quest steed, two mounts per smith, world boss pity (2026-12-01)
+
+The mount slot shipped (issue 211) with one source a new player could find: a Paper Steed at one smith for 2000 gold.
+Elites drop a mount at 0.4 %, so the slot looked empty. Choices:
+
+- **A quest gives the first steed.** `paper_steed` (side, level 10, Tamsin) asks for materials Hearthmere's
+  Bristlehogs drop and rewards a bound Paper Steed. A quest's mount is bound like the smith's (`act::put_item`), so
+  it is not a gold source. The shelf stays for a lost or second one.
+- **`vendors.mount` became `vendors.mounts`** (content format 35): a list after the rolled stock. Hearthmere and Hob's
+  Halt sell the Paper Steed and the Ink Stag (8000 gold, level 20), a gold sink. The shop already has 16 wire slots
+  and 8 rolled ones at most, so the wire does not change. Mount slots never sell out, so `sold` bits stay for the rolled
+  stock.
+- **World boss pity on a quest counter.** `item_rules.mount.boss_pity` names a character counter that never resets;
+  each kill without a mount adds `step` (2 %) to the next chance, and a mount sets it back to 0. A counter already
+  saves with the quest log, so no new save field or migration is needed. Elites have no pity: they die often.
+- **Left out:** a server-wide line for a legendary mount (there is no broadcast for drops yet) and the 3D mount (wave 2).
+
+## Lanes as wide as their hit, and a more accurate page of Words (2026-12-01)
+
+Issue 288, in part. Spec: [skill-effects.md](content/skill-effects.md) §3.7 and §4.5. No layout change:
+`ZONE_WIRE_FINGERPRINT` is bumped because two event `flags` bytes that were 0 now mean something. Server and web
+deploy together.
+
+- **A Telegraph lane's half-width is in its `flags`,** in decimetres rounded up, not in `value` bits 8–15 as the
+  design suggested: `flags` was free, and `value` stays the plain shape the sound reads.
+- **A volley is still one lane,** as wide as its fan at the far end. The event has no direction or shot count, so
+  one lane per shot would need a wider wire record. The lane over-warns near the monster and between the shots.
+  The lane's 9 m length is unchanged, although the shots fly farther.
+- **A Word going off says so** on its Blast (`flags` bit 0). The client no longer guesses from the ink alone.
+- **A cast cut short** is read from the player's own Evade event or death, the only two ends of a wind-up in the
+  sim. The client keeps a copy of the page from before its last ink cast (`word-page.ts`). What is left: the page is
+  still rebuilt from events, so a stepped Word can differ if the writer stood off from where the cast saw them.
+- **Left open on 288:** the Tandem flash (all 8 SkillCast flag bits are taken, so it needs a wire change), and
+  other heroes' pages.
+
+## A blow a barrier takes says "Absorbed", and Corvin's blows are his own on screen (2026-12-01)
+
+Issue 294. Spec: skill-effects.md §4.2, mmo.md §13.10. Server and web deploy together for both fixes to show; either
+one alone behaves as before.
+
+- **The elite 0 was a barrier, not lost damage.** A Warded elite spawns with a barrier of 30 % of its life, and a
+  Damage event's `value` is the life taken, so every hit the barrier took whole said 0. The rules did not change.
+  Damage and PetHurt events now carry what the barrier soaked in `b` (unused before: the 22-byte record is the
+  same), and the client shows "Absorbed n" ("Chặn n") in the grey of a block for a `value` of 0. This covers the
+  barriers of monsters, heroes and companions.
+- **No number ever says 0.** With nothing taken and nothing absorbed (a hero held at 1 life by a cannot-fall
+  window) no number is drawn.
+- **Corvin's blows were drawn as the hero's.** The sim credits them to the avatar (threat, kills, quests), so on
+  the wire they were the hero's: same number, same class burst, and they spent the hero's on-hit skill stamps.
+  `event_flags::BY_COMPANION` marks them. It reuses the bit of `FROM_AVATAR`, which no hit on a monster carries,
+  as all eight bits were taken. Tamer pets stay as they were: they are the Tamer's own damage.
+- **His look:** a burst and a drawn cut on the target and numbers in the gold of his trim, smaller and a little
+  lower than the hero's. At most one number and cut each 0.5 s, so a sweep or a piercing shot shows its first
+  target; every target keeps its burst. A stranger's companion draws the burst alone. The sounds did not change.
+
+## Share location in chat (2026-12-01)
+
+Issue 305: a player shares where they stand in any chat channel, and a reader walks there, is shown the way or sees it
+on the map. Spec: mmo.md §11.1 (Shared location), client.md §9.5 (Shared location). Server and web deploy together
+(`ChatSend` gained a field; `WIRE_FINGERPRINT` bumped).
+
+- **The token rides in the text.** The client sends `ChatSend.loc` (x, z); the node writes
+  `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}` before the words. It is structured (each reader words it in their own
+  language) and only the node can write it (control characters are stripped from what a client sends), so `Chat`,
+  `LocalChat`, the bus DTO, the history and `chat.log` carry it without a new field, and a kept line keeps its chip.
+- **The zone is the server's, the point is the client's, clamped.** The node takes the zone cell from the sender's own
+  session key and clamps the point into it: a share cannot name a zone the hero is not in. The point is not checked
+  against the room's avatar (the hub has no positions); the issue accepted a clamped token.
+- **Instances share the door.** From a dungeon, raid, rift, lair or event the token names the town's cell with
+  `instance` 1, and the point is where the hero last stood in that cell (the door it came in by, kept by the client),
+  else the cell's middle. Go there walks to it. The jail and the arena share nothing.
+- **The map shares the hero, not a picked spot.** The map's pin is the walk pin, not a place to share; its Share
+  button arms the chat (the line can carry words, as the issue asks) instead of sending at once.
+- **Show on map is for this zone only.** The map draws only the zone the hero is in; for a shared spot elsewhere the
+  menu offers Go there and Show the way.
+- **Rate:** one share per 10 s per character on the node (dropped past it), mirrored by a client toast.
+
+## Drop labels show after a drop, then hide; Alt, hover or the settings bring them back (2026-12-01)
+
+Issue 303 (docs/specs/client.md §10.4). Web only, a web-only deploy.
+
+- **8 seconds.** `SHOW_FOR` is one constant in `drop-visibility.ts`, the middle of the issue's 5 to 10 s; the fade is
+  0.3 s of CSS opacity, so a frame writes a style only when a label's showing changes. The time starts again when a
+  drop joins a group (its label's time is the latest first-seen time of the group's drops), so a pack that is still
+  landing stays labelled.
+- **Great drops follow the same time.** The issue allowed legendary, unique and set drops to stay labelled longer or
+  always. Kept one rule for every drop: their beam and minimap mark already hold the eye (client.md §10.3), and a
+  label that never leaves is the "always on" screen the issue wants to clean. A setting that would differ per rarity
+  was not asked for.
+- **Touch: a row of the touch menu, not a button on the HUD.** Touch has no hover and no Alt key. A HUD button would
+  be a new round control in both the sideways and the upright layout, which the `mobile` flow measures for overlap at
+  five sizes; a tap-and-hold on the ground is already the player menu's gesture and the stick's. The menu's
+  **Drop labels** row is a switch: on, every label in view shows until it is turned off. For this page only, never
+  stored.
+- **Alt, a fixed key.** The game has no key bindings; the key is listed with the others (`keys.showLabels`). The key
+  is prevented on keydown and keyup, or Windows would focus its menu bar on release.
+- **The setting is per device**, in `mmo.loot.v1` with the filter: Auto (default), Always on, Only when held.
+
+## A monster's ground cloud is damage over time to the class resource (2026-12-01)
+
+A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider
+standing in it (and gave a Warden Resolve): the bar seemed to drain by itself. `hurt_loss` and `on_hurt` now skip
+them (`combat::tick_avatar`), as they skip a status's damage over time. The ticks still count as hurt (`unhurt`
+starts again), and their damage and event flags did not change, so a Barrier still reflects them. A floor burst, which
+reuses the cloud hazard but hits once, stays a direct hit. Server only.
+
+## Auto-target lets go of a far monster (2026-12-01)
+
+The owner, on a phone: auto-target picked or kept a far monster, often off the screen, and walking up to another one
+changed nothing. The picker kept any live monster in view as the target, at any distance. It now holds it only within
+a leash, and gives it up for a monster within the skill's reach when it is out of that reach itself; touch picks
+within 9 u and only on the screen. Tapped and picked targets follow one rule (no "chosen by hand" flag): within the
+reach neither is taken away. A ranged hero therefore keeps a target within its (capped) reach even with a nearer
+monster. Web only: the server's `assist_target` runs only for a cast with no target and keeps nothing, and every new
+pick sends the server a `target`. Spec: client.md §9.5 (Keeping a target).
+
+## Rotated mode reloads on a real turn instead of laying its frame flat (2026-12-01)
+
+On a real phone with the rotation lock off, a player who chose Xoay ngang and then turned the phone got the stage laid
+flat by CSS around the same live frame: the buttons were drawn away from where touches landed, and taps did nothing.
+The touch code reads rects live, so the likely cause is WebKit's hit-testing of a frame whose transform, size and safe
+area change under it (not reproduced in desktop Chrome). Spec: client.md §9.5 (Rotated mode).
+
+- **The frame is only for an upright page.** The top page reloads when the host turns landscape (it boots the plain
+  game) and when a plain touch page with the choice turns upright (it boots the host). The flat-landscape CSS is gone.
+- **What it costs.** Each turn loads the page again and the player goes through the title cards again.
+- **Guards.** The turn has to hold 300 ms, and the width has to differ from the one the page started with: an Android
+  keyboard that resizes the page can make an upright one read as landscape, but changes only the height.
+- **Refused storage.** The `window.name` fallback is now kept by the host, or the first turn would forget the choice.
+
+## The class number pass: a target band over 32 gear rolls (#266, 2026-12-01)
+
+The last step of [classes.md](content/classes.md) §11 (row 17). Numbers only: no rule, skill, rank or node changed, so
+`tree_version` stays 6 and the content format stays 34. Tables: [balance.md](content/balance.md).
+
+- **Target band:** every creatable class within 0.80x to 1.25x of the creatable median for single-target DPS, pack DPS
+  and the time to the first boss kill, at 30, 60 and 99, as the **mean over 32 gear rolls**, and no first boss kill
+  under 0.7 s. One roll (the old table) moves a class by tens of percent, so tuning to it would fit one set of rares.
+  The band is an ignored test in `class_dps.rs`; the default gate's loose bounds are unchanged.
+- **Values** (old -> new):
+
+  | Skill         | Param                     | Old          | New          | Differs from classes.md                          |
+  | ------------- | ------------------------- | ------------ | ------------ | ------------------------------------------------ |
+  | Strike        | coef                      | 0.95         | 1.25         |                                                  |
+  | Cleave        | coef                      | 1.6          | 1.5          |                                                  |
+  | Last Stand    | duration; Lasting fork    | 10 s; +5 s   | 6 s; +3 s    | §3 says 10 s and +5 s                            |
+  | Ember Bolt    | coef; explode; explodeCoef | 2.3; 1.6; 0.5 | 1.8; 2; 0.75 |                                                 |
+  | Ice Lance     | coef; Rime (per strike)   | 2.15; 0.55   | 1.55; 0.4    |                                                  |
+  | Chain Lightning | coef                    | 1.75         | 1.45         |                                                  |
+  | Inkfall       | coef                      | 3            | 2.8          |                                                  |
+  | Quick Shot    | coef                      | 0.95         | 1.15         |                                                  |
+  | Arrow Fan     | coef                      | 0.62         | 0.68         |                                                  |
+  | Piercing Shot | coef; arrow radius        | 1.8; 0.5     | 2.0; 0.7     |                                                  |
+  | Rain of Arrows | coef; radius             | 0.32; 3.4    | 0.36; 4      |                                                  |
+  | Lash          | coef                      | 0.7          | 1.0          |                                                  |
+  | Sic           | potency (attack speed)    | 0.2          | 0.35         | §7 says +20 %                                    |
+  | Whipcrack     | coef; petStrike           | 0.9; 1.0     | 1.3; 0.4     |                                                  |
+  | Pounce        | petStrike                 | 1.5          | 0.6          | §7 says 1.5×                                     |
+
+- **Pounce and Whipcrack.** At 99 one Pounce took 61 % of the first boss's health and the next volley the rest (0.5 s
+  on the table's roll, 0.15 s on the worst of 32). Cutting Pounce alone was not enough: at 0.9 / 0.6 the committed roll
+  took 1.6 s, but other rolls still died in under 0.5 s, because two critical leaps, the companions' own attacks and the
+  Whipcrack strike land within a few ticks. At 0.6 / 0.4 the fastest of 32 rolls is 0.75 s. Cost and cooldown are
+  unchanged; Pile On (+25 % a companion) scales the smaller leap. A companion's blow in Pounce is now less than one of
+  its own attacks, so the skill's worth is the extra instant blows, the Mastiff's knock-down and the switch of target.
+- **Lash stops at 1.0.** It is the starter Tamer's own attack, so it also decides the starter duel
+  (`a_starter_tamer_does_not_out_duel_a_starter_warden`, at most 6 of 12). At 1.2 the Tamer won 12 of 12; at 1.0 it
+  wins 4 ([variety.md](content/variety.md); 3 before this pass). The rest of the Tamer's sustained damage is in
+  Whipcrack and Sic, which a starter does not have.
+- **Ice Lance's Rime fork sets its own coefficient**, so it moved with the base (four strikes of 0.4 against one lance
+  of 1.55; before, four of 0.55 against 2.15). Every other fork and enhance that touches a changed number adds or
+  multiplies. The enhances that add a flat amount (Sic +0.1, Whipcrack +0.25) now add a smaller share.
+- **Last Stand in PvP** (the note from #260). In a duel the floor changes nothing: a duel ends on the blow that would
+  take the last life. In open PvP and arenas the 1-life floor does hold, and 10 s (15 s with Lasting) against a 45 s
+  enhanced cooldown was a third of the time that the Warden could not be killed. Only numbers could change in this pass,
+  so it is 6 s (9 s with Lasting: a fifth of the time at 45 s). The heal (half of what the floor held) and the cooldown
+  are unchanged. A PvE-only floor would be a new rule and is not built.
+- **Notes from the other kit PRs, checked and left:** the Glossator's pack drop (#264) is inside the band, so none of its
+  numbers moved. The Strider's level-60 pack (#262) is in the band after the Strider buffs. Warden Whirl (#260) is a
+  pack tool in the one-off runs and was not an outlier. The Cyborg (#265, mastery skills at 80 Compute) keeps its
+  numbers: its coefficients follow #201, it is above the creatable median on purpose and inside the gate's 4x bound.
+- **Limits:** the band holds for the test's fixed rotations, without forks, passives, key passives or aspects. The
+  Strider's best single-target list is 31 to 44 % above its table row (balance.md "Rotations the table does not play").
+  No PvP numbers were measured beyond the starter duel.
+
+## Glossator and Cyborg recipes: the client keeps its own page of Words (2026-12-01)
+
+Issue 209, PR E ([skill-effects.md](content/skill-effects.md) §3.7, §3.8, §5). Client only.
+
+- **Words are rebuilt from events, for the player's own hero only.** No snapshot or event names a glyph.
+  `resource-fx.ts` follows the player's casts and Blasts by the rules of `systems/glyphs.rs` and holds one quad per
+  Word, outside the six held marks. It could be wrong after a cast cut short or a nearby blast of the same ink (fixed
+  by issue 288, above). Another hero shows only the last Word they wrote, in Night.
+- **Blasts and chains carry no skill,** so `falls` matches the caster, the element and a time window. Chains use PR B's
+  mark of the last cast; The Red Pen's is held for its 8 s, because its basics would otherwise replace it.
+- **Hawk's Eye's marks and a lowered Steady line are drawn** (left out in PR D): crits are on Damage events, and the
+  client knows its own key passive and worn aspects. **The Tandem flash is not:** it would need a ninth event flag.
+- **The design's cells that disagreed with the content were changed,** three of them forks on the wrong letter.
+
+## Impact feedback: telegraphs are drawn, hit-stop is visual only (2026-12-01)
+
+Issue 209, PR B ([skill-effects.md §4](content/skill-effects.md)). No sim, wire or render contract change.
+
+- **Telegraphs are now drawn** on the ground (until now they only made a sound). Every Telegraph event is drawn,
+  plain monster swings too: the countdown is true for them as well. Elites use mustard hatching, everyone else red.
+  If swings prove to be noise, the filter belongs in `zone-impact.ts`.
+- **Hit-stop is visual only.** It holds effects, figure animation and damage numbers. It never touches the sim clock,
+  prediction, input or the camera. The telegraph countdown is an effect, so a pause (at most 120 ms) delays its
+  resolve shock by as much; the server's hit does not move.
+- **"Screen shake and hit pause"** (`impactMotion`) turns both off. It starts off on a device that asks for reduced
+  motion and has no saved choice.
+- **A lane's direction is not on the wire.** The design read the event's `other` as an angle; it is the target's slot.
+  The client turns the lane with the monster's drawn yaw. Its width is a fixed 1 m to each side; matching each
+  special's hit width is left for later. The doc comments on the Telegraph event in the sim and netcode still say
+  "angle"; this change leaves Rust alone.
+## Strider and Tamer recipes: strokes round companions and sprung traps (2026-12-01)
+
+Issue 209, PR D ([skill-effects.md](content/skill-effects.md) §3.5, §3.6, §5). Client only.
+
+- **The strokes round each companion ride on SkillCast, not PetOrder.** PetOrder reaches only its owner, the HUD's pet
+  buttons send it too, and rally skills never do. The client draws round the companions it sees, whose owner their
+  EntityInfo names (`pet-sightings.ts`), at most three. A companion whose info has not come yet gets none.
+- **A sprung trap is matched by place.** A Blast event names no skill: one within 0.5 m of where the caster's trap cast
+  laid a trap draws the spring and ends that trap's loop. Brood Burst is found the same way, from the PetFell before it.
+- **What the client is not told is left out:** Tandem strikes (a plain Damage event), Hawk's Eye's marking crits, a
+  Steady threshold lowered by a node (the resource effect uses 80 %), and Longdraw's full hit delay (630 ms is the most
+  a SkillCast carries; its shot is drawn 200 ms later).
+- **The design's cells that disagreed with the sim were changed,** and §3.5 and §3.6 list each one.
+
+## Warden and Emberwright recipes: held marks, pulses and distance (2026-12-01)
+
+Issue 209, PR C ([skill-effects.md](content/skill-effects.md) §3, §5, §6.3). Client only.
+
+- **A held mark ends at the next cast that holds marks, not at any next cast.** Every basic attack is a cast, so the
+  design's rule as written removed a banner or a channel's ring almost at once. It also ends after a fixed time from the
+  content's base duration. The client is not told when a buff ends early (Rage spent on Whirl's Long Spin, a Barrier
+  broken under Frost Ward's ring), so such a mark can outlast its skill.
+- **Pulses have their own window.** The on-hit window closes at the next cast, and the hero keeps casting while a zone
+  runs. A Damage event names no skill, so any hit by that hero in the time is marked. At most 4 foes a pulse.
+- **The tables follow the content where they disagreed:** Cleave's forks were swapped, delayed blasts (Inkfall,
+  Earthsplitter, Avalanche) now draw when the sim lands them, lengths follow the content, and cut skills (`gash`,
+  `glaciate`, `blizzard`) have no row. Cells over the stroke budget lost a stroke or two.
+- **Iron Hide draws no ring of its own:** the Barrier ring of the resource effect is the same ring, from the real
+  Barrier. Other heroes' Barriers are not in the snapshot, so they show the hex only. "Full" Barrier is 25 % of max life.
+- **Camera shake values are in the recipes only.** Triggering them belongs to impact feedback (PR B).
+
+## Windows D3D11: the one loop for large figures only, a sprite cache of 1024, and a Graphics Auto that settles then holds (#170, #133, 2026-12-01)
+
+Issue 170 (takes over 133). Measured on the geekom (Radeon 780M, ANGLE D3D11) with `pnpm perf:bench`, its new GPU ms
+per pass (`PERF_PASSES=1`) and `pnpm e2e render-perf`; numbers in [performance.md](performance.md) "Windows (geekom):
+boss, crowd and Graphics Auto".
+
+- **The entity pass is the cost in fights, not the world pass or fx.** At High in the boss fight the world pass is
+  9–10 ms and steady, fx 0.1–0.3 ms; the entity pass grows with the figures drawn. So fx were not the lever (the cap
+  below is a guard), and Auto lowering the world scale could not help a frame the figures fill.
+- **`ENT_ONE_LOOP` only for a large figure** (`passes/entities.js` `ONE_LOOP_GLSL`, 6000 characters of GLSL: the humanoid
+  and the story's two). It was for FXC's compile time, which only those three needed (9 s each before, 1.6–2.7 s with
+  it); every creature is under 5 KB and compiles in about a second either way, while the one loop made them 25–40 %
+  dearer on the GPU. Measured: the entity pass in the boss fights −25 to −35 %. The cost is a creature's cold warm-up,
+  0.1–0.5 s more each (the longest 1.1 s, no context loss); a cold first visit warms the start zone's few. Option 3 of
+  #133 (lower High on D3D11) was not needed: High holds 60 in the boss fight at the geekom's pixel ratio 1.
+- **The sprite cache holds 1024 figures** (was 512): past it every figure is marched live each frame, and a crowd of
+  500–700 figures took the entity pass from about 5 to 18–22 ms. The arrays are made once.
+- **Graphics Auto settles, then holds** (`renderer.js` `adapt`, `settle`; client.md "Graphics Auto"). After it is
+  chosen and at each zone load it moves the world pass's internal scale for up to 8 s to keep the GPU near 65 % of a
+  60 Hz frame (50 % on battery), with hysteresis (down over 120 %, up under 80 % twice in a row, never back to a scale
+  it stepped down from), and a step down that takes under 1.5 % off the frame is undone (the figures fill it). Then it
+  holds through play; what play asks is done at a menu, the map, Settings or the window put aside. The canvas' pixel
+  ratio changes only at those points (a canvas resize may hitch on D3D11). Frames dropped for about 3 s (GPU over 105 % of
+  a frame) still step the world scale down by 0.1, until a step takes under 1.5 % off: a crowd that grows after the
+  settle would otherwise hold Auto under 60 (first set at 130 %: 55 fps against base's 60 in the creature crowd; at 105 % 56.3, still 3.5 fps under base, because
+  a held step judged not to pay under a still-growing crowd sets the floor; performance.md).
+- **Start and top by GPU** (the renderer string): 0.8 to 1.2 on a desktop GPU (was 1.5), 0.7 to 1.0 on an integrated
+  one (Intel, an AMD APU, Apple, a phone's), 0.8 at most on battery (`navigator.getBattery`, Chrome and Edge).
+- **Without a GPU timer** (ANGLE Metal: the Mac) Auto used to climb by the frame time until frames came late, the GPU
+  flat out. Now, while it settles, it times one whole frame in 20 between two one-pixel reads (the pass timer's fence,
+  right on Metal), and holds after. It costs a stalled frame every third of a second during the 8 s after a zone load.
+  Tested on the geekom with the timer turned off (`__debug.gpuTimer(false)`, `PERF_NO_GPU_TIMER=1`); **not measured
+  on a Mac**.
+- **Thin particles are capped at 240** a frame (`pencil-fx.ts` `THIN_MAX`), by seed, before the Graphics density.
+- **The perf bench's boss fight piled up foes.** Its top-up counted the inkblots by archetype, which is `puffcap`, so it
+  spawned 4 more every 2 s: 250 to 670 figures by each run's end, in every run since the bench was made. It now
+  counts by the monster's key. The runs before this are a creature-crowd stress, not the boss fight they name.
+  Each scene also starts with the hero's drops cleared (`clearDrops`, a debug-kit op), and the bench records Auto's
+  scale steps and resizes inside each window and, with `PERF_PASSES=1`, the GPU ms per pass.
+
+## Cyborg kit: Compute, the free mastery skill and the forks (2026-12-01)
+
+Issue 265 ([classes.md §6](content/classes.md)). `TREE_VERSION` is 6, so every older character that spent a point gets
+its points back once, free, the other classes too (the rule is one number for all trees). Only the debug kit can make a
+Cyborg today. A maxed tree takes the first fork of each skill, so the sim's default Cyborg now holds the A column (Rollback
+among them). `CONTENT_FORMAT_VERSION`, the zone wire and the render contract do not change: `mirage`, `rollback` and the
+statuses `overclocked`, `liquidcooled` and `miraged` are data. **Deploy server and web at the same commit.** No
+coefficient of an existing skill changed (that is #201); the Cyborg stays overpowered on purpose.
+
+- **The four mastery skills now cost 80 Compute** (Drone Swarm, Overclock, Singularity, Regularize). They cost nothing
+  before, so "at full Compute the next mastery skill costs nothing" could never matter. 80 is one second of regen, a
+  first value. A free cast leaves the pool full, so a second mastery skill cast right then is free too. The rule is
+  part of the class's `throttle` rule: no other class has it. The `class_dps` table does not move.
+- **Overclock has its own status, `overclocked`** (crit chance). It used `hawkeye`, which the Strider kit turned into
+  crit damage plus a Mark on crit, so Overclock no longer did what its text says.
+- **Packet Filter** uses the barrier's `reflect` (half of what it soaks, back to the striker). It covers every monster
+  blow the wall soaks, projectiles among them, rather than turning projectiles around. A player's hit never comes back.
+- **Burn-In** leaves the ring where the wall was raised for 4 s (`zoneDur`, `zoneCoef` 0.2 twice a second, Burn). It
+  does not follow the Cyborg.
+- **Mirage** moves only a monster's basic attack: it strikes the nearest other monster in its reach, or nothing when
+  none is there. Skills and telegraphs still go where they were aimed. The blow counts as the Cyborg's. Players are
+  never turned.
+- **Rollback** dashes in a straight line to where the Cyborg stood 3 s before (a per-avatar ring of 64 ticks, sized
+  with the world; walls stop it like any dash). Less than 0.5 m from there, or with no record that old (just arrived,
+  just revived), it dashes ahead as aimed. Skill dashes are not predicted by the client, so the wire is the same.
+- **Liquid Cooling** is a status for Overclock's 10 s. **Gradient Clip** refunds 30 Compute on a kill by Backprop's
+  hit or burst.
+
+## Tamer kit: Rapport, the Pointed foe and commands (2026-12-01)
+
+Issue 263 ([classes.md §7 and §11](content/classes.md)). Whipcrack, Pounce and Bound are new. `TREE_VERSION` is 5, one
+past the Strider's, so every older character that spent a point gets its points back once, free.
+`CONTENT_FORMAT_VERSION` stays 34: the new params, stats and statuses (`pointed`, `blinded`, `boldstrokes`) are data,
+and Overflowing uses the base's `escort`. The zone wire and the render contract do not change. **Deploy server and web
+at the same commit.**
+
+Numbers the design leaves out are first values; only the `class_dps` table and the sim tests measured them.
+
+**Rapport and Call and Answer.**
+
+- **A new Tamer starts at 50 Rapport** from its starter save (`start_resource`), not from a content field, so the
+  format does not move. A level-up or a revive fills the pool as before.
+- **One Pointed foe an owner:** the first foe a Lash strikes. A new one takes the status off the old one, unless
+  another Tamer has put its own on it since. Companions and sketch soldiers leave their target for it while they may
+  fight (attack or guard order, inside that order's reach), hit it 20% harder and earn 1 more Rapport, inside the same
+  0.2 s gate. Cleave and pierce shares come off the hit before the 20%. The story companion takes no part.
+
+**Commands.**
+
+- **Sic** loses its Vulnerable and the old mend fork. Frenzy adds 20% attack speed for each companion out when cast.
+  Its attack speed and Hamstring's slow are kept apart from the damage boost, so Bold Strokes does not stretch them.
+- **Pounce** reuses the attack order (`order` 2). It is refused with no foe in range or nothing to leap (sketch
+  soldiers count). A foe that falls during the cast takes nothing, and the Rapport stays spent. The Mastiff's 1 s Stun
+  (`pounceStun`) is the design's knockdown. Leap With Them is a 0.35 s leap, untouchable, that lands no blow.
+- **Bold Strokes** spends all the Rapport for 1% more companion damage a point (Heavy Line: 4 s longer). Shared
+  Strokes gives the Tamer half of it as a status.
+- **Bound** uses the `lunge` animation (there is no leap one in content). Companions land beside the caster and keep
+  their threat, unlike Heel's recall.
+
+**Companions and key passives.**
+
+- **Sketches cost no Rapport.** Their old cost enhancements are now 15% more for that kind (`petMore`; the moth's
+  mends too). A kind's forks are params on its `summon` skill, read for every companion of the kind.
+- **Night Moth** blinds only monsters' basic blows (on a hero or a companion); skills and telegraphs still land.
+- **Heavy Ink** Taunts again with every bite.
+- **Crowded Margin** revives and heals 50% without a fork. Overflowing draws a **guest** Quill Finch: a soldier slot,
+  outside the roster's cap, shaped by the Finch's forks and the pack's boosts, gone when the time is up. The content
+  validator now lets a `rally` skill name such an `escort`.
+- **Pack Leader** (`commandThrift`) takes 25% off every Rapport cost, Whipcrack's too, for each roster companion out,
+  90% at most. The server prices the cast; the bar still dims a slot by the full cost.
+- **Great Beast** (`soloPoint`): a lone companion's hits Point their foe for 3 s.
+- **Bonded Hand** is Tandem only: your hit and a companion's on one foe within 0.6 s add a blow of 50% weapon damage.
+  It fires no trigger and has no other cooldown; each pair of hits is spent once.
+- **Tamer aspects** stay the four of #203 (`kennelbite`, `fletchwing`, `broodburst`, `mothlight`); the design's names
+  for them (Mauling, Barbed, Brood, Dust Wings) are not new items.
+- **Companion slots** stay 2, and 3 with Full Page or Pack Leader.
+
+## Strider kit: Breath, Steady and the Mark (2026-12-01)
+
+Issue 262 ([classes.md §5 and §11](content/classes.md)). Flurry (`flurry`) merges into Shadow Fang's first fork, the
+Ambusher key passive into Night Walker, Longdraw is new. `TREE_VERSION` is 4, one past the Glossator's, so every older
+character that spent a point gets its points back once, free. `CONTENT_FORMAT_VERSION` stays 34: the new params and
+stats are data, and the kit uses the base's `root`, a status's `effects` and the held-status `killRefill`. The zone
+wire and the render contract do not change. The status `poised` (only the old Tumble fork used it) is gone.
+**Deploy server and web at the same commit.**
+
+Numbers the design leaves out are first values; only the `class_dps` table and the sim tests measured them.
+
+**The Mark** (`systems/quarry.rs`).
+
+- **One quarry.** A new Hunter's Mark lifts every mark the caster laid, Pack Hunt's group included. Snare Trap and
+  Hawk's Eye **add** marks and lift none: with one mark only, Noose Line's three catches and "every crit Marks" would
+  each keep just the last.
+- **The jump** needs Hunter's Mark learned (it holds `markJump`); then any mark the Strider laid jumps when its holder
+  dies, whoever killed it, to the nearest foe within 10 paces that has none of the Strider's marks. It keeps its
+  strength and the time it had left. As before, a Marked foe takes more from every hero.
+- **Tumble's move** (#267's leftover). The faced foe is the cast's target within 14 paces, else the nearest within 60°
+  of the roll. The mark with the most time left moves there; the others stay. With no mark out, none is made.
+
+**Skills.**
+
+- **Snare Trap** (#267's leftover) catches one foe, the nearest of those that spring it, and no longer hits its whole
+  circle, so a trap no longer hits players. It Roots for 2 s (the base's `rooted`) in place of a 2.5 s Stun: the
+  snared foe can still strike what it reaches. Its Mark is 30% for 8 s, whatever Hunter's Mark's forks say. Noose
+  Line lays 3 snares 2.4 paces apart across the aim. The cooldown fork is gone.
+- **Caltrops** now drop at the caster's feet, and Scatter throws them to the aim, 8 paces at most (the range was 7). The
+  design's fork is "thrown 8 m away", which only changes the play if the base is not thrown. Their Vulnerable lasts
+  0.8 s and each tick renews it.
+- **Longdraw** has no hold input: "hold" is a long wind-up (1.1 s before attack speed, the arrow leaves at 80%). First
+  values: coefficient 2.4, cooldown 8 s (6 enhanced), 20 Breath at least, about 19 paces. "Crits if Steady" is a sure
+  crit, read when the cast starts. Pinning Roots for 2 s.
+- **Doubleback and Doubling Back** loose the free Quick Shot as the roll ends, with Quick Shot's own build (Split
+  looses two) and what Steady gives. It costs and gives no Breath, fires no cast triggers and leaves the piercing next
+  shot for the next real one. The fork reaches 12 paces; the aspect shoots up to 16 foes within 6.
+- **Reel In** drags only a foe that can be moved and that no wall hides, and lands the blow where the caster stands,
+  with no untouchable moment since nobody flies. A boss, a guard or an empty hook is a leap as before.
+- **Venom Burst** pays out only the Poison, and only of a foe somebody Marked. Spatter's three flasks land together,
+  so each pays out the Poison the one before it laid. The base pool no longer slows; that is Lingering's.
+- **Burst Pod** now needs a Poisoned foe, so it bursts wider and harder (1.8 paces, 60%; it was 1.2 and 30% on every
+  hit).
+- **Fire Arrows** converts and keeps its Burn. A `zone` now takes the cast's element, not the skill's.
+- **Shadow Fang's Flurry** is 6 hits at half the coefficient with the 40% Bleed. The Breath-on-kill fork is gone. Fang
+  of Night's text now says Stunned or Frozen: the sim never counted Slowed.
+- **Long Night** adds 2 s to each of the four: Stun, Vulnerable, the untouchable moment and haste.
+- **Hawk's Eye** loses its +35% crit chance. It holds Steady for its own length. Its crit Mark (30%, 8 s) is the
+  status's `effects`, so only a hit that runs triggers lays it (not an `explode` burst, and no hit on a player).
+  Second Breath gives 25 per kill.
+
+**Key passives and aspects.**
+
+- **Precision** loses the 20% against Vulnerable and the 5% crit. Its 40% multiplies the crit damage of every cast made
+  while Steady, for as long as what the cast leaves behind lasts. Hits on players do not get it.
+- **Fletcher's Patience** lowers the Steady line by 20 points, capped there so two copies do not stack. With Precision
+  the lower line wins (60). The three new aspects roll no range.
+- **Venomous** loses its poison on every hit and its Breath on kill (the redesign lists neither). A spread copies
+  length, strength and every stack to 3 foes within 5 paces. A foe that already has the status keeps the stronger of
+  the two, never the sum, so a pack passing Poison round does not grow it (Bloodrage's Bleed already worked this way).
+- **Night Walker** takes Ambusher's 3 stacks on Tumble and Smoke Pouch.
+- **Quarry's End** pays back what a Longdraw consumed when that Longdraw's own arrow kills a foe the caster Marked,
+  once per cast.
+- **The client's effect and icon** for a fork are the skill's own (a fork's own drawing is #209).
+- **A base test was stale:** `rpg.rs` still counted 98 Glossator tree nodes after #264; it counts 86.
+
+## Skill effects: casts carry their fork and hit delay; later phases wait in a ring (2026-12-01)
+
+Issue 209 PR A ([skill-effects.md](content/skill-effects.md)).
+
+- **No wire change.** `SkillCast` uses its free flag byte: the fork in bits 0 and 1, the hit delay in steps of 10 ms
+  (at most 630 ms) above them. The event layout, the protocol version and the wire fingerprint stay. An older client
+  ignores the byte; a newer one beside an older server reads no fork and no delay.
+- **The schedule is its own file.** The pending-stamp ring and the on-hit windows are `pencil/skill-schedule.ts`,
+  owned by `PencilFx`, not part of `pencil-fx.ts`. A new ground empties it.
+- **On-hit windows open 100 ms early**, because the cast and its damage come in separate messages. A caster's next
+  cast closes the earlier window.
+- **Held stamps and the distance and crowd rules are in PR C**, with the first recipes that need them. The design's
+  build plan named neither in a PR.
+- **`dashring` and `dots` stay two shapes** although the cold compile of the effect shader grew 24 % on Metal, past
+  the design's 15 %: folding them cannot save that much ([performance](performance.md#skill-effect-shapes-issue-209-pr-a-2026-12-01)).
+  The Windows compile is still to be measured.
+
+
+## Glossator kit: written Words (2026-12-01)
+
+Issue 264 ([classes.md §8 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 34, one past the base: the content
+gained the `inscribe` behaviour, the `cast` trigger action, `near` on `sketch` and a status's `effects`. The zone wire
+and the render contract (4) are the base's. `TREE_VERSION` 3: five skills are cut here (§8 lists six; #267 already
+took Skip to the Margin out for Transpose), so every character that spent anything gets the free respec. Deploy server and web at the same commit.
+
+**Words.**
+
+- A written Word is the cast that wrote it, waiting. It goes off with the writer's numbers as they were when written;
+  Read Aloud adds its own: the spent ink, its rank (`coefRead`, since it has no `coef` that a rank could raise), Run-on
+  and Scholiast. Read Aloud is refused with nothing written, and costs and cools down nothing then. Its cooldown of 3 s
+  and the damage numbers are first values.
+- Footnote's Word of Binding shares the three-Word limit with Write a Word: past it, the writer's oldest goes. Ibid.
+  writes two on a ring of 1.6.
+- Only Living Word and Footnote go off underfoot. Dog-Ear's Word of Night is written halfway along the dash and waits
+  to be read. Turn the Page's `generate` is gone: its `fill` already wrote that ink.
+- **A finisher's Blot** is decided by the ink held when it is cast, as is Overwrite's second Strikethrough. The Blot
+  lands 0.25 s after what it was written under. The First Draft spends no ink and leaves none.
+
+**Other rules.**
+
+- **The Red Pen** is a buff whose status carries a `cast` trigger: every basic casts Redline free, with no cost,
+  cooldown or cast triggers, aimed where the basic was. A status that casts for free cannot be cast for free.
+- **Pentimento** draws its soldier the tick after the kill, since a soldier's own blow can be the kill and nothing is
+  drawn while the companions move. It counts as an aspect's soldier, so it shares that cap of two with Rough Sketch,
+  and gives way to a drafted one when the pool is full.
+- **Smudged** raises the burst of the three draft skills, so it adds to Rough Edges. Soldiers that Pentimento or Rough
+  Sketch draw do not burst.
+- **Where §8 names no enhancement** (new and reshaped skills): Write a Word's Words deal 20% more, Footnote's cooldown is
+  2 s shorter, Read Aloud's ink counts 25% more per point, Palimpsest's cooldown is 12 s shorter, The Red Pen's 14 s.
+- The validator takes a `cast` action only on `on: cast`, and a `sketch` with `near` only on `on: kill`.
+
+**Not built.** Words are not sent to the client, like traps: a player sees the cast and the Word going off, but no
+letters on the ground (§11 row 19, issue 209) and no count on the hero plate (row 18, issue 208).
+
+**`class_dps`** writes three Words before it reads them. The Glossator now sits near the median at 30 / 60 / 99
+([balance.md](content/balance.md)); its old pack lead came from Whiteout, which §8 cuts.
+
+## Emberwright kit (2026-12-01)
+
+Issue 261 ([classes.md §4 and §11](content/classes.md)). The Heat rules were on the base (#205, #204); this is the
+skill rows, forks, the new Vent, key passives and aspects. Rime Lance (`glaciate`) and Blizzard are cut, so
+`TREE_VERSION` is 2: every older character that spent a point gets its skill points back once, free.
+**Deploy server and web at the same commit.**
+
+**Shapes.** `CONTENT_FORMAT_VERSION` 33, one past the wave's 32: the `Effect::Element` variant (§2.2, Frost Vent) and
+`When::ResourceFull`. The zone wire and the render contract do not change. The status `overflow` (only the old
+Overflow key used it) is gone.
+
+- **While Overheated is `when: resource_full`.** An overflow holds the fill at its max and a vent ends it, so
+  Conflagration's fire bonus and Updraft are plain stat effects under that condition, with no new status.
+- **Updraft** hastes whenever the hero is Overheated, however it got there, once the fork is learned: +30% move speed,
+  +15% attack speed.
+- **Conflagration**'s 25% is on top of Overheat's 30% (1.3 × 1.25), not in place of it. Its 6 s is `overflowSeconds` 2
+  over the class's 4; Firestorm's own Overheat keeps the storm's length.
+- **Living Storm** keeps the class's 0.15% a point and adds 0.2%. The 20% storm damage and 8% crit are gone. Its vent
+  is a real vent, so a storm crit during Overheat ends it: that is the build's "never Overheat", not a guarantee.
+- **Overflow (key):** "at 100" is a full bar, so Deep Well moves it. It vents 50 and the nova does 2× weapon in 4 m.
+  Firestorm no longer makes this build Overheat, and Kiln-Heart does nothing on it.
+- **Permafrost** counts what one cast vented or consumed. Rime's beam vents over its ticks, 30 at most, so it never
+  reaches 40.
+- **Flame Wreath lost its Barrier.** The row lists knockback, Heat and no self-burn; Frost Ward is the class's Barrier
+  (#201).
+- **Rime** (Ice Lance A) is the 9 m beam: four strikes of 0.55, each venting a quarter of the 30 and 1.5% harder for
+  each point vented so far, so with a full 30 the strikes get 11.25%, 22.5%, 33.75% and 45% where the lance adds 45% at once. As every beam
+  does, it hits monsters only, never players. The client draws one frost streak for both forks.
+- **Kindle and Shatter** read the foe before the blow, so a cinder's own Burn does not set off its burst. Like Ember
+  Bolt's, the burst does not hit the struck foe again.
+- **Vent** is a 1.5 nova on an 8 s cooldown with no minimum Heat; the enhancement takes 2 s off (a wider radius would
+  do nothing for Chimney). Frost Vent's Freeze lasts 2 s. Chimney is a line 6 m long and 1.2 m to each side, at the
+  nova's coefficient, marked by blasts along it. Vent spends the Heat before it lands, so one cast during Overheat
+  ends it and does not get its fire bonus.
+- **Call the Storm** spreads its bolts over the nearest 16 foes within 8 m, in turn. A bolt follows its foe until it
+  lands, so it cannot be walked out of; with no foe it falls at random as before. Monsters only are aimed at (a player
+  near a bolt is still hit). Since every bolt now lands, the coefficient went from 1.8 to 0.8
+  ([balance.md](content/balance.md)). The +1 per 20 Heat reads the Heat held at the cast and spends none. Static
+  Charge's 4 Heat a bolt is a vent: it ends an Overheat.
+- **Glaze** returns 60% of what the Barrier soaks from a monster's direct blow as frost, with 0.3 Chill. **Cold Snap**
+  gets no Barrier from vented Heat. **Glacial Shell** is 8% of life for each foe left Frozen, 5 at most, for 6 s.
+  **Eye of the Storm** is 40% more within 2.5 m of the storm's centre.
+- **Aspects.** Kiln-Heart (2×) and Quenching (3 lances, from 30 Heat) roll no range. Quenching's lances each keep the
+  full damage. Glacier's Heart keeps its id, so worn ones now keep Frost Ward's Barrier: it is set to an hour, and
+  a Barrier raised over it by anything else lasts as long. Death or a new zone ends it.
+- **The client's effect and icon** for a fork are the skill's own (a fork's own drawing is #209). Element conversion
+  shows in the damage numbers, not in the cast effect.
+
+## Warden kit and the one-time free respec (2026-12-01)
+
+Issue 260 ([classes.md §3 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 32, the zone wire (…0019) and the
+render contract (4) stay at the base's numbers: no table, field, event or message layout changed. The new
+`TriggerAction::Spread` is a variant appended to a closed enum, the new stats and params are data. Deploy server and
+web at the same commit.
+
+**Free respec** (§11 row 6).
+
+- **In the journey JSON.** The character state is columns, not one JSON blob, so `tree_version` (and
+  `tree_refunded`, the reason line) live in `journey`, serde-defaulted: no SQL migration.
+- **One number, in code.** `TREE_VERSION` is a constant in `rb_game_ticket::mmo`, which the API (new characters) and
+  the game node (loads) both read. It covers every class: raising it refunds each older character that spent
+  anything, also in a class whose kit did not change (the Cyborg's maxed tree too). The wave's kits ship in one
+  deploy, so a number per class would buy nothing. Later kit PRs only raise it.
+- **Only when there is something to give back.** A saved tree of just the starting skills at rank 1 gets no refund
+  and no line. The saved keys are read, so ranks in a cut skill (Gash) count. Attributes and mastery are untouched,
+  and no gold moves.
+- **The line stays until a skill is learned**, in the skill panel, with a toast once a session. It travels in a spare
+  bit of `OwnerGear`'s meditation byte.
+
+**Warden.** Numbers the design leaves out are first values; only the `class_dps` table measured them.
+
+- **Whirl** deals 0.6 a turn every 0.4 s and drains 7 (at least 7 to cast). **No basic attack while it spins:**
+  basics give more Resolve than the spin drains, so an auto-attack would keep Long Spin up forever. Other skills can
+  be cast; casting Whirl again replaces the spin. What it drains counts as spent for Hold the Line. A Barrier does not
+  stack, so each turn raises it to what the channel has taken in all, as one cast of that size would. Long Spin is
+  data (`duration` 30, longer than any Resolve lasts).
+- **Hearth's Wrath** names its skills instead of the `core` tag: `consume` on Whirl would empty it before the first
+  turn. A pool skill with `consume` now counts its `cost` in `perUnit` ("for each point spent"). Whirl under Wrath
+  spins until empty and grows 1% for each point drained.
+- **`consumeDot`** (Red Harvest) lands what is left of Bleed and of Poison before the blow, whoever laid them, so
+  Reaping's own new Bleed stays. The caster gets the kill, and its kill triggers fire.
+- **Bloodrage** spreads on any kill credited to the Warden, its own Bleed's ticks included: a copy at full length to
+  the 3 foes nearest within 5 paces. The `bloodrage` status stays in the data but nothing grants it.
+- **Unbroken** is two stats under `when: barrier`: `holdDecay` and `tauntedLess`. "Taunted foes" is a monster under
+  any Taunt, and only its hits on the Warden are cut. The old 15% less damage at high Resolve is gone.
+- **Last Stand** loses its +50% damage and −30% damage taken. "What it held" is the damage past 1 life, after the
+  Barrier; half comes back as a heal (healing bonuses apply). A duel still ends at 1 life. In open PvP and the arena
+  the floor holds, which is not balance-tested.
+- **Earthsplitter** breaks the Barrier when it is cast, not when it lands, and the bonus is not stepped (35% broken is
+  +175%). Hearthstone keeps the Barrier and still gives the bonus.
+- **Leap's `pull`** is a reach: foes within 5 paces are dragged to 1 pace from the landing (bosses and what cannot be
+  knocked back stay). Its old knockback is gone. A zone's own `pull` is now the only one that drags each tick, so the
+  Earthwake aspect's fire does not.
+- **Rebuke** counts every foe within 8 paces that the Warden holds Taunted (by any skill), at most five.
+- **Flare** replaced its 3 s cooldown with a condition: the foe was Burning before the stroke. The burst includes it.
+- **Hearth Ward** needs the brand to be burning: 6% Barrier for 4 s.
+- **Rallying Cry** gives the new `warcry` status in place of Rallied (which Ironbound and Gall's Nib still give).
+  Hearth Song heals 10%, War Drum gives 20% attack speed (`wardrum`).
+- **Full Circle** no longer costs 10% damage: the design lists only the arc.
+- **Aspects** Rebounding (3 paces) and Hearthstone (10 s) roll no range. Unending Whirl keeps its id, so worn ones
+  now halve the drain.
+- **`class_dps`** starts a channel only with Resolve for its whole length and does not restart a running one.
+  Without that the priority list recast Whirl every swing (557 DPS at 30).
+
+## Phone HUD: pets side by side, bare chat preview, equal target buttons (2026-12-01)
+
+Issue #258. CSS only; the desktop HUD is unchanged.
+
+- **Target frame.** The "⋯" sat in the name's row and a long name pushed it under the ✕. Both are now the same
+  square (44 px, 36 px on the narrow upright plate), side by side outside the text's space.
+- **Pet strip.** Four orders no longer fit beside a life bar in the compact frame. They have a full row of their own,
+  and companions share the row above as columns, so three are as tall as one. With several out, the bond level is
+  hidden on the phone (a fallen one's countdown replaces its name). At 300 px tall or less the buttons are 24 px,
+  under the 36 px used in sheets: at 286 px about 46 px are left between the party pill and the stick.
+- **Chat preview.** No plate, replacing the "persistent plate" choice below: the lines stay as long as before, as
+  text with a paper halo. Its width now ends before the tonics, which it overlapped beside a party or pet frame at
+  667 × 375 and 568 × 320.
+- **Talk prompt.** The one-line vendored button let a long name run out of it on those two sizes; it now wraps, in
+  15 px print up to 700 px wide, keeping its 44 px height so nothing above it moves.
+
+## Sketch soldiers are a second block of the companion pool (2026-12-01)
+
+Issue 189 ([classes.md §2.2 and §8](content/classes.md)). The Glossator's drafts reuse the Tamer's companion runtime.
+
+- **One pool, two blocks.** `pets.rs` keeps one list: 3 roster slots per avatar, then 11 sketch slots per avatar. So
+  targeting, threat, PvP, hazards, the wire and the view treat a soldier as a companion with no new path. A soldier
+  has no roster entry, bond, resummon timer, town trip or save: `PetSave` walks the roster only, so a zone change,
+  a leave or the owner's fall removes it. The Tamer's own bonuses that need a roster (lone companion, Sic and Redraw
+  boosts, perks, bonds) do not reach it; `petDamage`, `petLife` and `petHaste` do.
+- **11 slots** = the caps (3 swordsmen, 2 archers) plus The First Draft's 6 outside them. A second ultimate while the
+  first still stands redraws the one nearest its fade. The aspect's weak soldiers take free slots only, and give way
+  to a skill's: with all 11 full it draws none.
+- **Wire and render size.** The companion id block is 14 per avatar (ids 2240..4032, still within 12 bits; a
+  compile-time assert holds it): `ZONE_INSTANCE_CAP` 4032 and `CONTENT_FORMAT_VERSION` 32.
+  `ZONE_WIRE_FINGERPRINT` (…0019) and `RENDER_CONTRACT_VERSION` (4) are not bumped again: the wave ships in one
+  deploy. Deploy is server + web.
+- **Wet Ink, with #205's spend parameters.** Draft: Swordsman and Draft: Archer have `consume` 30 and `minUnit` 30:
+  each spends 30 ink and cannot be cast under 30, with no new code. The First Draft costs no ink (the design names
+  none) and has a 60 s cooldown, like the other fill-class heavy skills. Soldier hits go through the companion hit
+  path, so they run `on_pet_hit` for a class that has it (a Tamer with Rough Sketch).
+- **`weapon_share` 0.4.** The minion weapon share (#202) was tuned for at most 3 companions; a Glossator can field
+  11, so each soldier takes 0.4 of it. These numbers are not measured against the class DPS bands.
+- **Rough Sketch** (any class): a kill by the owner's own hit has a 25 % chance (1 s inner cooldown) to call a draft
+  swordsman at 30–50 % strength for 8 s, up to 2 (classes.md says 40 %: that is the middle roll). Soldiers' kills do
+  not fire it, so it cannot feed itself.
+- **Forks**: all six of the table are built, as summon parameters. Not built, since they are not part of #189:
+  Draftsmanship, the Smudged aspect and Pentimento.
+- **Transpose (#204) takes soldiers.** `swap_partner` walks the caster's sketch slots when `with` is 1 or more, so
+  Transpose (`with` 2) swaps with a soldier or a monster, the one nearest the pointed spot, and Reorder makes a
+  swapped soldier Taunt. Scamper (`with` 0) keeps to the roster. The story companion is never a partner.
+- **With the story companion (#190).** The pool is 3 roster and 11 sketch slots per avatar, then one story companion
+  body per avatar. A fifteenth wire id per avatar would pass the 12-bit field (4160), so a story companion takes its
+  avatar's first roster id (`pool_wire`). That id is free: the Tamer alone keeps a roster and gets no story
+  companion, and a test holds it. The two slots share one generation count, so a reused avatar slot never repeats
+  one. A second roster-keeper class that also gets a story companion would need another id. A summon or a recall walks
+  the roster and sketch slots only, so it neither removes nor counts the story companion.
+
+## Class rules, second half: swap and the Heat and Breath skill rules where classes.md leaves it open (2026-12-01)
+
+Issue 204. Content format and the zone wire stay at the base's numbers (the wave ships in one deploy; no new event,
+field or table shape beyond closed enum variants and one optional `CastBonus` field).
+
+- **`swap` and walls.** "Never through walls" is an exact walk over the 1-unit collision cells of the straight line
+  (`CollisionGrid::is_line_walkable`; a line through a cell corner needs both cells beside it), not the sampled sight
+  line over heights. Trees and rocks are walls to the grid, so they block a swap too. Each end is pushed off a wall
+  its new body would overlap.
+- **Partner.** Of the allowed partners in `range` with a clear line, the one nearest the aimed point; a `swap` takes
+  the pointed spot before the locked target. Players are never partners. A monster that cannot be knocked back (boss,
+  guard, Stonehide, in a special) or is under the ground stays. With no partner nothing is cast, paid or cooled down.
+  A swapped monster is angered. The story companion (#190) is never a partner: like summon, recall and revive, `swap`
+  reads only the caster's three pet slots.
+- **`with` 0 and 1 (companion, soldier)** read the same pool on #204's base. With the sketch soldiers (#189), `with` 0
+  keeps to companions and 1 or more takes the soldier slots too.
+- **"Foes near it are knocked"** (Scamper): near where the companion arrives, the spot the Tamer left. The knock does
+  no damage and draws no threat (`coef` 0), so the companion can hold what Bait Taunts.
+- **Twice Shy** needed charges, which did not exist. A skill with `charges` adds one cooldown to the timer per cast
+  and may be cast while no more than `charges − 1` are owed. The client is told only the time to the next charge, so
+  the wire is unchanged; the HUD shows no charge count.
+- **Reorder** ("soldiers swap too, Taunt") is read as the design's synergy line does ("put the soldier where you stood,
+  they Taunt"): the creature swapped with Taunts. The Glossator's creatures are
+  the sketch soldiers (#189).
+- **Transpose replaces Skip to the Margin** (`margin_leap` is cut, in its place in `skills.json`). Saved ranks of it
+  are dropped on load and the points come back by themselves; a bar slot with it comes back empty. `tree_version` is
+  still not built, so a later node whose cluster gate counted those points keeps its rank.
+- **Gale Step is now fire** (it was storm): it leaves a fire line and vents Heat, and as storm it would have read Heat
+  as crit. The line is laid whether or not there was Heat to vent. **Wildfire**'s second length lies behind the start,
+  so the dash does not carry farther.
+- **Cauterize** keeps the id `mend`. It heals nothing at 0 Heat. Frost Ward gives no Barrier at 0 Heat; Thick Rime
+  still adds its flat 15 %.
+- **Deep Freeze** adds 1 s per 25 Heat (continuously) to the 3.5 s it had; the design names no new base.
+- **Overheated** is read when the cast starts: the Inkfall that reaches 100 falls once. A `vent` still ends an
+  overflow early, Firestorm's included.
+- **Steady** is read before the cast pays, and its crit is fixed to that cast, so an arrow fired Steady keeps it
+  though the shot spent the Breath. "The next core projectile pierces" needs no counter: a core shot costs more than
+  the 20 Breath above the line. It pierces one more foe. Tumble's "next shot" (any projectile) is the status `nocked`,
+  held for Tumble's 2 s.
+- **Forks:** Scamper's `invuln+` / `distance+` are now Bait and Twice Shy. Gale Step and Cauterize got their class
+  forks (Wildfire / Tailwind, Searing / Banked). Other skills keep their forks.
+- **Numbers** the design leaves out (ranges, radii, knock, Searing's hit, the fire line's size and damage, Tailwind's
+  30 %) are first values, not balance-tested. The `class_dps` bands pass.
+- **Left out:** the Vent, Longdraw and Footnote `inscribe` rules (new skills or `inscribe`); Call the Storm's strikes
+  on foes and per Heat, Firestorm's Eye of the Storm, and the other Emberwright forks; the Heat key passives and
+  aspects; Tumble moving the Mark to "the foe you face" (unclear which way a roll faces, and the single quarry is not
+  built); Snare Trap marking the foe it catches (no potency or time given); Hawk's Eye "always Steady" (needs status
+  triggers); Precision's and Fletcher's Patience's lower Steady line.
+
+## Story companion: Corvin for every class but the Tamer, on the pet runtime in its own pool block (2026-12-01)
+
+Issue 190 ([mmo.md §13.10](specs/mmo.md)).
+
+- **The Tamer gets no story companion** (the alternative was that it takes a pet slot). A Tamer already has company
+  and a pet gear target (#203); taking a slot would trade a build choice (and `petSlots` points) for a weaker body
+  that pet stats do not scale. The Tamer is not offered the quest, and the sim also refuses it the companion
+  whatever its flags say. The rule is the class, not "has a `summon` skill": sketch soldiers (#189) would otherwise
+  take Corvin from the class that gets them.
+- **Reuse by pool block, not by copy.** The body is a `Pet` with `kind` `0x100 + role`, so the AI, monster
+  targeting, threat, specials, damage and entity replication work unchanged. It sits after all pet slots
+  (`Pets::companion_slot`), so pet caps, rosters, orders and bonds never see it. The price was 128 more wire ids
+  (since #189 it shares ids instead, see above):
+  `ZONE_INSTANCE_CAP` 2 752, `RENDER_CONTRACT_VERSION` 4. Also `ZONE_WIRE_FINGERPRINT` …0019 and content format 31.
+- **No player fights.** He steps back in duels and arenas and never targets or is hit by a player, so PvP balance
+  does not change. He does count in solo rifts and dungeons, ladder runs included, as a Tamer's pets do.
+- **Gear is a flat bonus** by rarity, upgrade and item level, not the item's affixes: affixes are rolled for a hero
+  and most would mean nothing on him.
+- **Gear items are `items` rows (`place` 4)**, not JSON inside `characters.companion`, so uid ownership, dupe
+  refusal and export or purge cover them with no new rule.
+- **Deploy order:** run the migration first, then the API, worker and game nodes together with the web client. An old
+  worker or API cannot read a save with `place: companion`.
+
+## Skill UI: tree, bar and phone, with no wire or sim change (2026-12-01)
+
+Issue #208. Everything is worked out in the web client from what the server already sends.
+
+- **Tree.** The additions live in the node card and in one fold above the tree, not in a new header tab: the upright
+  header stays two rows. The content compiler now writes each enhancement's and upgrade's effects
+  (`story.SKILLS[].enhance` / `.upgrades`); `skill-change.ts` applies them in the build's order (set, add, multiply),
+  then the rank. The other upgrade of the same skill is left out of the comparison, since only one can be held.
+- **Build tags** are a hand-written table (`skill-builds.ts`) of the archetypes in `docs/content/classes.md`, with only
+  the skills and key passives content has today. A new skill of an archetype is added there.
+- **Previews** are one small SVG per behaviour, not a renderer and not a picture per skill.
+- **Cooldown sweep.** The owner message names only the ready tick, so a cooldown's length is what is left when the tick
+  is first seen to move later; for one already running it is at least the content's number. This replaces six
+  hard-coded lengths.
+- **Cost** is the cast's `cost`, or the least a fill's spender needs (`minUnit`, #205), the two things the server
+  checks. It counts the learned enhancement and upgrade, not gear that changes a cost: near the limit the slot's "not
+  enough" can differ from the server, which decides.
+- **Quick swap** is the long press on a slot, using `SetBar`, which already swaps two slots.
+- **Proc highlight** is a hook (`ZoneHandle.procSlot`, the slot's `proc` look). The server sends no event when an
+  upgrade's trigger fires, and none was added here.
+
+## Class resources: pool or fill, closed rules with data parameters (#205, 2026-12-01)
+
+[classes.md §2.1](content/classes.md#21-resources-205) is built: `ResourceDef` has a `kind` (`pool` | `fill`) and a
+list of `rules` (`CONTENT_FORMAT_VERSION` 31). The old `regen`, `on_hurt` and `decay` fields became the `regen`,
+`on_hurt` and `decay` rules; the Warden's numbers and timing are unchanged.
+
+- **Two decay clocks.** The Warden's decay counts the old `calm` (seconds since a hit, capped at 2 by a cast), so its
+  Resolve still falls 4 s after a cast out of combat. Heat and Wet Ink "dry after N s without a cast", which `calm`
+  cannot say, so `decay` takes `idle: cast`, and the avatar keeps `cast_t` (and `hurt_t` for `unhurt`, which a cast
+  must not reset). Both are sim-only: not on the wire, not in saves.
+- **Overflow holds the fill at the top** until it empties (no gain, no decay). The client reads "overflowing" as
+  "fill at its max" and needs no new owner field; the status itself (`overheat`) is a normal buff with a `dmgFire`
+  more mod. A `vent` or `consume` during it ends it early, so Vent can close an Overheat window as the design reads.
+- **`consume` is spending, `vent` is not**: only `cost` and `consume` feed `on_spend`. A negative `cost` (an upgrade
+  that lowers one below zero) now pays nothing instead of giving resource back.
+- **Fill classes lost their `cost`, so their heavy skills got cooldowns** to stay inside the DPS gate (old cost / 10 s,
+  then measured): Ember Bolt 3 s, Inkfall 5 s, Chain Lightning 3 s, Blizzard and Storm Ring 4 s, Blot 2.4 s, Redline
+  2.6 s, Whiteout 3.2 s. Ice Lance and Glaciate need 10 Heat (`minUnit`), Strikethrough 20 ink: without it a free
+  spender out-damaged everything. The coefficient pass of #201 can replace these.
+- **Rapport keeps its start-full pool** (the design says it starts at 50; a start fraction is not worth a field yet)
+  and the sketches keep their cost: their upgrades lower `cost`, which #206 reworks. Sic now costs 20.
+- **`on_pet_hit` is a public hook** (`resource::pet_hit`): companion hits call it, and the sketch soldiers of #189
+  should call it too.
+- The Emberwright passive Conduit (resource regen) would do nothing on a fill: it now raises `resourceGen` (more Heat
+  per fire cast). Its bar colour is the Heat orange.
+
+
+## Ink flood: a sim schedule of its own table, announced by every room, ink on the character (2026-12-01)
+
+Issue 196, mmo.md §14.11.
+
+- **Its own table, the events' scheduler.** `ink_flood.json` uses the world events' `Schedule` and `minute_due`, run
+  from the same once-a-second step. It is not an `events.json` row: an event needs a quest, an area per zone, a quest
+  slot for every hero in it, scores and tiers, and a flood has none of these. Content format 30. `ZONE_WIRE_FINGERPRINT` …0018.
+- **Every room announces it; nothing goes over `mmo:world`.** The schedule is a pure function of the clock and the
+  content, so each zone room raises the warning to its own players. The audience is the one of `mmo:world`. A publish
+  would need one publisher among the nodes and channels (a lock, or a job in the API) and could arrive twice or not at
+  all. Cost: a player who joins within the 10 minutes is not told, and the line is not kept in the chat history.
+- **A band is a chapter's level range** (10-25, 25-45, 45-70, 70-99), 8 to 16 zones each, rotated in order. Hearthmere
+  never floods (safe). The four are 45 minutes apart, so at most one flood runs in the world at a time.
+- **Density stays inside today's caps.** The ambient cap, pack sizes, spot packs and elite chance rise; the monster
+  pool (768) and the spots' `channel_cap` (320) do not, so no new load check (the issue asked for one only above
+  them). With many parties spread over a zone, `channel_cap` can already bind without a flood, and then the flood adds
+  fewer monsters, not more load.
+- **Ink is credited, not dropped.** A drop on the ground would need a new drop kind on the wire, the magnet and drop
+  labels, and could be lost. Every hero with the kill's credit gets the full amount, so grouping costs nothing.
+- **Each chest once per hero.** Without that a hero would farm beside one chest; with it a flood is at most 6 items
+  (360 ink) and the hero crosses the zone for them. Mounts are not rolled: they are bought.
+- **Ink is saved** in `journey` (the flood's start minute names it), so a relog or a zone change in a flood costs
+  nothing, and it is worthless as soon as the flood ends.
+- **The numbers** (1 / 6 / 30 ink, 60 a chest, the density) are first values; no play session has measured them.
+
+## A co-op pack passes to a party member who stays (2026-12-01)
+
+- **Bug:** a `party` quest spawn (Blot Nest's 20 inkblots and their elite) is made once per party, by the first
+  member to enter the stage in the zone, and the others share it. It was owned by that member alone, so when they
+  left the zone (town, another map, a disconnect) `quests::forget` despawned it for everyone: the members still in
+  the Spill Basin stood at 0/20 with nothing to fight until they left and came back.
+- **Fix:** `act::hand_over` gives the leaver's `party` spawns to a member of the same party still in the zone before
+  `despawn_owned`; with nobody left they still go. Not a respawn rule, so no pack can be farmed twice.
+
+## Every door dungeon fills: trash packs and a boss at the door zone's band (2026-12-01)
+
+A crypt or cave entered through an ordinary door was empty: the spawner skips dungeons and `bosses::populate` only
+filled keyed dungeons and lairs (P24 left "unkeyed dungeons as before"), so §14.2's "each ends in a boss" and
+`ClearDungeon` could not happen there.
+
+- **Which dungeons fill.** A new `ZoneConfig::delve`, set by the node for every `dg:` key, joins the keyed and lair
+  cases in `populate`. Rifts (`rift::populate`), the jail, arenas and event instances never fill. This also stops a
+  keystone or weekly rift, which runs key affixes, from getting a second fill and a boss on top of its own halls.
+- **Level.** `ZoneConfig::delve_band` is the `band` of the content zone at the key's `(zx, zz)`, looked up by the
+  node, so nothing new crosses the wire, the ticket or the save. Trash rolls inside the band, an elite leader and
+  the boss stand at its top (as a den elite), and the tier's `level_floor` still applies; keyed dungeons, which
+  spawned at level 1 under the floor, now take the band too. A zone without a band falls back to the players'
+  highest level.
+- **Story bosses.** No quest in `content/quests` spawns into a door dungeon today (door dungeons have no content
+  zone, so zone quests do not run there). For later ones the rule is: the boss room stays empty when a live
+  boss-rank monster is already in when the fill runs; the halls fill as usual.
+- Not a wire or contract change; the server deploys alone.
+
+## Monster rank in the world: its own pencil and a ground ring, no new program (2026-12-01)
+
+Issue 246: bosses, elites and commons were drawn in one ink, and `rank` changed only the minimap blip
+([client.md §10.3](specs/client.md)).
+
+- **Colours:** a boss is madder crimson, an elite gold ochre. The PK name colours (orange, red, dark red), the party's
+  blue and the vermilion hover and target mark keep their meaning, so a boss is not "red ink". PK colours are only on
+  player plates and rank colours only on monsters. Players, NPCs and pets get nothing (`kind === 'monster'`); the sketch
+  soldiers (#189, not built) get nothing unless they are sent as ranked monsters.
+- **No new program, attribute or wire field:** the rank is added to the flags float of the figure's instance (4 per
+  rank), and the entity shader branches on it; the rings are two more cases of the effect shader. So the figure warm-up
+  (#168) covers it, a rank change re-marches the sprite cache's cell as a hover does, and a frame allocates nothing.
+- **Hover does not replace a rank's ink** (half mix): in a fight the boss is usually the target.
+- **The coloured name and health bar are the target frame's.** The online game has no overhead plate on monsters, and
+  this adds none.
+- **Not measured:** no perf bench or phone run. The added work is a rim mix on a ranked figure's hit pixels and at most
+  32 ground quads. Before and after shots are taken on the base branch.
+
+## Class rules, first half: what the parameters do where classes.md leaves it open (2026-12-01)
+
+Issue 204. Eight rules are parameters of the existing behaviours (`content/skills.json`); content format 29 adds
+`Cc::Taunt`.
+
+- **Taunt** is the monster status `taunted`; its source is the taunter and the latest one wins. A taunted monster
+  attacks that avatar (or the companion that taunted it) over its threat table, while they can be fought inside its
+  leash. It also adds 1 threat. It works on bosses at full length.
+- **Reflect** returns a share of what the barrier **soaks**, for direct monster hits only: not damage over time,
+  not players, not guards. The last barrier cast that sets a `pct` decides whether the barrier reflects.
+- **Rewind** restores the life really lost (not what a barrier soaked), from a 64-tick ring per avatar sized with
+  the world. It takes the healing cut of the world tier but no other healing bonus, and empties the ring.
+- **dropThreat** forgets the caster after the smoke's own hits, so kill credit stays but threat does not. A monster
+  with nobody else on its threat table goes home once its stun ends, and heals there. This is intended: Smoke Pouch
+  is an exit.
+- **Shield Wall** gives 15 % barrier plus 5 % per foe it holds Taunted (at most 5). Hold Fast's "behind" is the half
+  plane behind the way the caster faces.
+- **Carry** moves what the dash struck along with it. Bosses, guards, Stonehide and a monster in a special stay,
+  as with knockback.
+- **Forks:** the shared `invuln+` / `distance+` forks are replaced on Charge, Iron Hide, Shield Wall, Stet and Heel,
+  and on Smoke Pouch's second fork (Vanish). Turn the Page keeps its current two forks: its class forks (Dog-Ear,
+  Page Turner) need `inscribe` and charges, which come in a later PR. Choking Smoke was already the class fork.
+  Numbers are first values, not balance-tested.
+
+
+## The skill tree says what the next point adds (2026-12-01)
+
+The node detail showed a skill's base numbers and a passive's line only, so a player could not tell what a second or
+third point buys.
+
+- **A "with rank N" block** under the line of every node with more than one rank: each number now and after the point
+  (`now → next`), or the numbers at the highest rank. A skill lists its rank-scaled params (`coef`, `zoneCoef`,
+  `explodeCoef`: +10% of the base per rank above 1, `PASSIVE_RANK_STEP`); a passive lists its stat effects times the
+  rank, from the new generated `story.PASSIVE_EFFECTS` (stat effects only, the kinds the build scales).
+- **The skill's line reads at its rank**: `{coef}` in the description is the value at the current rank, not rank 1.
+- **Tree ranks only.** Gear that adds ranks (`Effect::Ranks`) and param effects change the live numbers on the server
+  but not this block; the block says so for skills. The client repeats the server's rule in `skill-rules.ts`
+  (`RANK_STEP`, `rankScaled`, `paramsAtRank`), each naming its Rust source.
+
+## The cellar steps: blots at 5–8, the barrow at 7–10, and a kill area as wide as the spot (2026-12-01)
+
+Two content faults at Bậc Xuống Hầm (`cellar_steps`, Hearthmere), both found by building the zone in a test:
+
+- **Level.** The training spot was 7–10 (planned as "opens at m1.10", which was never built: spots are shared, so they
+  cannot open per player). It is always on and stands on Hask, so the two level-5 quests that send a player there
+  (`m1_10_the_cellar`, `m2_01_blots` for the word scraps) met 5 packs, 21 blots at 7–10, aggro 8 m, around the giver.
+  The spot is now 5–8. Its old band went to `commons_barrow` (Craglings, 6–8 → 7–10), which no quest uses and no NPC
+  stands in, so every level of the zone band still has a day spot (`check-content` asks for it).
+- **Kill area.** `m1_10`'s "kill 5 inkblots" counts a blot only if it dies inside the area, and the area was a 6 m circle
+  inside a 16 m spot. Blots that chased the player and died a few metres out did not count. The area is now 16 m, like
+  `commons_hedges` for `m1_04`. The reach objective of the chain quest and Hask's place keep the same centre.
+
+## Teleport from anywhere: a gold fare and a channel, free from a waystone as before (2026-12-01)
+
+Issue #239. Maps are long to cross on foot, and a jump only worked while standing at a waystone. The behaviour is in
+mmo.md §7.2 and the fare in §13.8.
+
+- **The knobs are in `content/progression.json`** (`waystone.fare_per_zone` 5, `cast_s` 3), beside `respec` and
+  `meditation`, not in `economy.json`. `CONTENT_FORMAT_VERSION` 28.
+- **Zone distance is the longer axis, at least 1.** It matches how level rings count. A jump to the hero's own zone
+  from away from its stone would otherwise cost nothing, so it counts as one zone. From the stone itself it stays a
+  no-op.
+- **At a stone nothing changed:** free, at once and with no combat check, as before. Away from one, the jump is refused
+  in combat, and the channel breaks on movement, any combat or death, so it is no way out of a fight.
+- **Paid on completion.** The gold leaves only when the channel ends, after the refusals are checked again, so a broken
+  channel needs no refund.
+- **A blow dealt to a player now marks combat.** Only the avatar hurt was marked, so a PK attacker could have started a
+  channel mid-fight. The same mark drives the other out-of-combat rules (§13.3).
+- **The refusal "no waystone in reach" is gone;** its code (3) is now `INSTANCE`. `ZONE_WIRE_FINGERPRINT` …0017.
+  `ZONE_RULES_VERSION` is unchanged.
+- **The map lists waystones instead of pinning them.** The zone map draws only the zone the hero is in, and attunement
+  is per zone, so the buttons are a list in the map's side panel, one row per attuned zone (phone and desktop alike).
+  The price is on the button and one press confirms it: the 3 s channel can still be broken by moving.
+- **The client repeats the fare formula** and the "at a waystone" test (2.7 units, inside the server's 3.2) only to
+  label the buttons (`features/mmo/waystones.ts`; change it with `zones.rs`). The server judges every jump.
+- **Arrival is unchanged (P12):** just outside the stone's reach, so jumping onward for free takes a step up to it.
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
@@ -116,25 +1083,6 @@ The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studi
   `snaretrap` is wide control, `footnote` a small long-lived trap that leaves foes Vulnerable; `deepfreeze` is the
   freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
   fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
-
-## Desktop app: a Tauri 2 shell over the `/play/` build (2026-11-30)
-
-- **Tauri 2, not Electron.** The window is the system web view (WKWebView on macOS, WebView2 on Windows), so the app
-  is about 25 MB instead of 100 MB or more, and the shell is a few lines of Rust. The game is the web client
-  unchanged: `apps/web/dist` is bundled and the window opens `play/index.html`. WebGL and the WASM worker run as in
-  Safari.
-- **Its own cargo workspace** (`apps/desktop/src-tauri`, crate `rb_desktop`), outside `apps/rust-api`: no game crate
-  depends on it, and `pnpm check` and the server images do not build Tauri. Its pins are exact in its own
-  `Cargo.toml`.
-- **The live server, bundled client.** `desktop:build` builds the web client with `VITE_API_URL` of the live API
-  (override with the variable). The page's origin is `tauri://localhost` (macOS) or `http://tauri.localhost`
-  (Windows), so the server must list it in `CORS_ALLOWED_ORIGINS` and `GAME_ALLOWED_ORIGINS` (`docs/deploy.md`);
-  without it the API and the game socket refuse the app. Matching is exact, so no code changed.
-- **Tier A in the app.** The shell sends `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` on its own
-  pages (`app.security.headers`), so `SharedArrayBuffer` works as on the site.
-- **macOS only for now,** unsigned and not notarized: Gatekeeper asks on the first open (right click, Open). Windows
-  needs a build on Windows. No auto-update, no native menu or command (`capabilities/default.json` grants none),
-  CSP left off as on the site.
 
 ## Five quests gated to the level of the zone they send you to (2026-11-30)
 
@@ -254,7 +1202,6 @@ stopped by walls that were not drawn.
   sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
 - The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
 
-
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 
 Issue 198 (mmo.md §14.8a).
@@ -279,7 +1226,6 @@ Issue 198 (mmo.md §14.8a).
 - **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
   `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
   event's weekly bits and `OpenRift` 2.
-
 
 ## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
 
@@ -756,7 +1702,7 @@ inside an upright page. Spec: client.md §9.5 (Rotated mode).
   stored states never conflict.
 - **Which way.** Clockwise, read with the phone's top to the left (the usual way to hold a landscape game).
 - **Kept per device.** `mmo.rotated` in localStorage (try/catch; `window.name` carries it across the reload when
-  storage is refused). Turning to landscape lays the stage flat and the game goes on. Since the choice outlives the
+  storage is refused). Turning the page reloads it (the entry at the top). Since the choice outlives the
   page, it has two ways off (added after #153, which had none and so kept a player who once chose Xoay ngang in the
   turned frame for good): **Tắt** on the host's hint and 'Chế độ xoay ngang' in the touch settings. Both clear the
   key and reload the top page (`window.top`: the switch runs inside the frame), so no state has to be torn down in
@@ -1281,7 +2227,6 @@ docs/deploy.md (Wanderers).
 - **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
   needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
   of failing to start.
-
 
 ## New-player guidance leads with the mouse (2026-11-30)
 
@@ -3234,7 +4179,8 @@ Not in the reference or the spec (tune with the vendor content, P18):
   the UTC day, at the character's level, so a level-up also rerolls it.
 - Alchemist refill: 3, 9, 27, 81 or 243 gold per charge by tonic tier. A timed boon costs 1 gold per 10 s.
 - Tonic tier costs are constants in `vendors.rs` (the reference's `TONIC_TIERS`), not content yet.
-- A discarded item despawns after 600 s like any item (the reference keeps it): the 1024-drop pool is shared.
+- A discarded item despawns like any item (the reference keeps it): the 1024-drop pool is shared. Since drop
+  lifetimes (2026-12-01) that is by its rarity.
 - A full drop pool refuses new drops. A satchel that does not fit leaves the gold in the purse.
 
 Left for later phases:
