@@ -662,6 +662,11 @@ A gate area, a dungeon door, a waystone jump (reference `Zones`/waystones, now c
 action, a jail sentence, an arena match, or a drain. The sim raises `TransferOut { avatar, target: ZoneTarget,
 entry: EntryPoint }`; gates map to the neighbour zone and the mirrored gate point.
 
+A gate takes an avatar the moment it walks in. A dungeon door takes it only after it stands still in the door for
+`zones::DOOR_STILL_S` (2 s): doors stand on road crossings, and roads (and auto-walk routes to NPCs) run through
+them. After `DOOR_NOTICE_S` (0.4 s) still, the level and chapter checks run (a refusal turns it back as before) and
+the owner gets a `DoorWait` event; any move cancels the wait.
+
 ### 7.2 Sequence
 
 ```
@@ -1001,6 +1006,9 @@ class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `Z
 `ways u64`, the attuned zones (bit `zones::zone_bit`). `ZoneEvents` kind `Recall` (48, owner: `flags` 0 cancelled,
 1 channel started, 2 paid and jumping; `value` the fare). `TransferRefused` code 3 is now `INSTANCE` (was "no waystone
 in reach") and gains `IN_COMBAT` (12) and `NO_GOLD` (13; `value` the fare). `ZONE_WIRE_FINGERPRINT` …0017.
+
+**As built (door dwell).** `ZoneEvents` kind `DoorWait` (49, owner: `flags` 0 cancelled, 1 started; `value` the
+milliseconds left before the avatar goes in, 0 when cancelled). No layout change; `ZONE_WIRE_FINGERPRINT` …001d.
 
 ### 9.2 `ZEntity` record
 

@@ -1,5 +1,22 @@
 # Decisions
 
+## A dungeon door takes an avatar only after it stands still in it (2026-12-02)
+
+The owner: walking to an NPC threw the hero into a dungeon. Spec: [mmo.md](specs/mmo.md) §7.1.
+
+- **The cause.** Dungeon doors are built on road crossings (`build_site_at`), and stepping into the door's 4-unit
+  circle transferred at once. The roads lead to the NPCs, so the hand-walked road and auto-walk's route both crossed
+  doors: in `(0, 0)` the door at `(0, -254)` lies on the road from the south gate to Hearthmere. Since every door
+  dungeon now has monsters, a stray entry is a fight the player did not ask for.
+- **The fix: 2 s standing still.** The door starts a wait when the avatar is in it with no move input and has not
+  moved more than `RECALL_SLACK`; the wait goes in after `DOOR_STILL_S` and any move cancels it. Movement is read from
+  the position as well as the input, so any walk that moves the avatar cancels it. Level
+  and chapter refusals run at the notice (0.4 s), not on a walk-through, so passing a locked door shows nothing.
+- **Not chosen:** moving the doors off the roads (changes the world's look and every site layout), an
+  `Interact` to enter (a new client action and hint), or routing auto-walk around doors (hand walking still trips).
+- `DoorWait` is event kind 49 with `Owner` scope; `ZONE_WIRE_FINGERPRINT` is bumped to …001d. Server and web deploy
+  together.
+
 ## A class without a first-line lesson goes from Pell's page to the board (2026-12-01)
 
 The owner: a Cyborg was stuck after `m1_03_pells_page`, and the Journal's story tab showed "Corvin walks with you —

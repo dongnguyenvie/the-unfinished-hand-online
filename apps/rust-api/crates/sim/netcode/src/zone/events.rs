@@ -195,7 +195,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Recovered
         | K::MasteryUp
         | K::TransferRefused
-        | K::Recall => {
+        | K::Recall
+        | K::DoorWait => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
         }

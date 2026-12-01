@@ -299,6 +299,9 @@ pub enum ZoneEventKind {
     /// A paid waystone jump of avatar `actor` (`zones`): `flags` a `zones::recall` step,
     /// `value` the fare in gold (0 for a cancelled one).
     Recall = 48,
+    /// Avatar `actor` stands still in a dungeon door (`zones`): `flags` a `zones::door_wait` step,
+    /// `value` the milliseconds left before it goes in (0 when cancelled).
+    DoorWait = 49,
 }
 
 pub mod event_flags {
