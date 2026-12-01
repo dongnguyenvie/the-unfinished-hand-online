@@ -40,8 +40,8 @@ const HOUSES = ['sepia', 'graphite', 'chalk'] as const;
 /** `pvp::VENDETTA_GOLD` and `pvp::VENDETTA_MS`. */
 const VENDETTA_GOLD = 500;
 const VENDETTA_MINUTES = 30;
-const LINES_SHOWN = 8;
-/** The open chat sheet on a phone scrolls, so it shows the whole kept history (50 per public channel). */
+/** The lines a log that scrolls keeps: the whole kept history (50 per public channel), on the desktop and in the
+ *  open chat sheet on a phone. */
 const LINES_SHEET = 50;
 
 const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
@@ -377,17 +377,14 @@ function shareLabel(text: ContentText, loc: SharedLoc): string {
     : t('social.share.at', { zone, x: String(loc.x), z: String(loc.z) });
 }
 
-/** A shared location's chip (issue 305) and, once clicked, its menu: Go there, Show the way, Show on map. */
+/** A shared location's chip (issue 305): one click shows the place on the map (`Social.onShareMap`): in this zone the
+ *  map opens on the walk pin, in another zone on the way there (the map draws only this zone). */
 function ShareChip({ s, line, content }: { s: Social; line: ChatEntry; content: ContentText }) {
   const loc = line.loc;
   if (!loc) return null;
   const label = shareLabel(content, loc);
-  const open = s.shareMenu.value === line.id;
   const who = line.sent ? s.name : line.name || label;
-  const pick = (run: () => void) => () => {
-    s.shareMenu.value = 0;
-    run();
-  };
+  const show = t('social.share.map');
   return (
     <span class="chat-share">
       <button
@@ -397,45 +394,12 @@ function ShareChip({ s, line, content }: { s: Social; line: ChatEntry; content: 
         data-zone={loc.key}
         data-x={loc.x}
         data-z={loc.z}
-        aria-expanded={open}
-        title={t('social.share.menu')}
-        onClick={() => (s.shareMenu.value = open ? 0 : line.id)}
+        title={show}
+        aria-label={`${show}: ${label}`}
+        onClick={() => s.onShareMap?.(loc, who)}
       >
         <span aria-hidden="true">📍</span> {label}
-      </button>
-      {open && (
-        <span class="chat-share-menu" role="menu" data-testid="chat-share-menu">
-          <button
-            type="button"
-            role="menuitem"
-            class="btn small"
-            data-act="share-walk"
-            onClick={pick(() => s.onShareWalk?.(loc, who, 'walk'))}
-          >
-            {t('social.share.go')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            class="btn small"
-            data-act="share-guide"
-            onClick={pick(() => s.onShareWalk?.(loc, who, 'guide'))}
-          >
-            {t('social.share.guide')}
-          </button>
-          {loc.key === s.zoneKey.value && (
-            <button
-              type="button"
-              role="menuitem"
-              class="btn small"
-              data-act="share-map"
-              onClick={pick(() => s.onShareMap?.(loc))}
-            >
-              {t('social.share.map')}
-            </button>
-          )}
-        </span>
-      )}{' '}
+      </button>{' '}
     </span>
   );
 }
@@ -488,30 +452,31 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
   const touch = touchMode.value;
   const open = !touch || chatOpen.value;
   const sheet = touch && open;
-  const lines = s.chat.value.filter((l) => (l.tabs & bit) !== 0).slice(sheet ? -LINES_SHEET : -LINES_SHOWN);
+  const lines = s.chat.value.filter((l) => (l.tabs & bit) !== 0).slice(-LINES_SHEET);
   const to = s.whisperTo.value;
   const input = useRef<HTMLInputElement>(null);
-  // The sheet's log scrolls: it opens on the newest line and follows new ones unless the player scrolled up.
+  // The log scrolls whenever it shows (the desktop's box, the phone's sheet): it opens on the newest line and follows
+  // new ones unless the player scrolled up.
   const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const last = lines.at(-1)?.id ?? 0;
   useLayoutEffect(() => {
     atEnd.current = true;
-  }, [sheet, tab]);
+  }, [open, tab]);
   useLayoutEffect(() => {
     const el = log.current;
-    if (sheet && el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [sheet, tab, last]);
+    if (open && el && atEnd.current) el.scrollTop = el.scrollHeight;
+  }, [open, tab, last]);
   // A smaller log (the screen turned or resized, the keyboard up) keeps its newest line in view.
   useEffect(() => {
     const el = log.current;
-    if (!sheet || !el) return;
+    if (!open || !el) return;
     const keep = new ResizeObserver(() => {
       if (atEnd.current) el.scrollTop = el.scrollHeight;
     });
     keep.observe(el);
     return () => keep.disconnect();
-  }, [sheet]);
+  }, [open]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.code !== 'Enter' || e.repeat || e.target !== document.body) return;
@@ -547,14 +512,10 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
         ref={log}
         role="log"
         aria-live="polite"
-        onScroll={
-          sheet
-            ? (e) => {
-                const el = e.currentTarget;
-                atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-              }
-            : undefined
-        }
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
       >
         {lines.map((l) => (
           <Line s={s} line={l} key={l.id} tagged={tab === 'all'} content={content} />
