@@ -1940,7 +1940,10 @@ Tamer fills those, and the Tamer has no story companion. The companion block is 
 (`ZONE_INSTANCE_CAP` 4 032, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
 
 **Client.** A one-button frame under the hero plate (where a Tamer's pet frames are) opens one sheet on desktop and
-phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look.
+phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look. His hits
+carry `event_flags::BY_COMPANION` (the `FROM_AVATAR` bit, with `TO_MONSTER`; `actor` stays his avatar), so the
+client draws them in his own pencil ([skill-effects.md](../content/skill-effects.md) §4.2). A `Damage` or `PetHurt`
+event's `b` is what a barrier soaked of the hit.
 
 ---
 

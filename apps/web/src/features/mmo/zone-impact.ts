@@ -16,7 +16,9 @@ import {
   type Telegraph,
   type Vec3,
 } from '@repo/renderer-three/pencil';
+import { t } from '../../shared/i18n';
 import type { Plates } from '../world/plates';
+import { companionNumberDue, damageText } from './damage-label';
 
 /** `Meta.kind` of an avatar and of a monster. */
 const KIND_AVATAR = 6;
@@ -30,6 +32,8 @@ const EFLAG_TO_MONSTER = 1 << 1;
 const EFLAG_CRIT = 1 << 2;
 const EFLAG_DOT = 1 << 3;
 const EFLAG_BLOCKED = 1 << 4;
+/** With `EFLAG_TO_MONSTER`: the blow is `actor`'s story companion's (`event_flags::BY_COMPANION`). */
+const EFLAG_BY_COMPANION = 1 << 6;
 /** A Telegraph event's `value` for a lane. */
 const TELEGRAPH_LANE = 1;
 
@@ -47,6 +51,12 @@ const CLASS_MEDIUM: Readonly<Record<string, Vec3>> = {
   cyborg: FX_COLORS.CYAN,
   emberwright: FX_COLORS.FLAME,
 };
+/** The story companion's pencil, the gold of Corvin's trim (content/companions.json); its numbers are `.fl.ally`. */
+const COMPANION_INK: Vec3 = [214 / 255, 170 / 255, 60 / 255];
+
+/** The words of a blow a barrier took whole; also for a companion's wound (mmo-zone.ts). */
+export const absorbedText = (n: number): string => t('zone.float.absorbed', { n });
+
 const CLASS_COLORS: readonly Vec3[] = content.CLASS_KEYS.map((key) => CLASS_MEDIUM[key] ?? FX_COLORS.WHITE);
 
 /** §4.3: hit pause in ms and shake amplitude. */
@@ -68,6 +78,9 @@ export class ZoneImpact {
   /** The monster whose last hit by the own hero was a crit, -1 for none: a death now is a crit kill. */
   private critOn = -1;
   private hero: PencilEntity | null = null;
+  /** The scene's clock at this batch of events, and when the companion's latest number rose. */
+  private now = 0;
+  private allyNumberAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly view: PencilView,
@@ -87,7 +100,8 @@ export class ZoneImpact {
   }
 
   /** Before a batch of events: who the player is and what they aim at. */
-  begin(ownId: number, ownFlags: number, targetSlot: number, hero: PencilEntity): void {
+  begin(ownId: number, ownFlags: number, targetSlot: number, hero: PencilEntity, now: number): void {
+    this.now = now;
     this.ownId = ownId;
     this.ownFlags = ownFlags;
     this.targetSlot = targetSlot;
@@ -104,11 +118,16 @@ export class ZoneImpact {
     z: number,
     element: number,
     value: number,
+    absorbed: number,
   ): void {
     const el = element >= 0 && element < ELEMENT_FX.length ? element | 0 : 0;
     const crit = (flags & EFLAG_CRIT) !== 0;
     const dot = (flags & EFLAG_DOT) !== 0;
     const blocked = (flags & EFLAG_BLOCKED) !== 0;
+    if ((flags & (EFLAG_TO_MONSTER | EFLAG_BY_COMPANION)) === (EFLAG_TO_MONSTER | EFLAG_BY_COMPANION)) {
+      this.companionHit(actor === this.ownId, x, ground, z, el, value, absorbed, crit);
+      return;
+    }
     const mine = actor === this.ownId;
     const hurt = other === this.ownId;
     const toMonster = (flags & EFLAG_TO_MONSTER) !== 0;
@@ -120,7 +139,11 @@ export class ZoneImpact {
     if (hurt) cls = blocked ? 'miss' : 'hurt';
     else if (mine) cls = blocked ? 'miss' : (dot ? DOT_CLASS : crit ? CRIT_CLASS : OWN_CLASS)[el]!;
     else if (partyHit && (flags & EFLAG_FROM_MONSTER) === 0 && other === this.targetSlot) cls = 'far';
-    if (cls !== null) this.plates.float(null, x, ground + 1.1, z, String(value), cls);
+    if (cls !== null) {
+      const text = damageText(value, absorbed, absorbedText);
+      // A blow the barrier took whole is the quiet grey of a block, whoever's it was.
+      if (text !== null) this.plates.float(null, x, ground + 1.1, z, text, value > 0 || cls === 'far' ? cls : 'miss');
+    }
 
     let form = (crit ? HIT_CRIT : 0) | (dot ? HIT_DOT : 0) | (blocked ? HIT_BLOCKED : 0);
     // A hit on the player's hero or on a party member is the one red burst.
@@ -134,6 +157,31 @@ export class ZoneImpact {
         ? CLASS_COLORS[this.slotClass[actor]!]
         : undefined;
     this.view.fx.hit(x, ground + 1, z, el, medium ?? ELEMENT_FX[el]!, form);
+  }
+
+  /**
+   * A blow of a story companion on a monster. The player's own companion has its number in its own pencil and, with
+   * each number, a stroke across the target; another's draws its sparks alone. It is not the hero's blow: no crit
+   * kill pause.
+   */
+  private companionHit(
+    own: boolean,
+    x: number,
+    ground: number,
+    z: number,
+    element: number,
+    value: number,
+    absorbed: number,
+    crit: boolean,
+  ): void {
+    this.view.fx.hit(x, ground + 1, z, element, COMPANION_INK, crit ? HIT_CRIT : 0);
+    if (!own || !companionNumberDue(this.now, this.allyNumberAt)) return;
+    const text = damageText(value, absorbed, absorbedText);
+    if (text === null) return;
+    this.allyNumberAt = this.now;
+    this.view.fx.stroke(x, ground + 1, z, COMPANION_INK);
+    // A little under the hero's numbers, so the two stay apart on one target.
+    this.plates.float(null, x, ground + 0.7, z, text, crit && value > 0 ? 'ally crit' : 'ally');
   }
 
   /** A MonsterDied event: `killer` is the avatar that landed the blow. */
@@ -150,9 +198,10 @@ export class ZoneImpact {
   }
 
   /**
-   * A Telegraph event: a circle of radius `size` at (x, z), or a lane of length `size` from there. A lane's direction
-   * is not on the wire: it turns with the monster, which faces its special while it winds up. `target` is the avatar
-   * aimed at, the direction of a lane whose monster is not in view.
+   * A Telegraph event: a circle of radius `size` at (x, z), or a lane of length `size` from there that reaches
+   * `halfDm` decimetres to each side. A lane's direction is not on the wire: it turns with the monster, which faces
+   * its special while it winds up. `target` is the avatar aimed at, the direction of a lane whose monster is not in
+   * view.
    */
   telegraph(
     monster: number,
@@ -163,6 +212,7 @@ export class ZoneImpact {
     size: number,
     seconds: number,
     shape: number,
+    halfDm: number,
   ): void {
     const from = this.slotKind[monster] === KIND_MONSTER ? (this.slots[monster] ?? null) : null;
     const rank = from?.rank ?? 0;
@@ -187,6 +237,7 @@ export class ZoneImpact {
       z,
       lane,
       size,
+      halfDm / 10,
       seconds,
       rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
       dirX,

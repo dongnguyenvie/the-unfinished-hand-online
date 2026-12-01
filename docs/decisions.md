@@ -17,6 +17,44 @@ Elites drop a mount at 0.4 %, so the slot looked empty. Choices:
   saves with the quest log, so no new save field or migration is needed. Elites have no pity: they die often.
 - **Left out:** a server-wide line for a legendary mount (there is no broadcast for drops yet) and the 3D mount (wave 2).
 
+## Lanes as wide as their hit, and a more accurate page of Words (2026-12-01)
+
+Issue 288, in part. Spec: [skill-effects.md](content/skill-effects.md) §3.7 and §4.5. No layout change:
+`ZONE_WIRE_FINGERPRINT` is bumped because two event `flags` bytes that were 0 now mean something. Server and web
+deploy together.
+
+- **A Telegraph lane's half-width is in its `flags`,** in decimetres rounded up, not in `value` bits 8–15 as the
+  design suggested: `flags` was free, and `value` stays the plain shape the sound reads.
+- **A volley is still one lane,** as wide as its fan at the far end. The event has no direction or shot count, so
+  one lane per shot would need a wider wire record. The lane over-warns near the monster and between the shots.
+  The lane's 9 m length is unchanged, although the shots fly farther.
+- **A Word going off says so** on its Blast (`flags` bit 0). The client no longer guesses from the ink alone.
+- **A cast cut short** is read from the player's own Evade event or death, the only two ends of a wind-up in the
+  sim. The client keeps a copy of the page from before its last ink cast (`word-page.ts`). What is left: the page is
+  still rebuilt from events, so a stepped Word can differ if the writer stood off from where the cast saw them.
+- **Left open on 288:** the Tandem flash (all 8 SkillCast flag bits are taken, so it needs a wire change), and
+  other heroes' pages.
+
+## A blow a barrier takes says "Absorbed", and Corvin's blows are his own on screen (2026-12-01)
+
+Issue 294. Spec: skill-effects.md §4.2, mmo.md §13.10. Server and web deploy together for both fixes to show; either
+one alone behaves as before.
+
+- **The elite 0 was a barrier, not lost damage.** A Warded elite spawns with a barrier of 30 % of its life, and a
+  Damage event's `value` is the life taken, so every hit the barrier took whole said 0. The rules did not change.
+  Damage and PetHurt events now carry what the barrier soaked in `b` (unused before: the 22-byte record is the
+  same), and the client shows "Absorbed n" ("Chặn n") in the grey of a block for a `value` of 0. This covers the
+  barriers of monsters, heroes and companions.
+- **No number ever says 0.** With nothing taken and nothing absorbed (a hero held at 1 life by a cannot-fall
+  window) no number is drawn.
+- **Corvin's blows were drawn as the hero's.** The sim credits them to the avatar (threat, kills, quests), so on
+  the wire they were the hero's: same number, same class burst, and they spent the hero's on-hit skill stamps.
+  `event_flags::BY_COMPANION` marks them. It reuses the bit of `FROM_AVATAR`, which no hit on a monster carries,
+  as all eight bits were taken. Tamer pets stay as they were: they are the Tamer's own damage.
+- **His look:** a burst and a drawn cut on the target and numbers in the gold of his trim, smaller and a little
+  lower than the hero's. At most one number and cut each 0.5 s, so a sweep or a piercing shot shows its first
+  target; every target keeps its burst. A stranger's companion draws the burst alone. The sounds did not change.
+
 ## Share location in chat (2026-12-01)
 
 Issue 305: a player shares where they stand in any chat channel, and a reader walks there, is shown the way or sees it
@@ -38,6 +76,27 @@ on the map. Spec: mmo.md §11.1 (Shared location), client.md §9.5 (Shared locat
 - **Show on map is for this zone only.** The map draws only the zone the hero is in; for a shared spot elsewhere the
   menu offers Go there and Show the way.
 - **Rate:** one share per 10 s per character on the node (dropped past it), mirrored by a client toast.
+
+## Drop labels show after a drop, then hide; Alt, hover or the settings bring them back (2026-12-01)
+
+Issue 303 (docs/specs/client.md §10.4). Web only, a web-only deploy.
+
+- **8 seconds.** `SHOW_FOR` is one constant in `drop-visibility.ts`, the middle of the issue's 5 to 10 s; the fade is
+  0.3 s of CSS opacity, so a frame writes a style only when a label's showing changes. The time starts again when a
+  drop joins a group (its label's time is the latest first-seen time of the group's drops), so a pack that is still
+  landing stays labelled.
+- **Great drops follow the same time.** The issue allowed legendary, unique and set drops to stay labelled longer or
+  always. Kept one rule for every drop: their beam and minimap mark already hold the eye (client.md §10.3), and a
+  label that never leaves is the "always on" screen the issue wants to clean. A setting that would differ per rarity
+  was not asked for.
+- **Touch: a row of the touch menu, not a button on the HUD.** Touch has no hover and no Alt key. A HUD button would
+  be a new round control in both the sideways and the upright layout, which the `mobile` flow measures for overlap at
+  five sizes; a tap-and-hold on the ground is already the player menu's gesture and the stick's. The menu's
+  **Drop labels** row is a switch: on, every label in view shows until it is turned off. For this page only, never
+  stored.
+- **Alt, a fixed key.** The game has no key bindings; the key is listed with the others (`keys.showLabels`). The key
+  is prevented on keydown and keyup, or Windows would focus its menu bar on release.
+- **The setting is per device**, in `mmo.loot.v1` with the filter: Auto (default), Always on, Only when held.
 
 ## A monster's ground cloud is damage over time to the class resource (2026-12-01)
 
@@ -132,8 +191,8 @@ Issue 209, PR E ([skill-effects.md](content/skill-effects.md) §3.7, §3.8, §5)
 
 - **Words are rebuilt from events, for the player's own hero only.** No snapshot or event names a glyph.
   `resource-fx.ts` follows the player's casts and Blasts by the rules of `systems/glyphs.rs` and holds one quad per
-  Word, outside the six held marks. It can be wrong where the client is not told: a cast cut short, or a blast of the
-  same ink within 1.5 m of a Word that can be stepped on. Another hero shows only the last Word they wrote, in Night.
+  Word, outside the six held marks. It could be wrong after a cast cut short or a nearby blast of the same ink (fixed
+  by issue 288, above). Another hero shows only the last Word they wrote, in Night.
 - **Blasts and chains carry no skill,** so `falls` matches the caster, the element and a time window. Chains use PR B's
   mark of the last cast; The Red Pen's is held for its 8 s, because its basics would otherwise replace it.
 - **Hawk's Eye's marks and a lowered Steady line are drawn** (left out in PR D): crits are on Damage events, and the

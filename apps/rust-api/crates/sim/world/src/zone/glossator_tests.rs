@@ -12,7 +12,7 @@ use crate::rpg::tree::build_tree;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::glyphs::Word;
 use crate::zone::systems::skills::CastRequest;
-use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
+use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, blast_flags, event_flags};
 
 /// Casts `key` from bar slot 1, with `others` in the slots after it.
 fn hero(key: &str, nodes: &[&str], others: &[&str]) -> Hero {
@@ -196,6 +196,37 @@ fn footnote_arms_then_roots_whoever_steps_on_it() {
     let m = post(&mut h, 0.8, 0.0);
     h.run(0.3);
     assert!(h.foe_has(m, "rooted") && h.foe_has(m, "vulnerable"));
+}
+
+/// The `flags` of every Blast event over `seconds`.
+fn blast_flags_seen(h: &mut Hero, seconds: f32) -> Vec<u8> {
+    let mut seen = Vec::new();
+    for _ in 0..(seconds * 20.0).ceil() as u32 {
+        h.run(0.05);
+        seen.extend(
+            h.w.events()
+                .iter()
+                .filter(|e| e.kind == ZoneEventKind::Blast)
+                .map(|e| e.flags),
+        );
+    }
+    seen
+}
+
+#[test]
+fn only_a_word_going_off_says_so_on_its_blast() {
+    let mut h = hero("write_word", &["write_word:b"], &[]);
+    post(&mut h, 5.0, 0.0);
+    assert!(h.cast_at(1, 5.0, 0.0));
+    assert_eq!(blast_flags_seen(&mut h, 1.0), [blast_flags::WORD]);
+
+    // A finisher's Blot is a blast of the same hero, and not a Word.
+    let mut h = hero("strikethrough", &[], &[]);
+    ink(&mut h, 85.0);
+    assert!(h.cast_at(1, 4.0, 0.0));
+    let seen = blast_flags_seen(&mut h, 2.0);
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|&f| f == 0), "{seen:?}");
 }
 
 #[test]

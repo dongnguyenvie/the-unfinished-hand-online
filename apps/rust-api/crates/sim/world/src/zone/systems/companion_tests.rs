@@ -3,17 +3,18 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use rb_sim_content::common::{MonsterRank, Rarity};
+use rb_sim_content::common::{Element, MonsterRank, Rarity};
 use rb_sim_content::ids::{ClassId, ItemBaseId, MonsterId};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
 
 use super::*;
 use crate::rpg::build::CharacterSheet;
+use crate::zone::systems::combat;
 use crate::zone::systems::pets::PetTarget;
 use crate::zone::systems::pets::tests::{db, open_ground, world};
 use crate::zone::systems::pvp::Duel;
-use crate::zone::world::{InvOp, ZoneCommand, ZoneCommandKind};
+use crate::zone::world::{InvOp, ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
 
 const GUARD: u8 = 0;
 const ARCHER: u8 = 1;
@@ -181,6 +182,38 @@ fn a_guard_draws_monsters_onto_itself_and_sweeps_with_its_last_node() {
     let before = w.monsters.life[other].hp;
     pets::land_attack(&mut w, a, p, d, &n);
     assert!(w.monsters.life[other].hp < before);
+}
+
+/// Issue #294: the client tells the companion's blows from its avatar's by this bit.
+#[test]
+fn its_blows_are_marked_as_its_own_and_the_avatars_are_not() {
+    let (mut w, a, p, (x, z)) = hired("warden", 40);
+    take(&mut w, a, GUARD, &[0, 1, 2, 3]);
+    let m = dummy(&mut w, x + 2.0, z);
+    dummy(&mut w, x + 2.8, z);
+    w.pets.list[p].x = x + 1.0;
+    w.pets.list[p].z = z;
+    w.pets.list[p].target = PetTarget::Monster(w.monster_ref(m as u16).unwrap());
+    let n = body_numbers(&w, a);
+    let d = &db().companions.get(usize::from(GUARD)).unwrap().body;
+    let marks = |w: &ZoneWorld, from: usize| -> Vec<bool> {
+        w.events()[from..]
+            .iter()
+            .filter(|e| e.kind == ZoneEventKind::Damage)
+            .map(|e| {
+                assert_eq!(usize::from(e.actor), a, "the avatar has the credit");
+                e.flags & event_flags::BY_COMPANION != 0
+            })
+            .collect()
+    };
+    let from = w.events().len();
+    pets::land_attack(&mut w, a, p, d, &n);
+    let swing = marks(&w, from);
+    assert!(swing.len() >= 2, "the bite and its sweep");
+    assert!(swing.iter().all(|&mine| mine));
+    let from = w.events().len();
+    combat::damage_monster(&mut w, m, 10, Some(a as u16), Element::Physical, 0);
+    assert_eq!(marks(&w, from), [false]);
 }
 
 #[test]
