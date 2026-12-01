@@ -947,6 +947,8 @@ export const en = {
   'economy.forge.dropWarn': 'A failure drops it to +{n}.',
   'economy.forge.wardHint': 'A ward ({name}, you have {n}) keeps the level if it fails.',
   'economy.forge.max': 'Already +10, the finest it gets.',
+  'economy.forge.gainHint': 'Each level adds {p}% to the base stats; affixes and gems stay as they are.',
+  'economy.forge.damage': 'Weapon damage',
   'economy.forge.gate': 'From +7, the smith re-inks only once you have finished chapter 2.',
   'economy.forge.held': 'The upgrade held: +{n}.',
   'economy.forge.failed': 'The upgrade failed; it stays +{n}.',
