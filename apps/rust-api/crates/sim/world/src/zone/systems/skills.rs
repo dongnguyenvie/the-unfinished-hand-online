@@ -512,7 +512,8 @@ pub(crate) fn waystone_refill(w: &mut ZoneWorld, a: usize) {
     s.potions = s.potions.max(half);
 }
 
-/// A new target or a stop: the queued skill falls back to the basic attack.
+/// A new target, a cleared one or a stop: the queued skill falls back to the basic attack and a cast buffered
+/// during a wind-up is dropped. The same target sent again keeps both (`ZoneWorld::apply`).
 pub(crate) fn clear_queue(w: &mut ZoneWorld, a: usize) {
     let s = &mut w.skills.avatars[a];
     s.queued = 0;
