@@ -257,7 +257,7 @@ export const en = {
         paras: [
           'Each class runs on its own resource: Resolve (Warden), Heat (Emberwright), Breath (Strider), Rapport (Tamer), Wet Ink (Glossator) or Compute (Cyborg). Some are pools you build or regenerate and spend; Heat and Wet Ink fill as you cast and vent or dry when you pause.',
           'Every skill leaves its own ink effect, and ground hatching warns of incoming blows before they land (mustard for elites, red for others): step out of it or press Space. Elites and bosses show their rank in the world, hit harder and carry extra powers; bosses fight in phases.',
-          'Levels give attribute points (C) and skill points (K). Learn skills and forks on the tree—multi-rank nodes show what the next point adds—and put four on your keys. Respecs are free below level 20 (and once free after a skill update), and the mastery board grows your hero further later on.',
+          'Levels give attribute points (C) and skill points (K). Learn skills and forks on the tree—multi-rank nodes show what the next point adds—and put four on your keys. Click a Sage to reset attributes, skills or mastery in one panel; it is free below level 20 (and once free after a skill update), and the mastery board grows your hero further later on.',
           'Every class except the Tamer can invite Herald Corvin to walk beside them in Chapter 1 (as guard, archer or mender). Tamers command two active companion slots that scale with their own build and can send a companion to town to sell marked junk; Glossators can also draft sketch soldiers. An 11th equipment slot holds a mount for faster travel out of combat.',
         ],
         list: [],

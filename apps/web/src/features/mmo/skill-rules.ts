@@ -5,7 +5,7 @@ import { story } from '@repo/contract';
 
 export type TreeNode = (typeof story.SKILL_TREES)[number][number];
 
-const START_POINTS = 2;
+export const START_POINTS = 2;
 
 export const pointsEarned = (level: number, bonus: number): number => Math.max(0, level - 1) + START_POINTS + bonus;
 

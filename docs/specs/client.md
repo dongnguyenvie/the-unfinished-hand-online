@@ -1708,6 +1708,21 @@ change.
     Held sideways the card stays beside the tree. Every other sheet already fits upright as it is. `pnpm e2e mobile`
     opens every panel (and craft, mail, friends, online) at 390x844 and 375x667: inside the screen, no sideways
     overflow, the header on one row; the skill tree as above, nothing in its header or card wrapped.
+  - **The Sage's panel** (`sage-ui.tsx`, panel id `sage`). A click on a sage opens it (it used to open the character
+    sheet). A Sage line, then one row each for attributes, skills and mastery: the points that come back ("N points
+    spent"; skills count beyond the class's two starting skills, which a reset keeps) and a Reset button, off with
+    "No points to take back yet" at 0 and with "Not enough gold" below the price. A press opens an in-panel confirm
+    (`sage-confirm`, never `window.confirm`) that names the points and the gold; a free reset confirms too, in
+    shorter words. Under Skills, "Open the skill tree" opens the tree with the sage still at hand (per-node refunds
+    work) and the tree's header has "← Sage" back. The last line is the price: "Free below level 20" or "Level 31:
+    96 gold per reset". The price is `respecCost` (`sage-rules.ts`), the sim's `respec_cost` over `content.RESPEC_RULES`
+    (`content/progression.json` `respec`); `test/sage-rules.test.ts` pins it. The character sheet and the skill tree
+    keep their own reset buttons while a sage is at hand. Away from a sage, the skill tree (both tabs) and the
+    character sheet show "Want points back? Find the Sage." with **Show the way** (`SageWay`): it closes the panel
+    and opens the zone map on the nearest sage (`sage-way.ts`, the story's NPC table). In this zone that is the walk
+    pin; with no sage in the zone, the nearest overworld zone's sage is shown as a shared location is (a guide walk,
+    gate by gate, the map on the route) with a toast naming the zone. The map labels a sage "Sage — reset points".
+    One System chat line, once per hero (`localStorage` `respec-hint:<id>`), at the level before respecs start to cost.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on

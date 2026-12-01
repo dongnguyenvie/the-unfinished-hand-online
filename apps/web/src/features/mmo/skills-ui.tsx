@@ -13,6 +13,7 @@ import { Btn } from './economy-ui';
 import { Tabs } from './pencil-panel';
 import { buildsOf } from './skill-builds';
 import { arcDegrees, nodeChanges, paramsAround, paramUnit } from './skill-change';
+import { SageWay } from './sage-ui';
 import { skillPreview } from './skill-preview';
 import {
   paramsAtRank,
@@ -548,6 +549,11 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           <span class={left > 0 ? 'points' : 'dim'} aria-live="polite" data-testid="skill-points" data-left={left}>
             {left > 0 ? t('skills.points', { count: left }) : t('skills.spent', { count: spent })}
           </span>
+          {e.sage.value && e.npc.value >= 0 && (
+            <Btn class="btn small" data-testid="skills-back-sage" onClick={() => e.backToSage()}>
+              {t('sage.backTo')}
+            </Btn>
+          )}
           {e.sage.value && (
             <Btn class="btn small" onClick={() => e.respec(tab === 'tree' ? 'skills' : 'mastery')}>
               {t(tab === 'tree' ? 'skills.refundAll' : 'economy.respec.mastery')}
@@ -563,6 +569,7 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           {t('skills.respec.free')}
         </p>
       )}
+      <SageWay e={e} />
       {tab === 'tree' ? <Tree e={e} c={c} tree={tree} left={left} /> : <Mastery e={e} c={c} />}
     </section>
   );

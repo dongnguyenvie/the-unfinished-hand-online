@@ -8,6 +8,7 @@ import { hud } from '../world/hud-store';
 import { ATTR_KEYS, SHEET, type Economy } from './economy';
 import { Btn } from './economy-ui';
 import { Panel } from './pencil-panel';
+import { SageWay } from './sage-ui';
 import { text } from './story-text';
 
 const pct = (v: number, d = 0): string => `${(v * 100).toFixed(d)}%`;
@@ -158,6 +159,7 @@ export function CharacterSheetPanel({ e, c }: { e: Economy; c: ContentText }) {
       <Loadouts e={e} c={c} />
       <Meditate e={e} />
       <p class="dim">{t('economy.tier.line', { n: e.worldTier.value })}</p>
+      <SageWay e={e} />
       {e.sage.value && (
         <div class="mmo-actions">
           <Btn class="btn small" onClick={() => e.respec('stats')}>
