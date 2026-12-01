@@ -294,6 +294,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'community.title': 'Cộng đồng',
   'community.hint': 'Tham gia group Facebook của người chơi',
   'community.open': 'Mở group',
+  'community.menu': 'Group Facebook',
   'mmo.settings.perfReports': 'Gửi số liệu hiệu năng ẩn danh',
   'mmo.settings.perfReportsHint':
     'Trò chơi chạy mượt đến đâu trên máy này (thời gian khung hình, card đồ họa, trình duyệt, cỡ màn hình) để chúng tôi làm trò chơi nhanh hơn. Không bao giờ gửi tài khoản hay nhân vật. Lưu trên thiết bị này.',
