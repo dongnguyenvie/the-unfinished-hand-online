@@ -768,6 +768,37 @@ fn item_base_classes(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s, "];");
 }
 
+/// The base numbers an upgrade level scales (`weapon_of`, `armor_of` and the implicits of
+/// `item_effects` in `rb_sim_world::rpg::items`), so the forge can show what the next level adds.
+fn item_base_stats(s: &mut String, db: &ContentDb) {
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_BASE_KEYS` row: weapon damage `[min, max]`, armor (0: none) and implicits `[STAT_KEYS row, value]`, before item level and upgrade. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ITEM_BASE_STATS: readonly {{ dmg: readonly [number, number] | null; armor: number; implicit: readonly (readonly [number, number])[] }}[] = ["
+    );
+    for b in db.item_bases.rows() {
+        let dmg = b
+            .dmg
+            .map_or_else(|| "null".to_owned(), |d| format!("[{}, {}]", d[0], d[1]));
+        let implicit: Vec<String> = b
+            .implicit
+            .iter()
+            .map(|i| format!("[{}, {}]", i.stat.index(), i.value))
+            .collect();
+        let _ = writeln!(
+            s,
+            "  {{ dmg: {dmg}, armor: {}, implicit: [{}] }},",
+            b.armor.unwrap_or(0.0),
+            implicit.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
+}
+
 /// What the client draws an item from: the mesh and the icon (`renderer-three` `pencil/gear`).
 fn item_art(s: &mut String, db: &ContentDb) {
     words(s, "ITEM_FORMS", "ItemForm", ItemForm::ALL);
@@ -844,6 +875,7 @@ fn item_art(s: &mut String, db: &ContentDb) {
         sockets.join(", ")
     );
     item_base_classes(s, db);
+    item_base_stats(s, db);
     let _ = writeln!(s);
     let _ = writeln!(
         s,

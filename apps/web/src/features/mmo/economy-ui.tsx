@@ -25,7 +25,10 @@ import {
   UPGRADE_DROP_AT,
   UPGRADE_GATE_AT,
   UPGRADE_GATE_CHAPTER,
+  UPGRADE_STAT_PCT,
   upgradeCost,
+  upgradeGains,
+  type UpgradeGain,
   wardId,
 } from './forge-costs';
 
@@ -433,6 +436,35 @@ function chapterDone(e: Economy, chapter: number): boolean {
 /** The chapter row whose done flag opens re-inking to `UPGRADE_GATE_AT`, or -1 (then the gate is open, as the sim). */
 const UPGRADE_GATE_ROW = story.CHAPTER_NUMBERS.indexOf(UPGRADE_GATE_CHAPTER - 1);
 
+function gainValues(g: UpgradeGain, vals: readonly number[]): string {
+  if (g.stat === 'dmg') return `${vals[0] ?? 0}–${vals[1] ?? 0}`;
+  return formatValue(vals[0] ?? 0, g.pct ? 'pct' : g.stat === 'armor' ? 'int' : 'num', lang, (n) => n);
+}
+
+/** What the next level adds: each level scales the base numbers (damage, armor, implicits), not the affixes. */
+function UpgradeGains({ c, item }: { c: ContentText; item: GearItem }) {
+  const gains = upgradeGains(item.base, item.ilvl, item.upgrade);
+  if (gains.length === 0) return null;
+  return (
+    <>
+      <small>{t('economy.forge.gainHint', { p: Math.round(UPGRADE_STAT_PCT * 100) })}</small>
+      <ul class="mmo-forge-gains">
+        {gains.map((g) => (
+          <li key={String(g.stat)}>
+            <small>
+              {g.stat === 'dmg'
+                ? t('economy.forge.damage')
+                : text(c, `stat.${g.stat === 'armor' ? 'armor' : (content.STAT_KEYS[g.stat] ?? '')}.name`)}
+              {': '}
+              {gainValues(g, g.now)} → <b>{gainValues(g, g.next)}</b>
+            </small>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function UpgradeBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: number; item: GearItem }) {
   const note = e.forgeNote.value;
   const last = note && note.uid === item.uid ? note : null;
@@ -473,6 +505,7 @@ function UpgradeBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: nu
         </span>
       </h4>
       {last && <small class={`mmo-forge-note ${last.after > last.before ? 'held' : 'lost'}`}>{lastLine}</small>}
+      <UpgradeGains c={c} item={item} />
       <CostLine cost={cost} e={e} c={c} />
       {gated && <small class="mmo-warn">{t('economy.forge.gate')}</small>}
       {risky && <small class="mmo-warn">{t('economy.forge.dropWarn', { n: item.upgrade - 1 })}</small>}

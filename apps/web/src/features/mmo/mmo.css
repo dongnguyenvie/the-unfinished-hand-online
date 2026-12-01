@@ -1056,6 +1056,13 @@ body.touch #target .who > .dim {
 .mmo-forge-box small {
   font-size: 15px;
 }
+.mmo-forge-gains {
+  margin: 0;
+  padding: 0 0 0 14px;
+}
+.mmo-forge-gains b {
+  color: var(--blue-ink);
+}
 .mmo-forge-box .mmo-actions {
   justify-content: flex-start;
 }

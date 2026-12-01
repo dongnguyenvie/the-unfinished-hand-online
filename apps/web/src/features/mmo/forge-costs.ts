@@ -78,3 +78,51 @@ export function wardId(): number {
 export function affords(cost: Cost, gold: number, have: readonly number[]): boolean {
   return gold >= cost.gold && cost.mats.every((m) => (have[m.id] ?? 0) >= m.n);
 }
+
+/** Base stat bonus per upgrade level: `UPGRADE_STAT_PCT` of `rb_sim_world::rpg::items`. */
+export const UPGRADE_STAT_PCT = 0.05;
+
+/** One base number an upgrade scales, at the item's level now and one level up. */
+export interface UpgradeGain {
+  /** `dmg`, `armor`, or a `STAT_KEYS` row for an implicit. */
+  stat: 'dmg' | 'armor' | number;
+  now: readonly number[];
+  next: readonly number[];
+  /** An implicit below 1 is a fraction, read as a percentage. */
+  pct: boolean;
+}
+
+function growth(ilvl: number, per: number): number {
+  return 1 + per * Math.max(0, ilvl - 1);
+}
+
+/**
+ * What one more upgrade level adds to item base `base` of `ilvl` at `+upgrade`: weapon damage, armor and the
+ * implicits, as `weapon_of`, `armor_of` and `item_effects` compute them (affixes, gems and powers do not scale).
+ */
+export function upgradeGains(base: number, ilvl: number, upgrade: number): UpgradeGain[] {
+  const row = content.ITEM_BASE_STATS[base];
+  if (!row || content.ITEM_BASE_ART[base]?.slot === 'mount') return [];
+  const now = 1 + UPGRADE_STAT_PCT * upgrade;
+  const next = now + UPGRADE_STAT_PCT;
+  const out: UpgradeGain[] = [];
+  const dmg = row.dmg;
+  if (dmg) {
+    const g = growth(ilvl, 0.28);
+    const at = (m: number): number[] => [Math.round(dmg[0] * g * m), Math.round(dmg[1] * g * m)];
+    out.push({ stat: 'dmg', now: at(now), next: at(next), pct: false });
+  }
+  if (row.armor > 0) {
+    const g = growth(ilvl, 0.22);
+    out.push({
+      stat: 'armor',
+      now: [Math.round(row.armor * g * now)],
+      next: [Math.round(row.armor * g * next)],
+      pct: false,
+    });
+  }
+  for (const [stat, v] of row.implicit) {
+    out.push({ stat, now: [v * now], next: [v * next], pct: Math.abs(v) < 1 });
+  }
+  return out;
+}

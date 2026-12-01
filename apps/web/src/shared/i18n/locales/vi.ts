@@ -949,6 +949,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'economy.forge.dropWarn': 'Thất bại sẽ tụt về +{n}.',
   'economy.forge.wardHint': 'Dùng bùa ({name}, đang có {n}) để giữ cấp khi thất bại.',
   'economy.forge.max': 'Đã +10, không nâng thêm được.',
+  'economy.forge.gainHint': 'Mỗi cấp tăng {p}% chỉ số gốc; thuộc tính và ngọc giữ nguyên.',
+  'economy.forge.damage': 'Sát thương vũ khí',
   'economy.forge.gate': 'Từ +7, thợ rèn chỉ nâng cấp khi bạn đã hoàn thành chương 2.',
   'economy.forge.held': 'Nâng cấp thành công: +{n}.',
   'economy.forge.failed': 'Nâng cấp thất bại, giữ nguyên +{n}.',
