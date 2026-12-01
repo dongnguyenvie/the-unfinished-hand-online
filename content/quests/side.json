@@ -326,6 +326,17 @@
             "show_on_map": true
           }
         ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_blots",
+              "at": {
+                "area": "commons_hedges"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
         "next": {
           "stage": "word"
         }

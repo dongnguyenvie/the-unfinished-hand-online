@@ -353,6 +353,21 @@
     "spread": 12
   },
   {
+    "id": "corvin_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 12
+  },
+  {
     "id": "road_puffs",
     "members": [
       {
