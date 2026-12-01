@@ -849,6 +849,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'zone.recall.cancelled': 'Đã hủy dịch chuyển. Bạn không mất vàng.',
   'zone.recall.done': 'Đã dịch chuyển, tốn {gold} vàng.',
   'zone.travel.back': 'Lối đi đã đóng. Bạn trở về chỗ cũ.',
+  'zone.travel.slow': 'Lối đi mở chậm. Đang thử lại…',
   // Marketplace and mail (P21)
   'mmo.market.title': 'Chợ',
   'mmo.market.list': 'Đăng bán',

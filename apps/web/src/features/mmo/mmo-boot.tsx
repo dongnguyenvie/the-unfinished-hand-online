@@ -70,7 +70,7 @@ import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
-import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
+import { TRAVEL_MS, ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 import { GraphicsLost } from './graphics-ui';
@@ -658,13 +658,28 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     requestAnimationFrame(() => zoneHandle?.layout());
   };
 
+  /** Bumped by each transfer, its watchdog and a return to the title: a ticket that comes after is dropped. */
+  let travelRun = 0;
+
   const handleTransfer = async (tr: ZoneTransferInfo): Promise<void> => {
     if (!zoneApi || !activeCharacter) return;
+    const run = ++travelRun;
     const lines = travelLines();
     showToast(lines.going, zoneLabel(content, tr.zoneKey), 3);
     gameAudio.play('travel');
+    // Never a silent wait on a slow or stuck API: a ticket not here in TRAVEL_MS goes the reconnect way (mmo.md §7.2).
+    const slow = setTimeout(() => {
+      if (run !== travelRun) return;
+      travelRun++;
+      zoneHandle?.dispose();
+      zoneHandle = null;
+      showToast(lines.slow, zoneLabel(content, tr.zoneKey), 4);
+      reconnect.lost();
+    }, TRAVEL_MS);
     try {
       const res = await zoneApi.travel(activeCharacter.id, tr, region);
+      clearTimeout(slow);
+      if (run !== travelRun) return;
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
@@ -673,6 +688,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       gameAudio.play(prefix === 'ow' ? 'travel:arrive' : prefix === 'rf' ? 'rift:enter' : 'zone:enter');
       if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
+      clearTimeout(slow);
+      if (run !== travelRun) return;
       showToast(errorLine(e), '', 4);
       zoneHandle?.dispose();
       zoneHandle = null;
@@ -741,6 +758,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   };
 
   const leaveToTitle = (nextStep: MmoTitleStep): void => {
+    travelRun++;
     reconnect.cancel();
     link.value = { kind: 'up' };
     zoneHandle?.dispose();

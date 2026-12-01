@@ -1,5 +1,21 @@
 # Decisions
 
+## The Kitefield transfer stall was the debug kit; the client stops waiting after 15 s (2026-12-01)
+
+`pnpm e2e smooth-play` lost some zone changes (into Kitefield, once into Hearthmere) to a 120 s timeout on macOS and
+Windows. Reproduced with the new `transfer-loop` flow: the hero had died in the fight just before (god mode lives in
+the room's sim and does not follow it into the next zone), the debug `zone` op reached the room in the 3.2 s it lay
+dead, `debug::apply` refused it ("dead or leaving") and nothing logged the refusal; the page kept running in Kitefield.
+The same op sent once the hero stood again landed at once. No player path was involved: gates, doors and waystone
+jumps never ran.
+
+- The debug kit's `zone`, `dungeon` and `exitZone` ops now revive a dead hero where it fell and go
+  (`debug.rs` `ready_to_leave`); a transfer already under way still refuses a second one (it lands).
+- `smooth-play` sends `god` again after each zone change.
+- The page no longer waits without end for a transfer's ticket: after `TRAVEL_MS` (15 s) it shows
+  `zone.travel.slow` and goes the reconnect way ([mmo.md §7](specs/mmo.md)). That case was not the stall seen here; it
+  closes the same silence for a slow or stuck API.
+
 ## Remote entities: render delay from snapshot arrivals, bounded extrapolation (2026-12-01)
 
 Monsters and other players stuttered when a snapshot came late. The replica was drawn a fixed 2 ticks behind the ping

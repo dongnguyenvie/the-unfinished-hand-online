@@ -464,7 +464,9 @@ counted apart from play. Runs: `docs/playtest/runs/smooth-play/after/` (`before/
   2.0 s with the minimap's first draw: counted as the zone change, not play (for issue 169).
 - **Left in play:** Chrome cold had two 117–167 ms main-thread frames with no script named (as in the first version).
 - Some transfers to Kitefield did not complete within 120 s (the flow then skips that zone's fight); the client was not
-  waiting on a warm-up then (the zone's figures were warmed). Not investigated here.
+  waiting on a warm-up then (the zone's figures were warmed). Found later: the hero had died, and the debug `zone` op
+  was refused while it lay dead; the flow's own wait, not the game ([decisions.md](decisions.md) "The Kitefield
+  transfer stall was the debug kit").
 
 ### First version: every figure under the loading screen
 

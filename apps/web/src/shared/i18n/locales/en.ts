@@ -847,6 +847,7 @@ export const en = {
   'zone.recall.cancelled': 'Teleport cancelled. You paid nothing.',
   'zone.recall.done': 'Teleported for {gold} gold.',
   'zone.travel.back': 'The way closed. You return where you were.',
+  'zone.travel.slow': 'The way is slow to open. Trying again…',
   // Marketplace and mail (P21)
   'mmo.market.title': 'Market',
   'mmo.market.list': 'List for sale',

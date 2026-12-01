@@ -72,7 +72,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `completeObjective`     | `quest`                                                 | completes the open objective of an active quest                                |
 | `teleport`              | `x`, `z`                                                | inside the zone (whole world metres, a zone is 1024 m wide)                    |
 | `teleportArea`          | `area`                                                  | to the centre of a named area of this zone (`content/areas.json`, `spill_basin`) |
-| `zone`                  | `zx`, `zz`, `x?`, `z?`                                  | to another overworld zone (`ow:zx:zz`), the zone centre by default             |
+| `zone`                  | `zx`, `zz`, `x?`, `z?`                                  | to another overworld zone (`ow:zx:zz`), the zone centre by default; a dead hero is revived first (also `dungeon`, `exitZone`) |
 | `dungeon` / `exitZone`  |                                                         | into the dungeon behind the nearest door; out of a dungeon or a rift           |
 | `spawn`                 | `monster`, `rank?` (0 normal, 1 elite, 2 boss), `level?`, `count?`, `x?`, `z?` | monsters from `content/monsters.json`, 4 m in front by default  |
 | `clearCooldowns`        |                                                         | every skill cooldown                                                           |
@@ -82,9 +82,11 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `reset`                 |                                                         | level 1, empty bags, no quests, no gold, tier I                                |
 | `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
 
-Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). Refusals (dead avatar,
-full bag, no door in the zone) are logged by the game server. So is an op with a mistyped field (a fraction in `x`):
-the API checks only the op name and answers 200.
+Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). An op is fire-and-forget:
+the game log says it was delivered to the hero's room, not what the room did with it, so a refused one (full bag, no
+door in the zone, a transfer already under way) is silent; check its effect (`waitFor`). An op with a mistyped field
+(a fraction in `x`) is logged by the game server; the API checks only the op name and answers 200. `god` lives in the
+room's sim: it does not follow the hero into the next zone, so a flow that fights after a `zone` op sends it again.
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
@@ -195,6 +197,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `pk-duel`    | in Vietnamese: Hearthmere outside its duel ground refuses a duel and a level 1 hero's open PK with lines that say where to go; the ground in the world and on the map (M); one inside and one outside refused; two duellists inside hurt each other, a bystander is untouched, the one who walks out loses; a level 1 duel ends at 1 hp; a Larkmeadow waystone refuses with its own line; then two geared heroes duel in the open until it ends |
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
+| `transfer-loop` | zone changes in a loop (Hearthmere, Larkmeadow, Kitefield, the smooth-play route) with level 30 fights between, god mode only in the first room so the hero falls now and then; any change over 30 s fails (`LOOP_ROUNDS`, default 8; `LOOP_FIGHT_MS`, default 8000) |
 | `night-look` | the night look (issue 106) in Vietnamese: Hearthmere and a Larkmeadow field at noon, dusk, midnight and dawn (`pinHour`) with Dark nights off (the night drawn light) and on (the full night), the Settings panel with the toggle, a hoarwood dungeon at midnight and noon |
 | `hp-bars` | health bars over heroes (issue 110) in Vietnamese: own hero and another player at full and partial health with Settings > Health bars over heroes On and Off, and the Settings panel |
 | `drop-labels` | drop labels (issues 238 and 303), pictures and rules: a pack of tonics, gold and a material out of reach with one counted label each and two items with a label each, labelled at the drop; 8 s later every label has faded; while Alt is held (the mouse on a drop; Settings > Drop labels: Always on; Only when held shows a new drop's label only while Alt is held) they are back; no label for the auto-picked kinds inside the magnet with labels asked for; on a phone the menu's Drop labels row shows and hides them; a 1280x720 page and a phone held upright (390x844) |
