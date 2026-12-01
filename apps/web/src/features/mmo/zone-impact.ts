@@ -171,7 +171,8 @@ export class ZoneImpact {
     let dirZ = 1;
     const at = from ? null : this.slots[target];
     if (at) {
-      const len = Math.hypot(at.x - x, at.z - z);
+      // Not Math.hypot, which allocates in V8.
+      const len = Math.sqrt((at.x - x) ** 2 + (at.z - z) ** 2);
       if (len > 0.01) {
         dirX = (at.x - x) / len;
         dirZ = (at.z - z) / len;

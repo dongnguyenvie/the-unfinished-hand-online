@@ -35,26 +35,39 @@ export async function startAllocSample(page, intervalBytes = 16 * 1024) {
     includeObjectsCollectedByMinorGC: true,
   });
   return {
-    /** Writes `<name>.heap.json` (every function's bytes) and returns the total and the largest. */
+    /** Writes `<name>.heap.json` (every function's bytes and its main callers) and returns the total and the largest. */
     async stop(dir, name, top = 25) {
       const { profile } = await cdp.send('HeapProfiler.stopSampling');
       await cdp.detach().catch(() => {});
       const self = new Map();
+      /** By function: the bytes under each chain of up to three callers. */
+      const from = new Map();
       let total = 0;
-      const walk = (node) => {
+      const walk = (node, callers = []) => {
         if (node.selfSize) {
           const f = node.callFrame;
           const file = f.url.slice(f.url.lastIndexOf('/') + 1).replace(/\?.*$/, '');
           const key = `${f.functionName || '(anonymous)'} ${file}${file ? `:${f.lineNumber + 1}` : ''}`.trim();
           self.set(key, (self.get(key) ?? 0) + node.selfSize);
+          const chain = callers.slice(-3).reverse().join(' < ');
+          const chains = from.get(key) ?? from.set(key, new Map()).get(key);
+          chains.set(chain, (chains.get(chain) ?? 0) + node.selfSize);
           total += node.selfSize;
         }
-        for (const child of node.children) walk(child);
+        const own = node.callFrame.functionName || '(anonymous)';
+        for (const child of node.children) walk(child, [...callers, own]);
       };
       walk(profile.head);
       const rows = [...self.entries()]
         .sort((a, b) => b[1] - a[1])
-        .map(([fn, bytes]) => ({ fn, kb: Math.round(bytes / 1024) }));
+        .map(([fn, bytes]) => ({
+          fn,
+          kb: Math.round(bytes / 1024),
+          from: [...from.get(fn)]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([chain, n]) => `${chain} (${Math.round(n / 1024)})`),
+        }));
       writeFileSync(join(dir, `${name}.heap.json`), `${JSON.stringify(rows)}\n`);
       return { totalMB: Math.round((total / MB) * 10) / 10, top: rows.slice(0, top) };
     },

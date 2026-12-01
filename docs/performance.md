@@ -14,7 +14,9 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 
 The final bench of the effect build plan ([skill-effects.md](content/skill-effects.md) §7, with the §6.4 rule: frame
 p95, long frames and allocations per frame must not get worse). All five effect PRs are in. **No performance regression
-that comes from the effects was found, and no game code changed.** The allocation rule could not be shown as met (below).
+that comes from the effects was found.** The compare changed no game code. The allocation rule is not met (below); a
+later change took `Math.hypot` and written module `let` fractions out of two effect files, and its one allocation run is
+under "Heap and allocations".
 
 **Builds.** Head `a2e9d670` (`wave/2026-12-01` with #287) against two bases:
 
@@ -115,10 +117,50 @@ run each, about 3600 frames):
   the minimap's `add` (1.6, 1.2, 2.1 MB in the table's order), is not effect code.
 - **Miss:** allocations per frame are not 0 in any of the three builds, the base from before the effects included, and
   these totals hold the bench's own driving. So §6.4's "stays at 0" is not shown for the page as a whole.
-- Some functions show samples in the head and none in either base. Among them are effect functions: `wetInk` 144 KB,
-  `scatter` 80 KB, `aimOf` 64 KB and `aim` 48 KB (`paintMark` has 64 KB, 16 KB in `80b6bfae`). Together that is about
-  0.4 MB, or about 110 bytes a frame. This is a few samples each, from one run, and the line samples do not say what
-  was allocated, so nothing was changed for it. It is the place to look if the effects are to be held to exactly 0.
+- Some effect functions had samples in the head and none, or fewer, in `80b6bfae`: `wetInk`, `scatter`, `aimOf`,
+  `aim`, `paintMark` and `paintScatter`, with one or two samples each in `telegraph`, `castSkillFx` and `drop`.
+
+**Follow-up on those rows (same day).** Reading them found no closure, per-call object literal, spread or string
+building. A scratch microbenchmark (Node 24.22.1, `used_heap_size` over 20,000 calls, not committed) found:
+
+- `Math.hypot` and each write of a fraction to a module `let` allocate about 11 B a call, also in optimized code;
+  `Math.sqrt` and a write to a `Float64Array` allocate nothing. `skill-vfx.ts` (aim direction, a beetle's fall point,
+  chain length) and `ZoneImpact.telegraph` now use the latter two.
+- The rest is V8 putting a fraction in a new heap number. It moves with V8's choices: the same wet-ink frame
+  (`ResourceFx.draw`, held quads only) allocates 0 B when V8 inlines `PencilFx.put` and 65 B with
+  `--no-turbo-inlining`. That this is also what Chrome's rows hold is an inference: its samples name a function, not
+  what it allocated. The likely sources are fraction arguments to `put`, `spawn` and `light` and fraction returns when
+  not inlined, code still in a lower compiler tier, and `spawn` reading its options from objects of many shapes.
+
+One more allocation run with the change (same method; `.../issue-209-final-fixed-alloc/`, whose `heap.json` also names
+each row's main callers). KB sampled in 60 s:
+
+| Function | `ff0946f1` | `80b6bfae` | head | head with the change |
+| --- | --: | --: | --: | --: |
+| `wetInk` | 0 | 0 | 144 | 80 |
+| `paintMark` | 0 | 16 | 64 | 160 |
+| `paintScatter` | 0 | 0 | 112 | 48 |
+| `aimOf` | 0 | 0 | 64 | 48 |
+| `aim` | 0 | 0 | 48 | 48 |
+| `scatter` | 0 | 0 | 80 | 16 |
+| `drop` | 0 | 0 | 16 | 16 |
+| `telegraph` | 0 | 0 | 32 | 0 |
+
+`castSkillFx` has none in the changed build; `spawn` and `hit`, sampled before the effects too (160 and 208 KB in
+`ff0946f1`), have 144 and 16 KB.
+
+- **Miss:** the effect functions are **not** gone from the profile. Over these rows, `spawn` and `hit`, the changed
+  build has 576 KB in 60 s, about 160 B a frame (head 784 KB; `ff0946f1`, with its own `castSkillFx`, 592 KB). A row
+  is a few samples and rows move both ways between runs (a run of another, discarded variant of the change had
+  `wetInk` at 144 and then 208 KB), so **no gain in Chrome is claimed** from the change.
+- Not done: passing the effect calls' fractions through preallocated typed arrays and giving all effect options one
+  shape. It changes about 45 call sites, and zero samples would still not be certain.
+- `PencilFx` also empties its particle and light arrays (`length`) and pushes again; in Node, V8 then allocates a new
+  backing array. A preallocated store was tried and not kept: its Node results were mixed.
+- Older allocations outside the effects are larger and untouched (KB or MB in the first head run): `mmo-boot`
+  `onFrame` 5.1 MB (the `Math.hypot` row, about 1 MB, is mostly under it), its entity list about 3.3 MB and `screen`
+  about 1.6 MB; the minimap's `add`, `update`, `build` and `minimap`, and `collectLights`, `forEachProp`, `markCaster`
+  and `render` in `mmo-settings`; `update`, `Slot`, Preact's `peek` and `place` in `plates`.
 
 ### Not covered
 
