@@ -22,8 +22,11 @@ pub struct Config {
     pub origin: Option<String>,
     /// `WANDERERS_MAX`: wanderers in the world at once, every zone together.
     pub max: u32,
-    /// `WANDERERS_PER_ZONE`: at most this many in one zone (each zone wants 1 to this many).
+    /// `WANDERERS_PER_ZONE`: at most this many in one zone.
     pub per_zone: u32,
+    /// `WANDERERS_PER_ZONE_MIN`: at least this many in a zone with a player (each zone wants
+    /// this many to `per_zone`, changing hourly); at most `per_zone`, at least 1.
+    pub per_zone_min: u32,
     /// `WANDERERS_CHAT_EVERY_S`: at most one unprompted line per zone this often, on average.
     pub chat_every_s: u64,
     /// `WANDERERS_RESET_S`: characters older than this are deleted and made again.
@@ -74,8 +77,9 @@ impl Config {
                 .to_owned(),
             game_url: var("WANDERERS_GAME_URL"),
             origin: var("WANDERERS_ORIGIN"),
-            max: num("WANDERERS_MAX", 8)?,
-            per_zone: num("WANDERERS_PER_ZONE", 2)?,
+            max: num("WANDERERS_MAX", 48)?,
+            per_zone: num("WANDERERS_PER_ZONE", 8)?,
+            per_zone_min: num("WANDERERS_PER_ZONE_MIN", 4)?,
             chat_every_s: num("WANDERERS_CHAT_EVERY_S", 180)?,
             reset_s: num("WANDERERS_RESET_S", 259_200)?,
             poll_s: num("WANDERERS_POLL_S", 20)?,

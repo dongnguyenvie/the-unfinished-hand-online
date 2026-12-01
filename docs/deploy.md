@@ -155,7 +155,7 @@ Keep `GAME_REGION=local`: it is the matchmaker's default, and the web client ask
 
 The `wanderers` service (issue 116, `rb_bin_wanderers`, the game image with another entrypoint) plays a few
 characters so a new player does not find an empty world. Every `WANDERERS_POLL_S` it asks the API where the
-real players are (`GET /v1/internal/wanderers/demand`), and keeps 1 to `WANDERERS_PER_ZONE` wanderers in each
+real players are (`GET /v1/internal/wanderers/demand`), and keeps `WANDERERS_PER_ZONE_MIN` to `WANDERERS_PER_ZONE` wanderers in each
 overworld zone that has one, near their level and place, `WANDERERS_MAX` in all; with nobody online, none
 play. Each one is an account of its own (the reserved username `wanderer.<slot>`, which no player can take, and
 `characters.wanderer`, never sent to a client), signs in, enters and plays through the same API and socket as the web client. They never trade,
@@ -165,10 +165,18 @@ list, mail, duel or flag for PvP, and they are left out of every ladder and stan
 |---|---|---|
 | `WANDERERS_ENABLED` | `true` (compose), `false` (binary) | the one switch: `false` and the service idles; playing ones log off |
 | `WANDERERS_KEY` | empty | shared with the `api`; empty or shorter than 32 characters: off |
-| `WANDERERS_MAX` | `8` | wanderers online at once, every zone together (at most 512) |
-| `WANDERERS_PER_ZONE` | `2` | most in one zone; each zone wants 1 to this many, changing hourly |
+| `WANDERERS_MAX` | `48` | wanderers online at once, every zone together (at most 512) |
+| `WANDERERS_PER_ZONE` | `8` | most in one zone |
+| `WANDERERS_PER_ZONE_MIN` | `4` | fewest in a zone with a player (held to 1 to `WANDERERS_PER_ZONE`); each zone wants this many to `WANDERERS_PER_ZONE`, changing hourly; below it the next one comes about 15 s after the last, above it about a minute |
 | `WANDERERS_CHAT_EVERY_S` | `180` | at most one unprompted line per zone this often (mean); answers are extra and rare |
 | `WANDERERS_RESET_S` | `259200` (3 days) | a character older than this is deleted with its account's others and made again with a new name |
+
+A wanderer's level is believable, with no new variable. A name never goes down and gains at most one level per
+session and one per 2 hours (the service's memory; a restart starts it fresh). The director sends a zone the free
+slot whose character is closest to the level wanted there (the player's level plus the slot's −3..+2 lean). A
+character more than 5 levels above or more than 4 below the wanted level is retired instead: the account is reset
+as for `WANDERERS_RESET_S` and a new character (new name, class and look) starts at the wanted level. A retired
+name is not used again for 24 hours.
 | `WANDERERS_SESSION_MIN` | `40` | the mean minutes of one session (0.5–1.5 times this), then the slot rests about a seventh of that (6 minutes for 40) |
 | `WANDERERS_EN_PCT` | `10` | the share of wanderers who chat in English |
 | `WANDERERS_POLL_S` | `20` | how often the director asks for the players |

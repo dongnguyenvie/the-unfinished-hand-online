@@ -1342,15 +1342,20 @@ no wanderer code path beyond the rules below.
   key, or a wrong one, answers 404.
 - **Demand.** Every `WANDERERS_POLL_S` the director reads `GET /v1/internal/wanderers/demand`: realm, level, zone
   and place of each real character online now that saved in the last 2 minutes (no id or name). Each overworld
-  zone with a player wants 1 to `WANDERERS_PER_ZONE` wanderers (a per-zone hash that changes hourly), at most
-  `WANDERERS_MAX` in all, the first about 20 s after the player and the next about a minute later. A zone whose
+  zone with a player wants `WANDERERS_PER_ZONE_MIN` (4) to `WANDERERS_PER_ZONE` (8) wanderers (a per-zone hash that
+  changes hourly), at most `WANDERERS_MAX` (48) in all, the first about 20 s after the player, the next ones about
+  15 s apart while the zone is below its minimum, and later ones about a minute apart. A zone whose
   players left keeps its wanderers 90 s (a reload or a zone change finds them), then they log off. Nobody real
   online: nobody plays.
-- **A session.** Setup places the wanderer 12 to 35 m from a real player of that zone at a level near theirs (−3
-  to +2 per slot; one far below catches up, one a little below gains a level now and then), and adds plain bound
+- **A session.** Setup places the wanderer 12 to 60 m from a real player of that zone at a level near theirs (−3
+  to +2 per slot). The director gives the zone the free slot whose known character is closest to that level; a
+  character's level never goes down and rises by at most 1 per session and 1 per 2 hours (kept in memory), and
+  one more than 5 above or 4 below the wanted level is retired (account reset, a new character with a new name at
+  the wanted level; a retired name rests 24 hours). Setup adds plain bound
   gear of that level for the slots a player would have filled by then. Then it enters through `/mmo/enter`, so it
   gets the World login line (§11.1) and a row in the online list (§11.6). It walks to a hunting ground of the zone
-  (a content `spots` row, by day) whose monster levels are closest to its own, along the auto-walk's A* route
+  (a content `spots` row, by day) whose monster levels are closest to its own (wanderers of a zone spread over the
+  grounds: the fewest taken first, and not the one under the player they were sent to), along the auto-walk's A* route
   (`client.md` §9.6, by stick input like a player; one shared finder for the service), and hunts monsters up to 3
   levels above its own that it meets on the way and there, loots its own drops, drinks a potion when low, rests when hurt or every few minutes, visits a
   nearby NPC now and then (and takes and turns in quests there, or a board bounty), wanders between spots within

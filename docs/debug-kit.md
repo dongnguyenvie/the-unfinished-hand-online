@@ -305,7 +305,7 @@ Around the bots' measuring window the script samples the game node's `/metrics`,
   slots. `--soft-cap N` changes it, and `--soft-cap 0` leaves it unset: the production two-thirds rule (80 of 120).
 - **`--zones-per-shard N`** sets the node's `GAME_ZONES_PER_SHARD` (not a debug setting: the zone rooms a shard takes,
   default 4). Six shards × 4 refused channels at 2000 bots (performance.md, "Capacity: measured").
-- **`--wanderers N`** also runs `rb_bin_wanderers` (mmo.md §11.7) with `WANDERERS_MAX=N`, 2 a zone, polling every
+- **`--wanderers N`** also runs `rb_bin_wanderers` (mmo.md §11.7) with `WANDERERS_MAX=N`, 1 to 2 a zone, polling every
   3 s and a line every 20 s per zone (nine times the production rate). The bots are the real players they come to; the
   script holds the bots' warmup until the wanderers are in (or none came for 90 s), and `report.md` adds the
   service's CPU and RSS. The cost of the wanderers is a run with it against the same run without.

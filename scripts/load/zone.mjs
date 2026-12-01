@@ -442,6 +442,7 @@ async function main() {
         WANDERERS_ENABLED: 'true',
         WANDERERS_MAX: n,
         WANDERERS_PER_ZONE: '2',
+        WANDERERS_PER_ZONE_MIN: '1',
         WANDERERS_POLL_S: '3',
         WANDERERS_CHAT_EVERY_S: '20',
       });
