@@ -1027,11 +1027,15 @@ pub fn salvage_yield(db: &ContentDb, item: &ItemInstance) -> SalvageYield {
     let n = 1 + item.ilvl / 15;
     let mut out = SalvageYield::new();
     match item.rarity {
+        // One soot each: the +1 to +4 re-ink needs it from level 1, so it may not wait for the
+        // level 38 monsters (mmo.md §13.6).
         Rarity::Common => {
             out.push(db.materials.find("scrap"), n);
+            out.push(db.materials.find("soot"), 1);
         }
         Rarity::Magic => {
             out.push(db.materials.find("scrap"), n + 1);
+            out.push(db.materials.find("soot"), 1);
         }
         Rarity::Rare => {
             out.push(db.materials.find("scrap"), n + 1);

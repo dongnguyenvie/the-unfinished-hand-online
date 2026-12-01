@@ -392,6 +392,15 @@ fn rpg_items_class_weapons_level_sell_salvage_and_implicits() {
             .iter()
             .any(|&(id, _)| id == mat_id("inkstone"))
     );
+    // Soot for the +1 to +4 re-ink comes from early salvage, not only from level 38 monsters.
+    let soot = |item: &ItemInstance| {
+        salvage_yield(db(), item)
+            .iter()
+            .any(|&(id, _)| id == mat_id("soot"))
+    };
+    let mut magic_staff = staff;
+    magic_staff.rarity = Rarity::Magic;
+    assert!(soot(&staff) && soot(&magic_staff) && !soot(&leg_staff));
     assert!(item_effects(db(), &staff).iter().any(|e| matches!(
         e,
         ResolvedEffect::Stat {
