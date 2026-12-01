@@ -198,9 +198,10 @@ export class ZoneImpact {
   }
 
   /**
-   * A Telegraph event: a circle of radius `size` at (x, z), or a lane of length `size` from there. A lane's direction
-   * is not on the wire: it turns with the monster, which faces its special while it winds up. `target` is the avatar
-   * aimed at, the direction of a lane whose monster is not in view.
+   * A Telegraph event: a circle of radius `size` at (x, z), or a lane of length `size` from there that reaches
+   * `halfDm` decimetres to each side. A lane's direction is not on the wire: it turns with the monster, which faces
+   * its special while it winds up. `target` is the avatar aimed at, the direction of a lane whose monster is not in
+   * view.
    */
   telegraph(
     monster: number,
@@ -211,6 +212,7 @@ export class ZoneImpact {
     size: number,
     seconds: number,
     shape: number,
+    halfDm: number,
   ): void {
     const from = this.slotKind[monster] === KIND_MONSTER ? (this.slots[monster] ?? null) : null;
     const rank = from?.rank ?? 0;
@@ -235,6 +237,7 @@ export class ZoneImpact {
       z,
       lane,
       size,
+      halfDm / 10,
       seconds,
       rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
       dirX,

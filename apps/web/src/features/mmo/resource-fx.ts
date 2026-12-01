@@ -17,6 +17,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import type { GearItem } from './economy';
+import { type Word, WordPage, WORDS } from './word-page.ts';
 
 const NONE = 0;
 const BARRIER = 1;
@@ -74,44 +75,17 @@ const DRIP_STEP = 0.2;
 const OVERCLOCK = 10;
 const OVERCLOCK_EVERY = 0.3;
 
-/** Words one hero can have down (`glyphs::GLYPH_SLOTS`). */
-const WORDS = 8;
 /** The three inks of the basics in the order a page turns them, then the Word of Binding: element, hand, colour. */
 const NIGHT = 0;
 const BINDING = 3;
-const INK_ELEMENT = [5, 1, 0, 5] as const;
 const INK_HAND = [0, 1, 2, 0] as const;
 const INK_COLOR = [FX_COLORS.INDIGO, FX_COLORS.RED, FX_COLORS.ASH, FX_COLORS.INDIGO] as const;
 /** The ink each basic primes for the next Word. */
 const PRIMES: Record<string, number> = { inkflick: NIGHT, rubric: 1, nibstroke: 2 };
-/** A Word goes off at the blast of its ink this near it: its writer stood a little off where the cast saw them. */
-const WORD_NEAR = 1.5;
 /** Seconds a Word that was read waits for its blast. */
 const READ_WAIT = 4;
 /** Seconds after a Palimpsest's release until its first reading (its `delay`). */
 const PALIMPSEST_READ = 0.6;
-
-interface Word {
-  used: boolean;
-  x: number;
-  y: number;
-  z: number;
-  ink: number;
-  size: number;
-  /** A foe stepping on it sets it off. */
-  step: boolean;
-  /** When it is written, and when it fades. */
-  from: number;
-  until: number;
-  /** Blasts it still owes to a reading; `keep`: it stays on the page after them, `spoken`: only once. */
-  reads: number;
-  keep: boolean;
-  spoken: boolean;
-  /** It flares up over this time, until its reading. */
-  flareFrom: number;
-  flareTo: number;
-  order: number;
-}
 
 export class ResourceFx {
   private readonly kind: number;
@@ -148,7 +122,8 @@ export class ResourceFx {
   private wet = 0;
   private dripAt = 0;
   private primed = NIGHT;
-  private readonly words: Word[] = [];
+  private readonly inked = new WordPage();
+  private readonly words: readonly Word[] = this.inked.words;
   private written = 0;
   /** Compute: full at the last owner frame, a fill not yet flashed, and Overclock's strokes. */
   private full = true;
@@ -161,30 +136,11 @@ export class ResourceFx {
   constructor(heroClass: string) {
     this.kind = KINDS[heroClass] ?? NONE;
     this.classRow = (content.CLASS_KEYS as readonly string[]).indexOf(heroClass);
-    for (let i = 0; i < WORDS; i++) {
-      this.words.push({
-        used: false,
-        x: 0,
-        y: 0,
-        z: 0,
-        ink: NIGHT,
-        size: 1,
-        step: false,
-        from: 0,
-        until: 0,
-        reads: 0,
-        keep: false,
-        spoken: false,
-        flareFrom: 0,
-        flareTo: 0,
-        order: 0,
-      });
-    }
   }
 
   /** A new place: nothing written or running there is left. */
   reset(): void {
-    for (let i = 0; i < WORDS; i++) (this.words[i] as Word).used = false;
+    this.inked.clear();
     this.primed = NIGHT;
     this.steadyTo = 0;
     this.clockedTo = 0;
@@ -207,37 +163,23 @@ export class ResourceFx {
     }
   }
 
-  /** A blast of the player's own at a point: the Word there that was read, or stepped on, goes off. */
+  /** A Word blast of the player's own at a point: the Word there that was read, or stepped on, goes off. */
   blast(fx: PencilFx, x: number, z: number, element: number): void {
     if (this.kind !== WET_INK) return;
-    let hit: Word | null = null;
-    let near = WORD_NEAR * WORD_NEAR;
-    for (let i = 0; i < WORDS; i++) {
-      const w = this.words[i] as Word;
-      if (!w.used || INK_ELEMENT[w.ink] !== element || (w.reads === 0 && !w.step)) continue;
-      const d = (w.x - x) * (w.x - x) + (w.z - z) * (w.z - z);
-      if (d <= near) {
-        near = d;
-        hit = w;
-      }
-    }
-    if (!hit) return;
-    this.burst(fx, hit);
-    if (hit.reads > 0) {
-      if (--hit.reads > 0) return;
-      if (hit.keep) {
-        hit.keep = false;
-        hit.flareTo = 0;
-        return;
-      }
-    }
-    hit.used = false;
+    const hit = this.inked.setOff(x, z, element, this.now);
+    if (hit) this.burst(fx, hit);
+  }
+
+  /** The player's own hero evaded or fell: a cast still winding up never writes or reads. */
+  cutShort(): void {
+    this.inked.cutShort(this.now);
   }
 
   private inkCast(skill: string, fork: number, c: SkillCastFx, floor: FxGround): void {
     const primed = PRIMES[skill];
     if (primed !== undefined) this.primed = primed;
     const from = this.now + c.delay;
+    this.inked.begin(from);
     const facing = Math.atan2(c.az - c.z, c.ax - c.x);
     if (skill === 'write_word') {
       this.write(floor, c.ax, c.az, this.primed, fork === 1 ? 1.3 : 0.9, fork === 2, from, 20, 3);
@@ -418,8 +360,11 @@ export class ResourceFx {
     this.struck = false;
     this.broke = false;
     this.now = time;
-    // The page outlives its writer: a death leaves the Words down.
-    if (this.kind === WET_INK) this.page(fx, hero.dead === true);
+    // The page outlives its writer: a death leaves the Words down, but cuts short a cast not yet released.
+    if (this.kind === WET_INK) {
+      if (hero.dead) this.cutShort();
+      this.page(fx);
+    }
     if (this.kind === NONE) return;
     if (hero.dead) {
       this.steadyTo = 0;
@@ -456,16 +401,13 @@ export class ResourceFx {
   }
 
   /** The Words down, each a held quad; one being read swells until its reading. */
-  private page(fx: PencilFx, dead: boolean): void {
+  private page(fx: PencilFx): void {
     const time = this.now;
     for (let i = 0; i < WORDS; i++) {
       const w = this.words[i] as Word;
       if (!w.used) continue;
       if (time >= w.until) w.used = false;
-      else if (time < w.from) {
-        // A death before the release: it was never written.
-        if (dead) w.used = false;
-      } else this.word(fx, w, time);
+      else if (time >= w.from) this.word(fx, w, time);
     }
   }
 

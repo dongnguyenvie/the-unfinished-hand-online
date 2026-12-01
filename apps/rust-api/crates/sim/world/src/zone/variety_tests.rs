@@ -11,9 +11,10 @@ use rb_sim_rng::Pcg32;
 
 use crate::rpg::build::CharacterSheet;
 use crate::zone::state::{AiState, NONE};
+use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::{combat, specials};
 use crate::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
-use crate::zone::world::{ZoneConfig, ZoneEventKind, ZoneWorld};
+use crate::zone::world::{ZoneConfig, ZoneEventKind, ZoneWorld, telegraph_shape};
 
 fn db() -> &'static ContentDb {
     static CONTENT: OnceLock<Content> = OnceLock::new();
@@ -296,6 +297,42 @@ fn phase_change_raises_a_barrier_and_calls_adds() {
     assert_eq!(s.w.monsters.ai[m].phase, 2);
     let l = s.w.monsters.life[m];
     assert!(l.barrier >= l.max_hp * 0.14, "a barrier of 15% went up");
+}
+
+/// The `(value, flags)` of the Telegraph monster `key` winds its special up with, and its radius.
+fn wind_up_of(key: &str) -> (u32, u8, f32) {
+    let mut s = Arena::new();
+    let m = s.spawn(key, MonsterRank::Normal, -8.0, 0.0);
+    s.start_special(m);
+    let e =
+        s.w.events()
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::Telegraph)
+            .unwrap();
+    (e.value, e.flags, s.w.monsters.info[m].radius)
+}
+
+#[test]
+fn a_lane_is_sent_as_wide_as_its_hit() {
+    // A charge reaches its body, an avatar's and 0.3 m to each side, rounded up to a decimetre.
+    let (shape, half, radius) = wind_up_of("scrawlhorn");
+    assert_eq!(shape, telegraph_shape::LANE);
+    assert_eq!(
+        f32::from(half),
+        ((radius + AVATAR_RADIUS + 0.3) * 10.0).ceil()
+    );
+    // A shot: its 0.4 m and an avatar's 0.36 m.
+    let (shape, half, _) = wind_up_of("wickmoth");
+    assert_eq!((shape, half), (telegraph_shape::LANE, 8));
+    // A volley of 3 at 0.32 rad: the outer shots 9 m out (2.98 m), and a shot's 0.76 m.
+    let (shape, half, _) = wind_up_of("candlewright");
+    assert_eq!((shape, half), (telegraph_shape::LANE, 38));
+}
+
+#[test]
+fn a_circle_carries_no_lane_width() {
+    let (shape, half, _) = wind_up_of("slaghorn");
+    assert_eq!((shape, half), (telegraph_shape::CIRCLE, 0));
 }
 
 #[test]

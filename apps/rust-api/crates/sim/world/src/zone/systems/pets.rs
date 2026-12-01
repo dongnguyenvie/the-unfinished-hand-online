@@ -935,7 +935,7 @@ fn fall(w: &mut ZoneWorld, p: usize, event: bool) {
 fn burst_on_fall(w: &mut ZoneWorld, p: usize, a: usize, n: &PetNumbers, v: f32) {
     let pet = w.pets.list[p];
     let el = def(w, pet.kind).map_or(Element::Poison, |d| d.element);
-    behaviors::blast_event(w, a as u16, pet.x, pet.z, BURST_RADIUS, el);
+    behaviors::blast_event(w, a as u16, pet.x, pet.z, BURST_RADIUS, el, 0);
     let base = minions::base(w, a, n.damage * v, n.weapon);
     for m in 0..w.monsters.used.len() {
         if behaviors::near(w, a as u16, m, pet.x, pet.z, BURST_RADIUS) {

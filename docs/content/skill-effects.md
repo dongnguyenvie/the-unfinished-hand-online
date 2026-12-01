@@ -526,10 +526,13 @@ Where the first draft was wrong, and what is built:
 - **Ids** follow the content: `write_word`, `read_aloud`, `draft_sword`, `first_draft`. The rows for the cut skills are
   gone.
 - **Words** are not in the snapshot and no event names them. `resource-fx.ts` keeps the player's own page from its casts
-  and Blasts, as `systems/glyphs.rs` writes it: the cap per cast, 20 s (Binding 25 s), the primed ink, readings, and a
-  stepped Word (Footnote, Living Word) going off. A Blast goes to the nearest Word of its ink within 1.5 m that was
-  read or can be stepped on. A cast the server cut short can leave a Word on screen that was never written, until it
-  fades; a death before the release drops it. Another hero's page is not kept: they show their last written Word.
+  and Blasts, as `systems/glyphs.rs` writes it (`word-page.ts` has the rules a test runs): the cap per cast, 20 s
+  (Binding 25 s), the primed ink, readings, and a
+  stepped Word (Footnote, Living Word) going off. Only a Blast that says it is a Word (`flags` bit 0,
+  `blast_flags::WORD`) takes one, so another blast of the same ink nearby (a Blot) leaves the page alone. It goes to
+  the nearest written Word of its ink within 1.5 m that was read or can be stepped on. An evade or a death before the
+  release puts the page back as it was before that cast: nothing it wrote, displaced or read stays changed. Another
+  hero's page is not kept: they show their last written Word.
 - **A Blot** (80+ ink) is a Blast of the sim's, so `falls` draws it for every hero, with no resource to guess. Read
   Aloud's falls among its own Words' blasts and cannot be told apart, so it only has the Blast ring.
 - **Blot** lands 400 ms after the release, not 150, and Spilling's three fall where the server throws them.
@@ -593,7 +596,8 @@ Where the first draft was wrong, and what is built:
 ## 4. Impact feedback
 
 All of this is in `apps/web/src/features/mmo/zone-impact.ts` (called from `onZoneEvents` in `mmo-zone.ts`),
-`PencilFx` and `pencil-telegraphs.ts`. It uses the events that already arrive. Nothing here changes the wire.
+`PencilFx` and `pencil-telegraphs.ts`. It uses the events that already arrive. The one wire change since is a lane's
+half-width (§4.5).
 
 ### 4.1 Hit sparks by element and crit
 
@@ -705,12 +709,17 @@ This is new: the client draws every Telegraph event (0). It follows story §8 an
 - **Circle** (`value` 0): `warnring` at `x, z`, with size `a` and life `b` seconds.
 - **Lane** (`value` 1): `warnlane` from `x, z` (the monster), with length `a` and life `b`.
   - The direction is not on the wire: `other` is the avatar aimed at, not an angle (`systems/specials.rs`
-    `telegraph()`; the event docs in the sim and netcode say otherwise and are wrong). A special sets the monster's yaw
+    `wind_up()`). A special sets the monster's yaw
     to the lane's direction and keeps it through the wind-up, so the lane turns with the drawn yaw. With the monster
     not in view it points at `other`.
-  - The lane's half-width is not on the wire either. PR B draws every lane 1 m to each side. A later change
-    should use the hit half-width the special uses in `systems/specials.rs`.
-  - If that width differs per special, that change sends it in `value` bits 8–15, in decimetres, with no layout change.
+  - The event's `flags` carry the lane's half-width in decimetres, rounded up, so the drawn lane is never narrower
+    than the hit (issue 288; `systems/specials.rs` works it out from the special's params). A circle carries 0.
+    - **Charge:** the monster's radius, an avatar's (0.36 m) and 0.3 m.
+    - **Shot:** its `r` and an avatar's radius. A boss's two side shots leave at 0.3 rad, so its lane adds how far
+      they spread over the 0.9 m drawn.
+    - **Volley:** a shot's reach, and how far the outer shots are from the middle one at the lane's 9 m. One lane
+      covers the whole fan: it is the fan's outer bound, wider than the hit near the monster, and it also covers the
+      gaps between shots.
 - **Every sender.** The event also announces plain monster swings, boss phase bursts (with no sender), guards,
   frenzies and summons. All are drawn. A death of the sender removes its shapes with no resolve.
 - **The look of the shape** (`life` runs from 0 to 1 over the countdown):

@@ -1,5 +1,23 @@
 # Decisions
 
+## Lanes as wide as their hit, and a more accurate page of Words (2026-12-01)
+
+Issue 288, in part. Spec: [skill-effects.md](content/skill-effects.md) §3.7 and §4.5. No layout change:
+`ZONE_WIRE_FINGERPRINT` is bumped because two event `flags` bytes that were 0 now mean something. Server and web
+deploy together.
+
+- **A Telegraph lane's half-width is in its `flags`,** in decimetres rounded up, not in `value` bits 8–15 as the
+  design suggested: `flags` was free, and `value` stays the plain shape the sound reads.
+- **A volley is still one lane,** as wide as its fan at the far end. The event has no direction or shot count, so
+  one lane per shot would need a wider wire record. The lane over-warns near the monster and between the shots.
+  The lane's 9 m length is unchanged, although the shots fly farther.
+- **A Word going off says so** on its Blast (`flags` bit 0). The client no longer guesses from the ink alone.
+- **A cast cut short** is read from the player's own Evade event or death, the only two ends of a wind-up in the
+  sim. The client keeps a copy of the page from before its last ink cast (`word-page.ts`). What is left: the page is
+  still rebuilt from events, so a stepped Word can differ if the writer stood off from where the cast saw them.
+- **Left open on 288:** the Tandem flash (all 8 SkillCast flag bits are taken, so it needs a wire change), and
+  other heroes' pages.
+
 ## A blow a barrier takes says "Absorbed", and Corvin's blows are his own on screen (2026-12-01)
 
 Issue 294. Spec: skill-effects.md §4.2, mmo.md §13.10. Server and web deploy together for both fixes to show; either
@@ -156,8 +174,8 @@ Issue 209, PR E ([skill-effects.md](content/skill-effects.md) §3.7, §3.8, §5)
 
 - **Words are rebuilt from events, for the player's own hero only.** No snapshot or event names a glyph.
   `resource-fx.ts` follows the player's casts and Blasts by the rules of `systems/glyphs.rs` and holds one quad per
-  Word, outside the six held marks. It can be wrong where the client is not told: a cast cut short, or a blast of the
-  same ink within 1.5 m of a Word that can be stepped on. Another hero shows only the last Word they wrote, in Night.
+  Word, outside the six held marks. It could be wrong after a cast cut short or a nearby blast of the same ink (fixed
+  by issue 288, above). Another hero shows only the last Word they wrote, in Night.
 - **Blasts and chains carry no skill,** so `falls` matches the caster, the element and a time window. Chains use PR B's
   mark of the last cast; The Red Pen's is held for its 8 s, because its basics would otherwise replace it.
 - **Hawk's Eye's marks and a lowered Steady line are drawn** (left out in PR D): crits are on Damage events, and the
