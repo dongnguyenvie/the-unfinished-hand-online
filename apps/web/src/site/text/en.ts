@@ -70,7 +70,7 @@ export const en = {
     tagline:
       'The world was drawn on paper over an older one somebody rubbed out. The ink remembers. Pick up your pencil and walk the page wider.',
     play: 'Play now',
-    playNote: 'Free, in the browser, no download. Sign in with an email code.',
+    playNote: 'Free, in the browser, no download. Sign in with an email code or a password.',
     phoneLink: 'Plays on phones too: add it to your Home Screen',
     phone: {
       title: 'Play on your phone',
@@ -87,7 +87,7 @@ export const en = {
     steps: [
       {
         title: 'Sign in',
-        body: 'Press Play now and type your email. We send a one-time code: no password to remember.',
+        body: 'Press Play now and sign in with a one-time email code, or set a password if you prefer.',
       },
       {
         title: 'Pick a realm and a hero',
@@ -114,7 +114,7 @@ export const en = {
       },
       {
         title: 'An endgame that keeps going',
-        body: 'Dungeons with keys, timed rifts with keystones, world bosses, four world tiers and seasons.',
+        body: 'Dungeons at every door, keystone and weekly rifts with ladders, ink floods, nemeses, world bosses, four world tiers and seasons.',
       },
     ],
     moreTitle: 'Read on',
@@ -161,7 +161,7 @@ export const en = {
       },
       {
         title: 'Rifts and world tiers',
-        body: 'Timed rifts with keystones up to level 150, rift ladders, and four world tiers from Adventurer to Torment.',
+        body: 'Timed keystone rifts up to level 150, a seeded weekly rift with ladders, and four world tiers from Adventurer to Torment.',
       },
       {
         title: 'Six classes',
@@ -204,7 +204,7 @@ export const en = {
   },
   classes: {
     title: 'The six classes',
-    lead: 'Every hero is one of six classes. Each has its own resource, weapons and about twenty-five skills on its skill tree, of which four go on your keys.',
+    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 18 skills on its skill tree, of which four go on your keys.',
     role: 'Role',
     resource: 'Resource',
     primary: 'Main attribute',
@@ -250,9 +250,10 @@ export const en = {
         id: 'combat',
         title: 'Combat',
         paras: [
-          'Each class fills its own resource and spends it on skills: Resolve, Focus, Breath, Rapport, Wet Ink or Compute. Basic skills give it, core skills spend it.',
-          'Watch the ground. Hatching on the ground warns of a blow before it lands: step out of it or press Space. Elites hit harder and carry extra powers; bosses fight in phases.',
-          'Levels give attribute points (C) and skill points (K). Learn skills on the tree and put them on your keys. Later, the mastery board grows your hero further.',
+          'Each class runs on its own resource: Resolve (Warden), Heat (Emberwright), Breath (Strider), Rapport (Tamer), Wet Ink (Glossator) or Compute (Cyborg). Some are pools you build or regenerate and spend; Heat and Wet Ink fill as you cast and vent or dry when you pause.',
+          'Every skill leaves its own ink effect, and ground hatching warns of incoming blows before they land (mustard for elites, red for others): step out of it or press Space. Elites and bosses show their rank in the world, hit harder and carry extra powers; bosses fight in phases.',
+          'Levels give attribute points (C) and skill points (K). Learn skills and forks on the tree—multi-rank nodes show what the next point adds—and put four on your keys. Respecs are free below level 20 (and once free after a skill update), and the mastery board grows your hero further later on.',
+          'Every class except the Tamer can invite Herald Corvin to walk beside them in Chapter 1 (as guard, archer or mender). Tamers command two active companion slots that scale with their own build and can send a companion to town to sell marked junk; Glossators can also draft sketch soldiers. An 11th equipment slot holds a mount for faster travel out of combat.',
         ],
         list: [],
       },
@@ -260,8 +261,8 @@ export const en = {
         id: 'quests',
         title: 'Quests and the journal',
         paras: [
-          'A “!” over someone means they have work for you; a “?” means they are waiting to hear from you. Your journal (J) has four tabs: Active, Story, Daily & weekly, and Done. Track a quest to see its steps on the screen and its places on the map.',
-          'The main story runs in chapters, with cutscenes along the way. The bounty board in each town gives daily and weekly work. A few doors open only when the story says so.',
+          'A “!” over someone means they have work for you; a “?” means they are waiting to hear from you. Your journal (J) has five tabs: Active, Story, Daily & weekly, Done, and Notebooks. Track a quest to see its steps on the screen and its places on the map.',
+          'The main story runs in chapters, with cutscenes along the way, and higher zones and quests open as you reach their level gates (such as Larkmeadow and the Ghost Road at level 10). The bounty board in each town gives daily and weekly work. Attune waystones as you travel to teleport back from the map—free at a waystone, or for a gold fare anywhere else, except for outlaws.',
         ],
         list: [],
       },
@@ -269,7 +270,8 @@ export const en = {
         id: 'party',
         title: 'Party, guild and chat',
         paras: [
-          'Invite up to four friends into a party of five: you share experience and kill credit, and see each other on the map. Guilds have ranks and a tag over your name. At level 10 the first chapter ends with your sorting into one of three academy houses: Studio Chalk, Studio Graphite or Studio Sepia.',
+          'Invite up to four friends into a party of five: you share experience, co-op quest packs and kill credit, and see each other on the map. Guilds have ranks and a tag over your name. At level 10 the first chapter ends with your sorting into one of three academy houses: Studio Chalk, Studio Graphite or Studio Sepia.',
+          'House reputation unlocks rare and legendary studio stock at town smiths and alchemists, and holding territory grants house members local perks such as cheaper repairs for Studio Sepia or a legendary shop row for Studio Graphite.',
           'The chat has five tabs: Say (people near you), Party, Guild, Whisper and World. Type /w Name and your message to whisper.',
         ],
         list: [],
@@ -305,7 +307,8 @@ export const en = {
         id: 'crafting',
         title: 'Crafting and upgrades',
         paras: [
-          'Salvage the gear you do not need for materials, then take them to the town’s craftspeople. The smith crafts from recipes, upgrades items up to +10, imprints a legendary power and rerolls a property. The jeweller adds sockets, sets gems in them and combines three gems into one of the next grade.',
+          'Gold, materials and tonics are picked up automatically as you walk close. Great drops—rare, legendary, unique and set gear—shine with a pencil beam on the ground, and in Settings you can filter drop labels by rarity and mark gear for your class.',
+          'Salvage gear you do not need for materials, then take them to the town’s craftspeople. The smith crafts from recipes that unlock by chapter, upgrades items up to +10, imprints aspects from your Commonplace Book and rerolls a property. The jeweller adds sockets, sets gems in them and combines three gems into one of the next grade. Both panels show prices, odds and results.',
           'Upgrades to +5 and beyond can fail, and once an item is +7 a failure drops it a level, unless you use a ward. The crafting rates page has every chance and cost.',
         ],
         list: [],
@@ -314,8 +317,9 @@ export const en = {
         id: 'endgame',
         title: 'Dungeons, rifts and world bosses',
         paras: [
-          'Dungeons are crypts and caves that end in a boss. From world tier III, elites and bosses drop keys that add powers to a dungeon’s monsters and better loot to its end.',
-          'A rift is a gallery cut for one run, open from world tier III. Open it at the rift obelisk in town with a rift key: beat its monsters to fill the bar, then beat the guardian. Win within 15 minutes to earn a keystone, and keystone rifts go up to level 150, with ladders for the fastest.',
+          'Every crypt and cave door leads into a dungeon filled with packs and a boss scaled to that zone’s level band, with a way-out pin on the map. From world tier III, elites and bosses drop keys that add powers to a dungeon’s monsters and better loot to its end.',
+          'A rift is a gallery cut for one run, open from world tier III. Open it at the rift obelisk in town with a rift key: beat its monsters to fill the bar, then beat the guardian. Win within 15 minutes to earn a keystone, and keystone rifts go up to level 150, with ladders for the fastest. A free seeded weekly rift also gives everyone the same run each week, with a chest for your first clear and a ladder for the top ten solo times.',
+          'Elites that kill you can become your nemesis—growing stronger and hunting you across the land until you bring them down for extra spoils—and rare Blot Thieves dart out of packs carrying gold, materials and gems if you catch them in time.',
           'World bosses come on a schedule: everyone who helps to bring one down gets loot, once a day per boss. Lair bosses are summoned with rare materials, for you and your party.',
         ],
         list: [],
@@ -330,9 +334,10 @@ export const en = {
       },
       {
         id: 'events',
-        title: 'Dailies and events',
+        title: 'Dailies, floods and notebooks',
         paras: [
           'The bounty board and the townsfolk have daily and weekly work. World events come round on a clock in the open world, such as a Spillover in Larkmeadow every few hours, the Inkwell rising there, or the Hanging in the Withy Fens on Sundays. A sign warns you before a world boss arrives.',
+          'Timed ink floods also sweep across whole regions for 30 minutes with denser packs, ink drops and ink chests—spend your ink drops before the flood drains away. Along the way, elites and dungeon or rift chests drop torn pages from three lore notebooks (*Bram’s Daybook*, *Margins of a Copybook* and *The Tideline Almanac*); complete a notebook in your Journal to earn its title.',
         ],
         list: [],
       },
