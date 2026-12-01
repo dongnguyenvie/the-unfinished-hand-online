@@ -54,18 +54,6 @@ No quest set `chapter_2`, the done flag of `low_tide`. Everything gated on it ne
   `make_resin_band`, `make_nib_sword`, `make_engravers_burin`, `make_kiln_gauntlets`). A character who could craft
   them with only `first_term_done` sees them locked until `chapter_2`; items already crafted are kept.
 
-## The 3D steed and mount figures are reverted for now, pending the owner's check (2026-12-01)
-
-The 3D paper steed (issue 270) and the 3D part of mounts wave 3a (issue 301: the stag and quillwing figures and the
-client's mount drawing) are taken out of the wave by the owner's decision, to be checked later. Riders are drawn as
-before: no figure under them, only the mount mark left of the name. The mount works in play as before.
-
-- **Removed:** `mount-archetypes.js`, the `mount` `PencilKind`, `PencilFx.scraps`, the `paper_steed` warm-up,
-  `?bestiary&mount` and the steed slots in `mmo-zone.ts`.
-- **Kept:** all of wave 3a's server, content and wire parts (below). The mount is still the 8th `GearLook` piece; the
-  client decodes it with the rest and draws nothing for it. `ITEM_BASE_ART.trim` is still generated and unused. No
-  wire fingerprint or content format change.
-
 ## Soot from level 5: salvage and two early monsters give it (2026-12-01)
 
 The +1 to +4 re-ink needs `soot`, but only level 38 to 45 monsters (slaghorn, bobbin sexton) and the Gall event boss
@@ -163,13 +151,33 @@ Wave 3 of the mount plan ([mmo.md §13.3](specs/mmo.md)), first part.
 
 - **The mount is the 8th `GearLook` piece**, not a new field. `GEAR_LOOK_SLOTS` gains `EquipSlot::Mount`, so the
   mount rides in the same `EntityInfo` words (the wasm view already had room for 8 pieces), `gear_digest` covers it
-  and a changed mount re-sends the info as a changed weapon does. `ZONE_WIRE_FINGERPRINT` is bumped (…001b). The
-  renderer dresses 7 pieces and, since the 3D figures were reverted (above), nothing draws the 8th.
+  and a changed mount re-sends the info as a changed weapon does. `ZONE_WIRE_FINGERPRINT` is bumped (…001b). The renderer
+  still dresses 7 pieces; `mmo-zone.ts` reads the 8th itself.
+- **Two more figures**, `ink_stag` and `quillwing`, chosen by the base's `form`. They are not in `zone-figures.ts`
+  `BASE`: only the paper steed is warmed in every zone, and another figure is asked for (`wantFigures`) when its
+  first rider is seen. On ANGLE D3D11 that first sight may hitch once, against two more programs on every loading
+  screen.
 - **Boss mounts are looks, not power.** Twelve `special` bases, one per world and lair boss, with a `trim` pencil
   (new, mounts only). The roll is per earning avatar at `own_chance` 1.5 %, on its own stream, beside the ordinary
   mount drop and without pity.
 - **Not in this part.** Achievement rewards are skipped: the game has no achievement system to hang them on. The
   stable (mounts kept per account, out of the bag) and dye from materials are wave 3b, a separate PR.
+
+## Mounts get one 3D look, the paper steed, drawn by the client from the MOUNTED bit (2026-12-01)
+
+Wave 2 of the mount plan ([mmo.md §13.3](specs/mmo.md)). A riding avatar is drawn on a folded paper horse
+(`packages/renderer-three/src/pencil/mount-archetypes.js`, original work), with no wire, contract or server change.
+
+- **One look for everyone.** Other clients only receive the `MOUNTED` zone flag, not the mount's base, so a per-mount
+  look (the ink stag, the quillwing) would need a wire field. That waits for wave 3; until then every rider sits on
+  the paper steed.
+- **A new `PencilKind`, `mount`.** The steed is its own figure under the rider, in the same instance list. It casts a
+  shadow but `pickEntity` skips it, so a click on a steed never targets anything; the rider stays the pick.
+- **The client owns the ride's look.** `mmo-zone.ts` keeps one steed per wire slot, made on that slot's first ride and
+  reused (no allocation per frame), lifts the rider by 0.62 m, holds the rider's walk blend at 0 and gives the steed
+  its own walk cycle. Getting down (not dying) spawns `PencilFx.scraps`.
+- **Warmed in every zone.** `paper_steed` joins `zone-figures.ts` `BASE`, since any hero may ride anywhere: one more
+  figure program on the loading screen.
 
 ## Mounts wave 1: a quest steed, two mounts per smith, world boss pity (2026-12-01)
 
@@ -617,6 +625,7 @@ Issue 209 PR A ([skill-effects.md](content/skill-effects.md)).
   the design's 15 %: folding them cannot save that much ([performance](performance.md#skill-effect-shapes-issue-209-pr-a-2026-12-01)).
   The Windows compile is still to be measured.
 
+
 ## Glossator kit: written Words (2026-12-01)
 
 Issue 264 ([classes.md §8 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 34, one past the base: the content
@@ -932,6 +941,7 @@ list of `rules` (`CONTENT_FORMAT_VERSION` 31). The old `regen`, `on_hurt` and `d
 - The Emberwright passive Conduit (resource regen) would do nothing on a fill: it now raises `resourceGen` (more Heat
   per fire cast). Its bar colour is the Heat orange.
 
+
 ## Ink flood: a sim schedule of its own table, announced by every room, ink on the character (2026-12-01)
 
 Issue 196, mmo.md §14.11.
@@ -1026,6 +1036,7 @@ Issue 204. Eight rules are parameters of the existing behaviours (`content/skill
   and on Smoke Pouch's second fork (Vanish). Turn the Page keeps its current two forks: its class forks (Dog-Ear,
   Page Turner) need `inscribe` and charges, which come in a later PR. Choking Smoke was already the class fork.
   Numbers are first values, not balance-tested.
+
 
 ## The skill tree says what the next point adds (2026-12-01)
 

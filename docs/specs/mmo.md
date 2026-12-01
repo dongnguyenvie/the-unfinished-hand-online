@@ -1755,9 +1755,11 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
   and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
   rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
-  flag and draw a mount mark left of the name. The mount is the 8th piece of an avatar's `GearLook` in its
-  `EntityInfo`. There is no 3D mount model for now: the one that was built (issues 270 and 301) is reverted until the
-  owner has checked it ([decisions](../decisions.md)), so the client draws nothing for the 8th piece.
+  flag and draw a mount mark left of the name. Every client draws a rider on its 3D mount (`mount-archetypes.js`): the
+  form of the mount's base picks the figure (`steed` a folded paper horse, `stag` a paper deer with antlers,
+  `quillbird` a great bird with quill wings), its `tint` and `trim` the two pencils. The mount is the 8th piece of an
+  avatar's `GearLook` in its `EntityInfo`. The rider sits 0.62 m up and stops walking, the mount grows in on mounting
+  and bursts into paper scraps on getting down.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
