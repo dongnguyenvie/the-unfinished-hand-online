@@ -10,6 +10,7 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::http::header::HeaderName;
 use rb_kernel_core::{AppError, FieldError, codes};
 use rb_kernel_http::{HttpResult, RequestContext};
 use serde::Deserialize;
@@ -17,6 +18,10 @@ use utoipa::ToSchema;
 
 use crate::app::UseCases;
 use crate::domain::ReportInput;
+
+/// The web page is cross-origin isolated (`Cross-Origin-Embedder-Policy: require-corp`): without this header the
+/// response to a beacon, a no-cors request, is blocked and the console logs an error for every report.
+const CORP: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
 
 /// The most bytes a report may take.
 pub(crate) const MAX_BODY: usize = 4 * 1024;
@@ -129,7 +134,7 @@ pub(super) async fn perf_report(
     State(cases): State<Arc<UseCases>>,
     ctx: RequestContext,
     body: Bytes,
-) -> HttpResult<StatusCode> {
+) -> HttpResult<([(HeaderName, &'static str); 1], StatusCode)> {
     cases.admit(&ctx.client.ip).await?;
     if body.len() > MAX_BODY {
         return Err(
@@ -144,7 +149,7 @@ pub(super) async fn perf_report(
         }
     })?;
     cases.submit(&input.into()).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(([(CORP, "cross-origin")], StatusCode::NO_CONTENT))
 }
 
 #[cfg(test)]
@@ -195,6 +200,27 @@ mod tests {
         assert_eq!(stored.len(), 1);
         assert_eq!(stored[0].play_seconds, 600);
         assert_eq!(stored[0].hitch_causes.as_ref().unwrap()["shader"], 2);
+    }
+
+    #[tokio::test]
+    async fn a_stored_report_may_be_read_by_a_cross_origin_isolated_page() {
+        use tower::ServiceExt;
+        let c = cases(FakeRepo::new(), limits(100, 100));
+        let (router, _) = rb_kernel_http::OpenApiRouter::new()
+            .nest("/v1", crate::http::router(c))
+            .split_for_parts();
+        let req = axum::http::Request::builder()
+            .method("POST")
+            .uri("/v1/perf/reports")
+            .header("content-type", "text/plain")
+            .body(axum::body::Body::from(body().to_string()))
+            .unwrap();
+        let res = router.oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 204);
+        assert_eq!(
+            res.headers()["cross-origin-resource-policy"],
+            "cross-origin"
+        );
     }
 
     #[tokio::test]
