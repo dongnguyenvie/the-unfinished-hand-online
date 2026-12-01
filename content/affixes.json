@@ -217,7 +217,7 @@
     "scale": "pct",
     "slots": ["weapon", "amulet", "gloves", "ring"],
     "weight": 4,
-    "classes": ["emberwright", "glossator"]
+    "classes": ["emberwright"]
   },
   {
     "id": "dmgStorm",

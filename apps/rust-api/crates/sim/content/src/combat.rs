@@ -22,7 +22,9 @@ closed!(When {
     ResourceLow,
     Healthy,
     Injured,
-    Barrier
+    Barrier,
+    // At its max: a fill that overflows is held there (Overheated, #261).
+    ResourceFull
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.
@@ -65,6 +67,33 @@ pub enum TriggerAction {
     Barrier {
         pct: Num,
         duration: Num,
+    },
+    /// Draws weak sketch soldiers (#189): `count` of `pet` (a [`PetPool::Sketch`] kind), at
+    /// `power` of their own life and damage, for `duration` seconds, at most `cap` of them at
+    /// once from triggers.
+    Sketch {
+        pet: PetId,
+        #[serde(default = "one")]
+        count: u8,
+        cap: u8,
+        power: Num,
+        duration: Num,
+        /// Above 0, only for a foe killed within this many metres of one of the owner's
+        /// soldiers; the new soldier is drawn where the foe fell (Pentimento).
+        #[serde(default)]
+        near: f32,
+    },
+    /// `on: kill` only: when the foe that died held `status`, copies it (its full length and
+    /// potency) onto the `count` foes nearest within `radius` (Bloodrage).
+    Spread {
+        status: StatusId,
+        count: u8,
+        radius: f32,
+    },
+    /// Casts `skill` for free at what the triggering cast aimed at: no cost, no cooldown and
+    /// no cast triggers, with the owner's ranks in it if any (The Red Pen).
+    Cast {
+        skill: SkillId,
     },
 }
 
@@ -129,12 +158,16 @@ pub enum Effect {
         when: Option<When>,
         actions: Vec<TriggerAction>,
     },
+    /// `skill` deals `element` instead of its own: its hits, its marks and its element tag.
+    Element { skill: SkillId, element: Element },
 }
 
 closed!(
-    /// The 17 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
-    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally }
+    /// The 19 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
+    /// `swap` trades places with a companion, a soldier or a monster; `inscribe` writes glyphs
+    /// on the ground (`classes.md` §2.2).
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe }
 );
 closed!(Anim {
     Swing,
@@ -182,6 +215,10 @@ pub struct SkillDef {
     /// The companion a `summon` skill sketches to life.
     #[serde(default)]
     pub pet: Option<PetId>,
+    /// A second kind a `summon` skill of sketch soldiers draws beside `pet` (its `escorts`
+    /// parameter says how many).
+    #[serde(default)]
+    pub escort: Option<PetId>,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -208,19 +245,105 @@ pub struct KeyPassiveDef {
     pub icon: String,
 }
 
+/// How a class resource fills (`docs/content/classes.md` §2.1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceKind {
+    /// Starts full (or empty, `start_full`); casts spend it with `cost` (the mana of old).
+    #[default]
+    Pool,
+    /// Starts at 0; casts add to it (`fill`) and some skills empty it (`vent`, `consume`).
+    Fill,
+}
+
+/// Which quiet a [`ResourceRule::Decay`] counts from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Idle {
+    /// Seconds without damage taken; a cast caps them at 2 (the Warden's out-of-combat decay).
+    #[default]
+    Calm,
+    /// Seconds since the last cast (Heat, Wet Ink drying).
+    Cast,
+}
+
+/// One rule of a class resource: a closed list, data parameters (`classes.md` §2.1).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResourceRule {
+    /// Regenerates `per_s` a second (the class base of the `resourceRegen` stat).
+    Regen { per_s: f32 },
+    /// Each % of life lost to a hit gives `per_pct`.
+    OnHurt { per_pct: f32 },
+    /// After `after` seconds of quiet (`idle`), loses `per_s` a second.
+    Decay {
+        after: f32,
+        per_s: f32,
+        #[serde(default)]
+        idle: Idle,
+    },
+    /// Regen is multiplied by `mul` after `after` seconds without damage taken.
+    Unhurt { after: f32, mul: f32 },
+    /// Each hit taken (not damage over time) removes `amount`.
+    HurtLoss { amount: f32 },
+    /// A companion's (or soldier's) hit gives `amount`, at most once every `icd` seconds.
+    OnPetHit { amount: f32, icd: f32 },
+    /// Each point spent (`cost`, `consume`) gives Barrier worth `barrier` of max life for
+    /// `duration` seconds.
+    OnSpend { barrier: f32, duration: f32 },
+    /// Reaching the max applies `status` for `seconds`: nothing is gained, nothing decays and
+    /// each cast burns `burn` of max life; then the resource empties. A vent or consume ends it.
+    Overflow {
+        status: StatusId,
+        seconds: f32,
+        #[serde(default)]
+        burn: f32,
+    },
+    /// Under `below` of the max, casts take `slow` longer (1 + slow).
+    Throttle { below: f32, slow: f32 },
+    /// A cast of `element` gets `per_point` crit chance for each point held when it starts
+    /// (Heat: storm leaves it alone and reads it).
+    PointCrit { element: Element, per_point: f32 },
+    /// Steady: at `above` of the max when a cast starts, or while `status` holds (a skill gave
+    /// it), the cast gets `crit` crit chance and a core projectile goes through `pierce` more
+    /// foes.
+    Steady {
+        above: f32,
+        crit: f32,
+        pierce: u8,
+        status: StatusId,
+    },
+}
+
 /// A class resource (text `class.<id>.resource`).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResourceDef {
     pub max: f32,
-    pub regen: f32,
+    #[serde(default)]
+    pub kind: ResourceKind,
     pub start_full: bool,
     #[serde(default)]
-    pub on_hurt: Option<f32>,
-    /// `[after seconds, per second]`.
-    #[serde(default)]
-    pub decay: Option<[f32; 2]>,
+    pub rules: Vec<ResourceRule>,
     pub color: Rgb,
+}
+
+impl ResourceDef {
+    /// The `regen` rule's rate, 0 without one.
+    pub fn regen(&self) -> f32 {
+        self.rules
+            .iter()
+            .find_map(|r| match *r {
+                ResourceRule::Regen { per_s } => Some(per_s),
+                _ => None,
+            })
+            .unwrap_or(0.0)
+    }
+
+    /// The first rule `f` picks.
+    pub fn rule<T>(&self, f: impl Fn(&ResourceRule) -> Option<T>) -> Option<T> {
+        self.rules.iter().find_map(f)
+    }
 }
 
 /// A class (text `class.<id>.name`, `.tagline`, `.about`). Skills, passives and keys name their
@@ -257,7 +380,7 @@ pub struct ClusterDef {
 
 closed!(StatusKind { Debuff, Buff });
 closed!(Stacking { Refresh, Stack });
-closed!(Cc { Stop, Slow });
+closed!(Cc { Stop, Slow, Taunt });
 
 /// A stat change while a status holds: `value` is a [`Num`] of potency (`x`) or stacks.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -278,6 +401,10 @@ pub struct CastBonus {
     pub more: Option<f32>,
     #[serde(default)]
     pub crit: Option<f32>,
+    /// The missiles go through this many more foes. A bonus with `pierce` is only for a
+    /// `projectile` cast: no other cast uses it up.
+    #[serde(default)]
+    pub pierce: Option<u8>,
     pub consume: bool,
 }
 
@@ -299,6 +426,10 @@ pub struct StatusDef {
     pub mods: Vec<StatMod>,
     #[serde(default)]
     pub cast_bonus: Option<CastBonus>,
+    /// Effects that hold while the status does, gathered into the build like a passive's
+    /// (The Red Pen). A [`Num`] reads the status's potency (`x`).
+    #[serde(default)]
+    pub effects: Vec<Effect>,
     #[serde(default)]
     pub tint: Option<Rgb>,
 }
@@ -346,8 +477,24 @@ closed!(
     PetPerk { Cleave, Pierce, Burst, Shield }
 );
 
-/// A tamer companion (text `pet.<id>.name`, `.desc`; `docs/content/variety.md`). Numbers at
-/// level 1 and per tamer level: `value = base + per_level · (level − 1)`.
+/// Which pool a companion kind is drawn into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PetPool {
+    /// A Tamer companion: a roster entry of the keeper, re-sketched on a timer, bonded and saved.
+    #[default]
+    Pet,
+    /// A sketch soldier (#189): its own cap, apart from the Tamer's slots; it fades after
+    /// `fade` seconds or on a fall, never comes back on its own and is never saved.
+    Sketch,
+}
+
+const fn whole() -> f32 {
+    1.0
+}
+
+/// A companion or sketch soldier (text `pet.<id>.name`, `.desc`; `docs/content/variety.md`).
+/// Numbers at level 1 and per owner level: `value = base + per_level · (level − 1)`.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PetDef {
@@ -372,14 +519,61 @@ pub struct PetDef {
     pub cooldown: f32,
     /// Threat its damage draws onto itself, as a multiple of the damage.
     pub taunt: f32,
-    /// Seconds before a fallen companion is sketched again.
+    /// Seconds before a fallen companion is sketched again (`pet` pool only).
+    #[serde(default)]
     pub resummon: f32,
-    /// The most of this kind one tamer keeps at once (the build's slots cap it too).
+    /// The most of this kind one owner keeps at once: a Tamer's companions (the build's slots
+    /// cap them too) or a skill's sketch soldiers (an ultimate draws outside it).
     pub cap: u8,
+    #[serde(default)]
+    pub pool: PetPool,
+    /// Seconds a sketch soldier lasts (`sketch` pool only).
+    #[serde(default)]
+    pub fade: f32,
+    /// The share of the minion weapon share (`minions::WEAPON_SHARE`) each of its hits adds.
+    #[serde(default = "whole")]
+    pub weapon_share: f32,
     /// The pencil look: the archetype draws these three colours.
     pub pencils: [Rgb; 3],
     pub scale: f32,
     /// What its Tamer aspect makes it do, if any (#203).
     #[serde(default)]
     pub perk: Option<PetPerk>,
+}
+
+/// Roles of the story companion (`content/companions.json`, one row each, mmo.md §13.10).
+pub const COMPANION_ROLES: usize = 3;
+/// Tree nodes one role has at most (a save keeps the picks as bits).
+pub const COMPANION_NODES: usize = 5;
+
+closed!(
+    /// What one node of a companion's tree adds. `Cleave`, `Pierce` and `Shield` are the
+    /// Tamer aspects' perks with the node's value as their share.
+    CompanionEffect { Life, Damage, Armor, Haste, Taunt, Mend, Cleave, Pierce, Shield }
+);
+
+/// One node of a role's tree.
+#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionNodeDef {
+    /// The key a save names it by.
+    #[serde(rename = "id")]
+    pub key: String,
+    pub effect: CompanionEffect,
+    /// A fraction: +20 % is 0.2.
+    pub value: f32,
+    /// Indices of earlier nodes, any one of which opens this one; empty for a root.
+    #[serde(default)]
+    pub requires: Vec<u8>,
+}
+
+/// One role of the story companion: how it fights, and its tree.
+#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    /// The body the companion runtime drives (`cap`, `perk` and `pencils` are not used).
+    pub body: PetDef,
+    pub nodes: Vec<CompanionNodeDef>,
 }

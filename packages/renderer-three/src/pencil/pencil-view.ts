@@ -4,7 +4,7 @@
 // pose is a per-figure Float32Array, the site blips are cached.
 import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
-import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
+import { ARCHETYPES, INSTANCE_FLOATS, RANK_FLAG } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
@@ -15,9 +15,10 @@ import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
-import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
+import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
+import { putRankRings } from './rank-rings';
 import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
@@ -96,6 +97,12 @@ export interface Biome {
   monsters?: [string, number][];
 }
 
+/** What `navigator.getBattery()` gives (the Battery Status API, not in every browser's types). */
+interface BatteryLike {
+  charging: boolean;
+  addEventListener(type: 'chargingchange', fn: () => void): void;
+}
+
 /** The Graphics setting (Settings): 'auto' adapts the resolution to the frame time; the others are fixed. */
 export type PencilGraphics = 'auto' | 'high' | 'medium' | 'low';
 
@@ -109,6 +116,11 @@ export interface PencilViewOptions {
   compact?: boolean;
   /** The D3D11 shader forms: the world pass in two stages, a figure's march in one loop (renderer.js). For tests. */
   worldSplit?: boolean;
+  /**
+   * Which figures march in one loop (passes/entities.js ENT_ONE_LOOP): 'all', 'large' (the default on ANGLE D3D11) or
+   * 'none' (elsewhere). For the shader bench.
+   */
+  entLoop?: 'all' | 'large' | 'none';
 }
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
@@ -137,8 +149,14 @@ export interface RenderProfile {
    */
   sprites: { marched: number; cached: number; live: number; marchShare: number };
   gpuTimer: boolean;
-  /** What adapt() reads as the frame's GPU ms (the whole-frame timer query, smoothed). */
+  /** What adapt() reads as the frame's GPU ms (the whole-frame timer query or fence probe, smoothed). */
   adaptGpu: number;
+  /**
+   * Graphics 'auto' (renderer.js adapt, issue 170): ms it may still move the scale (0: held), what the next settle
+   * point does (-1, 0, 1), its GPU budget in ms, the highest scale it may take, and whether the GPU reads as integrated
+   * and the browser says it runs on battery.
+   */
+  auto: { settleMs: number; want: number; budgetMs: number; max: number; integrated: boolean; battery: boolean };
   /** How the passes were timed: 'fence' (the default), 'query' or 'cpu' (not timed; `gpu` is all 0). */
   timerMode: string;
   /**
@@ -149,6 +167,11 @@ export interface RenderProfile {
 }
 
 const PROFILE_FRAMES = 4096;
+/** The longest hit pause, and the shortest time from the end of one to the start of the next. */
+const PAUSE_MAX_MS = 120;
+const PAUSE_APART_S = 0.4;
+/** The strongest camera shake (the offset is shake² × 0.35 m). */
+const SHAKE_MAX = 0.4;
 
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
@@ -178,6 +201,8 @@ export class PencilView {
   readonly fx = new PencilFx();
   /** The auto-walk trail and the map pin (pencil-guide.ts). */
   readonly guide = new PencilGuide();
+  /** The game's own held quads, put again every frame after the particles (the class resource on the hero). */
+  heldMarks: { draw(fx: PencilFx, player: PencilEntity, time: number): void } | null = null;
   /** Follows the scene's target with a ground ring. */
   private mark: Particle | null = null;
   private markFollow: PencilEntity | null = null;
@@ -196,6 +221,13 @@ export class PencilView {
   private readonly ambient: AmbientContext;
   private readonly addPropLight: (p: Prop) => void;
   private tick = -1;
+  // The hit pause (`pause()`), seconds: how much is left, and how long until another may start.
+  private pauseLeft = 0;
+  private pauseGap = 0;
+  /** This frame is inside a hit pause: the figures keep their drawing. */
+  private held = false;
+  /** The Settings switch "Screen shake and hit pause": off, `pause` and `shake` do nothing. */
+  impactMotion = true;
   /** Frames drawn since the view was made (0 while its programs compile: the loading screen waits for one). */
   framesDrawn = 0;
   // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
@@ -216,7 +248,20 @@ export class PencilView {
       graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
       worldSplit: opts.worldSplit,
+      entLoop: opts.entLoop,
     });
+    // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
+    // Firefox do not, and nothing changes there.
+    const nav = (typeof navigator === 'undefined' ? null : navigator) as
+      (Navigator & { getBattery?: () => Promise<BatteryLike> }) | null;
+    nav?.getBattery?.().then(
+      (b) => {
+        const on = (): void => this.renderer.setBattery(!b.charging);
+        on();
+        b.addEventListener('chargingchange', on);
+      },
+      () => {},
+    );
     this.gear = new GearPass(this.renderer.gl);
     this.sprites = new SpriteCache(this.renderer.gl);
     // Every program compiles from the start, in the background where the browser can (issue 119); both draw into the
@@ -294,6 +339,8 @@ export class PencilView {
     }
     this.world = world;
     this.renderer.setWorld(world);
+    // What a cast of the old ground left waiting is not drawn on the new one.
+    this.fx.casts.clear();
     this.siteCount = 0;
     this.sitesAt[0] = Infinity;
     this.sitesAt[1] = Infinity;
@@ -332,6 +379,15 @@ export class PencilView {
    */
   setNightCap(cap: number): void {
     this.nightCap = Math.min(1, Math.max(0, cap));
+  }
+
+  /**
+   * A settle point for Graphics 'auto' (renderer.js settle, issue 170): `zone` when a zone loads (the scale may move for
+   * a few seconds), otherwise a menu, the map or the window put aside (only the change play asked for is made). In
+   * play 'auto' holds its scale; the canvas' pixel ratio changes only here. Nothing in the other settings.
+   */
+  settle(zone: boolean): void {
+    this.renderer.settle(zone);
   }
 
   /** The frame-rate cap the page draws at (0: none), for 'auto' (renderer.js setFrameCap). */
@@ -453,6 +509,28 @@ export class PencilView {
     if (this.renderer.lost) fn();
   }
 
+  /**
+   * A hit pause (docs/content/skill-effects.md §4.3), a picture-only stop of up to 120 ms: effects, figure poses and
+   * floaters hold, while the camera and the world clock run on. Refused (false) with `impactMotion` off, for a still
+   * camera and within 400 ms of the last one. The caller does not ask for one while its own hero dashes or leaps.
+   */
+  pause(ms: number): boolean {
+    if (!this.impactMotion || this.camera.still || this.pauseGap > 0 || !(ms > 0)) return false;
+    this.pauseLeft = Math.min(ms, PAUSE_MAX_MS) / 1000;
+    this.pauseGap = this.pauseLeft + PAUSE_APART_S;
+    return true;
+  }
+
+  /** Shakes the camera by `amount` (§4.3): a stronger shake takes over, none adds up. */
+  shake(amount: number): void {
+    if (this.impactMotion) this.camera.shake = Math.max(this.camera.shake, Math.min(amount, SHAKE_MAX));
+  }
+
+  /** A hit pause is running: what moves over the picture (the floating numbers) holds too. */
+  get hitPaused(): boolean {
+    return this.pauseLeft > 0;
+  }
+
   /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
     if (!this.renderer.ready()) return;
@@ -470,7 +548,16 @@ export class PencilView {
     a.z = p.z;
     a.night = this.env.hourNight;
     a.particles = biome.particles;
-    this.fx.update(real, a);
+    const stopped = Math.min(this.pauseLeft, real);
+    this.pauseLeft -= stopped;
+    this.pauseGap = Math.max(0, this.pauseGap - real);
+    this.held = stopped > 0;
+    this.fx.low = r.quality === 'low';
+    this.fx.update(real - stopped, a);
+    if (this.fx.shakeAsked > 0) {
+      this.shake(this.fx.shakeAsked);
+      this.fx.shakeAsked = 0;
+    }
 
     r.worldTex.update(p.x, p.z, 2);
     const focus = scene.focus;
@@ -536,6 +623,14 @@ export class PencilView {
       sprites: this.sprites.readStats(t.ent.width * t.ent.height),
       gpuTimer: r.passTimer.available,
       adaptGpu: r.perf.gpu,
+      auto: {
+        settleMs: r.perf.settle,
+        want: r.perf.want,
+        budgetMs: r.budget,
+        max: r.autoMax,
+        integrated: r.integrated,
+        battery: r.onBattery,
+      },
       timerMode: r.passTimer.on ? r.passTimer.mode : 'cpu',
       held: (() => {
         const h = r.held.read();
@@ -639,8 +734,8 @@ export class PencilView {
     const ents = scene.entities;
     const time = scene.time;
     const tick = Math.floor(time * 12);
-    const newDrawing = tick !== this.tick;
-    this.tick = tick;
+    const newDrawing = !this.held && tick !== this.tick;
+    if (!this.held) this.tick = tick;
     f.timeTwos = tick / 12;
     let casters = 0;
     const N = WORLD.CHUNK;
@@ -709,7 +804,8 @@ export class PencilView {
       d[o + 8] = e.seed;
       d[o + 9] = e.flash;
       d[o + 10] = e.shade;
-      d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0);
+      const rank = e.kind === 'monster' ? e.rank : 0;
+      d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0) + RANK_FLAG * rank;
       const t = e.tint;
       const k = t ? 0.45 : 0;
       d[o + 12] = c[0][0] + (t ? (t[0] - c[0][0]) * k : 0);
@@ -782,6 +878,8 @@ export class PencilView {
     this.guide.drawWorld(this.fx, this.surfaceOf, p.x, p.z, time);
     const focus = cam.target as V3;
     putDropBeams(this.fx, ents, focus[0], focus[2], this.renderer.quality === 'low');
+    putRankRings(this.fx, ents, focus[0], focus[2]);
+    this.heldMarks?.draw(this.fx, p, time);
     this.minimap(scene);
     return f;
   }
@@ -880,15 +978,22 @@ export class PencilView {
       this.markFollow = null;
     }
     if (t && !t.dead && !this.mark && t.kind !== 'drop') {
-      this.mark = this.fx.spawn('mark', t.x, t.y, t.z, {
-        size: t.radius * 2.1 + 0.25,
-        color: t.kind === 'monster' ? MARK_FOE : MARK_FRIEND,
-        ground: true,
-        hold: true,
-        follow: t,
-        dy: 0.1,
-        alpha: 1.2,
-      });
+      this.mark = this.fx.spawn(
+        'mark',
+        t.x,
+        t.y,
+        t.z,
+        {
+          size: t.radius * 2.1 + 0.25,
+          color: t.kind === 'monster' ? MARK_FOE : MARK_FRIEND,
+          ground: true,
+          hold: true,
+          follow: t,
+          dy: 0.1,
+          alpha: 1.2,
+        },
+        FX_RESERVED,
+      );
       this.markFollow = t;
     }
   }
@@ -909,6 +1014,10 @@ export class PencilView {
     }
     // Then the way out and the guide: the minimap holds 32 blips, and these matter more than a far camp or a crowd.
     if (scene.exit) mm.add(scene.exit, 2, 4.5);
+    const chests = scene.inkChests;
+    if (chests) {
+      for (let i = 0; i < chests.length; i++) mm.add(chests[i] as { x: number; z: number }, 10, 4.2);
+    }
     const rect = mm.rect;
     this.guide.drawMap(mm, p.x, p.z, (rect[2] as number) * (rect[3] as number));
     const sx = p.x - this.sitesAt[0];

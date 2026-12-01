@@ -27,6 +27,10 @@ pub(crate) fn fill_up(w: &mut ZoneWorld, a: usize) {
     l.hp = l.max_hp;
     l.resource = if full { max_res } else { 0.0 };
     l.calm = 10.0;
+    l.hurt_t = 10.0;
+    l.cast_t = 10.0;
+    l.overflow = 0.0;
+    l.no_burn = 0.0;
 }
 
 /// The respawn system.
@@ -80,6 +84,10 @@ fn revive(w: &mut ZoneWorld, a: usize) {
     l.resource = if full { max_res * 0.5 } else { 0.0 };
     l.invuln = RESPAWN_INVULN;
     l.calm = 10.0;
+    l.hurt_t = 10.0;
+    l.cast_t = 10.0;
+    l.overflow = 0.0;
+    l.no_burn = 0.0;
     skills::waystone_refill(w, a);
     pvp::revived(w, a);
     w.events

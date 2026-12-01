@@ -3,11 +3,23 @@
 // pool, so after warm-up a frame allocates nothing.
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAM_FX } from './drop-beams';
+import { RANK_FX } from './rank-rings';
 import { GLYPH_FX } from './pencil-glyphs';
+import { SkillSchedule } from './skill-schedule';
+import { TelegraphBook } from './pencil-telegraphs';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
 const MAX = 900;
 const MAX_LIGHTS = 32;
+/**
+ * Spawn bands (docs/content/skill-effects.md §6.2): `spawn` hands out a particle while fewer than this many are live,
+ * so a crowd's decoration can never block a mark the player has to read. Reserved: telegraphs, the own hero's held
+ * marks, Words, the Barrier ring. Normal: area marks of a recipe, hit and kill bursts. Decor: every thin scatter and
+ * other heroes' wind-ups.
+ */
+export const FX_RESERVED = MAX;
+export const FX_NORMAL = 780;
+export const FX_DECOR = 640;
 const C = (r: number, g: number, b: number): Vec3 => [r / 255, g / 255, b / 255];
 
 export const FX_COLORS = {
@@ -23,6 +35,11 @@ export const FX_COLORS = {
   INK: C(74, 77, 94),
   VIOLET: C(150, 120, 190),
   POISON: C(132, 170, 80),
+  CYAN: C(86, 200, 222),
+  INDIGO: C(66, 72, 150),
+  OCHRE: C(196, 142, 72),
+  CHAR: C(64, 52, 46),
+  ASH: C(150, 146, 140),
 } as const;
 const { GOLD, WHITE, DUST, SKY, LEAFY, FLAME } = FX_COLORS;
 
@@ -50,8 +67,10 @@ export type FxType =
   | 'hex'
   | 'bit'
   | 'shock'
+  | 'laser'
   | (typeof GLYPH_FX)[number]
-  | (typeof BEAM_FX)[number];
+  | (typeof BEAM_FX)[number]
+  | (typeof RANK_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -77,8 +96,10 @@ const FX_IDS: readonly FxType[] = [
   'hex',
   'bit',
   'shock',
+  'laser',
   ...GLYPH_FX,
   ...BEAM_FX,
+  ...RANK_FX,
 ];
 
 export interface FxOpts {
@@ -100,6 +121,10 @@ export interface FxOpts {
   dy?: number;
   hold?: boolean;
   sway?: number;
+  /** Seconds this stays as a held mark (docs/content/skill-effects.md §3.2): drawn complete, then it fades. */
+  held?: number;
+  /** The avatar slot whose held mark it is, for `releaseHeld`. */
+  owner?: number;
 }
 
 export interface Particle {
@@ -127,6 +152,9 @@ export interface Particle {
   hold: boolean;
   seed: number;
   sway: number;
+  /** Seconds left of a timed hold, 0 for none. */
+  left: number;
+  owner: number;
 }
 
 export interface FxLight {
@@ -149,7 +177,75 @@ export interface AmbientContext {
   surface(x: number, z: number): number;
 }
 
+/** The elements of a Damage event, in order: physical, fire, frost, storm, poison, shadow. */
+export const ELEMENT_FX: readonly Vec3[] = [
+  FX_COLORS.WHITE,
+  FX_COLORS.FLAME,
+  FX_COLORS.FROST,
+  FX_COLORS.SKY,
+  FX_COLORS.POISON,
+  FX_COLORS.VIOLET,
+];
+
+/** The forms of a hit (`PencilFx.hit`). */
+export const HIT_CRIT = 1;
+/** A tick of damage over time: loose strokes only, half as many. */
+export const HIT_DOT = 2;
+export const HIT_BLOCKED = 4;
+/** An element crit that lights the ground: the own hero's, or one on its target. */
+export const HIT_LIGHT = 8;
+/** Hits a frame that draw their loose strokes; the rest draw their stamp alone (§6.3). */
+const SPARK_HITS = 24;
+
+/** The stamp and the loose strokes of a hit of one element (§4.1). */
+interface HitLook {
+  shape: FxType;
+  size: number;
+  life: number;
+  bit: FxType;
+  count: number;
+  /** The strokes' own colour, in place of the hit's. */
+  bitColor: Vec3 | null;
+  /** How the strokes move: thrown like sparks, rising like ash, or dripping. */
+  gravity: number;
+  rise: number;
+}
+
+const look = (
+  shape: FxType,
+  size: number,
+  life: number,
+  bit: FxType,
+  count: number,
+  gravity = 9,
+  rise = 1,
+  bitColor: Vec3 | null = null,
+): HitLook => ({ shape, size, life, bit, count, gravity, rise, bitColor });
+
+// By element. A stamp other than the burst stands upright over the struck figure.
+const HIT_LOOKS: readonly HitLook[] = [
+  look('burst', 0.6, 0.2, 'spark', 4),
+  look('flames', 0.5, 0.25, 'bit', 3, -3, 0.8, FX_COLORS.ASH),
+  look('snowflake', 0.45, 0.3, 'bit', 3),
+  look('asterisk', 0.45, 0.18, 'spark', 4),
+  look('burst', 0.5, 0.2, 'mote', 4, 6, 0.4),
+  look('inkblot', 0.4, 0.25, 'bit', 3),
+];
+
 const NO_OPTS: FxOpts = {};
+/** The point of its life a timed hold is drawn at: every shape is complete there and none has begun to fade. */
+const HELD_POSE = 0.5;
+/** A held mark that ends plays its shape's own fade, from here, over this many seconds. */
+const FADE_FROM = 0.76;
+const FADE_S = 0.35;
+
+function endHold(p: Particle): void {
+  p.left = 0;
+  p.owner = -1;
+  p.hold = false;
+  p.life = FADE_FROM;
+  p.max = FADE_S / (1 - FADE_FROM);
+}
 /** An upright quad's axis pitch (fx.js FX_VS `iMore.w`). */
 const UP = Math.PI / 2;
 
@@ -158,8 +254,16 @@ const UP = Math.PI / 2;
  * marks, beams and every telegraph are always drawn.
  */
 const THIN: readonly FxType[] = ['mote', 'leaf', 'spark', 'puff', 'bit', 'streak'];
+export function isThinFx(type: FxType): boolean {
+  return THIN.includes(type);
+}
 /** Beyond this distance from the camera's focus (squared), thin particles are kept at half the density. */
 const FAR2 = 30 * 30;
+/**
+ * The most THIN particles kept in a frame before the Graphics setting's density (issue 170): in a crowd's fight past
+ * it, each is kept by its seed at THIN_MAX over their number, so the fx pass costs no more than this many sparks.
+ */
+const THIN_MAX = 240;
 
 /** The camera, as `write()` reads it: position, axes and the tangents of the half field of view. */
 export interface FxView {
@@ -180,17 +284,46 @@ export class PencilFx {
   readonly lights: FxLight[] = [];
   private ambientTimer = 0;
   private readonly T = new Map<FxType, number>();
+  /** Skill casts waiting on the effects' clock, and the on-hit windows (skill-vfx.ts). */
+  readonly casts = new SkillSchedule();
+  /** The countdowns on the ground (pencil-telegraphs.ts). */
+  readonly warns = new TelegraphBook();
+  /** The camera shake asked for since the view last took it (`shake`). */
+  shakeAsked = 0;
+  /** Hits drawn since the last step, for SPARK_HITS. */
+  private hits = 0;
+  /** One options object for the impact effects, which run many times a frame. */
+  private readonly impact: Required<Omit<FxOpts, 'follow' | 'dy' | 'hold' | 'sway' | 'spin' | 'held' | 'owner'>> = {
+    size: 0,
+    life: 0,
+    color: WHITE,
+    alpha: 1,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    grow: 0,
+    gravity: 0,
+    drag: 0,
+    rot: 0,
+    ground: false,
+    aspect: 1,
+  };
+  /** Graphics Low, set by the view each frame: some marks of other heroes are left out. */
+  low = false;
 
   /** 1 for a type in THIN, by type number. */
   private readonly thin = new Uint8Array(256);
+  /** The share of THIN particles THIN_MAX leaves (1: all); falls at once, comes back over about a second. */
+  private crowd = 1;
 
   constructor() {
     for (const id of FX_IDS) this.T.set(id, fxType(id) as number);
     for (const id of THIN) this.thin[this.T.get(id) as number] = 1;
   }
 
-  spawn(type: FxType, x: number, y: number, z: number, o: FxOpts = NO_OPTS): Particle | null {
-    if (this.live.length >= MAX) return null;
+  /** A new particle, or null when `band` (FX_RESERVED, FX_NORMAL, FX_DECOR) is full. */
+  spawn(type: FxType, x: number, y: number, z: number, o: FxOpts = NO_OPTS, band: number = FX_NORMAL): Particle | null {
+    if (this.live.length >= band) return null;
     const p = this.pool.pop() ?? ({} as Particle);
     p.type = this.T.get(type) ?? 0;
     p.x = x;
@@ -216,8 +349,30 @@ export class PencilFx {
     p.hold = o.hold ?? false;
     p.seed = Math.random();
     p.sway = o.sway ?? 0;
+    p.left = o.held ?? 0;
+    p.owner = p.left > 0 ? (o.owner ?? -1) : -1;
+    if (p.left > 0) {
+      p.hold = true;
+      p.life = HELD_POSE;
+    }
     this.live.push(p);
     return p;
+  }
+
+  /** Ends the held marks of the avatar in slot `owner`: its next set takes their place. */
+  releaseHeld(owner: number): void {
+    for (let i = 0; i < this.live.length; i++) {
+      const p = this.live[i] as Particle;
+      if (p.left > 0 && p.owner === owner) endHold(p);
+    }
+  }
+
+  /** Ends `owner`'s held marks within `r` of a point: the one mark there is used up (a sprung trap). */
+  releaseHeldAt(owner: number, x: number, z: number, r: number): void {
+    for (let i = 0; i < this.live.length; i++) {
+      const p = this.live[i] as Particle;
+      if (p.left > 0 && p.owner === owner && (p.x - x) ** 2 + (p.z - z) ** 2 <= r * r) endHold(p);
+    }
   }
 
   release(p: Particle | null | undefined): void {
@@ -245,7 +400,9 @@ export class PencilFx {
     for (let i = 0; i < live.length; i++) {
       const p = live[i] as Particle;
       if (!p.hold) p.life += dt / p.max;
-      if (p.life >= 1 || (p.follow && p.follow.dead && !p.hold)) {
+      else if (p.left > 0 && (p.left -= dt) <= 0) endHold(p);
+      // A timed hold goes with the figure it follows; an untimed one waits for its `release`.
+      if (p.life >= 1 || (p.follow && p.follow.dead && (!p.hold || p.left > 0))) {
         this.pool.push(p);
         continue;
       }
@@ -278,6 +435,10 @@ export class PencilFx {
       else this.lightPool.push(l);
     }
     this.lights.length = lw;
+    // After the pool has stepped, so a stamp that comes due is drawn from its start.
+    this.casts.step(dt, this);
+    this.warns.step(this);
+    this.hits = 0;
     if (amb) this.ambient(dt, amb);
   }
 
@@ -286,23 +447,39 @@ export class PencilFx {
     this.live.length = 0;
     for (const l of this.lights) this.lightPool.push(l);
     this.lights.length = 0;
+    this.casts.clear();
+    this.warns.clear();
+    this.shakeAsked = 0;
+  }
+
+  /** Asks the camera to shake (§4.3). Asks never add up: the view takes the largest. */
+  shake(amount: number): void {
+    if (amount > this.shakeAsked) this.shakeAsked = amount;
   }
 
   /**
    * Packs the particles to draw. With `view`, a particle wholly off screen is left out (its quad's bounding sphere is
    * outside the frustum: the picture is the same). `density` below 1 (the Graphics setting) keeps that share of the
-   * THIN particles, half of it beyond 30 m from the focus, chosen by each particle's seed so none flickers.
+   * THIN particles, half of it beyond 30 m from the focus, chosen by each particle's seed so none flickers. Past
+   * THIN_MAX of them (a crowd's fight) that share shrinks too.
    */
   write(density = 1, view: FxView | null = null): void {
     const d = this.data;
     const live = this.live;
+    let thinLive = 0;
+    for (let i = 0; i < live.length; i++) thinLive += this.thin[(live[i] as Particle).type] as number;
+    const crowd = thinLive > THIN_MAX ? THIN_MAX / thinLive : 1;
+    this.crowd = crowd < this.crowd ? crowd : this.crowd + (crowd - this.crowd) * 0.05;
+    // Back to exactly 1 once near it: below 1 the far particles would stay at half the density.
+    if (this.crowd > 0.995) this.crowd = 1;
+    const keep = density * this.crowd;
     let n = 0;
     for (let i = 0; i < live.length; i++) {
       const p = live[i] as Particle;
-      if (density < 1 && this.thin[p.type] && view) {
+      if (keep < 1 && this.thin[p.type] && view) {
         const dx = p.x - (view.target[0] as number);
         const dz = p.z - (view.target[2] as number);
-        if (p.seed >= (dx * dx + dz * dz > FAR2 ? density * 0.5 : density)) continue;
+        if (p.seed >= (dx * dx + dz * dz > FAR2 ? keep * 0.5 : keep)) continue;
       }
       if (view && !this.inView(p, view)) continue;
       const o = n++ * FX_FLOATS;
@@ -328,7 +505,8 @@ export class PencilFx {
 
   /**
    * Adds one held quad after `write`, for a mark placed again every frame (the auto-walk guide, pencil-guide.ts): no
-   * particle, so nothing to release. False when the list is full.
+   * particle, so nothing to release. `life` is the point of its shape's life it is drawn at: a shape that draws itself
+   * on needs one past its drawing. False when the list is full.
    */
   put(
     type: FxType,
@@ -342,6 +520,7 @@ export class PencilFx {
     alpha: number,
     ground: boolean,
     seed: number,
+    life = 0,
   ): boolean {
     if (this.count >= MAX) return false;
     const d = this.data;
@@ -351,7 +530,7 @@ export class PencilFx {
     d[o + 2] = z;
     d[o + 3] = size;
     d[o + 4] = this.T.get(type) ?? 0;
-    d[o + 5] = 0;
+    d[o + 5] = life;
     d[o + 6] = seed;
     d[o + 7] = rot;
     d[o + 8] = color[0];
@@ -418,25 +597,128 @@ export class PencilFx {
     return x - z * tx <= r * Math.sqrt(1 + tx * tx) && y - z * ty <= r * Math.sqrt(1 + ty * ty);
   }
 
-  hit(x: number, y: number, z: number, color: Vec3 = WHITE, big = false): void {
-    this.spawn('burst', x, y, z, { size: big ? 1.1 : 0.7, life: 0.22, color, rot: Math.random() * 6 });
-    const n = big ? 9 : 5;
+  /**
+   * A hit at (x, y, z) (§4.1). `element` -1 is the plain burst, for a hit taken, in `color`; 0 to 5 draw that
+   * element's stamp and strokes in `color`. `form` is a mix of the HIT_ bits.
+   */
+  hit(x: number, y: number, z: number, element = -1, color: Vec3 = WHITE, form = 0): void {
+    if (form & HIT_BLOCKED) {
+      this.spawn('hex', x, y, z, this.stamp(0.4, 0.2, WHITE));
+      return;
+    }
+    const crit = (form & HIT_CRIT) !== 0;
+    const dot = (form & HIT_DOT) !== 0;
+    const sparks = this.hits++ < SPARK_HITS;
+    const kind = element < 0 ? undefined : HIT_LOOKS[element];
+    if (!kind) {
+      if (!dot) {
+        const o = this.stamp(crit ? 1.1 : 0.7, 0.22, color);
+        o.rot = Math.random() * 6;
+        this.spawn('burst', x, y, z, o);
+      }
+      if (!sparks) return;
+      const n = crit ? 9 : 5;
+      this.scatter('spark', x, y, z, dot ? n >> 1 : n, color, 9, 1);
+      if (!dot) this.light(x, y, z, crit ? 5 : 3.5, 0.14);
+      return;
+    }
+    if (!dot) {
+      // First, so the crit's spikes lie behind the element's stamp.
+      if (crit && sparks) this.spawn('spikes', x, y, z, this.stamp(1, 0.22, color));
+      const o = this.stamp(kind.size, kind.life, color);
+      if (kind.shape === 'burst') o.rot = Math.random() * 6;
+      this.spawn(kind.shape, x, y, z, o);
+      if (crit && sparks && form & HIT_LIGHT) this.light(x, y, z, 4, 0.12);
+    }
+    if (!sparks) return;
+    const n = dot ? (kind.count + 1) >> 1 : crit ? kind.count * 2 : kind.count;
+    this.scatter(kind.bit, x, y, z, n, kind.bitColor ?? color, kind.gravity, kind.rise);
+  }
+
+  /** A drawn cut across a struck figure at (x, y, z): the story companion's blow. */
+  stroke(x: number, y: number, z: number, color: Vec3): void {
+    const o = this.stamp(1.2, 0.28, color);
+    o.rot = Math.random() * 6;
+    this.spawn('slash', x, y, z, o);
+  }
+
+  /** An elite's or a boss's death at (x, z) on the ground at `y` (§4.4). */
+  killBurst(x: number, y: number, z: number, boss: boolean): void {
+    const k = boss ? 1.5 : 1;
+    const ground = y + 0.08;
+    let o = this.stamp(2.4 * k, 0.45, WHITE);
+    o.ground = true;
+    o.grow = k;
+    this.spawn('ring', x, ground, z, o);
+    o = this.stamp(1.4 * k, 1.2, FX_COLORS.INK);
+    o.ground = true;
+    o.rot = Math.random() * 6;
+    this.spawn('inkblot', x, ground, z, o);
+    if (boss) {
+      o = this.stamp(4, 0.5, FX_COLORS.INK);
+      o.ground = true;
+      this.spawn('shock', x, ground, z, o);
+      this.spawn('spikes', x, y + 1.5, z, this.stamp(2.2, 0.3, GOLD));
+    }
+    const streaks = boss ? 16 : 10;
+    for (let i = 0; i < streaks; i++) {
+      const a = ((i + Math.random() * 0.5) / streaks) * 6.283;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      o = this.stamp(0.12 * k, 0.35, WHITE);
+      o.ground = true;
+      o.aspect = 5;
+      o.rot = Math.atan2(cos, sin);
+      o.vx = cos * 6;
+      o.vz = sin * 6;
+      this.spawn('streak', x + cos, y + 0.5, z + sin, o, FX_DECOR);
+    }
+    this.scatter('bit', x, y + 0.9, z, boss ? 10 : 6, GOLD, 9, 1.4);
+    this.light(x, y + 1, z, boss ? 9 : 6, boss ? 0.35 : 0.25);
+  }
+
+  /** The shared options set for one still quad. */
+  private stamp(size: number, life: number, color: Vec3): PencilFx['impact'] {
+    const o = this.impact;
+    o.size = size;
+    o.life = life;
+    o.color = color;
+    o.vx = 0;
+    o.vy = 0;
+    o.vz = 0;
+    o.grow = 0;
+    o.gravity = 0;
+    o.drag = 0;
+    o.rot = 0;
+    o.ground = false;
+    o.aspect = 1;
+    return o;
+  }
+
+  /** `n` loose strokes thrown out from a point. */
+  private scatter(
+    type: FxType,
+    x: number,
+    y: number,
+    z: number,
+    n: number,
+    color: Vec3,
+    gravity: number,
+    rise: number,
+  ): void {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283;
       const s = 2.5 + Math.random() * 3.5;
-      this.spawn('spark', x, y, z, {
-        size: 0.16 + Math.random() * 0.14,
-        life: 0.25 + Math.random() * 0.2,
-        color,
-        vx: Math.cos(a) * s,
-        vy: 1 + Math.random() * 3,
-        vz: Math.sin(a) * s,
-        gravity: 9,
-        drag: 2,
-        rot: a,
-      });
+      const size = type === 'mote' ? 0.07 + Math.random() * 0.05 : 0.16 + Math.random() * 0.14;
+      const o = this.stamp(size, 0.25 + Math.random() * 0.2, color);
+      o.vx = Math.cos(a) * s;
+      o.vy = (1 + Math.random() * 3) * rise;
+      o.vz = Math.sin(a) * s;
+      o.gravity = gravity;
+      o.drag = 2;
+      o.rot = a;
+      this.spawn(type, x, y, z, o, FX_DECOR);
     }
-    this.light(x, y, z, big ? 5 : 3.5, 0.14);
   }
 
   slash(e: PencilEntity, radius: number, color: Vec3 = WHITE): void {

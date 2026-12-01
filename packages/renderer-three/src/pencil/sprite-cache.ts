@@ -17,14 +17,18 @@ import { glsl } from './vendor/gfx/shaderlib.js';
 import type { PencilEntity } from './pencil-types';
 
 const F = INSTANCE_FLOATS;
-/** Figures staged per frame (as many as the view draws). */
-export const MAX_STAGED = 512;
+/**
+ * Figures staged per frame (as many as the view draws). Past it a figure is marched live every frame: a long fight's
+ * loot on the ground (600 to 700 drops in the perf bench's boss scene) made the entity pass 18 to 22 ms on the 780M at
+ * 512 (issue 170). The arrays are made once.
+ */
+export const MAX_STAGED = 1024;
 
 /** Copies `n` floats from src[so] to dst[d], with no subarray view (a new object per call). */
 export function copyFloats(dst: Float32Array, d: number, src: Float32Array, so: number, n: number): void {
   for (let k = 0; k < n; k++) dst[d + k] = src[so + k] as number;
 }
-const MAX_SLOTS = 512;
+const MAX_SLOTS = 1024;
 /** The atlas is this wide, and 2048 or 4096 high by the entity target's size (atlasFor). */
 const ATLAS_W = 4096;
 /** Cell sides, px (about 15% apart). A figure whose box is larger than the last is drawn live. */

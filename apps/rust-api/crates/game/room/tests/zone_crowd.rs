@@ -134,6 +134,7 @@ fn record(i: usize, (x, z): (f32, f32)) -> Box<AvatarRecord> {
         pk: Default::default(),
         cup_points: 0,
         pets: rb_sim_world::zone::systems::pets::PetSave::EMPTY,
+        companion: Default::default(),
     })
 }
 

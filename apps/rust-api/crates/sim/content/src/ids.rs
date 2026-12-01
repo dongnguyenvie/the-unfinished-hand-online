@@ -61,6 +61,8 @@ pub enum Kind {
     ItemSet,
     /// A tamer companion (`content/pets.json`).
     Pet,
+    /// A role of the story companion (`content/companions.json`).
+    Companion,
     /// A lore notebook of torn pages (`content/notebooks.json`).
     Notebook,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
@@ -69,7 +71,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 48] = [
+    pub const TABLES: [Kind; 49] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -117,6 +119,7 @@ impl Kind {
         Kind::Season,
         Kind::ItemSet,
         Kind::Pet,
+        Kind::Companion,
         Kind::Notebook,
     ];
 
@@ -170,6 +173,7 @@ impl Kind {
             Kind::Season => "season",
             Kind::ItemSet => "item_set",
             Kind::Pet => "pet",
+            Kind::Companion => "companion",
             Kind::Notebook => "notebook",
             Kind::Local => "local",
         }

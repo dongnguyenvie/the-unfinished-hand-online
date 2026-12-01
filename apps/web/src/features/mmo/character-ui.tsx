@@ -22,7 +22,7 @@ function Line({ k, v }: { k: MessageKey; v: string }) {
 }
 
 /** The two saved loadouts: a skill bar and the worn gear. Points and ranks are the same in both. */
-function Loadouts({ e, c }: { e: Economy; c: ContentText }) {
+export function Loadouts({ e, c }: { e: Economy; c: ContentText }) {
   const skillName = (id: number): string => text(c, `skill.${content.SKILL_KEYS[id] ?? ''}.name`);
   return (
     <div data-testid="loadouts">

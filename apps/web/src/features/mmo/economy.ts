@@ -15,6 +15,7 @@ import {
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
+import { COMPANION_GEAR } from './companion';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
 
 export const BAG_SLOTS = 33;
@@ -22,6 +23,8 @@ export const WORN_SLOTS = 11;
 const WORN_AT = BAG_SLOTS;
 const BUYBACK_AT = WORN_AT + WORN_SLOTS;
 const BUYBACK_SLOTS = 12;
+/** The story companion's gear slots (`SLOT_COMPANION`): its weapon and its relic. */
+const COMPANION_AT = BUYBACK_AT + BUYBACK_SLOTS;
 const SHOP_AT = 64;
 const SHOP_SLOTS = 16;
 const ITEM_BYTES = 96;
@@ -140,7 +143,8 @@ export interface ForgeNote {
 const OP_UPGRADE = 0x0404;
 
 /** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
-export type Panel = '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
+export type Panel =
+  '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder' | 'companion';
 export type ShopTab = 'buy' | 'sell' | 'craft';
 export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
 
@@ -229,6 +233,8 @@ export class Economy {
   readonly bag = signal<readonly (GearItem | null)[]>([]);
   readonly worn = signal<readonly (GearItem | null)[]>([]);
   readonly buyback = signal<readonly (GearItem | null)[]>([]);
+  /** The story companion's weapon and relic. */
+  readonly companionGear = signal<readonly (GearItem | null)[]>([]);
   readonly stock = signal<readonly (GearItem | null)[]>([]);
   readonly counts = signal<Counts>({ materials: [], gems: [] });
   readonly attrs = signal<readonly number[]>([0, 0, 0, 0]);
@@ -242,6 +248,9 @@ export class Economy {
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
   readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
+  /** The skills changed and the points came back for free; false again once a skill is learned. */
+  readonly treeRefunded = signal(false);
+  private refundTold = false;
   /** The aspect codex (the Commonplace Book, mmo.md §13.6): learned `ASPECT_KEYS` rows, ascending. */
   readonly codex = signal<readonly number[]>([]);
   readonly level = signal(1);
@@ -327,6 +336,12 @@ export class Economy {
       todayS: words[MEDITATION_AT + 1] ?? 0,
       capS: words[MEDITATION_AT + 2] ?? 0,
     };
+    // A spare bit of the meditation byte (`meditation_flags::TREE_REFUNDED`).
+    const treeRefunded = (flags & 4) !== 0;
+    if (treeRefunded && !this.refundTold) {
+      this.refundTold = true;
+      showToast(t('skills.respec.free'), '', 7);
+    }
     const codex: number[] = [];
     for (let k = 0; k < GEAR_CODEX_WORDS; k++) {
       const bits = words[CODEX_AT + k] ?? 0;
@@ -337,10 +352,12 @@ export class Economy {
     batch(() => {
       this.loadouts.value = loadouts;
       this.meditation.value = meditation;
+      this.treeRefunded.value = treeRefunded;
       if (codexChanged) this.codex.value = codex;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
+      this.companionGear.value = range(items, COMPANION_AT, COMPANION_GEAR);
       this.stock.value = range(items, SHOP_AT, SHOP_SLOTS);
       this.counts.value = { materials, gems };
       this.attrs.value = attrs;
@@ -459,6 +476,11 @@ export class Economy {
   unequip(slot: number): void {
     this.send({ kind: 'inventory', op: 1, a: slot - WORN_AT, b: 0xffff });
     this.picked.value = -1;
+  }
+
+  /** A story companion step: 6 role, 7 learn node, 8 reset, 9 give bag item, 10 take back gear slot. */
+  companion(op: number, a = 0): void {
+    this.send({ kind: 'inventory', op, a, b: 0 });
   }
 
   sort(): void {

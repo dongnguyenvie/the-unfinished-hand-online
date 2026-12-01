@@ -408,6 +408,47 @@ fn companions_attack_the_owners_target_and_the_owner_gets_the_kill() {
     assert!(bond.xp > 0 || bond.level > 1, "bond xp from the kill");
 }
 
+/// Rapport (#205, `on_pet_hit`): companion hits fill it beyond what regen alone gives.
+#[test]
+fn companion_hits_build_rapport() {
+    let mut w = world_on(&OW_1_0, 4);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Boss, 30, x + 7.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    w.tick();
+    let hp = w.avatars().life[a as usize].max_hp;
+    w.set_vitals(a, hp, 0.0);
+    let n = 80;
+    let mut pet_hits = 0;
+    for _ in 0..n {
+        w.tick();
+        pet_hits += w
+            .events()
+            .iter()
+            .filter(|e| {
+                e.kind == ZoneEventKind::Damage
+                    && e.actor == a
+                    && e.other == m.slot
+                    && e.flags & (event_flags::TO_MONSTER | event_flags::DOT)
+                        == event_flags::TO_MONSTER
+            })
+            .count();
+    }
+    let regen = w.avatars().build[a as usize].derived.resource_regen * 1.6 * n as f32 * w.dt();
+    let got = w.avatars().life[a as usize].resource;
+    assert!(pet_hits >= 2, "{pet_hits} companion hits");
+    assert!(
+        got > regen + 2.0,
+        "{got} Rapport, regen alone gives {regen:.1}"
+    );
+}
+
 #[test]
 fn a_hound_draws_the_monster_falls_and_is_sketched_again() {
     let mut w = world_on(&OW_1_0, 5);
@@ -498,6 +539,29 @@ fn heel_calls_them_back_and_guards() {
     ticks(&mut w, 60);
     assert!(dist_to_owner(&w, a, p) < 4.0, "{}", dist_to_owner(&w, a, p));
     assert_eq!(w.pet_owner(a).unwrap().order, PetOrder::Guard);
+}
+
+#[test]
+fn the_heel_skill_recalls_the_companions_at_once() {
+    let mut w = world_on(&OW_1_0, 7);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 20);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Normal, 70, x + 11.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    cmd(&mut w, a, ZoneCommandKind::Stop);
+    let p = live(&w, a)[0].0;
+    assert!(until(&mut w, 60, |w| dist_to_owner(w, a, p) > 7.0));
+    cast(&mut w, a, 4, None, None);
+    // The cast takes 0.3 s: too short to walk that far back.
+    ticks(&mut w, 7);
+    assert!(dist_to_owner(&w, a, p) < 3.0, "{}", dist_to_owner(&w, a, p));
+    assert!(w.avatars().life[a as usize].barrier > 0.0);
+    assert!(w.pets().get(p).unwrap().barrier > 0.0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -909,7 +973,7 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
         }
     }
     eprintln!("duels: {report:#?}");
-    // The numbers in docs/content/variety.md come from this run (3 of 12 at `PVP_SCALE` 0.17):
+    // The numbers in docs/content/variety.md come from this run (4 of 12 at `PVP_SCALE` 0.17):
     // a tamer and its hound are an even match for a warden at most, never the favourite.
     assert!(wins <= 6, "the tamer won {wins} of 12: {report:?}");
 }

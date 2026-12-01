@@ -10,6 +10,12 @@ export const TAB_RANGE = 40;
 export const PICK_RANGE_DEFAULT = 11;
 /** The least reach a skill key picks within, as the server's assist does (`max(range, 8)`). */
 export const PICK_RANGE_MIN = 8;
+/** A new pick on touch looks no farther: a phone shows less of the world than a desktop. */
+export const PICK_RANGE_TOUCH = 9;
+/** How far past the pick range a current target is still held: a step back must not swap it. */
+export const LEASH_SLACK = 3;
+/** The least reach that counts as fighting: a melee swing's range plus a monster's radius. */
+export const MELEE_REACH = 3;
 
 /** The live monsters in view this frame, by wire slot and place; `sx`/`sy` and `seen` are filled by `markSeen`. */
 export class Foes {
@@ -55,21 +61,26 @@ export class Foes {
     return -1;
   }
 
-  /** Marks which entries `onScreen(x, z)` says are drawn (Tab picks among those). */
+  /** Marks which entries `onScreen(x, z)` says are drawn (Tab, and every pick on touch, take those). */
   markSeen(onScreen: (x: number, z: number) => boolean): void {
     for (let i = 0; i < this.n; i++) this.seen[i] = onScreen(this.x[i] as number, this.z[i] as number) ? 1 : 0;
   }
 }
 
+/** How far a new pick looks for an action that picks within `range` on desktop. */
+export function pickRange(range: number, touch: boolean): number {
+  return touch ? Math.min(range, PICK_RANGE_TOUCH) : range;
+}
+
 /**
- * The monster to fight: `keep` (the current target's slot, or -1) while it is still a live monster in view, else the
- * nearest one within `range` of the hero. The wire slot, or -1 when there is none.
+ * The nearest monster within `range` of the hero, only one drawn on the screen with `seenOnly` (`markSeen`). The wire
+ * slot, or -1 when there is none.
  */
-export function nearestFoe(foes: Foes, hx: number, hz: number, range: number, keep: number): number {
-  if (keep >= 0 && foes.indexOf(keep) >= 0) return keep;
+export function nearestFoe(foes: Foes, hx: number, hz: number, range: number, seenOnly = false): number {
   let best = -1;
   let bestD = range * range;
   for (let i = 0; i < foes.n; i++) {
+    if (seenOnly && !foes.seen[i]) continue;
     const dx = (foes.x[i] as number) - hx;
     const dz = (foes.z[i] as number) - hz;
     const d = dx * dx + dz * dz;
@@ -79,6 +90,38 @@ export function nearestFoe(foes: Foes, hx: number, hz: number, range: number, ke
     }
   }
   return best;
+}
+
+/**
+ * The monster an action fights. `range` is what the action picks within on desktop, `reach` the range of its skill (0
+ * for none), `keep` the current target's slot or -1. On `touch` the pick is shorter and only a monster on the screen
+ * counts (`markSeen` first). The current target, tapped or picked, stays:
+ * - while it is within the skill's reach (at least `MELEE_REACH`, never past the pick range or the leash);
+ * - beyond that, while no other monster is within the reach and it is within the leash: the pick range plus
+ *   `LEASH_SLACK`, never more than `PICK_RANGE_DEFAULT + LEASH_SLACK`.
+ * Otherwise the nearest monster within the pick range; with none, still the current one while it is a live monster in
+ * view. The wire slot, or -1 when there is none.
+ */
+export function keepOrPick(
+  foes: Foes,
+  hx: number,
+  hz: number,
+  range: number,
+  reach: number,
+  keep: number,
+  touch: boolean,
+): number {
+  const within = pickRange(range, touch);
+  const best = nearestFoe(foes, hx, hz, within, touch);
+  const at = keep >= 0 ? foes.indexOf(keep) : -1;
+  if (at < 0) return best;
+  if (best < 0 || best === keep) return keep;
+  const d = Math.hypot((foes.x[at] as number) - hx, (foes.z[at] as number) - hz);
+  const leash = Math.min(within, PICK_RANGE_DEFAULT) + LEASH_SLACK;
+  if (d > leash || (touch && !foes.seen[at])) return best;
+  const fight = Math.min(Math.max(reach, MELEE_REACH), within, leash);
+  if (d <= fight) return keep;
+  return nearestFoe(foes, hx, hz, fight, touch) >= 0 ? best : keep;
 }
 
 /**

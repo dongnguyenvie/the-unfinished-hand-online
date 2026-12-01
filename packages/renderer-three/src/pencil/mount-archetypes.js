@@ -92,7 +92,7 @@ void entSurf(vec3 p, float mat, inout Surf s) {
 registerArchetype({
   id: 'ink_stag',
   boundY: 0.95,
-  boundR: 1.0,
+  boundR: 1.15,
   steps: 52,
   glsl: glsl`
 float sBob, sNod, sFlick;
