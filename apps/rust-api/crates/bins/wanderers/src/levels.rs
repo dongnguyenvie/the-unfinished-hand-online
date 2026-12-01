@@ -16,6 +16,8 @@ pub const BAND_BELOW: u16 = 4;
 pub const GROWTH_GAP_US: u64 = 2 * 3_600_000_000;
 /// A retired name is not given to a new character for this long (µs; 24 hours).
 pub const NAME_REST_US: u64 = 24 * 3_600_000_000;
+/// When every name rests, this many of the longest-retired are offered.
+const OLDEST_TRIED: usize = 8;
 /// The cost of a slot whose level is unknown (after a restart, or another realm): worse than any
 /// character inside the band, but usable.
 pub const UNKNOWN_COST: u16 = BAND_ABOVE + 1;
@@ -139,6 +141,23 @@ impl Roster {
         self.retired
             .get(&lower)
             .is_none_or(|at| now_us.saturating_sub(*at) >= NAME_REST_US)
+    }
+
+    /// The names of `pool` a new character may take: free ones; when none is (24 slots and a
+    /// day of retirements can use up a small pool), the few retired longest ago that no slot
+    /// holds, rather than none.
+    pub fn candidates<'a>(&self, pool: &'a [String], now_us: u64) -> Vec<&'a String> {
+        let free: Vec<&String> = pool.iter().filter(|n| self.name_free(n, now_us)).collect();
+        if !free.is_empty() {
+            return free;
+        }
+        let mut old: Vec<(&String, u64)> = pool
+            .iter()
+            .filter(|n| !self.held.values().any(|h| h.name.eq_ignore_ascii_case(n)))
+            .filter_map(|n| self.retired.get(&n.to_lowercase()).map(|at| (n, *at)))
+            .collect();
+        old.sort_by_key(|(_, at)| *at);
+        old.into_iter().take(OLDEST_TRIED).map(|(n, _)| n).collect()
     }
 
     /// How badly slot `slot` fits a player who wants level `want` in `realm`: the distance of
@@ -287,6 +306,31 @@ mod tests {
         assert!(!roster.name_free("Bao Ngoc", 28 * H));
         assert!(roster.name_free("Bao Ngoc", 29 * H));
         assert!(roster.name_free("Khanh", 6 * H));
+    }
+
+    #[test]
+    fn a_small_pool_falls_back_to_the_oldest_retired_name() {
+        let pool: Vec<String> = ["A", "B", "C", "D"].map(String::from).to_vec();
+        let mut roster = Roster::default();
+        roster.record(
+            0,
+            Held {
+                realm: 0,
+                level: 5,
+                name: "D".to_owned(),
+                last_up_us: None,
+            },
+        );
+        assert_eq!(roster.candidates(&pool, 0).len(), 3);
+        roster.retire(9, "B", 2 * H);
+        roster.retire(9, "A", 3 * H);
+        roster.retire(9, "C", H);
+        // Only the held D and the retired are left: the oldest retired first, never the held one.
+        let got = roster.candidates(&pool, 4 * H);
+        assert_eq!(got, vec!["C", "B", "A"]);
+        // A day on, the first is free again, and it alone is offered.
+        let got = roster.candidates(&pool, 25 * H + 1);
+        assert_eq!(got, vec!["C"]);
     }
 
     #[test]

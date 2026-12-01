@@ -139,6 +139,10 @@ struct Mind {
     lang: Lang,
     name: String,
     zone: String,
+    slot: u16,
+    realm: u16,
+    /// Where the real player this wanderer was sent to stood on entry (its zone only).
+    player_at: Option<(f32, f32)>,
     next_us: u64,
     held: InputFrame,
     hold_until_us: u64,
@@ -213,6 +217,9 @@ impl Mind {
             lang,
             name: name.to_owned(),
             zone: zone.to_owned(),
+            slot: 0,
+            realm: 0,
+            player_at: None,
             next_us: 0,
             held: InputFrame::default(),
             hold_until_us: 0,
@@ -339,6 +346,9 @@ pub async fn run(
         sh.cfg.chat_every_s,
         now,
     );
+    mind.slot = slot;
+    mind.realm = target.realm;
+    mind.player_at = Some(target.near);
     let session_us = rng.around(
         sh.cfg
             .session_min
@@ -356,6 +366,7 @@ pub async fn run(
                 Ok(e) => {
                     mind.zone.clone_from(&e.zone_key);
                     mind.home = None;
+                    mind.player_at = None;
                     mind.spot = None;
                     entry = e;
                 }
@@ -386,6 +397,7 @@ pub async fn run(
     // Levels gained by playing are kept: the slot's character never goes down.
     sh.roster()
         .observe(slot, u16::from(client.owner().level), sh.now_us());
+    sh.release_ground(slot);
     tracing::info!(slot, name = %character.name, "wanderer: logs off");
 }
 
@@ -511,18 +523,11 @@ async fn fresh_token(sh: &Shared, slot: u16) -> Option<String> {
     }
 }
 
-/// A new character with a name from the pool: not one retired in the last day, nor one another
-/// slot holds; another when the API says it is taken.
+/// A new character with a name from the pool: not one retired in the last day, nor one a slot
+/// holds (the longest-retired when none else is left); another when the API says it is taken.
 async fn create(sh: &Shared, token: &str, realm: u16, rng: &mut Rng) -> Option<Char> {
     let now = sh.now_us();
-    let mut names: Vec<&String> = {
-        let roster = sh.roster();
-        sh.pool
-            .names
-            .iter()
-            .filter(|n| roster.name_free(n, now))
-            .collect()
-    };
+    let mut names = sh.roster().candidates(&sh.pool.names, now);
     for _ in 0..8 {
         if names.is_empty() {
             break;
@@ -549,12 +554,12 @@ async fn create(sh: &Shared, token: &str, realm: u16, rng: &mut Rng) -> Option<C
     None
 }
 
-/// A point 12 to 35 m from `near`, inside zone `zone`.
+/// A point 12 to 60 m from `near`, inside zone `zone`: wanderers sent to one player spread out.
 fn place_near(zone: &str, near: (f32, f32), rng: &mut Rng) -> Option<(f32, f32)> {
     let (zx, zz) = parse_zone(zone)?;
     let (cx, cz) = (f32::from(zx) * 1024.0, f32::from(zz) * 1024.0);
     let angle = rng.unit() * core::f32::consts::TAU;
-    let r = 12.0 + rng.unit() * 23.0;
+    let r = 12.0 + rng.unit() * 48.0;
     let x = (near.0 + angle.cos() * r).clamp(cx - 500.0, cx + 500.0);
     let z = (near.1 + angle.sin() * r).clamp(cz - 500.0, cz + 500.0);
     Some((x, z))
@@ -587,27 +592,50 @@ pub fn grounds(content: &rb_sim_content::Content) -> Vec<Ground> {
         .collect()
 }
 
-/// Where a wanderer of `level` hunts in `zone`: a ground whose monster levels are closest to its
-/// own, of those the nearer of two at random. None: the zone has none.
-fn pick_ground(
-    grounds: &[Ground],
+/// A hunting ground within this of the player a wanderer was sent to is theirs: the wanderer
+/// goes there only when no other ground fits as well.
+const PLAYER_GROUND_M: f32 = 90.0;
+/// A ground whose monsters are this many levels further from the wanderer's than the best fit
+/// still counts, to spread wanderers out.
+const SPREAD_LEVELS: u8 = 2;
+
+/// What [`pick_ground`] weighs.
+struct Pick<'a> {
     zone: (i8, i8),
+    /// The wanderer's level.
     level: u8,
     me: (f32, f32),
-    rng: &mut Rng,
-) -> Option<(f32, f32)> {
+    /// Where the real player stands: wanderers stay off the ground they hunt on.
+    avoid: Option<(f32, f32)>,
+    /// The grounds other wanderers of the realm hunt on now.
+    taken: &'a [(f32, f32)],
+}
+
+/// Where a wanderer hunts in `p.zone`: of the grounds whose monster levels are closest to its own
+/// (or up to [`SPREAD_LEVELS`] further), the ones with the fewest wanderers and not under the
+/// player's feet, the nearer of two at random. Several wanderers in a zone thus hunt different
+/// monsters instead of taking every kill a player is after. None: the zone has none.
+fn pick_ground(grounds: &[Ground], p: &Pick<'_>, rng: &mut Rng) -> Option<(f32, f32)> {
     let gap = |g: &Ground| {
-        if level < g.level[0] {
-            g.level[0] - level
+        if p.level < g.level[0] {
+            g.level[0] - p.level
         } else {
-            level.saturating_sub(g.level[1])
+            p.level.saturating_sub(g.level[1])
         }
     };
-    let here = || grounds.iter().filter(|g| g.zone == zone);
+    let here = || grounds.iter().filter(|g| g.zone == p.zone);
     let best = here().map(gap).min()?;
+    // Lower is better: each wanderer already there counts two levels, the player's ground three.
+    let cost = |g: &Ground| {
+        let crowd = p.taken.iter().filter(|t| **t == g.at).count() as u32;
+        let player = p.avoid.is_some_and(|a| dist(a, g.at) < PLAYER_GROUND_M);
+        (gap(g) - best) as u32 + crowd * 2 + if player { 3 } else { 0 }
+    };
+    let fit = |g: &&Ground| gap(g) - best <= SPREAD_LEVELS;
+    let least = here().filter(fit).map(cost).min()?;
     let mut near: [Option<(f32, (f32, f32))>; 2] = [None, None];
-    for g in here().filter(|g| gap(g) == best) {
-        let d = dist(me, g.at);
+    for g in here().filter(fit).filter(|g| cost(g) == least) {
+        let d = dist(p.me, g.at);
         if near[0].is_none_or(|n| d < n.0) {
             near[1] = near[0];
             near[0] = Some((d, g.at));
@@ -903,9 +931,21 @@ fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
     let me = (me.0, me.1);
     if client.predictor().started() && mind.home.is_none() {
         // Off to a hunting ground of the zone that fits its level, as a player walks out of town.
+        let (slot, realm) = (mind.slot, mind.realm);
+        let taken = sh.grounds_taken(slot, realm);
         let ground = parse_zone(&mind.zone).and_then(|zone| {
-            pick_ground(&sh.grounds, zone, client.owner().level, me, &mut mind.rng)
+            let pick = Pick {
+                zone,
+                level: client.owner().level,
+                me,
+                avoid: mind.player_at,
+                taken: &taken,
+            };
+            pick_ground(&sh.grounds, &pick, &mut mind.rng)
         });
+        if let Some(at) = ground {
+            sh.claim_ground(slot, realm, at);
+        }
         mind.home = Some(ground.unwrap_or(me));
         mind.spot = mind.home;
     }
@@ -1405,6 +1445,60 @@ async fn flush(ws: &mut Ws, client: &mut ZoneClient) -> bool {
 mod tests {
     use super::*;
 
+    fn pick(zone: (i8, i8), level: u8) -> Pick<'static> {
+        Pick {
+            zone,
+            level,
+            me: (0.0, 0.0),
+            avoid: None,
+            taken: &[],
+        }
+    }
+
+    #[test]
+    fn wanderers_spread_over_the_grounds_and_leave_the_players_alone() {
+        let g = |level, at| Ground {
+            zone: (0, 0),
+            level,
+            at,
+        };
+        let a = (-300.0, 0.0);
+        let b = (300.0, 0.0);
+        let c = (0.0, 400.0);
+        let grounds = [g([3, 5], a), g([3, 5], b), g([5, 7], c)];
+        let mut rng = Rng::new(5);
+        // The player hunts on a: a wanderer of the same level goes to b.
+        for _ in 0..20 {
+            let p = Pick {
+                avoid: Some((-290.0, 10.0)),
+                ..pick((0, 0), 4)
+            };
+            assert_eq!(pick_ground(&grounds, &p, &mut rng), Some(b));
+        }
+        // a and b are taken: the next goes to c, a little further in level, not a third on one.
+        for _ in 0..20 {
+            let p = Pick {
+                taken: &[a, b],
+                ..pick((0, 0), 4)
+            };
+            assert_eq!(pick_ground(&grounds, &p, &mut rng), Some(c));
+        }
+        // Everything near the player and taken: still somewhere, never nothing.
+        let p = Pick {
+            avoid: Some(a),
+            taken: &[a, b, c],
+            ..pick((0, 0), 4)
+        };
+        assert!(pick_ground(&grounds, &p, &mut rng).is_some());
+        // A ground too far in level is not used just to spread.
+        let far = [g([3, 5], a), g([20, 22], c)];
+        let p = Pick {
+            taken: &[a, a],
+            ..pick((0, 0), 4)
+        };
+        assert_eq!(pick_ground(&far, &p, &mut rng), Some(a));
+    }
+
     #[test]
     fn a_ground_that_fits_the_level() {
         let g = |zone, level, at| Ground { zone, level, at };
@@ -1416,14 +1510,14 @@ mod tests {
         ];
         let mut rng = Rng::new(7);
         for _ in 0..20 {
-            let at = pick_ground(&grounds, (0, 0), 1, (0.0, 0.0), &mut rng);
+            let at = pick_ground(&grounds, &pick((0, 0), 1), &mut rng);
             assert_eq!(at, Some((-96.0, -32.0)));
-            let at = pick_ground(&grounds, (0, 0), 3, (0.0, 0.0), &mut rng);
+            let at = pick_ground(&grounds, &pick((0, 0), 3), &mut rng);
             assert!(at == Some((-96.0, -32.0)) || at == Some((96.0, 32.0)));
-            let at = pick_ground(&grounds, (0, 0), 12, (0.0, 0.0), &mut rng);
+            let at = pick_ground(&grounds, &pick((0, 0), 12), &mut rng);
             assert_eq!(at, Some((224.0, -128.0)));
         }
-        assert_eq!(pick_ground(&grounds, (5, 5), 1, (0.0, 0.0), &mut rng), None);
+        assert_eq!(pick_ground(&grounds, &pick((5, 5), 1), &mut rng), None);
     }
 
     #[test]
@@ -1437,6 +1531,15 @@ mod tests {
             assert!((z + 1024.0).abs() <= 500.0);
         }
         assert!(place_near("dg:3", (0.0, 0.0), &mut rng).is_none());
+        // Away from the edges, a ring 12 to 60 m wide: they do not pile on the player.
+        let mut far = 0;
+        for _ in 0..200 {
+            let (x, z) = place_near("ow:0:0", (0.0, 0.0), &mut rng).unwrap_or_default();
+            let d = x.hypot(z);
+            assert!((11.9..=60.1).contains(&d), "{d}");
+            far += usize::from(d > 40.0);
+        }
+        assert!(far > 20, "{far}");
     }
 
     #[test]

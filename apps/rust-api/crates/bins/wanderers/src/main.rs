@@ -111,6 +111,7 @@ async fn serve(cfg: config::Config) -> ExitCode {
     tracing::info!(
         max = cfg.max,
         per_zone = cfg.per_zone,
+        per_zone_min = cfg.per_zone_min,
         chat_every_s = cfg.chat_every_s,
         reset_s = cfg.reset_s,
         names = pool.names.len(),
