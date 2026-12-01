@@ -509,7 +509,7 @@ async function pinPhoneStep(c, p, shot, sizes) {
     let how;
     if (s.width === 375) {
       // Closed with the map and opened again: no choice until the pin is tapped.
-      await p.page.locator('.map-panel header .btn').tap();
+      await p.page.locator('.map-panel header .btn:not(.map-share)').tap();
       await p.page.locator('.map-panel').waitFor({ state: 'detached', timeout: 5000 });
       await openMap(p);
       c.assert((await p.page.locator('[data-testid=pin-choice]').count()) === 0, `${at}: the choice came back alone`);
@@ -2127,7 +2127,7 @@ export default {
             `${at}: panel ${m.panel.join(',')}, map ${m.map[0]}x${m.map[1]}, buttons ${(m.tools * 100).toFixed(1)} %, ` +
               `${m.labels} labels`,
           );
-          await a.page.locator('.map-panel header .btn').tap();
+          await a.page.locator('.map-panel header .btn:not(.map-share)').tap();
           await a.page.locator('.map-panel').waitFor({ state: 'detached', timeout: 5000 });
         }
         // At 844x300: a pinch on the map zooms it (never the page), a drag pans it, a tap on the ground drops the pin.
@@ -2907,7 +2907,7 @@ async function uprightStep(c, shot) {
     c.assert(m.panelIn, `${at(s)}: the map leaves the screen ${JSON.stringify(m.panel)}`);
     c.assert(!m.hitHint && !m.hitSide, `${at(s)}: the map covers ${m.hitHint ? 'the hint' : 'the list'}`);
     await shot(u, `upright-${at(s)}-3-sheet-map`);
-    await u.page.locator('.map-panel header .btn').tap();
+    await u.page.locator('.map-panel header .btn:not(.map-share)').tap();
     await u.page.locator('.map-panel').waitFor({ state: 'detached', timeout: 5000 });
     await u.page.locator('[data-testid=chat-toggle]').tap();
     await u.page.locator('#chat.open').waitFor({ timeout: 5000 });
