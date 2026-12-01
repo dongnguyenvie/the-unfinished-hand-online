@@ -1,5 +1,25 @@
 # Decisions
 
+## Remote entities: render delay from snapshot arrivals, bounded extrapolation (2026-12-01)
+
+Monsters and other players stuttered when a snapshot came late. The replica was drawn a fixed 2 ticks behind the ping
+clock's estimate of the server tick, so any snapshot later than that froze the entity until the next one, and then it
+jumped. [mmo.md §9.3](specs/mmo.md) now describes the new design. In short:
+
+- **The render tick follows the snapshots' arrival** (`zone/interp.rs`, `RenderClock`), not the ping clock. Its delay
+  grows with the measured arrival jitter (RFC 3550 EWMA, 1.25 to 4 ticks). It changes by running the clock up to 10 %
+  faster or slower, never by a jump backwards. Pings and `ClockSync` still drive the input lead; only the drawing
+  of remote entities moved.
+- **Extrapolation is bounded** to 200 ms along the replicated velocity, then the entity holds. It is never applied to
+  the dead, the rooted, a dash, a leap, a teleport or a new entity. When the missing frames come, the step is blended
+  away over about 120 ms instead of snapped.
+- The ring of frames grew from 4 to 16, so the burst after a 400 ms hold and a 4-tick delay fit.
+- **No server, wire or content change**: `ZONE_WIRE_FINGERPRINT` and the render contract are unchanged. `ZoneStats`
+  (read by JS by field name, not in the contract) gains four trailing fields for the debug overlay.
+- The trade-off: a jittery link is drawn later (up to 200 ms behind an on-time arrival instead of about 100 to
+  150 ms). A clean one is drawn earlier. The numbers are in docs/performance.md, "Remote entities under jitter".
+- The own avatar's reconcile was already smoothed (a decaying offset, a snap only past 4 units) and is unchanged.
+
 ## Chapter 2 gets its capstone: `m4_11_odette_on_the_step` sets `chapter_2` (2026-12-01)
 
 No quest set `chapter_2`, the done flag of `low_tide`. Everything gated on it never opened: the dungeons of the chapter

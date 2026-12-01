@@ -1612,6 +1612,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'dbg.overlay.target': 'mục tiêu',
   'dbg.overlay.net': 'mạng',
   'dbg.overlay.hint': 'F9 để ẩn',
+  'dbg.overlay.interp': 'độ trễ vẽ',
+  'dbg.overlay.jitter': 'dao động',
+  'dbg.overlay.late': 'khung trễ',
   'notice.label': 'Trình duyệt này lưu gì',
   'notice.text':
     'Game lưu phiên đăng nhập, ngôn ngữ và cài đặt của bạn trong trình duyệt này. Không quảng cáo, không theo dõi.',

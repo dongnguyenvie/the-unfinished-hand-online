@@ -583,6 +583,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;
   let netClose = 0;
+  // Remote entities' render delay, snapshot jitter and samples past the newest snapshot (debug overlay).
+  let interpUs = 0;
+  let snapJitterUs = 0;
+  let lateSamples = 0;
+  let heldSamples = 0;
   let transferHandled = false;
   // The reconnect (mmo.md §9.5): `lostTold` once `onLost` went out for this socket; `fresh` from a
   // `reconnect` until the first word of the new socket (the old one's last words still arrive); `backDue` until the
@@ -2211,6 +2216,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       netClose = info.wsClose;
       if (info.zone) {
         ownId = info.zone.ownId;
+        interpUs = info.zone.interpUs;
+        snapJitterUs = info.zone.snapJitterUs;
+        lateSamples = info.zone.extrapolated;
+        heldSamples = info.zone.held;
         serverTickHz = info.zone.tickHz || tickHz;
         // The server's clock rules the night; the device's only stands in until the welcome.
         if (info.zone.worldDayMs !== welcomeDayMs) {
@@ -2400,6 +2409,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         netState,
         netClose,
         ownId,
+        interpMs: interpUs / 1000,
+        snapJitterMs: snapJitterUs / 1000,
+        lateSamples,
+        heldSamples,
         tick: currentTick,
         x: scene.player.x,
         y: scene.player.y,

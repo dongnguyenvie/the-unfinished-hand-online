@@ -19,13 +19,14 @@ use crate::msg::{
 };
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
 use crate::zone::gear::GearView;
+use crate::zone::interp::RenderClock;
 use crate::zone::journal::Journal;
 use crate::zone::msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
 use crate::zone::owner::OwnerState;
 use crate::zone::predict::{OwnPredictor, PursuitTrack};
-use crate::zone::replica::{INTERP_TICKS, ZReplica, ZView};
+use crate::zone::replica::{ZReplica, ZView};
 use crate::zone::{MAX_EVENTS_PER_TICK, ZONE_PROTO_VERSION, zone_fingerprint};
 
 const PING_EVERY_US: u64 = 250_000;
@@ -130,13 +131,20 @@ pub struct ZoneStats {
     pub terrain: u32,
     /// The welcome's `world_seed`: a dungeon's own seed.
     pub terrain_seed: i32,
+    /// How far remote entities are drawn behind an on-time snapshot now, µs (`RenderClock`).
+    pub interp_us: u32,
+    /// Snapshot arrival jitter (EWMA of the inter-arrival deviation), µs.
+    pub snap_jitter_us: u32,
+    /// Samples drawn past the newest snapshot (extrapolated or held), cumulative, wraps.
+    pub extrapolated: u32,
+    /// Of them, those past the extrapolation cap (entities held), cumulative, wraps.
+    pub held: u32,
 }
 
 pub struct ZoneClient {
     content_hash: u64,
     state: ZoneClientState,
     welcome: ZoneWelcome,
-    welcome_at_us: u64,
     dt_us: u32,
     clock: ClockSync,
     lead: LeadController,
@@ -153,6 +161,8 @@ pub struct ZoneClient {
     first_input: u32,
     acked_input: u32,
     render_q8: u32,
+    /// The render tick of remote entities, from the snapshots' arrival.
+    render_clock: RenderClock,
     replica: ZReplica,
     owner: OwnerState,
     gear: Box<GearView>,
@@ -188,7 +198,6 @@ impl ZoneClient {
             content_hash,
             state: ZoneClientState::Idle,
             welcome: ZoneWelcome::default(),
-            welcome_at_us: 0,
             dt_us: 50_000,
             clock: ClockSync::new(20),
             lead: LeadController::default(),
@@ -201,6 +210,7 @@ impl ZoneClient {
             first_input: 0,
             acked_input: 0,
             render_q8: 0,
+            render_clock: RenderClock::default(),
             replica: ZReplica::new(),
             owner: OwnerState::default(),
             gear: Box::default(),
@@ -388,7 +398,7 @@ impl ZoneClient {
         let tag = peek_tag(msg)?;
         let r = match tag {
             MsgTag::ZoneWelcome => self.on_welcome(decode_control(msg)?, now_us),
-            MsgTag::ZoneDelta => self.on_delta(msg),
+            MsgTag::ZoneDelta => self.on_delta(msg, now_us),
             MsgTag::EntityInfo => self.on_info(msg),
             MsgTag::ZoneEvents => self.on_events(msg),
             MsgTag::OwnerState => {
@@ -463,7 +473,6 @@ impl ZoneClient {
         }
         let resync = self.state == ZoneClientState::Resyncing;
         self.welcome = w;
-        self.welcome_at_us = now_us;
         self.stats.world_day_ms = (w.unix_ms % (stakes::DAY_SECONDS * 1000)) as u32;
         self.stats.terrain = match w.terrain {
             TerrainKey::Overworld { .. } => 0,
@@ -472,6 +481,7 @@ impl ZoneClient {
         self.stats.terrain_seed = w.world_seed;
         self.dt_us = 1_000_000 / u32::from(w.tick_hz);
         self.replica.reset(w.origin);
+        self.replica.set_tick_hz(w.tick_hz);
         self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
         self.predictor
             .set_body(self.owner.move_speed, self.owner.radius);
@@ -495,6 +505,7 @@ impl ZoneClient {
         self.catch_up = 0;
         self.hold = 0;
         self.render_q8 = 0;
+        self.render_clock = RenderClock::new(self.dt_us);
         self.next_tick_us = now_us + u64::from(self.dt_us);
         self.clear_events();
         self.push_control(&Ping {
@@ -504,7 +515,7 @@ impl ZoneClient {
         Ok(())
     }
 
-    fn on_delta(&mut self, msg: &[u8]) -> Result<(), DecodeError> {
+    fn on_delta(&mut self, msg: &[u8], now_us: u64) -> Result<(), DecodeError> {
         match self.state {
             ZoneClientState::Running => {}
             // Deltas in flight before the new welcome: their baselines are gone.
@@ -519,6 +530,9 @@ impl ZoneClient {
             }
         };
         self.acked_input = self.acked_input.max(header.ack_input_tick);
+        // A hidden page's messages come throttled: not the link's jitter.
+        self.render_clock
+            .on_snapshot(header.tick, now_us, !self.away);
         self.stats.lead_us = i32::from(header.lead_100us) * 100;
         let before = self.lead.snap_pending();
         self.lead.on_feedback(
@@ -734,18 +748,11 @@ impl ZoneClient {
                     .step(terrain, tick, &input, evade, track.as_ref());
             }
         }
-        // A delta of server tick T arrives half an RTT after T.
-        let dt = u64::from(self.dt_us.max(1));
-        let server_q8 = self.clock.server_tick_q8(now_us).map_or_else(
-            || {
-                let since = now_us.saturating_sub(self.welcome_at_us) * 256 / dt;
-                (u64::from(self.welcome.server_tick) << 8) + since
-            },
-            u64::from,
-        );
-        let behind = u64::from(self.clock.rtt_us() / 2) * 256 / dt + (INTERP_TICKS as u64) * 256;
-        let q8 = server_q8.saturating_sub(behind).min(u64::from(u32::MAX)) as u32;
-        self.render_q8 = self.render_q8.max(q8);
+        // Remote entities: behind the snapshots' arrival by the jitter-sized delay
+        // (`interp::RenderClock`, docs/specs/mmo.md §9.3).
+        self.render_clock.advance(now_us);
+        self.render_q8 = self.render_q8.max(self.render_clock.render_q8());
+        self.stats.interp_us = self.render_clock.behind_us(now_us);
         self.sync_stats();
         run
     }
@@ -844,6 +851,8 @@ impl ZoneClient {
         s.input_tick = self.input_tick;
         s.render_q8 = self.render_q8;
         s.corrections = self.predictor.corrections();
+        s.snap_jitter_us = self.render_clock.jitter_us();
+        (s.extrapolated, s.held) = self.replica.late_samples();
     }
 }
 

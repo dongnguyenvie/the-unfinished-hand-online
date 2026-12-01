@@ -10,6 +10,55 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Remote entities under jitter (2026-12-01)
+
+Occasional stutter of monsters and other players: the client drew remote entities a fixed 2 ticks behind the ping
+clock's server tick, with no extrapolation, so one late snapshot froze them and the next made them jump. Fixed by the
+arrival-based `RenderClock` (jitter-sized delay), bounded extrapolation and a blend back
+([mmo.md §9.3](specs/mmo.md)).
+
+**Method.** `cargo test -p rb_sim_netcode --test zone_jitter -- --nocapture` (Apple M4, macOS; the result is
+deterministic, seed 52, and does not depend on the machine). A scripted server sends `ZoneDelta`s of 8 monsters
+walking known piecewise-linear paths at 5 units/s (a heading every 2 s, every 4th segment standing) at 20 Hz, and
+Pongs to the client's Pings, through one ordered TCP-like stream: each message arrives 40 ms + uniform jitter late,
+never before the one sent earlier, and on the gap links a lost segment holds the stream 200 to 400 ms (one every 5 s
+on average). A real `ZoneClient` gets each message at its arrival time, `advance`s and `sample`s at 60 frames a
+second; 60 s are measured after 3 s of warm-up. Per frame and entity: **error** is the drawn position against the
+true position at the render tick (units); a **stall** is a frame where the monster truly moved more than 0.04 but
+was drawn moving less than 0.004 (% of moving frames); a **snap** is a frame whose drawn move is more than 0.25 off
+the true move (per minute per entity); **delay** is server time minus render tick.
+
+Before (fixed 2 ticks + RTT/2 behind the ping clock, no extrapolation):
+
+| link | error mean / p99 / max (units) | stalled frames % | snaps / min / entity | render delay ms |
+| --- | --- | --- | --- | --- |
+| clean (0–5 ms) | 0.002 / 0.006 / 0.006 | 0.00 | 0.00 | 140 |
+| jitter 0–150 ms | 0.046 / 0.352 / 0.461 | 26.95 | 85.53 | 161 |
+| 0–30 ms + 200–400 ms gaps / 5 s | 0.014 / 0.553 / 1.366 | 2.95 | 7.37 | 142 |
+| 0–150 ms + gaps / 5 s | 0.057 / 0.521 / 1.297 | 28.62 | 86.58 | 159 |
+
+After (`RenderClock` delay `clamp(1.25 + 3·jitter/dt, 1.25, 4)` ticks, extrapolation ≤ 200 ms then hold, blend
+back at about 120 ms):
+
+| link | error mean / p99 / max (units) | stalled frames % | snaps / min / entity | render delay ms |
+| --- | --- | --- | --- | --- |
+| clean (0–5 ms) | 0.002 / 0.006 / 0.006 | 0.00 | 0.00 | 108 |
+| jitter 0–150 ms | 0.002 / 0.007 / 0.074 | 0.00 | 0.00 | 244 |
+| 0–30 ms + 200–400 ms gaps / 5 s | 0.003 / 0.056 / 0.353 | 0.27 | 0.00 | 148 |
+| 0–150 ms + gaps / 5 s | 0.002 / 0.007 / 0.011 | 0.00 | 0.00 | 247 |
+
+- On a clean link the delay drops by 32 ms (1.25 ticks after the arrival instead of 2 ticks + RTT/2).
+- Under heavy jitter the delay rises by about 85 ms. The clock pays that delay to remove the 27 % stalled frames. The
+  delay is capped at 4 ticks (200 ms past an on-time arrival).
+- What is left on the gap link is the hold after 200 ms of extrapolation: a 400 ms hold still stops a walker for up
+  to 200 ms, then the blend brings it back without a snap.
+- Cost: `ZReplica::sample` stays one pass over the live ids with fixed per-id arrays sized in `new`. It runs one
+  more pose lookup per entity only on the frame after late data arrives. `server_to_client_loopback_replicates_predicts_and_does_not_allocate`
+  still passes. Not measured in the browser (no `pnpm perf:bench` run): the change is a few float operations per
+  entity per worker tick.
+- Not addressed: the server's byte budget can skip an entity for a tick (priority accumulator). The client now bridges
+  that skip by extrapolation, but it is a separate source of stalls on crowded screens.
+
 ## Skill effects: final compare (issue 209, 2026-12-01)
 
 The final bench of the effect build plan ([skill-effects.md](content/skill-effects.md) §7, with the §6.4 rule: frame
