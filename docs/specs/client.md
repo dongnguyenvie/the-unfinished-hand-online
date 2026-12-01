@@ -1536,7 +1536,12 @@ change.
   | Hệ thống (system, offline) | `--dim` #7a5f48       | 5.0:1    |
 
   On the desktop the six tabs and the online list's button share one row as wide as the log (`pnpm e2e
-  online-panel` at 1280 × 720 and 1150 × 500).
+  online-panel` at 1280 × 720 and 1150 × 500). The desktop log is a box as tall as eight single lines of its paper
+  style: it holds the whole kept history of the tab (50 lines), newest at the bottom, and scrolls with the wheel or the
+  trackpad. It follows new lines while the player is at its end and stays put when they scrolled up (the sheet's
+  rule, `atEnd`). Only that box takes the pointer: over it the wheel scrolls the log and never zooms the camera (the
+  camera's wheel listener is on the canvas, which the event does not reach), and a click on a speaker's name or on a
+  link in a line works as in the sheet. `pnpm e2e map-chat` checks this with 25 lines.
 - **Shared location (issue 305, mmo.md §11.1).** The pin button (📍) beside the chat field, on a desktop and in the
   phone's sheet, lights up and sends the next line with the hero's position (the line may then have no words); `/pos
   words` or `/loc words` does the same in one go; the map's 'Chia sẻ vị trí' closes the map and opens the chat with
@@ -1544,15 +1549,16 @@ change.
   or the arena; one per 10 s (a toast says how long to wait). In a dungeon, rift or lair it shares the door the hero
   came in by (`Social.leftZone`). A line with a token (`chat-share.ts` `splitShare`, once per line as it arrives, and
   for kept lines) shows a chip before its words: 📍, the zone's name from the content text and the point, or "(trong
-  hầm ngục)", in the reader's language. A click on the chip opens its menu: **Đi đến** (auto-walk `walk` to the point,
-  across zones gate by gate, §9.6), **Chỉ đường** (`guide`), and **Xem trên bản đồ** for a point in this zone (the
-  map opens centred on it with the walk pin there). The say bubble shows the words, or 📍 alone; the preview a 📍
-  before the words. `pnpm e2e map-chat` shares in World from the map and walks the other player there.
+  hầm ngục)", in the reader's language; its title is 'Xem trên bản đồ'. One click on the chip shows the place on the
+  map (there is no menu: its buttons broke the line's layout). In this zone the map opens centred on the point with
+  the walk pin there; in another zone (the map draws only this one) the way there is shown (auto-walk `guide`, gate
+  by gate, §9.6) and the map opens on the route. The say bubble shows the words, or 📍 alone; the preview a 📍
+  before the words. `pnpm e2e map-chat` shares in World from the map and opens the other player's map on the pin.
 - **Chat sheet.** Folded, the chat is a button (and the preview above it). Opened, it is a sheet on the left (at most 440 px
   wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
   button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which
   sits at the bottom next to the tabs and the input, and follows new lines unless the player scrolled up. It holds the
-  whole kept history of the tab (50 lines; the desktop column shows 8). The lines are plain and left-aligned, time,
+  whole kept history of the tab (50 lines, as the desktop log does). The lines are plain and left-aligned, time,
   name, then text, as on the desktop, system lines too. The channel tabs and the online list's button are 36 px tall
   and stay on one row, which scrolls sideways if it does not fit. The input asks the keyboard for a Send key
   (`enterkeyhint="send"`), and a Send button ('Gửi', 40 px tall) beside it sends the line as Enter does, empties the

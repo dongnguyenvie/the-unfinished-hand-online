@@ -536,8 +536,26 @@ body:not(.touch) .hud-left #party {
     max-width: 60%;
   }
 }
+/* The desktop log keeps the whole history and scrolls with the wheel: a box as tall as eight single lines of its paper
+   style (8 × 32.4 px and 7 gaps), newest at the bottom. A short log sits at the bottom (flex-end would cut a long
+   one's first lines off, unreachable). Only this box takes the pointer (ui.css gives `#log` none, so the lines let
+   clicks through to the game): over it the wheel scrolls the log and never reaches the canvas, whose own listener
+   zooms the camera. */
 body:not(.touch) .hud-left #chat #log {
-  justify-content: flex-end;
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  max-height: 294px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto !important;
+}
+body:not(.touch) .hud-left #chat #log > :first-child {
+  margin-top: auto;
+}
+/* The vendored rule fades `p.old` out: in a log that scrolls, a line stays readable. */
+body:not(.touch) .hud-left #chat #log p.old {
+  opacity: 1;
 }
 #chat #log p {
   max-width: 100%;
@@ -608,13 +626,9 @@ body:not(.touch) .hud-left #chat #log {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
-/* A shared location in a chat line (issue 305): a chip that opens its menu (Go there, Show the way, Show on map). The
-   desktop log lets clicks through to the game (`#log`, ui.css); the chip and its menu take them. */
-.chat-share-chip,
-.chat-share-menu,
-.chat-link {
-  pointer-events: auto;
-}
+/* A shared location in a chat line (issue 305): a chip that shows the place on the map (client.md §9.5). */
+/* The community group's link after a line the client made (#334). Both it and the chip sit in the log, which takes
+   the pointer wherever it shows (the desktop box above, the phone's sheet). */
 .chat-link {
   color: inherit;
   text-decoration: underline;
@@ -628,12 +642,6 @@ body:not(.touch) .hud-left #chat #log {
   background: var(--paper);
   border: 1px solid var(--pen);
   border-radius: var(--wobble);
-}
-.chat-share-menu {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-left: 4px;
 }
 /* The pin button beside the field: lit while the next line carries the location. */
 .chat-share-pin {

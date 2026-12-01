@@ -188,7 +188,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
-  /** Where the map opens next instead of on the hero (a shared location's Show on map), once. */
+  /** Where the map opens next instead of on the hero (a shared location's chip in this zone), once. */
   let mapFocus: { x: number; z: number } | null = null;
   const takeMapFocus = (): { x: number; z: number } | null => {
     const f = mapFocus;
@@ -639,10 +639,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       const socialApi = new SocialApi(api);
       social.value = new Social(socialApi, c.id, c.name);
-      // A shared location's Show on map (issue 305): the walk pin goes there and the map opens on it.
-      social.value.onShareMap = (loc) => {
-        walk.dropPin(loc.x, loc.z);
-        mapFocus = { x: loc.x, z: loc.z };
+      // A shared location's chip (issue 305): the map opens on it. In this zone the walk pin goes there; in another
+      // zone the map draws only this one, so the way there is shown (a guide walk, gate by gate) and the map opens
+      // on the route.
+      social.value.onShareMap = (loc, label) => {
+        const here = loc.key === zoneKey;
+        if (here) walk.dropPin(loc.x, loc.z);
+        else social.value?.onShareWalk?.(loc, label, 'guide');
+        mapFocus = here ? { x: loc.x, z: loc.z } : null;
         mapOpen.value = true;
       };
       if (ONLINE_LIST) {

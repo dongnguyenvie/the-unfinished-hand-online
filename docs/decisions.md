@@ -1,5 +1,27 @@
 # Decisions
 
+## The desktop chat log scrolls, and a shared location's chip opens the map in one click (2026-12-01)
+
+The owner: on a desktop the chat box could not scroll, and the chip's three buttons broke the chat line's layout. Web
+only; spec: client.md §9.5 (Chat channels, Shared location).
+
+- **The desktop log is the sheet's log.** The vendored `#log` showed the last 8 lines and let every event through to
+  the game (`pointer-events: none`, ui.css). It now holds the whole history of the tab (50 lines, `LINES_SHEET`, as the
+  phone's sheet did) in a box as tall as eight single lines (294 px at text scale 1), newest at the bottom, and scrolls
+  with the wheel; the sheet's `atEnd` rule serves both (follow new lines at the end, stay put when scrolled up). The
+  overrides live in mmo.css, not in the vendored file.
+- **The log's box alone takes the pointer.** Over it the wheel scrolls the log and never zooms the camera: the camera's
+  wheel listener is on the canvas, which a wheel event over the log does not reach (it is not an ancestor), so nothing
+  in the listener changed. A short log's box is only its lines, and above it a click reaches what it reached before.
+  A click on a speaker's name (whisper) and the community link (#334) now work on the desktop too, as in the sheet.
+- **`p.old` never hides a line.** Nothing in this game sets the vendored `old` class (the reference faded its old
+  lines); mmo.css keeps that rule from hiding a line in a log that scrolls.
+- **The chip has no menu.** One click shows the place on the map: in this zone the map opens on the walk pin (the old
+  Show on map); in another zone the map still draws only this one, so `onShareMap` starts the `guide` walk (gate by
+  gate) and opens the map on the route. `social.share.menu`, `.go` and `.guide` are gone; `social.share.map` is the
+  chip's title, and its `aria-label` is that plus the place ("Xem trên bản đồ: ..."), so a reader still hears it. This
+  replaces the menu of "Share location in chat" below.
+
 ## The perf report's answer carries `Cross-Origin-Resource-Policy: cross-origin` (2026-12-01)
 
 The game page is cross-origin isolated (`Cross-Origin-Embedder-Policy: require-corp`), and the API is another origin.
@@ -279,7 +301,7 @@ on the map. Spec: mmo.md §11.1 (Shared location), client.md §9.5 (Shared locat
 - **The map shares the hero, not a picked spot.** The map's pin is the walk pin, not a place to share; its Share
   button arms the chat (the line can carry words, as the issue asks) instead of sending at once.
 - **Show on map is for this zone only.** The map draws only the zone the hero is in; for a shared spot elsewhere the
-  menu offers Go there and Show the way.
+  menu offered Go there and Show the way. (The menu is gone: see "The desktop chat log scrolls..." above.)
 - **Rate:** one share per 10 s per character on the node (dropped past it), mirrored by a client toast.
 
 ## Drop labels show after a drop, then hide; Alt, hover or the settings bring them back (2026-12-01)

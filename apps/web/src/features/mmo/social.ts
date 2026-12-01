@@ -235,8 +235,7 @@ export class Social {
   readonly draft = signal('');
   /** The next line goes with the hero's location (the pin button, the map's Share, `/pos`; issue 305). */
   readonly shareArmed = signal(false);
-  /** The chat line whose location menu is open (its id), or 0. */
-  readonly shareMenu = signal(0);
+  /** The lines of the log in a tab a share's chip... no */
   readonly whisperTo = signal<{ id: string; name: string } | null>(null);
   /** Names whose lines are hidden, lower case. Kept on this device. */
   readonly muted = signal<readonly string[]>([]);
@@ -306,8 +305,10 @@ export class Social {
   heroAt: (() => { x: number; z: number } | null) | null = null;
   /** A shared location's Go there / Show the way (auto-walk `walk` or `guide`). */
   onShareWalk: ((loc: SharedLoc, label: string, mode: 'walk' | 'guide') => void) | null = null;
-  /** A shared location's Show on map (one in this zone): the map opens on it with the walk pin there. */
-  onShareMap: ((loc: SharedLoc) => void) | null = null;
+  /** A shared location's chip, one click (issue 305): the map opens on it. In this zone the walk pin goes there; in
+   *  another zone the map draws only this one, so `label`'s way there is shown (a `guide` walk, gate by gate) and the
+   *  map opens on the route. */
+  onShareMap: ((loc: SharedLoc, label: string) => void) | null = null;
   /** Where the hero last stood in the overworld (the door of the instance it is in now), from `leftOverworld`. */
   private doorKey = '';
   private doorX = 0;
