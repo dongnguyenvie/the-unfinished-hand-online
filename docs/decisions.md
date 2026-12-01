@@ -172,7 +172,7 @@ public the moment it fell. Now (`loot.rs`):
   Common gear goes faster than before (it was 10 min): it is the bulk of the pool and worth little.
 - **A warning** (`Drop::expiring`): in its last minute a drop carries `zflags::EXPIRING`, which reuses GUARD's bit
   (only monsters set GUARD; the kind tells them apart, as for `MOUNTED`). Its label blinks while it shows (labels hide after 8 s, issue 303), and the owner's rare or
-  better item starting to fade raises one toast. Zone wire fingerprint `…001c`; no layout change.
+  better item starting to fade raises one toast and keeps its label shown while it has a minute left, whatever the label setting. Zone wire fingerprint `…001c`; no layout change.
 - **At most 80 unkept drops per owner** (`OWNER_DROPS`): the next one evicts the owner's least worth drop (gold,
   materials and tonics first, then items by their life), the oldest of equal worth; a new drop worth less than all
   of them is refused. One player farming fast can no longer fill the shared 1024 pool for the whole instance.

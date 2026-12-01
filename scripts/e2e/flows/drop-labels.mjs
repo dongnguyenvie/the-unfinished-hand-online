@@ -278,6 +278,29 @@ async function desktopLabels(c, p, tag, droppedAt) {
       return `${words.length} labels while held`;
     },
   );
+  await c.step(
+    `${tag}: a rare or better item of the hero's own with a minute left shows its label, blinking, after they hid`,
+    async ({ shot }) => {
+      // The tonics the last step dropped are past SHOW_FOR too: none of the drops has a label.
+      await sleep(SHOW_FOR * 1000 + FADE_MS);
+      let words = await labels(p);
+      if (RULES) c.assert(words.length === 0, `labels shown before the drops expire: ${words.join(', ')}`);
+      await c.debug.op(p.id, 'ageDrops', {});
+      await sleep(SHOWN_MS);
+      const fading = await p.page.evaluate(() =>
+        [...globalThis.document.querySelectorAll('.np.loot.fading')]
+          .filter((el) => el.style.visibility !== 'hidden' && Number(el.style.opacity || 1) > 0)
+          .map((el) => el.textContent),
+      );
+      words = await labels(p);
+      // The sword (rare) and the axe (legendary): the magic mace, tonics, gold and the material stay hidden.
+      if (RULES)
+        c.assert(fading.length === 2, `expected the rare and the legendary item blinking: ${fading.join(', ')}`);
+      if (RULES) c.assert(words.length === fading.length, `a label that is not expiring shows: ${words.join(', ')}`);
+      await shot(p, `${tag}-expiring`);
+      return fading.join(' | ');
+    },
+  );
 }
 
 /** The phone rules: hidden after SHOW_FOR, back while the touch menu's Labels row is on. */

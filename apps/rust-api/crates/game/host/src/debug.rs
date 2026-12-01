@@ -95,6 +95,7 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
         DebugOpDto::Warp { ms } => DebugOp::Warp { ms: *ms },
         DebugOpDto::Heal => DebugOp::Heal,
         DebugOpDto::ClearDrops => DebugOp::ClearDrops,
+        DebugOpDto::AgeDrops => DebugOp::AgeDrops,
     })
 }
 

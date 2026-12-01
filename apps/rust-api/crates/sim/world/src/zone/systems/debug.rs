@@ -157,6 +157,8 @@ pub enum DebugOp {
     Heal,
     /// Takes the avatar's drops off the ground (the perf bench's fight starts on bare ground, issue 170).
     ClearDrops,
+    /// The avatar's drops are in their last half minute (`Drop::expiring`: the label blinks, issue 306).
+    AgeDrops,
 }
 
 /// What an op did.
@@ -343,6 +345,10 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
         }
         DebugOp::ClearDrops => {
             loot::forget(w, a as u16);
+            DebugOutcome::Done
+        }
+        DebugOp::AgeDrops => {
+            loot::age_to_expiry(w, a as u16);
             DebugOutcome::Done
         }
         DebugOp::Heal => {

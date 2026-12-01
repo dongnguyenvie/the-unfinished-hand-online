@@ -55,6 +55,7 @@ const OPS: &[&str] = &[
     "warp",
     "heal",
     "clearDrops",
+    "ageDrops",
 ];
 
 /// Named seeds: op lists run in order. The character must be online in a zone room.

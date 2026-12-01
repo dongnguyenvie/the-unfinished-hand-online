@@ -10,8 +10,9 @@
 // on, or the mouse is on a drop of the group (`hover`, client.md §10.4, issue 303). The "always" setting keeps every
 // label on. Labels that would cover each other are stacked upwards. They take no pointer: a click still lands on the
 // item's figure.
-// A drop with a minute left (`EXPIRING`, drop lifetimes in docs/decisions.md) blinks while its label shows, and the
-// hero's own rare or better item about to go is told once in a toast.
+// A drop with a minute left (`EXPIRING`, drop lifetimes in docs/decisions.md) blinks while its label shows. The hero's
+// own rare or better item about to go is told once in a toast and keeps its label shown (blinking) whatever the label
+// setting, so the warning is never about a label nobody can see.
 import { content } from '@repo/contract';
 import {
   rarityClass,
@@ -81,6 +82,8 @@ export class DropLabels {
   private readonly cls: Uint8Array;
   /** 1 while the drop in the slot has a minute or less left. */
   private readonly fading: Uint8Array;
+  /** 1 while the drop in the slot is the hero's own rare or better item with a minute or less left: its label shows. */
+  private readonly warn: Uint8Array;
   private warnedAt = -WARN_GAP;
   private readonly times: DropTimes;
   /** Per group this frame, the latest first-seen time of its drops. */
@@ -115,6 +118,7 @@ export class DropLabels {
     this.amount = new Uint32Array(slots);
     this.cls = new Uint8Array(slots);
     this.fading = new Uint8Array(slots);
+    this.warn = new Uint8Array(slots);
     this.times = new DropTimes(slots);
     const row = (content.CLASS_KEYS as readonly string[]).indexOf(heroClass);
     this.classBit = row < 0 ? 0 : 1 << row;
@@ -141,6 +145,7 @@ export class DropLabels {
   forget(slot: number): void {
     this.def[slot] = -1;
     this.fading[slot] = 0;
+    this.warn[slot] = 0;
     this.times.forget(slot);
     const n = this.nodes[slot];
     if (n) {
@@ -177,15 +182,11 @@ export class DropLabels {
     const def = this.def[slot] as number;
     if (def < 0) return;
     const fade = expiring ? 1 : 0;
+    const worth = expiring && mine && kind === KIND_ITEM && (this.cls[slot] as number) >= RarityClass.rare;
+    this.warn[slot] = worth ? 1 : 0;
     if (this.fading[slot] !== fade) {
       this.fading[slot] = fade;
-      if (
-        fade === 1 &&
-        mine &&
-        kind === KIND_ITEM &&
-        (this.cls[slot] as number) >= RarityClass.rare &&
-        this.frame - this.warnedAt >= WARN_GAP
-      ) {
+      if (worth && this.frame - this.warnedAt >= WARN_GAP) {
         this.warnedAt = this.frame;
         showToast(t('mmo.loot.fading'), t('mmo.loot.fadingHint'), 4);
       }
@@ -227,7 +228,7 @@ export class DropLabels {
       const n = this.nodes[slot] ?? this.build(slot);
       const until = n.until;
       const asked = held || this.hoverGroup === g;
-      const want = labelShown(until, now, asked, mode);
+      const want = labelShown(until, now, asked, mode) || this.warn[slot] === 1;
       // A hidden label is left out: not placed, so the loop below hides it after its fade.
       if (!want && !labelFading(until, now)) continue;
       if (want !== n.shown) {
