@@ -13,6 +13,7 @@ mod entity;
 mod events;
 mod gear;
 mod info;
+mod interp;
 mod journal;
 mod msg;
 mod owner;
@@ -44,6 +45,7 @@ pub use gear::{
     item_block, item_flags, meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
+pub use interp::RenderClock;
 pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
@@ -57,7 +59,7 @@ pub use owner::{
     owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
-pub use replica::{INTERP_TICKS, ZReplica, ZView};
+pub use replica::{EXTRAP_MAX_S, ZReplica, ZView};
 
 /// Set in every zone protocol version and in no match one, so that a bump of either number
 /// cannot reach the other: `Hello.proto` alone tells the node which protocol a client speaks.

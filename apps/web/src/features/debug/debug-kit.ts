@@ -674,6 +674,9 @@ function setOverlay(ctx: DebugContext, on?: boolean): boolean {
     target: t('dbg.overlay.target'),
     net: t('dbg.overlay.net'),
     hint: t('dbg.overlay.hint'),
+    interp: t('dbg.overlay.interp'),
+    jitter: t('dbg.overlay.jitter'),
+    late: t('dbg.overlay.late'),
   };
   let last = performance.now();
   const count = (): void => {
@@ -687,13 +690,25 @@ function setOverlay(ctx: DebugContext, on?: boolean): boolean {
     frames = 0;
     last = now;
     const h = ctx.zone()?.debug;
-    const p = h?.probe() as { x?: number; z?: number; netState?: string; ownId?: number } | undefined;
+    const p = h?.probe() as
+      | {
+          x?: number;
+          z?: number;
+          netState?: string;
+          ownId?: number;
+          interpMs?: number;
+          snapJitterMs?: number;
+          lateSamples?: number;
+          heldSamples?: number;
+        }
+      | undefined;
     const lines = [
       `${label.title} · ${label.hint}`,
       `${label.fps} ${fps}  ${label.tick} ${h?.tick() ?? '-'}  ${label.net} ${p?.netState ?? '-'}`,
       `${label.zone} ${ctx.zoneKey() || '-'}  (${ctx.zoneName()})`,
       `${label.pos} ${p?.x?.toFixed(1) ?? '-'}, ${p?.z?.toFixed(1) ?? '-'}  id ${p?.ownId ?? '-'}`,
       `${label.target} ${h?.targetSlot() ?? -1}`,
+      `${label.interp} ${p?.interpMs?.toFixed(0) ?? '-'} ms  ${label.jitter} ${p?.snapJitterMs?.toFixed(0) ?? '-'} ms  ${label.late} ${p?.lateSamples ?? '-'}/${p?.heldSamples ?? '-'}`,
     ];
     const ents = h?.entities() ?? [];
     lines.push(`${label.entities} ${ents.length}`);

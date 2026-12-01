@@ -57,6 +57,10 @@ export const ZONE_STATS_FIELDS = [
   'worldDayMs',
   'terrain',
   'terrainSeed',
+  'interpUs',
+  'snapJitterUs',
+  'extrapolated',
+  'held',
 ] as const;
 export type ZoneStatsField = (typeof ZONE_STATS_FIELDS)[number];
 export type ZoneStats = Record<ZoneStatsField, number>;

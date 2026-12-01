@@ -1018,7 +1018,26 @@ which the encoder already is.
 
 ### 9.3 Replica and prediction (client)
 
-- `Replica` (server.md §5.10.4) gains zone kinds and interpolates at 100 ms behind (2 ticks at 20 Hz).
+- `ZReplica` (server.md §5.10.4, `zone/replica.rs`) keeps the last 16 frames and is drawn at the render tick of
+  `RenderClock` (`zone/interp.rs`, as built 2026-12-01; it replaced a fixed 2 ticks behind the ping clock's server
+  tick):
+  - **Render tick from arrivals.** A snapshot of tick `T` arriving at local time `a` gives `a − T·dt`; `base` is its
+    low edge (follows earlier arrivals at once, later ones by 1/64 of at most a tick per snapshot). `jitter` is an
+    EWMA (gain 1/16, RFC 3550) of `|inter-arrival − ticks·dt|`, one deviation capped at 8 ticks. The target is
+    `delay = clamp(1.25 + 3·jitter/dt, 1.25, 4)` ticks behind `(now − base)/dt`. The clock runs at `1 ± 0.1` of real
+    time toward it (gain 0.1 per tick of error), never backwards; more than 6 ticks behind (a tab back from the
+    background) it jumps forward. A hidden page's arrivals are not counted as jitter.
+  - **Bounded extrapolation.** Past the newest frame an entity goes on along its last replicated velocity for at most
+    200 ms, then holds. Not extrapolated: the dead, `HELD` or `DASHING`, a `DEATH`, `DASH` or `LEAP` action, faster
+    than 40 units/s, standing still, new since the frame before, or a teleport.
+  - **Teleport.** More than 4 units a tick between two frames (or a new generation or kind) is drawn at once at the
+    newer frame, not slid.
+  - **Blend back.** When frames come while the last sample was past its newest, each entity keeps the step between
+    what was drawn and the new data at that render tick as an offset that decays (`1/(1 + elapsed/0.12 s)` a sample,
+    about exponential at 120 ms); an offset over 4 units, or a new generation or kind, is dropped (drawn at once).
+  - `ZoneStats` carries `interp_us` (delay drawn), `snap_jitter_us`, and the cumulative `extrapolated` / `held`
+    sample counts; the debug overlay shows them. `cargo test -p rb_sim_netcode --test zone_jitter -- --nocapture`
+    measures stalls and snaps under jitter (docs/performance.md, "Remote entities under jitter").
 - **Own avatar prediction** (closes server.md §11 item 4 for zones): the client steps only its own avatar with
   `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
   runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
