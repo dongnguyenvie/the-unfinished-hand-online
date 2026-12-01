@@ -911,7 +911,9 @@ export const en = {
   'economy.slot.offhand': 'Off-hand',
   'economy.item.broken': 'broken',
   'economy.doll.hint': 'Pick a worn slot to light the bag items that fit it. Double-click a bag item to wear it.',
-  'economy.doll.empty': 'Nothing is worn here. The bag items that fit it are lit.',
+  'economy.doll.hintTouch':
+    'Tap a bag item to set it beside the worn one. Tap a worn slot to light the bag items that fit it. ▲ better, ▼ worse.',
+  'economy.doll.empty': '{slot}: nothing is worn here. The bag items that fit it are lit.',
   'economy.compare.bag': 'In the bag',
   'economy.compare.worn': 'Worn: {slot}',
   'economy.compare.empty': 'Nothing is worn there.',
