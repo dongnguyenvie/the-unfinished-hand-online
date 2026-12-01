@@ -8,8 +8,8 @@
 use std::path::PathBuf;
 
 use rb_sim_netcode::{
-    Chat, ChatChannel, ChatSend, Hello, InputFrame, Kick, KickReason, MatchEvent, NetMode, Ping,
-    Pong, ResyncReason, ResyncRequest, RosterEntry, StateChunk, WIRE_FINGERPRINT, Welcome,
+    Chat, ChatChannel, ChatLoc, ChatSend, Hello, InputFrame, Kick, KickReason, MatchEvent, NetMode,
+    Ping, Pong, ResyncReason, ResyncRequest, RosterEntry, StateChunk, WIRE_FINGERPRINT, Welcome,
     encode_control, encode_input,
 };
 
@@ -134,6 +134,7 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
             channel: ChatChannel::Whisper,
             target: Some([7; 16]),
             text: "hi \u{00e9}",
+            loc: Some(ChatLoc { x: -1030, z: 512 }),
         },
         &mut buf,
     )

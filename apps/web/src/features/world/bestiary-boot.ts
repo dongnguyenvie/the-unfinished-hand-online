@@ -52,13 +52,22 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     return true;
   };
 
-  const picked: { key: string; row: MonsterLookRow }[] = [];
+  const picked: { key: string; name: string; row: MonsterLookRow }[] = [];
   const seen = new Set<string>();
   content.MONSTER_LOOK.forEach((row, i) => {
     const arch = row[0];
     if (!wanted(arch) || seen.has(arch)) return;
     seen.add(arch);
-    picked.push({ key: content.MONSTER_KEYS[i] ?? arch, row: row as MonsterLookRow });
+    const key = content.MONSTER_KEYS[i] ?? arch;
+    picked.push({ key, name: `monster.${key}.name`, row: row as MonsterLookRow });
+  });
+  // The sketch soldiers are companions, not monsters: their rows come from the pet table.
+  content.PET_KEYS.forEach((key, i) => {
+    const look = content.PET_LOOK[i];
+    if (!content.PET_SKETCH[i] || !look || !wanted(key)) return;
+    const [scale = 1, , ...rgb] = look;
+    const pencil = (at: number): [number, number, number] => [rgb[at] ?? 0, rgb[at + 1] ?? 0, rgb[at + 2] ?? 0];
+    picked.push({ key, name: `pet.${key}.name`, row: [key, scale, 0.4, 1.5, 1, 0, pencil(0), pencil(3), pencil(6)] });
   });
   picked.sort((a, b) => VARIETY_ARCHETYPES.indexOf(a.row[0]) - VARIETY_ARCHETYPES.indexOf(b.row[0]));
 
@@ -88,10 +97,11 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     e.colors = look.pencils;
     e.seed = (i * 0.37) % 1;
     e.extra = (q.has('guard') ? 1 : 0) | (q.has('under') ? 2 : 0);
-    e.rank = 2;
+    // `rank=1` or `rank=2` draws them all as elites or bosses (their ink, rim and ring).
+    e.rank = Math.round(num('rank', 0));
     ents.push(e);
     const label = document.createElement('div');
-    label.textContent = text[`monster.${p.key}.name`] ?? p.key;
+    label.textContent = text[p.name] ?? p.key;
     label.style.cssText =
       'position:absolute;left:0;top:0;transform:translate(-50%,0);white-space:nowrap;padding:1px 6px;background:rgba(244,238,224,.82);border-radius:3px';
     hudRoot.appendChild(label);

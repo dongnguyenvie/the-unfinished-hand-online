@@ -359,6 +359,26 @@ impl Nemesis {
     }
 }
 
+/// The ink drops a hero holds in an ink flood and the chests it opened (mmo.md §14.11).
+/// Saved with the log, so a zone change or a relog during the flood keeps them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InkPurse {
+    /// The start minute of the flood they belong to, 0 none. Another flood's purse counts for
+    /// nothing.
+    pub run: u32,
+    pub ink: u16,
+    /// Bit `i`: chest `i` is opened.
+    pub opened: u8,
+}
+
+impl InkPurse {
+    pub const EMPTY: Self = Self {
+        run: 0,
+        ink: 0,
+        opened: 0,
+    };
+}
+
 /// Everything the quest engine keeps per character. The side runtime loads and saves it
 /// (`ZoneWorld::set_quests`, `ZoneWorld::quests`); the sim never allocates for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -394,6 +414,8 @@ pub struct QuestLog {
     pub bounties_done: u32,
     /// Elites that killed the character and hunt it (§14.10).
     pub nemeses: [Nemesis; NEMESES],
+    /// The ink of the flood it last fought in (§14.11).
+    pub ink: InkPurse,
     /// A stable number per character (seeded puzzles, daily picks): the side runtime sets it.
     pub seed: u64,
     /// Bumped on every change the client or a save should see.
@@ -433,6 +455,7 @@ impl QuestLog {
             boss_claims: [BossClaim::EMPTY; BOSS_CLAIMS],
             bounties_done: 0,
             nemeses: [Nemesis::EMPTY; NEMESES],
+            ink: InkPurse::EMPTY,
             seed: 0,
             version: 0,
         }

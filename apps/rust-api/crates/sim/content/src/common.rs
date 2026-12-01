@@ -41,6 +41,27 @@ closed!(
     /// Item base slot (the reference's `BaseSlot`).
     BaseSlot { Helm, Chest, Gloves, Legs, Boots, Amulet, Ring, Weapon, Offhand, Mount }
 );
+
+impl BaseSlot {
+    /// The socket cap of the slot (`mmo.md` §13.4); a two-handed weapon holds one more. The sim
+    /// and the client's generated `ITEM_BASE_SOCKETS` both read it.
+    #[inline]
+    pub const fn sockets(self, two_handed: bool) -> u8 {
+        match self {
+            Self::Chest => 3,
+            Self::Weapon => {
+                if two_handed {
+                    3
+                } else {
+                    2
+                }
+            }
+            Self::Helm | Self::Legs | Self::Offhand => 2,
+            Self::Gloves | Self::Boots | Self::Amulet | Self::Ring => 1,
+            Self::Mount => 0,
+        }
+    }
+}
 closed!(
     /// Slot groups an affix or aspect can roll on.
     SlotGroup { Helm, Chest, Gloves, Legs, Boots, Amulet, Ring, Weapon, Offhand, Armor, Jewelry, Any }

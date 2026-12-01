@@ -120,6 +120,58 @@ impl CollisionGrid {
         }
     }
 
+    /// True if every cell the straight line from `(x0, z0)` to `(x1, z1)` crosses is walkable:
+    /// no wall stands between the two points. A line through the corner of a cell needs both
+    /// cells beside that corner, so it cannot slip between two walls. Allocates nothing.
+    pub fn is_line_walkable(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+        let (ax, az) = (x0 - self.origin_x as f32, z0 - self.origin_z as f32);
+        let (bx, bz) = (x1 - self.origin_x as f32, z1 - self.origin_z as f32);
+        let (mut cx, mut cz) = (ax.floor() as i32, az.floor() as i32);
+        let (ex, ez) = (bx.floor() as i32, bz.floor() as i32);
+        let (dx, dz) = (bx - ax, bz - az);
+        let (sx, sz) = ((ex - cx).signum(), (ez - cz).signum());
+        // Where along the line (0..=1) the next cell border lies, and the step between two.
+        let border = |a: f32, c: i32, d: f32| {
+            if d > 0.0 {
+                (c as f32 + 1.0 - a) / d
+            } else if d < 0.0 {
+                (a - c as f32) / -d
+            } else {
+                f32::INFINITY
+            }
+        };
+        let (mut tx, mut tz) = (border(ax, cx, dx), border(az, cz, dz));
+        let (step_x, step_z) = (1.0 / dx.abs(), 1.0 / dz.abs());
+        // Each turn moves at least one cell toward the end.
+        let cells = ex.saturating_sub(cx).unsigned_abs() + ez.saturating_sub(cz).unsigned_abs();
+        for _ in 0..=cells.min(4096) {
+            if !self.is_cell_walkable(cx, cz) {
+                return false;
+            }
+            if cx == ex && cz == ez {
+                return true;
+            }
+            let along_x = cz == ez || (cx != ex && tx < tz);
+            let along_z = cx == ex || (cz != ez && tz < tx);
+            if along_x {
+                cx += sx;
+                tx += step_x;
+            } else if along_z {
+                cz += sz;
+                tz += step_z;
+            } else {
+                if !self.is_cell_walkable(cx + sx, cz) || !self.is_cell_walkable(cx, cz + sz) {
+                    return false;
+                }
+                cx += sx;
+                cz += sz;
+                tx += step_x;
+                tz += step_z;
+            }
+        }
+        false
+    }
+
     /// True if `(x, z)` is walkable and does not overlap any blocked 1-unit cell within `radius`.
     pub fn is_circle_walkable(&self, x: f32, z: f32, radius: f32) -> bool {
         if !self.is_walkable(x, z) {
@@ -334,6 +386,12 @@ pub struct ZoneTerrain {
 }
 
 impl ZoneTerrain {
+    /// Tests build their own walls.
+    #[cfg(test)]
+    pub(crate) fn collision_mut(&mut self) -> &mut CollisionGrid {
+        &mut self.collision
+    }
+
     /// Bounds `[x_min, x_max)` and `[z_min, z_max)` of overworld zone `(zx, zz)` (`mmo.md` §5.1).
     #[inline]
     pub const fn zone_bounds(zx: i32, zz: i32) -> (i32, i32, i32, i32) {
@@ -695,6 +753,11 @@ impl ZoneTerrain {
     #[inline]
     pub fn move_circle(&self, x: f32, z: f32, dx: f32, dz: f32, radius: f32) -> (f32, f32) {
         self.collision.move_circle(x, z, dx, dz, radius)
+    }
+
+    #[inline]
+    pub fn is_line_walkable(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+        self.collision.is_line_walkable(x0, z0, x1, z1)
     }
 
     #[inline]

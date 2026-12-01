@@ -18,7 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::water_depth;
-use crate::zone::systems::{endgame, nemesis, quests, spots};
+use crate::zone::systems::{endgame, flood, nemesis, quests, spots};
 use crate::zone::terrain::{BIOME_COUNT, BiomeId, WorldGen, ZoneTerrain, biome_weights};
 use crate::zone::world::{
     MAX_NPCS, ZoneConfig, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, rank_index,
@@ -251,7 +251,11 @@ fn ambient(w: &mut ZoneWorld) {
             }
         }
     }
-    if around >= w.cfg.ambient_cap {
+    let flood = flood::density(w);
+    let cap = flood.map_or(w.cfg.ambient_cap, |f| {
+        (f32::from(w.cfg.ambient_cap) * f.ambient_cap_mul).round() as u16
+    });
+    if around >= cap {
         return;
     }
     let rng = &mut w.rng_spawn;
@@ -285,7 +289,8 @@ fn ambient(w: &mut ZoneWorld) {
     } else {
         3.2
     };
-    let pack = 1 + (rng.next_f32() * spread) as u32;
+    let pack =
+        1 + (rng.next_f32() * spread) as u32 + flood.map_or(0, |f| u32::from(f.ambient_pack_add));
     let level = match w.spots.levels_at(w.db, x, z) {
         // As the spots roll their packs: any level of the range.
         Some([lo, hi]) => lo + rng.below(u32::from(hi.saturating_sub(lo)) + 1) as u8,
@@ -295,6 +300,7 @@ fn ambient(w: &mut ZoneWorld) {
         }
     };
     let elite_chance = tier_elite_chance(w)
+        + flood.map_or(0.0, |f| f.elite_chance)
         + 0.05
         + 0.08 * w.night
         + match w.cfg.difficulty {

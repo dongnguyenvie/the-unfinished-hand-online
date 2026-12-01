@@ -3,6 +3,7 @@ use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, ChatChannel, Inbound, KickReason, SessionId,
 };
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::systems::companion::CompanionSave;
 use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDelivery, Mailbox};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
@@ -95,6 +96,8 @@ pub struct AvatarRecord {
     /// The tamer's companions (`ZoneWorld::pet_save`), restored at join: they follow the
     /// character through every transfer.
     pub pets: PetSave,
+    /// The story companion (`ZoneWorld::companion_save`); its gear is in the sheet's inventory.
+    pub companion: CompanionSave,
 }
 
 impl AvatarRecord {
@@ -154,6 +157,7 @@ impl AvatarRecord {
             pk: Default::default(),
             cup_points: 0,
             pets: PetSave::EMPTY,
+            companion: CompanionSave::EMPTY,
         }
     }
 }

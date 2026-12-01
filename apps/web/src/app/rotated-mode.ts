@@ -4,10 +4,11 @@
 // the player reads it with the phone turned left (its top to the left). Inside the frame the game sees an ordinary
 // landscape viewport: its media queries, `vw` / `vh`, canvas size and safe layout are the landscape ones, and the
 // browser hit-tests every touch through the turn (stick, buttons, taps on the world, camera drag and pinch, sheets,
-// scrolling, text fields), so no input is remapped by hand. When the page really turns landscape the frame is laid
-// flat (CSS only) and the game goes on. The choice is kept per device (`mmo.rotated`, localStorage in try/catch, or
-// the tab's `window.name` when storage is refused); Settings' switch or the hint's Tắt turns it off. Nothing here runs
-// per frame.
+// scrolling, text fields), so no input is remapped by hand. The frame is only for an upright page: when the page itself
+// turns landscape the top page reloads and boots the game with no frame (laying a live frame flat with CSS left taps
+// landing beside what is drawn on a real phone), and turned upright again it reloads into the host. The choice is kept
+// per device (`mmo.rotated`, localStorage in try/catch, or the tab's `window.name` when storage is refused); Settings'
+// switch or the hint's Tắt turns it off. Nothing here runs per frame.
 import { t } from '../shared/i18n';
 
 /** The device chose rotated mode. */
@@ -16,6 +17,8 @@ const KEY = 'mmo.rotated';
 const FRAME_NAME = 'mmo-rotated';
 /** The tab's name when storage is refused: it survives the reload into rotated mode. */
 const WANT_NAME = 'mmo-rotated-wanted';
+/** A turn must hold this long before the page reloads for it, so a quick wobble reloads nothing. */
+const TURN_MS = 300;
 
 /** The game page runs inside the rotated mode's frame (the rotate hint never shows there). */
 export function rotatedFrame(): boolean {
@@ -48,20 +51,21 @@ export function playRotated(): void {
  */
 export function setRotated(on: boolean): void {
   const top = window.top ?? window;
+  if (!on && top.name === WANT_NAME) top.name = '';
   try {
     if (on) localStorage.setItem(KEY, '1');
     else localStorage.removeItem(KEY);
   } catch {
-    // Storage refused: the tab's name carries the choice across the reload (rotatedHost clears it).
+    // Storage refused: the tab's name carries the choice across reloads (each turn of the phone is one).
     top.name = on ? WANT_NAME : '';
   }
   top.location.reload();
 }
 
 /**
- * The host's layout: the stage takes the safe area (the frame sees no `env()` insets of its own), and while upright
- * it is that area's height wide and its width tall, turned 90° about its top-left corner and moved right by its
- * height. Landscape lays it flat. The hint rides on the stage, at the top centre of what the player sees.
+ * The host's layout: the stage keeps to the safe area (the frame sees no `env()` insets of its own). It is that area's
+ * height wide and its width tall, turned 90° about its top-left corner and moved right by the area's width. The hint
+ * rides on the stage, at the top centre of what the player sees.
  */
 const CSS = `
 html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden;background:#e8e2d4;
@@ -69,10 +73,8 @@ html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden
 #rot-stage{--rot-w:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
   --rot-h:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
   position:fixed;top:env(safe-area-inset-top,0px);left:env(safe-area-inset-left,0px);
-  width:var(--rot-w);height:var(--rot-h)}
+  width:var(--rot-h);height:var(--rot-w);transform-origin:0 0;transform:translateX(var(--rot-w)) rotate(90deg)}
 #rot-stage>iframe{position:absolute;inset:0;display:block;width:100%;height:100%;border:0;background:#e8e2d4}
-@media (orientation:portrait){#rot-stage{width:var(--rot-h);height:var(--rot-w);transform-origin:0 0;
-  transform:translateX(var(--rot-w)) rotate(90deg)}}
 #rot-hint{position:absolute;top:4px;left:50%;z-index:1;display:flex;align-items:center;gap:6px;max-width:70%;
   padding:2px 2px 2px 12px;transform:translateX(-50%);border:1.4px solid #d64634;border-radius:14px;
   background:rgba(243,236,220,.94);color:#4a2e18;font:13px/1.25 system-ui,sans-serif;pointer-events:auto}
@@ -80,17 +82,37 @@ html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden
   touch-action:manipulation}
 #rot-hint button.rot-off{width:auto;min-width:32px;padding:0 6px;color:#b23a2a;font:600 13px/1 system-ui,sans-serif;
   text-decoration:underline}
-@media (orientation:landscape){#rot-hint{display:none}}
 `;
 
 /**
+ * Reloads the top page once it has turned to the other kind: the host (`host`) when it turns landscape, a plain page
+ * of a device that chose rotated mode when a touch screen turns upright. The width must differ from the one the page
+ * started with: an on-screen keyboard that resizes the page can make an upright one read as landscape, and it changes
+ * the height only.
+ */
+function reloadOnTurn(host: boolean): void {
+  const portrait = matchMedia('(orientation: portrait)');
+  const width = window.innerWidth;
+  let timer = 0;
+  portrait.addEventListener('change', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (portrait.matches === host || window.innerWidth === width) return;
+      if (host || (wanted() && matchMedia('(pointer: coarse)').matches)) location.reload();
+    }, TURN_MS);
+  });
+}
+
+/**
  * At start, before the game: an upright touch page whose device chose rotated mode becomes the host and boots no
- * game (returns true). Anything else (landscape, a mouse, the frame itself, no choice) returns false and boots.
+ * game (returns true). Anything else (landscape, a mouse, the frame itself, no choice) returns false and boots. A
+ * top page with the choice also watches for the turn that changes which of the two it should be; the frame never does.
  */
 export function rotatedHost(): boolean {
   if (window.parent !== window || !wanted()) return false;
-  if (!matchMedia('(orientation: portrait) and (pointer: coarse)').matches) return false;
-  if (window.name === WANT_NAME) window.name = '';
+  const host = matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
+  reloadOnTurn(host);
+  if (!host) return false;
   document.documentElement.classList.add('rot-host');
   document.querySelector('#game')?.remove();
   document.querySelector('#hud')?.remove();

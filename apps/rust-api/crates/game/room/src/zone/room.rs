@@ -490,6 +490,7 @@ impl ZoneRoom {
         self.world.set_mailbox(avatar, &rec.mailbox);
         self.world.set_pvp(avatar, &rec.pk.restore);
         self.world.set_pets(avatar, &rec.pets);
+        self.world.set_companion(avatar, &rec.companion);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
         }
@@ -1499,6 +1500,7 @@ impl ZoneRoom {
             rec.journey = *j;
         }
         rec.pets = self.world.pet_save(s.avatar);
+        rec.companion = self.world.companion_save(s.avatar);
         if let Some(c) = self.world.craft_progress(s.avatar) {
             rec.craft = *c;
         }

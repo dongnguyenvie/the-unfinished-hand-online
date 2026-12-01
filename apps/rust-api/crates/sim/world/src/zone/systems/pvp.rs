@@ -16,7 +16,7 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{arena, combat, minions, pets, quests, zones};
+use crate::zone::systems::{arena, combat, minions, pets, progression, quests, zones};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -346,7 +346,7 @@ pub struct PkKill {
 
 #[derive(Clone, Debug)]
 pub struct PvpState {
-    per: Vec<PvpSlot>,
+    pub(super) per: Vec<PvpSlot>,
     kills: Vec<PkKill>,
 }
 
@@ -711,6 +711,8 @@ pub(crate) fn hit_avatar(
         amount = amount.min(room as u32);
     }
     acted(w, a, b);
+    // A blow dealt is combat too (§13.3); `damage_avatar` marks only the one hurt.
+    progression::mark_combat(w, a);
     pets::note_foe(w, a, b as u16);
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
@@ -786,6 +788,8 @@ pub(crate) fn pet_hit_avatar(
         amount = amount.min(room as u32);
     }
     acted(w, a, b);
+    // A blow dealt is combat too (§13.3); `damage_avatar` marks only the one hurt.
+    progression::mark_combat(w, a);
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
     if res.blocked {
@@ -881,21 +885,22 @@ pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
         quests::external(w, e);
     }
     if !war {
-        penalise(w, b);
+        penalise(w, b, a as u16);
     }
 }
 
 /// Avatar `a` fell to a guard: the red penalties, and jail at dark red.
 pub(crate) fn on_guard_kill(w: &mut ZoneWorld, a: usize) {
-    penalise(w, a);
+    penalise(w, a, NONE);
     if points(w, a) >= DARK_RED && !w.cfg.jail {
         w.pvp.per[a].jail = true;
     }
 }
 
 /// The death penalties of a red name (§15.5): `points %` of the level's xp, and a
-/// `10 % × points` chance per equipped item that is not bound to drop as public loot.
-fn penalise(w: &mut ZoneWorld, b: usize) {
+/// `10 % × points` chance per equipped item that is not bound to drop as loot: `killer`'s for
+/// [`loot::PK_PRIORITY`] seconds, then public ([`NONE`] for a guard: public at once).
+fn penalise(w: &mut ZoneWorld, b: usize, killer: u16) {
     let p = points(w, b);
     if p <= 0 {
         return;
@@ -919,7 +924,7 @@ fn penalise(w: &mut ZoneWorld, b: usize) {
             continue;
         }
         w.avatars.sheet[b].inventory.equipment.take(slot);
-        loot::scatter_one(w, DropPayload::Item(item), NONE, mv.x, mv.z);
+        loot::scatter_pk(w, DropPayload::Item(item), killer, mv.x, mv.z);
         dropped += 1;
     }
     if dropped > 0 {

@@ -796,15 +796,30 @@ fn rift(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
     )
 }
 
+/// The Glossator's Read Aloud is refused with no Word on the ground (docs/content/classes.md §8) and each bar
+/// is a new world: Write Word, whose Word stays until it is read (a Footnote goes off under the first foe that
+/// steps on it), and then Read Aloud open the class's first bar.
+fn read_after_writing(db: &ContentDb, all: &mut [SkillId]) {
+    for (front, key) in ["write_word", "read_aloud"].into_iter().enumerate() {
+        let found = all
+            .iter()
+            .position(|s| db.skills.rows()[s.index()].key == key);
+        if let Some(from) = found {
+            all[front..=from].rotate_right(1);
+        }
+    }
+}
+
 /// Each class's skills, a bar at a time: every slot is cast, then what the bar left behind
 /// (zones, traps, statuses, companions) plays out.
 fn skills(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
     let mut cover = Cover::default();
     for class in classes(db) {
-        let all: Vec<SkillId> = (0..db.skills.rows().len())
+        let mut all: Vec<SkillId> = (0..db.skills.rows().len())
             .filter(|&i| db.skills.rows()[i].class == class)
             .map(|i| SkillId(i as u16))
             .collect();
+        read_after_writing(db, &mut all);
         for (n, load) in all.chunks(BAR_SIZE).enumerate() {
             let mut w = ZoneWorld::new(ZoneConfig::overworld(5), db, town_terrain())
                 .map_err(|e| format!("{e:?}"))?;

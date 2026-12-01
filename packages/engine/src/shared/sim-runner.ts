@@ -260,6 +260,9 @@ export class SimRunner {
       case 'boardTake':
         z.zone_board_take(a.slot);
         break;
+      case 'travel':
+        z.zone_travel(a.zx, a.zz);
+        break;
       case 'emote':
         z.zone_emote(a.id);
         break;
@@ -297,7 +300,7 @@ export class SimRunner {
         z.zone_mail_take(a.npc, a.id[0], a.id[1], a.id[2], a.id[3]);
         break;
       case 'chat':
-        this.sendChat(z, a.channel, a.target, a.text);
+        this.sendChat(z, a.channel, a.target, a.text, a.loc ?? null);
         break;
       case 'path': {
         // Once per request, not per frame: the copy is what the answer carries.
@@ -326,14 +329,20 @@ export class SimRunner {
   }
 
   /** Puts the target id and the text in the zone inbox (free between socket messages) and sends. */
-  private sendChat(z: ZoneSimHandle, channel: number, target: string | null, text: string): void {
+  private sendChat(
+    z: ZoneSimHandle,
+    channel: number,
+    target: string | null,
+    text: string,
+    loc: { x: number; z: number } | null,
+  ): void {
     const bytes = new TextEncoder().encode(text);
     if (16 + bytes.length > z.zone_inbox_cap()) return;
     const box = new Uint8Array(this.memory.buffer, z.zone_inbox_ptr(), 16 + bytes.length);
     const hex = target?.replaceAll('-', '') ?? '';
     for (let i = 0; i < 16; i++) box[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2) || '0', 16);
     box.set(bytes, 16);
-    z.zone_chat_send(channel, target !== null, bytes.length);
+    z.zone_chat_send(channel, target !== null, bytes.length, loc !== null, loc?.x ?? 0, loc?.z ?? 0);
   }
 
   /** The net session's next tick deadline (ms); 0 while not running. */

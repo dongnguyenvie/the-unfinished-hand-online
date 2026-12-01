@@ -1,0 +1,265 @@
+{
+  "bench": "perf-bench",
+  "version": 1,
+  "label": "head",
+  "date": "2026-12-01T00:39:59.744Z",
+  "commit": "461be6f8",
+  "branch": "dongnguyenvie/fx-perf-209",
+  "dirty": true,
+  "machine": {
+    "platform": "darwin",
+    "os": "Darwin 25.1.0",
+    "model": "Mac16,10",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memGB": 16
+  },
+  "browser": "chromium 158.0.8127.38",
+  "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "screen": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "ms": 60000,
+  "settleMs": 10000,
+  "web": "build",
+  "runs": {
+    "low": {
+      "boss": {
+        "seconds": 60,
+        "frames": 3600,
+        "fpsAvg": 60,
+        "fpsP5": 60,
+        "fpsMin": 60,
+        "ftP50": 16.66,
+        "ftP95": 17.53,
+        "ftP99": 17.78,
+        "ftMax": 19.43,
+        "over50": 0,
+        "over100": 0,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "longTaskMax": 0,
+        "gpuBusy": 82.5,
+        "gpuW": 2.87,
+        "gpuMHz": 879,
+        "chromeCpu": 35.3,
+        "scale": 0.55,
+        "dpr": 1,
+        "graphics": "low",
+        "figures": 24,
+        "particles": 21,
+        "cap": 60,
+        "changes": {
+          "scaleSteps": 0,
+          "canvasResizes": 0,
+          "targetResizes": 0
+        },
+        "allocMB": 106.7,
+        "allocTop": [
+          {
+            "fn": "(anonymous) debug-kit-KCUalqk9.js:199",
+            "kb": 35982,
+            "from": [
+              "(root) (35982)"
+            ]
+          },
+          {
+            "fn": "markCaster mmo-settings-tXE1g6AQ.js:4414",
+            "kb": 6370,
+            "from": [
+              "mark < decide < render (6194)",
+              "mark < decide < begin (176)"
+            ]
+          },
+          {
+            "fn": "(V8 API)",
+            "kb": 6283,
+            "from": [
+              "(root) (6283)"
+            ]
+          },
+          {
+            "fn": "innerSerialize",
+            "kb": 5223,
+            "from": [
+              "serialize < innerSerialize < serialize (4518)",
+              "serialize < serializeAsCallArgument < evaluate (432)",
+              "serialize < serializeAsCallArgument < jsonValue (240)"
+            ]
+          },
+          {
+            "fn": "onFrame mmo-boot-DauOV1fD.js:28789",
+            "kb": 4834,
+            "from": [
+              "frame < (root) (4834)"
+            ]
+          },
+          {
+            "fn": "(anonymous) mmo-boot-DauOV1fD.js:29264",
+            "kb": 3028,
+            "from": [
+              "map < entities < find (2307)",
+              "map < entities < probe (721)"
+            ]
+          },
+          {
+            "fn": "update plates-DzshvPr_.js:2116",
+            "kb": 2609,
+            "from": [
+              "onFrame < frame < (root) (2609)"
+            ]
+          },
+          {
+            "fn": "build mmo-settings-tXE1g6AQ.js:16309",
+            "kb": 2513,
+            "from": [
+              "render < frame < (root) (2497)",
+              "render < draw < frame (16)"
+            ]
+          },
+          {
+            "fn": "screen mmo-boot-DauOV1fD.js:29259",
+            "kb": 1954,
+            "from": [
+              "(anonymous) < map < entities (1954)"
+            ]
+          },
+          {
+            "fn": "Slot plates-DzshvPr_.js:1790",
+            "kb": 1586,
+            "from": [
+              "q < I < H (1586)"
+            ]
+          },
+          {
+            "fn": "height mmo-settings-tXE1g6AQ.js:8760",
+            "kb": 1585,
+            "from": [
+              "markCaster < mark < decide (1409)",
+              "update < render < frame (64)",
+              "waterNear < update < schedule (64)"
+            ]
+          },
+          {
+            "fn": "place plates-DzshvPr_.js:2049",
+            "kb": 1441,
+            "from": [
+              "update < onFrame < frame (1297)",
+              "end < onFrame < frame (144)"
+            ]
+          },
+          {
+            "fn": "add mmo-settings-tXE1g6AQ.js:4020",
+            "kb": 1425,
+            "from": [
+              "minimap < build < render (1425)"
+            ]
+          },
+          {
+            "fn": "mark mmo-settings-tXE1g6AQ.js:4349",
+            "kb": 1377,
+            "from": [
+              "decide < render < render (1296)",
+              "decide < begin < render (80)"
+            ]
+          },
+          {
+            "fn": "minimap mmo-settings-tXE1g6AQ.js:16563",
+            "kb": 1216,
+            "from": [
+              "build < render < frame (1216)"
+            ]
+          },
+          {
+            "fn": "l.peek plates-DzshvPr_.js:530",
+            "kb": 1202,
+            "from": [
+              "onFrame < frame < (root) (1073)",
+              "slotCosts < onZoneOwner < worker.onmessage (64)",
+              "onZoneOwner < worker.onmessage < (root) (32)"
+            ]
+          },
+          {
+            "fn": "u$2 plates-DzshvPr_.js:240",
+            "kb": 1042,
+            "from": [
+              "Slot < q < I (449)",
+              "Status < q < I (257)",
+              "Target < q < I (112)"
+            ]
+          },
+          {
+            "fn": "show mmo-boot-DauOV1fD.js:25054",
+            "kb": 1040,
+            "from": [
+              "onFrame < frame < (root) (1040)"
+            ]
+          },
+          {
+            "fn": "hypot",
+            "kb": 1008,
+            "from": [
+              "onFrame < frame < (root) (928)",
+              "listen < onFrame < frame (64)",
+              "(anonymous) < map < slab (16)"
+            ]
+          },
+          {
+            "fn": "end mmo-boot-DauOV1fD.js:25073",
+            "kb": 992,
+            "from": [
+              "onFrame < frame < (root) (992)"
+            ]
+          },
+          {
+            "fn": "q plates-DzshvPr_.js:115",
+            "kb": 929,
+            "from": [
+              "L < G < q (320)",
+              "G < q < L (192)",
+              "I < H < (root) (160)"
+            ]
+          },
+          {
+            "fn": "triangle mmo-settings-tXE1g6AQ.js:12436",
+            "kb": 800,
+            "from": [
+              "quad < revolve < part (352)",
+              "quad < torus < part (256)",
+              "quad < revolve < capsule (112)"
+            ]
+          },
+          {
+            "fn": "push",
+            "kb": 797,
+            "from": [
+              "vertex < revolve < part (221)",
+              "mirror < gearMesh < look (103)",
+              "vertex < torus < part (72)"
+            ]
+          },
+          {
+            "fn": "(anonymous)",
+            "kb": 786,
+            "from": [
+              "evaluate < (anonymous) < (root) (320)",
+              "(root) (289)",
+              "(anonymous) < evaluate < (anonymous) (96)"
+            ]
+          },
+          {
+            "fn": "entries",
+            "kb": 769,
+            "from": [
+              "innerSerialize < serialize < innerSerialize (640)",
+              "innerSerialize < serialize < serializeAsCallArgument (128)"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "warnings": []
+}

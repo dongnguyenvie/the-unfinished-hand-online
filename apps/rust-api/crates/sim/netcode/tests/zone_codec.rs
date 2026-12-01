@@ -153,7 +153,8 @@ fn zone_events_round_trip() {
     let events: Vec<WireEvent> = (0..5)
         .map(|i| WireEvent {
             kind: i as u8,
-            flags: 1,
+            // All eight bits: a `SkillCast` packs its fork and hit delay in them.
+            flags: 0xFF - i as u8,
             actor: 10 + i,
             other: 0xFFFF,
             x: 320 * i,
@@ -197,7 +198,7 @@ fn entity_info_round_trip() {
             name,
             name_len: 4,
             // An avatar's worn gear, with an empty slot.
-            gear: Some([0x2001, 0xFFFF, 0x0613, 0x8A05, 0, 0x1234, 0xFFFF]),
+            gear: Some([0x2001, 0xFFFF, 0x0613, 0x8A05, 0, 0x1234, 0xFFFF, 0x403D]),
         },
         EntityInfo {
             id: 200,
@@ -878,6 +879,106 @@ fn trade_and_progress_actions_round_trip_and_map() {
     );
 }
 
+/// A generated town's NPCs have no content row: the smith's craft ops and the vendors' shop ops
+/// still reach the sim, which checks the role (a free slot and a bad id stay invalid).
+#[test]
+fn site_npcs_take_craft_and_vendor_actions() {
+    use rb_sim_netcode::zone::{ActionCode, CraftAction, NPC_BASE, VendorAction};
+    use rb_sim_world::zone::systems::crafting::CraftOp;
+    use rb_sim_world::zone::systems::vendors::VendorOp;
+
+    let server = Server::new();
+    let w = &server.world;
+    let site = w
+        .npcs()
+        .list
+        .iter()
+        .position(|n| n.npc.is_none() && !n.is_free())
+        .expect("a generated town npc") as u16;
+    let cmd = |op| action_command(&op, w);
+    assert!(matches!(
+        cmd(ActionOp::Craft(CraftAction::Salvage {
+            npc: NPC_BASE + site,
+            bag: 0
+        })),
+        Ok(ZoneCommandKind::Craft(CraftOp::Salvage { npc, bag: 0 })) if npc == site
+    ));
+    assert!(matches!(
+        cmd(ActionOp::Vendor {
+            npc: NPC_BASE + site,
+            op: VendorAction::Buy { item: 0 }
+        }),
+        Ok(ZoneCommandKind::Vendor { npc, op: VendorOp::Buy { item: 0 } }) if npc == site
+    ));
+    let past = NPC_BASE + w.npcs().list.len() as u16;
+    assert_eq!(
+        cmd(ActionOp::Craft(CraftAction::Salvage { npc: past, bag: 0 })).err(),
+        Some(ActionCode::Invalid)
+    );
+}
+
+/// The paid waystone jump (#239): `Travel` round-trips and maps to the sim (off the grid it is
+/// refused), the journal tells the map which zones are attuned, and a step of the channel goes to
+/// its owner alone with its fare.
+#[test]
+fn a_paid_waystone_jump_rides_the_wire() {
+    use rb_sim_netcode::zone::{ActionCode, JOURNAL_MAX, Journal, Scope, event_scope};
+    use rb_sim_world::zone::ZoneEventKind;
+    use rb_sim_world::zone::systems::zones::{recall, zone_bit};
+
+    let mut server = Server::new();
+    let travel = Action {
+        seq: 9,
+        op: ActionOp::Travel { zx: -1, zz: 0 },
+    };
+    let mut buf = [0u8; JOURNAL_MAX];
+    let n = encode_control(&travel, &mut buf).unwrap();
+    assert!(n <= MsgTag::Action.max_size());
+    assert_eq!(decode_control::<Action>(&buf[..n]).unwrap(), travel);
+    assert_eq!(
+        action_command(&travel.op, &server.world),
+        Ok(ZoneCommandKind::Travel { zx: -1, zz: 0 })
+    );
+    assert_eq!(
+        action_command(&ActionOp::Travel { zx: 4, zz: 0 }, &server.world),
+        Err(ActionCode::Invalid)
+    );
+
+    let slot = server.slot;
+    let ways = 1 << zone_bit(0, 0).unwrap() | 1 << zone_bit(3, 3).unwrap();
+    server.world.set_transit(slot, ways);
+    let mut sent = Journal::default();
+    assert!(sent.fill(&server.world, slot));
+    let n = sent.encode(&mut buf).unwrap();
+    let mut got = Journal::default();
+    got.apply(&buf[..n]).unwrap();
+    assert_eq!(got.ways, ways);
+
+    // From away from any waystone, with the gold for the fare: the channel starts.
+    let mut goods = *server.world.goods(slot).unwrap();
+    goods.gold = 1_000;
+    server.world.set_goods(slot, &goods);
+    server.world.apply(&[ZoneCommand {
+        avatar: slot,
+        kind: ZoneCommandKind::Travel { zx: 0, zz: 0 },
+    }]);
+    server.world.tick();
+    let started = *server
+        .world
+        .events()
+        .iter()
+        .find(|e| e.kind == ZoneEventKind::Recall)
+        .expect("a channel");
+    server.frame.fill(&server.world);
+    let (wire, scope) = event_scope(&started, &server.frame);
+    assert_eq!(scope, Scope::Owner(slot));
+    assert_eq!(
+        (wire.kind, wire.flags, wire.value),
+        (ZoneEventKind::Recall as u8, recall::STARTED, started.value)
+    );
+    assert!(started.value > 0, "the fare");
+}
+
 #[test]
 fn match_and_zone_protocol_versions_cannot_collide() {
     assert_ne!(NET_PROTO_VERSION, ZONE_PROTO_VERSION);
@@ -977,6 +1078,202 @@ fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
     assert_eq!(owner.pets.slots, 2);
     assert_eq!(owner.pets.entries[0].id, id);
     assert_eq!(owner.pets.entries[0].hp, 255);
+}
+
+/// The story companion (mmo.md §13.10) on the wire: its body in the room's second companion
+/// block, its owner block, its gear in the gear table and its five actions.
+#[test]
+fn the_story_companion_crosses_the_wire() {
+    use rb_sim_netcode::zone::{
+        InvAction, PET_BASE, SLOT_COMPANION, ZKind, companion_flags, own_slot,
+    };
+    use rb_sim_world::zone::systems::companion::{COMPANION_KIND, CompanionSave, UNLOCK_FLAG};
+    use rb_sim_world::zone::systems::vendors::InvOp;
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let (x, z) = spawn(&terrain);
+    let mut world = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(3)
+        },
+        db(),
+        terrain,
+    )
+    .unwrap();
+    let class = ClassId(db().classes.find("warden").unwrap() as u16);
+    let mut rng = Pcg32::new(1, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = 20;
+    let weapon = sheet
+        .inventory
+        .equipment
+        .get(EquipSlot::Mainhand)
+        .copied()
+        .unwrap();
+    sheet.inventory.companion[0] = Some(weapon);
+    let a = world.join_avatar(&sheet, x, z).unwrap();
+    let mut log = *world.quests(a).unwrap();
+    log.flags.set(db().flags.find(UNLOCK_FLAG).unwrap());
+    world.set_quests(a, &log);
+    world.set_companion(
+        a,
+        &CompanionSave {
+            role: 1,
+            picks: [0, 1, 0],
+            ..CompanionSave::EMPTY
+        },
+    );
+    world.tick();
+    let mut frame = ZoneFrame::new();
+    frame.fill(&world);
+    let ids = frame.pets_of(a);
+    let id = ids[3];
+    // It takes its avatar's first roster id, which only the Tamer fills.
+    assert_eq!(id, PET_BASE + a * 3);
+    assert_eq!(ids[..3], [u16::MAX; 3]);
+    assert_eq!(frame.get(id).unwrap().kind, ZKind::Pet as u8);
+    let info = frame.info(&world, id).unwrap();
+    assert_eq!(info.def, COMPANION_KIND + 1);
+    assert_eq!(info.value, u32::from(avatar_wire(a)));
+
+    let mut owner = OwnerState::default();
+    assert!(owner.fill(&world, a));
+    let c = owner.pets.companion;
+    assert_eq!(c.flags, companion_flags::UNLOCKED);
+    assert_eq!((c.role, c.picks, c.free, c.hp, c.ready), (1, 1, 1, 255, 0));
+    assert!(c.weapon > 0 && c.relic == 0);
+    let mut buf = [0u8; rb_sim_netcode::zone::OWNER_STATE_MAX];
+    let n = owner.encode(owner_sections::ALL, &mut buf).unwrap();
+    let mut client = OwnerState::default();
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.pets, owner.pets);
+    world.set_party(a, 4);
+    let mut back = OwnerState::default();
+    assert!(back.fill(&world, a));
+    assert_eq!(
+        back.pets.companion.flags,
+        companion_flags::UNLOCKED | companion_flags::STEPPED_BACK
+    );
+    assert_eq!(
+        back.changed(&owner) & owner_sections::PETS,
+        owner_sections::PETS
+    );
+
+    let sheet = &world.avatars().sheet[usize::from(a)];
+    let block = own_slot(db(), sheet, SLOT_COMPANION, |_| 0, |_| 0).unwrap();
+    assert_eq!(block[rb_sim_netcode::zone::item_at::FLAGS] & 1, 1);
+    let empty = own_slot(db(), sheet, SLOT_COMPANION + 1, |_| 0, |_| 0).unwrap();
+    assert_eq!(empty[0], 0);
+
+    let ops = [
+        (
+            InvAction::CompanionRole { role: 2 },
+            InvOp::CompanionRole { role: 2 },
+        ),
+        (
+            InvAction::CompanionLearn { node: 3 },
+            InvOp::CompanionLearn { node: 3 },
+        ),
+        (InvAction::CompanionReset, InvOp::CompanionReset),
+        (
+            InvAction::CompanionEquip { bag: 32 },
+            InvOp::CompanionEquip { bag: 32 },
+        ),
+        (
+            InvAction::CompanionUnequip { slot: 1 },
+            InvOp::CompanionUnequip { slot: 1 },
+        ),
+    ];
+    for (k, (wire, sim)) in ops.into_iter().enumerate() {
+        let action = Action {
+            seq: k as u16,
+            op: ActionOp::Inventory(wire),
+        };
+        let n = encode_control(&action, &mut buf).unwrap();
+        assert!(n <= MsgTag::Action.max_size());
+        assert_eq!(decode_control::<Action>(&buf[..n]).unwrap(), action);
+        assert!(matches!(
+            action_command(&action.op, &world),
+            Ok(ZoneCommandKind::Inventory(op)) if op == sim
+        ));
+    }
+}
+
+#[test]
+fn a_story_companion_stays_beside_the_sketch_soldiers() {
+    use rb_sim_netcode::zone::{PET_BASE, ZKind};
+    use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
+    use rb_sim_world::zone::CastRequest;
+    use rb_sim_world::zone::systems::companion::{COMPANION_KIND, CompanionSave, UNLOCK_FLAG};
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let (x, z) = spawn(&terrain);
+    let mut world = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(3)
+        },
+        db(),
+        terrain,
+    )
+    .unwrap();
+    let class = ClassId(db().classes.find("glossator").unwrap() as u16);
+    let mut rng = Pcg32::new(1, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = 60;
+    let tree = build_tree(db(), class);
+    sheet.tree = TreeAllocation::new();
+    assert!(sheet.tree.set_by_key(db(), &tree, "draft_sword", 1));
+    sheet.bar = [None; BAR_SIZE];
+    sheet.bar[1] = Some(rb_sim_content::ids::SkillId(
+        db().skills.find("draft_sword").unwrap() as u16,
+    ));
+    let a = world.join_avatar(&sheet, x, z).unwrap();
+    let mut log = *world.quests(a).unwrap();
+    log.flags.set(db().flags.find(UNLOCK_FLAG).unwrap());
+    world.set_quests(a, &log);
+    world.set_companion(
+        a,
+        &CompanionSave {
+            role: 1,
+            ..CompanionSave::EMPTY
+        },
+    );
+    world.tick();
+    let mut frame = ZoneFrame::new();
+    frame.fill(&world);
+    let companion = frame.pets_of(a)[3];
+    assert_eq!(companion, PET_BASE + a * 3);
+    let generation = frame.get(companion).unwrap().generation;
+
+    world.set_vitals(a, 1.0e9, 1.0e9);
+    world.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Cast(CastRequest {
+            slot: 1,
+            target: None,
+            point: None,
+        }),
+    }]);
+    for _ in 0..30 {
+        world.tick();
+    }
+    frame.fill(&world);
+    let ids = frame.pets_of(a);
+    assert_eq!(ids, [u16::MAX, u16::MAX, u16::MAX, companion]);
+    assert_eq!(frame.get(companion).unwrap().generation, generation);
+    let info = frame.info(&world, companion).unwrap();
+    assert_eq!(info.def, COMPANION_KIND + 1);
+    // The soldier has its own id, after every avatar's roster ids.
+    let avatars = world.avatars().used.len() as u16;
+    let soldier = PET_BASE + avatars * 3 + a * 11;
+    let e = frame.get(soldier).unwrap();
+    assert_eq!(e.kind, ZKind::Pet as u8);
+    assert_eq!(
+        frame.info(&world, soldier).unwrap().value,
+        u32::from(avatar_wire(a))
+    );
 }
 
 /// A quest NPC can take the slot another one left between two frames. Its generation moves on,
@@ -1325,4 +1622,58 @@ fn pet_town_order_round_trips_through_action_codec() {
         action_command(&decoded.op, &world).unwrap(),
         ZoneCommandKind::Pet(PetOrder::Town)
     );
+}
+
+#[test]
+fn the_owner_state_carries_the_ink_flood_and_a_chest_action_round_trips() {
+    use rb_sim_netcode::zone::{ActionCode, OwnerFlood};
+    use rb_sim_world::zone::systems::endgame::EndgameOp;
+
+    let mut a = OwnerState::default();
+    assert_eq!(a.endgame.flood, OwnerFlood::default());
+    a.endgame.flood = OwnerFlood {
+        end: 90_000,
+        ink: 1234,
+        opened: 0b10_0101,
+        chests: 6,
+        // Half metres, on both sides of the origin.
+        at: [
+            (-7168, 7167),
+            (-192, -2112),
+            (64, -2432),
+            (-448, -2431),
+            (0, -1408),
+            (1, -1),
+        ],
+    };
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client.endgame, a.endgame);
+    let mut b = a;
+    b.endgame.flood.ink += 1;
+    assert_eq!(b.changed(&a), owner_sections::ENDGAME);
+
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let world = ZoneWorld::new(ZoneConfig::overworld(77), db(), terrain).unwrap();
+    let msg = Action {
+        seq: 8,
+        op: ActionOp::InkChest { chest: 5, slot: 7 },
+    };
+    let mut bytes = [0u8; 64];
+    let n = encode_control(&msg, &mut bytes).unwrap();
+    assert!(n <= MsgTag::Action.max_size());
+    let decoded: Action = decode_control(&bytes[..n]).unwrap();
+    assert_eq!(decoded, msg);
+    assert_eq!(
+        action_command(&decoded.op, &world).unwrap(),
+        ZoneCommandKind::Endgame(EndgameOp::InkChest { chest: 5, slot: 7 })
+    );
+    for bad in [
+        ActionOp::InkChest { chest: 6, slot: 0 },
+        ActionOp::InkChest { chest: 0, slot: 10 },
+    ] {
+        assert_eq!(action_command(&bad, &world), Err(ActionCode::Invalid));
+    }
 }
