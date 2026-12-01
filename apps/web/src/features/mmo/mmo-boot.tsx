@@ -22,6 +22,7 @@ import { bootLoader } from '../../app/boot-loader/boot-loader';
 import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
 import { armFullscreen, disarmFullscreen, fullscreenOn, installFullscreen } from '../../shared/fullscreen';
 import { chooseLang, lang, t } from '../../shared/i18n';
+import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
 import { ApiError, errorLine } from './api-error';
 import { showFatal } from '../overlay/fatal-overlay';
@@ -1164,6 +1165,15 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               >
                 {t('mmo.settings.title')}
               </button>
+              <a
+                class="btn"
+                href={FACEBOOK_GROUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="menu-community"
+              >
+                {t('community.menu')}
+              </a>
               {touchMode.value && !installed() && (
                 <button
                   type="button"

@@ -292,6 +292,7 @@ export const en = {
   'community.title': 'Community',
   'community.hint': "Join the players' Facebook group",
   'community.open': 'Open group',
+  'community.menu': 'Facebook group',
   'mmo.settings.perfReports': 'Send anonymous performance data',
   'mmo.settings.perfReportsHint':
     'How smoothly the game runs here (frame times, graphics card, browser, screen size), so we can make it faster. Never your account or hero. Saved on this device.',

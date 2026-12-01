@@ -42,10 +42,14 @@
   gap: 12px;
 }
 
-/* A button that is a link (the community row in Settings). */
-.setting a.btn {
+/* A button that is a link (the community row in Settings, the Facebook group in the game menu). */
+.setting a.btn,
+.overlay.menu a.btn {
   color: var(--ink);
   text-decoration: none;
+}
+.overlay.menu a.btn {
+  text-align: center;
 }
 
 .mmo-realm-list {
