@@ -9,12 +9,13 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method, url, { token, body } = {}) {
+async function call(method, url, { token, body, ip } = {}) {
   const res = await fetch(url, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(ip ? { 'X-Forwarded-For': ip } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -28,6 +29,14 @@ async function call(method, url, { token, body } = {}) {
   if (!res.ok) throw new ApiError(method, url, res.status, json);
   return json;
 }
+
+// Each account signs in from its own client address (`X-Forwarded-For`, read as the one hop the stack trusts): the
+// public sign-in limit is 10 per address per 10 min, and a run signs in more accounts than that.
+let addresses = 0;
+const nextAddress = () => {
+  addresses += 1;
+  return `10.0.${(addresses >> 8) & 255}.${addresses & 255}`;
+};
 
 /** The debug routes (loopback only). `root` is the API origin without `/v1`. */
 export class Debug {
@@ -60,8 +69,10 @@ export class Account {
 
   /** Signs in through the OTP flow the web client uses, the code read by `debug.otp`. */
   async signIn(debug) {
+    const ip = nextAddress();
     const { challenge } = await call('POST', `${this.base}/auth/email-otp`, {
       body: { email: this.email, locale: this.locale },
+      ip,
     });
     const { code } = await debug.otp(this.email);
     let consent;
@@ -76,6 +87,7 @@ export class Account {
     const device = { deviceId: this.deviceId, platform: 'WEB' };
     const { session } = await call('POST', `${this.base}/auth/email-otp/verify`, {
       body: { challengeId: challenge.challengeId, code, ...(consent ? { consent } : {}), device },
+      ip,
     });
     this.access = session.accessToken;
     this.refresh = session.refreshToken;

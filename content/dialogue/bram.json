@@ -144,6 +144,31 @@
                         "quest": "m1_04_first_line_strider",
                         "state": "done"
                       }
+                    },
+                    {
+                      "all": [
+                        {
+                          "quest_state": {
+                            "quest": "m1_03_pells_page",
+                            "state": "done"
+                          }
+                        },
+                        {
+                          "not": {
+                            "class_is": "warden"
+                          }
+                        },
+                        {
+                          "not": {
+                            "class_is": "emberwright"
+                          }
+                        },
+                        {
+                          "not": {
+                            "class_is": "strider"
+                          }
+                        }
+                      ]
                     }
                   ]
                 },

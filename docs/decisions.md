@@ -1,5 +1,17 @@
 # Decisions
 
+## A class without a first-line lesson goes from Pell's page to the board (2026-12-01)
+
+The owner: a Cyborg was stuck after `m1_03_pells_page`, and the Journal's story tab showed "Corvin walks with you —
+Not yet" as the next step. Only the Warden, Emberwright and Strider have an `m1_04_first_line_<class>` lesson (Hale,
+Coale, Farrow); the Cyborg, Tamer and Glossator came later (#49, #55) without one, and `m1_05_the_board` (and Bram's
+offer line) asked for one of the three to be done.
+
+- **`m1_05_the_board` also opens on `m1_03_pells_page` done for any other class.** The quest's `requires` and Bram's
+  `show_if` both gain that branch. Those classes skip the lesson and its reward until each gets a teacher of its own.
+- **The Journal lists a chapter's main quests before its side ones.** The list was sorted by key alone, so
+  `corvin_walks_with_you` came first and, with nothing open, was shown as the next story step.
+
 ## The desktop chat log scrolls, and a shared location's chip opens the map in one click (2026-12-01)
 
 The owner: on a desktop the chat box could not scroll, and the chip's three buttons broke the chat line's layout. Web

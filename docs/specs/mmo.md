@@ -1442,7 +1442,7 @@ ObjectiveDef { kind, target, count, area: Option<AreaRef>, show_on_map: bool }
 
 | Kind | Event | Parameters |
 |---|---|---|
-| `Kill` | `Killed` | monster id or tag (beast family, elite, boss, elder), count, area |
+| `Kill` | `Killed` | monster id or tag (beast family, elite, boss, elder), count, area (where it dies or where it was spawned, so a chase out of the area still counts) |
 | `KillPlayer` | `PvpKill` | lawful only, faction filter, area (war zones) |
 | `Collect` | `Picked` / inventory count | item base or material, count, consume on turn-in |
 | `Deliver` | `Talked` + inventory check | item, npc |

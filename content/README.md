@@ -447,7 +447,8 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
 - Objectives: `kill` (monster, tag or rank), `kill_player`, `collect`, `deliver`, `talk`, `signal`, `reach`,
   `discover`, `interact`, `puzzle`, `escort`, `defend`, `survive`, `clear_dungeon`, `clear_rift`, `craft`,
   `reach_level`, `use_skill`, `contribute`, `reputation`, `hold`, `carry` (`fragile`: an evade breaks it), `bounty`,
-  `quests_done` (`kind?`: turn in `count` quests while the stage is active). An `escort` may set `alone_s` (60 by
+  `quests_done` (`kind?`: turn in `count` quests while the stage is active). A `kill` with an `area` counts a monster
+  that dies there or was spawned there. An `escort` may set `alone_s` (60 by
   default). A stage's `requires` holds it open until the condition holds (its objectives count either way).
 - Objects (`interact`, puzzle elements): `lever`, `rune`, `altar`, `door`, `plate`, `mirror`, `lamp`, `stone`, `dig`,
   `chest`, `banner`, `board`, `book`, `bell`, `easel`, `painting`, `rope`, `bed`, `grave`.

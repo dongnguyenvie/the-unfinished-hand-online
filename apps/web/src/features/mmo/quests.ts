@@ -207,6 +207,9 @@ const QUEST_KEYS: readonly string[] = content.QUEST_KEYS;
 const questAt = (id: number): Quest | undefined => story.QUESTS[id];
 const byKey = (a: number, b: number): number =>
   (content.QUEST_KEYS[a] ?? '').localeCompare(content.QUEST_KEYS[b] ?? '');
+/** Main quests before side ones, each by key (the story's order). */
+const mainFirst = (a: number, b: number): number =>
+  Number(questAt(a)?.kind !== 'main') - Number(questAt(b)?.kind !== 'main') || byKey(a, b);
 const hash = (s: string): number => {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
@@ -700,13 +703,13 @@ export class Quests {
     );
   }
 
-  /** The story quests of chapter `chapter` this class plays, in their order. */
+  /** The story quests of chapter `chapter` this class plays, in their order: main quests, then side ones. */
   chapterQuests(chapter: number): number[] {
     const out: number[] = [];
     story.QUESTS.forEach((q, id) => {
       if (q.chapter === chapter && (q.classId < 0 || q.classId === this.classId)) out.push(id);
     });
-    return out.sort(byKey);
+    return out.sort(mainFirst);
   }
 
   /** The first chapter with a quest still to do, or the last one with quests. */
