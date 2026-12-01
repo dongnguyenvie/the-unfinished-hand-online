@@ -1,5 +1,7 @@
 // The pencil map (M, en and vi), the chat typing and say bubbles between two players, a shared location in World chat
-// (issue 305: the map's Share, the chip, Go there), the key list and fullscreen.
+// (issue 305: the map's Share, the chip opening the map on its pin), the desktop log scrolling, the key list and
+// fullscreen.
+import { sleep } from '../lib/stack.mjs';
 import { seeOther, stores, untilTrue } from '../lib/page.mjs';
 
 /** Opens the map with M and waits for the chart to finish painting (`.map-drawing` goes away). */
@@ -19,7 +21,7 @@ const bubble = (p, kind) =>
 
 export default {
   title:
-    'The pencil map (en, vi), typing and say bubbles between two players, a shared location, the key list and fullscreen.',
+    'The pencil map (en, vi), typing and say bubbles between two players, a shared location, the scrolling chat log, the key list and fullscreen.',
   async run(c) {
     let a;
     let b;
@@ -83,7 +85,7 @@ export default {
 
     let shared;
     await c.step('A shares a location in World from the map, with words', async ({ shot }) => {
-      // B steps away first, so "Go there" has a way to walk.
+      // B steps away first, so the two heroes stand apart in the shots.
       const at = await a.probe();
       await b.walkTo(at.x + 18, at.z + 6, { within: 3 }).catch(() => {});
       await stores(a, (s) => s.social.openTab('world'));
@@ -107,28 +109,118 @@ export default {
       return `A's own line shows the chip "${(await chip.innerText()).trim()}"`;
     });
 
-    await c.step('B sees the chip in Vietnamese, clicks it and Đi đến walks B there', async ({ shot }) => {
+    await c.step('B sees the chip in Vietnamese; one click opens the map on the walk pin', async ({ shot }) => {
       const chip = b.page.locator('#log [data-testid=chat-share-chip]').last();
       await chip.waitFor({ timeout: 15_000 });
       const line = await chip.locator('xpath=..').locator('xpath=..').innerText();
       c.assert(line.includes('boss here'), `B's line lacks the words: "${line}"`);
+      const title = await chip.getAttribute('title');
+      c.assert(title === 'Xem trên bản đồ', `the chip's title is "${title}"`);
       await chip.click();
-      await b.page.locator('[data-testid=chat-share-menu]').waitFor({ timeout: 5_000 });
-      await shot(b, 'share-menu');
-      const menu = await b.page.locator('[data-testid=chat-share-menu]').innerText();
-      await b.page.locator('[data-testid=chat-share-menu] [data-act=share-walk]').click();
-      const there = await untilTrue(
-        'B walks to the shared spot',
+      await b.page.locator('[data-testid=map-canvas]').waitFor({ timeout: 10_000 });
+      await b.page.locator('.map-drawing').waitFor({ state: 'detached', timeout: 30_000 });
+      c.assert((await b.page.locator('[data-testid=chat-share-menu]').count()) === 0, 'the chip opened a menu');
+      const pin = await untilTrue(
+        'the walk pin on the shared spot',
         async () => {
-          const p = await b.probe();
-          return Math.hypot(p.x - shared.x, p.z - shared.z) < 3.5;
+          const p = (await b.probe()).walk.pin;
+          return p && Math.hypot(p.x - shared.x, p.z - shared.z) < 3 ? p : null;
         },
-        { timeoutMs: 30_000, everyMs: 300 },
+        { timeoutMs: 10_000, everyMs: 200 },
       );
-      c.assert(there, 'B did not reach the shared spot');
-      await shot(b, 'share-arrived');
-      return `menu "${menu.replace(/\s+/g, ' ')}"; B reached the spot`;
+      await b.page.locator('[data-testid=pin-choice]').waitFor({ timeout: 5_000 });
+      await shot(b, 'share-map');
+      await b.page.keyboard.press('Escape');
+      await b.page.locator('[data-testid=map-canvas]').waitFor({ state: 'detached', timeout: 5_000 });
+      return `title "${title}"; the map opened with the walk pin at (${pin.x}, ${pin.z}) and its choice, no menu`;
     });
+
+    await c.step(
+      "A's desktop log keeps the history and scrolls with the wheel; the camera does not zoom over it",
+      async ({ shot }) => {
+        const say = (text) =>
+          stores(
+            a,
+            (s, { from, words }) => s.social.onChat({ channel: 2, from, name: 'Bryn', guildTag: '', text: words }),
+            { from: b.character.id, words: text },
+          );
+        const measure = () =>
+          a.page.evaluate(() => {
+            const el = globalThis.document.querySelector('#log');
+            const r = el.getBoundingClientRect();
+            const cs = globalThis.getComputedStyle(el);
+            return {
+              lines: el.children.length,
+              top: el.scrollTop,
+              view: el.clientHeight,
+              all: el.scrollHeight,
+              box: [r.left, r.top, r.right, r.bottom].map(Math.round),
+              pointer: cs.pointerEvents,
+              overflow: cs.overflowY,
+            };
+          });
+        const atEnd = (m) => m.all - m.top - m.view < 2;
+        const before = await a.probe();
+        await stores(a, (s) => s.social.openTab('world'));
+        for (let i = 1; i <= 24; i++) await say(`scroll line ${i}`);
+        await a.page.locator('#log p', { hasText: 'scroll line 24' }).waitFor({ timeout: 5_000 });
+        await sleep(300);
+        const opened = await measure();
+        c.assert(opened.lines >= 25, `the desktop log holds ${opened.lines} lines, not the history`);
+        c.assert(
+          opened.pointer === 'auto' && opened.overflow === 'auto',
+          `#log: pointer-events ${opened.pointer}, overflow-y ${opened.overflow}`,
+        );
+        c.assert(opened.all > opened.view, `the log does not overflow its box: ${JSON.stringify(opened)}`);
+        c.assert(atEnd(opened), `the log did not open on its newest line: ${JSON.stringify(opened)}`);
+        // Over the log, the wheel scrolls the log; the camera's own wheel listener sits on the canvas, which the event
+        // never reaches from the log.
+        const [left, top, right, bottom] = opened.box;
+        await a.page.mouse.move((left + right) / 2, (top + bottom) / 2);
+        await a.page.mouse.wheel(0, -240);
+        await sleep(400);
+        const up = await measure();
+        c.assert(up.top > 100, `the wheel over the log did not scroll it: ${JSON.stringify(up)}`);
+        const after = await a.probe();
+        c.assert(
+          Math.abs(after.distance - before.distance) < 0.01,
+          `the camera zoomed over the log: ${before.distance} → ${after.distance}`,
+        );
+        // Only the log's box takes the pointer: a point of it hits the log, never the canvas; what the chat column
+        // above the box hits (`above`) is the same as before the log scrolled.
+        const hits = await a.page.evaluate(
+          ([x, y]) => {
+            const hit = (px, py) => {
+              const el = globalThis.document.elementFromPoint(px, py);
+              return el?.closest('#log') ? 'log' : (el?.id ?? el?.tagName ?? '');
+            };
+            return { inLog: hit(x, y), above: hit(x, y - 16) };
+          },
+          [(left + right) / 2, top + 4],
+        );
+        c.assert(hits.inLog === 'log', `a click on the log's box hits ${hits.inLog}`);
+        // A new line while the player scrolled up: the log stays put.
+        await say('while scrolled up');
+        await a.page.locator('#log p', { hasText: 'while scrolled up' }).waitFor({ timeout: 5_000 });
+        await sleep(300);
+        const stayed = await measure();
+        c.assert(Math.abs(stayed.top - up.top) < 1, `the log moved while scrolled up: ${up.top} → ${stayed.top}`);
+        c.assert(stayed.lines === opened.lines + 1, `the new line is not kept: ${stayed.lines}`);
+        await shot(a, 'chat-scrolled');
+        // Back at the end, new lines are followed again.
+        await a.page.mouse.wheel(0, 10_000);
+        await sleep(300);
+        const down = await measure();
+        c.assert(atEnd(down), `the log did not reach its end: ${JSON.stringify(down)}`);
+        await say('followed again');
+        await a.page.locator('#log p', { hasText: 'followed again' }).waitFor({ timeout: 5_000 });
+        await sleep(300);
+        const end = await measure();
+        c.assert(atEnd(end), `the log did not follow a new line at its end: ${JSON.stringify(end)}`);
+        await shot(a, 'chat-following');
+        return `${end.lines} lines in a ${bottom - top} px box; the wheel scrolled it ${Math.round(up.top)} px with the camera at ${before.distance.toFixed(1)} unchanged; it stayed put scrolled up and followed at the end`;
+      },
+    );
 
     await c.step('Esc menu lists the keys', async ({ shot }) => {
       await a.page.keyboard.press('Escape');

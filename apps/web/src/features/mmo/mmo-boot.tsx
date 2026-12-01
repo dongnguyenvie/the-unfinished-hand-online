@@ -188,7 +188,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
-/** Where the map opens next instead of on the hero (a shared location's chip in this zone), once. */
+  /** Where the map opens next instead of on the hero (a shared location's chip in this zone), once. */
   let mapFocus: { x: number; z: number } | null = null;
   const takeMapFocus = (): { x: number; z: number } | null => {
     const f = mapFocus;
