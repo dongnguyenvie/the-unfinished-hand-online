@@ -167,6 +167,9 @@ body.titled #ui { opacity: 0; visibility: hidden; transition: opacity 0.6s ease,
 .fl.e5 { color: #9678be; }
 .fl.far { color: #b4b0a6; }
 .fl.crit { font-weight: 700; -webkit-text-stroke-width: 1px; }
+/* The story companion's blows, in the gold of his trim: smaller than the hero's (issue 294). */
+.fl.ally { color: #d6aa3c; font-size: 22px; -webkit-text-stroke-width: 2.6px; }
+.fl.ally.crit { color: #d6aa3c; font-size: 28px; -webkit-text-stroke-width: 1px; }
 /* The kick adds to the transform that places the number; a browser that cannot add shows the size alone. */
 @supports (animation-composition: add) {
   @media (prefers-reduced-motion: no-preference) {
@@ -305,6 +308,8 @@ body.touch .slot.d0, body.touch .slot.d1 { width: calc(11.5 * var(--u)); height:
 
 body.touch .fl { font-size: 22px; -webkit-text-stroke-width: 3px; }
 body.touch .fl.crit { font-size: 30px; -webkit-text-stroke-width: 1px; }
+body.touch .fl.ally { font-size: 19px; }
+body.touch .fl.ally.crit { font-size: 24px; }
 body.touch .fl.heal, body.touch .fl.xp, body.touch .fl.miss, body.touch .fl.dot, body.touch .fl.far { font-size: 18px; }
 body.touch .np { font-size: 14px; padding: 0 8px 2px; }
 body.touch .np small { font-size: 13px; }

@@ -2058,6 +2058,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
   (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
   that, up to 64. Labels take no pointer.
+- **Showing** (issue 303, `features/mmo/drop-visibility.ts`): in the default **Auto** mode a label shows by itself for
+  `SHOW_FOR` (8 s) after its drop was first seen, counted from the latest drop of its group (a drop that joins a pack
+  starts its time again), then fades out over `FADE` (0.3 s): a CSS opacity transition, written by a frame only when it
+  changes. After that a label shows while the player asks for labels: the Alt key is held (`keys.showLabels`; `AltLeft`
+  and `AltRight` in `mmo-zone.ts`, prevented on both key events so Windows keeps its menu bar), the mouse is on a drop
+  of its group (the figure under the pointer, found at input rate by `pickEntity` on a pointer move, cleared on
+  `pointerleave`), or, on a touch screen, the **Drop labels** row of the touch menu is on (`touchLabels`, for this page
+  only). **Always on** keeps every label on (the behaviour before the issue). **Only when held** never shows a label by
+  itself. Legendary, unique and set gear follow the same rule: their beam and minimap mark (§10.3) already hold the
+  eye, and one time for all keeps the rule plain. A label that is not shown takes no place in the stacking.
 - **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
   an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
   material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and
@@ -2070,6 +2080,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 - **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
   base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
+- **About to vanish.** A drop with a minute or less left carries `zflags::EXPIRING` (GUARD's bit, read on a drop
+  only): its label takes the `fading` class and blinks (a steady dim with reduced motion). When the hero's own
+  (personal) rare or better item starts to fade, a toast says so (`mmo.loot.fading`), at most one per ~10 s. Lifetimes
+  are the server's ([mmo.md §8.3](mmo.md) step 7).
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 

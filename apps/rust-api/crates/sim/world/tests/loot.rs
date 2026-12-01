@@ -597,7 +597,8 @@ fn chest_loot_needs_room_in_the_bag() {
     );
 }
 
-/// Drops expire: items after 600 s, the rest after 120 s; a kept drop (a satchel) never.
+/// Drops expire: gold after 120 s, an item by its rarity (`tests/drop_life.rs`); a kept drop (a
+/// satchel) never.
 #[test]
 fn drops_despawn_unless_kept() {
     let (mut w, (x, z)) = quiet_zone(14, false);

@@ -87,7 +87,8 @@ import {
 } from './target-pick';
 import { touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
-import { ZoneImpact } from './zone-impact';
+import { damageText } from './damage-label';
+import { absorbedText, ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
@@ -122,6 +123,27 @@ const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
+/** On a drop, GUARD's bit: a minute or less left (`zflags::EXPIRING`). */
+const ZFLAG_EXPIRING = ZFLAG_GUARD;
+const ZFLAG_PERSONAL = 1 << 10;
+/** `zflags::MOUNTED` on an avatar: the same bit as `GUARD` on a monster (avatar-plates.ts). */
+const ZFLAG_MOUNTED = 1 << 12;
+/** How high a rider sits on a mount (mount-archetypes.js: each saddle is about 1.1 m up). */
+const MOUNT_LIFT = 0.62;
+/** A mount's default pencils: the sheet, the saddle cloth with mane and tail (a base's `trim`), the hooves and eye. */
+const MOUNT_PENCILS: readonly [number, number, number][] = [
+  [0.88, 0.84, 0.74],
+  [0.6, 0.25, 0.2],
+  [0.18, 0.17, 0.2],
+];
+/** The figure of each mount form (`ITEM_BASE_ART.form`), mount-archetypes.js. */
+const MOUNT_FIGURE: Readonly<Record<string, string>> = {
+  steed: 'paper_steed',
+  stag: 'ink_stag',
+  quillbird: 'quillwing',
+};
+/** The mount piece of an avatar's `GearLook`: the 8th, after the seven worn pieces the renderer dresses. */
+const MOUNT_PIECE = 7;
 const ZFLAG_PARTY = 1 << 8;
 const ZFLAG_AGGRESSOR = 1 << 6;
 const ZFLAG_SAFE = 1 << 7;
@@ -151,6 +173,8 @@ const ZEV_SKILL_CAST = 32;
 const ZEV_EVADE = 33;
 const ZEV_TONIC = 34;
 const ZEV_BLAST = 35;
+/** A Blast's `flags` bit for a written Word going off (`blast_flags::WORD`). */
+const BLAST_WORD = 1;
 const ZEV_CHAIN = 36;
 /** Tamer companions (`ZoneEventKind::Pet*`); `other` (`actor` for a mend) is the companion's wire id. */
 const ZEV_PET_SUMMONED = 42;
@@ -177,6 +201,7 @@ const EFLAG_TO_MONSTER = 1 << 1;
 const EFLAG_CRIT = 1 << 2;
 const EFLAG_DOT = 1 << 3;
 const EFLAG_QUIET = 1 << 5;
+const EFLAG_BY_COMPANION = 1 << 6;
 
 /** The effect recipe of every skill and fork, by number (`skill * 3 + fork`). */
 const SKILL_FX_TABLE = skillFxIndex(content.SKILL_KEYS, content.SKILL_INFO);
@@ -517,6 +542,26 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotAffix = new Uint8Array(N);
   const slotDropRow = new Int16Array(N).fill(-1);
   const slotDropClass = new Uint8Array(N);
+  // The mount under each riding avatar (mmo.md §13.3): made on the slot's first ride and kept until its mount piece
+  // (the 8th of the avatar's GearLook, `slotMountRow`, an item base row or -1) changes; `slotRides` is 1 while it rides.
+  const slotMount: (PencilEntity | null)[] = new Array(N).fill(null);
+  const slotMountRow = new Int16Array(N).fill(-1);
+  const slotRides = new Uint8Array(N);
+  const makeMount = (row: number): PencilEntity => {
+    const art = row >= 0 ? content.ITEM_BASE_ART[row] : undefined;
+    const figure = MOUNT_FIGURE[art?.form ?? ''] ?? 'paper_steed';
+    // The zones warm only the paper steed (zone-figures.ts); another figure builds after its first rider's frame.
+    if (figure !== 'paper_steed') view.wantFigures([figure]);
+    const m = makeEntity('mount', figure);
+    for (let i = 0; i < 3; i++) m.colors[i] = [...(MOUNT_PENCILS[i] as [number, number, number])];
+    if (art?.slot === 'mount') {
+      m.colors[0] = [art.tint[0] / 255, art.tint[1] / 255, art.tint[2] / 255];
+      if (art.trim) m.colors[1] = [art.trim[0] / 255, art.trim[1] / 255, art.trim[2] / 255];
+    }
+    m.radius = 0.5;
+    m.height = 1.5;
+    return m;
+  };
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
   const impact = new ZoneImpact(view, plates, slots, slotKind);
@@ -784,7 +829,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
-    impact.begin(ownId, ownZFlags, targetSlot, scene.player);
+    impact.begin(ownId, ownZFlags, targetSlot, scene.player, scene.time);
     for (let i = 0; i < count; i++) {
       const at = i * ZONE_EVENT_WORDS;
       const head = words[at] ?? 0;
@@ -802,15 +847,19 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
-        impact.damage(flags, actor, other, x, y - 1.1, z, a, value);
+        impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
         const ent = slots[other];
         if (ent) ent.flash = 1;
-        // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
-        if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
+        // A skill's mark on each monster it strikes: a hit from an avatar itself, not damage over time.
+        if (
+          ent &&
+          (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT | EFLAG_BY_COMPANION)) === EFLAG_TO_MONSTER
+        ) {
           skillFxHit(view.fx, actor, ent, (flags & EFLAG_CRIT) !== 0);
         }
       } else if (kind === ZEV_TELEGRAPH) {
-        impact.telegraph(actor, other, x, y - 1.1, z, a, b, value);
+        // Telegraph `flags`: a lane's half-width in decimetres.
+        impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
       } else if (kind === ZEV_MONSTER_DIED) {
         impact.monsterDied(actor, other, x, y - 1.1, z);
       } else if (kind === ZEV_MISS) {
@@ -866,6 +915,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_OP_RESULT && actor === ownId) {
         economy.onOpDone(value, b);
       } else if (kind === ZEV_EVADE) {
+        if (actor === ownId) resourceFx.cutShort();
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
         const info = content.SKILL_INFO[value];
@@ -894,7 +944,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
-        if (actor === ownId) resourceFx.blast(view.fx, x, z, value);
+        if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
@@ -905,7 +955,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
         }
       } else if (kind === ZEV_PET_HURT && (flags & EFLAG_QUIET) === 0) {
-        plates.float(null, x, y - 0.3, z, String(value), '');
+        const text = damageText(value, b, absorbedText);
+        if (text !== null) plates.float(null, x, y - 0.3, z, text, value > 0 ? '' : 'miss');
         const ent = slots[other];
         if (ent) ent.flash = 1;
       } else if (kind === ZEV_PET_FELL) {
@@ -936,6 +987,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (kind === 6) {
       for (let i = 0; i < GEAR_PIECES; i++)
         gearWords[i] = ((w[14 + (i >>> 1)] ?? 0xffffffff) >>> ((i & 1) * 16)) & 0xffff;
+      // The mount piece: a new mount is drawn on the next ride frame (a mount is never a unique).
+      const mp = ((w[14 + (MOUNT_PIECE >>> 1)] ?? 0xffffffff) >>> ((MOUNT_PIECE & 1) * 16)) & 0xffff;
+      const mountRow = mp === 0xffff || (mp & 0x200) !== 0 ? -1 : mp & 0x1ff;
+      if (slotMountRow[id] !== mountRow) {
+        slotMountRow[id] = mountRow;
+        slotMount[id] = null;
+      }
       // Avatar slots are the first wire ids; outfit row 0 means "the class kit".
       slotOutfit[id] = view.gear.outfit(id + 1, gearWords, ((w[5] ?? 0) >>> AVATAR_UPGRADE_SHIFT) & 0xff);
       if (slotAffix[id] !== w[3]) {
@@ -1219,6 +1277,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let holdT = 0;
   let mx = 0.5;
   let my = 0.5;
+  /** The drop under the mouse (wire slot), or -1: its group's label shows (client.md §10.4). */
+  let hoverDrop = -1;
+  /** The Alt key, held: every label in view shows (the touch menu's row is `touchLabels`). */
+  let altHeld = false;
   /** The touch stick (client.md §9.5): forward and right, -1 to 1, camera relative like W A S D. */
   let stickF = 0;
   let stickR = 0;
@@ -1564,6 +1626,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       rightTravel += Math.abs(e.movementX) + Math.abs(e.movementY);
     }
     normPointer(e);
+    hoverUnder();
+  };
+
+  /** The drop under the mouse, found at input rate (a move or a click), for its label. */
+  const hoverUnder = (): void => {
+    const picked = view.pickEntity(mx, my, activeEntities, scene.player);
+    hoverDrop = picked && picked.kind === 'drop' ? (entityToSlot.get(picked) ?? -1) : -1;
+  };
+
+  const onLeave = (): void => {
+    hoverDrop = -1;
+  };
+
+  const syncLabels = (): void => {
+    dropLabels.held = altHeld;
   };
 
   const onWheel = (e: WheelEvent): void => {
@@ -1596,6 +1673,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         return true;
       case 'ArrowRight':
         held.right = on;
+        return true;
+      case 'AltLeft':
+      case 'AltRight':
+        // Held: the drop labels show (client.md §10.4). Prevented on both events: Windows would focus its menu bar.
+        altHeld = on;
+        syncLabels();
         return true;
     }
     return false;
@@ -1697,7 +1780,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onKeyUp = (e: KeyboardEvent): void => {
-    setKey(e.code, false);
+    if (setKey(e.code, false)) e.preventDefault();
   };
 
   const onContextMenu = (e: Event): void => e.preventDefault();
@@ -1706,6 +1789,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
@@ -1756,7 +1840,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     let ownMoved = 0;
     const cap = curr.instanceCap;
     avatarPlates.begin();
-    dropLabels.begin();
+    dropLabels.begin(scene.time);
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -1823,7 +1907,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
+        if (hoverDrop === slot) hoverDrop = -1;
         slotEntity[slot] = null;
+        slotRides[slot] = 0;
         bubbles.forget(slot);
       }
       const e = ensureSlotEntity(slot, kind, archDef);
@@ -1883,6 +1969,34 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.flash = Math.max(0, e.flash - dt * 5);
       e.dead = (zflags & ZFLAG_DEAD) !== 0;
       e.ghost = slot === ownId;
+      if (kind === 6) {
+        // A rider sits still on its mount, which walks for both; getting down unfolds it into scraps.
+        const rides = (zflags & ZFLAG_MOUNTED) !== 0 && !e.dead;
+        const fresh = rides && !slotMount[slot];
+        const m = rides ? (slotMount[slot] ??= makeMount(slotMountRow[slot] ?? -1)) : slotMount[slot];
+        if (rides && m) {
+          if (slotRides[slot] === 0 || fresh) {
+            m.grow = 0;
+            m.walk = e.walk;
+          }
+          m.x = e.x;
+          m.y = e.y;
+          m.z = e.z;
+          m.yaw = e.yaw;
+          m.walk += distMoved * 1.3;
+          // Its own walk blend: the rider's is held at 0.
+          m.move = damp(m.move, speed > 0.25 ? 1 : 0, 12, dt);
+          m.grow = Math.min(1, m.grow + dt * 5);
+          m.ghost = e.ghost;
+          e.move = 0;
+          e.lift = MOUNT_LIFT * m.grow;
+          activeEntities.push(m);
+        } else {
+          if (slotRides[slot] === 1 && m && !e.dead) view.fx.scraps(m, m.colors[0]);
+          e.lift = 0;
+        }
+        slotRides[slot] = rides ? 1 : 0;
+      }
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
         // Only the owner knows its nemesis (§14.10): the owner words name its wire id, the minimap rings it.
@@ -1954,7 +2068,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === 7 || kind === 9) {
         questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
         // A drop's action word is its payload kind.
-        if (kind === 9) dropLabels.show(slot, e, actionId, scene.player.x, scene.player.z);
+        if (kind === 9) {
+          dropLabels.show(
+            slot,
+            e,
+            actionId,
+            (zflags & ZFLAG_EXPIRING) !== 0,
+            (zflags & ZFLAG_PERSONAL) !== 0,
+            scene.player.x,
+            scene.player.z,
+          );
+        }
       }
       activeEntities.push(e);
     }
@@ -1978,6 +2102,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
     }
     avatarPlates.end();
+    dropLabels.hover(hoverDrop);
     dropLabels.end();
     bubbles.end();
     social.endFrame(performance.now());
@@ -2420,7 +2545,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

@@ -710,12 +710,16 @@ fn item_art(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s, "/** Per `ITEM_BASE_KEYS` row. */");
     let _ = writeln!(
         s,
-        "export const ITEM_BASE_ART: readonly {{ form: ItemForm; slot: ItemSlot; tint: readonly [number, number, number] }}[] = ["
+        "export const ITEM_BASE_ART: readonly {{ form: ItemForm; slot: ItemSlot; tint: readonly [number, number, number]; trim?: readonly [number, number, number] }}[] = ["
     );
     for b in db.item_bases.rows() {
+        let trim = b
+            .trim
+            .map(|t| format!(", trim: {}", rgb(t)))
+            .unwrap_or_default();
         let _ = writeln!(
             s,
-            "  {{ form: '{}', slot: '{}', tint: {} }},",
+            "  {{ form: '{}', slot: '{}', tint: {}{trim} }},",
             word(&b.form),
             word(&b.slot),
             rgb(b.tint)

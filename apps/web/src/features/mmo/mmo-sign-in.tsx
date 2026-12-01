@@ -4,6 +4,7 @@
 // `onSignedIn` with the member once a session is open.
 import { useState } from 'preact/hooks';
 
+import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { lang, t } from '../../shared/i18n';
 import { errorLine, normalizeEmail } from './api-error';
 import { appleConfigured, googleConfigured, type MeAccount, type MmoAuth } from './mmo-auth';
@@ -476,6 +477,15 @@ export function SignInFlow(props: SignInFlowProps) {
         <button type="button" class="btn small" onClick={props.onOpenSettings}>
           {t('mmo.settings.title')}
         </button>
+        <a
+          class="link"
+          href={FACEBOOK_GROUP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="title-community-link"
+        >
+          {t('community.title')}
+        </a>
       </div>
     </div>
   );
