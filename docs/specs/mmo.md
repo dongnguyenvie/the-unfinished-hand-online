@@ -1347,7 +1347,10 @@ no wanderer code path beyond the rules below.
   players left keeps its wanderers 90 s (a reload or a zone change finds them), then they log off. Nobody real
   online: nobody plays.
 - **A session.** Setup places the wanderer 12 to 35 m from a real player of that zone at a level near theirs (−3
-  to +2 per slot; one far below catches up, one a little below gains a level now and then), and adds plain bound
+  to +2 per slot). The director gives the zone the free slot whose known character is closest to that level; a
+  character's level never goes down and rises by at most 1 per session and 1 per 2 hours (kept in memory), and
+  one more than 5 above or 4 below the wanted level is retired (account reset, a new character with a new name at
+  the wanted level; a retired name rests 24 hours). Setup adds plain bound
   gear of that level for the slots a player would have filled by then. Then it enters through `/mmo/enter`, so it
   gets the World login line (§11.1) and a row in the online list (§11.6). It walks to a hunting ground of the zone
   (a content `spots` row, by day) whose monster levels are closest to its own, along the auto-walk's A* route

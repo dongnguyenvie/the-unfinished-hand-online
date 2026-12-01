@@ -29,6 +29,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::api::{Char, Entry};
 use crate::director::{Shared, Target};
+use crate::levels::{self, Held, Plan};
 use crate::pool::{Kind, Lang};
 use crate::rng::Rng;
 use crate::ws::{CONNECT_TIMEOUT, Ws, next_binary};
@@ -382,12 +383,15 @@ pub async fn run(
         }
         lost = 0;
     }
+    // Levels gained by playing are kept: the slot's character never goes down.
+    sh.roster()
+        .observe(slot, u16::from(client.owner().level), sh.now_us());
     tracing::info!(slot, name = %character.name, "wanderer: logs off");
 }
 
 /// The slot's token (a new session when the held one is refused), the reset when the
-/// characters are old, a character of the target's realm, and its setup. `None` on failure
-/// (logged).
+/// characters are old or the character cannot fit the level wanted, a character of the target's
+/// realm, and its setup. `None` on failure (logged).
 async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Option<(String, Char)> {
     let mut token = match sh.token(slot) {
         Some(t) => t,
@@ -404,6 +408,7 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
         }
         Err(e) => return warn(slot, "characters", &e.to_string()),
     };
+    let now = sh.now_us();
     let now_s = chrono::Utc::now().timestamp();
     let reset_s = i64::try_from(sh.cfg.reset_s).unwrap_or(i64::MAX);
     if chars.iter().any(|c| now_s - c.created_s >= reset_s) {
@@ -411,19 +416,54 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
             Ok(n) => tracing::info!(slot, removed = n, "wanderer: reset"),
             Err(e) => return warn(slot, "reset", &e.to_string()),
         }
+        let mut roster = sh.roster();
+        for c in &chars {
+            roster.retire(slot, &c.name, now);
+        }
         chars.clear();
     }
-    let character = match chars.into_iter().find(|c| c.realm == target.realm) {
-        Some(c) => c,
-        None => create(sh, &token, target.realm, rng).await.or_else(|| {
-            tracing::warn!(slot, "wanderer: no character made");
-            None
-        })?,
+    let want = levels::wanted(target.level, slot);
+    // The character and the level it enters at; a level above its own is a level gained.
+    let (character, level, last_up) = match chars.into_iter().find(|c| c.realm == target.realm) {
+        Some(c) => {
+            let last_up = sh.roster().seen(slot, c.realm, &c.name, c.level, now);
+            match levels::plan(c.level, want, last_up, now) {
+                Plan::Enter(level) => {
+                    let last_up = if level > c.level { Some(now) } else { last_up };
+                    (c, level, last_up)
+                }
+                Plan::Retire => {
+                    match sh.api.reset(&token).await {
+                        Ok(n) => tracing::info!(
+                            slot,
+                            name = %c.name,
+                            old_level = c.level,
+                            new_level = want,
+                            removed = n,
+                            "wanderer: retired"
+                        ),
+                        Err(e) => return warn(slot, "retire", &e.to_string()),
+                    }
+                    sh.roster().retire(slot, &c.name, now);
+                    let made = create(sh, &token, target.realm, rng).await.or_else(|| {
+                        tracing::warn!(slot, "wanderer: no character made");
+                        None
+                    })?;
+                    (made, want, Some(now))
+                }
+            }
+        }
+        None => {
+            let made = create(sh, &token, target.realm, rng).await.or_else(|| {
+                tracing::warn!(slot, "wanderer: no character made");
+                None
+            })?;
+            (made, want, Some(now))
+        }
     };
     if character.realm != target.realm {
         return warn(slot, "create", "the season changed: another realm");
     }
-    let level = next_level(character.level, target.level, slot);
     let at = place_near(&target.zone_key, target.near, rng)?;
     // A save of the last session may still be on its way (409 while the presence clears).
     let mut tries = 0;
@@ -441,6 +481,15 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
             Err(e) => return warn(slot, "setup", &e.to_string()),
         }
     }
+    sh.roster().record(
+        slot,
+        Held {
+            realm: character.realm,
+            level,
+            name: character.name.clone(),
+            last_up_us: last_up,
+        },
+    );
     Some((token, character))
 }
 
@@ -462,11 +511,23 @@ async fn fresh_token(sh: &Shared, slot: u16) -> Option<String> {
     }
 }
 
-/// A new character with a name from the pool (another when one is taken).
+/// A new character with a name from the pool: not one retired in the last day, nor one another
+/// slot holds; another when the API says it is taken.
 async fn create(sh: &Shared, token: &str, realm: u16, rng: &mut Rng) -> Option<Char> {
-    let names = &sh.pool.names;
+    let now = sh.now_us();
+    let mut names: Vec<&String> = {
+        let roster = sh.roster();
+        sh.pool
+            .names
+            .iter()
+            .filter(|n| roster.name_free(n, now))
+            .collect()
+    };
     for _ in 0..8 {
-        let name = &names[rng.below(names.len() as u64) as usize];
+        if names.is_empty() {
+            break;
+        }
+        let name = names.swap_remove(rng.below(names.len() as u64) as usize);
         let class = CLASSES[rng.below(CLASSES.len() as u64) as usize];
         let look = (
             TUNICS[rng.below(TUNICS.len() as u64) as usize],
@@ -486,23 +547,6 @@ async fn create(sh: &Shared, token: &str, realm: u16, rng: &mut Rng) -> Option<C
         }
     }
     None
-}
-
-/// The level a wanderer enters with: near the player's (`player` and a per-slot lean of −3..+2),
-/// growing slowly: a wanderer far below catches up at once ("back from a break"), one a little
-/// below gains a level now and then, one far above comes down near the player.
-fn next_level(own: u16, player: u16, slot: u16) -> u16 {
-    let lean = i32::from(slot % 6) - 3;
-    let want = (i32::from(player) + lean).clamp(1, 99) as u16;
-    if own + 3 < want {
-        want - 1
-    } else if own < want && slot.wrapping_add(own).is_multiple_of(3) {
-        own + 1
-    } else if own > want + 5 {
-        want + 2
-    } else {
-        own.max(1)
-    }
 }
 
 /// A point 12 to 35 m from `near`, inside zone `zone`.
@@ -1380,22 +1424,6 @@ mod tests {
             assert_eq!(at, Some((224.0, -128.0)));
         }
         assert_eq!(pick_ground(&grounds, (5, 5), 1, (0.0, 0.0), &mut rng), None);
-    }
-
-    #[test]
-    fn levels_stay_near_and_grow_slowly() {
-        // Far below: catches up to just under the player.
-        let l = next_level(1, 30, 3);
-        assert!((27..=31).contains(&l), "{l}");
-        // Near: at most one level up per session.
-        for slot in 0..6 {
-            let l = next_level(20, 21, slot);
-            assert!((20..=21).contains(&l), "{l}");
-        }
-        // Far above: comes down near the player.
-        assert!(next_level(60, 10, 0) <= 14);
-        assert!(next_level(1, 1, 0) >= 1);
-        assert!(next_level(99, 99, 5) <= 99);
     }
 
     #[test]

@@ -2,10 +2,11 @@
 //! 1 to `WANDERERS_PER_ZONE` wanderers in each zone that has one (at most `WANDERERS_MAX` in all).
 //! A zone left without players keeps its wanderers for [`LINGER_US`], then they log off; with
 //! nobody online, nobody plays. Each wanderer is one task ([`crate::bot::run`]) on one account
-//! slot; between two sessions a slot rests, so the same faces come and go.
+//! slot; between two sessions a slot rests, so the same faces come and go. A zone gets the free
+//! slot whose character is closest to the level wanted there ([`crate::levels`]).
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use rb_sim_netcode::zone::{TerrainKey, zone_terrain};
 use rb_sim_world::zone::terrain::path::{PATH_REACHED, PathFinder};
@@ -16,6 +17,7 @@ use tokio::time::{Duration, Instant};
 
 use crate::api::{Api, Player};
 use crate::config::Config;
+use crate::levels::{self, Roster};
 use crate::pool::{Lang, Pool};
 use crate::rng::Rng;
 
@@ -48,6 +50,8 @@ pub struct Shared {
     terrains: Mutex<Vec<((i32, TerrainKey), ZoneTerrain)>>,
     /// One A* finder for every wanderer: its tables are the size of a zone's grid.
     paths: Mutex<PathFinder>,
+    /// The character each slot plays and the names that rest (`levels`).
+    roster: Mutex<Roster>,
 }
 
 impl Shared {
@@ -69,7 +73,13 @@ impl Shared {
             tokens: Mutex::new(BTreeMap::new()),
             terrains: Mutex::new(Vec::new()),
             paths: Mutex::new(PathFinder::new()),
+            roster: Mutex::new(Roster::default()),
         }
+    }
+
+    /// The slots' characters and the retired names.
+    pub fn roster(&self) -> MutexGuard<'_, Roster> {
+        self.roster.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The service's clock (µs since it started).
@@ -265,17 +275,20 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
             if here >= want(&key.1, now, sh.cfg.per_zone) {
                 continue;
             }
-            let free: Vec<usize> = slots
+            let free: Vec<u16> = slots
                 .iter()
-                .enumerate()
-                .filter(|(_, s)| s.play.is_none() && now >= s.rest_until_us)
-                .map(|(i, _)| i)
+                .filter(|s| s.play.is_none() && now >= s.rest_until_us)
+                .map(|s| s.index)
                 .collect();
             if free.is_empty() {
                 break;
             }
-            let pick = free[rng.below(free.len() as u64) as usize];
             let p = &z.players[rng.below(z.players.len() as u64) as usize];
+            // The free slot whose character is closest to the level this player asks for.
+            let Some(pick) = levels::pick_slot(&free, &sh.roster(), key.0, p.level, &mut rng)
+            else {
+                break;
+            };
             let target = Target {
                 realm: key.0,
                 zone_key: key.1.clone(),
@@ -283,7 +296,7 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 near: (p.x, p.z),
             };
             z.next_us = now + rng.around(STAGGER_US);
-            let slot = &mut slots[pick];
+            let slot = &mut slots[usize::from(pick)];
             let (stop, stop_rx) = watch::channel(false);
             tracing::info!(slot = slot.index, zone = %key.1, realm = key.0, "wanderer: logs in");
             let task = tokio::spawn(crate::bot::run(

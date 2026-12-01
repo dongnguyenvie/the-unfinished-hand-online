@@ -169,6 +169,13 @@ list, mail, duel or flag for PvP, and they are left out of every ladder and stan
 | `WANDERERS_PER_ZONE` | `2` | most in one zone; each zone wants 1 to this many, changing hourly |
 | `WANDERERS_CHAT_EVERY_S` | `180` | at most one unprompted line per zone this often (mean); answers are extra and rare |
 | `WANDERERS_RESET_S` | `259200` (3 days) | a character older than this is deleted with its account's others and made again with a new name |
+
+A wanderer's level is believable, with no new variable. A name never goes down and gains at most one level per
+session and one per 2 hours (the service's memory; a restart starts it fresh). The director sends a zone the free
+slot whose character is closest to the level wanted there (the player's level plus the slot's −3..+2 lean). A
+character more than 5 levels above or more than 4 below the wanted level is retired instead: the account is reset
+as for `WANDERERS_RESET_S` and a new character (new name, class and look) starts at the wanted level. A retired
+name is not used again for 24 hours.
 | `WANDERERS_SESSION_MIN` | `40` | the mean minutes of one session (0.5–1.5 times this), then the slot rests about a seventh of that (6 minutes for 40) |
 | `WANDERERS_EN_PCT` | `10` | the share of wanderers who chat in English |
 | `WANDERERS_POLL_S` | `20` | how often the director asks for the players |

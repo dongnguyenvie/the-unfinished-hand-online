@@ -8,6 +8,7 @@ mod api;
 mod bot;
 mod config;
 mod director;
+mod levels;
 mod pool;
 mod rng;
 mod ws;

@@ -2372,6 +2372,11 @@ docs/deploy.md (Wanderers).
 - **Reset by delete, not rename.** Every `WANDERERS_RESET_S` (3 days) a slot's characters are purged with all they
   own and the next one gets a new name, so no old wanderer gathers a history. A purge is refused while the character
   is online, so it runs at the start of the next session.
+- **A name keeps its level, never down (2026-12).** Players spotted wanderers because one name showed lv 8, then
+  lv 31, then lv 12: a random slot was bent to the level of whichever player it was sent to. Now a level never goes
+  down and rises at most 1 per session and 1 per 2 h; the director sends a zone the free slot whose character is
+  closest to the wanted level; a character more than 5 above or 4 below it is retired (reset, new name at the wanted
+  level), and a retired name rests 24 h. State is in memory (`levels.rs`), so a restart only loosens the caps.
 - **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
   needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
   of failing to start.
