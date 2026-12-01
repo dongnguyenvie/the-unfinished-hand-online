@@ -75,7 +75,17 @@ import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { skillIcon } from './skill-icons';
 import { SlotCooldowns } from './slot-cooldowns';
-import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
+import {
+  cycleFoe,
+  Foes,
+  keepOrPick,
+  nearestFoe,
+  pickRange,
+  PICK_RANGE_DEFAULT,
+  PICK_RANGE_MIN,
+  TAB_RANGE,
+} from './target-pick';
+import { touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
 import { ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
@@ -1094,9 +1104,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return hostiles.indexOf(targetSlot) >= 0 || canHurt(targetSlot);
   };
 
+  const screenAt = { x: 0, y: 0, w: 0 };
+  const onScreen = (x: number, z: number): boolean =>
+    view.project(x, ground(x, z) + 1, z, screenAt) &&
+    screenAt.x >= 0 &&
+    screenAt.x <= 1 &&
+    screenAt.y >= 0 &&
+    screenAt.y <= 1;
+
   /**
    * The player auto-target picks in PK, or -1: the duel opponent while a duel is on (before any monster, the
-   * targeted one too, within Tab's reach), else the nearest hostile player within `range`.
+   * targeted one too, within Tab's reach), else the nearest hostile player within `range` (on touch within the
+   * shorter pick range, and on the screen).
    */
   const pickRival = (range: number): number => {
     fillHostiles();
@@ -1104,14 +1123,28 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const duel = social.duelFoe();
     const px = scene.player.x;
     const pz = scene.player.z;
-    if (duel >= 0) return nearestFoe(hostiles, px, pz, TAB_RANGE, duel);
-    return nearestFoe(hostiles, px, pz, range, -1);
+    // In a duel the opponent is the only hostile.
+    if (duel >= 0) return nearestFoe(hostiles, px, pz, TAB_RANGE);
+    const touch = touchMode.peek();
+    if (touch) hostiles.markSeen(onScreen);
+    return nearestFoe(hostiles, px, pz, pickRange(range, touch), touch);
   };
 
   /**
-   * A skill key with no live foe targeted picks one within the skill's reach (client.md §9.5): the same picker as Tab
-   * and the touch Attack. In PK a hostile player comes first (the duel opponent before all), then the nearest
-   * monster; with no PK a player is never picked. A targeted player keeps the aim.
+   * The monster an action with `skill` (an id, or -1) fights: the targeted one or another (`keepOrPick`), picking
+   * within `range` on desktop. Read at input rate.
+   */
+  const pickMonster = (range: number, skill: number): number => {
+    const touch = touchMode.peek();
+    if (touch) foes.markSeen(onScreen);
+    const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
+    return keepOrPick(foes, scene.player.x, scene.player.z, range, reach, targetSlot, touch);
+  };
+
+  /**
+   * A skill key picks a foe when no target holds (client.md §9.5): none, or a monster that `keepOrPick` gives up for
+   * a nearer one. The same picker as the touch Attack. In PK a hostile player comes first (the duel opponent before
+   * all), then the nearest monster; with no PK a player is never picked. A targeted player keeps the aim.
    */
   const pickForSkill = (skill: number): void => {
     const cur = targetSlot >= 0 ? slots[targetSlot] : null;
@@ -1119,15 +1152,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
     const range = reach > 0 ? Math.max(reach, PICK_RANGE_MIN) : PICK_RANGE_DEFAULT;
     const duel = social.duelFoe() >= 0;
-    if (!duel && targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
+    const s = pickMonster(range, skill);
+    const holds = targetSlot >= 0 && s === targetSlot;
+    if (!duel && holds) return;
     const r = pickRival(range);
     if (r >= 0) {
       targetPlayer(r);
       return;
     }
-    if (targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
-    const s = nearestFoe(foes, scene.player.x, scene.player.z, range, -1);
-    if (s >= 0) targetFoe(s, false);
+    if (s >= 0 && !holds) targetFoe(s, false);
   };
 
   const useSlot = (i: number): void => {
@@ -1309,19 +1342,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     return true;
   };
-  const screenAt = { x: 0, y: 0, w: 0 };
-  const onScreen = (x: number, z: number): boolean =>
-    view.project(x, ground(x, z) + 1, z, screenAt) &&
-    screenAt.x >= 0 &&
-    screenAt.x <= 1 &&
-    screenAt.y >= 0 &&
-    screenAt.y <= 1;
 
   /**
    * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the targeted player
-   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster), else the
-   * current target while it is a live monster, else the nearest within reach; then the hero walks up and attacks (a
-   * click on it). False when there was nothing to do.
+   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster, and before a
+   * monster other than the one that holds), else the monster `keepOrPick` gives: the current one or a nearer one;
+   * then the hero walks up and attacks (a click on it). False when there was nothing to do.
    */
   const attack = (): boolean => {
     if (dead) return false;
@@ -1332,14 +1358,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       strike(targetSlot);
       return true;
     }
-    const keep = targetSlot >= 0 && foes.indexOf(targetSlot) >= 0;
+    const s = pickMonster(PICK_RANGE_DEFAULT, barSkills[0] ?? -1);
+    const keep = targetSlot >= 0 && s === targetSlot;
     const r = duel || !keep ? pickRival(PICK_RANGE_DEFAULT) : -1;
     if (r >= 0) {
       targetPlayer(r);
       strike(r);
       return true;
     }
-    const s = nearestFoe(foes, scene.player.x, scene.player.z, PICK_RANGE_DEFAULT, targetSlot);
     if (s < 0) return false;
     goalOn = false;
     targetFoe(s, true);

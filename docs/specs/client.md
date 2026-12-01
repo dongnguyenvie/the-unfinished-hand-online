@@ -1397,8 +1397,8 @@ change.
   use of the active quests) walks up and uses it, as E does when standing there (`Quests.useAt`, `goalUse` in the zone
   loop). The same holds with a mouse.
 - **Fighting.** A big Attack button on the right: it swings at the targeted player while the hero may hurt them
-  (below), keeps the current target while it is a live monster in view, else picks the nearest foe within 11 u,
-  targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
+  (below), else takes the monster of the target rule (**Keeping a target**, below: the current one or a nearer one, a
+  new pick within 9 u and on the screen), targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
   pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). While
   the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown rings, potions R
   and F, evade (dashes along the stick, or the facing) and next target (Tab).
@@ -1738,9 +1738,19 @@ change.
 The same picker serves the keyboard (`target-pick.ts`, no allocation, read at input rate from the `Foes` list the
 zone loop fills each frame):
 
-- **Skill keys.** Keys 1 to 4 with no live target pick the nearest foe within the skill's range (`SKILL_RANGE` from
-  the content, at least 8 u, 11 u for a skill with none), then cast. In PK a hostile player comes before a monster;
+- **Skill keys.** Keys 1 to 4 with no target, or one the rule below gives up, pick the nearest foe within the skill's
+  range (`SKILL_RANGE` from the content, at least 8 u, 11 u for a skill with none), then cast. In PK a hostile player comes before a monster;
   in a duel the opponent comes before all, even a targeted monster (within 40 u). A targeted player keeps the aim.
+- **Keeping a target** (`keepOrPick`, the skill keys and the touch Attack; read when the button or key is pressed,
+  never per frame). A target the player tapped or clicked and one the picker chose follow the same rule:
+  - It stays while it is within the reach of the skill used (Attack: the basic attack), taken as at least 3 u
+    (`MELEE_REACH`) and never past the pick range or the leash.
+  - Beyond that it stays while it is within the leash and no other monster is within that reach. The leash is the pick
+    range plus 3 u (`LEASH_SLACK`), never more than 14 u (11 u + 3 u).
+  - Otherwise the nearest monster within the pick range is taken. With none, the old target is kept while it is a
+    live monster in view.
+  - On touch (touch mode) the pick range is at most 9 u (`PICK_RANGE_TOUCH`, so the leash is at most 12 u), and only
+    a monster drawn on the screen is picked or held. Desktop does not look at the screen here.
 - **Tab.** The nearest live foe drawn on the screen (within 40 u); again, the next one by distance, wrapping;
   Shift+Tab goes back. Clicks and Space (evade) are unchanged.
 - **Hostile players.** With no PK a player is never picked. In PK (`mmo-zone.ts` `hostile`, from the zone flags of
