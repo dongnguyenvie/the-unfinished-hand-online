@@ -842,6 +842,8 @@ export const en = {
   'social.error.friendPending': 'A friend request between you is already waiting.',
   'social.error.realm': 'That character plays in another realm.',
   'zone.travel.going': 'Travelling…',
+  'zone.loading.entering': 'Entering {zone}',
+  'zone.loading.unnamed': 'Entering a new place…',
   'zone.float.absorbed': 'Absorbed {n}',
   'zone.recall.start': 'Teleporting in {seconds} s. Stand still.',
   'zone.recall.cancelled': 'Teleport cancelled. You paid nothing.',

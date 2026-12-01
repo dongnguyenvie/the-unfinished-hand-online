@@ -190,7 +190,9 @@ async function runOnStack(f, reuseBuild) {
   // A flow may ask for server settings of its own (`export default { env }`), e.g. `MMO_AFK_XP`, and for the
   // production web build (`web: 'build'`, flows/mobile.mjs).
   const { env, web } = (await import(pathToFileURL(join(FLOW_DIR, `${f}.mjs`)).href)).default;
-  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild, env, web });
+  // `E2E_RELEASE=1`: optimized servers (as the load runs use), for a flow that times what waits on them.
+  const release = process.env.E2E_RELEASE === '1';
+  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild, env, web, release });
   let browser;
   let ok = false;
   const teardown = async () => {

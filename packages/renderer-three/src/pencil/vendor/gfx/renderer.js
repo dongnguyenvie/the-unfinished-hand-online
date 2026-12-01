@@ -509,6 +509,23 @@ export class Renderer {
   }
 
   /**
+   * brushwild-online: starts a figure's compile in the background (ANGLE's threads) without adding it to the warm list:
+   * a neighbouring zone's, ahead of the way there. True once nothing is left to wait for (linked, failed, not a figure,
+   * or before the first frame), without waiting where the browser has KHR_parallel_shader_compile. It is not drawn: its
+   * first draw comes with the warm-up of the zone that shows it.
+   */
+  preload(id) {
+    if (!ARCHETYPES.has(id) || !this.later || this.lost) return true;
+    const p = this.entityPass.program(id);
+    return p.poll() || !!p.failed;
+  }
+
+  /** brushwild-online: true when preload(id) has started this figure's compile, or something else did. */
+  compiled(id) {
+    return this.entityPass.programs.has(id);
+  }
+
+  /**
    * brushwild-online: draws `p` once into one pixel of the entity target, as warm() does a figure's (issue 168): for a
    * program drawn there that is not a figure's. False when it was drawn already or is not linked yet.
    */

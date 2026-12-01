@@ -12,6 +12,7 @@ import { transformWithEsbuild, type Plugin, type Rollup } from 'vite';
 
 import { en } from '../../shared/i18n/locales/en.ts';
 import { vi } from '../../shared/i18n/locales/vi.ts';
+import { PENCIL_SVG } from './pencil-svg.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -37,7 +38,7 @@ const MARKUP = `<div id="boot" role="status" aria-live="polite" data-testid="boo
       <div class="boot-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="boot-fill"><div class="boot-ink"></div></div>
       </div>
-      <div class="boot-head" aria-hidden="true"><span class="boot-pencil"><svg viewBox="0 0 44 44"><g transform="rotate(-50 6 38)" stroke="#623c1e" stroke-linejoin="round"><path d="M6 38l7-3.2v6.4z" fill="#f3d9b1" stroke-width="1.4"/><path d="M6 38l2.6-1.2v2.4z" fill="#3a2a1e" stroke="none"/><path d="M13 34.8h22v6.4H13z" fill="#e2b034" stroke-width="1.4"/><path d="M13 38h22" stroke-width=".8" opacity=".5"/><path d="M35 34.8h3v6.4h-3z" fill="#b9b2a2" stroke-width="1.2"/><rect x="38" y="34.8" width="4" height="6.4" rx="1.5" fill="#d8584a" stroke-width="1.2"/></g></svg></span></div>
+      <div class="boot-head" aria-hidden="true"><span class="boot-pencil">${PENCIL_SVG}</span></div>
     </div>
     <p class="boot-line"><span class="boot-step"></span><span class="boot-pct">0%</span></p>
     <p class="boot-hint" hidden></p>

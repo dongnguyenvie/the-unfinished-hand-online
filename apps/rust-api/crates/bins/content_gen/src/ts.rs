@@ -224,8 +224,99 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     }
     let _ = writeln!(s, "}};");
     zone_monsters(&mut s, db);
+    instance_monsters(&mut s, db);
     item_values(&mut s, db);
     s
+}
+
+/// `DELVE_MONSTERS` and `LAIR_MONSTERS`: what a dungeon (or rift) of a theme and a boss lair can hold, with whatever
+/// those monsters call in. The client builds only these figures' programs as such a zone loads (client.md §12.3).
+fn instance_monsters(s: &mut String, db: &ContentDb) {
+    let _ = writeln!(
+        s,
+        "/** Per dungeon theme (0 crypt, 1 cave), the `MONSTER_KEYS` rows of its roster and of what they summon. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const DELVE_MONSTERS: readonly (readonly number[])[] = ["
+    );
+    // The validator wants a roster for each theme.
+    for theme in 0..2 {
+        let ids: Vec<usize> = db
+            .monster_rules
+            .delves
+            .iter()
+            .filter(|d| d.theme == theme)
+            .flat_map(|d| d.trash.iter().chain([&d.boss]))
+            .map(|m| m.index())
+            .fold(Vec::new(), |mut ids, m| {
+                if !ids.contains(&m) {
+                    ids.push(m);
+                }
+                ids
+            });
+        let _ = writeln!(s, "  [{}],", joined(&with_summons(db, ids)));
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per lair boss (a `BOSS_KEYS` row), the `MONSTER_KEYS` rows of the boss and of what it summons. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const LAIR_MONSTERS: {{ readonly [boss: number]: readonly number[] }} = {{"
+    );
+    for (i, b) in db.bosses.rows().iter().enumerate() {
+        if matches!(b.rule, rb_sim_content::endgame::BossRule::Lair { .. }) {
+            let ids = with_summons(db, vec![b.monster.index()]);
+            let _ = writeln!(s, "  {i}: [{}],", joined(&ids));
+        }
+    }
+    let _ = writeln!(s, "}};");
+}
+
+/// `ids` and every monster their specials and boss phases call in, and those monsters' calls in turn. A world tier's
+/// extra boss phase summons the boss's own kind (`spawner::summon_around`), but its groups are followed too.
+fn with_summons(db: &ContentDb, mut ids: Vec<usize>) -> Vec<usize> {
+    let mut i = 0;
+    while i < ids.len() {
+        let m = &db.monsters.rows()[ids[i]];
+        let tier_phases = db
+            .world_tiers
+            .rows()
+            .iter()
+            .filter_map(|t| t.boss_phase.as_ref());
+        let groups: Vec<_> = std::iter::once(m.special.group)
+            .chain(
+                m.phases
+                    .iter()
+                    .chain(tier_phases)
+                    .flat_map(|p| [p.summon, p.special.as_ref().and_then(|x| x.group)]),
+            )
+            .flatten()
+            .collect();
+        for g in groups {
+            let Some(group) = db.spawn_groups.get(g.index()) else {
+                continue;
+            };
+            for member in &group.members {
+                if let rb_sim_content::world::SpawnWho::Monster { monster, .. } = member.who
+                    && !ids.contains(&monster.index())
+                {
+                    ids.push(monster.index());
+                }
+            }
+        }
+        i += 1;
+    }
+    ids
+}
+
+fn joined(ids: &[usize]) -> String {
+    ids.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `ZONE_MONSTERS`: per overworld instance, the `MONSTER_KEYS` rows its spots stock (the spot nearest the zone's
