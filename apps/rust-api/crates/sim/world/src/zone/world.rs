@@ -1550,9 +1550,14 @@ impl ZoneWorld {
                 ZoneCommandKind::Target { target, pursue } => match target {
                     Some(t) if crate::zone::systems::monster_ref_live(self, t) => {
                         let act = &mut self.avatars.act[i];
+                        // A click on the foe already targeted (same slot and generation) keeps a skill queued or
+                        // buffered during a wind-up; only a new target drops it.
+                        let same = act.target == Some(t);
                         act.target = Some(t);
                         act.pursue = pursue;
-                        skills::clear_queue(self, i);
+                        if !same {
+                            skills::clear_queue(self, i);
+                        }
                     }
                     Some(_) => {}
                     None => {

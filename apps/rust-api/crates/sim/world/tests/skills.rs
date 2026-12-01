@@ -1674,6 +1674,70 @@ fn a_cast_during_a_wind_up_is_buffered() {
     assert_eq!(log.casts, 1, "the buffered strike follows: {log:?}");
 }
 
+/// Cleave on target `m`, a second cleave pressed during its wind-up (buffered), then `then` on the next tick:
+/// how many more cleaves follow.
+fn buffered_cleave_after(then: impl Fn(MonsterRef, MonsterRef) -> ZoneCommandKind) -> u32 {
+    let mut t = Arena::new("cleave");
+    let m = t.foe(1.5, 0.0);
+    let other = t.foe(-1.5, 0.0);
+    t.send(ZoneCommandKind::Target {
+        target: Some(m),
+        pursue: false,
+    });
+    t.w.tick();
+    t.cast(Some(m), 1.5, 0.0);
+    t.w.tick();
+    let cast = t.w.avatars().act[t.i()].cast.expect("cleave winds up");
+    assert!(cast.t < cast.hit_at, "still winding up");
+    t.cast(Some(m), 1.5, 0.0);
+    t.w.tick();
+    t.send(then(m, other));
+    let cleave = u32::from(skill_id("cleave").0);
+    let mut more = 0;
+    for _ in 0..20 {
+        t.w.tick();
+        more += t
+            .w
+            .events()
+            .iter()
+            .filter(|e| e.kind == ZoneEventKind::SkillCast && e.actor == t.a && e.value == cleave)
+            .count() as u32;
+    }
+    more
+}
+
+#[test]
+fn clicking_the_same_target_keeps_a_buffered_cast() {
+    let same = |m: MonsterRef, _| ZoneCommandKind::Target {
+        target: Some(m),
+        pursue: true,
+    };
+    assert_eq!(
+        buffered_cleave_after(same),
+        1,
+        "the buffered cleave still follows"
+    );
+}
+
+#[test]
+fn a_new_target_or_a_stop_drops_a_buffered_cast() {
+    let new = |_, o: MonsterRef| ZoneCommandKind::Target {
+        target: Some(o),
+        pursue: true,
+    };
+    assert_eq!(buffered_cleave_after(new), 0, "a new target");
+    assert_eq!(
+        buffered_cleave_after(|_, _| ZoneCommandKind::Stop),
+        0,
+        "a stop"
+    );
+    let none = |_, _| ZoneCommandKind::Target {
+        target: None,
+        pursue: false,
+    };
+    assert_eq!(buffered_cleave_after(none), 0, "no target");
+}
+
 #[test]
 fn an_enemy_skill_out_of_reach_walks_in_first() {
     let mut t = Arena::new("chainlightning");
