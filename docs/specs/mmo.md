@@ -1731,7 +1731,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   pool, built by hits taken and basics, decays out of combat, every point spent gives 0.1 % of max life as Barrier.
   Emberwright Heat: fill, fire builds it, frost vents it for damage, dries 8/s 2 s after the last cast, and at 100 it
   Overheats for 4 s (fire +30 % more, each cast burns 3 % of life, no Heat gained), then empties. Strider Breath:
-  pool, regen ×2 after 2 s unhurt, each hit taken costs 10. Tamer Rapport: pool, regen 2/s, +2 per companion hit
+  pool, regen ×2 after 2 s unhurt, each hit taken costs 10 (a monster's ground-cloud tick is not
+  a hit taken: damage over time, as for a Warden's `on_hurt`). Tamer Rapport: pool, regen 2/s, +2 per companion hit
   (once per 0.2 s), spent by commands and sketches. Glossator Wet Ink: fill, casts write it, dries 10/s 2.5 s after
   the last cast, Strikethrough spends all of it (+1.2 % per point, at least 20). Cyborg Compute: pool, casts are 30 %
   slower under 25 %. The hero plate draws a fill with quarter marks, a throttle line, and an overflow warning near

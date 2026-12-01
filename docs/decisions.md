@@ -1,5 +1,13 @@
 # Decisions
 
+## A monster's ground cloud is damage over time to the class resource (2026-12-01)
+
+A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider
+standing in it (and gave a Warden Resolve): the bar seemed to drain by itself. `hurt_loss` and `on_hurt` now skip
+them (`combat::tick_avatar`), as they skip a status's damage over time. The ticks still count as hurt (`unhurt`
+starts again), and their damage and event flags did not change, so a Barrier still reflects them. A floor burst, which
+reuses the cloud hazard but hits once, stays a direct hit. Server only.
+
 ## Auto-target lets go of a far monster (2026-12-01)
 
 The owner, on a phone: auto-target picked or kept a far monster, often off the screen, and walking up to another one
