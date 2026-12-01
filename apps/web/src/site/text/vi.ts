@@ -15,7 +15,7 @@ export const vi: SiteText = {
     guide: 'Cách chơi',
     rates: 'Tỉ lệ chế tạo',
     privacy: 'Quyền riêng tư và cookie',
-    play: 'Thử bản demo',
+    play: 'Chơi ngay',
   },
   meta: {
     siteName: 'The Unfinished Hand',
@@ -70,7 +70,7 @@ export const vi: SiteText = {
     kicker: 'Bản demo mã nguồn mở (MIT) · Dùng để thử nghiệm & góp ý',
     tagline:
       'Dự án nhập vai hành động vẽ bút chì, chia sẻ mã nguồn mở để thử nghiệm và nhận góp ý. Thế giới vẽ trên giấy đè lên nét cũ bị tẩy đi—mời bạn vào chạy thử và góp ý.',
-    play: 'Thử bản demo',
+    play: 'Chơi ngay',
     playNote:
       'Bản chạy thử trên trình duyệt, không cần tải. Không thu phí, không cửa hàng, không quảng cáo. Nhân vật và dữ liệu có thể bị xóa làm lại bất cứ lúc nào, và trang có thể tạm ngưng hoặc đổi mà không báo trước. Rất mong nhận góp ý qua GitHub Issues hoặc group Facebook.',
     phoneLink: 'Chơi được trên điện thoại: thêm vào Màn hình chính',
@@ -93,7 +93,7 @@ export const vi: SiteText = {
     steps: [
       {
         title: 'Đăng nhập',
-        body: 'Bấm Thử bản demo rồi đăng nhập bằng mã dùng một lần gửi qua email, hoặc đặt mật khẩu nếu bạn thích.',
+        body: 'Bấm Chơi ngay rồi đăng nhập bằng mã dùng một lần gửi qua email, hoặc đặt mật khẩu nếu bạn thích.',
       },
       {
         title: 'Chọn máy chủ và nhân vật',
@@ -197,7 +197,7 @@ export const vi: SiteText = {
       'Muốn ngó qua mấy dự án linh tinh khác của mình, bạn có thể ghé GitHub tại {github}. Nếu có góp ý, nhặt được bug (kiểu gì chả có) hoặc chỉ muốn ghé chào một câu thì cứ tự nhiên nha.',
       'Email của mình: {email}',
     ],
-    play: 'Thử bản demo',
+    play: 'Chơi ngay',
   },
   story: {
     title: 'Cốt truyện',
@@ -357,7 +357,7 @@ export const vi: SiteText = {
         list: [],
       },
     ],
-    play: 'Thử bản demo',
+    play: 'Chơi ngay',
   },
   rates: {
     title: 'Tỉ lệ chế tạo và nâng cấp',

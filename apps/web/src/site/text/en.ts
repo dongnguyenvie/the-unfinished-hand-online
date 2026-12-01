@@ -16,7 +16,7 @@ export const en = {
     guide: 'How to play',
     rates: 'Crafting rates',
     privacy: 'Privacy and cookies',
-    play: 'Try the demo',
+    play: 'Play now',
   },
   meta: {
     siteName: 'The Unfinished Hand',
@@ -71,7 +71,7 @@ export const en = {
     kicker: 'Open-source (MIT) live demo · For testing & feedback',
     tagline:
       'A pencil-drawn action RPG built in public on GitHub for testing and feedback. The world was drawn on paper over an older one somebody rubbed out—try the build and tell us what breaks.',
-    play: 'Try the demo',
+    play: 'Play now',
     playNote:
       'Test build in your browser, no download. No payments, no shop, no ads. Characters and data may be reset at any time, and the demo may be offline or change without notice. Feedback welcome via GitHub issues or the Facebook group.',
     phoneLink: 'Plays on phones too: add it to your Home Screen',
@@ -94,7 +94,7 @@ export const en = {
     steps: [
       {
         title: 'Sign in',
-        body: 'Press Try the demo and sign in with a one-time email code, or set a password if you prefer.',
+        body: 'Press Play now and sign in with a one-time email code, or set a password if you prefer.',
       },
       {
         title: 'Pick a realm and a hero',
@@ -198,7 +198,7 @@ export const en = {
       "If you'd like to check out my other random side projects, drop by my GitHub at {github}. Found a bug (bound to be a few), got feedback, or just want to say hi? Feel free to reach out.",
       'Reach me at {email}',
     ],
-    play: 'Try the demo',
+    play: 'Play now',
   },
   story: {
     title: 'The story',
@@ -357,7 +357,7 @@ export const en = {
         list: [],
       },
     ],
-    play: 'Try the demo',
+    play: 'Play now',
   },
   rates: {
     title: 'Crafting and upgrade rates',
