@@ -29,7 +29,7 @@ use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::mail::{self, MailOp};
 use crate::zone::systems::market::{self, MarketOp};
 use crate::zone::systems::progression::{self, ProgressOp};
-use crate::zone::systems::{discover, pvp};
+use crate::zone::systems::{companion, discover, pvp};
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -148,6 +148,23 @@ pub enum InvOp {
     Discard {
         bag: u16,
     },
+    /// The story companion's role (`content/companions.json` row).
+    CompanionRole {
+        role: u8,
+    },
+    /// Takes node `node` of the current role's tree.
+    CompanionLearn {
+        node: u8,
+    },
+    /// Gives back the current role's tree points.
+    CompanionReset,
+    /// Gives the companion the bag item (a weapon, or an amulet or ring).
+    CompanionEquip {
+        bag: u16,
+    },
+    CompanionUnequip {
+        slot: u8,
+    },
 }
 
 /// `Action::Vendor{op}`: only next to the matching NPC (§8.3 step 7).
@@ -199,6 +216,11 @@ impl InvOp {
                 Self::Sort => 3,
                 Self::Discard { .. } => 4,
                 Self::Junk { .. } => 5,
+                Self::CompanionRole { .. } => 6,
+                Self::CompanionLearn { .. } => 7,
+                Self::CompanionReset => 8,
+                Self::CompanionEquip { .. } => 9,
+                Self::CompanionUnequip { .. } => 10,
             }
     }
 }
@@ -467,7 +489,7 @@ fn offered(
 }
 
 /// The `n`-th offered base.
-fn nth_usable(
+pub(crate) fn nth_usable(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
@@ -485,7 +507,7 @@ fn nth_usable(
 }
 
 /// How many bases are offered.
-fn usable_count(
+pub(crate) fn usable_count(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
@@ -848,6 +870,11 @@ fn run_inventory(w: &mut ZoneWorld, a: usize, op: InvOp) -> (OpResult, u32) {
                 Err(e) => (inv_err(e), 0),
             }
         }
+        InvOp::CompanionRole { role } => (companion::set_role(w, a, role), 0),
+        InvOp::CompanionLearn { node } => (companion::learn(w, a, node), 0),
+        InvOp::CompanionReset => (companion::reset_tree(w, a), 0),
+        InvOp::CompanionEquip { bag } => (companion::equip(w, a, bag), 0),
+        InvOp::CompanionUnequip { slot } => (companion::unequip(w, a, slot), 0),
         InvOp::Move { from, to } => {
             if from as usize >= BAG_SIZE || to as usize >= BAG_SIZE {
                 return (OpResult::NothingThere, 0);

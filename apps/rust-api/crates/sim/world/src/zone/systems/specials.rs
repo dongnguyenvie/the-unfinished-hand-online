@@ -486,6 +486,9 @@ fn hazard_from(w: &ZoneWorld, m: usize, kind: HazardKind, el: Element) -> Hazard
     }
 }
 
+/// The tick of a cloud that hits only once ([`floor_burst`]).
+const ONCE_TICK: f32 = 3600.0;
+
 /// A lingering cloud at `(x, z)` that hurts every `tick` seconds.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn cloud(
@@ -549,7 +552,7 @@ pub(crate) fn floor_burst(
         // Gone right after the one hit: the next tick would be far past its life.
         left: warn + w.dt * 1.5,
         mult,
-        tick: 3600.0,
+        tick: ONCE_TICK,
         next: warn,
         element: el,
     };
@@ -614,7 +617,12 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                         }
                         let v = &w.avatars.mv[a];
                         if len2(v.x - h.x, v.z - h.z) < h.r * h.r {
-                            combat::hurt_avatar(w, s, a, h.mult, true, h.element);
+                            // A burst that hits once is a direct hit, not damage over time.
+                            if h.tick >= ONCE_TICK {
+                                combat::hurt_avatar(w, s, a, h.mult, true, h.element);
+                            } else {
+                                combat::tick_avatar(w, s, a, h.mult, h.element);
+                            }
                         }
                     }
                     pets::area_hit(w, s, h.x, h.z, h.r, h.mult, true, h.element);

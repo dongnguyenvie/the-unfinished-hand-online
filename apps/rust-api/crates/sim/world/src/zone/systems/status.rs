@@ -1,7 +1,7 @@
 // Ported from Brushwild (MIT) src/game/systems/status.ts — see THIRD_PARTY_NOTICES.md
 //! Statuses (`docs/specs/mmo.md` §8.3 step 6): apply rules, DoT ticks, expiry.
 
-use rb_sim_content::combat::Stacking;
+use rb_sim_content::combat::{Stacking, StatusDef};
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::StatusId;
 
@@ -24,11 +24,13 @@ pub(crate) fn stopped(s: &Statuses, k: &Keys) -> bool {
     s.has(k.s.stun) || s.has(k.s.freeze)
 }
 
-/// Walking speed factor from chill and slow (`speedMul`).
+/// Walking speed factor from chill, slow and root (`speedMul`).
 pub(crate) fn speed_mul(s: &Statuses, k: &Keys) -> f32 {
     let mut m = 1.0;
     for st in s.as_slice() {
-        if st.id == k.s.chill {
+        if st.id == k.s.rooted {
+            return 0.0;
+        } else if st.id == k.s.chill {
             m *= 1.0 - st.potency.min(0.6);
         } else if st.id == k.s.slow {
             m *= 1.0 - st.potency.min(0.7);
@@ -39,7 +41,13 @@ pub(crate) fn speed_mul(s: &Statuses, k: &Keys) -> f32 {
 
 #[inline]
 fn is_cc(k: &Keys, id: StatusId) -> bool {
-    id == k.s.stun || id == k.s.freeze || id == k.s.chill || id == k.s.slow
+    id == k.s.stun || id == k.s.freeze || id == k.s.chill || id == k.s.slow || id == k.s.rooted
+}
+
+/// A status the avatar's build reads: gaining or losing it compiles the build again.
+#[inline]
+fn changes_build(def: &StatusDef) -> bool {
+    !def.mods.is_empty() || !def.effects.is_empty()
 }
 
 /// Adds or merges `id` into `list` (the shared part of `apply`).
@@ -55,7 +63,14 @@ fn merge(
     let Some(def) = w.db.statuses.get(id.index()) else {
         return;
     };
-    let max = def.max_stacks.unwrap_or(MAX_STACKS);
+    let mut max = def.max_stacks.unwrap_or(MAX_STACKS);
+    // Venomous: the avatar that applies a Poison may stack it higher.
+    if id == w.keys.s.poison
+        && let Some(build) = src.and_then(|a| w.avatars.build.get(usize::from(a)))
+    {
+        let more = build.totals.add_of(StatId::PoisonStacks).max(0.0) as u8;
+        max = max.saturating_add(more);
+    }
     if let Some(s) = list.find_mut(id) {
         match def.stacking {
             Stacking::Stack => {
@@ -118,13 +133,34 @@ pub(crate) fn apply_avatar(
     }
     merge(w, &mut list, id, dur, potency, stacks, None);
     w.avatars.statuses[a] = list;
-    if w.db
-        .statuses
-        .get(id.index())
-        .is_some_and(|d| !d.mods.is_empty())
-    {
+    if w.db.statuses.get(id.index()).is_some_and(changes_build) {
         w.avatars.dirty[a] = true;
     }
+}
+
+/// Ends the stun, freeze, chill, slow and root on avatar `a` (`cleanse`).
+pub(crate) fn cleanse_avatar(w: &mut ZoneWorld, a: usize) {
+    let k = w.keys;
+    let before = w.avatars.statuses[a].len();
+    w.avatars.statuses[a].retain(|s| !is_cc(&k, s.id));
+    if w.avatars.statuses[a].len() != before {
+        w.avatars.dirty[a] = true;
+    }
+}
+
+/// Monster `m` attacks avatar `a` for `dur` seconds, or with `pet` (a pool index) that
+/// companion of `a`. The latest taunt wins. Players are never taunted.
+pub(crate) fn taunt(w: &mut ZoneWorld, m: usize, a: u16, pet: Option<usize>, dur: f32) {
+    if w.monsters.life[m].dead || dur <= 0.0 {
+        return;
+    }
+    let id = w.keys.s.taunted;
+    w.monsters.statuses[m].remove(id);
+    // The potency carries the companion's pool index plus one; 0 is the avatar itself.
+    let by = pet.map_or(0.0, |p| (p + 1) as f32);
+    apply_monster(w, m, id, dur, by, 1, Some(a));
+    w.monsters.threat[m].add(a, 1.0);
+    w.monsters.ai[m].provoked = true;
 }
 
 /// `apply` on a monster; `src` is the avatar that applied it (DoT kill credit).
@@ -141,7 +177,7 @@ pub(crate) fn apply_monster(
         return;
     }
     let k = w.keys;
-    if id == k.s.stun || id == k.s.freeze {
+    if id == k.s.stun || id == k.s.freeze || id == k.s.rooted {
         let info = &w.monsters.info[m];
         if info.boss() {
             dur *= 0.35;
@@ -256,10 +292,7 @@ fn run_avatar(w: &mut ZoneWorld, a: usize) {
             return true;
         }
         barrier_off |= s.id == k.s.warded;
-        mods_off |= db
-            .statuses
-            .get(s.id.index())
-            .is_some_and(|d| !d.mods.is_empty());
+        mods_off |= db.statuses.get(s.id.index()).is_some_and(changes_build);
         false
     });
     w.avatars.statuses[a] = list;

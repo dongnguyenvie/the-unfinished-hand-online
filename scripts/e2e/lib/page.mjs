@@ -157,7 +157,7 @@ export async function openCard(p, rowSelector, name, { tap = false } = {}) {
 }
 
 /** The phone's chat preview (chat-preview.tsx): its lines (`cut`: hidden, not fitting), its box, the controls and
- *  plates it overlaps and the banners a shown line lies under, whether it takes taps and has a plate, the hint, the
+ *  plates it overlaps and the banners a shown line lies under, whether it takes taps and paints a plate, the hint, the
  *  "+N" count and the fold. null without one. */
 export function chatPreviewBox(p) {
   return p.page.evaluate(() => {
@@ -199,7 +199,7 @@ export function chatPreviewBox(p) {
       folded: box.classList.contains('one'),
       over,
       taps: cs.pointerEvents !== 'none',
-      plate: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && Number.parseFloat(cs.borderTopWidth) > 0,
+      plate: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || Number.parseFloat(cs.borderTopWidth) > 0,
     };
   });
 }

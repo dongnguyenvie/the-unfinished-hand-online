@@ -5,8 +5,9 @@
 use std::collections::BTreeSet;
 
 use rb_game_ticket::mmo::{
-    BAG_SIZE, BAR_SIZE, CharacterSaveDto, CharacterSavePairDto, EQUIP_SLOTS, ItemDto,
-    LOADOUT_SLOTS, LedgerKind, MASTERY_LEVEL_MAX, Place, STASH_TAB_SIZE, STASH_TABS,
+    BAG_SIZE, BAR_SIZE, COMPANION_SLOTS, CharacterSaveDto, CharacterSavePairDto, CompanionDto,
+    EQUIP_SLOTS, ItemDto, LOADOUT_SLOTS, LedgerKind, MASTERY_LEVEL_MAX, Place, STASH_TAB_SIZE,
+    STASH_TABS,
 };
 
 use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS, MAX_VENDETTAS};
@@ -16,6 +17,23 @@ use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS, MAX_VENDETTAS};
 const PET_ROSTER_MAX: usize = 3;
 const PET_KINDS_MAX: usize = 8;
 const PET_BOND_MAX: u8 = 20;
+
+/// Roles of the story companion, nodes of one tree and the longest key of either
+/// (`content/companions.json`).
+const COMPANION_ROLES_MAX: usize = 3;
+const COMPANION_NODES_MAX: usize = 5;
+const COMPANION_KEY_MAX: usize = 32;
+
+fn companion_ok(c: &CompanionDto) -> bool {
+    let key = |k: &String| k.len() <= COMPANION_KEY_MAX;
+    key(&c.role)
+        && c.nodes.len() <= COMPANION_ROLES_MAX
+        && c.nodes
+            .iter()
+            .all(|(role, n)| key(role) && n.len() <= COMPANION_NODES_MAX && n.iter().all(key))
+        && (0.0..=600.0).contains(&c.down_s)
+        && (0.0..=1.0).contains(&c.hp)
+}
 
 /// The highest rarity index (unique).
 const RARITY_MAX: u8 = 4;
@@ -189,6 +207,7 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         }),
         "pets",
     )?;
+    range(companion_ok(&s.companion), "companion")?;
     range(s.bar.len() == BAR_SIZE, "bar")?;
     range(
         s.loadouts.len() <= LOADOUT_SLOTS
@@ -235,6 +254,7 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         &[
             (Place::Bag, BAG_SIZE),
             (Place::Equip, EQUIP_SLOTS.len() as u16),
+            (Place::Companion, COMPANION_SLOTS),
         ],
         &mut uids,
     )?;
@@ -492,6 +512,30 @@ pub(crate) mod tests {
         let mut p = pair();
         p.b.items.last_mut().unwrap().bound = true;
         assert!(matches!(validate_pair(&p), Err(SaveError::Pair(_))));
+    }
+
+    #[test]
+    fn the_companion_has_two_gear_slots_and_a_small_record() {
+        let mut s = save();
+        s.items[0].place = Place::Companion;
+        s.items[0].slot = 1;
+        s.state.companion.role = "archer".into();
+        s.state.companion.hp = 0.5;
+        assert_eq!(validate_save(&s), Ok(()));
+        s.items[0].slot = COMPANION_SLOTS;
+        assert_eq!(validate_save(&s), Err(SaveError::Slot { uid: 1 }));
+        s.items[0].slot = 0;
+        s.state.companion.nodes = [("guard".to_owned(), vec!["n".to_owned(); 6])].into();
+        assert_eq!(validate_save(&s), Err(SaveError::Range("companion")));
+        s.state.companion.nodes.clear();
+        s.state.companion.hp = f32::NAN;
+        assert_eq!(validate_save(&s), Err(SaveError::Range("companion")));
+        // A stash row is never the companion's.
+        let mut s = save();
+        let mut it = s.items.pop().unwrap();
+        it.place = Place::Companion;
+        s.stash.push(it);
+        assert_eq!(validate_save(&s), Err(SaveError::Slot { uid: 2 }));
     }
 
     #[test]

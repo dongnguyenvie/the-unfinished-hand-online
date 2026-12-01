@@ -4,7 +4,7 @@
 // a tap on a member row that targets them and a second that opens their Details card (client.md §11.2), Theo sau
 // from that card (desktop: the row's "Chi tiết"; phone: the second tap) starting a follow that the badge's Dừng ends,
 // and leaving through the frame. The default 'All' chat tab shows say and party lines together, tagged by channel,
-// its picker sends on Party, and on the phone party lines show on the chat preview plate clear of the party frame,
+// its picker sends on Party, and on the phone party lines show on the bare chat preview clear of the party frame,
 // and of a party of three's frame and a tamer's companion card, sideways and upright.
 import { sleep } from '../lib/stack.mjs';
 import {
@@ -331,7 +331,7 @@ export default {
             const label = `${open ? 'open' : 'folded'} ${size(v)}`;
             await shot(b, `chat-preview-party-${open ? 'open' : 'folded'}-${size(v)}`);
             c.assert(f.over.length === 0, `${label}: the preview ${f.box.join(',')} covers ${f.over.join(', ')}`);
-            c.assert(f.taps && f.plate, `${label}: the preview takes no taps or has no plate`);
+            c.assert(f.taps && !f.plate, `${label}: the preview takes no taps or paints a plate`);
             c.assert(
               f.lines.some((l) => l.cls === 'party' && !l.cut),
               `${label}: ${JSON.stringify(f.lines)}`,

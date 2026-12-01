@@ -32,9 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, loot, mail, market, mounts, movement, nemesis,
-    pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing,
-    vendors, zones,
+    ai, allies, arena, combat, companion, crafting, discover, flood, loot, mail, market, mounts,
+    movement, nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes,
+    status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -91,6 +91,13 @@ pub struct ZoneConfig {
     pub rift: Option<u8>,
     /// The week (`quests::week_of`) of a weekly rift instance (#198), 0 for any other.
     pub rift_week: u16,
+    /// A dungeon behind a site door (`dg:` keys, keyed or not): it fills with the trash packs
+    /// and the boss of its theme (§14.2). Rifts, the jail, arenas, lairs and event instances
+    /// leave it false.
+    pub delve: bool,
+    /// The `[min, max]` monster level of the content zone the door stands in (`zones.json`
+    /// `band`), `[0, 0]` without one: the fill then takes its players' level.
+    pub delve_band: [u8; 2],
 }
 
 impl ZoneConfig {
@@ -114,6 +121,8 @@ impl ZoneConfig {
             lair: NONE,
             rift: None,
             rift_week: 0,
+            delve: false,
+            delve_band: [0, 0],
         }
     }
 
@@ -241,6 +250,9 @@ pub enum ZoneEventKind {
     TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
+    /// `flags` is not [`event_flags`] here: bits 0–1 the skill's fork (0 none, 1 the first, 2 the
+    /// second), bits 2–7 the seconds until the hit point, in 10 ms steps up to 630 ms (0 for a
+    /// behaviour that fires at once). It only drives the client's drawing.
     SkillCast = 32,
     /// Avatar `actor` evaded toward `a, b`.
     Evade = 33,
@@ -279,6 +291,9 @@ pub enum ZoneEventKind {
     /// Avatar `actor` started (`value` 1, repeated every few seconds) or stopped (0) typing a chat line
     /// (`typing`).
     Typing = 47,
+    /// A paid waystone jump of avatar `actor` (`zones`): `flags` a `zones::recall` step,
+    /// `value` the fare in gold (0 for a cancelled one).
+    Recall = 48,
 }
 
 pub mod event_flags {
@@ -446,7 +461,8 @@ pub enum ZoneCommandKind {
     Mail(MailOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
-    /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
+    /// Jump to the attuned waystone of overworld zone `(zx, zz)`: free from a waystone in reach,
+    /// else for a gold fare after a channel (`zones`).
     Travel { zx: i8, zz: i8 },
     /// A PK mode switch, a duel step or a vendetta (P27).
     Pvp(pvp::PvpOp),
@@ -485,6 +501,14 @@ pub(crate) struct StatusKeys {
     pub brand: StatusId,
     pub mending: StatusId,
     pub warded: StatusId,
+    pub taunted: StatusId,
+    pub sheltered: StatusId,
+    pub rooted: StatusId,
+    pub pointed: StatusId,
+    pub blinded: StatusId,
+    pub boldstrokes: StatusId,
+    pub miraged: StatusId,
+    pub liquidcooled: StatusId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -527,6 +551,9 @@ pub(crate) struct ParamKeys {
     pub cap: ParamId,
     pub block: ParamId,
     pub haste: ParamId,
+    pub taunt: ParamId,
+    pub root: ParamId,
+    pub mirage: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -580,6 +607,14 @@ impl Keys {
             brand: status_key(db, "brand")?,
             mending: status_key(db, "mending")?,
             warded: status_key(db, "warded")?,
+            taunted: status_key(db, "taunted")?,
+            sheltered: status_key(db, "sheltered")?,
+            rooted: status_key(db, "rooted")?,
+            pointed: status_key(db, "pointed")?,
+            blinded: status_key(db, "blinded")?,
+            boldstrokes: status_key(db, "boldstrokes")?,
+            miraged: status_key(db, "miraged")?,
+            liquidcooled: status_key(db, "liquidcooled")?,
         };
         let p = ParamKeys {
             reach: param_key(db, "reach"),
@@ -620,6 +655,9 @@ impl Keys {
             cap: param_key(db, "cap"),
             block: param_key(db, "block"),
             haste: param_key(db, "haste"),
+            taunt: param_key(db, "taunt"),
+            root: param_key(db, "root"),
+            mirage: param_key(db, "mirage"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),
@@ -800,6 +838,7 @@ pub struct ZoneWorld {
     pub(crate) rift: rift::RiftState,
     /// Nemeses hunting their owners (§14.10).
     pub(crate) nemesis: nemesis::NemesisState,
+    pub(crate) flood: flood::FloodState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
@@ -934,6 +973,7 @@ impl ZoneWorld {
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
             nemesis: nemesis::NemesisState::new(na),
+            flood: flood::FloodState::default(),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
@@ -1567,6 +1607,7 @@ impl ZoneWorld {
         specials::run_hazards(self);
         skills::run(self);
         pets::run(self);
+        companion::run(self);
         allies::run(self);
         combat::run(self);
         status::run(self);
@@ -1734,6 +1775,8 @@ impl ZoneWorld {
             h.f32(l.hp);
             h.f32(l.max_hp);
             h.f32(l.resource);
+            h.f32(l.overflow);
+            h.f32(l.no_burn);
             h.f32(l.barrier);
             h.f32(l.respawn);
             h.u32(a.progress[i].xp);
@@ -1800,8 +1843,10 @@ impl ZoneWorld {
         arena::hash_state(&mut h, self);
         endgame::hash_state(&mut h, self);
         pets::hash(&mut h, self);
+        companion::hash(&mut h, self);
         rift::hash_state(&mut h, self);
         nemesis::hash_state(&mut h, self);
+        flood::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

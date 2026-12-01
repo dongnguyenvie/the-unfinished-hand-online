@@ -157,19 +157,7 @@
   {
     "id": "laststand",
     "kind": "buff",
-    "stacking": "refresh",
-    "mods": [
-      {
-        "stat": "damage",
-        "value": 0.5,
-        "more": true
-      },
-      {
-        "stat": "damageTaken",
-        "value": -0.3,
-        "more": true
-      }
-    ]
+    "stacking": "refresh"
   },
   {
     "id": "bloodrage",
@@ -192,9 +180,26 @@
     "stacking": "refresh",
     "mods": [
       {
-        "stat": "critChance",
+        "stat": "critDamage",
         "value": {
           "x": 1
+        }
+      }
+    ],
+    "effects": [
+      {
+        "trigger": {
+          "on": "crit",
+          "actions": [
+            {
+              "status": {
+                "status": "marked",
+                "duration": 8,
+                "potency": 0.3,
+                "to": "target"
+              }
+            }
+          ]
         }
       }
     ]
@@ -210,32 +215,12 @@
     "stacking": "refresh"
   },
   {
-    "id": "overflow",
-    "kind": "buff",
-    "stacking": "refresh",
-    "cast_bonus": {
-      "tag": "core",
-      "more": 0.3,
-      "consume": true
-    }
-  },
-  {
     "id": "ambush",
     "kind": "buff",
     "stacking": "stack",
     "max_stacks": 3,
     "cast_bonus": {
       "more": 0.6,
-      "consume": true
-    }
-  },
-  {
-    "id": "poised",
-    "kind": "buff",
-    "stacking": "refresh",
-    "cast_bonus": {
-      "tag": "basic",
-      "crit": 1,
       "consume": true
     }
   },
@@ -258,28 +243,100 @@
     "mods": [{ "stat": "moveSpeed", "value": 0.05 }]
   },
   {
-    "id": "underlined",
-    "kind": "buff",
+    "id": "taunted",
+    "kind": "debuff",
     "stacking": "refresh",
-    "mods": [
-      {
-        "stat": "damage",
-        "value": {
-          "x": 1
-        },
-        "more": true
-      }
-    ]
+    "cc": "taunt"
   },
   {
-    "id": "ditto",
+    "id": "sheltered",
     "kind": "buff",
-    "stacking": "stack",
-    "max_stacks": 2,
-    "cast_bonus": {
-      "tag": "core",
-      "more": 0.5,
-      "consume": true
-    }
+    "stacking": "refresh",
+    "mods": [{ "stat": "damageTaken", "value": -0.3, "more": true }]
+  },
+  {
+    "id": "overheat",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [226, 96, 40],
+    "mods": [{ "stat": "dmgFire", "value": 0.3, "more": true }]
+  },
+  {
+    "id": "steady",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [61, 115, 50]
+  },
+  {
+    "id": "nocked",
+    "kind": "buff",
+    "stacking": "refresh",
+    "cast_bonus": { "pierce": 1, "consume": true }
+  },
+  {
+    "id": "warcry",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "damage", "value": { "x": 1 }, "more": true }]
+  },
+  {
+    "id": "wardrum",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "attackSpeed", "value": { "x": 1 } }]
+  },
+  {
+    "id": "rooted",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "slow"
+  },
+  {
+    "id": "annotated",
+    "kind": "debuff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "redpen",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [168, 52, 44],
+    "effects": [{ "trigger": { "on": "cast", "tag": "basic", "actions": [{ "cast": { "skill": "redline" } }] } }]
+  },
+  {
+    "id": "pointed",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "tint": [198, 128, 76]
+  },
+  {
+    "id": "blinded",
+    "kind": "debuff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "boldstrokes",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "damage", "value": { "x": 1 }, "more": true }]
+  },
+  {
+    "id": "overclocked",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "critChance", "value": { "x": 1 } }],
+    "tint": [47, 168, 200]
+  },
+  {
+    "id": "liquidcooled",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [86, 160, 214]
+  },
+  {
+    "id": "miraged",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "tint": [112, 86, 160]
   }
 ]

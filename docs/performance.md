@@ -10,6 +10,358 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Skill effects: final compare (issue 209, 2026-12-01)
+
+The final bench of the effect build plan ([skill-effects.md](content/skill-effects.md) §7, with the §6.4 rule: frame
+p95, long frames and allocations per frame must not get worse). All five effect PRs are in. **No performance regression
+that comes from the effects was found.** The compare changed no game code. The allocation rule is not met (below); a
+later change took `Math.hypot` and written module `let` fractions out of two effect files, and its one allocation run is
+under "Heap and allocations".
+
+**Builds.** Head `a2e9d670` (`wave/2026-12-01` with #287) against two bases:
+
+- `ff0946f1`, before the first effect PR. The range also holds the class kit PRs (#277, #278, #280), #279, #285 and
+  #287, so it is not the effects alone. This base also got #279's debug-only code (`clearDrops`, a longer hitch log),
+  which the head's flow needs.
+- `80b6bfae`, right after #279 (held frames, adaptive scale and other renderer fixes): the effect recipes without
+  #279's renderer changes.
+
+**Method.** The head's `perf-bench` flow for every build, with the production bundle, as in "Perf bench" below. Mac mini
+Mac16,10 (Apple M4, 10 cores, 16 GB, Darwin 25.1.0, AC power), headed Chrome 158.0.8127.38, ANGLE Metal, 1440 × 900 at
+ratio 2, 10 s to settle and 60 s a scene, under `caffeinate`, about 05:57 to 07:23. Rounds 1 and 2 ran all three scenes
+at Low and Auto (`PERF_HEAP=1 PERF_PASSES=1 PERF_SHOTS=1`); rounds 3 and 4 reran field and boss, because rows were noisy
+(`PERF_ONLY=field,boss PERF_HEAP=1`). The order of the builds changed between rounds. One more run per build sampled
+allocations (`PERF_ONLY=boss PERF_GRAPHICS=low PERF_ALLOC=1 E2E_MINIFY=0`). `bench.json` says "local changes" for the
+two new switches (and the debug code on `ff0946f1`). The load average at the start of a run was about 2.5 to 4.3: idle
+agent sessions, Orca, Chrome and the Podman VM (with another project's idle containers). A process list taken after the
+`ff0946f1` round 4 fight run showed an unrelated editor process at about 95 % of one core; it may have touched that run
+or the `80b6bfae` run after it.
+
+Artifacts: `playtest/runs/perf-bench/issue-209-final-<before|after279|head>-<1|2|fight-3|fight-4|alloc>/`
+(`before` is `ff0946f1`, `after279` is `80b6bfae`).
+
+### `perf:compare`
+
+| Round | `ff0946f1` → head | `80b6bfae` → head |
+| --- | --- | --- |
+| 1 | [no regression](playtest/runs/perf-bench/issue-209-final-before-vs-head-1.md) | [1 flag](playtest/runs/perf-bench/issue-209-final-after279-vs-head-1.md): Auto boss GPU W 2.77 → 4.61 |
+| 2 | [3 flags](playtest/runs/perf-bench/issue-209-final-before-vs-head-2.md), CPU %: Low field 17 → 27.4, Low boss 32.2 → 47.7, Auto town 13.6 → 23.6 | [1 flag](playtest/runs/perf-bench/issue-209-final-after279-vs-head-2.md): Low boss CPU % 34.7 → 47.7 |
+| 3 (field, boss) | [no regression](playtest/runs/perf-bench/issue-209-final-before-vs-head-3.md) | [no regression](playtest/runs/perf-bench/issue-209-final-after279-vs-head-3.md) |
+| 4 (field, boss) | [1 flag](playtest/runs/perf-bench/issue-209-final-before-vs-head-4.md): Auto boss GPU W 12 → 16.54 | [2 flags](playtest/runs/perf-bench/issue-209-final-after279-vs-head-4.md): Auto boss GPU % 85.4 → 99.9, GPU W 5.49 → 16.54 |
+
+No flag is on frame time, fps, long frames or long tasks, and no flag showed in more than two rounds against one base.
+CPU % and GPU flags also come up between two runs of one build: `80b6bfae` round 1 against round 2 has Auto field GPU W
+2.45 → 6.67 and Auto boss GPU % 84 → 92.6, W 2.77 → 12.86; the head has Low field CPU % 17 → 27.4 and Auto boss GPU W
+4.61 → 8.13.
+
+### Boss fight, every run
+
+Values are rounds 1, 2, 3, 4.
+
+| Graphics, number | `ff0946f1` | `80b6bfae` | head |
+| --- | --- | --- | --- |
+| Low, fps avg | 60 in all | 60 in all | 60 in all |
+| Low, frame p95 ms | 18.32, 18.54, 18.03, 18.21 | 18.29, 18.23, 18.36, 18.34 | 18.38, 18.37, 18.24, 18.34 |
+| Low, frame p99 ms | 18.69, 18.70, 18.50, 18.60 | 18.74, 18.61, 18.64, 18.69 | 18.66, 18.88, 18.66, 18.67 |
+| Low, frames > 50 ms, long tasks | 0 | 0 | 0 |
+| Low, Chrome CPU % | 40.1, 32.2, 38.6, 34.2 | 37.6, 34.7, 34.9, 41.7 | 38.1, 47.7, 40.5, 36.4 |
+| Low, GPU busy % | 83.1, 83.7, 85.5, 85.8 | 82.4, 84.2, 85.0, 84.7 | 80.5, 82.0, 81.1, 83.3 |
+| Low, GPU W | 2.56, 2.64, 2.94, 3.04 | 2.53, 2.52, 3.20, 3.03 | 2.63, 2.57, 2.41, 3.39 |
+| Auto, fps avg | 59.3, 59.3, 59, 59.1 | 60 in all | 60, 60, 60, 59.1 |
+| Auto, frame p95 ms | 18.36, 18.26, 18.53, 18.52 | 18.30, 18.34, 18.43, 18.26 | 18.43, 18.44, 18.22, 18.41 |
+| Auto, frame p99 ms | 21.30, 20.93, 21.32, 19.40 | 18.78, 18.68, 18.70, 18.60 | 18.68, 18.87, 18.69, 18.85 |
+| Auto, frames > 50 ms | 4, 5, 4, 4 | 0 | 0 |
+| Auto, long tasks | 4 each | 0 | 0 |
+| Auto, scale at the end | 0.77, 0.79, 0.78, 0.74 | 0.60, 0.70, 0.70, 0.65 | 0.65, 0.70, 0.60, 0.75 |
+| Auto, Chrome CPU % | 38.8, 33.3, 39.3, 36.9 | 36.4, 35.1, 34.7, 40.3 | 35.2, 43.4, 40.2, 37.4 |
+| Auto, GPU busy % | 98.3, 99.3, 99.6, 93.3 | 84.0, 92.6, 87.6, 85.4 | 83.3, 86.1, 85.1, 99.9 |
+| Auto, GPU W | 15.69, 15.89, 16.36, 12.00 | 2.77, 12.86, 8.66, 5.49 | 4.61, 8.13, 4.53, 16.54 |
+
+- **Auto boss GPU in round 4.** The head ran the GPU full (99.9 %, 16.5 W, fps 59.1, fps p5 58) and ended at its
+  highest scale, 0.75, with no frame over 50 ms. In the other three rounds it was at 83 to 86 % and 4.5 to 8.1 W.
+  `ff0946f1` was at 93 to 99.6 % and 12 to 16.4 W in all four. Auto's GPU load follows where the adaptive scale settles.
+- **Low boss CPU.** The head's median is 39.3 %, against 36.4 % and 36.25 % for the bases (means 40.7, 36.3, 37.2). The
+  ranges overlap, the round 2 value (47.7) makes much of the gap in the means, and rounds 3 and 4 raised no CPU flag. A
+  cost of a few points cannot be ruled out; it is under the compare's threshold.
+- **GPU timer, Low boss, rounds 1 and 2** (the `fx` pass, ms): `ff0946f1` 5.83, 6.24; `80b6bfae` 5.66, 6.39; head 6.06,
+  5.79. On ANGLE Metal the pass times add up to more than a frame, so compare them only with each other.
+
+### Town and field
+
+- **Low:** 60 fps in every run but one (below), frame p95 17.7 to 18.6 ms, no long task. **Miss:** in head round 4, Low field had one
+  gap of 348 ms between frames (fps 59.7), with no long task. The other three head rounds and both bases had none there;
+  `80b6bfae` had one gap of 168 ms in Auto field in round 3. The cause was not looked into.
+- **Auto:** head and `80b6bfae` held 60 fps in town and field (59.9 in one `80b6bfae` run) with no long task. `ff0946f1` had 3 to 9 frames over 50 ms and 3 to 7 long
+  tasks in every Auto town and field run. The head's gain there is also in `80b6bfae`, so it is not from the recipes.
+- Chrome CPU in the field was 16 to 27.4 % for the head, 15.2 to 24.6 % for `80b6bfae` and 17 to 22.3 % for
+  `ff0946f1` (both Graphics settings). In the town (2 runs each) it was 15.3 to 23.6 %, 15 to 20.9 % and 13.6 to 21 %.
+
+### Heap and allocations
+
+**Heap growth** over a 60 s window (`PERF_HEAP`: main thread, used JS heap after a forced collection at both ends) was
+the same in all three builds: boss −0.1 to 0.6 MB, field (Low, rounds 1 to 4) 0.1 to 0.3 MB, Low town 0.4 to 0.5 MB.
+The head's heap starts about 0.6 to 0.9 MB larger than `ff0946f1`'s in the boss scene.
+
+**Allocations** (`PERF_ALLOC`: V8's sampling profiler, one sample per 16 KiB, collected objects included, Low boss, one
+run each, about 3600 frames):
+
+| Sampled in 60 s | `ff0946f1` | `80b6bfae` | head |
+| --- | --: | --: | --: |
+| All, MB | 88.8 | 92.2 | 89.9 |
+| Debug kit chunk (the bench's driver), MB | 36.3 | 35.6 | 35.0 |
+| `mmo-boot` chunk, MB | 14.5 | 16.3 | 15.5 |
+| `mmo-settings` chunk, MB | 13.0 | 14.6 | 13.5 |
+| `plates` chunk, MB | 9.0 | 9.8 | 9.7 |
+
+- The page's total and each game chunk are no higher in the head than in `80b6bfae`. The largest rise of one function,
+  the minimap's `add` (1.6, 1.2, 2.1 MB in the table's order), is not effect code.
+- **Miss:** allocations per frame are not 0 in any of the three builds, the base from before the effects included, and
+  these totals hold the bench's own driving. So §6.4's "stays at 0" is not shown for the page as a whole.
+- Some effect functions had samples in the head and none, or fewer, in `80b6bfae`: `wetInk`, `scatter`, `aimOf`,
+  `aim`, `paintMark` and `paintScatter`, with one or two samples each in `telegraph`, `castSkillFx` and `drop`.
+
+**Follow-up on those rows (same day).** Reading them found no closure, per-call object literal, spread or string
+building. A scratch microbenchmark (Node 24.22.1, `used_heap_size` over 20,000 calls, not committed) found:
+
+- `Math.hypot` and each write of a fraction to a module `let` allocate about 11 B a call, also in optimized code;
+  `Math.sqrt` and a write to a `Float64Array` allocate nothing. `skill-vfx.ts` (aim direction, a beetle's fall point,
+  chain length) and `ZoneImpact.telegraph` now use the latter two.
+- The rest is V8 putting a fraction in a new heap number. It moves with V8's choices: the same wet-ink frame
+  (`ResourceFx.draw`, held quads only) allocates 0 B when V8 inlines `PencilFx.put` and 65 B with
+  `--no-turbo-inlining`. That this is also what Chrome's rows hold is an inference: its samples name a function, not
+  what it allocated. The likely sources are fraction arguments to `put`, `spawn` and `light` and fraction returns when
+  not inlined, code still in a lower compiler tier, and `spawn` reading its options from objects of many shapes.
+
+One more allocation run with the change (same method; `.../issue-209-final-fixed-alloc/`, whose `heap.json` also names
+each row's main callers). KB sampled in 60 s:
+
+| Function | `ff0946f1` | `80b6bfae` | head | head with the change |
+| --- | --: | --: | --: | --: |
+| `wetInk` | 0 | 0 | 144 | 80 |
+| `paintMark` | 0 | 16 | 64 | 160 |
+| `paintScatter` | 0 | 0 | 112 | 48 |
+| `aimOf` | 0 | 0 | 64 | 48 |
+| `aim` | 0 | 0 | 48 | 48 |
+| `scatter` | 0 | 0 | 80 | 16 |
+| `drop` | 0 | 0 | 16 | 16 |
+| `telegraph` | 0 | 0 | 32 | 0 |
+
+`castSkillFx` has none in the changed build; `spawn` and `hit`, sampled before the effects too (160 and 208 KB in
+`ff0946f1`), have 144 and 16 KB.
+
+- **Miss:** the effect functions are **not** gone from the profile. Over these rows, `spawn` and `hit`, the changed
+  build has 576 KB in 60 s, about 160 B a frame (head 784 KB; `ff0946f1`, with its own `castSkillFx`, 592 KB). A row
+  is a few samples and rows move both ways between runs (a run of another, discarded variant of the change had
+  `wetInk` at 144 and then 208 KB), so **no gain in Chrome is claimed** from the change.
+- Not done: passing the effect calls' fractions through preallocated typed arrays and giving all effect options one
+  shape. It changes about 45 call sites, and zero samples would still not be certain.
+- `PencilFx` also empties its particle and light arrays (`length`) and pushes again; in Node, V8 then allocates a new
+  backing array. A preallocated store was tried and not kept: its Node results were mixed.
+- Older allocations outside the effects are larger and untouched (KB or MB in the first head run): `mmo-boot`
+  `onFrame` 5.1 MB (the `Math.hypot` row, about 1 MB, is mostly under it), its entity list about 3.3 MB and `screen`
+  about 1.6 MB; the minimap's `add`, `update`, `build` and `minimap`, and `collectLights`, `forEachProp`, `markCaster`
+  and `render` in `mmo-settings`; `update`, `Slot`, Preact's `peek` and `place` in `plates`.
+
+### Not covered
+
+- The boss scene casts for one hero, a `lvl30-geared` Glossator with only two skills on the bar. The other classes,
+  their effect recipes, a party and many players casting at once were not measured.
+- Windows (the geekom) and a phone were not measured. Graphics Medium and High were not run.
+
+## Impact feedback and telegraphs (issue 209 PR B, 2026-12-01)
+
+PR B draws hits by element, kill bursts and telegraphs, adds the damage number classes, camera shake and hit-stop. Base
+`9d9d8b63` (with PR C), head `1cf11204`; PR D, merged after the runs, is not in either build. Mac mini M4 (Mac16,10,
+16 GB), Chrome 158, ANGLE Metal, 1440 × 900 at ratio 2, 60 s a scene (`PERF_ONLY=field,boss PERF_GRAPHICS=low,auto
+pnpm perf:bench`, then `pnpm perf:compare`). Other agents' sessions were open on the machine (load average 3 to 6).
+Only the boss scene casts skills. `perf:compare` found no regression past the thresholds in either pair of runs.
+
+| Graphics, scene | fps avg | fps p5 | frame p95 ms | frame p99 ms | GPU % | GPU W | Chrome CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low, field | 60 → 60 | 60 → 60 | 18.49 → 17.89 | 18.70 → 18.53 | 77.7 → 80.0 | 2.14 → 2.03 | 16.3 → 15.6 |
+| Low, boss | 60 → 60 | 60 → 60 | 18.26 → 18.18 | 18.57 → 18.61 | 84.4 → 84.1 | 2.67 → 2.93 | 32.6 → 34.3 |
+| Auto, field | 60 → 60 | 60 → 60 | 18.03 → 17.40 | 18.51 → 18.50 | 85.2 → 85.5 | 6.77 → 6.01 | 16.3 → 15.7 |
+| Auto, boss, first pair | 60 → 59.1 | 59 → 58 | 18.31 → 18.40 | 18.62 → 18.85 | 96.1 → 99.5 | 14.53 → 17.21 | 35.6 → 35.5 |
+| Auto, boss, rerun | 60 → 60 | 59 → 60 | 18.52 → 18.51 | 18.74 → 18.75 | 86.7 → 86.1 | 9.11 → 8.44 | 32.7 → 37.2 |
+
+No frame over 50 ms and no long task in any run. The first Auto boss pair ran head first; the rerun ran base first, and
+the fps and GPU gap did not come back (noise). Chrome CPU in that rerun read 4.5 points higher for the head, against -0.1
+in the first pair. Not measured: a phone, Windows, and allocations per frame (the new pools are made once; no run counted
+the heap).
+
+## Skill effect shapes (issue 209 PR A, 2026-12-01)
+
+PR A adds 9 shapes to the one effect program (`fx`) and schedules phased casts. Base `dc4d643d`, head `1a968110`.
+Mac mini M4 (Mac16,10), Chrome 158, ANGLE Metal. Other agents' work ran on the machine (load average 3 to 5).
+
+**Compile of `fx`** (`node apps/web/tools/shader-bench.mjs`, Graphics High, fresh Chrome profile, base and head in
+turn, 5 runs each). macOS keeps its own Metal shader cache outside the Chrome profile, so for a cold compile each run
+had a new constant in the shader's last line (a temporary edit of `vendor/gfx/passes/fx.js`, the same on both sides).
+
+| `fx` | FS KB | ready ms, cold (5 runs) | median | ready ms, Metal cache warm, median | main thread blocked ms |
+| --- | --- | --- | --- | --- | --- |
+| base | 31.8 | 531, 171, 166, 179, 156 | 171 | 44 | 0 to 0.1 |
+| head | 40.6 | 220, 209, 212, 194, 242 | 212 | 51 | 0 |
+
+The cold compile grew by 41 ms (+24 %), in the background, under the loading screen. With the cache warm the two are
+within the noise.
+
+**Windows (geekom, Radeon 780M, D3D11): no result for the head, a miss.** Three runs each in turn, 03:45 to 03:49,
+shared with another worker's perf task. The base linked `fx` in 8.9 and 9.1 s in its second and third runs (the first
+run's log and JSON file disagree, so it is not used). In all three head runs the bench's 240 frames ended before `fx`
+linked, so there is no head time and no ratio. No more runs were made there, to leave the machine to the other task. To
+do on a quiet machine, with a run long enough for every program to link.
+
+**Perf bench**, field, Graphics Low, 60 s, 1440 × 900 at ratio 2 (`PERF_ONLY=field PERF_GRAPHICS=low pnpm
+perf:bench`, then `pnpm perf:compare`): no regression past the thresholds. The scene casts no skills, so it covers
+the cost of the larger shader and the idle schedule, not of a cast.
+
+| Build | fps avg | fps p5 | frame p95 ms | frame p99 ms | > 50 ms | long tasks | GPU % | GPU W | Chrome CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| base | 60 | 60 | 17.89 | 18.59 | 0 | 0 | 77.5 | 1.96 | 16.7 |
+| head | 60 | 60 | 18.15 | 18.60 | 0 | 0 | 79.4 | 2.07 | 16.9 |
+
+An earlier head run beside another worker's Rust build read 26.5 % Chrome CPU (frame p95 18.44 ms, GPU 77.6 %); it is
+not used. In the run in the table the local server binaries were the base's (`--reuse-build`); web and wasm were the
+head's.
+
+## Windows (geekom): boss, crowd and Graphics Auto (issue 170, 2026-12-01)
+
+Issue 170 (takes over 133): High lost 4–12 fps in boss and crowd scenes on D3D11 after `ENT_ONE_LOOP` (PR 124), and
+Auto climbed and dropped. Changes: [decisions.md](decisions.md) "Windows D3D11: the one loop for large figures only".
+
+**Machine.** GEEKOM A8 MAX: Ryzen 9 8945HS, Radeon 780M (integrated), Windows 11 Pro 26200, mains power; Chromium
+158.0.8127.88 (the e2e harness's) headed, ANGLE D3D11 (`AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0
+ps_5_0`). Base: `wave/2026-12-01` at `fb7cd4d5` (its `packages/` and `apps/web` checked out over the branch for the
+run, so both use the branch's bench script and server). Head: this branch before its rebase (the renderer is the
+same after it).
+
+**Method.** `pnpm perf:bench` (1440 × 900 at ratio 1, the geekom's own ratio; 10 s to settle, 60 s a scene) with
+`PERF_GRAPHICS=high,medium,low,auto`, `PERF_PASSES=1` (new: after each window, 4 s of the renderer's timer queries
+give the GPU ms per pass) and the new count of Auto's scale steps and resizes inside each window (the debug kit's
+hitch log). `pnpm e2e render-perf` (headless on the GPU, ratio 2: 2880 × 1800, the setting of #133's numbers; GPU ms
+per pass with fences at a pinned scale of 1.0, High). `node apps/web/tools/shader-bench.mjs` (new profile: cold shader
+cache; new `--entloop`, `--warm=1`, `--creatures=1`). Another agent ran a shader bench on the machine from 03:45 to
+03:49; the run it overlapped was thrown away and run again.
+
+**A bench fault found on the way.** The boss scene's top-up counted inkblots by archetype (`puffcap`), never matched,
+and spawned 4 more every 2 s: the "boss" rows of every earlier perf bench (here and in "Perf bench" below) are a
+growing crowd of 250 to 670 creatures. Fixed (by the monster's key). That crowd is kept below as the creature-crowd
+stress; the town (20 extra figures) is the crowd of 20+ the issue asks for.
+
+### Where the time goes (GPU ms per pass, timer queries, base)
+
+| Scene (High, scale 1, ratio 1, unless named) | figures | world | entities | fx | whole frame |
+| --- | --: | --: | --: | --: | --: |
+| town, 20 extra figures | 30 | 8.8 | 1.8 | 0 | 11.9 |
+| field | 2 | 8.1 | 1.3 | 0 | 11.7 |
+| boss fight (fixed) | 38 | 8.5 | 3.9 | 0.33 | 14.5 |
+| creature crowd (the old boss scene) | 260 | 9.3 | 4.0 | 0.25 | 14.9 |
+| creature crowd, Low, later in the run | 642 | 2.7 | 11.1 | 0.12 | 15.5 |
+| creature crowd, Auto, end of the first base run | 736 | 1.7 | 21.9 | 0.12 | 24.9 |
+
+The world pass is steady per scale; fx are never more than 0.33 ms; the entity pass grows with the figures, and past
+512 figures (the sprite cache's old size) every extra one was marched live: 18–22 ms. Auto then took the world scale to
+its floor (0.45) and gained nothing.
+
+### The entity pass at ratio 2 (`render-perf`, High pinned at scale 1, two runs each)
+
+| Scene | base: entities | head: entities | base: whole frame | head: whole frame |
+| --- | --: | --: | --: | --: |
+| boss (Glossator) | 11.23, 10.79 | 6.95, 7.37 | 21.85, 21.68 | 18.17, 18.82 |
+| boss, Tamer with its companion | 17.66, 19.25 | 14.48, 12.36 | 29.26, 30.79 | 26.83, 25.27 |
+| market, 40 extra figures | 16.8, 9.39 | 7.23, 25.72 | 29.45, 22.44 | 19.86, 40.01 |
+
+The creatures' march without the one loop: −25 to −35 % of the entity pass in both boss fights (#133 measured the one
+loop at +37–41 %). The market swung 3× between runs of the same code (its figures' first compiles and warm-ups fall in
+its window); it is not read. Runs: `docs/playtest/runs/render-perf/issue-170-{base,head}{,-2}/`.
+
+### Perf bench, base → head
+
+Boss fight (the fixed scene, `PERF_ONLY=boss`, [base](playtest/runs/perf-bench/issue-170-boss-base/bench.md),
+[head](playtest/runs/perf-bench/issue-170-boss-head/bench.md),
+[compare](playtest/runs/perf-bench/issue-170-boss-base-vs-head.md): no regression):
+
+| Graphics | fps avg | fps p5 | ft p95 | ft p99 | GPU busy % | scale | Auto's steps in the window |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| High | 60 → 60 | 59 → 60 | 17.59 → 17.15 | 18.93 → 17.39 | 84.6 → 85.3 | 1 | – |
+| Medium | 60 → 60 | 60 → 60 | 17.21 → 17.2 | 17.52 → 17.45 | 72.4 → 71.8 | 0.75 | – |
+| Low | 60 → 60 | 60 → 60 | 17.21 → 17.2 | 17.49 → 17.5 | 71.6 → 71.5 | 0.55 | – |
+| Auto | 60 → 60 | 60 → 60 | 17.18 → 17.18 | 17.48 → 17.48 | 72.7 → 71.6 | 0.7 → 0.7 | 1 → 0 |
+
+Town (20 extra figures) and field, every setting, both runs: 60 fps, p5 60, ft p95 17.1–17.4 ms, no frame over 50 ms
+except one in head's High town (p99 17.43 → 18.12), GPU 67–71 %; Auto settled at 0.8 / 0.5 on base (its field run had
+the crowd's 56 figures in view) and 0.7 / 0.7 on head, with no scale step or resize inside any head window
+([base](playtest/runs/perf-bench/issue-170-base-clean/bench.md), [head](playtest/runs/perf-bench/issue-170-head-clean/bench.md)).
+
+Creature-crowd stress (the old boss scene, the same runs; [compare](playtest/runs/perf-bench/issue-170-crowd-base-vs-head.md)):
+
+| Graphics | figures | fps avg | fps p5 | ft p99 | GPU busy % | entities ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| High | 260 → 259 | 59.8 → 60 | 58 → 60 | 20.6 → 18.1 | 92.4 → 86 | 4.03 → 3.24 |
+| Medium | 482 → 471 | 60 → 60 | 60 → 60 | 17.62 → 17.87 | 78.4 → 71.8 | 5.11 → 3.65 |
+| Low | 642 → 529 | 59.2 → 60 | 57 → 60 | 29.94 → 17.61 | 90.3 → 78.5 | 11.11 → 10.74 |
+| Auto | 636 → 673 | 57.7 → 52.2 | 52 → 45 | 31.06 → 31.01 | 90.3 → 95.1 | 14.6 → 16.56 |
+
+Auto's row is the one regression the compare flags: base stepped the world scale to 0.45 mid-fight (2 steps in the
+window) and head held 0.6 (none), with more figures.
+
+**Re-measured (Auto in the creature crowd only).** `PERF_BOSS_CROWD=1` (new: the old top-up by archetype) with
+`PERF_ONLY=boss PERF_GRAPHICS=high,medium,low,auto`: the three boss scenes before Auto are only there to grow the crowd
+as before; only Auto is read. Base is `wave/2026-12-01` at `2b60c3aa` (the branch's merge base after its rebase).
+Runs: `docs/playtest/runs/perf-bench/issue-170-crowd-{base-1,head-1,head-2}/`.
+
+| Auto, creature crowd | figures | fps avg | fps p5 | ft p95 | ft p99 | GPU busy % | GPU ms (world / entities / frame) | scale | steps in the window |
+| --- | --: | --: | --: | --: | --: | --: | --- | --: | --: |
+| base | 573 | 59.8 | 59 | 17.4 | 19.96 | 83.4 | 1.82 / 12.66 / 15.69 | 0.45 | 4 |
+| head, the 1.5 % rule, held step at 130 % of a frame | 610 | 55.1 | 48 | 22.53 | 30.03 | 92.8 | 4.1 / 13.09 / 18.54 | 0.7 | 0 |
+| head, held step at 105 % of a frame | 611 | 56.3 | 49 | 21.8 | 29.35 | 92.1 | 3.39 / 14.26 / 18.9 | 0.6 | 0 |
+
+Auto settles while the crowd is smaller (about 460 figures when the scene starts) and holds as it grows. At 130 % the
+held step never fired (18.5 ms is under 21.7); at 105 % one step came (0.7 → 0.6) before the window, and the next was
+judged not to pay (under 1.5 % off) while the crowd kept growing, which marked 0.6 as the zone's floor. Base, which
+steps mid-fight with no such judgement, reached 0.45. **Head is still 3.5 fps under base here** (single runs; the other
+three settings matched base within 0.2 fps). Not changed further: the issue asks for no scale change mid-fight, and
+the fixed boss fight, town and field hold 60 at every setting. A next step would be to not take a floor from a held
+step's judgement while the load is still rising. The first
+base and head runs (drops not cleared, [compare](playtest/runs/perf-bench/issue-170-base-vs-head.md)) went the same
+way: Low crowd 49.3 → 59.7 fps, Auto crowd 43.2 → 53.2; their High rows differ by a world pass 1.5 ms dearer in every
+head scene, code that did not change (the GPU's clock between runs).
+
+**Auto without a GPU timer** (the Mac's path, forced here with `PERF_NO_GPU_TIMER=1`,
+[run](playtest/runs/perf-bench/issue-170-auto-no-timer/bench.md)): settled by fence probes at 0.58 (town, field) and
+0.45 (boss fight), 60 fps, p5 60, GPU 71 %, no step in any window. The probe reads higher than the timer query (it
+waits for the previous frame too), so Auto sits lower than the budget asks: cooler, not hotter.
+
+### First visit (shader bench, cold profile)
+
+| Figure loops | ready to draw | first frame drawn | every program linked | context lost | creature warm-ups (41) |
+| --- | --- | --- | --- | --- | --- |
+| one loop for every figure (base) | 3.9 s | 10.1 s | 19.8 s | no | 29.5 s in all, 0.43–0.74 s each |
+| one loop for large figures only (head) | 3.9 s | 10.3 s | 23.6 s | no | 36.3 s in all, 0.52–1.14 s each |
+
+A creature's warm-up (its first draw into the figure target, built again on the GPU process) costs 0.1–0.5 s more
+without the one loop; the story's two and the humanoid are unchanged (1.7–1.9 s). On a cold first visit the loading
+screen warms only the start zone's dozen (decisions.md, issue 168), so it waits about 2 s longer; no single warm-up
+is over 1.2 s and none came near the GPU watchdog. The AMD driver's own cache (outside the profile) may favour the
+run that went second (`all`). Outputs: `docs/playtest/runs/shader-bench/issue-170/`.
+
+**#276 (skill effects, rebased onto):** the fx program grew from 31.8 to 40.6 KB; from its compile call to linked it
+took 7.9 and 8.4 s before (two runs, queued behind the figures' compiles in ANGLE's threads) and 12.9 and 13.0 s after
+(`after-276-1.txt`, `-2.txt`). It compiles after the first frame and an effect is left out until it is linked; the
+first frame (9.0–9.6 s) and the context did not change.
+
+### High looks the same
+
+Still shots (`shader-bench --shot --creatures=1`, 1600 × 900, High, noon and 22:00: humanoids, the inkwell, colossus,
+wisp, sproutling, drop and blot mastiff) with every figure in one loop against large figures only: **0 pixels off by
+more than 2 of 255** (largest step 2) at both hours; the same form twice is identical. Shots:
+`docs/playtest/runs/shader-bench/issue-170/high-{all,large}-h{12,22}.jpg` (JPEG copies; the diff was of the raw pixels), and each bench scene's JPEG in the run
+folders.
+
+**Not measured:** a Mac (the fence probe on ANGLE Metal, its watts and heat, `pnpm e2e power`), battery (the geekom
+has none), a discrete GPU, a phone; ratio 2 in the perf bench.
+
 ## Drop beams and upgrade glow (issue 192, 2026-11-30)
 
 `pnpm perf:bench` field scene (`PERF_ONLY=field`), `origin/main` 47bbb544 against the branch, one after the other on
@@ -198,7 +550,9 @@ A frame is a draw into the screen (`scripts/e2e/lib/frames.mjs`); fps p5 is the 
 in each second; ft is the time between frames; long tasks from `PerformanceObserver`. GPU busy % and watts from
 IOReport and `ioreg` (macOS, lib/power.mjs) or `typeperf` (Windows, busy % only); Chrome CPU % from CDP (100 = one
 core). Output: `bench.json` and `bench.md` in `docs/playtest/runs/perf-bench/` (or `--out`); `PERF_SHOTS=1` adds a
-screenshot per scene. One run takes about 8 minutes.
+screenshot per scene. `PERF_HEAP=1` records the main thread's JS heap after a forced collection at both ends of each
+window (`heapStartMB`, `heapGrowthMB`); `PERF_ALLOC=1` samples allocations over the window (`allocMB`, `allocTop`,
+`<graphics>-<scene>.heap.json`; take it in a run of its own). One run takes about 8 minutes.
 
 ### Baseline, main at `d45c0294`, two runs in a row
 
@@ -243,8 +597,9 @@ the compare tells a real change from run-to-run noise.
 
 ### Windows
 
-The geekom baseline (Ryzen 9 8945HS, Radeon 780M) is pending: it is run there after the Graphics work of #168
-lands. The flow runs on Windows as on the Mac; GPU busy % there comes from `typeperf` (no watts), and its ratio is 1
+The geekom's numbers are in "Windows (geekom): boss, crowd and Graphics Auto" above (issue 170). **The boss rows of
+this section are not a boss fight:** the top-up never counted the inkblots (drawn as puffcaps) and kept spawning them,
+so the scene grew to hundreds of creatures through each run (fixed in issue 170). The flow runs on Windows as on the Mac; GPU busy % there comes from `typeperf` (no watts), and its ratio is 1
 (`PERF_DPR`).
 
 ## Windows (geekom): sign-in before the world (2026-11-30)

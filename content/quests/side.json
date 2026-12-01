@@ -284,5 +284,69 @@
         "gold": 30
       }
     ]
+  },
+  {
+    "id": "corvin_walks_with_you",
+    "kind": "side",
+    "level": 8,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "corvin_waiting"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m2_03_through_the_keyhole",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 8
+        },
+        {
+          "not": {
+            "class_is": "tamer"
+          }
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "settle",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "inkbound"
+              }
+            },
+            "count": 6
+          }
+        ],
+        "next": {
+          "stage": "word"
+        }
+      },
+      {
+        "id": "word",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin_waiting"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "flag": "companion_corvin"
+      }
+    ]
   }
 ]

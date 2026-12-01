@@ -60,7 +60,7 @@ analytics or any other non-essential storage needs a real consent choice first.
 | acceptance of terms (`consents`)                  | document, version, IP address, user agent, platform                |
 | rate limits and one-time codes (Redis)            | keyed by address or IP; codes last 10 minutes                      |
 | game data                                         | characters, items, friends, guilds, market, mail, reports          |
-| chat (`chat_log`)                                 | kept 14 days, for abuse reports                                    |
+| chat (`chat_log`)                                 | kept 14 days, for abuse reports; a shared location (issue 305) is part of its line: zone cell and point, once |
 | chat history (Redis `mmo:chat:hist:*`)            | last 50 zone, party, guild and login lines; 7 days idle; no whisper |
 | online roster (Redis `mmo:roster:<server>`)      | name, level, class, zone, party/guild, position; 6 s TTL (below)   |
 | admin audit (`admin_audit_events`)                | admin actions; IP and user agent hashed                            |

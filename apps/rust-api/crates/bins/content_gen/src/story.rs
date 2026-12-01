@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use rb_sim_content::ContentDb;
+use rb_sim_content::combat::Effect;
 use rb_sim_content::ids::{ClassId, QuestId};
 use rb_sim_content::quests::{
     Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
@@ -141,7 +142,22 @@ export interface StoryTreeNode {
   /** Nodes of one group exclude each other, -1 none. */
   group: number;
 }
+/** A passive's stat effect for one rank (`value` a fraction below 1, else a flat number). */
+export interface StoryStatEffect {
+  stat: string;
+  value: number;
+  more: boolean;
+}
+
+/** One effect of a skill's enhancement or upgrade, for the tree's before/after lines. */
+export type StorySkillChange =
+  | { kind: 'param'; key: string; op: 'add' | 'mul' | 'set'; value: number }
+  | { kind: 'stat'; stat: string; value: number; more: boolean }
+  | { kind: 'trigger'; on: string };
+
 export interface StorySkill {
+  enhance: readonly StorySkillChange[];
+  upgrades: readonly (readonly StorySkillChange[])[];
   category: string;
   element: string;
   icon: string;
@@ -731,11 +747,64 @@ fn skills(db: &ContentDb) -> Value {
                 })
                 .collect();
             json!({
+                "enhance": skill_changes(db, &s.enhance.effects),
+                "upgrades": s.upgrades.iter().map(|u| skill_changes(db, &u.effects)).collect::<Value>(),
                 "category": name(&s.category),
                 "element": name(&s.element),
                 "icon": s.icon,
                 "params": params,
             })
+        })
+        .collect()
+}
+
+/// The effects of an enhancement or upgrade the tree can put in numbers. A `param` effect changes
+/// the skill's own params; other effect kinds are left to the node's text.
+fn skill_changes(db: &ContentDb, effects: &[Effect]) -> Value {
+    let round = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Param { key, op, value, .. } => Some(json!({
+                "kind": "param",
+                "key": db.params.get(key.index())?.key,
+                "op": name(op),
+                "value": round(value.eval(0.0, 0.0)),
+            })),
+            Effect::Stat {
+                stat, value, more, ..
+            } => Some(json!({
+                "kind": "stat",
+                "stat": db.stats.get(stat.index())?.key,
+                "value": round(value.eval(0.0, 0.0)),
+                "more": more,
+            })),
+            Effect::Trigger { on, .. } => Some(json!({ "kind": "trigger", "on": name(on) })),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Per passive: its stat effects. The build multiplies each by the passive's rank (`gather_effects`
+/// in `rb_sim_world::rpg::build`); other effect kinds do not scale and are left out.
+fn passive_effects(db: &ContentDb) -> Value {
+    db.passives
+        .rows()
+        .iter()
+        .map(|p| {
+            p.effects
+                .iter()
+                .filter_map(|e| match e {
+                    Effect::Stat {
+                        stat, value, more, ..
+                    } => Some(json!({
+                        "stat": db.stats.get(stat.index())?.key,
+                        "value": (f64::from(value.eval(0.0, 0.0)) * 1000.0).round() / 1000.0,
+                        "more": more,
+                    })),
+                    _ => None,
+                })
+                .collect::<Value>()
         })
         .collect()
 }
@@ -818,6 +887,14 @@ pub fn emit(db: &ContentDb) -> String {
         &zones,
     );
     table("ZONE_MIN_LEVELS", "readonly number[]", &zone_levels);
+    // The paid waystone jump (mmo.md §13.8): the map shows the fare `zones::waystone_fare` takes.
+    let fare = &db.progression.waystone;
+    table(
+        "WAYSTONE_FARE_PER_ZONE",
+        "number",
+        &json!(fare.fare_per_zone),
+    );
+    table("WAYSTONE_CAST_S", "number", &json!(fare.cast_s));
     table("PUZZLES", "readonly StoryPuzzle[]", &puzzles);
     table("CHAPTER_NUMBERS", "readonly number[]", &chapters);
     table(
@@ -833,6 +910,11 @@ pub fn emit(db: &ContentDb) -> String {
     table("SKILLS", "readonly StorySkill[]", &skills(db));
     let icons: Value = db.passives.rows().iter().map(|p| json!(p.icon)).collect();
     table("PASSIVE_ICONS", "readonly string[]", &icons);
+    table(
+        "PASSIVE_EFFECTS",
+        "readonly (readonly StoryStatEffect[])[]",
+        &passive_effects(db),
+    );
     let icons: Value = db
         .key_passives
         .rows()
