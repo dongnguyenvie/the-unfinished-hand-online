@@ -611,8 +611,15 @@ body:not(.touch) .hud-left #chat #log {
 /* A shared location in a chat line (issue 305): a chip that opens its menu (Go there, Show the way, Show on map). The
    desktop log lets clicks through to the game (`#log`, ui.css); the chip and its menu take them. */
 .chat-share-chip,
-.chat-share-menu {
+.chat-share-menu,
+.chat-link {
   pointer-events: auto;
+}
+.chat-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 .chat-share-chip {
   padding: 0 4px;

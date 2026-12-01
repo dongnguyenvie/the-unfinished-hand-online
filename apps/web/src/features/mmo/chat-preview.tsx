@@ -46,7 +46,12 @@ function setFold(on: boolean): void {
 /** System lines, offline replies and login notices stay in the sheet: they are toasts already, answers to a line typed
  *  there, or (logins) too many on a busy World. */
 function shown(l: ChatEntry): boolean {
-  return !l.notice && l.channel !== CHANNEL.system && l.channel !== CHANNEL.offline && channelClass(l.channel) !== '';
+  return (
+    !l.notice &&
+    (l.channel !== CHANNEL.system || !!l.link) &&
+    l.channel !== CHANNEL.offline &&
+    channelClass(l.channel) !== ''
+  );
 }
 
 /**
@@ -165,6 +170,22 @@ function PreviewLine({ l }: { l: ChatEntry }) {
       {who && <b>{who}: </b>}
       {l.loc && <span aria-hidden="true">📍 </span>}
       {l.text}
+      {l.link && (
+        <>
+          {' '}
+          <span
+            class="chat-link"
+            role="link"
+            onClick={(e) => {
+              // The row sits in the button that opens the sheet: a tap on the link only opens the group.
+              e.stopPropagation();
+              window.open(l.link, '_blank', 'noopener,noreferrer');
+            }}
+          >
+            {l.linkLabel || l.link}
+          </span>
+        </>
+      )}
     </span>
   );
 }

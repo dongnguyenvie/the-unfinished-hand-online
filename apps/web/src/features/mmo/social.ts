@@ -4,6 +4,8 @@
 //
 // `frame` and the party pair (`seeMember`, `endFrame`) run every frame and do not allocate: countdowns are whole
 // seconds, so a signal changes (and the HUD redraws) at most once a second.
+import { FACEBOOK_GROUP_NAME, FACEBOOK_GROUP_URL } from '../../shared/community';
+import { CommunityNotices } from './community-notices';
 import { batch, signal, type Signal } from '@preact/signals';
 import { ZONE_OWNER, type ZoneAction, type ZoneChatLine } from '@repo/engine';
 
@@ -112,6 +114,11 @@ export interface ChatEntry {
   notice: boolean;
   /** A shared location (issue 305): the chip before `text` (the speaker's own words, maybe empty). */
   loc: SharedLoc | null;
+  /** A client-made line about the community group: the link after `text`, labelled `linkLabel` (never from players). */
+  link?: string;
+  linkLabel?: string;
+  /** From the game itself (the welcome whisper): `name` is not a player, so it is not a whisper target. */
+  official?: boolean;
 }
 
 export interface PartyRow {
@@ -423,6 +430,7 @@ export class Social {
 
   dispose(): void {
     this.disposed = true;
+    this.community.stop();
     window.clearInterval(this.timer);
     this.zone = null;
   }
@@ -430,6 +438,7 @@ export class Social {
   bind(zone: ZoneLink, tickHz: number, zoneKey = ''): void {
     this.zone = zone;
     this.zoneKey.value = zoneKey;
+    this.community.enter();
     if (!this.historyRead || zoneKey !== this.historyZone) void this.loadHistory(zoneKey);
     this.typingOn = false;
     this.hz = tickHz;
@@ -478,6 +487,30 @@ export class Social {
   announce(line: string): void {
     this.system(line);
   }
+
+  private readonly community = new CommunityNotices(
+    () =>
+      this.push({
+        channel: CHANNEL.whisper,
+        name: t('social.chat.systemName'),
+        guildTag: '',
+        text: t('social.community.welcome'),
+        sent: false,
+        official: true,
+        link: FACEBOOK_GROUP_URL,
+        linkLabel: FACEBOOK_GROUP_NAME,
+      }),
+    () =>
+      this.push({
+        channel: CHANNEL.system,
+        name: '',
+        guildTag: '',
+        text: t('social.community.remind'),
+        sent: false,
+        link: FACEBOOK_GROUP_URL,
+        linkLabel: FACEBOOK_GROUP_NAME,
+      }),
+  );
 
   private system(text: string): void {
     this.push({ channel: CHANNEL.system, name: '', guildTag: '', text, sent: false });
