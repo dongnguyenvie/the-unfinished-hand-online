@@ -1,5 +1,12 @@
 # Decisions
 
+## The perf report's answer carries `Cross-Origin-Resource-Policy: cross-origin` (2026-12-01)
+
+The game page is cross-origin isolated (`Cross-Origin-Embedder-Policy: require-corp`), and the API is another origin.
+`sendBeacon` is a no-cors request, so the browser blocked the 204 of `POST /perf/reports` and logged `ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`
+once per session after 3 minutes of play (the report itself was stored). It was found when `pnpm e2e auto-walk` (its
+"No page errors" step) ran past 3 minutes. The handler now sends the header on its success answer; nothing else changed.
+
 ## A cold zone change: instance rosters, compiles ahead, and an "entering" overlay (2026-12-01)
 
 A first change into a zone froze the page on Windows ([performance.md](performance.md) "Zone changes"). The trace
