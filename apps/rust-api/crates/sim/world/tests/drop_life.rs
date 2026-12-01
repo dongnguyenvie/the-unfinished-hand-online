@@ -176,6 +176,15 @@ fn a_red_names_gear_is_the_killers_then_public() {
     seconds(&mut w, 2.0);
     assert_eq!(w.drops().iter().find(|d| d.id == id).unwrap().owner, NONE);
 
+    // A killer at its cap with better drops still gets the claim, and farming on keeps it.
+    for i in 0..OWNER_DROPS {
+        spawn(&mut w, item(700 + i as u64, Rarity::Legendary), a, at).unwrap();
+    }
+    let full = pk(&mut w, 5, a);
+    assert!(life(&w, full).is_some(), "the cap cannot destroy it");
+    spawn(&mut w, item(900, Rarity::Legendary), a, at).unwrap();
+    assert!(life(&w, full).is_some(), "nor evict it");
+
     // A guard's kill: public at once.
     let guard = pk(&mut w, 2, NONE);
     assert_eq!(

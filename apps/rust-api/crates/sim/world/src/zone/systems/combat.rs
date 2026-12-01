@@ -498,8 +498,9 @@ pub(crate) fn damage_monster(
         amount = (amount * 0.2).round().max(1.0);
     }
     let mut barrier_gone = false;
+    let mut soak = 0.0;
     if l.barrier > 0.0 {
-        let soak = l.barrier.min(amount);
+        soak = l.barrier.min(amount);
         l.barrier -= soak;
         amount -= soak;
         barrier_gone = l.barrier <= 0.0;
@@ -523,7 +524,7 @@ pub(crate) fn damage_monster(
         ZoneEvent::new(ZoneEventKind::Damage, src.unwrap_or(NONE), m as u16)
             .at(p.x, p.z)
             .value(amount as u32)
-            .ab(element_index(el), 0.0)
+            .ab(element_index(el), soak)
             .flags(flags | event_flags::TO_MONSTER),
     );
     let ai = &mut w.monsters.ai[m];
@@ -859,7 +860,7 @@ fn land_damage(
         ZoneEvent::new(ZoneEventKind::Damage, src, a as u16)
             .at(mv.x, mv.z)
             .value(amount as u32)
-            .ab(element_index(el), 0.0)
+            .ab(element_index(el), soak)
             .flags(flags | from),
     );
     resource::hurt(w, a, amount, max_hp, over_time);

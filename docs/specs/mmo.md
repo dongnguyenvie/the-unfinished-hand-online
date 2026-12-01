@@ -1186,6 +1186,16 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
+- **Shared location (as built, issue 305).** `ChatSend.loc` (`ChatLoc { x, z }`, whole metres) shares the sender's
+  position on any channel a client sends on; the text may then be empty and is at most `CHAT_TEXT_BYTES −
+  CHAT_SHARE_BYTES` (48). The node (`rb_game_host` `share.rs`) never takes a zone from the client: it parses the
+  sender's own session zone key, clamps the point into that overworld cell (`ZoneTerrain::zone_bounds`) and puts the
+  token `\u{2}loc:<zx>:<zz>:<x>:<z>:<instance>\u{3}` before the words. A dungeon, raid, rift, lair or event instance
+  names the cell of its town with `instance` 1 (the point is the door the sender's client last stood at in that cell,
+  else the cell's middle); the jail and the arena share nothing (dropped). One share per 10 s per character
+  (`SHARE_EVERY_MS`, dropped past it, on top of the chat rate). It is a one-time snapshot, PK zones included: nothing
+  follows the hero. The token rides in `Chat.text`, the bus, the history and `chat.log` unchanged; no player can type
+  it (control characters are stripped from what a client sends).
 - **History (as built, issue 114).** The node keeps every accepted Zone, Party/Raid and Guild line, and each login line,
   in a capped Redis list `mmo:chat:hist:<scope>` (`world`, `zone:<zone_key>`, `party:<id>`, `guild:<id>`): the newest
   50 per scope, oldest first, each a `ChatHistoryDto` (the bus line, the sender's account, the time in Unix ms). A
@@ -1712,12 +1722,21 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   jail. It is on in towns and open zones. A cast, an attack or a hit dismounts at once, and so does entering an
   instance. The mount comes back by itself after 5 s out of combat. There is no button, because the sim works the
   state out every tick (`systems/mounts.rs`). A mount has no affixes, sockets, durability loss or combat effect, and
-  it never raises damage. Sources: the Hearthmere smith sells a common one for 2000 gold at level 10+
-  (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
-  (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
+  it never raises damage. Sources: Tamsin, the Hearthmere smith, gives a bound Paper Steed for the level 10 side
+  quest `paper_steed` (6 hog bristle, 4 oak planks). The smiths of Hearthmere and Hob's Halt sell a common Paper Steed
+  for 2000 gold at level 10+ and an Ink Stag for 8000 gold at level 20+ (`vendors.json` `mounts`, always in stock,
+  bound when bought). Elites (`elite_chance`) and world bosses (`boss_chance`) rarely drop a magic, rare or legendary
+  one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
+  character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
   (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
-  yet.
+  yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
+  and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
+  rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
+  flag and draw a mount mark left of the name. Every client draws a rider on its 3D mount (`mount-archetypes.js`): the
+  form of the mount's base picks the figure (`steed` a folded paper horse, `stag` a paper deer with antlers,
+  `quillbird` a great bird with quill wings), its `tint` and `trim` the two pencils. The mount is the 8th piece of an
+  avatar's `GearLook` in its `EntityInfo`. The rider sits 0.62 m up and stops walking, the mount grows in on mounting
+  and bursts into paper scraps on getting down.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
@@ -1927,7 +1946,10 @@ Tamer fills those, and the Tamer has no story companion. The companion block is 
 (`ZONE_INSTANCE_CAP` 4 032, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
 
 **Client.** A one-button frame under the hero plate (where a Tamer's pet frames are) opens one sheet on desktop and
-phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look.
+phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look. His hits
+carry `event_flags::BY_COMPANION` (the `FROM_AVATAR` bit, with `TO_MONSTER`; `actor` stays his avatar), so the
+client draws them in his own pencil ([skill-effects.md](../content/skill-effects.md) §4.2). A `Damage` or `PetHurt`
+event's `b` is what a barrier soaked of the hit.
 
 ---
 

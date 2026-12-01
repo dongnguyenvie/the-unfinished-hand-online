@@ -935,7 +935,7 @@ fn fall(w: &mut ZoneWorld, p: usize, event: bool) {
 fn burst_on_fall(w: &mut ZoneWorld, p: usize, a: usize, n: &PetNumbers, v: f32) {
     let pet = w.pets.list[p];
     let el = def(w, pet.kind).map_or(Element::Poison, |d| d.element);
-    behaviors::blast_event(w, a as u16, pet.x, pet.z, BURST_RADIUS, el);
+    behaviors::blast_event(w, a as u16, pet.x, pet.z, BURST_RADIUS, el, 0);
     let base = minions::base(w, a, n.damage * v, n.weapon);
     for m in 0..w.monsters.used.len() {
         if behaviors::near(w, a as u16, m, pet.x, pet.z, BURST_RADIUS) {
@@ -1636,8 +1636,9 @@ fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Eleme
     }
     let mut amount = amount as f32;
     let x = &mut w.pets.list[p];
+    let mut soak = 0.0;
     if x.barrier > 0.0 {
-        let soak = x.barrier.min(amount);
+        soak = x.barrier.min(amount);
         x.barrier -= soak;
         amount -= soak;
     }
@@ -1647,7 +1648,7 @@ fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Eleme
         ZoneEvent::new(ZoneEventKind::PetHurt, src, p as u16)
             .at(pet.x, pet.z)
             .value(amount as u32)
-            .ab(combat::element_index(el), 0.0)
+            .ab(combat::element_index(el), soak)
             .flags(flags),
     );
     if fell {
@@ -1906,7 +1907,10 @@ fn hit_monster(
             ai.pet_threat = res.amount as f32 * taunt;
         }
     }
-    let flags = if res.crit { event_flags::CRIT } else { 0 };
+    let mut flags = if res.crit { event_flags::CRIT } else { 0 };
+    if !keeper {
+        flags |= event_flags::BY_COMPANION;
+    }
     combat::damage_monster(w, m, res.amount, Some(a as u16), el, flags);
     // `on_pet_hit` is for the companions a class keeps, not for the story companion.
     if res.amount > 0 && keeper {

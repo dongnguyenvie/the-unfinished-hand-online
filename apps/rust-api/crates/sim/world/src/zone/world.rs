@@ -178,9 +178,12 @@ impl std::error::Error for ZoneError {}
 #[repr(u8)]
 pub enum ZoneEventKind {
     /// A monster wind-up: `x, z` centre, `a` radius (lane: length), `b` seconds, `value` shape
-    /// ([`telegraph_shape`]), `other` lane angle as `angle_to_u16`.
+    /// ([`telegraph_shape`]), `other` the avatar slot aimed at (`NONE` for none), and `flags` a
+    /// lane's half-width in decimetres, rounded up (0 for a circle).
     Telegraph = 0,
-    /// `actor` hit `other` for `value`; `a` is the element index. See [`event_flags`].
+    /// `actor` hit `other` for `value`; `a` is the element index, `b` what a barrier soaked of
+    /// the hit: a `value` of 0 with `b` above 0 is a hit the barrier took whole. See
+    /// [`event_flags`].
     Damage = 1,
     /// A miss on `other`; `value` is a [`miss`] reason.
     Miss = 2,
@@ -258,7 +261,8 @@ pub enum ZoneEventKind {
     Evade = 33,
     /// Avatar `actor` drank tonic `value` ([`Tonic`] index).
     Tonic = 34,
-    /// A blow of avatar `actor` over radius `a` at `x, z`; `value` is the element index.
+    /// A blow of avatar `actor` over radius `a` at `x, z`; `value` is the element index and
+    /// `flags` the [`blast_flags`] bits.
     Blast = 35,
     /// Avatar `actor` arced from `x, z` to `a, b`; `other` is the monster or `NONE`.
     Chain = 36,
@@ -280,7 +284,8 @@ pub enum ZoneEventKind {
     /// Avatar `actor` sketched companion `other` at `x, z`; `value` the `pets.json` row.
     PetSummoned = 42,
     /// Companion `other` took `value` damage from `actor`: a monster with
-    /// [`event_flags::FROM_MONSTER`], an avatar with [`event_flags::FROM_AVATAR`]; `a` the element.
+    /// [`event_flags::FROM_MONSTER`], an avatar with [`event_flags::FROM_AVATAR`]; `a` the element,
+    /// `b` what its barrier soaked.
     PetHurt = 43,
     /// Companion `other` of avatar `actor` fell at `x, z`; `value` the `pets.json` row.
     PetFell = 44,
@@ -311,6 +316,9 @@ pub mod event_flags {
     pub const FROM_AVATAR: u8 = 1 << 6;
     /// The source is a town guard (`actor` is `NONE`).
     pub const FROM_GUARD: u8 = 1 << 7;
+    /// With [`TO_MONSTER`] on a Damage event: the blow is `actor`'s story companion's, not the
+    /// avatar's own. It is the bit of [`FROM_AVATAR`], which no hit on a monster carries.
+    pub const BY_COMPANION: u8 = FROM_AVATAR;
 }
 
 pub mod miss {
@@ -324,6 +332,12 @@ pub mod miss {
 pub mod telegraph_shape {
     pub const CIRCLE: u32 = 0;
     pub const LANE: u32 = 1;
+}
+
+/// The `flags` of a Blast event.
+pub mod blast_flags {
+    /// A written Word went off (a reading, or a step on it), not another blast of the caster's.
+    pub const WORD: u8 = 1 << 0;
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

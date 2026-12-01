@@ -2,7 +2,8 @@
 // screenshot sheet (docs/content/bosses-sheet.png) and for a look at a silhouette while it is being drawn.
 // URL options: `set=families|new|older|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
 // `pitch=r`, `yaw=r`, `act=0..5` plays that action in a loop, `guard=1` raises shields, `under=1` buries them,
-// `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`. Dev tool: it allocates per frame where it likes.
+// `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`,
+// `mount=1` adds riders on the paper steed (mount-archetypes.js) in front of the grid, one still and one walking. Dev tool: it allocates per frame where it likes.
 import '@fontsource/patrick-hand/400.css';
 
 import { content } from '@repo/contract';
@@ -108,13 +109,38 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     labels.push(label);
   });
 
+  // Riders on a mount (`mount=1` the paper steed, or a figure id: `mount=ink_stag`, `mount=quillwing`): [mount, rider]
+  // pairs, the second one walking. The game seats them in mmo-zone.ts.
+  const rides: PencilEntity[] = [];
+  if (q.has('mount')) {
+    const figure = q.get('mount') === '1' ? 'paper_steed' : (q.get('mount') ?? 'paper_steed');
+    for (let k = 0; k < 2; k++) {
+      const steed = makeEntity('mount', figure);
+      steed.colors = [
+        [0.88, 0.84, 0.74],
+        [0.6, 0.25, 0.2],
+        [0.18, 0.17, 0.2],
+      ];
+      const rider = makeEntity('player', 'humanoid');
+      for (const e of [steed, rider]) {
+        e.x = cx + (k - 0.5) * 3;
+        e.z = cz - rows * sp * 0.6 - 2;
+        e.y = view.world.surface(e.x, e.z);
+        e.yaw = num('face', Math.PI) + k * 0.9;
+      }
+      rider.lift = 0.62;
+      steed.move = k;
+      rides.push(steed, rider);
+    }
+  }
+
   const player = makeEntity('player', 'humanoid');
   player.x = cx;
   player.z = cz + num('look', 0);
   player.y = view.world.surface(cx, cz);
   player.grow = 0;
   const scene: PencilScene = {
-    entities: ents,
+    entities: [...ents, ...rides],
     player,
     target: null,
     hour: num('hour', 11),
@@ -150,6 +176,7 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
         l.style.transform = `translate(${pt.x * canvas.clientWidth}px,${pt.y * canvas.clientHeight}px) translate(-50%,0)`;
       }
     }
+    for (let i = 0; i < rides.length; i += 2) (rides[i] as PencilEntity).walk = scene.time * 3;
     view.render(scene, dt);
     requestAnimationFrame(frame);
   };

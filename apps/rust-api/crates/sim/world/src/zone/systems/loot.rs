@@ -244,6 +244,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         signature_unique(w, m, b, x, z);
         spill_kill(w, m, b, x, z);
         mount_drop(w, m, b, world_boss, x, z);
+        own_mount_drop(w, m, b, x, z);
     }
 }
 
@@ -375,13 +376,16 @@ fn mount_drops(b: &ItemBaseDef, level: u16) -> bool {
 }
 
 /// A mount, rarely, from an elite or a world boss (§13.3): magic and better, by
-/// `item_rules.mount.drop_rarity`, never bound (it trades).
+/// `item_rules.mount.drop_rarity`, never bound (it trades). A world boss adds its pity
+/// (`mount.boss_pity`): each kill without a mount raises the next one's chance.
 fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z: f32) {
     let info = w.monsters.info[m];
     let db = w.db;
     let rules = &db.item_rules.mount;
+    let pity = rules.boss_pity.filter(|_| world_boss);
     let chance = if world_boss {
-        rules.boss_chance
+        let misses = pity.map_or(0, |p| quests::counter(w, a, p.counter.index()));
+        rules.boss_chance + pity.map_or(0.0, |p| p.step) * f32::from(misses)
     } else if DropRank::from(info.rank) == DropRank::Elite {
         rules.elite_chance
     } else {
@@ -390,19 +394,16 @@ fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z
     let seed =
         w.cfg.seed ^ w.tick.rotate_left(17) ^ ((m as u64) << 40) ^ ((a as u64) << 56) ^ w.next_uid;
     let mut rng = Pcg32::new(seed, MOUNT_STREAM);
-    if !rng_chance(&mut rng, chance) {
+    let won = rng_chance(&mut rng, chance.min(1.0));
+    if let Some(p) = pity {
+        // A miss counts up (to the counter's `max`); a mount starts the count again.
+        let n = if won { i16::MIN } else { 1 };
+        quests::counter_add(w, a as u16, p.counter.index(), n);
+    }
+    if !won {
         return;
     }
-    let total: u32 = rules.drop_rarity.iter().map(|&(_, wt)| u32::from(wt)).sum();
-    let mut roll = rng.below(total.max(1));
-    let mut rarity = Rarity::Magic;
-    for &(r, wt) in &rules.drop_rarity {
-        if roll < u32::from(wt) {
-            rarity = r;
-            break;
-        }
-        roll -= u32::from(wt);
-    }
+    let rarity = mount_rarity(&rules.drop_rarity, &mut rng);
     let level = u16::from(info.level);
     let rows = db.item_bases.rows();
     let count = rows.iter().filter(|b| mount_drops(b, level)).count() as u32;
@@ -419,6 +420,43 @@ fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z
     else {
         return;
     };
+    let uid = take_uid(w);
+    let item = mount_item(uid, base, rarity, level);
+    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+}
+
+/// A mount rarity by `item_rules.mount.drop_rarity` weights.
+fn mount_rarity(weights: &[(Rarity, u16)], rng: &mut Pcg32) -> Rarity {
+    let total: u32 = weights.iter().map(|&(_, wt)| u32::from(wt)).sum();
+    let mut roll = rng.below(total.max(1));
+    for &(r, wt) in weights {
+        if roll < u32::from(wt) {
+            return r;
+        }
+        roll -= u32::from(wt);
+    }
+    Rarity::Magic
+}
+
+/// The boss's own mount (`BossDef.mount`, §13.3): its colours and shape, no more speed than any
+/// other mount of its rarity. Rolled at `mount.own_chance` for each avatar that earns the kill,
+/// on its own stream, never bound.
+fn own_mount_drop(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
+    let Some(base) = endgame::bosses::own_mount(w, m) else {
+        return;
+    };
+    let rules = &w.db.item_rules.mount;
+    let seed = w.cfg.seed
+        ^ w.tick.rotate_left(23)
+        ^ ((m as u64) << 40)
+        ^ ((a as u64) << 56)
+        ^ w.next_uid.rotate_left(7);
+    let mut rng = Pcg32::new(seed, MOUNT_STREAM ^ 0x6f77_6e00);
+    if !rng_chance(&mut rng, rules.own_chance) {
+        return;
+    }
+    let rarity = mount_rarity(&rules.drop_rarity, &mut rng);
+    let level = u16::from(w.monsters.info[m].level);
     let uid = take_uid(w);
     let item = mount_item(uid, base, rarity, level);
     scatter_one(w, DropPayload::Item(item), a as u16, x, z);
@@ -467,17 +505,27 @@ fn scatter_one_spread(
     x: f32,
     z: f32,
     spread: f32,
-) -> Option<u32> {
+) {
+    let (tx, tz) = scatter_target(w, x, z, spread);
+    spawn(w, payload, owner, x, z, tx, tz, false);
+}
+
+/// Where a scattered drop glides to.
+fn scatter_target(w: &mut ZoneWorld, x: f32, z: f32, spread: f32) -> (f32, f32) {
     let ang = w.rng_loot.next_f32() * core::f32::consts::TAU;
     let r = 0.5 + w.rng_loot.next_f32() * spread;
     let (s, c) = sin_cos(ang);
-    spawn(w, payload, owner, x, z, x + c * r, z + s * r, false)
+    (x + c * r, z + s * r)
 }
 
 /// A red name's dropped equipment (§15.5): `killer`'s alone for [`PK_PRIORITY`] seconds, then
 /// public, and it stays at least [`PK_LIFE`]. With no killer (a guard) it is public at once.
 pub fn scatter_pk(w: &mut ZoneWorld, payload: DropPayload, killer: u16, x: f32, z: f32) {
-    let Some(id) = scatter_one_spread(w, payload, killer, x, z, 1.0) else {
+    let (tx, tz) = scatter_target(w, x, z, 1.0);
+    let life = life_of(w, &payload);
+    // Not through `spawn`: the item has already left its wearer, so the killer's cap must not
+    // refuse it.
+    let Some(id) = place(w, payload, killer, x, z, tx, tz, false, life) else {
         return;
     };
     if let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id) {
@@ -506,6 +554,22 @@ pub fn spawn(
         w.drops.dropped = w.drops.dropped.saturating_add(1);
         return None;
     }
+    place(w, payload, owner, x, z, tx, tz, keep, life)
+}
+
+/// [`spawn`] without the owner cap: only the pool's size refuses it.
+#[allow(clippy::too_many_arguments)]
+fn place(
+    w: &mut ZoneWorld,
+    payload: DropPayload,
+    owner: u16,
+    x: f32,
+    z: f32,
+    tx: f32,
+    tz: f32,
+    keep: bool,
+    life: f32,
+) -> Option<u32> {
     if w.drops.list.len() >= MAX_DROPS {
         w.drops.dropped = w.drops.dropped.saturating_add(1);
         return None;
@@ -540,7 +604,8 @@ fn owner_room(w: &mut ZoneWorld, owner: u16, payload: &DropPayload, life: f32) -
     let mut low = usize::MAX;
     let mut low_worth = f32::MAX;
     for (i, d) in w.drops.list.iter().enumerate() {
-        if d.owner != owner || d.keep || d.satchel {
+        // A claim on a red name's drop (`public_at`) is not the owner's own loot.
+        if d.owner != owner || d.keep || d.satchel || d.public_at > 0.0 {
             continue;
         }
         count += 1;

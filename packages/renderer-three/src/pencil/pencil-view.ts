@@ -8,6 +8,7 @@ import { ARCHETYPES, INSTANCE_FLOATS, RANK_FLAG } from './vendor/gfx/passes/enti
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
+import './mount-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
 import type { DungeonGen } from './dungeon-ground';
@@ -663,7 +664,7 @@ export class PencilView {
     let best: PencilEntity | null = null;
     let bestT = Infinity;
     for (const e of list) {
-      if (e === skip || e.dead || e.grow < 0.5 || e.kind === 'missile') continue;
+      if (e === skip || e.dead || e.grow < 0.5 || e.kind === 'missile' || e.kind === 'mount') continue;
       const s = e.scale * e.grow;
       const cy = e.y + e.lift + e.height * s * 0.5;
       const ox = e.x - o[0];
