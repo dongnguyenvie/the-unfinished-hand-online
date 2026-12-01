@@ -1,9 +1,11 @@
 // The phone's chat preview (client.md §9.5, owner's request 2026-11-30): while the chat sheet is closed, a small paper
-// plate over the game shows the last 3 player lines of the 'Tất cả' view, one row each in the chat's channel colours,
-// newest at the bottom, so a player who never opens the chat still sees what people say. A tap on it opens the sheet on
-// 'Tất cả'; its chevron folds it to the newest line (this device only, `localStorage`). It reads `Social.chat`, so a
-// muted player's lines ('Chặn chat') never show and muting one removes theirs. Nothing here runs per frame: it renders
-// on a chat line, on the sheet opening or closing and on a fold; a new line's brief highlight is a CSS animation.
+// plate over the game shows the last 3 lines of the 'Tất cả' view in the chat's channel colours, newest at the bottom,
+// so a player who never opens the chat still sees what people say. A line wraps to at most two rows, then an ellipsis;
+// the welcome line (a client-made line with a link) shows whole for 10 s. A tap on it opens the sheet on 'Tất cả'; its
+// chevron folds it to the newest line (this device only, `localStorage`). It reads `Social.chat`, so a muted player's
+// lines ('Chặn chat') never show and muting one removes theirs. Nothing here runs per frame: it renders on a chat line,
+// on the sheet opening or closing, on a fold and once when a whole line's 10 s end; a new line's brief highlight is a
+// CSS animation.
 import { signal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -15,6 +17,8 @@ import { chatOpen, touchMode } from './touch-mode';
 
 /** Lines shown, newest at the bottom; folded, the newest only. */
 const PREVIEW_LINES = 3;
+/** A line with a link (the welcome, the reminder) stays whole this long after it arrived, then clamps like the rest. */
+const WHOLE_MS = 10_000;
 /** A line this young when it mounts is new: it lights up briefly (mmo.css `chat-preview-new`). */
 const FRESH_MS = 1500;
 /** The fold, per device (never synced). */
@@ -54,10 +58,16 @@ function shown(l: ChatEntry): boolean {
   );
 }
 
+/** A client-made line with a link (the welcome, the reminder) stays whole for WHOLE_MS after it arrived. */
+function isWhole(l: ChatEntry, now: number): boolean {
+  return !!l.link && now < l.at + WHOLE_MS;
+}
+
 /**
  * Hides (`.cut`, `display: none`) the oldest lines while the plate's lines overflow its height (a short screen, the
- * interact prompt up), never the newest. It depends on the plate's own layout only, so it runs after a render and when
- * the plate or the window changes size, never per frame.
+ * interact prompt up), never the newest. A newest line that is taller than the plate on its own (a whole line)
+ * scrolls inside it instead. It depends on the plate's own layout only, so it runs after a render and when the plate or
+ * the window changes size, never per frame.
  */
 function fitLines(list: HTMLElement): void {
   const rows = list.children;
@@ -94,6 +104,18 @@ export function ChatPreview({ s }: { s: Social }) {
   wasOpen.current = open;
   const on = touch && !open;
   const { lines, more } = on ? pick(log, fold ? 1 : PREVIEW_LINES, since.current) : { lines: [], more: 0 };
+  // A whole system line clamps when its time is up: one timeout re-renders the plate then, and it refits.
+  const now = Date.now();
+  let wholeUntil = 0;
+  for (const l of lines) {
+    if (isWhole(l, now) && (!wholeUntil || l.at + WHOLE_MS < wholeUntil)) wholeUntil = l.at + WHOLE_MS;
+  }
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!wholeUntil) return;
+    const id = setTimeout(() => tick((n) => n + 1), wholeUntil - Date.now() + 10);
+    return () => clearTimeout(id);
+  }, [wholeUntil]);
   const list = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (list.current) fitLines(list.current);
@@ -135,7 +157,7 @@ export function ChatPreview({ s }: { s: Social }) {
         {lines.length === 0 ? (
           <span class="chat-preview-line hint">{t('touch.chat.empty')}</span>
         ) : (
-          lines.map((l) => <PreviewLine key={l.id} l={l} />)
+          lines.map((l) => <PreviewLine key={l.id} l={l} whole={isWhole(l, now)} />)
         )}
       </button>
       <button
@@ -160,12 +182,13 @@ export function ChatPreview({ s }: { s: Social }) {
   );
 }
 
-/** One row. Whether it is new is fixed when it mounts: a line shown again after the sheet closes does not light up. */
-function PreviewLine({ l }: { l: ChatEntry }) {
+/** One line, up to two rows. Whether it is new is fixed when it mounts: a line shown again after the sheet closes does
+ *  not light up. A whole one (see `isWhole`) is not clamped. */
+function PreviewLine({ l, whole }: { l: ChatEntry; whole: boolean }) {
   const [fresh] = useState(() => Date.now() - l.at < FRESH_MS);
   const who = l.sent ? t('social.chat.to', { name: l.name }) : l.name;
   return (
-    <span class={`chat-preview-line ${channelClass(l.channel)}${fresh ? ' fresh' : ''}`}>
+    <span class={`chat-preview-line ${channelClass(l.channel)}${fresh ? ' fresh' : ''}${whole ? ' full' : ''}`}>
       <span class="chat-tag">{chatTag(l.channel)}</span> {l.guildTag && `[${l.guildTag}] `}
       {who && <b>{who}: </b>}
       {l.loc && <span aria-hidden="true">📍 </span>}

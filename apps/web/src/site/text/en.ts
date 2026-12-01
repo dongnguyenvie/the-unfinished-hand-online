@@ -21,57 +21,59 @@ export const en = {
   meta: {
     siteName: 'The Unfinished Hand',
     home: {
-      title: 'The Unfinished Hand: a pencil-drawn action RPG in your browser',
+      title: 'The Unfinished Hand: open-source pencil-drawn action RPG (live demo)',
       description:
-        'A free online action RPG drawn in pen and pencil. Six classes, a shared world, dungeons, rifts, PK modes and a long dark fairy tale. Play in the browser, no download.',
+        'Live demo of an open-source (MIT) pencil-drawn action RPG in your browser, online for testing and feedback. Six classes, shared world, dungeons, rifts and story. No shop, no ads.',
     },
     about: {
-      title: 'About The Unfinished Hand',
+      title: 'About The Unfinished Hand (open-source live demo)',
       description:
-        'Who made the game and how: a hobby project built on the Brushwild look by kevintngo (MIT), with its own Rust MMO server, zones, PK, guilds, market and story.',
+        'How this open-source (MIT) hobby project is built on Brushwild by kevintngo (MIT), with a Rust multiplayer server, zones, guilds, market and story, running as a live test demo.',
     },
     story: {
       title: 'The story: a dark fairy tale in eleven chapters',
       description:
-        'The saga of The Unfinished Hand: a world drawn over an older one that was rubbed out, the Inkbound, the Pumice and the Wayfarer who walks the page wider.',
+        'The story of The Unfinished Hand (open-source demo): a world drawn over an older one that was rubbed out, the Inkbound, the Pumice and the Wayfarer who walks the page wider.',
     },
     classes: {
       title: 'The six classes: Warden, Emberwright, Strider, Tamer, Glossator, Cyborg',
       description:
-        'Every class of The Unfinished Hand with its role, resource, weapons and signature skills, drawn as they look in the game.',
+        'Every class in the Unfinished Hand open-source demo with its role, resource, weapons and signature skills, drawn as they look in the test build.',
     },
     guide: {
-      title: 'How to play: controls, combat, quests, PK, market and endgame',
+      title: 'How to play the demo: controls, combat, quests, PK, market and endgame',
       description:
-        'A guide to The Unfinished Hand: controls, combat, the journal, parties and chat, PK modes and red names, the market and mail, crafting, dungeons, rifts, events and seasons.',
+        'A guide to the Unfinished Hand test demo: controls, combat, the journal, parties and chat, PK modes and red names, the market and mail, crafting, dungeons, rifts, events and seasons.',
     },
     rates: {
-      title: 'Crafting and upgrade rates',
+      title: 'Crafting and upgrade rates (demo data)',
       description:
-        'Every upgrade chance, socket and gem, imprint and reroll cost, rarity drop weight and recipe of The Unfinished Hand, made from the game data itself.',
+        'Every upgrade chance, socket and gem, imprint and reroll cost, rarity drop weight and recipe of The Unfinished Hand, generated from the open-source demo data.',
     },
     privacy: {
-      title: 'Privacy and cookies',
+      title: 'Privacy and cookies (test demo)',
       description:
-        'What The Unfinished Hand keeps in your browser and on its server, and why. No ads, no analytics scripts, no tracking cookies.',
+        'What this open-source live demo keeps in your browser and on the test server, and why. No ads, no analytics scripts, no tracking cookies.',
     },
   },
   footer: {
     credit:
       'Third party: the pencil look, the world generator and the creatures are based on {link}, a separate project by kevintngo (MIT License). Thank you.',
     creditLink: 'Brushwild (procedural-rpg)',
-    hobby: 'The Unfinished Hand is a fun hobby project. It is free to play and has no shop.',
+    hobby:
+      'Live demo / test build of an open-source hobby project (MIT) for testing and feedback—share bugs or ideas via GitHub issues or the Facebook group. No payments, no shop, no ads; characters and data may be reset at any time, and the demo may be offline or change without notice.',
     notices: 'Third-party notices',
-    source: 'Our source code (MIT)',
+    source: 'Source on GitHub (MIT)',
     community: 'Facebook group',
     top: 'Back to top',
   },
   home: {
-    kicker: 'A pencil-drawn action RPG in your browser',
+    kicker: 'Open-source (MIT) live demo · For testing & feedback',
     tagline:
-      'The world was drawn on paper over an older one somebody rubbed out. The ink remembers. Pick up your pencil and walk the page wider.',
+      'A pencil-drawn action RPG built in public on GitHub for testing and feedback. The world was drawn on paper over an older one somebody rubbed out—try the build and tell us what breaks.',
     play: 'Play now',
-    playNote: 'Free, in the browser, no download. Sign in with an email code or a password.',
+    playNote:
+      'Test build in your browser, no download. No payments, no shop, no ads. Characters and data may be reset at any time, and the demo may be offline or change without notice. Feedback welcome via GitHub issues or the Facebook group.',
     phoneLink: 'Plays on phones too: add it to your Home Screen',
     phone: {
       title: 'Play on your phone',
@@ -85,7 +87,7 @@ export const en = {
     },
     readStory: 'Read the story',
     community: {
-      text: 'Questions, ideas or looking for a party?',
+      text: 'Found a bug, have feedback, or looking for testers?',
       link: 'Join the players’ Facebook group',
     },
     stepsTitle: 'Start in three steps',
@@ -96,7 +98,7 @@ export const en = {
       },
       {
         title: 'Pick a realm and a hero',
-        body: 'Choose a realm, then draw a hero from six classes. Your heroes are saved on the server.',
+        body: 'Choose a test realm, then draw a hero from six classes. Test characters are saved on the demo server and may be wiped during updates.',
       },
       {
         title: 'Step into the drawing',
@@ -131,17 +133,17 @@ export const en = {
     },
   },
   about: {
-    title: 'About the game',
-    lead: 'The Unfinished Hand is an online action RPG drawn in pen and pencil, made for fun by a small hobby team.',
+    title: 'About this demo',
+    lead: 'The Unfinished Hand is an open-source (MIT) hobby project—a pencil-drawn action RPG put online as a live demo for testing and feedback.',
     creditTitle: 'Built on Brushwild (third party)',
     credit: [
-      'The look of this game is not ours to begin with. It comes from {link}, the browser action RPG by kevintngo: the pencil and paper rendering, the hatching and the ink outlines, the procedural world, the terrain, the creatures and the first rules of combat and loot. It is released under the MIT License, and we kept its credit in every file we took and in our third-party notices.',
+      'The look of this game is not ours to begin with. It comes from {link}, the browser action RPG by kevintngo: the pencil and paper rendering, the hatching and the ink outlines, the procedural world, the terrain, the creatures and the first rules of combat and loot. It is shared under the MIT License, and we kept its credit in every file we took and in our third-party notices.',
       'Brushwild is a single-player game that draws a whole world on the page. We loved it, and wanted to walk that world with other people.',
     ],
     builtTitle: 'What we built on top',
     built: [
       {
-        title: 'A Rust MMO server',
+        title: 'A Rust multiplayer server',
         body: 'The game rules run on the server, in Rust, at 20 ticks a second. The same rules compile to WebAssembly for the browser, which predicts your moves so the game feels instant.',
       },
       {
@@ -178,21 +180,21 @@ export const en = {
       },
       {
         title: 'A debug kit',
-        body: 'A test kit that drives the real game in a headless browser, plays whole flows end to end and took the pictures on this site. It never ships in the live game.',
+        body: 'A test kit that drives the real game in a headless browser, plays whole flows end to end and took the pictures on this site. It never ships in the demo build.',
       },
     ],
-    hobbyTitle: 'A hobby project',
+    hobbyTitle: 'A test build, not a commercial service',
     hobby: [
-      'This is a fun hobby project, made in spare evenings. There is no company behind it, no shop and nothing to buy. Things may break, the world may be reset, and some features are still half drawn.',
-      'If you enjoy it, tell a friend and bring them along. If something breaks, we would love to hear about it.',
+      'This is a live demo of a hobby project built in spare evenings for testing and feedback. There is no company behind it, no payments, no shop and no ads.',
+      'Characters and data may be reset at any time, and the demo may go offline or change without notice. If something breaks or feels rough, please tell us via GitHub issues or the Facebook group.',
     ],
     openTitle: 'Open source',
     open: [
-      'The Unfinished Hand is open source under the MIT license. The whole code is public: read it, learn from it, fork it. The repository is {repo}.',
+      'The Unfinished Hand is open source under the MIT license. The whole code is public: read it, learn from it, fork it, or file issues with feedback at {repo}.',
     ],
     makerTitle: 'About the Maker',
     maker: [
-      "Hi, I'm Dong Nguyen, a solo developer. Riding shotgun with me is a crew of AI assistants: Claude, Gemini, Codex, and a few others. Together, we handle everything from the Rust-powered MMO server, zoning, and netcode to class design, lore, and this modest website.",
+      "Hi, I'm Dong Nguyen, a solo developer. Riding shotgun with me is a crew of AI assistants: Claude, Gemini, Codex, and a few others. Together, we handle everything from the Rust-powered multiplayer server, zoning, and netcode to class design, lore, and this modest website.",
       "If you'd like to check out my other random side projects, drop by my GitHub at {github}. Found a bug (bound to be a few), got feedback, or just want to say hi? Feel free to reach out.",
       'Reach me at {email}',
     ],
@@ -355,7 +357,7 @@ export const en = {
         list: [],
       },
     ],
-    play: 'Try it now',
+    play: 'Play now',
   },
   rates: {
     title: 'Crafting and upgrade rates',
@@ -434,7 +436,7 @@ export const en = {
   },
   privacy: {
     title: 'Privacy and cookies',
-    lead: 'The Unfinished Hand is a hobby game. It keeps only what it needs to sign you in, remember your choices and run the game.',
+    lead: 'The Unfinished Hand is an open-source hobby demo. It keeps only what it needs to sign you in, remember your choices and run the test build.',
     cookiesTitle: 'Cookies and tracking',
     cookies: [
       'The game and these pages set no cookies. What your browser keeps for us is in its local storage, listed below.',
@@ -469,7 +471,7 @@ export const en = {
       gfxWarmed:
         'On Windows, that this browser has prepared the game’s graphics once, so the loading screen stops saying so.',
       versionReload:
-        'For this tab only (session storage): the version the page reloaded to during a release, so it reloads once and never in a loop.',
+        'For this tab only (session storage): the version the page reloaded to during an update, so it reloads once and never in a loop.',
     },
     serverTitle: 'Kept on the server',
     server: [

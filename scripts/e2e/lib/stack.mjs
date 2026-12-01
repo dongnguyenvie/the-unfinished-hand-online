@@ -115,6 +115,8 @@ export class Stack {
       // The code is read from the cache by /debug/otp, so no worker and no inbox are needed.
       AUTH_OTP_SECRET: randomBytes(32).toString('hex'),
       AUTH_EMAIL_BYPASS: 'false',
+      // Each sign-in comes from its own client address (api.mjs), read as the one trusted hop.
+      TRUST_PROXY_HOPS: '1',
       ADMIN_EMAIL: 'e2e-admin@example.test',
       ADMIN_PASSWORD: randomBytes(12).toString('hex'),
       APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'),

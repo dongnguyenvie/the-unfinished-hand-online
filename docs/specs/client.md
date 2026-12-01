@@ -1475,13 +1475,15 @@ change.
   667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
   over it and no button under 36 px.
 - **Chat preview.** With the sheet closed, bare text over the game above the chat button always
-  shows the last 3 player lines of the 'Tất cả' view (`ChatPreview`, `chat-preview.tsx`; owner's request 2026-11-30,
+  shows the last 3 lines of the 'Tất cả' view (`ChatPreview`, `chat-preview.tsx`; owner's request 2026-11-30,
   replacing the fading feed of PR #155, whose lines vanished before a player read them), as on a MOBA phone: newest at
-  the bottom, one row each "[Thế giới] Name: text" in its channel's colour (the table below), cut with
-  an ellipsis. It has no plate and no border (the owner's phone report, issue #258): a paper halo behind the glyphs
+  the bottom, each "[Thế giới] Name: text" in its channel's colour (the table below), at most two rows, then an
+  ellipsis. It has no plate and no border (the owner's phone report, issue #258): a paper halo behind the glyphs
   keeps it readable over the map (with 'high contrast', a paper highlight as wide as each line's words), and a row is
-  16 px. "The plate" below is its box, which is not painted. With no player line yet it shows one dim hint ('Chưa ai nói gì — chạm để chat'). It shows player lines
-  only (say, yell, World and zone, party and raid, guild, whispers, ours included): system lines are toasts already or
+  16 px. "The plate" below is its box, which is not painted. With no line yet it shows one dim hint ('Chưa ai nói gì — chạm để chat'). It shows player lines
+  only (say, yell, World and zone, party and raid, guild, whispers, ours included) and the client-made lines with a link
+  (the welcome whisper about the community group, and the reminder): those show whole, unclamped, for 10 s after they arrived, then
+  two rows like the others. A newest line taller than the box on its own scrolls inside it. Other system lines are toasts already or
   answers to a line typed in the sheet, offline replies answer the sheet's whisper, and login lines ("X vừa vào game")
   would crowd it on a busy World, so those stay in the sheet. It reads the chat log, so a muted player ('Chặn chat')
   never shows and muting one removes theirs. A tap anywhere on it opens the sheet on 'Tất cả' (whatever tab was picked
@@ -1508,7 +1510,7 @@ change.
   party pill and the pet strip), `min(70vw, 300px)` wide (273 px at 390, 262 px at 375), never squeezed beside the
   column; under an open party frame (46 px and 37 px a row: the other members) it moves below the frame, at most so low that
   116 px stay for the banners over the controls, and the frame's rows scroll above it. The banner column starts under
-  the plate (`--chat-preview-h`, 54 px, 28 px folded), so a tall stack is cut there rather than laid over it. `pnpm e2e
+  the plate (`--chat-preview-h`: its cap, `min(18vh, 136px)` + 4 px, whatever the lines), so a tall stack is cut there rather than laid over it. `pnpm e2e
   mobile` checks the hint on an empty log and three lines of three channels in order (over bright stone at noon and a
   dark night, 844 × 390, 667 × 290, 667 × 375 and 568 × 320, upright at 390 × 844 and 375 × 667), clear of the stick, skills, frame, menu,
   tracker, party, target, prompt and minimap (`hudOverlaps` counts the plate as a plate at every size it checks), still
