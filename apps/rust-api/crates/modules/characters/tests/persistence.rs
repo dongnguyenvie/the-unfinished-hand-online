@@ -466,6 +466,49 @@ async fn gems_and_reroll_state_survive_a_save() {
     assert_eq!(row.state.gems.get("vermilion_grain"), Some(&3));
 }
 
+/// The story companion (§13.10): `characters.companion` and its `place` 4 rows are written by a
+/// save, read back by the next lease, and fenced by the epoch like everything else.
+#[tokio::test]
+async fn the_story_companion_survives_a_save_and_a_stale_epoch_cannot_write_it() {
+    let Some(rig) = Rig::new().await else { return };
+    let id = rig.warden().await;
+    let (epoch, _) = rig.lease(id, None).await;
+    let mut s = rig.save(id, epoch, 1).await;
+    s.state.companion.role = "archer".into();
+    s.state
+        .companion
+        .nodes
+        .insert("archer".into(), vec!["sharp_nib".into()]);
+    s.state.companion.down_s = 7.5;
+    s.state.companion.hp = 0.25;
+    s.items[0].place = Place::Companion;
+    s.items[0].slot = 0;
+    let uid = s.items[0].uid;
+    assert_eq!(
+        rig.cases.apply_save(&s).await.unwrap(),
+        SaveOutcome::Applied
+    );
+
+    let (next, _) = rig.lease(id, None).await;
+    let row = rig.cases.get(&rig.user(), &id.to_string()).await.unwrap();
+    assert_eq!(row.state.companion, s.state.companion);
+    let (items, _) = rig.cases.lease_view(rig.user, id).await;
+    let it = items.iter().find(|i| i.uid == uid).unwrap();
+    assert_eq!((it.place, it.slot), (Place::Companion, 0));
+
+    // The old node's save arrives late: fenced off.
+    let mut late = s.clone();
+    (late.epoch, late.seq) = (epoch, 2);
+    late.state.companion.role = "mender".into();
+    assert_eq!(
+        rig.cases.apply_save(&late).await.unwrap(),
+        SaveOutcome::Stale
+    );
+    assert!(next > epoch);
+    let row = rig.cases.get(&rig.user(), &id.to_string()).await.unwrap();
+    assert_eq!(row.state.companion.role, "archer");
+}
+
 #[tokio::test]
 async fn fencing_drops_stale_reordered_and_repeated_saves() {
     let Some(rig) = Rig::new().await else { return };

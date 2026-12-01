@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rb_game_room::zone::ZoneStateRecord;
 use rb_game_ticket::mmo::{
-    CharacterDto, JourneyDto, KeyDto, NemesisDto, QuestDto, QuestState, ZoneStateDto,
+    CharacterDto, InkFloodDto, JourneyDto, KeyDto, NemesisDto, QuestDto, QuestState, ZoneStateDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::endgame::KEY_AFFIX_ROWS;
@@ -20,8 +20,8 @@ use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_TITLES};
 use rb_sim_content::world::{FlagScope, MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX};
 use rb_sim_world::zone::NONE;
 use rb_sim_world::zone::systems::quests::{
-    BossClaim, Fill, KEY_STACK, KeySlot, NEMESES, Nemesis, QUEST_SLOTS, QuestLog, QuestSlot,
-    SlotState, WorldState, world_counter_ids, world_flag_ids,
+    BossClaim, Fill, InkPurse, KEY_STACK, KeySlot, NEMESES, Nemesis, QUEST_SLOTS, QuestLog,
+    QuestSlot, SlotState, WorldState, world_counter_ids, world_flag_ids,
 };
 
 /// `QuestDto.stage` bit of a quest every stage of which is done (it waits for its turn-in).
@@ -179,6 +179,13 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
             *s = record;
             slot += 1;
         }
+    }
+    if let Some(p) = st.journey.ink_flood {
+        log.ink = InkPurse {
+            run: p.start_min,
+            ink: p.ink,
+            opened: p.opened,
+        };
     }
     log.bounties_done = st.journey.bounties_done;
     for (key, &(val, period)) in &st.journey.counters {
@@ -443,6 +450,11 @@ pub(crate) fn write_journey(
     );
     nemeses.truncate(NEMESES);
     out.nemeses = nemeses;
+    out.ink_flood = (log.ink != InkPurse::EMPTY).then_some(InkFloodDto {
+        start_min: log.ink.run,
+        ink: log.ink.ink,
+        opened: log.ink.opened,
+    });
     let mut counters = BTreeMap::new();
     for (k, &v) in &prior.counters {
         if db.counters.find(k).is_none() {
@@ -672,6 +684,35 @@ mod tests {
         let mut other = dto.clone();
         other.world_flags = vec!["gone".into(), "met_the_clerk".into()];
         assert_eq!(zone_state_record(&other, db).world.flags, 0);
+    }
+
+    #[test]
+    fn the_ink_of_a_flood_survives_a_save() {
+        let db = &content().db;
+        let mut log = QuestLog::new();
+        let write = |log: &QuestLog, prior: &JourneyDto| {
+            let mut out = prior.clone();
+            write_journey(log, prior, &mut out, db);
+            out
+        };
+        assert_eq!(write(&log, &JourneyDto::default()).ink_flood, None);
+        log.ink = InkPurse {
+            run: 28_807_215,
+            ink: 75,
+            opened: 0b101,
+        };
+        let saved = write(&log, &JourneyDto::default());
+        assert_eq!(
+            saved.ink_flood,
+            Some(InkFloodDto {
+                start_min: 28_807_215,
+                ink: 75,
+                opened: 0b101,
+            })
+        );
+        // The flood ended: nothing is kept.
+        log.ink = InkPurse::EMPTY;
+        assert_eq!(write(&log, &saved).ink_flood, None);
     }
 
     /// A nemesis is saved by content key and loads back the same (§14.10); one whose monster

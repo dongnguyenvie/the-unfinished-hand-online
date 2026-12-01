@@ -26,11 +26,12 @@ use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use combat::{
-    BoonDef, ClassDef, ClusterDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef, SkillDef, StatDef,
-    StatusDef,
+    BoonDef, ClassDef, ClusterDef, CompanionDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef,
+    SkillDef, StatDef, StatusDef,
 };
 use dialogue::DialogueDef;
 use endgame::{BossDef, KeyAffixDef, NemesisRules, RiftRules, WorldTierDef};
+use events::InkFloodRules;
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
 use items::{
     AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, ItemSetDef, LookDef,
@@ -46,7 +47,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 27;
+pub const CONTENT_FORMAT_VERSION: u32 = 35;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -117,6 +118,7 @@ keyed!(
     BossDef,
     SeasonDef,
     PetDef,
+    CompanionDef,
     NotebookDef,
 );
 
@@ -264,6 +266,8 @@ pub struct ContentDb {
     pub item_sets: Table<ItemSetDef>,
     /// Tamer companions (`docs/content/variety.md`).
     pub pets: Table<PetDef>,
+    /// The story companion's roles (mmo.md §13.10).
+    pub companions: Table<CompanionDef>,
     /// Lore notebooks of torn pages (issue #195).
     pub notebooks: Table<NotebookDef>,
     pub clusters: Vec<ClusterDef>,
@@ -280,6 +284,8 @@ pub struct ContentDb {
     pub rifts: RiftRules,
     /// The rules of nemeses.
     pub nemesis: NemesisRules,
+    /// The ink flood.
+    pub ink_flood: InkFloodRules,
 }
 
 /// What went wrong loading `content.bin`.

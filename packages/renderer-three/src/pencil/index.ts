@@ -11,8 +11,38 @@ export {
   type Site,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
-export { PencilFx, FX_COLORS, type FxOpts, type FxType, type Particle } from './pencil-fx';
-export { castSkillFx, SKILL_FX, type FxGround, type SkillFxRecipe } from './skill-vfx';
+export {
+  PencilFx,
+  ELEMENT_FX,
+  FX_COLORS,
+  FX_RESERVED,
+  HIT_BLOCKED,
+  HIT_CRIT,
+  HIT_DOT,
+  HIT_LIGHT,
+  FX_NORMAL,
+  FX_DECOR,
+  type FxOpts,
+  type FxType,
+  type Particle,
+} from './pencil-fx';
+export { telegraphHolds, type Telegraph } from './pencil-telegraphs';
+export {
+  castSkillFx,
+  checkSkillFxBudget,
+  petFellFx,
+  petMendFx,
+  petSummonedFx,
+  skillFxBlast,
+  skillFxChain,
+  skillFxHit,
+  skillFxIndex,
+  SKILL_FX,
+  UNTIL_RELEASE,
+  type FxGround,
+  type SkillFxRecipe,
+} from './skill-vfx';
+export { newSkillCastFx, type SkillCastFx } from './skill-schedule';
 export { createEnv, hourName, READABLE_NIGHT, updateEnv, type PencilEnv } from './pencil-env';
 export {
   CLASS_LOOKS,

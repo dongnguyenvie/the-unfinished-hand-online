@@ -39,11 +39,13 @@ Names of places that are ordinary words are translated (see the world table).
 | English   | Vietnamese    | Resource          |
 | --------- | ------------- | ----------------- |
 | Warden    | Hộ Vệ         | Resolve: Ý Chí    |
-| Emberwright | Hỏa Sư      | Focus: Tập Trung  |
+| Emberwright | Hỏa Sư      | Heat: Nhiệt Lượng |
 | Strider   | Du Hiệp       | Breath: Hơi Sức   |
 | Tamer     | Thuần Thú Sư  | Rapport: Gắn Kết  |
 | Glossator | Chú Giải Sư   | Wet Ink: Mực Ướt  |
 | Cyborg    | Cyborg        | Compute: Tính Lực |
+
+Throttle (the Compute rule): Hạ Xung.
 
 Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
 a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class
@@ -94,13 +96,38 @@ Capitalize a status name where a line means the status.
 | Ambush                  | Phục Kích                           |
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
+| Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
+| Called to Arms          | Hào Khí                             |
+| War Drum                | Trống Trận                          |
+| Free respec             | hoàn điểm miễn phí                  |
+| Heat / Overheat         | Nhiệt Lượng / Quá Nhiệt             |
+| Vent (Heat)             | xả (Nhiệt Lượng)                    |
+| Vent (the skill)        | Xả Nhiệt                            |
+| Steady                  | Vững Tay                            |
+| Mark, Marked            | Đánh Dấu, Bị Đánh Dấu (the mark itself: Dấu) |
+| Quarry                  | con mồi                             |
+| Longdraw (the skill)    | Căng Dây                            |
+| Swap places             | đổi chỗ                             |
 | Evade                   | Né Tránh                            |
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
+| Root, Rooted            | Trói chân, Bị Trói Chân             |
+| Word (a glyph)          | Chữ                                 |
+| Word of Night / Fire / Iron / Binding | Chữ Đêm / Chữ Lửa / Chữ Sắt / Chữ Trói |
+| Blot                    | Vết Nhòe                            |
+| Annotated               | Được Chú Thích                      |
+| Sketch soldier          | lính phác thảo (draft: lính nháp)   |
+| Drying (Wet Ink)        | Khô Mực                             |
 | Crowd control           | khống chế                           |
 | Elite / Boss / Elder    | tinh anh / trùm / lão đại           |
 | Nemesis                 | túc địch (title case: Túc Địch)     |
 | Companions              | bầy thú (a single one: thú)         |
 | Pet orders: Attack / Guard / Heel | Tấn công / Phòng thủ / Gọi về |
+| Whipcrack (the skill)   | Roi Vang                            |
+| Pounce (the skill)      | Vồ Mồi                              |
+| Bound (the skill)       | Phóng Cùng Bầy                      |
+| Pointed                 | Bị Chỉ Điểm                         |
+| Blinded                 | Bị Lóa Mắt                          |
+| Tandem                  | Hợp Kích                            |
 
 Skill groups: Cơ Bản (Basic), Cốt Lõi (Core), Phòng Thủ (Defensive), Cơ Động (Mobility), Tinh Thông (Mastery),
 Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, lửa, băng, sét, độc, bóng tối.
@@ -146,6 +173,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Wayfarer                      | Lữ Khách                                          |
 | Spill / Blot                  | Vết Loang / Vết Mực                               |
 | Blot Thief                    | Kẻ Trộm Vết Mực                                   |
+| Ink flood / Ink drops / Ink chest | Mực Tràn / Giọt Mực / Rương Mực               |
 | Inkbound                      | Mực Ám                                            |
 | Erased                        | Người Bị Tẩy Xóa                                  |
 | Scrapers                      | bọn Cạo Giấy                                      |
@@ -175,6 +203,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat / Mute (chat)           | chat / chặn chat (not "tắt tiếng", which is audio) |
 | Mailbox / Boon               | hộp thư (not "hòm thư") / phước lành             |
+| Absorbed (a barrier takes a hit) | Chặn                                         |
 | Connection lost / Reconnect / Reload | Mất kết nối / Kết nối lại / Tải lại      |
 | Auto-walk / Show the way     | tự đi / chỉ đường                                |
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |

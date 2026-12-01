@@ -222,7 +222,13 @@ mod tests {
                 ("patch", &item.patch),
             ] {
                 if let Some(op) = op {
-                    assert_eq!(op.tags.as_deref(), Some(&["auth".to_owned()][..]), "{path}");
+                    // The wanderers service's own route is outside the public auth API.
+                    let tag = if path.starts_with("/internal/") {
+                        "internal"
+                    } else {
+                        "auth"
+                    };
+                    assert_eq!(op.tags.as_deref(), Some(&[tag.to_owned()][..]), "{path}");
                     ops.push(op.operation_id.clone().unwrap_or_default());
                 }
             }
@@ -252,6 +258,7 @@ mod tests {
             "signUpWithUsername",
             "verifyEmailOtp",
             "verifyPhoneOtp",
+            "wandererSession",
         ];
         assert_eq!(ops.len(), want.len(), "{ops:?}");
         for w in want {

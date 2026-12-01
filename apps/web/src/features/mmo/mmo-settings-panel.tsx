@@ -7,6 +7,7 @@ import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../sh
 import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
+import { LABEL_MODES, type LabelMode } from './drop-visibility';
 import { LOOT_SHOWS, lootSettings, setLootSettings, type LootShow } from './loot-filter';
 import { osOf, perfReportsOn, setPerfReports } from './perf-report';
 import {
@@ -42,6 +43,12 @@ const LOOT_SHOW_LABEL = {
   magic: 'mmo.settings.loot.magic',
   rare: 'mmo.settings.loot.rare',
 } as const satisfies Record<LootShow, MessageKey>;
+
+const LABEL_MODE_LABEL = {
+  auto: 'mmo.settings.loot.auto',
+  always: 'mmo.settings.loot.always',
+  hold: 'mmo.settings.loot.hold',
+} as const satisfies Record<LabelMode, MessageKey>;
 
 const CAMERA_LABEL = {
   default: 'mmo.settings.camera.default',
@@ -106,6 +113,27 @@ function LootRows() {
   const now = lootSettings.value;
   return (
     <>
+      <div class="setting choice" data-testid="loot-labels">
+        <div>
+          <strong>{t('mmo.settings.loot.labels')}</strong>
+          <small>{t('mmo.settings.loot.labelsHint')}</small>
+          {touchMode.value && <small>{t('mmo.settings.loot.labelsTouchHint')}</small>}
+        </div>
+        <div class="chips">
+          {LABEL_MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              class={`chip ${now.labels === mode ? 'on' : ''}`}
+              aria-pressed={now.labels === mode}
+              data-testid={`loot-labels-${mode}`}
+              onClick={() => setLootSettings({ ...lootSettings.peek(), labels: mode })}
+            >
+              {t(LABEL_MODE_LABEL[mode])}
+            </button>
+          ))}
+        </div>
+      </div>
       <div class="setting choice" data-testid="loot-settings">
         <div>
           <strong>{t('mmo.settings.loot.show')}</strong>
@@ -355,6 +383,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
                   onClick={() => onChange({ ...settings, graphics: q })}
                 >
                   {t(QUALITY_LABEL[q])}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.impactMotion')}</strong>
+              <small>{t('mmo.settings.impactMotionHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${settings.impactMotion === on ? 'on' : ''}`}
+                  aria-pressed={settings.impactMotion === on}
+                  data-testid={on ? 'impact-motion-on' : 'impact-motion-off'}
+                  onClick={() => onChange({ ...settings, impactMotion: on })}
+                >
+                  {t(on ? 'mmo.settings.impactMotionOn' : 'mmo.settings.impactMotionOff')}
                 </button>
               ))}
             </div>

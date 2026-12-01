@@ -26,13 +26,16 @@ export type ZoneAction =
   | { kind: 'useObject'; object: number; element: number }
   | { kind: 'quest'; op: number; quest: number; pick: number }
   | { kind: 'boardTake'; slot: number }
+  /** Waystone travel (§7.1) to the attuned waystone of zone `ow:<zx>:<zz>`, `ZoneSim::zone_travel`. */
+  | { kind: 'travel'; zx: number; zz: number }
   | { kind: 'emote'; id: number }
   /** PK step (§15): 0 mode (`a` the mode), 1 duel invite, 2 accept, 3 decline, 4 vendetta
    *  (`a` the other avatar's wire id). */
   | { kind: 'pvp'; op: number; a: number }
   /** A chat line (§11.1). `channel` is the `ChatChannel` number; `target` is the whisper
-   *  target's character id. */
-  | { kind: 'chat'; channel: number; target: string | null; text: string }
+   *  target's character id. `loc` shares the hero's position in whole metres (issue 305): the
+   *  node writes the location token, and `text` may then be empty. */
+  | { kind: 'chat'; channel: number; target: string | null; text: string; loc?: { x: number; z: number } | null }
   | { kind: 'info'; id: number }
   /** Inventory (P29): 0 equip, 1 unequip, 2 move, 3 sort, 4 junk, 5 discard (`ZoneSim::zone_inventory`). */
   | { kind: 'inventory'; op: number; a: number; b: number }
@@ -44,7 +47,8 @@ export type ZoneAction =
   | { kind: 'shop'; npc: number }
   /** Progression (P17), `ZoneSim::zone_progress`. */
   | { kind: 'progress'; op: number; a: number; b: number }
-  /** Endgame (P24, P25), `ZoneSim::zone_endgame`: 0 world tier `a`, 1 open a rift (`a` 0 key,
+  /** Endgame (P24, P25), `ZoneSim::zone_endgame`: 2 ink chest (`a` chest | slot << 8, mmo.md §14.11),
+   *  0 world tier `a`, 1 open a rift (`a` 0 key,
    *  1 keystone). */
   | { kind: 'endgame'; op: number; a: number }
   /** An order to the own companions (tamer), `ZoneSim::zone_pet`: 0 attack, 1 guard, 2 heel. */

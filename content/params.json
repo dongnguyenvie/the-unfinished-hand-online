@@ -286,5 +286,318 @@
   },
   {
     "id": "revive"
+  },
+  {
+    "id": "taunt"
+  },
+  {
+    "id": "carry"
+  },
+  {
+    "id": "reflect"
+  },
+  {
+    "id": "rewind"
+  },
+  {
+    "id": "allies"
+  },
+  {
+    "id": "trail"
+  },
+  {
+    "id": "trailCoef"
+  },
+  {
+    "id": "trailSlow"
+  },
+  {
+    "id": "trailDur"
+  },
+  {
+    "id": "dropThreat"
+  },
+  {
+    "id": "recall"
+  },
+  {
+    "id": "pctPerFoe"
+  },
+  {
+    "id": "shelter"
+  },
+  {
+    "id": "cleanse"
+  },
+  {
+    "id": "fill"
+  },
+  {
+    "id": "vent"
+  },
+  {
+    "id": "consume"
+  },
+  {
+    "id": "perUnit"
+  },
+  {
+    "id": "minUnit"
+  },
+  {
+    "id": "with"
+  },
+  {
+    "id": "range"
+  },
+  {
+    "id": "charges"
+  },
+  {
+    "id": "bank"
+  },
+  {
+    "id": "barrierPerUnit"
+  },
+  {
+    "id": "freezePerUnit"
+  },
+  {
+    "id": "noBurn"
+  },
+  {
+    "id": "overEcho"
+  },
+  {
+    "id": "overheat"
+  },
+  {
+    "id": "trailHaste"
+  },
+  {
+    "id": "trailLength"
+  },
+  {
+    "id": "nock"
+  },
+  {
+    "id": "refill"
+  },
+  {
+    "id": "steady"
+  },
+  {
+    "id": "escorts"
+  },
+  {
+    "id": "outside"
+  },
+  {
+    "id": "toughness"
+  },
+  {
+    "id": "threat"
+  },
+  {
+    "id": "petRange"
+  },
+  {
+    "id": "inkBurst"
+  },
+  {
+    "id": "drain"
+  },
+  {
+    "id": "spendBarrier"
+  },
+  {
+    "id": "keepBarrier"
+  },
+  {
+    "id": "undying"
+  },
+  {
+    "id": "undyingHeal"
+  },
+  {
+    "id": "line"
+  },
+  {
+    "id": "consumeDot"
+  },
+  {
+    "id": "genPerTaunted"
+  },
+  {
+    "id": "allyHeal"
+  },
+  {
+    "id": "drum"
+  },
+  {
+    "id": "ward"
+  },
+  {
+    "id": "reflectRadius"
+  },
+  {
+    "id": "barrierPerFoe"
+  },
+  {
+    "id": "column"
+  },
+  {
+    "id": "eye"
+  },
+  {
+    "id": "eyeMore"
+  },
+  {
+    "id": "explodeBurning"
+  },
+  {
+    "id": "explodeChilled"
+  },
+  {
+    "id": "freezeAt"
+  },
+  {
+    "id": "freezeFor"
+  },
+  {
+    "id": "lastStun"
+  },
+  {
+    "id": "onFoes"
+  },
+  {
+    "id": "reflectChill"
+  },
+  {
+    "id": "rime"
+  },
+  {
+    "id": "split"
+  },
+  {
+    "id": "splitAt"
+  },
+  {
+    "id": "strikeVent"
+  },
+  {
+    "id": "unitsPerCount"
+  },
+  { "id": "glyphs" },
+  { "id": "glyphLife" },
+  { "id": "word" },
+  { "id": "step" },
+  { "id": "coefWord" },
+  { "id": "nightSlow" },
+  { "id": "nightVuln" },
+  { "id": "fireBurn" },
+  { "id": "ironStun" },
+  { "id": "speak" },
+  { "id": "reads" },
+  { "id": "runOn" },
+  { "id": "linger" },
+  { "id": "extraWord" },
+  { "id": "wordFreeze" },
+  { "id": "markedInk" },
+  { "id": "annotate" },
+  { "id": "jumpInk" },
+  { "id": "extraJumps" },
+  { "id": "killRefill" },
+  { "id": "blotAt" },
+  { "id": "blot" },
+  { "id": "coefBlot" },
+  { "id": "blotRadius" },
+  { "id": "blotDur" },
+  { "id": "dittoAt" },
+  { "id": "twice" },
+  { "id": "leaveInk" },
+  { "id": "dogEar" },
+  { "id": "coefRead" },
+  { "id": "root" },
+  {
+    "id": "alwaysSteady"
+  },
+  {
+    "id": "atFeet"
+  },
+  {
+    "id": "consumeMarkedPoison"
+  },
+  {
+    "id": "critRefill"
+  },
+  {
+    "id": "explodePoisoned"
+  },
+  {
+    "id": "mark"
+  },
+  {
+    "id": "markDur"
+  },
+  {
+    "id": "markJump"
+  },
+  {
+    "id": "markMove"
+  },
+  {
+    "id": "markRefund"
+  },
+  {
+    "id": "quickAll"
+  },
+  {
+    "id": "quickAt"
+  },
+  {
+    "id": "reel"
+  },
+  {
+    "id": "snare"
+  },
+  {
+    "id": "steadyCrit"
+  },
+  {
+    "id": "point"
+  },
+  {
+    "id": "perOut"
+  },
+  {
+    "id": "pounceStun"
+  },
+  {
+    "id": "petMore"
+  },
+  {
+    "id": "blind"
+  },
+  {
+    "id": "petStrike"
+  },
+  {
+    "id": "petFollow"
+  },
+  {
+    "id": "pileOn"
+  },
+  {
+    "id": "genPerPet"
+  },
+  {
+    "id": "share"
+  },
+  {
+    "id": "mirage"
+  },
+  {
+    "id": "rollback"
   }
 ]

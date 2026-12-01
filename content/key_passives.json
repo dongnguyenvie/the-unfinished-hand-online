@@ -6,10 +6,16 @@
     "effects": [
       {
         "stat": {
-          "stat": "damageTaken",
-          "value": -0.15,
-          "more": true,
-          "when": "resource_high"
+          "stat": "holdDecay",
+          "value": 1,
+          "when": "barrier"
+        }
+      },
+      {
+        "stat": {
+          "stat": "tauntedLess",
+          "value": 0.2,
+          "when": "barrier"
         }
       }
     ]
@@ -24,10 +30,10 @@
           "on": "kill",
           "actions": [
             {
-              "status": {
-                "status": "bloodrage",
-                "duration": 6,
-                "to": "self"
+              "spread": {
+                "status": "bleed",
+                "count": 3,
+                "radius": 5
               }
             }
           ]
@@ -41,22 +47,67 @@
     "icon": "flame",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "resource": {
-                "amount": 6
-              }
-            }
-          ]
+        "param": {
+          "skill": "cleave",
+          "key": "consume",
+          "op": "set",
+          "value": 999
         }
       },
       {
-        "stat": {
-          "stat": "dmgCore",
-          "value": 0.2,
-          "more": true
+        "param": {
+          "skill": "cleave",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
+        }
+      },
+      {
+        "param": {
+          "skill": "reaping",
+          "key": "consume",
+          "op": "set",
+          "value": 999
+        }
+      },
+      {
+        "param": {
+          "skill": "reaping",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
+        }
+      },
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "consume",
+          "op": "set",
+          "value": 999
+        }
+      },
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
+        }
+      },
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "duration",
+          "op": "set",
+          "value": 30
+        }
+      },
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
         }
       }
     ]
@@ -68,9 +119,22 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsBurning",
-          "value": 0.2,
-          "more": true
+          "stat": "overflowSeconds",
+          "value": 2
+        }
+      },
+      {
+        "stat": {
+          "stat": "overflowBurnLess",
+          "value": 0.5
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.25,
+          "more": true,
+          "when": "resource_full"
         }
       }
     ]
@@ -81,20 +145,15 @@
     "icon": "orb",
     "effects": [
       {
-        "trigger": {
-          "on": "cast",
-          "tag": "core",
-          "chance": 0.25,
-          "actions": [
-            "refund",
-            {
-              "status": {
-                "status": "overflow",
-                "duration": 8,
-                "to": "self"
-              }
-            }
-          ]
+        "stat": {
+          "stat": "ventAtFull",
+          "value": 50
+        }
+      },
+      {
+        "stat": {
+          "stat": "ventNova",
+          "value": 2
         }
       }
     ]
@@ -106,7 +165,19 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsCC",
+          "stat": "ventFreezeAt",
+          "value": 40
+        }
+      },
+      {
+        "stat": {
+          "stat": "ventFreeze",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgVsFrozen",
           "value": 0.25,
           "more": true
         }
@@ -120,54 +191,14 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsVulnerable",
-          "value": 0.2,
-          "more": true
+          "stat": "steadyCritMore",
+          "value": 0.4
         }
       },
       {
         "stat": {
-          "stat": "critChance",
-          "value": 0.05
-        }
-      }
-    ]
-  },
-  {
-    "id": "ambusher",
-    "class": "strider",
-    "icon": "smoke",
-    "effects": [
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "tumble",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "smokepouch",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
+          "stat": "steadyAt",
+          "value": 0.7
         }
       }
     ]
@@ -178,10 +209,9 @@
     "icon": "drop",
     "effects": [
       {
-        "on_hit": {
-          "status": "poison",
-          "duration": 4,
-          "potency": 0.15
+        "stat": {
+          "stat": "poisonStacks",
+          "value": 5
         }
       },
       {
@@ -189,8 +219,10 @@
           "on": "kill",
           "actions": [
             {
-              "resource": {
-                "amount": 3
+              "spread": {
+                "status": "poison",
+                "count": 3,
+                "radius": 5
               }
             }
           ]
@@ -267,6 +299,12 @@
           "value": 0.1,
           "more": true
         }
+      },
+      {
+        "stat": {
+          "stat": "commandThrift",
+          "value": 0.25
+        }
       }
     ]
   },
@@ -287,6 +325,12 @@
           "value": 0.3,
           "more": true
         }
+      },
+      {
+        "stat": {
+          "stat": "soloPoint",
+          "value": 1
+        }
       }
     ]
   },
@@ -297,21 +341,8 @@
     "effects": [
       {
         "stat": {
-          "stat": "damage",
-          "value": 0.25,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "petDamage",
-          "value": 0.15
-        }
-      },
-      {
-        "stat": {
-          "stat": "lifeOnHit",
-          "value": 3
+          "stat": "tandem",
+          "value": 0.5
         }
       }
     ]
@@ -339,15 +370,21 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgStorm",
-          "value": 0.2,
-          "more": true
+          "stat": "pointCrit",
+          "value": 0.002
         }
       },
       {
-        "stat": {
-          "stat": "critChance",
-          "value": 0.08
+        "trigger": {
+          "on": "crit",
+          "tag": "storm",
+          "actions": [
+            {
+              "resource": {
+                "amount": -3
+              }
+            }
+          ]
         }
       }
     ]
@@ -378,6 +415,38 @@
             }
           ]
         }
+      },
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "tumble",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 6,
+                "stacks": 3,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "smokepouch",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 6,
+                "stacks": 3,
+                "to": "self"
+              }
+            }
+          ]
+        }
       }
     ]
   },
@@ -385,39 +454,18 @@
     "id": "scholiast",
     "class": "glossator",
     "icon": "ring",
-    "effects": [
-      {
-        "stat": {
-          "stat": "dmgVsMarked",
-          "value": 0.25,
-          "more": true
-        }
-      }
-    ]
+    "effects": [{ "param": { "skill": "read_aloud", "key": "markedInk", "op": "set", "value": 0.5 } }]
   },
   {
     "id": "overwrite",
     "class": "glossator",
-    "icon": "ditto",
+    "icon": "secondpass",
     "effects": [
-      {
-        "trigger": {
-          "on": "cast",
-          "tag": "core",
-          "chance": 0.2,
-          "actions": [
-            "refund",
-            {
-              "status": {
-                "status": "ditto",
-                "duration": 8,
-                "stacks": 1,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      }
+      { "param": { "skill": "strikethrough", "key": "dittoAt", "op": "set", "value": 100 } },
+      { "param": { "skill": "strikethrough", "key": "leaveInk", "op": "set", "value": 20 } },
+      { "param": { "skill": "read_aloud", "key": "leaveInk", "op": "set", "value": 20 } },
+      { "param": { "skill": "draft_sword", "key": "leaveInk", "op": "set", "value": 20 } },
+      { "param": { "skill": "draft_archer", "key": "leaveInk", "op": "set", "value": 20 } }
     ]
   },
   {
@@ -429,15 +477,7 @@
         "trigger": {
           "on": "kill",
           "icd": 0.5,
-          "actions": [
-            {
-              "explode": {
-                "radius": 2,
-                "coef": 0.5,
-                "element": "shadow"
-              }
-            }
-          ]
+          "actions": [{ "sketch": { "pet": "draftsword", "count": 1, "cap": 2, "power": 1, "duration": 6, "near": 6 } }]
         }
       }
     ]
