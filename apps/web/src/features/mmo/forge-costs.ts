@@ -99,7 +99,7 @@ function growth(ilvl: number, per: number): number {
 }
 
 /**
- * The base numbers of item base `base` of `ilvl` at +0, at `+upgrade` and one level up. What one more upgrade level adds to item base `base` of `ilvl` at `+upgrade`: weapon damage, armor and the
+ * The base numbers of item base `base` of `ilvl` at +0, at `+upgrade` and one level up: weapon damage, armor and the
  * implicits, as `weapon_of`, `armor_of` and `item_effects` compute them (affixes, gems and powers do not scale).
  */
 export function upgradeGains(base: number, ilvl: number, upgrade: number): UpgradeGain[] {
