@@ -277,6 +277,8 @@ export const en = {
   'mmo.loot.gold': '{n} gold',
   'mmo.loot.tonic': 'Tonic',
   'mmo.loot.count': '{name} ×{n}',
+  'mmo.loot.fading': 'A valuable item will vanish soon',
+  'mmo.loot.fadingHint': 'Your item on the ground has about a minute left.',
   'mmo.settings.impactMotion': 'Screen shake and hit pause',
   'mmo.settings.impactMotionHint':
     'On: big blows shake the camera, and your elite, boss and critical kills pause the picture for a moment. Off: no shake and no pause.',

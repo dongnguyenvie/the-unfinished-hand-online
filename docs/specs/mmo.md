@@ -61,7 +61,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 | M6 | Game nodes still have **no database access** (check-structure denies `sqlx` for game crates). Loads come from the cache (written by the API), saves go through the queue to `bins/worker`. | Keeps server.md's split. The API and worker are the only Postgres writers. |
 | M7 | **Lease epoch fencing.** `characters.lease_epoch` is bumped by the API every time a character enters a zone; every save carries `(epoch, seq)` and is applied only if `epoch = lease_epoch AND seq > save_seq`. | A zombie node or a reordered job can never overwrite newer progress or duplicate items. |
 | M8 | **One online character per account.** The account's stash is loaded with that character and saved with it. | The reference stash is shared by every hero; one holder at a time removes a cross-zone stash race. |
-| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
+| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are the killer's for 30 s, then public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
 | M10 | **Zone borders are transitions**, not seamless. Borders sit on roads at gates; crossing shows a short pencil page-turn while the client reconnects (≤ 1 s target). | Seamless borders need cross-node ghosting; out of scope for MMO-lite. The transfer path is also the drain path (§7.4). |
 | M11 | `rb_infra_pubsub` joins `GAME_SAFE_API` (check-structure). Game nodes subscribe to party, guild, whisper and kick channels and publish chat. | Cross-zone chat and party updates must reach players on other nodes with sub-second latency. |
 | M12 | Zone DTOs between API and nodes go in **`rb_game_ticket::mmo`** (serde derives only), next to `directory` (D9). Ticket **version 2** adds `character_id` and `lease_epoch`. | `rb_game_ticket` is the only game crate the API may use. |
@@ -770,7 +770,7 @@ Port rules:
 | avatars (128) | session-free slot state; pos, vel, yaw, hp, resource, barrier, invuln, cast, dash, cooldowns `[u16; 24]`, statuses `[_; 8]`, target, `Build` (recomputed only on gear/tree/status change: `dirty`), the `AvatarRecord` (inventory, quests, journey, flags), pk state, party/guild/faction ids, interest-relevant flags |
 | monsters (768) | def id, rank, affixes `[u8; 4]`, level, hp, armor, dr, pos, AI state (`AIState` of the reference), threat table `[(avatar, f32); 4]`, home, leash, personal-to (quest spawns, §12.4) |
 | npcs (64) | def id, role (smith, alchemist, warden, stash, tinker, sage, quest giver, guard), site, dialogue id, escort state |
-| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, despawn tick |
+| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, life (gold, materials, tonics 2 min; an item by rarity: common 2, magic 5, rare 10, legendary, unique and mounts 20 min; `EXPIRING` in its last minute), the age it turns public (a red name's drop); at most 80 unkept drops per owner, the least worth evicted first |
 | missiles + areas (1024) | shots, blasts, zones, traps of `skills.ts`, monster shots; owner, team for PvP |
 | world | tick, `unix_ms`, world hour, night factor, spawn timers per site cell, event state, item uid counter, rng streams |
 
@@ -2323,7 +2323,7 @@ Entering a safe area while flagged keeps the flag; red names (≥ 3) are refused
 |---|---|
 | any, killed by a monster | reference rule: drop part of the carried gold as a satchel at the death point (personal), respawn at the last waystone |
 | white, killed by a player | gold satchel only (personal); no xp loss |
-| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as **public** loot (max 2 items) |
+| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as loot, the killer's for 30 s and then **public**, lasting at least 10 min (max 2 items) |
 | dark red (≥ 5) | as red with 50 % max chance and up to 4 items; plus jail (§15.6) when killed by a guard |
 
 Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner changes on pickup (ledger `pk-loot`).
@@ -2389,7 +2389,8 @@ zone, lawful, reason) through the save job (§4.4).
   `MAX_KILLS` (32) kills per tick are recorded; a save carries the last 8 (`PK_KILLS_KEPT`) as `pk_kills` rows.
 - **Death penalties** (§15.5) run on any player or guard kill of a red name: `points %` of the level's xp, and
   `10 % × points` per equipped non-bound item (cap 100 % and 2 items when red, 50 % and 4 items when dark red),
-  dropped as public loot. Monster kills keep the reference rule.
+  dropped as loot for the player killer alone for `PK_PRIORITY` (30 s), then public (at once for a guard; at once
+  too if the killer leaves), lasting at least `PK_LIFE` (10 min). Monster kills keep the reference rule.
 - **Guards:** a content NPC of role `guard` or a site `warden` within 14 units of an outlaw (≥ 3 points) standing in
   a safe ring strikes after 2 s in sight, then every 1 s, for 20 % of max life. Killed by a guard at ≥ 5 points →
   `TransferOut` to `ZoneTarget::Jail` on the first alive tick after the respawn.

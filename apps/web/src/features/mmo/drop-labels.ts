@@ -10,6 +10,8 @@
 // on, or the mouse is on a drop of the group (`hover`, client.md §10.4, issue 303). The "always" setting keeps every
 // label on. Labels that would cover each other are stacked upwards. They take no pointer: a click still lands on the
 // item's figure.
+// A drop with a minute left (`EXPIRING`, drop lifetimes in docs/decisions.md) blinks while its label shows, and the
+// hero's own rare or better item about to go is told once in a toast.
 import { content } from '@repo/contract';
 import {
   rarityClass,
@@ -21,6 +23,7 @@ import {
 import { effect } from '@preact/signals';
 
 import { t } from '../../shared/i18n';
+import { showToast } from '../world/hud-store';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { place, type Placed } from '../world/place';
 import { DropGroups, KIND_ITEM, LOOT_MAGNET, type DropGroup } from './drop-groups';
@@ -43,6 +46,8 @@ const PAD_W = 18;
 /** The width of the tick CSS puts before a usable item's name. */
 const MARK_W = 14;
 const RARITY_CLASS = ['common', 'magic', 'rare', 'legendary', 'unique', 'set'] as const;
+/** Frames between two "about to vanish" toasts (about 10 s at 60 fps). */
+const WARN_GAP = 600;
 
 interface LabelNode extends Placed {
   el: HTMLDivElement;
@@ -53,6 +58,8 @@ interface LabelNode extends Placed {
   sum: number;
   /** The frame that last showed it; -1 while hidden. */
   frame: number;
+  /** Whether it carries the `fading` class. */
+  fade: boolean;
   /** The time its showing ends (s): the latest first-seen drop of its group + SHOW_FOR. */
   until: number;
   /** Whether its opacity style is 1; a frame writes the style only when this changes. */
@@ -72,6 +79,9 @@ export class DropLabels {
   private readonly amount: Uint32Array;
   /** The rarity class of an item. */
   private readonly cls: Uint8Array;
+  /** 1 while the drop in the slot has a minute or less left. */
+  private readonly fading: Uint8Array;
+  private warnedAt = -WARN_GAP;
   private readonly times: DropTimes;
   /** Per group this frame, the latest first-seen time of its drops. */
   private readonly latest: Float64Array = new Float64Array(SEEN).fill(-1);
@@ -104,6 +114,7 @@ export class DropLabels {
     this.def = new Int32Array(slots).fill(-1);
     this.amount = new Uint32Array(slots);
     this.cls = new Uint8Array(slots);
+    this.fading = new Uint8Array(slots);
     this.times = new DropTimes(slots);
     const row = (content.CLASS_KEYS as readonly string[]).indexOf(heroClass);
     this.classBit = row < 0 ? 0 : 1 << row;
@@ -129,6 +140,7 @@ export class DropLabels {
   /** Another entity took `slot`. */
   forget(slot: number): void {
     this.def[slot] = -1;
+    this.fading[slot] = 0;
     this.times.forget(slot);
     const n = this.nodes[slot];
     if (n) {
@@ -151,10 +163,33 @@ export class DropLabels {
   }
 
   /** Notes the drop in `slot`, of payload `kind`, for this frame, unless the filter hides it or the server is
-   * already drawing it in. `end` groups the noted drops and places their labels. */
-  show(slot: number, e: PencilEntity, kind: number, playerX: number, playerZ: number): void {
+   * already drawing it in. `end` groups the noted drops and places their labels. `expiring`: a minute or less left;
+   * `mine`: a personal drop. */
+  show(
+    slot: number,
+    e: PencilEntity,
+    kind: number,
+    expiring: boolean,
+    mine: boolean,
+    playerX: number,
+    playerZ: number,
+  ): void {
     const def = this.def[slot] as number;
     if (def < 0) return;
+    const fade = expiring ? 1 : 0;
+    if (this.fading[slot] !== fade) {
+      this.fading[slot] = fade;
+      if (
+        fade === 1 &&
+        mine &&
+        kind === KIND_ITEM &&
+        (this.cls[slot] as number) >= RarityClass.rare &&
+        this.frame - this.warnedAt >= WARN_GAP
+      ) {
+        this.warnedAt = this.frame;
+        showToast(t('mmo.loot.fading'), t('mmo.loot.fadingHint'), 4);
+      }
+    }
     if (kind === KIND_ITEM) {
       if ((this.cls[slot] as number) < this.min) return;
     } else {
@@ -201,6 +236,11 @@ export class DropLabels {
         n.el.style.opacity = want ? '1' : '0';
       }
       if (n.built !== kind || n.sum !== grp.amount) this.write(slot, n, kind, grp.amount, grp.n);
+      const fade = this.fading[slot] === 1;
+      if (n.fade !== fade) {
+        n.fade = fade;
+        n.el.classList.toggle('fading', fade);
+      }
       n.frame = this.frame;
       const x = grp.sx * size.cssW;
       let y = grp.sy * size.cssH;
@@ -290,6 +330,7 @@ export class DropLabels {
       words = drops > 1 ? t('mmo.loot.count', { name, n: drops }) : name;
     }
     n.el.className = cls;
+    n.fade = false;
     n.el.textContent = words;
     const mark = cls.endsWith(' usable') ? MARK_W : 0;
     n.halfW = (words.length * CHAR_W + PAD_W + mark) / 2;
@@ -313,6 +354,7 @@ export class DropLabels {
       frame: -1,
       until: 0,
       shown: false,
+      fade: false,
     };
     this.nodes[slot] = n;
     this.live.push(n);

@@ -279,6 +279,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.loot.gold': '{n} vàng',
   'mmo.loot.tonic': 'Thuốc',
   'mmo.loot.count': '{name} ×{n}',
+  'mmo.loot.fading': 'Món đồ quý sắp biến mất',
+  'mmo.loot.fadingHint': 'Món đồ của bạn dưới đất chỉ còn khoảng một phút.',
   'mmo.settings.impactMotion': 'Rung màn hình và khựng hình khi ra đòn',
   'mmo.settings.impactMotionHint':
     'Bật: đòn lớn làm rung máy quay; khi bạn hạ quái tinh anh, trùm hoặc kết liễu bằng đòn chí mạng, hình khựng lại một nhịp. Tắt: không rung, không khựng.',

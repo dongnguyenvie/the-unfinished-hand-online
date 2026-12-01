@@ -2080,6 +2080,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 - **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
   base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
+- **About to vanish.** A drop with a minute or less left carries `zflags::EXPIRING` (GUARD's bit, read on a drop
+  only): its label takes the `fading` class and blinks (a steady dim with reduced motion). When the hero's own
+  (personal) rare or better item starts to fade, a toast says so (`mmo.loot.fading`), at most one per ~10 s. Lifetimes
+  are the server's ([mmo.md §8.3](mmo.md) step 7).
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 
