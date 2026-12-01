@@ -46,6 +46,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
+import { zonePrefix } from '../../shared/audio';
 import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
 import { ticketBytes, ZONE_MODE_HZ } from './zone-ticket';
 import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
@@ -392,6 +393,13 @@ export interface MmoZoneHandle {
   interact(): boolean;
   /** Where the hero stands (world x, z). */
   where(): { x: number; z: number };
+  /**
+   * The new zone is in view: the hero has been in a frame, on the zone's own ground (outside the overworld that ground
+   * comes after the welcome; until then the overworld's would be drawn).
+   */
+  inView(): boolean;
+  /** In view, with the ground around the hero built. */
+  onScreen(): boolean;
   /** The hero and the party, for the zone map; updated in place each frame. */
   readonly mapFrame: MapFrame;
   /**
@@ -595,6 +603,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let lostTold = false;
   let fresh = false;
   let backDue = true;
+  /** The hero has been in a frame of this zone (the mark a trace of a zone change ends at). */
+  let heroSeen = false;
   const barSkills = new Int32Array(6).fill(-1);
   const barReady = new Uint32Array(6);
   const barCd = new SlotCooldowns();
@@ -2062,6 +2072,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     social.frame(performance.now());
     const picked = social.pick.value;
     if (picked && picked.slot !== targetSlot) social.pick.value = null;
+    if (!heroSeen && ownEntity !== ownFallback) {
+      heroSeen = true;
+      performance.mark('zone-change:hero');
+    }
     scene.player = ownEntity;
     mapFrame.x = ownEntity.x;
     mapFrame.z = ownEntity.z;
@@ -2431,6 +2445,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     };
   };
 
+  const inView = (): boolean =>
+    heroSeen && (zonePrefix(ticket.zone.key) === 'ow' || (netState === NetState.Running && !zoneGround.loading));
+
   const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
     travel: (zx, zz) => {
@@ -2469,6 +2486,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     layout,
     interact: () => quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
+    inView,
+    onScreen: () => inView() && view.groundPending === 0,
     mapFrame,
     reconnect: (next) => {
       if (!engine || next.instanceId !== ticket.instanceId || next.serverUrl !== ticket.serverUrl) return false;

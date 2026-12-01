@@ -229,6 +229,10 @@ export class PencilView {
   impactMotion = true;
   /** Frames drawn since the view was made (0 while its programs compile: the loading screen waits for one). */
   framesDrawn = 0;
+  /** Ground chunks a frame may build (each generated and uploaded; more while a loading screen covers the picture). */
+  groundBudget = 2;
+  /** Ground chunks around the hero still to build after the last frame (0: the ground in reach is all there). */
+  groundPending = 0;
   // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
   private profiling = false;
   private profN = 0;
@@ -457,6 +461,36 @@ export class PencilView {
   }
 
   /**
+   * Starts a figure's compile in the background ahead of the zone that shows it, without drawing it or adding it to the
+   * warm-up list (renderer.js preload). True once it is linked or there is nothing to wait for.
+   */
+  preloadFigure(id: string): boolean {
+    return this.renderer.preload(id);
+  }
+
+  /** True once this figure's program was made (by a frame, the warm-up list or `preloadFigure`). */
+  figureCompiled(id: string): boolean {
+    return this.renderer.compiled(id);
+  }
+
+  /**
+   * A fence behind everything sent to the GPU so far: the returned test is true once the GPU got there (or the context
+   * is lost), so a loading screen knows a warm-up's draws are done and no longer hold the page. Test it once a frame at
+   * most (a fence's state only moves between tasks), and not again after it said true.
+   */
+  gpuFence(): () => boolean {
+    const gl = this.renderer.gl as WebGL2RenderingContext;
+    const sync = this.renderer.lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return () => {
+      if (!sync || this.renderer.lost || gl.isContextLost()) return true;
+      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+      gl.deleteSync(sync);
+      return true;
+    };
+  }
+
+  /**
    * The debug kit's hitch log (issue 168): `firstDraw` gets each program's name at its first draw (a warm-up's too),
    * `note` what Auto changed (`auto scale 0.71`, `auto world quality low`) and what a resize made again (the canvas, the
    * world or the figure targets, with their size). Null removes them.
@@ -558,7 +592,7 @@ export class PencilView {
       this.fx.shakeAsked = 0;
     }
 
-    r.worldTex.update(p.x, p.z, 2);
+    this.groundPending = r.worldTex.update(p.x, p.z, this.groundBudget);
     const focus = scene.focus;
     this.camTarget[0] = focus ? focus.x : p.x;
     this.camTarget[1] = (focus ? this.groundAt(focus.x, focus.z) : p.y) + 1;

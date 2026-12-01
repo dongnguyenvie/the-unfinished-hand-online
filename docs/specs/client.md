@@ -2290,14 +2290,30 @@ that paper too, so no blank colour shows before or after it.
   on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
   draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
   stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
-  (`launchTicket`: behind the hero list, or the paper the last zone faded to; a transfer starts the compiles as the zone
-  fades out); a dungeon, rift or lair has no such data and warms every figure. The zone itself never warms; a figure
-  that no list named (an event's own spawns, another player's companion) compiles when it first shows and is drawn
-  once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
+  (`launchTicket`: behind the hero list, or a zone change's overlay, below; a transfer starts the compiles as the zone
+  fades out) and waits for the GPU to have run those draws (a fence, `view.gpuFence()`). An instance warms what it can
+  hold: a dungeon or raid its theme's roster, boss and what they summon (`DELVE_MONSTERS`), a rift both themes' (its key
+  names none), a lair its boss and summons (`LAIR_MONSTERS`), an arena no monsters; the jail and event instances still
+  warm every figure. The zone itself never warms; a figure that no list named (a quest's or an event's own spawns,
+  another player's companion) compiles when it first shows and is drawn once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
   screen goes after the two frames and the title warms the rest one at a time, each at least twice the stall the last
   one caused; entering a zone warms whatever is left at once. The bar runs
   to 100 % (at least 4 bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it
   runs once the game does. `?world` and `?bestiary` call it when their boot returns.
+- **Zone change** (`features/mmo/zone-loading.ts`, `features/overlay/loading-overlay.tsx`): a transfer or a
+  reconnect's relaunch has an "entering <zone>" overlay in this screen's style (the zone's content name, or a plain line
+  where there is none; the bar and %). It goes up at once when the zone has figures to build, and the first draw waits
+  three frames for it to be painted: such a draw holds the page, so what is on the screen then stays. Otherwise it goes
+  up only if the change takes over 400 ms, and never once the new zone is in view. It goes when the hero has been in a
+  frame and the ground around it is built, two frames running (the zone builds 6 ground chunks a frame until then, 2
+  afterwards; a dungeon waits for its own ground), or 15 s after the engine started, whatever the zone shows, and at
+  once when the link drops or the change fails. `LoadingOverlay` takes only a line and a share, for other loads. The
+  hero list's entry has no overlay (issue #309).
+- **Compiles ahead** (`features/mmo/zone-preload.ts`, ANGLE D3D11 only): 8 s into a zone, the figures of the four
+  zones beside it that it does not show itself (`neighbourFigures`, the side nearest the hero first, 12 at most for
+  each zone entered) are compiled one at a time when the page is idle (`view.preloadFigure`). Nothing is drawn: their
+  first draws come with that zone's own warm-up. Nothing is fetched for a zone: figures, ground and sound are made in
+  the page, and the sim's worker and wasm come from the browser's cache.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the
   cache) removes the screen at once, so at most a faint flash shows.
 - **Rotated mode (§9.5):** the host (an upright touch page that chose it) turns its screen like the frame. The frame's
@@ -2318,8 +2334,8 @@ that paper too, so no blank colour shows before or after it.
 - **API** (`boot-loader.ts`, for the app): `progress(phase, share)`, `done()`, `fail(reason | null, detail?)` (false
   when the screen is gone), `up`. A page without the screen gets a stand-in that does nothing. A new phase is a row in
   `PHASES`, a `boot.step.*` key in both locales and a name in `BootPhase`.
-- **Not counted:** the sim's wasm and the zone's textures load at zone entry, after the title, so they are not part of
-  this screen (the zone has its own entry wait).
+- **Not counted:** the sim's wasm loads and the zone's ground textures are made at zone entry, after the title, so they
+  are not part of this screen (the zone has its own entry wait).
 - **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
   reduced motion, Windows user agents), `pnpm e2e first-visit` and, on Windows, `pnpm e2e smooth-play` (cold and warm
   visits in the installed Chrome and Edge, the sign-in, the realm card and minutes of play with the hitch log).

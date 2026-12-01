@@ -1,0 +1,666 @@
+{
+  "label": "before-1",
+  "renderer": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "release": true,
+  "entry": {
+    "marks": {
+      "start": 0,
+      "ticket": 69,
+      "warmed": 70,
+      "engine": 141,
+      "hero": 143,
+      "running": 984
+    },
+    "gaps": [
+      [
+        129,
+        283
+      ],
+      [
+        446,
+        67
+      ]
+    ],
+    "worstMs": 283,
+    "over200": 1,
+    "stalledMs": 350,
+    "overlay": [],
+    "workers": [
+      [
+        76,
+        50
+      ]
+    ],
+    "gl": {
+      "useProgram": {
+        "n": 3182,
+        "ms": 2
+      },
+      "drawArrays": {
+        "n": 1417,
+        "ms": 4
+      },
+      "drawArraysInstanced": {
+        "n": 1458,
+        "ms": 1
+      },
+      "drawElementsInstanced": {
+        "n": 1842,
+        "ms": 1
+      },
+      "texImage2D": {
+        "n": 1,
+        "ms": 0
+      },
+      "bufferData": {
+        "n": 1,
+        "ms": 0
+      }
+    },
+    "loafs": [
+      {
+        "start": 114,
+        "ms": 308,
+        "scripts": [
+          {
+            "ms": 15,
+            "layout": 0,
+            "what": "Worker.onmessage mmo-boot-D0O3PNdZ.js:"
+          },
+          {
+            "ms": 279,
+            "layout": 0,
+            "what": "FrameRequestCallback mmo-boot-D0O3PNdZ.js:frame"
+          }
+        ]
+      },
+      {
+        "start": 447,
+        "ms": 74,
+        "scripts": []
+      }
+    ],
+    "firstDraws": [
+      [
+        420,
+        "minimap",
+        "game"
+      ]
+    ]
+  },
+  "changes": [
+    {
+      "key": "ow:0:-1",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 60,
+        "warmed": 866,
+        "engine": 885,
+        "hero": 902,
+        "running": 1755
+      },
+      "gaps": [
+        [
+          916,
+          767
+        ]
+      ],
+      "worstMs": 767,
+      "over200": 1,
+      "stalledMs": 767,
+      "overlay": [],
+      "workers": [
+        [
+          867,
+          18
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2270,
+          "ms": 2
+        },
+        "drawArrays": {
+          "n": 1331,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 648,
+          "ms": 0
+        },
+        "drawElementsInstanced": {
+          "n": 6111,
+          "ms": 2
+        },
+        "compileShader": {
+          "n": 2,
+          "ms": 0
+        },
+        "linkProgram": {
+          "n": 1,
+          "ms": 0
+        },
+        "getProgramParameter": {
+          "n": 55,
+          "ms": 1
+        },
+        "getUniformLocation": {
+          "n": 16,
+          "ms": 0
+        },
+        "texSubImage2D": {
+          "n": 320,
+          "ms": 1
+        }
+      },
+      "loafs": [
+        {
+          "start": 919,
+          "ms": 766,
+          "scripts": []
+        }
+      ],
+      "firstDraws": [
+        [
+          866,
+          "entity:inkwell",
+          "zone-load"
+        ]
+      ]
+    },
+    {
+      "key": "ow:1:-1",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 69,
+        "warmed": 829,
+        "engine": 850,
+        "hero": 862,
+        "running": 1664
+      },
+      "gaps": [
+        [
+          878,
+          700
+        ]
+      ],
+      "worstMs": 700,
+      "over200": 1,
+      "stalledMs": 700,
+      "overlay": [],
+      "workers": [
+        [
+          829,
+          20
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2227,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1330,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 611,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 6006,
+          "ms": 2
+        },
+        "compileShader": {
+          "n": 2,
+          "ms": 0
+        },
+        "linkProgram": {
+          "n": 1,
+          "ms": 0
+        },
+        "getProgramParameter": {
+          "n": 52,
+          "ms": 1
+        },
+        "getUniformLocation": {
+          "n": 16,
+          "ms": 0
+        },
+        "texSubImage2D": {
+          "n": 400,
+          "ms": 2
+        }
+      },
+      "loafs": [
+        {
+          "start": 879,
+          "ms": 710,
+          "scripts": []
+        }
+      ],
+      "firstDraws": [
+        [
+          828,
+          "entity:scrawlhorn",
+          "zone-load"
+        ]
+      ]
+    },
+    {
+      "key": "ow:0:0",
+      "cold": false,
+      "marks": {
+        "start": 0,
+        "ticket": 23,
+        "warmed": 24,
+        "engine": 41,
+        "hero": 49,
+        "running": 456
+      },
+      "gaps": [
+        [
+          1180,
+          217
+        ]
+      ],
+      "worstMs": 217,
+      "over200": 1,
+      "stalledMs": 217,
+      "overlay": [],
+      "workers": [
+        [
+          25,
+          16
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2867,
+          "ms": 2
+        },
+        "drawArrays": {
+          "n": 1336,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 1237,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 6174,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 320,
+          "ms": 2
+        },
+        "texStorage2D": {
+          "n": 2,
+          "ms": 0
+        }
+      },
+      "loafs": [
+        {
+          "start": 1182,
+          "ms": 221,
+          "scripts": []
+        }
+      ],
+      "firstDraws": []
+    },
+    {
+      "key": "ow:0:-1",
+      "cold": false,
+      "marks": {
+        "start": 0,
+        "ticket": 26,
+        "warmed": 26,
+        "engine": 42,
+        "hero": 53,
+        "running": 451
+      },
+      "gaps": [],
+      "worstMs": 0,
+      "over200": 0,
+      "stalledMs": 0,
+      "overlay": [],
+      "workers": [
+        [
+          26,
+          15
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2117,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1417,
+          "ms": 5
+        },
+        "drawArraysInstanced": {
+          "n": 410,
+          "ms": 0
+        },
+        "drawElementsInstanced": {
+          "n": 6090,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 320,
+          "ms": 2
+        }
+      },
+      "loafs": [],
+      "firstDraws": []
+    },
+    {
+      "key": "ow:2:-1",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 50,
+        "warmed": 50,
+        "engine": 66,
+        "hero": 81,
+        "running": 896
+      },
+      "gaps": [],
+      "worstMs": 0,
+      "over200": 0,
+      "stalledMs": 0,
+      "overlay": [],
+      "workers": [
+        [
+          51,
+          15
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2315,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1542,
+          "ms": 5
+        },
+        "drawArraysInstanced": {
+          "n": 493,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 5880,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 640,
+          "ms": 3
+        }
+      },
+      "loafs": [],
+      "firstDraws": []
+    },
+    {
+      "key": "dungeon",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 338,
+        "warmed": 13184,
+        "engine": 13202,
+        "running": 13269,
+        "hero": 15221
+      },
+      "gaps": [
+        [
+          551,
+          233
+        ],
+        [
+          3068,
+          1467
+        ],
+        [
+          5134,
+          200
+        ],
+        [
+          13201,
+          2017
+        ]
+      ],
+      "worstMs": 2017,
+      "over200": 3,
+      "stalledMs": 3917,
+      "overlay": [],
+      "workers": [
+        [
+          13186,
+          16
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 206,
+          "ms": 0
+        },
+        "drawArrays": {
+          "n": 104,
+          "ms": 0
+        },
+        "drawArraysInstanced": {
+          "n": 79,
+          "ms": 0
+        },
+        "drawElementsInstanced": {
+          "n": 483,
+          "ms": 0
+        },
+        "compileShader": {
+          "n": 64,
+          "ms": 0
+        },
+        "linkProgram": {
+          "n": 32,
+          "ms": 0
+        },
+        "getProgramParameter": {
+          "n": 14486,
+          "ms": 20
+        },
+        "getUniformLocation": {
+          "n": 512,
+          "ms": 0
+        },
+        "texSubImage2D": {
+          "n": 20,
+          "ms": 0
+        }
+      },
+      "loafs": [
+        {
+          "start": 548,
+          "ms": 239,
+          "scripts": []
+        },
+        {
+          "start": 3040,
+          "ms": 372,
+          "scripts": []
+        },
+        {
+          "start": 3412,
+          "ms": 1124,
+          "scripts": []
+        }
+      ],
+      "firstDraws": [
+        [
+          2285,
+          "entity:mantlet",
+          "zone-load"
+        ],
+        [
+          4536,
+          "entity:amber_matron",
+          "zone-load"
+        ],
+        [
+          4551,
+          "entity:wickmoth",
+          "zone-load"
+        ],
+        [
+          4551,
+          "entity:needlewife",
+          "zone-load"
+        ],
+        [
+          4568,
+          "entity:rubworm",
+          "zone-load"
+        ],
+        [
+          4568,
+          "entity:midge",
+          "zone-load"
+        ],
+        [
+          4568,
+          "entity:old_hog",
+          "zone-load"
+        ],
+        [
+          4568,
+          "entity:hush_poser",
+          "zone-load"
+        ],
+        [
+          4585,
+          "entity:lantern_mother",
+          "zone-load"
+        ],
+        [
+          4585,
+          "entity:gall",
+          "zone-load"
+        ],
+        [
+          4585,
+          "entity:thread_widow",
+          "zone-load"
+        ],
+        [
+          4585,
+          "entity:last_frame",
+          "zone-load"
+        ],
+        [
+          4585,
+          "entity:cellar_heart",
+          "zone-load"
+        ],
+        [
+          4585,
+          "entity:varnam_shroud",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:undermarker",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:pourer",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:gilt_kite",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:hatchbeetle",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:smudgemoth",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:ink_stag",
+          "zone-load"
+        ],
+        [
+          13151,
+          "entity:quillwing",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:blot_grandmother",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:colossus",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:rasp_mother",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:pumice_gutter",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:study_flood",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:study_fire",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:study_grief",
+          "zone-load"
+        ],
+        [
+          13168,
+          "entity:study_road",
+          "zone-load"
+        ],
+        [
+          13184,
+          "entity:study_pumice",
+          "zone-load"
+        ],
+        [
+          13184,
+          "entity:blotmastiff",
+          "zone-load"
+        ],
+        [
+          13184,
+          "entity:quillfinch",
+          "zone-load"
+        ]
+      ]
+    }
+  ]
+}

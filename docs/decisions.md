@@ -1,5 +1,32 @@
 # Decisions
 
+## A cold zone change: instance rosters, compiles ahead, and an "entering" overlay (2026-12-01)
+
+A first change into a zone froze the page on Windows ([performance.md](performance.md) "Zone changes"). The trace
+showed no asset to fetch or decode and little script: the time was figure programs on ANGLE D3D11, first their link,
+then a first draw that holds the GPU process, and in a dungeon every figure in the game.
+
+- **A dungeon, rift or lair warms its roster, not everything.** The content generator writes `DELVE_MONSTERS` and
+  `LAIR_MONSTERS` (the roster or boss plus every spawn group their specials and boss phases call, followed in turn). A
+  dungeon instance has no content zone, so quest areas place nothing in it. The price: a monster from elsewhere that
+  turns up there (a quest action around the player, a nemesis) now compiles on first sight, as in the overworld, where
+  it was warmed before.
+- **The neighbours' programs compile during play, but are not drawn.** The link is the half that can be done ahead
+  without a hitch (ANGLE's own threads; no frame over 34 ms in six 30 s stays with it on). The first draw stays in the
+  zone's warm-up: it holds the page for most of a second, which in play would be the hitch issue 168 removed. Only the
+  four zones beside the current one, 12 at most each time, and only on D3D11.
+- **No ground or content preload.** A zone change fetches nothing but its ticket, and the ground costs about 100 ms of
+  script spread over frames, so there was no hitch to move.
+- **The overlay is up before the draw that freezes.** A spinner cannot move while the GPU process is held, so the
+  overlay is a still sheet that says where the player is going, painted first (three frames), with no fade-in that
+  could freeze half done. Quick changes (nothing to build, under 400 ms) show none and keep the fade through paper.
+- **The warm-up waits on a fence.** Without it the zone started while the GPU still ran the draws, and the overlay
+  came off before anything new could be painted.
+- **Not split further.** The one first draw left is a single call in the GPU process. Off D3D11 the warm-up stays one
+  loop: its cost is in the GPU process too, so cutting the loop by script time never cut it (tried on ANGLE's OpenGL
+  back end).
+- **The hero list's entry is not touched**: its loading screen is issue 309; `LoadingOverlay` is ready for it.
+
 ## The Kitefield transfer stall was the debug kit; the client stops waiting after 15 s (2026-12-01)
 
 `pnpm e2e smooth-play` lost some zone changes (into Kitefield, once into Hearthmere) to a 120 s timeout on macOS and

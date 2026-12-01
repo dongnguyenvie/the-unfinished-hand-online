@@ -13,6 +13,8 @@ export class ZoneGround {
   /** Bumped by each change, so a late wasm load for an older zone does nothing. */
   private ask = 0;
   private chunks: ZoneChunkGenerator | null = null;
+  /** A dungeon's ground was asked for and its generator is not loaded yet: the overworld's is still drawn. */
+  loading = false;
 
   /** `onExit`: a dungeon's way out once its ground is made, `null` on the overworld. */
   constructor(
@@ -26,6 +28,7 @@ export class ZoneGround {
     this.kind = kind;
     this.seed = seed;
     const ask = ++this.ask;
+    this.loading = kind !== 0;
     if (kind === 0) {
       this.view.setGround(0, 0, null);
       this.onExit(null);
@@ -36,6 +39,7 @@ export class ZoneGround {
     loadSimWasm()
       .then((m) => {
         if (ask !== this.ask) return;
+        this.loading = false;
         const chunks = m.createDungeonChunks(seed, cave ? 'cave' : 'crypt');
         const out = createZoneChunkOut();
         this.view.setGround(kind, seed, () => dungeonGen(seed, cave, out, (cx, cz, o) => chunks.zoneChunk(cx, cz, o)));
@@ -45,12 +49,14 @@ export class ZoneGround {
       })
       .catch(() => {
         // The sim wasm failed to load: the zone itself reports that; the overworld stays drawn.
+        if (ask === this.ask) this.loading = false;
       });
   }
 
   /** Back to the overworld (the title screen draws it). */
   dispose(): void {
     this.ask++;
+    this.loading = false;
     this.view.setGround(0, 0, null);
     this.onExit(null);
     this.free();

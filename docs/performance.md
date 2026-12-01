@@ -10,6 +10,76 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Zone changes: the stall on entering a zone (2026-12-01)
+
+The first change into a zone froze the picture on Windows. Fix: [decisions.md](decisions.md) "A cold zone change".
+
+**Machine and method.** Windows mini PC, Ryzen 9 8945HS, Radeon 780M (driver 32.0.21030.2001), Windows 11 Pro 26200,
+headed Chrome 158.0.8127.88 on `ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)`,
+1600 x 900 at pixel ratio 1; Postgres and Redis in Podman, API and game server native over loopback. Not a quiet
+machine (other agent sessions open). `E2E_RELEASE=1 pnpm e2e zone-change --headed` (new): a new browser profile each
+run (Chrome's shader cache empty; the AMD driver's own cache is not cleared), a new hero's entry from the hero list,
+then a level 30 Warden through Larkmeadow, Kitefield, Hearthmere, Larkmeadow, Hoarwood and Hoarwood's dungeon by the
+real transfer. **On screen** is from the transfer to the new zone being visible: the later of the hero's first frame,
+the end of any long frame that began by then, and the overlay going. Records:
+`docs/playtest/runs/zone-change/{before,after,after-no-preload}/`. Base is `e2bc5cb0` with only the timing marks added.
+
+### Where the time went (base)
+
+| Part of a first change | Measured | How |
+| --- | --- | --- |
+| Fetch | the ticket call, 25-90 ms. No asset is fetched or decoded: figures, ground and sound are made in the page. The new sim worker's first message came 15-19 ms after it was made (debug-server run) | API call times, `Worker` wrapper |
+| Figure link (ANGLE's threads) | about 0.8 s for a zone with one new figure, with the old zone's last picture up | `warmed` mark: the warm-up draws as soon as the program is linked |
+| Figure first draw (GPU process) | the one frame of 0.70-0.80 s: no script in its long animation frame, nothing in the page's WebGL calls | frame gaps, LoAF, hitch log |
+| Texture upload | the ground's `texSubImage2D` calls, 1-3 ms of main-thread time in all | WebGL call timing (debug-server run) |
+| Scene and ground build | engine up 15-20 ms after the warm-up, the hero in a frame about 15 ms later; ground generation about 100 ms of script over some 30 frames (2 chunks a frame), no long frame from it | marks, a V8 CPU profile |
+| HUD | no long frame with HUD script | LoAF |
+| Dungeon | **13.2 s** of warm-up: a dungeon warmed every figure in the game (32 more first draws; long frames up to 2.0 s) | marks, hitch log |
+
+A first run against **debug** servers read 3.3-3.4 s for the same first changes: about 1.7 s of that was the debug
+game server building the new zone's room (`zone room started` in its log). With optimized servers, as deployed, that
+wait is not there. `smooth-play`, which earlier sections timed zone changes with, runs debug servers
+too, so its first-change times include it.
+
+### Before and after
+
+Milliseconds to the new zone on screen; two runs where two are given.
+
+| Change | Before | After | After, compiles ahead off (1 run) | Longest frame, before / after |
+| --- | --: | --: | --: | --: |
+| First into Larkmeadow | 1731, 1683 | **895, 947** | 1732 | 767-800 / 700-717 |
+| First into Kitefield | 1517, 1578 | **1032, 1046** | 1713 | 700-733 / 683 |
+| First into the dungeon | 15 221 (1 run) | **1833, 1893** | 1951 | 2017 / 717-733 |
+| First into Hoarwood (nothing new to build) | 81 (1 run) | 66, 71 | 81 | under 50 |
+| Later changes | 49-60 | 60-71 | 64, 67 | one of 217 before; none in the two `after` runs (one of 83 with compiles ahead off) |
+
+- **Rebased** onto `a237dbc0` (with #317, #318 and #319), one more run: Larkmeadow 918, Kitefield 1063, the dungeon
+  1873, the others 66-68; no frame over 34 ms in any stay. In the 5 s after the third change, already on screen, one
+  frame of 150 ms (the base had its 217 ms one on the same change in one run). Its cause was not looked into.
+- **The long frame that is left** is the new figure's first draw, one call in the GPU process. The page cannot paint
+  through it. What stays on the screen is now the overlay: a CDP screencast of an `after` run shows it held through the
+  freeze ([overworld](playtest/runs/zone-change/after/held-overworld.jpg),
+  [dungeon](playtest/runs/zone-change/after/held-dungeon.jpg)). Before, it was the old zone's last picture.
+- **Compiles ahead** take the link out of the next change (about 0.7-0.8 s) when the player stayed long enough: 8 s,
+  then about a second a figure. A change made sooner, or to a zone that is not beside the last, is as in the "off"
+  column. The dungeon has none (its door's theme is not looked at ahead).
+- **In play** no frame over 34 ms came in any 30 s stay after a change, with the compiles ahead on (seven stays in each
+  of two runs) or off. The hero stood still; combat during a compile was not measured.
+- **Quick changes** show no overlay. An early build showed it for 47 ms when a ticket took 246 ms; it now stays down
+  once the zone is in view.
+- **ANGLE's OpenGL back end** (`E2E_CHROME_ARGS=--use-angle=gl`, the same machine, standing in for a Mac or a phone;
+  one run, 5 s stays): every change on screen in 62-154 ms, no frame over 50 ms, no overlay. Its hero-list entry, 8 s
+  after the list showed, had frames of 0.9-1.35 s while 48 figures were first drawn. That loop is unchanged: slicing it
+  by script time was tried and did nothing (the loop's script fits one 8 ms slice, the cost is in the GPU process). No
+  base run was made for that entry.
+
+### Not covered
+
+The hero list's entry (issue #309; about 0.5 s here after 8 s on the list, with a 283 ms frame, the same before and
+after). A new hero who goes straight in, before the title has warmed anything: the Windows check's 3.4 s script frame
+came on such an entry, and was neither reproduced nor changed here. Lairs, rifts and arenas were not played (their
+lists have a unit test). A real network, a real Mac or phone, Intel or NVIDIA GPUs, Edge, Firefox, Safari.
+
 ## Remote entities under jitter (2026-12-01)
 
 Occasional stutter of monsters and other players: the client drew remote entities a fixed 2 ticks behind the ping

@@ -844,6 +844,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'social.error.friendPending': 'Đã có một lời mời kết bạn giữa hai bạn đang chờ.',
   'social.error.realm': 'Nhân vật đó ở máy chủ khác.',
   'zone.travel.going': 'Đang di chuyển…',
+  'zone.loading.entering': 'Đang vào {zone}',
+  'zone.loading.unnamed': 'Đang vào vùng mới…',
   'zone.float.absorbed': 'Chặn {n}',
   'zone.recall.start': 'Dịch chuyển sau {seconds} giây. Hãy đứng yên.',
   'zone.recall.cancelled': 'Đã hủy dịch chuyển. Bạn không mất vàng.',
