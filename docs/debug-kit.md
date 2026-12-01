@@ -136,6 +136,7 @@ pnpm e2e market --headed       # show the browsers
 pnpm e2e market --keep         # leave the stack up (ports are printed; remove the rbe2e-* containers yourself)
 pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are already built with the feature
 E2E_LOCALE=vi pnpm e2e story-ch1  # players in Vietnamese (default en) unless the flow names a language
+E2E_ONLY='Rotated mode' pnpm e2e mobile  # only the steps whose title matches (flows whose steps stand alone)
 E2E_WEB=build pnpm e2e market   # the production web bundle under vite preview (default dev; a flow may ask: mobile does)
 E2E_WEB=build E2E_MINIFY=0 ...  # the same bundle unminified: function names in a profile (perf-bench PERF_PROFILE=1)
 ```
