@@ -1,5 +1,26 @@
 # Decisions
 
+## Drop lifetimes by rarity, a cap per owner, and the killer's claim on a red name's gear (2026-12-01)
+
+Every item lay on the ground 10 minutes and everything else 2, whatever it was, and a red name's dropped gear was
+public the moment it fell. Now (`loot.rs`):
+
+- **Life by what it holds** (`life_of`): gold, materials and tonics 2 min; an item by rarity, common 2, magic 5,
+  rare 10, legendary and unique 20 min; a mount 20 min whatever its rarity. A kept drop (a satchel) still never goes.
+  Common gear goes faster than before (it was 10 min): it is the bulk of the pool and worth little.
+- **A warning** (`Drop::expiring`): in its last minute a drop carries `zflags::EXPIRING`, which reuses GUARD's bit
+  (only monsters set GUARD; the kind tells them apart, as for `MOUNTED`). Its label blinks, and the owner's rare or
+  better item starting to fade raises one toast. Zone wire fingerprint `…001a`; no layout change.
+- **At most 80 unkept drops per owner** (`OWNER_DROPS`): the next one evicts the owner's least worth drop (gold,
+  materials and tonics first, then items by their life), the oldest of equal worth; a new drop worth less than all
+  of them is refused. One player farming fast can no longer fill the shared 1024 pool for the whole instance.
+- **The killer's claim** (`scatter_pk`, §15.5): a red name's dropped gear is the player killer's for 30 s
+  (`PK_PRIORITY`), then public; a guard's kill, or the killer leaving, makes it public at once. It lasts at least
+  10 min (`PK_LIFE`). M9 said "public": a passer-by could take what someone else had just fought for.
+
+Not done (later): a lost-and-found mail for a rare item that vanished, and client loot options. Sim, wire flag and
+client only; no content or save change.
+
 ## A monster's ground cloud is damage over time to the class resource (2026-12-01)
 
 A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider
@@ -3990,7 +4011,8 @@ Not in the reference or the spec (tune with the vendor content, P18):
   the UTC day, at the character's level, so a level-up also rerolls it.
 - Alchemist refill: 3, 9, 27, 81 or 243 gold per charge by tonic tier. A timed boon costs 1 gold per 10 s.
 - Tonic tier costs are constants in `vendors.rs` (the reference's `TONIC_TIERS`), not content yet.
-- A discarded item despawns after 600 s like any item (the reference keeps it): the 1024-drop pool is shared.
+- A discarded item despawns like any item (the reference keeps it): the 1024-drop pool is shared. Since drop
+  lifetimes (2026-12-01) that is by its rarity.
 - A full drop pool refuses new drops. A satchel that does not fit leaves the gold in the purse.
 
 Left for later phases:

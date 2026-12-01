@@ -1084,6 +1084,21 @@ body.touch #target .who > .dim {
   color: var(--ink);
   border-style: dashed;
 }
+/* A drop with a minute left before it vanishes blinks (drop lifetimes, docs/decisions.md). */
+.np.loot.fading {
+  animation: loot-fading 0.9s steps(2, jump-none) infinite;
+}
+@keyframes loot-fading {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np.loot.fading {
+    animation: none;
+    opacity: 0.55;
+  }
+}
 .np.loot.usable::before {
   content: '✓ ';
   font-weight: 700;

@@ -1,7 +1,9 @@
 // Ported from Brushwild (MIT) src/game/systems/loot.ts — see THIRD_PARTY_NOTICES.md
 //! Loot (`docs/specs/mmo.md` §8.3 step 7, M9, §13.4): personal drop rolls for every avatar that
 //! earns a kill, the drop pool, magnets, pickups and despawn. A drop is visible to its owner
-//! only (`owner`, or [`NONE`] for a public drop).
+//! only (`owner`, or [`NONE`] for a public drop). A drop lasts by what it holds ([`life_of`]),
+//! warns its owner a minute before it goes ([`Drop::expiring`]), and one owner keeps at most
+//! [`OWNER_DROPS`] on the ground (`docs/decisions.md`, drop lifetimes).
 
 use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::common::{ItemKind, MonsterRank, Rarity};
@@ -30,9 +32,22 @@ pub const MAGNET: f32 = 4.0;
 pub const REACH: f32 = 0.85;
 /// An item drop is taken when its owner asks for it this close (`dist < 2` for items).
 pub const ITEM_RANGE: f32 = 2.0;
-/// Items stay this long; everything else half of it (600 s and 120 s in `loot.ts`).
-pub const ITEM_LIFE: f32 = 600.0;
+/// Gold, materials and tonics stay this long (120 s in `loot.ts`).
 pub const LIFE: f32 = 120.0;
+/// An item's life by rarity: common 2 min, magic 5, rare 10, legendary and unique 20. A mount
+/// stays as long as a unique, whatever its rarity.
+pub const ITEM_LIFE: [f32; 5] = [120.0, 300.0, 600.0, 1200.0, 1200.0];
+/// The longest an item stays (a mount, a unique).
+pub const ITEM_LIFE_MAX: f32 = 1200.0;
+/// A drop this close to its end is flagged `EXPIRING` for its label to blink.
+pub const WARN_LEFT: f32 = 60.0;
+/// The most drops one owner keeps on the ground; the next one evicts its least worth, oldest
+/// first (kept drops are not counted and never evicted).
+pub const OWNER_DROPS: usize = 80;
+/// The equipment a red name drops on a player kill is the killer's alone this long, then public.
+pub const PK_PRIORITY: f32 = 30.0;
+/// A red name's dropped equipment stays at least this long.
+pub const PK_LIFE: f32 = 600.0;
 
 /// What a drop holds (`LootPayload` of `rules/loot.ts`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,6 +106,18 @@ pub struct Drop {
     /// Gold its owner lost on a death (`satchel` in `stakes.ts`).
     pub satchel: bool,
     warned: bool,
+    /// Seconds it lasts ([`life_of`]), unless `keep`.
+    pub life: f32,
+    /// The age at which it turns public (a red name's drop for its killer), 0 for never.
+    pub public_at: f32,
+}
+
+impl Drop {
+    /// A minute or less left before it despawns (`zflags::EXPIRING`).
+    #[inline]
+    pub fn expiring(&self) -> bool {
+        !self.keep && self.life - self.age <= WARN_LEFT
+    }
 }
 
 /// The drop pool and, per avatar, the item it asked to pick up.
@@ -131,6 +158,34 @@ pub(crate) fn take_uid(w: &mut ZoneWorld) -> u64 {
     let uid = w.next_uid;
     w.next_uid = w.next_uid.wrapping_add(1);
     uid
+}
+
+/// How long a drop of `payload` lasts: [`LIFE`] for gold, materials and tonics, [`ITEM_LIFE`] by
+/// rarity for an item, [`ITEM_LIFE_MAX`] for a mount.
+pub fn life_of(w: &ZoneWorld, payload: &DropPayload) -> f32 {
+    match payload {
+        DropPayload::Item(it) => {
+            let mount =
+                w.db.item_bases
+                    .get(it.base.index())
+                    .is_some_and(|b| b.kind == ItemKind::Mount);
+            if mount {
+                ITEM_LIFE_MAX
+            } else {
+                ITEM_LIFE[(it.rarity as usize).min(ITEM_LIFE.len() - 1)]
+            }
+        }
+        _ => LIFE,
+    }
+}
+
+/// What a drop is worth to the owner cap: 0 for gold, materials and tonics, its life for an item
+/// (longer for a rarer one, the longest for a mount).
+fn worth(d: &Drop) -> f32 {
+    match d.payload {
+        DropPayload::Item(_) => d.life,
+        _ => 0.0,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -412,14 +467,29 @@ fn scatter_one_spread(
     x: f32,
     z: f32,
     spread: f32,
-) {
+) -> Option<u32> {
     let ang = w.rng_loot.next_f32() * core::f32::consts::TAU;
     let r = 0.5 + w.rng_loot.next_f32() * spread;
     let (s, c) = sin_cos(ang);
-    spawn(w, payload, owner, x, z, x + c * r, z + s * r, false);
+    spawn(w, payload, owner, x, z, x + c * r, z + s * r, false)
 }
 
-/// `spawn`: places one drop. `keep` drops never despawn. Its id, or `None` when the pool is full.
+/// A red name's dropped equipment (§15.5): `killer`'s alone for [`PK_PRIORITY`] seconds, then
+/// public, and it stays at least [`PK_LIFE`]. With no killer (a guard) it is public at once.
+pub fn scatter_pk(w: &mut ZoneWorld, payload: DropPayload, killer: u16, x: f32, z: f32) {
+    let Some(id) = scatter_one_spread(w, payload, killer, x, z, 1.0) else {
+        return;
+    };
+    if let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id) {
+        d.life = d.life.max(PK_LIFE);
+        if killer != NONE {
+            d.public_at = PK_PRIORITY;
+        }
+    }
+}
+
+/// `spawn`: places one drop. `keep` drops never despawn. Its id, or `None` when the pool is full
+/// or its owner already has [`OWNER_DROPS`] worth more on the ground.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn(
     w: &mut ZoneWorld,
@@ -431,6 +501,11 @@ pub fn spawn(
     tz: f32,
     keep: bool,
 ) -> Option<u32> {
+    let life = life_of(w, &payload);
+    if owner != NONE && !keep && !owner_room(w, owner, &payload, life) {
+        w.drops.dropped = w.drops.dropped.saturating_add(1);
+        return None;
+    }
     if w.drops.list.len() >= MAX_DROPS {
         w.drops.dropped = w.drops.dropped.saturating_add(1);
         return None;
@@ -449,10 +524,45 @@ pub fn spawn(
         keep,
         satchel: false,
         warned: false,
+        life,
+        public_at: 0.0,
     });
     w.events
         .push(loot_event(ZoneEventKind::LootDropped, owner, id, &payload).at(x, z));
     Some(id)
+}
+
+/// Makes room for one more drop of `owner` under [`OWNER_DROPS`]: at the cap it evicts the
+/// owner's least worth drop that is not kept, the oldest of equal worth, unless the new one is
+/// worth less still. `false` when the new one is refused.
+fn owner_room(w: &mut ZoneWorld, owner: u16, payload: &DropPayload, life: f32) -> bool {
+    let mut count = 0;
+    let mut low = usize::MAX;
+    let mut low_worth = f32::MAX;
+    for (i, d) in w.drops.list.iter().enumerate() {
+        if d.owner != owner || d.keep || d.satchel {
+            continue;
+        }
+        count += 1;
+        let v = worth(d);
+        // The list is in spawn order: the first of a worth is the oldest.
+        if v < low_worth {
+            low_worth = v;
+            low = i;
+        }
+    }
+    if count < OWNER_DROPS {
+        return true;
+    }
+    let new_worth = if payload.is_item() { life } else { 0.0 };
+    if low == usize::MAX || new_worth < low_worth {
+        return false;
+    }
+    let gone = w.drops.list.remove(low);
+    if w.drops.wanted[usize::from(owner)] == gone.id {
+        w.drops.wanted[usize::from(owner)] = 0;
+    }
+    true
 }
 
 /// `Loot.chest`: scatters `rank` loot of `level` around `(x, z)` for `owner`, without the
@@ -519,6 +629,10 @@ pub fn run(w: &mut ZoneWorld) {
         d.z += (d.tz - d.z) * glide;
         let item = d.payload.is_item();
         let mut gone = false;
+        if d.public_at > 0.0 && d.age >= d.public_at {
+            d.owner = NONE;
+            d.public_at = 0.0;
+        }
         if d.age > 0.45 {
             if d.owner != NONE {
                 let owner = d.owner;
@@ -547,7 +661,7 @@ pub fn run(w: &mut ZoneWorld) {
                 }
             }
         }
-        if !gone && !d.keep && d.age > if item { ITEM_LIFE } else { LIFE } {
+        if !gone && !d.keep && d.age > d.life {
             gone = true;
         }
         if gone {
@@ -668,9 +782,20 @@ pub fn want(w: &mut ZoneWorld, a: usize, id: u32) {
     }
 }
 
-/// Removes every trace of avatar `s` (it left): its drops and its pickup request.
+/// Removes every trace of avatar `s` (it left): its drops and its pickup request. A red name's
+/// drop it had the first claim on turns public instead.
 pub(crate) fn forget(w: &mut ZoneWorld, s: u16) {
-    w.drops.list.retain(|d| d.owner != s);
+    w.drops.list.retain_mut(|d| {
+        if d.owner != s {
+            true
+        } else if d.public_at > 0.0 {
+            d.owner = NONE;
+            d.public_at = 0.0;
+            true
+        } else {
+            false
+        }
+    });
     let i = s as usize;
     if i < MAX_AVATARS {
         w.drops.wanted[i] = 0;
@@ -685,6 +810,8 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.f32(d.x);
         h.f32(d.z);
         h.f32(d.age);
+        h.f32(d.life);
+        h.f32(d.public_at);
         h.u32(u32::from(d.payload.kind()));
         match d.payload {
             DropPayload::Gold(n) => h.u32(n),

@@ -122,6 +122,9 @@ const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
+/** On a drop, GUARD's bit: a minute or less left (`zflags::EXPIRING`). */
+const ZFLAG_EXPIRING = ZFLAG_GUARD;
+const ZFLAG_PERSONAL = 1 << 10;
 const ZFLAG_PARTY = 1 << 8;
 const ZFLAG_AGGRESSOR = 1 << 6;
 const ZFLAG_SAFE = 1 << 7;
@@ -1947,7 +1950,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === 7 || kind === 9) {
         questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
         // A drop's action word is its payload kind.
-        if (kind === 9) dropLabels.show(slot, e, actionId, scene.player.x, scene.player.z);
+        if (kind === 9) {
+          dropLabels.show(
+            slot,
+            e,
+            actionId,
+            (zflags & ZFLAG_EXPIRING) !== 0,
+            (zflags & ZFLAG_PERSONAL) !== 0,
+            scene.player.x,
+            scene.player.z,
+          );
+        }
       }
       activeEntities.push(e);
     }

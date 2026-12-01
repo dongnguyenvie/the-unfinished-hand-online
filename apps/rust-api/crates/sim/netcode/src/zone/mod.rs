@@ -92,8 +92,8 @@ const _: () = assert!(
 /// block at the end of the `PETS` owner section and gear item slots 56 and 57; sketch soldiers:
 /// the companion id block holds 14 slots an avatar, ids `2240..4032`, and a story companion
 /// takes its avatar's first one; free respec: bit 2 of the progress section's meditation byte,
-/// no layout change).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0019;
+/// no layout change; drop lifetimes: `zflags::EXPIRING` on a drop, no layout change).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_001a;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
