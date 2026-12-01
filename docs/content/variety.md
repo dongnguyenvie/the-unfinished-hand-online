@@ -31,6 +31,9 @@ imported, and every shape is original.
 | `uniques.json` `mark`, `tint`   | the ornament a unique or set piece adds (19 marks) and its pencil           |
 | rarity                          | **accent pencil, line weight, hatching** (below). It never changes the form |
 
+Mounts are the one exception to a silhouette per base: the boss mounts are colour variants of the three mount
+figures (`tint` and `trim`), so they share an icon outline and differ in pencils (`gear-art.test.ts` checks that).
+
 | Rarity    | Accent     | Outline | Hatching |
 | --------- | ---------- | ------- | -------- |
 | common    | tan        | 1×      | none     |
@@ -131,8 +134,8 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
   there.
 - **Recipes** (`recipes.json` `make_<base>`, 35): any smith, from creature materials of the base's country. Magic up
   to level 24, rare above; the item level is the base's level and up. From level 10 they wait on a chapter flag that
-  content really sets: `first_term` for levels 10–44, `overdrawn` for 45–69, `margin` from 70.
-  No content sets `chapter_2`, so no recipe can wait on `low_tide`.
+  content really sets: `first_term` for levels 10–24, `low_tide` for 25–44 (set by `m4_11_odette_on_the_step`),
+  `overdrawn` for 45–69, `margin` from 70.
 
 ### Not done
 

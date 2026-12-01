@@ -53,10 +53,16 @@ test('every base draws at every tier, and each tier has its own silhouette', () 
   });
 });
 
+/** The forms of the mount slot. */
+const MOUNT_FORMS = new Set(['steed', 'stag', 'quillbird']);
+
 test('no two bases share a silhouette', () => {
   const seen = new Map<string, string>();
   content.ITEM_BASE_KEYS.forEach((key, base) => {
-    const shape = outline(gear.itemArt({ base, unique: -1, tier: 0 })!);
+    const art = gear.itemArt({ base, unique: -1, tier: 0 })!;
+    // A mount is a colour variant of its figure (docs/content/variety.md): it must differ in outline or pencils.
+    const mount = MOUNT_FORMS.has(content.ITEM_BASE_ART[base]!.form);
+    const shape = mount ? JSON.stringify(art) : outline(art);
     assert.equal(seen.get(shape), undefined, `${key} looks like ${seen.get(shape)}`);
     seen.set(shape, key);
   });

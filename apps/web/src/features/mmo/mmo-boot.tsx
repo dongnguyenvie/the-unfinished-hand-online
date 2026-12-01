@@ -70,14 +70,29 @@ import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
-import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
+import { TRAVEL_MS, ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
+import { LoadingOverlay } from '../overlay/loading-overlay';
+import { nextFrame, ZoneLoading } from './zone-loading';
+import { ZonePreload } from './zone-preload';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 import { GraphicsLost } from './graphics-ui';
-import { START_ZONE, zoneFigures } from './zone-figures';
+import { neighbourFigures, START_ZONE, zoneFigures } from './zone-figures';
 
 /** Set once the loading screen warmed the figures on ANGLE D3D11: its first-visit line is not shown again. */
 const GFX_WARMED = 'mmo.gfxWarmed';
+
+/** Where a zone change's bar stands (zone-loading.ts) after each step; the figures' warm-up runs between the first two. */
+const LOAD_TICKET = 0.1;
+const LOAD_WARMED = 0.85;
+const LOAD_ENGINE = 0.9;
+/** The overlay never stays longer than this once the engine is up: the zone's own notices must be reachable. */
+const LOAD_GIVE_UP_MS = 15_000;
+/** Ground chunks a frame, usually and while a zone loads (about 1.5 ms of generation and upload each). */
+const GROUND_BUDGET = 2;
+const GROUND_BUDGET_LOADING = 6;
+/** A warm-up's draws are waited for no longer than this. */
+const GPU_WAIT_MS = 10_000;
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -127,6 +142,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const warmFirst = view.heavyFirstDraws;
   /** A zone's figures are being warmed before it starts (the debug kit's hitch log tells those frames apart). */
   let zoneWarming = false;
+  /** The "entering zone" overlay of a zone change, and the neighbours' figures compiled ahead during play (D3D11). */
+  const zoneLoading = new ZoneLoading();
+  const preload = new ZonePreload(view);
+  /** The overlay's line: the zone by name where the content has one (a dungeon's or rift's key is not shown). */
+  const enteringLine = (key: string): string => {
+    const name = zoneLabel(content, key, '');
+    return name ? t('zone.loading.entering', { zone: name }) : t('zone.loading.unnamed');
+  };
   if (warmFirst) {
     // Only the start zone's figures under the loading screen; each zone's own as it loads (zone-figures.ts).
     view.wantFigures(zoneFigures(START_ZONE, ''));
@@ -525,23 +548,66 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     }
   };
 
+  /** Resolves once the GPU has run what was sent so far: a warm-up's draws no longer hold the page. */
+  const gpuDone = async (): Promise<void> => {
+    const done = view.gpuFence();
+    const t0 = performance.now();
+    do await nextFrame();
+    while (!done() && performance.now() - t0 < GPU_WAIT_MS);
+  };
+
   /**
    * D3D11: builds and draws once each figure the zone shows (zone-figures.ts) before it starts, one a frame while each
-   * stalls the page, up to 8 a frame while they come from the browser's cache. A lost context stops it.
+   * stalls the page, up to 8 a frame while they come from the browser's cache, and waits for the GPU to have run them.
+   * With anything to build, a zone change's overlay goes on the screen first (`ZoneLoading.show`; the hero list's entry
+   * has none) and its bar follows. A lost context stops it.
    */
   const warmZone = async (zoneKey: string, heroClass: string): Promise<void> => {
     view.wantFigures(zoneFigures(zoneKey, heroClass));
     zoneWarming = true;
+    const from = view.warmProgress();
+    if (from < 1) await zoneLoading.show();
     let burst = 1;
     let last = performance.now();
     while (view.warmProgress() < 1 && !gfxLost.peek()) {
-      await new Promise<number>((r) => requestAnimationFrame(r));
+      await nextFrame();
       const now = performance.now();
       burst = now - last > 60 ? 1 : Math.min(8, burst * 2);
       last = now;
-      for (let i = 0; i < burst && view.warmNext(); i++);
+      let drawn = 0;
+      while (drawn < burst && view.warmNext()) drawn++;
+      if (drawn > 0) await gpuDone();
+      const done = (view.warmProgress() - from) / Math.max(1e-6, 1 - from);
+      zoneLoading.progress(LOAD_TICKET + (LOAD_WARMED - LOAD_TICKET) * done);
     }
     zoneWarming = false;
+  };
+
+  /**
+   * Takes a zone change's overlay down once the new zone is on the screen (`onScreen`, two frames running), building its
+   * ground faster until then.
+   */
+  const finishLoading = async (zone: MmoZoneHandle): Promise<void> => {
+    const load = zoneLoading.load;
+    view.groundBudget = GROUND_BUDGET_LOADING;
+    const t0 = performance.now();
+    let settled = 0;
+    while (settled < 2 && performance.now() - t0 < LOAD_GIVE_UP_MS) {
+      await nextFrame();
+      // Left meanwhile: whatever came next has the overlay.
+      if (zoneHandle !== zone || zoneLoading.load !== load) return;
+      if (zone.inView()) zoneLoading.holdBack();
+      settled = zone.onScreen() ? settled + 1 : 0;
+    }
+    view.groundBudget = GROUND_BUDGET;
+    performance.mark('zone-change:ready');
+    zoneLoading.end();
+  };
+
+  /** No zone is loading any more, however that came about. */
+  const dropLoading = (): void => {
+    view.groundBudget = GROUND_BUDGET;
+    zoneLoading.end();
   };
 
   const launchTicket = async (c: CharacterSummary, ticket: ZoneTicket): Promise<void> => {
@@ -551,6 +617,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     // has not warmed yet (a quick player can be here first).
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
     else while (view.warmNext());
+    performance.mark('zone-change:warmed');
+    zoneLoading.progress(LOAD_WARMED);
     // Graphics 'auto' settles again for the new zone (issue 170): its scale may move in the zone's first seconds, then
     // holds through play.
     view.settle(true);
@@ -584,6 +652,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
+      // The smith's recipe gates (chapter done, house and reputation) read the journal and the house.
+      const s = social.value;
+      economy.value.storyDone = quests.value.done;
+      economy.value.myHouse = s.myHouse;
+      economy.value.onSmith = () => void s.loadHouse();
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;
@@ -614,6 +687,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         dead.value = d;
       },
       onTransfer: (tr) => {
+        performance.mark('zone-change:start');
+        preload.stop();
+        zoneLoading.begin(enteringLine(tr.zoneKey));
         // The next zone's figures start compiling while the zone fades out and the ticket comes (D3D11).
         if (warmFirst) view.wantFigures(zoneFigures(tr.zoneKey, c.class));
         reconnect.cancel();
@@ -621,6 +697,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         void handleTransfer(tr);
       },
       onLost: (final) => {
+        dropLoading();
         if (!final) {
           // The modal stays up until the player picks: its stale world does not try by itself.
           if (link.value.kind !== 'lost') reconnect.lost();
@@ -630,7 +707,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         leaveToTitle('heroes');
         error.value = t('mmo.zone.disconnected');
       },
-      onBack: () => reconnect.running(),
+      onBack: () => {
+        performance.mark('zone-change:running');
+        reconnect.running();
+      },
       onToggleMenu: () => {
         if (settingsOpen.value) settingsOpen.value = false;
         else menuOpen.value = !menuOpen.value;
@@ -646,6 +726,18 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       onFatal: showFatal,
       onFrameTime: recordFrame,
     });
+    performance.mark('zone-change:engine');
+    zoneLoading.progress(LOAD_ENGINE);
+    const entered = zoneHandle;
+    void finishLoading(entered);
+    // The debug kit can turn the compiles ahead off, to measure with and without them (flows/zone-change.mjs).
+    const noPreload = import.meta.env.VITE_DEBUG_TOOLS === '1' && localStorage.getItem('debug.noPreload') === '1';
+    if (warmFirst && !noPreload) {
+      preload.start(() => {
+        const at = entered.where();
+        return neighbourFigures(ticket.zone.key, c.class, at.x, at.z);
+      });
+    }
     zoneKey = ticket.zone.key;
     zoneName = ticket.zone.name;
     mapOpen.value = false;
@@ -653,13 +745,33 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     requestAnimationFrame(() => zoneHandle?.layout());
   };
 
+  /** Bumped by each transfer, its watchdog and a return to the title: a ticket that comes after is dropped. */
+  let travelRun = 0;
+
   const handleTransfer = async (tr: ZoneTransferInfo): Promise<void> => {
     if (!zoneApi || !activeCharacter) return;
+    const run = ++travelRun;
     const lines = travelLines();
     showToast(lines.going, zoneLabel(content, tr.zoneKey), 3);
     gameAudio.play('travel');
+    // Never a silent wait on a slow or stuck API: a ticket not here in TRAVEL_MS goes the reconnect way (mmo.md §7.2).
+    const slow = setTimeout(() => {
+      if (run !== travelRun) return;
+      travelRun++;
+      zoneHandle?.dispose();
+      zoneHandle = null;
+      // The overlay would cover the reconnect badge.
+      dropLoading();
+      showToast(lines.slow, zoneLabel(content, tr.zoneKey), 4);
+      reconnect.lost();
+    }, TRAVEL_MS);
     try {
       const res = await zoneApi.travel(activeCharacter.id, tr, region);
+      clearTimeout(slow);
+      if (run !== travelRun) return;
+      performance.mark('zone-change:ticket');
+      zoneLoading.title(enteringLine(res.ticket.zone.key));
+      zoneLoading.progress(LOAD_TICKET);
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
@@ -668,6 +780,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       gameAudio.play(prefix === 'ow' ? 'travel:arrive' : prefix === 'rf' ? 'rift:enter' : 'zone:enter');
       if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
+      clearTimeout(slow);
+      if (run !== travelRun) return;
+      dropLoading();
       showToast(errorLine(e), '', 4);
       zoneHandle?.dispose();
       zoneHandle = null;
@@ -688,9 +803,15 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     resume: (ticket) => zoneHandle?.reconnect(ticket) ?? false,
     relaunch: async (ticket) => {
       if (!activeCharacter) return;
+      preload.stop();
+      zoneLoading.begin(enteringLine(ticket.zone.key));
       zoneHandle?.dispose();
       zoneHandle = null;
-      await launchTicket(activeCharacter, ticket);
+      // A failed try leaves the badge and what it says in view.
+      await launchTicket(activeCharacter, ticket).catch((e: unknown) => {
+        dropLoading();
+        throw e;
+      });
     },
     trying: (tries, max) => {
       link.value = { kind: 'trying', tries, max };
@@ -700,6 +821,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       showToast(zoneLabel(content, zoneKey, zoneName), '', 2);
     },
     giveUp: (e) => {
+      dropLoading();
       if (!e) {
         // The tries ran out: the stale world stays drawn under a modal that asks (Reconnect, Reload).
         link.value = { kind: 'lost' };
@@ -723,7 +845,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     error.value = '';
     try {
       activeCharacter = c;
+      performance.mark('zone-change:start');
       const ticket = await zoneApi.enter(c.id, region ? { region } : {});
+      performance.mark('zone-change:ticket');
       await launchTicket(c, ticket);
     } catch (e) {
       activeCharacter = null;
@@ -736,7 +860,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   };
 
   const leaveToTitle = (nextStep: MmoTitleStep): void => {
+    travelRun++;
     reconnect.cancel();
+    preload.stop();
+    dropLoading();
     link.value = { kind: 'up' };
     zoneHandle?.dispose();
     zoneHandle = null;
@@ -782,6 +909,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       }
     },
   };
+
+  /** Alone, so that the bar's steps do not draw the whole shell again. */
+  function ZoneEntering() {
+    const s = zoneLoading.state.value;
+    return s && <LoadingOverlay title={s.title} share={s.share} testId="zone-loading" />;
+  }
 
   function MmoShell() {
     const s = social.value;
@@ -1101,6 +1234,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           />
         )}
         {accountOpen.value && <AccountPanel auth={auth} onClose={() => (accountOpen.value = false)} />}
+        <ZoneEntering />
         {hud.screen.value === 'game' && link.value.kind === 'trying' && <ReconnectBadge state={link.value} />}
         {hud.screen.value === 'game' && link.value.kind === 'lost' && (
           <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />

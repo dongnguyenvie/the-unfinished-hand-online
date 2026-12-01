@@ -61,6 +61,17 @@ fn revive(w: &mut ZoneWorld, a: usize) {
     } else {
         (hx, hz)
     };
+    revive_at(w, a, x, z);
+}
+
+/// The debug kit's revive: where the avatar fell, at once.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn revive_here(w: &mut ZoneWorld, a: usize) {
+    let mv = w.avatars.mv[a];
+    revive_at(w, a, mv.x, mv.z);
+}
+
+fn revive_at(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
     {
         let mv = &mut w.avatars.mv[a];
         mv.x = x;

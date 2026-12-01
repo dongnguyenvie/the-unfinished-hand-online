@@ -17,7 +17,7 @@ use crate::zone::state::MonsterRef;
 use crate::zone::systems::behaviors::{self, Blast, Partner};
 use crate::zone::systems::skills::{self, CastCtx};
 use crate::zone::systems::{combat, pets, pvp};
-use crate::zone::world::ZoneWorld;
+use crate::zone::world::{ZoneWorld, blast_flags};
 
 /// Glyphs on the ground of one zone.
 pub const MAX_GLYPHS: usize = 256;
@@ -328,7 +328,15 @@ pub(crate) fn land(w: &mut ZoneWorld, blast: &Blast, wording: Wording) {
     let a = usize::from(ctx.owner);
     let k = w.skills.keys;
     let element = wording.word.element();
-    behaviors::blast_event(w, ctx.owner, blast.x, blast.z, blast.r, element);
+    behaviors::blast_event(
+        w,
+        ctx.owner,
+        blast.x,
+        blast.z,
+        blast.r,
+        element,
+        blast_flags::WORD,
+    );
     let tags = [SkillTag::Area, behaviors::element_tag(element)];
     let coef = ctx.val(k.coef_word) * blast.mult;
     let (annotated, marked) = (w.skills.annotated, w.skills.marked);

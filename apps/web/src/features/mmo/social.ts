@@ -249,6 +249,8 @@ export class Social {
   /** Friend requests the player put aside for now (the notice hides; the panel still lists them). */
   readonly friendDismissed = signal<readonly string[]>([]);
   readonly house = signal<HouseView | null>(null);
+  /** This character's house alone (the smith's house recipes), undefined until read. */
+  readonly myHouse = signal<CharacterHouse | null | undefined>(undefined);
   /** The player whose menu is open. */
   readonly pick = signal<PlayerPick | null>(null);
   /** The person whose Details card is open (client.md §11.2), or null. */
@@ -876,8 +878,18 @@ export class Social {
     try {
       const [mine, cup] = await Promise.all([this.api.house(this.characterId), this.api.houseCup()]);
       this.house.value = { mine, cup };
+      this.myHouse.value = mine;
     } catch (e) {
       showToast(socialErrorLine(e), '', 4);
+    }
+  }
+
+  /** Reads this character's house quietly (no panel, no toast): a failure keeps the last answer. */
+  async loadHouse(): Promise<void> {
+    try {
+      this.myHouse.value = await this.api.house(this.characterId);
+    } catch {
+      // The server still checks the house when crafting.
     }
   }
 

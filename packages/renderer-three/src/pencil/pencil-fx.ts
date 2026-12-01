@@ -635,6 +635,13 @@ export class PencilFx {
     this.scatter(kind.bit, x, y, z, n, kind.bitColor ?? color, kind.gravity, kind.rise);
   }
 
+  /** A drawn cut across a struck figure at (x, y, z): the story companion's blow. */
+  stroke(x: number, y: number, z: number, color: Vec3): void {
+    const o = this.stamp(1.2, 0.28, color);
+    o.rot = Math.random() * 6;
+    this.spawn('slash', x, y, z, o);
+  }
+
   /** An elite's or a boss's death at (x, z) on the ground at `y` (§4.4). */
   killBurst(x: number, y: number, z: number, boss: boolean): void {
     const k = boss ? 1.5 : 1;

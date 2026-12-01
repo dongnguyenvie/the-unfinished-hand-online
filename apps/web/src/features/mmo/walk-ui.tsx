@@ -1,5 +1,6 @@
 // Auto-walk's HUD (docs/specs/client.md §9.6): the "Auto-walking to X" badge with its cancel button, and the choice
 // a map pin offers (walk there, only show the way, remove it).
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from '../../shared/i18n';
 import type { AutoWalk } from './auto-walk';
 
@@ -51,7 +52,14 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
   );
 }
 
-/** The pin's choice, over the point (x, y) CSS pixels inside the map's canvas box; with `side` (touch mode), inside
+/** Gap in CSS px between the pin's point and the choice above it (clears the pin's teardrop), below it, and the map's
+ *  edge. */
+const PIN_ABOVE = 30;
+const PIN_BELOW = 14;
+const MAP_EDGE = 6;
+
+/** The pin's choice, over the point (x, y) CSS pixels inside the map's canvas box, or under it when the map has no
+ *  room above, and kept inside the box sideways; with `side` (touch mode), inside
  *  the map away from the pin instead: held sideways in the top corner on `side`, upright as a bar along `edge` (mmo.css),
  *  so it covers neither the pin nor the map's buttons and never runs out of the map. Its ✕ only closes it: the pin
  *  stays, and a tap on it (or the side list's pin row) asks again. */
@@ -70,14 +78,34 @@ export function PinChoice({
   edge: 'top' | 'bottom';
   onDone(): void;
 }) {
-  if (!walk.pinAsk.value || !walk.pin.value) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const open = walk.pinAsk.value && walk.pin.value !== null;
+  // Placed once laid out (before paint), from the choice's own size and the map box's.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const map = el.offsetParent as HTMLElement | null;
+    if (side || !map) {
+      el.style.left = '';
+      el.style.top = '';
+      return;
+    }
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const above = y - PIN_ABOVE - h;
+    const top = above >= MAP_EDGE ? above : Math.min(y + PIN_BELOW, map.clientHeight - h - MAP_EDGE);
+    const left = Math.min(x - w / 2, map.clientWidth - w - MAP_EDGE);
+    el.style.left = `${Math.max(MAP_EDGE, left)}px`;
+    el.style.top = `${Math.max(MAP_EDGE, top)}px`;
+  }, [x, y, side, open]);
+  if (!open) return null;
   return (
     <div
+      ref={box}
       class={side ? `plate mmo-pin-choice at-${side} edge-${edge}` : 'plate mmo-pin-choice'}
       role="dialog"
       aria-label={t('walk.pin.title')}
       data-testid="pin-choice"
-      style={side ? undefined : { left: `${x}px`, top: `${y}px` }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div class="pin-head">

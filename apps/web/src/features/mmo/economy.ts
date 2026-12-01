@@ -1,7 +1,7 @@
 // The economy state of the open zone (mmo.md §9, §13; P29): the bag, worn gear, buy-back, vendor stock, material and
 // gem counts, attributes and mastery ranks, decoded from the `OwnerGear` stream, and the calls that change them.
 // `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
-import { signal, batch } from '@preact/signals';
+import { signal, batch, type ReadonlySignal } from '@preact/signals';
 import { content } from '@repo/contract';
 import {
   GEAR_CODEX_WORDS,
@@ -97,6 +97,9 @@ export const ROLE = {
   clerk: 7,
 } as const;
 
+/** `ROLE` of each `SiteNpcRole` index, the roles a generated town's NPCs have. */
+const SITE_ROLE: readonly number[] = [ROLE.alchemist, ROLE.warden, ROLE.smith, ROLE.stash, ROLE.tinker];
+
 export const RARITY_CLASS = ['common', 'magic', 'rare', 'legendary', 'unique'] as const;
 export const ATTR_KEYS = ['might', 'grace', 'vigor', 'mind'] as const;
 
@@ -142,7 +145,13 @@ export interface ForgeNote {
 /** `CraftOp::Upgrade` in an `OpResult` event. */
 const OP_UPGRADE = 0x0404;
 
-/** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
+/** The house a recipe asks for, as the house panel reads it. */
+export interface HouseStanding {
+  house: string;
+  reputation: number;
+}
+
+/** The one sheet open over the zone; `tier`, `rift` and `ladder` are the endgame's (endgame-ui.tsx). */
 export type Panel =
   '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder' | 'companion';
 export type ShopTab = 'buy' | 'sell' | 'craft';
@@ -225,6 +234,8 @@ export interface EconomyZone {
   send(action: ZoneAction): void;
   /** The NPC's content id (`NPC_KEYS` index), -1 before its info came. */
   npcDef(slot: number): number;
+  /** A generated site's NPC: its `SiteNpcRole` index (alchemist, warden, smith, stash, tinker); else -1. */
+  siteRole(slot: number): number;
   npcName(slot: number): string;
 }
 
@@ -276,6 +287,13 @@ export class Economy {
   /** The last upgrade's outcome, shown at the forge until the item or the panel changes. */
   readonly forgeNote = signal<ForgeNote | null>(null);
   private upgrading: { uid: string; before: number } | null = null;
+  /** The quests this character finished (the journal's set, wired at boot): a recipe of a chapter opens with the
+   *  quest that sets the chapter's done flag (`CHAPTER_DONE_QUEST`). */
+  storyDone: ReadonlySignal<ReadonlySet<number>> = signal(new Set<number>());
+  /** This character's house and reputation (wired at boot), null with none, undefined while not read. */
+  myHouse: ReadonlySignal<HouseStanding | null | undefined> = signal(undefined);
+  /** Called when a smith opens, so the house and reputation are read again. */
+  onSmith: () => void = () => {};
 
   /** The hero's `CLASS_KEYS` row: it decides which mastery boards the hero may spend on. */
   readonly classRow: number;
@@ -423,7 +441,7 @@ export class Economy {
     const zone = this.zone;
     if (!zone) return false;
     const def = zone.npcDef(slot);
-    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1;
+    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : (SITE_ROLE[zone.siteRole(slot)] ?? -1);
     if (role === ROLE.clerk || role === ROLE.stash) {
       this.beginNpc(slot, role);
       this.marketTab.value = 'browse';
@@ -437,6 +455,7 @@ export class Economy {
       this.shopTab.value = role === ROLE.jeweller ? 'craft' : 'buy';
       this.panel.value = 'shop';
       if (role !== ROLE.jeweller) zone.send({ kind: 'shop', npc: slot });
+      if (role === ROLE.smith) this.onSmith();
       return true;
     }
     if (role === ROLE.sage) {

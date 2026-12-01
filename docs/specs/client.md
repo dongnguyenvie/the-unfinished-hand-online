@@ -1789,7 +1789,8 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
     wall: it is refused with a toast.
   - The pin shows on the map (a teardrop), on the minimap (a sun blip) and in the world (a pencil pin over a ring).
   - A small choice offers "walk there", "just show the way" and "remove", with a ✕ that only closes it (the pin
-    stays). With a mouse it sits over the pin. In touch mode it sits inside the map away from the pin, never off it
+    stays). With a mouse it sits over the pin, or under it when the map has no room above (a pin near the top
+    edge), and is kept inside the map sideways. In touch mode it sits inside the map away from the pin, never off it
     or over the zoom buttons: held sideways (and in rotated mode, a landscape viewport) in the top corner on the side
     away from the pin; upright (§9.5) as a bar across the map along the edge away from the pin, its title and ✕ on
     one line and the answers under them, stopping short of the zoom buttons at the top. Its buttons are 38 px tall.
@@ -2058,6 +2059,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
   (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
   that, up to 64. Labels take no pointer.
+- **Showing** (issue 303, `features/mmo/drop-visibility.ts`): in the default **Auto** mode a label shows by itself for
+  `SHOW_FOR` (8 s) after its drop was first seen, counted from the latest drop of its group (a drop that joins a pack
+  starts its time again), then fades out over `FADE` (0.3 s): a CSS opacity transition, written by a frame only when it
+  changes. After that a label shows while the player asks for labels: the Alt key is held (`keys.showLabels`; `AltLeft`
+  and `AltRight` in `mmo-zone.ts`, prevented on both key events so Windows keeps its menu bar), the mouse is on a drop
+  of its group (the figure under the pointer, found at input rate by `pickEntity` on a pointer move, cleared on
+  `pointerleave`), or, on a touch screen, the **Drop labels** row of the touch menu is on (`touchLabels`, for this page
+  only). **Always on** keeps every label on (the behaviour before the issue). **Only when held** never shows a label by
+  itself. Legendary, unique and set gear follow the same rule: their beam and minimap mark (§10.3) already hold the
+  eye, and one time for all keeps the rule plain. A label that is not shown takes no place in the stacking.
 - **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
   an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
   material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and
@@ -2070,6 +2081,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 - **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
   base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
+- **About to vanish.** A drop with a minute or less left carries `zflags::EXPIRING` (GUARD's bit, read on a drop
+  only): its label takes the `fading` class and blinks (a steady dim with reduced motion). When the hero's own
+  (personal) rare or better item starts to fade, a toast says so (`mmo.loot.fading`), at most one per ~10 s. Lifetimes
+  are the server's ([mmo.md §8.3](mmo.md) step 7).
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 
@@ -2275,14 +2290,30 @@ that paper too, so no blank colour shows before or after it.
   on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
   draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
   stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
-  (`launchTicket`: behind the hero list, or the paper the last zone faded to; a transfer starts the compiles as the zone
-  fades out); a dungeon, rift or lair has no such data and warms every figure. The zone itself never warms; a figure
-  that no list named (an event's own spawns, another player's companion) compiles when it first shows and is drawn
-  once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
+  (`launchTicket`: behind the hero list, or a zone change's overlay, below; a transfer starts the compiles as the zone
+  fades out) and waits for the GPU to have run those draws (a fence, `view.gpuFence()`). An instance warms what it can
+  hold: a dungeon or raid its theme's roster, boss and what they summon (`DELVE_MONSTERS`), a rift both themes' (its key
+  names none), a lair its boss and summons (`LAIR_MONSTERS`), an arena no monsters; the jail and event instances still
+  warm every figure. The zone itself never warms; a figure that no list named (a quest's or an event's own spawns,
+  another player's companion) compiles when it first shows and is drawn once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
   screen goes after the two frames and the title warms the rest one at a time, each at least twice the stall the last
   one caused; entering a zone warms whatever is left at once. The bar runs
   to 100 % (at least 4 bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it
   runs once the game does. `?world` and `?bestiary` call it when their boot returns.
+- **Zone change** (`features/mmo/zone-loading.ts`, `features/overlay/loading-overlay.tsx`): a transfer or a
+  reconnect's relaunch has an "entering <zone>" overlay in this screen's style (the zone's content name, or a plain line
+  where there is none; the bar and %). It goes up at once when the zone has figures to build, and the first draw waits
+  three frames for it to be painted: such a draw holds the page, so what is on the screen then stays. Otherwise it goes
+  up only if the change takes over 400 ms, and never once the new zone is in view. It goes when the hero has been in a
+  frame and the ground around it is built, two frames running (the zone builds 6 ground chunks a frame until then, 2
+  afterwards; a dungeon waits for its own ground), or 15 s after the engine started, whatever the zone shows, and at
+  once when the link drops or the change fails. `LoadingOverlay` takes only a line and a share, for other loads. The
+  hero list's entry has no overlay (issue #309).
+- **Compiles ahead** (`features/mmo/zone-preload.ts`, ANGLE D3D11 only): 8 s into a zone, the figures of the four
+  zones beside it that it does not show itself (`neighbourFigures`, the side nearest the hero first, 12 at most for
+  each zone entered) are compiled one at a time when the page is idle (`view.preloadFigure`). Nothing is drawn: their
+  first draws come with that zone's own warm-up. Nothing is fetched for a zone: figures, ground and sound are made in
+  the page, and the sim's worker and wasm come from the browser's cache.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the
   cache) removes the screen at once, so at most a faint flash shows.
 - **Rotated mode (§9.5):** the host (an upright touch page that chose it) turns its screen like the frame. The frame's
@@ -2303,8 +2334,8 @@ that paper too, so no blank colour shows before or after it.
 - **API** (`boot-loader.ts`, for the app): `progress(phase, share)`, `done()`, `fail(reason | null, detail?)` (false
   when the screen is gone), `up`. A page without the screen gets a stand-in that does nothing. A new phase is a row in
   `PHASES`, a `boot.step.*` key in both locales and a name in `BootPhase`.
-- **Not counted:** the sim's wasm and the zone's textures load at zone entry, after the title, so they are not part of
-  this screen (the zone has its own entry wait).
+- **Not counted:** the sim's wasm loads and the zone's ground textures are made at zone entry, after the title, so they
+  are not part of this screen (the zone has its own entry wait).
 - **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
   reduced motion, Windows user agents), `pnpm e2e first-visit` and, on Windows, `pnpm e2e smooth-play` (cold and warm
   visits in the installed Chrome and Edge, the sign-in, the realm card and minutes of play with the hitch log).

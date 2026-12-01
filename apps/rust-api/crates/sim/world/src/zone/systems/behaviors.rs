@@ -792,12 +792,23 @@ fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f
     pvp::hit_avatar(w, a, b, base, ctx.element, tags, ctx.more, ctx.crit);
 }
 
-pub(crate) fn blast_event(w: &mut ZoneWorld, a: u16, x: f32, z: f32, r: f32, el: Element) {
+/// A Blast event with `flags` ([`crate::zone::world::blast_flags`]): a blow of the caster's that
+/// is not a Word going off carries 0.
+pub(crate) fn blast_event(
+    w: &mut ZoneWorld,
+    a: u16,
+    x: f32,
+    z: f32,
+    r: f32,
+    el: Element,
+    flags: u8,
+) {
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Blast, a, crate::zone::state::NONE)
             .at(x, z)
             .ab(r, 0.0)
-            .value(el as u32),
+            .value(el as u32)
+            .flags(flags),
     );
 }
 
@@ -859,7 +870,7 @@ pub(crate) fn explode(
         }
         None => (w.avatars.mv[a].x, w.avatars.mv[a].z),
     };
-    blast_event(w, a as u16, x, z, radius, element);
+    blast_event(w, a as u16, x, z, radius, element, 0);
     let base = combat::weapon_roll(w, a) * coef;
     let tags = [SkillTag::Area, element_tag(element)];
     for m in 0..w.monsters.used.len() {
@@ -1422,7 +1433,7 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
 /// itself included, for `explodeCoef` (Flare).
 fn burst(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, radius: f32, mult: f32) {
     let at = w.monsters.pos[m];
-    blast_event(w, ctx.owner, at.x, at.z, radius, Element::Fire);
+    blast_event(w, ctx.owner, at.x, at.z, radius, Element::Fire, 0);
     let coef = w.skills.keys.explode_coef;
     for o in 0..w.monsters.used.len() {
         if near(w, ctx.owner, o, at.x, at.z, radius) {
@@ -1684,7 +1695,7 @@ fn column_strike(w: &mut ZoneWorld, ctx: &CastCtx, length: f32, mult: f32) {
     for i in 0..marks {
         let f = (i as f32 + 0.5) / marks as f32;
         let (x, z) = (from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
-        blast_event(w, ctx.owner, x, z, half, ctx.element);
+        blast_event(w, ctx.owner, x, z, half, ctx.element, 0);
     }
     for m in 0..w.monsters.used.len() {
         let p = w.monsters.pos[m];
@@ -1829,7 +1840,7 @@ fn land_blast(w: &mut ZoneWorld, b: &Blast) {
     if vent > 0.0 && !w.avatars.life[usize::from(ctx.owner)].dead {
         resource::vent(w, usize::from(ctx.owner), vent);
     }
-    blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element);
+    blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element, 0);
     hit_around(w, &ctx, b.x, b.z, b.r, k.coef, b.mult, Some((b.x, b.z)));
     let duration = ctx.val(k.zone_dur);
     if duration != 0.0 {
@@ -2069,7 +2080,7 @@ fn end_area(w: &mut ZoneWorld, area: &Area) {
     if ctx.val(k.implode) == 0.0 {
         return;
     }
-    blast_event(w, ctx.owner, area.x, area.z, area.r, ctx.element);
+    blast_event(w, ctx.owner, area.x, area.z, area.r, ctx.element, 0);
     hit_around(
         w,
         &ctx,
@@ -2319,7 +2330,7 @@ fn land_leap(w: &mut ZoneWorld, ctx: &CastCtx) {
     let k = w.skills.keys;
     let mv = w.avatars.mv[ctx.owner as usize];
     let r = ctx.or(k.radius, 2.6);
-    blast_event(w, ctx.owner, mv.x, mv.z, r, ctx.element);
+    blast_event(w, ctx.owner, mv.x, mv.z, r, ctx.element, 0);
     // `pull`: the pack within it is dragged to the landing point before the blow.
     let pull = ctx.val(w.keys.p.pull);
     if pull > 0.0 {
@@ -2693,7 +2704,7 @@ fn spring_reach(t: &Trap) -> f32 {
 fn spring_trap(w: &mut ZoneWorld, t: &Trap) {
     let ctx = t.ctx;
     let k = w.skills.keys;
-    blast_event(w, ctx.owner, t.x, t.z, t.r, ctx.element);
+    blast_event(w, ctx.owner, t.x, t.z, t.r, ctx.element, 0);
     // `snare`: it holds one foe, the nearest of those that sprang it, and with `mark` Marks it.
     if ctx.val(k.snare) <= 0.0 {
         hit_around(w, &ctx, t.x, t.z, t.r, k.coef, 1.0, Some((t.x, t.z)));
@@ -2956,7 +2967,7 @@ fn shot_hit(w: &mut ZoneWorld, shot: &Shot, m: usize) {
     }
     let radius = ctx.val(k.explode);
     if radius != 0.0 && armed {
-        blast_event(w, a, shot.x, shot.z, radius, shot.element);
+        blast_event(w, a, shot.x, shot.z, radius, shot.element, 0);
         for o in 0..w.monsters.used.len() {
             if o != m && near(w, a, o, shot.x, shot.z, radius) {
                 hit(

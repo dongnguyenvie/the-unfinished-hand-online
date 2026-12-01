@@ -62,6 +62,7 @@ export const vi: SiteText = {
     hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
     notices: 'Ghi công bên thứ ba',
     source: 'Mã nguồn của chúng tôi (MIT)',
+    community: 'Group Facebook',
     top: 'Lên đầu trang',
   },
   home: {
@@ -82,6 +83,10 @@ export const vi: SiteText = {
       after: 'Trong game, các bước này luôn có lại trong phần Cài đặt trên điện thoại.',
     },
     readStory: 'Đọc cốt truyện',
+    community: {
+      text: 'Có câu hỏi, góp ý hay đang tìm tổ đội?',
+      link: 'Tham gia group Facebook của người chơi',
+    },
     stepsTitle: 'Bắt đầu trong ba bước',
     steps: [
       {
@@ -457,7 +462,7 @@ export const vi: SiteText = {
         'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
       camera:
         'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
-      loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
+      loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, nhãn có tự ẩn sau khi đồ rơi hay không, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
       chat: 'Kênh chat bạn viết gần nhất, và khung xem trước chat trên điện thoại có đang thu gọn không, trên thiết bị này.',
       rotated: 'Bạn đã chọn xoay ngang trò chơi trên điện thoại này (chế độ xoay).',
       perfReports:

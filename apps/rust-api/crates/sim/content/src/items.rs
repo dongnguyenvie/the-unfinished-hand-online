@@ -13,8 +13,8 @@ use crate::common::{
     SlotGroup, closed,
 };
 use crate::ids::{
-    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, ItemSetId, MaterialId, MonsterId,
-    SpawnGroupId, StatId, TagId, UniqueId, ZoneId,
+    AffixId, ChapterId, ClassId, CounterId, GemId, HouseId, ItemBaseId, ItemSetId, MaterialId,
+    MonsterId, SpawnGroupId, StatId, TagId, UniqueId, ZoneId,
 };
 use crate::num::Params;
 
@@ -48,6 +48,10 @@ pub struct ItemBaseDef {
     pub form: ItemForm,
     /// The pencil colour of its cloth, leather or wood.
     pub tint: Rgb,
+    /// A mount's second pencil: saddle cloth, mane and tail (`mount-archetypes.js`). None: the
+    /// client's default trim.
+    #[serde(default)]
+    pub trim: Option<Rgb>,
     /// The item levels it drops at, `[min, max]` (the monster's level, before quality).
     #[serde(default = "all_levels")]
     pub levels: [u8; 2],
@@ -382,8 +386,26 @@ pub struct MountRules {
     pub elite_chance: f32,
     /// Chance that a world boss drops a mount, per avatar that earns its loot.
     pub boss_chance: f32,
+    /// Chance that a boss with its own mount (`bosses.json` `mount`) drops it, per avatar that
+    /// earns its loot. Rolled apart from `boss_chance`.
+    #[serde(default)]
+    pub own_chance: f32,
     /// The rarity of a dropped mount, by weight. Unique is not here: it is a season reward.
     pub drop_rarity: Vec<(Rarity, u16)>,
+    /// A world boss's bad-luck protection: each kill without a mount adds `step` to the next
+    /// kill's chance, counted per character on `counter` and cleared by a mount.
+    #[serde(default)]
+    pub boss_pity: Option<MountPity>,
+}
+
+/// The world boss mount pity (`item_rules.json` `mount.boss_pity`).
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountPity {
+    /// A character counter (`reset: never`) holding the kills without a mount.
+    pub counter: CounterId,
+    /// The chance each miss adds.
+    pub step: f32,
 }
 
 impl MountRules {

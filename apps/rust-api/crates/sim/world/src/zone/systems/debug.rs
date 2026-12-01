@@ -14,7 +14,7 @@ use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
 use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
 use crate::zone::systems::quests::engine;
 use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
-use crate::zone::systems::{loot, progression, quests, skills, zones};
+use crate::zone::systems::{loot, progression, quests, respawn, skills, zones};
 use crate::zone::world::ZoneWorld;
 
 /// Longest content key an op carries.
@@ -123,7 +123,8 @@ pub enum DebugOp {
     TeleportArea {
         area: DebugName,
     },
-    /// To the overworld zone `(zx, zz)`: the room carries the avatar over.
+    /// To the overworld zone `(zx, zz)`: the room carries the avatar over. A dead avatar is revived
+    /// first (as for `Dungeon` and `ExitZone`).
     Zone {
         zx: i8,
         zz: i8,
@@ -156,6 +157,8 @@ pub enum DebugOp {
     Heal,
     /// Takes the avatar's drops off the ground (the perf bench's fight starts on bare ground, issue 170).
     ClearDrops,
+    /// The avatar's drops are in their last half minute (`Drop::expiring`: the label blinks, issue 306).
+    AgeDrops,
 }
 
 /// What an op did.
@@ -290,8 +293,8 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             }
         }
         DebugOp::Zone { zx, zz, x, z } => {
-            if w.avatars.life[a].dead || zones::leaving(w, a) {
-                return DebugOutcome::Refused("dead or leaving");
+            if !ready_to_leave(w, a) {
+                return DebugOutcome::Refused("leaving");
             }
             let entry = if x.is_finite() && z.is_finite() {
                 zones::ZoneEntry::At { x, z }
@@ -302,8 +305,8 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             DebugOutcome::Done
         }
         DebugOp::Dungeon => {
-            if w.avatars.life[a].dead || zones::leaving(w, a) {
-                return DebugOutcome::Refused("dead or leaving");
+            if !ready_to_leave(w, a) {
+                return DebugOutcome::Refused("leaving");
             }
             if zones::debug_enter_dungeon(w, a) {
                 DebugOutcome::Done
@@ -312,8 +315,8 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             }
         }
         DebugOp::ExitZone => {
-            if w.avatars.life[a].dead || zones::leaving(w, a) {
-                return DebugOutcome::Refused("dead or leaving");
+            if !ready_to_leave(w, a) {
+                return DebugOutcome::Refused("leaving");
             }
             zones::debug_leave(
                 w,
@@ -344,6 +347,10 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             loot::forget(w, a as u16);
             DebugOutcome::Done
         }
+        DebugOp::AgeDrops => {
+            loot::age_to_expiry(w, a as u16);
+            DebugOutcome::Done
+        }
         DebugOp::Heal => {
             let life = &mut w.avatars.life[a];
             life.dead = false;
@@ -355,6 +362,20 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
         // The room owns the clock.
         DebugOp::Warp { .. } => DebugOutcome::Refused("a room op"),
     }
+}
+
+/// Before a debug zone move: a dead hero is brought back where it fell (the op is fire-and-forget,
+/// so refusing it during the 3.2 s of a death left the e2e runner waiting with nothing said; the
+/// smooth-play flow lost Kitefield and Hearthmere legs to it). False while a transfer is already
+/// under way: that one lands.
+fn ready_to_leave(w: &mut ZoneWorld, a: usize) -> bool {
+    if zones::leaving(w, a) {
+        return false;
+    }
+    if w.avatars.life[a].dead {
+        respawn::revive_here(w, a);
+    }
+    true
 }
 
 /// God mode: full life and a standing shield, every tick before the combat step.
@@ -564,4 +585,78 @@ fn reset(w: &mut ZoneWorld, a: usize) -> DebugOutcome {
     progression::debug_set_level(w, a, fresh.level);
     skills::debug_clear_cooldowns(w, a);
     DebugOutcome::Done
+}
+
+#[cfg(test)]
+mod tests {
+    use rb_sim_content::Content;
+    use rb_sim_content::ids::ClassId;
+    use rb_sim_rng::Pcg32;
+
+    use super::*;
+    use crate::rpg::build::CharacterSheet;
+    use crate::zone::systems::combat;
+    use crate::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+    use crate::zone::world::ZoneConfig;
+
+    fn content() -> &'static Content {
+        static CONTENT: std::sync::OnceLock<Content> = std::sync::OnceLock::new();
+        CONTENT.get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            let bytes = std::fs::read(path).unwrap_or_default();
+            Content::decode(&bytes).unwrap_or_else(|e| panic!("run `pnpm generate` first: {e}"))
+        })
+    }
+
+    fn one_hero() -> (ZoneWorld, u16) {
+        let db = &content().db;
+        let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, -1);
+        let (x, z) = zones::walkable_near(&t, 0.0, 0.0);
+        let config = ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(7)
+        };
+        let Ok(mut w) = ZoneWorld::new(config, db, t) else {
+            panic!("a world");
+        };
+        let mut uid = 1;
+        let sheet = CharacterSheet::new_starter(db, ClassId(0), &mut Pcg32::new(3, 1), &mut uid);
+        let Some(a) = w.join_avatar(&sheet, x, z) else {
+            panic!("room for one");
+        };
+        w.tick();
+        (w, a)
+    }
+
+    /// The smooth-play stall (Kitefield, 2026-12-01): a `zone` op that reached the room in the
+    /// seconds a hero lay dead was refused and dropped, and the runner waited 120 s for a
+    /// transfer that never came. The op now revives the hero and the transfer goes out.
+    #[test]
+    fn a_zone_op_on_a_dead_hero_still_transfers() {
+        let (mut w, a) = one_hero();
+        let i = usize::from(a);
+        combat::fall(&mut w, i, NONE_SRC, 0);
+        assert!(w.avatars.life[i].dead);
+        let op = DebugOp::Zone {
+            zx: 0,
+            zz: 0,
+            x: 0.0,
+            z: 0.0,
+        };
+        assert_eq!(apply(&mut w, i, &op), DebugOutcome::Done);
+        assert!(!w.avatars.life[i].dead);
+        w.tick();
+        assert_eq!(
+            w.transfers().len(),
+            1,
+            "the transfer goes out on the next step"
+        );
+        // A second op while that one is under way is refused; the first one lands.
+        assert_eq!(apply(&mut w, i, &op), DebugOutcome::Refused("leaving"));
+    }
+
+    const NONE_SRC: u16 = crate::zone::state::NONE;
 }

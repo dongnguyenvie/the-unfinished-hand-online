@@ -13,6 +13,7 @@ mod entity;
 mod events;
 mod gear;
 mod info;
+mod interp;
 mod journal;
 mod msg;
 mod owner;
@@ -44,6 +45,7 @@ pub use gear::{
     item_block, item_flags, meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
+pub use interp::RenderClock;
 pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
@@ -57,7 +59,7 @@ pub use owner::{
     owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
-pub use replica::{INTERP_TICKS, ZReplica, ZView};
+pub use replica::{EXTRAP_MAX_S, ZReplica, ZView};
 
 /// Set in every zone protocol version and in no match one, so that a bump of either number
 /// cannot reach the other: `Hello.proto` alone tells the node which protocol a client speaks.
@@ -92,8 +94,10 @@ const _: () = assert!(
 /// block at the end of the `PETS` owner section and gear item slots 56 and 57; sketch soldiers:
 /// the companion id block holds 14 slots an avatar, ids `2240..4032`, and a story companion
 /// takes its avatar's first one; free respec: bit 2 of the progress section's meditation byte,
-/// no layout change).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0019;
+/// no layout change; skill effect follow-ups: the half-width of a Telegraph lane in its `flags`
+/// and the Word bit of a Blast's `flags`, no layout change; mount looks: the mount as the 8th
+/// piece of an avatar's `GearLook`; drop lifetimes: `zflags::EXPIRING` on a drop, no layout change).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_001c;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

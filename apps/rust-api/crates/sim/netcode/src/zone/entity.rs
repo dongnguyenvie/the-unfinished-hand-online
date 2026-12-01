@@ -131,6 +131,9 @@ pub mod zflags {
     /// An avatar riding its mount (mmo.md §13.3). The bit is [`GUARD`]'s, which only monsters
     /// set: the 16 bits are all taken, and the kind tells them apart.
     pub const MOUNTED: u16 = GUARD;
+    /// A drop with a minute or less left before it despawns (its label blinks). [`GUARD`]'s bit
+    /// again: only a monster sets that, the kind tells them apart.
+    pub const EXPIRING: u16 = GUARD;
     /// Stunned or frozen: the stick does nothing.
     pub const HELD: u16 = 1 << 13;
     /// Walking slowed (casting).
@@ -842,7 +845,8 @@ impl ZoneFrame {
                 vy: 0,
                 yaw: 0,
                 hp: 0,
-                flags: if d.owner != NONE { zflags::PERSONAL } else { 0 },
+                flags: if d.owner != NONE { zflags::PERSONAL } else { 0 }
+                    | if d.expiring() { zflags::EXPIRING } else { 0 },
                 action: d.payload.kind(),
                 action_t: 0,
                 status: 0,

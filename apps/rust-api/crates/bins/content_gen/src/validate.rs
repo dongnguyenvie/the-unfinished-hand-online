@@ -25,8 +25,8 @@ use rb_sim_content::quests::{
 };
 use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::world::{
-    AreaKind, AreaShape, CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS, MAX_SPOT_PACK_SIZE,
-    MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpawnWho, SpotRules,
+    AreaKind, AreaShape, CounterReset, CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS,
+    MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpawnWho, SpotRules,
 };
 use rb_sim_content::{ContentDb, Keyed};
 
@@ -637,13 +637,18 @@ fn vendors(cx: &mut Ctx) {
     if v.tiers.is_empty() || !numbered {
         bad.push("tiers are numbered 1, 2, … in order".to_owned());
     }
-    if let Some(m) = &v.mount {
+    for (i, m) in v.mounts.iter().enumerate() {
         let base = db.item_bases.get(m.base.index());
         if !base.is_some_and(|b| b.kind == ItemKind::Mount && !b.special) {
-            bad.push("mount.base is a mount that is not special".to_owned());
+            bad.push(format!("mounts[{i}].base is a mount that is not special"));
         }
         if m.price == 0 || m.level == 0 || m.zones.is_empty() {
-            bad.push("mount has a price, a level and at least one zone".to_owned());
+            bad.push(format!(
+                "mounts[{i}] has a price, a level and at least one zone"
+            ));
+        }
+        if v.mounts[..i].iter().any(|o| o.base == m.base) {
+            bad.push(format!("mounts[{i}].base is sold twice"));
         }
     }
     let stocks = [&v.smith, &v.alchemist];
@@ -2076,6 +2081,15 @@ fn endgame(cx: &mut Ctx) {
         if !met.insert(b.monster) {
             cx.err(Kind::Boss, i, &b.key, "two bosses use one monster");
         }
+        if let Some(mb) = b.mount {
+            let ok = db
+                .item_bases
+                .get(mb.index())
+                .is_some_and(|ib| ib.kind == ItemKind::Mount && ib.special);
+            if !ok {
+                cx.err(Kind::Boss, i, &b.key, "`mount` names a special mount base");
+            }
+        }
         match b.rule {
             BossRule::World {
                 contribution,
@@ -2285,10 +2299,24 @@ fn item_rules(cx: &mut Ctx) {
             .push("content/item_rules.json: mount.speed rises by rarity, in (0, 1]".to_owned());
     }
     let chance = |c: f32| (0.0..=1.0).contains(&c);
-    if !chance(m.elite_chance) || !chance(m.boss_chance) {
+    if !chance(m.elite_chance) || !chance(m.boss_chance) || !chance(m.own_chance) {
         cx.errs.push(
-            "content/item_rules.json: mount.elite_chance and boss_chance are in [0, 1]".to_owned(),
+            "content/item_rules.json: mount.elite_chance, boss_chance and own_chance are in [0, 1]"
+                .to_owned(),
         );
+    }
+    if let Some(p) = m.boss_pity {
+        let never = cx
+            .db
+            .counters
+            .get(p.counter.index())
+            .is_some_and(|c| c.scope == FlagScope::Character && c.reset == CounterReset::Never);
+        if !never || !(p.step > 0.0 && p.step <= 1.0) {
+            cx.errs.push(
+                "content/item_rules.json: mount.boss_pity names a character counter that never resets, and a step in (0, 1]"
+                    .to_owned(),
+            );
+        }
     }
     let rarities: BTreeSet<Rarity> = m.drop_rarity.iter().map(|(r, _)| *r).collect();
     if m.drop_rarity.is_empty()
@@ -2313,6 +2341,9 @@ fn item_rules(cx: &mut Ctx) {
                 &b.key,
                 "a mount has kind and slot `mount`",
             );
+        }
+        if !mount && b.trim.is_some() {
+            cx.err(Kind::ItemBase, i, &b.key, "only a mount has a `trim`");
         }
         if mount
             && (b.dmg.is_some()

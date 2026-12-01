@@ -929,19 +929,7 @@ pub fn max_sockets_for(db: &ContentDb, base_id: ItemBaseId) -> u8 {
 /// The socket cap of a slot (`mmo.md` §13.4); a two-handed weapon holds one more.
 #[inline]
 pub const fn sockets_for_slot(slot: BaseSlot, two_handed: bool) -> u8 {
-    match slot {
-        BaseSlot::Chest => 3,
-        BaseSlot::Weapon => {
-            if two_handed {
-                3
-            } else {
-                2
-            }
-        }
-        BaseSlot::Helm | BaseSlot::Legs | BaseSlot::Offhand => 2,
-        BaseSlot::Gloves | BaseSlot::Boots | BaseSlot::Amulet | BaseSlot::Ring => 1,
-        BaseSlot::Mount => 0,
-    }
+    slot.sockets(two_handed)
 }
 
 /// Whether `slot` is covered by any [`SlotGroup`] in `groups`.
@@ -1039,11 +1027,15 @@ pub fn salvage_yield(db: &ContentDb, item: &ItemInstance) -> SalvageYield {
     let n = 1 + item.ilvl / 15;
     let mut out = SalvageYield::new();
     match item.rarity {
+        // One soot each: the +1 to +4 re-ink needs it from level 1, so it may not wait for the
+        // level 38 monsters (mmo.md §13.6).
         Rarity::Common => {
             out.push(db.materials.find("scrap"), n);
+            out.push(db.materials.find("soot"), 1);
         }
         Rarity::Magic => {
             out.push(db.materials.find("scrap"), n + 1);
+            out.push(db.materials.find("soot"), 1);
         }
         Rarity::Rare => {
             out.push(db.materials.find("scrap"), n + 1);

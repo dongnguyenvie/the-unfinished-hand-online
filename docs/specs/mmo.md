@@ -61,7 +61,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 | M6 | Game nodes still have **no database access** (check-structure denies `sqlx` for game crates). Loads come from the cache (written by the API), saves go through the queue to `bins/worker`. | Keeps server.md's split. The API and worker are the only Postgres writers. |
 | M7 | **Lease epoch fencing.** `characters.lease_epoch` is bumped by the API every time a character enters a zone; every save carries `(epoch, seq)` and is applied only if `epoch = lease_epoch AND seq > save_seq`. | A zombie node or a reordered job can never overwrite newer progress or duplicate items. |
 | M8 | **One online character per account.** The account's stash is loaded with that character and saved with it. | The reference stash is shared by every hero; one holder at a time removes a cross-zone stash race. |
-| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
+| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are the killer's for 30 s, then public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
 | M10 | **Zone borders are transitions**, not seamless. Borders sit on roads at gates; crossing shows a short pencil page-turn while the client reconnects (≤ 1 s target). | Seamless borders need cross-node ghosting; out of scope for MMO-lite. The transfer path is also the drain path (§7.4). |
 | M11 | `rb_infra_pubsub` joins `GAME_SAFE_API` (check-structure). Game nodes subscribe to party, guild, whisper and kick channels and publish chat. | Cross-zone chat and party updates must reach players on other nodes with sub-second latency. |
 | M12 | Zone DTOs between API and nodes go in **`rb_game_ticket::mmo`** (serde derives only), next to `directory` (D9). Ticket **version 2** adds `character_id` and `lease_epoch`. | `rb_game_ticket` is the only game crate the API may use. |
@@ -698,6 +698,10 @@ client          zone A node (room + side)                 API (rb_mod_zones)    
   `Ready` (send `ZoneTransfer`, retire the session) or `Failed` (kick). The token is single use (`GETDEL`); a
   pending trade save (P20) answers 409 and the token is kept for a retry. Dungeon doors and waystone jumps use the
   same path with entry `Door { site }` or `Waystone`. See `docs/decisions.md` (P12).
+- **The client never waits silently.** After `ZoneTransfer` the page asks for the ticket (`zone-travel.ts`
+  `travel`); one not there in `TRAVEL_MS` (15 s) is given up: the page shows `zone.travel.slow` and goes the
+  reconnect way of §9.5 (`/mmo/enter`, the reconnect badge, the lost-link modal when its tries run out). Once the next
+  zone is launched its own socket watchdog takes over.
 - **Waystone travel (teleport, #239).** A character attunes a zone's waystone by walking up to it
   (`zones.per[a].ways`, one bit per overworld zone) and may then jump to that zone from the zone map. The server
   decides (`zone/systems/zones.rs`, `Travel{zx, zz}`); the same refusals hold wherever the hero stands: an instance
@@ -770,7 +774,7 @@ Port rules:
 | avatars (128) | session-free slot state; pos, vel, yaw, hp, resource, barrier, invuln, cast, dash, cooldowns `[u16; 24]`, statuses `[_; 8]`, target, `Build` (recomputed only on gear/tree/status change: `dirty`), the `AvatarRecord` (inventory, quests, journey, flags), pk state, party/guild/faction ids, interest-relevant flags |
 | monsters (768) | def id, rank, affixes `[u8; 4]`, level, hp, armor, dr, pos, AI state (`AIState` of the reference), threat table `[(avatar, f32); 4]`, home, leash, personal-to (quest spawns, §12.4) |
 | npcs (64) | def id, role (smith, alchemist, warden, stash, tinker, sage, quest giver, guard), site, dialogue id, escort state |
-| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, despawn tick |
+| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, life (gold, materials, tonics 2 min; an item by rarity: common 2, magic 5, rare 10, legendary, unique and mounts 20 min; `EXPIRING` in its last minute), the age it turns public (a red name's drop); at most 80 unkept drops per owner, the least worth evicted first |
 | missiles + areas (1024) | shots, blasts, zones, traps of `skills.ts`, monster shots; owner, team for PvP |
 | world | tick, `unix_ms`, world hour, night factor, spawn timers per site cell, event state, item uid counter, rng streams |
 
@@ -1018,7 +1022,26 @@ which the encoder already is.
 
 ### 9.3 Replica and prediction (client)
 
-- `Replica` (server.md §5.10.4) gains zone kinds and interpolates at 100 ms behind (2 ticks at 20 Hz).
+- `ZReplica` (server.md §5.10.4, `zone/replica.rs`) keeps the last 16 frames and is drawn at the render tick of
+  `RenderClock` (`zone/interp.rs`, as built 2026-12-01; it replaced a fixed 2 ticks behind the ping clock's server
+  tick):
+  - **Render tick from arrivals.** A snapshot of tick `T` arriving at local time `a` gives `a − T·dt`; `base` is its
+    low edge (follows earlier arrivals at once, later ones by 1/64 of at most a tick per snapshot). `jitter` is an
+    EWMA (gain 1/16, RFC 3550) of `|inter-arrival − ticks·dt|`, one deviation capped at 8 ticks. The target is
+    `delay = clamp(1.25 + 3·jitter/dt, 1.25, 4)` ticks behind `(now − base)/dt`. The clock runs at `1 ± 0.1` of real
+    time toward it (gain 0.1 per tick of error), never backwards; more than 6 ticks behind (a tab back from the
+    background) it jumps forward. A hidden page's arrivals are not counted as jitter.
+  - **Bounded extrapolation.** Past the newest frame an entity goes on along its last replicated velocity for at most
+    200 ms, then holds. Not extrapolated: the dead, `HELD` or `DASHING`, a `DEATH`, `DASH` or `LEAP` action, faster
+    than 40 units/s, standing still, new since the frame before, or a teleport.
+  - **Teleport.** More than 4 units a tick between two frames (or a new generation or kind) is drawn at once at the
+    newer frame, not slid.
+  - **Blend back.** When frames come while the last sample was past its newest, each entity keeps the step between
+    what was drawn and the new data at that render tick as an offset that decays (`1/(1 + elapsed/0.12 s)` a sample,
+    about exponential at 120 ms); an offset over 4 units, or a new generation or kind, is dropped (drawn at once).
+  - `ZoneStats` carries `interp_us` (delay drawn), `snap_jitter_us`, and the cumulative `extrapolated` / `held`
+    sample counts; the debug overlay shows them. `cargo test -p rb_sim_netcode --test zone_jitter -- --nocapture`
+    measures stalls and snaps under jitter (docs/performance.md, "Remote entities under jitter").
 - **Own avatar prediction** (closes server.md §11 item 4 for zones): the client steps only its own avatar with
   `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
   runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
@@ -1722,12 +1745,19 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   jail. It is on in towns and open zones. A cast, an attack or a hit dismounts at once, and so does entering an
   instance. The mount comes back by itself after 5 s out of combat. There is no button, because the sim works the
   state out every tick (`systems/mounts.rs`). A mount has no affixes, sockets, durability loss or combat effect, and
-  it never raises damage. Sources: the Hearthmere smith sells a common one for 2000 gold at level 10+
-  (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
-  (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
+  it never raises damage. Sources: Tamsin, the Hearthmere smith, gives a bound Paper Steed for the level 10 side
+  quest `paper_steed` (6 hog bristle, 4 oak planks). The smiths of Hearthmere and Hob's Halt sell a common Paper Steed
+  for 2000 gold at level 10+ and an Ink Stag for 8000 gold at level 20+ (`vendors.json` `mounts`, always in stock,
+  bound when bought). Elites (`elite_chance`) and world bosses (`boss_chance`) rarely drop a magic, rare or legendary
+  one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
+  character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
   (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
-  yet.
+  yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
+  and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
+  rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
+  flag and draw a mount mark left of the name. The mount is the 8th piece of an avatar's `GearLook` in its
+  `EntityInfo`. There is no 3D mount model for now: the one that was built (issues 270 and 301) is reverted until the
+  owner has checked it ([decisions](../decisions.md)), so the client draws nothing for the 8th piece.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
@@ -1787,19 +1817,29 @@ family, and one part list per family, tier and unique ornament draws both the me
 - **Potions**: the reference potion charges and `potionTier`; refill at the alchemist (cost by tier) and on
   waystones (free up to half charges). The hotbar drinks them two ways from the one count: R heals (the reference
   tonic), F restores the class resource. Tonics (timed buffs) from the alchemist.
+  A belt holds `4 + potionCharges` tonics, **at most 6**. R heals 35 % of max life at once and 15 % more over 3 s
+  (`mending`), F restores 50 % of the max resource at once; both are × (1 + `potionHeal`) × (1 + 0.10 × `potionTier`),
+  so tier 4 is ×1.4 (49 % + 21 % = 70 % life). One shared cooldown of **2.0 s** between two tonics. The numbers are
+  `TONIC_*` in `zone/systems/skills.rs` and `POTION_*_CHARGES` in `rpg/stats.rs` (decisions.md, 2026-12-01).
 
 ### 13.6 Crafting, upgrading, socketing
 
 All at town NPCs, as `Action::Vendor{op}` validated by range; results are rolled with the `LOOT` stream on the server.
-The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller.
+The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller. A site
+NPC has no content row: its `EntityInfo` carries `def` 0 and its `SiteNpcRole` in `rank` (a content NPC's is 0xFF),
+and the client opens its counter on a click instead of talking.
+Each op that succeeds writes one craft ledger row, buffered per avatar (`MAX_CRAFT_LEDGER`, 32) until a save takes
+them; with the buffer full the next op is refused with `Busy` (nothing changes) rather than done without its row.
+The forge and jeweller panels grey out an op the server would refuse (price, materials, the +7 chapter gate, the
+socket cap per slot from `ITEM_BASE_SOCKETS`), and salvage asks once before it breaks the item.
 
 | Op | Rule |
 |---|---|
-| Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
-| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate (except that no recipe waits on `low_tide` until Act II is built: nothing sets `chapter_2`, so the chapter 3 band's rares wait on `first_term`), and house recipes step up at 100, 300 and 600 reputation |
+| Salvage | item → materials by rarity and slot (reference; a common or magic item also gives one `soot`), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate, and house recipes step up at 100, 300 and 600 reputation |
 | Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials; the aspect's value is rolled like a dropped one's (so is a crafted aspect's) |
 | Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item; the new affix keeps to the class the item was rolled for (the customer's class for an item rolled for none) |
-| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`); the `OpResult` event of an upgrade carries the level the item ended at in `b`, so the forge can say whether the roll held |
+| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level (`soot` and `scrap` to +4, `oak_gall` and `thread` to +7, `lampblack` and `inkstone` to +10; `soot` comes from salvage and from inkblots and wisps from level 5, not only from the level 38 Cinderfell monsters); success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`); the `OpResult` event of an upgrade carries the level the item ended at in `b`, so the forge can say whether the roll held |
 | Socket | insert a gem (gems: 5 kinds × 5 grades, `gems.json`, each a `Mod` per slot kind); free to insert; removal at the jeweller costs gold and keeps the gem; adding a socket to an item with fewer than its max is a rare material |
 | Gem combine | 3 of a grade + gold → 1 of the next grade |
 
@@ -1937,7 +1977,10 @@ Tamer fills those, and the Tamer has no story companion. The companion block is 
 (`ZONE_INSTANCE_CAP` 4 032, `RENDER_CONTRACT_VERSION` 4). `ZONE_WIRE_FINGERPRINT` …0019.
 
 **Client.** A one-button frame under the hero plate (where a Tamer's pet frames are) opens one sheet on desktop and
-phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look.
+phone: role, tree, the two slots and the bag items that fit. The body is drawn with Corvin's NPC look. His hits
+carry `event_flags::BY_COMPANION` (the `FROM_AVATAR` bit, with `TO_MONSTER`; `actor` stays his avatar), so the
+client draws them in his own pencil ([skill-effects.md](../content/skill-effects.md) §4.2). A `Damage` or `PetHurt`
+event's `b` is what a barrier soaked of the hit.
 
 ---
 
@@ -2093,10 +2136,12 @@ The sim code is `zone/systems/rift.rs`; the numbers are `content/rifts.json`
 - **Ladders.** `GET /v1/mmo/ladders/{board}?realm=&class=` (signed-in member) serves `level-race` (first to level 99),
   `rift-solo`, `rift-party` and `mastery`, ordered by score, then time, then when it was set; `class` filters and
   ranks from 1. The save job writes the level race and mastery rows. Each API process caches a page for 60 s.
-- **Capstone quests.** `m6_09_not_him` (level 40, the Overdraw) sets `chapter_3`, which opens tier II.
+- **Capstone quests.** `m4_11_odette_on_the_step` (level 25, from Odette; the Pourer at the Tidestones cairn) sets
+  `chapter_2`, which opens the dungeons of the chapter 3 zones and re-inking to +7. `m6_09_not_him` (level 40, the
+  Overdraw) sets `chapter_3`, which opens tier II.
   `m8_02_the_gutter` (needs `chapter_3` and level 70, the Margin) sets `chapter_4` and `chapter_5`, which open III at
   level 70 and IV at 99. `chapters.json` now names `dog_ears_done` as the done flag of the 70–99 chapter, so
-  `chapter_5` means only the capstone. No quest sets that new flag or `chapter_2` yet.
+  `chapter_5` means only the capstone. No quest sets that new flag yet.
 - **Town and web.** Each town has a tier statue and a rift obelisk (`PropId` 33 and 34, in the Rust terrain and the
   pencil renderer). Clicking one opens its panel. The web client also has the ladder panel, the rift bar and clock,
   and the world boss warning sign, all through `t()` in English and Vietnamese. The panels read `ENDGAME`; the client
@@ -2311,7 +2356,7 @@ Entering a safe area while flagged keeps the flag; red names (≥ 3) are refused
 |---|---|
 | any, killed by a monster | reference rule: drop part of the carried gold as a satchel at the death point (personal), respawn at the last waystone |
 | white, killed by a player | gold satchel only (personal); no xp loss |
-| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as **public** loot (max 2 items) |
+| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as loot, the killer's for 30 s and then **public**, lasting at least 10 min (max 2 items) |
 | dark red (≥ 5) | as red with 50 % max chance and up to 4 items; plus jail (§15.6) when killed by a guard |
 
 Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner changes on pickup (ledger `pk-loot`).
@@ -2377,7 +2422,8 @@ zone, lawful, reason) through the save job (§4.4).
   `MAX_KILLS` (32) kills per tick are recorded; a save carries the last 8 (`PK_KILLS_KEPT`) as `pk_kills` rows.
 - **Death penalties** (§15.5) run on any player or guard kill of a red name: `points %` of the level's xp, and
   `10 % × points` per equipped non-bound item (cap 100 % and 2 items when red, 50 % and 4 items when dark red),
-  dropped as public loot. Monster kills keep the reference rule.
+  dropped as loot for the player killer alone for `PK_PRIORITY` (30 s), then public (at once for a guard; at once
+  too if the killer leaves), lasting at least `PK_LIFE` (10 min). Monster kills keep the reference rule.
 - **Guards:** a content NPC of role `guard` or a site `warden` within 14 units of an outlaw (≥ 3 points) standing in
   a safe ring strikes after 2 s in sight, then every 1 s, for 20 % of max life. Killed by a guard at ≥ 5 points →
   `TransferOut` to `ZoneTarget::Jail` on the first alive tick after the respawn.
@@ -2500,8 +2546,9 @@ overflow forces a save).
 - **Trade** (phase P20, `zone/systems/trade.rs`): both avatars in one zone room, both within 6 units; `Open{with}`
   from both sides → `Offer{bag}` (≤ 8 items) / `Gold` → `Lock` (both) → `Confirm` (both) → commit inside one tick →
   `characters.save-pair` (§4.4). Bound items cannot be offered. Any offer change unlocks both sides. At the commit
-  every offered item must still be in its bag slot with the same uid, purses must cover the gold and bags must have
-  room, or the trade is cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
+  every offered item must still be in its bag slot exactly as it was offered (same uid, upgrade, sockets, gems and
+  affixes; only the "new" mark may differ), purses must cover the gold and bags must have room, or the trade is
+  cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
   The room queues both saves back to back before any other save of either character; the side runtime joins them
   by trade id into one job.
 - Sinks and the weekly sink target: §13.8.

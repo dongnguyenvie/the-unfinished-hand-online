@@ -48,7 +48,13 @@ fn source() -> PathBuf {
 fn json_files(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        let name = path.strip_prefix(root).unwrap().display().to_string();
+        // Keys use `/` on every platform: the tests look files up as `quests/side.json`.
+        let name = path
+            .strip_prefix(root)
+            .unwrap()
+            .display()
+            .to_string()
+            .replace('\\', "/");
         if path.is_dir() {
             if name != "gen" {
                 json_files(&path, root, out);

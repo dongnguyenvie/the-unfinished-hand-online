@@ -111,7 +111,15 @@ export class ZoneApi {
 }
 
 /** The line shown while `travel` runs, and when it fell back to the saved zone. */
-export const travelLines = (): { going: string; back: string } => ({
+export const travelLines = (): { going: string; back: string; slow: string } => ({
   going: t('zone.travel.going'),
   back: t('zone.travel.back'),
+  slow: t('zone.travel.slow'),
 });
+
+/**
+ * A transfer whose ticket has not come in this long stops waiting and goes the reconnect way: a fresh `/mmo/enter`
+ * (the saved zone, which the handoff wrote), the reconnect badge, and the lost-link modal (Reconnect, Reload) when its
+ * tries run out. Once the next zone is launched, its own socket watchdog takes over.
+ */
+export const TRAVEL_MS = 15_000;

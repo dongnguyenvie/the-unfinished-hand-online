@@ -38,8 +38,9 @@ use rb_sim_world::rpg::items::{
 };
 use rb_sim_world::rpg::loot::{DropContext, LootPayload, roll_drops};
 use rb_sim_world::rpg::stats::{
-    Attributes, ClassNumbers, ElementResists, HitCircumstance, Mod, StatId, Totals, damage_buckets,
-    damage_stats, derive, level_at, stat_points_earned, xp_factor, xp_to_next,
+    Attributes, ClassNumbers, ElementResists, HitCircumstance, Mod, POTION_MAX_CHARGES, StatId,
+    Totals, damage_buckets, damage_stats, derive, level_at, stat_points_earned, xp_factor,
+    xp_to_next,
 };
 use rb_sim_world::rpg::tree::{
     TreeAllocation, build_tree, can_allocate, can_refund, locked_nodes, points_earned,
@@ -391,6 +392,15 @@ fn rpg_items_class_weapons_level_sell_salvage_and_implicits() {
             .iter()
             .any(|&(id, _)| id == mat_id("inkstone"))
     );
+    // Soot for the +1 to +4 re-ink comes from early salvage, not only from level 38 monsters.
+    let soot = |item: &ItemInstance| {
+        salvage_yield(db(), item)
+            .iter()
+            .any(|&(id, _)| id == mat_id("soot"))
+    };
+    let mut magic_staff = staff;
+    magic_staff.rarity = Rarity::Magic;
+    assert!(soot(&staff) && soot(&magic_staff) && !soot(&leg_staff));
     assert!(item_effects(db(), &staff).iter().any(|e| matches!(
         e,
         ResolvedEffect::Stat {
@@ -903,9 +913,20 @@ fn rpg_golden_derived_stats_all_classes_and_weapons() {
         assert_eq!(d.max_resource, max_res);
         assert_close(d.resource_regen, res_regen, 1e-6, key);
         assert_close(d.main_mult, 1.1, 1e-6, key);
-        assert_close(d.potion_heal, 0.45, 1e-6, key);
+        assert_close(d.potion_power, 1.0, 1e-6, key);
         assert_eq!(d.potion_charges, 4);
     }
+
+    // Tonic charges: +1 adds, but the belt never holds more than six.
+    let cls = db().classes.get(class_id("warden").index()).unwrap();
+    let charges = |bonus: f32| {
+        let mut totals = Totals::new();
+        totals.apply(Mod::add(StatId::PotionCharges, bonus), 1.0);
+        derive(&totals, ClassNumbers::from_class(cls), 1, None).potion_charges
+    };
+    assert_eq!(charges(1.0), 5);
+    assert_eq!(charges(2.0), POTION_MAX_CHARGES);
+    assert_eq!(charges(10.0), 6);
 
     // Level 50 Warden wielding an ilvl-50 greatsword.
     let warden = db().classes.get(class_id("warden").index()).unwrap();

@@ -1,9 +1,9 @@
 // The bag, vendor and market panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
 // `.offer`) and the `mmo-*` rules of mmo.css. They read only `Economy` signals; item words come from `content` text.
-import { content } from '@repo/contract';
+import { content, story } from '@repo/contract';
 import { isWeapon, rarityClass, tierOf, upgradeGlow, type ItemRef } from '@repo/renderer-three/gear';
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
@@ -24,6 +24,7 @@ import {
   UPGRADE_CHANCE,
   UPGRADE_DROP_AT,
   UPGRADE_GATE_AT,
+  UPGRADE_GATE_CHAPTER,
   upgradeCost,
   wardId,
 } from './forge-costs';
@@ -413,6 +414,15 @@ function forgeItem(e: Economy): { slot: number; item: GearItem | null; worn: boo
   return { slot, item: slot >= 0 ? (e.bag.value[slot] ?? null) : null, worn: false };
 }
 
+/** Whether this character finished chapter row `chapter`: the quest that sets its done flag is in the journal. */
+function chapterDone(e: Economy, chapter: number): boolean {
+  const quest = content.CHAPTER_DONE_QUEST[chapter] ?? -1;
+  return quest >= 0 && e.storyDone.value.has(quest);
+}
+
+/** The chapter row whose done flag opens re-inking to `UPGRADE_GATE_AT`, or -1 (then the gate is open, as the sim). */
+const UPGRADE_GATE_ROW = story.CHAPTER_NUMBERS.indexOf(UPGRADE_GATE_CHAPTER - 1);
+
 function UpgradeBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: number; item: GearItem }) {
   const note = e.forgeNote.value;
   const last = note && note.uid === item.uid ? note : null;
@@ -442,7 +452,8 @@ function UpgradeBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: nu
   const risky = item.upgrade >= UPGRADE_DROP_AT;
   const ward = wardId();
   const wards = e.counts.value.materials[ward] ?? 0;
-  const can = affords(cost, e.gold.value, e.counts.value.materials);
+  const gated = next >= UPGRADE_GATE_AT && UPGRADE_GATE_ROW >= 0 && !chapterDone(e, UPGRADE_GATE_ROW);
+  const can = !gated && affords(cost, e.gold.value, e.counts.value.materials);
   return (
     <div class="mmo-forge-box">
       <h4>
@@ -453,7 +464,7 @@ function UpgradeBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: nu
       </h4>
       {last && <small class={`mmo-forge-note ${last.after > last.before ? 'held' : 'lost'}`}>{lastLine}</small>}
       <CostLine cost={cost} e={e} c={c} />
-      {next >= UPGRADE_GATE_AT && <small>{t('economy.forge.gate')}</small>}
+      {gated && <small class="mmo-warn">{t('economy.forge.gate')}</small>}
       {risky && <small class="mmo-warn">{t('economy.forge.dropWarn', { n: item.upgrade - 1 })}</small>}
       {risky && <small>{t('economy.forge.wardHint', { name: matName(ward, c), n: wards })}</small>}
       <div class="mmo-actions">
@@ -533,6 +544,27 @@ function RecipeCraft({ e, c, id, can }: { e: Economy; c: ContentText; id: number
   );
 }
 
+type RecipeRow = (typeof content.RECIPE_COST)[number];
+
+/** Why recipe `r` cannot be crafted yet (the chapter it waits for, its house or reputation), or null. The server
+ *  checks the same in `crafting.rs`; a house not read yet locks nothing here. */
+function recipeLock(e: Economy, c: ContentText, r: RecipeRow): string | null {
+  if (r.chapter >= 0) {
+    if (!chapterDone(e, r.chapter)) {
+      return t('economy.forge.chapter', {
+        n: story.CHAPTER_NUMBERS[r.chapter] ?? 0,
+        name: text(c, `chapter.${content.CHAPTER_KEYS[r.chapter] ?? ''}.name`),
+      });
+    }
+  }
+  const house = r.house >= 0 ? content.HOUSE_KEYS[r.house] : undefined;
+  const mine = e.myHouse.value;
+  if (house && mine !== undefined && (mine?.house !== house || mine.reputation < r.minRep)) {
+    return t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep });
+  }
+  return null;
+}
+
 function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
   return (
     <div class="mmo-list">
@@ -541,6 +573,7 @@ function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
         if (!r) return null;
         const cost: Cost = { gold: r.gold, mats: r.materials.map(([m, n]) => ({ id: m, n })) };
         const house = r.house >= 0 ? content.HOUSE_KEYS[r.house] : undefined;
+        const lock = recipeLock(e, c, r);
         return (
           <div class="offer mmo-recipe-row" key={key} data-recipe={key}>
             <div class="mmo-item">
@@ -549,13 +582,23 @@ function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
                 {text(c, `recipe.${key}.name`)}
               </strong>
               <CostLine cost={cost} e={e} c={c} />
-              {house && (
-                <small class="off">
-                  {t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep })}
+              {lock ? (
+                <small class="off" data-lock="">
+                  {lock}
                 </small>
+              ) : (
+                house && (
+                  <small class="mmo-hint">
+                    {t('economy.forge.house', { house: text(c, `house.${house}.name`), rep: r.minRep })}
+                  </small>
+                )
               )}
             </div>
-            <RecipeCraft e={e} c={c} id={id} can={affords(cost, e.gold.value, e.counts.value.materials)} />
+            {lock ? (
+              <small class="off">{t('economy.forge.locked')}</small>
+            ) : (
+              <RecipeCraft e={e} c={c} id={id} can={affords(cost, e.gold.value, e.counts.value.materials)} />
+            )}
           </div>
         );
       })}
@@ -613,6 +656,9 @@ function ImprintBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: nu
 function ForgeTab({ e, c }: { e: Economy; c: ContentText }) {
   const { slot, item, worn } = forgeItem(e);
   const codex = e.codex.value;
+  // Salvage breaks the item for good: the first click asks, the second (on the same item) does it.
+  const [armed, setArmed] = useState('');
+  const asking = !!item && armed === item.uid;
   return (
     <>
       <BagGrid e={e} c={c} />
@@ -625,10 +671,24 @@ function ForgeTab({ e, c }: { e: Economy; c: ContentText }) {
           <div class="mmo-forge-box">
             <h4>{t('economy.salvage')}</h4>
             {item.gems.some((g) => g !== NONE16) && <small>{t('economy.forge.salvageGems')}</small>}
+            {asking && <small class="mmo-warn">{t('economy.forge.salvageAsk')}</small>}
             <div class="mmo-actions">
-              <Btn class="btn small" data-act="salvage" onClick={() => e.craft(0, slot)}>
-                {t('economy.salvage')}
+              <Btn
+                class={`btn small ${asking ? 'primary' : ''}`}
+                data-act={asking ? 'salvage-confirm' : 'salvage'}
+                onClick={() => {
+                  if (!asking) return setArmed(item.uid);
+                  setArmed('');
+                  e.craft(0, slot);
+                }}
+              >
+                {t(asking ? 'economy.forge.salvageConfirm' : 'economy.salvage')}
               </Btn>
+              {asking && (
+                <Btn class="btn small" data-act="salvage-cancel" onClick={() => setArmed('')}>
+                  {t('economy.forge.salvageCancel')}
+                </Btn>
+              )}
             </div>
           </div>
         </div>
@@ -690,6 +750,9 @@ function JewelTab({ e, c }: { e: Economy; c: ContentText }) {
   const { slot, item, worn } = forgeItem(e);
   const gems = e.counts.value.gems;
   const owned = gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
+  // The sim's `max_sockets_for`, capped at the item's three socket words.
+  const socketCap = item ? Math.min(3, content.ITEM_BASE_SOCKETS[item.base] ?? 0) : 0;
+  const full = !!item && item.sockets >= socketCap;
   return (
     <>
       <BagGrid e={e} c={c} />
@@ -698,13 +761,17 @@ function JewelTab({ e, c }: { e: Economy; c: ContentText }) {
           <ItemLines item={item} c={c} worn={e.worn.value} />
           <div class="mmo-forge-box">
             <h4>{t('economy.addSocket')}</h4>
-            <small>{t('economy.jewel.sockets', { n: item.sockets })}</small>
-            <CostLine cost={addSocketCost(item.ilvl)} e={e} c={c} />
+            <small>{t('economy.jewel.sockets', { n: item.sockets, max: socketCap })}</small>
+            {full ? (
+              <small class="mmo-warn">{t('economy.jewel.full')}</small>
+            ) : (
+              <CostLine cost={addSocketCost(item.ilvl)} e={e} c={c} />
+            )}
             <div class="mmo-actions">
               <Btn
                 class="btn small primary"
                 data-act="add-socket"
-                disabled={!affords(addSocketCost(item.ilvl), e.gold.value, e.counts.value.materials)}
+                disabled={full || !affords(addSocketCost(item.ilvl), e.gold.value, e.counts.value.materials)}
                 onClick={() => e.craft(5, slot)}
               >
                 {t('economy.addSocket')}
@@ -724,7 +791,12 @@ function JewelTab({ e, c }: { e: Economy; c: ContentText }) {
                     </span>
                   </small>
                   <div class="mmo-actions">
-                    <Btn class="btn small" data-act="unsocket" onClick={() => e.craft(7, slot, s)}>
+                    <Btn
+                      class="btn small"
+                      data-act="unsocket"
+                      disabled={e.gold.value < unsocketGold(content.GEM_COMBINE[g]?.grade ?? 1)}
+                      onClick={() => e.craft(7, slot, s)}
+                    >
                       {t('economy.unsocket')}
                     </Btn>
                   </div>

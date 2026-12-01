@@ -1,0 +1,549 @@
+{
+  "label": "after-final-cast",
+  "renderer": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "release": true,
+  "entry": {
+    "marks": {
+      "start": 0,
+      "ticket": 162,
+      "warmed": 162,
+      "engine": 230,
+      "hero": 232,
+      "ready": 520,
+      "running": 1069
+    },
+    "shownMs": 613,
+    "gaps": [
+      [
+        229,
+        283
+      ],
+      [
+        546,
+        67
+      ]
+    ],
+    "worstMs": 283,
+    "over200": 1,
+    "stalledMs": 350,
+    "overlay": [],
+    "workers": [
+      [
+        167,
+        50
+      ]
+    ],
+    "gl": {
+      "useProgram": {
+        "n": 3198,
+        "ms": 2
+      },
+      "drawArrays": {
+        "n": 1426,
+        "ms": 4
+      },
+      "drawArraysInstanced": {
+        "n": 1463,
+        "ms": 1
+      },
+      "drawElementsInstanced": {
+        "n": 1854,
+        "ms": 1
+      },
+      "texImage2D": {
+        "n": 1,
+        "ms": 0
+      },
+      "bufferData": {
+        "n": 2,
+        "ms": 0
+      }
+    },
+    "loafs": [
+      {
+        "start": 146,
+        "ms": 52,
+        "scripts": [
+          {
+            "ms": 13,
+            "layout": 0,
+            "what": "Response.json.then mmo-boot-B66gqpAJ.js:"
+          }
+        ]
+      },
+      {
+        "start": 213,
+        "ms": 302,
+        "scripts": [
+          {
+            "ms": 14,
+            "layout": 0,
+            "what": "Worker.onmessage mmo-boot-B66gqpAJ.js:"
+          },
+          {
+            "ms": 283,
+            "layout": 0,
+            "what": "FrameRequestCallback mmo-boot-B66gqpAJ.js:frame"
+          }
+        ]
+      },
+      {
+        "start": 547,
+        "ms": 80,
+        "scripts": []
+      }
+    ],
+    "firstDraws": [
+      [
+        513,
+        "minimap",
+        "game"
+      ]
+    ],
+    "heldMs": 283,
+    "play": {
+      "seconds": 30,
+      "over34": 0,
+      "over50": 0,
+      "worst": 0,
+      "firstDraws": []
+    }
+  },
+  "changes": [
+    {
+      "key": "ow:0:-1",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 112,
+        "warmed": 902,
+        "engine": 922,
+        "hero": 930,
+        "ready": 947,
+        "running": 1768
+      },
+      "shownMs": 947,
+      "gaps": [
+        [
+          178,
+          717
+        ]
+      ],
+      "worstMs": 717,
+      "over200": 1,
+      "stalledMs": 717,
+      "overlay": [
+        [
+          113,
+          947
+        ]
+      ],
+      "workers": [
+        [
+          904,
+          16
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2515,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1569,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 651,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 6195,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 320,
+          "ms": 2
+        }
+      },
+      "loafs": [
+        {
+          "start": 179,
+          "ms": 727,
+          "scripts": []
+        },
+        {
+          "start": 1762,
+          "ms": 50,
+          "scripts": [
+            {
+              "ms": 34,
+              "layout": 0,
+              "what": "FrameRequestCallback mmo-boot-B66gqpAJ.js:frame"
+            }
+          ]
+        }
+      ],
+      "firstDraws": [
+        [
+          162,
+          "entity:inkwell",
+          "zone-load"
+        ]
+      ],
+      "heldMs": 733,
+      "play": {
+        "seconds": 30,
+        "over34": 0,
+        "over50": 0,
+        "worst": 0,
+        "firstDraws": []
+      }
+    },
+    {
+      "key": "ow:1:-1",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 47,
+        "warmed": 829,
+        "engine": 849,
+        "hero": 863,
+        "ready": 1046,
+        "running": 1640
+      },
+      "shownMs": 1046,
+      "gaps": [
+        [
+          129,
+          683
+        ]
+      ],
+      "worstMs": 683,
+      "over200": 1,
+      "stalledMs": 683,
+      "overlay": [
+        [
+          48,
+          1046
+        ]
+      ],
+      "workers": [
+        [
+          831,
+          17
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2456,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1540,
+          "ms": 5
+        },
+        "drawArraysInstanced": {
+          "n": 629,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 6027,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 640,
+          "ms": 3
+        }
+      },
+      "loafs": [
+        {
+          "start": 129,
+          "ms": 689,
+          "scripts": []
+        }
+      ],
+      "firstDraws": [
+        [
+          112,
+          "entity:scrawlhorn",
+          "zone-load"
+        ]
+      ],
+      "heldMs": 700,
+      "play": {
+        "seconds": 30,
+        "over34": 0,
+        "over50": 0,
+        "worst": 0,
+        "firstDraws": []
+      }
+    },
+    {
+      "key": "ow:0:0",
+      "cold": false,
+      "marks": {
+        "start": 0,
+        "ticket": 37,
+        "warmed": 37,
+        "engine": 56,
+        "hero": 71,
+        "ready": 255,
+        "running": 496
+      },
+      "shownMs": 71,
+      "gaps": [],
+      "worstMs": 0,
+      "over200": 0,
+      "stalledMs": 0,
+      "overlay": [],
+      "workers": [
+        [
+          38,
+          18
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2970,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1416,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 1244,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 6510,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 320,
+          "ms": 1
+        }
+      },
+      "loafs": [],
+      "firstDraws": [],
+      "heldMs": 17,
+      "play": {
+        "seconds": 30,
+        "over34": 0,
+        "over50": 0,
+        "worst": 0,
+        "firstDraws": []
+      }
+    },
+    {
+      "key": "ow:0:-1",
+      "cold": false,
+      "marks": {
+        "start": 0,
+        "ticket": 38,
+        "warmed": 39,
+        "engine": 57,
+        "hero": 67,
+        "ready": 83,
+        "running": 461
+      },
+      "shownMs": 67,
+      "gaps": [],
+      "worstMs": 0,
+      "over200": 0,
+      "stalledMs": 0,
+      "overlay": [],
+      "workers": [
+        [
+          40,
+          17
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2117,
+          "ms": 2
+        },
+        "drawArrays": {
+          "n": 1414,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 413,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 6090,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 320,
+          "ms": 2
+        }
+      },
+      "loafs": [],
+      "firstDraws": [],
+      "heldMs": 17,
+      "play": {
+        "seconds": 30,
+        "over34": 0,
+        "over50": 0,
+        "worst": 0,
+        "firstDraws": []
+      }
+    },
+    {
+      "key": "ow:2:-1",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 43,
+        "warmed": 43,
+        "engine": 64,
+        "hero": 66,
+        "ready": 248,
+        "running": 855
+      },
+      "shownMs": 66,
+      "gaps": [],
+      "worstMs": 0,
+      "over200": 0,
+      "stalledMs": 0,
+      "overlay": [],
+      "workers": [
+        [
+          44,
+          20
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2461,
+          "ms": 3
+        },
+        "drawArrays": {
+          "n": 1539,
+          "ms": 5
+        },
+        "drawArraysInstanced": {
+          "n": 641,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 5901,
+          "ms": 2
+        },
+        "texSubImage2D": {
+          "n": 640,
+          "ms": 2
+        }
+      },
+      "loafs": [],
+      "firstDraws": [],
+      "heldMs": 33,
+      "play": {
+        "seconds": 30,
+        "over34": 0,
+        "over50": 0,
+        "worst": 0,
+        "firstDraws": []
+      }
+    },
+    {
+      "key": "dungeon",
+      "cold": true,
+      "marks": {
+        "start": 0,
+        "ticket": 37,
+        "warmed": 1594,
+        "engine": 1613,
+        "hero": 1625,
+        "running": 1680,
+        "ready": 1892
+      },
+      "shownMs": 1893,
+      "gaps": [
+        [
+          874,
+          717
+        ]
+      ],
+      "worstMs": 717,
+      "over200": 1,
+      "stalledMs": 717,
+      "overlay": [
+        [
+          37,
+          1893
+        ]
+      ],
+      "workers": [
+        [
+          1595,
+          17
+        ]
+      ],
+      "gl": {
+        "useProgram": {
+          "n": 2124,
+          "ms": 2
+        },
+        "drawArrays": {
+          "n": 1291,
+          "ms": 4
+        },
+        "drawArraysInstanced": {
+          "n": 549,
+          "ms": 1
+        },
+        "drawElementsInstanced": {
+          "n": 5964,
+          "ms": 2
+        },
+        "compileShader": {
+          "n": 2,
+          "ms": 0
+        },
+        "linkProgram": {
+          "n": 1,
+          "ms": 0
+        },
+        "getProgramParameter": {
+          "n": 51,
+          "ms": 1
+        },
+        "getUniformLocation": {
+          "n": 16,
+          "ms": 0
+        },
+        "texSubImage2D": {
+          "n": 470,
+          "ms": 2
+        }
+      },
+      "loafs": [
+        {
+          "start": 875,
+          "ms": 724,
+          "scripts": []
+        }
+      ],
+      "firstDraws": [
+        [
+          858,
+          "entity:pourer",
+          "zone-load"
+        ]
+      ],
+      "heldMs": 733,
+      "play": {
+        "seconds": 30,
+        "over34": 0,
+        "over50": 0,
+        "worst": 0,
+        "firstDraws": []
+      }
+    }
+  ]
+}

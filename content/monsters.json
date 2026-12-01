@@ -189,6 +189,11 @@
         "material": "wisp_ember",
         "chance": 0.5,
         "count": [1, 1]
+      },
+      {
+        "material": "soot",
+        "chance": 0.3,
+        "count": [1, 1]
       }
     ],
     "potion": 0.08,
@@ -342,6 +347,11 @@
       {
         "material": "under_trade_scrap",
         "chance": 0.12,
+        "count": [1, 1]
+      },
+      {
+        "material": "soot",
+        "chance": 0.2,
         "count": [1, 1]
       }
     ],

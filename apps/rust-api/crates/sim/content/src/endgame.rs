@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{Element, Rarity, closed};
-use crate::ids::{CounterId, EventId, FlagId, MaterialId, MonsterId, TitleId};
+use crate::ids::{CounterId, EventId, FlagId, ItemBaseId, MaterialId, MonsterId, TitleId};
 use crate::items::BossPhaseDef;
 
 /// The material the tiers' scrap drops give.
@@ -174,6 +174,10 @@ pub struct BossDef {
     /// The level it is met at (before a tier's level floor). A lair needs this character level.
     pub level: u8,
     pub rule: BossRule,
+    /// Its own mount (mmo.md §13.3): a `special` mount base, rolled at
+    /// `item_rules.mount.own_chance` for each avatar that earns its loot.
+    #[serde(default)]
+    pub mount: Option<ItemBaseId>,
 }
 
 /// The highest keystone level (§14.3).
