@@ -2,3 +2,6 @@
 // No imports: the site's pages are rendered ahead of time from this too.
 
 export const FACEBOOK_GROUP_URL = 'https://www.facebook.com/groups/1878588429808859';
+
+/** The group's name as players know it (shown on the link in chat). */
+export const FACEBOOK_GROUP_NAME = 'The Unfinished Hand - Cộng đồng người chơi';

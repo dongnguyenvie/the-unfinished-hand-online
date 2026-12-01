@@ -451,7 +451,7 @@ function Line({ s, line, tagged, content }: { s: Social; line: ChatEntry; tagged
       </time>
       {tagged && <span class="chat-tag">{chatTag(line.channel)} </span>}
       {line.guildTag && <span class="dim">[{line.guildTag}] </span>}
-      {line.name && !line.notice && (
+      {line.name && !line.notice && !line.official && (
         <>
           <button
             type="button"
@@ -465,7 +465,16 @@ function Line({ s, line, tagged, content }: { s: Social; line: ChatEntry; tagged
         </>
       )}
       <ShareChip s={s} line={line} content={content} />
+      {line.official && <b>{line.name}: </b>}
       {line.text}
+      {line.link && (
+        <>
+          {' '}
+          <a class="chat-link" href={line.link} target="_blank" rel="noopener noreferrer">
+            {line.linkLabel || line.link}
+          </a>
+        </>
+      )}
     </p>
   );
 }
