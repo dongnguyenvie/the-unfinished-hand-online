@@ -1753,17 +1753,20 @@ function phaseOf(recipe: SkillFxRecipe, phase: number): Phase | undefined {
   return phase === PHASE_IMPACT ? recipe.impact : recipe.onHit;
 }
 
-// The direction from the caster toward the aim, set by `aimOf`; +z when they are one point.
-let dirX = 0;
-let dirZ = 1;
+// The direction (x, z) from the caster toward the aim, set by `aimOf`; +z when they are one point. In a Float64Array:
+// V8 boxes a fraction written to a module `let` in a new HeapNumber.
+const dir = new Float64Array(2);
+const X = 0;
+const Z = 1;
 
 /** Sets the direction of `c` and returns the distance to its aim point. */
 function aimOf(c: SkillCastFx): number {
   const dx = c.ax - c.x;
   const dz = c.az - c.z;
-  const reach = Math.hypot(dx, dz);
-  dirX = reach > 0.01 ? dx / reach : 0;
-  dirZ = reach > 0.01 ? dz / reach : 1;
+  // Not Math.hypot, which allocates in V8.
+  const reach = Math.sqrt(dx * dx + dz * dz);
+  dir[X] = reach > 0.01 ? dx / reach : 0;
+  dir[Z] = reach > 0.01 ? dz / reach : 1;
   return reach;
 }
 
@@ -1781,12 +1784,14 @@ function paintMark(fx: PencilFx, c: SkillCastFx, s: Stamp, wind: boolean): void 
   if (s.turn !== undefined) {
     const cos = Math.cos(s.turn);
     const sin = Math.sin(s.turn);
-    const x = dirX * cos + dirZ * sin;
-    dirZ = dirZ * cos - dirX * sin;
-    dirX = x;
-    ax = c.x + dirX * reach;
-    az = c.z + dirZ * reach;
+    const x = (dir[X] as number) * cos + (dir[Z] as number) * sin;
+    dir[Z] = (dir[Z] as number) * cos - (dir[X] as number) * sin;
+    dir[X] = x;
+    ax = c.x + x * reach;
+    az = c.z + (dir[Z] as number) * reach;
   }
+  const dirX = dir[X] as number;
+  const dirZ = dir[Z] as number;
   const radius = c.radius > 0 ? c.radius : FALLBACK_RADIUS;
   const size = s.size > 0 ? s.size : s.size < 0 ? -s.size * radius : radius;
   const o = reset(s.color ?? ELEMENT_FX[c.element] ?? WHITE, size, s.life === UNTIL_RELEASE ? c.delay : s.life);
@@ -1847,6 +1852,8 @@ function paintScatter(fx: PencilFx, c: SkillCastFx, phase: Phase, wind: boolean)
   const b = phase.scatter;
   if (!b) return;
   const reach = aimOf(c);
+  const dirX = dir[X] as number;
+  const dirZ = dir[Z] as number;
   const base = ELEMENT_FX[c.element] ?? WHITE;
   const band = isThinFx(b.shape) || (wind && !c.own && !c.party) ? FX_DECOR : FX_NORMAL;
   const here = b.follow ? c.caster : null;
@@ -2012,7 +2019,7 @@ export function skillFxChain(
 ): void {
   const pen = fx.casts.chained(actor);
   const chain = RECIPES[pen ? pen.recipe : fx.casts.recipeOf(actor)]?.chain;
-  const half = Math.hypot(ax - x, az - z) / 2;
+  const half = Math.sqrt((ax - x) * (ax - x) + (az - z) * (az - z)) / 2;
   if (half < 0.05) return;
   const size = chain?.size ?? 0.35;
   const element = fx.casts.recipeOf(actor) === 0 ? PLAIN_ARC : fx.casts.elementOf(actor);
@@ -2097,8 +2104,7 @@ const SOLDIER_GONE = shavings(3);
 
 const petCast = newSkillCastFx();
 // Where a Hatch Beetle last fell: a burst on its fall is a Blast event at the same point, right after.
-let fellX = Number.NaN;
-let fellZ = Number.NaN;
+const fell = new Float64Array([Number.NaN, Number.NaN]);
 
 function paintAt(fx: PencilFx, floor: FxGround, p: Phase, x: number, z: number): void {
   ground = floor;
@@ -2118,8 +2124,8 @@ export function petSummonedFx(fx: PencilFx, floor: FxGround, key: string, x: num
 /** A companion of kind `key` fell at a point. */
 export function petFellFx(fx: PencilFx, floor: FxGround, key: string, x: number, z: number): void {
   if (key === 'draftsword' || key === 'draftbow') paintAt(fx, floor, SOLDIER_GONE, x, z);
-  fellX = key === 'hatchbeetle' ? x : Number.NaN;
-  fellZ = z;
+  fell[X] = key === 'hatchbeetle' ? x : Number.NaN;
+  fell[Z] = z;
 }
 
 /** A companion mended someone standing at a point. */
@@ -2128,9 +2134,11 @@ export function petMendFx(fx: PencilFx, floor: FxGround, x: number, z: number): 
 }
 
 function burstOfFallen(fx: PencilFx, floor: FxGround, x: number, z: number): void {
-  const here = Math.hypot(fellX - x, fellZ - z) <= SPRING_NEAR;
+  const dx = (fell[X] as number) - x;
+  const dz = (fell[Z] as number) - z;
+  const here = dx * dx + dz * dz <= SPRING_NEAR * SPRING_NEAR;
   // Only the first blast after the fall can be its burst.
-  fellX = Number.NaN;
+  fell[X] = Number.NaN;
   if (here) paintAt(fx, floor, BROOD_BURST, x, z);
 }
 
@@ -2167,9 +2175,13 @@ export function skillFxBlast(
   const sprung = c ? (RECIPES[c.recipe] as SkillFxRecipe).sprung : undefined;
   if (!c || !sprung) return;
   aimOf(c);
+  const dirX = dir[X] as number;
+  const dirZ = dir[Z] as number;
   for (let i = 0; i < sprung.sides.length; i++) {
     const side = sprung.sides[i] as number;
-    if (Math.hypot(c.ax - dirZ * side - x, c.az + dirX * side - z) > SPRING_NEAR) continue;
+    const dx = c.ax - dirZ * side - x;
+    const dz = c.az + dirX * side - z;
+    if (dx * dx + dz * dz > SPRING_NEAR * SPRING_NEAR) continue;
     fx.releaseHeldAt(actor, x, z, SPRING_NEAR);
     copyCast(hitCast, c);
     hitCast.target = null;
