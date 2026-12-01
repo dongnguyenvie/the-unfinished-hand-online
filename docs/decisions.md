@@ -1,5 +1,27 @@
 # Decisions
 
+## Auto-walk skips gates on cut-off land; The Hips' walk cairn moved ashore (2026-12-02)
+
+The owner: the main quest `m6_09_not_him` marks a spot across the sea from Hearthmere, and auto-walk never got there.
+The hero walked to the gate nearest in a straight line, Hearthmere's west gate at (-510, 256), which stands on an
+islet of about 25 000 m² cut off by water; the walk stopped at the shore. A probe of the 49 overworld zones found
+gate pairs that cannot reach each other in 26 of them (islets, and zones split in two such as Kilnside, Umber
+Orchards and The Hips).
+
+- **The terrain is not changed.** A causeway to each islet would have to be cut in the Rust world generation and in
+  the vendored `pencil/vendor/world/world.js` the client draws water from, and the vendored files stay close to the
+  reference. Removing the gates off the main land was also refused: in a split zone that cuts off a half whose areas
+  are reached through those gates.
+- **Auto-walk asks which gates the hero can reach.** `zone_gates(fx, fz)` floods the collision grid once from the hero
+  and adds a reach flag to each gate (`ZONE_GATE_FLOATS` 6 to 7). The walk only takes a reached gate and plans the
+  zone route around a side with none (cut for that walk). A pocket reached through its own gate (Hearthmere's islet,
+  entered from the Strand) is still a dead end: the walk finds no reached gate onward and replans, up to its
+  12 legs.
+- **A world-walk test.** `crates/sim/world/tests/world_walk.rs` labels each zone's land pieces and walks from
+  Hearthmere's town through gates as a player would. It found `hips_walk_cairn` (an explore quest) on The Hips'
+  east half, whose gates lead only off the world: the cairn moved to (2908, 2972) on the reachable half.
+  `quest_areas` missed it because it accepts ground reached from any gate.
+
 ## A class without a first-line lesson goes from Pell's page to the board (2026-12-01)
 
 The owner: a Cyborg was stuck after `m1_03_pells_page`, and the Journal's story tab showed "Corvin walks with you —

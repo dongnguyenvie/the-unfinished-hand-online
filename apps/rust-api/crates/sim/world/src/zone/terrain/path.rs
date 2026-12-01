@@ -23,6 +23,9 @@ const SAMPLE_STEP: f32 = 0.25;
 /// How far (in cells) a blocked start or goal looks for walkable ground.
 const NEAR_START: i32 = 4;
 const NEAR_GOAL: i32 = 12;
+/// How far (in cells) around a point [`PathFinder::reached`] looks for flooded ground: a gate's middle can sit on a
+/// prop's collider or the zone's edge.
+const NEAR_REACH: i32 = 4;
 
 const STRAIGHT: u32 = 10;
 const DIAGONAL: u32 = 14;
@@ -199,6 +202,60 @@ impl PathFinder {
         }
     }
 
+    /// Floods the ground a walker at `(fx, fz)` (world units) can reach, for [`Self::reached`]: the cells A* could
+    /// ever close from there (four-way steps reach the same cells as its eight without corner cutting). False when
+    /// the start has no walkable ground. One flood per call, over the scratch `find` uses: a later `find` clears it.
+    /// The stack grows to the zone's size on the first flood and is kept.
+    pub fn flood(&mut self, grid: &CollisionGrid, fx: f32, fz: f32) -> bool {
+        self.fit(grid);
+        self.flags.fill(0);
+        self.cells.clear();
+        let (ox, oz) = grid.origin();
+        let Some((sx, sz)) = nearest_cell(grid, fx - ox as f32, fz - oz as f32, NEAR_START) else {
+            return false;
+        };
+        let w = self.width as i32;
+        let start = (sz * w + sx) as u32;
+        self.flags[start as usize] = CLOSED;
+        self.cells.push(start);
+        while let Some(at) = self.cells.pop() {
+            let cx = (at % self.width) as i32;
+            let cz = (at / self.width) as i32;
+            for &(dx, dz, _) in &DIRS[..4] {
+                let (nx, nz) = (cx + dx, cz + dz);
+                if !grid.is_cell_walkable(nx, nz) {
+                    continue;
+                }
+                let n = (nz * w + nx) as usize;
+                if self.flags[n] & CLOSED == 0 {
+                    self.flags[n] = CLOSED;
+                    self.cells.push(n as u32);
+                }
+            }
+        }
+        true
+    }
+
+    /// After [`Self::flood`]: whether flooded ground lies within [`NEAR_REACH`] cells of `(x, z)` (world units).
+    pub fn reached(&self, grid: &CollisionGrid, x: f32, z: f32) -> bool {
+        let (ox, oz) = grid.origin();
+        let cx = (x - ox as f32).floor() as i32;
+        let cz = (z - oz as f32).floor() as i32;
+        let (w, d) = (self.width as i32, self.depth as i32);
+        for lz in (cz - NEAR_REACH).max(0)..=(cz + NEAR_REACH).min(d - 1) {
+            for lx in (cx - NEAR_REACH).max(0)..=(cx + NEAR_REACH).min(w - 1) {
+                if self
+                    .flags
+                    .get((lz * w + lx) as usize)
+                    .is_some_and(|f| f & CLOSED != 0)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// String-pulls `cells` into straight segments that keep [`PATH_CLEARANCE`] from every blocked cell.
     /// True when the waypoints ran out before the last cell.
     fn straighten(&mut self, grid: &CollisionGrid, fx: f32, fz: f32, ox: f32, oz: f32) -> bool {
@@ -325,6 +382,22 @@ mod tests {
             ax = pts[i * 2];
             az = pts[i * 2 + 1];
         }
+    }
+
+    #[test]
+    fn flood_stops_at_a_wall() {
+        let mut g = CollisionGrid::new(0, 0, 40, 40, true);
+        for z in 0..40 {
+            g.set_cell_walkable(20, z, false);
+        }
+        let mut p = PathFinder::new();
+        assert!(p.flood(&g, 5.5, 5.5));
+        assert!(p.reached(&g, 15.5, 30.5));
+        assert!(!p.reached(&g, 35.5, 5.5));
+        // Open the wall at its end: the far side joins.
+        g.set_cell_walkable(20, 39, true);
+        assert!(p.flood(&g, 5.5, 5.5));
+        assert!(p.reached(&g, 35.5, 5.5));
     }
 
     #[test]

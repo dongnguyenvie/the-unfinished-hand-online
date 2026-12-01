@@ -287,11 +287,13 @@ export class AutoWalk {
     if (this.target?.follow) this.fail(line);
   }
 
-  /** Starts walking (or guiding) to `target`. */
-  go(target: WalkTarget, mode: WalkMode): void {
+  /** Starts walking (or guiding) to `target`; `carried` goes on with a walk that came through a gate. */
+  go(target: WalkTarget, mode: WalkMode, carried = false): void {
     const sink = this.sink;
     if (!sink) return;
     this.stop();
+    // The sides a walk found cut off hold for that walk only: they depend on where its hero stood.
+    if (!carried) this.zones.clearCuts();
     this.target = target;
     this.ended = '';
     this.mode = mode;
@@ -328,7 +330,7 @@ export class AutoWalk {
       this.wantGates = true;
       const hops = this.hops;
       this.state.value = { mode, label: target.label, via: '', zone: zoneLabel(this.text, key, key), follow, hops };
-      sink.send({ kind: 'gates' });
+      sink.send({ kind: 'gates', fx: this.heroX, fz: this.heroZ });
     }
   }
 
@@ -430,14 +432,24 @@ export class AutoWalk {
     this.wantGates = false;
     const zones = this.zones;
     const here = zones.index(this.cellX, this.cellZ);
-    // The sides of this zone with no gate lead nowhere: the route goes round them.
+    // The sides of this zone with no gate lead nowhere, and those whose gates stand on ground the hero cannot walk to
+    // from here (across water) lead nowhere for this walk: the route goes round both.
     let sides = 0;
-    for (let i = 0; i < count; i++) sides |= sideBit(gates, i, this.cellX, this.cellZ);
+    let open = 0;
+    for (let i = 0; i < count; i++) {
+      const bit = sideBit(gates, i, this.cellX, this.cellZ);
+      sides |= bit;
+      if (reachable(gates, i)) open |= bit;
+    }
+    // No gate reached at all: the hero stood off the ground, and the flood knew nothing.
+    const known = open !== 0;
+    if (!known) open = sides;
     for (let s = 0; s < 4; s++) {
       if ((sides & (1 << s)) === 0) zones.closeSide(here, SIDE_DX[s] as number, SIDE_DZ[s] as number);
+      else if ((open & (1 << s)) === 0) zones.cutSide(here, SIDE_DX[s] as number, SIDE_DZ[s] as number);
     }
     const level = this.sink.level();
-    if (sides !== 15 && !this.planZones(level)) return;
+    if (open !== 15 && !this.planZones(level)) return;
     const d = zones.steps(here);
     let best = -1;
     let bestD = Infinity;
@@ -446,6 +458,7 @@ export class AutoWalk {
       const to = zones.index(gates[o + 3] as number, gates[o + 4] as number);
       // A gate one zone nearer the target's, into a zone the hero may enter; the nearest of those to the hero.
       if (to < 0 || zones.steps(to) !== d - 1 || !zones.enterable(to, level)) continue;
+      if (known && !reachable(gates, i)) continue;
       const gd = Math.hypot((gates[o] as number) - this.heroX, (gates[o + 1] as number) - this.heroZ);
       if (gd < bestD) {
         best = i;
@@ -488,7 +501,7 @@ export class AutoWalk {
       this.pendingT = inside ? this.pendingT + dt : 0;
       if (this.pendingT >= CARRY_DELAY) {
         this.pending = null;
-        this.go(pending, this.pendingMode);
+        this.go(pending, this.pendingMode, true);
       }
       return false;
     }
@@ -725,6 +738,11 @@ const SIDE_DX = [0, 0, -1, 1] as const;
 const SIDE_DZ = [-1, 1, 0, 0] as const;
 
 /** The bit of the side of zone (cx, cz) that gate `i` leads out of, or 0 when it leads elsewhere. */
+/** Whether the ground from where the hero stood when the gates were asked leads to gate `i`. */
+function reachable(gates: Float32Array, i: number): boolean {
+  return (gates[i * ZONE_GATE_FLOATS + 6] as number) !== 0;
+}
+
 function sideBit(gates: Float32Array, i: number, cx: number, cz: number): number {
   const o = i * ZONE_GATE_FLOATS;
   const dx = (gates[o + 3] as number) - cx;

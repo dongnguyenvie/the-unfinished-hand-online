@@ -311,7 +311,7 @@ export class SimRunner {
         return;
       }
       case 'gates': {
-        const count = z.zone_gates();
+        const count = z.zone_gates(a.fx, a.fz);
         const gates = new Float32Array(this.memory.buffer, z.zone_gates_ptr(), count * ZONE_GATE_FLOATS).slice();
         this.zoneCb?.onGates?.(gates, count);
         return;

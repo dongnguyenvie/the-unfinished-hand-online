@@ -1855,9 +1855,17 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
     enter only. It runs when the walk starts and once in each zone it enters, never per frame.
   - A way blocked only by level gates ends the walk at once with "{zone} needs level {level}"
     ("Ngừng tự đi: {zone} cần cấp {level}"), naming the first closed zone on a shortest way. No way at all is "no way".
-  - `{kind:'gates'}` returns the zone's gates. A side of this zone with no gate in the list is closed and the route
-    planned again. The walk takes a gate into a zone one step nearer the goal, the one nearest the hero, and walks
-    there.
+  - `{kind:'gates', fx, fz}` returns the zone's gates, each with a reach flag: one 4-way flood of the collision grid
+    from the hero (`PathFinder::flood`, the same cells the A* can reach) marks the gates on the hero's land. Some
+    gates stand on land cut off by water (an islet, the far half of a split zone), and a straight-line choice walked
+    the hero to the shore.
+  - A side of this zone with no gate in the list is closed for good (`closeSide`). A side whose gates are all out of
+    reach is cut for this walk only (`cutSide`; a new walk clears the cuts, a walk carried through a gate keeps them),
+    and the route is planned again. The walk takes a reached gate into a zone one step nearer the goal, the one
+    nearest the hero, and walks there. When no gate at all is reached (the hero stood off the ground), every gate
+    counts.
+  - `rb_sim_world`'s `world_walk` test walks the world from Hearthmere's town over land pieces and gates, and fails
+    on a fixed overworld area a player cannot reach on foot.
   - The badge names the goal's zone and the zone behind the gate; with two or more gates left it also says how many
     ("Ở {zone}, còn {hops} cổng: qua cổng sang {next}", `data-hops`).
   - The server's gate check (level, edge) decides the transfer as for a walking player. Inside three quarters of the

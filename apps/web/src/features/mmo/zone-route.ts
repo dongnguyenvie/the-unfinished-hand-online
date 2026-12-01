@@ -1,7 +1,7 @@
 // The overworld's zone graph for auto-walk across zones (docs/specs/client.md §9.6). The zones are the content's
 // (`story.ZONE_CELLS`); each is joined to the four beside it, since every zone side has road gates (mmo.md §5.1), and
 // each has its level gate (`story.ZONE_MIN_LEVELS`, §13.9). A side the zone's own gate list turns out to lack is closed
-// (`closeSide`). `plan` fills, in one breadth-first pass over tables sized once, how many gates every zone is from the
+// (`closeSide`); a side whose gates the hero cannot reach on foot is cut for one walk (`cutSide`, `clearCuts`). `plan` fills, in one breadth-first pass over tables sized once, how many gates every zone is from the
 // goal zone; the walk asks it once per zone it enters, never per frame.
 import { story } from '@repo/contract';
 
@@ -45,6 +45,11 @@ export class ZoneRoute {
   private readonly queue = new Int16Array(N);
   /** Per cell, a bit per side (DX/DZ order) that leads nowhere: its zone has no gate there. */
   private readonly closed = new Uint8Array(N);
+  /**
+   * Per cell, the sides this walk found cut off: the zone has gates there, but water or a wall keeps the hero from
+   * them, or keeps one who comes in through them from the rest of the zone. Cleared for each walk (`clearCuts`).
+   */
+  private readonly cut = new Uint8Array(N);
   private goal = -1;
 
   /** The grid index of the zone cell (x, z), or -1 when the content has no zone there. */
@@ -102,7 +107,7 @@ export class ZoneRoute {
         const j = this.index(x + (DX[s] as number), z + (DZ[s] as number));
         if (j < 0 || (dist[j] as number) >= 0) continue;
         // The way from j into i: j's side facing i (s flipped) must have gates.
-        if (((this.closed[j] as number) & (1 << (s ^ 1))) !== 0) continue;
+        if ((this.shut(j) & (1 << (s ^ 1))) !== 0) continue;
         dist[j] = d + 1;
         // A zone the hero may not enter is only a start, never a way through.
         if (this.enterable(j, level)) q[tail++] = j;
@@ -124,7 +129,7 @@ export class ZoneRoute {
       let next = -1;
       for (let s = 0; s < 4; s++) {
         const j = this.index(x + (DX[s] as number), z + (DZ[s] as number));
-        if (j < 0 || this.steps(j) !== d - 1 || ((this.closed[cur] as number) & (1 << s)) !== 0) continue;
+        if (j < 0 || this.steps(j) !== d - 1 || (this.shut(cur) & (1 << s)) !== 0) continue;
         // An open zone first: the first closed one on the way is the one that stops the hero.
         if (next < 0 || (this.enterable(j, level) && !this.enterable(next, level))) next = j;
       }
@@ -137,11 +142,32 @@ export class ZoneRoute {
 
   /** The zone at `i` has no gate towards cell (x + dx, z + dz): that side leads nowhere, both ways. */
   closeSide(i: number, dx: number, dz: number): void {
+    this.mark(this.closed, i, dx, dz);
+  }
+
+  /**
+   * The zone at `i` has gates towards cell (x + dx, z + dz), but none the hero can walk to from where they stand: for
+   * this walk that side leads nowhere, both ways (coming in through those gates lands on the same cut-off ground).
+   */
+  cutSide(i: number, dx: number, dz: number): void {
+    this.mark(this.cut, i, dx, dz);
+  }
+
+  /** A new walk: the sides cut off for the last one (from where that hero stood) count again. */
+  clearCuts(): void {
+    this.cut.fill(0);
+  }
+
+  private shut(i: number): number {
+    return (this.closed[i] as number) | (this.cut[i] as number);
+  }
+
+  private mark(bits: Uint8Array, i: number, dx: number, dz: number): void {
     for (let s = 0; s < 4; s++) {
       if (DX[s] !== dx || DZ[s] !== dz) continue;
-      this.closed[i] = (this.closed[i] as number) | (1 << s);
+      bits[i] = (bits[i] as number) | (1 << s);
       const j = this.index(this.cellX(i) + dx, this.cellZ(i) + dz);
-      if (j >= 0) this.closed[j] = (this.closed[j] as number) | (1 << (s ^ 1));
+      if (j >= 0) bits[j] = (bits[j] as number) | (1 << (s ^ 1));
     }
   }
 }

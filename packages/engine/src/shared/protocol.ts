@@ -60,8 +60,8 @@ export type ZoneAction =
   | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] }
   /** Auto-walk (client spec §9.6): an A* route over the zone's collision grid, answered by `onPath` with `id`. */
   | { kind: 'path'; id: number; fx: number; fz: number; tx: number; tz: number }
-  /** The zone's gates, answered by `onGates`. */
-  | { kind: 'gates' };
+  /** The zone's gates and which of them the ground from `(fx, fz)` reaches, answered by `onGates`. */
+  | { kind: 'gates'; fx: number; fz: number };
 
 export type ToWorker =
   | {
