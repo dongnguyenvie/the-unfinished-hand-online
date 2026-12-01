@@ -1202,6 +1202,15 @@ body.touch #target .who > .dim {
   margin: 0;
   padding: 0 0 0 14px;
 }
+.mmo-item small.mmo-upgrade {
+  color: var(--blue-ink);
+}
+
+.mmo-item small.mmo-base b {
+  color: var(--blue-ink);
+  font-weight: normal;
+}
+
 .mmo-forge-gains b {
   color: var(--blue-ink);
 }
