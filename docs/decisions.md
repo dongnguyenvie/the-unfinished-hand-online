@@ -42,6 +42,27 @@ on the map. Spec: mmo.md §11.1 (Shared location), client.md §9.5 (Shared locat
   menu offers Go there and Show the way.
 - **Rate:** one share per 10 s per character on the node (dropped past it), mirrored by a client toast.
 
+## Drop labels show after a drop, then hide; Alt, hover or the settings bring them back (2026-12-01)
+
+Issue 303 (docs/specs/client.md §10.4). Web only, a web-only deploy.
+
+- **8 seconds.** `SHOW_FOR` is one constant in `drop-visibility.ts`, the middle of the issue's 5 to 10 s; the fade is
+  0.3 s of CSS opacity, so a frame writes a style only when a label's showing changes. The time starts again when a
+  drop joins a group (its label's time is the latest first-seen time of the group's drops), so a pack that is still
+  landing stays labelled.
+- **Great drops follow the same time.** The issue allowed legendary, unique and set drops to stay labelled longer or
+  always. Kept one rule for every drop: their beam and minimap mark already hold the eye (client.md §10.3), and a
+  label that never leaves is the "always on" screen the issue wants to clean. A setting that would differ per rarity
+  was not asked for.
+- **Touch: a row of the touch menu, not a button on the HUD.** Touch has no hover and no Alt key. A HUD button would
+  be a new round control in both the sideways and the upright layout, which the `mobile` flow measures for overlap at
+  five sizes; a tap-and-hold on the ground is already the player menu's gesture and the stick's. The menu's
+  **Drop labels** row is a switch: on, every label in view shows until it is turned off. For this page only, never
+  stored.
+- **Alt, a fixed key.** The game has no key bindings; the key is listed with the others (`keys.showLabels`). The key
+  is prevented on keydown and keyup, or Windows would focus its menu bar on release.
+- **The setting is per device**, in `mmo.loot.v1` with the filter: Auto (default), Always on, Only when held.
+
 ## A monster's ground cloud is damage over time to the class resource (2026-12-01)
 
 A cloud's ticks are quiet hits without the damage-over-time event flag, so each one took 10 Breath from a Strider

@@ -11,6 +11,7 @@ import { copyPageLink, IN_APP_NAME, inAppBrowser, openInBrowserHref } from '../.
 import { glyph } from '../world/icons';
 import { Btn } from './economy-ui';
 import { appleTouch } from './install-guide';
+import { touchLabels } from './loot-filter';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
 import { playUpright, uprightChosen } from './upright-mode';
@@ -355,7 +356,8 @@ function PlayChoices() {
 /**
  * The compact touch HUD keeps two menu buttons (bag, menu); the character sheet, skills, journal, map and fullscreen
  * become rows of the menu sheet (client.md §9.5), the character and skills rows marked when points wait. The minimap
- * opens the map too, and a tap on the player strip the character sheet.
+ * opens the map too, and a tap on the player strip the character sheet. The Labels row is a switch that stays in the
+ * menu: on, every drop in view shows its label (client.md §10.4), for touch has no hover and no Alt key.
  */
 export function TouchHudRows({
   menu,
@@ -388,6 +390,16 @@ export function TouchHudRows({
       </Btn>
       <Btn class="btn" data-row="map" onClick={go('map')}>
         {t('hud.menu.map')}
+      </Btn>
+      <Btn
+        class="btn"
+        data-row="labels"
+        data-testid="touch-labels"
+        aria-pressed={touchLabels.value}
+        onClick={() => (touchLabels.value = !touchLabels.peek())}
+      >
+        {t('hud.menu.labels')}
+        <b class="mmo-badge">{t(touchLabels.value ? 'mmo.settings.loot.on' : 'mmo.settings.loot.off')}</b>
       </Btn>
       {canFullscreen() && (
         <Btn

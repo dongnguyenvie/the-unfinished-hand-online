@@ -2058,6 +2058,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
   (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
   that, up to 64. Labels take no pointer.
+- **Showing** (issue 303, `features/mmo/drop-visibility.ts`): in the default **Auto** mode a label shows by itself for
+  `SHOW_FOR` (8 s) after its drop was first seen, counted from the latest drop of its group (a drop that joins a pack
+  starts its time again), then fades out over `FADE` (0.3 s): a CSS opacity transition, written by a frame only when it
+  changes. After that a label shows while the player asks for labels: the Alt key is held (`keys.showLabels`; `AltLeft`
+  and `AltRight` in `mmo-zone.ts`, prevented on both key events so Windows keeps its menu bar), the mouse is on a drop
+  of its group (the figure under the pointer, found at input rate by `pickEntity` on a pointer move, cleared on
+  `pointerleave`), or, on a touch screen, the **Drop labels** row of the touch menu is on (`touchLabels`, for this page
+  only). **Always on** keeps every label on (the behaviour before the issue). **Only when held** never shows a label by
+  itself. Legendary, unique and set gear follow the same rule: their beam and minimap mark (§10.3) already hold the
+  eye, and one time for all keeps the rule plain. A label that is not shown takes no place in the stacking.
 - **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
   an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
   material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and

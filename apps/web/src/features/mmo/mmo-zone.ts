@@ -1225,6 +1225,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let holdT = 0;
   let mx = 0.5;
   let my = 0.5;
+  /** The drop under the mouse (wire slot), or -1: its group's label shows (client.md §10.4). */
+  let hoverDrop = -1;
+  /** The Alt key, held: every label in view shows (the touch menu's row is `touchLabels`). */
+  let altHeld = false;
   /** The touch stick (client.md §9.5): forward and right, -1 to 1, camera relative like W A S D. */
   let stickF = 0;
   let stickR = 0;
@@ -1570,6 +1574,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       rightTravel += Math.abs(e.movementX) + Math.abs(e.movementY);
     }
     normPointer(e);
+    hoverUnder();
+  };
+
+  /** The drop under the mouse, found at input rate (a move or a click), for its label. */
+  const hoverUnder = (): void => {
+    const picked = view.pickEntity(mx, my, activeEntities, scene.player);
+    hoverDrop = picked && picked.kind === 'drop' ? (entityToSlot.get(picked) ?? -1) : -1;
+  };
+
+  const onLeave = (): void => {
+    hoverDrop = -1;
+  };
+
+  const syncLabels = (): void => {
+    dropLabels.held = altHeld;
   };
 
   const onWheel = (e: WheelEvent): void => {
@@ -1602,6 +1621,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         return true;
       case 'ArrowRight':
         held.right = on;
+        return true;
+      case 'AltLeft':
+      case 'AltRight':
+        // Held: the drop labels show (client.md §10.4). Prevented on both events: Windows would focus its menu bar.
+        altHeld = on;
+        syncLabels();
         return true;
     }
     return false;
@@ -1703,7 +1728,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onKeyUp = (e: KeyboardEvent): void => {
-    setKey(e.code, false);
+    if (setKey(e.code, false)) e.preventDefault();
   };
 
   const onContextMenu = (e: Event): void => e.preventDefault();
@@ -1712,6 +1737,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
@@ -1762,7 +1788,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     let ownMoved = 0;
     const cap = curr.instanceCap;
     avatarPlates.begin();
-    dropLabels.begin();
+    dropLabels.begin(scene.time);
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -1829,6 +1855,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
+        if (hoverDrop === slot) hoverDrop = -1;
         slotEntity[slot] = null;
         bubbles.forget(slot);
       }
@@ -1984,6 +2011,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
     }
     avatarPlates.end();
+    dropLabels.hover(hoverDrop);
     dropLabels.end();
     bubbles.end();
     social.endFrame(performance.now());
@@ -2426,7 +2454,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

@@ -1081,10 +1081,12 @@ body.touch #target .who > .dim {
   color: var(--blue-ink);
 }
 /* Drop labels (drop-labels.ts, client.md §10.4): smaller than a name plate, the ink and border of the item's rarity
-   (the rare one is bluer in the vendored sheet), and a tick before gear the hero's class can use. They take no pointer. */
+   (the rare one is bluer in the vendored sheet), and a tick before gear the hero's class can use. They take no pointer.
+   A label fades in and out in 0.3 s (`FADE` in drop-visibility.ts): the frame writes `opacity` only when it changes. */
 #ui .np.loot,
 .np.loot {
   pointer-events: none;
+  transition: opacity 0.3s linear;
 }
 .np.loot.r-magic {
   color: var(--blue-ink);
