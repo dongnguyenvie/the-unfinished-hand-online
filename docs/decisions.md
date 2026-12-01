@@ -1,5 +1,21 @@
 # Decisions
 
+## Mounts get one 3D look, the paper steed, drawn by the client from the MOUNTED bit (2026-12-01)
+
+Wave 2 of the mount plan ([mmo.md §13.3](specs/mmo.md)). A riding avatar is drawn on a folded paper horse
+(`packages/renderer-three/src/pencil/mount-archetypes.js`, original work), with no wire, contract or server change.
+
+- **One look for everyone.** Other clients only receive the `MOUNTED` zone flag, not the mount's base, so a per-mount
+  look (the ink stag, the quillwing) would need a wire field. That waits for wave 3; until then every rider sits on
+  the paper steed.
+- **A new `PencilKind`, `mount`.** The steed is its own figure under the rider, in the same instance list. It casts a
+  shadow but `pickEntity` skips it, so a click on a steed never targets anything; the rider stays the pick.
+- **The client owns the ride's look.** `mmo-zone.ts` keeps one steed per wire slot, made on that slot's first ride and
+  reused (no allocation per frame), lifts the rider by 0.62 m, holds the rider's walk blend at 0 and gives the steed
+  its own walk cycle. Getting down (not dying) spawns `PencilFx.scraps`.
+- **Warmed in every zone.** `paper_steed` joins `zone-figures.ts` `BASE`, since any hero may ride anywhere: one more
+  figure program on the loading screen.
+
 ## Mounts wave 1: a quest steed, two mounts per smith, world boss pity (2026-12-01)
 
 The mount slot shipped (issue 211) with one source a new player could find: a Paper Steed at one smith for 2000 gold.

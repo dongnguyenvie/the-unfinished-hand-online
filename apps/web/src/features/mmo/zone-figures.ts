@@ -8,7 +8,7 @@ export const START_ZONE = 'ow:0:0';
 
 /**
  * Every zone's figures: heroes and townsfolk, the story's objects and marks, the biomes' ambient monsters (biomes.rs:
- * every overworld zone spawns them), loot on the ground, arrows and the treasure creature.
+ * every overworld zone spawns them), loot on the ground, arrows, the treasure creature and the mount.
  */
 const BASE = [
   'humanoid',
@@ -24,6 +24,8 @@ const BASE = [
   'arrow',
   // The treasure creature can join a pack at any training spot (`spot_rules.json` `treasure`).
   'blot_thief',
+  // Any hero can ride in any zone (mmo.md §13.3, mount-archetypes.js).
+  'paper_steed',
 ] as const;
 
 /**

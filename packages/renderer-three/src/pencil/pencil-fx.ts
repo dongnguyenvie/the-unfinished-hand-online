@@ -760,6 +760,28 @@ export class PencilFx {
     this.spawn('ring', e.x, e.y + 0.08, e.z, { size: 1.5, life: 0.4, color, ground: true });
   }
 
+  /** A paper mount unfolding into scraps as its rider gets down (mount-archetypes.js). Event-rate. */
+  scraps(e: PencilEntity, color: Vec3 = WHITE): void {
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * 6.283;
+      const s = 0.6 + Math.random() * 1.4;
+      this.spawn('leaf', e.x + Math.cos(a) * 0.3, e.y + 0.5 + Math.random() * 0.6, e.z + Math.sin(a) * 0.3, {
+        size: 0.08 + Math.random() * 0.06,
+        life: 1.1 + Math.random() * 0.6,
+        color,
+        vx: Math.cos(a) * s,
+        vy: 1.2 + Math.random() * 1.4,
+        vz: Math.sin(a) * s,
+        gravity: 3,
+        drag: 1.5,
+        sway: 0.6,
+        rot: Math.random() * 6,
+        spin: 4,
+      });
+    }
+    this.spawn('ring', e.x, e.y + 0.08, e.z, { size: 1.3, life: 0.35, color, ground: true });
+  }
+
   heal(e: PencilEntity, color: Vec3 = LEAFY): void {
     for (let i = 0; i < 7; i++) {
       this.spawn(
