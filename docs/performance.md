@@ -38,7 +38,7 @@ the end of any long frame that began by then, and the overlay going. Records:
 
 A first run against **debug** servers read 3.3-3.4 s for the same first changes: about 1.7 s of that was the debug
 game server building the new zone's room (`zone room started` in its log). With optimized servers, as deployed, that
-wait is not there. `smooth-play` (the [Windows](#windows-geekom-smooth-play-2026-11-30) sections) runs debug servers
+wait is not there. `smooth-play`, which earlier sections timed zone changes with, runs debug servers
 too, so its first-change times include it.
 
 ### Before and after
@@ -51,8 +51,11 @@ Milliseconds to the new zone on screen; two runs where two are given.
 | First into Kitefield | 1517, 1578 | **1032, 1046** | 1713 | 700-733 / 683 |
 | First into the dungeon | 15 221 (1 run) | **1833, 1893** | 1951 | 2017 / 717-733 |
 | First into Hoarwood (nothing new to build) | 81 (1 run) | 66, 71 | 81 | under 50 |
-| Later changes | 49-60 | 60-71 | 64, 67 | one of 217 before; none after (one of 83 with compiles ahead off) |
+| Later changes | 49-60 | 60-71 | 64, 67 | one of 217 before; none in the two `after` runs (one of 83 with compiles ahead off) |
 
+- **Rebased** onto `a237dbc0` (with #317, #318 and #319), one more run: Larkmeadow 918, Kitefield 1063, the dungeon
+  1873, the others 66-68; no frame over 34 ms in any stay. In the 5 s after the third change, already on screen, one
+  frame of 150 ms (the base had its 217 ms one on the same change in one run). Its cause was not looked into.
 - **The long frame that is left** is the new figure's first draw, one call in the GPU process. The page cannot paint
   through it. What stays on the screen is now the overlay: a CDP screencast of an `after` run shows it held through the
   freeze ([overworld](playtest/runs/zone-change/after/held-overworld.jpg),
