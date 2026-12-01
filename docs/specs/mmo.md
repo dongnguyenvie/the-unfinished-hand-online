@@ -1729,10 +1729,14 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
   character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
   (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. Every client draws a
-  rider on a 3D **paper steed** (`mount-archetypes.js`, a folded paper horse whose legs swing with its speed): the
-  rider sits 0.62 m up and stops walking, the steed grows in on mounting and bursts into paper scraps on getting
-  down. The wire does not say which mount a hero rides, so every rider shows the same steed.
+  yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
+  and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
+  rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
+  flag and draw a mount mark left of the name. Every client draws a rider on its 3D mount (`mount-archetypes.js`): the
+  form of the mount's base picks the figure (`steed` a folded paper horse, `stag` a paper deer with antlers,
+  `quillbird` a great bird with quill wings), its `tint` and `trim` the two pencils. The mount is the 8th piece of an
+  avatar's `GearLook` in its `EntityInfo`. The rider sits 0.62 m up and stops walking, the mount grows in on mounting
+  and bursts into paper scraps on getting down.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which

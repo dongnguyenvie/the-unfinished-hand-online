@@ -109,11 +109,13 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     labels.push(label);
   });
 
-  // Riders on the paper steed: [steed, rider] pairs, the second one walking. The game seats them in mmo-zone.ts.
+  // Riders on a mount (`mount=1` the paper steed, or a figure id: `mount=ink_stag`, `mount=quillwing`): [mount, rider]
+  // pairs, the second one walking. The game seats them in mmo-zone.ts.
   const rides: PencilEntity[] = [];
   if (q.has('mount')) {
+    const figure = q.get('mount') === '1' ? 'paper_steed' : (q.get('mount') ?? 'paper_steed');
     for (let k = 0; k < 2; k++) {
-      const steed = makeEntity('mount', 'paper_steed');
+      const steed = makeEntity('mount', figure);
       steed.colors = [
         [0.88, 0.84, 0.74],
         [0.6, 0.25, 0.2],

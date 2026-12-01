@@ -93,8 +93,9 @@ const _: () = assert!(
 /// the companion id block holds 14 slots an avatar, ids `2240..4032`, and a story companion
 /// takes its avatar's first one; free respec: bit 2 of the progress section's meditation byte,
 /// no layout change; skill effect follow-ups: the half-width of a Telegraph lane in its `flags`
-/// and the Word bit of a Blast's `flags`, no layout change).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_001a;
+/// and the Word bit of a Blast's `flags`, no layout change; mount looks: the mount as the 8th
+/// piece of an avatar's `GearLook`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_001b;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

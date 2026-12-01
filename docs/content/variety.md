@@ -31,6 +31,9 @@ imported, and every shape is original.
 | `uniques.json` `mark`, `tint`   | the ornament a unique or set piece adds (19 marks) and its pencil           |
 | rarity                          | **accent pencil, line weight, hatching** (below). It never changes the form |
 
+Mounts are the one exception to a silhouette per base: the boss mounts are colour variants of the three mount
+figures (`tint` and `trim`), so they share an icon outline and differ in pencils (`gear-art.test.ts` checks that).
+
 | Rarity    | Accent     | Outline | Hatching |
 | --------- | ---------- | ------- | -------- |
 | common    | tan        | 1×      | none     |

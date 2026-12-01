@@ -189,6 +189,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         signature_unique(w, m, b, x, z);
         spill_kill(w, m, b, x, z);
         mount_drop(w, m, b, world_boss, x, z);
+        own_mount_drop(w, m, b, x, z);
     }
 }
 
@@ -347,16 +348,7 @@ fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z
     if !won {
         return;
     }
-    let total: u32 = rules.drop_rarity.iter().map(|&(_, wt)| u32::from(wt)).sum();
-    let mut roll = rng.below(total.max(1));
-    let mut rarity = Rarity::Magic;
-    for &(r, wt) in &rules.drop_rarity {
-        if roll < u32::from(wt) {
-            rarity = r;
-            break;
-        }
-        roll -= u32::from(wt);
-    }
+    let rarity = mount_rarity(&rules.drop_rarity, &mut rng);
     let level = u16::from(info.level);
     let rows = db.item_bases.rows();
     let count = rows.iter().filter(|b| mount_drops(b, level)).count() as u32;
@@ -373,6 +365,43 @@ fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z
     else {
         return;
     };
+    let uid = take_uid(w);
+    let item = mount_item(uid, base, rarity, level);
+    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+}
+
+/// A mount rarity by `item_rules.mount.drop_rarity` weights.
+fn mount_rarity(weights: &[(Rarity, u16)], rng: &mut Pcg32) -> Rarity {
+    let total: u32 = weights.iter().map(|&(_, wt)| u32::from(wt)).sum();
+    let mut roll = rng.below(total.max(1));
+    for &(r, wt) in weights {
+        if roll < u32::from(wt) {
+            return r;
+        }
+        roll -= u32::from(wt);
+    }
+    Rarity::Magic
+}
+
+/// The boss's own mount (`BossDef.mount`, §13.3): its colours and shape, no more speed than any
+/// other mount of its rarity. Rolled at `mount.own_chance` for each avatar that earns the kill,
+/// on its own stream, never bound.
+fn own_mount_drop(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
+    let Some(base) = endgame::bosses::own_mount(w, m) else {
+        return;
+    };
+    let rules = &w.db.item_rules.mount;
+    let seed = w.cfg.seed
+        ^ w.tick.rotate_left(23)
+        ^ ((m as u64) << 40)
+        ^ ((a as u64) << 56)
+        ^ w.next_uid.rotate_left(7);
+    let mut rng = Pcg32::new(seed, MOUNT_STREAM ^ 0x6f77_6e00);
+    if !rng_chance(&mut rng, rules.own_chance) {
+        return;
+    }
+    let rarity = mount_rarity(&rules.drop_rarity, &mut rng);
+    let level = u16::from(w.monsters.info[m].level);
     let uid = take_uid(w);
     let item = mount_item(uid, base, rarity, level);
     scatter_one(w, DropPayload::Item(item), a as u16, x, z);

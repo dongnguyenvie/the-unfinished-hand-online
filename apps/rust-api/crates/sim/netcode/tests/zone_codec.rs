@@ -198,7 +198,7 @@ fn entity_info_round_trip() {
             name,
             name_len: 4,
             // An avatar's worn gear, with an empty slot.
-            gear: Some([0x2001, 0xFFFF, 0x0613, 0x8A05, 0, 0x1234, 0xFFFF]),
+            gear: Some([0x2001, 0xFFFF, 0x0613, 0x8A05, 0, 0x1234, 0xFFFF, 0x403D]),
         },
         EntityInfo {
             id: 200,

@@ -48,6 +48,10 @@ pub struct ItemBaseDef {
     pub form: ItemForm,
     /// The pencil colour of its cloth, leather or wood.
     pub tint: Rgb,
+    /// A mount's second pencil: saddle cloth, mane and tail (`mount-archetypes.js`). None: the
+    /// client's default trim.
+    #[serde(default)]
+    pub trim: Option<Rgb>,
     /// The item levels it drops at, `[min, max]` (the monster's level, before quality).
     #[serde(default = "all_levels")]
     pub levels: [u8; 2],
@@ -382,6 +386,10 @@ pub struct MountRules {
     pub elite_chance: f32,
     /// Chance that a world boss drops a mount, per avatar that earns its loot.
     pub boss_chance: f32,
+    /// Chance that a boss with its own mount (`bosses.json` `mount`) drops it, per avatar that
+    /// earns its loot. Rolled apart from `boss_chance`.
+    #[serde(default)]
+    pub own_chance: f32,
     /// The rarity of a dropped mount, by weight. Unique is not here: it is a season reward.
     pub drop_rarity: Vec<(Rarity, u16)>,
     /// A world boss's bad-luck protection: each kill without a mount adds `step` to the next

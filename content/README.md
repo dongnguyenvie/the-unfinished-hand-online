@@ -349,7 +349,8 @@ monster_atk?, level_floor?, elite_chance?, elite_affix_mul?, boss_phase?, drops?
   `{"world": {event, contribution, hp_per_player, max_players, warn_min, level_below, level_above}}` (at most 8 rows;
   `contribution` is the share of its max HP a player deals to get loot, once a day per boss) or
   `{"lair": {tier_min, material, count, unique_chance, theme}}` (`level` is the character level that may summon it).
-  A boss's phases are on its monster row.
+  A boss's phases are on its monster row. `mount` (format 36) names the boss's own mount, a `special` mount base:
+  each avatar that earns the boss's loot rolls it at `item_rules.mount.own_chance`.
 - **Rifts** (`rifts.json`, one object, mmo.md §14.3): `unlock_tier` (the world tier a character must have unlocked)
   and `tier` (the tier every rift runs on); `time_limit_s`, `max_s` (the instance closes this long after the run
   began) and `close_s` (and this long after the guardian fell); `level_factor` (monster HP and attack per keystone
@@ -416,8 +417,10 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
 - **Mounts** (format 25, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
   `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
   keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,
-rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]], boss_pity? }`: the
-  chance an elite or a world boss drops a mount, and the rarity of a dropped one. `boss_pity` (format 35) is
+rising, in (0, 1]], elite_chance, boss_chance, own_chance, drop_rarity: [[magic | rare | legendary, weight]],
+boss_pity? }`: the chance an elite or a world boss drops a mount, a boss its own mount (`own_chance`, format 36,
+  `bosses.json` `mount`), and the rarity of a dropped one. A mount base may have a `trim` (format 36), its second
+  pencil (saddle cloth, mane, antlers or feathers); only a mount has one. `boss_pity` (format 35) is
   `{ counter, step }`: each world boss kill without a mount adds `step` to that character's next chance, counted on a
   character counter that never resets and cleared by a mount. `vendors.mounts` (format 35, was the single `mount`) is
   a list of `{ base, price, level, zones }`: the smith of those zones sells each non-special mount, common and bound,
