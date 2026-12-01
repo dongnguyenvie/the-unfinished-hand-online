@@ -8,9 +8,7 @@ use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
-use crate::zone::entity::{
-    MAX_AVATARS_U16, PET_IDS, ZoneFrame, avatar_wire, monster_wire, pet_wire,
-};
+use crate::zone::entity::{MAX_AVATARS_U16, ZoneFrame, avatar_wire, monster_wire};
 use crate::zone::{MAX_EVENTS_PER_TICK, ZONE_EVENTS_MAX};
 
 pub const EVENT_BYTES: usize = 22;
@@ -74,12 +72,8 @@ fn monster(raw: u16) -> u16 {
 }
 
 #[inline]
-fn pet(raw: u16) -> u16 {
-    if raw < PET_IDS {
-        pet_wire(raw)
-    } else {
-        NO_WIRE
-    }
+fn pet(frame: &ZoneFrame, pool: u16) -> u16 {
+    frame.pet_pool_wire(pool).unwrap_or(NO_WIRE)
 }
 
 #[inline]
@@ -105,7 +99,7 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
     let scope = match e.kind {
         K::Telegraph => {
             w.actor = monster(e.actor);
-            // `other` is the lane angle.
+            // `other` is the avatar slot aimed at; `flags` a lane's half-width in decimetres.
             w.other = e.other;
             Scope::Interest(w.actor, NO_WIRE)
         }
@@ -200,7 +194,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Boon
         | K::Recovered
         | K::MasteryUp
-        | K::TransferRefused => {
+        | K::TransferRefused
+        | K::Recall => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
         }
@@ -224,7 +219,7 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         // Tamer companions: `other` (`actor` for a mend) is the pet pool slot.
         K::PetSummoned | K::PetFell => {
             w.actor = avatar(e.actor);
-            w.other = pet(e.other);
+            w.other = pet(frame, e.other);
             Scope::Interest(w.actor, w.other)
         }
         K::PetHurt => {
@@ -233,11 +228,11 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             } else {
                 avatar(e.actor)
             };
-            w.other = pet(e.other);
+            w.other = pet(frame, e.other);
             Scope::Interest(w.actor, w.other)
         }
         K::PetMend => {
-            w.actor = pet(e.actor);
+            w.actor = pet(frame, e.actor);
             Scope::Interest(w.actor, NO_WIRE)
         }
         K::PetOrder => {

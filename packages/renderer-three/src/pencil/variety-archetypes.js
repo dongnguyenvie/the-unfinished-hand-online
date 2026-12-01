@@ -937,6 +937,91 @@ void detail(vec3 q, float mat, inout Surf s) {
 }`,
 );
 
+// ---- sketch soldiers (issue #189) ------------------------------------------------------------------------------
+// The Glossator's drafts: unfinished pencil figures. The pencil fill runs out towards one side (bare paper with
+// loose hatching), the construction lines were never rubbed out and a graphite smudge trails behind the heels.
+
+const DRAFT_DETAIL = glsl`
+void detail(vec3 q, float mat, inout Surf s) {
+  float n = vnoise3(q * 5.0 + eLook.x * 13.0);
+  // How much of the figure is still only drawn in outline: more up one side and at the feet.
+  float bare = smoothstep(0.42, 0.62, n + q.x * 0.35 + (0.45 - q.y) * 0.3);
+  s.cover = mix(s.cover, 0.08, bare);
+  float guide = max(rings(q.y + q.x * 0.18, 5.0), rings(q.x - q.y * 0.1, 4.0));
+  s.ink = max(scribble(q, 14.0, 0.8) * 0.55 * (1.0 - bare), guide * 0.5 * bare);
+  if (mat > 0.5 && mat < 1.5) { s.cover = max(s.cover, 0.35); s.ink = max(s.ink, scribble(q, 18.0, -0.5) * 0.45); }
+}`;
+
+// The manikin both drafts start from: stick legs, a lopsided trunk, an oval head, two loose guide strokes and the
+// smudge on the ground.
+const DRAFT_FRAME = glsl`
+float draftFrame(vec3 p, out float mat) {
+  float d = legs2(p, vec3(0.11, 0.5, 0.0), 0.48, 0.042); mat = 2.0;
+  ADD(sdTaper(p, vec3(0.0, 0.48, 0.0), vec3(0.015, 0.92, 0.01), 0.1, 0.17), 0.0)
+  ADD(sdEllipsoid(p - vec3(0.01, 1.14, 0.02), vec3(0.13, 0.16, 0.13)), 2.0)
+  ADD(sdCapsule(p, vec3(-0.24, 1.33, 0.0), vec3(0.2, 1.2, 0.0), 0.007), 3.0)
+  ADD(sdCapsule(p, vec3(0.03, 1.42, -0.01), vec3(-0.05, 0.3, -0.02), 0.006), 3.0)
+  float smudge = sdEllipsoid(p - vec3(0.02, 0.04, -0.24), vec3(0.2, 0.03, 0.3));
+  ADD(smudge + (vnoise3(p * 11.0) - 0.5) * 0.06, 1.0)
+  ADD(eyes(p, vec3(0.01, 1.17, 0.14), 0.045, 0.02), 3.0)
+  return d;
+}`;
+
+figure(
+  'draftsword',
+  0.75,
+  0.85,
+  DRAFT_FRAME +
+    glsl`
+float body(vec3 p, out float mat) {
+  float d = draftFrame(p, mat);
+  // A paper-boat helmet.
+  ADD(sdTaper(p, vec3(0.0, 1.24, 0.0), vec3(0.0, 1.46, -0.03), 0.15, 0.015), 1.0)
+  // The shield arm holds a half-drawn buckler; the sword arm swings with the attack.
+  ADD(sdCapsule(p, vec3(-0.15, 0.86, 0.0), vec3(-0.26, 0.68, 0.18), 0.038), 2.0)
+  ADD(sdEllipsoid(p - vec3(-0.27, 0.68, 0.24), vec3(0.15, 0.18, 0.03)), 0.0)
+  vec3 hand = vec3(0.26, 0.72 + qCast * 0.3, 0.2 + qLunge * 0.6);
+  vec3 tip = hand + vec3(0.04, 0.5 - qLunge * 1.4, 0.16 + qLunge * 1.1);
+  ADD(sdCapsule(p, vec3(0.15, 0.86, 0.0), hand, 0.038), 2.0)
+  ADD(sdTaper(p, hand, tip, 0.035, 0.006), 1.0)
+  ADD(sdCapsule(p, hand + vec3(-0.08, 0.02, 0.0), hand + vec3(0.08, 0.02, 0.0), 0.018), 3.0)
+  return d;
+}`,
+  DRAFT_DETAIL,
+  true,
+);
+
+figure(
+  'draftbow',
+  0.75,
+  0.85,
+  DRAFT_FRAME +
+    glsl`
+float body(vec3 p, out float mat) {
+  float d = draftFrame(p, mat);
+  // A hood, and a quiver of pencils on the back.
+  ADD(sdTaper(p, vec3(0.0, 1.22, -0.05), vec3(0.0, 1.38, -0.2), 0.14, 0.02), 0.0)
+  ADD(sdCapsule(p, vec3(0.1, 0.62, -0.17), vec3(-0.05, 0.98, -0.2), 0.06), 1.0)
+  ADD(sdCapsule(p, vec3(-0.07, 1.0, -0.2), vec3(-0.15, 1.16, -0.21), 0.012), 3.0)
+  ADD(sdCapsule(p, vec3(-0.03, 1.0, -0.2), vec3(-0.06, 1.19, -0.21), 0.012), 3.0)
+  // The bow: two limbs out of one grip, and a string pulled back while it shoots.
+  vec3 grip = vec3(0.1, 0.9, 0.4);
+  ADD(sdCapsule(p, vec3(0.15, 0.88, 0.0), grip, 0.036), 2.0)
+  vec3 top = grip + vec3(0.0, 0.4, -0.12), low = grip + vec3(0.0, -0.4, -0.12);
+  ADD(min(sdCapsule(p, grip, grip + vec3(0.0, 0.24, 0.0), 0.022),
+          sdCapsule(p, grip + vec3(0.0, 0.24, 0.0), top, 0.018)), 1.0)
+  ADD(min(sdCapsule(p, grip, grip + vec3(0.0, -0.24, 0.0), 0.022),
+          sdCapsule(p, grip + vec3(0.0, -0.24, 0.0), low, 0.018)), 1.0)
+  vec3 nock = vec3(0.1, 0.9, 0.28 - qCast * 0.22);
+  ADD(min(sdCapsule(p, top, nock, 0.006), sdCapsule(p, nock, low, 0.006)), 3.0)
+  ADD(sdCapsule(p, vec3(-0.15, 0.86, 0.0), nock, 0.034), 2.0)
+  ADD(sdCapsule(p, nock, nock + vec3(0.0, 0.0, 0.36), 0.009), 3.0)
+  return d;
+}`,
+  DRAFT_DETAIL,
+  true,
+);
+
 for (const f of FIGURES) {
   registerArchetype({
     id: f.id,

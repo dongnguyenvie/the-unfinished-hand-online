@@ -153,6 +153,7 @@ pub fn circumstance(
         cc: has_status(db, s, "stun") || frozen,
         burning: has_status(db, s, "burn"),
         chilled: has_status(db, s, "chill") || frozen,
+        frozen,
         poisoned: has_status(db, s, "poison"),
         bleeding: has_status(db, s, "bleed"),
         marked: has_status(db, s, "marked"),

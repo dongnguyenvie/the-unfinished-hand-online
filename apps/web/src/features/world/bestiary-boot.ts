@@ -2,7 +2,8 @@
 // screenshot sheet (docs/content/bosses-sheet.png) and for a look at a silhouette while it is being drawn.
 // URL options: `set=families|new|older|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
 // `pitch=r`, `yaw=r`, `act=0..5` plays that action in a loop, `guard=1` raises shields, `under=1` buries them,
-// `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`. Dev tool: it allocates per frame where it likes.
+// `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`,
+// `mount=1` adds riders on the paper steed (mount-archetypes.js) in front of the grid, one still and one walking. Dev tool: it allocates per frame where it likes.
 import '@fontsource/patrick-hand/400.css';
 
 import { content } from '@repo/contract';
@@ -52,13 +53,22 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     return true;
   };
 
-  const picked: { key: string; row: MonsterLookRow }[] = [];
+  const picked: { key: string; name: string; row: MonsterLookRow }[] = [];
   const seen = new Set<string>();
   content.MONSTER_LOOK.forEach((row, i) => {
     const arch = row[0];
     if (!wanted(arch) || seen.has(arch)) return;
     seen.add(arch);
-    picked.push({ key: content.MONSTER_KEYS[i] ?? arch, row: row as MonsterLookRow });
+    const key = content.MONSTER_KEYS[i] ?? arch;
+    picked.push({ key, name: `monster.${key}.name`, row: row as MonsterLookRow });
+  });
+  // The sketch soldiers are companions, not monsters: their rows come from the pet table.
+  content.PET_KEYS.forEach((key, i) => {
+    const look = content.PET_LOOK[i];
+    if (!content.PET_SKETCH[i] || !look || !wanted(key)) return;
+    const [scale = 1, , ...rgb] = look;
+    const pencil = (at: number): [number, number, number] => [rgb[at] ?? 0, rgb[at + 1] ?? 0, rgb[at + 2] ?? 0];
+    picked.push({ key, name: `pet.${key}.name`, row: [key, scale, 0.4, 1.5, 1, 0, pencil(0), pencil(3), pencil(6)] });
   });
   picked.sort((a, b) => VARIETY_ARCHETYPES.indexOf(a.row[0]) - VARIETY_ARCHETYPES.indexOf(b.row[0]));
 
@@ -88,15 +98,41 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     e.colors = look.pencils;
     e.seed = (i * 0.37) % 1;
     e.extra = (q.has('guard') ? 1 : 0) | (q.has('under') ? 2 : 0);
-    e.rank = 2;
+    // `rank=1` or `rank=2` draws them all as elites or bosses (their ink, rim and ring).
+    e.rank = Math.round(num('rank', 0));
     ents.push(e);
     const label = document.createElement('div');
-    label.textContent = text[`monster.${p.key}.name`] ?? p.key;
+    label.textContent = text[p.name] ?? p.key;
     label.style.cssText =
       'position:absolute;left:0;top:0;transform:translate(-50%,0);white-space:nowrap;padding:1px 6px;background:rgba(244,238,224,.82);border-radius:3px';
     hudRoot.appendChild(label);
     labels.push(label);
   });
+
+  // Riders on a mount (`mount=1` the paper steed, or a figure id: `mount=ink_stag`, `mount=quillwing`): [mount, rider]
+  // pairs, the second one walking. The game seats them in mmo-zone.ts.
+  const rides: PencilEntity[] = [];
+  if (q.has('mount')) {
+    const figure = q.get('mount') === '1' ? 'paper_steed' : (q.get('mount') ?? 'paper_steed');
+    for (let k = 0; k < 2; k++) {
+      const steed = makeEntity('mount', figure);
+      steed.colors = [
+        [0.88, 0.84, 0.74],
+        [0.6, 0.25, 0.2],
+        [0.18, 0.17, 0.2],
+      ];
+      const rider = makeEntity('player', 'humanoid');
+      for (const e of [steed, rider]) {
+        e.x = cx + (k - 0.5) * 3;
+        e.z = cz - rows * sp * 0.6 - 2;
+        e.y = view.world.surface(e.x, e.z);
+        e.yaw = num('face', Math.PI) + k * 0.9;
+      }
+      rider.lift = 0.62;
+      steed.move = k;
+      rides.push(steed, rider);
+    }
+  }
 
   const player = makeEntity('player', 'humanoid');
   player.x = cx;
@@ -104,7 +140,7 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
   player.y = view.world.surface(cx, cz);
   player.grow = 0;
   const scene: PencilScene = {
-    entities: ents,
+    entities: [...ents, ...rides],
     player,
     target: null,
     hour: num('hour', 11),
@@ -140,6 +176,7 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
         l.style.transform = `translate(${pt.x * canvas.clientWidth}px,${pt.y * canvas.clientHeight}px) translate(-50%,0)`;
       }
     }
+    for (let i = 0; i < rides.length; i += 2) (rides[i] as PencilEntity).walk = scene.time * 3;
     view.render(scene, dt);
     requestAnimationFrame(frame);
   };

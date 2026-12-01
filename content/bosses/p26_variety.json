@@ -3,6 +3,7 @@
     "id": "old_hog",
     "monster": "old_hog",
     "level": 32,
+    "mount": "old_hog_steed",
     "rule": {
       "world": {
         "event": "old_hog",
@@ -19,6 +20,7 @@
     "id": "amber_matron",
     "monster": "amber_matron",
     "level": 38,
+    "mount": "amber_wing",
     "rule": {
       "world": {
         "event": "amber_matron",
@@ -35,6 +37,7 @@
     "id": "undermarker",
     "monster": "undermarker",
     "level": 78,
+    "mount": "underline_stag",
     "rule": {
       "lair": {
         "tier_min": 3,
@@ -49,6 +52,7 @@
     "id": "thread_widow",
     "monster": "thread_widow",
     "level": 83,
+    "mount": "widow_wing",
     "rule": {
       "lair": {
         "tier_min": 3,
@@ -63,6 +67,7 @@
     "id": "the_last_frame",
     "monster": "the_last_frame",
     "level": 94,
+    "mount": "last_frame_wing",
     "rule": {
       "lair": {
         "tier_min": 3,

@@ -24,13 +24,14 @@ use rb_game_room::zone::{InlineStr, LocalChat, SocialCtl};
 use rb_game_shard::ShardCtl;
 use rb_game_ticket::mmo::{CharacterDto, LOGIN_TAG};
 use rb_sim_netcode::{
-    CHAT_FROM_MAX, CHAT_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS, Chat, ChatChannel,
-    ChatSend, MatchId, SessionId, decode_control, encode_control,
+    CHAT_FROM_MAX, CHAT_MAX, CHAT_SHARE_BYTES, CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS,
+    Chat, ChatChannel, ChatSend, MatchId, SessionId, decode_control, encode_control,
 };
 use tokio::sync::{mpsc, watch};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::ports::{BusChat, ChatLogLine, SocialEvent, SocialProviders, SocialTopic};
+use crate::share::{share_due, share_token};
 use crate::state::HostState;
 
 /// The tag of the marker frame that tells a client an invite arrived (a control character: no player can type it).
@@ -108,6 +109,8 @@ struct Member {
     /// Holds its topics (from `Entered` until `Left`).
     entered: bool,
     last_faction_ms: u64,
+    /// The last shared location (issue 305), Unix ms; 0 never.
+    last_share_ms: u64,
 }
 
 impl Member {
@@ -241,6 +244,7 @@ impl SocialHub {
                         faction: dto.state.faction,
                         entered: false,
                         last_faction_ms: 0,
+                        last_share_ms: 0,
                     },
                 );
             }
@@ -688,7 +692,18 @@ impl SocialHub {
         let Ok(send) = decode_control::<ChatSend<'_>>(msg) else {
             return dropped();
         };
-        let Some(text) = clean_text(send.text).filter(|_| send.channel.client_may_send()) else {
+        if !send.channel.client_may_send() {
+            return dropped();
+        }
+        // A shared location (issue 305) may come with no words, and leaves room for its token.
+        let words = match send.loc {
+            Some(_) if send.text.trim().is_empty() => Some(String::new()),
+            Some(_) => {
+                clean_text(send.text).filter(|s| s.len() <= CHAT_TEXT_BYTES - CHAT_SHARE_BYTES)
+            }
+            None => clean_text(send.text),
+        };
+        let Some(mut text) = words else {
             return dropped();
         };
         let now = (host.providers.unix_ms)();
@@ -707,6 +722,16 @@ impl SocialHub {
                     return dropped();
                 }
                 m.last_faction_ms = now;
+            }
+            if let Some(loc) = send.loc {
+                if !share_due(m.last_share_ms, now) {
+                    return dropped();
+                }
+                let Some(token) = share_token(&m.zone_key, loc) else {
+                    return dropped();
+                };
+                m.last_share_ms = now;
+                text.insert_str(0, &token);
             }
             let tag = m
                 .guild

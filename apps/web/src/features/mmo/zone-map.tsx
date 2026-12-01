@@ -17,11 +17,14 @@ import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { placeName } from '../world/names';
 import type { AutoWalk } from './auto-walk';
+import type { Economy } from './economy';
 import type { MapFrame } from './mmo-zone';
 import { NPC_MARK, type Mark, type Quests } from './quests';
 import { areaName, npcName, questTitle } from './story-text';
 import { touchMode } from './touch-mode';
 import { PinChoice } from './walk-ui';
+import { WaystoneList } from './waystone-list';
+import { AT_STONE_RANGE } from './waystones';
 import areas from '../../../../../content/areas.json';
 import spots from '../../../../../content/spots.json';
 
@@ -47,6 +50,9 @@ const MUSTARD = '#e2b034';
 const SLATE = '#546c9c';
 const TEAL = '#469696';
 const VERMILION = '#d64634';
+/** An ink flood (mmo.md §14.11): the wash over the whole zone, and its chests. */
+const INK_FLOOD = '#3b338f';
+const FLOOD_FILL = 'rgba(52, 46, 128, 0.2)';
 /** The wash over a quest's area (`Quests.minimap` with a radius). */
 const QUEST_FILL = 'rgba(214, 70, 52, 0.16)';
 const DUSK = '#424c9c';
@@ -118,7 +124,8 @@ export type MapIcon =
   | 'war'
   | 'duel'
   | 'road'
-  | 'water';
+  | 'water'
+  | 'inkChest';
 
 /** `NPC_ROLE` indices (content-ids) by name, and how the map draws them. */
 const ROLES: readonly { key: MessageKey; icon: MapIcon }[] = [
@@ -179,6 +186,7 @@ const LEGEND: readonly (readonly [MapIcon, MessageKey])[] = [
   ['duel', 'map.lg.duel'],
   ['road', 'map.lg.road'],
   ['water', 'map.lg.water'],
+  ['inkChest', 'map.lg.inkChest'],
 ];
 
 interface AreaDef {
@@ -501,6 +509,18 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: MapIcon, x: number, 
       g.lineWidth = 1.5;
       g.stroke();
       return;
+    case 'inkChest':
+      // A lidded box in ink.
+      g.beginPath();
+      g.rect(x - h * 0.85, y - h * 0.2, h * 1.7, h * 1.0);
+      g.moveTo(x - h * 0.85, y - h * 0.2);
+      g.quadraticCurveTo(x, y - h * 1.35, x + h * 0.85, y - h * 0.2);
+      g.fillStyle = INK_FLOOD;
+      g.fill();
+      g.stroke();
+      g.fillStyle = MUSTARD;
+      g.fillRect(x - h * 0.18, y - h * 0.15, h * 0.36, h * 0.45);
+      return;
     case 'road':
       g.beginPath();
       g.moveTo(x - h, y + h * 0.4);
@@ -599,6 +619,10 @@ export function ZoneMap({
   frame,
   quests,
   walk,
+  economy,
+  onTravel,
+  focus,
+  onShare,
   content,
   onClose,
 }: {
@@ -609,6 +633,14 @@ export function ZoneMap({
   quests: Quests | null;
   /** Auto-walk: a click on a quest mark walks there, one on the ground drops the pin (client spec §9.6). */
   walk: AutoWalk | null;
+  /** The purse, for the teleport buttons. */
+  economy: Economy | null;
+  /** Teleports to the attuned waystone of zone `ow:<zx>:<zz>`. */
+  onTravel: (zx: number, zz: number) => void;
+  /** Where the map opens instead of on the hero (a shared location's Show on map; issue 305). */
+  focus?: { x: number; z: number } | null;
+  /** Share location: the chat's next line goes with the hero's position (issue 305). */
+  onShare?: () => void;
   content: ContentText;
   onClose: () => void;
 }) {
@@ -625,6 +657,9 @@ export function ZoneMap({
       return true;
     });
   }, [pins]);
+  // The zone's waystones, and whether the hero is at one (travel is then free): watched by the paint loop.
+  const stones = useMemo(() => sheet.chart.places().filter((p) => p.waystone), [sheet]);
+  const [atStone, setAtStone] = useState(false);
   const zoneName = sheet.zone >= 0 ? (content[`zone.${ids.ZONE_KEYS[sheet.zone] ?? ''}.name`] ?? '') : '';
   const marks: readonly Mark[] = quests?.marks.value ?? [];
   const [biomes, setBiomes] = useState<ChartBiome[]>(() => (sheet.chart.done ? sheet.chart.biomes() : []));
@@ -642,8 +677,8 @@ export function ZoneMap({
   const st = useRef<ViewState | null>(null);
   if (!st.current) {
     st.current = {
-      cx: frame.x,
-      cz: frame.z,
+      cx: focus?.x ?? frame.x,
+      cz: focus?.z ?? frame.z,
       zoom: sheet.chart.size > AWAY_SIZE ? 2.5 : 1,
       w: 0,
       h: 0,
@@ -652,9 +687,9 @@ export function ZoneMap({
       drag: -1,
       lastX: 0,
       lastY: 0,
-      focusX: 0,
-      focusZ: 0,
-      focusUntil: 0,
+      focusX: focus?.x ?? 0,
+      focusZ: focus?.z ?? 0,
+      focusUntil: focus ? performance.now() + FOCUS_MS : 0,
       downX: 0,
       downY: 0,
       moved: 0,
@@ -963,6 +998,20 @@ export function ZoneMap({
       const oz = s.h / 2 - s.cz * kk;
       mg.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       mg.clearRect(0, 0, w, s.h);
+      // The flooded zone, washed in ink under every mark.
+      if (frame.flooded) {
+        mg.fillStyle = FLOOD_FILL;
+        mg.fillRect(chart.x0 * kk + ox, chart.z0 * kk + oz, chart.size * kk, chart.size * kk);
+        mg.setLineDash(DASH);
+        mg.strokeStyle = INK_FLOOD;
+        mg.lineWidth = 3;
+        mg.strokeRect(chart.x0 * kk + ox + 2, chart.z0 * kk + oz + 2, chart.size * kk - 4, chart.size * kk - 4);
+        mg.setLineDash(SOLID);
+        for (let i = 0; i < frame.chests.length; i++) {
+          const c = frame.chests[i] as { x: number; z: number };
+          drawIcon(mg, 'inkChest', c.x * kk + ox, c.z * kk + oz, 15);
+        }
+      }
       if (now < s.focusUntil) {
         const f = (s.focusUntil - now) / FOCUS_MS;
         mg.beginPath();
@@ -1044,6 +1093,20 @@ export function ZoneMap({
 
     let raf = 0;
     let wasDone = chart.done;
+    let stoneNear: boolean | null = null;
+    const watchStones = (): void => {
+      let near = false;
+      for (let i = 0; i < stones.length; i++) {
+        const p = stones[i] as (typeof stones)[number];
+        const dx = p.x - frame.x;
+        const dz = p.z - frame.z;
+        if (dx * dx + dz * dz < AT_STONE_RANGE * AT_STONE_RANGE) near = true;
+      }
+      if (near !== stoneNear) {
+        stoneNear = near;
+        setAtStone(near);
+      }
+    };
     const pacer = new FramePacer(MARKS_FPS);
     const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
@@ -1057,6 +1120,7 @@ export function ZoneMap({
         setBiomes(chart.biomes());
         setPainting(false);
       }
+      watchStones();
       if (!pacer.due(now) && s.drag < 0 && !s.dirty) return;
       if (s.dirty) {
         s.dirty = false;
@@ -1243,7 +1307,7 @@ export function ZoneMap({
       top.removeEventListener('wheel', wheel);
       if (walk) walk.pinAsk.value = false;
     };
-  }, [sheet, pins, quests, frame, walk]);
+  }, [sheet, pins, stones, quests, frame, walk]);
 
   // Quest marks grouped by quest, in the tracker's order (`Quests.marks`: the next story step, the tracked quest, …).
   const groups: { quest: number; rows: { mark: Mark; n: number }[] }[] = [];
@@ -1269,6 +1333,11 @@ export function ZoneMap({
           {t('map.title')}
           {zoneName && <small class="map-zone"> · {zoneName}</small>}
         </h2>
+        {onShare && (
+          <button type="button" class="btn small map-share" data-testid="map-share" onClick={onShare}>
+            <span aria-hidden="true">📍</span> {t('social.share.button')}
+          </button>
+        )}
         <button type="button" class="btn small" aria-label={t('social.close')} onClick={onClose}>
           ✕
         </button>
@@ -1372,6 +1441,19 @@ export function ZoneMap({
                 ))}
               </ol>
             </>
+          )}
+          {quests && (
+            <WaystoneList
+              zoneKey={zoneKey}
+              atStone={atStone}
+              quests={quests}
+              gold={economy?.gold.value ?? 0}
+              content={content}
+              onTravel={(zx, zz) => {
+                onTravel(zx, zz);
+                onClose();
+              }}
+            />
           )}
           <h3>{t('map.hunting')}</h3>
           {pins.hunts.length === 0 ? (

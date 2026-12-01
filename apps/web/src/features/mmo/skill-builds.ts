@@ -1,0 +1,65 @@
+// The build archetypes of docs/content/classes.md, as tags on the skill tree. Only skills and key passives that
+// exist in content are listed; the doc's skills still to be built are added with their content.
+export interface Build {
+  /** Text keys `skills.build.<id>.name` and `.play`. */
+  id: string;
+  /** Skill keys of content/skills.json. */
+  skills: readonly string[];
+  /** Key passive of content/key_passives.json. */
+  key?: string;
+}
+
+export const BUILDS = [
+  { id: 'wall', skills: ['bash', 'charge', 'shieldwall', 'ironhide', 'hauling', 'whirl'], key: 'unbroken' },
+  { id: 'ledger', skills: ['strike', 'reaping', 'whirl', 'leap', 'earthsplitter'], key: 'bloodrage' },
+  { id: 'cinder', skills: ['cinderstroke', 'pyreline', 'brand', 'avalanche'], key: 'cinderoath' },
+  {
+    id: 'pyre',
+    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'vent', 'firestorm'],
+    key: 'conflagration',
+  },
+  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'], key: 'shatter' },
+  { id: 'storm', skills: ['spark', 'chainlightning', 'stormring', 'stormcall'], key: 'livingstorm' },
+  {
+    id: 'longshot',
+    skills: ['quickshot', 'piercingshot', 'huntersmark', 'longdraw', 'hawkseye'],
+    key: 'precision',
+  },
+  { id: 'venom', skills: ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'rainofarrows'], key: 'venomous' },
+  { id: 'knife', skills: ['twincut', 'shadowfang', 'smokepouch', 'tumble', 'nightfall'], key: 'nightwalker' },
+  { id: 'beam', skills: ['attentionbeam', 'regularize'] },
+  { id: 'swarm', skills: ['droneswarm', 'overclock'] },
+  { id: 'collapse', skills: ['singularity', 'gradientdescent'] },
+  { id: 'brawler', skills: ['rocketfist', 'rollout'] },
+  {
+    id: 'pack',
+    skills: ['lash', 'sic', 'sketch_finch', 'sketch_mastiff', 'sketch_moth', 'heel', 'bold_strokes', 'crowded_margin'],
+    key: 'pack_leader',
+  },
+  {
+    id: 'bonded',
+    skills: ['lash', 'sketch_mastiff', 'whipcrack', 'pounce', 'scamper', 'bound', 'great_sketch'],
+    key: 'bonded_hand',
+  },
+  { id: 'brood', skills: ['sketch_beetle', 'sketch_moth', 'sic', 'redraw', 'heel'], key: 'great_beast' },
+  {
+    id: 'summoner',
+    skills: ['inkflick', 'blot', 'draft_sword', 'draft_archer', 'transpose', 'first_draft'],
+    key: 'pentimento',
+  },
+  {
+    id: 'words',
+    skills: ['inkflick', 'rubric', 'nibstroke', 'write_word', 'footnote', 'read_aloud', 'circle', 'palimpsest'],
+    key: 'scholiast',
+  },
+  { id: 'duelist', skills: ['nibstroke', 'rubric', 'strikethrough', 'redline', 'stet', 'redpen'], key: 'overwrite' },
+] as const satisfies readonly Build[];
+
+export type BuildId = (typeof BUILDS)[number]['id'];
+
+/** The builds a skill or key passive (by content key) belongs to. */
+export function buildsOf(kind: 'skill' | 'key', contentKey: string) {
+  return BUILDS.filter((b: Build) =>
+    kind === 'skill' ? b.skills.includes(contentKey) : b.key === contentKey,
+  ) as (typeof BUILDS)[number][];
+}

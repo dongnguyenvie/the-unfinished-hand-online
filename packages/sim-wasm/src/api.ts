@@ -24,8 +24,10 @@ export const ZONE_QUEST_WORDS = 4;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
  *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
  *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
- *  nemeses (`ZONE_OWNER.NEMESES`, two words each). */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3;
+ *  nemeses (`ZONE_OWNER.NEMESES`, two words each), then the ink flood (`ZONE_OWNER.FLOOD*`). */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6;
+/** Ink chests a flood places at most (`INK_CHESTS_MAX`, mmo.md §14.11). */
+export const INK_CHEST_SLOTS = 6;
 /** Nemeses a character can have at once (mmo.md §14.10). */
 export const NEMESIS_SLOTS = 3;
 /** `u32` words of one quest set of the journal (bit `n`: quest id `n`). */
@@ -38,11 +40,18 @@ export const ZONE_BOUNTY_WORDS = 4;
 export const JOURNAL_PAGE_WORDS = 8;
 /** Pages a notebook may have at most (`NOTEBOOK_PAGES_MAX`): the stride of `JOURNAL_PAGE_WORDS`. */
 export const NOTEBOOK_PAGES = 8;
+/** Words of the attuned zones, the last words of the journal (bit `zoneBit`: its waystone, issue #239). */
+export const JOURNAL_WAYS_WORDS = 2;
 /** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, those open to take, the number
  *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows,
- *  then the torn pages found (`JOURNAL_PAGE_WORDS`). */
+ *  then the torn pages found (`JOURNAL_PAGE_WORDS`) and the attuned zones (`JOURNAL_WAYS_WORDS`). */
 export const ZONE_JOURNAL_WORDS =
-  1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS + JOURNAL_PAGE_WORDS;
+  1 +
+  2 * JOURNAL_SET_WORDS +
+  2 +
+  (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS +
+  JOURNAL_PAGE_WORDS +
+  JOURNAL_WAYS_WORDS;
 /** Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (0xFFFF: none), `dialogue id
  *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
 export const ZONE_DIALOGUE_WORDS = 4;
@@ -120,11 +129,20 @@ export const ZONE_OWNER = {
   /** Per roster entry `i` (0..3) at `PET + i * 3`: `[wire id | pet row << 16, hp 0..255 | bond << 8,
    *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */
   PET: 39,
+  /** The story companion (mmo.md §13.10): `[flags (1 unlocked, 2 stepped back) | role << 8 | picks << 16 |
+   *  free points << 24, hp 0..255 | weapon % << 8 | relic % << 16, ready tick]`. */
+  COMPANION: 48,
   /** The first quest slot (`ZONE_QUEST_WORDS` each, `QUEST_SLOTS` of them). */
-  QUESTS: 48,
+  QUESTS: 51,
   /** Per nemesis `i` (0..3) at `NEMESES + i * 2`: `[monster row | wire id << 16, level | first name
    *  << 8 | second name << 16]`; monster row 0xffff for none, wire id 0xffff while it is away. */
-  NEMESES: 148,
+  NEMESES: 151,
+  /** The ink flood of this zone: the tick it ends on, 0 without one. */
+  FLOOD_END_TICK: 157,
+  /** `own ink drops | opened chest bits << 16 | chests << 24`. */
+  FLOOD_INK: 158,
+  /** Per chest `i` at `FLOOD_CHEST + i`: `x | z << 16`, signed half metres. */
+  FLOOD_CHEST: 159,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
@@ -223,8 +241,9 @@ export interface ZoneSimHandle extends SimHandle {
   /** The chat line the last `zone_on_message` received (`zone_chat_len` bytes, 0: none). */
   zone_chat_ptr(): number;
   zone_chat_len(): number;
-  /** The inbox holds 16 bytes of whisper target id, then `len` bytes of UTF-8 text. */
-  zone_chat_send(channel: number, hasTarget: boolean, len: number): boolean;
+  /** The inbox holds 16 bytes of whisper target id, then `len` bytes of UTF-8 text. `share` attaches the
+   *  position (`x`, `z`, whole metres; issue 305). */
+  zone_chat_send(channel: number, hasTarget: boolean, len: number, share: boolean, x: number, z: number): boolean;
   /** PK step (P27): 0 mode, 1 duel invite, 2 accept, 3 decline, 4 vendetta; see `ZoneSim::zone_pvp`. */
   zone_pvp(op: number, a: number): number;
   zone_own_id(): number;
@@ -292,7 +311,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_trade(op: number, value: number): number;
   /** Progression step (P17), `ProgressOp` order; see `ZoneSim::zone_progress`. */
   zone_progress(op: number, a: number, b: number): number;
-  /** Waystone travel (P12) to zone `ow:<zx>:<zz>`; answered by a transfer or a `TransferRefused` event. */
+  /** Waystone travel (P12) to zone `ow:<zx>:<zz>`: free from a waystone, else a gold fare after a channel (`Recall`
+   *  events); ends in a transfer, a move inside the zone or a `TransferRefused` event. */
   zone_travel(zx: number, zz: number): number;
   /** Endgame step (P24, P25); see `ZoneSim::zone_endgame`. */
   zone_endgame(op: number, a: number): number;

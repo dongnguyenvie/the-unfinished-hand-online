@@ -179,9 +179,9 @@ pub struct VendorRules {
     pub refill_per_charge: Vec<u32>,
     /// `potion_tiers[0]` is the starter tonic.
     pub potion_tiers: Vec<PotionTier>,
-    /// The mount the smith sells (`mmo.md` §13.3).
+    /// The mounts the smith sells (`mmo.md` §13.3), in shelf order after its rolled stock.
     #[serde(default)]
-    pub mount: Option<MountStock>,
+    pub mounts: Vec<MountStock>,
     /// Studio stock (mmo.md §11.4): each tier a sorted character's house reputation reaches pins
     /// one stock row, from the end, to its rarity; the highest tier takes the last row.
     #[serde(default)]
@@ -551,6 +551,7 @@ pub struct Progression {
     pub rested: RestedRules,
     pub respec: RespecRules,
     pub meditation: MeditationRules,
+    pub waystone: WaystoneRules,
     pub cup: CupRules,
     pub arena: ArenaRules,
     /// Filled by the compiler: index `m` is the xp from mastery level `m` to `m + 1`
@@ -646,6 +647,15 @@ pub struct RespecRules {
     pub free_below_level: u8,
     pub level_sq_div: u32,
     pub node_div: u32,
+}
+
+/// The jump from away from a waystone (mmo.md §13.8): its fare is `fare_per_zone × zone
+/// distance × level` gold, paid after a channel of `cast_s` seconds. At a waystone a jump is free.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WaystoneRules {
+    pub fare_per_zone: u32,
+    pub cast_s: u32,
 }
 
 /// AFK meditation (§13.2, only with `MMO_AFK_XP`): `pct` % of a level per `chunk_s`, at most

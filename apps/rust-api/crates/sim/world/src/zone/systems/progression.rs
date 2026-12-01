@@ -111,6 +111,9 @@ pub struct ProgressState {
     pub meditation_s: u32,
     /// The highest level of any character of the account in this realm (0 = unknown).
     pub account_max_level: u8,
+    /// The skills changed since the character was saved and its points came back for free
+    /// (`free_respec`): the skill panel says why until a skill is learned.
+    pub tree_refunded: bool,
 }
 
 /// A meditating avatar.
@@ -200,6 +203,30 @@ pub fn skill_points(sheet: &CharacterSheet) -> u16 {
     points_earned(sheet.level, sheet.bonus_points).saturating_sub(points_spent(&sheet.tree))
 }
 
+/// Takes every skill point back: only the class's starting skills stay, at rank 1. The bar
+/// loses what is no longer learned and the starting skills take its free slots.
+pub fn reset_tree(db: &ContentDb, tree: &Tree, sheet: &mut CharacterSheet) {
+    let Some(cls) = db.classes.get(sheet.class_id.index()) else {
+        return;
+    };
+    let mut after = TreeAllocation::new();
+    for &s in &cls.start {
+        if let Some(n) = tree.find_skill_node(s) {
+            after.set_rank(n, 1);
+        }
+    }
+    sheet.tree = after;
+    prune_bar(tree, &after, &mut sheet.bar);
+    for &s in &cls.start {
+        if learned(tree, &after, s)
+            && !sheet.bar.contains(&Some(s))
+            && let Some(free) = sheet.bar.iter_mut().find(|b| b.is_none())
+        {
+            *free = Some(s);
+        }
+    }
+}
+
 /// Unspent mastery points of `sheet`.
 pub fn mastery_points(sheet: &CharacterSheet) -> u32 {
     u32::from(sheet.mastery_level).saturating_sub(sheet.mastery.spent())
@@ -237,7 +264,7 @@ fn learned(tree: &Tree, alloc: &TreeAllocation, skill: SkillId) -> bool {
 }
 
 /// Takes skills that are no longer learned off the bar.
-fn prune_bar(tree: &Tree, alloc: &TreeAllocation, bar: &mut [Option<SkillId>; BAR_SIZE]) {
+pub fn prune_bar(tree: &Tree, alloc: &TreeAllocation, bar: &mut [Option<SkillId>; BAR_SIZE]) {
     for slot in bar {
         if slot.is_some_and(|s| !learned(tree, alloc, s)) {
             *slot = None;
@@ -453,6 +480,8 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             {
                 *free = Some(s);
             }
+            // The line about the free respec has been acted on.
+            w.progress.state[a].tree_refunded = false;
             changed(w, a);
             Ok(0)
         }
@@ -520,35 +549,15 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
         }
         ProgressOp::RespecSkills { npc } => {
             need_sage(w, a, npc)?;
-            let class = w.avatars.sheet[a].class_id.index();
-            let Some(cls) = w.db.classes.get(class) else {
-                return Err(OpResult::NothingThere);
-            };
-            let tree = tree_of(w, a);
-            let mut after = TreeAllocation::new();
-            for &s in &cls.start {
-                if let Some(n) = tree.find_skill_node(s) {
-                    after.set_rank(n, 1);
-                }
-            }
-            if after == w.avatars.sheet[a].tree {
+            let mut sheet = w.avatars.sheet[a];
+            reset_tree(w.db, tree_of(w, a), &mut sheet);
+            if sheet.tree == w.avatars.sheet[a].tree {
                 return Err(OpResult::NothingToRefund);
-            }
-            let mut bar = w.avatars.sheet[a].bar;
-            prune_bar(tree, &after, &mut bar);
-            // The starting skills go back on a bar that lost everything before them.
-            for &s in &cls.start {
-                if learned(tree, &after, s)
-                    && !bar.contains(&Some(s))
-                    && let Some(free) = bar.iter_mut().find(|b| b.is_none())
-                {
-                    *free = Some(s);
-                }
             }
             let price = respec_cost(w.db, level);
             pay(w, a, price)?;
-            w.avatars.sheet[a].tree = after;
-            w.avatars.sheet[a].bar = bar;
+            w.avatars.sheet[a].tree = sheet.tree;
+            w.avatars.sheet[a].bar = sheet.bar;
             changed(w, a);
             Ok(price)
         }

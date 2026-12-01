@@ -9,6 +9,8 @@ export const MAX_UPGRADE = 10;
 export const UPGRADE_DROP_AT = 7;
 /** Upgrading to this level and above waits for chapter 3 (the flag of chapter 2): `UPGRADE_GATE_AT`. */
 export const UPGRADE_GATE_AT = 7;
+/** The chapter whose opening (the done flag of the chapter before it) lets the smith re-ink to `UPGRADE_GATE_AT`. */
+export const UPGRADE_GATE_CHAPTER = 3;
 export const UPGRADE_CHANCE: readonly number[] = [100, 100, 100, 100, 80, 65, 50, 40, 30, 20];
 export const WARD_MATERIAL = 'fixative';
 export const SOCKET_MATERIAL = 'burin_point';

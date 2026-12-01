@@ -24,7 +24,7 @@ export const LOOK_RGB: readonly Vec3[] = content.LOOK_INFO.map(([, , r, g, b]): 
 const NPC_ROLES = ['alchemist', 'warden', 'smith', 'stash', 'tinker', 'sage'] as const;
 
 /** `EntityInfo.rank` of a content NPC. A vendor a town site made has its role there, and no content row. */
-const CONTENT_NPC = 0xff;
+export const CONTENT_NPC = 0xff;
 
 function classKitGear(kit: number): number {
   if (kit === 0) return 1; // shield

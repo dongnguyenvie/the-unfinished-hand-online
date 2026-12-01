@@ -1,7 +1,7 @@
 // The economy state of the open zone (mmo.md §9, §13; P29): the bag, worn gear, buy-back, vendor stock, material and
 // gem counts, attributes and mastery ranks, decoded from the `OwnerGear` stream, and the calls that change them.
 // `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
-import { signal, batch } from '@preact/signals';
+import { signal, batch, type ReadonlySignal } from '@preact/signals';
 import { content } from '@repo/contract';
 import {
   GEAR_CODEX_WORDS,
@@ -15,6 +15,7 @@ import {
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
+import { COMPANION_GEAR } from './companion';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
 
 export const BAG_SLOTS = 33;
@@ -22,6 +23,8 @@ export const WORN_SLOTS = 11;
 const WORN_AT = BAG_SLOTS;
 const BUYBACK_AT = WORN_AT + WORN_SLOTS;
 const BUYBACK_SLOTS = 12;
+/** The story companion's gear slots (`SLOT_COMPANION`): its weapon and its relic. */
+const COMPANION_AT = BUYBACK_AT + BUYBACK_SLOTS;
 const SHOP_AT = 64;
 const SHOP_SLOTS = 16;
 const ITEM_BYTES = 96;
@@ -94,6 +97,9 @@ export const ROLE = {
   clerk: 7,
 } as const;
 
+/** `ROLE` of each `SiteNpcRole` index, the roles a generated town's NPCs have. */
+const SITE_ROLE: readonly number[] = [ROLE.alchemist, ROLE.warden, ROLE.smith, ROLE.stash, ROLE.tinker];
+
 export const RARITY_CLASS = ['common', 'magic', 'rare', 'legendary', 'unique'] as const;
 export const ATTR_KEYS = ['might', 'grace', 'vigor', 'mind'] as const;
 
@@ -139,8 +145,15 @@ export interface ForgeNote {
 /** `CraftOp::Upgrade` in an `OpResult` event. */
 const OP_UPGRADE = 0x0404;
 
-/** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
-export type Panel = '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
+/** The house a recipe asks for, as the house panel reads it. */
+export interface HouseStanding {
+  house: string;
+  reputation: number;
+}
+
+/** The one sheet open over the zone; `tier`, `rift` and `ladder` are the endgame's (endgame-ui.tsx). */
+export type Panel =
+  '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder' | 'companion';
 export type ShopTab = 'buy' | 'sell' | 'craft';
 export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
 
@@ -221,6 +234,8 @@ export interface EconomyZone {
   send(action: ZoneAction): void;
   /** The NPC's content id (`NPC_KEYS` index), -1 before its info came. */
   npcDef(slot: number): number;
+  /** A generated site's NPC: its `SiteNpcRole` index (alchemist, warden, smith, stash, tinker); else -1. */
+  siteRole(slot: number): number;
   npcName(slot: number): string;
 }
 
@@ -229,6 +244,8 @@ export class Economy {
   readonly bag = signal<readonly (GearItem | null)[]>([]);
   readonly worn = signal<readonly (GearItem | null)[]>([]);
   readonly buyback = signal<readonly (GearItem | null)[]>([]);
+  /** The story companion's weapon and relic. */
+  readonly companionGear = signal<readonly (GearItem | null)[]>([]);
   readonly stock = signal<readonly (GearItem | null)[]>([]);
   readonly counts = signal<Counts>({ materials: [], gems: [] });
   readonly attrs = signal<readonly number[]>([0, 0, 0, 0]);
@@ -242,6 +259,9 @@ export class Economy {
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
   readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
+  /** The skills changed and the points came back for free; false again once a skill is learned. */
+  readonly treeRefunded = signal(false);
+  private refundTold = false;
   /** The aspect codex (the Commonplace Book, mmo.md §13.6): learned `ASPECT_KEYS` rows, ascending. */
   readonly codex = signal<readonly number[]>([]);
   readonly level = signal(1);
@@ -267,6 +287,13 @@ export class Economy {
   /** The last upgrade's outcome, shown at the forge until the item or the panel changes. */
   readonly forgeNote = signal<ForgeNote | null>(null);
   private upgrading: { uid: string; before: number } | null = null;
+  /** The quests this character finished (the journal's set, wired at boot): a recipe of a chapter opens with the
+   *  quest that sets the chapter's done flag (`CHAPTER_DONE_QUEST`). */
+  storyDone: ReadonlySignal<ReadonlySet<number>> = signal(new Set<number>());
+  /** This character's house and reputation (wired at boot), null with none, undefined while not read. */
+  myHouse: ReadonlySignal<HouseStanding | null | undefined> = signal(undefined);
+  /** Called when a smith opens, so the house and reputation are read again. */
+  onSmith: () => void = () => {};
 
   /** The hero's `CLASS_KEYS` row: it decides which mastery boards the hero may spend on. */
   readonly classRow: number;
@@ -327,6 +354,12 @@ export class Economy {
       todayS: words[MEDITATION_AT + 1] ?? 0,
       capS: words[MEDITATION_AT + 2] ?? 0,
     };
+    // A spare bit of the meditation byte (`meditation_flags::TREE_REFUNDED`).
+    const treeRefunded = (flags & 4) !== 0;
+    if (treeRefunded && !this.refundTold) {
+      this.refundTold = true;
+      showToast(t('skills.respec.free'), '', 7);
+    }
     const codex: number[] = [];
     for (let k = 0; k < GEAR_CODEX_WORDS; k++) {
       const bits = words[CODEX_AT + k] ?? 0;
@@ -337,10 +370,12 @@ export class Economy {
     batch(() => {
       this.loadouts.value = loadouts;
       this.meditation.value = meditation;
+      this.treeRefunded.value = treeRefunded;
       if (codexChanged) this.codex.value = codex;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
+      this.companionGear.value = range(items, COMPANION_AT, COMPANION_GEAR);
       this.stock.value = range(items, SHOP_AT, SHOP_SLOTS);
       this.counts.value = { materials, gems };
       this.attrs.value = attrs;
@@ -406,7 +441,7 @@ export class Economy {
     const zone = this.zone;
     if (!zone) return false;
     const def = zone.npcDef(slot);
-    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1;
+    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : (SITE_ROLE[zone.siteRole(slot)] ?? -1);
     if (role === ROLE.clerk || role === ROLE.stash) {
       this.beginNpc(slot, role);
       this.marketTab.value = 'browse';
@@ -420,6 +455,7 @@ export class Economy {
       this.shopTab.value = role === ROLE.jeweller ? 'craft' : 'buy';
       this.panel.value = 'shop';
       if (role !== ROLE.jeweller) zone.send({ kind: 'shop', npc: slot });
+      if (role === ROLE.smith) this.onSmith();
       return true;
     }
     if (role === ROLE.sage) {
@@ -459,6 +495,11 @@ export class Economy {
   unequip(slot: number): void {
     this.send({ kind: 'inventory', op: 1, a: slot - WORN_AT, b: 0xffff });
     this.picked.value = -1;
+  }
+
+  /** A story companion step: 6 role, 7 learn node, 8 reset, 9 give bag item, 10 take back gear slot. */
+  companion(op: number, a = 0): void {
+    this.send({ kind: 'inventory', op, a, b: 0 });
   }
 
   sort(): void {

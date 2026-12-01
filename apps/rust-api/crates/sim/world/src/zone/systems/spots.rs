@@ -16,7 +16,7 @@ use crate::StateHasher;
 use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::monster_ref_live;
 use crate::zone::systems::spawner::{self, INTERVAL};
-use crate::zone::systems::stakes;
+use crate::zone::systems::{flood, stakes};
 use crate::zone::world::{ZoneKind, ZoneWorld};
 
 /// Places tried for a pack before it waits for the next pass.
@@ -194,7 +194,8 @@ fn parties_within(w: &ZoneWorld, x: f32, z: f32, radius: f32) -> u32 {
 fn pack_target(w: &ZoneWorld, def: &SpotDef, parties: u32) -> usize {
     let rules = &w.db.spot_rules;
     let scale = (1.0 + rules.party_step * parties.saturating_sub(1) as f32).min(rules.party_max);
-    ((f32::from(def.packs) * scale) as usize).min(MAX_SPOT_PACKS)
+    let extra = flood::density(w).map_or(0, |f| usize::from(f.spot_extra_packs));
+    ((f32::from(def.packs) * scale) as usize + extra).min(MAX_SPOT_PACKS)
 }
 
 /// One spawner pass over the spots: cools cleared packs, drops packs nobody is near and fills
@@ -334,7 +335,10 @@ fn pick(w: &mut ZoneWorld, def: &SpotDef) -> Option<(MonsterId, MonsterRank)> {
 fn fill(w: &mut ZoneWorld, def: &SpotDef, x: f32, z: f32, r: f32, room: u16) -> Option<Pack> {
     let rules = w.db.spot_rules;
     let [lo, hi] = def.pack_size;
-    let size = u32::from(lo) + w.rng_spawn.below(u32::from(hi.saturating_sub(lo)) + 1);
+    let flood = flood::density(w);
+    let size = u32::from(lo)
+        + w.rng_spawn.below(u32::from(hi.saturating_sub(lo)) + 1)
+        + flood.map_or(0, |f| u32::from(f.spot_pack_add));
     let size = (size as usize).min(MAX_SPOT_PACK_SIZE);
     if size > usize::from(room) || size > w.monsters.free.len() {
         return None;
@@ -353,7 +357,8 @@ fn fill(w: &mut ZoneWorld, def: &SpotDef, x: f32, z: f32, r: f32, room: u16) -> 
             rules.champion_chance,
             rules.elite_chance
                 + rules.elite_night_bonus * stakes::night(w)
-                + spawner::tier_elite_chance(w),
+                + spawner::tier_elite_chance(w)
+                + flood.map_or(0.0, |f| f.elite_chance),
         );
     let elites = if champion {
         usize::from(rules.champion_size).min(size)

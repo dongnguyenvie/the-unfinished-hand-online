@@ -783,7 +783,7 @@ fn send_line(
     line: &str,
 ) {
     tracing::info!(wanderer = name, ?channel, line, "wanderer: said");
-    client.send_chat(channel, to, line);
+    client.send_chat(channel, to, line, None);
 }
 
 fn contains_ignore_case(text: &str, name: &str) -> bool {

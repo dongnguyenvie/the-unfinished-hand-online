@@ -16,7 +16,7 @@
 //! (`content::items::pack_look`): face shape in `affix_mask` bits 0..3, hair style in bits 3..6.
 //!
 //! The byte after the name length counts the gear words after the name: an avatar's
-//! [`GearLook`] (7), 0 otherwise.
+//! [`GearLook`] (8: seven worn pieces and the mount), 0 otherwise.
 //!
 //! Guild tag, faction, PK colour and title come with their phases (P13, P27): the record has no
 //! room for them yet and grows with a `ZONE_WIRE_FINGERPRINT` bump.

@@ -19,6 +19,8 @@ import { launchBrowser, Player } from './lib/browser.mjs';
 import { Report } from './lib/report.mjs';
 import { ROOT, sleep, Stack } from './lib/stack.mjs';
 
+/** `E2E_ONLY=<regex>`: only the steps whose title matches run (for flows whose steps stand alone). */
+const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY) : null;
 const FLOW_DIR = join(import.meta.dirname, 'flows');
 /** The language a player gets unless a flow names one (`E2E_LOCALE=vi` for Vietnamese shots). */
 const LOCALE = process.env.E2E_LOCALE === 'vi' ? 'vi' : 'en';
@@ -131,6 +133,7 @@ async function runFlow(name, stack, browser, debug) {
     },
     /** One step: runs `fn`, records ok with its returned detail (and screenshots), or fails the flow. */
     async step(title, fn) {
+      if (ONLY && !ONLY.test(title)) return;
       const shots = [];
       const take = async (p, label) => shots.push(await p.shot(label));
       try {

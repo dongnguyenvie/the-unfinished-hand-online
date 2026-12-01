@@ -1397,8 +1397,8 @@ change.
   use of the active quests) walks up and uses it, as E does when standing there (`Quests.useAt`, `goalUse` in the zone
   loop). The same holds with a mouse.
 - **Fighting.** A big Attack button on the right: it swings at the targeted player while the hero may hurt them
-  (below), keeps the current target while it is a live monster in view, else picks the nearest foe within 11 u,
-  targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
+  (below), else takes the monster of the target rule (**Keeping a target**, below: the current one or a nearer one, a
+  new pick within 9 u and on the screen), targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
   pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). While
   the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown rings, potions R
   and F, evade (dashes along the stick, or the facing) and next target (Tab).
@@ -1414,14 +1414,15 @@ change.
 - **Dropping the target.** The target frame has a ✕ on touch (a finger has no Esc): it drops the target, on the
   server too. A tap on open ground does not: it is tap-to-move, and a fight moves often (kiting, stepping out of a
   telegraph), so a ground tap that also dropped the target would lose it every time. With a mouse the frame has no ✕
-  and Esc and a click are unchanged.
+  and Esc and a click are unchanged. The ✕ is a 44 px square at the frame's right edge; on a player the "⋯" is the
+  same square beside it, left of it. The name and life bar end before them (a long name is cut with an ellipsis).
 - **Camera.** A one-finger drag that starts on open ground turns the view; two fingers turn it (each adds half its
   move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing. Under the camera view setting
   (§9.7) a phone starts in 'Tự do', unlocked: a drag turns and tilts the view as above.
 - **HUD.** Sized by the landscape unit `--u` of the vendored sheet, inside the safe areas (`--sl/--sr/--st/--sb`).
   A player frame with the menu row under it, the minimap with the zone's name folded into its foot (no clock), and a
   quest tracker that is a compact summary (the current quest and its next objective, never clipped); the chat is a
-  button, with the last 3 lines on a plate above it (the chat preview), until opened as a sheet on the left; the interact prompt is one big button. Social, House, PK
+  button, with the last 3 lines as bare text above it (the chat preview), until opened as a sheet on the left; the interact prompt is one big button. Social, House, PK
   mode, Ladders and the mail count are rows of the menu sheet (`TouchMenuRows`), whose button shows the alert dot for
   mail and invites, so only the minimap (and the PK timer under it) sits over the skills. Below 330 px tall (Safari's
   bars on an iPhone held sideways) the left column moves up and its buttons shrink to 38 px. Nothing overlaps the
@@ -1447,14 +1448,17 @@ change.
   the player's own actions as a sheet (`#party-member-sheet`: Mở Tổ đội & Bang, Mời, Rời đội). `pnpm e2e mobile`
   checks it at 844 × 390, 667 × 290 and 932 × 430, alone and with three, in the compact and the full HUD.
 - **Pet strip** (a tamer's companions, `pets-ui.tsx`). One strip the party frame's width under the pill (or where the
-  pill would be): per companion its name and "Gắn bó n" (or "Trở lại sau ns") on one line with a thin life bar under
-  it, and beside the last bar the orders as joined icon buttons, Tấn công | Phòng thủ and a Gọi về apart, each with its
-  word for screen readers and its hint as the title; the order in force is filled (a tapped button keeps no hover
-  fill). One companion is about 58 px tall, each more adds a line of 25 px; it ends above the stick and scrolls past
-  it. It hides while the party frame is unfolded. Held upright the banner column starts under it. The mouse HUD keeps
-  its frame with worded buttons. `pnpm e2e mobile` checks it at 844 × 390, 390 × 844 and 375 × 667, alone and under a
-  party of three (at most 80 px, clear of the stick, the skills, Attack, the chat button and the party frame, the
-  orders by taps) and the mouse frame at 1280 × 720.
+  pill would be). The companions stand side by side, each its name with a thin life bar under it: a lone one also shows
+  "Gắn bó n" (or "Trở lại sau ns"); in company only a fallen or sold one keeps that countdown, in the name's place.
+  Under them the four orders fill a row of their own as joined icon buttons (30 px tall), Tấn công | Phòng thủ | Gọi về
+  and "Về phố" apart, each with its word for screen readers and its hint as the title; the order in force is filled (a
+  tapped button keeps no hover fill). A free slot shows its hint only while no companion is out. The strip is about
+  66 px tall with one companion or three; at 300 px tall or less (Safari's bars) it draws tighter (about 46 px, 24 px
+  buttons), so all of it stays above the stick under a party pill. It never reaches the stick (past that it would
+  scroll). It hides while the party frame is unfolded. Held upright the banner column starts under it. The mouse HUD
+  keeps its frame with worded buttons. `pnpm e2e mobile` checks it at 844 × 390, 667 × 375, 568 × 320, 667 × 290,
+  390 × 844 and 375 × 667, alone and under a party of three (at most 80 px, no order cut, clear of the stick, the
+  skills, Attack, the chat button and the party frame, the orders by taps) and the mouse frame at 1280 × 720.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
   'Chế độ xoay ngang' (rotated mode, below: its own key `mmo.rotated`, read once per page, and either way the top
@@ -1470,11 +1474,13 @@ change.
   taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. `pnpm e2e mobile` opens each at
   667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
   over it and no button under 36 px.
-- **Chat preview.** With the sheet closed, a small translucent paper plate over the game above the chat button always
+- **Chat preview.** With the sheet closed, bare text over the game above the chat button always
   shows the last 3 player lines of the 'Tất cả' view (`ChatPreview`, `chat-preview.tsx`; owner's request 2026-11-30,
   replacing the fading feed of PR #155, whose lines vanished before a player read them), as on a MOBA phone: newest at
-  the bottom, one row each "[Thế giới] Name: text" in its channel's colour (the table below) with a paper halo, cut with
-  an ellipsis. With no player line yet it shows one dim hint ('Chưa ai nói gì — chạm để chat'). It shows player lines
+  the bottom, one row each "[Thế giới] Name: text" in its channel's colour (the table below), cut with
+  an ellipsis. It has no plate and no border (the owner's phone report, issue #258): a paper halo behind the glyphs
+  keeps it readable over the map (with 'high contrast', a paper highlight as wide as each line's words), and a row is
+  16 px. "The plate" below is its box, which is not painted. With no player line yet it shows one dim hint ('Chưa ai nói gì — chạm để chat'). It shows player lines
   only (say, yell, World and zone, party and raid, guild, whispers, ours included): system lines are toasts already or
   answers to a line typed in the sheet, offline replies answer the sheet's whisper, and login lines ("X vừa vào game")
   would crowd it on a busy World, so those stay in the sheet. It reads the chat log, so a muted player ('Chặn chat')
@@ -1488,7 +1494,7 @@ change.
   hides). Only the plate takes taps: the game around it does. It sits over the quest arrow (§9.6), which circles the
   hero and crosses it at some angles, so a tap on it always opens the chat. Its box is CSS variables on `body.touch`
   (`--chat-feed-left`, `--chat-feed-bottom`, `--chat-feed-w`, `--chat-feed-h`): from the chat button's left edge (right
-  of the stick's resting place), above the button, `min(36vw, 300px)` wide and at most `min(30vh, 136px)` tall, an
+  of the stick's resting place), above the button, `min(36vw, 300px)` wide (never reaching the tonics, 72 u from the right) and at most `min(30vh, 136px)` tall, an
   older line that does not fit hidden (`fitLines`, run after a render and on a resize; below 330 px tall the height is
   `min(26vh, 136px)`, so it stays under the top slot's banners); while the interact prompt shows, the plate starts above
   it (`--chat-feed-lift`, 52 px) and keeps its 3 lines (the height grows by the lift), but below 330 px tall it keeps
@@ -1496,15 +1502,15 @@ change.
   the full HUD (compact off) the quest tracker reaches down to that prompt, so the plate starts right of the left
   column (246 px) and is `min(26vw, 180px)` wide, clear of the potions. While the party or pet
   frame is in the left column (folded to its pill or open down to the stick), the plate starts right of it (`--frame-w`
-  + 18 px) and is `min(30vw, 260px)` wide. Held upright (the upright HUD, Chơi dọc) the bottom is the controls' and the
+  + 18 px) and is `min(30vw, 260px)` wide, ending 4 px or more before the tonics. Held upright (the upright HUD, Chơi dọc) the bottom is the controls' and the
   banner column (target, toasts, first steps, the talk prompt) stacks up from them, so the plate hangs from the top of
   that column instead, on the left under the left column (`--plate-top`: `--banner-top`, under the tracker chip, the
   party pill and the pet strip), `min(70vw, 300px)` wide (273 px at 390, 262 px at 375), never squeezed beside the
   column; under an open party frame (46 px and 37 px a row: the other members) it moves below the frame, at most so low that
   116 px stay for the banners over the controls, and the frame's rows scroll above it. The banner column starts under
-  the plate (`--chat-preview-h`, 66 px, 30 px folded), so a tall stack is cut there rather than laid over it. `pnpm e2e
+  the plate (`--chat-preview-h`, 54 px, 28 px folded), so a tall stack is cut there rather than laid over it. `pnpm e2e
   mobile` checks the hint on an empty log and three lines of three channels in order (over bright stone at noon and a
-  dark night, 844 × 390 and 667 × 290, upright at 390 × 844 and 375 × 667), clear of the stick, skills, frame, menu,
+  dark night, 844 × 390, 667 × 290, 667 × 375 and 568 × 320, upright at 390 × 844 and 375 × 667), clear of the stick, skills, frame, menu,
   tracker, party, target, prompt and minimap (`hudOverlaps` counts the plate as a plate at every size it checks), still
   there 11 s after a line, the fold, a tap opening the sheet on 'Tất cả' from Gần with the plate gone, and "+3" after
   six new lines; `pnpm e2e party-chat` that it stays clear of a party of two's frame (folded and open) and of a tamer's
@@ -1531,6 +1537,17 @@ change.
 
   On the desktop the six tabs and the online list's button share one row as wide as the log (`pnpm e2e
   online-panel` at 1280 × 720 and 1150 × 500).
+- **Shared location (issue 305, mmo.md §11.1).** The pin button (📍) beside the chat field, on a desktop and in the
+  phone's sheet, lights up and sends the next line with the hero's position (the line may then have no words); `/pos
+  words` or `/loc words` does the same in one go; the map's 'Chia sẻ vị trí' closes the map and opens the chat with
+  the pin lit. It goes on the channel the line goes to (World first: Thế giới sends on the zone channel). Not in the jail
+  or the arena; one per 10 s (a toast says how long to wait). In a dungeon, rift or lair it shares the door the hero
+  came in by (`Social.leftZone`). A line with a token (`chat-share.ts` `splitShare`, once per line as it arrives, and
+  for kept lines) shows a chip before its words: 📍, the zone's name from the content text and the point, or "(trong
+  hầm ngục)", in the reader's language. A click on the chip opens its menu: **Đi đến** (auto-walk `walk` to the point,
+  across zones gate by gate, §9.6), **Chỉ đường** (`guide`), and **Xem trên bản đồ** for a point in this zone (the
+  map opens centred on it with the walk pin there). The say bubble shows the words, or 📍 alone; the preview a 📍
+  before the words. `pnpm e2e map-chat` shares in World from the map and walks the other player there.
 - **Chat sheet.** Folded, the chat is a button (and the preview above it). Opened, it is a sheet on the left (at most 440 px
   wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
   button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which
@@ -1630,12 +1647,17 @@ change.
   them; it is same-origin, so it stays cross-origin isolated (COOP/COEP) and signed in. Fullscreen is not offered in
   the frame (no `allow="fullscreen"`), and the frame never shows the rotate hint. A small hint on the stage, at the
   top centre of what the player sees, says "Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn", with a small
-  **Tắt** and a ✕ (which only hides it). When the page really turns landscape the stage lies flat (CSS only) and the hint hides; the game goes on in
-  the frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
+  **Tắt** and a ✕ (which only hides it). The frame is only for an upright page. When the host's page really turns
+  landscape it reloads, and the game boots with no frame (a live frame laid flat with CSS left taps landing beside
+  what is drawn on a real phone); a top-level touch page with the choice reloads into the host again when it turns
+  upright. The choice stays saved through both. A turn has to hold 300 ms, and the page's width has to differ from the
+  one it started with, so neither a wobble nor an on-screen keyboard that resizes the page reloads it. The frame never
+  reloads for a turn, and nothing here runs per frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
   off: the hint's Tắt, or 'Chế độ xoay ngang' Tắt in the touch settings (inside the frame), clears `mmo.rotated` and
   reloads the top page (`window.top`), which comes back upright with the rotate hint and its two choices
   (`setRotated`). `pnpm e2e mobile` plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed
-  and sent, the bag sheet, the hint's ✕, then landscape; Chơi dọc on both cards (the hint stays away after a turn,
+  and sent, the bag sheet, the hint's ✕, then landscape (a reload into the plain game, the stick there) and upright
+  again (the host); Chơi dọc on both cards (the hint stays away after a turn,
   no frame, nothing kept); and both ways off (the hint's Tắt, the Settings switch read on inside the frame), then
   Xoay ngang on again.
 - **Upright.** Chơi dọc sets `body.upright` (`features/mmo/upright-mode.ts`, once, for the page's life), and every
@@ -1656,8 +1678,8 @@ change.
   - **Target plate.** Out of the banner column (that is the middle of the play area): a slim plate at the top right
     under the minimap, name and level on one line, a thin life bar under it, a 36 px ✕ at its end (`position: fixed`,
     so the column's clip does not cut it). Beside a pet strip or a party pill it keeps to the band right of them; alone
-    it may grow to 240 px (in the narrow band the name takes the first row and the level and the life bar share the second, so the level is never cut), never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" keeps
-    its 44 px cell. Held sideways and in rotated mode the plate stays in the top column, clear of the middle.
+    it may grow to 240 px (in the narrow band the name takes the first row and the level and the life bar share the second, so the level is never cut), never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" is a 36 px square
+    beside the ✕, as this narrow plate's two buttons both are. Held sideways and in rotated mode the plate stays in the top column, clear of the middle.
   - **Banners.** Toast, invites, auto-walk and the first-steps card stack up from just above the controls in
     one column (cut at the party pill rather than laid over it); the talk prompt ("Nói chuyện với …") sits centred
     under them, the column moving up while it shows. Nothing lies under a button.
@@ -1667,9 +1689,14 @@ change.
     390x844, 375x667 and 430x932: no plate over a control or another plate, no round button over another, no banner
     under the controls, the view full height, the bag, map, chat and dialogue sheets inside the screen and at its
     bottom, then 844x390 again with the landscape HUD.
+  - **The talk prompt.** Its label wraps inside the button and never runs out toward the skills; held sideways and
+    at most 700 px wide it is 15 px print, so two lines fit the button's 44 px.
+  - **A slot held.** A finger resting on one of the four skill slots (450 ms) opens its card instead of casting:
+    what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
+    swaps the two slots when the skill is on the bar already).
   - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
     one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
-    width on top in a tighter grid (50 px skills, 36 px upgrades, 40 px passives); the chosen node's card sits under
+    width on top in a tighter grid (56 px skills, 44 px upgrades, passives and keys); the chosen node's card sits under
     it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
     buttons on one line, and the four bar slots as one row of small buttons showing the slot's skill icon and name.
     Held sideways the card stays beside the tree. Every other sheet already fits upright as it is. `pnpm e2e mobile`
@@ -1708,13 +1735,33 @@ change.
   as Low once, and a later choice is kept (`mmo-settings.ts`, docs/decisions.md "Graphics default Low"). A page that
   starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render scale and climbs no higher
   than the desktop start. An explicit Graphics setting is kept as is.
+- **Graphics Auto** (`renderer.js` `adapt`, issue 170) settles, then holds. After it is chosen and at each zone load it
+  moves the world pass's internal scale for up to 8 s (or until 4 decisions in a row leave it) to keep the GPU near
+  65 % of a 60 Hz frame (50 % on battery, where the browser has `navigator.getBattery`), with hysteresis: down over
+  120 % of that, up under 80 % only twice in a row and never back to a scale it stepped down from; a step down that
+  takes less than 1.5 % off the frame (the figures fill it, not the world) is undone and ends the settle. Then it holds the
+  scale through play and does what play asked only at a settle point: a zone load, or a menu, the map, Settings or the
+  window put aside. The canvas' pixel ratio (a resize) changes only at those points. Frames dropped for about 3 s (the GPU
+  over 105 % of a frame) still take the world scale a step of 0.1 down, until a step takes under 1.5 % off. Without a GPU timer (ANGLE Metal) it times one whole frame in 20
+  between two fences while it settles. It starts at 0.8 and climbs to 1.2 at most, 0.7 and 1.0 on an integrated GPU
+  (the renderer string: Intel, an AMD APU, Apple, a phone's), 0.8 at most on battery.
 
 The same picker serves the keyboard (`target-pick.ts`, no allocation, read at input rate from the `Foes` list the
 zone loop fills each frame):
 
-- **Skill keys.** Keys 1 to 4 with no live target pick the nearest foe within the skill's range (`SKILL_RANGE` from
-  the content, at least 8 u, 11 u for a skill with none), then cast. In PK a hostile player comes before a monster;
+- **Skill keys.** Keys 1 to 4 with no target, or one the rule below gives up, pick the nearest foe within the skill's
+  range (`SKILL_RANGE` from the content, at least 8 u, 11 u for a skill with none), then cast. In PK a hostile player comes before a monster;
   in a duel the opponent comes before all, even a targeted monster (within 40 u). A targeted player keeps the aim.
+- **Keeping a target** (`keepOrPick`, the skill keys and the touch Attack; read when the button or key is pressed,
+  never per frame). A target the player tapped or clicked and one the picker chose follow the same rule:
+  - It stays while it is within the reach of the skill used (Attack: the basic attack), taken as at least 3 u
+    (`MELEE_REACH`) and never past the pick range or the leash.
+  - Beyond that it stays while it is within the leash and no other monster is within that reach. The leash is the pick
+    range plus 3 u (`LEASH_SLACK`), never more than 14 u (11 u + 3 u).
+  - Otherwise the nearest monster within the pick range is taken. With none, the old target is kept while it is a
+    live monster in view.
+  - On touch (touch mode) the pick range is at most 9 u (`PICK_RANGE_TOUCH`, so the leash is at most 12 u), and only
+    a monster drawn on the screen is picked or held. Desktop does not look at the screen here.
 - **Tab.** The nearest live foe drawn on the screen (within 40 u); again, the next one by distance, wrapping;
   Shift+Tab goes back. Clicks and Space (evade) are unchanged.
 - **Hostile players.** With no PK a player is never picked. In PK (`mmo-zone.ts` `hostile`, from the zone flags of
@@ -1993,6 +2040,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   frame and draws from then on (motes, dust), the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
 
+- **Monster rank (issue 246).** A common monster is drawn as before. An elite or a boss (`PencilEntity.rank` 1 or 2,
+  monsters only) gets its own pencil, gold ochre or madder crimson (`ELITE_PENCIL`, `BOSS_PENCIL`): on its ink lines,
+  as a rim where its surface turns from the eye (light on an elite), and, for a boss, a heavier outline. The rank rides
+  in the figure's instance flags (`RANK_FLAG`, beside ghost and hover), so it is a uniform branch of each archetype's
+  one program. A hovered or targeted one keeps its ink, mixed half way to the hover's. Under its feet `PencilView` puts
+  one ground decal a frame (`pencil/rank-rings.ts`, effects `rank_elite`: one thin ring; `rank_boss`: a halo, a double
+  ring and turning ticks, wider than the target's mark): at most 32, within 60 m of the camera's focus, none under a
+  dead or burrowed monster, on every Graphics tier. The target frame's border, name and health bar take the same colour
+  (`#target.elite`, `#target.boss`, game.css).
+
 ### 10.4 Drop labels and the loot filter (issue 193)
 
 - **Labels.** Every drop within 18 m of the hero and on screen has a name label (`features/mmo/drop-labels.ts`): the
@@ -2001,6 +2058,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
   (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
   that, up to 64. Labels take no pointer.
+- **Showing** (issue 303, `features/mmo/drop-visibility.ts`): in the default **Auto** mode a label shows by itself for
+  `SHOW_FOR` (8 s) after its drop was first seen, counted from the latest drop of its group (a drop that joins a pack
+  starts its time again), then fades out over `FADE` (0.3 s): a CSS opacity transition, written by a frame only when it
+  changes. After that a label shows while the player asks for labels: the Alt key is held (`keys.showLabels`; `AltLeft`
+  and `AltRight` in `mmo-zone.ts`, prevented on both key events so Windows keeps its menu bar), the mouse is on a drop
+  of its group (the figure under the pointer, found at input rate by `pickEntity` on a pointer move, cleared on
+  `pointerleave`), or, on a touch screen, the **Drop labels** row of the touch menu is on (`touchLabels`, for this page
+  only). **Always on** keeps every label on (the behaviour before the issue). **Only when held** never shows a label by
+  itself. Legendary, unique and set gear follow the same rule: their beam and minimap mark (§10.3) already hold the
+  eye, and one time for all keeps the rule plain. A label that is not shown takes no place in the stacking.
 - **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
   an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
   material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and
@@ -2013,6 +2080,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 - **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
   base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
+- **About to vanish.** A drop with a minute or less left carries `zflags::EXPIRING` (GUARD's bit, read on a drop
+  only): its label takes the `fading` class and blinks (a steady dim with reduced motion). When the hero's own
+  (personal) rare or better item starts to fade, a toast says so (`mmo.loot.fading`), at most one per ~10 s. Lifetimes
+  are the server's ([mmo.md §8.3](mmo.md) step 7).
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 

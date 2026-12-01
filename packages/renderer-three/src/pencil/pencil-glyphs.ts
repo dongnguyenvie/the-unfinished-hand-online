@@ -1,6 +1,7 @@
 // brushwild-online's own pencil effect shapes: the marks a margin hand makes, and what the new skills leave on the
 // ground. They join the vendored effect table (vendor/gfx/passes/fx.js) and use its pen and hatch helpers. The effect
 // shader is assembled when it first draws, so registering on import is early enough.
+import { SKILL_GLYPH_FX } from './skill-glyphs';
 import { registerFx } from './vendor/gfx/passes/fx.js';
 
 export const GLYPH_FX = [
@@ -19,6 +20,7 @@ export const GLYPH_FX = [
   'dash',
   'pin',
   'quest',
+  ...SKILL_GLYPH_FX,
 ] as const;
 
 // A thick pencil stroke along uv.y, drawn from the near end to the far one: the line through a word.

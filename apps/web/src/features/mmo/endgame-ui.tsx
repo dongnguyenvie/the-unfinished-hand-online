@@ -19,6 +19,7 @@ import {
   type LadderBoard,
   type LadderEntry,
 } from './endgame';
+import { InkFloodSigns } from './ink-flood-ui';
 
 const word = (c: ContentText, key: string): string => c[key] ?? key;
 
@@ -249,6 +250,7 @@ export function EndgameOverlays({ g, e, content: c }: { g: Endgame; e: Economy; 
     <>
       <div class="mmo-signs">
         <BossWarningSign g={g} c={c} />
+        <InkFloodSigns f={g.flood} />
         <RiftBar g={g} />
       </div>
       {panel === 'tier' && <TierPanel g={g} e={e} c={c} />}

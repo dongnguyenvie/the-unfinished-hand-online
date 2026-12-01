@@ -12,9 +12,11 @@ mod bounty;
 mod cond;
 mod dialogue;
 pub(crate) mod engine;
-mod events;
+pub(crate) mod events;
 pub(crate) mod instances;
 pub mod log;
+#[cfg(test)]
+mod party_spawn_tests;
 mod war;
 
 use rb_sim_content::ContentDb;
@@ -36,8 +38,8 @@ pub use dialogue::DialogueView;
 pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};
 pub use log::{
-    AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, KEY_SLOTS, KEY_STACK, KeyRing, KeySlot,
-    NEMESES, Nemesis, PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
+    AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, InkPurse, KEY_SLOTS, KEY_STACK, KeyRing,
+    KeySlot, NEMESES, Nemesis, PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
     SlotState, TitleBits, day_of,
 };
 
@@ -149,6 +151,12 @@ pub mod quest_code {
     /// [`super::super::nemesis::STRONGER`] or [`super::super::nemesis::SLAIN`]; `a` its slot in
     /// the log, `b` its `monsters.json` row.
     pub const NEMESIS: u32 = 27;
+    /// An ink flood starts soon (`actor` NONE, `other` the `zones.json` row): `a` the
+    /// `ink_flood.json` flood, `b` the minutes left. Every room says it (§14.11).
+    pub const INK_WARN: u32 = 28;
+    /// A step of the ink flood here: `other` a [`super::super::flood::step`], with its `a` and
+    /// `b`.
+    pub const INK: u32 = 29;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
@@ -691,7 +699,8 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     q.listen_dirty = true;
 }
 
-/// The avatar left: its instances end, its world-event scores go, its quest spawns despawn.
+/// The avatar left: its instances end, its world-event scores go, its quest spawns despawn (a
+/// party spawn passes to a party member still in the zone first).
 pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
     war::damaged(w, a);
     if let Some(c) = w.quests.cup.get_mut(a) {
@@ -699,6 +708,7 @@ pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
     }
     instances::forget_owner(w, a as u16);
     events::forget(w, a);
+    act::hand_over(w, a as u16);
     act::despawn_owned(w, a as u16, NONE);
     w.quests.ops.retain(|(s, _)| *s as usize != a);
     w.quests.listen_dirty = true;
