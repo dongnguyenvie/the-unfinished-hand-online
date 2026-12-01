@@ -870,6 +870,27 @@ fn hearthmere_side_quests_can_be_finished() {
 }
 
 #[test]
+fn corvin_walks_with_you_can_be_taken_and_finished_after_the_herald_quests() {
+    let mut p = Play::new("warden");
+    for key in chapter_one("warden")
+        .iter()
+        .take_while(|k| *k != "m2_05_heat_writing")
+    {
+        p.play(key);
+    }
+    p.raise_level(8);
+    // The hero stands on the Swept Step after m2_04; the quest is offered on entering it.
+    p.walk_into(
+        db().areas
+            .find("commons")
+            .map(|i| AreaId(i as u16))
+            .unwrap(),
+    );
+    p.play("corvin_walks_with_you");
+    assert!(p.flag("companion_corvin"), "Corvin did not join");
+}
+
+#[test]
 fn story_areas_lie_on_open_ground_in_their_zones() {
     let story = db().areas.rows().iter().filter_map(|a| match a.shape {
         AreaShape::Circle { x, z, r } => Some((a, x, z, r)),

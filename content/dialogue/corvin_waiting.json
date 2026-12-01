@@ -37,6 +37,15 @@
         "node": "m204b_back"
       },
       {
+        "if": {
+          "quest_state": {
+            "quest": "corvin_walks_with_you",
+            "state": "active"
+          }
+        },
+        "node": "walks_word"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -145,6 +154,19 @@
           "npc": "corvin_waiting"
         },
         "text": "dlg.corvin_waiting.m204b_back",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "walks_word",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.walks_word",
         "choices": [
           {
             "text": "dlg.bye",
