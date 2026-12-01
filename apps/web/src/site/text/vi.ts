@@ -469,6 +469,8 @@ export const vi: SiteText = {
         'Thiết bị này có gửi số liệu hiệu năng ẩn danh hay không (Cài đặt). Không bao giờ gửi lên tài khoản.',
       gfxWarmed:
         'Trên Windows, trình duyệt này đã chuẩn bị đồ họa của trò chơi một lần, nên màn hình tải không nhắc lại nữa.',
+      versionReload:
+        'Chỉ cho thẻ này (session storage): phiên bản mà trang đã tải lại tới trong lúc ra bản mới, để chỉ tải lại một lần, không lặp.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [

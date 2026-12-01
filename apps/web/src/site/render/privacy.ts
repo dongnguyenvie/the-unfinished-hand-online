@@ -31,6 +31,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   rotated: ['mmo.rotated'],
   perfReports: ['mmo.perfReports.v1'],
   gfxWarmed: ['mmo.gfxWarmed'],
+  versionReload: ['mmo.versionReload'],
 };
 
 const CONTACT = '<a href="mailto:dongnguyenvie@gmail.com">dongnguyenvie@gmail.com</a>';

@@ -351,6 +351,12 @@ export const en = {
   'mmo.zone.reconnecting': 'Reconnecting ({tries}/{max})…',
   'mmo.zone.disconnected': 'Disconnected from zone.',
   'mmo.zone.transferring': 'Travelling to {zone}…',
+  'mmo.version.reloading': 'A new version is out, reloading…',
+  'mmo.version.title': 'The server is releasing a new version',
+  'mmo.version.body': 'The game continues by itself. About {time} left, an estimate.',
+  'mmo.version.slowTitle': 'Taking longer than expected',
+  'mmo.version.slowBody': 'The new version is not ready on both sides yet.',
+  'mmo.version.retry': 'Try again',
   'mmo.lost.trying': 'Reconnecting…',
   'mmo.lost.title': 'Connection lost',
   'mmo.lost.body':

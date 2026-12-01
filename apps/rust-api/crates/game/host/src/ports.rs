@@ -45,6 +45,9 @@ pub struct ServerStatus {
     pub players: u32,
     pub draining: bool,
     pub unix_ms: u64,
+    /// Zone content hash and the `Hello` fingerprint derived from it; 0 without zone rooms.
+    pub content_hash: u64,
+    pub zone_fingerprint: u64,
 }
 
 pub trait JoinVerifier: Send + Sync {

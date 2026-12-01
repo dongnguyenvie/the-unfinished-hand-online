@@ -34,6 +34,11 @@ pub struct OnlineList {
 }
 
 impl UseCases {
+    /// What the game nodes' zones accept (`GET /mmo/version`); `None` while none is up.
+    pub async fn server_versions(&self) -> Result<Option<super::ServerVersions>, AppError> {
+        self.picker.versions().await
+    }
+
     /// Heroes online in the realm of `character_id`, which must be the member's and in the world.
     pub async fn online(&self, user_id: &str, character_id: &str) -> Result<OnlineList, AppError> {
         let mut all: Vec<RosterEntryDto> = Vec::new();

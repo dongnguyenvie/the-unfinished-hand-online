@@ -112,6 +112,12 @@ pub struct ServerStatusDto {
     pub players: u32,
     pub draining: bool,
     pub updated_unix_ms: u64,
+    /// The node's content bundle hash; 0 on a node without zone rooms or an older build.
+    #[serde(default)]
+    pub content_hash: u64,
+    /// The zone `Hello.fingerprint` this node accepts (`zone_fingerprint(content_hash)`); 0 as above.
+    #[serde(default)]
+    pub zone_fingerprint: u64,
 }
 
 pub fn match_key(match_id: &str) -> String {

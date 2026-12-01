@@ -65,6 +65,8 @@ impl RoomDirectory for CacheDirectory {
             players: s.players,
             draining: s.draining,
             updated_unix_ms: s.unix_ms,
+            content_hash: s.content_hash,
+            zone_fingerprint: s.zone_fingerprint,
         };
         let json = serde_json::to_vec(&dto).map_err(|e| PortError::BadData(e.to_string()))?;
         self.0

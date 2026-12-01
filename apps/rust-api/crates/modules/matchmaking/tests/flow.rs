@@ -74,6 +74,8 @@ impl Rig {
             players: 0,
             draining,
             updated_unix_ms: 0,
+            content_hash: 0,
+            zone_fingerprint: 0,
         };
         self.cache
             .set(

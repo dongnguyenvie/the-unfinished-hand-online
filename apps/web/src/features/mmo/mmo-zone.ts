@@ -91,6 +91,7 @@ import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
 import { absorbedText, ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
+import { versionClose } from './version-watch';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -323,7 +324,8 @@ export interface MmoZoneOptions {
    * The zone socket is gone with no transfer (mmo.md §9.5), once per loss. `final`: the server meant it
    * (another tab took the hero, a ban, a client too old), so a reconnect would not help.
    */
-  onLost(final: boolean): void;
+  /** `version`: the node refused this client for a version reason (`versionClose`). */
+  onLost(final: boolean, version: boolean): void;
   /** The zone runs: at the start and again after each `reconnect`. */
   onBack(): void;
   onToggleMenu(): void;
@@ -2257,7 +2259,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (!lostTold && !info.transfer && !transferHandled) {
           lostTold = true;
           backDue = true;
-          opts.onLost(finalClose(info.zone?.close ?? 0));
+          opts.onLost(finalClose(info.zone?.close ?? 0), versionClose(info.zone?.close ?? 0));
         }
       } else if (backDue && info.state === NetState.Running) {
         backDue = false;
