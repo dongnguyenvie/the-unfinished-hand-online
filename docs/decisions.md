@@ -1,5 +1,20 @@
 # Decisions
 
+## Chapter 2 gets its capstone: `m4_11_odette_on_the_step` sets `chapter_2` (2026-12-01)
+
+No quest set `chapter_2`, the done flag of `low_tide`. Everything gated on it never opened: the dungeons of the chapter
+3 zones (`dungeon_chapter` needs the previous chapter's flag), re-inking to +7 (§13.6) and `ChapterGe(overdrawn)`.
+
+- **One quest, not Act II.** `m4_11_odette_on_the_step` keeps the id and giver of the designed chapter flag quest
+  (`docs/story/quests/main-act-2.md` m4.11), but m4.01 to m4.10 are not built, so it carries the act's fight itself, like
+  `m6_09_not_him`: Odette briefs, the party reaches the Tidestones Walk Cairn and kills the Pourer (boss rank, three
+  shellsnaps, `pourer_at_low_tide`, party-visible), then talks to Odette, which sets `chapter_2`.
+- **Gate:** `first_term_done` and level 24 (the chapter is 10–25); level 25, 0.4 of a level and 300 gold. Party of 1–5
+  with shared credit.
+- **Not changed:** `m6_09_not_him` still needs only `first_term_done`, so a character past level 40 is not sent back.
+  No recipe moves to `low_tide` (the chapter 3 band's rares still wait on `first_term`). The designed dialogue, the
+  `odette_confessed` flag, the Hob's Halt waystone and the act cue wait for Act II.
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
