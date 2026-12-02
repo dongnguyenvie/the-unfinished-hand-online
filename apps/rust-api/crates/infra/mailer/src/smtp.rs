@@ -63,8 +63,17 @@ impl SmtpMailer {
         } else {
             &m.from
         };
+        let from = parse("from", from)?;
+        // lettre would use the machine's hostname (a container id) in the Message-ID: use the
+        // sender's domain. `Date` is added by lettre when the message is built.
+        let message_id = format!(
+            "<{}@{}>",
+            uuid::Uuid::now_v7().simple(),
+            from.email.domain()
+        );
         let mut b = LettreMessage::builder()
-            .from(parse("from", from)?)
+            .from(from)
+            .message_id(Some(message_id))
             .subject(m.subject.clone());
         for to in &m.to {
             b = b.to(parse("to", to)?);

@@ -8,7 +8,7 @@ license.workspace = true
 [features]
 default = ["smtp"]
 # SMTP driver (lettre); the log driver and the template renderer are always built.
-smtp = ["dep:lettre"]
+smtp = ["dep:lettre", "dep:uuid"]
 
 [dependencies]
 lettre = { workspace = true, optional = true }
@@ -16,6 +16,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+uuid = { workspace = true, optional = true }
 
 [lints]
 workspace = true

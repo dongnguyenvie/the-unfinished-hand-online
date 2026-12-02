@@ -383,6 +383,9 @@ export function SignInFlow(props: SignInFlowProps) {
                 {busy ? t('mmo.otp.verifying') : t('mmo.otp.verify')}
               </button>
             </div>
+            <small class="dim" data-testid="auth-spam-hint">
+              {t('mmo.otp.spamHint')}
+            </small>
           </form>
         )}
 
@@ -427,6 +430,9 @@ export function SignInFlow(props: SignInFlowProps) {
                 {busy ? t('auth.reset.busy') : t('auth.reset.button')}
               </button>
             </div>
+            <small class="dim" data-testid="auth-spam-hint">
+              {t('mmo.otp.spamHint')}
+            </small>
           </form>
         )}
 

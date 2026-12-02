@@ -14,11 +14,11 @@ impl UseCases {
         let tail = &new_e164[new_e164.len().saturating_sub(2)..];
         let body = if locale == Locale::Vi {
             format!(
-                "Số điện thoại của tài khoản Boilerplate đã được đổi sang số kết thúc bằng {tail}. Nếu không phải bạn, hãy liên hệ hỗ trợ."
+                "The Unfinished Hand: số điện thoại của tài khoản đã được đổi sang số kết thúc bằng {tail}. Nếu không phải bạn, hãy liên hệ hỗ trợ."
             )
         } else {
             format!(
-                "Your Boilerplate account phone number was changed to one ending in {tail}. If this wasn't you, contact support."
+                "The Unfinished Hand: the phone number of your account was changed to one ending in {tail}. If this wasn't you, contact support."
             )
         };
         if let Err(e) = self.sms.send(previous_e164, &body).await {
