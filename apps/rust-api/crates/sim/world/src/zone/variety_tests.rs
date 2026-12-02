@@ -335,23 +335,21 @@ fn roll_hits(ahead: f32, aside: f32) -> (bool, f32, f32) {
     let mut s = Arena::new();
     let m = s.spawn("bristlehog", MonsterRank::Normal, -6.0, 0.0);
     s.start_special(m);
-    let e = *s
-        .w
-        .events()
-        .iter()
-        .find(|e| e.kind == ZoneEventKind::Telegraph)
-        .unwrap();
+    let e =
+        *s.w.events()
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::Telegraph)
+            .unwrap();
     let a = usize::from(s.a);
     let mut hurt = false;
     for _ in 0..60 {
         let mv = &mut s.w.avatars.mv[a];
         (mv.x, mv.z) = (AT.0 - 6.0 + ahead, AT.1 + aside);
         s.tick(1);
-        hurt |= s
-            .w
-            .events()
-            .iter()
-            .any(|e| e.kind == ZoneEventKind::Damage && e.other == s.a);
+        hurt |=
+            s.w.events()
+                .iter()
+                .any(|e| e.kind == ZoneEventKind::Damage && e.other == s.a);
         if s.w.monsters.ai[m].state != AiState::Special || s.w.monsters.sp[m].phase == 2 {
             break;
         }
@@ -466,6 +464,7 @@ fn every_new_special_and_phase_is_in_the_content() {
     let mut seen = [false; 5];
     for m in db().monsters.rows() {
         let kinds = std::iter::once(&m.special)
+            .chain(m.near_special.as_ref())
             .chain(m.phases.iter().filter_map(|p| p.special.as_ref()))
             .map(|s| s.kind);
         for k in kinds {
@@ -480,4 +479,113 @@ fn every_new_special_and_phase_is_in_the_content() {
         }
     }
     assert_eq!(seen, [true; 5]);
+}
+
+/// The kinds of the specials a Bristlehog makes by itself in `s` seconds at an avatar that is `d`
+/// metres from it whenever it makes none, the damage it dealt a second, and the world's hash.
+/// Without `specials` it has its bite alone.
+fn hog_fight(d: f32, s: u32, rank: MonsterRank, specials: bool) -> (Vec<u32>, f32, u64) {
+    let mut a = Arena::new();
+    let m = a.spawn("bristlehog", rank, -6.0, 0.0);
+    let (mut kinds, mut dealt) = (Vec::new(), 0.0);
+    for _ in 0..s * 20 {
+        if a.w.monsters.ai[m].state != AiState::Special {
+            let p = &mut a.w.monsters.pos[m];
+            (p.x, p.z) = (AT.0 - 6.0, AT.1);
+            let mv = &mut a.w.avatars.mv[usize::from(a.a)];
+            (mv.x, mv.z) = (AT.0 - 6.0 + d, AT.1);
+        }
+        if !specials {
+            a.w.monsters.ai[m].scd = 1.0;
+        }
+        a.engage(m);
+        a.tick(1);
+        for e in a.w.events() {
+            match e.kind {
+                ZoneEventKind::Special => kinds.push(e.value),
+                ZoneEventKind::Damage if e.other == a.a => dealt += e.value as f32,
+                _ => {}
+            }
+        }
+    }
+    (kinds, dealt / s as f32, a.w.state_hash())
+}
+
+#[test]
+fn a_near_special_is_for_a_target_the_own_one_is_too_far_for() {
+    use rb_sim_content::items::SpecialKind::{Charge, Slam};
+    let (near, _, hash) = hog_fight(1.2, 40, MonsterRank::Normal, true);
+    assert!(
+        near.len() >= 4 && near.iter().all(|&k| k == Slam as u32),
+        "{near:?}"
+    );
+    assert_eq!(hash, hog_fight(1.2, 40, MonsterRank::Normal, true).2);
+    let (far, _, _) = hog_fight(6.0, 40, MonsterRank::Normal, true);
+    assert!(
+        far.len() >= 3 && far.iter().all(|&k| k == Charge as u32),
+        "{far:?}"
+    );
+}
+
+/// Whether a Bristlehog's burst hurts an avatar that stands `d` from it, the radius it was drawn
+/// with and the seconds it was drawn for.
+fn burst_hits(rank: MonsterRank, d: f32) -> (bool, f32, f32) {
+    let mut s = Arena::new();
+    let m = s.spawn("bristlehog", rank, -1.5, 0.0);
+    s.engage(m);
+    let def = db().monsters.get(s.w.monsters.info[m].def.index()).unwrap();
+    let ai = &mut s.w.monsters.ai[m];
+    ai.state = AiState::Special;
+    ai.near = true;
+    specials::begin(&mut s.w, m, def.near_special.as_ref().unwrap());
+    let e =
+        *s.w.events()
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::Telegraph)
+            .unwrap();
+    assert_eq!(e.value, telegraph_shape::CIRCLE);
+    let mut hurt = false;
+    for t in 0..40 {
+        // A blow pushes the body: the hit stays in the circle as it was drawn.
+        if t == 5 {
+            s.w.monsters.pos[m].z += 0.8;
+        }
+        let mv = &mut s.w.avatars.mv[usize::from(s.a)];
+        (mv.x, mv.z) = (e.x + d, e.z);
+        s.tick(1);
+        if s.w.monsters.ai[m].state != AiState::Special {
+            break;
+        }
+        hurt |=
+            s.w.events()
+                .iter()
+                .any(|e| e.kind == ZoneEventKind::Damage && e.other == s.a);
+    }
+    (hurt, e.a, e.b)
+}
+
+#[test]
+fn a_burst_hits_the_circle_it_was_drawn_and_nothing_else() {
+    let (_, r, warn) = burst_hits(MonsterRank::Normal, 1.0);
+    let (_, elder, _) = burst_hits(MonsterRank::Elite, 1.0);
+    assert!((0.7..=0.9).contains(&warn), "{warn} s to step out");
+    assert!(elder > r * 1.2, "an elder's is bigger: {elder} over {r}");
+    for (rank, r) in [(MonsterRank::Normal, r), (MonsterRank::Elite, elder)] {
+        assert!(burst_hits(rank, r - 0.1).0, "inside {r}");
+        assert!(!burst_hits(rank, r + 0.1).0, "outside {r}");
+    }
+}
+
+/// The burst takes the place of bites, it is no share on top: who stands still in it takes about
+/// what the bites alone would do.
+#[test]
+fn a_burst_adds_no_damage_to_a_fight() {
+    for rank in [MonsterRank::Normal, MonsterRank::Elite] {
+        let bites = hog_fight(1.2, 150, rank, false).1;
+        let both = hog_fight(1.2, 150, rank, true).1;
+        assert!(
+            (0.88..=1.12).contains(&(both / bites)),
+            "{rank:?}: {both} a second over {bites}"
+        );
+    }
 }

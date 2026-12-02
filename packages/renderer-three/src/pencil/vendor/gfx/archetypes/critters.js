@@ -201,6 +201,18 @@ float hogBall(vec3 p, out float mat) {
   if (spike < d) { d = spike; mat = 1.0; }
   return d * 0.9;
 }
+// One row of the crest, leaning 'row' steps to the side.
+float hogQuills(vec3 p, float row) {
+  vec3 q = p;
+  if (row != 0.0) { q.y -= 0.38; q.xy = rot2(row * 0.55 * min(bRaise, 1.0)) * q.xy; q.y += 0.38; }
+  q -= vec3(0.0, 0.57, -0.03);
+  if (abs(q.z) >= 0.34) return 1e3;
+  float qz = mod(q.z + 0.055, 0.11) - 0.055;
+  float lift = 0.03 * (1.0 - abs(q.z) / 0.34) - q.z * q.z * 0.5;
+  vec3 sp = vec3(q.x, q.y - lift + 0.03, qz);
+  sp.zy = rot2(-0.5 + 0.4 * bRaise) * sp.zy;
+  return sdConeUp(sp, 0.05, 0.17 * bQuill * (1.0 + 0.75 * bRaise)) * 0.8;
+}
 void entPose() {
   bBall = 0.0; bTurn = 0.0; bSide = 0.0; bRaise = 0.0; bQuill = 1.0; bKick = 0.0;
   float mv = ePose.w;
@@ -235,21 +247,15 @@ float entMap(vec3 p, out float mat) {
   if (legs < d) { d = legs; mat = 0.0; }
   float tusk = sdTaper(vec3(abs(h.x), h.y, h.z), vec3(0.09, -0.1, 0.22), vec3(0.14, 0.0, 0.3), 0.03, 0.01);
   if (tusk < d) { d = tusk; mat = 2.0; }
-  vec3 q = p;
+  float spike;
   if (bRaise > 0.0) {
-    // Raised, the crest fans out in three rows.
-    float row = clamp(floor(atan(p.x, p.y - 0.38) / 0.55 + 0.5), -1.0, 1.0);
-    q.y -= 0.38; q.xy = rot2(row * 0.55 * min(bRaise, 1.0)) * q.xy; q.y += 0.38;
-  }
-  q -= vec3(0.0, 0.57, -0.03);
-  if (abs(q.z) < 0.34) {
-    float qz = mod(q.z + 0.055, 0.11) - 0.055;
-    float lift = 0.03 * (1.0 - abs(q.z) / 0.34) - q.z * q.z * 0.5;
-    vec3 sp = vec3(q.x, q.y - lift + 0.03, qz);
-    sp.zy = rot2(-0.5 + 0.4 * bRaise) * sp.zy;
-    float spike = sdConeUp(sp, 0.05, 0.17 * bQuill * (1.0 + 0.75 * bRaise)) * 0.8;
-    if (spike < d) { d = spike; mat = 1.0; }
-  }
+    // Raised, the crest fans out in three rows. The next row over is measured too: a ray would step past it.
+    float at = atan(p.x, p.y - 0.38) / 0.55;
+    float row = clamp(floor(at + 0.5), -1.0, 1.0);
+    float next = row == 0.0 ? (at < 0.0 ? -1.0 : 1.0) : 0.0;
+    spike = min(hogQuills(p, row), hogQuills(p, next));
+  } else spike = hogQuills(p, 0.0);
+  if (spike < d) { d = spike; mat = 1.0; }
   float tail = sdCapsule(p, vec3(0.0, 0.42, -0.38), vec3(0.0, 0.52 + 0.03 * sin(uTime * 6.0), -0.47), 0.025);
   if (tail < d) { d = tail; mat = 1.0; }
   return d * 0.9;

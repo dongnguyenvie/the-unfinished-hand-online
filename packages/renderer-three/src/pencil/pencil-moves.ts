@@ -32,7 +32,7 @@ const TUCKED = 0.62;
 const BALL_R = 0.43;
 /** A winded charger's pause when its row names none (specials.rs), and how long a shot hog's quills take to grow (s). */
 const DIZZY_S = 1.4;
-const SPENT_S = 1;
+const SPENT_S = 1.2;
 /** The wire's action may trail its event by this much (s). */
 const GRACE = 0.35;
 /** Below this speed (m/s) a runner has stopped, once it has been that slow for `STOP_S`. */
@@ -54,6 +54,9 @@ interface Move {
   wind: number;
   /** A burst's radius, or a lane's half width. */
   reach: number;
+  /** Where its telegraph lies: a burst's centre. */
+  atX: number;
+  atZ: number;
   slow: number;
   winded: boolean;
   turn: number;
@@ -81,6 +84,8 @@ export class MonsterMoves {
   // The latest Telegraph: a Special event follows its own in the same tick.
   private warnOf = -1;
   private warnReach = 0;
+  private warnX = 0;
+  private warnZ = 0;
   private warnS = 0;
   private readonly opts: FxOpts = {};
 
@@ -95,6 +100,8 @@ export class MonsterMoves {
         t: 0,
         wind: 0,
         reach: 0,
+        atX: 0,
+        atZ: 0,
         slow: 0,
         winded: false,
         turn: 0,
@@ -109,9 +116,11 @@ export class MonsterMoves {
     }
   }
 
-  /** A Telegraph event of monster `slot`: a circle's radius or a lane's half width, and its seconds. */
-  telegraph(slot: number, reach: number, seconds: number): void {
+  /** A Telegraph event of monster `slot` at (x, z): a circle's radius or a lane's half width, and its seconds. */
+  telegraph(slot: number, x: number, z: number, reach: number, seconds: number): void {
     this.warnOf = slot;
+    this.warnX = x;
+    this.warnZ = z;
     this.warnReach = reach;
     this.warnS = seconds;
   }
@@ -127,6 +136,8 @@ export class MonsterMoves {
     m.t = 0;
     m.wind = Math.max(0.1, this.warnS);
     m.reach = this.warnReach;
+    m.atX = this.warnX;
+    m.atZ = this.warnZ;
     m.slow = 0;
     m.winded = false;
     m.turn = 0;
@@ -186,7 +197,7 @@ export class MonsterMoves {
           m.stage = REST;
           this.fx.warns.cancel(slot);
         } else if (m.t >= m.wind) {
-          this.burst(e, m.reach);
+          this.burst(e, m.atX, m.atZ, m.reach);
           m.stage = SPENT;
           m.t = 0;
           pose(e, POSE_SHOT, 0);
@@ -323,19 +334,19 @@ export class MonsterMoves {
     o.follow = null;
   }
 
-  /** The ring of quills, whose points land on the very edge of the hit (`r`), and a few that fall inside it. */
-  private burst(e: PencilEntity, r: number): void {
+  /** The ring of quills, whose points land on the very edge of the hit (`r` round (x, z)), and a few that fall inside it. */
+  private burst(e: PencilEntity, x: number, z: number, r: number): void {
     const n = Math.round(r * 9);
     const from = Math.random() * TAU;
     for (let i = 0; i < n; i++) {
       const a = from + ((i + Math.random() * 0.4) / n) * TAU;
-      this.quill(e, e.x + Math.cos(a) * r, e.z + Math.sin(a) * r, 0.16, 0.9, 0.12, 0.34 * e.scale);
+      this.quill(e, x + Math.cos(a) * r, z + Math.sin(a) * r, 0.16, 0.9, 0.12, 0.34 * e.scale);
     }
     const inner = n >> 1;
     for (let i = 0; i < inner; i++) {
       const a = from + ((i + Math.random()) / inner) * TAU;
       const d = r * (0.4 + Math.random() * 0.4);
-      this.quill(e, e.x + Math.cos(a) * d, e.z + Math.sin(a) * d, 0.14, 0.7, 0.3, 0.28 * e.scale);
+      this.quill(e, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.14, 0.7, 0.3, 0.28 * e.scale);
     }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU;

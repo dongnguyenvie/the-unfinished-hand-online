@@ -867,7 +867,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_TELEGRAPH) {
         // Telegraph `flags`: a lane's half-width in decimetres.
         impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
-        moves.telegraph(actor, value === 1 ? flags / 10 : a, b);
+        moves.telegraph(actor, x, z, value === 1 ? flags / 10 : a, b);
       } else if (kind === ZEV_SPECIAL) {
         moves.special(actor, slots[actor] ?? null, value);
       } else if (kind === ZEV_MONSTER_DIED) {

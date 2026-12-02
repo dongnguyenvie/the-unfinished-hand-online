@@ -308,7 +308,10 @@ fn with_summons(db: &ContentDb, mut ids: Vec<usize>) -> Vec<usize> {
             .rows()
             .iter()
             .filter_map(|t| t.boss_phase.as_ref());
-        let groups: Vec<_> = std::iter::once(m.special.group)
+        let groups: Vec<_> = [Some(&m.special), m.near_special.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|sp| sp.group)
             .chain(
                 m.phases
                     .iter()

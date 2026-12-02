@@ -386,7 +386,8 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
         }
         SpecialKind::Slam => {
             if sp.t >= sp.wind {
-                if !area_hit(w, m, p.x, p.z, sp.r, mult, el) {
+                // In the circle it was drawn, wherever a blow has pushed the body since.
+                if !area_hit(w, m, sp.lx, sp.lz, sp.r, mult, el) {
                     let t = w.monsters.ai[m].target;
                     if t != NONE {
                         let v = &w.avatars.mv[t as usize];

@@ -1740,8 +1740,9 @@ fn world_state(cx: &mut Ctx) {
 fn monsters(cx: &mut Ctx) {
     let db = cx.db;
     for (i, m) in db.monsters.rows().iter().enumerate() {
-        let specials =
-            std::iter::once(&m.special).chain(m.phases.iter().filter_map(|p| p.special.as_ref()));
+        let specials = std::iter::once(&m.special)
+            .chain(m.near_special.as_ref())
+            .chain(m.phases.iter().filter_map(|p| p.special.as_ref()));
         for sp in specials {
             if sp.kind == SpecialKind::Summon && sp.group.is_none() {
                 cx.err(
@@ -1763,6 +1764,18 @@ fn monsters(cx: &mut Ctx) {
             );
         }
         let flee = m.special.kind == SpecialKind::Flee;
+        if let Some(near) = &m.near_special
+            && (flee
+                || matches!(near.kind, SpecialKind::Flee | SpecialKind::Bulwark)
+                || near.max <= near.min)
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "a `near_special` is a move with `min` < `max`, not a `flee` or a `bulwark`, and a `flee` monster has none",
+            );
+        }
         if flee != m.spill.is_some() {
             cx.err(
                 Kind::Monster,

@@ -1842,6 +1842,7 @@ impl ZoneWorld {
             h.u32(u32::from(ai.target));
             h.f32(ai.cd);
             h.f32(ai.scd);
+            h.u32(u32::from(ai.near));
             h.u32(u32::from(ai.phase));
             h.f32(ai.flee_t);
             h.u32(u32::from(ai.drips));
