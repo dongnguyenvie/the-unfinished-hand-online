@@ -13,6 +13,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
 import type { CaseSpec } from './cases';
 import { ARCHETYPES } from '../../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
+import { loadProps } from '../../features/mmo/mesh-world';
 import { meshPath } from './mesh-path';
 import './figures-path';
 import './terrain-path';
@@ -293,7 +294,7 @@ async function boot(): Promise<{
       const meshLod = (window as any).__meshLod as number | undefined;
       const figs = (view as any).frame.meshFigures;
       if (meshLod !== undefined && figs) for (const p of figs.passes ?? [figs]) p.level1Across = meshLod;
-      if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
+      if (mode === 'props') await view.setMeshProps(true, loadProps);
       const { list, at, focus } = entities(spec, mode);
       const hero = list[0];
       view.fill(at[0], at[1]);
@@ -362,7 +363,7 @@ async function boot(): Promise<{
       const rgba = base64(read());
       const z = spec.kind === 'figure' ? readDepth() : null;
       if (path?.enable) await path.enable(view, false);
-      if (mode === 'props') await view.setMeshProps(false);
+      if (mode === 'props') await view.setMeshProps(false, loadProps);
       if (stamped) restoreProp(stamped);
       return {
         w,

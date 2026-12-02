@@ -1,11 +1,8 @@
-import { fileURLToPath } from 'node:url';
-
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 import { bootLoader } from './src/app/boot-loader/vite-plugin.ts';
 import { versionJson } from './src/app/version-json/vite-plugin.ts';
 import { SITE_ENTRY, sitePages } from './src/site/build/plugin.ts';
-import { serveBake } from './src/dev/serve-bake.ts';
 
 // Cross-origin isolation, so SharedArrayBuffer works in dev and preview (tier A, spec §8).
 const isolation = {
@@ -52,7 +49,6 @@ export default defineConfig(({ mode }) => {
       bootLoader(),
       versionJson(),
       dropDebugModels(debug),
-      serveBake(fileURLToPath(new URL('../..', import.meta.url))),
     ],
     server: { headers },
     preview: { headers },

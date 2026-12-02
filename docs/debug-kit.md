@@ -117,7 +117,8 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `heldFrames(on)`                 | turns held frames (a still camera redraws only the tiles that changed, [performance.md](performance.md) "Held frames") off or on, to compare the look and the cost |
 | `heldCheck(n?)`                  | compares held frames with whole ones: the seventh frame in a row drawn held is drawn again whole and the two canvases compared, up to `n` (30) frames; resolves with `frames`, `tried`, `mean` (a channel's mean difference, 0 to 255), `over8` (the share of pixels more than 8 apart) and `max` |
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
-| `meshTerrain(on)`               | draws the terrain as chunked meshes with a sun shadow map (issue 338 P4a) instead of the raymarched world pass, or back; resolves with the setting |
+| `meshTerrain(on)`               | the terrain alone as chunked meshes with a sun shadow map (issue 338 P4a), the props as they are, or back; resolves with the setting. Slower than either path with the props raymarched: use `meshWorld` |
+| `meshWorld(on?)` | the world as meshes, terrain and props together (the production path behind `?meshworld=1`), or raymarched, at once; without an argument only its state: `off`, `loading`, `late`, `on` or `failed` |
 | `meshTerrainInfo()`             | the mesh terrain's state: `linked` (its programs ready; until then the world pass draws), `patches` (ground patches last frame), `shadowBuilds` (static shadow layer builds); `null` when off |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
@@ -149,6 +150,7 @@ E2E_LOCALE=vi pnpm e2e story-ch1  # players in Vietnamese (default en) unless th
 E2E_ONLY='Turning the phone' pnpm e2e mobile  # only the steps whose title matches (flows whose steps stand alone)
 E2E_WEB=build pnpm e2e market   # the production web bundle under vite preview (default dev; a flow may ask: mobile does)
 E2E_WEB=build E2E_MINIFY=0 ...  # the same bundle unminified: function names in a profile (perf-bench PERF_PROFILE=1)
+E2E_MESHWORLD=1 pnpm e2e zone-change  # the world as meshes in every page (0: raymarched), as `?meshworld=1`
 E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that times what waits on them)
 ```
 
@@ -404,8 +406,7 @@ pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terr
   cameras, the clock frozen at noon.
 - **Props (issue 338, P4b):** `prop-<kind>-s<seed>-a<angle>` cases (group `props`, view `prop`: one prop stamped in the
   middle of an empty 5 x 5 cells, a camera sized to it) for the 34 prop kinds, and the `props` pair: the same view drawn
-  with the SDF props (old) and the baked meshes (new, `PencilView.setMeshProps`), reported, never failed. Needs
-  `pnpm bake:props` first (the driver serves `.local/bake/` at `/bake/`). `--only=props,view-town,view-field,view-boss`.
+  with the SDF props (old) and the baked meshes (new, `PencilView.setMeshProps`), reported, never failed. `--only=props,view-town,view-field,view-boss`.
 - **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
   must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
   (`mesh-path.ts`: each mesh renderer registers a named path, `--path=` picks one, default the first; with none the

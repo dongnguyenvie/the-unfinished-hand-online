@@ -65,6 +65,9 @@ export class Player {
         ...(this.locale ? { 'game.lang': this.locale } : {}),
       },
     );
+    // `E2E_MESHWORLD=1` (or 0): the world as meshes (or raymarched) in every page, as `?meshworld=` (features/mmo/mesh-world).
+    const mesh = process.env.E2E_MESHWORLD;
+    if (mesh) await this.context.addInitScript((v) => localStorage.setItem('mmo.mesh_world', v), mesh);
     for (const script of this.init ?? []) await this.context.addInitScript(script);
     this.page = await this.context.newPage();
     // A crashed tab ends the flow now (like a service that exits), not at the next step's timeout.

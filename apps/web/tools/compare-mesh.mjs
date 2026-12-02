@@ -24,8 +24,6 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
-import { serveBake } from '../src/dev/serve-bake.ts';
-
 import { buildCases, filterCases } from '../src/dev/compare/cases.ts';
 import {
   compareImages,
@@ -132,7 +130,6 @@ const depthOf = (r) => {
 process.env.VITE_DEBUG_TOOLS = '1';
 const server = await createServer({
   root,
-  plugins: [serveBake(repo)],
   logLevel: 'error',
   server: { port: 0 },
   optimizeDeps: { entries: ['compare-harness.html'] },

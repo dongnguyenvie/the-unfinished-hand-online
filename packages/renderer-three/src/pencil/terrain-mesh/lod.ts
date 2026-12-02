@@ -4,6 +4,7 @@
 // slides onto the coarser grid (the vertex shader), and RANGES[L] >= 2 × a level-L node's diagonal, so a node only
 // ever meets a neighbour one level coarser along a fully morphed edge. Patches come out front to back (early depth).
 // A frame allocates nothing: the instance data and the order live in arrays made once.
+import { WORLD } from '../vendor/config.js';
 import { PATCH_QUADS } from './shaders';
 
 export const LEVELS = 3;
@@ -11,6 +12,83 @@ export const LEVELS = 3;
 export const RANGES = new Float32Array([48, 96, 192, 0]);
 /** More than a frame can select (about 80 at the default view). */
 export const MAX_PATCHES = 512;
+
+/** Cells of the loaded window a side, one level-0 patch each: GroundBounds. */
+const CELLS = WORLD.TEX / PATCH_QUADS;
+const PER_CHUNK = WORLD.CHUNK / PATCH_QUADS;
+/** How far a patch's mesh goes under its ground at most: its skirt (shaders.ts patchVertex). */
+const SKIRT = 9;
+
+interface Slots {
+  slots: ({ cx: number; cz: number } | null)[];
+  world: { chunk(cx: number, cz: number): { height: Float32Array } };
+}
+
+/** The lowest and highest ground of each level-0 patch of the loaded window, kept as its chunks come. */
+export class GroundBounds {
+  private readonly of: (object | null)[] = new Array<object | null>((WORLD.TEX / WORLD.CHUNK) ** 2).fill(null);
+  private readonly lo = new Float32Array(CELLS * CELLS).fill(-1e3);
+  private readonly hi = new Float32Array(CELLS * CELLS).fill(1e3);
+  /** Set by `range`. */
+  min = 0;
+  max = 0;
+
+  /** Reads the chunks that came since the last call (nothing in most frames). */
+  update(t: Slots): void {
+    const N = WORLD.CHUNK;
+    for (let s = 0; s < this.of.length; s++) {
+      const slot = t.slots[s] ?? null;
+      if (slot === this.of[s]) continue;
+      this.of[s] = slot;
+      if (!slot) continue;
+      const h = t.world.chunk(slot.cx, slot.cz).height;
+      for (let j = 0; j < PER_CHUNK; j++)
+        for (let i = 0; i < PER_CHUNK; i++) {
+          let lo = Infinity,
+            hi = -Infinity;
+          for (let z = 0; z < PATCH_QUADS; z++)
+            for (let x = 0; x < PATCH_QUADS; x++) {
+              const y = h[((j * PATCH_QUADS + z) * N + i * PATCH_QUADS + x) * 4]!;
+              if (y < lo) lo = y;
+              if (y > hi) hi = y;
+            }
+          const k = this.cell(slot.cx * PER_CHUNK + i, slot.cz * PER_CHUNK + j);
+          this.lo[k] = lo;
+          this.hi[k] = hi;
+        }
+    }
+  }
+
+  private cell(i: number, j: number): number {
+    return (j & (CELLS - 1)) * CELLS + (i & (CELLS - 1));
+  }
+
+  /** The heights the mesh over the square at (x, z) may have, into `min` and `max`: a vertex is lifted to its neighbours'. */
+  range(x: number, z: number, size: number): void {
+    const i0 = x / PATCH_QUADS - 1,
+      j0 = z / PATCH_QUADS - 1,
+      n = size / PATCH_QUADS + 2;
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const k = this.cell(i0 + i, j0 + j);
+        if (this.lo[k]! < lo) lo = this.lo[k]!;
+        if (this.hi[k]! > hi) hi = this.hi[k]!;
+      }
+    this.min = lo - SKIRT;
+    this.max = hi + 1;
+  }
+}
+
+/** A camera's axes, and the part of its picture that is drawn: left, right, bottom, top in -1 to 1. */
+export interface ViewRect {
+  pos: ArrayLike<number>;
+  right: ArrayLike<number>;
+  up: ArrayLike<number>;
+  fwd: ArrayLike<number>;
+  tan: ArrayLike<number>;
+}
 
 export class PatchSelection {
   /** (origin x, origin z, spacing, level) per patch, front to back. */
@@ -27,15 +105,38 @@ export class PatchSelection {
   private view = 0;
   private yLo = 0;
   private yHi = 0;
+  /** The four sides of the part of the view drawn: a normal (3) each, pointing in, through the camera. */
+  private readonly sides = new Float32Array(12);
+  private bounds: GroundBounds | null = null;
 
   /**
-   * Selects the patches of the circle of radius `view` around (fx, fz), seen from (ex, ey, ez); the ground lies
-   * between yLo and yHi.
+   * Selects the patches of the circle of radius `view` around (fx, fz) that the camera sees in the part `rect` (left,
+   * right, bottom, top, -1 to 1) of its picture; the ground lies between yLo and yHi, and within `bounds`.
    */
-  select(ex: number, ey: number, ez: number, fx: number, fz: number, view: number, yLo: number, yHi: number): number {
-    this.ex = ex;
-    this.ey = ey;
-    this.ez = ez;
+  select(
+    cam: ViewRect,
+    rect: Float32Array,
+    bounds: GroundBounds,
+    fx: number,
+    fz: number,
+    view: number,
+    yLo: number,
+    yHi: number,
+  ): number {
+    this.ex = cam.pos[0]!;
+    this.ey = cam.pos[1]!;
+    this.ez = cam.pos[2]!;
+    this.bounds = bounds;
+    const s = this.sides;
+    for (let i = 0; i < 3; i++) {
+      const f = cam.fwd[i]!,
+        r = cam.right[i]!,
+        u = cam.up[i]!;
+      s[i] = r - f * cam.tan[0]! * rect[0]!;
+      s[3 + i] = f * cam.tan[0]! * rect[1]! - r;
+      s[6 + i] = u - f * cam.tan[1]! * rect[2]!;
+      s[9 + i] = f * cam.tan[1]! * rect[3]! - u;
+    }
     this.fx = fx;
     this.fz = fz;
     this.view = view;
@@ -51,7 +152,7 @@ export class PatchSelection {
     return this.count;
   }
 
-  /** Every level-0 patch of the square [x0, x0 + span)² (the static shadow layer's terrain). */
+  /** Every level-0 patch of the square [x0, x0 + span)² (the shadow layer's terrain). */
   grid(x0: number, z0: number, span: number): number {
     this.count = 0;
     for (let z = z0; z < z0 + span; z += PATCH_QUADS)
@@ -69,6 +170,7 @@ export class PatchSelection {
   private node(x: number, z: number, level: number): void {
     const size = PATCH_QUADS << level;
     if (!this.inCircle(x, z, size)) return;
+    if (!this.inView(x, z, size)) return;
     if (level === 0 || this.boxDist(x, z, size) >= RANGES[level - 1]!) {
       this.add(x, z, level);
       return;
@@ -78,6 +180,25 @@ export class PatchSelection {
     this.node(x + h, z, level - 1);
     this.node(x, z + h, level - 1);
     this.node(x + h, z + h, level - 1);
+  }
+
+  /** Whether the node's box is not all outside one side of the view. */
+  private inView(x: number, z: number, size: number): boolean {
+    const b = this.bounds!;
+    b.range(x, z, size);
+    const h = size / 2,
+      cx = x + h - this.ex,
+      cy = (b.min + b.max) / 2 - this.ey,
+      cz = z + h - this.ez,
+      hy = (b.max - b.min) / 2;
+    const s = this.sides;
+    for (let i = 0; i < 12; i += 3) {
+      const a = s[i]!,
+        c = s[i + 1]!,
+        d = s[i + 2]!;
+      if (a * cx + c * cy + d * cz + Math.abs(a) * h + Math.abs(c) * hy + Math.abs(d) * h < 0) return false;
+    }
+    return true;
   }
 
   /** The camera's distance to a node's box (0 inside). */

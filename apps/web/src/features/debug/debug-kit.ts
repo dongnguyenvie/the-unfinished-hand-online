@@ -4,7 +4,7 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type { MeshWorldState, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
@@ -153,6 +153,11 @@ export interface DebugApi {
    * Resolves with the setting.
    */
   meshTerrain(on: boolean): Promise<boolean>;
+  /**
+   * The world as meshes (terrain and props, the production path behind `?meshworld=1`) or raymarched, at once; without an
+   * argument only its state: `off`, `loading`, `late`, `on` or `failed`.
+   */
+  meshWorld(on?: boolean): Promise<MeshWorldState>;
   /** The mesh terrain's state: its programs linked, the ground patches drawn last frame, static shadow builds; null when off. */
   meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null;
   /**
@@ -593,6 +598,10 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return ctx.view().graphics;
     },
     meshTerrain: (on) => ctx.view().meshTerrain(on),
+    meshWorld: async (on) => {
+      if (on !== undefined) await ctx.view().useMeshWorld(on, (await import('../mmo/mesh-world')).loadProps);
+      return ctx.view().meshWorldState;
+    },
     meshTerrainInfo: () => ctx.view().meshTerrainInfo(),
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {

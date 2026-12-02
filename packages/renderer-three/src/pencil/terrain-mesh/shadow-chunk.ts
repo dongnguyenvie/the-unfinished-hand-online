@@ -15,16 +15,19 @@ const vec2 HEX[6] = vec2[6](vec2(1.0, 0.0), vec2(0.5, 0.866), vec2(-0.5, 0.866),
 // ring's radius and distance how far towards the sun the occluder lies. Each tap's receiver is p's plane carried over
 // (g: c's slope along the layer), so a slope does not shadow itself. Past 46 m towards the sun nothing counts, as
 // with the march; nor outside the layer.
-float mapShadow(sampler2D m, vec4 O, vec4 X, vec4 Y, vec4 Z, vec3 p, vec3 N, float texel, vec2 radii, float k,
-                bool soft) {
+float mapShadow(sampler2D m, vec4 O, vec4 X, vec4 Y, vec4 Z, vec3 p, vec3 N, float texel, vec2 radii, float k) {
   vec3 q = p - O.xyz;
   vec2 ab = vec2(dot(q, X.xyz), dot(q, Y.xyz));
   vec2 sc = vec2(X.w, Y.w) * 0.5;
   vec2 uv = ab * sc + 0.5;
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 1.0;
-  float c = dot(q, Z.xyz);
   float nl = max(dot(N, Z.xyz), 0.1);
   vec2 g = clamp(-vec2(dot(N, X.xyz), dot(N, Y.xyz)) / nl, vec2(-4.0), vec2(4.0));
+  // The point moved by up to half a texel, by a grain fixed in the world: an edge is as rough as a pencil's, not a stair.
+  vec2 grain = (hash22(floor(p.xz * 24.0) + floor(p.y * 24.0) * 7.0) - 0.5) * texel;
+  ab += grain;
+  uv = ab * sc + 0.5;
+  float c = dot(q, Z.xyz) + dot(g, grain);
   float bias = 0.05 + texel * (abs(g.x) + abs(g.y));
   float up = O.w - textureLod(m, uv, 0.0).r * Z.w - c;
   if (up > bias && up < 46.0) return 0.0;
@@ -34,7 +37,7 @@ float mapShadow(sampler2D m, vec4 O, vec4 X, vec4 Y, vec4 Z, vec3 p, vec3 N, flo
     float r = i < 6 ? radii.x : radii.y;
     vec2 o = (i < 6 ? h : vec2(h.x * 0.866 - h.y * 0.5, h.x * 0.5 + h.y * 0.866)) * r;
     float u = O.w - textureLod(m, (ab + o) * sc + 0.5, 0.0).r * Z.w - (c + dot(g, o));
-    if (u > bias + 0.05 && u < 46.0) res = min(res, soft ? smoothstep(0.0, 1.0, k * r / u) : k * r / u);
+    if (u > bias + 0.05 && u < 46.0) res = min(res, k * r / u);
   }
   return saturate(res);
 }

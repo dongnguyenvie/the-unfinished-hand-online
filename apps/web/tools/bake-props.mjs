@@ -6,11 +6,15 @@
 // chest's and the delve's `pal` states), it:
 //   1. evaluates the SDF at rest (the clock is 0: no sway) on a voxel grid in the prop's own space (one draw per slice);
 //   2. extracts the surface with Surface Nets (tools/bake/surface-nets.mjs);
-//   3. simplifies it with meshoptimizer into three levels, each within an absolute error (a share of the prop's size);
-//   4. probes the SDF at the vertices: the normal, the material and `open` (the world pass's ao term);
-// then writes <out>/<kind>.glb (glTF binary, quantized and EXT_meshopt_compression; a node per variant and level),
-// and <out>/bake.json, bake.md and manifest.json. Scale, turn, seed and tint of an instance are not baked: they are
-// the instance's attributes (mesh-props/pass.ts).
+//   3. puts the vertices on the prop's edges, gives each triangle one material and doubles the vertices where two
+//      materials meet (tools/bake/prop-mesh.mjs);
+//   4. simplifies it with meshoptimizer into three levels, each within an absolute error (a share of the prop's size),
+//      the materials' borders kept;
+//   5. gives each corner its face's normal and `open` (the world pass's ao term), from the SDF;
+// then writes <out>/props.bin, the one file the game loads (its format: prop-mesh.mjs pack), and for a look in other
+// tools <out>/<kind>.glb (a node per variant and level), with the numbers in bake.json and bake.md. Scale, turn, seed
+// and tint of an instance are not baked: they are the instance's attributes (mesh-props/pass.ts).
+//   --ship=1        also writes props.bin to apps/web/src/assets/models, where the game's build takes it from
 //   --out=<dir>     where the files go (default .local/bake/props at the repository root)
 //   --only=a,b      only these kinds
 //   --headed=1      a visible Chrome window       --angle=<backend>  Chrome's ANGLE backend (default metal on macOS)
@@ -29,7 +33,8 @@ import { chromium } from '@playwright/test';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { createServer } from 'vite';
 
-import { creaseShare, dropDoubles, dropIslands, kb, outlineNormals } from './bake/mesh-util.mjs';
+import { dropDoubles, dropIslands, kb } from './bake/mesh-util.mjs';
+import { corners, dropFloor, openOf, pack, refine, splitMaterials } from './bake/prop-mesh.mjs';
 import { surfaceNets } from './bake/surface-nets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,7 +45,7 @@ const only = args.only ? args.only.split(',') : null;
 
 /** Everything the shapes depend on besides the shader: part of the shape hash. */
 const SETTINGS = {
-  version: 1,
+  version: 2,
   // The grid: the voxel is the prop's size over `voxelDiv`, kept in [voxelMin, voxelMax] (prop units).
   voxelDiv: 170,
   voxelMin: 0.012,
@@ -49,6 +54,10 @@ const SETTINGS = {
   margin: 3,
   // The levels' simplifier error, as a share of the prop's size (the larger of its height and twice its reach).
   lod: [0.0025, 0.008, 0.022],
+  // ... and at least this (prop units): at the nearest zoom a pixel of a 900 px high picture is about 5 mm.
+  lodMin: [0.006, 0.014, 0.034],
+  // How far `open` (0 to 1) may stray at the first level.
+  openError: 0.12,
   // A kind whose surface is rich in small ripples gets the levels' error times this (the willow's canopy is 2 to 3 times any other kind's triangles at the same error).
   lodScale: { willow: 2.4 },
   // Shells smaller than this many voxels across are dropped before the simplifier (specks of the noisy fields).
@@ -62,6 +71,21 @@ const SETTINGS = {
 
 /** How far under the base a prop's mesh goes (prop units): the ground hides it, a slope shows a little of it. */
 const FLOOR = 0.5;
+
+/** The levels' simplifier errors for a kind (prop units): also what the game picks a level by. */
+const errorsOf = (id, size) =>
+  SETTINGS.lod.map((s, i) => Math.max(s * size * (SETTINGS.lodScale[id] ?? 1), SETTINGS.lodMin[i]));
+
+/** The longest side of the box round `positions`. */
+const side = (positions) => {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  positions.forEach((x, i) => {
+    lo[i % 3] = Math.min(lo[i % 3], x);
+    hi[i % 3] = Math.max(hi[i % 3], x);
+  });
+  return Math.max(...hi.map((x, a) => x - lo[a]));
+};
 
 const f32 = (b64) => {
   const b = Buffer.from(b64, 'base64');
@@ -126,7 +150,7 @@ try {
     const step = Math.min(SETTINGS.voxelMax, Math.max(SETTINGS.voxelMin, size / SETTINGS.voxelDiv));
     let r = kind.reach * 1.25 + 0.3;
     let top = kind.height * 1.15 + 0.3;
-    const ms = { voxelizeGpu: 0, unpack: 0, surfaceNets: 0, simplify: 0, probeGpu: 0, build: 0, transfer: 0 };
+    const ms = { voxelizeGpu: 0, unpack: 0, surfaceNets: 0, probeGpu: 0, build: 0, transfer: 0 };
     for (let attempt = 0; ; attempt++) {
       const min = [-r, -FLOOR, -r].map((x) => Math.floor(x / step) * step);
       const dim = [2 * r, top + FLOOR, 2 * r].map((x) => Math.ceil(x / step) + 1);
@@ -150,64 +174,71 @@ try {
       }
       if (!sn.positions.length) throw new Error(`${kind.id}: empty surface, grid ${dim} from ${min} step ${step}`);
       t = now();
+      const probe = async (points) => {
+        const from = now();
+        const pr = await page.evaluate((a) => window.__bake.probe(...a), [kind.type, v.seed, v.pal, b64(points)]);
+        ms.transfer += now() - from - pr.gpuMs;
+        ms.probeGpu += pr.gpuMs;
+        return f32(pr.data);
+      };
+      const floor = min[1] + 2.6 * step;
       const islands = dropIslands(sn.indices, sn.positions, SETTINGS.minIsland * step);
-      const lods = [];
-      for (const share of SETTINGS.lod) {
-        const from = lods.length ? lods[lods.length - 1].indices : islands.indices;
-        const [indices, got] = MeshoptSimplifier.simplify(
+      const refined = await refine(sn.positions, step, floor, probe);
+      const split = await splitMaterials(refined, dropFloor(refined, islands.indices, floor), probe);
+      const open = await openOf(split.positions, probe);
+      const errors = errorsOf(kind.id, size);
+      // The simplifier works in shares of the mesh's largest side: `open` off by openError counts as the first level's
+      // error does, and as less at the coarser ones.
+      const weight = errors[0] / side(split.positions) / SETTINGS.openError;
+      const levels = [];
+      for (const error of errors) {
+        const from = levels.length ? levels[levels.length - 1].simplified : split.indices;
+        const [indices, got] = MeshoptSimplifier.simplifyWithAttributes(
           from,
-          sn.positions,
+          split.positions,
           3,
+          open,
+          1,
+          [weight],
+          null,
           0,
-          share * size * (SETTINGS.lodScale[kind.id] ?? 1),
+          error,
           ['ErrorAbsolute'],
         );
-        lods.push({ indices, error: got });
-      }
-      ms.simplify += now() - t;
-      t = now();
-      const pr = await page.evaluate((a) => window.__bake.probe(...a), [kind.type, v.seed, v.pal, b64(sn.positions)]);
-      ms.transfer += now() - t - pr.gpuMs;
-      ms.probeGpu += pr.gpuMs;
-      const hit = f32(pr.data);
-      t = now();
-      let gridErr = 0;
-      for (let i = 0; i < sn.positions.length / 3; i++) gridErr = Math.max(gridErr, Math.abs(hit[i * 8]));
-      const levels = [];
-      for (let li = 0; li < lods.length; li++) {
-        const idx = dropDoubles(lods[li].indices);
-        const [remap, count] = MeshoptEncoder.reorderMesh(idx, true, false);
-        const positions = new Float32Array(count * 3);
-        const normals = new Float32Array(count * 3);
-        const mat = new Uint8Array(count);
-        const open = new Uint8Array(count);
+        const idx = dropDoubles(indices);
+        const c = await corners(split.positions, split.mats, idx, step, probe);
+        // Vertices in the order the triangles use them, the triangles in the order the vertex cache likes.
+        const [remap, count] = MeshoptEncoder.reorderMesh(c.indices, true, false);
+        const level = {
+          positions: new Float32Array(count * 3),
+          normals: new Float32Array(count * 3),
+          mat: new Uint8Array(count),
+          open: new Uint8Array(count),
+        };
         for (let i = 0; i < remap.length; i++) {
           const o = remap[i];
           if (o === 0xffffffff) continue;
-          positions.set(sn.positions.subarray(i * 3, i * 3 + 3), o * 3);
-          normals.set(hit.subarray(i * 8 + 4, i * 8 + 7), o * 3);
-          mat[o] = Math.max(0, Math.min(255, Math.round(hit[i * 8 + 1])));
-          open[o] = Math.round(Math.max(0, Math.min(1, hit[i * 8 + 2])) * 255);
+          level.positions.set(c.positions.subarray(i * 3, i * 3 + 3), o * 3);
+          level.normals.set(c.normals.subarray(i * 3, i * 3 + 3), o * 3);
+          level.mat[o] = c.mat[i];
+          level.open[o] = c.open[i];
         }
         levels.push({
-          positions,
-          normals,
-          outline: outlineNormals(positions, idx),
-          mat,
-          open,
-          indices: count > 65535 ? idx : Uint16Array.from(idx),
+          ...level,
+          indices: Uint16Array.from(c.indices),
+          simplified: indices,
           tris: idx.length / 3,
           vertices: count,
-          simplifierError: lods[li].error,
-          doublesDropped: (lods[li].indices.length - idx.length) / 3,
-          creases: creaseShare(positions, idx, 40),
+          simplifierError: got,
+          slope: c.slope,
         });
       }
       ms.build += now() - t;
-      return { levels, step, dim, surfaceTris: sn.indices.length / 3, islands, gridErr, ms };
+      return { levels, step, dim, surfaceTris: sn.indices.length / 3, islands, ms };
     }
   };
 
+  const packed = [];
   const bakeKind = async (kind) => {
     const size = Math.max(kind.height, kind.reach * 2);
     const variants = variantsOf(kind.id);
@@ -228,7 +259,7 @@ try {
       height: kind.height,
       size,
       bounds,
-      lodError: SETTINGS.lod.map((s) => s * size * (SETTINGS.lodScale[kind.id] ?? 1)),
+      errors: errorsOf(kind.id, size),
       variants: variants.map((v) => ({ seed: v.seed, pal: v.pal })),
       select: SETTINGS.paled[kind.id] ? 'pal' : SETTINGS.seeded.includes(kind.id) ? 'seed' : 'none',
       shapeHash: hash(kind.id),
@@ -236,7 +267,7 @@ try {
     const doc = glbDocument(extras, baked);
     await doc.transform(
       quantize({
-        pattern: /^(POSITION|NORMAL|_OUTLINE)$/,
+        pattern: /^(POSITION|NORMAL)$/,
         quantizePosition: 14,
         quantizeNormal: 8,
         quantizeGeneric: 8,
@@ -253,11 +284,11 @@ try {
       voxelizeGpu: 0,
       unpack: 0,
       surfaceNets: 0,
-      simplify: 0,
       probeGpu: 0,
       build: 0,
       transfer: 0,
     });
+    packed.push({ ...extras, levels: baked.map((b) => b.levels) });
     return {
       id: kind.id,
       type: kind.type,
@@ -267,7 +298,6 @@ try {
       variants: variants.length,
       surfaceTris: baked.map((b) => b.surfaceTris),
       shells: baked.map((b) => b.islands.shells),
-      creases: baked.map((b) => b.levels.map((l) => l.creases)),
       islandsDropped: baked.map((b) => b.islands.dropped),
       islandTris: baked.map((b) => b.islands.droppedTris),
       lods: SETTINGS.lod.map((_, li) => ({
@@ -275,7 +305,6 @@ try {
         vertices: baked.map((b) => b.levels[li].vertices),
         simplifierError: baked[0].levels[li].simplifierError,
       })),
-      gridErr: Math.max(...baked.map((b) => b.gridErr)),
       ms: { ...ms, bake: encodeMs },
       bytes: glb.byteLength,
       gzip: gzipSync(glb, { level: 9 }).byteLength,
@@ -287,6 +316,7 @@ try {
   if (!list.length) throw new Error('no such kind');
   // The first kind once more before the timed run: JIT warm-up of the JS steps and the GPU's first draws.
   const warm = await bakeKind(list[0]);
+  packed.length = 0;
   const report = [];
   for (const k of list) {
     const r = await bakeKind(k);
@@ -299,24 +329,25 @@ try {
   }
   if (errors.length) throw new Error(errors.join('\n'));
 
-  const manifest = {
-    shapeHash: hash('all'),
-    kinds: report.map((r) => ({ id: r.id, type: r.type, bytes: r.bytes, gzip: r.gzip, brotli: r.brotli })),
-  };
+  const file = pack(packed, hash('all'));
   const result = {
     machine: process.platform,
     browser: `chrome ${browser.version()}`,
     renderer: info.renderer,
     settings: SETTINGS,
     warmUpMs: warm.ms.bake,
+    packBytes: file.byteLength,
     kinds: report,
   };
-  writeFileSync(resolve(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  if (!only) {
+    writeFileSync(resolve(out, 'props.bin'), file);
+    if (args.ship) writeFileSync(resolve(root, 'src/assets/models/props.bin'), file);
+  }
   writeFileSync(resolve(out, 'bake.json'), JSON.stringify(result, null, 2));
   const md = markdown(result);
   writeFileSync(resolve(out, 'bake.md'), md);
   console.log(md);
-  console.log(`wrote ${relative(repo, out)}/<kind>.glb, manifest.json, bake.json, bake.md`);
+  console.log(`wrote ${relative(repo, out)}/props.bin, <kind>.glb, bake.json, bake.md`);
 } finally {
   await browser.close();
   await server.close();
@@ -337,7 +368,6 @@ function glbDocument(extras, baked) {
         .createPrimitive()
         .setAttribute('POSITION', accessor(l.positions, 'VEC3'))
         .setAttribute('NORMAL', accessor(l.normals, 'VEC3'))
-        .setAttribute('_OUTLINE', accessor(l.outline, 'VEC3'))
         .setAttribute('_MATERIAL', accessor(l.mat, 'SCALAR'))
         .setAttribute('_OPEN', accessor(l.open, 'SCALAR').setNormalized(true))
         .setIndices(accessor(l.indices, 'SCALAR'));
@@ -355,7 +385,9 @@ function markdown(r) {
   const lines = [
     `Bake of ${r.kinds.length} props, ${r.browser}, ${r.renderer}.`,
     '',
-    '| Kind | Variants | Voxel | Bake ms | GPU field ms | Surface Nets ms | Simplify ms | Tris L0 / L1 / L2 (a variant) | .glb bytes | brotli |',
+    `props.bin: ${r.packBytes} bytes.`,
+    '',
+    '| Kind | Variants | Voxel | Bake ms | GPU field ms | Surface Nets ms | Mesh ms | Tris L0 / L1 / L2 (a variant) | .glb bytes | brotli |',
     '|---|---|---|---|---|---|---|---|---|---|',
   ];
   let ms = 0;
@@ -368,7 +400,7 @@ function markdown(r) {
     const per = k.lods.map((l) => Math.round(sum(l.tris) / k.variants));
     lines.push(
       `| ${k.id} | ${k.variants} | ${k.voxel.toFixed(3)} | ${f(k.ms.bake)} | ${f(k.ms.voxelizeGpu)} | ` +
-        `${f(k.ms.surfaceNets)} | ${f(k.ms.simplify)} | ${per.join(' / ')} | ${k.bytes} | ${k.brotli} |`,
+        `${f(k.ms.surfaceNets)} | ${f(k.ms.build)} | ${per.join(' / ')} | ${k.bytes} | ${k.brotli} |`,
     );
   }
   lines.push(
