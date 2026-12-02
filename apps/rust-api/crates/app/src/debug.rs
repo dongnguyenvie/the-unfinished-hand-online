@@ -11,6 +11,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::StatusCode;
@@ -150,6 +151,7 @@ pub fn router(deps: &Deps) -> Router {
     Router::new()
         .route("/debug/ping", get(ping))
         .route("/debug/otp", get(otp))
+        .route("/debug/otp/cooldown", post(otp_cooldown))
         .route("/debug/characters", get(characters))
         .route("/debug/characters/{id}/ops", post(ops))
         .route("/debug/characters/{id}/op/{name}", post(op))
@@ -209,17 +211,52 @@ async fn otp(State(kit): State<Shared>, Query(q): Query<EmailQuery>) -> Out {
     }
     let secret = kit.otp_secret.clone();
     let cid = id.clone();
-    let code = tokio::task::spawn_blocking(move || {
-        (0..1_000_000u32)
-            .map(|n| format!("{n:06}"))
-            .find(|c| hmac_sha256_hex(secret.as_bytes(), format!("{cid}{c}").as_bytes()) == hash)
-    })
-    .await
-    .map_err(|e| internal("search", e))?
-    .ok_or_else(|| fail(StatusCode::NOT_FOUND, "no code matches the challenge"))?;
+    let code = tokio::task::spawn_blocking(move || search_code(&secret, &cid, &hash))
+        .await
+        .map_err(|e| internal("search", e))?
+        .ok_or_else(|| fail(StatusCode::NOT_FOUND, "no code matches the challenge"))?;
     Ok(Json(
         json!({ "email": subject, "challengeId": id, "code": code }),
     ))
+}
+
+/// `POST /debug/otp/cooldown {email}`: lifts the one-code-a-minute resend cooldown of an address, so a flow that signs
+/// the same address in twice does not wait a minute between the codes (the cooldown's own rule is the API's and stays).
+async fn otp_cooldown(State(kit): State<Shared>, Json(body): Json<EmailQuery>) -> Out {
+    let subject = body.email.trim().to_lowercase();
+    let hash = sha256_hex(subject.as_bytes());
+    let (gate, at) = (format!("otp:cd:{hash}"), format!("otp:cdat:{hash}"));
+    kit.cache
+        .delete(&[gate.as_str(), at.as_str()])
+        .await
+        .map_err(|e| internal("cache", e))?;
+    Ok(Json(json!({ "email": subject, "cleared": true })))
+}
+
+/// The six-digit code whose `HMAC(secret, challengeId + code)` is `hash`: the million candidates are split between the
+/// machine's cores (a debug build hashes slowly, and every e2e sign-in waits for this).
+fn search_code(secret: &str, cid: &str, hash: &str) -> Option<String> {
+    const CODES: u32 = 1_000_000;
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(16)) as u32;
+    let found = AtomicU32::new(CODES);
+    std::thread::scope(|scope| {
+        for first in 0..threads {
+            let found = &found;
+            scope.spawn(move || {
+                let mut n = first;
+                while n < CODES && found.load(Ordering::Relaxed) == CODES {
+                    let msg = format!("{cid}{n:06}");
+                    if hmac_sha256_hex(secret.as_bytes(), msg.as_bytes()) == hash {
+                        found.store(n, Ordering::Relaxed);
+                        return;
+                    }
+                    n += threads;
+                }
+            });
+        }
+    });
+    let n = found.load(Ordering::Relaxed);
+    (n < CODES).then(|| format!("{n:06}"))
 }
 
 #[derive(Deserialize)]

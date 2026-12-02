@@ -1,6 +1,6 @@
 // The markdown report of a run: one row per step (ok, fail, skipped, note) with its screenshot, and the log tails
 // when something failed. Written to docs/playtest/runs/<flow>/report.md next to numbered screenshots.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export class Report {
@@ -26,7 +26,8 @@ export class Report {
   add(status, name, detail = '', shots = [], ms = undefined) {
     this.rows.push({ status, name, detail, shots, ms });
     const mark = { ok: 'ok', fail: 'FAIL', skip: 'skipped', gap: 'GAP' }[status] ?? status;
-    console.log(`  [${mark}] ${name}${detail ? ` - ${detail.split('\n')[0]}` : ''}`);
+    const took = ms === undefined ? '' : ` (${(ms / 1000).toFixed(1)} s)`;
+    console.log(`  [${mark}] ${name}${took}${detail ? ` - ${detail.split('\n')[0]}` : ''}`);
   }
 
   note(text) {
@@ -35,6 +36,24 @@ export class Report {
 
   get failed() {
     return this.rows.some((r) => r.status === 'fail');
+  }
+
+  /** Where the run's time went, appended after the teardown (`stack`: start-up and teardown, `flow`: this flow's). */
+  writeTiming({ stack, flow, shared = '' }) {
+    const lines = [
+      '',
+      '## Run timing',
+      '',
+      `Stack${shared}:`,
+      '',
+      stack.markdown(),
+      '',
+      'This flow:',
+      '',
+      flow.markdown(),
+      '',
+    ];
+    appendFileSync(join(this.dir, 'report.md'), `${lines.join('\n')}\n`);
   }
 
   write({ stack, error, logs = {}, extra = '', headed = false }) {
@@ -51,14 +70,15 @@ export class Report {
         '`rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, ' +
         `${headed ? 'headed' : 'headless'} Chrome.`,
       '',
-      '| # | Step | Result | Detail |',
-      '| - | ---- | ------ | ------ |',
+      '| # | Step | Result | Time | Detail |',
+      '| - | ---- | ------ | ---- | ------ |',
     ];
     this.rows.forEach((r, i) => {
       const res = { ok: 'ok', fail: '**FAIL**', skip: 'skipped', gap: '**gap**' }[r.status] ?? r.status;
       const shots = r.shots.map((s) => `[${s.slice(0, 2)}](${s})`).join(' ');
       const detail = `${r.detail.replace(/\n+/g, ' ').replace(/\|/g, '\\|')}${shots ? ` (${shots})` : ''}`.trim();
-      lines.push(`| ${i + 1} | ${r.name} | ${res} | ${detail} |`);
+      const took = r.ms === undefined ? '' : `${(r.ms / 1000).toFixed(1)} s`;
+      lines.push(`| ${i + 1} | ${r.name} | ${res} | ${took} | ${detail} |`);
     });
     if (this.notes.length) lines.push('', '## Notes', '', ...this.notes.map((n) => `- ${n}`));
     if (extra) lines.push('', extra);

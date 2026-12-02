@@ -17,7 +17,31 @@ const RUST = join(ROOT, 'apps/rust-api');
 /** A terminal colour code, to strip from a log tail. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Where the fixed sleeps are, with `E2E_SLEEP_TRACE=1`: the milliseconds slept per calling line, printed at the end. */
+const SLEPT = process.env.E2E_SLEEP_TRACE === '1' ? new Map() : null;
+if (SLEPT)
+  process.on('exit', () => {
+    const rows = [...SLEPT].sort((a, b) => b[1].ms - a[1].ms);
+    const total = rows.reduce((n, [, v]) => n + v.ms, 0);
+    console.log(`\nsleeps by line (${(total / 1000).toFixed(0)} s in all):`);
+    for (const [at, v] of rows.slice(0, 40))
+      console.log(`  ${(v.ms / 1000).toFixed(1).padStart(6)} s  ${String(v.n).padStart(3)}x  ${at}`);
+  });
+
+export const sleep = (ms) => {
+  if (SLEPT) {
+    const at =
+      (new Error().stack ?? '')
+        .split('\n')[2]
+        ?.replace(/^.*\/(scripts\/)/, '$1')
+        .replace(/\)$/, '') ?? '?';
+    const v = SLEPT.get(at) ?? { ms: 0, n: 0 };
+    v.ms += ms;
+    v.n += 1;
+    SLEPT.set(at, v);
+  }
+  return new Promise((r) => setTimeout(r, ms));
+};
 
 /** A free TCP port on 127.0.0.1. */
 export function freePort() {
@@ -46,6 +70,19 @@ function readEnvFile(path) {
 
 function sh(cmd, args, opts = {}) {
   return spawnSync(cmd, args, { encoding: 'utf8', ...opts });
+}
+
+/** `sh` that does not block the event loop. Resolves `{ status, stdout, stderr }`; never rejects. */
+function shAsync(cmd, args) {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    p.stdout.on('data', (d) => (stdout += d));
+    p.stderr.on('data', (d) => (stderr += d));
+    p.once('error', (e) => resolve({ status: -1, stdout, stderr: String(e) }));
+    p.once('close', (status) => resolve({ status, stdout, stderr }));
+  });
 }
 
 export async function waitFor(what, probe, { timeoutMs = 120_000, everyMs = 500, dead } = {}) {
@@ -80,6 +117,11 @@ export class Stack {
     this.procs = [];
     this.containers = [];
     this.stopped = false;
+    /** Rejects when a service exits on its own, so a flow stops there and not at its next timeout (run.mjs). */
+    this.died = new Promise((_, reject) => {
+      this.signalDeath = reject;
+    });
+    this.died.catch(() => {});
   }
 
   async start() {
@@ -142,60 +184,25 @@ export class Stack {
       ...(this.o.env ?? {}),
     };
 
-    if (useContainers) await this.timings.time('containers', () => this.startContainers(pg, redis));
-    else log('using E2E_DATABASE_URL and E2E_REDIS_URL (no containers)');
-
-    // Builds: the API and the game server with the kit, plus the CLI for migrations and the seed.
+    // Side by side: the containers, the Rust build and the web (vite). Each waits only for what it needs: the
+    // migration for the containers and the build, the API and the game for the migration. A failure of one is
+    // reported once the others have settled (`stop()` ends what they started).
+    const t = this.timings;
     const release = this.o.release === true;
-    if (!this.o.reuseBuild) {
-      const tBuild = Date.now();
-      log(`cargo build (api and game with debug-tools${release ? ', optimized' : ''}; the first build is slow)`);
-      if (release) {
-        this.runLogged(
-          'cargo',
-          [
-            'build',
-            '--release',
-            '-p',
-            'rb_bin_api',
-            '-p',
-            'rb_bin_cli',
-            '-p',
-            'rb_bin_wanderers',
-            '--features',
-            'rb_bin_api/debug-tools',
-          ],
-          { cwd: RUST },
-          'build',
-        );
-        this.runLogged(
-          'cargo',
-          ['build', '--profile', 'game-release', '-p', 'rb_bin_game', '--features', 'rb_bin_game/debug-tools'],
-          { cwd: RUST },
-          'build-game',
-        );
-      } else {
-        this.runLogged(
-          'cargo',
-          [
-            'build',
-            '-p',
-            'rb_bin_api',
-            '-p',
-            'rb_bin_game',
-            '-p',
-            'rb_bin_cli',
-            '-p',
-            'rb_bin_wanderers',
-            '--features',
-            'rb_bin_api/debug-tools,rb_bin_game/debug-tools',
-          ],
-          { cwd: RUST },
-          'build',
-        );
-      }
-      this.timings.add('cargo build', Date.now() - tBuild);
-    }
+    const endUp = t.span('stack start-up');
+    const side = (name, fn, note = '') => {
+      const p = t.time(name, fn, note, true);
+      p.catch(() => {});
+      return p;
+    };
+    const containers = useContainers
+      ? side('containers', () => this.startContainers(pg, redis))
+      : (log('using E2E_DATABASE_URL and E2E_REDIS_URL (no containers)'), Promise.resolve());
+    const build = this.o.reuseBuild ? Promise.resolve() : side('cargo build', () => this.cargoBuild(release));
+    const webUp =
+      this.o.web === false ? Promise.resolve() : side(`web ${this.webMode()}`, () => this.startWeb(web, origin));
+    await Promise.all([containers, build]);
+
     const dir = (n) => (!release ? 'debug' : n === 'rb_bin_game' ? 'game-release' : 'release');
     // On Windows the binaries end in .exe (the first-visit flow runs there, issue 119).
     const bin = (n) => join(RUST, 'target', dir(n), process.platform === 'win32' ? `${n}.exe` : n);
@@ -204,39 +211,104 @@ export class Stack {
       if (!existsSync(bin(n))) throw new Error(`${bin(n)} is missing`);
     }
     log('migrate and seed');
-    const tMig = Date.now();
-    this.runLogged(bin('rb_bin_cli'), ['migrate', 'up'], { cwd: RUST }, 'migrate');
-    this.runLogged(bin('rb_bin_cli'), ['seed'], { cwd: RUST }, 'seed');
-    this.timings.add('migrate and seed', Date.now() - tMig);
-
-    const tApi = Date.now();
-    this.spawnLogged('api', bin('rb_bin_api'), [], { cwd: RUST });
-    await waitFor('the API (/healthz)', async () => (await fetch(`${this.apiUrl}/healthz`)).ok, {
-      timeoutMs: 60_000,
-      dead: () => this.dead(),
+    await side('migrate and seed', async () => {
+      await this.runLoggedAsync(bin('rb_bin_cli'), ['migrate', 'up'], { cwd: RUST }, 'migrate');
+      await this.runLoggedAsync(bin('rb_bin_cli'), ['seed'], { cwd: RUST }, 'seed');
     });
-    const ping = await fetch(`${this.apiUrl}/debug/ping`);
-    if (!ping.ok) throw new Error(`/debug/ping answered ${ping.status}: the API was not built with debug-tools`);
-    this.timings.add('api start', Date.now() - tApi);
-    const tGame = Date.now();
+
+    // The game server needs Redis, not the API: both start at once.
+    this.spawnLogged('api', bin('rb_bin_api'), [], { cwd: RUST });
     this.spawnLogged('game', bin('rb_bin_game'), [], { cwd: RUST });
-    await waitFor('the game server', () => this.tcpOpen(game), { timeoutMs: 60_000, dead: () => this.dead() });
-    this.timings.add('game start', Date.now() - tGame);
+    await Promise.all([
+      side('api start', async () => {
+        await waitFor('the API (/healthz)', async () => (await fetch(`${this.apiUrl}/healthz`)).ok, {
+          timeoutMs: 60_000,
+          everyMs: 100,
+          dead: () => this.dead(),
+        });
+        const ping = await fetch(`${this.apiUrl}/debug/ping`);
+        if (!ping.ok) throw new Error(`/debug/ping answered ${ping.status}: the API was not built with debug-tools`);
+      }),
+      side('game start', () =>
+        waitFor('the game server', () => this.tcpOpen(game), {
+          timeoutMs: 60_000,
+          everyMs: 100,
+          dead: () => this.dead(),
+        }),
+      ),
+    ]);
+    await webUp;
+    endUp();
     if (this.o.web === false) {
       log(`stack up: api ${this.apiBase}, game ws://127.0.0.1:${game}/play, admin 127.0.0.1:${admin}`);
       return;
     }
+    log(`stack up: web ${origin} (${this.webMode()}), api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
+  }
 
-    // vite with the flag. `--host 127.0.0.1` keeps it local. `web: 'build'` (or E2E_WEB=build): a production build
-    // (with the kit) served by `vite preview`, as deployed: chunks, CSS order and minification as on the live site,
-    // which the dev server does not have (a stylesheet order that differs, docs/decisions.md).
+  /** The API and the game server with the kit, plus the CLI for migrations and the seed (and the wanderers service). */
+  async cargoBuild(release) {
+    this.o.log(`cargo build (api and game with debug-tools${release ? ', optimized' : ''}; the first build is slow)`);
+    const cwd = RUST;
+    if (release) {
+      await this.runLoggedAsync(
+        'cargo',
+        [
+          'build',
+          '--release',
+          '-p',
+          'rb_bin_api',
+          '-p',
+          'rb_bin_cli',
+          '-p',
+          'rb_bin_wanderers',
+          '--features',
+          'rb_bin_api/debug-tools',
+        ],
+        { cwd },
+        'build',
+      );
+      await this.runLoggedAsync(
+        'cargo',
+        ['build', '--profile', 'game-release', '-p', 'rb_bin_game', '--features', 'rb_bin_game/debug-tools'],
+        { cwd },
+        'build-game',
+      );
+    } else {
+      await this.runLoggedAsync(
+        'cargo',
+        [
+          'build',
+          '-p',
+          'rb_bin_api',
+          '-p',
+          'rb_bin_game',
+          '-p',
+          'rb_bin_cli',
+          '-p',
+          'rb_bin_wanderers',
+          '--features',
+          'rb_bin_api/debug-tools,rb_bin_game/debug-tools',
+        ],
+        { cwd },
+        'build',
+      );
+    }
+  }
+
+  /**
+   * vite with the flag. `--host localhost` keeps it local. `web: 'build'` (or E2E_WEB=build): a production build
+   * (with the kit) served by `vite preview`, as deployed: chunks, CSS order and minification as on the live site,
+   * which the dev server does not have (a stylesheet order that differs, docs/decisions.md). Resolves when it answers.
+   */
+  async startWeb(port, origin) {
     const webEnv = { ...this.env, VITE_DEBUG_TOOLS: '1' };
     // Windows runs pnpm through its .cmd shim (shell: true below).
+    const shell = process.platform === 'win32';
     if (this.webMode() === 'build') {
       const outDir = join(this.o.logDir, 'web-dist');
-      log('vite build (the production web bundle, with the debug kit)');
-      const tWeb = Date.now();
-      this.runLogged(
+      this.o.log('vite build (the production web bundle, with the debug kit)');
+      await this.runLoggedAsync(
         'pnpm',
         // E2E_MINIFY=0: unminified, so a CPU profile names its functions (perf-bench's PERF_PROFILE=1).
         [
@@ -250,10 +322,9 @@ export class Stack {
           '--emptyOutDir',
           ...(process.env.E2E_MINIFY === '0' ? ['--minify', 'false'] : []),
         ],
-        { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
+        { cwd: ROOT, env: webEnv, shell },
         'web-build',
       );
-      this.timings.add('web build', Date.now() - tWeb);
       this.spawnLogged(
         'web',
         'pnpm',
@@ -266,28 +337,26 @@ export class Stack {
           '--outDir',
           outDir,
           '--port',
-          String(web),
+          String(port),
           '--strictPort',
           '--host',
           'localhost',
         ],
-        { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
+        { cwd: ROOT, env: webEnv, shell },
       );
     } else {
       this.spawnLogged(
         'web',
         'pnpm',
-        ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'],
-        { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
+        ['--filter', 'web', 'exec', 'vite', '--port', String(port), '--strictPort', '--host', 'localhost'],
+        { cwd: ROOT, env: webEnv, shell },
       );
     }
-    const tVite = Date.now();
     await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, {
       timeoutMs: 90_000,
+      everyMs: 100,
       dead: () => this.dead(),
     });
-    this.timings.add('web start', Date.now() - tVite, this.webMode());
-    log(`stack up: web ${origin} (${this.webMode()}), api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
   }
 
   /** `dev` (the vite dev server) or `build` (a production build under `vite preview`). */
@@ -338,8 +407,10 @@ export class Stack {
     const { runId, log } = this.o;
     this.containerNames = [`${runId}-pg`, `${runId}-redis`];
     log(`containers ${this.containerNames.join(', ')} on ports ${pg}, ${redis}`);
-    const up = (name, port, inner, image, extra = [], cmd = []) => {
-      const r = sh('docker', [
+    const up = async (name, port, inner, image, extra = [], cmd = []) => {
+      // Listed before `docker run` returns, so `stop()` removes it even when the other one fails.
+      this.containers.push(name);
+      const r = await shAsync('docker', [
         'run',
         '-d',
         '--name',
@@ -351,26 +422,29 @@ export class Stack {
         ...cmd,
       ]);
       if (r.status !== 0) throw new Error(`docker run ${image} failed: ${r.stderr || r.stdout}`);
-      this.containers.push(name);
     };
     // `pgArgs`: server options after the image (`-c name=value`), e.g. pg_stat_statements for `pnpm load:zone`.
-    up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres'], this.o.pgArgs);
-    up(this.containerNames[1], redis, 6379, 'redis:7-alpine');
-    await waitFor(
-      'postgres',
-      () => sh('docker', ['exec', this.containerNames[0], 'pg_isready', '-U', 'postgres']).status === 0,
-      {
-        timeoutMs: 60_000,
-      },
-    );
-    await waitFor(
-      'redis',
-      () => sh('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping']).stdout.includes('PONG'),
-      {
-        timeoutMs: 30_000,
-      },
-    );
-    await sleep(1500); // pg_isready answers before the init restart ends
+    await Promise.all([
+      up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres'], this.o.pgArgs),
+      up(this.containerNames[1], redis, 6379, 'redis:7-alpine'),
+    ]);
+    // Over TCP (`-h`): while the image sets itself up, its first server listens on the socket only, so a bare
+    // `pg_isready` answers before the restart that ends the setup, and a connection then fails.
+    await Promise.all([
+      waitFor(
+        'postgres',
+        async () =>
+          (await shAsync('docker', ['exec', this.containerNames[0], 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']))
+            .status === 0,
+        { timeoutMs: 60_000, everyMs: 150 },
+      ),
+      waitFor(
+        'redis',
+        async () =>
+          (await shAsync('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping'])).stdout.includes('PONG'),
+        { timeoutMs: 30_000, everyMs: 150 },
+      ),
+    ]);
   }
 
   /** The pid of a service (`api`, `game`, `web`), for CPU and memory samples. */
@@ -406,6 +480,25 @@ export class Stack {
       throw new Error(`${name} failed (exit ${r.status}); log: ${out}\n${text.split('\n').slice(-25).join('\n')}`);
   }
 
+  /** `runLogged` without blocking the event loop, so what runs beside it (containers, vite) keeps going. */
+  runLoggedAsync(cmd, args, opts, name) {
+    const out = join(this.o.logDir, `${name}.log`);
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      const p = spawn(cmd, args, { env: this.env, ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
+      p.stdout.on('data', (d) => chunks.push(d));
+      p.stderr.on('data', (d) => chunks.push(d));
+      p.once('error', reject);
+      p.once('close', (status) => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        createWriteStream(out).end(text);
+        if (status === 0) resolve();
+        else
+          reject(new Error(`${name} failed (exit ${status}); log: ${out}\n${text.split('\n').slice(-25).join('\n')}`));
+      });
+    });
+  }
+
   spawnLogged(name, cmd, args, opts) {
     const out = createWriteStream(join(this.o.logDir, `${name}.log`));
     const p = spawn(cmd, args, { env: this.env, ...opts, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
@@ -414,7 +507,10 @@ export class Stack {
     const entry = { name, p, exited: null, stopping: false };
     p.once('exit', (code, sig) => {
       entry.exited = code ?? sig;
-      if (!this.stopped && !entry.stopping) this.o.log(`WARNING: ${name} exited (${entry.exited}); see ${name}.log`);
+      if (!this.stopped && !entry.stopping) {
+        this.o.log(`WARNING: ${name} exited (${entry.exited}); see ${name}.log`);
+        this.signalDeath(new Error(`${name} exited (${entry.exited}) while the flow ran; see its log tail below`));
+      }
     });
     this.procs.push(entry);
   }
