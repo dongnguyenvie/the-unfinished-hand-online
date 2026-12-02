@@ -323,7 +323,13 @@ async function boot(): Promise<{
       view.render(scene, 1 / 60);
       if (path?.draw) path.draw(canvas, spec, scene, view);
       const meshed = path ? ((view as any).frame.meshFigures?.count ?? 0) : null;
-      const meshLevel1 = path ? ((view as any).frame.meshFigures?.stats?.level1 ?? 0) : null;
+      // A MeshFigureSet (P3) has no stats of its own: its passes' level 1 figures, summed.
+      const drawn = (view as any).frame.meshFigures;
+      let meshLevel1: number | null = null;
+      if (path) {
+        meshLevel1 = 0;
+        for (const p of drawn?.passes ?? (drawn ? [drawn] : [])) meshLevel1 += p.stats?.level1 ?? 0;
+      }
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       let crop: RenderResult['crop'] = null;
