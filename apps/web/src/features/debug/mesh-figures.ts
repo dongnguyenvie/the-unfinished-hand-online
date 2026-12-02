@@ -138,8 +138,11 @@ export async function useMeshFigures(
   return [...new Set([...(humanoid ? [humanoid] : []), ...names])];
 }
 
-/** The pass's level-0 mesh numbers and last frame's draws, when one is made. */
-export async function meshFigureStats(view: PencilView, archetype = 'humanoid'): Promise<Pass['stats'] | null> {
+/** The pass's level-0 mesh numbers (and, for the humanoid, last frame's draws), when one is made. */
+export async function meshFigureStats(
+  view: PencilView,
+  archetype = 'humanoid',
+): Promise<Pass['stats'] | Creature['stats'] | null> {
   const gl = view.renderer.gl as WebGL2RenderingContext;
   const pass = passes.get(gl)?.get(archetype) ?? creaturePasses.get(gl)?.get(archetype);
   return pass ? (await pass).stats : null;
