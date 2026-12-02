@@ -589,6 +589,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.rotated.close': 'Đóng',
   'touch.chat.open': 'Mở chat',
   'touch.chat.close': 'Đóng chat',
+  'touch.chat.hideKeyboard': 'Ẩn bàn phím',
   'touch.chat.feed': 'Tin nhắn mới: chạm để mở',
   'touch.chat.empty': 'Chưa ai nói gì — chạm để chat',
   'touch.chat.fold': 'Thu gọn còn một dòng',

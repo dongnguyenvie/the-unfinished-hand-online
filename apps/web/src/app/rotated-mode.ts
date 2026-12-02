@@ -10,10 +10,11 @@
 // per device (`mmo.rotated`, localStorage in try/catch, or the tab's `window.name` when storage is refused); Settings'
 // switch or the hint's Tắt turns it off. The phone's keyboard does not turn with the frame: it opens upright, along the
 // screen's bottom, across what the player reads sideways. So while a text field in the frame has focus, the host shows
-// an upright copy of the field just above the keyboard (`typingMirror`): the player turns the phone upright to type and
-// reads the text there. The field in the frame keeps the focus and every keystroke, so the keyboard's suggestions,
+// an upright composer just above the keyboard (rotated-typing.ts): the text being typed, the chat's last lines, Send and
+// hide-keyboard buttons. The field in the frame keeps the focus and every keystroke, so the keyboard's suggestions,
 // Vietnamese input and Enter work as before. Nothing here runs per frame.
 import { t } from '../shared/i18n';
+import { TYPING_CSS, typingMirror } from './rotated-typing';
 
 /** The device chose rotated mode. */
 const KEY = 'mmo.rotated';
@@ -84,18 +85,9 @@ html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden
   background:rgba(243,236,220,.94);color:#4a2e18;font:13px/1.25 system-ui,sans-serif;pointer-events:auto}
 #rot-hint button{flex:none;width:32px;height:32px;border:0;background:none;color:inherit;font-size:16px;
   touch-action:manipulation}
-#rot-type{position:fixed;left:0;right:0;top:0;z-index:2;display:none;box-sizing:border-box;
-  padding:8px max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));
-  border-top:1.4px solid #8a6a48;background:rgba(243,236,220,.97);color:#4a2e18;font:16px/1.35 system-ui,sans-serif;
-  pointer-events:none}
-#rot-type.on{display:block}
-#rot-type .rot-type-label{font-size:12px;opacity:.7}
-#rot-type .rot-type-text{min-height:1.35em;white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.05em;
-  overflow:hidden}
-#rot-type .rot-type-text.empty{opacity:.5}
 #rot-hint button.rot-off{width:auto;min-width:32px;padding:0 6px;color:#b23a2a;font:600 13px/1 system-ui,sans-serif;
   text-decoration:underline}
-`;
+${TYPING_CSS}`;
 
 /**
  * Reloads the top page once it has turned to the other kind: the host (`host`) when it turns landscape, a plain page
@@ -170,82 +162,4 @@ export function rotatedHost(): boolean {
   stage.append(frame, hint);
   document.body.append(stage, mirror.el);
   return true;
-}
-
-/** A field in the frame the player types into: a text input (not a password) or a text area. */
-function typedField(el: EventTarget | null): HTMLInputElement | HTMLTextAreaElement | null {
-  const view = (el as Node | null)?.ownerDocument?.defaultView;
-  if (!view) return null;
-  if (el instanceof view.HTMLTextAreaElement) return el;
-  if (!(el instanceof view.HTMLInputElement)) return null;
-  return /^(text|search|email|tel|url|number)$/.test(el.type) ? el : null;
-}
-
-/**
- * The upright copy of the frame's focused text field, laid just above the keyboard (the visual viewport's bottom).
- * It only shows: the field keeps the focus and the keystrokes. A password is never copied. It listens only while a
- * field has focus, and works on events (focus, input, selection, viewport resize), never per frame.
- */
-function typingMirror(): { el: HTMLElement; watch: (doc: Document) => void } {
-  const el = document.createElement('div');
-  el.id = 'rot-type';
-  el.setAttribute('aria-hidden', 'true');
-  el.dataset.testid = 'rotated-typing';
-  const label = document.createElement('div');
-  label.className = 'rot-type-label';
-  const text = document.createElement('div');
-  text.className = 'rot-type-text';
-  el.append(label, text);
-
-  let field: HTMLInputElement | HTMLTextAreaElement | null = null;
-  const vv = window.visualViewport;
-
-  const place = (): void => {
-    const top = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    el.style.transform = `translateY(${Math.max(0, top - el.offsetHeight)}px)`;
-  };
-  const show = (): void => {
-    if (!field) return;
-    const value = field.value;
-    text.classList.toggle('empty', value === '');
-    text.textContent = value === '' ? field.placeholder || ' ' : value;
-    place();
-  };
-  const open = (f: HTMLInputElement | HTMLTextAreaElement): void => {
-    field = f;
-    label.textContent = (f.getAttribute('aria-label') ?? f.labels?.[0]?.textContent ?? '').trim();
-    label.hidden = label.textContent === '';
-    el.classList.add('on');
-    show();
-    vv?.addEventListener('resize', place);
-    vv?.addEventListener('scroll', place);
-  };
-  const close = (): void => {
-    field = null;
-    el.classList.remove('on');
-    label.textContent = '';
-    text.textContent = '';
-    vv?.removeEventListener('resize', place);
-    vv?.removeEventListener('scroll', place);
-  };
-
-  const watch = (doc: Document): void => {
-    doc.addEventListener('focusin', (e) => {
-      const f = typedField(e.target);
-      if (f) open(f);
-      else close();
-    });
-    doc.addEventListener('focusout', (e) => {
-      if (e.target === field) close();
-    });
-    doc.addEventListener('input', (e) => {
-      if (e.target === field) show();
-    });
-    // A message sent clears the field without an `input` event.
-    doc.addEventListener('keyup', (e) => {
-      if (e.target === field) show();
-    });
-    doc.defaultView?.addEventListener('pagehide', close);
-  };
-  return { el, watch };
 }

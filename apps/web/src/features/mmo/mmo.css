@@ -4291,7 +4291,7 @@ body.touch #chat .chat-head {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 40px;
+  min-height: 44px;
 }
 body.touch #chat .chat-head h2 {
   min-width: 0;
@@ -4304,10 +4304,10 @@ body.touch #chat .chat-head h2 {
 }
 body.touch #chat.open .chat-toggle {
   flex: none;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 0 2px;
   font-size: 20px;
 }
@@ -4356,7 +4356,7 @@ body.touch #chat.open .mmo-tabs::-webkit-scrollbar {
 }
 body.touch #chat.open .mmo-tabs .btn {
   flex: none;
-  min-height: 36px;
+  min-height: 44px;
   padding: 3px 9px 5px;
   font-size: 15px;
   white-space: nowrap;
@@ -4370,25 +4370,29 @@ body.touch #chat.open .mmo-say {
 }
 body.touch #chat.open .mmo-say input {
   flex: 1 1 auto;
-  min-height: 40px;
+  min-height: 44px;
   font-size: 16px;
 }
 /* The 'all' tab's channel picker: as tall as the field, in 16 px so iOS does not zoom on it. */
 body.touch #chat.open .chat-send-on {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 16px;
 }
 /* The Send button beside the field: as tall as the field, wide enough to tap, pale while the field is empty. */
 body.touch #chat.open .chat-share-pin {
   min-width: 44px;
-  min-height: 40px;
+  min-height: 44px;
 }
 body.touch #chat.open .chat-send {
   flex: none;
   min-width: 64px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 3px 14px 5px;
   font-size: 16px;
+}
+/* Nothing to send: pale, and a tap does nothing (it is never `disabled`: that would stop the Return key's submit). */
+body.touch #chat.open .chat-send.idle {
+  opacity: 0.55;
 }
 
 /* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, the last 3 lines of 'Tất cả' as
@@ -6342,4 +6346,79 @@ body.touch .scrim > .panel .mmo-install-done {
   #status .bar.res.over {
     animation: none;
   }
+}
+
+/* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers
+   the page's bottom, `body.kb-up` sets --vv-top, --vv-h and --kb-b (the visible area's top and height and the
+   keyboard's height, px). The sheet sits right on the keyboard, the last lines of the log above the composer using the
+   height that is left; a short visible area (`kb-compact`, landscape) folds the title and the tabs into one row of
+   channel, field, pin and Send under two or three lines. The keyboard covers the home-indicator strip: no safe-area
+   padding under the composer. */
+body.touch.kb-up #chat.open {
+  bottom: calc(var(--kb-b, 0px) + var(--gap-b, 0px));
+  top: calc(var(--vv-top, 0px) + 4px);
+  padding-bottom: 6px;
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: 0 -2px 0 rgba(98, 60, 30, 0.2);
+}
+/* An upright-size screen keeps more log: the sheet takes the lower three quarters of what is visible. */
+body.touch.upright.kb-up #chat.open {
+  left: var(--sl);
+  right: var(--sr);
+  width: auto;
+  top: calc(var(--vv-top, 0px) + var(--vv-h, 0px) * 0.26);
+  border-radius: 14px 14px 0 0;
+}
+/* The keyboard's close button is only in the compact row: the title row's ✕ closes the keyboard first (chat-toggle). */
+.chat-kb-close,
+.chat-to {
+  display: none;
+}
+body.touch.kb-up.kb-compact #chat.open {
+  top: auto;
+  left: var(--sl);
+  right: var(--sr);
+  width: auto;
+  height: auto;
+  max-height: calc(var(--vv-h, 100px) - 4px);
+  gap: 4px;
+  padding: 4px 8px 6px;
+  border-radius: 12px 12px 0 0;
+}
+body.touch.kb-up.kb-compact #chat.open .chat-head,
+body.touch.kb-up.kb-compact #chat.open .mmo-tabs {
+  display: none;
+}
+/* Two or three lines: whatever the visible height leaves over a 44 px row. */
+body.touch.kb-up.kb-compact #chat.open #log {
+  flex: 0 1 auto;
+  max-height: max(0px, min(80px, calc(var(--vv-h, 100px) - 70px)));
+}
+body.touch.kb-up.kb-compact #chat.open .chat-kb-close,
+body.touch.kb-up.kb-compact #chat.open .chat-to {
+  display: inline-flex;
+}
+body.touch.kb-up.kb-compact #chat.open .chat-to {
+  flex: none;
+  align-items: center;
+  max-width: 7em;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  background: var(--paper);
+}
+body.touch.kb-up.kb-compact #chat.open .chat-kb-close {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0 2px;
+  font-size: 20px;
 }

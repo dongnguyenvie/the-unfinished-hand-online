@@ -1,17 +1,61 @@
 # Decisions
 
-## Rotated mode: an upright copy of the field being typed in (2026-12-02)
+## Phone chat: Enter sends, and the sheet sits on the keyboard (2026-12-02)
 
-The owner: in rotated mode the chat's keyboard opened across the sideways game, so the text being typed could not be
-read. Web only; spec: [client.md](specs/client.md) §9.5 (Rotated mode).
+The owner (iPhone, home-screen app): "improve the UI when messaging; the Enter key should send the message at once;
+study mobile messaging UI/UX, because the keyboard shows up and covers things". Web only; spec:
+[client.md](specs/client.md) §9.5 ("Chat and the keyboard", "Rotated mode"). It supersedes the rotated-mode copy of the
+field that PR #356 added (its commit is kept and built on). No phone was at hand: see "Not tried" below.
 
-- **The keyboard cannot turn.** It belongs to the phone, which is upright; only the frame is turned with CSS. So the
-  host shows an upright copy of the focused field just above the keyboard, and the player turns the phone upright to
-  type.
-- **The field in the frame keeps the focus.** The copy only shows text. Moving the focus to an input in the host would
-  need a cross-frame `focus()` inside the tap, which iOS does not reliably allow, and would need the send to be copied
-  back. Kept in the frame, suggestions, Vietnamese input and Enter work as before.
-- **Not chosen:** an in-game keyboard (no Vietnamese input, no suggestions).
+**Why Enter did not just send.** The Send button was `disabled` while the draft signal was empty, and a form whose
+default button is disabled does not submit at all, so the Return key (implicit submission) did nothing whenever the
+signal was a beat behind the field. It was: the signal is written from `input`, and a phone's keyboard fills the field
+at the Return itself (an autocorrect, a QuickType suggestion, the last Telex syllable still marked), and Android's
+keyboard reports Enter as keyCode 229 while it composes. Nothing read the field's real value, and nothing handled
+composition. The send now goes through `chat-send.ts` (pure, unit tested):
+
+- Enter is handled in `keydown`, explicitly; the field's own `value` is read at the press (and a touch send waits one
+  task, so a commit that comes right after the key lands first); the Send button is never `disabled` (it is pale, and
+  does nothing on an empty field).
+- **A desktop IME's Enter that only confirms a composition does not send** (`isComposing`, keyCode 229, or between
+  `compositionstart` and `compositionend`: Safari reports that Enter after `compositionend` with `isComposing` false
+  and keyCode 229). **A phone's Return key always sends**: it is labelled Send (`enterkeyhint="send"`), the value
+  already holds the syllable still marked, and Android sends keyCode 229 for any key while composing.
+- **Never twice:** a keydown, a `beforeinput` line break and a `submit` can be one press; one guard (a send on its way,
+  250 ms since the last) lets only the first through. A late `compositionend` or `input` repeating the line just sent
+  is dropped, so the line does not come back in the field.
+- After a send: the field clears, keeps the focus (the keyboard stays), the log follows the newest line. Enter on an
+  empty field, the keyboard ✕ and a tap outside the sheet close the keyboard.
+
+**The keyboard.** On iOS (and Chrome for Android since 108) the keyboard does not resize the page: the layout viewport
+keeps its size, the visual viewport shrinks and may pan. `interactive-widget` is not an answer (Safari ignores it, and a
+home-screen app too). So `chat-keyboard.ts` reads `visualViewport` (feature detected, `resize` and `scroll` events, no
+per-frame work) while the chat field has the focus, and sets `--vv-top`, `--vv-h`, `--kb-b` and `body.kb-up` /
+`body.kb-compact`. Rules adopted from Messages, WhatsApp, Messenger and Zalo, and from landscape mobile games' chats:
+
+1. The composer is the last thing above the keyboard, always visible, one row (channel, field, pin, Send); the log is
+   above it and shrinks, newest line at the bottom, never the reverse.
+2. A messenger's keyboard stays up after a send; leaving it is deliberate (Return on an empty field, a tap outside, a
+   close button).
+3. In landscape there is room for the composer and two or three lines only (a phone's landscape keyboard leaves
+   120 to 180 px): the title and the tabs fold; the log keeps what height is left. An upright-size screen keeps the
+   whole sheet over the keyboard.
+4. The game is not paused or hidden more than it must be; the page never scrolls: the sheet follows the visual viewport,
+   and when the keyboard closes the page's scroll is put back to 0.
+5. Targets are 44 px, the field is 16 px (iOS zooms the page for a field under 16 px).
+
+**Rotated mode.** The keyboard belongs to the phone, which is upright; only the frame is turned with CSS, so the keyboard
+opens across the sideways game, and a frame's `visualViewport` knows nothing of it. So the host (the one page that knows)
+shows an upright composer right above the keyboard, over what #356 had: the channel, the text being typed with a caret,
+Send and hide-keyboard buttons, and the chat's last two lines. The field in the frame keeps the focus (a cross-frame
+`focus()` inside a tap is not reliable on iOS), so suggestions, Vietnamese input and Return work as anywhere; the Send
+button submits the frame's own form, the same path as Return. **Not chosen:** an in-game keyboard (no Vietnamese input, no
+suggestions); a second input in the host (focus, and the text copied back).
+
+**Not tried on a real phone:** everything above was checked in headless Chrome with a faked, shrunken visual viewport and
+a drawn keyboard slab, and with unit tests of the decisions. iOS Safari's own order of events at a Return with marked
+text, the pan it adds, and the late `offsetTop` after the keyboard closes (an iOS 26 report) need a real phone.
+
 ## The own hero does not stutter: rolls and running (2026-12-02)
 
 The owner: the roll on Space often rubber-bands, worse the more it is pressed; running fast stutters too; the client
