@@ -1,73 +1,158 @@
 // Several mesh figure passes as one (issue 338, P3 drawing): PencilView has one `meshFigures` slot, the humanoid's pass
 // (figure-pass.ts) and the creature passes (creature-pass.ts) go in it together. `covers` asks the passes of the figure's
 // archetype and remembers the one that said yes; PencilView then calls `add()` and reads `data`, which are that pass'.
+//
+// Every pass draws through the outline (outline.ts): a figure is staged in the sprite cache as a raymarched figure is,
+// and drawn into its cell or live as the cache decides (`stage`, `liveLast`); `prepare` draws them before the entity
+// pass binds its target and `draw` puts the live ones on it.
 import type { Program } from '../vendor/gfx/gl.js';
+import { INSTANCE_FLOATS } from '../vendor/gfx/passes/entities.js';
 import type { MeshFigures } from './figure-pass';
+import { MeshOutline, type OutlinedPass, type OutlineFrame } from './outline';
 
-type Draw = MeshFigures['draw'];
+type ApplyFrame = (program: Program) => void;
+type AnyPass = MeshFigures & OutlinedPass & { warm(): Program | Program[]; ready(): boolean };
+
+/** The sprite cache, as the set reads it (sprite-cache.ts). */
+interface Cells {
+  readonly box: Float64Array;
+  readonly cen: Float64Array;
+  readonly tile: Float64Array;
+  readonly atlasFbo: WebGLFramebuffer | null;
+  readonly atlasW: number;
+  readonly atlasH: number;
+}
 
 export class MeshFigureSet implements MeshFigures {
-  private current: MeshFigures;
+  private current: AnyPass;
+  /** The index of `current` in `passes`. */
+  private chosen = 0;
   /** The creature passes by archetype (a drop has a pass a kind); the others are asked every time. */
-  private readonly byArchetype = new Map<string, MeshFigures[]>();
-  private readonly others: MeshFigures[] = [];
+  private readonly byArchetype = new Map<string, number[]>();
+  private readonly others: number[] = [];
+  private readonly outline: MeshOutline;
+  private width = 0;
+  private height = 0;
+  private lastFig = 0;
+  private covered = 0;
 
-  constructor(readonly passes: readonly (MeshFigures & { warm(): Program })[]) {
-    this.current = passes[0] as MeshFigures;
-    for (const p of passes) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    readonly passes: readonly AnyPass[],
+  ) {
+    this.current = passes[0] as AnyPass;
+    passes.forEach((p, i) => {
       const archetype = (p as unknown as { rig?: { archetype: string } }).rig?.archetype;
-      if (!archetype) this.others.push(p);
-      else this.byArchetype.set(archetype, [...(this.byArchetype.get(archetype) ?? []), p]);
-    }
+      if (!archetype) this.others.push(i);
+      else this.byArchetype.set(archetype, [...(this.byArchetype.get(archetype) ?? []), i]);
+    });
+    this.outline = new MeshOutline(gl, passes);
   }
 
   get data(): Float32Array {
     return this.current.data;
   }
 
-  get count(): number {
-    let n = 0;
-    for (const p of this.passes) n += p.count;
-    return n;
+  get stride(): number {
+    return this.current.stride;
   }
 
-  /** Every pass's program, for the warm-up. */
+  /**
+   * The figures drawn as meshes this frame: every one `covers` took, as one composited from its cell draws no mesh
+   * (the passes' own counts are the figures drawn into the scratch target this frame).
+   */
+  get count(): number {
+    return this.covered;
+  }
+
+  /** The last frame's outline: rounds, figures, live ones, scratch target size (debug kit). */
+  get outlineStats(): MeshOutline['stats'] {
+    return this.outline.stats;
+  }
+
+  /** Every pass's program and the outline's, for the warm-up. */
   warm(): Program[] {
-    return this.passes.map((p) => p.warm());
+    return [...this.passes.flatMap((p) => p.warm()), ...this.outline.warm()];
   }
 
   covers(archetype: string, extra: number, spare: number, rank: number): boolean {
     const own = this.byArchetype.get(archetype);
-    if (own)
-      for (let i = 0; i < own.length; i++)
-        if (own[i]!.covers(archetype, extra, spare, rank)) {
-          this.current = own[i]!;
-          return true;
-        }
+    if (own) for (let i = 0; i < own.length; i++) if (this.pick(own[i]!, archetype, extra, spare, rank)) return true;
     for (let i = 0; i < this.others.length; i++)
-      if (this.others[i]!.covers(archetype, extra, spare, rank)) {
-        this.current = this.others[i]!;
-        return true;
-      }
+      if (this.pick(this.others[i]!, archetype, extra, spare, rank)) return true;
     return false;
   }
 
+  private pick(i: number, archetype: string, extra: number, spare: number, rank: number): boolean {
+    const p = this.passes[i] as AnyPass;
+    if (!p.covers(archetype, extra, spare, rank)) return false;
+    this.current = p;
+    this.chosen = i;
+    this.covered++;
+    return true;
+  }
+
+  /** The pass `covers` last said yes to, as `stage` takes it. */
+  get pass(): number {
+    return this.chosen;
+  }
+
   begin(): void {
+    this.covered = 0;
     for (const p of this.passes) p.begin();
+    this.outline.begin();
   }
 
   add(owner: { meshLevel: number }): number {
-    return this.current.add(owner);
+    const o = this.current.add(owner);
+    this.lastFig = o / this.current.stride;
+    return o;
   }
 
-  /** Whether every pass has linked. */
+  /** The figure just added (`add`) is drawn live through the outline. */
+  liveLast(): void {
+    this.outline.addLive(this.chosen, this.lastFig);
+  }
+
+  /**
+   * Staged figure `i` of the sprite cache (floats `from` at `at`), of pass `pass`, is drawn live (`cells` null) or
+   * into its cell.
+   */
+  stage(pass: number, owner: { meshLevel: number }, from: Float32Array, at: number, cells: Cells | null, i: number) {
+    const p = this.passes[pass] as AnyPass;
+    const o = p.add(owner);
+    const d = p.data;
+    for (let k = 0; k < INSTANCE_FLOATS; k++) d[o + k] = from[at + k]!;
+    const fig = o / p.stride;
+    if (cells) this.outline.addCell(pass, fig, cells, i);
+    else this.outline.addLive(pass, fig);
+  }
+
+  /** Whether every pass and the outline have linked. */
   ready(): boolean {
     let all = true;
-    for (const p of this.passes) all = (p as unknown as { ready(): boolean }).ready() && all;
-    return all;
+    for (const p of this.passes) all = p.ready() && all;
+    return this.outline.ready() && all;
   }
 
-  draw(...args: Parameters<Draw>): void {
-    for (const p of this.passes) p.draw(...args);
+  /**
+   * Called by the entity pass after the sprite cache refreshed its cells and before it binds its target: the outlined
+   * figures, into their cells and the scratch target.
+   */
+  prepare(
+    gl: WebGL2RenderingContext,
+    frame: OutlineFrame,
+    applyFrame: ApplyFrame,
+    target: { width: number; height: number },
+    sprites: Cells | null,
+  ): void {
+    this.width = target.width;
+    this.height = target.height;
+    this.outline.prepare(gl, frame, applyFrame, target.width, target.height, sprites);
+  }
+
+  /** Called by the entity pass with its target bound, depth test and blending on: the live figures. */
+  draw(): void {
+    this.outline.draw(this.width, this.height);
   }
 }

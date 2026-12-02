@@ -160,6 +160,111 @@ dwell and sleep times: they are the measurement.
 | `wanderers` (120 s of sleeps for the service's periods), `reconnect` (fault times), `soak`, `power`, `leak-dom`, `perf-bench`, `intro-video` | measure; not changed |
 | the first Rust build (about 70 s, cargo) | none here |
 
+## Baked figure meshes: the outline from the silhouette (issue 338, 2026-12-03)
+
+The mesh figures' outline worked out in screen space from each figure's silhouette, in the sprite cache's cells
+([decisions.md](decisions.md#baked-figure-meshes-the-outline-from-the-silhouette-in-the-sprite-caches-cells-issue-338-2026-12-03)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158.0.8127.89, ANGLE Metal, on mains power; other agents' sessions
+were open (load average 2 to 21 across the runs).
+
+### A crowd
+
+**Method:** as P2's (below): `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>`,
+medians of 8 rounds of the mesh figures off and on in one page, one run each.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Outlined a frame | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------------: | ---------: |
+|         1 |                          0.702 |  0.737 |                      7.685 |  7.539 |                1 |          6 |
+|        10 |                          1.833 |  1.989 |                      8.860 |  8.128 |                2 |         10 |
+|        40 |                          2.131 |  2.454 |                      9.271 |  8.574 |                3 |         12 |
+
+P2 at 40 drew 152 draws, 5.964 ms in the pass and 10.350 ms whole frame. Now the figures are in the sprite cache, so
+only the few it refreshes a frame are drawn (1 to 3 here) and the rest are composited. **The whole frame is less than
+raymarched at 1, 10 and 40** (0.1, 0.7 and 0.7 ms). **The entity pass is not:** 0.04, 0.16 and 0.32 ms more. That
+misses the task's bar for the pass at 40 (no more than raymarched); the whole frame meets it. Two more runs at 40
+after the speck rule (below), load average about 3: entity pass 2.036 / 1.941 and 2.027 / 2.218 ms, whole frame
+9.221 / 8.558 and 9.112 / 8.479 ms. The pass is within the noise of the bar (−0.10 to +0.32 ms over the three runs);
+the whole frame is 0.6 to 0.7 ms less.
+
+**Where the pass's time goes** (40 humanoids, a temporary switch, not committed):
+
+| Variant (40 humanoids)                                        | Entity pass, raymarched | meshes | Whole frame, raymarched | meshes |
+| ------------------------------------------------------------- | ----------------------: | -----: | ----------------------: | -----: |
+| mesh draws only (no resolve, no outline passes)               |                   2.149 |  1.513 |                   9.226 |  8.442 |
+| mesh draws and the resolve (no seeds, rows or ink)            |                   2.074 |  1.770 |                   9.206 |  8.435 |
+| all, as first built (the atlas bound twice a frame)           |                   2.173 |  2.559 |                   9.286 |  8.683 |
+| all, every scratch target invalidated before it is drawn      |                   2.104 |  3.183 |                   9.230 |  9.285 |
+| the atlas bound once, still invalidated                       |                   2.235 |  3.190 |                   9.199 |  9.226 |
+| the atlas bound once, not invalidated (**kept**)              |                   2.131 |  2.454 |                   9.271 |  8.574 |
+| the same, scratch target 512 x 256 (it grew to 512 x 512)     |                   2.153 |  2.471 |                   9.369 |  8.703 |
+
+The mesh draws cost less than the marches they replace (0.6 ms less). The resolve and the three outline passes add
+about 0.25 and 0.7 ms for only 1 to 3 small figures, and do not change with the scratch target's size: it is a cost
+per render pass on this tile GPU, not per pixel. `invalidateFramebuffer` (to skip the tiles' loads and stores) made it
+0.6 ms worse on ANGLE Metal and was dropped. The sprite cache no longer binds its 64 MB atlas only to clear the meshed
+cells (the ink writes them whole), which saved about 0.1 ms. Fusing passes (seeds into the row pass) would cost a
+neighbourhood fetch per row sample; it was not tried. On D3D11 (the coordinator's Radeon 780M, P2: meshes 1.8 ms more
+than raymarched at 40 on High) the new programs are small: the seeds 1.9 KB, the rows 0.9 KB, the ink 13.9 KB of
+fragment code, linked in about 10 ms here.
+
+**Memory:** the scratch target at 1024 x 512 is about 32 MB of 4x MSAA colour, aux and depth (64 B a pixel) and 18 MB
+of resolved colour, aux, seeds and rows (36 B a pixel); it grows only when a figure does not fit (to 4096 a side).
+
+### The compare (20 cases)
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --subset=full --only=<20 cases>` (SwiftShader, level 0, no bars
+changed). Pictures (raymarched | P2 | new): `docs/playtest/runs/mesh-outline/`.
+
+| Case                      |   IoU |  SSIM |   ΔE | P2's ΔE | Pass                                         |
+| ------------------------- | ----: | ----: | ---: | ------: | -------------------------------------------- |
+| turn-k0-a0-d8             | 0.988 | 0.986 | 1.31 |    4.13 | yes (P1: 0.95 to 1.31 on this turntable)     |
+| turn-k0-a1-d8             | 0.988 | 0.986 | 1.67 |       – | yes                                          |
+| turn-k0-a0-d14            | 0.991 | 0.985 | 1.98 |    2.42 | yes                                          |
+| turn-k1-a0-d8             | 0.983 | 0.980 | 2.70 |       – | yes                                          |
+| turn-k2-a2-d8             | 0.989 | 0.988 | 0.99 |    1.03 | yes                                          |
+| turn-k3-a4-d8             | 0.993 | 0.988 | 0.85 |    5.51 | yes                                          |
+| turn-k4-a0-d8             | 0.990 | 0.988 | 1.32 |       – | yes                                          |
+| turn-k5-a1-d8             | 0.984 | 0.981 | 2.39 |       – | yes                                          |
+| turn-k6-a0-d8             | 0.985 | 0.977 | 3.06 |    5.11 | yes                                          |
+| turn-k6-a2-d24            | 0.959 | 0.984 | 12.0 |    2.86 | **no** (IoU, ΔE): see below                  |
+| pose-attack-k0-a1         | 0.988 | 0.984 | 2.07 |    6.70 | yes                                          |
+| pose-attack-k2-a1         | 0.981 | 0.980 | 1.84 |    1.79 | yes                                          |
+| pose-attack-k3-a5         | 0.990 | 0.985 | 0.90 |    1.03 | yes                                          |
+| pose-attack-k5-a1         | 0.984 | 0.983 | 1.84 |    1.92 | yes                                          |
+| pose-attack-k6-a1         | 0.986 | 0.977 | 1.05 |    0.82 | yes                                          |
+| pose-attack-k6-a5         | 0.983 | 0.976 | 2.30 |    2.61 | yes (P2's lash was bent; P2 run before: 6.3) |
+| pose-walk-k5-a1           | 0.982 | 0.977 | 2.89 |    4.34 | yes                                          |
+| pose-walk-blotmastiff     | 0.990 | 0.985 | 1.38 |       – | yes                                          |
+| creature-sproutling-a4-d8 | 0.981 | 0.980 | 1.83 |       – | yes                                          |
+| creature-bristlehog-a0-d8 | 0.984 | 0.963 | 5.75 |  (4.7)¹ | **no** (ΔE): the body tint, as in P3         |
+
+¹ P3's table (below). **At 24 m** (figures 60 to 70 px high) the mesh's silhouette is about a pixel inside the raymarched
+one on the hat's rim and its line lighter at the outer edge; P2's hulls, pushed out, covered that. At 8 and 14 m every
+humanoid case passes. The full compare was not run, since the short one has this miss.
+
+### Shimmer over successive frames
+
+**Method:** a temporary script (not committed) rendered 8 successive frames through the compare harness, raymarched and
+meshes: a turn (camera yaw in 1.5° steps; kits 6, 1 and 0 standing at 8 m) and a walk (walk phase +0.06 and the clock
++1/60 s a frame; kits 6 and 5, the blotmastiff). Shimmer is measured as the mean |second temporal difference| of
+luminance in the crop: steady motion is close to linear from frame to frame, a blinking pixel is not.
+
+| Sequence              | d2 raymarched | d2 meshes | Ratio |
+| --------------------- | ------------: | --------: | ----: |
+| turn-k6-a1-d8         |             – |         – |  1.02 |
+| turn-k1-a0-d8         |             – |         – |  1.03 |
+| turn-k0-a1-d8         |             – |         – |  1.01 |
+| pose-walk-k6-a1       |         1.147 |     1.404 |  1.22 |
+| pose-walk-k5-a1       |         1.032 |     1.376 |  1.33 |
+| pose-walk-blotmastiff |         0.512 |     1.092 |  2.13 |
+
+By eye (`walk-k6-shimmer.jpg`: the frames, then |d2| x4 for raymarched and meshes), the outline holds still: the
+kit 6 hat's faint second stroke is steadier than the raymarched one, which jumps in a sawtooth (pixels with d2 over 120:
+1720 raymarched, 943 meshes). The meshes' excess is in the shading's grain inside the body and in specks: a pixel of
+one part poking through another at a bent joint (kit 6's boot, one frame) drew a ring of inner line; a seed in front
+of all four neighbours now draws none, and that speck is gone. **Left:** a 2 px mark on the blotmastiff's body where a
+part pokes through, there in every frame and changing shape, which raises its ratio; the raymarched figure has none.
+
 ## Baked figure meshes, P2 (issue 338, 2026-12-02)
 
 Every humanoid look drawn as meshes behind the same debug flag

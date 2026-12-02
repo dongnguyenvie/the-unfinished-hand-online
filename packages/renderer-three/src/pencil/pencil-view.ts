@@ -10,7 +10,7 @@ import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
-import type { MeshFigures } from './baked/figure-pass';
+import type { MeshFigureSet } from './baked/figure-set';
 import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
@@ -22,7 +22,7 @@ import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
 import { POSE_ROLL } from './pencil-moves';
 import { putRankRings } from './rank-rings';
-import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
+import { SPRITE_LIVE, SPRITE_MARCH, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
 type V3 = [number, number, number];
@@ -325,7 +325,7 @@ export class PencilView {
       gear: this.gear,
       meshProps: null as MeshPropsPass | null,
       sprites: this.sprites,
-      meshFigures: null as MeshFigures | null,
+      meshFigures: null as MeshFigureSet | null,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
@@ -511,7 +511,7 @@ export class PencilView {
    * Debug only (issue 338): from now on the figures `pass` covers are drawn by it, as baked part meshes, instead of
    * raymarched; null goes back to raymarching every figure. Its program joins the warm-up list.
    */
-  useMeshFigures(pass: (MeshFigures & { warm(): unknown }) | null): void {
+  useMeshFigures(pass: MeshFigureSet | null): void {
     this.frame.meshFigures = pass;
     if (!pass) return;
     // One program, or a set's (baked/figure-set.ts).
@@ -843,6 +843,7 @@ export class PencilView {
     sprites.begin(cam, ent.width, ent.height, scene.time, p, scene.target);
     let alone = 0;
     let overflow = 0;
+    let meshOverflow = 0;
     const ents = scene.entities;
     const time = scene.time;
     const tick = Math.floor(time * 12);
@@ -895,7 +896,8 @@ export class PencilView {
       const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       const rank = e.kind === 'monster' ? e.rank : 0;
       // Debug only: a figure the mesh pass covers is drawn by it (baked/figure-pass.ts), its worn gear by the gear pass
-      // as a live figure's.
+      // as a live figure's. One drawn through the outline (baked/outline.ts) goes to the sprite cache as a raymarched
+      // one does; the cache says below whether it is drawn into its cell or live.
       const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
       if (!item && !meshed && !this.renderer.entityPass.ready(e.archetype)) continue;
@@ -904,9 +906,19 @@ export class PencilView {
       const onGround = e.archetype === 'story_mark';
       let d: Float32Array = this.aloneData;
       let o = 0;
+      let meshLive = false;
       if (meshed) {
-        o = meshes.add(e);
-        d = meshes.data;
+        const pass = meshes.pass;
+        o = sprites.add(e);
+        if (o >= 0) {
+          d = sprites.stage;
+          sprites.meshOf[o / INSTANCE_FLOATS] = pass + 1;
+        } else {
+          o = meshes.add(e);
+          d = meshes.data;
+          meshLive = true;
+          meshOverflow++;
+        }
       } else if (!item) {
         o = onGround ? -1 : sprites.add(e);
         if (o >= 0) d = sprites.stage;
@@ -944,6 +956,7 @@ export class PencilView {
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
       d[o + 23] = spare;
+      if (meshLive) meshes!.liveLast();
       if (item) {
         this.gear.alone(e.extra, e.gear, d, o);
         alone++;
@@ -957,13 +970,19 @@ export class PencilView {
     for (let i = 0; i < staged; i++) {
       const e = sprites.figs[i] as PencilEntity;
       const o = i * INSTANCE_FLOATS;
-      if (sprites.mode[i] === SPRITE_LIVE) {
+      const mesh = sprites.meshOf[i] as number;
+      if (mesh) {
+        // A mesh figure: drawn live, or into its cell (one already in its cell is composited as it is).
+        const mode = sprites.mode[i];
+        if (mode === SPRITE_LIVE) meshes!.stage(mesh - 1, e, sprites.stage, o, null, i);
+        else if (mode === SPRITE_MARCH) meshes!.stage(mesh - 1, e, sprites.stage, o, sprites, i);
+      } else if (sprites.mode[i] === SPRITE_LIVE) {
         const b = this.liveSlot(e.archetype);
         copyFloats(b.data, b.count++ * INSTANCE_FLOATS, sprites.stage, o, INSTANCE_FLOATS);
       }
       if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, sprites.drawn, o);
     }
-    this.figuresDrawn = alone + overflow + staged + (meshes?.count ?? 0);
+    this.figuresDrawn = alone + overflow + staged + meshOverflow;
 
     f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
     for (let i = 0; i < f.casterCount; i++) {

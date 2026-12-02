@@ -257,7 +257,7 @@ async function main(): Promise<unknown> {
   if (mesh && (!meshProps || still)) while (!view.meshTerrainInfo()?.linked) await nextFrame();
   const meshes = meshFigs ? (view as any).frame.meshFigures : null;
   if (meshes) while (!meshes.ready()) await nextFrame();
-  if (meshes && meshLod !== null) meshes.level1Across = Number(meshLod);
+  if (meshes && meshLod !== null) for (const p of meshes.passes ?? [meshes]) p.level1Across = Number(meshLod);
   named();
   const warmed = now();
   if (dump) {
@@ -473,7 +473,14 @@ async function main(): Promise<unknown> {
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
     meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshPropStats } } : null,
-    meshFigures: meshes ? { count: meshes.count, setupMs: +meshFigsMs.toFixed(0), stats: meshes.stats } : null,
+    meshFigures: meshes
+      ? {
+          count: meshes.count,
+          setupMs: +meshFigsMs.toFixed(0),
+          stats: meshes.passes ? meshes.passes[0].stats : meshes.stats,
+          outline: meshes.outlineStats ? { ...meshes.outlineStats } : null,
+        }
+      : null,
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,

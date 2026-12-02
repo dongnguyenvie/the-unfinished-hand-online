@@ -9,7 +9,7 @@
 //   --cold=<runs>             a cold start of each path in turn, a fresh browser profile each: ms until the programs are
 //                             linked and for the first frame. Every shader's PI gets a salt, so nothing below Chrome has it
 //   --json=<file>             the times as JSON
-/* global document, window -- the callbacks handed to the page run in it */
+/* global document, window, WebGL2RenderingContext -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';

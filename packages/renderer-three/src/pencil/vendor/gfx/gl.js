@@ -188,12 +188,8 @@ export class Target {
     if (this.useDepth) {
       this.depth = gl.createRenderbuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
-      // brushwild-online: depth 'stencil' adds a stencil (the entity target: the baked mesh figures tell their
-      // outline from their inner lines by it, ../../baked/figure-pass.ts).
-      const stencil = this.useDepth === 'stencil';
-      gl.renderbufferStorage(gl.RENDERBUFFER, stencil ? gl.DEPTH24_STENCIL8 : gl.DEPTH_COMPONENT24, width, height);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT,
-        gl.RENDERBUFFER, this.depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     }
     const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Render target incomplete: 0x' + status.toString(16));

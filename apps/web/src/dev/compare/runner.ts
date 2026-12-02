@@ -111,7 +111,7 @@ async function boot(): Promise<{
   };
 
   /** A creature, pet, drop or missile case's one entity (issue #338, P3): fixed pencils and seed, the pose as asked. */
-  const creatureOf = (c: NonNullable<CaseSpec['creature']>, mode: string): any => {
+  const creatureOf = (c: NonNullable<CaseSpec['creature']>, mode: string, walkAt?: number): any => {
     const e = makeEntity(c.entity, c.archetype);
     e.colors = [pencilOf(TUNICS[0]), pencilOf(TUNICS[1]), pencilOf(HAIRS[0])];
     e.seed = 0.37;
@@ -119,7 +119,7 @@ async function boot(): Promise<{
     e.rank = c.rank;
     e.scale = c.rank === 2 ? 1.55 : c.rank === 1 ? 1.28 : 1;
     e.move = c.pose === 'walk' ? 1 : 0;
-    e.walk = c.pose === 'walk' ? 1.3 : c.entity === 'missile' ? 0.3 : 0;
+    e.walk = c.pose === 'walk' ? (walkAt ?? 1.3) : c.entity === 'missile' ? 0.3 : 0;
     e.action = c.pose === 'attack' ? 1 : c.pose === 'cast' ? 2 : 0;
     e.actionT = c.pose === 'attack' || c.pose === 'cast' ? 0.5 : 0;
     e.lift = c.entity === 'missile' ? 0.6 : 0;
@@ -146,7 +146,7 @@ async function boot(): Promise<{
 
   const entities = (spec: CaseSpec, mode: string): { list: any[]; at: readonly [number, number]; focus: any } => {
     if (spec.kind === 'figure' && spec.creature) {
-      const e = creatureOf(spec.creature, mode);
+      const e = creatureOf(spec.creature, mode, spec.walk);
       place(e, SITES.town[0], SITES.town[1]);
       return { list: [e], at: SITES.town, focus: null };
     }
@@ -158,7 +158,7 @@ async function boot(): Promise<{
         cloak: f.cloak,
         gear: f.gear,
         move: f.pose === 'walk' ? 1 : 0,
-        walk: f.pose === 'walk' ? 1.3 : 0,
+        walk: f.pose === 'walk' ? (spec.walk ?? 1.3) : 0,
         action: f.pose === 'attack' ? 1 : f.pose === 'cast' ? 2 : 0,
         actionT: f.pose === 'attack' || f.pose === 'cast' ? 0.5 : 0,
         grow: mode === 'empty' ? 0 : 1,
@@ -312,7 +312,7 @@ async function boot(): Promise<{
         player: hero,
         target: null,
         hour: HOUR,
-        time: TIME,
+        time: spec.time ?? TIME,
         hurt: 0,
         fade: 1,
         paused: false,
