@@ -10,6 +10,122 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked figure meshes, P1 (issue 338, 2026-12-02)
+
+One figure drawn as meshes: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear) from its
+baked part meshes, behind the debug flag `__debug.meshFigures(['humanoid'])`
+([decisions.md](decisions.md#baked-figure-meshes-p1-one-figure-drawn-as-meshes-issue-338-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158.0.8127.89, on mains power; other agents' sessions were open.
+
+### The bake
+
+`pnpm bake:models` (shape `5fe1def4fa2c`; output `.local/bake/models`, the `.glb` copied by hand to
+`apps/web/src/assets/models/humanoid-sword.glb`, 161636 bytes, 86006 brotli). Against P0b: the legs are baked whole
+(legL / legR 362 / 332 triangles at level 0, worst 2.8 / 3.3 mm, where the owner split left them 0.8 mm rings) and the
+hip's worst error at level 0 is 4.2 mm (p99 3.0 mm), not 14.9 mm, after the skirt wave's fix in the SDF. All 12 parts:
+11566 / 2338 triangles at level 0 / 1. Level 1 is not drawn: its hip is 46 mm off (a simplifier artefact).
+
+### The compare (kit 0)
+
+**Method:** `pnpm compare:mesh --subset=full --only=turn-k0,hair-00,cloak-0,face-0,helm-off,-k0-` (path `figures`,
+the default), headless Chrome on SwiftShader (the harness' renderer), figure cases on a 1152 x 1152 canvas so the crop
+is at least 256 px; old is the raymarched figure, new the same frame with the meshes on.
+
+Run on the full kit-0 subset (40 cases; `.local/compare-mesh-p1/latest/report.json`):
+- **Self:** 40/40 as expected.
+- **Perturbed:** fails 6/6.
+- **Mesh:** 40/40 drawn as meshes; 33 pass every default bar (IoU 0.97, SSIM 0.95, chamfer 2 px, depth 0.05 m, ΔE 4).
+
+| Cases                              | IoU          | SSIM        | Ink chamfer px | Depth m     | ΔE        | Pass  |
+| ---------------------------------- | ------------ | ----------- | -------------- | ----------- | --------- | ----- |
+| Turntable 8 m, a0-a7               | .9718-.9825  | .9678-.9787 | .042-.086      | .014-.024   | 0.95-1.31 | 8/8   |
+| Turntable 14 m, a0-a5              | .9784-.9842  | .9723-.9815 | .041-.061      | .015-.021   | 0.90-1.28 | 6/6   |
+| Turntable 14 m, a6-a7              | .9779-.9810  | .9735-.9756 | .048-.051      | .012-.014   | 5.36-5.75 | 0/2   |
+| Turntable 24 m, a1-a4              | .9713-.9743  | .9915-.9938 | .009-.013      | .014-.019   | 1.98-2.75 | 4/4   |
+| Turntable 24 m, a0, a5-a7          | .9665-.9720  | .9905-.9922 | .012-.015      | .011-.018   | 2.56-4.70 | 0/4   |
+| Poses idle, walk, attack, cast     | .9706-.9801  | .9590-.9738 | .052-.086      | .013-.021   | 0.83-1.34 | 8/8   |
+| Hair, cloak, face, helm (8-24 m)   | .9676-.9842  | .9678-.9938 | .009-.086      | .015-.020   | 1.01-4.70 | 7/8   |
+
+All four poses pass, attack included.
+
+**The task's three bars:**
+- SSIM ≥ 0.95 and chamfer ≤ 2 px hold in every case.
+- IoU ≥ 0.97 misses only at 24 m, for a0, a6 and a7 at .9665-.9676. `hair-00-d24` is the same picture as `turn-k0-a0-d24`.
+
+Why the bars stay where they are:
+- IoU is not scale-invariant. At 24 m the figure is about 100 px tall, so a one-pixel shift along the outline costs about 0.03 IoU.
+- The other measures in the same cases say the outline sits in the same place: chamfer is 0.013 px and SSIM 0.99.
+- The thresholds were left unchanged so the 8 m and 14 m results keep their meaning.
+
+**ΔE** (not one of the task's bars) misses at 14 m a6-a7 and at some 24 m angles:
+- It is the mean colour difference inside the coverage. At small sizes it is dominated by the ink and paper grain on the 1-2 px rim, which the two paths draw at slightly different places.
+- The pictures (`docs/playtest/runs/mesh-p1/`, old | new | heat) show no visible change of colour.
+
+The run's one page error is a single 404 resource load. It is most likely `/favicon.ico`, since `compare-harness.html` declares no icon. It happens once per page load, not per case.
+
+### GPU time, link and first draw
+
+**Method:** `node apps/web/tools/shader-bench.mjs --wardens=1 --meshfigs=1 --abfigs=8` (headed Chrome, ANGLE Metal,
+the bench town at noon, 1600 x 900, Graphics High, 12 humanoids in the warden's kit, all 12 drawn as meshes). After
+the run, the mesh figures off and on in turn, 8 rounds each, in one page: 120 whole frames back to back timed to a
+sync (ms a frame), then 60 with the renderer's GPU timers in fence mode (the entity pass's ms). Two runs; the close
+row moves the camera to 5 m (a one-off: the bench's camera is at 15.5 m and the game zooms from 7 to 42 m, so 5 m
+stands for figures larger on screen than a player's) and the empty row hides every figure. Link
+and first draw: separate runs without and with `--meshfigs=1` (a fresh Chrome profile each; the first run of a shader
+source is cold below Chrome too, the second warm), from the bench's program table and first frame.
+
+| Entity pass, GPU ms (median of the rounds) | Raymarched | Meshes |
+| ------------------------------------------ | ---------: | -----: |
+| bench town, run 1                          |      1.649 |  1.640 |
+| bench town, run 2                          |      1.683 |  1.626 |
+| camera at 5 m                              |      1.766 |  1.574 |
+| no figure drawn (grow 0)                   |      1.657 |  1.632 |
+
+| Whole frame, ms (GPU busy, median) | Raymarched | Meshes |
+| ---------------------------------- | ---------: | -----: |
+| bench town, run 1                  |      8.769 |  8.480 |
+| bench town, run 2                  |      8.876 |  8.407 |
+| camera at 5 m                      |      8.806 |  8.467 |
+| no figure drawn (grow 0)           |      8.482 |  8.317 |
+
+On the M4 the entity pass is almost all fixed cost: 1.65 ms with no figure drawn at all (its targets, cleared and
+composited at full size). Twelve figures at the bench's distance add about 0.03 ms raymarched, within the noise, and
+nothing measurable as meshes. At 5 m, where the figures fill a good part of the screen, the meshes take 0.19 ms (11 %)
+off the pass and bring it back to its floor. The whole-frame gain (0.3 to 0.5 ms) is not all
+the figures': the A/B moves the frame by about 0.17 ms with no figure drawn, so read it as 0.15 to 0.3 ms. The
+issue's reference GPU (Radeon 780M) was not measured; a GPU with less march throughput should gain more.
+
+| Program (bench, cold / warm run)    | FS KB | Link ready ms | First draw ms             |
+| ----------------------------------- | ----: | ------------: | ------------------------- |
+| `entity:humanoid` (raymarched)      |  42.2 |    480 / 40   | 463 / 78                  |
+| `mesh-figure:humanoid` (P1)         |    27 |    149 / 17   | 87 + 73 / 0.8 + 0.3       |
+
+The mesh program's first frame has six draws (depth, colour, three hulls); its first two each built a pipeline cold
+(87 and 73 ms), the rest under 0.2 ms. The first frame took 480 ms raymarched cold and 237 ms with the meshes; warm,
+89 and 45 ms. One cold sample each: the cold run is the first of a changed shader source, and the cache below Chrome
+keeps it after. With the meshes on, the raymarched humanoid program is still made (a figure the meshes do not cover
+needs it), but no longer in the first frame's path of a warden.
+
+### The pattern, for P2 and P3
+
+- **Bake whole what `min` joins, split what `smin` blends.** A part joined to its neighbours by a plain `min` (the
+  legs, under the skirt and in the boots) is baked as its own whole taper and the depth test draws the union in any
+  pose; parts blended by `smin` (torso, skirt, sleeves) keep P0b's owner split, a cap inside the neighbour.
+- **Place in the vertex shader with the SDF's own code.** `SKELETON` and the archetype's pose function run on the same
+  instance floats and the figures' time on twos; each part sits in its joint frame (`baked/parts.ts`). Shade in the
+  fragment shader with the archetype's own `entSurf` and entities.js's lighting and lays, compiled from the same text
+  (`HUMANOID_POSE` / `HUMANOID_SURF`), so a look change reaches both paths.
+- **Half a pixel fatter.** The raymarched figure counts a ray within half a pixel as a hit, so push the mesh body out
+  by `0.5 pix t` too; at 24 m without it the outline read twice as thick (IoU 0.957, ΔE 11).
+- **Lines as hulls.** Outline: back faces pushed out by 0.75 of the contour width `w`, with the SDF's pressure noise.
+  Inner lines: front faces pushed out by 0.42 `w` with the depth of the un-pushed surface plus 1.5 `w` (a pushed
+  point's own depth inks a grazing blade whole). The second stroke: a 1.275 `w` hull writing depth only, then a 1.75 `w`
+  one gated by the same noise. Six draws of one instanced mesh, one program.
+- **Level of detail from the bound.** The sprite cache gives a figure under about 60 px one shade lay of two; work out
+  the same size from the archetype's bound in the vertex shader. A meshed figure is never sprite-cached.
+- **Measure on a large figure.** At a normal distance the march is a small share of the entity pass on an M4; the
+  gain shows where figures are large, and on a weaker GPU.
+
 ## Mesh terrain with mesh props, P4a with P4b (issue 338, 2026-12-02)
 
 Both debug flags on: the mesh terrain with its shadow map and the baked props, the props casting into the map and
@@ -431,7 +547,8 @@ network emulation (download and RTT as named), 6 runs each.
 | **all 12** |          |           | **207.5** | **11980 / 2280**  |                        |             |
 
 Every part is within the 50 ms budget (head 45 to 55 ms over four runs, the rest under 32 ms; mean 17 ms). The legs
-show little: the skirt covers most of them. The hip's 15 mm is the SDF, not the mesh ([decisions.md](decisions.md)).
+show little: the skirt covers most of them. The hip's 15 mm is the SDF, not the mesh ([decisions.md](decisions.md));
+P1 fixed it in the SDF (4.2 mm, below).
 
 | File                        | Bytes  | gzip   | brotli |
 | --------------------------- | ------ | ------ | ------ |

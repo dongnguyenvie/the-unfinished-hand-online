@@ -2,12 +2,14 @@
 // `VITE_DEBUG_TOOLS=1`, drives it in headless Chrome, and compares the raymarched pictures of fixed scenes (a figure
 // turntable, poses, look axes, town / field / boss / crowd / dungeon views) against a second render of themselves, a
 // deliberately perturbed copy (proves the metrics bite), the stored baseline of this CONTENT_HASH, and a mesh path
-// (`src/dev/compare/mesh-path.ts`: P1's figures, P4a's terrain). Needs `pnpm generate`.
+// (`src/dev/compare/mesh-path.ts`: P1's figures, P4a's terrain). With the figures path a figure the meshes do not
+// cover stays raymarched, and the report says how many figures each mesh render drew as meshes. Figure cases also
+// compare the figures' depth. Needs `pnpm generate`.
 //   --subset=smoke|full   which cases (default smoke; src/dev/compare/cases.ts)     --only=hair,view-town   filter
 //   --update-baseline     store this run's raymarched pictures as the baseline of the CONTENT_HASH
 //   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp>, latest/ and baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
-//   --path=<name>         the mesh path compared: 'terrain' (P4a) or a figure path (default: the first registered)
+//   --path=<name>         the mesh path compared: 'figures' (P1, the default) or 'terrain' (P4a)
 //                         ('terrain' also draws the props row on the mesh terrain: P4a with P4b)
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
 // mesh path (once registered) fails.
@@ -28,6 +30,7 @@ import {
   coverageMask,
   cropImg,
   cropMask,
+  cropPlane,
   DEFAULT_THRESHOLDS,
   heatImage,
   judge,
@@ -116,6 +119,11 @@ const loadBaseline = (id) => {
   return { w: b.readUInt32LE(0), h: b.readUInt32LE(4), data: new Uint8Array(inflateSync(b.subarray(8))) };
 };
 const fromResult = (r) => ({ w: r.w, h: r.h, data: new Uint8Array(Buffer.from(r.rgba, 'base64')) });
+const depthOf = (r) => {
+  if (!r.depth) return null;
+  const b = Buffer.from(r.depth, 'base64');
+  return { w: r.w, h: r.h, data: new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4) };
+};
 
 // ---- run ----------------------------------------------------------------------------------------------------------
 
@@ -145,7 +153,7 @@ const rows = [];
 const firstOfGroup = new Set();
 let bad = 0;
 try {
-  const page = await browser.newPage({ viewport: { width: 700, height: 420 } });
+  const page = await browser.newPage({ viewport: { width: 1200, height: 1200 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   // Shader compile errors come to the console, not as page errors.
@@ -167,6 +175,7 @@ try {
   for (const [n, spec] of cases.entries()) {
     const first = await render(spec, 'figure');
     const a = fromResult(first);
+    const depthA = depthOf(first);
     const figure = spec.kind === 'figure';
     const empty = figure ? fromResult(await render(spec, 'empty')) : null;
     // The figure's box (projected by the page) bounds the mask: ambient pollen and flickers elsewhere are not the figure.
@@ -181,7 +190,7 @@ try {
     const maskFull = empty ? inBox(coverageMask(a, empty, 16)) : null;
 
     /** Compares `a` against `b` (the other path's full frame, and its empty frame) and files the row. */
-    const compare = (pair, expected, b, bEmpty) => {
+    const compare = (pair, expected, b, bEmpty, depthB = null, meshed = null) => {
       const maskB = bEmpty ? inBox(coverageMask(b, bEmpty, 16)) : null;
       const ca = rect ? cropImg(a, rect) : a;
       const cb = rect ? cropImg(b, rect) : b;
@@ -190,6 +199,8 @@ try {
         b: cb,
         maskA: rect && maskFull ? cropMask(maskFull, a.w, rect) : undefined,
         maskB: rect && maskB ? cropMask(maskB, a.w, rect) : undefined,
+        depthA: rect && depthA && depthB ? cropPlane(depthA, rect) : undefined,
+        depthB: rect && depthA && depthB ? cropPlane(depthB, rect) : undefined,
       });
       const { verdict, pass } = judge(out.metrics);
       // The frame as a whole too (figure cases: the crop is the figure, this is everything around it).
@@ -209,13 +220,15 @@ try {
         ok,
         verdict,
         frameOk: frame?.pass ?? null,
+        meshed,
         metrics: out.metrics,
         crop: rect,
       });
     };
 
     // The same renderer drawn again: a render that is not reproducible would make every other number meaningless.
-    compare('self', 'pass', fromResult(await render(spec, 'figure')), empty);
+    const again = await render(spec, 'figure');
+    compare('self', 'pass', fromResult(again), empty, depthOf(again));
     // The deliberately wrong copy: a 2 px shift and a tint. It must fail, or the metrics are blind.
     if (!firstOfGroup.has(spec.group)) {
       firstOfGroup.add(spec.group);
@@ -246,7 +259,7 @@ try {
         ok: true,
         pending: true,
       });
-    else compare('mesh', 'pass', fromResult(mesh), empty);
+    else compare('mesh', 'pass', fromResult(mesh), empty, depthOf(mesh), mesh.meshed);
     if ((n + 1) % 10 === 0 || n + 1 === cases.length)
       console.log(`${n + 1}/${cases.length} cases (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
@@ -274,7 +287,7 @@ try {
     `content ${contentHash}, ${rendererName}\n` +
       `self ${n('self').filter((r) => r.ok).length}/${n('self').length} as expected, perturbed fails ` +
       `${n('perturbed').filter((r) => r.ok).length}/${n('perturbed').length}, baseline ${n('baseline').length ? `${n('baseline').filter((r) => r.ok).length}/${n('baseline').length}` : 'none stored (--update-baseline)'}, ` +
-      `mesh ${summary.meshPending === cases.length ? 'pending (no mesh path)' : `${n('mesh').filter((r) => r.ok).length}/${n('mesh').length}`}\n` +
+      `mesh ${summary.meshPending === cases.length ? 'pending (no mesh path)' : `${n('mesh').filter((r) => r.ok).length}/${n('mesh').length} (${n('mesh').filter((r) => r.meshed).length} drawn as meshes, ${n('mesh').filter((r) => r.meshed && r.ok).length} of them pass)`}\n` +
       `report: ${join(latest, 'report.html')}`,
   );
   if (errors.length) console.log('page errors:', errors.slice(0, 3));
@@ -305,9 +318,13 @@ function gallery(s) {
       }
       const m = r.metrics;
       const tag = `${r.pair}: ${r.pass ? 'PASS' : 'FAIL'}${r.ok ? '' : ' (UNEXPECTED)'}`;
+      const meshNote =
+        r.meshed === null || r.meshed === undefined
+          ? ''
+          : `<br><small>${r.meshed ? `${r.meshed} figure(s) as meshes` : 'not covered: raymarched'}</small>`;
       body +=
         `<tr class="${r.ok ? '' : 'unexpected'}"><td>${r.case}<br><b class="${r.pass ? 'pass' : 'fail'}">${tag}</b>` +
-        `${r.pair === 'perturbed' ? '<br>(should fail)' : ''}</td>` +
+        `${r.pair === 'perturbed' ? '<br>(should fail)' : ''}${meshNote}</td>` +
         `<td><img src="img/${id}.old.png"></td><td><img src="img/${id}.new.png"></td><td><img src="img/${id}.heat.png"></td>` +
         `<td><table class="n">` +
         `<tr>${cell(r.verdict, 'iou', `IoU ${f(m.iou)}`)}${cell(r.verdict, 'ssim', `SSIM ${f(m.ssim)}`)}</tr>` +
@@ -323,9 +340,9 @@ body{font:14px system-ui,sans-serif;margin:16px;background:#f4f0e6;color:#222}ta
 td,th{border:1px solid #cbc3ae;padding:4px 8px;vertical-align:top;text-align:left}img{display:block;image-rendering:pixelated;max-width:320px}
 .n td{border:0;padding:1px 8px}.pass{color:#1b6e2f}.fail{color:#a4262c}.n td.fail{background:#f6d6d6}.n td.pass{background:#dcefdc}
 tr.unexpected{background:#fbd5d5}tr.pending{color:#777}small{color:#666}</style></head><body>
-<h1>Mesh compare (#338 P0a)</h1>
+<h1>Mesh compare (#338)</h1>
 <p>content ${s.contentHash} · ${s.renderer} · ${s.browser} · ${s.cases} cases (${s.subset}) · unexpected ${s.unexpected} · mesh pending ${s.meshPending}</p>
-<p>Bars: IoU ≥ ${t.iou}, SSIM ≥ ${t.ssim}, FLIP-style mean ≤ ${t.flip}, chamfer ≤ ${t.chamfer} px, ΔE ≤ ${t.deltaE}, depth ≤ ${t.depth} m (n/a until both paths give depth).
+<p>Bars: IoU ≥ ${t.iou}, SSIM ≥ ${t.ssim}, FLIP-style mean ≤ ${t.flip}, chamfer ≤ ${t.chamfer} px, ΔE ≤ ${t.deltaE}, depth ≤ ${t.depth} m (figure cases).
 <code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> is the mesh path${s.path ? ` <code>${s.path}</code>` : ''} (pending while none is registered), <code>props</code> (P4b) is reported, not judged.</p>
 ${body}</body></html>`;
 }

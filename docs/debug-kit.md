@@ -124,6 +124,7 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `pinHour(hour)`                 | draws the world at that hour of the day (0 to 24) for pictures; a negative hour follows the world clock again       |
 | `camera(pitch, distance, yaw?)` | puts the camera at that pitch (0.2 to 1.35 rad, low looks across the land), distance (7 to 42) and turn, for pictures |
 | `sprites(on)`                   | turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and the cost      |
+| `meshFigures(archetypes)`       | issue 338 P1: draws the figures of these archetypes as baked part meshes (only `'humanoid'` has a model, and only the warden's kit, face 0, hair 0, no cloak, no worn gear, rank 0; every other figure stays raymarched); `null` goes back to raymarching all. Resolves to the archetypes drawn as meshes. The model is `apps/web/src/assets/models/humanoid-sword.glb` |
 | `net(op, ms)`                    | fakes a network fault on the zone socket ([mmo.md §9.5](specs/mmo.md)): `stall` (silent both ways for `ms`, then what was held arrives), `drop` (the socket dies now, a wifi switch), `offline` (`drop`, and every socket and `fetch` fails for `ms`), `refuse` (`drop`, and sockets fail for `ms` while `fetch` works: the API up, the game server down); `hold` is not a fault but the time a hidden tab keeps its socket from now on (`ms`, 0 = the default 15 min). `probe().reconnects` counts the times the zone came back, `probe().link` is the reconnect's state (`kind`: `up`, `trying` with `tries` of `max`, `lost` when the modal is up; `gaveUp` counts the modals) |
 | `hide(on)`                       | makes the page report itself hidden (`visibilityState`, `hidden`) or shown and fires `visibilitychange`, the way a tab in the background does: the engine pauses its tick loop and keeps the zone socket with keepalives (Chrome's timer throttling is not faked) |
 | `frameRate(fps)`                 | sets the Frame rate setting (`30`, `60`, `0` for unlimited; another number only reads) and returns the cap the page draws at now (30 on the title, behind the menu, map, Settings or Account, and without focus) |
@@ -339,7 +340,8 @@ Issue #338, phase P0a. Draws fixed scenes with the raymarched renderer and compa
 same scenes, so a move to meshes cannot drift unseen. It is a dev page (`apps/web/compare-harness.html`, code in
 `apps/web/src/dev/compare/`, driver `apps/web/tools/compare-mesh.mjs`); the page refuses to start without
 `VITE_DEBUG_TOOLS=1`, which the driver sets, and nothing in the game imports it. Needs `pnpm generate` and Chrome
-(headless, SwiftShader unless `--headed`; about 8 s a case on a laptop).
+(headless, SwiftShader unless `--headed`; about 40 s a figure case on a laptop). A figure case is drawn on a
+1152 × 1152 canvas so its crop is at least 256 px (the figure at the middle distance is about 180 px tall).
 
 ```sh
 pnpm compare:mesh                         # the smoke subset (cases.ts), report in .local/compare-mesh/latest/report.html
@@ -359,10 +361,14 @@ pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terr
 - **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
   must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
   (`mesh-path.ts`: each mesh renderer registers a named path, `--path=` picks one, default the first; with none the
-  gallery says "pending"). `terrain` (P4a, `terrain-path.ts`) draws the case with `PencilView.meshTerrain` on.
+  gallery says "pending"). `figures` (P1, `figures-path.ts`, the default) draws the case with `meshFigures(['humanoid'])`:
+  a figure the baked humanoid meshes do not cover stays raymarched, and the gallery and the summary say how many figures
+  each render drew as meshes. `terrain` (P4a, `terrain-path.ts`) draws the case with `PencilView.meshTerrain` on.
+  The shader bench turns the same figures on with `--meshfigs=1` (`--wardens=1` for a scene they all cover,
+  `--abfigs=8` for the entity pass's GPU ms with them off and on in one page).
 - **Metrics** (`src/dev/compare/metrics.ts`, pure, tests in `apps/web/test/compare-metrics.test.ts`): silhouette IoU (mask =
-  the pixels that differ from the same view without the figure), depth difference in the shared mask (n/a until both paths
-  give depth), SSIM on luma, a FLIP-style error with a heat map, ink-line chamfer distance, mean colour ΔE per colour
+  the pixels that differ from the same view without the figure), depth difference in the shared mask (figure cases: the
+  distance the entity target's second attachment holds, where a figure was written), SSIM on luma, a FLIP-style error with a heat map, ink-line chamfer distance, mean colour ΔE per colour
   region. The FLIP is **not** NVIDIA's reference (see the file header): compare its numbers between runs of this harness
   only. The bars are `DEFAULT_THRESHOLDS`; P1 tunes them.
 - **Output:** `.local/compare-mesh/` (gitignored): `latest/` and `runs/<stamp>/` hold `report.html` (old | new | heat map,

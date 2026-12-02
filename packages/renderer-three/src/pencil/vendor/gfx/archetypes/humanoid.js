@@ -120,10 +120,10 @@ void basePose() {
 
 `;
 
-registerArchetype({
-  id: 'humanoid', boundY: 0.8, boundR: 1.08, steps: 60,
-  glsl: glsl`
-${SKELETON}
+// brushwild-online: the decoded flags and what the figure's surface reads besides SKELETON, and the surface itself
+// (browShape to entSurf), apart from the SDF: the baked mesh figures (../../../baked/figure-pass.ts) shade with the
+// same functions.
+export const HUMANOID_POSE = glsl`
 // brushwild-online: the flags of eSpare, decoded once a pixel: entMap runs at every march step.
 float gHair, gCut;
 bool gGeared, gHelm;
@@ -142,7 +142,147 @@ vec3 cloakHem(float cut) {
   if (cut < 1.5) return hChest + vec3(sway, -0.18 + 0.06 * ePose.w, -0.22 - 0.07 * ePose.w);
   return vec3(hHip.x + sway, hHip.y - (cut > 2.5 && cut < 3.5 ? 0.2 : 0.3) + 0.12 * ePose.w, hHip.z - back);
 }
+`;
 
+export const HUMANOID_SURF = glsl`
+vec3 browShape(float face) {
+  if (face < 0.5) return vec3(0.125, -0.15, 4.0);
+  if (face < 1.5) return vec3(0.105, 0.42, 1.5);
+  if (face < 2.5) return vec3(0.12, -0.6, 0.0);
+  if (face < 3.5) return vec3(0.14, -0.1, 6.0);
+  if (face < 4.5) return vec3(0.128, -0.55, 1.0);
+  if (face < 5.5) return vec3(0.16, 0.0, 8.0);
+  return vec3(0.12, -0.2, 0.0);
+}
+
+float browInk(vec3 f) {
+  if (f.z < 0.05) return 0.0;
+  float side = f.x < 0.0 ? -1.0 : 1.0;
+  vec2 e = vec2(f.x - side * 0.125, f.y + 0.015);
+  vec3 b = browShape(faceOf());
+  return penLine((e.y - (b.x + b.y * e.x * side - b.z * e.x * e.x)) * 0.75) * step(abs(e.x), 0.05);
+}
+
+void entFace(vec3 f, inout Surf s) {
+  float face = faceOf();
+  float side = f.x < 0.0 ? -1.0 : 1.0;
+  vec2 e = vec2(f.x - side * 0.125, f.y + 0.015);
+  float u = e.x * side;
+  vec2 mo = vec2(f.x, f.y + 0.118);
+  float open = face < 1.5 || (face > 3.5 && face < 5.5) ? 1.0 : 0.0;
+  float blink = step(0.965, fract(uTime * 0.27 + eLook.x)) * open;
+  vec2 sz = vec2(0.05, 0.08) * (face > 4.5 && face < 5.5 ? 1.2 : 1.0) * (1.0 + 0.06 * side);
+  float eye = open * (1.0 - blink) * smoothstep(1.0, 0.85, length(e / sz));
+  float glint = smoothstep(0.024, 0.014, length(e - vec2(-0.016, 0.03))) + smoothstep(0.011, 0.006, length(e - vec2(0.016, -0.03)));
+  float ink = blink * penLine(e.y + 0.004 - 5.0 * e.x * e.x) * step(abs(e.x), 0.048);
+  float mouth = 0.0, fill = 0.0, rim = 0.0, tongue = 0.0;
+  if (face < 0.5) {
+    mouth = penLine(mo.y - 0.002 - 8.0 * mo.x * mo.x) * step(abs(mo.x), 0.042);
+  } else if (face < 1.5) {
+    mouth = penLine(mo.y + 3.0 * mo.x * mo.x) * step(abs(mo.x), 0.03);
+  } else if (face < 2.5) {
+    float cu = u + 0.032;
+    ink = max(ink, penLine(abs(e.y) - 0.7 * cu) * step(0.0, cu) * step(cu, 0.075));
+    vec2 r = vec2(0.046, 0.024);
+    fill = step(length(mo / r), 1.0);
+    rim = penLine((length(mo / r) - 1.0) * r.y);
+  } else if (face < 3.5) {
+    ink = max(ink, penLine(e.y - 0.012 + 10.0 * e.x * e.x) * step(abs(e.x), 0.046));
+    vec2 dm = (mo - vec2(0.0, 0.012)) / vec2(0.052, 0.05);
+    fill = step(length(dm), 1.0) * step(mo.y, 0.012);
+    rim = max(penLine((length(dm) - 1.0) * 0.05) * step(mo.y, 0.012), penLine(mo.y - 0.012) * step(abs(mo.x), 0.052));
+    tongue = step(length((mo - vec2(0.0, -0.026)) / vec2(0.026, 0.014)), 1.0);
+  } else if (face < 4.5) {
+    mouth = penLine(mo.y + 0.004 + 7.0 * mo.x * mo.x) * step(abs(mo.x), 0.03);
+  } else if (face < 5.5) {
+    vec2 r = vec2(0.019, 0.026);
+    fill = step(length(mo / r), 1.0);
+    rim = penLine((length(mo / r) - 1.0) * r.x);
+  } else {
+    ink = max(ink, (penLine(e.y - e.x) + penLine(e.y + e.x)) * step(abs(e.x), 0.034) * step(abs(e.y), 0.034));
+    mouth = penLine(mo.y) * step(abs(mo.x), 0.03);
+  }
+  s.ink = max(ink, max(max(browInk(f), mouth), rim));
+  vec2 c = vec2(abs(f.x) - 0.205, f.y + 0.095);
+  float ticks = smoothstep(0.3, 0.1, abs(fract((c.x * 0.9 + c.y * 0.45) * 46.0) - 0.5)) * step(length(c * vec2(1.0, 1.7)), 0.055);
+  if (ticks > 0.1) { s.albedo = P_ROSE; s.cover = ticks * 0.85; }
+  if (fill > 0.5) { s.albedo = tongue > 0.5 ? P_ROSE : P_UMBER * 0.6; s.cover = 1.0; s.solid = 1.0; s.ink = 0.0; }
+  if (eye > 0.3) { s.albedo = INK_BLACK; s.cover = 1.0 - min(glint, 1.0); s.solid = 1.0; s.ink = 0.0; }
+}
+
+void entSurf(vec3 p, float mat, inout Surf s) {
+  int m = int(mat + 0.5);
+  if (m == 0) {
+    s.albedo = P_APRICOT; s.cover = 0.1; s.wrap = 0.35;
+    vec3 f = p - hHead;
+    if (f.z > 0.05 && length(f) < 0.36) entFace(f, s);
+  } else if (m == 1) {
+    float streak = vnoise(vec2(atan(p.x - hHead.x, p.z - hHead.z) * 5.0, p.y * 3.0));
+    s.albedo = eColC; s.cover = mix(0.78, 0.95, streak);
+    s.ink = max(smoothstep(0.12, 0.0, abs(fract(streak * 3.0) - 0.5)) * 0.55, browInk(p - hHead));
+  } else if (m == 2) {
+    s.albedo = eColA; s.cover = 0.84;
+    float belt = abs(p.y - hHip.y - 0.1) - 0.03;
+    if (belt < 0.0) {
+      bool buckle = abs(p.x - hHip.x) < 0.04 && p.z > hHip.z;
+      s.albedo = buckle ? P_MUSTARD : P_UMBER; s.cover = 0.95;
+    }
+    s.ink = penLine(belt) * 0.9;
+    float low = step(p.y, hHip.y + 0.06);
+    float trim = p.y - hemY() - 0.04;
+    if (trim < 0.0 && low > 0.5) { s.albedo = eColB; s.cover = 0.9; }
+    s.ink = max(s.ink, penLine(trim) * low * 0.8);
+    float fold = penLine(sin(atan(p.x - hHip.x, p.z - hHip.z) * 3.0 + 1.3) * 0.05);
+    s.ink = max(s.ink, fold * low * smoothstep(hemY() + 0.12, hemY() + 0.05, p.y) * step(0.0, trim) * 0.4);
+  } else if (m == 3) { s.albedo = P_STONE; s.cover = 0.72; }
+  else if (m == 4) {
+    vec3 foot = length(p - hFootL) < length(p - hFootR) ? hFootL : hFootR;
+    float along = dot(p - foot, normalize(kneeOf(sign(foot.x)) - foot));
+    float tall = eExtra > 2.5 && !glossator() ? 0.24 : 0.19;
+    s.albedo = P_UMBER; s.cover = 0.86;
+    if (along > tall - 0.014) { s.albedo = P_BARK; s.cover = 0.8; }
+    s.ink = penLine(along - tall + 0.014) * 0.8;
+    float sole = p.y - (foot.y - 0.05);
+    if (sole < 0.0) { s.albedo = INK_DARK; s.cover = 0.9; }
+    s.ink = max(s.ink, penLine(sole) * 0.9);
+    if (eExtra > 2.5 && !glossator() && along > 0.06 && along < tall - 0.03 && p.z > foot.z && abs(p.x - foot.x) < 0.035) s.ink = max(s.ink, penLine((fract(along * 30.0) - 0.5) * 0.033) * 0.7);
+  }
+  else if (m == 5) {
+    s.albedo = eColB; s.cover = 0.86;
+    if (eExtra > 0.5 && eExtra < 1.5 && p.y < hChest.y) { s.albedo = P_CREAM; s.cover = 0.14; }
+  } else if (m == 6) { s.albedo = P_SLATE; s.cover = 0.1; s.ink = 0.0; }
+  else if (m == 7) { s.albedo = P_BARK; s.cover = 0.8; }
+  else if (m == 9) {
+    vec3 sq = p - hHandL - vec3(-0.05, 0.02, 0.07);
+    float r = length(sq.xy * vec2(1.0, 0.86));
+    s.albedo = r < 0.06 ? P_SLATE : eColB;
+    s.cover = r < 0.06 ? 0.2 : 0.86;
+    s.ink = max(penLine(r - 0.2) * 0.9, penLine(r - 0.06) * 0.7);
+  }
+  else if (m == 10) {
+    // brushwild-online: cloak cloth with folds and a hem line; a house cloak has a paper band.
+    s.albedo = eColB; s.cover = 0.88;
+    float cut = cloakOf();
+    float up = p.y - cloakHem(cut).y;
+    s.ink = penLine(sin((p.x - hChest.x) * 26.0 + 0.6) * 0.035) * 0.35 * smoothstep(0.4, 0.05, up);
+    if (cut > 3.5) {
+      float band = abs(up - 0.11) - 0.036;
+      if (band < 0.0) { s.albedo = P_CREAM; s.cover = 0.2; s.ink = 0.0; }
+      s.ink = max(s.ink, max(penLine(band) * 0.9, penLine(up - 0.045) * 0.8));
+    } else if (cut < 2.5) {
+      s.ink = max(s.ink, penLine(up - 0.045) * 0.65);
+    }
+  }
+  else if (m == 11) { s.albedo = INK_DARK; s.cover = 0.92; }
+  else { s.albedo = P_SKY; s.cover = 0.1; s.glow = 1.0; }
+}
+`;
+
+registerArchetype({
+  id: 'humanoid', boundY: 0.8, boundR: 1.08, steps: 60,
+  glsl: glsl`
+${SKELETON}
+${HUMANOID_POSE}
 // brushwild-online: a thin sheet from the shoulders to the hem, its sides curled forward.
 float sdCloak(vec3 p, float cut) {
   vec3 top = hChest + vec3(0.0, 0.14, -0.15), bot = cloakHem(cut);
@@ -301,7 +441,10 @@ float entMap(vec3 p, out float mat) {
   float torso = sdTaper(p, hHip + vec3(0.0, 0.1, 0.0), hChest + vec3(0.0, 0.04, 0.0), 0.162, 0.15);
   float hemTop = hHip.y + 0.06, hemBot = hemY(), hh = (hemTop - hemBot) * 0.5;
   vec3 sp = p - vec3(hHip.x, hemBot + hh, hHip.z);
-  float wave = 0.011 * sin(atan(sp.x, sp.z) * 5.0 + eLook.x * 6.28 + 2.0 * ePose.x) * smoothstep(hh, -hh, sp.y);
+  // brushwild-online: the wave fades out near the skirt's axis, where atan has no direction (the field jumped there:
+  // the 15 mm hip error of the baked mesh, docs/decisions.md). The skirt's surface is 0.15 m or more from the axis.
+  float wave = 0.011 * sin(atan(sp.x, sp.z) * 5.0 + eLook.x * 6.28 + 2.0 * ePose.x) * smoothstep(hh, -hh, sp.y)
+    * smoothstep(0.02, 0.1, length(sp.xz));
   float skirt = sdFrustum(sp, hh, robed() ? 0.24 : 0.19, 0.152) - 0.012 - wave;
   float tunic = smin(torso, skirt, 0.04);
   tunic = min(tunic, sdTaper(p, hChest + vec3(-0.17, 0.05, 0.0), hHandL, 0.068, 0.055));
@@ -331,136 +474,6 @@ float entMap(vec3 p, out float mat) {
   return d;
 }
 
-vec3 browShape(float face) {
-  if (face < 0.5) return vec3(0.125, -0.15, 4.0);
-  if (face < 1.5) return vec3(0.105, 0.42, 1.5);
-  if (face < 2.5) return vec3(0.12, -0.6, 0.0);
-  if (face < 3.5) return vec3(0.14, -0.1, 6.0);
-  if (face < 4.5) return vec3(0.128, -0.55, 1.0);
-  if (face < 5.5) return vec3(0.16, 0.0, 8.0);
-  return vec3(0.12, -0.2, 0.0);
-}
-
-float browInk(vec3 f) {
-  if (f.z < 0.05) return 0.0;
-  float side = f.x < 0.0 ? -1.0 : 1.0;
-  vec2 e = vec2(f.x - side * 0.125, f.y + 0.015);
-  vec3 b = browShape(faceOf());
-  return penLine((e.y - (b.x + b.y * e.x * side - b.z * e.x * e.x)) * 0.75) * step(abs(e.x), 0.05);
-}
-
-void entFace(vec3 f, inout Surf s) {
-  float face = faceOf();
-  float side = f.x < 0.0 ? -1.0 : 1.0;
-  vec2 e = vec2(f.x - side * 0.125, f.y + 0.015);
-  float u = e.x * side;
-  vec2 mo = vec2(f.x, f.y + 0.118);
-  float open = face < 1.5 || (face > 3.5 && face < 5.5) ? 1.0 : 0.0;
-  float blink = step(0.965, fract(uTime * 0.27 + eLook.x)) * open;
-  vec2 sz = vec2(0.05, 0.08) * (face > 4.5 && face < 5.5 ? 1.2 : 1.0) * (1.0 + 0.06 * side);
-  float eye = open * (1.0 - blink) * smoothstep(1.0, 0.85, length(e / sz));
-  float glint = smoothstep(0.024, 0.014, length(e - vec2(-0.016, 0.03))) + smoothstep(0.011, 0.006, length(e - vec2(0.016, -0.03)));
-  float ink = blink * penLine(e.y + 0.004 - 5.0 * e.x * e.x) * step(abs(e.x), 0.048);
-  float mouth = 0.0, fill = 0.0, rim = 0.0, tongue = 0.0;
-  if (face < 0.5) {
-    mouth = penLine(mo.y - 0.002 - 8.0 * mo.x * mo.x) * step(abs(mo.x), 0.042);
-  } else if (face < 1.5) {
-    mouth = penLine(mo.y + 3.0 * mo.x * mo.x) * step(abs(mo.x), 0.03);
-  } else if (face < 2.5) {
-    float cu = u + 0.032;
-    ink = max(ink, penLine(abs(e.y) - 0.7 * cu) * step(0.0, cu) * step(cu, 0.075));
-    vec2 r = vec2(0.046, 0.024);
-    fill = step(length(mo / r), 1.0);
-    rim = penLine((length(mo / r) - 1.0) * r.y);
-  } else if (face < 3.5) {
-    ink = max(ink, penLine(e.y - 0.012 + 10.0 * e.x * e.x) * step(abs(e.x), 0.046));
-    vec2 dm = (mo - vec2(0.0, 0.012)) / vec2(0.052, 0.05);
-    fill = step(length(dm), 1.0) * step(mo.y, 0.012);
-    rim = max(penLine((length(dm) - 1.0) * 0.05) * step(mo.y, 0.012), penLine(mo.y - 0.012) * step(abs(mo.x), 0.052));
-    tongue = step(length((mo - vec2(0.0, -0.026)) / vec2(0.026, 0.014)), 1.0);
-  } else if (face < 4.5) {
-    mouth = penLine(mo.y + 0.004 + 7.0 * mo.x * mo.x) * step(abs(mo.x), 0.03);
-  } else if (face < 5.5) {
-    vec2 r = vec2(0.019, 0.026);
-    fill = step(length(mo / r), 1.0);
-    rim = penLine((length(mo / r) - 1.0) * r.x);
-  } else {
-    ink = max(ink, (penLine(e.y - e.x) + penLine(e.y + e.x)) * step(abs(e.x), 0.034) * step(abs(e.y), 0.034));
-    mouth = penLine(mo.y) * step(abs(mo.x), 0.03);
-  }
-  s.ink = max(ink, max(max(browInk(f), mouth), rim));
-  vec2 c = vec2(abs(f.x) - 0.205, f.y + 0.095);
-  float ticks = smoothstep(0.3, 0.1, abs(fract((c.x * 0.9 + c.y * 0.45) * 46.0) - 0.5)) * step(length(c * vec2(1.0, 1.7)), 0.055);
-  if (ticks > 0.1) { s.albedo = P_ROSE; s.cover = ticks * 0.85; }
-  if (fill > 0.5) { s.albedo = tongue > 0.5 ? P_ROSE : P_UMBER * 0.6; s.cover = 1.0; s.solid = 1.0; s.ink = 0.0; }
-  if (eye > 0.3) { s.albedo = INK_BLACK; s.cover = 1.0 - min(glint, 1.0); s.solid = 1.0; s.ink = 0.0; }
-}
-
-void entSurf(vec3 p, float mat, inout Surf s) {
-  int m = int(mat + 0.5);
-  if (m == 0) {
-    s.albedo = P_APRICOT; s.cover = 0.1; s.wrap = 0.35;
-    vec3 f = p - hHead;
-    if (f.z > 0.05 && length(f) < 0.36) entFace(f, s);
-  } else if (m == 1) {
-    float streak = vnoise(vec2(atan(p.x - hHead.x, p.z - hHead.z) * 5.0, p.y * 3.0));
-    s.albedo = eColC; s.cover = mix(0.78, 0.95, streak);
-    s.ink = max(smoothstep(0.12, 0.0, abs(fract(streak * 3.0) - 0.5)) * 0.55, browInk(p - hHead));
-  } else if (m == 2) {
-    s.albedo = eColA; s.cover = 0.84;
-    float belt = abs(p.y - hHip.y - 0.1) - 0.03;
-    if (belt < 0.0) {
-      bool buckle = abs(p.x - hHip.x) < 0.04 && p.z > hHip.z;
-      s.albedo = buckle ? P_MUSTARD : P_UMBER; s.cover = 0.95;
-    }
-    s.ink = penLine(belt) * 0.9;
-    float low = step(p.y, hHip.y + 0.06);
-    float trim = p.y - hemY() - 0.04;
-    if (trim < 0.0 && low > 0.5) { s.albedo = eColB; s.cover = 0.9; }
-    s.ink = max(s.ink, penLine(trim) * low * 0.8);
-    float fold = penLine(sin(atan(p.x - hHip.x, p.z - hHip.z) * 3.0 + 1.3) * 0.05);
-    s.ink = max(s.ink, fold * low * smoothstep(hemY() + 0.12, hemY() + 0.05, p.y) * step(0.0, trim) * 0.4);
-  } else if (m == 3) { s.albedo = P_STONE; s.cover = 0.72; }
-  else if (m == 4) {
-    vec3 foot = length(p - hFootL) < length(p - hFootR) ? hFootL : hFootR;
-    float along = dot(p - foot, normalize(kneeOf(sign(foot.x)) - foot));
-    float tall = eExtra > 2.5 && !glossator() ? 0.24 : 0.19;
-    s.albedo = P_UMBER; s.cover = 0.86;
-    if (along > tall - 0.014) { s.albedo = P_BARK; s.cover = 0.8; }
-    s.ink = penLine(along - tall + 0.014) * 0.8;
-    float sole = p.y - (foot.y - 0.05);
-    if (sole < 0.0) { s.albedo = INK_DARK; s.cover = 0.9; }
-    s.ink = max(s.ink, penLine(sole) * 0.9);
-    if (eExtra > 2.5 && !glossator() && along > 0.06 && along < tall - 0.03 && p.z > foot.z && abs(p.x - foot.x) < 0.035) s.ink = max(s.ink, penLine((fract(along * 30.0) - 0.5) * 0.033) * 0.7);
-  }
-  else if (m == 5) {
-    s.albedo = eColB; s.cover = 0.86;
-    if (eExtra > 0.5 && eExtra < 1.5 && p.y < hChest.y) { s.albedo = P_CREAM; s.cover = 0.14; }
-  } else if (m == 6) { s.albedo = P_SLATE; s.cover = 0.1; s.ink = 0.0; }
-  else if (m == 7) { s.albedo = P_BARK; s.cover = 0.8; }
-  else if (m == 9) {
-    vec3 sq = p - hHandL - vec3(-0.05, 0.02, 0.07);
-    float r = length(sq.xy * vec2(1.0, 0.86));
-    s.albedo = r < 0.06 ? P_SLATE : eColB;
-    s.cover = r < 0.06 ? 0.2 : 0.86;
-    s.ink = max(penLine(r - 0.2) * 0.9, penLine(r - 0.06) * 0.7);
-  }
-  else if (m == 10) {
-    // brushwild-online: cloak cloth with folds and a hem line; a house cloak has a paper band.
-    s.albedo = eColB; s.cover = 0.88;
-    float cut = cloakOf();
-    float up = p.y - cloakHem(cut).y;
-    s.ink = penLine(sin((p.x - hChest.x) * 26.0 + 0.6) * 0.035) * 0.35 * smoothstep(0.4, 0.05, up);
-    if (cut > 3.5) {
-      float band = abs(up - 0.11) - 0.036;
-      if (band < 0.0) { s.albedo = P_CREAM; s.cover = 0.2; s.ink = 0.0; }
-      s.ink = max(s.ink, max(penLine(band) * 0.9, penLine(up - 0.045) * 0.8));
-    } else if (cut < 2.5) {
-      s.ink = max(s.ink, penLine(up - 0.045) * 0.65);
-    }
-  }
-  else if (m == 11) { s.albedo = INK_DARK; s.cover = 0.92; }
-  else { s.albedo = P_SKY; s.cover = 0.1; s.glow = 1.0; }
-}
+${HUMANOID_SURF}
 `,
 });

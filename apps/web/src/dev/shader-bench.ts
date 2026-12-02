@@ -38,6 +38,16 @@ const mesh = params.get('mesh') === '1';
 const abRounds = Number(params.get('ab') ?? 0);
 /** `?abwalk=1`: the A/B's frames walk (the static shadow layer is rebuilt as the focus moves), instead of standing. */
 const abWalk = params.get('abwalk') === '1';
+/** `?meshfigs=1` (issue 338 P1): the baked humanoid meshes draw the figures they cover (debug kit; needs VITE_DEBUG_TOOLS). */
+const meshFigs = params.get('meshfigs') === '1';
+/**
+ * `?abfigs=<rounds>` (with `meshfigs=1`): after the run, the mesh figures off and on in turn (off, on, on, off per two
+ * rounds), from where the run ended: 120 whole frames back to back timed to a sync (the GPU busy, its clock up), then 60
+ * with the renderer's GPU timers (the entity pass's ms), in one page, as the GPU's clock moves too much between runs.
+ */
+const abFigs = Number(params.get('abfigs') ?? 0);
+/** `?wardens=1`: every humanoid in the warden's kit (the look the meshes cover), not warden, emberwright, strider. */
+const wardens = params.get('wardens') === '1';
 
 declare global {
   interface Window {
@@ -202,6 +212,11 @@ async function main(): Promise<unknown> {
   const made = now();
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
   const r = view.renderer;
+  if (meshFigs) {
+    current = 'mesh figures';
+    const { useMeshFigures } = await import('../features/debug/mesh-figures');
+    await useMeshFigures(view, ['humanoid']);
+  }
   // Programs made by this tree's renderer carry their names.
   const named = (): void => {
     for (const p of (gl as any).programList ?? []) {
@@ -228,6 +243,8 @@ async function main(): Promise<unknown> {
   if (typeof r.ready === 'function') while (!r.ready()) await nextFrame();
   // With mesh props too, setMeshProps below waits for the mesh terrain's programs for them (not the prop march's).
   if (mesh && (!meshProps || still)) while (!view.meshTerrainInfo()?.linked) await nextFrame();
+  const meshes = meshFigs ? (view as any).frame.meshFigures : null;
+  if (meshes) while (!meshes.ready()) await nextFrame();
   named();
   const warmed = now();
   if (dump) {
@@ -238,11 +255,11 @@ async function main(): Promise<unknown> {
 
   // A scene: Hearthmere's plaza at noon with a few figures, the camera walking.
   const entities: any[] = [];
-  const cls = ['warden', 'emberwright', 'strider'];
+  const cls = wardens ? ['warden'] : ['warden', 'emberwright', 'strider'];
   for (let i = 0; i < 12; i++) {
     const beast = creatures && i % 2 === 1 && i !== 5;
     const e = beast ? makeEntity('monster', CREATURES[(i >> 1) % CREATURES.length]) : makeEntity('player', 'humanoid');
-    const look = CLASS_LOOKS[cls[i % 3] as string];
+    const look = CLASS_LOOKS[cls[i % cls.length] as string];
     if (!beast) {
       e.extra = look.kit;
       e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], look.pencils[2]];
@@ -362,6 +379,38 @@ async function main(): Promise<unknown> {
     (on ? ab.mesh : ab.base).push(+((now() - a0) / 120).toFixed(3));
     await nextFrame();
   }
+  type Side = { frame: number[]; entities: number[] };
+  const abf: { base: Side; mesh: Side } | null =
+    meshes && abFigs > 0 ? { base: { frame: [], entities: [] }, mesh: { frame: [], entities: [] } } : null;
+  for (let k = 0; abf && k < abFigs * 2; k++) {
+    const on = k % 4 === 1 || k % 4 === 2;
+    view.useMeshFigures(on ? meshes : null);
+    for (let i = 0; i < 10; i++) {
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+      await nextFrame();
+    }
+    sync();
+    const a0 = now();
+    for (let i = 0; i < 120; i++) {
+      step(false);
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+    }
+    sync();
+    const side = on ? abf.mesh : abf.base;
+    side.frame.push(+((now() - a0) / 120).toFixed(3));
+    view.profile(true, 'fence');
+    for (let i = 0; i < 60; i++) {
+      step(false);
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+      await nextFrame();
+    }
+    side.entities.push(+(view.readProfile() as any).gpu.entities.toFixed(3));
+    view.profile(false);
+  }
+  if (meshes) view.useMeshFigures(meshes);
   // Each figure's warm-up (`--warm=1`): its first draw into the figure target, once it is linked, timed to a sync.
   const warms: { id: string; linkWaitMs: number; ms: number }[] = [];
   if (warmEach) {
@@ -391,10 +440,12 @@ async function main(): Promise<unknown> {
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
     meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshProps?.stats } } : null,
+    meshFigures: meshes ? meshes.count : null,
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,
     ab,
+    abFigs: abf,
     slowFrames: frameMs.map((ms, i) => [i, ms]).filter(([, ms]) => (ms as number) > 50),
     records: (named(), records).map((x) => ({
       label: x.label,

@@ -441,6 +441,9 @@ export class EntityPass {
     batches.forEach(this.drawBatch);
     // brushwild-online: then the figures cached in the sprite cache, composited from their cells.
     sprites?.draw(frame.far);
+    // brushwild-online: figures drawn as baked part meshes (debug only, ../../../baked/figure-pass.ts, issue 338), timed
+    // with the figures.
+    frame.meshFigures?.draw(gl, frame, applyFrame, target.height);
     cur.target = cur.frame = cur.applyFrame = null;
     // brushwild-online: worn and dropped items, rasterized into the same target (../../../gear/pass.ts).
     frame.passTimer?.end();

@@ -10,6 +10,7 @@ import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
+import type { MeshFigures } from './baked/figure-pass';
 import type { DungeonGen } from './dungeon-ground';
 import type { MeshWorld } from './terrain-mesh/pass';
 import { dropBlip, putDropBeams } from './drop-beams';
@@ -316,6 +317,7 @@ export class PencilView {
       gear: this.gear,
       meshProps: null as MeshPropsPass | null,
       sprites: this.sprites,
+      meshFigures: null as MeshFigures | null,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
@@ -491,6 +493,15 @@ export class PencilView {
    */
   wantFigures(ids: Iterable<string> | null): void {
     this.renderer.want(ids);
+  }
+
+  /**
+   * Debug only (issue 338): from now on the figures `pass` covers are drawn by it, as baked part meshes, instead of
+   * raymarched; null goes back to raymarching every figure. Its program joins the warm-up list.
+   */
+  useMeshFigures(pass: (MeshFigures & { warm(): unknown }) | null): void {
+    this.frame.meshFigures = pass;
+    if (pass && !this.renderer.warmExtra.includes(pass.warm())) this.renderer.warmExtra.push(pass.warm());
   }
 
   /** The share of `warmNext()`'s programs drawn at least once (0 to 1); 0 before the first frame. */
@@ -821,6 +832,8 @@ export class PencilView {
     this.batches.forEach(resetBatch);
     this.gear.begin();
     this.gear.still = this.renderer.quality === 'low';
+    const meshes = f.meshFigures;
+    meshes?.begin();
     const sprites = this.sprites;
     const ent = this.renderer.targets.ent;
     sprites.begin(cam, ent.width, ent.height, scene.time, p, scene.target);
@@ -870,14 +883,30 @@ export class PencilView {
 
       // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
       const item = e.archetype === 'gear_item';
+      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 geared + 128 helm + 16384 hair style +
+      // 131072 cloak.
+      const dressed = e.kind === 'player' || e.kind === 'npc';
+      const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
+      const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      const rank = e.kind === 'monster' ? e.rank : 0;
+      // Debug only: a figure the mesh pass covers is drawn by it (baked/figure-pass.ts). It draws no worn gear yet, so a
+      // player with an outfit stays raymarched.
+      const meshed =
+        meshes !== null &&
+        !item &&
+        !(e.kind === 'player' && e.outfit) &&
+        meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
-      if (!item && !this.renderer.entityPass.ready(e.archetype)) continue;
+      if (!item && !meshed && !this.renderer.entityPass.ready(e.archetype)) continue;
       // A figure goes to the sprite cache, which decides below how it is drawn (live past its last slot). A flat mark
       // on the ground (story-props.js) is always marched: a moved picture's depth would sink it into the ground.
       const onGround = e.archetype === 'story_mark';
       let d: Float32Array = this.aloneData;
       let o = 0;
-      if (!item) {
+      if (meshed) {
+        o = meshes.add();
+        d = meshes.data;
+      } else if (!item) {
         o = onGround ? -1 : sprites.add(e);
         if (o >= 0) d = sprites.stage;
         else {
@@ -899,7 +928,6 @@ export class PencilView {
       d[o + 8] = e.seed;
       d[o + 9] = e.flash;
       d[o + 10] = e.shade;
-      const rank = e.kind === 'monster' ? e.rank : 0;
       d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0) + RANK_FLAG * rank;
       const t = e.tint;
       const k = t ? 0.45 : 0;
@@ -914,15 +942,11 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
-      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 geared + 128 helm + 16384 hair style +
-      // 131072 cloak.
-      const dressed = e.kind === 'player' || e.kind === 'npc';
-      const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
-      d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      d[o + 23] = spare;
       if (item) {
         this.gear.alone(e.extra, e.gear, d, o);
         alone++;
-      } else if (d !== sprites.stage && e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
+      } else if (!meshed && d !== sprites.stage && e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
     }
 
     // Live figures go to their archetype's batch; worn gear follows what is drawn (a cached figure's pose is the one
@@ -938,7 +962,7 @@ export class PencilView {
       }
       if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, sprites.drawn, o);
     }
-    this.figuresDrawn = alone + overflow + staged;
+    this.figuresDrawn = alone + overflow + staged + (meshes?.count ?? 0);
 
     f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
     for (let i = 0; i < f.casterCount; i++) {

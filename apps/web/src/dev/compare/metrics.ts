@@ -232,7 +232,10 @@ export function cropPlane(p: Plane, r: Rect): Plane {
 
 // ---- metrics ---------------------------------------------------------------------------------------------------------
 
-/** Mean absolute depth difference inside `mask`, and the largest one. Depths in world metres. */
+/**
+ * Mean absolute depth difference inside `mask`, and the largest one. Depths in world metres; a pixel with no depth on
+ * either side (NaN: no figure there, as a shadow or a line beside it) is left out.
+ */
 export function depthDiff(a: Plane, b: Plane, mask: Uint8Array): { mean: number; max: number } {
   same(a, b);
   let sum = 0;
@@ -241,6 +244,7 @@ export function depthDiff(a: Plane, b: Plane, mask: Uint8Array): { mean: number;
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
     const d = Math.abs((a.data[i] as number) - (b.data[i] as number));
+    if (!Number.isFinite(d)) continue;
     sum += d;
     if (d > max) max = d;
     n++;

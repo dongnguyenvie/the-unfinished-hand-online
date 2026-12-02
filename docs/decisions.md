@@ -1,5 +1,68 @@
 # Decisions
 
+## Baked figure meshes, P1: one figure drawn as meshes (issue 338, 2026-12-02)
+
+Phase P1 of issue 338: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear, rank 0) drawn
+from its baked part meshes in place of the raymarched figure. Debug only: `__debug.meshFigures(['humanoid'])`, the
+compare harness (`--path=figures`) and `shader-bench --meshfigs=1` turn it on; the raymarched path stays the default and every figure the
+meshes do not cover stays raymarched. Numbers: [performance.md](performance.md#baked-figure-meshes-p1-issue-338-2026-12-02).
+
+- **Pass and file.** `packages/renderer-three/src/pencil/baked/figure-pass.ts` (`MeshFigurePass`, the gear pass's
+  template: one instanced draw of every part, the instance floats of the raymarched figure) draws into the entity
+  target after the raymarched figures and the sprite cache. `apps/web/src/features/debug/mesh-figures.ts` loads it,
+  dynamically, from `apps/web/src/assets/models/humanoid-sword.glb` (the P0b proposal's ship location, imported with
+  `?url`; copied there from the bake by hand, shape `5fe1def4fa2c`). No production module imports either.
+- **Placement is SKELETON's code.** The vertex shader runs `basePose()` on the instance floats and the figures' time
+  on twos, as the raymarched figure and the worn gear do, and puts each part in its joint frame (`parts.ts`). No
+  skinning and no blend piece: the parts are closed (the bake caps each inside its neighbour), so a limb turned about
+  its shoulder or knee (the centres of the sleeve's and the leg's round ends) stays closed through the depth test. The
+  one blend is the torso's: chest and hip vertices shear between the hip's and the chest's moves, as the SDF's taper
+  from hip to chest does. A limb stretches along its length as the SDF's taper does; a hand turns with its arm (a
+  sphere, so its look does not change); the boot's shaft follows the shin while its toe stays level. The motion the
+  bake did not see (ponytail, scarf tail, skirt wave) is added where the SDF adds it.
+- **The legs are baked whole.** P0b cut every part where another one covers it at rest (the owner split), which left
+  the leg only the short ring between the skirt and the boot's cuff. The leg's axis ends 6 cm above the foot and the
+  boot's shaft starts at the foot, so a stride lifts the leg out of the shaft, and a cut leg left a gap there (the
+  boot looked tall, the shin missing). entMap joins the legs to the boots and the skirt by a plain `min`, so the bake
+  now gives each leg its own whole taper (`wholeOf` in `apps/web/src/dev/bake-models.ts`: field, bounds, material and
+  normal), and the depth test draws the union in any pose. Parts joined by `smin` (torso, skirt, sleeves) stay cut.
+- **Shading is the SDF figure's.** The fragment shader runs `entPose()` and the humanoid's own `entSurf` (split out
+  of `humanoid.js` as `HUMANOID_POSE` and `HUMANOID_SURF`, so both paths compile the same text) and then entities.js's
+  lighting and pencil lays line for line, writing the same colour and aux (distance, ghost, line) and the same depth
+  (distance over far).
+- **Lines.** The outline is the back faces of a hull pushed out by 0.75 of the raymarched contour width `w` (the gear
+  pass's method), with the SDF's pressure noise. The inner lines (an arm over the chest, the blade over the skirt) are
+  the front faces of a hull pushed out by 0.42 `w` and set back 1.5 `w` from the depth of the surface it was pushed out
+  of, so they show only over a surface well behind. Its own depth would not do: where a part is seen at a grazing
+  angle (the blade pointing at the camera) the pushed-out point lies far nearer along the ray than the surface, and
+  the first try inked the whole blade. The faint second stroke beside the contour (entities.js `again`, from 1.2 `w`
+  to 1.85 `w` where a noise lets it through) is the back of a hull pushed out by 1.75 `w`, held off the outline by
+  one pushed out by 1.275 `w` that writes depth only: six draws in all.
+- **Half a pixel fatter, as the SDF.** The raymarched figure takes a ray within half a pixel of its surface as a hit
+  (`d < 0.5 pix t`), so its body is half a pixel fatter than its SDF and its contour starts there. The mesh body is
+  pushed out by the same half pixel. Near the camera it is a millimetre; at 24 m, where the contour is 1.6 px wide,
+  it is a third of the line, and without it the mesh's far outline was twice as thick (IoU 0.957 to 0.969, ΔE 11 to
+  4.6 on the far turntable).
+- **Level of detail as the sprite cache's.** A figure under about 60 px across gets one shade lay of the two
+  (`sprite-cache.ts` measure, entities.js `vLod`); the vertex shader works out the same size from the humanoid's
+  bound. A meshed figure is never put in the sprite cache: it is cheap to draw every frame.
+- **The hip's 15 mm (P0b) is fixed in the SDF.** The skirt's hem wave now fades out within 2 to 10 cm of the skirt's
+  axis (`humanoid.js`), where `atan` has no direction and the field was not a distance. Hip level 0 went from 14.9 to
+  4.2 mm at worst (p99 3.0 mm). The raymarched look changes only under the skirt, near its axis. P2's
+  `humanoid-*.glb` were baked before this (their shape hash covers `entMap`'s source): its drawing half re-bakes them.
+- **Compare: thresholds kept.** On the full kit-0 subset 33 of 40 pass every default bar. SSIM and ink chamfer pass
+  in all 40. IoU misses only at 24 m (a0, a6, a7: 0.9665 to 0.9676), where a one-pixel edge shift on a figure about
+  100 px tall costs about 0.03 while chamfer is 0.013 px and SSIM 0.99. The rest are ΔE, which is not one of the
+  task's bars. The bars were not tuned; the misses are explained in performance.md.
+- **Known differences.** The raymarched figure is cut at its bound sphere (humanoid `boundR` 1.08): mid-swing the
+  sword's last 10 to 15 cm lie outside it and are not drawn; the mesh draws the whole blade. The attack poses still
+  pass the compare (IoU 0.9713 to 0.9720); the bound stays as it is (a wider one marches more pixels for every
+  humanoid). Not built: the rank rim (rank 0 only); level 1 (no level of detail yet: P0b's
+  level 1 of the hip is now 46 mm off, a simplifier artefact to look at before using it); worn gear on a meshed
+  figure (a player with an outfit stays raymarched). A seam vertex is found as one whose normal equals its outline
+  normal (the bake gives a cap its mesh normal); a few surface vertices match too and get the seam's 4 mm depth
+  bias, which does not show.
+
 ## Mesh terrain with mesh props: one shadow map for both (issue 338, P4a with P4b, 2026-12-02)
 
 With both debug flags on (`__debug.meshTerrain(true)` and `?meshProps` / `PencilView.setMeshProps(true)`), the mesh
@@ -237,6 +300,7 @@ draws them yet (P1 places the parts from `SKELETON`). Numbers: [performance.md](
 - **Known error: the hip.** Its level 0 is 15 mm off at worst (p99 10 mm, every other part 2.5 to 3.8 mm). The skirt's
   hem wave uses `atan(sp.x, sp.z)`, which has no direction on the skirt's axis, so near the underside centre the SDF
   is not a distance there and the check reads the field, not the mesh. A fix belongs in the SDF (or a mask) if P1 sees it.
+  P1 fixed it in the SDF (4.2 mm, see the P1 entry above).
 
 ## Sound in the iPhone home-screen app (2026-12-02)
 
