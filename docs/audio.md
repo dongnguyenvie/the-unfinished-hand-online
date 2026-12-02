@@ -41,9 +41,21 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
   state after a call, Siri, the app switcher or a screen lock; a `statechange` to it or to `suspended`, a
   `visibilitychange`, `pageshow` and `focus` try again while the page is visible and not muted), and starts one silent
   sample inside the gesture, which some iOS versions need to unlock Web Audio. Where `navigator.audioSession` exists
-  (Safari 16.4+) its type is `playback`: the game plays like media, so **the ring/silent switch no longer mutes it;
+  (Safari 16.4+) its type is `playback`, set again on every return: the game plays like media, so **the ring/silent switch no longer mutes it;
   the in-game mute and volume do**, and the game's sound can pause another app's music. Nowhere else does any of this
   do anything.
+- **Repair.** iOS can hand back a context that says `running` while its clock stands still, or whose `resume` never
+  settles ([decisions](decisions.md), "Sound lost after coming back"). The 120 ms timer therefore compares the context's
+  `currentTime` with the last tick's while the page is visible and not muted (two comparisons when healthy):
+  1. the clock stands still for 0.5 s while `running`, or a resume takes 1.5 s: `suspend`, and `resume` 0.24 s later;
+  2. still nothing: it stops and waits. A gesture retries `resume` if the context is not running; if that fails too, or
+     if it claims to run, the gesture closes it and builds a new one (`reboot`: kit, music and ambience on the new clock,
+     same mix and place), at most 3 times per return to the page. The old one is closed first: never two at once.
+
+  Step 1 is also taken once, without waiting for a frozen clock, when the system interrupted the sound or the page was
+  frozen before its own suspend: the context may then be silent although its clock moves. While the clock stands still
+  `play` drops sounds, so they do not all start at once later. `pnpm --filter web test:audio` plays all of this on a fake
+  `AudioContext`.
 - **Hidden tab and mute.** The master fades to 0, nothing is scheduled and `play` drops every sound. 0.4 s later,
   once the fade is out, the `AudioContext` is suspended, so the audio thread (the reverb, the music and ambience
   voices) stops working for silence; it resumes when the tab is shown or the sound is turned on again

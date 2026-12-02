@@ -1,6 +1,6 @@
 // Vendored from procedural-rpg src/audio/audio.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 // Kept close to upstream; the TypeScript wrapper is ../engine.ts (docs/audio.md). Changes from upstream:
-// - `createAudio(game, extra)` takes extra sounds and returns {boot, wake, tick, trigger, setMix, remix, kit}
+// - `createAudio(game, extra)` takes extra sounds and returns {boot, reboot, wake, tick, trigger, setMix, remix, kit}
 //   instead of subscribing to a game event bus; `trigger` returns how many voices it started.
 // - the game is read as {listener: {x, z, yaw}, world, env, hour, scape, paused, dead}; sounds are placed and panned
 //   around the listener, and any payload may carry `at`, `gain` and `delay`.
@@ -11,6 +11,7 @@
 // - the land's colour comes from `game.scape` (../scapes.ts): calmer towns (`density`, `gain`), a `deep` mood with
 //   minor chords, drips and a low rumble underground.
 // - the per-tick water probe loops by index (no iterator objects).
+// - `reboot` closes the context and builds the kit, music and ambience on a new one (iOS, ../engine.ts).
 // - a `battle` mood for boss fights (it starts at once, its pad swells fast) and a drum pulse (`scape.drums`).
 const LEVELS = { master: 1, sfx: 1, music: 0.6, ambience: 0.55, ui: 1 };
 const MAX_VOICES = { sfx: 24, chime: 32, music: 48, ambience: 16, ui: 16 };
@@ -464,6 +465,19 @@ export function createAudio(game, extra = {}) {
     wake();
   }
 
+  // The mix and the game state are read anew; everything that counted on the old clock starts over.
+  function reboot() {
+    const old = kit;
+    kit = music = ambience = null;
+    lastTick = 0;
+    nextFree.clear();
+    if (old) {
+      old.master.disconnect();
+      old.ctx.close()?.catch?.(() => {});
+    }
+    boot();
+  }
+
   function wake() {
     const ctx = kit && kit.ctx;
     if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume()?.catch?.(() => {});
@@ -536,6 +550,7 @@ export function createAudio(game, extra = {}) {
 
   return {
     boot: () => safely(boot),
+    reboot: () => safely(reboot),
     wake: () => safely(wake),
     tick,
     trigger,
