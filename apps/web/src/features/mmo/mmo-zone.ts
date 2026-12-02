@@ -461,6 +461,8 @@ export interface ZoneDebugHooks {
   quests(): object;
   moveTo(x: number, z: number): void;
   where(): { x: number; z: number };
+  /** Writes the drawn hero's x and z, the camera's x and z (what it looks at), the corrections and the tick (`__debug.pose`). */
+  pose(out: Float64Array): void;
   /** A world point `y` above the ground at (x, z) in client pixels; -1 when it is off screen (flows tap with it). */
   screenAt(x: number, z: number, y: number): { sx: number; sy: number };
   /** Targets the entity in `slot`; false when it is not in view. */
@@ -2424,6 +2426,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       quests: () => ({ ...quests.state(), props: storyIds() }),
       moveTo: (x, z) => walkTo(x, z),
       where: () => ({ x: scene.player.x, z: scene.player.z }),
+      pose: (out) => {
+        out[0] = scene.player.x;
+        out[1] = scene.player.z;
+        out[2] = view.camera.target[0] ?? 0;
+        out[3] = view.camera.target[2] ?? 0;
+        out[4] = corrections;
+        out[5] = currentTick;
+      },
       screenAt: (x, z, y) => {
         const r = canvas.getBoundingClientRect();
         const seen = view.project(x, ground(x, z) + y, z, at);

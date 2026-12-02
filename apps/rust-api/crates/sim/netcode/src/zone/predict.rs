@@ -31,8 +31,9 @@ use crate::input::InputFrame;
 use crate::zone::entity::{ZEntity, ZKind, ZoneQuant, zflags};
 use crate::zone::replica::ZReplica;
 
-/// Inputs kept for replay (1.6 s at 20 Hz).
-pub const PREDICT_RING: usize = 32;
+/// Inputs kept for replay (3.2 s at 20 Hz): the lead, which a late server leaves up to 2 s too long
+/// (`LeadController`), and a round trip.
+pub const PREDICT_RING: usize = 64;
 /// Errors up to this (world units), or up to half a tick's walk when that is more, are not
 /// corrected: the prediction goes on and closes `DRIFT` of them a reconcile, less than a pixel.
 const SNAP_EPSILON: f32 = 0.15;

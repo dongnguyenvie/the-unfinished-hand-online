@@ -10,6 +10,88 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## A long straight run (2026-12-03)
+
+The owner, on a phone: running straight for about 30 s, the hero stops for a moment and runs on. Causes and fix:
+[decisions.md](decisions.md) "A run stopped when the clock corrected itself". Every cell is **before → after** (`main` at
+`f0d89556` → the branch; the server is the same in both).
+
+**In the browser.** `E2E_RELEASE=1 pnpm e2e straight-run --headed` (`RUN_STRICT=0` on `main`, which got the flow for the
+run): Mac mini M4, 60 Hz, headed Chrome 157 on the real GPU, the production bundle, 75 s a scene, a level 30 hero that
+never lets go of W or of the touch stick, on a way across the zone that nothing blocks. `4x`, `6x`: the page's CPU slowed
+(the worker's is not). A **stand** is the time in which the drawn hero came no farther while the frames went on. `quiet`:
+the link silent for 900 ms at 0.3, 25 and 45 s; `server-late`: the game server's process stopped for 700, 1000 and
+300 ms at 12, 35 and 55 s. Units differ with the mount's rolled speed and the water on the way (a hero wades slower).
+
+| scene | profile | units run | longest frame ms | frames over 50 ms | longest stand ms | steps back |
+| --- | --- | --- | --- | --- | --- | --- |
+| hearthmere-w-mount-low | cold | 531 → 640 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| hearthmere-w-mount-low | warm | 531 → 640 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| hearthmere-n-foot-low | cold | 461 → 462 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| hearthmere-s-mount-auto | cold | 590 → 529 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| larkmeadow-e-mount-low-4x | cold | 519 → 557 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| larkmeadow-n-mount-auto-6x | cold | 458 → 517 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| kitefield-w-mount-low-6x | cold | 462 → 462 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| kitefield-s-foot-auto-4x | cold | 303 → 303 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| phone-hearthmere-e-mount-auto-4x | cold | 555 → 667 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| phone-hearthmere-e-mount-auto-4x | warm | 555 → 667 | 19 → 83 | 0 → 1 | 0 → 83 | 0 → 0 |
+| phone-larkmeadow-w-foot-low-6x | cold | 473 → 501 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| phone-wide-kitefield-n-mount-low-4x | cold | 557 → 557 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 |
+| phone-kitefield-w-mount-low-4x-quiet | cold | 606 → 462 | 19 → 19 | 0 → 0 | 768 → 0 | 16 → 0 |
+| phone-hearthmere-w-mount-low-4x-server-late | cold | 530 → 574 | 19 → 19 | 0 → 0 | 818 → 0 | 27 → 0 |
+| larkmeadow-w-foot-low-server-late | cold | 478 → 520 | 19 → 19 | 0 → 0 | 817 → 0 | 27 → 0 |
+
+- **Nothing in the rendering stops the run here.** Before the fix too, no scene had a frame over 19 ms: three zones, cold
+  and warm shader cache, Low and Auto, on foot and mounted, 4x and 6x, phone sizes. A ground chunk takes
+  about 1.3 ms (3.5 ms at p95; timed in Node), two a frame. A Chrome trace of 45 s of the first desktop and phone scene has no main-thread task over 50 ms.
+- **The stands come about 11 to 13 s after the server was late** (5 s after the quiet link at the start), not at a place or
+  after a distance.
+- **One frame of about 83 ms** showed twice in some 50 runs (once on each build, at another time and place, no script and no
+  first draw in it). Not traced, not caused by the run.
+- **`pnpm perf:compare`**, main → branch, 60 s a scene: no regression past the thresholds (60 fps and no frame over 50 ms in
+  all six scenes on both).
+
+**In simulation.** `cargo test --release -p rb_game_room --test own_hero -- --nocapture`: a real `ZoneRoom` and
+`ZoneClient`, 80 ms + 0-30 ms jitter each way, one 20 s straight leg on foot, scored after 5 s. A **leap** is how much
+longer one drawn step was than its time asks.
+
+| quiet | for ms | when | longest stand ms | longest leap (units) | corrections |
+| --- | --- | --- | --- | --- | --- |
+| the link | 250 | once, 3 s after the welcome | 199 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 250 | once, after 9 s | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 250 | every 4 s | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 700 | once, 3 s after the welcome | 651 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 700 | once, after 9 s | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 700 | every 4 s | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 1000 | once, 3 s after the welcome | 801 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 1000 | once, after 9 s | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the link | 1000 | every 4 s | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the client's thread | 250 | once, 3 s after the welcome | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the client's thread | 250 | once, after 9 s | 0 → 0 | 1.06 → 0.16 | 0 → 0 |
+| the client's thread | 250 | every 4 s | 0 → 0 | 1.07 → 0.24 | 0 → 0 |
+| the client's thread | 700 | once, 3 s after the welcome | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the client's thread | 700 | once, after 9 s | 0 → 0 | 1.11 → 0.15 | 2 → 0 |
+| the client's thread | 700 | every 4 s | 55 → 0 | 1.10 → 0.24 | 9 → 0 |
+| the client's thread | 1000 | once, 3 s after the welcome | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the client's thread | 1000 | once, after 9 s | 0 → 0 | 0.84 → 0.94 | 4 → 2 |
+| the client's thread | 1000 | every 4 s | 52 → 52 | 1.15 → 0.74 | 10 → 4 |
+| the server's thread | 250 | once, 3 s after the welcome | 0 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the server's thread | 250 | once, after 9 s | 198 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the server's thread | 250 | every 4 s | 652 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the server's thread | 700 | once, 3 s after the welcome | 198 → 0 | 0.02 → 0.01 | 0 → 0 |
+| the server's thread | 700 | once, after 9 s | 650 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the server's thread | 700 | every 4 s | 151 → 49 | 11.08 → 0.02 | 1 → 0 |
+| the server's thread | 1000 | once, 3 s after the welcome | 298 → 0 | 0.02 → 0.01 | 0 → 0 |
+| the server's thread | 1000 | once, after 9 s | 797 → 0 | 0.02 → 0.02 | 0 → 0 |
+| the server's thread | 1000 | every 4 s | 400 → 582 | 10.54 → 0.02 | 0 → 0 |
+
+- A server that loses 1 s in every 4 still holds the hero: the clock runs 5 % slower, the server 25 %.
+
+### Not covered
+
+- A real phone: its GPU, its heat and its worker's speed. The page's throttle does not reach the worker.
+- Whether the live server is late: `game_ticks_dropped_total` on the game node counts it.
+
 ## The own hero: rolls and running (2026-12-02)
 
 The owner: the roll on Space rubber-bands, worse the more it is pressed, and running fast stutters. Causes and fixes:

@@ -503,9 +503,10 @@ impl ClockSync {
 }
 pub struct LeadController { /* target, ema of lead feedback, rate */ }
 impl LeadController {
-    pub fn on_feedback(&mut self, lead_100us: i16, rtt_us: u32, jitter_us: u32, dt_us: u32);
+    pub fn on_feedback(&mut self, lead_100us: i16, clock_lead_us: Option<i32>, rtt_us: u32, jitter_us: u32, dt_us: u32);
     pub fn rate(&self) -> f32;          // local tick rate multiplier, 0.97..=1.03
-    pub fn snap_ticks(&mut self) -> i32;// non-zero once when |error| > 4 ticks: + run ticks now, − hold ticks
+    pub fn snap_ticks(&mut self) -> i32;// non-zero once: + run ticks now, − hold ticks (§5.10.3)
+    pub fn take_early(&mut self) -> u32;    // ticks a standing hero may hold
 }
 ```
 
@@ -1241,11 +1242,17 @@ Rules:
   arrival time). Target = `margin`. `error = lead − target`.
 - `LeadController`: `rate = 1 − clamp(error / ((32 + 2 × rtt / dt) × dt), −0.03, +0.03)` (smoothed, EMA α = 0.1;
   the gain spans the feedback delay of 32 packets + one RTT, docs/decisions.md): too early → run
-  slower, late → faster. `|error| > 4 × dt` → `snap_ticks` once (run extra ticks now or hold ticks), then resume:
-  at once until 120 feedbacks fell within the threshold (start, resume, ticks dropped in a background tab), after
-  that only once the error lasted 160 + rtt/dt feedbacks on the same side (a TCP retransmit spike stays in the
-  room's 32-input minimum and would snap the clock a full RTT early, then hold it back).
-- The local tick clock: `next_tick_us += dt_us / rate`. `advance` runs every due tick (≤ 4 per call; more → snap).
+  slower, late → faster. Past `|error| > 4 × dt` the client also asks its own clock: the lead of the input it sends
+  next, by `ClockSync` (`ZoneClient::clock_lead_us`). The feedback is about inputs up to 32 ticks and an RTT old, so a
+  link that was quiet for a moment reads as a late clock. An error the own clock does not see is a spike (the rate
+  follows the own clock's error); otherwise the smaller of the two counts:
+  - **late** → `snap_ticks` once (run extra ticks): at once until 120 feedbacks fell within the threshold (start, resume,
+    ticks dropped in a background tab), after that only once the error lasted 160 + rtt/dt feedbacks;
+  - **early** (a D5 shift moves every client of the room there) → the clock runs 5 % slower until it is back. Ticks are
+    held only past 40 (the room takes inputs 60 early, the prediction replays 64), and while the hero stands
+    (`take_early`), where nobody sees it; a hero that moves drops that hold.
+- The local tick clock: `next_tick_us += dt_us / rate`. `advance` runs every due tick (≤ 16 per call, a thread that slept
+  0.8 s; more are dropped and the next late error snaps at once).
   A snap's ticks are owed, not dropped: extra ticks add to `catch_up` (≤ `MAX_OWED` = 64) and run at most
   `MAX_CATCH_UP` = 4 per `advance`; held ticks add to `hold` (≤ 16). The zone client (`netcode/src/zone/client.rs`)
   does the same (it used to drop all but 4, capacity ramp in docs/decisions.md).

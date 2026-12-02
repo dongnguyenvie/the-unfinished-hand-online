@@ -26,14 +26,14 @@ use crate::zone::msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
 use crate::zone::owner::OwnerState;
-use crate::zone::predict::{OwnPredictor, PursuitTrack};
+use crate::zone::predict::{OwnPredictor, PursuitTrack, zone_input};
 use crate::zone::replica::{ZReplica, ZView};
 use crate::zone::{MAX_EVENTS_PER_TICK, ZONE_PROTO_VERSION, zone_fingerprint};
 
 const PING_EVERY_US: u64 = 250_000;
 const OUTBOX_CAP: usize = 4096;
 /// Due ticks run per `advance`; more are dropped (the lead feedback recovers).
-const MAX_DUE: u32 = 4;
+const MAX_DUE: u32 = 16;
 /// Extra (catch-up) ticks run per `advance`.
 const MAX_CATCH_UP: u32 = 4;
 /// Catch-up ticks owed at most: a snap's worth (the room's lead saturates at about 3.3 s, 65 ticks
@@ -156,6 +156,8 @@ pub struct ZoneClient {
     /// snap every 2 s, and sent its inputs late all that time (docs/decisions.md, capacity ramp).
     catch_up: u32,
     hold: u32,
+    /// Ticks held only while the hero stands (`LeadController::take_early`); dropped when it moves.
+    rest: u32,
     last_ping_us: u64,
     local: [InputFrame; LOCAL],
     input_tick: u32,
@@ -208,6 +210,7 @@ impl ZoneClient {
             next_tick_us: 0,
             catch_up: 0,
             hold: 0,
+            rest: 0,
             last_ping_us: 0,
             local: [InputFrame::default(); LOCAL],
             input_tick: 0,
@@ -248,6 +251,7 @@ impl ZoneClient {
         self.lead.reset();
         self.catch_up = 0;
         self.hold = 0;
+        self.rest = 0;
         self.last_ping_us = now_us;
         self.transfer = None;
         self.away = false;
@@ -513,6 +517,7 @@ impl ZoneClient {
         self.acked_input = tick;
         self.catch_up = 0;
         self.hold = 0;
+        self.rest = 0;
         self.render_q8 = 0;
         self.render_clock = RenderClock::new(self.dt_us);
         self.next_tick_us = now_us + u64::from(self.dt_us);
@@ -557,6 +562,7 @@ impl ZoneClient {
         let before = self.lead.snap_pending();
         self.lead.on_feedback(
             header.lead_100us,
+            self.clock_lead_us(now_us),
             self.clock.rtt_us(),
             self.clock.jitter_us(),
             self.dt_us,
@@ -586,6 +592,18 @@ impl ZoneClient {
             }
         }
         Ok(())
+    }
+
+    /// The lead of the next input by the client's own clock: its deadline less its arrival, half a
+    /// round trip after it is due. Ticks a snap still owes or holds count as run.
+    fn clock_lead_us(&self, now_us: u64) -> Option<i32> {
+        let server_q8 = i64::from(self.clock.server_tick_q8(now_us)?);
+        let tick = i64::from(self.input_tick) + 1 + i64::from(self.catch_up)
+            - i64::from(self.hold + self.rest);
+        let until = (tick * 256 - server_q8) * i64::from(self.dt_us) / 256;
+        let sent_in = self.next_tick_us.saturating_sub(now_us) as i64;
+        let lead = until - sent_in - i64::from(self.clock.rtt_us() / 2);
+        Some(lead.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
     }
 
     /// Reconciles the prediction with the newest delta, if one came since the last time.
@@ -754,9 +772,20 @@ impl ZoneClient {
         if snap > 0 {
             self.catch_up = (self.catch_up + snap as u32).min(MAX_OWED);
             self.hold = 0;
+            self.rest = 0;
         } else if snap < 0 {
             self.hold = (self.hold + snap.unsigned_abs()).min(MAX_HOLD);
             self.catch_up = 0;
+        }
+        let input = sanitize(input);
+        let stands = !zone_input(&input).moving()
+            && self.evade.is_none()
+            && !self.predictor.dashing()
+            && self.predictor.chasing().is_none();
+        if !stands {
+            self.rest = 0;
+        } else if self.rest == 0 {
+            self.rest = self.lead.take_early();
         }
         let extra = self.catch_up.min(MAX_CATCH_UP);
         self.catch_up -= extra;
@@ -764,7 +793,9 @@ impl ZoneClient {
         let held = self.hold.min(run);
         self.hold -= held;
         run -= held;
-        let input = sanitize(input);
+        let rested = self.rest.min(run);
+        self.rest -= rested;
+        run -= rested;
         let redundancy = u32::from(self.welcome.input_redundancy).clamp(1, MAX_REDUNDANCY as u32);
         for _ in 0..run {
             self.input_tick = self.input_tick.wrapping_add(1);
@@ -836,6 +867,7 @@ impl ZoneClient {
         let snap = i64::from(self.lead.snap_ticks());
         self.catch_up = 0;
         self.hold = 0;
+        self.rest = 0;
         let run = (due as i64 + snap).clamp(0, i64::from(u32::MAX)) as u32;
         let still = InputFrame {
             buttons: 0,
