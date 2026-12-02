@@ -11,15 +11,21 @@ import { sleep } from '../lib/stack.mjs';
 /** Hearthmere's duel ground (`content/areas.json` `hearthmere_duel_ground`). */
 const GROUND = { x: -36, z: -64, r: 10 };
 
-/** Waits for a toast whose title holds `part`; returns the title. */
+/**
+ * Waits for a toast whose title holds `part`; returns the title. A toast is one slot that the next one replaces (the quest
+ * toasts of a new hero come in the same second), so it is read every 40 ms, and a line of the chat log with the same words
+ * (the game logs each refusal there too) counts as the toast having come.
+ */
 const toast = (p, part) =>
   untilTrue(
     `${p.name} to see a toast with "${part}"`,
     async () => {
       const t = (await p.snap()).hud.toast;
-      return t && t.title.includes(part) ? t.title : null;
+      if (t && t.title.includes(part)) return t.title;
+      const line = p.page.getByText(part).first();
+      return (await line.count()) > 0 ? ((await line.textContent()) ?? '').trim() : null;
     },
-    { timeoutMs: 10_000, everyMs: 200 },
+    { timeoutMs: 10_000, everyMs: 40 },
   );
 
 /** Debug teleport takes whole world units. */
