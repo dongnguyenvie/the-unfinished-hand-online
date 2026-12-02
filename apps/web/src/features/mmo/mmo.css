@@ -1205,6 +1205,7 @@ body.touch .mmo-detail.mmo-sheet {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  max-height: 55vh; /* no svh (before Chrome 108 and iOS 15.4: in-app browsers of older phones) */
   max-height: 55svh;
   margin: 0 -6px -12px;
   padding: 8px 12px 12px;
@@ -1253,13 +1254,20 @@ body.touch .mmo-sheet .mmo-diff small {
      on the left, the two cards on the right. */
   body.touch .mmo-detail.mmo-sheet {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    /* The left column is never narrower than its row of buttons, and the buttons' row never taller than they are: the
+       cards span both rows, and their height belongs to the second. */
+    grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr;
     align-content: start;
     gap: 4px 16px;
+    max-height: 48vh;
     max-height: 48svh;
   }
   body.touch .mmo-sheet > .mmo-actions {
     grid-area: 1 / 1;
+  }
+  body.touch .mmo-sheet > .mmo-actions .btn {
+    white-space: nowrap;
   }
   body.touch .mmo-sheet > .mmo-diff {
     grid-area: 2 / 1;
