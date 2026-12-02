@@ -112,6 +112,13 @@ fn median(v: &mut [u32]) -> u32 {
     }
 }
 
+/// The least lead the controller keeps, µs. The worst of the last 32 inputs arrives this much
+/// before its tick, so a timer or a frame a few ms late does not make it miss the tick. It was
+/// 2 ms, which the browser's own timers use up: inputs then sat just past the deadline for
+/// seconds, until the rate (3 % at most) had caught up (docs/decisions.md). The own hero is
+/// predicted, so nobody feels the extra lead.
+const LEAD_MIN_US: u32 = 10_000;
+
 const ALPHA: f32 = 0.1;
 const MAX_ADJUST: f32 = 0.03;
 /// `rate = 1 − error / ((GAIN_TICKS + 2 × rtt / dt) × dt)`. The lead feedback is a minimum over
@@ -149,7 +156,7 @@ impl Default for LeadController {
         Self {
             rate: 1.0,
             error_us: 0,
-            target_us: 2000,
+            target_us: LEAD_MIN_US as i32,
             snap: 0,
             cooldown: 0,
             over: 0,
@@ -159,7 +166,7 @@ impl Default for LeadController {
 }
 
 impl LeadController {
-    /// Target = `max(2 ms, 2 × jitter)`; `error = lead − target`. Too early (positive error) →
+    /// Target = `max(LEAD_MIN_US, 2 × jitter)`; `error = lead − target`. Too early (positive error) →
     /// run slower; late → faster. `|error| > 4 × dt` snaps: at once while the clock settles
     /// (the start estimate), then once it has lasted longer than a spike can (`SNAP_AFTER` + one RTT of feedbacks): on TCP a lost segment holds the inputs
     /// about one RTT, the room's minimum keeps that for 32 inputs, and snapping on it ran the
@@ -167,7 +174,7 @@ impl LeadController {
     /// rate holds.
     pub fn on_feedback(&mut self, lead_100us: i16, rtt_us: u32, jitter_us: u32, dt_us: u32) {
         let dt = dt_us.max(1) as i32;
-        self.target_us = (2 * jitter_us).max(2000).min(i32::MAX as u32) as i32;
+        self.target_us = (2 * jitter_us).max(LEAD_MIN_US).min(i32::MAX as u32) as i32;
         let lead_us = i32::from(lead_100us) * 100;
         let error = lead_us - self.target_us;
         self.error_us = error;

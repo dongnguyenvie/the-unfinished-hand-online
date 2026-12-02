@@ -1,5 +1,66 @@
 # Decisions
 
+## The own hero does not stutter: rolls and running (2026-12-02)
+
+The owner: the roll on Space often rubber-bands, worse the more it is pressed; running fast stutters too; the client
+must feel good before it is strict. Measured first, with a real room and client over a simulated link
+(`game/room/tests/own_hero.rs`) and in the browser (`pnpm e2e own-hero`);
+[performance.md](performance.md#the-own-hero-rolls-and-running-2026-12-02) has the numbers. It changes the wire
+(`ZONE_WIRE_FINGERPRINT` …001d, `ZONE_RULES_VERSION` 3): **the server and the web ship together.**
+
+**What was wrong**
+
+- **Every press was predicted as a roll.** The predictor knew neither the 4 s cooldown nor a stun, so each press in the
+  cooldown drew 4.2 units the server never did. At 4 units the correction also jumped instead of gliding.
+- **The presses used up the action budget.** An evade was sent on each press (3 a second, burst 5), so a masher's good
+  one was often refused too, and 30 refusals in a minute flag a character (`action_spam`).
+- **The two sides rolled on different ticks.** The server ran an evade when it arrived, the client on its next input
+  tick. With jitter that is 1 to 4 ticks apart, and the replay then rolled a second time from the middle of the first.
+- **The room threw a late input away** and went on with the last one that was on time. Inputs that sit 1 ms past the
+  deadline are all late, so the hero ran the old way until one was on time: a turn could take a second. The lead
+  controller aimed 2 ms before the deadline, less than the jitter of a browser's timers, and takes seconds to recover
+  (3 % at most). This is the run stutter. **The server has no speed check that corrects a runner**: it walks the avatar
+  from its inputs, one a tick, so there was nothing to loosen there.
+
+- **The drawn hero stopped for a frame and then took a double step**, with no correction at all: the page drew exactly
+  one tick behind the tick that is due, and the worker's timer publishes it a few ms later. Where a frame fell in between
+  there was no newer frame to walk toward: 6.8 % of the frames of a run on a 120 ms link.
+
+**What it does now**
+
+- **One rule, both sides** (`skills::evade_ready`, `evade_start`, `evade_cooldown`). The client rolls, and sends the
+  evade, only when the server would take it: the cooldown from `OwnerState`, no dash under way, not stopped.
+- **The evade carries its input tick**, and the room runs it on that tick (a late one at once; a cast sent after it
+  waits with it). A roll still on its way when a delta comes is replayed from the next tick, not taken back; the
+  server's `Evade` event says when it started.
+- **Buffer, `EVADE_BUFFER` 0.25 s**, on the client and in the room's latch: a press shortly before the cooldown ends, or
+  during a dash, rolls on the first tick it may. Longer would roll after the player has changed their mind.
+- **Grace, `EVADE_GRACE` 0.15 s** (3 ticks, the half round trip of a 300 ms link): the server takes an evade that early
+  and adds what was left to the next cooldown, so ten cooldowns stay ten cooldowns.
+- **A late input counts as the newest one.** The hero turns a tick late. It is still one step a tick at the server's
+  own speed: a speed hack gains nothing (the room test of it is unchanged).
+- **`LEAD_MIN_US` 10 ms** (was 2): a fifth of a tick covers a browser timer and a slow frame. Only the server's copy of
+  the hero is that much later; the player's own is predicted.
+
+- **Frames are drawn 10 ms later and on the display's own clock** (`PUBLISH_MARGIN_MS` in `sim-clock.ts`, the rAF
+  timestamp in `engine.ts`). 0, 6 and 12 ms were measured: 6.1, 1.5 and 0.1 % uneven frames. 10 ms more on the 50 ms
+  a tick already takes is not felt; the steps are.
+
+**Reconcile thresholds** (`zone/predict.rs`)
+
+| Constant | Was | Now | Why |
+| --- | --- | --- | --- |
+| `SNAP_EPSILON` | 0.05 | 0.15, or half a tick's walk if more (0.19 on the best mount) | a turn one tick late is under it at any speed; smaller errors close by a tenth a reconcile (`DRIFT`) with no correction |
+| `DASH_EPSILON` | as above | 1.2 while a roll runs | one tick of a roll (1.1): a roll that starts a tick apart ends in the same place |
+| `SNAP_FAR` | 4 | 6 | more than a roll (4.2) and the walk of a slow round trip, so a refused roll glides back; a teleport is farther |
+| `SMOOTH_RATE` | 12/s | 8/s | a corrected step is spread over about 250 ms |
+
+A client whose tick runs behind the server's (a very short link) now goes on with its last input to the server's tick
+and compares there; it used to take the server's record and drop the drawn offset.
+
+**Not done:** a skill's own dash, knockback and the slow walk of a cast are still not predicted; they cost smoothed
+corrections, as before.
+
 ## Sound in the iPhone home-screen app (2026-12-02)
 
 The owner: the game had sound in a Safari tab and none when opened from the Home Screen icon. No iPhone was at hand, so

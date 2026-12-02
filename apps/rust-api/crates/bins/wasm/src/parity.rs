@@ -198,7 +198,7 @@ fn walk(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
             buttons: u16::from(stand),
             ..InputFrame::default()
         };
-        // Beyond the 4 s cooldown, which the predictor leaves to the server. The first one also
+        // Beyond the 4 s cooldown, so that both sides take it. The first one also
         // sets a yaw both sides hold exactly (a wire yaw is quantized).
         let evade = evade_tick(t).then(|| {
             let k = rng.next_u32() % 4;
@@ -237,6 +237,9 @@ fn walk(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
             return Err(format!("walk tick {t}: the server did not take the evade"));
         }
         evades += u32::from(dashed);
+        if let Some((x, z)) = evade {
+            late.evade_started(t, x, z);
+        }
         stood += u32::from(stand);
         let moved = rb_sim_math::sqrt(len2(s.x - mv.x, s.z - mv.z));
         distance += moved;
