@@ -478,12 +478,8 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
       atEnd.current = true;
       void s.say().finally(() => {
         busy.current = false;
-        // Sent: the field clears and keeps the focus (the keyboard stays up); whoever watches it (rotated mode's
-        // composer) hears an `input`.
-        if (s.draft.peek() === '' && el.isConnected) {
-          el.value = '';
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
+        // Sent: the field clears and keeps the focus (the keyboard stays up).
+        if (s.draft.peek() === '' && el.isConnected) el.value = '';
         if (touch && el.isConnected) el.focus();
       });
     };

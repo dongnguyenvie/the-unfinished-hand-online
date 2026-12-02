@@ -240,7 +240,7 @@ export const en = {
         id: 'controls',
         title: 'Controls',
         paras: [
-          'The game plays with keyboard and mouse, and with touch on a phone or tablet (turn it sideways for a wider view).',
+          'The game plays with keyboard and mouse, and with touch on a phone or tablet (held upright or sideways).',
         ],
         list: [
           '*Click* the ground to walk; click a creature to attack it, or a person to walk up and talk.',
@@ -466,7 +466,6 @@ export const en = {
       camera: 'The camera view and zoom you chose with a mouse on this device. Never sent to your account.',
       loot: 'Which names of items on the ground you chose to show on this device, whether they hide by themselves after a drop, and whether gear for your class is marked. Never sent to your account.',
       chat: 'The chat channel you last wrote in, and whether the phone’s chat preview is folded, on this device.',
-      rotated: 'That you chose to turn the game sideways on this phone (rotated mode).',
       perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',
       gfxWarmed:
         'On Windows, that this browser has prepared the game’s graphics once, so the loading screen stops saying so.',

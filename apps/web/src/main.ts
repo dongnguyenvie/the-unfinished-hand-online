@@ -1,12 +1,11 @@
-// Entry of the web client. An upright phone that chose rotated mode becomes its host and boots the game in a turned
-// frame of itself instead (app/rotated-mode.ts).
+// Entry of the web client. The game boots in the page itself, held either way (client.md §9.5).
+import { clearRotated } from './app/legacy-rotated';
 import { noPageZoom } from './app/no-page-zoom';
-import { rotatedHost } from './app/rotated-mode';
 import { standaloneGap } from './app/standalone-gap';
 import { start } from './app/start';
 
 noPageZoom();
-if (!rotatedHost()) {
+if (!clearRotated()) {
   standaloneGap();
   start(document.querySelector<HTMLCanvasElement>('#game'), document.querySelector<HTMLElement>('#hud'));
 }
