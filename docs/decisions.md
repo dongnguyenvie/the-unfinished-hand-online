@@ -1,5 +1,23 @@
 # Decisions
 
+## A zone save never writes the house; the lease reads it from its owner (2026-12-03)
+
+A house joined in the game did not last. `POST /mmo/houses/sort` writes `character_houses` (`rb_mod_social`) and its
+copy `characters.faction` while the character is in a zone; the session kept the house it had loaded (none), and its
+next save wrote that back over the copy. Sorting again then refused (the row exists), and quests, PK and wars read no
+house.
+
+- **The save's `UPDATE` leaves `characters.faction` alone.** Writers are the create (none) and the social module
+  (`sort_house`, `change_house`), plus the repair below. Epoch and seq fencing are unchanged.
+- **The lease takes the house from `character_houses`** and rewrites a copy that differs. Migration
+  `20261203120000_social_house_repair.sql` fills in erased copies once; a server from before this change that saves
+  after it is covered by the lease.
+- **Reputation goes only to the house the session loaded**, so a late save from before `change_house` does not give
+  the new house the old one's reputation.
+- **A running zone is not told.** Quests, PK, wars and the cloak follow at the next zone change or sign-in (the house
+  panel says so). A new room message and a sim path for a mid-session house change were not worth building. The node's
+  house chat follows the newer record too.
+
 ## Critique Notice: a house is required, and the reply is fought at the Standing Stones (2026-12-02)
 
 A player delivered the letter and did not know what came next: the journal said only "Carry on", the `reply` kills had

@@ -766,6 +766,7 @@ export const en = {
   'social.mail.title': 'Mail to collect: {count}',
   'social.house.title': 'House',
   'social.house.none': 'You have not been sorted into a house.',
+  'social.house.applies': 'A new house takes effect when you next change zones or sign in.',
   'social.house.mine': 'Your house: {house} · reputation {reputation}',
   'social.house.standing': '{points} cup points · members: {members}',
   'social.house.join': 'Join',

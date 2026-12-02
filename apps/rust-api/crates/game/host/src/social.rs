@@ -200,7 +200,7 @@ impl SocialHub {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn session(
         &self,
-        host: &HostState,
+        host: &Arc<HostState>,
         session: SessionId,
         dto: &CharacterDto,
         character: [u8; 16],
@@ -223,6 +223,18 @@ impl SocialHub {
                     // A newer lease here: it replaces the old one in the same room (M7).
                     m.epoch = epoch;
                     m.announce = dto.announce_login && !m.entered;
+                }
+                // A house joined since this member came (§11.4): no event tells the node, so a
+                // newer record does.
+                let (old, house, entered) = (m.faction, dto.state.faction, m.entered);
+                m.faction = house;
+                if entered && old != house {
+                    if let Some(f) = old {
+                        release(hub, &SocialTopic::Faction(f));
+                    }
+                    if let Some(f) = house {
+                        acquire(hub, host, &SocialTopic::Faction(f));
+                    }
                 }
             }
             Some(_) => return None,

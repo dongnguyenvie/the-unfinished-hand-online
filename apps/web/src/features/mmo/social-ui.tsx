@@ -1514,6 +1514,7 @@ function HousePanel({ s, content }: { s: Social; content: ContentText }) {
               ? t('social.house.mine', { house: houseName(mine.house), reputation: mine.reputation })
               : t('social.house.none')}
           </p>
+          <p class="dim">{t('social.house.applies')}</p>
           <div class="mmo-list">
             {HOUSES.map((key) => {
               const standing = view.cup.find((c) => c.house === key);

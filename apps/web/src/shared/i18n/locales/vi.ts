@@ -769,6 +769,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'social.mail.title': 'Thư chưa nhận: {count}',
   'social.house.title': 'Môn phái',
   'social.house.none': 'Bạn chưa được phân vào môn phái nào.',
+  'social.house.applies': 'Môn phái mới có hiệu lực từ lần chuyển vùng hoặc đăng nhập kế tiếp.',
   'social.house.mine': 'Môn phái của bạn: {house} · danh vọng {reputation}',
   'social.house.standing': '{points} điểm cúp · thành viên: {members}',
   'social.house.join': 'Gia nhập',
