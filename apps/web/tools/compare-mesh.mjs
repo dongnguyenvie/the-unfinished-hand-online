@@ -7,7 +7,8 @@
 // compare the figures' depth. Needs `pnpm generate`.
 //   --subset=smoke|full   which cases (default smoke; src/dev/compare/cases.ts)     --only=hair,view-town   filter
 //   --update-baseline     store this run's raymarched pictures as the baseline of the CONTENT_HASH
-//   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp>, latest/ and baselines/<hash>/
+//   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp> (rows.jsonl as it goes), latest/ and
+//                         baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
 //   --meshlod=<px>        the figures path: a mesh figure less than this across draws level 1 (0: never)
 //   --path=<name>         the mesh path compared: 'figures' (P1, the default) or 'terrain' (P4a)
@@ -15,7 +16,7 @@
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
 // mesh path (once registered) fails.
 /* global document, window -- the callbacks handed to the page run in it */
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, cpSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, cpSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -151,6 +152,7 @@ const browser = await chromium.launch({
 
 /** @type {any[]} */
 const rows = [];
+let flushed = 0;
 const firstOfGroup = new Set();
 let bad = 0;
 try {
@@ -263,6 +265,15 @@ try {
         pending: true,
       });
     else compare('mesh', 'pass', fromResult(mesh), empty, depthOf(mesh), mesh.meshed, mesh.meshLevel1);
+    // Each case's rows as it ends (rows.jsonl), so a run stopped part way keeps what it measured.
+    appendFileSync(
+      join(runDir, 'rows.jsonl'),
+      rows
+        .slice(flushed)
+        .map((r) => JSON.stringify(r) + '\n')
+        .join(''),
+    );
+    flushed = rows.length;
     if ((n + 1) % 10 === 0 || n + 1 === cases.length)
       console.log(`${n + 1}/${cases.length} cases (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
