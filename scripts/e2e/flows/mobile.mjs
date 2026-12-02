@@ -3177,12 +3177,12 @@ async function bagSheetStep(c, shot) {
     const at = `${screen.width}x${screen.height}`;
     await u.openPanel(false);
     await u.page.setViewportSize({ width: screen.width, height: screen.height });
-    await sleep(1200);
+    await settled(u);
     await u.openPanel('bag');
-    await sleep(500);
+    await settled(u);
     await item.tap();
     await sheet.waitFor({ timeout: 5000 });
-    await sleep(300);
+    await settled(u);
     const r = await read();
     await shot(u, `bag-sheet-${at}`);
     c.assert(r.s[1] >= 0 && r.s[3] <= r.h && r.s[3] - r.s[1] >= 90, `${at}: the sheet is at ${r.s}`);
@@ -3199,7 +3199,7 @@ async function bagSheetStep(c, shot) {
     const ghost = u.page.locator('[data-testid=paper-doll] .mmo-ghost').first();
     const name = await ghost.getAttribute('aria-label');
     await ghost.tap();
-    await sleep(300);
+    await settled(u);
     const empty = await read();
     c.assert(empty?.text.startsWith(`${name}:`), `${at}: the empty ${name} slot says "${empty?.text}"`);
     await ghost.tap();
