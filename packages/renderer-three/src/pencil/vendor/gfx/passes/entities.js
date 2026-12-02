@@ -427,14 +427,14 @@ export class EntityPass {
       this.uSprite[2] = sprites.atlasH;
       sprites.refresh(this);
     }
+    // brushwild-online: the baked mesh figures drawn through their outline (debug only, ../../../baked/outline.ts) go
+    // into their cells and a scratch target first.
+    frame.meshFigures?.prepare?.(gl, frame, applyFrame, target, sprites ?? null);
     target.bind();
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.depthMask(true);
-    // brushwild-online: and the stencil the baked mesh figures mark their pixels in (../../../baked/figure-pass.ts).
-    gl.clearStencil(0);
-    gl.stencilMask(0xff);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.enable(gl.BLEND);
