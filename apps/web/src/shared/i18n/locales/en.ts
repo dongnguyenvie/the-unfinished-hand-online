@@ -861,6 +861,8 @@ export const en = {
   'zone.recall.start': 'Teleporting in {seconds} s. Stand still.',
   'zone.recall.cancelled': 'Teleport cancelled. You paid nothing.',
   'zone.recall.done': 'Teleported for {gold} gold.',
+  'zone.door.enter': 'Entering the dungeon in {seconds} s. Stand still.',
+  'zone.door.cancelled': 'Not entering the dungeon.',
   'zone.travel.back': 'The way closed. You return where you were.',
   'zone.travel.slow': 'The way is slow to open. Trying again…',
   // Marketplace and mail (P21)

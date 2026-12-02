@@ -299,6 +299,9 @@ pub enum ZoneEventKind {
     /// A paid waystone jump of avatar `actor` (`zones`): `flags` a `zones::recall` step,
     /// `value` the fare in gold (0 for a cancelled one).
     Recall = 48,
+    /// Avatar `actor` stands still in a dungeon door (`zones`): `flags` a `zones::door_wait` step,
+    /// `value` the milliseconds left before it goes in (0 when cancelled).
+    DoorWait = 49,
 }
 
 pub mod event_flags {
@@ -1148,6 +1151,16 @@ impl ZoneWorld {
     pub fn deliver_mail(&mut self, slot: u16, m: &MailDelivery) -> bool {
         self.keep_for_next_tick();
         mail::deliver(self, usize::from(slot), m)
+    }
+
+    /// The player of avatar `slot` is gone (its link was lost): the avatar stops, and a dungeon door
+    /// does not take it in while it only stands there (§7.1).
+    pub fn unattended(&mut self, slot: u16) {
+        self.apply(&[ZoneCommand {
+            avatar: slot,
+            kind: ZoneCommandKind::Stop,
+        }]);
+        zones::unattended(self, usize::from(slot));
     }
 
     /// Moves avatar `slot` for a GM (P31): it stops what it does and appears at the walkable
