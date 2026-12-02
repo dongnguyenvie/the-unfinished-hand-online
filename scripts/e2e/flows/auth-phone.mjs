@@ -10,8 +10,8 @@ const PASSWORD = 'pencil-and-ink-42';
 const SIZES = [
   { label: '844x390', width: 844, height: 390, dpr: 2, touch: true },
   { label: '667x375', width: 667, height: 375, dpr: 2, touch: true },
-  // Held upright the rotate hint covers the title (touch-ui.tsx): the card is not shown, which this size checks.
-  { label: '390x844', width: 390, height: 844, dpr: 2, touch: true, upright: true },
+  // Held upright the phone opens straight into the upright layout: the same flow, no hint in front of the card.
+  { label: '390x844', width: 390, height: 844, dpr: 2, touch: true },
   { label: 'desktop', width: 1280, height: 720 },
 ];
 
@@ -99,26 +99,8 @@ export default {
         p = await c.newVisitor({ name: `v${tag}`, screen: size });
         await p.page.getByTestId('auth-card').waitFor({ timeout: 60_000 });
         await p.page.getByTestId('auth-signin').waitFor();
-        if (size.upright) {
-          await p.page.getByTestId('rotate-hint').waitFor({ timeout: 15_000 });
-          await sleep(300);
-          const covered = await p.page.evaluate(() => {
-            const d = globalThis.document;
-            const top = d.elementFromPoint(globalThis.innerWidth / 2, globalThis.innerHeight / 2);
-            return !!top && !!d.querySelector('[data-testid=rotate-hint]')?.contains(top);
-          });
-          c.assert(covered, 'the rotate hint covers the sign-in card');
-          results.push([tag, 'sign in', 'covered by the rotate hint (turn the phone sideways)']);
-          await shot(p, `${tag}-rotate-hint`);
-          return 'the rotate hint covers the card: sign-in is played sideways';
-        }
         return auth(shot, 'signin', 'sign in');
       });
-      if (size.upright) {
-        await p.close();
-        c.players.splice(c.players.indexOf(p), 1);
-        continue;
-      }
 
       await c.step(`${tag}: Create account, username and email`, async ({ shot }) => {
         await byId('auth-tab-create');

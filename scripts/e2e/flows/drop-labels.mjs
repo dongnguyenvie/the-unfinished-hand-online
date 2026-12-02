@@ -5,6 +5,7 @@
 // (1280x720) and a phone held upright (390x844), in Vietnamese unless E2E_LOCALE says English. `E2E_BEFORE=1`
 // takes the same pictures without the rules' assertions: the before shots, on main's `drop-labels.ts`.
 import { SHOW_FOR } from '../../../apps/web/src/features/mmo/drop-visibility.ts';
+import { settled } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -344,11 +345,7 @@ export default {
     await c.step('A phone held upright (390x844), the same field', async () => {
       b = await c.newPlayer({ name: 'Ray', preset: 'lvl30-geared', screen: PHONE, query: '&touch=1' });
       await b.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-      // Held upright: the "turn your phone" hint, and its Play upright (the menu under it is needed below).
-      const play = b.page.locator('[data-testid=rotate-play-upright]');
-      await play.waitFor({ state: 'visible', timeout: 15_000 });
-      await play.tap();
-      await b.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+      await settled(b);
       const ok = b.page.locator('[data-act=hint-ok]');
       if (await ok.count()) await ok.first().tap();
       await sleep(1200);

@@ -1,5 +1,35 @@
 # Decisions
 
+## A phone is played as it is held: upright by default, rotated mode and the rotate hint removed (2026-12-02)
+
+The owner: most players hold the phone upright, and a full-screen "turn your phone" card with two choices (Xoay ngang,
+Chơi dọc) before the title was one more tap in front of every first visit, plus the largest block of code and CSS in the
+phone layer (the game drawn turned inside an upright page, its hand-over, reload on a turn, its own keyboard and
+standalone-gap rules). **Supersedes** "Rotated mode is the game in a turned frame of itself" (2026-11-30), "Rotated mode
+reloads on a real turn" (2026-12-01), "The rotate screen dressed as the title screen" and "The rotate screen's Xoay ngang
+/ Chơi dọc show at once" (2026-11-30), and the rotate hint decisions of 2026-11-30 (rotation lock card, in-app card).
+Spec: client.md §9.5 (Orientation, Upright).
+
+- **A touch phone plays as it is held.** Upright it opens straight into the upright layout (no hint, choice or tap);
+  sideways, the landscape HUD. Nothing asks the system for an orientation: the manifest's `"orientation": "landscape"` is
+  gone and there never was a `screen.orientation.lock`.
+- **`body.upright` stays, always on in touch mode** (`touch-mode.ts` sets it with `body.touch`), rather than rewriting
+  ~190 `body.touch.upright` selectors to `body.touch`. Every upright rule already sits in a
+  `@media (orientation: portrait)` block, so the class decides nothing by itself; dropping it would change the
+  specificity and the order of those rules against the landscape ones for no gain.
+- **Turning is a viewport change.** CSS media queries swap the HUD, the canvas `ResizeObserver` and `resize` re-size the
+  view (the camera and view distance follow the aspect alone), open sheets and chat stay, and a finger held on the stick
+  is released by the `(orientation: portrait)` change (the hero stops). The iPhone app's bottom gap is re-measured on
+  `resize` / `orientationchange` as before.
+- **The old key is cleared, never read.** `app/legacy-rotated.ts` runs first in `main.ts`: it removes `mmo.rotated` and
+  the `mmo-rotated*` window name. An old host page still open in a tab (its frame named `mmo-rotated`) replaces the top
+  page with the plain game once. There is no service worker and the assets are hashed, so no cached page can trap a
+  player. The privacy page no longer lists the key (it is removed, never written), the site's touch line is reworded.
+- **Open in a browser / copy link are deleted with the rotate card.** The install guide already carries the in-app
+  browser note first ("Mở bằng Safari / Chrome", offered on the title and from Settings), so a second small line would
+  only repeat it.
+- **Kept:** #365's phone typing (the keyboard-aware chat); only the rotated-mode keyboard special case went.
+
 ## Phone: Attack always attacks, Talk / Use is a button of its own (2026-12-02)
 
 The owner, playing on a phone: near a person the Attack button turned into Talk, so fighting beside an NPC and doing
@@ -14,7 +44,11 @@ or the fight, and `attack()` talked first whenever it showed. Client only (no wi
 - **The pick** (`npc-pick.ts`, pure, no allocation, shared with E): a person with a quest for this player before one
   with none, unless the hero is right beside the one with none and the quest person is clearly farther. Hysteresis keeps
   the named one while the hero stands on a boundary. Companions stay out.
-- **Not built:** acting on pointer down for Attack and the skills (see the PR's list), a bigger prompt plate rework.
+- **Acts on the press.** Attack, next target and evade act on the finger's press and Talk / Use on its lift (a dialogue
+  that opens under a finger still down would take that lift), through `world/quick-tap.ts`, so a tap beside a finger on the
+  stick is not lost; a click with no press before it (keyboard, screen reader) acts as before. 44 px is the floor at every
+  phone size, and the button shifts clear of the evade button on the shortest screens.
+- **Not built:** a bigger prompt plate rework (see the PR's list).
 
 ## e2e runs: where the time went and what was changed (2026-12-02)
 
