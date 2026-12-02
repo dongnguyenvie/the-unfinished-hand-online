@@ -71,6 +71,13 @@ export interface PartDef {
   eps?: number;
   /** Vertex `cord` 1: a bowstring (the vertex shader stretches it to the drawing hand, gear/mesh.ts). */
   cord?: boolean;
+  /**
+   * A part baked whole: its own SDF term (GLSL over `p`), not cut where another part covers it at rest. The legs:
+   * entMap joins them to the boots and the skirt by a plain min, so whole legs drawn through the depth test are that
+   * union in any pose (a stride lifts the leg's axis, which ends 6 cm above the foot, out of the boot's shaft). P1
+   * found the gap (bake-models.ts `wholeOf`).
+   */
+  whole?: string;
 }
 
 // ---- body: the figure without its variants ----
@@ -120,6 +127,13 @@ const body = (
   own: `bodyOwner(p, mat) == ${B[logical]}`,
 });
 
+const wholeLeg = (side: number): string =>
+  `sdTaper(p, kneeOf(${side}.0), ${side < 0 ? 'hFootL' : 'hFootR'} + vec3(0.0, 0.06, 0.0), 0.07, 0.056)`;
+const leg = (name: string, logical: BodyPart, side: number, cfg?: Config): PartDef => ({
+  ...body(name, logical, side < 0 ? 'kneeL' : 'kneeR', side < 0 ? 'hFootL+0.06y' : 'hFootR+0.06y', [3], side, 0.006, cfg),
+  whole: wholeLeg(side),
+});
+
 const BODY: PartDef[] = [
   body('head', 'head', 'hHead', '', [0], 0, 0.01),
   body('chest', 'chest', 'hChest', '', [2, 5], 0, 0.008),
@@ -129,12 +143,12 @@ const BODY: PartDef[] = [
   body('armR', 'armR', 'shoulderR', 'hHandR', [2], 1, 0.006),
   body('handL', 'handL', 'hHandL', '', [0], -1, 0.006),
   body('handR', 'handR', 'hHandR', '', [0], 1, 0.006),
-  body('legL', 'legL', 'kneeL', 'hFootL+0.06y', [3], -1, 0.006),
-  body('legR', 'legR', 'kneeR', 'hFootR+0.06y', [3], 1, 0.006),
+  leg('legL', 'legL', -1),
+  leg('legR', 'legR', 1),
   body('footL', 'footL', 'hFootL', 'kneeL', [4], -1, 0.006),
   body('footR', 'footR', 'hFootR', 'kneeR', [4], 1, 0.006),
-  body('legTallL', 'legL', 'kneeL', 'hFootL+0.06y', [3], -1, 0.006, TALL),
-  body('legTallR', 'legR', 'kneeR', 'hFootR+0.06y', [3], 1, 0.006, TALL),
+  leg('legTallL', 'legL', -1, TALL),
+  leg('legTallR', 'legR', 1, TALL),
   body('footTallL', 'footL', 'hFootL', 'kneeL', [4], -1, 0.006, TALL),
   body('footTallR', 'footR', 'hFootR', 'kneeR', [4], 1, 0.006, TALL),
 ];
@@ -291,6 +305,9 @@ export function partsGlsl(): string {
       : `  ${i ? 'else ' : ''}if (part == ${i}) { o = ${at}; }`;
   }).join('\n');
   const owns = PARTS.map((p, i) => `  if (part == ${i}) return ${p.own ?? 'true'};`).join('\n');
+  const wholes = PARTS.map((p, i) => (p.whole ? `  if (part == ${i}) return ${p.whole};` : ''))
+    .filter(Boolean)
+    .join('\n');
   return `
 // The bake's split of the humanoid into parts (apps/web/src/dev/bake/humanoid-parts.ts).
 mat3 aimFrame(vec3 dir) {
@@ -329,6 +346,11 @@ int bodyOwner(vec3 p, float mat) {
 bool owns(int part, vec3 p, float mat) {
 ${owns}
   return true;
+}
+// A part baked whole (PartDef.whole): its own term; 1e9 for a part that is cut.
+float wholeOf(int part, vec3 p) {
+${wholes}
+  return 1e9;
 }
 `;
 }

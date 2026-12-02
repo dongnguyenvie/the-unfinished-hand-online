@@ -75,7 +75,8 @@ export class Renderer {
       // brushwild-online: sheet, gbuf, mark, lay (the reference: lay first, sheet last; passes/world.js says why).
       scene: new Target(gl, [{ filter: 'nearest', precise: true }, { filter: 'nearest', precise: true }, {}, {}]),
       edge: new Target(gl, [{}]),
-      ent: new Target(gl, [{}, { filter: 'nearest' }], true),
+      // brushwild-online: with a stencil (gl.js), for the baked mesh figures' lines.
+      ent: new Target(gl, [{}, { filter: 'nearest' }], 'stencil'),
       // brushwild-online: the world's colour at the canvas' size, kept for held frames (held-frame.js).
       paper: new Target(gl, [{ byte: true, filter: 'nearest' }]),
     };
