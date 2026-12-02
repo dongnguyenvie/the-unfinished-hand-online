@@ -53,6 +53,8 @@ const wardens = params.get('wardens') === '1';
  * hair style, cloak and face in turn, some with a helm or a shield, in a grid around the player.
  */
 const crowd = Number(params.get('crowd') ?? 0);
+/** `?meshlod=<px>` (issue 338 P2): the mesh figures' `level1Across` (a figure less than this across draws level 1; 0 never). */
+const meshLod = params.get('meshlod');
 
 declare global {
   interface Window {
@@ -254,6 +256,7 @@ async function main(): Promise<unknown> {
   if (mesh && (!meshProps || still)) while (!view.meshTerrainInfo()?.linked) await nextFrame();
   const meshes = meshFigs ? (view as any).frame.meshFigures : null;
   if (meshes) while (!meshes.ready()) await nextFrame();
+  if (meshes && meshLod !== null) meshes.level1Across = Number(meshLod);
   named();
   const warmed = now();
   if (dump) {

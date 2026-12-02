@@ -49,6 +49,8 @@ export interface RenderResult {
   depth: string | null;
   /** Figures the mesh path drew as meshes (mode 'mesh'), the rest were raymarched. */
   meshed: number | null;
+  /** Of those, the figures drawn at the bake's level 1 (MeshFigurePass.level1Across). */
+  meshLevel1: number | null;
 }
 
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
@@ -317,6 +319,7 @@ async function boot(): Promise<{
       view.render(scene, 1 / 60);
       if (path?.draw) path.draw(canvas, spec, scene, view);
       const meshed = path ? ((view as any).frame.meshFigures?.count ?? 0) : null;
+      const meshLevel1 = path ? ((view as any).frame.meshFigures?.stats?.level1 ?? 0) : null;
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       let crop: RenderResult['crop'] = null;
@@ -357,6 +360,7 @@ async function boot(): Promise<{
         crop,
         depth: z ? base64(new Uint8Array(z.buffer, z.byteOffset, z.byteLength)) : null,
         meshed,
+        meshLevel1,
       };
     },
   };

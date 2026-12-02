@@ -22,6 +22,7 @@
 //                             frames back to back (ms a frame), then 60 with GPU timers (the entity pass's ms)
 //   --wardens=1               every humanoid in the warden's kit (P1's one look)
 //   --crowd=<n>               n humanoids in mixed looks (every kit, hair, cloak, face, helm) instead of the 12 figures
+//   --meshlod=<px>            with --meshfigs=1: a mesh figure less than this across draws level 1 (0: never)
 // `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
 /* global document, window -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -69,6 +70,7 @@ if (args.meshfigs) query.set('meshfigs', args.meshfigs);
 if (args.abfigs) query.set('abfigs', args.abfigs);
 if (args.wardens) query.set('wardens', args.wardens);
 if (args.crowd) query.set('crowd', args.crowd);
+if (args.meshlod) query.set('meshlod', args.meshlod);
 // The mesh figures load through the debug kit, which only a debug build holds.
 if (args.meshfigs === '1') process.env.VITE_DEBUG_TOOLS = '1';
 

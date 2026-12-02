@@ -190,7 +190,7 @@ try {
     const maskFull = empty ? inBox(coverageMask(a, empty, 16)) : null;
 
     /** Compares `a` against `b` (the other path's full frame, and its empty frame) and files the row. */
-    const compare = (pair, expected, b, bEmpty, depthB = null, meshed = null) => {
+    const compare = (pair, expected, b, bEmpty, depthB = null, meshed = null, meshLevel1 = null) => {
       const maskB = bEmpty ? inBox(coverageMask(b, bEmpty, 16)) : null;
       const ca = rect ? cropImg(a, rect) : a;
       const cb = rect ? cropImg(b, rect) : b;
@@ -221,6 +221,7 @@ try {
         verdict,
         frameOk: frame?.pass ?? null,
         meshed,
+        meshLevel1,
         metrics: out.metrics,
         crop: rect,
       });
@@ -259,7 +260,7 @@ try {
         ok: true,
         pending: true,
       });
-    else compare('mesh', 'pass', fromResult(mesh), empty, depthOf(mesh), mesh.meshed);
+    else compare('mesh', 'pass', fromResult(mesh), empty, depthOf(mesh), mesh.meshed, mesh.meshLevel1);
     if ((n + 1) % 10 === 0 || n + 1 === cases.length)
       console.log(`${n + 1}/${cases.length} cases (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
@@ -321,7 +322,7 @@ function gallery(s) {
       const meshNote =
         r.meshed === null || r.meshed === undefined
           ? ''
-          : `<br><small>${r.meshed ? `${r.meshed} figure(s) as meshes` : 'not covered: raymarched'}</small>`;
+          : `<br><small>${r.meshed ? `${r.meshed} figure(s) as meshes${r.meshLevel1 ? `, ${r.meshLevel1} at level 1` : ''}` : 'not covered: raymarched'}</small>`;
       body +=
         `<tr class="${r.ok ? '' : 'unexpected'}"><td>${r.case}<br><b class="${r.pass ? 'pass' : 'fail'}">${tag}</b>` +
         `${r.pair === 'perturbed' ? '<br>(should fail)' : ''}${meshNote}</td>` +
