@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { Account } from '../lib/api.mjs';
 import { Player } from '../lib/browser.mjs';
 import { ROOT, sleep } from '../lib/stack.mjs';
-import { chatPreviewBox, hudOverlaps, partyFit, stores, untilTrue } from '../lib/page.mjs';
+import { chatPreviewBox, hudOverlaps, partyFit, settled, stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -272,7 +272,7 @@ async function playedUpright(v) {
   await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await sleep(300);
   await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await sleep(600);
+  await settled(v);
   const got = await read();
   if (got.hint || got.frame || !got.game || got.kept != null) {
     throw new Error(`not upright after Chơi dọc: ${JSON.stringify(got)}`);
@@ -502,7 +502,7 @@ async function pinPhoneStep(c, p, shot, sizes) {
   for (const s of sizes) {
     const at = `${s.width}x${s.height}`;
     await p.page.setViewportSize({ width: s.width, height: s.height });
-    await sleep(1200);
+    await settled(p);
     await openMap(p);
     const l = await tapPin(c, p, at);
     await shot(p, `pin-choice-${at}`);
@@ -638,7 +638,7 @@ export async function chatSheetStep(c, a, shot) {
     );
   }
   await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-  await sleep(800);
+  await settled(a);
   await a.page.locator('[data-testid=chat-toggle]').tap();
   await a.page.locator('#chat.open').waitFor({ timeout: 5000 });
   await a.page.locator('#chat .mmo-tabs [data-tab=world]').tap();
@@ -662,7 +662,7 @@ export async function chatSheetStep(c, a, shot) {
   for (const screen of [PHONE, TINY]) {
     const at = `${screen.width}x${screen.height}`;
     await a.page.setViewportSize({ width: screen.width, height: screen.height });
-    await sleep(800);
+    await settled(a);
     const m = await chatSheet(a);
     await shot(a, `chat-sheet-${at}`);
     c.assert(m.inScreen, `${at}: the chat sheet ${m.sheet.join(',')} leaves the screen`);
@@ -786,7 +786,7 @@ export async function chatPreviewStep(c, a, shot) {
     for (const screen of [PHONE, TINY, SE, SMALL]) {
       const at = `${screen.width}x${screen.height}`;
       await a.page.setViewportSize({ width: screen.width, height: screen.height });
-      await sleep(700);
+      await settled(a);
       const m = await look(`${label} ${at}`, want);
       await shot(a, `chat-preview-${label}-${at}`);
       out.push(`${label} ${at}: [${m.box.join(',')}]`);
@@ -809,7 +809,7 @@ export async function chatPreviewStep(c, a, shot) {
       [hour, dark],
     );
     await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-    await sleep(600);
+    await settled(a);
     const said = await speak();
     rows.push(...(await landscape(label, said)));
   }
@@ -836,7 +836,7 @@ export async function chatPreviewStep(c, a, shot) {
   );
   for (const screen of [PHONE, TINY]) {
     await a.page.setViewportSize({ width: screen.width, height: screen.height });
-    await sleep(500);
+    await settled(a);
     await shot(a, `chat-preview-folded-${screen.width}x${screen.height}`);
   }
   await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
@@ -858,18 +858,18 @@ export async function chatPreviewStep(c, a, shot) {
   for (const screen of UPRIGHT_SIZES.slice(0, 2)) {
     const at = `${screen.width}x${screen.height}`;
     await a.page.setViewportSize({ width: screen.width, height: screen.height });
-    await sleep(900);
+    await settled(a);
     const m = await look(`upright empty ${at}`, 'empty');
     await shot(a, `chat-preview-empty-upright-${at}`);
     rows.push(`upright empty ${at}: [${m.box.join(',')}]`);
   }
   await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await sleep(600);
+  await settled(a);
   const up = await speak();
   for (const screen of UPRIGHT_SIZES.slice(0, 2)) {
     const at = `${screen.width}x${screen.height}`;
     await a.page.setViewportSize({ width: screen.width, height: screen.height });
-    await sleep(900);
+    await settled(a);
     const m = await look(`upright ${at}`, up);
     await shot(a, `chat-preview-upright-${at}`);
     rows.push(`upright ${at}: [${m.box.join(',')}]`);
@@ -877,7 +877,7 @@ export async function chatPreviewStep(c, a, shot) {
 
   // A tap on the plate opens the sheet on 'Tất cả', even when another tab was picked; the plate is gone meanwhile.
   await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-  await sleep(500);
+  await settled(a);
   await stores(a, (s) => s.social.openTab('say'));
   await a.page.locator('[data-testid=chat-preview-open]').tap();
   await a.page.locator('#chat.open').waitFor({ timeout: 5000 });
@@ -899,7 +899,7 @@ export async function chatPreviewStep(c, a, shot) {
   );
   for (const screen of [PHONE, TINY]) {
     await a.page.setViewportSize({ width: screen.width, height: screen.height });
-    await sleep(600);
+    await settled(a);
     await shot(a, `chat-all-sheet-${screen.width}x${screen.height}`);
   }
   // Closed again: the plate is back with the same lines; two more rounds (6 lines) show "+3" for the ones it cannot.
@@ -930,7 +930,11 @@ export default {
     'Touch mode: the phone HUD, sheets and banners, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.',
   // The production bundle under `vite preview`, as deployed: its CSS order is the live site's (E2E_WEB=dev overrides).
   web: 'build',
+  // `--part visitors,phone`: the flow in four parts that stand alone (see `c.part`).
+  parts: ['visitors', 'phone', 'pc', 'pets'],
   async run(c) {
+    // `visitors` makes pages of its own; `phone` is Aria's; `pc` is Bo's, with Aria beside; `pets` has players of its own.
+    c.part('visitors');
     await c.step('A phone turns touch mode on by itself; held upright it asks to be turned', async ({ shot }) => {
       const v = await c.newVisitor({ name: 'phone', locale: 'vi', screen: PHONE });
       await v.page
@@ -1357,7 +1361,7 @@ export default {
         await sleep(300);
         await shot(v, 'install-guide-ios-390x844-end');
         await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await sleep(600);
+        await settled(v);
         const side = await guideLayout(v);
         c.assert(side.inside && side.onTop && side.steps === 4, `844x390: ${JSON.stringify(side)}`);
         await v.page.locator('.mmo-install > .body').evaluate((el) => el.scrollTo(0, 0));
@@ -1490,16 +1494,20 @@ export default {
       },
     );
 
+    c.part('phone');
     let a;
+    // Aria, the phone hero: made by the first step of `phone`, or here when only `pc` runs.
+    const phoneHero = async () =>
+      (a ??= await c.newPlayer({ name: 'Aria', locale: 'vi', screen: PHONE, query: '&touch=1' }));
     await c.step(
       'The touch HUD in Vietnamese at 667x290, 690x300, 844x300, 844x390, 932x430, 1180x820, 874x286 and 667x375',
       async ({ shot }) => {
         const rows = [];
-        a = await c.newPlayer({ name: 'Aria', locale: 'vi', screen: PHONE, query: '&touch=1' });
+        a = await phoneHero();
         for (const screen of SIZES) {
           // One page, sized as each device (a touch context throughout).
           await a.page.setViewportSize({ width: screen.width, height: screen.height });
-          await sleep(2500);
+          await settled(a);
           c.assert(await bodyTouch(a), 'no body.touch');
           await shot(a, `hud-${screen.width}x${screen.height}`);
           const hits = await hudOverlaps(a);
@@ -1533,7 +1541,7 @@ export default {
           const covers = [];
           for (const screen of [TINY, PHONE]) {
             await a.page.setViewportSize({ width: screen.width, height: screen.height });
-            await sleep(800);
+            await settled(a);
             const hits = await hudOverlaps(a);
             c.assert(hits.length === 0, `${label} ${screen.width}x${screen.height}: ${hits.join(', ')}`);
             covers.push(`${screen.width}x${screen.height} ${await hudCover(a)} %`);
@@ -1552,7 +1560,7 @@ export default {
         const kept = await a.page.evaluate(() => globalThis.localStorage.getItem('mmo.touch.v1'));
         c.assert(kept && JSON.parse(kept).compactHud === true, `mmo.touch.v1 = ${kept}`);
         await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await sleep(600);
+        await settled(a);
         return `${rows.join('; ')}; stored as mmo.touch.v1 = ${kept}`;
       },
     );
@@ -1657,7 +1665,7 @@ export default {
             const tag = `${preset}-${lock ? 'locked' : 'turned'}`;
             for (const screen of [TINY, PHONE]) {
               await a.page.setViewportSize({ width: screen.width, height: screen.height });
-              await sleep(900);
+              await settled(a);
               await shot(a, `camera-${tag}-${screen.width}x${screen.height}`);
             }
             // Back to north for the next view (a drag the other way).
@@ -1732,7 +1740,7 @@ export default {
         await a.enterGame();
         await sleep(2500);
         await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await sleep(600);
+        await settled(a);
         const free = await a.probe();
         c.assert(
           near(free.pitch, CAMERA_PITCH.free) && Math.abs(free.distance - 15.5) < 0.05,
@@ -1755,7 +1763,7 @@ export default {
       'At 844x300 the menu holds Social, House, PK mode and Ladders; their bar is gone',
       async ({ shot }) => {
         await a.page.setViewportSize({ width: SHORT.width, height: SHORT.height });
-        await sleep(1000);
+        await settled(a);
         const bar = await a.page.evaluate(
           () =>
             [...globalThis.document.querySelectorAll('#social-button, #house-button, #pk-button, #mail-count')].filter(
@@ -1780,7 +1788,7 @@ export default {
         await a.page.locator('.mmo-panel header .btn').first().tap();
         await a.page.locator('.mmo-panel').waitFor({ state: 'detached', timeout: 5000 });
         await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await sleep(1000);
+        await settled(a);
         return 'no social bar on the HUD; menu rows shown; Social opened from the menu';
       },
     );
@@ -2014,7 +2022,7 @@ export default {
       for (const screen of [TINY, PHONE]) {
         const at = `${screen.width}x${screen.height}`;
         await a.page.setViewportSize({ width: screen.width, height: screen.height });
-        await sleep(800);
+        await settled(a);
         const line = await a.page.locator('#tracker').evaluate((el) => ({
           clipped: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
           text: el.textContent.trim(),
@@ -2050,9 +2058,9 @@ export default {
         const check = async (name, open, shotSizes = [TINY, PHONE]) => {
           for (const screen of shotSizes) {
             await a.page.setViewportSize({ width: screen.width, height: screen.height });
-            await sleep(300);
+            await settled(a);
             await open();
-            await sleep(600);
+            await settled(a);
             const fit = await sheetFit(a);
             assertFit(c, fit, `${name} ${screen.width}x${screen.height}`);
             await shot(a, `sheet-${name}-${screen.width}x${screen.height}`);
@@ -2113,7 +2121,7 @@ export default {
         const rows = [];
         for (const screen of [SHORT, PHONE, BIG, TABLET]) {
           await a.page.setViewportSize({ width: screen.width, height: screen.height });
-          await sleep(1200);
+          await settled(a);
           await openMap(a);
           await shot(a, `map-${screen.width}x${screen.height}`);
           const m = await mapLayout(a);
@@ -2132,7 +2140,7 @@ export default {
         }
         // At 844x300: a pinch on the map zooms it (never the page), a drag pans it, a tap on the ground drops the pin.
         await a.page.setViewportSize({ width: SHORT.width, height: SHORT.height });
-        await sleep(1000);
+        await settled(a);
         await openMap(a);
         const hero = await a.probe();
         const far = { x: hero.x + 40, z: hero.z };
@@ -2222,7 +2230,7 @@ export default {
         for (const screen of BANNER_SIZES) {
           const at = `${screen.width}x${screen.height}`;
           await a.page.setViewportSize({ width: screen.width, height: screen.height });
-          await sleep(500);
+          await settled(a);
           // A party invite from nobody, put back until it shows (the social overview's 30 s poll drops it), and the
           // walk going: measured once both are on the screen.
           const b = await untilTrue(
@@ -2277,7 +2285,7 @@ export default {
       const rows = [];
       for (const screen of [TINY, PHONE]) {
         await a.page.setViewportSize({ width: screen.width, height: screen.height });
-        await sleep(600);
+        await settled(a);
         const fit = await sheetFit(a);
         assertFit(c, fit, `respawn ${screen.width}x${screen.height}`);
         await shot(a, `respawn-${screen.width}x${screen.height}`);
@@ -2290,9 +2298,10 @@ export default {
     });
 
     let b;
+    if (c.part('pc')) await phoneHero();
     await c.step('PC: the desktop HUD and panels are the mouse ones, with no touch settings', async ({ shot }) => {
       b = await c.newPlayer({ name: 'Bo', locale: 'vi' });
-      await sleep(2500);
+      await settled(b, { quiet: 15 });
       c.assert(!(await bodyTouch(b)), 'touch mode on a desktop');
       await shot(b, 'desktop-1280x720');
       for (const name of ['character', 'journal']) {
@@ -2458,7 +2467,7 @@ export default {
         const rows = [];
         for (const screen of [PHONE, TINY]) {
           await a.page.setViewportSize({ width: screen.width, height: screen.height });
-          await sleep(600);
+          await settled(a);
           const at = `player menu ${screen.width}x${screen.height}`;
           const fit = await sheetFit(a);
           assertFit(c, fit, at);
@@ -2499,7 +2508,7 @@ export default {
         for (const screen of [PHONE, SE, SMALL]) {
           const at = `${screen.width}x${screen.height}`;
           await a.page.setViewportSize({ width: screen.width, height: screen.height });
-          await sleep(600);
+          await settled(a);
           const bad = await a.page.evaluate(() => {
             const box = (s) => globalThis.document.querySelector(s).getBoundingClientRect();
             const frame = box('#target');
@@ -2521,7 +2530,7 @@ export default {
           await shot(a, `target-player-${at}`);
         }
         await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await sleep(600);
+        await settled(a);
         await clear.tap();
         await untilTrue('no target', async () => (await a.probe()).target < 0, { timeoutMs: 5000, everyMs: 100 });
         await a.page.locator('#target').waitFor({ state: 'detached', timeout: 5000 });
@@ -2614,6 +2623,7 @@ export default {
       },
     );
 
+    c.part('pets');
     // Last, with players of its own: its two minutes leave the timing of the steps above as before (the PC target
     // step timed out twice when it ran earlier, with Bo out among the monsters at night).
     await c.step(
@@ -2639,7 +2649,7 @@ async function partySizes(c, p, shot, label) {
   const out = [];
   for (const v of PARTY_SIZES) {
     await p.page.setViewportSize({ width: v.width, height: v.height });
-    await sleep(700);
+    await settled(p);
     const at = `${label} ${v.width}x${v.height}`;
     const fit = await partyFit(p);
     c.assert(fit && fit.cls.includes('open'), `${at}: no open party frame`);
@@ -2893,7 +2903,7 @@ async function uprightStep(c, shot) {
 
   for (const s of UPRIGHT_SIZES) {
     await u.page.setViewportSize({ width: s.width, height: s.height });
-    await sleep(1800);
+    await settled(u);
     const guide = await u.page.locator('[data-testid=tutorial]').count();
     const l = await check(`${at(s)} field`, { guide: guide > 0 });
     await shot(u, `upright-${at(s)}-1-field-tutorial`);
@@ -2934,7 +2944,7 @@ async function uprightStep(c, shot) {
   await u.walkTo(bram.x + 1.6, bram.z + 1.2, { within: 1.2 });
   for (const s of UPRIGHT_SIZES) {
     await u.page.setViewportSize({ width: s.width, height: s.height });
-    await sleep(1500);
+    await settled(u);
     await check(`${at(s)} by Bram`, { prompt: true });
     await shot(u, `upright-${at(s)}-5-talk-prompt`);
     await u.page.locator('#prompt .mmo-prompt-use').tap();
@@ -2948,7 +2958,7 @@ async function uprightStep(c, shot) {
 
   // Sideways again: the landscape HUD (no upright rule applies), as the HUD step checks it.
   await u.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-  await sleep(1800);
+  await settled(u);
   const side = await hudOverlaps(u);
   c.assert(side.length === 0, `844x390 after upright: ${side.join(', ')}`);
   const flat = await u.page.evaluate(() => {
@@ -3075,7 +3085,7 @@ async function uprightSheetsStep(c, shot) {
   ];
   for (const s of SHEET_SIZES) {
     await u.page.setViewportSize({ width: s.width, height: s.height });
-    await sleep(1200);
+    await settled(u);
     const seen = [];
     for (const [name, show] of sheets) {
       await show();
@@ -3462,7 +3472,7 @@ export async function titleStep(c, shot) {
   const select = [];
   for (const s of TITLE_SIZES) {
     await p.page.setViewportSize({ width: s.width, height: s.height });
-    await sleep(900);
+    await settled(p);
     const l = await titleLayout(p, '.mmo-hero-enter');
     check(`${at(s)} Chọn nhân vật`, l);
     await shot(p, `title-${at(s)}-select`);
@@ -3475,7 +3485,7 @@ export async function titleStep(c, shot) {
   const create = [];
   for (const s of TITLE_SIZES) {
     await p.page.setViewportSize({ width: s.width, height: s.height });
-    await sleep(900);
+    await settled(p);
     const l = await titleLayout(p, 'button[type=submit]');
     check(`${at(s)} Tạo nhân vật`, l);
     const locked = await p.page.evaluate(() => {

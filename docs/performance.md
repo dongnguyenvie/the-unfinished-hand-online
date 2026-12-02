@@ -92,6 +92,74 @@ client whose thread only wakes 60 times a second. 60 s after 5 s of warm-up.
 - `SNAP_EPSILON` is larger now, so the correction counts of the two builds do not count the same errors. The largest
   error, the backwards travel and the uneven frames do not depend on it.
 
+## e2e run time (2026-12-02)
+
+`pnpm e2e <flow>` was getting slower and workers waited for it. Machine: Apple M4, 10 cores, 16 GB, macOS 15.5, Docker 29.5,
+Chrome (the installed one, GPU). **The machine was shared**: another worker drew meshes in headless Chrome and the owner's
+own tools ran, so load was 3 to 4 throughout; every "before" and "after" below was taken back to back, in this order and
+on this machine, and the figures move by a few seconds from run to run. Seconds, wall clock from the first line the runner
+prints to its last (the report's `## Run timing`). "Before" is `origin/main` with only the timing added; "after" is this
+branch.
+
+### Before and after
+
+| Flow | Before: first run | Before: second | After: first run | After: second |
+| --- | --: | --: | --: | --: |
+| `auth` (fresh worktree: nothing built; **cold** includes `pnpm generate`, 42 s before and 45 s after) | 177 + 42, passed | 101, passed | 152, passed | 37, passed |
+| `click-talk` (builds warm) | 33, passed | 35, passed | 30, passed | 26, passed |
+| `pk-duel` | 48, **failed** (a toast missed) | 191, **failed** (the duel did not end in 150 s) | 57, passed | 61, passed |
+| `zone-change` | 281, passed | 281, passed | 273, passed | 276, passed |
+| `mobile` | 535, **failed** (a step) | 601, passed | 418, passed | 421, passed |
+| `story-ch1` | 730, passed | 482, **failed** (a quest timed out at 240 s) | 494, passed | 705, passed |
+
+"First run" and "second" are two runs in a row on one stack of builds; only `auth` was run with nothing built at all
+(a fresh worktree, the first run building every crate). The failures in "before": the `pk-duel` duel between two geared heroes cannot end in the 150 s the flow allows (the heroes
+have over 2 000 hit points and lose a few a second; the second run), its first run failed on a toast the next quest toast
+had replaced, while a build of my own ran on the machine; `story-ch1`'s teleports were refused by the game server
+(below); `mobile`'s first run failed at a step that waits for a target frame, which passed in the second. The second
+`story-ch1` after took 705 s because one objective stalled (`m2_01_blots`, "kill inkbound", 90 s, then the kit finished it,
+reported as a gap) and another quest took 44 s; the first took 494 s. `zone-change` and the other perf flows keep their
+dwell and sleep times: they are the measurement.
+
+### Where a warm run's time went (`click-talk`, before)
+
+| Phase | Before | After |
+| --- | --: | --: |
+| containers (Postgres, Redis) | 2.5 | 1.2 (side by side with the rest) |
+| `cargo build`, nothing changed | 0.7 | 1.0 (side by side) |
+| migrate and seed | 3.0 | 2.7 |
+| API, then the game server | 1.5 + 1.0 | 1.5 (both at once) |
+| vite | 0.5 to 1.6 | 0.6 (side by side) |
+| browser | 0.4 | 0.5 (side by side) |
+| teardown | 0.7 | 0.7 |
+| **start-up and teardown, in all** | **11** | **about 6 + 0.7** |
+| sign in, make a hero, enter the zone, per player | 7.3 | 4.6 (`/debug/otp` 0.8 to 3 s before, 10 to 100 ms now) |
+
+### The causes, by size
+
+1. **Flows that waited for something that never came or could not come.** `pk-duel` (150 s, then a failure), `story-ch1`
+   (fractional positions in a teleport op, refused by the game server as `expected i32`, silently: 180 s on one quest on
+   the first run and a 240 s timeout on the second; `Debug.op` now rounds), `auth` (61 s of a flow of 87: the resend
+   cooldown of an address asked for a code twice; the kit lifts it).
+2. **Fixed sleeps.** `story-ch1` slept 607 of its 626 s (`E2E_SLEEP_TRACE=1` lists them by line); after a key, a click,
+   a teleport, a choice it now waits for the page's answer. `mobile` has 148 `sleep` calls (133 s if each ran once; many are in loops): 42 after a resize now wait for the layout to settle (`settled()`), 7 min instead of 10.
+3. **`/debug/otp`** hashed a million candidates in a debug build: 0.8 to 3 s on every sign-in of every flow.
+4. **Start-up**: serial, with a 1.5 s sleep for Postgres; now side by side (above).
+5. **A run could test a stale bundle**: it never rebuilt the wasm or the content tables. It checks them (0.1 s when
+   current) and runs `pnpm generate` (45 s) only when a source is newer.
+
+### Left, with what it would save
+
+| What | Estimated saving |
+| --- | --: |
+| `story-ch1`: about 100 kills of 2.4 s each (180 s of the 494): a kill takes that long whatever the gear or the cast rate; an opt-in `completeObjective` for kill and collect objectives would cut them. It also gives up what the flow checks (the counters). Owner's call | 3 min |
+| `story-ch1`: the stall fallback waits 90 s without progress before the kit finishes an objective (`m2_01_blots`, 1 run in 3); finding why it stalls, or 45 s | 45 to 90 s on a run that stalls |
+| `zone-change` 7 dwells of 30 s: `ZC_DWELL=10` exists; it is the measurement | 2.5 min, at the cost of the sample |
+| `mobile`: the camera step (45 s) and the sleeps that wait for a camera pose or a banner, not a layout, 700 ms in `standAway` per try (20 s) | 1 to 2 min |
+| the flows not in `SHARE_OK` (each needs reading for what it leaves in the room) | 6 s a flow when run together |
+| `wanderers` (120 s of sleeps for the service's periods), `reconnect` (fault times), `soak`, `power`, `leak-dom`, `perf-bench`, `intro-video` | measure; not changed |
+| the first Rust build (about 70 s, cargo) | none here |
+
 ## Zone changes: the stall on entering a zone (2026-12-01)
 
 The first change into a zone froze the picture on Windows. Fix: [decisions.md](decisions.md) "A cold zone change".
