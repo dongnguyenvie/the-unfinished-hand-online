@@ -9,16 +9,17 @@
 // - a boot's shaft follows the shin (sdBoot's up), its toe and sole stay level;
 // - the head, the hair and the head gear move with the head; the body and what is worn on it (scarf, apron, mantle,
 //   cowl, strap, satchel, ink pot) shear between hip and chest as the torso taper does;
-// - what the right hand holds along `hBlade` (blades, dagger, quill, lash) turns with it; the staff, the shield and
-//   the bow keep their rest turn and move with their hand; the bowstring runs from the bow's tips to the pulling hand;
+// - what the right hand holds along `hBlade` (blades, dagger, quill) turns with it; the lash bends as the SDF's two
+//   capsules do (its droop hangs down whatever the handle's turn, and an attack's crack straightens it); the staff, the
+//   shield and the bow keep their rest turn and move with their hand; the bowstring runs from the bow's tips to the
+//   pulling hand;
 // - a cloak hangs from the shoulders to its hem (`cloakHem`): each height of it moves between the two.
 // The motion the bake did not see is added where the SDF adds it: the ponytail and the long hair stream back, the
 // scarf's tail sways, the skirt waves, the cloak's hem sways and lifts.
 //
 // Not covered (left as the bake drew them at rest): the bow's bend as it is drawn (8 cm of 55 at full draw) and the
-// arrow line between the hands while drawing, the lash's crack (an attack swing) and its droop turning with the
-// handle. Faces, hair streaks, belts, hems, the townsfolk's dress and the pencil colours are the shading's
-// (`entSurf`, from the material and the position), so every look has them.
+// arrow line between the hands while drawing. Faces, hair streaks, belts, hems, the townsfolk's dress and the pencil
+// colours are the shading's (`entSurf`, from the material and the position), so every look has them.
 import { HUMANOID_POSE, HUMANOID_SURF, SKELETON } from '../vendor/gfx/archetypes/humanoid.js';
 import type { FigureRig } from './figure-pass';
 import { humanoidLookParts } from './humanoid-looks';
@@ -123,6 +124,47 @@ float skirtWave(vec3 sp, float hh, float seed, float walk) {
 // How far along the segment a to a + d the point p lies, 0 to 1.
 float along(vec3 p, vec3 a, vec3 d) { return clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); }
 
+// The turn taking direction a to b (both unit), the shortest.
+mat3 turnTo(vec3 a, vec3 b) {
+  vec3 v = cross(a, b);
+  float c = dot(a, b);
+  if (c < -0.9999) return mat3(-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0);
+  mat3 vx = mat3(0.0, v.z, -v.y, -v.z, 0.0, v.x, v.y, -v.x, 0.0);
+  return mat3(1.0) + vx + vx * vx / (1.0 + c);
+}
+
+// The Tamer's lash (humanoid.js, kit 6): the handle along hBlade, then two capsules from its end through a sagging
+// middle to the tip, which hang down at rest and straighten out on an attack's crack. Each vertex keeps its place
+// along the nearest of the three segments at rest and its offset from it, turned as that segment turns.
+void lashSegs(vec3 hand, vec3 blade, float crack, out vec3 a, out vec3 m, out vec3 t) {
+  vec3 grip = hand + blade * 0.06;
+  t = grip + blade * mix(0.5, 1.1, crack) + vec3(0.0, mix(-0.38, -0.05, crack), 0.0);
+  a = hand + blade * 0.2;
+  // humanoid.js: the middle is between the grip's 0.2 (not the handle's end) and the tip.
+  m = mix(grip + blade * 0.2, t, 0.5) + vec3(0.0, mix(-0.12, 0.08, crack), 0.0);
+}
+vec3 placeLash(vec3 P0, inout vec3 n, inout vec3 o, vec3 hand0, vec3 blade0) {
+  float act = ePose.y;
+  float crack = (act > 0.5 && act < 1.5) ? sin(clamp(ePose.z, 0.0, 1.0) * PI) : 0.0;
+  vec3 a0, m0, t0, a, m, t;
+  lashSegs(hand0, blade0, 0.0, a0, m0, t0);
+  lashSegs(hHandR, hBlade, crack, a, m, t);
+  vec3 s0[3] = vec3[3](hand0 - blade0 * 0.06, a0, m0), e0[3] = vec3[3](a0, m0, t0);
+  vec3 s1[3] = vec3[3](hHandR - hBlade * 0.06, a, m), e1[3] = vec3[3](a, m, t);
+  int best = 0;
+  float bestD = 1e9, bestT = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float u = along(P0, s0[i], e0[i] - s0[i]);
+    float d = length(P0 - mix(s0[i], e0[i], u));
+    if (d < bestD) { bestD = d; best = i; bestT = u; }
+  }
+  vec3 d0 = e0[best] - s0[best], d1 = e1[best] - s1[best];
+  mat3 R = turnTo(normalize(d0), normalize(d1));
+  n = R * n;
+  o = R * o;
+  return mix(s1[best], e1[best], bestT) + R * (P0 - mix(s0[best], e0[best], bestT));
+}
+
 vec3 placePart(int part, vec3 P0, inout vec3 n, inout vec3 o, float cord) {
   vec3 O0 = restO(part);
   mat3 B0 = restB(part);
@@ -182,7 +224,8 @@ vec3 placePart(int part, vec3 P0, inout vec3 n, inout vec3 o, float cord) {
     o = R * o;
     return mix(top, bot, h) + R * (P0 - mix(top0, bot0, h));
   }
-  if (${any('k0Blade', 'k0Blade2', 'k3Dagger', 'k5Quill', 'k6Lash')}) {
+  if (part == P_k6Lash) return placeLash(P0, n, o, O0, B0[1]);
+  if (${any('k0Blade', 'k0Blade2', 'k3Dagger', 'k5Quill')}) {
     mat3 R = aimFrame(hBlade) * transpose(B0);
     n = R * n;
     o = R * o;

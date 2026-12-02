@@ -134,7 +134,7 @@ export async function useMeshFigures(
     list.push(made);
   }
   const { MeshFigureSet } = await import('@repo/renderer-three/mesh-creatures');
-  view.useMeshFigures(new MeshFigureSet(list));
+  view.useMeshFigures(new MeshFigureSet(gl, list));
   return [...new Set([...(humanoid ? [humanoid] : []), ...names])];
 }
 

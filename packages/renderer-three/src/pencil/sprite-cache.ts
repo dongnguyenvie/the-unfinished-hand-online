@@ -150,10 +150,19 @@ export class SpriteCache {
   /** What was drawn for each figure (a cached one keeps the pose it was marched with): the gear follows it. */
   readonly drawn = new Float32Array(MAX_STAGED * F);
   readonly mode = new Uint8Array(MAX_STAGED);
+  /**
+   * Debug only (issue 338): a figure the baked mesh passes draw (baked/figure-set.ts), as its pass + 1; 0 for a raymarched
+   * one. A mesh figure is not marched: its cell is drawn by the mesh outline (baked/outline.ts) from `box`, `cen` and
+   * `tile`.
+   */
+  readonly meshOf = new Uint8Array(MAX_STAGED);
   private readonly slotOf = new Int32Array(MAX_STAGED);
   private readonly need = new Int8Array(MAX_STAGED);
-  private readonly box = new Float64Array(MAX_STAGED * 4);
-  private readonly cen = new Float64Array(MAX_STAGED * 4);
+  /** Each staged figure's box on the entity target (x0, y0, x1, y1) and centre (x, y, clip w, distance). */
+  readonly box = new Float64Array(MAX_STAGED * 4);
+  readonly cen = new Float64Array(MAX_STAGED * 4);
+  /** A marched figure's offset from the entity target to the atlas (its cell less its box's corner), px. */
+  readonly tile = new Float64Array(MAX_STAGED * 2);
   private readonly prio = new Float64Array(MAX_STAGED);
   private readonly order = new Int32Array(MAX_STAGED);
   private readonly lod = new Float32Array(MAX_STAGED);
@@ -340,6 +349,7 @@ export class SpriteCache {
     if (this.n >= MAX_STAGED) return -1;
     const i = this.n++;
     this.figs[i] = e;
+    this.meshOf[i] = 0;
     return i * F;
   }
 
@@ -433,64 +443,20 @@ export class SpriteCache {
     const vz = cz - (pos[2] as number);
     const D = Math.sqrt(vx * vx + vy * vy + vz * vz);
     if (D < r * NEAR) return false;
-    const fx = vx / D;
-    const fy = vy / D;
-    const fz = vz / D;
-    const R = cam.right as number[];
-    const rf = (R[0] as number) * fx + (R[1] as number) * fy + (R[2] as number) * fz;
-    let ax = (R[0] as number) - fx * rf;
-    let ay = (R[1] as number) - fy * rf;
-    let az = (R[2] as number) - fz * rf;
-    const al = Math.sqrt(ax * ax + ay * ay + az * az);
-    ax /= al;
-    ay /= al;
-    az /= al;
-    const bx = fy * az - fz * ay;
-    const by = fz * ax - fx * az;
-    const bz = fx * ay - fy * ax;
-    const rho = ((r * D) / Math.sqrt(D * D - r * r)) * 1.0824 * 1.03 + 0.02;
-    const m = cam.viewProj as Float32Array;
-    const W = this.entW;
-    const H = this.entH;
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (let k = 0; k < 8; k++) {
-      const c = OCT_COS[k] as number;
-      const sn = OCT_SIN[k] as number;
-      const px = cx + (ax * c + bx * sn) * rho;
-      const py = cy + (ay * c + by * sn) * rho;
-      const pz = cz + (az * c + bz * sn) * rho;
-      const w = (m[3] as number) * px + (m[7] as number) * py + (m[11] as number) * pz + (m[15] as number);
-      if (w < 0.05) return false;
-      const sx =
-        ((((m[0] as number) * px + (m[4] as number) * py + (m[8] as number) * pz + (m[12] as number)) / w) * 0.5 +
-          0.5) *
-        W;
-      const sy =
-        ((((m[1] as number) * px + (m[5] as number) * py + (m[9] as number) * pz + (m[13] as number)) / w) * 0.5 +
-          0.5) *
-        H;
-      if (sx < x0) x0 = sx;
-      if (sx > x1) x1 = sx;
-      if (sy < y0) y0 = sy;
-      if (sy > y1) y1 = sy;
-    }
-    x0 = Math.floor(x0) - 1;
-    y0 = Math.floor(y0) - 1;
-    x1 = Math.ceil(x1) + 1;
-    y1 = Math.ceil(y1) + 1;
+    const b = i * 4;
+    if (!octagonBox(cam, this.entW, this.entH, cx, cy, cz, r, D, this.box, b)) return false;
+    const x0 = this.box[b] as number;
+    const y0 = this.box[b + 1] as number;
+    const x1 = this.box[b + 2] as number;
+    const y1 = this.box[b + 3] as number;
     const size = Math.max(x1 - x0, y1 - y0);
     let cls = 0;
     while (cls < CLASSES.length && (CLASSES[cls] as number) < size) cls++;
     if (cls >= CLASSES.length) return false;
+    const m = cam.viewProj as Float32Array;
+    const W = this.entW;
+    const H = this.entH;
     const w = (m[3] as number) * cx + (m[7] as number) * cy + (m[11] as number) * cz + (m[15] as number);
-    const b = i * 4;
-    this.box[b] = x0;
-    this.box[b + 1] = y0;
-    this.box[b + 2] = x1;
-    this.box[b + 3] = y1;
     this.cen[b] =
       ((((m[0] as number) * cx + (m[4] as number) * cy + (m[8] as number) * cz + (m[12] as number)) / w) * 0.5 + 0.5) *
       W;
@@ -623,6 +589,13 @@ export class SpriteCache {
     slot.uw = (this.box[b + 2] as number) - x0;
     slot.uh = (this.box[b + 3] as number) - y0;
 
+    this.tile[i * 2] = Tx;
+    this.tile[i * 2 + 1] = Ty;
+    this.mode[i] = SPRITE_MARCH;
+    // A mesh figure's cell is not cleared here: the outline's ink writes every pixel of its box, the part the composite
+    // reads, and binding the atlas only to clear it costs a load and a store of it all on a tiled GPU.
+    if (this.meshOf[i]) return true;
+    this.marchCells[this.marchN++] = slot.cell;
     const e = this.figs[i] as PencilEntity;
     let batch = this.batches.get(e.archetype);
     if (!batch) {
@@ -644,8 +617,6 @@ export class SpriteCache {
     batch.tiles[t + 2] = 0;
     batch.tiles[t + 3] = this.lod[i] as number;
     batch.count++;
-    this.marchCells[this.marchN++] = slot.cell;
-    this.mode[i] = SPRITE_MARCH;
     return true;
   }
 
@@ -744,6 +715,11 @@ export class SpriteCache {
     this.pressure = 0;
   }
 
+  /** The atlas's framebuffer (colour and aux), for the mesh outline's cells (baked/outline.ts); null when off. */
+  get atlasFbo(): WebGLFramebuffer | null {
+    return this.fbo;
+  }
+
   /** Called by the entity pass before it binds its target: marches the queued figures into their cells. */
   refresh(pass: EntityDraw): void {
     if (!this.marchN || !this.fbo) return;
@@ -797,6 +773,71 @@ export class SpriteCache {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.comp, 0, floats);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.compN);
   }
+}
+
+/**
+ * The box on a `W` x `H` target of the octagon the entity pass draws round a bound sphere of radius `r` at (cx, cy, cz),
+ * `D` from the camera: x0, y0, x1, y1 into `out` from `at`, whole px with a pixel to spare. False when a corner is behind
+ * the camera.
+ */
+export function octagonBox(
+  cam: Camera,
+  W: number,
+  H: number,
+  cx: number,
+  cy: number,
+  cz: number,
+  r: number,
+  D: number,
+  out: Float64Array,
+  at: number,
+): boolean {
+  const pos = cam.pos as number[];
+  const fx = (cx - (pos[0] as number)) / D;
+  const fy = (cy - (pos[1] as number)) / D;
+  const fz = (cz - (pos[2] as number)) / D;
+  const R = cam.right as number[];
+  const rf = (R[0] as number) * fx + (R[1] as number) * fy + (R[2] as number) * fz;
+  let ax = (R[0] as number) - fx * rf;
+  let ay = (R[1] as number) - fy * rf;
+  let az = (R[2] as number) - fz * rf;
+  const al = Math.sqrt(ax * ax + ay * ay + az * az);
+  ax /= al;
+  ay /= al;
+  az /= al;
+  const bx = fy * az - fz * ay;
+  const by = fz * ax - fx * az;
+  const bz = fx * ay - fy * ax;
+  const rho = ((r * D) / Math.sqrt(D * D - r * r)) * 1.0824 * 1.03 + 0.02;
+  const m = cam.viewProj as Float32Array;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let k = 0; k < 8; k++) {
+    const c = OCT_COS[k] as number;
+    const sn = OCT_SIN[k] as number;
+    const px = cx + (ax * c + bx * sn) * rho;
+    const py = cy + (ay * c + by * sn) * rho;
+    const pz = cz + (az * c + bz * sn) * rho;
+    const w = (m[3] as number) * px + (m[7] as number) * py + (m[11] as number) * pz + (m[15] as number);
+    if (w < 0.05) return false;
+    const sx =
+      ((((m[0] as number) * px + (m[4] as number) * py + (m[8] as number) * pz + (m[12] as number)) / w) * 0.5 + 0.5) *
+      W;
+    const sy =
+      ((((m[1] as number) * px + (m[5] as number) * py + (m[9] as number) * pz + (m[13] as number)) / w) * 0.5 + 0.5) *
+      H;
+    if (sx < x0) x0 = sx;
+    if (sx > x1) x1 = sx;
+    if (sy < y0) y0 = sy;
+    if (sy > y1) y1 = sy;
+  }
+  out[at] = Math.floor(x0) - 1;
+  out[at + 1] = Math.floor(y0) - 1;
+  out[at + 2] = Math.ceil(x1) + 1;
+  out[at + 3] = Math.ceil(y1) + 1;
+  return true;
 }
 
 const resetBatch = (b: Batch): void => {

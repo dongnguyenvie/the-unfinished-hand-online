@@ -1,5 +1,47 @@
 # Decisions
 
+## Baked figure meshes: the outline from the silhouette, in the sprite cache's cells (issue 338, 2026-12-03)
+
+P2's outline (hulls pushed out by each surface's curvature, four draws) left ragged dark chunks round a hat's rim,
+breaks on hair and boots and doubled lines by an arm, which a player would see. It is replaced by an outline worked out
+in screen space from each figure's silhouette (`baked/outline.ts`), shared by the humanoid pass and every creature pass.
+The raymarched path stays the default; the mesh path is still the debug flag. Numbers:
+[performance.md](performance.md#baked-figure-meshes-the-outline-from-the-silhouette-issue-338-2026-12-03).
+
+- **A picture of the figure has `minD`.** entities.js draws its contour, its second stroke and its inner lines from
+  how close a ray passed the figure. A pixel's distance to the silhouette, in px, times the size of a px at the figure
+  is that distance in figure units, so the outline draws each figure once (colour, the depth from its centre, its marks
+  and its figure-space x and y, 4 samples a pixel) into a rectangle of a scratch target, finds each edge pixel's point
+  on the silhouette (direction from the coverage's gradient, offset from the coverage) and each step in depth (the
+  inner lines), takes the nearest of them per pixel in two separable passes (rows, then columns), and puts that
+  distance through entities.js's own formulas: the width `w`, the pencil's pressure from `pe`, the soft outer edge, the
+  faint second stroke. A distance to the silhouette is smooth by construction; the hulls, the curvature measured at
+  load and the entity target's stencil are gone (`gl.js`, `renderer.js` and `entities.js` are back to the reference but
+  for one marked hook).
+- **In the sprite cache's cells.** A meshed figure goes into the sprite cache as a raymarched one does: when the cache
+  refreshes its cell, the mesh is drawn and inked into the cell; otherwise the cell is composited as it is. A crowd
+  costs what it costs raymarched, a figure is alone in its cell (no outline over another figure drawn as an inner
+  line), and the outline is worked out once per refresh. A figure the cache draws live (near, large, or past its slots)
+  is drawn the same way into the scratch target and inked onto the entity target in the entity pass. The cache does not
+  bind its atlas to clear a meshed cell: the ink writes every pixel of the cell's box, and on a tiled GPU a bind costs a
+  load and a store of the whole 64 MB atlas.
+- **The scratch target** starts at 1024 x 512 and grows (to 4096 a side) only when a figure does not fit in it; figures
+  are packed on shelves in rounds, the live ones in the last round, which stays for the entity pass.
+- **The lash bends as the SDF's.** Kit 6's weapon is the lash: humanoid.js draws a handle and two capsules through a
+  sagging middle to the tip, which straighten on an attack's crack. P2 turned the whole mesh with the handle, so it drew
+  broken into an angle in an attack where the raymarched one is straight. Each vertex now keeps its place along the
+  nearest of the three segments at rest and turns with that segment; the middle is between the grip's 0.2 and the tip,
+  as humanoid.js has it.
+- **No line round a speck.** A pixel of one part poking through another at a bent joint (kit 6's boot in a walk, for
+  a frame) drew a ring of inner line, a blink the SDF's smooth union never shows. A pixel in front of all four of its
+  neighbours seeds no inner line.
+- **Left:** at 24 m (figures 60 to 70 px high) the mesh's silhouette is about a pixel inside the raymarched one on a
+  hat's rim and its line is lighter at the outer edge (kit 0 a0 ΔE 9.3, kit 6 a2 12.0, IoU 0.96 to 0.97, where P2's
+  hulls, pushed out, passed), so the far turntable does not pass; at 8 and 14 m it does. A 2 px mark where a part pokes
+  through the blotmastiff's body stays (2 px is not a speck to the rule above). The outline's three passes and the resolve are four render passes, about 0.3 ms of the entity pass at 40
+  humanoids on an M4 whatever their size; the whole frame is still less than raymarched. Invalidating the scratch
+  targets (`invalidateFramebuffer`) made it worse on ANGLE Metal and was dropped.
+
 ## Baked figure meshes, P2: every humanoid look drawn as meshes (issue 338, 2026-12-02)
 
 Phase P2 of issue 338, the drawing half: every humanoid look of P2's bake drawn from its part meshes behind P1's debug

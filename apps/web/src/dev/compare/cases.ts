@@ -52,6 +52,9 @@ export interface CaseSpec {
   yaw: number;
   pitch: number;
   distance: number;
+  /** A walk's phase and the scene's clock, for successive frames (the default: 1.3 and 10 s). */
+  walk?: number;
+  time?: number;
 }
 
 export const KITS = [0, 2, 3, 5, 6] as const;
