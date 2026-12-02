@@ -8,8 +8,13 @@
 // turns landscape the top page reloads and boots the game with no frame (laying a live frame flat with CSS left taps
 // landing beside what is drawn on a real phone), and turned upright again it reloads into the host. The choice is kept
 // per device (`mmo.rotated`, localStorage in try/catch, or the tab's `window.name` when storage is refused); Settings'
-// switch or the hint's Tắt turns it off. Nothing here runs per frame.
+// switch or the hint's Tắt turns it off. The phone's keyboard does not turn with the frame: it opens upright, along the
+// screen's bottom, across what the player reads sideways. So while a text field in the frame has focus, the host shows
+// an upright composer just above the keyboard (rotated-typing.ts): the text being typed, the chat's last lines, Send and
+// hide-keyboard buttons. The field in the frame keeps the focus and every keystroke, so the keyboard's suggestions,
+// Vietnamese input and Enter work as before. Nothing here runs per frame.
 import { t } from '../shared/i18n';
+import { TYPING_CSS, typingMirror } from './rotated-typing';
 
 /** The device chose rotated mode. */
 const KEY = 'mmo.rotated';
@@ -82,7 +87,7 @@ html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden
   touch-action:manipulation}
 #rot-hint button.rot-off{width:auto;min-width:32px;padding:0 6px;color:#b23a2a;font:600 13px/1 system-ui,sans-serif;
   text-decoration:underline}
-`;
+${TYPING_CSS}`;
 
 /**
  * Reloads the top page once it has turned to the other kind: the host (`host`) when it turns landscape, a plain page
@@ -128,7 +133,11 @@ export function rotatedHost(): boolean {
   frame.allow = 'autoplay; clipboard-write';
   frame.src = location.href;
   frame.dataset.testid = 'rotated-frame';
-  frame.addEventListener('load', () => frame.focus());
+  const mirror = typingMirror();
+  frame.addEventListener('load', () => {
+    frame.focus();
+    if (frame.contentDocument) mirror.watch(frame.contentDocument);
+  });
 
   const hint = document.createElement('div');
   hint.id = 'rot-hint';
@@ -151,6 +160,6 @@ export function rotatedHost(): boolean {
   hint.append(text, off, close);
 
   stage.append(frame, hint);
-  document.body.append(stage);
+  document.body.append(stage, mirror.el);
   return true;
 }
