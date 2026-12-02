@@ -10,6 +10,66 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked figure meshes, P0b (issue 338, 2026-12-02)
+
+The bake prototype and the file format choice ([decisions.md](decisions.md) "Baked figure meshes"). Nothing is drawn
+from it yet, so the perf bench and `perf:compare` do not apply.
+
+**Machine and method.** Mac, Apple M4, macOS 26.1, headless Chrome 158.0.8127.89 on `ANGLE Metal Renderer: Apple
+M4`, Node 24. `pnpm bake:models --blender=/opt/homebrew/bin/blender` (default 21 bench runs per form), shape
+`a8f9af185bcb`: the humanoid, plain look with the sword. **Bake ms** per part is the GPU field (one draw per slice and
+one read back), Surface Nets, two simplifications, the probe and building the vertices; one part is baked once before
+to warm up. **Surface error** is the SDF's |distance| probed at every vertex and at each triangle's centroid and edge
+midpoints of a level, where the part shows (outside the figure or in what it owns), away from its caps. The bench is
+`fetch` (`no-store`) of the file from a local server, the read into the gear layout (`baked/model.ts`), upload of
+level 0 and a draw with a one-pixel read back; warm is the median of runs 2 to 21. The network rows use Chrome's
+network emulation (download and RTT as named), 6 runs each.
+
+| Part      | Voxel (m) | Grid      | Bake ms   | Triangles L0 / L1 | Max error L0 / L1 (mm) | p99 L0 (mm) |
+| --------- | --------- | --------- | --------- | ----------------- | ---------------------- | ----------- |
+| head      | 0.01      | 83×84×95  | 49.0      | 3252 / 710        | 3.78 / 10.57           | 2.45        |
+| chest     | 0.008     | 63×53×90  | 24.9      | 2206 / 372        | 2.98 / 9.31            | 2.35        |
+| hip       | 0.008     | 65×40×63  | 22.1      | 1270 / 222        | 14.93 / 12.35          | 10.19       |
+| armL      | 0.006     | 39×73×40  | 14.1      | 452 / 74          | 2.49 / 7.13            | 2.15        |
+| armR      | 0.006     | 39×73×40  | 11.7      | 554 / 96          | 2.41 / 6.87            | 2.41        |
+| handL     | 0.006     | 41×38×41  | 5.1       | 466 / 90          | 2.43 / 8.39            | 2.13        |
+| handR     | 0.006     | 41×38×41  | 6.3       | 504 / 92          | 2.43 / 8.39            | 2.02        |
+| legL      | 0.006     | 35×28×35  | 6.2       | 458 / 54          | 0.08 / 0.05            | 0.08        |
+| legR      | 0.006     | 32×28×35  | 5.7       | 484 / 64          | 0.78 / 0.00            | 0.78        |
+| footL     | 0.006     | 43×75×58  | 23.9      | 874 / 200         | 2.80 / 8.91            | 2.19        |
+| footR     | 0.006     | 43×76×58  | 18.0      | 868 / 198         | 2.89 / 8.11            | 2.09        |
+| blade     | 0.004     | 85×256×43 | 20.6      | 592 / 108         | 2.38 / 8.25            | 2.00        |
+| **all 12** |          |           | **207.5** | **11980 / 2280**  |                        |             |
+
+Every part is within the 50 ms budget (head 45 to 55 ms over four runs, the rest under 32 ms; mean 17 ms). The legs
+show little: the skirt covers most of them. The hip's 15 mm is the SDF, not the mesh ([decisions.md](decisions.md)).
+
+| File                        | Bytes  | gzip   | brotli |
+| --------------------------- | ------ | ------ | ------ |
+| humanoid-sword.glb (meshopt) | 163668 | 93104  | 86640  |
+| humanoid-sword.plain.glb    | 430176 | 248677 | 206270 |
+| humanoid-sword.bin (raw)    | 435568 | 256414 | 203814 |
+
+| Form, local server | Fetch ms | Decode ms | First draw ms | Total ms (warm) | Total ms (first run) |
+| ------------------ | -------- | --------- | ------------- | --------------- | -------------------- |
+| glb                | 1.0      | 1.5       | 1.0           | 3.5             | 12.2                 |
+| glb, brotli        | 1.6      | 1.2       | 1.0           | 3.9             | 5.0                  |
+| raw                | 0.9      | 0.1       | 0.9           | 1.8             | 2.3                  |
+| raw, brotli        | 2.8      | 0.1       | 0.9           | 3.8             | 3.6                  |
+
+The first glb run includes the meshopt decoder's WebAssembly start (once per page). Warm totals move by about 1 ms
+between runs; the decode column is steady.
+
+| First visit, network | glb, brotli: total ms | raw, brotli: total ms |
+| -------------------- | --------------------- | --------------------- |
+| 5 Mbit/s, 80 ms      | 232.8                 | 418.9                 |
+| 20 Mbit/s, 40 ms     | 92.8                  | 135.5                 |
+| 100 Mbit/s, 10 ms    | 24.8                  | 33.2                  |
+
+Read back against the baked arrays: glb position error 3.7e-5 (quantization, 14 bits), normals 0.37°; plain glb and
+raw within float32 (normals 0.04°: they are renormalized). Blender 5.3 (`apps/web/tools/bake/check-glb.py`) opens both glb forms with the same 24 meshes and triangle
+counts (it skips the quantized `_OUTLINE`, an int8 custom attribute).
+
 ## Zone changes: the stall on entering a zone (2026-12-01)
 
 The first change into a zone froze the picture on Windows. Fix: [decisions.md](decisions.md) "A cold zone change".

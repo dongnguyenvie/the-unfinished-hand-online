@@ -1,5 +1,39 @@
 # Decisions
 
+## Baked figure meshes: the P0b prototype and its file format (issue 338, 2026-12-02)
+
+Phase P0b of issue 338: can the figure SDFs be baked offline into small rigid part meshes? A prototype only: nothing
+draws them yet (P1 places the parts from `SKELETON`). Numbers: [performance.md](performance.md#baked-figure-meshes-p0b-issue-338-2026-12-02).
+
+- **The bake runs the game's own SDF on the GPU.** `pnpm bake:models` (`apps/web/tools/bake-models.mjs`) drives a dev
+  page (`apps/web/src/dev/bake-models.ts`, not in the build) in headless Chrome: the page compiles `entMap` from
+  `vendor/gfx/archetypes/humanoid.js` (not a copy), evaluates it on a voxel grid per part in the part's joint-local
+  space, and probes it for normals, materials and the error check. Node runs Surface Nets (`tools/bake/surface-nets.mjs`,
+  written fresh) and meshoptimizer's simplifier (error-driven, absolute error 1.5 mm for level 0, 6 mm for level 1).
+- **One rigid part per SKELETON joint**: head, chest, hip, arms, hands, legs, feet, blade. A part owns the figure's
+  points whose nearest SDF term is its own; inside another part's region its field is a small positive sentinel, so
+  each part is a closed mesh with a cap where it meets its neighbour (hidden inside the figure at rest).
+- **Vertex layout is the gear pass's** (`gear/mesh.ts` `VERTEX_FLOATS`): position, normal (the SDF's gradient; on caps
+  the mesh normal), `_OUTLINE` (the area-weighted mesh normal, continuous so the hull does not crack), `_MATERIAL`,
+  `_LIMB`. `packages/renderer-three/src/pencil/baked/model.ts` reads both file forms into it.
+- **Format: `.glb`, quantized and `EXT_meshopt_compression`.** Measured against a raw custom binary of the same arrays
+  (zero decode). First visit, over Chrome's network emulation, the glb is 30 to 45 % faster per model (233 against 419
+  ms at 5 Mbit/s, 93 against 136 ms at 20 Mbit/s, 25 against 33 ms at 100 Mbit/s, both brotli) and 2.4 times smaller
+  (87 KB against 204 KB brotli; 164 KB against 436 KB without transport compression, so it does not depend on the host
+  compressing `model/gltf-binary`). Raw wins only when the bytes are already local: about 1.2 ms of meshopt decode per
+  model on an M4 (a phone maybe 4 times that), plus 10 to 15 ms once for the decoder's WebAssembly. The first visit
+  gap is far past the 20 % / 5 ms rule, so .glb; Blender and other tools also open it.
+- **Proposed for P1, not built:** keep the decode off the zone load by caching the decoded arrays in the raw layout
+  (Cache API or IndexedDB, keyed by the file's hash) after the first decode, and decode in the worker.
+- **Proposed ship location and cache-busting, not built:** the baked `.glb` files committed under
+  `apps/web/src/assets/models/<archetype>-<look>.glb` and imported with `?url`, so Vite puts a content hash in the name
+  and `/assets/*` already has `immutable` caching (`public/_headers`). The bake needs a GPU and Chrome, so it does not
+  run in CI; each file's root node carries `shapeHash` (SDF source, part table, look and bake settings), and a cheap
+  `pnpm check` step would fail when the hash no longer matches the current SDF, so a stale model cannot ship.
+- **Known error: the hip.** Its level 0 is 15 mm off at worst (p99 10 mm, every other part 2.5 to 3.8 mm). The skirt's
+  hem wave uses `atan(sp.x, sp.z)`, which has no direction on the skirt's axis, so near the underside centre the SDF
+  is not a distance there and the check reads the field, not the mesh. A fix belongs in the SDF (or a mask) if P1 sees it.
+
 ## Sound in the iPhone home-screen app (2026-12-02)
 
 The owner: the game had sound in a Safari tab and none when opened from the Home Screen icon. No iPhone was at hand, so

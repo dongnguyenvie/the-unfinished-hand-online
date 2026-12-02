@@ -107,3 +107,6 @@ test-results-perf/
 
 # The gear bench extracts an earlier renderer here (apps/web/tools/gear-bench.mjs)
 .bench/
+
+# The model bake prototype writes here (pnpm bake:models, apps/web/tools/bake-models.mjs)
+.bake/
