@@ -9,6 +9,8 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import net from 'node:net';
 import { join, resolve } from 'node:path';
 
+import { Timings } from './timing.mjs';
+
 export const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const RUST = join(ROOT, 'apps/rust-api');
 
@@ -73,6 +75,8 @@ export class Stack {
    */
   constructor(o) {
     this.o = o;
+    /** Where the start-up time went (printed and written to the report by the runner). */
+    this.timings = o.timings ?? new Timings();
     this.procs = [];
     this.containers = [];
     this.stopped = false;
@@ -138,12 +142,13 @@ export class Stack {
       ...(this.o.env ?? {}),
     };
 
-    if (useContainers) await this.startContainers(pg, redis);
+    if (useContainers) await this.timings.time('containers', () => this.startContainers(pg, redis));
     else log('using E2E_DATABASE_URL and E2E_REDIS_URL (no containers)');
 
     // Builds: the API and the game server with the kit, plus the CLI for migrations and the seed.
     const release = this.o.release === true;
     if (!this.o.reuseBuild) {
+      const tBuild = Date.now();
       log(`cargo build (api and game with debug-tools${release ? ', optimized' : ''}; the first build is slow)`);
       if (release) {
         this.runLogged(
@@ -189,6 +194,7 @@ export class Stack {
           'build',
         );
       }
+      this.timings.add('cargo build', Date.now() - tBuild);
     }
     const dir = (n) => (!release ? 'debug' : n === 'rb_bin_game' ? 'game-release' : 'release');
     // On Windows the binaries end in .exe (the first-visit flow runs there, issue 119).
@@ -198,9 +204,12 @@ export class Stack {
       if (!existsSync(bin(n))) throw new Error(`${bin(n)} is missing`);
     }
     log('migrate and seed');
+    const tMig = Date.now();
     this.runLogged(bin('rb_bin_cli'), ['migrate', 'up'], { cwd: RUST }, 'migrate');
     this.runLogged(bin('rb_bin_cli'), ['seed'], { cwd: RUST }, 'seed');
+    this.timings.add('migrate and seed', Date.now() - tMig);
 
+    const tApi = Date.now();
     this.spawnLogged('api', bin('rb_bin_api'), [], { cwd: RUST });
     await waitFor('the API (/healthz)', async () => (await fetch(`${this.apiUrl}/healthz`)).ok, {
       timeoutMs: 60_000,
@@ -208,8 +217,11 @@ export class Stack {
     });
     const ping = await fetch(`${this.apiUrl}/debug/ping`);
     if (!ping.ok) throw new Error(`/debug/ping answered ${ping.status}: the API was not built with debug-tools`);
+    this.timings.add('api start', Date.now() - tApi);
+    const tGame = Date.now();
     this.spawnLogged('game', bin('rb_bin_game'), [], { cwd: RUST });
     await waitFor('the game server', () => this.tcpOpen(game), { timeoutMs: 60_000, dead: () => this.dead() });
+    this.timings.add('game start', Date.now() - tGame);
     if (this.o.web === false) {
       log(`stack up: api ${this.apiBase}, game ws://127.0.0.1:${game}/play, admin 127.0.0.1:${admin}`);
       return;
@@ -223,6 +235,7 @@ export class Stack {
     if (this.webMode() === 'build') {
       const outDir = join(this.o.logDir, 'web-dist');
       log('vite build (the production web bundle, with the debug kit)');
+      const tWeb = Date.now();
       this.runLogged(
         'pnpm',
         // E2E_MINIFY=0: unminified, so a CPU profile names its functions (perf-bench's PERF_PROFILE=1).
@@ -240,6 +253,7 @@ export class Stack {
         { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
         'web-build',
       );
+      this.timings.add('web build', Date.now() - tWeb);
       this.spawnLogged(
         'web',
         'pnpm',
@@ -267,10 +281,12 @@ export class Stack {
         { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
       );
     }
+    const tVite = Date.now();
     await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, {
       timeoutMs: 90_000,
       dead: () => this.dead(),
     });
+    this.timings.add('web start', Date.now() - tVite, this.webMode());
     log(`stack up: web ${origin} (${this.webMode()}), api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
   }
 

@@ -104,6 +104,7 @@ async function runFlow(name, stack, browser, debug) {
       query,
       cutscene = 'skip',
     } = {}) {
+      const tSetup = Date.now();
       const email = `e2e-${suffix}-${nick.toLowerCase()}@example.test`;
       const account = await new Account(stack.apiBase, email, locale).signIn(debug);
       const character = await account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls, ...look });
@@ -112,7 +113,8 @@ async function runFlow(name, stack, browser, debug) {
       await p.enterGame();
       players.push(p);
       if (cutscene === 'skip') await p.skipCutscene(8000);
-      if (preset !== 'fresh') await ctx.applyPreset(p, preset);
+      stack.timings.add('player setup (summed)', Date.now() - tSetup, '', true);
+      if (preset !== 'fresh') await stack.timings.time('presets (summed)', () => ctx.applyPreset(p, preset), '', true);
       return p;
     },
     /** Another hero of `p`'s account, in a page of its own (one sign-in code per account). */
@@ -136,9 +138,10 @@ async function runFlow(name, stack, browser, debug) {
       if (ONLY && !ONLY.test(title)) return;
       const shots = [];
       const take = async (p, label) => shots.push(await p.shot(label));
+      const t0 = Date.now();
       try {
         const detail = await fn({ shot: take });
-        report.add('ok', title, typeof detail === 'string' ? detail : '', shots);
+        report.add('ok', title, typeof detail === 'string' ? detail : '', shots, Date.now() - t0);
       } catch (e) {
         for (const p of players) {
           try {
@@ -147,7 +150,7 @@ async function runFlow(name, stack, browser, debug) {
             /* page gone */
           }
         }
-        report.add('fail', title, String(e.message ?? e), shots);
+        report.add('fail', title, String(e.message ?? e), shots, Date.now() - t0);
         throw new FlowAbort(e.message, { cause: e });
       }
     },
@@ -211,14 +214,17 @@ async function runOnStack(f, reuseBuild) {
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, onSignal);
   try {
     await stack.start();
-    browser = await launchBrowser({ headed: flag('--headed') });
+    browser = await stack.timings.time('browser start', () => launchBrowser({ headed: flag('--headed') }));
+    const tFlow = Date.now();
     ok = await runFlow(f, stack, browser, new Debug(stack.apiUrl));
+    stack.timings.add('flow', Date.now() - tFlow);
   } catch (e) {
     console.error(`e2e: ${e.stack ?? e}`);
   } finally {
-    await teardown();
+    await stack.timings.time('teardown', teardown);
     for (const sig of ['SIGINT', 'SIGTERM']) process.off(sig, onSignal);
   }
+  console.log(`\ntiming of ${f}:\n${stack.timings.text().join('\n')}`);
   return ok;
 }
 

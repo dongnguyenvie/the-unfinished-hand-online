@@ -23,8 +23,8 @@ export class Report {
     return { file, path: join(this.dir, file) };
   }
 
-  add(status, name, detail = '', shots = []) {
-    this.rows.push({ status, name, detail, shots });
+  add(status, name, detail = '', shots = [], ms = undefined) {
+    this.rows.push({ status, name, detail, shots, ms });
     const mark = { ok: 'ok', fail: 'FAIL', skip: 'skipped', gap: 'GAP' }[status] ?? status;
     console.log(`  [${mark}] ${name}${detail ? ` - ${detail.split('\n')[0]}` : ''}`);
   }
