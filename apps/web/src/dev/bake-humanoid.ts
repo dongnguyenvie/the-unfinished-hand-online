@@ -84,6 +84,14 @@ float cfgMap(vec3 p, vec4 c, out float mat) {
 // the point is where the part is.
 float partField(int part, vec3 p, out float mat, out float own, out float cut) {
   float d = cfgMap(p, uCfgA, mat);
+  float whole = wholeOf(part, p);
+  if (whole < 1e8) {
+    // A whole part: its own term and material, owned everywhere (humanoid-parts.ts PartDef.whole).
+    mat = 3.0;
+    own = 1.0;
+    cut = 1e3;
+    return whole;
+  }
   own = owns(part, p, mat) ? 1.0 : 0.0;
   cut = 1e3;
   if (uHasSub > 0.5) {

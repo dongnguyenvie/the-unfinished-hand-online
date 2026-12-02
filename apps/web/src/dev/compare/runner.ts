@@ -49,6 +49,8 @@ export interface RenderResult {
   depth: string | null;
   /** Figures the mesh path drew as meshes (mode 'mesh'), the rest were raymarched. */
   meshed: number | null;
+  /** Of those, the figures drawn at the bake's level 1 (MeshFigurePass.level1Across). */
+  meshLevel1: number | null;
 }
 
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
@@ -92,8 +94,9 @@ async function boot(): Promise<{
 
   const human = (i: number, kit: number, over: Record<string, unknown> = {}): any => {
     const e = makeEntity('player', 'humanoid');
+    // Kits 1 and 4 have no class look: the warden's pencils, the kit as asked.
     const look = lookOfKit(kit);
-    e.extra = look.kit;
+    e.extra = kit;
     e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], pencilOf(HAIRS[i % HAIRS.length])];
     e.seed = 0.37;
     Object.assign(e, over);
@@ -286,6 +289,10 @@ async function boot(): Promise<{
         view.setGround(TERRAIN_CRYPT, DUNGEON_SEED, c.gen);
       } else view.setGround(0, 0, null);
       if (path?.enable) await path.enable(view, true, spec);
+      // compare-mesh --meshlod=<px>: the mesh figures' level 1 limit (each pass' level1Across, a set's passes too).
+      const meshLod = (window as any).__meshLod as number | undefined;
+      const figs = (view as any).frame.meshFigures;
+      if (meshLod !== undefined && figs) for (const p of figs.passes ?? [figs]) p.level1Across = meshLod;
       if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
       const { list, at, focus } = entities(spec, mode);
       const hero = list[0];
@@ -317,6 +324,13 @@ async function boot(): Promise<{
       view.render(scene, 1 / 60);
       if (path?.draw) path.draw(canvas, spec, scene, view);
       const meshed = path ? ((view as any).frame.meshFigures?.count ?? 0) : null;
+      // A MeshFigureSet (P3) has no stats of its own: its passes' level 1 figures, summed.
+      const drawn = (view as any).frame.meshFigures;
+      let meshLevel1: number | null = null;
+      if (path) {
+        meshLevel1 = 0;
+        for (const p of drawn?.passes ?? (drawn ? [drawn] : [])) meshLevel1 += p.stats?.level1 ?? 0;
+      }
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       let crop: RenderResult['crop'] = null;
@@ -357,6 +371,7 @@ async function boot(): Promise<{
         crop,
         depth: z ? base64(new Uint8Array(z.buffer, z.byteOffset, z.byteLength)) : null,
         meshed,
+        meshLevel1,
       };
     },
   };

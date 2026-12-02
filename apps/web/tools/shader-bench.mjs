@@ -20,7 +20,9 @@
 //   --meshfigs=1              the baked humanoid meshes draw the figures they cover (issue 338 P1, debug kit)
 //   --abfigs=<rounds>         with --meshfigs=1: then the mesh figures off and on in turn, in the same page: 120 whole
 //                             frames back to back (ms a frame), then 60 with GPU timers (the entity pass's ms)
-//   --wardens=1               every humanoid in the warden's kit (the look the meshes cover)
+//   --wardens=1               every humanoid in the warden's kit (P1's one look)
+//   --crowd=<n>               n humanoids in mixed looks (every kit, hair, cloak, face, helm) instead of the 12 figures
+//   --meshlod=<px>            with --meshfigs=1: a mesh figure less than this across draws level 1 (0: never)
 // `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
 /* global document, window -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -67,6 +69,8 @@ if (args.abwalk) query.set('abwalk', args.abwalk);
 if (args.meshfigs) query.set('meshfigs', args.meshfigs);
 if (args.abfigs) query.set('abfigs', args.abfigs);
 if (args.wardens) query.set('wardens', args.wardens);
+if (args.crowd) query.set('crowd', args.crowd);
+if (args.meshlod) query.set('meshlod', args.meshlod);
 // The mesh figures load through the debug kit, which only a debug build holds.
 if (args.meshfigs === '1') process.env.VITE_DEBUG_TOOLS = '1';
 
@@ -146,8 +150,11 @@ try {
           `meshes ${m.entities.join(' ')} (median ${median(m.entities)})`,
       );
     }
-    if (result.meshFigures !== null && result.meshFigures !== undefined)
-      console.log(`figures drawn as meshes in the last frame: ${result.meshFigures}`);
+    if (result.meshFigures)
+      console.log(
+        `figures drawn as meshes in the last frame: ${result.meshFigures.count}; mesh setup ` +
+          `${result.meshFigures.setupMs} ms; ${JSON.stringify(result.meshFigures.stats)}`,
+      );
     if (result.slowFrames?.length) console.log('slow frames (index, ms):', JSON.stringify(result.slowFrames));
     console.log('| Program | FS KB | started ms | ready ms | main thread blocked ms |');
     console.log('|---|---|---|---|---|');

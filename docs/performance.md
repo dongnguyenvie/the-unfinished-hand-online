@@ -10,6 +10,153 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked figure meshes, P2 (issue 338, 2026-12-02)
+
+Every humanoid look drawn as meshes behind the same debug flag
+([decisions.md](decisions.md#baked-figure-meshes-p2-every-humanoid-look-drawn-as-meshes-issue-338-2026-12-02)): the
+four `humanoid-*.glb` of P2's bake, 58 parts, 29898 vertices and 59560 triangles at level 0 (6497 and 12758 at level
+1), four draws a run of parts; a figure wears 12k to 14k of them (kit 0 12030, kit 2 14310). The re-bake
+with materials in the simplifier came after these runs and holds 29930 vertices and 59623 triangles (6529 and 12822),
+0.1 % more: the level 0 numbers below stand. **Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158.0.8127.89, on mains
+power; other agents' sessions were open (load average 13 to 17).
+
+### A crowd
+
+**Method:** `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>` (headed Chrome, ANGLE Metal,
+the bench town at noon, 1600 x 900, Graphics High). `--crowd=<n>` puts n humanoids in a grid 1.3 m apart around the
+player, each in its own look: kit `i % 7` (townsfolk every fourth), hair `3i % 8`, cloak `2i % 5`, face `i % 3`, a
+helm on every fifth, a shield or a second blade on two of three, half walking, all turned differently; the camera is
+the bench's (15.5 m). After the run, the mesh figures off and on in turn, 8 rounds each in one page: 120 whole frames
+back to back timed to a sync, then 60 with the renderer's GPU timers in fence mode (the entity pass). Medians of the
+rounds; one run each.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------: |
+|         1 |                          0.786 |  0.969 |                      7.667 |  7.678 |         12 |
+|        10 |                          1.792 |  2.829 |                      8.779 |  8.584 |        124 |
+|        40 |                          2.045 |  5.964 |                      9.222 | 10.350 |        152 |
+
+**At level 0 meshes are worse in a crowd.** The raymarched figures sit in the sprite cache (`sprite-cache.ts`): a
+figure is marched into an atlas cell when its picture is out of date, within a budget of 9 % of the target's pixels a
+frame, and composited every frame, so ten or forty figures cost little more than one. The meshes draw every figure
+every frame, four times. One figure costs 0.18 ms more in the entity pass and the same whole frame; ten, 1.0 ms more
+in the pass and 0.2 ms less whole frame; forty, 3.9 ms more in the pass and 1.1 ms more whole frame. (The fence-mode
+pass timer and the whole frame disagree on the size: the timer drains the GPU around the pass, and the marches the
+meshes save are partly elsewhere in the frame. The whole frame is the number to go by.)
+
+**Where the time goes** (40 humanoids, same method, a temporary switch in the pass, not committed):
+
+| Variant (40 humanoids)                            | Entity pass, raymarched | meshes | Whole frame, raymarched | meshes |
+| ------------------------------------------------- | ----------------------: | -----: | ----------------------: | -----: |
+| depth draw only                                   |                   2.064 |  1.790 |                   9.183 |  8.485 |
+| depth and colour                                  |                   2.172 |  3.416 |                   9.154 |  9.370 |
+| and the inner hull                                |                   2.089 |  4.780 |                   9.190 |  9.922 |
+| all four draws, scissored to one pixel            |                   2.052 |  4.953 |                   9.175 |  9.390 |
+| scissored, no constant arrays in the vertex code  |                   2.030 |  4.831 |                   9.142 |  9.310 |
+| scissored, no pose in the vertex code             |                   2.082 |  4.723 |                   9.273 |  9.032 |
+| scissored, neither                                |                   2.152 |  4.662 |                   9.361 |  9.252 |
+| level 1 meshes, all four draws                    |                   2.267 |  2.815 |                   9.273 |  8.798 |
+| level 1 meshes, scissored                         |                   2.038 |  2.390 |                   9.328 |  8.553 |
+
+Scissored to one pixel (no fragment work) the four draws still take 4.95 of the 5.96 ms, and neither the per-vertex
+pose (`basePose`) nor the constant arrays the vertex code indexes are the cost: it is the geometry itself, every
+figure's level-0 triangles through the M4's vertex and tiling stages four times a frame.
+
+### Level 1 when small on screen
+
+The pass now draws a figure less than `level1Across` (300 px) across on the target at the bake's level 1 (a fifth of
+the triangles; p99 error about 8 mm of a bound 2.4 across, so within a pixel there). At the bench camera (15.5 m)
+every crowd figure is under it; the compare's 8 m and 14 m figures are over it, its 24 m ones under. Same method, after
+the re-bake; `--meshlod=0` forces level 0 in the same build. Load average 2 to 7.
+
+| Humanoids | Level     | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Triangles a draw |
+| --------: | --------- | -----------------------------: | -----: | -------------------------: | -----: | ---------------: |
+|         1 | 1         |                          0.729 |  0.857 |                      7.728 |  7.545 |             2646 |
+|        10 | 1         |                          1.974 |  1.812 |                      8.685 |  8.018 |            28486 |
+|        10 | 0, forced |                          1.596 |  2.710 |                      9.165 |  9.076 |           130631 |
+|        40 | 1, run 1  |                          2.165 |  2.901 |                      9.278 |  8.954 |           116998 |
+|        40 | 1, run 2  |                          2.352 |  2.726 |                     10.182 |  9.822 |           116998 |
+|        40 | 1, run 3  |                          1.716 |  2.046 |                      9.764 |  9.376 |           116998 |
+|        40 | 0, forced |                          1.956 |  5.906 |                      9.397 | 10.419 |           538728 |
+|        40 | 0, forced |                          2.062 |  5.883 |                      9.884 | 11.106 |           538728 |
+
+With level 1 the whole frame is 0.2 to 0.7 ms *under* the raymarched one at every crowd size. The entity pass is not:
+forty figures cost 0.3 to 0.7 ms more there (run to run it moves by as much), as the meshes shade every figure every
+frame where the raymarched ones are cached sprites. At 40 figures, level 1: depth alone 1.18 ms, with colour 1.75, with
+the inner hull 2.19, all four 2.28 (one run). Tried and measured worse, not kept: no depth prepass (the colour draw
+writing depth: 3.38 ms, shading overdraw) and the inner lines inked once by the stencil instead of depth writes (2.64
+ms). What is left to win in the pass is fragment work (the colour and the inner hull), or drawing the meshes into the
+sprite cache's cells, as the marches are.
+
+**Level 1's curvature from level 0** (after the runs above; the triangles drawn are the same). `node
+apps/web/tools/compare-mesh.mjs --path=figures --subset=full --only=turn-k0-a0-d14,turn-k0-a0-d24 --meshlod=<px>`
+(`0` forces level 0, `100000` level 1), then the two runs' mesh pictures diffed pixel by pixel:
+
+| turn-k0-a0 | Level 0 ΔE | Level 1, own curvature | Level 1, level 0's | Pixels off > 32 of 255, level 0 to level 1 (own / level 0's) | Figure crop px |
+| ---------- | ---------: | ---------------------: | -----------------: | -----------------------------------------------------------: | -------------: |
+| d14        |       2.42 |                   4.80 |               4.41 |                                                  2191 / 1863 |          71022 |
+| d24        |       3.72 |                   7.14 |               6.41 |                                                    816 / 711 |          65536 |
+
+Mesh setup with the nearest-vertex transfer: 166 to 168 ms, against 167 to 271 ms without it in the same minutes (load
+average 7 to 8): within the noise.
+
+**Mesh setup** (the files read, each vertex's curvature fitted, the buffers made; on the main thread): 117 to 148 ms
+at load. **Link:** `mesh-figure:humanoid` FS 29 KB, ready 566 ms cold (the first run of a changed source) and 23 to
+28 ms warm; its first frame built two pipelines cold (245 and 103 ms), the rest under 0.3 ms.
+
+### The compare (every kit)
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --path=figures --subset=full --only=<list>` in three chunks run side
+by side (one page each), 147 cases: the turntable of kits 0, 2, 3, 5 and 6 at angles 0, 2, 4 and 6 and 8, 14 and 24
+m, every hair style and cloak at 8, 14 and 24 m, the three faces, helm on and off and the three gear flags at 8 m,
+and the four poses of every kit at two angles at 8 m. Headless Chrome on SwiftShader (the harness' renderer), figure
+cases on a 1152 x 1152 canvas, the default bars (IoU 0.97, SSIM 0.95, chamfer 2 px, depth 0.05 m, ΔE 4), none
+changed. Old is the raymarched figure, new the same frame with the meshes on. Code at 0ae199ac (before the P3 merge;
+after it the humanoid pictures are the same to the pixel, see below).
+
+- **Self:** 147/147 as expected. **Perturbed:** fails 20/20.
+- **Mesh:** 147/147 drawn as meshes; **62 pass every bar.** No case misses chamfer (largest 0.162 px) or depth.
+  Misses by bar: ΔE 65, IoU 50, SSIM 7.
+
+| Level (distance)    |   n | Pass | IoU       | SSIM      | ΔE (median)      | Misses              |
+| ------------------- | --: | ---: | --------- | --------- | ---------------- | ------------------- |
+| 0 (8 and 14 m)      | 114 |   62 | .945-.990 | .938-.975 | 0.71-7.52 (3.34) | ΔE 42, IoU 18, SSIM 7 |
+| 1 (24 m, < 300 px)  |  33 |    0 | .939-.971 | .979-.989 | 2.28-9.61 (5.09) | IoU 32, ΔE 23       |
+
+Level 0 by kit (16 cases each: the turntable at 8 and 14 m and the poses):
+
+| Kit             | Pass | IoU       | SSIM      | ΔE        | Chamfer max px |
+| --------------- | ---: | --------- | --------- | --------- | -------------: |
+| 0 Warden        | 5/16 | .968-.982 | .955-.974 | 2.42-6.70 |          0.091 |
+| 2 Emberwright   | 13/16 | .966-.988 | .957-.975 | 0.89-4.70 |         0.095 |
+| 3 Strider       | 10/16 | .963-.990 | .950-.974 | 0.71-7.14 |         0.102 |
+| 5 Glossator     | 13/16 | .969-.982 | .959-.972 | 1.50-4.34 |         0.090 |
+| 6 Tamer         | 6/16 | .945-.978 | .938-.957 | 0.82-7.52 |          0.162 |
+
+Level 0 by group: poses 21/40 (idle 7/10, walk 3/10, attack 4/10, cast 7/10), turntable 8 m 10/20 and 14 m 16/20,
+hair 11/16, cloak 2/10 (ΔE 2.86 to 6.45), face 1/3, helm 1/2, gear 0/3. The seven SSIM misses are kit 6's poses and
+one turntable angle (.938 to .948) and `hair-05` (.948). Kits 1 and 4 (the townsfolk's dress and the strider's other
+kit) had no case; the harness now has a short turntable of each (`OTHER_KITS`, angles 0 and 4 at 8 and 14 m, the
+warden's pencils), run after the merge: 4/8 pass, IoU .966-.990, SSIM .954-.974, ΔE 0.70-9.26 (turn-k4-a0-d8 9.26,
+its back 0.70); misses ΔE 4, IoU 1.
+
+**What misses, and why the bars stay.** Every level 0 miss is along the outline: the heat maps
+([docs/playtest/runs/mesh-p2](playtest/runs/mesh-p2), old | new | heat) are dark inside the figure and bright on its rim, the head's top and the boots most. The
+curvature outline's second stroke draws darker and more broken than the raymarched one, which is a faint grey there;
+ΔE, the mean colour difference inside the coverage, counts it. That is a regression against P1's one figure: P1's kit 0
+turntable at 8 m had ΔE 0.95-1.31 (8/8 pass), P2's 4.1-5.6. The metrics are unchanged since P1; P2 with P1's thin
+hull outline (before the curvature outline) read 6.40 at turn-k0-a0-d8 and the curvature outline 4.13, so the line
+moved closer but not back to P1's. Kit 6 misses SSIM and IoU in poses too: its staff and lash swing with the pose, and
+the sword (`gear-*`, `pose-attack`) is the gear pass' at a slightly different angle. At level 1 (24 m) the coarser
+silhouette costs IoU (a one-pixel shift along a 100 px figure is about 0.03, as in P1) and the heavier outline ΔE.
+**Open, not tuned away:** the second stroke's weight at level 0, and level 1's outline.
+
+**After the P3 merge** (`--only` of 8 cases, then 2): the humanoid cases read the same as before the merge
+(turn-k0-a0-d8 ΔE 4.127, pose-attack-k0-a5 6.709, turn-k3-a0-d24 6.233 at level 1, one figure counted at level 1
+through the `MeshFigureSet`), and the creature cases P3's table (creature-sproutling-a0-d8 pass, IoU .975, ΔE 1.07;
+its 24 m case at level 1, IoU .965; blotmastiff pass, ΔE 0.34; the arrow and the drop miss as in P3). Self 8/8,
+perturbed 6/6.
+
 ## Baked creatures drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
 
 The 51 baked creature, pet, drop and arrow models drawn as instanced part meshes behind `__debug.meshFigures(['creatures'])`

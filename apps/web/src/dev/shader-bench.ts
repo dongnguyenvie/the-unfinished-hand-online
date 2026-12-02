@@ -46,8 +46,15 @@ const meshFigs = params.get('meshfigs') === '1';
  * with the renderer's GPU timers (the entity pass's ms), in one page, as the GPU's clock moves too much between runs.
  */
 const abFigs = Number(params.get('abfigs') ?? 0);
-/** `?wardens=1`: every humanoid in the warden's kit (the look the meshes cover), not warden, emberwright, strider. */
+/** `?wardens=1`: every humanoid in the warden's kit (P1's one look), not warden, emberwright, strider. */
 const wardens = params.get('wardens') === '1';
+/**
+ * `?crowd=<n>` (issue 338 P2): n humanoids in mixed looks instead of the 12 figures: every kit (the townsfolk's too),
+ * hair style, cloak and face in turn, some with a helm or a shield, in a grid around the player.
+ */
+const crowd = Number(params.get('crowd') ?? 0);
+/** `?meshlod=<px>` (issue 338 P2): the mesh figures' `level1Across` (a figure less than this across draws level 1; 0 never). */
+const meshLod = params.get('meshlod');
 
 declare global {
   interface Window {
@@ -212,10 +219,14 @@ async function main(): Promise<unknown> {
   const made = now();
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
   const r = view.renderer;
+  let meshFigsMs = 0;
   if (meshFigs) {
     current = 'mesh figures';
+    const m0 = now();
     const { useMeshFigures } = await import('../features/debug/mesh-figures');
     await useMeshFigures(view, ['humanoid']);
+    // The files fetched and read, each vertex's curvature fitted, the buffers made (not the program's link).
+    meshFigsMs = now() - m0;
   }
   // Programs made by this tree's renderer carry their names.
   const named = (): void => {
@@ -245,6 +256,7 @@ async function main(): Promise<unknown> {
   if (mesh && (!meshProps || still)) while (!view.meshTerrainInfo()?.linked) await nextFrame();
   const meshes = meshFigs ? (view as any).frame.meshFigures : null;
   if (meshes) while (!meshes.ready()) await nextFrame();
+  if (meshes && meshLod !== null) meshes.level1Across = Number(meshLod);
   named();
   const warmed = now();
   if (dump) {
@@ -256,7 +268,26 @@ async function main(): Promise<unknown> {
   // A scene: Hearthmere's plaza at noon with a few figures, the camera walking.
   const entities: any[] = [];
   const cls = wardens ? ['warden'] : ['warden', 'emberwright', 'strider'];
-  for (let i = 0; i < 12; i++) {
+  if (crowd > 0) {
+    const cols = Math.ceil(Math.sqrt(crowd));
+    for (let i = 0; i < crowd; i++) {
+      const e = makeEntity(i % 4 === 3 ? 'npc' : 'player', 'humanoid');
+      e.extra = i % 7;
+      e.colors = [pencilOf(TUNICS[i % TUNICS.length]), pencilOf(TUNICS[(i + 3) % TUNICS.length]), [0.3, 0.25, 0.2]];
+      e.hairStyle = (i * 3) % 8;
+      e.cloak = (i * 2) % 5;
+      e.face = i % 3;
+      // A helm on every fifth, a shield (gear bit 1) or the second blade (2) on others.
+      e.gear = (i % 5 === 4 ? 128 : 0) + (i % 3);
+      e.x = 7 + ((i % cols) - (cols - 1) / 2) * 1.3;
+      e.z = 9 + (Math.floor(i / cols) - (cols - 1) / 2) * 1.3;
+      e.y = view.world.surface(e.x, e.z);
+      e.yaw = i * 0.9;
+      e.move = i % 2;
+      entities.push(e);
+    }
+  }
+  for (let i = 0; i < (crowd > 0 ? 0 : 12); i++) {
     const beast = creatures && i % 2 === 1 && i !== 5;
     const e = beast ? makeEntity('monster', CREATURES[(i >> 1) % CREATURES.length]) : makeEntity('player', 'humanoid');
     const look = CLASS_LOOKS[cls[i % cls.length] as string];
@@ -270,7 +301,7 @@ async function main(): Promise<unknown> {
     e.move = i % 2;
     entities.push(e);
   }
-  const player = entities[5];
+  const player = entities[crowd > 0 ? Math.floor(crowd / 2) : 5];
   view.fill(player.x, player.z);
   view.snap(player.x, player.y, player.z);
   const scene = { entities, player, target: null, hour, time: 0, hurt: 0, fade: 1, paused: false };
@@ -440,7 +471,7 @@ async function main(): Promise<unknown> {
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
     meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshProps?.stats } } : null,
-    meshFigures: meshes ? meshes.count : null,
+    meshFigures: meshes ? { count: meshes.count, setupMs: +meshFigsMs.toFixed(0), stats: meshes.stats } : null,
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,

@@ -322,8 +322,8 @@ export class CreatureFigurePass implements MeshFigures {
   private capacity = 0;
   /** The frame's instances, level 0's first, then level 1's (a growth-only copy of `data`). */
   private sorted = new Float32Array(INSTANCE_FLOATS * 16);
-  /** Each instance slot's level last frame: a figure at level 1 goes back to level 0 only past 1.1 x `level1Across`. */
-  private levelOf = new Uint8Array(16);
+  /** Each figure's owner (the PencilEntity), which keeps its level between frames, by instance slot. */
+  private readonly owners: { meshLevel: number }[] = [];
   private readonly far = new Float32Array(1);
   private readonly pixel = new Float32Array(1);
   private readonly time = new Float32Array(1);
@@ -455,13 +455,17 @@ export class CreatureFigurePass implements MeshFigures {
     return (this.linked ||= this.program.poll());
   }
 
-  /** Room for one more figure. (P2's figure pass takes the entity to keep its level on it; here a slot's is kept.) */
-  add(): number {
+  /**
+   * Room for one more figure. `owner` (the PencilEntity) keeps the figure's level between frames: one at level 1 goes
+   * back to level 0 only past 1.1 x `level1Across`.
+   */
+  add(owner: { meshLevel: number }): number {
     if ((this.count + 1) * INSTANCE_FLOATS > this.data.length) {
       const bigger = new Float32Array(this.data.length * 2);
       bigger.set(this.data);
       this.data = bigger;
     }
+    this.owners[this.count] = owner;
     return this.count++ * INSTANCE_FLOATS;
   }
 
@@ -469,9 +473,8 @@ export class CreatureFigurePass implements MeshFigures {
   private partition(cam: ArrayLike<number>, pixel: number): number {
     const data = this.data;
     if (this.sorted.length < data.length) this.sorted = new Float32Array(data.length);
-    if (this.levelOf.length < this.count) this.levelOf = new Uint8Array(this.sorted.length / INSTANCE_FLOATS);
     const sorted = this.sorted;
-    const levelOf = this.levelOf;
+    const owners = this.owners;
     const limit = this.level1Across;
     const boundY = this.bound[0]!;
     const boundR = this.bound[1]!;
@@ -487,10 +490,11 @@ export class CreatureFigurePass implements MeshFigures {
       const dz = data[o + 2]! - cam[2]!;
       const bD = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), bR * 1.01);
       const across = (2 * (((bR * bD) / Math.sqrt(bD * bD - bR * bR)) * 1.0824 * 1.03 + 0.02)) / (bD * pixel) + 2;
-      // Hysteresis: a slot that drew level 1 last frame (the figures keep their order from frame to frame) keeps it
-      // until 1.1 x the limit, so a camera shake at the limit does not flicker. A moved slot costs one wrong pick.
-      const one = across < limit || (levelOf[f] === 1 && across < limit * 1.1);
-      levelOf[f] = one ? 1 : 0;
+      // Hysteresis: a figure that drew level 1 last frame keeps it until 1.1 x the limit, so a camera shake at the
+      // limit does not flicker.
+      const owner = owners[f]!;
+      const one = across < (owner.meshLevel ? limit * 1.1 : limit);
+      owner.meshLevel = one ? 1 : 0;
       const dst = (one ? --back : front++) * INSTANCE_FLOATS;
       for (let k = 0; k < INSTANCE_FLOATS; k++) sorted[dst + k] = data[o + k]!;
     }

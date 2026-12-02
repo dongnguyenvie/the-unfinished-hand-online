@@ -56,8 +56,8 @@ export class MeshFigureSet implements MeshFigures {
     for (const p of this.passes) p.begin();
   }
 
-  add(): number {
-    return this.current.add();
+  add(owner: { meshLevel: number }): number {
+    return this.current.add(owner);
   }
 
   /** Whether every pass has linked. */

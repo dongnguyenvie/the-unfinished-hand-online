@@ -60,6 +60,8 @@ const SETTINGS = {
   margin: 3,
   // Level 0 and level 1: the simplifier's absolute error (figure units, 1 = 1 world unit).
   lod: [{ error: 0.0015 }, { error: 0.006 }],
+  // The simplifier's cost of moving a material across the surface, in figure units of shape error.
+  matWeight: 0.01,
 };
 
 const NETWORKS = [
@@ -181,17 +183,40 @@ try {
     const sn = surfaceNets(v.field, dim, min, step, sentinel);
     const surfaceMs = now() - t;
     if (sn.borderInside) console.warn(`warning: ${part.name} reaches the edge of its grid (${sn.borderInside} voxels)`);
+    // Each vertex's material, before the simplifier, as one weight per material of the part: a collapse that moves a
+    // material across the surface costs as much as `matWeight` of shape error, so a border between materials keeps its
+    // place and only its own length simplifies. Simplified on shape alone, a long thin part kept no vertex between its
+    // ends and took one end's material along its length (kit 2's staff, white from the orb down to the hand).
+    const nv = sn.positions.length / 3;
+    const pm = await probe(k, sn.positions, null, part.eps ?? 0.006);
+    const nm = part.mats.length;
+    const matW = new Float32Array(nv * nm);
+    for (let i = 0; i < nv; i++) {
+      const s = part.mats.indexOf(Math.round(pm.hits[i * 6 + 1]));
+      matW[i * nm + (s < 0 ? 0 : s)] = 1;
+    }
+    const matWeights = new Array(nm).fill(SETTINGS.matWeight);
     t = now();
     // Each level from the one before (the error is measured against the field below, not against that level).
     const lods = [];
     for (const { error } of SETTINGS.lod) {
       const from = lods.length ? lods[lods.length - 1].indices : sn.indices;
-      const [indices, got] = MeshoptSimplifier.simplify(from, sn.positions, 3, 0, error, ['ErrorAbsolute']);
+      const [indices, got] = MeshoptSimplifier.simplifyWithAttributes(
+        from,
+        sn.positions,
+        3,
+        matW,
+        nm,
+        matWeights,
+        null,
+        0,
+        error,
+        ['ErrorAbsolute'],
+      );
       lods.push({ indices, error: got });
     }
     const simplifyMs = now() - t;
     // Probe the vertices, then the centroid and edge midpoints of every triangle of both levels.
-    const nv = sn.positions.length / 3;
     const samples = [sn.positions];
     for (const l of lods) {
       const s = new Float32Array((l.indices.length / 3) * 12);
@@ -322,7 +347,7 @@ try {
     }
     const buildMs = now() - t;
     vertexErr.sort((x, y) => x - y);
-    const bakeMs = v.gpuMs + v.unpackMs + surfaceMs + simplifyMs + pr.gpuMs + buildMs;
+    const bakeMs = v.gpuMs + v.unpackMs + surfaceMs + simplifyMs + pm.gpuMs + pr.gpuMs + buildMs;
     return {
       entries,
       report: {
@@ -338,7 +363,7 @@ try {
           unpack: v.unpackMs,
           surfaceNets: surfaceMs,
           simplify: simplifyMs,
-          probeGpu: pr.gpuMs,
+          probeGpu: pm.gpuMs + pr.gpuMs,
           build: buildMs,
           bake: bakeMs,
           transfer: v.wallMs - v.gpuMs - v.unpackMs + pr.wallMs - pr.gpuMs,

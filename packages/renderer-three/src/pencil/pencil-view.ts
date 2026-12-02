@@ -891,13 +891,9 @@ export class PencilView {
       const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
       const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       const rank = e.kind === 'monster' ? e.rank : 0;
-      // Debug only: a figure the mesh pass covers is drawn by it (baked/figure-pass.ts). It draws no worn gear yet, so a
-      // player with an outfit stays raymarched.
-      const meshed =
-        meshes !== null &&
-        !item &&
-        !(e.kind === 'player' && e.outfit) &&
-        meshes.covers(e.archetype, e.extra, spare, rank);
+      // Debug only: a figure the mesh pass covers is drawn by it (baked/figure-pass.ts), its worn gear by the gear pass
+      // as a live figure's.
+      const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
       if (!item && !meshed && !this.renderer.entityPass.ready(e.archetype)) continue;
       // A figure goes to the sprite cache, which decides below how it is drawn (live past its last slot). A flat mark
@@ -906,7 +902,7 @@ export class PencilView {
       let d: Float32Array = this.aloneData;
       let o = 0;
       if (meshed) {
-        o = meshes.add();
+        o = meshes.add(e);
         d = meshes.data;
       } else if (!item) {
         o = onGround ? -1 : sprites.add(e);
@@ -948,7 +944,7 @@ export class PencilView {
       if (item) {
         this.gear.alone(e.extra, e.gear, d, o);
         alone++;
-      } else if (!meshed && d !== sprites.stage && e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
+      } else if (d !== sprites.stage && e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
     }
 
     // Live figures go to their archetype's batch; worn gear follows what is drawn (a cached figure's pose is the one

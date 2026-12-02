@@ -7,14 +7,16 @@
 // compare the figures' depth. Needs `pnpm generate`.
 //   --subset=smoke|full   which cases (default smoke; src/dev/compare/cases.ts)     --only=hair,view-town   filter
 //   --update-baseline     store this run's raymarched pictures as the baseline of the CONTENT_HASH
-//   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp>, latest/ and baselines/<hash>/
+//   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp> (rows.jsonl as it goes), latest/ and
+//                         baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
+//   --meshlod=<px>        the figures path: a mesh figure less than this across draws level 1 (0: never)
 //   --path=<name>         the mesh path compared: 'figures' (P1, the default) or 'terrain' (P4a)
 //                         ('terrain' also draws the props row on the mesh terrain: P4a with P4b)
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
 // mesh path (once registered) fails.
 /* global document, window -- the callbacks handed to the page run in it */
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, cpSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, cpSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +152,7 @@ const browser = await chromium.launch({
 
 /** @type {any[]} */
 const rows = [];
+let flushed = 0;
 const firstOfGroup = new Set();
 let bad = 0;
 try {
@@ -158,6 +161,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   // Shader compile errors come to the console, not as page errors.
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 1500)));
+  if (args.meshlod !== undefined) await page.addInitScript((px) => (window.__meshLod = px), Number(args.meshlod));
   await page.goto(`${base}compare-harness.html`);
   await page.waitForFunction(() => document.title === 'ready' || document.title === 'failed', null, {
     timeout: 300_000,
@@ -190,7 +194,7 @@ try {
     const maskFull = empty ? inBox(coverageMask(a, empty, 16)) : null;
 
     /** Compares `a` against `b` (the other path's full frame, and its empty frame) and files the row. */
-    const compare = (pair, expected, b, bEmpty, depthB = null, meshed = null) => {
+    const compare = (pair, expected, b, bEmpty, depthB = null, meshed = null, meshLevel1 = null) => {
       const maskB = bEmpty ? inBox(coverageMask(b, bEmpty, 16)) : null;
       const ca = rect ? cropImg(a, rect) : a;
       const cb = rect ? cropImg(b, rect) : b;
@@ -221,6 +225,7 @@ try {
         verdict,
         frameOk: frame?.pass ?? null,
         meshed,
+        meshLevel1,
         metrics: out.metrics,
         crop: rect,
       });
@@ -259,7 +264,16 @@ try {
         ok: true,
         pending: true,
       });
-    else compare('mesh', 'pass', fromResult(mesh), empty, depthOf(mesh), mesh.meshed);
+    else compare('mesh', 'pass', fromResult(mesh), empty, depthOf(mesh), mesh.meshed, mesh.meshLevel1);
+    // Each case's rows as it ends (rows.jsonl), so a run stopped part way keeps what it measured.
+    appendFileSync(
+      join(runDir, 'rows.jsonl'),
+      rows
+        .slice(flushed)
+        .map((r) => JSON.stringify(r) + '\n')
+        .join(''),
+    );
+    flushed = rows.length;
     if ((n + 1) % 10 === 0 || n + 1 === cases.length)
       console.log(`${n + 1}/${cases.length} cases (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
@@ -321,7 +335,7 @@ function gallery(s) {
       const meshNote =
         r.meshed === null || r.meshed === undefined
           ? ''
-          : `<br><small>${r.meshed ? `${r.meshed} figure(s) as meshes` : 'not covered: raymarched'}</small>`;
+          : `<br><small>${r.meshed ? `${r.meshed} figure(s) as meshes${r.meshLevel1 ? `, ${r.meshLevel1} at level 1` : ''}` : 'not covered: raymarched'}</small>`;
       body +=
         `<tr class="${r.ok ? '' : 'unexpected'}"><td>${r.case}<br><b class="${r.pass ? 'pass' : 'fail'}">${tag}</b>` +
         `${r.pair === 'perturbed' ? '<br>(should fail)' : ''}${meshNote}</td>` +
