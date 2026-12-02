@@ -22,10 +22,11 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | `shared/audio/vendor/audio.js` | The reference's synth: kit (`tone`, `noise`, `bell`, `piano`), sound table, music, ambience. Its header lists every change from upstream; keep it close |
 | `shared/audio/engine.ts`     | `gameAudio`: unlock on the first gesture, the schedule timer, mute and suspend on a hidden tab, `play` |
-| `shared/audio/sounds.ts`     | Our sounds, and the registry of the five files below                                       |
+| `shared/audio/sounds.ts`     | Our sounds, and the registry of the six files below                                        |
 | `shared/audio/class-voices.ts` | The six classes' instruments, one sound per skill, their blows, channels and resource    |
 | `shared/audio/pet-sounds.ts` | The Tamer's companions                                                                     |
 | `shared/audio/creature-sounds.ts` | Monster families, bosses, world events, rifts, great drops                            |
+| `shared/audio/quill-sounds.ts` | The Bristlehog's two moves: stamp, roll, dizzy end, quill rattle and burst               |
 | `shared/audio/story-sounds.ts` | Quests, titles, puzzles, dialogue, cutscenes, `play_cue` cues                            |
 | `shared/audio/social-sounds.ts` | PK, duels, vendettas, trade, market, mail                                               |
 | `shared/audio/scapes.ts`     | Music and ambience of each biome, town and instance kind                                   |
