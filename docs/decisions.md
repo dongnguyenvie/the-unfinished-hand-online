@@ -12,6 +12,10 @@ The owner: walking to an NPC threw the hero into a dungeon. Spec: [mmo.md](specs
   moved more than `RECALL_SLACK`; the wait goes in after `DOOR_STILL_S` and any move cancels it. Movement is read from
   the position as well as the input, so any walk that moves the avatar cancels it. Level
   and chapter refusals run at the notice (0.4 s), not on a walk-through, so passing a locked door shows nothing.
+- **What else holds the wait.** Fighting on the spot in a door is not asking to go in, so the 2 s start once the hero is
+  out of combat (the paid jump's rule). The channel of a paid jump started in a door ends in the jump, not in the
+  dungeon. A hero whose link is lost stands still because nobody moves it: the door leaves it alone until it steps out
+  and in again. So a door is no longer a way out of a fight.
 - **Not chosen:** moving the doors off the roads (changes the world's look and every site layout), an
   `Interact` to enter (a new client action and hint), or routing auto-walk around doors (hand walking still trips).
 - `DoorWait` is event kind 49 with `Owner` scope; `ZONE_WIRE_FINGERPRINT` is bumped to …001e. Server and web deploy

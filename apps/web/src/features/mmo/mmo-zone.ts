@@ -170,6 +170,7 @@ const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
 /** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
 const ZEV_RECALL = 48;
+/** Our hero stands still in a dungeon door (`zones::door_wait`): `flags` 1 it goes in after `value` ms, 0 cancelled. */
 const ZEV_DOOR_WAIT = 49;
 
 /**

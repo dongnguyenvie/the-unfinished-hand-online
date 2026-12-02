@@ -1153,6 +1153,16 @@ impl ZoneWorld {
         mail::deliver(self, usize::from(slot), m)
     }
 
+    /// The player of avatar `slot` is gone (its link was lost): the avatar stops, and a dungeon door
+    /// does not take it in while it only stands there (§7.1).
+    pub fn unattended(&mut self, slot: u16) {
+        self.apply(&[ZoneCommand {
+            avatar: slot,
+            kind: ZoneCommandKind::Stop,
+        }]);
+        zones::unattended(self, usize::from(slot));
+    }
+
     /// Moves avatar `slot` for a GM (P31): it stops what it does and appears at the walkable
     /// point nearest `(x, z)`. False when it cannot be moved.
     pub fn gm_teleport(&mut self, slot: u16, x: f32, z: f32) -> bool {

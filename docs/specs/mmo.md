@@ -665,7 +665,9 @@ entry: EntryPoint }`; gates map to the neighbour zone and the mirrored gate poin
 A gate takes an avatar the moment it walks in. A dungeon door takes it only after it stands still in the door for
 `zones::DOOR_STILL_S` (2 s): doors stand on road crossings, and roads (and auto-walk routes to NPCs) run through
 them. After `DOOR_NOTICE_S` (0.4 s) still, the level and chapter checks run (a refusal turns it back as before) and
-the owner gets a `DoorWait` event; any move cancels the wait.
+the owner gets a `DoorWait` event; any move cancels the wait. A fight (a hit dealt or taken in the last 5 s) and the
+channel of a paid jump hold it: the 2 s start after them. A door does not take in an avatar whose link is lost: back in
+play, it steps out and in again, as after an arrival.
 
 ### 7.2 Sequence
 
