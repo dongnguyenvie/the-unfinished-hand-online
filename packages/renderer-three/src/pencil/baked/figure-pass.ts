@@ -20,6 +20,8 @@
 //   the near surface by 0.5 w more), so a surface just behind another draws none.
 // - Four draws a run of parts: depth (marks the stencil), colour, inner lines, outline. The parts every figure wears
 //   are one run; a look's own parts are runs of the figures that wear them.
+// - Two levels of each part: a figure less than `level1Across` px across on the target draws the bake's level 1 (a
+//   fifth of the triangles). The cost of a crowd is its triangles, four times a frame (docs/performance.md).
 //
 // A frame allocates nothing: the instance floats and the part bins go into arrays that only grow, and up to the GPU
 // through two float textures.
@@ -636,7 +638,11 @@ function solve5(m: Float64Array): boolean {
   return true;
 }
 
-type Frame = { camera: { viewProj: Float32Array; tan: ArrayLike<number> }; far: number; timeTwos: number };
+type Frame = {
+  camera: { viewProj: Float32Array; tan: ArrayLike<number>; pos: ArrayLike<number> };
+  far: number;
+  timeTwos: number;
+};
 type ApplyFrame = (program: Program) => void;
 
 /** A mesh path for some figures in place of the raymarched pass (PencilView.useMeshFigures). */
@@ -686,18 +692,44 @@ export class MeshFigurePass implements MeshFigures {
   private linked = false;
   data = new Float32Array(INSTANCE_FLOATS * 16);
   count = 0;
-  /** The level-0 mesh (vertices, triangles, seam vertices, parts), and the draw calls of the last frame. */
-  readonly stats: { vertices: number; triangles: number; seam: number; parts: number; draws: number };
+  /**
+   * A figure whose bound is less than this many px across on the target draws level 1. Level 1's p99 error is about
+   * 8 mm of a bound 2.4 across, so 300 px keeps it within a pixel. 0: level 0 always.
+   */
+  level1Across = 300;
+  private level = new Uint8Array(16);
+  private readonly boundR: number;
+  private readonly boundY: number;
+  /**
+   * Level 0's mesh (vertices, triangles, seam vertices, parts) and level 1's, and of the last frame: the draw calls, the
+   * figures at level 1 and the triangles drawn (each of the four draws).
+   */
+  readonly stats: {
+    vertices: number;
+    triangles: number;
+    vertices1: number;
+    triangles1: number;
+    seam: number;
+    parts: number;
+    draws: number;
+    level1: number;
+    drawn: number;
+  };
 
-  /** Uploads the rig's level-0 parts from `models` as one mesh and starts compiling the program. */
+  /** Uploads the rig's parts at levels 0 and 1 from `models` as one mesh and starts compiling the program. */
   constructor(gl: WebGL2RenderingContext, rig: FigureRig, models: readonly BakedModel[]) {
     this.rig = rig;
     const n = rig.parts.length;
-    const byName = new Map(models.flatMap((m) => m.parts.filter((p) => p.lod === 0).map((p) => [p.name, p] as const)));
-    const parts = rig.parts.map((name) => {
-      const p = byName.get(name);
-      if (!p) throw new Error(`no baked part ${name} for the ${rig.archetype} rig`);
-      return p;
+    // Level 0's parts in rig order, then level 1's: part q of level l is mesh part q + l n.
+    const parts = [0, 1].flatMap((level) => {
+      const byName = new Map(
+        models.flatMap((m) => m.parts.filter((p) => p.lod === level).map((p) => [p.name, p] as const)),
+      );
+      return rig.parts.map((name) => {
+        const p = byName.get(name);
+        if (!p) throw new Error(`no baked part ${name} level ${level} for the ${rig.archetype} rig`);
+        return p;
+      });
     });
     let vertexCount = 0;
     let indexCount = 0;
@@ -708,21 +740,29 @@ export class MeshFigurePass implements MeshFigures {
     const v = new Float32Array(vertexCount * FLOATS);
     const wide = vertexCount > 0xffff;
     const indices = wide ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
-    this.partFirst = new Int32Array(n);
-    this.partCount = new Int32Array(n);
-    // The rest frames (one for the parts on one joint), and each part's materials (up to four slots).
+    this.partFirst = new Int32Array(2 * n);
+    this.partCount = new Int32Array(2 * n);
+    // The rest frames (one for the parts on one joint), and each part's materials (up to four slots, both levels').
     const frames: number[][] = [];
     const partFrame: number[] = [];
-    const partMats: number[][] = [];
+    const partMats: number[][] = rig.parts.map(() => []);
+    let vertices0 = 0;
+    let indices0 = 0;
     let base = 0;
     let at = 0;
     let seam = 0;
-    parts.forEach((p, part) => {
+    parts.forEach((p, at2) => {
+      const part = at2 % n;
+      if (at2 === n) {
+        vertices0 = base;
+        indices0 = at;
+      }
       const frame = [...p.origin, ...p.basis];
       let f = frames.findIndex((x) => x.every((y, i) => Math.abs(y - frame[i]!) < 1e-6));
       if (f < 0) f = frames.push(frame) - 1;
-      partFrame.push(f);
-      const mats: number[] = [];
+      if (at2 < n) partFrame.push(f);
+      else if (f !== partFrame[part]) throw new Error(`baked part ${p.name}: level 1 has another rest frame`);
+      const mats = partMats[part]!;
       const o = p.origin;
       const b = p.basis;
       const count = p.vertices.length / VERTEX_FLOATS;
@@ -754,24 +794,33 @@ export class MeshFigurePass implements MeshFigures {
         v[dst + 16] = p.vertices[src + 11]!;
         seam += isSeam ? 1 : 0;
       }
-      while (mats.length < 4) mats.push(mats[0] ?? 0);
-      partMats.push(mats);
       for (let i = 0; i < p.indices.length; i++) indices[at + i] = p.indices[i]! + base;
       curvature(v, base, count, p.indices);
-      this.partFirst[part] = at;
-      this.partCount[part] = p.indices.length;
+      this.partFirst[at2] = at;
+      this.partCount[at2] = p.indices.length;
       base += count;
       at += p.indices.length;
     });
-    this.stats = { vertices: vertexCount, triangles: indexCount / 3, seam, parts: n, draws: 0 };
+    for (const mats of partMats) while (mats.length < 4) mats.push(mats[0] ?? 0);
+    this.stats = {
+      vertices: vertices0,
+      triangles: indices0 / 3,
+      vertices1: vertexCount - vertices0,
+      triangles1: (indexCount - indices0) / 3,
+      seam,
+      parts: n,
+      draws: 0,
+      level1: 0,
+      drawn: 0,
+    };
     this.indexType = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     this.indexBytes = wide ? 4 : 2;
-    this.binAt = new Int32Array(n);
-    this.binCount = new Int32Array(n);
-    this.runOffset = new Int32Array(n);
-    this.runCount = new Int32Array(n);
-    this.runBase = new Int32Array(n);
-    this.runFigures = new Int32Array(n);
+    this.binAt = new Int32Array(2 * n);
+    this.binCount = new Int32Array(2 * n);
+    this.runOffset = new Int32Array(2 * n);
+    this.runCount = new Int32Array(2 * n);
+    this.runBase = new Int32Array(2 * n);
+    this.runFigures = new Int32Array(2 * n);
 
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -807,6 +856,8 @@ export class MeshFigurePass implements MeshFigures {
       'mat3 restB(int part) { return REST_B[PART_FRAME[part]]; }',
     ].join('\n');
     const def = ARCHETYPES.get(rig.archetype) as { boundY: number; boundR: number; outline?: number; again?: number };
+    this.boundR = def.boundR;
+    this.boundY = def.boundY;
     this.program = new Program(
       gl,
       'mesh-figure:' + rig.archetype,
@@ -842,58 +893,69 @@ export class MeshFigurePass implements MeshFigures {
       bigger.set(this.data);
       this.data = bigger;
     }
+    if (this.count >= this.level.length) this.level = new Uint8Array(this.level.length * 2);
     this.wears[this.count] = this.last!;
     return this.count++ * INSTANCE_FLOATS;
   }
 
-  /** Sorts the frame's figures into per-part bins, and the parts into runs: adjacent parts worn by the same figures. */
+  /**
+   * Sorts the frame's figures into per-part bins (a part at level 1 is its own bin), and the parts into runs: adjacent
+   * parts worn by the same figures.
+   */
   private bin(): number {
     const n = this.rig.parts.length;
+    const n2 = 2 * n;
     const counts = this.binCount;
     const at = this.binAt;
+    const level = this.level;
     counts.fill(0);
     let total = 0;
     for (let f = 0; f < this.count; f++) {
       const parts = this.wears[f]!;
+      const off = level[f]! * n;
       for (let i = 0; i < parts.length; i++) {
-        const q = parts[i]!;
+        const q = parts[i]! + off;
         counts[q] = counts[q]! + 1;
       }
       total += parts.length;
     }
     if (total > this.who.length) this.who = new Float32Array(Math.ceil((total * 2) / WHO_WIDTH) * WHO_WIDTH);
     let sum = 0;
-    for (let q = 0; q < n; q++) {
+    for (let q = 0; q < n2; q++) {
       at[q] = sum;
       sum += counts[q]!;
     }
     // Each bin in figure order: binAt walks each bin to its end, then goes back to its start.
     for (let f = 0; f < this.count; f++) {
       const parts = this.wears[f]!;
+      const off = level[f]! * n;
       for (let i = 0; i < parts.length; i++) {
-        const q = parts[i]!;
+        const q = parts[i]! + off;
         this.who[at[q]!] = f;
         at[q] = at[q]! + 1;
       }
     }
-    for (let q = 0; q < n; q++) at[q] = at[q]! - counts[q]!;
+    for (let q = 0; q < n2; q++) at[q] = at[q]! - counts[q]!;
     let runs = 0;
-    for (let q = 0; q < n;) {
+    let drawn = 0;
+    for (let q = 0; q < n2;) {
       const c = counts[q]!;
       if (!c) {
         q++;
         continue;
       }
       let e = q + 1;
-      while (e < n && counts[e] === c && this.sameBin(at[q]!, at[e]!, c)) e++;
+      while (e < n2 && counts[e] === c && this.sameBin(at[q]!, at[e]!, c)) e++;
       this.runOffset[runs] = this.partFirst[q]! * this.indexBytes;
       this.runCount[runs] = this.partFirst[e - 1]! + this.partCount[e - 1]! - this.partFirst[q]!;
       this.runBase[runs] = at[q]!;
       this.runFigures[runs] = c;
+      drawn += (this.runCount[runs]! / 3) * c;
       runs++;
       q = e;
     }
     this.runs = runs;
+    this.stats.drawn = drawn;
     return total;
   }
 
@@ -931,16 +993,41 @@ export class MeshFigurePass implements MeshFigures {
     }
   }
 
+  /**
+   * Each figure's level: its bound across on the target in px, as the vertex shader's `vLod` and the sprite cache
+   * measure it, against `level1Across`.
+   */
+  private levels(cam: ArrayLike<number>, pixel: number): void {
+    const data = this.data;
+    const limit = this.level1Across;
+    let ones = 0;
+    for (let f = 0; f < this.count; f++) {
+      const o = f * INSTANCE_FLOATS;
+      const scale = data[o + 3]!;
+      const bR = this.boundR * scale * 1.1;
+      const dx = data[o]! - cam[0]!;
+      const dy = data[o + 1]! + this.boundY * scale - cam[1]!;
+      const dz = data[o + 2]! - cam[2]!;
+      const bD = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), bR * 1.01);
+      const across = (2 * (((bR * bD) / Math.sqrt(bD * bD - bR * bR)) * 1.0824 * 1.03 + 0.02)) / (bD * pixel) + 2;
+      const one = across < limit ? 1 : 0;
+      this.level[f] = one;
+      ones += one;
+    }
+    this.stats.level1 = ones;
+  }
+
   /** Called by the entity pass with its target bound (depth and stencil cleared), depth test and blending on. */
   draw(gl: WebGL2RenderingContext, frame: Frame, applyFrame: ApplyFrame, targetHeight: number): void {
     if (!this.count) return;
+    this.pixel[0] = (2 * (frame.camera.tan[1] as number)) / targetHeight;
+    this.levels(frame.camera.pos, this.pixel[0]);
     const total = this.bin();
     this.upload(gl, total);
     this.stats.draws = this.runs * 4;
     const p = this.program.use();
     applyFrame(p);
     this.far[0] = frame.far;
-    this.pixel[0] = (2 * (frame.camera.tan[1] as number)) / targetHeight;
     // The figures' time on twos (EntityPass.drawInstances), not the frame's.
     this.time[0] = frame.timeTwos;
     p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
