@@ -1607,6 +1607,9 @@ change.
   lines (the name with a locked class's level badge, then the tagline clamped to one line and the skill icons). The
   hero list and the create card's choices (`.create-looks`: classes, description, look rows) scroll inside the card,
   so "Nhân vật mới" and the name row with the create button (one line, under a dashed rule) are always in view.
+  The hero card also holds a Facebook group banner under "Nhân vật mới" (one link, a new tab, 46 px or more, never a
+  popup; the create card has none), the picked hero's row is inked, and Xóa is a quiet text button set off from
+  Vào game by a dashed rule; header actions stay on one row and tap targets are 44 px.
   Upright the hero preview keeps the top of the screen (at least 160 px or a third of it) and the card sits under
   it, 8 px off the edges; sideways the card stays beside the preview. In touch mode the title cards' header links,
   look chips and colour swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on

@@ -5,6 +5,7 @@ import { content as ids } from '@repo/contract';
 import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
 
 import { lang, t } from '../../shared/i18n';
+import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import type { ContentText } from '../../shared/i18n/content-text';
 import type { CharacterLook, CharacterSeason, CharacterSummary, SeasonInfo } from './mmo-api';
 import type { MeAccount, MmoAuth } from './mmo-auth';
@@ -253,12 +254,49 @@ function HeroesCard(props: {
           {props.error}
         </p>
       )}
-      <div class="title-actions">
-        <button type="button" class="primary" onClick={props.onGoCreate} disabled={props.busy}>
-          {t('mmo.heroes.new')}
-        </button>
+      <div class="heroes-foot">
+        <div class="title-actions">
+          <button type="button" class="primary" onClick={props.onGoCreate} disabled={props.busy}>
+            {t('mmo.heroes.new')}
+          </button>
+        </div>
+        <CommunityBanner />
       </div>
     </div>
+  );
+}
+
+/**
+ * The players' Facebook group on the hero card: one paper banner that is a single link (a new tab), second to Enter.
+ * The picture is drawn here, two people and a speech mark in pen, so no logo file ships.
+ */
+function CommunityBanner() {
+  return (
+    <a
+      class="hero-community"
+      href={FACEBOOK_GROUP_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="heroes-community"
+    >
+      <svg class="hc-art" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+        <circle cx="15" cy="15" r="5" fill="#f4be3e" fill-opacity=".55" />
+        <path d="M5.5 33c.6-6.6 4-9.6 9.5-9.6s8.9 3 9.5 9.6" fill="#d8584a" fill-opacity=".35" />
+        <circle cx="26" cy="13" r="4" fill="#5e9c4e" fill-opacity=".45" />
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="15" cy="15" r="5" />
+          <path d="M5.5 33c.6-6.6 4-9.6 9.5-9.6s8.9 3 9.5 9.6z" />
+          <path d="M26.5 8.6a4 4 0 1 1-.4 8" />
+          <path d="M29 24c3.4.7 5.2 3.4 5.6 8.6" />
+          <path d="M30.5 3.5l1.4 2.4 2.6.5" stroke-width="1.6" />
+        </g>
+      </svg>
+      <span class="hc-text">
+        <strong>{t('community.menu')}</strong>
+        <small>{t('community.card.why')}</small>
+      </span>
+      <span class="hc-join">{t('community.join')}</span>
+    </a>
   );
 }
 

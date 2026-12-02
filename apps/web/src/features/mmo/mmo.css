@@ -2985,6 +2985,161 @@ body.touch .title-card .swatch {
   }
 }
 
+/*
+ * The hero card (client.md §9.5 "Title cards"): the picked hero's row is inked, Delete is a quiet text button set off
+ * by a dashed rule so it is never the thumb's next stop after Enter, and the players' Facebook group is one paper
+ * banner under "New hero" (second to Enter, never a popup).
+ */
+#title .hero-list .hero.picked .hero-play {
+  background: #fbf1cf;
+  box-shadow: 0 0 0 1.5px var(--pen);
+}
+#title .hero-actions .mmo-hero-del {
+  min-height: 44px;
+  min-width: 44px;
+  margin-left: 6px;
+  padding: 4px 4px 6px 14px;
+  background: none;
+  border: 0;
+  border-left: 1.4px dashed var(--faint);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--red-ink);
+  font-size: 14px;
+}
+#title .hero-actions .mmo-hero-del:hover:not(:disabled) {
+  background: rgba(179, 52, 31, 0.1);
+}
+
+.heroes-foot {
+  display: grid;
+  gap: 10px;
+}
+.hero-community {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 10px 6px 8px;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(94, 156, 78, 0.12);
+  border: 1.4px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.hero-community:hover {
+  background: rgba(94, 156, 78, 0.2);
+}
+.hero-community:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hc-art {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--pen);
+}
+.hc-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.hc-text strong {
+  font: 400 17px/1.2 var(--hand);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-text small {
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.25;
+}
+.hc-join {
+  flex: none;
+  padding: 4px 14px 6px;
+  font: 400 17px/1.1 var(--hand);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.18);
+}
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .heroes-foot {
+    gap: 8px;
+  }
+  .hero-community {
+    min-height: 46px;
+    padding: 3px 8px 3px 6px;
+    gap: 8px;
+  }
+  .hc-art {
+    width: 28px;
+    height: 28px;
+  }
+  .hc-text strong {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .hc-text small {
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hc-join {
+    padding: 3px 10px 5px;
+    font-size: 15px;
+  }
+  /* The header is one row: the title gives way (an ellipsis), the actions stay whole at 44px. */
+  .title-card.heroes > .row {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .title-card.heroes > .row .head-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 4px 10px;
+  }
+  #title .title-card.heroes .head-actions .btn,
+  body.touch #title .title-card.heroes .head-actions .link {
+    min-height: 44px;
+  }
+  #title .title-card.heroes .head-actions .link {
+    font-size: 14px;
+  }
+  #title .hero-actions .btn:not(.mmo-hero-del) {
+    min-height: 44px;
+  }
+  #title .hero-list .hero {
+    flex-wrap: nowrap;
+  }
+  #title .hero-list .hero-play {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+  #title .hero-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 0;
+  }
+  #title .hero-actions .btn:not(.mmo-hero-del) {
+    margin-right: 6px;
+  }
+  .title-card.heroes .heroes-foot .title-actions button {
+    width: 100%;
+  }
+  .title-card.heroes > .hero-list {
+    padding: 2px;
+    margin: -2px;
+  }
+}
+
 /* The release notice (client.md §9.8): a plate at the top with no scrim, so Back and Sign out keep working. */
 .mmo-release {
   position: fixed;
