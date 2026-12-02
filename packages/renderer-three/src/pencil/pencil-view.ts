@@ -13,6 +13,7 @@ import { World } from './vendor/world/world.js';
 import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
+import { MeshPropsPass } from './mesh-props/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
@@ -310,11 +311,36 @@ export class PencilView {
       lightCount: 0,
       batches: this.batches,
       gear: this.gear,
+      meshProps: null as MeshPropsPass | null,
       sprites: this.sprites,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
   }
+
+  /**
+   * Debug only (issue 338, P4b): draws the world's props as baked, instanced meshes (mesh-props/pass.ts) instead of
+   * marching their SDFs. `base` is where `pnpm bake:props` wrote its files (the dev server's `/bake/props/`); off by
+   * default, so the SDF props stay what the game draws.
+   */
+  async setMeshProps(on: boolean, base = '/bake/props/'): Promise<MeshPropsPass | null> {
+    if (!on) {
+      this.frame.meshProps = null;
+      return null;
+    }
+    const pass = (this.meshProps ??= new MeshPropsPass(this.renderer.gl));
+    await pass.load(base);
+    // The world pass' mesh-props program and the props program link in the background: wait, so that the first frame
+    // drawn with mesh props is whole (the debug kit's scenes and the compare harness read it right after).
+    const r = this.renderer;
+    r.useMeshProps(true);
+    const world = r.worldPass.program(r.quality);
+    const props = pass.warm(r.quality);
+    while (!(r.worldPass.ready(world) && props.poll())) await new Promise((done) => setTimeout(done, 25));
+    this.frame.meshProps = pass;
+    return pass;
+  }
+  private meshProps: MeshPropsPass | null = null;
 
   /** `world.surface` as a bound function, built once for the guide's per-frame dashes. */
   private readonly surfaceOf = (x: number, z: number): number => this.world.surface(x, z) as number;

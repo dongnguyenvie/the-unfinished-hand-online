@@ -2,7 +2,15 @@
 // entities and a camera, the tool (`tools/compare-mesh.mjs`) walks the list. Add a row or an axis value to grow it.
 
 export type Pose = 'idle' | 'walk' | 'attack' | 'cast';
-export type ViewName = 'town' | 'field' | 'boss' | 'crowd';
+export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'prop';
+
+/** One prop of the world (`PROPS[i].id`) alone on open ground, drawn by the P4b props path against the marched SDF. */
+export interface PropSpec {
+  id: string;
+  /** The prop's seed (0..1) and palette (an index): they pick the baked variant. */
+  seed: number;
+  pal: number;
+}
 
 /** What the one figure of a figure case wears and does. */
 export interface FigureSpec {
@@ -25,6 +33,7 @@ export interface CaseSpec {
   kind: 'figure' | 'view';
   figure?: FigureSpec;
   view?: ViewName;
+  prop?: PropSpec;
   /** Camera: yaw in radians, pitch, and distance in metres. */
   yaw: number;
   pitch: number;
@@ -39,6 +48,46 @@ export const HAIR_STYLES = 8;
 export const CLOAKS = 5;
 export const FACES = 3;
 export const VIEWS: readonly ViewName[] = ['town', 'field', 'boss', 'crowd'];
+
+/** The prop kinds with a baked mesh (`pnpm bake:props`, apps/web/tools/bake-props.mjs). */
+export const PROP_KINDS = [
+  'tree',
+  'pine',
+  'bush',
+  'palm',
+  'mushroom',
+  'rock',
+  'crystal',
+  'stone',
+  'house',
+  'lamp',
+  'waystone',
+  'stall',
+  'well',
+  'birch',
+  'willow',
+  'deadtree',
+  'reeds',
+  'bigcap',
+  'stump',
+  'cairn',
+  'chest',
+  'beacon',
+  'haystack',
+  'fence',
+  'scarecrow',
+  'windmill',
+  'tent',
+  'campfire',
+  'pillar',
+  'signpost',
+  'delve',
+  'torch',
+  'tier_statue',
+  'rift_obelisk',
+] as const;
+/** Kinds the smoke list turns: a spread of the shapes (leafy, hard, tall, flat, built). */
+const SMOKE_PROPS = ['tree', 'pine', 'bush', 'rock', 'house', 'willow', 'cairn', 'campfire', 'well', 'crystal'];
 
 const DEFAULT_PITCH = 0.8;
 const DEFAULT_YAW = Math.PI * 0.25;
@@ -104,6 +153,23 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
       pitch: DEFAULT_PITCH,
       distance: 15.5,
     });
+  // Props alone, one at a time (the P4b props path): kind × seed × angle (full: every kind at four angles, three seeds).
+  for (const id of full ? PROP_KINDS : SMOKE_PROPS) {
+    const angles = full ? [0, 2, 4, 6] : [1, 5];
+    const seeds = full ? [0.15, 0.5, 0.85] : [0.5];
+    for (const seed of seeds)
+      for (const i of angles)
+        out.push({
+          id: `prop-${id}-s${Math.round(seed * 100)}-a${i}`,
+          group: 'props',
+          kind: 'view',
+          view: 'prop',
+          prop: { id, seed, pal: 0 },
+          yaw: angle(i),
+          pitch: 0.55,
+          distance: 0,
+        });
+  }
   return out;
 }
 

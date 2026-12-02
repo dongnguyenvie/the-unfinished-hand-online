@@ -1,5 +1,40 @@
 # Decisions
 
+## Props baked to instanced meshes, behind a debug flag (issue 338, P4b, 2026-12-02)
+
+Phase P4b of issue 338: the 34 prop SDFs baked offline and drawn as instanced meshes. The SDF props stay the default;
+the flag is `?meshProps` (needs `VITE_DEBUG_TOOLS=1`) or `PencilView.setMeshProps`. Numbers, compare results and the
+list of what is missing: [performance.md](performance.md#props-baked-to-instanced-meshes-p4b-issue-338-2026-12-02).
+
+- **Bake: P0b's pipeline, a new driver.** `pnpm bake:props` (`apps/web/tools/bake-props.mjs`, page `bake-props.html`,
+  `src/dev/bake-props.ts`, shared `bake-gl.ts` and `tools/bake/mesh-util.mjs`) evaluates each prop's own `propSdf` in a
+  GPU voxel grid, Surface Nets, three levels of detail by meshopt, a probe for normals, the SDF's material and the
+  "open" term (the world pass' ao for a prop), quantized and meshopt-compressed into one `.glb` a kind, written to
+  `.local/bake/props/` (gitignored; `.local/bake/models/` for the figures). The rest pose has `uTime` stripped.
+- **Triangle budget:** every level's simplifier error is a share of the prop's size, times `SETTINGS.lodScale[kind]`
+  (the willow takes 2.4: its ripples cost 2 to 3 times any other kind's triangles for no visible gain). The bake drops
+  shells smaller than 2.5 voxels (`dropIslands`) and reports the crease share; the owner's "tiny contour lines" were
+  neither (performance.md).
+- **Per-instance variation is an attribute, not a mesh, wherever the SDF only varies by parameters.** Scale and turn are
+  instance attributes, so are tint and the sway phase. Seed and palette change the shape on some kinds (tree,
+  bush, rock, willow, cairn ...), so those kinds carry 2 or 3 variants and an instance picks the nearest by seed or
+  palette (`pickVariant`). One variant for the kinds that only scale.
+- **Drawing: its own pass in its own module** (`pencil/mesh-props/pass.ts`), so it composes with P4a. A depth pre-pass,
+  then colour with LEQUAL, into the world pass' MRTs (so the ink post pass and the paper pass work unchanged). The
+  material code is the world's own: `mesh-props/shade.ts` takes the `props` chunk's `mat_*` functions and cuts the
+  `sdf_*` ones. The hook in the vendored files is small: a `PROP_MESH` define in `passes/world.js` and `terrain.js`
+  (the march does the ground only and writes `gl_FragDepth`, and its step formula was fixed so the ground is found), a
+  `frame.meshProps` call after the world pass in `renderer.js`, and a depth buffer on the world target. Everything else
+  is outside `vendor/`.
+- **LOD** is picked per instance by projected pixel error; culling is per chunk, then per cell, in growth-only instance
+  arrays (no allocation in the frame).
+- **Missing on purpose** (each listed in performance.md): no inked hull, no prop shadows (P4a's shadow map), flat
+  per-vertex material, the animated kinds at rest, and the world shader still holding the SDFs for its shadow march, so
+  its link time did not fall.
+- **Debug only:** the flag, the `/bake/` dev route (`src/dev/serve-bake.ts`, `apply: 'serve'`) and the compare cases are
+  not in a production build. Shipping would mean committing the `.glb` files like P0b proposes and loading by kind.
+- **The owner's rule:** every gitignored output goes under `.local/`, so `.bake/` is gone from `.gitignore`.
+
 ## Baked figure meshes: the P0b prototype and its file format (issue 338, 2026-12-02)
 
 Phase P0b of issue 338: can the figure SDFs be baked offline into small rigid part meshes? A prototype only: nothing

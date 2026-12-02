@@ -1,5 +1,5 @@
 # A look at a baked model in Blender, headless (issue 338, optional, no build needs it):
-#   blender -b --factory-startup --python apps/web/tools/bake/check-glb.py -- .bake/models/humanoid-sword.plain.glb
+#   blender -b --factory-startup --python apps/web/tools/bake/check-glb.py -- .local/bake/models/humanoid-sword.plain.glb
 # Imports the .glb and prints one line per part: triangles, world bounds and the mesh's attributes. Prints a line
 # starting "glb error" and exits 1 if the import fails. `pnpm bake:models --blender=<path>` runs it on its output.
 import sys
