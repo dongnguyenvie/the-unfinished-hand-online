@@ -239,7 +239,8 @@ function listenToAudio(): (reset?: boolean) => DebugAudio {
   window.setInterval(() => {
     const out = gameAudio.output();
     if (!out) return;
-    if (!meter) {
+    // The engine may have replaced its context (a repair on iOS).
+    if (meter?.context !== out.context) {
       meter = out.context.createAnalyser();
       meter.fftSize = samples.length;
       out.connect(meter);

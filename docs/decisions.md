@@ -1,5 +1,32 @@
 # Decisions
 
+## Sound lost after coming back to the iPhone home-screen app (2026-12-02)
+
+The owner, with #355 live: one launch has sound and music, a later return to the app has none. No iPhone was at hand
+again: the cause is from WebKit's bug list and source, the repair is tested on a fake `AudioContext`
+(`pnpm --filter web test:audio`). Web only (`shared/audio/engine.ts`, and a `reboot` in the vendored synth).
+
+- **Likely cause: the context comes back `running` and dead, and every path of ours returned early on `running`.**
+  WebKit [263627](https://bugs.webkit.org/show_bug.cgi?id=263627) and
+  [276016](https://bugs.webkit.org/show_bug.cgi?id=276016): after the app was in the background the state is `running`
+  and `currentTime` stands still; suspend and resume, or a new context, bring it back.
+  [291892](https://bugs.webkit.org/show_bug.cgi?id=291892) is the same symptom in a home-screen app, now and then.
+  [281566](https://bugs.webkit.org/show_bug.cgi?id=281566): a `resume()` that never settles after a return.
+- **Our own suspend rarely ran there.** iOS makes the context `interrupted`, or freezes the page, before the 0.4 s timer,
+  and the timer only suspended a `running` one. It now suspends an `interrupted` one too.
+- **The clock is the proof, not the state.** The schedule timer that already ran checks it; no new timer, nothing per
+  frame, nothing while hidden or muted. The steps are in [audio.md](audio.md#architecture).
+- **The last wanted state wins.** A `suspend` under way no longer hides the need to `resume`, and one that settles after
+  the return (or a `resume` after the hide) is undone.
+- **A new context only inside a gesture, at most 3 per return.** The music's and the sounds' next times belong to the old
+  clock and start over: kept, the new context would have been without music until it was as old as the old one.
+- **Music alone missing** has no cause of its own in the code: the schedule jumps to now when it is more than 1 s behind.
+- **Rotated mode needs nothing:** a frame shares the page's visibility, gets the touches itself, and WebKit's
+  `audioSession.type` is the page's. From reading, not from a phone.
+- **Not covered:** a context whose clock moves and that stays silent after one suspend and resume. The page cannot hear
+  that. [291892](https://bugs.webkit.org/show_bug.cgi?id=291892) has iOS 26.0 and 26.1 reports where home-screen apps
+  get no sound at all after the first launch, whatever the page does, and one that says iOS 26.2 fixes it.
+
 ## Phone chat: Enter sends, and the sheet sits on the keyboard (2026-12-02)
 
 The owner (iPhone, home-screen app): "improve the UI when messaging; the Enter key should send the message at once;
