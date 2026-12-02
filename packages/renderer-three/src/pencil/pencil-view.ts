@@ -11,6 +11,7 @@ import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
 import type { DungeonGen } from './dungeon-ground';
+import type { MeshWorld } from './terrain-mesh/pass';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
@@ -244,6 +245,8 @@ export class PencilView {
   private nightCap = 1;
   private px = 0;
   private pz = 0;
+  /** The mesh terrain (meshTerrain), made on first use. */
+  private meshWorld: MeshWorld | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = this.overworld = new World(opts.seed ?? GAME.SEED);
@@ -565,6 +568,30 @@ export class PencilView {
   }
 
   /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
+  /**
+   * Draws the terrain as meshes with a shadow map instead of the raymarched world (issue 338 P4a, terrain-mesh/):
+   * a debug-only flag, off by default. Its code loads on the first call. Resolves true once it is set, false when
+   * turned off. Until its programs are linked the world pass still draws.
+   */
+  async meshTerrain(on: boolean): Promise<boolean> {
+    const r = this.renderer as { worldAlt: unknown; held: { drop(): void } };
+    if (on && !this.meshWorld) {
+      const { MeshWorld } = await import('./terrain-mesh/pass');
+      this.meshWorld ??= new MeshWorld(this.renderer.gl as WebGL2RenderingContext);
+    }
+    r.worldAlt = on ? this.meshWorld : null;
+    r.held.drop();
+    return on;
+  }
+
+  /** The mesh terrain's state for the debug kit: null when off. */
+  meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null {
+    const m = this.meshWorld,
+      r = this.renderer as { worldAlt: unknown; quality: string };
+    if (!m || r.worldAlt !== m) return null;
+    return { linked: m.ready(r.quality), patches: m.patches, shadowBuilds: m.shadows.builds };
+  }
+
   render(scene: PencilScene, real: number): void {
     if (!this.renderer.ready()) return;
     const t0 = this.profiling ? performance.now() : 0;

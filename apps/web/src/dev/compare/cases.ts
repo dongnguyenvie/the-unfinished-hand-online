@@ -2,7 +2,7 @@
 // entities and a camera, the tool (`tools/compare-mesh.mjs`) walks the list. Add a row or an axis value to grow it.
 
 export type Pose = 'idle' | 'walk' | 'attack' | 'cast';
-export type ViewName = 'town' | 'field' | 'boss' | 'crowd';
+export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'dungeon';
 
 /** What the one figure of a figure case wears and does. */
 export interface FigureSpec {
@@ -38,7 +38,8 @@ export const POSES: readonly Pose[] = ['idle', 'walk', 'attack', 'cast'];
 export const HAIR_STYLES = 8;
 export const CLOAKS = 5;
 export const FACES = 3;
-export const VIEWS: readonly ViewName[] = ['town', 'field', 'boss', 'crowd'];
+/** `dungeon`: a crypt's entrance room (its own ground, `PencilView.setGround`), for the terrain path (P4a). */
+export const VIEWS: readonly ViewName[] = ['town', 'field', 'boss', 'crowd', 'dungeon'];
 
 const DEFAULT_PITCH = 0.8;
 const DEFAULT_YAW = Math.PI * 0.25;

@@ -1,12 +1,13 @@
 // `pnpm compare:mesh [options]`: the mesh compare harness (issue #338, phase P0a). Serves compare-harness.html with
 // `VITE_DEBUG_TOOLS=1`, drives it in headless Chrome, and compares the raymarched pictures of fixed scenes (a figure
-// turntable, poses, look axes, town / field / boss / crowd views) against a second render of themselves, a deliberately
-// perturbed copy (proves the metrics bite), the stored baseline of this CONTENT_HASH, and the mesh path (pending P1:
-// `src/dev/compare/mesh-path.ts`). Needs `pnpm generate`.
+// turntable, poses, look axes, town / field / boss / crowd / dungeon views) against a second render of themselves, a
+// deliberately perturbed copy (proves the metrics bite), the stored baseline of this CONTENT_HASH, and a mesh path
+// (`src/dev/compare/mesh-path.ts`: P1's figures, P4a's terrain). Needs `pnpm generate`.
 //   --subset=smoke|full   which cases (default smoke; src/dev/compare/cases.ts)     --only=hair,view-town   filter
 //   --update-baseline     store this run's raymarched pictures as the baseline of the CONTENT_HASH
 //   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp>, latest/ and baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
+//   --path=<name>         the mesh path compared: 'terrain' (P4a) or a figure path (default: the first registered)
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
 // mesh path (once registered) fails.
 /* global document, window -- the callbacks handed to the page run in it */
@@ -148,7 +149,8 @@ try {
     timeout: 300_000,
   });
   if ((await page.title()) === 'failed') throw new Error(await page.evaluate(() => window.__compareError));
-  const render = (spec, mode) => page.evaluate(([s, m]) => window.__compare.render(s, m), [spec, mode]);
+  const render = (spec, mode) =>
+    page.evaluate(([s, m, p]) => window.__compare.render(s, m, p), [spec, mode, args.path ?? '']);
   const rendererName = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
     const ext = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -247,6 +249,7 @@ try {
     cases: cases.length,
     unexpected: bad,
     meshPending: rows.filter((r) => r.pending).length,
+    path: args.path ?? null,
     pageErrors: errors,
     rows,
   };
@@ -260,7 +263,7 @@ try {
     `content ${contentHash}, ${rendererName}\n` +
       `self ${n('self').filter((r) => r.ok).length}/${n('self').length} as expected, perturbed fails ` +
       `${n('perturbed').filter((r) => r.ok).length}/${n('perturbed').length}, baseline ${n('baseline').length ? `${n('baseline').filter((r) => r.ok).length}/${n('baseline').length}` : 'none stored (--update-baseline)'}, ` +
-      `mesh ${summary.meshPending === cases.length ? 'pending (P1)' : `${n('mesh').filter((r) => r.ok).length}/${n('mesh').length}`}\n` +
+      `mesh ${summary.meshPending === cases.length ? 'pending (no mesh path)' : `${n('mesh').filter((r) => r.ok).length}/${n('mesh').length}`}\n` +
       `report: ${join(latest, 'report.html')}`,
   );
   if (errors.length) console.log('page errors:', errors.slice(0, 3));
@@ -286,7 +289,7 @@ function gallery(s) {
     for (const r of rows) {
       const id = `${r.case}.${r.pair}`;
       if (r.pending) {
-        body += `<tr class="pending"><td>${r.case}<br><b>mesh</b></td><td colspan="4">pending P1 (no mesh path registered)</td></tr>`;
+        body += `<tr class="pending"><td>${r.case}<br><b>mesh</b></td><td colspan="4">pending (no mesh path registered)</td></tr>`;
         continue;
       }
       const m = r.metrics;
@@ -312,6 +315,6 @@ tr.unexpected{background:#fbd5d5}tr.pending{color:#777}small{color:#666}</style>
 <h1>Mesh compare (#338 P0a)</h1>
 <p>content ${s.contentHash} · ${s.renderer} · ${s.browser} · ${s.cases} cases (${s.subset}) · unexpected ${s.unexpected} · mesh pending ${s.meshPending}</p>
 <p>Bars: IoU ≥ ${t.iou}, SSIM ≥ ${t.ssim}, FLIP-style mean ≤ ${t.flip}, chamfer ≤ ${t.chamfer} px, ΔE ≤ ${t.deltaE}, depth ≤ ${t.depth} m (n/a until both paths give depth).
-<code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> waits for P1.</p>
+<code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> is the mesh path${s.path ? ` <code>${s.path}</code>` : ''} (pending while none is registered).</p>
 ${body}</body></html>`;
 }

@@ -10,6 +10,80 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Mesh terrain, P4a (issue 338, 2026-12-02)
+
+The ground as chunked meshes and the sun's shadow from a shadow map, behind `__debug.meshTerrain(true)`
+([decisions.md](decisions.md#mesh-terrain-and-a-sun-shadow-map-behind-a-debug-flag-issue-338-p4a-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158, ANGLE Metal, on mains power. Other agents' sessions were open.
+
+**Method.** `node apps/web/tools/shader-bench.mjs` (the renderer in a headed Chrome with a new profile: cold shader
+cache, the town at noon, 1600 × 900, Graphics High). `--mesh=1` turns the flag on before the first frame. `--ab=8` then
+draws 120 whole frames back to back (the held frame dropped each time, `gl.finish` before and after) with the flag off
+and on in turn, 8 rounds each, in the same page: the GPU's clock moves too much between two runs (fence timings of one
+pass differed by ±20 % between runs of the same build), while the in-page A/B repeats within about 5 %.
+
+### Frame time in town (`--ab=8`, ms a whole frame, GPU busy)
+
+| Path              | Rounds                                                | Median |
+| ----------------- | ----------------------------------------------------- | -----: |
+| raymarched (base) | 8.75 8.72 8.71 8.92 8.98 9.33 9.57 9.50               |   8.98 |
+| mesh terrain      | 9.04 8.85 8.95 8.92 9.49 9.72 9.93 9.86               |   9.49 |
+
+**A miss: the mesh path is about 6 % slower on the M4**, not faster. Where the time goes (medians of `--ab=6` runs with
+one part of the mesh path switched off, raymarched / mesh; each pair from one page, before back-face culling):
+
+| Mesh path with                         | raymarched | mesh | what it says                                   |
+| -------------------------------------- | ---------: | ---: | ---------------------------------------------- |
+| everything                             |       9.17 | 9.72 |                                                |
+| no props pass                          |       9.26 | 6.68 | the props pass (a fullscreen march) ≈ 3.0 ms   |
+| no ground patches                      |       9.22 | 5.92 | the ground ≈ 3.8 ms                            |
+| ground: the walk only, no shading      |       8.64 | 6.68 | the ground's shading ≈ 3 ms                    |
+| ground: no shadow-map taps             |       8.92 | 8.01 | the 26 taps ≈ 1.5 ms                           |
+
+Back-face culling then took about 0.3 ms off the mesh path (same picture); skipping the dynamic layer's taps where no
+caster stands towards the sun gained nothing measurable and was dropped; the static layer's taps on the ground are
+about 0.5 ms. The props pass is the world pass' own march with the ground taken out, so it costs most of what the
+world pass did, and the ground is paid on top: the mesh path wins only once the props are meshes too (P4b; without
+the props pass the frame is 28 % shorter). The 780M (the issue's reference, 8.8 of 11.9 ms in the world pass) was not
+measured.
+
+### Link and first draw (`--json`, cold cache)
+
+| Program               | FS KB | ready ms | first draw ms |
+| --------------------- | ----: | -------: | ------------: |
+| world:high (base run) |  73.6 |       57 |           3.5 |
+| mesh:ground           |  22.2 |      438 |          88.7 |
+| mesh:props:high       |  64.2 |      266 |         291.5 |
+| mesh:shadow:props     |  52.9 |      435 |          88.4 |
+| mesh:shadow:terrain   |   0.3 |      287 |          94.2 |
+| mesh:shadow:casters   |   0.3 |      284 |           5.9 |
+
+The mesh programs link in parallel with the others (no main-thread block), but **their first draws freeze the page
+for about 0.57 s** on the M4 (Metal builds the pipeline at the first draw). The flag is debug only; before it could
+ship, the programs need drawing once off screen while the loading screen is up, as the world pass' are.
+
+### Flag off: `pnpm perf:bench`, base and branch
+
+`pnpm perf:bench` (1440 × 900 at ratio 2, 60 s a scene) on the base (`25d471e1`) and the branch, then
+`pnpm perf:compare`: no regression past the thresholds (all six windows 60 fps, frame p99 within 0.16 ms, no frame over
+50 ms). The bench does not turn the flag on: it shows only that the default path is unchanged (the renderer's one hook,
+`worldAlt`, costs nothing while it is null). The branch's first run failed once in the field (the transfer to
+`ow:0:-1` was followed by a re-entry to town; the zone flow, which this branch does not touch); the second passed.
+
+### Picture (`pnpm compare:mesh --only=view --path=terrain`, SwiftShader, 5/5 pass)
+
+| View    |   SSIM |   FLIP | chamfer px |    ΔE |
+| ------- | -----: | -----: | ---------: | ----: |
+| town    | 0.9912 | 0.0099 |      0.026 | 0.052 |
+| field   | 0.9956 | 0.0063 |      0.026 | 0.082 |
+| boss    | 0.9917 | 0.0091 |      0.021 | 0.062 |
+| crowd   | 0.9895 | 0.0107 |      0.025 | 0.057 |
+| dungeon | 0.9794 | 0.0142 |      0.035 | 0.322 |
+
+On the M4 (`shader-bench --shot`, town at noon), 2.0 % of pixels differ from the raymarched picture by more than 2 of
+255 (mean 0.6): the shadow map's penumbra on the ground and a figure's shadow edge, the grain on a wall face in the
+dungeon, the ink along a ledge.
+
 ## Baked figure meshes, P0b (issue 338, 2026-12-02)
 
 The bake prototype and the file format choice ([decisions.md](decisions.md) "Baked figure meshes"). Nothing is drawn

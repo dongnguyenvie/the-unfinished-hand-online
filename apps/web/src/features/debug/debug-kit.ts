@@ -149,6 +149,13 @@ export interface DebugApi {
   /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
   graphics(mode: PencilGraphics): PencilGraphics;
   /**
+   * Draws the terrain as meshes with a shadow map (issue 338 P4a) instead of the raymarched world pass, or back.
+   * Resolves with the setting.
+   */
+  meshTerrain(on: boolean): Promise<boolean>;
+  /** The mesh terrain's state: its programs linked, the ground patches drawn last frame, static shadow builds; null when off. */
+  meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null;
+  /**
    * Draws `n` client-only figures (avatars and tamer pets) walking around the hero; `geared` dresses the avatars
    * in the hero's worn gear. 0 removes them.
    */
@@ -578,6 +585,8 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       ctx.view().setGraphics(mode);
       return ctx.view().graphics;
     },
+    meshTerrain: (on) => ctx.view().meshTerrain(on),
+    meshTerrainInfo: () => ctx.view().meshTerrainInfo(),
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {
       const h = hooks();

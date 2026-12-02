@@ -1,7 +1,9 @@
 // Vendored from procedural-rpg src/gfx/glsl/terrain.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { glsl, registerChunk } from '../shaderlib.js';
 
-registerChunk('terrain', glsl`
+// brushwild-online: 'terrain' is split in three so the mesh terrain (pencil/terrain-mesh, issue 338 P4a) can take the
+// height field and the prop cells without the raymarch loops; 'terrain' includes both and is unchanged for world.js.
+registerChunk('terrain-tex', glsl`
 uniform sampler2D uHeightTex;
 uniform sampler2D uColorTex;
 uniform sampler2D uMatTex;
@@ -18,6 +20,14 @@ vec3 terrainNormal(vec2 xz) {
                         hAt(xz - vec2(0.0, e)) - hAt(xz + vec2(0.0, e))));
 }
 
+float cloudShadow(vec2 xz) {
+  float d = fbm(xz * 0.011 + uWind * uTime * 0.02);
+  float edge = 0.66 - uCloud * 0.3;
+  return 1.0 - 0.3 * smoothstep(edge - 0.08, edge + 0.08, d) * (1.0 - uNight * 0.6);
+}
+`);
+
+registerChunk('terrain-cells', glsl`
 bool cellProp(ivec2 cell, out Prop pr) {
   ivec2 tc = cell & (CELLS - 1);
   vec4 a = texelFetch(uPropTexA, tc, 0);
@@ -42,6 +52,11 @@ struct Hit { float t; int kind; float mat; Prop pr; ivec2 cell; };
 
 bool gReveal = false;
 float gRevealT = 0.0;
+`);
+
+registerChunk('terrain', glsl`
+#include <terrain-tex>
+#include <terrain-cells>
 
 // brushwild-online: the world pass' one-pass form (WORLD_STAGE 0, passes/world.js) marches with these; its two stages
 // on ANGLE D3D11 run the same steps as phases of one loop there (traceScene, issue 119).
@@ -119,12 +134,6 @@ float shadowMarch(vec3 p, vec3 L) {
     if (res < 0.02 || q.y > uMaxY || t > 46.0) break;
   }
   return saturate(res);
-}
-
-float cloudShadow(vec2 xz) {
-  float d = fbm(xz * 0.011 + uWind * uTime * 0.02);
-  float edge = 0.66 - uCloud * 0.3;
-  return 1.0 - 0.3 * smoothstep(edge - 0.08, edge + 0.08, d) * (1.0 - uNight * 0.6);
 }
 `);
 

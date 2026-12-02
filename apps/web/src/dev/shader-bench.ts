@@ -24,6 +24,15 @@ const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colo
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
 const hour = Number(params.get('hour') ?? 12);
+/** `?mesh=1`: the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a). */
+const mesh = params.get('mesh') === '1';
+/**
+ * `?ab=<rounds>` (with `mesh=1`): after the run, the frame time with the mesh terrain off and on in turn (off, on, on,
+ * off per two rounds): 120 whole frames each from where the run ended, drawn back to back (the GPU busy, its clock up)
+ * and timed to a sync, in one page, as the GPU's clock moves too much between two runs to compare them. Only the world
+ * pass differs between the two.
+ */
+const abRounds = Number(params.get('ab') ?? 0);
 
 declare global {
   interface Window {
@@ -180,6 +189,7 @@ async function main(): Promise<unknown> {
     worldSplit: split === null ? undefined : split === '1',
     entLoop: entLoop ?? undefined,
   });
+  if (mesh) await view.meshTerrain(true);
   const gl = view.renderer.gl as WebGL2RenderingContext;
   const made = now();
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
@@ -208,6 +218,7 @@ async function main(): Promise<unknown> {
   }
   current = '';
   if (typeof r.ready === 'function') while (!r.ready()) await nextFrame();
+  if (mesh) while (!view.meshTerrainInfo()?.linked) await nextFrame();
   named();
   const warmed = now();
   if (dump) {
@@ -277,6 +288,15 @@ async function main(): Promise<unknown> {
   const firstFrame = now() - t;
   let laterAt = 0;
   let profile: unknown = null;
+  const step = (walking: boolean): void => {
+    scene.time += 1 / 60;
+    if (walking) {
+      player.x += 0.05;
+      player.walk = (player.walk ?? 0) + 0.12;
+      player.y = view.world.surface(player.x, player.z);
+    }
+    for (const e of entities) if (e.move) e.walk = (e.walk ?? 0) + 0.12;
+  };
   for (let i = 0; i < frames; i++) {
     // The last 120 walking frames (whole frames): GPU time per pass, by the renderer's own timer queries (fence mode).
     if (typeof view.profile === 'function') {
@@ -287,18 +307,32 @@ async function main(): Promise<unknown> {
       }
     }
     if (!laterAt && (r.laterDone || typeof r.ready !== 'function')) laterAt = now() - t0;
-    scene.time += 1 / 60;
     // Half the run walking (the camera moves: whole frames), half standing (held frames).
-    if (i < frames / 2) {
-      player.x += 0.05;
-      player.walk = (player.walk ?? 0) + 0.12;
-      player.y = view.world.surface(player.x, player.z);
-    }
-    for (const e of entities) if (e.move) e.walk = (e.walk ?? 0) + 0.12;
+    step(i < frames / 2);
     t = now();
     view.render(scene, 1 / 60);
     sync();
     frameMs.push(now() - t);
+    await nextFrame();
+  }
+  const ab: { base: number[]; mesh: number[] } | null = mesh && abRounds > 0 ? { base: [], mesh: [] } : null;
+  for (let k = 0; ab && k < abRounds * 2; k++) {
+    const on = k % 4 === 1 || k % 4 === 2;
+    await view.meshTerrain(on);
+    for (let i = 0; i < 10; i++) {
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+      await nextFrame();
+    }
+    sync();
+    const a0 = now();
+    for (let i = 0; i < 120; i++) {
+      step(false);
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+    }
+    sync();
+    (on ? ab.mesh : ab.base).push(+((now() - a0) / 120).toFixed(3));
     await nextFrame();
   }
   // Each figure's warm-up (`--warm=1`): its first draw into the figure target, once it is linked, timed to a sync.
@@ -332,6 +366,7 @@ async function main(): Promise<unknown> {
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,
+    ab,
     slowFrames: frameMs.map((ms, i) => [i, ms]).filter(([, ms]) => (ms as number) > 50),
     records: (named(), records).map((x) => ({
       label: x.label,
