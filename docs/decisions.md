@@ -26,6 +26,62 @@ Orchards and The Hips).
   east half, whose gates lead only off the world: the cairn moved to (2908, 2972) on the reachable half.
   `quest_areas` missed it because it accepts ground reached from any gate.
 
+## A phone is played as it is held: upright by default, rotated mode and the rotate hint removed (2026-12-02)
+
+The owner: most players hold the phone upright, and a full-screen "turn your phone" card with two choices (Xoay ngang,
+Chơi dọc) before the title was one more tap in front of every first visit, plus the largest block of code and CSS in the
+phone layer (the game drawn turned inside an upright page, its hand-over, reload on a turn, its own keyboard and
+standalone-gap rules). **Supersedes** "Rotated mode is the game in a turned frame of itself" (2026-11-30), "Rotated mode
+reloads on a real turn" (2026-12-01), "The rotate screen dressed as the title screen" and "The rotate screen's Xoay ngang
+/ Chơi dọc show at once" (2026-11-30), and the rotate hint decisions of 2026-11-30 (rotation lock card, in-app card).
+Spec: client.md §9.5 (Orientation, Upright).
+
+- **A touch phone plays as it is held.** Upright it opens straight into the upright layout (no hint, choice or tap);
+  sideways, the landscape HUD. Nothing asks the system for an orientation: the manifest's `"orientation": "landscape"` is
+  gone and there never was a `screen.orientation.lock`.
+- **`body.upright` stays, always on in touch mode** (`touch-mode.ts` sets it with `body.touch`), rather than rewriting
+  ~190 `body.touch.upright` selectors to `body.touch`. Every upright rule already sits in a
+  `@media (orientation: portrait)` block, so the class decides nothing by itself; dropping it would change the
+  specificity and the order of those rules against the landscape ones for no gain.
+- **Turning is a viewport change.** CSS media queries swap the HUD, the canvas `ResizeObserver` and `resize` re-size the
+  view (the camera and view distance follow the aspect alone), open sheets and chat stay, and a finger held on the stick
+  is released by the `(orientation: portrait)` change (the hero stops). The iPhone app's bottom gap is re-measured on
+  `resize` / `orientationchange` as before.
+- **The old key is cleared, never read.** `app/legacy-rotated.ts` runs first in `main.ts`: it removes `mmo.rotated` and
+  the `mmo-rotated*` window name. An old host page still open in a tab (its frame named `mmo-rotated`) replaces the top
+  page with the plain game once. There is no service worker and the assets are hashed, so no cached page can trap a
+  player. The privacy page no longer lists the key (it is removed, never written), the site's touch line is reworded.
+- **Open in a browser / copy link are deleted with the rotate card.** The install guide already carries the in-app
+  browser note first ("Mở bằng Safari / Chrome", offered on the title and from Settings), so a second small line would
+  only repeat it.
+- **Kept:** #365's phone typing (the keyboard-aware chat); only the rotated-mode keyboard special case went.
+
+## Phone: Attack always attacks, Talk / Use is a button of its own (2026-12-02)
+
+The owner, playing on a phone: near a person the Attack button turned into Talk, so fighting beside an NPC and doing
+quests was very hard. The prompt shows within about 4 u of any NPC and in range of a quest object, whatever the target
+or the fight, and `attack()` talked first whenever it showed. Client only (no wire, no `content/`).
+
+- **Attack never changes.** Sword icon, label and action are fixed; the swap code and `.talk` / `.i-talk` styles are
+  gone. It does nothing while a dialogue is open.
+- **Talk / Use is a second, smaller button** (`touch-use`, 44 px at least) above skill 4 in the empty column under the
+  minimap (above skill 3 beside next target when upright). A reserved place: no control moves for it and none sits there
+  when it is hidden. Dimmed while the hero fights (`hud.fight`, from damage events and a live monster target), still live.
+- **The pick** (`npc-pick.ts`, pure, no allocation, shared with E): a person with a quest for this player before one
+  with none, unless the hero is right beside the one with none and the quest person is clearly farther. Hysteresis keeps
+  the named one while the hero stands on a boundary. Companions stay out.
+- **Acts on the press.** Attack, next target and evade act on the finger's press and Talk / Use on its lift (a dialogue
+  that opens under a finger still down would take that lift), through `world/quick-tap.ts`, so a tap beside a finger on the
+  stick is not lost; a click with no press before it (keyboard, screen reader) acts as before. 44 px is the floor at every
+  phone size, and the button shifts clear of the evade button on the shortest screens.
+- **The full HUD on the shortest screen.** With the compact HUD off at 667x290 the minimap and its place name reach down
+  to the button's column: there the button sits 1 u lower (clear of skill 3 by 3 px) and the place name is hidden, not
+  removed, while the button shows. Found by `pnpm e2e touch-use` ("The full HUD" step, every size).
+- **Phone sign-in card, upright (2026-12-02).** Upright was hidden behind the rotate hint until now. The title (51 px at
+  390 wide, three lines) is 32 to 46 px (two lines), and the links under the form (Forgot password?, Back to sign in)
+  are 40 px tall like the other title-card links; the create card fits 390x844 again.
+- **Not built:** a bigger prompt plate rework (see the PR's list).
+
 ## A dungeon door takes an avatar only after it stands still in it (2026-12-02)
 
 The owner: walking to an NPC threw the hero into a dungeon. Spec: [mmo.md](specs/mmo.md) §7.1.

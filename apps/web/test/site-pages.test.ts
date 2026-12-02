@@ -182,6 +182,8 @@ test('the privacy page lists every storage key the web client uses', () => {
   assert.ok(used.size >= 10, `found only ${[...used].join(' ')}`);
   // Read, never written: the debug kit's class unlock.
   used.delete('mmo.cyborg_unlocked');
+  // Removed, never written: the old rotated mode's key, cleared at start (app/legacy-rotated.ts).
+  used.delete('mmo.rotated');
   for (const key of used) {
     assert.ok(
       listed.some((l) => key === l || (l.endsWith('.') && key.startsWith(l))),

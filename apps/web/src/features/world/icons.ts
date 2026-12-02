@@ -88,7 +88,10 @@ const GLYPHS: Record<string, (c: string) => string> = {
     `<path d="M8 6l-3 9M16 4l-3 9M24 6l-3 9M32 4l-3 9M12 20l-3 9M20 18l-3 9M28 20l-3 9" stroke="${c === '#e2bc82' ? PEN : c}" stroke-width="2.2"/><path d="M4 34h32" stroke-width="2"/>`,
   eye: (c) =>
     `<path d="M4 20c5-8 11-11 16-11s11 3 16 11c-5 8-11 11-16 11S9 28 4 20z" fill="${PAPER}"/><circle cx="20" cy="20" r="6" fill="${c}"/><circle cx="20" cy="20" r="2" fill="${PEN}"/>`,
-  hands: (c) => `<path d="M10 30V14l3-2 3 2v-4l3-2 3 2v4l3-1 3 2v15z" fill="${c}"/>`,
+  // A speech bubble with its tail at the lower left and three lines of talk: the Talk button (issue 122), made to read
+  // as talk and not as the bag beside it.
+  speech: (c) =>
+    `<path d="M7 9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H19l-9 8v-8h-1a4 4 0 0 1-2-4z" fill="${c}"/><path d="M12 13h16M12 19h11" stroke-width="2.2"/>`,
   fist: (c) =>
     `<path d="M10 14h18l4 6v8l-6 6H14l-4-6z" fill="${c}"/><path d="M15 14v8M21 14v8M27 15v7" stroke-width="1.4"/>`,
   drop: (c) =>

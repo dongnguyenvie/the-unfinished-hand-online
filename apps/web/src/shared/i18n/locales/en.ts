@@ -308,9 +308,6 @@ export const en = {
   'mmo.settings.touch.compactHudHint': 'A slim hero bar, small buttons and the quest on one line.',
   'mmo.settings.touch.hideFrame': 'Hide the hero frame',
   'mmo.settings.touch.hideFrameHint': 'Your health shows over your hero instead.',
-  'mmo.settings.touch.rotated': 'Sideways mode',
-  'mmo.settings.touch.rotatedHint':
-    'Held upright, the game turns inside the screen (hold the phone sideways). Off: the turn-your-phone screen again.',
   'mmo.settings.touch.on': 'On',
   'mmo.settings.touch.off': 'Off',
   'mmo.settings.camera.view': 'Camera view',
@@ -567,29 +564,6 @@ export const en = {
   'touch.attack': 'Attack the nearest creature',
   'touch.use': 'Talk or use',
   'touch.nextTarget': 'Next target',
-  'touch.rotate': 'Turn your phone sideways to play.',
-  'touch.rotateLock.title': 'Turned it and nothing changed?',
-  'touch.rotateLock.lead': 'Your phone’s rotation lock is on. Turn it off, then turn the phone again.',
-  'touch.rotateLock.ios':
-    'Swipe down from the top-right corner → tap the padlock with a circular arrow (red = locked).',
-  'touch.rotateLock.iosHome': 'A phone with a Home button: swipe up from the bottom edge instead.',
-  'touch.rotateLock.android': 'Pull down the notification shade → turn on “Auto-rotate”.',
-  'touch.inApp.title': '{app}’s browser cannot turn sideways',
-  'touch.inApp.titleGeneric': 'This app’s browser cannot turn sideways',
-  'touch.inApp.lead': 'Open the game in Safari or Chrome to play smoothest.',
-  'touch.inApp.ios': 'Press ••• (top-right corner) → “Open in browser” or “Open in Safari”.',
-  'touch.inApp.android': 'Press ⋮ → “Open in Chrome”.',
-  'touch.inApp.open': 'Open in browser',
-  'touch.inApp.copy': 'Copy link',
-  'touch.inApp.copied': 'Copied: paste it into Safari or Chrome.',
-  'touch.inApp.copyFailed': 'Could not copy: hold your finger on the link below.',
-  'touch.playRotated': 'Play sideways',
-  'touch.playUpright': 'Play upright',
-  'touch.playRotatedNote':
-    'Play sideways turns the game inside the upright screen: hold the phone sideways, its top to the left. Play upright keeps it standing.',
-  'touch.rotated.hint': 'Playing turned on an upright screen: open the game in your browser for smoother play.',
-  'touch.rotated.off': 'Turn off',
-  'touch.rotated.close': 'Close',
   'touch.chat.open': 'Open the chat',
   'touch.chat.close': 'Close the chat',
   'touch.chat.hideKeyboard': 'Hide the keyboard',
@@ -1365,7 +1339,8 @@ export const en = {
     'Hatching on the ground warns of a blow: click away from it or press Space. You may also just last in the ring.',
   'quest.hint.ghostline':
     'Open the map (click the minimap) and press “Walk there” on each marked place, then click the place or the prompt.',
-  'quest.hint.touch.talk': 'Tap the person marked “?” to walk up and talk.',
+  'quest.hint.touch.talk':
+    'Tap the person marked “?” to walk up and talk, or press the speech bubble button beside the sword when you are close.',
   'quest.hint.touch.move':
     'Drag the stick on the left to walk, or tap the ground. Follow the red arrow and the red dot on your map, or tap the arrow to auto-walk.',
   'quest.hint.touch.camera': 'Drag across open ground, or with two fingers, to turn the view; pinch to zoom.',
@@ -1381,7 +1356,7 @@ export const en = {
   'quest.hint.touch.duel':
     'Hatching on the ground warns of a blow: walk out of it or press the evade button. You may also just last in the ring.',
   'quest.hint.touch.ghostline':
-    'Open the map (tap the minimap) and press “Walk there” on each marked place, then tap the place or the big button.',
+    'Open the map (tap the minimap) and press “Walk there” on each marked place, then tap the place or the speech bubble button beside the sword.',
   'quest.under.name.0': 'Aldo',
   'quest.under.name.1': 'Mirren',
   'quest.under.name.2': 'Tobiah',

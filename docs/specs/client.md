@@ -1381,9 +1381,9 @@ sees a few commands per second when idle and ≤ 1 per frame when active.
 
 ### 9.5 Touch (mobile web)
 
-Phones and tablets play the MMO with their fingers (issue 122), held sideways or, after Chơi dọc, upright (Upright,
-below). Files: `features/mmo/touch-mode.ts` (the mode), `touch-ui.tsx` (stick, Attack, next target, evade, rotate
-hint), `upright-mode.ts`, `target-pick.ts` (the shared picker), the finger handlers in `mmo-zone.ts`, and the
+Phones and tablets play the MMO with their fingers (issue 122), held upright or sideways, as the phone is held
+(Orientation and Upright, below). Files: `features/mmo/touch-mode.ts` (the mode), `touch-ui.tsx` (stick, Attack,
+Talk / Use, next target, evade), `app/legacy-rotated.ts` (clears what the removed rotated mode left), `target-pick.ts` (the shared picker), the finger handlers in `mmo-zone.ts`, and the
 `body.touch` rules of the vendored `features/world/styles` and of `mmo.css`. The desktop layout and input do not
 change.
 
@@ -1400,9 +1400,20 @@ change.
 - **Fighting.** A big Attack button on the right: it swings at the targeted player while the hero may hurt them
   (below), else takes the monster of the target rule (**Keeping a target**, below: the current one or a nearer one, a
   new pick within 9 u and on the screen), targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
-  pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). While
-  the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown rings, potions R
-  and F, evade (dashes along the stick, or the facing) and next target (Tab).
+  pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). **It
+  never talks or uses**, near a person or a quest object too, and it does nothing while a dialogue is open (the dialogue
+  covers it). Around it: skills 1 to 4 with their cooldown rings, potions R and F, evade (dashes along the stick, or
+  the facing) and next target (Tab).
+- **Talk / Use.** A button of its own, shown only while the interact prompt shows: a speech bubble for a person, a
+  gem for a thing, `data-testid="touch-use"`, labelled "Talk or use". It has its own place, above skill 4 (above skill 3 and
+  beside next target when upright), so it comes up without moving or covering a control and nothing else sits
+  there while it is hidden; at least 44 px, whatever the screen. It does what E does (`interact`). In a fight (a live
+  monster target within 16 u, or a hit given or taken in the last 4 s: `hud.fight`) it is dimmed but live. Tapping
+  the person, or the prompt line, still works. **Who the prompt names** (`npc-pick.ts`, the same pick for E): of
+  the people within 3.75 u (a companion never), one with a quest for this player (`npcMarks`) before one with none,
+  the nearest among equals; unless the hero stands within 1.5 u of one with none and the quest person is 1.5 u or
+  more farther (so a shop beside a quest giver still works). The one named holds a little longer (a 0.5 u bonus, 0.15 u of
+  reach, 0.4 u on the exception's limits), so it does not flicker while the hero stands still.
 - **Players.** A tap on a player targets them as a left click does (the frame and its "⋯" button show); a long press
   (500 ms, ≤ 10 px) or the "⋯" opens the player menu. Targeting a player tells the server "no target" (`0xffff`): it
   takes monsters only, and a cast with no target named falls back to its last one, so a stale monster target would
@@ -1462,8 +1473,7 @@ change.
   skills, Attack, the chat button and the party frame, the orders by taps) and the mouse frame at 1280 × 720.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
-  'Chế độ xoay ngang' (rotated mode, below: its own key `mmo.rotated`, read once per page, and either way the top
-  page reloads), then the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
+  the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
   never sent to the account or the server, so a phone and a desktop on the same account keep their own. They show as
   `body.hud-compact` and `body.no-frame`, set only while touch mode is on. With the frame hidden, the hero's own HP
   bar shows over its head (`avatar-plates.ts` `ownBar`), as other players' do.
@@ -1507,7 +1517,7 @@ change.
   the full HUD (compact off) the quest tracker reaches down to that prompt, so the plate starts right of the left
   column (246 px) and is `min(26vw, 180px)` wide, clear of the potions. While the party or pet
   frame is in the left column (folded to its pill or open down to the stick), the plate starts right of it (`--frame-w`
-  + 18 px) and is `min(30vw, 260px)` wide, ending 4 px or more before the tonics. Held upright (the upright HUD, Chơi dọc) the bottom is the controls' and the
+  + 18 px) and is `min(30vw, 260px)` wide, ending 4 px or more before the tonics. Held upright (the upright HUD) the bottom is the controls' and the
   banner column (target, toasts, first steps, the talk prompt) stacks up from them, so the plate hangs from the top of
   that column instead, on the left under the left column (`--plate-top`: `--banner-top`, under the tracker chip, the
   party pill and the pet strip), `min(70vw, 300px)` wide (273 px at 390, 262 px at 375), never squeezed beside the
@@ -1593,11 +1603,6 @@ change.
     focus the layout lets go after 150 ms (a pick in the channel select gives the focus back) and the page's scroll is
     put back to 0 after 350 ms (iOS can leave it panned). With no keyboard, a mouse page or no `visualViewport` nothing is
     set and the desktop layout is untouched.
-  - *Rotated mode.* The keyboard is upright and the frame cannot see it, so while the frame's chat field has the focus
-    the host lays an upright composer (`#rot-type`, `app/rotated-typing.ts`) at the visual viewport's bottom: the
-    channel chip, the text being typed with its caret, **Gửi** (submits the frame's form, the Return key's path) and a ✕
-    that hides the keyboard, with the chat's last two lines above them. Any other text field shows its label and text only. The
-    field in the frame keeps the focus and the keystrokes.
 - **Quest sheet.** A tap on the tracker in touch mode opens a full-screen sheet (`QuestSheet`, `questSheetOpen`)
   instead of unfolding it: the tracked quests with their objectives and progress, and a 'Đi tới' button per objective
   that starts the auto-walk (§9.6) and closes the sheet. With a mouse the tracker unfolds as before.
@@ -1632,8 +1637,7 @@ change.
   and Settings on the left, the form on the right with each label beside its field. Inputs are 40 px tall and print
   16 px (iOS does not zoom on focus); every tap target is 40 px or more. Sign in, Create account (username or email),
   the code steps and Forgot password fit without scrolling. The hero cards (Chọn nhân vật, Tạo nhân vật; also the
-  realm and journey cards) are compact on a phone, upright (up to 760 px wide) or sideways (up to 500 px tall,
-  rotated mode too): the title is one line at 23 px, the header actions a row of small buttons beside it or under
+  realm and journey cards) are compact on a phone, upright (up to 760 px wide) or sideways (up to 500 px tall): the title is one line at 23 px, the header actions a row of small buttons beside it or under
   it (never a stack); a hero row is one line, name and class beside Vào game and Xóa; a class card is two short
   lines (the name with a locked class's level badge, then the tagline clamped to one line and the skill icons). The
   hero list and the create card's choices (`.create-looks`: classes, description, look rows) scroll inside the card,
@@ -1645,74 +1649,44 @@ change.
   it, 8 px off the edges; sideways the card stays beside the preview. In touch mode the title cards' header links,
   look chips and colour swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on
   a desktop; `pnpm e2e mobile` checks Vào game and the create button in view at 390x844, 375x667, 360x740, 844x390
-  and 667x290 after Chơi dọc, and the desktop create card unchanged.
-- **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright,
-  dressed as the game's title screen: a scene of the game faded into the paper behind it (the site's
-  `scene-hearthmere-sm.webp`, a CSS background, so it is fetched only once the hint shows and never moves the layout;
-  plain paper in high contrast), the app icon, the game's name hatched in green as on the title card and its tagline
-  (on a 320x568 phone the name alone), then one paper card like the title cards. In the card, below the turning phone
-  (still with `prefers-reduced-motion`), a note ruled off in dashed pen says what to do when turning it changes
-  nothing: the system's rotation lock is on.
-  It shows the steps of this device's platform with a pen drawing of the switch (iOS and iPadOS: Control Centre's
-  padlock in a circular arrow, red when on; the rest: Android's Auto-rotate tile), picked by `appleTouch()`
-  (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
-  CSS animation rings that note in red ink (no timer in script). Below its steps, shown at once, is a way out:
-  **Xoay ngang** and **Chơi dọc** side by side (below), the biggest buttons on the card, each with a pen phone held
-  that way, then a smaller **Sao chép link**. An app's
-  browser the user agent does not give away therefore never traps a player, whatever the app. The hint scrolls if it
-  is taller than the screen and keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a
-  scroll.
-  Inside another app's browser (`shared/in-app-browser.ts`, by user agent only: Threads, Messenger, Instagram,
-  Facebook, Zalo, TikTok, LINE, X, WeChat, Pinterest, Snapchat, LinkedIn, Reddit, Discord, Telegram, Gmail, the Google
-  app, KakaoTalk, NAVER, an Android WebView (`; wv)`), or an iPhone / iPad WebKit agent without `Safari/` that is no
-  other iOS browser and not the Home Screen app, an unnamed app's WKWebView) the rotation-lock card is wrong advice:
-  Facebook's browser on an iPhone never turns. A calm note in blue ink with an "i" takes its place (a hint, not an
-  error): "Trình duyệt trong Facebook không xoay
-  ngang được" ("Trình duyệt trong ứng dụng này không xoay ngang được" when the app has no name), "Nên mở bằng
-  Safari hoặc Chrome để chơi mượt nhất", the platform's menu step (••• → Mở bằng trình duyệt / Mở trong Safari; ⋮ → Mở
-  bằng Chrome), **Mở bằng trình duyệt** (Android: an `intent://` for Chrome with the plain address as its fallback;
-  iOS: `x-safari-https://`), **Sao chép link** (Clipboard API, else a selected field and `execCommand('copy')`, with
-  "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, two
-  small buttons inside the note, and below it the two ways to play anyway, big and side by side as on the lock card: **Xoay ngang** (Play sideways) starts rotated mode
-  (below), **Chơi dọc** (Play upright) puts the hint away for the page's life and the game goes on in the upright layout
-  (below; nothing is kept: the next visit asks again), with a line on how to hold the phone for each. An in-app browser that does turn
-  sideways never sees the hint.
-- **Rotated mode.** For a page that cannot turn (an app's browser, a rotation lock left on), the game is drawn
-  turned 90° clockwise inside the upright page, read with the phone turned left (its top to the left) when **Xoay ngang** is tapped
-  (`app/rotated-mode.ts`). It stores `mmo.rotated = 1` (localStorage in try/catch, else the tab's `window.name`) and
-  reloads. On start (`main.ts`), an upright `(pointer: coarse)` page with that choice becomes the **host**: it boots no
-  game and holds a same-origin `<iframe name="mmo-rotated">` of itself on a stage the size of the safe area, which is
-  that area's height wide and its width tall, turned about its top-left corner and moved right by the area's width
-  (`translateX(var(--rot-w)) rotate(90deg)`). The game inside sees an ordinary landscape viewport: media queries,
-  `vw` / `vh`, the canvas, the compact HUD and the sheets are the landscape ones, and the browser hit-tests every
-  touch through the transform, so the stick, buttons, taps on the world, camera drag and pinch, sheets, scrolling, the
-  minimap and text fields need no remapping. The frame has no `env()` insets of its own, so the host's stage takes
-  them; it is same-origin, so it stays cross-origin isolated (COOP/COEP) and signed in. Fullscreen is not offered in
-  the frame (no `allow="fullscreen"`), and the frame never shows the rotate hint. A small hint on the stage, at the
-  top centre of what the player sees, says "Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn", with a small
-  **Tắt** and a ✕ (which only hides it). The frame is only for an upright page. When the host's page really turns
-  landscape it reloads, and the game boots with no frame (a live frame laid flat with CSS left taps landing beside
-  what is drawn on a real phone); a top-level touch page with the choice reloads into the host again when it turns
-  upright. The choice stays saved through both. A turn has to hold 300 ms, and the page's width has to differ from the
-  one it started with, so neither a wobble nor an on-screen keyboard that resizes the page reloads it. The frame never
-  reloads for a turn, and nothing here runs per frame. The phone's keyboard does not turn with the frame: it opens
-  upright along the screen's bottom, across the sideways game. So while a text field in the frame (text, search, email,
-  tel, url, number or a text area; never a password) has focus, the host lays an upright composer (`#rot-type`,
-  `app/rotated-typing.ts`) right above the keyboard, at the visual viewport's bottom, as "Chat and the keyboard" above
-  says for the chat field: the player turns the phone upright to type and reads the text there; the frame's field keeps
-  the focus and the keystrokes, so suggestions, Vietnamese input and Enter work unchanged. It follows the field's focus,
-  `input` and `keyup` events and the visual viewport's resize, never a frame loop. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
-  off: the hint's Tắt, or 'Chế độ xoay ngang' Tắt in the touch settings (inside the frame), clears `mmo.rotated` and
-  reloads the top page (`window.top`), which comes back upright with the rotate hint and its two choices
-  (`setRotated`). `pnpm e2e mobile` plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed
-  and sent, the bag sheet, the hint's ✕, then landscape (a reload into the plain game, the stick there) and upright
-  again (the host); Chơi dọc on both cards (the hint stays away after a turn,
-  no frame, nothing kept); and both ways off (the hint's Tắt, the Settings switch read on inside the frame), then
-  Xoay ngang on again.
-- **Upright.** Chơi dọc sets `body.upright` (`features/mmo/upright-mode.ts`, once, for the page's life), and every
-  upright rule is `@media (orientation: portrait) { body.touch.upright … }` at the end of `mmo.css`: turned sideways
-  the landscape HUD comes back unchanged, upright again the upright one, with no listener. Rotated mode (the game
-  turned inside an upright page) never sets it, its frame being a landscape viewport. The canvas fills the screen
+  and 667x290, opened upright with no tap, and the desktop create card unchanged.
+- **Orientation (2026-12-02).** A touch phone plays as it is held. Held upright it opens straight into the upright layout
+  (below): no "turn your phone" screen, no choice and no tap before the title; held sideways, the landscape HUD. There is
+  no rotate hint and no rotated mode (the game turned inside an upright page): both were removed (`docs/decisions.md`,
+  2026-12-02), and nothing asks the system for an orientation: the app manifest has no `orientation` member and the
+  code never calls `screen.orientation.lock` (not behind the fullscreen button either).
+  - *Turning in the game.* The phone turning is a viewport change, and everything follows it with no reload and no lost
+    state. The HUD's two layouts are CSS media queries on `(orientation: portrait)`; the canvas's `ResizeObserver` and
+    the window's `resize` re-size the view, its aspect and the map ring (`mmo-zone.ts` `layout()`), and the camera and
+    the view distance follow the aspect alone, as at any window size; open sheets, an open chat and the world go on
+    (a sheet fits both orientations, §9.5 "Sheets"). A finger held on the stick lets it go when the layout changes
+    under it (`TouchStick`: the `(orientation: portrait)` change releases it, so the hero stops and never walks on
+    from a stick that moved). In the iPhone home-screen app `app/standalone-gap.ts` re-measures the bottom strip on the
+    turn (it listens to `resize` and `orientationchange`).
+  - *Upright on touch.* `touch-mode.ts` sets `body.upright` together with `body.touch`, so the class is always on in
+    touch mode and every upright rule is a plain `@media (orientation: portrait) { body.touch.upright … }` block. The
+    ~190 selectors were kept rather than rewritten: dropping the class would change their specificity and order
+    against the landscape rules for no gain, and the class never does anything on its own (a landscape phone matches
+    none of the media blocks).
+  - *What the removed mode left behind.* A device that had chosen rotated mode holds `mmo.rotated` in `localStorage`
+    and the tab's `window.name` (`mmo-rotated-wanted` on the page, `mmo-rotated` on its frame). `app/legacy-rotated.ts`
+    clears both at start (`main.ts`, before anything boots; storage in try/catch), so the player lands in the normal
+    game with nothing to turn off, and the key is never read or written again. An old host page still open in a tab
+    (loaded before the release) holds a same-origin frame of this page named `mmo-rotated`: the frame sees that name,
+    replaces the top page with its own address (`top.location.replace`) and does not boot, so the tab comes back as the
+    plain game, once: the key is gone by then, so nothing reloads twice. No service worker exists, the HTML is
+    revalidated and the assets are content-hashed, so no cached page can bring the mode back.
+  - *Open in a browser, copy link.* The rotate screen also held "open in Safari / Chrome" and "copy link" for an app's
+    in-app browser. They are gone with it: the install guide (§9.5 "The install guide") already says "Mở bằng Safari /
+    Chrome" first inside an app's browser, offered once on the title and again from Settings and the menu, and signing
+    in works there.
+  - `pnpm e2e mobile` checks the phone opens upright with no tap (`body.upright`, no hint, the sign-in card inside
+    390x844 and 375x667), turns in the game 390x844 → 844x390 → 390x844 by a viewport change (no reload, the view
+    filling the page each time, the tick still moving, nothing overlapping, a sheet and the chat staying open, the held
+    stick released) and clears a saved `mmo.rotated` and an old host page.
+- **Upright.** Every upright rule is `@media (orientation: portrait) { body.touch.upright … }` at the end of `mmo.css`
+  (`body.upright` is set with `body.touch`, Orientation above): turned sideways the landscape HUD comes back
+  unchanged, upright again the upright one, with no listener. The canvas fills the screen
   (`--view-h` is the page's height; the vendored split view with the HUD under it is not used) and the HUD floats
   over it at the top and the bottom, the middle left to the game:
   - **Top.** The slim hero strip top-left (badge, HP and MP bars with their numbers, gold, a thin XP line; it is the
@@ -1728,7 +1702,7 @@ change.
     under the minimap, name and level on one line, a thin life bar under it, a 36 px ✕ at its end (`position: fixed`,
     so the column's clip does not cut it). Beside a pet strip or a party pill it keeps to the band right of them; alone
     it may grow to 240 px (in the narrow band the name takes the first row and the level and the life bar share the second, so the level is never cut), never past 60vw (a boss's long name is cut with an ellipsis). The player menu's "⋯" is a 36 px square
-    beside the ✕, as this narrow plate's two buttons both are. Held sideways and in rotated mode the plate stays in the top column, clear of the middle.
+    beside the ✕, as this narrow plate's two buttons both are. Held sideways the plate stays in the top column, clear of the middle.
   - **Banners.** Toast, invites, auto-walk and the first-steps card stack up from just above the controls in
     one column (cut at the party pill rather than laid over it); the talk prompt ("Nói chuyện với …") sits centred
     under them, the column moving up while it shows. Nothing lies under a button.
@@ -1779,8 +1753,8 @@ change.
   it; `/play/` has the Apple home-screen tags. There is no service worker: Chrome installs without one, and nothing
   may cache the API or the socket. The installed app keeps the COOP/COEP headers, so it is cross-origin isolated with
   `SharedArrayBuffer` (checked in Chrome and in the iOS Simulator's home-screen app).
-- **The install guide.** `install-guide.tsx` is a sheet like the other touch sheets (over everything, the rotate
-  hint too, so it reads held either way): a line on why (full screen like an app), an iPhone / iPad tab and an Android
+- **The install guide.** `install-guide.tsx` is a sheet like the other touch sheets (over everything, so it reads held
+  either way): a line on why (full screen like an app), an iPhone / iPad tab and an Android
   tab, and four numbered steps in 19 px print with one picture each (`shared/install-art.ts`: a generic phone in pen,
   the button to press ringed in red ink and shown large in a round callout; no maker's screenshot or logo). iOS:
   Share (inside ••• on iOS 26) → "Thêm vào MH chính" / "Add to Home Screen" (the iOS menu's own label) → Add → open
@@ -1855,14 +1829,14 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   - A small choice offers "walk there", "just show the way" and "remove", with a ✕ that only closes it (the pin
     stays). With a mouse it sits over the pin, or under it when the map has no room above (a pin near the top
     edge), and is kept inside the map sideways. In touch mode it sits inside the map away from the pin, never off it
-    or over the zoom buttons: held sideways (and in rotated mode, a landscape viewport) in the top corner on the side
+    or over the zoom buttons: held sideways in the top corner on the side
     away from the pin; upright (§9.5) as a bar across the map along the edge away from the pin, its title and ✕ on
     one line and the answers under them, stopping short of the zoom buttons at the top. Its buttons are 38 px tall.
   - While the pin stays with its choice closed (the ✕, or the map closed and opened again), a click on the pin opens
     the choice again, and the map's side list shows a "Map pin" row on top that centres the map on it and opens it.
   - "Remove" removes the pin, and so does arriving at it.
   - `pnpm e2e mobile` drops the pin with a jittered finger tap (7 px of travel) upright at 390x844 and 375x667,
-    sideways at 844x390 and in rotated mode, checks the choice is inside the map and the screen and clear of the
+    sideways at 844x390, checks the choice is inside the map and the screen and clear of the
     buttons and the pin, and walks or guides from it; `pnpm e2e auto-walk` checks a click on the pin asks again.
 - **Two modes.**
   - `walk` steers the hero.
@@ -2417,11 +2391,9 @@ that paper too, so no blank colour shows before or after it.
   the page, and the sim's worker and wasm come from the browser's cache.
 - **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the
   cache) removes the screen at once, so at most a faint flash shows.
-- **Rotated mode (§9.5):** the host (an upright touch page that chose it) turns its screen like the frame. The frame's
-  script takes over from it at once (`parent.__boot.handoff()`, which removes the host's and returns its %), so there is
-  only ever one screen and the bar goes on from where it was.
-- **Rotate screen (§9.5):** the screen shows upright on an upright phone; the rotate hint (z-index 100, under the
-  screen's 1000) is what shows when it leaves.
+- **Upright phone (§9.5):** the screen shows as it is on an upright phone, and the sign-in card (or the title) is what
+  shows when it leaves: no rotate hint comes after it. A device that had the removed rotated mode saved gets this plain
+  screen too (`app/legacy-rotated.ts` clears the old key before anything boots).
 - **Failure:** `showFatal` (fatal-overlay.ts) hands the error to `bootLoader.fail(null, message)` while the screen is
   up; a boot script or stylesheet that does not load does too (a window `error` listener). The card says why with
   Tải lại: no WebGL2, no float render targets, a lost context or a program that failed to compile or link (`gpu`; on
@@ -2437,7 +2409,7 @@ that paper too, so no blank colour shows before or after it.
   `PHASES`, a `boot.step.*` key in both locales and a name in `BootPhase`.
 - **Not counted:** the sim's wasm loads and the zone's ground textures are made at zone entry, after the title, so they
   are not part of this screen (the zone has its own entry wait).
-- **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
+- **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, an old rotated-mode key, return visit, failures,
   reduced motion, Windows user agents), `pnpm e2e first-visit` and, on Windows, `pnpm e2e smooth-play` (cold and warm
   visits in the installed Chrome and Edge, the sign-in, the realm card and minutes of play with the hitch log).
 - **Hitch log** (debug kit only, `features/debug/hitch-log.ts`): with `?hitches` (or `localStorage['debug.hitches']`)

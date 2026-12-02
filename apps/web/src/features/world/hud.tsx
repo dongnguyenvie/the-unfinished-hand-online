@@ -8,6 +8,7 @@ import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '.
 import { t, type MessageKey } from '../../shared/i18n';
 import { hud } from './hud-store';
 import { glyph, MENU_ICONS } from './icons';
+import { acted, echo, isTouch, onButton, quickTap } from './quick-tap';
 import { Title } from './title';
 
 /** What the HUD's buttons do. */
@@ -204,6 +205,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
   const cost = hud.cost[i]?.value ?? 0;
   // The long press: its timer, and whether it fired, so the click that follows the lift casts nothing.
   const press = useRef({ timer: 0, held: false });
+  const quick = useRef(quickTap());
   const lift = (): void => window.clearTimeout(press.current.timer);
   useEffect(() => lift, []);
   if (!s) return null;
@@ -224,13 +226,23 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
           act.holdSlot?.(i);
         }, HOLD_MS);
       }}
-      onPointerUp={lift}
+      onPointerUp={(e) => {
+        const was = press.current.timer;
+        lift();
+        // A finger acts on the lift, not the click, which a tap beside a finger on the stick never gets (quick-tap.ts).
+        if (isTouch(e) && was && !press.current.held && onButton(e)) {
+          press.current.timer = 0;
+          acted(quick.current);
+          act.useSlot(i);
+        }
+      }}
       onPointerCancel={lift}
       onClick={(e) => {
         if (press.current.held) {
           press.current.held = false;
           return;
         }
+        if (echo(quick.current)) return;
         act.useSlot(i);
         if (e.detail) (e.currentTarget as HTMLElement).blur();
       }}

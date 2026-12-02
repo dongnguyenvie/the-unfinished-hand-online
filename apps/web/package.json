@@ -13,6 +13,7 @@
     "check-types": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
     "test:targets": "node --test test/target-pick.test.ts",
+    "test:npc": "node --test test/npc-pick.test.ts",
     "test:i18n": "node --test test/i18n.test.ts",
     "test:gear": "node --test test/gear-art.test.ts",
     "test:drops": "node --test test/drop-groups.test.ts test/drop-labels.test.ts",

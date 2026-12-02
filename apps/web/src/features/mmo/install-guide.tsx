@@ -60,7 +60,7 @@ export function installed(): boolean {
  * names an iPhone, iPad or iPod (an iPad on its desktop site says Macintosh, and the first check catches it). Also
  * picks the rotation-lock steps of the rotate hint (touch-ui.tsx). Platform, never language.
  */
-export function appleTouch(): boolean {
+function appleTouch(): boolean {
   return ('standalone' in navigator && navigator.maxTouchPoints > 0) || /iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
