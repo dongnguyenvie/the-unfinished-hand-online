@@ -1482,7 +1482,9 @@ change.
   width allows (character, bag, settings, journal, shop, market, house). That covers the character sheet, bag,
   skills, journal, menu, settings, Social, House, PK, ladders, mail, shop, market, crafting, tiers, rifts, an NPC's
   talk, the quest board, the player menu, and the confirm and death cards (cards, sized to their content and centred, scroll when
-  taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. `pnpm e2e mobile` opens each at
+  taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. The bag sheet keeps a tapped item's compare (Equip, the
+  ▲/▼ changes, then the two cards) in a sheet held to the bottom of its body, so a tap needs no scroll; sideways the
+  paper doll sits left of the bag and that sheet stays under half the height. Touch never needs a double tap. `pnpm e2e mobile` opens each at
   667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
   over it and no button under 36 px.
 - **Chat preview.** With the sheet closed, bare text over the game above the chat button always

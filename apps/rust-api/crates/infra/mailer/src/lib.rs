@@ -240,6 +240,42 @@ mod tests {
         assert!(r.render("otp-code", &d).unwrap().text.contains("654321"));
     }
 
+    /// Every player mail names the game in subject and both parts; the sign-in code is not in the
+    /// subject; no link or image in the sign-in mail; text and HTML carry the same facts.
+    #[test]
+    fn player_mails_name_the_game() {
+        let r = Renderer::embedded();
+        for locale in ["vi", "en"] {
+            for name in ["otp-code", "data-export-ready", "email-changed-notice"] {
+                let mut d = Data::new();
+                d.insert("locale".into(), json!(locale));
+                d.insert("code".into(), json!("654321"));
+                d.insert("expiresInMinutes".into(), json!(10));
+                d.insert("expiresAt".into(), json!("2030-01-01"));
+                d.insert("downloadUrl".into(), json!("https://x.test/d"));
+                let m = r.render(name, &d).unwrap();
+                let game = "The Unfinished Hand";
+                assert!(
+                    m.subject.starts_with(game),
+                    "{name} {locale}: {}",
+                    m.subject
+                );
+                assert!(
+                    m.text.contains(game) && m.html.contains(game),
+                    "{name} {locale}"
+                );
+                assert!(!m.text.contains("Boilerplate") && !m.html.contains("Boilerplate"));
+                if name == "otp-code" {
+                    assert!(!m.subject.contains("654321"));
+                    for part in [&m.text, &m.html] {
+                        assert!(part.contains("654321") && part.contains("10"), "{part}");
+                        assert!(!part.contains("http") && !part.contains("<img"), "{part}");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn production_refuses_log_driver() {
         assert!(matches!(
@@ -290,7 +326,7 @@ mod tests {
                 user: String::new(),
                 password: String::new(),
                 secure: false,
-                from: "Boilerplate <no-reply@example.test>".into(),
+                from: "The Unfinished Hand <no-reply@example.test>".into(),
             })
             .unwrap()
         }
@@ -314,7 +350,7 @@ mod tests {
         fn smtp_builds_multipart_message() {
             let w = wire(&base());
             assert!(
-                w.contains("From: Boilerplate <no-reply@example.test>"),
+                w.contains("From: \"The Unfinished Hand\" <no-reply@example.test>"),
                 "{w}"
             );
             assert!(w.contains("To: a@b.test, Bee <c@d.test>"), "{w}");
@@ -327,6 +363,33 @@ mod tests {
             let mut m = base();
             m.from = "Other <o@x.test>".into();
             assert!(wire(&m).contains("From: Other <o@x.test>"));
+        }
+
+        #[test]
+        fn smtp_header_names_message_id_and_date() {
+            let w = wire(&base());
+            assert!(w.contains("\r\nDate: "), "{w}");
+            let id = w
+                .lines()
+                .find_map(|l| l.strip_prefix("Message-ID: "))
+                .unwrap_or_else(|| panic!("no Message-ID: {w}"));
+            assert!(
+                id.starts_with('<') && id.ends_with("@example.test>"),
+                "{id}"
+            );
+            assert_ne!(
+                id,
+                w_id(&base()),
+                "two messages must not share a Message-ID"
+            );
+        }
+
+        fn w_id(m: &Message) -> String {
+            wire(m)
+                .lines()
+                .find_map(|l| l.strip_prefix("Message-ID: "))
+                .unwrap()
+                .to_string()
         }
 
         #[test]

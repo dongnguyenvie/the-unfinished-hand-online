@@ -130,6 +130,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.otp.title': 'Nhập mã xác thực',
   'mmo.otp.sent': 'Chúng tôi đã gửi mã 6 chữ số tới {email}.',
   'mmo.otp.codeLabel': 'Mã xác thực',
+  'mmo.otp.spamHint':
+    'Không thấy mail? Hãy xem cả mục Thư rác (Spam), mail có tên The Unfinished Hand. Nếu thấy ở đó, bấm “Không phải thư rác” để lần sau mail vào Hộp thư đến.',
   'mmo.otp.verify': 'Xác nhận & đăng nhập',
   'mmo.otp.verifying': 'Đang xác nhận…',
   'mmo.otp.invalid': 'Hãy nhập mã 6 chữ số trong email.',
@@ -893,7 +895,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'economy.item.broken': 'hỏng',
   'economy.doll.hint':
     'Chọn một ô đang trang bị để làm sáng các món vừa ô đó trong túi. Nhấp đúp một món trong túi để trang bị.',
-  'economy.doll.empty': 'Ô này đang trống. Các món vừa ô này trong túi được làm sáng.',
+  'economy.doll.hintTouch':
+    'Chạm một món trong túi để đặt cạnh món đang trang bị. Chạm một ô đang trang bị để làm sáng các món vừa ô đó. ▲ tốt hơn, ▼ kém hơn.',
+  'economy.doll.empty': '{slot}: đang trống. Các món vừa ô này trong túi được làm sáng.',
   'economy.compare.bag': 'Trong túi',
   'economy.compare.worn': 'Đang trang bị: {slot}',
   'economy.compare.empty': 'Ô đó đang trống.',

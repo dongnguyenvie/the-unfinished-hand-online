@@ -130,6 +130,8 @@ export const en = {
   'mmo.otp.title': 'Enter code',
   'mmo.otp.sent': 'We emailed a 6-digit code to {email}.',
   'mmo.otp.codeLabel': 'Verification code',
+  'mmo.otp.spamHint':
+    'No mail? Check your Spam folder too: the mail is from The Unfinished Hand. If it is there, mark it “Not spam” so the next one reaches your inbox.',
   'mmo.otp.verify': 'Verify & sign in',
   'mmo.otp.verifying': 'Verifying…',
   'mmo.otp.invalid': 'Enter the 6-digit code from your email.',
@@ -889,7 +891,9 @@ export const en = {
   'economy.slot.offhand': 'Off-hand',
   'economy.item.broken': 'broken',
   'economy.doll.hint': 'Pick a worn slot to light the bag items that fit it. Double-click a bag item to wear it.',
-  'economy.doll.empty': 'Nothing is worn here. The bag items that fit it are lit.',
+  'economy.doll.hintTouch':
+    'Tap a bag item to set it beside the worn one. Tap a worn slot to light the bag items that fit it. ▲ better, ▼ worse.',
+  'economy.doll.empty': '{slot}: nothing is worn here. The bag items that fit it are lit.',
   'economy.compare.bag': 'In the bag',
   'economy.compare.worn': 'Worn: {slot}',
   'economy.compare.empty': 'Nothing is worn there.',

@@ -1,3 +1,9 @@
-Mã đăng nhập của bạn là {{esc .code}}.
+The Unfinished Hand
 
-Mã hết hạn sau {{esc .expiresInMinutes}} phút. Nếu bạn không yêu cầu, hãy bỏ qua mail này.
+Mã đăng nhập của bạn:
+
+{{esc .code}}
+
+Mã có hiệu lực trong {{esc .expiresInMinutes}} phút. Nếu bạn không yêu cầu mã này, hãy bỏ qua mail này.
+
+The Unfinished Hand
