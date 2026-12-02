@@ -1,5 +1,21 @@
 # Decisions
 
+## Player mails name the game; the code screens say to check Spam (2026-12-02)
+
+The sign-in code came from a mail domain shared by several products, with a subject that did not name the game, and
+Gmail put it in Spam.
+
+- **Every player mail** (`otp-code`, `data-export-ready`, `email-changed-notice`, and the phone-code and
+  phone-change SMS) starts its subject and body with "The Unfinished Hand" and ends with it. The sign-in mail has the
+  code large in the HTML, its lifetime, "ignore it if you did not ask", no link, no image, no tracking; the code is
+  never in the subject. The templates have no generator: they are edited by hand (`manifest.json` is unchanged, the
+  keys are the same). `MAIL_FROM` examples read `"The Unfinished Hand <no-reply@example.com>"`.
+- **Message-ID** uses the sender's domain (`SmtpMailer::build`); lettre would use the machine hostname, a container id.
+  `Date` is set by lettre. A unit test covers both and the quoted display name in `From`.
+- **Web:** the code screens (email code, reset-password code, account email change) carry `mmo.otp.spamHint` (sender
+  name, look in Spam, "Not spam"). There is no "send again" control, so none was added; the line sits under the button.
+- The mail domain, DKIM/SPF/DMARC and the real `MAIL_FROM` are deploy settings, not in this repository.
+
 ## Sound lost after coming back to the iPhone home-screen app (2026-12-02)
 
 The owner, with #355 live: one launch has sound and music, a later return to the app has none. No iPhone was at hand

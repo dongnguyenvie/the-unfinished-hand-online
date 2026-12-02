@@ -337,13 +337,10 @@ impl Mail {
             smtp_user: r.opt("SMTP_USER"),
             smtp_password: r.secret("SMTP_PASSWORD"),
             smtp_secure: r.bool("SMTP_SECURE", false),
-            from: r.string(
-                "MAIL_FROM",
-                "Boilerplate <no-reply@boilerplate.example.com>",
-            ),
+            from: r.string("MAIL_FROM", "The Unfinished Hand <no-reply@example.com>"),
             marketing_from: r.string(
                 "MARKETING_MAIL_FROM",
-                "Boilerplate <hello@boilerplate.example.com>",
+                "The Unfinished Hand <hello@example.com>",
             ),
             marketing_unsubscribe_secret: r.secret("MARKETING_UNSUBSCRIBE_SECRET"),
             email_webhook_secret: r.secret("EMAIL_WEBHOOK_SECRET"),
