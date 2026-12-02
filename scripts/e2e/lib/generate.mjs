@@ -13,7 +13,17 @@ import { ROOT } from './stack.mjs';
 
 const RUST = 'apps/rust-api';
 /** Folders and files that hold no inputs, whatever the folder they sit in (`contract.fingerprint` is an output too). */
-const SKIP = new Set(['node_modules', 'target', '.git', 'gen', 'pkg', 'contract.fingerprint']);
+const SKIP = new Set([
+  'node_modules',
+  'target',
+  '.git',
+  'gen',
+  'pkg',
+  'contract.fingerprint',
+  // Cargo's integration tests and benches are other targets: they are not in the wasm or in the generators.
+  'tests',
+  'benches',
+]);
 
 /** The newest and the oldest modification time (ms) of the files under `path` (a file or a folder); null when none. */
 function span(path, skip = SKIP) {

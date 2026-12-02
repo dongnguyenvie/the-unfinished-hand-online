@@ -58,12 +58,13 @@ async function duelByMonster(c, att, foe, press, label, shot) {
   await place(c, foe, x - 2, z);
   await Promise.all([arrive(att, { x, z }), arrive(foe, { x: x - 2, z })]);
   await sleep(400);
-  // A monster spawns on the nearest free spot, which the two heroes beside it can push a unit or two from where it was
-  // asked for: spawn again, up to three times, until it is the nearer one (the duel below is about that).
+  // The monster is a training dummy: it never moves (a sproutling wanders, and in the seconds of an offer and a countdown
+  // it had walked past the opponent). It spawns on the nearest free spot, which the two heroes beside it can push a unit or
+  // two from where it was asked for: spawn again, up to three times, until it is the nearer one (the duel below is about that).
   let m;
   let them;
   for (let tries = 0; ; tries++) {
-    m = await spawn(c, att, { monster: 'sproutling', rank: 1, level: 30, x: x + 1, z });
+    m = await spawn(c, att, { monster: 'bad_dummy', rank: 1, level: 30, x: x + 1, z });
     them = await seeOther(att, foe.character.name);
     const at = await att.probe();
     const mob = at.mobs.find((e) => e.slot === m.slot);

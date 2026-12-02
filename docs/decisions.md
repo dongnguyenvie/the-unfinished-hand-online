@@ -10,8 +10,8 @@ No assertion was dropped or weakened. The causes, by size:
   heroes with 2 000 life takes longer than that (it failed on the first and the second run). It is now Aria (geared) against
   Dex, a level 10 hero with no gear, the lowest level the zone takes; the fight ends in seconds, with the same checks. The
   steps after it had never been reached in a run since: their spawn geometry (a monster spawns on the nearest free spot,
-  which two heroes beside it push a unit or two) and a teleport that was not waited for made them flaky, and are now
-  retried and waited for. The "nobody was hurt" check read the hit points only while the duel was on: a duel that ends
+  which two heroes beside it push a unit or two; a sproutling then wanders) and a teleport that was not waited for made
+  them flaky: the monster is now a training dummy, spawned again until it is the nearer one, and the teleports are waited for. The "nobody was hurt" check read the hit points only while the duel was on: a duel that ends
   inside one poll was a false failure, and the last look is now counted.
 - **A fixed wait on a refused op.** `lib/story.mjs` sent fractional positions; the game server refuses them (`expected i32`)
   and the flow waited out its timeouts (`story-ch1` took 180 s on one quest, and failed on the second run after 240 s).
