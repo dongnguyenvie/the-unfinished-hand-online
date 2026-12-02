@@ -24,6 +24,8 @@ export interface RigPart {
   mats?: readonly number[];
   /** Surface Nets grid step in figure units (default: from the part's size). */
   voxel?: number;
+  /** A factor on the simplifier's error (default 1): a part whose materials change along thin triangles keeps more of them. */
+  error?: number;
 }
 
 export interface Rig {

@@ -287,11 +287,11 @@ async function boot(): Promise<{
         const c = await dungeon();
         view.setGround(TERRAIN_CRYPT, DUNGEON_SEED, c.gen);
       } else view.setGround(0, 0, null);
-      if (path?.enable) await path.enable(view, true);
-      // compare-mesh --meshlod=<px>: the mesh figures' level 1 limit (MeshFigurePass.level1Across).
+      if (path?.enable) await path.enable(view, true, spec);
+      // compare-mesh --meshlod=<px>: the mesh figures' level 1 limit (each pass' level1Across, a set's passes too).
       const meshLod = (window as any).__meshLod as number | undefined;
-      const pass = (view as any).frame.meshFigures;
-      if (meshLod !== undefined && pass) pass.level1Across = meshLod;
+      const figs = (view as any).frame.meshFigures;
+      if (meshLod !== undefined && figs) for (const p of figs.passes ?? [figs]) p.level1Across = meshLod;
       if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
       const { list, at, focus } = entities(spec, mode);
       const hero = list[0];

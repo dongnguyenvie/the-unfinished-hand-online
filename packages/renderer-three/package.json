@@ -9,7 +9,8 @@
     "./gear": "./src/pencil/gear/index.ts",
     "./baked": "./src/pencil/baked/model.ts",
     "./mesh-figures": "./src/pencil/baked/figure-pass.ts",
-    "./humanoid-rig": "./src/pencil/baked/humanoid-rig.ts"
+    "./humanoid-rig": "./src/pencil/baked/humanoid-rig.ts",
+    "./mesh-creatures": "./src/pencil/baked/creatures.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"
