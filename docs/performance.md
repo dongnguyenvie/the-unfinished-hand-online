@@ -10,6 +10,149 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Mesh terrain with mesh props, P4a with P4b (issue 338, 2026-12-02)
+
+Both debug flags on: the mesh terrain with its shadow map and the baked props, the props casting into the map and
+reading it, and no prop SDF marched
+([decisions.md](decisions.md#mesh-terrain-with-mesh-props-one-shadow-map-for-both-issue-338-p4a-with-p4b-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158 headed, ANGLE Metal, on mains power; other agents' sessions
+were open. **Method:** `node apps/web/tools/shader-bench.mjs --mesh=1 --meshprops=1 --ab=8` (the bench town at noon,
+1600 × 900, Graphics High; `pnpm bake:props` first): after the run, 120 whole frames back to back (the held frame
+dropped, `gl.finish` before and after) with both flags off and both on in turn, 8 rounds each, in one page.
+`--abwalk=1` makes every round walk the same 18 m from the same place (the static shadow layer rebuilds twice a round).
+23 prop instances in view, 5 draws, 7356 triangles.
+
+### Frame time in town (ms a whole frame, GPU busy)
+
+| Run      | Both off, rounds                        | median | Both on, rounds                         | median |  gain |
+| -------- | --------------------------------------- | -----: | --------------------------------------- | -----: | ----: |
+| standing | 8.52 8.45 8.38 8.48 8.46 8.82 8.90 8.88 |   8.50 | 6.89 6.78 6.79 6.87 7.00 7.18 7.35 7.25 |   6.94 |  18 % |
+| standing | 8.63 8.52 8.44 8.61 8.62 8.91 8.88 8.86 |   8.63 | 6.90 6.85 6.92 6.82 6.97 7.14 7.23 7.33 |   6.94 |  20 % |
+| walking  | 8.06 7.99 8.01 8.21 8.48 8.97 8.99 8.96 |   8.48 | 6.92 6.91 7.01 7.30 7.73 7.88 7.93 7.92 |   7.73 |   9 % |
+| walking  | 8.03 8.39 8.34 8.64 8.74 8.99 9.00 8.96 |   8.74 | 7.08 7.29 7.42 7.55 7.87 7.86 8.01 7.85 |   7.85 |  10 % |
+
+The mesh terrain alone was 6 % slower than the raymarched pass (above, "Mesh terrain, P4a"); with the props as meshes
+too the whole frame is 18 to 20 % shorter standing. Walking keeps about half of that: at 9 m/s (0.15 m a frame,
+faster than a player runs, so the static layer rebuilds every 53 frames, a quarter of its 2048² map a frame) the
+frames with both on cost about 0.8 ms more than standing, while the raymarched frames cost the same. The rebuild (the
+terrain patches and every prop near the focus drawn along the sun) and the patches' changes of detail were not
+timed apart. The 780M (the issue's reference) was not measured.
+
+### Link and first draw (`--json`; ready ms is from the request to linked)
+
+| Program                | FS KB | ready ms, cold | first draw ms, cold | first draw ms, warm | with both on        |
+| ---------------------- | ----: | -------------: | ------------------: | ------------------: | ------------------- |
+| world:high             |  74.3 |             70 |                   – |                   – | the fallback only   |
+| mesh:ground            |  22.7 |            418 |                  76 |                 2.1 | drawn               |
+| mesh:sky               |  16.5 |            121 |                  35 |                 0.6 | drawn               |
+| props:high:map         |  37.7 |            254 |          74 and 119 |                 2.5 | drawn               |
+| mesh:shadow:propmesh   |   0.3 |             33 |                  96 |                 0.5 | drawn               |
+| mesh:shadow:terrain    |   0.3 |              8 |                 2.8 |                 4.4 | drawn               |
+| mesh:props:high        |  64.3 |              – |                   – |                   – | **no longer built** |
+| mesh:shadow:props      |  52.9 |              – |                   – |                   – | **no longer built** |
+| world:high:mesh        |  74.3 |              – |                   – |                   – | **no longer built** |
+
+The three programs that held the prop SDFs (191 KB of fragment shader between them, ready 258 to 435 ms cold and
+first drawn in 88 to 292 ms in the P4a and P4b runs) are not made with both flags on; the programs that replace them are
+54.5 KB and link in 254 ms at most, in parallel and without blocking the main thread.
+
+**First frame:** 534 ms with a cold Metal cache for the new programs (their first draws are about 400 ms of it; the
+first humanoid draw, 100 to 118 ms, is in every run), against 135 ms with both flags off and 166 ms once the cache is
+warm. **A miss: turning both flags on still freezes the first frame about 0.4 s on a cold cache.** Before, the mesh terrain
+alone froze 0.57 s and the props alone 0.49 s. Metal keeps the pipelines across Chrome runs, so
+only the first run of changed shader source is cold. A ship version draws these programs once, off screen, behind the
+loading screen.
+
+### Picture
+
+`shader-bench --shot` (town at noon, M4), pixels off by more than 2 of 255: both on against both off 5.2 % (mean 2.1;
+the prop silhouettes and material of P4b, and now the props' map shadows: the lamp's and the well's land on the mesh
+ground); both on against the props flag alone 2.2 % (mean 0.7: the shadow map's penumbra against the march's).
+`pnpm compare:mesh --only=view --path=terrain` (SwiftShader, 5/5 pass; the props rows are now drawn on the mesh terrain,
+against the raymarched picture):
+
+| View    | mesh terrain SSIM / FLIP | terrain and props SSIM / FLIP | ΔE terrain and props |
+| ------- | -----------------------: | ----------------------------: | -------------------: |
+| town    |          0.9912 / 0.0099 |               0.9676 / 0.0219 |                 0.26 |
+| field   |          0.9956 / 0.0063 |               0.9810 / 0.0135 |                 0.09 |
+| boss    |          0.9917 / 0.0091 |               0.9622 / 0.0247 |                 0.58 |
+| crowd   |          0.9895 / 0.0107 |               0.9665 / 0.0226 |                 0.31 |
+| dungeon |          0.9794 / 0.0142 |               0.9702 / 0.0186 |                 0.33 |
+
+## Mesh terrain, P4a (issue 338, 2026-12-02)
+
+The ground as chunked meshes and the sun's shadow from a shadow map, behind `__debug.meshTerrain(true)`
+([decisions.md](decisions.md#mesh-terrain-and-a-sun-shadow-map-behind-a-debug-flag-issue-338-p4a-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158, ANGLE Metal, on mains power. Other agents' sessions were open.
+
+**Method.** `node apps/web/tools/shader-bench.mjs` (the renderer in a headed Chrome with a new profile: cold shader
+cache, the town at noon, 1600 × 900, Graphics High). `--mesh=1` turns the flag on before the first frame. `--ab=8` then
+draws 120 whole frames back to back (the held frame dropped each time, `gl.finish` before and after) with the flag off
+and on in turn, 8 rounds each, in the same page: the GPU's clock moves too much between two runs (fence timings of one
+pass differed by ±20 % between runs of the same build), while the in-page A/B repeats within about 5 %.
+
+### Frame time in town (`--ab=8`, ms a whole frame, GPU busy)
+
+| Path              | Rounds                                                | Median |
+| ----------------- | ----------------------------------------------------- | -----: |
+| raymarched (base) | 8.75 8.72 8.71 8.92 8.98 9.33 9.57 9.50               |   8.98 |
+| mesh terrain      | 9.04 8.85 8.95 8.92 9.49 9.72 9.93 9.86               |   9.49 |
+
+**A miss: the mesh path is about 6 % slower on the M4**, not faster. Where the time goes (medians of `--ab=6` runs with
+one part of the mesh path switched off, raymarched / mesh; each pair from one page, before back-face culling):
+
+| Mesh path with                         | raymarched | mesh | what it says                                   |
+| -------------------------------------- | ---------: | ---: | ---------------------------------------------- |
+| everything                             |       9.17 | 9.72 |                                                |
+| no props pass                          |       9.26 | 6.68 | the props pass (a fullscreen march) ≈ 3.0 ms   |
+| no ground patches                      |       9.22 | 5.92 | the ground ≈ 3.8 ms                            |
+| ground: the walk only, no shading      |       8.64 | 6.68 | the ground's shading ≈ 3 ms                    |
+| ground: no shadow-map taps             |       8.92 | 8.01 | the 26 taps ≈ 1.5 ms                           |
+
+Back-face culling then took about 0.3 ms off the mesh path (same picture); skipping the dynamic layer's taps where no
+caster stands towards the sun gained nothing measurable and was dropped; the static layer's taps on the ground are
+about 0.5 ms. The props pass is the world pass' own march with the ground taken out, so it costs most of what the
+world pass did, and the ground is paid on top: the mesh path wins only once the props are meshes too (P4b; without
+the props pass the frame is 28 % shorter). The 780M (the issue's reference, 8.8 of 11.9 ms in the world pass) was not
+measured.
+
+### Link and first draw (`--json`, cold cache)
+
+| Program               | FS KB | ready ms | first draw ms |
+| --------------------- | ----: | -------: | ------------: |
+| world:high (base run) |  73.6 |       57 |           3.5 |
+| mesh:ground           |  22.2 |      438 |          88.7 |
+| mesh:props:high       |  64.2 |      266 |         291.5 |
+| mesh:shadow:props     |  52.9 |      435 |          88.4 |
+| mesh:shadow:terrain   |   0.3 |      287 |          94.2 |
+| mesh:shadow:casters   |   0.3 |      284 |           5.9 |
+
+The mesh programs link in parallel with the others (no main-thread block), but **their first draws freeze the page
+for about 0.57 s** on the M4 (Metal builds the pipeline at the first draw). The flag is debug only; before it could
+ship, the programs need drawing once off screen while the loading screen is up, as the world pass' are.
+
+### Flag off: `pnpm perf:bench`, base and branch
+
+`pnpm perf:bench` (1440 × 900 at ratio 2, 60 s a scene) on the base (`25d471e1`) and the branch, then
+`pnpm perf:compare`: no regression past the thresholds (all six windows 60 fps, frame p99 within 0.16 ms, no frame over
+50 ms). The bench does not turn the flag on: it shows only that the default path is unchanged (the renderer's one hook,
+`worldAlt`, costs nothing while it is null). The branch's first run failed once in the field (the transfer to
+`ow:0:-1` was followed by a re-entry to town; the zone flow, which this branch does not touch); the second passed.
+
+### Picture (`pnpm compare:mesh --only=view --path=terrain`, SwiftShader, 5/5 pass)
+
+| View    |   SSIM |   FLIP | chamfer px |    ΔE |
+| ------- | -----: | -----: | ---------: | ----: |
+| town    | 0.9912 | 0.0099 |      0.026 | 0.052 |
+| field   | 0.9956 | 0.0063 |      0.026 | 0.082 |
+| boss    | 0.9917 | 0.0091 |      0.021 | 0.062 |
+| crowd   | 0.9895 | 0.0107 |      0.025 | 0.057 |
+| dungeon | 0.9794 | 0.0142 |      0.035 | 0.322 |
+
+On the M4 (`shader-bench --shot`, town at noon), 2.0 % of pixels differ from the raymarched picture by more than 2 of
+255 (mean 0.6): the shadow map's penumbra on the ground and a figure's shadow edge, the grain on a wall face in the
+dungeon, the ink along a ledge.
+
 ## Props baked to instanced meshes, P4b (issue 338, 2026-12-02)
 
 The 34 prop SDFs (`vendor/world/props.js`, `endgame-props.js`) baked to one `.glb` a kind (`pnpm bake:props`) and drawn
@@ -64,8 +207,8 @@ a prop), but that is not measured.
 The cold figures are the first mesh run of each batch (2 of 5 runs; the other three were warm, though every run used a
 fresh Chrome profile): the program's pipeline is built on its first draw and something below Chrome keeps it after. A ship version would draw one frame of the props off screen while
 the zone loads. **The world shader link time did not fall:** the mesh world program still holds every prop SDF,
-because `shadowMarch` marches them for the shadows. That goes with P4a's shadow map (after which `world:*:mesh` drops
-the SDFs and the program is much smaller).
+because `shadowMarch` marches them for the shadows. With P4a's mesh terrain on too, `world:*:mesh` is not built at
+all (the section "Mesh terrain with mesh props" above).
 
 **Compare** (`pnpm compare:mesh --only=props,view-town,view-field,view-boss`, SwiftShader 640x360, old = SDF,
 new = mesh; `.local/compare-mesh/latest/report.html`). Self test 23 of 23, perturbed fails 2 of 2. Each prop case is one
@@ -114,7 +257,8 @@ more than a sphere needs, and its levels 1 and 2 (392 and 142) show it.
 - **No inked hull.** The post pass draws the ink from the g-buffer id and distance, which the mesh pass writes, but
   the hull (the outline the gear pass grows from `_OUTLINE`) is not made for props; the lines come only from the
   post pass.
-- **No prop shadows** on the ground or on each other: a mesh prop gets the terrain's shadow only. A shadow map is P4a.
+- **No prop shadows** on the ground or on each other: a mesh prop gets the terrain's shadow only. A shadow map is P4a
+  (with the mesh terrain on too, the props cast and receive it: "Mesh terrain with mesh props" above).
 - **Flat material per vertex**: the SDF's `mat_*` is evaluated at the baked surface point, not per pixel, so fine
   texture in the SDF (the roof's shingles, bark grain) is smoothed to the vertex density.
 - **Static animation kinds**: reeds, windmill sails, flames and orbs animate by `uTime` inside the SDF; the bake strips

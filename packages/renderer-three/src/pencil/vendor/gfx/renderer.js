@@ -49,6 +49,10 @@ export class Renderer {
     this.worldTex = new WorldTextures(gl, world);
     this.minimap = new Minimap(this.worldTex);
     this.worldPass = new WorldPass(gl);
+    // brushwild-online: the world drawn another way when set and ready, else the world pass: the mesh terrain
+    // (pencil/terrain-mesh, issue 338 P4a, debug only). { ready(quality), prepare(r, frame, worldTex, applyFrame),
+    // render(r, target, frame, worldTex, applyFrame, quality, cuts) }.
+    this.worldAlt = null;
     this.quality = 'high';
     this.graphics = 'auto';
     /** The canvas and entity pixel ratio cap and the fx density, set by setGraphics() and autoLevels(). */
@@ -673,14 +677,20 @@ export class Renderer {
     if (pt.on) pt.collect();
     else this.beginTiming();
     gl.bindVertexArray(this.vao);
-    // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
-    const mesh = frame.meshProps, H = this.held;
-    // brushwild-online (issue 338, P4b): with mesh props (mesh-props/pass.ts) the world target has a depth buffer and no
-    // frame is held.
-    if (!!mesh !== this.worldPass.meshProps) this.useMeshProps(!!mesh);
-    const held = mesh ? (H.valid = H.last = false) : H.begin(this, frame), cuts = held ? H : null;
+    // brushwild-online: the mesh terrain (worldAlt) draws its shadow maps before the held frame decides, as a new one
+    // drops it; in the world pass' time.
     pt.begin(0);
-    this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    // brushwild-online (issue 338, P4b): with mesh props (mesh-props/pass.ts) the world target has a depth buffer and no
+    // frame is held. With the mesh terrain too, its pass draws the ground under them; until it is linked the world pass
+    // draws with its own props (SDFs), so that its mesh-props program is never made.
+    const alt = this.worldAlt && this.worldAlt.ready(this.quality, !!frame.meshProps) ? this.worldAlt : null;
+    const mesh = frame.meshProps && (alt || !this.worldAlt) ? frame.meshProps : null, H = this.held;
+    if (!!mesh !== this.worldPass.meshProps) this.useMeshProps(!!mesh);
+    if (alt) alt.prepare(this, frame, this.worldTex, this.frameFn);
+    // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
+    const held = mesh ? (H.valid = H.last = false) : H.begin(this, frame), cuts = held ? H : null;
+    if (alt) alt.render(this, t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    else this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
     if (mesh) { mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality); gl.bindVertexArray(this.vao); }
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn, cuts);

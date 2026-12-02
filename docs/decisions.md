@@ -1,5 +1,76 @@
 # Decisions
 
+## Mesh terrain with mesh props: one shadow map for both (issue 338, P4a with P4b, 2026-12-02)
+
+With both debug flags on (`__debug.meshTerrain(true)` and `?meshProps` / `PencilView.setMeshProps(true)`), the mesh
+terrain and the baked props now share one depth buffer and one shadow map, and no program marches a prop SDF. Numbers:
+[performance.md](performance.md#mesh-terrain-with-mesh-props-p4a-with-p4b-issue-338-2026-12-02).
+
+- **The props cast as meshes into the static shadow layer.** `ShadowMaps.propCasters` (set by the terrain pass each
+  frame from `frame.meshProps`) replaces the layer's fullscreen march down to the first prop SDF
+  (`mesh:shadow:props`, 52.9 KB) with `MeshPropsPass.drawCasters`: every loaded prop within the layer's square plus its
+  reach, one level of detail (`CASTER_LEVEL = 1`), drawn instanced with a depth-only program
+  (`mesh:shadow:propmesh`, 0.3 KB). The instances are gathered on the first strip of a rebuild, into the pass'
+  growth-only arrays. Turning the props flag on or off rebuilds the whole layer.
+- **The props read the map.** The props pass gets a variant (`props:<quality>:map`, `SHADOW_MAP 1`) whose fragment
+  shader takes the terrain's `mapShadow` (the same 13 taps, a normal offset of 0.08) instead of the terrain's
+  `groundShadow` only, so a prop is shaded by the other props, by itself and by the figures' dynamic layer. Until that
+  variant links the plain one draws.
+- **One depth buffer.** With mesh props the terrain pass draws the ground into the world target's depth buffer, then
+  a fullscreen sky and sea pass (`mesh:sky`, 16.5 KB, the world pass' sky and water code behind the ground's depth)
+  instead of the prop march (`mesh:props:*`, 64 KB), and the props draw on top with the depth test. Depth is distance
+  over `frame.far` on both sides; the sea writes its own depth, so a prop stands in the water.
+- **No prop SDF in a world program.** While the terrain pass links, the renderer falls back to the plain world
+  pass (prop SDFs, held frames as before) rather than to `world:<quality>:mesh` (74 KB, the prop SDFs kept for
+  `shadowMarch`), so with both flags on that program is never built. That is how the prop SDFs leave the shadow march
+  here: the march itself is gone. P4b's mesh world program stays for the props flag alone.
+- **Result on the M4:** a whole frame in town is 18 to 20 % shorter than with both flags off standing (6.9 against
+  8.5 ms) and 9 to 10 % shorter walking fast (the static layer's rebuilds).
+  A miss remains: the first frame with a cold Metal cache still freezes about 0.4 s longer than the raymarched one
+  (the first draws of the ground, sky, props and their shadow programs); a ship version draws them once behind the
+  loading screen.
+
+## Mesh terrain and a sun shadow map, behind a debug flag (issue 338, P4a, 2026-12-02)
+
+Phase P4a of issue 338: the ground drawn as chunked meshes, and the sun's shadow read from a shadow map instead of
+marched towards the sun, both behind `__debug.meshTerrain(true)` (`PencilView.meshTerrain`, independent of the figure
+work). The raymarched world pass stays the default and is unchanged. Numbers:
+[performance.md](performance.md#mesh-terrain-p4a-issue-338-2026-12-02).
+
+- **Where:** `packages/renderer-three/src/pencil/terrain-mesh/` (`pass.ts` the pass, `lod.ts` the patches,
+  `shadow-map.ts` the two shadow layers, `shaders.ts`). The vendored renderer gets one hook, `worldAlt` (renderer.js,
+  a `brushwild-online:` comment): when it is set and its programs are linked it draws the world target instead of
+  `WorldPass`; until then the world pass draws, so turning the flag on never shows a blank frame. The vendored
+  `terrain` chunk is split in three (`terrain-tex`, `terrain-cells`, `terrain`), so the mesh shaders take the height
+  field and the prop cells without the march loops; `terrain` includes both and world.js sees the same source.
+- **The ground is CDLOD** (Strugar 2009): a quadtree over the view circle, one 16 × 16 instanced grid patch per node,
+  three levels (1, 2 and 4 m spacing; ranges 48, 96 and 192 m), vertices morphing onto the coarser grid over the last
+  quarter of their level's range, skirts against cracks. Patches are sorted front to back; back faces are culled (the
+  fragment writes its depth, so there is no early depth test and a hill's far side was shaded for nothing). The same
+  height texture feeds the dungeon floor, so a dungeon needs nothing of its own. The "two ground chunks a frame" budget
+  is the chunk loader's and is unchanged: the patches read the height texture, they hold no copy of it.
+- **The pixel is the raymarched one, not the mesh's.** A grid of 1 m cannot hold the pavers' joints or a wall's face,
+  and the paper grain (oSheet) and the pen width depend on the distance along the ray. So each vertex is lifted to the
+  highest height around it, and the fragment walks on from the raster hit to the contour the world pass' march stops at
+  (`above < 0.0016 t + 0.003`, a few steps, five bisections, a secant step) and shades that point with the world pass'
+  own `groundSurf`. A first version refined onto the true surface instead (Newton steps): the joints and the grain moved
+  by a pixel everywhere, and the dungeon's walls broke into bands where Newton did not converge.
+- **Props stay SDFs until P4b.** A second, fullscreen pass marches only the props, from the camera to the ground's
+  depth, and draws the sky and the sea where no ground was drawn (their code is the world pass').
+- **One shadow map around the player, in two layers seen along the sun.** A static layer (the terrain's level-0
+  patches and the props, a march down along the sun to the first prop), 2048² at High over the view circle and 16 m,
+  rebuilt into a second texture a quarter per frame once the player moved 8 m, the sun turned or chunks came, then
+  swapped; and a dynamic layer, 1024² over the figures' shadow spheres near the player, drawn each frame they are there
+  (`casterDraws` lets P1's meshes draw themselves into it instead). The pencil look keeps the world pass' penumbra:
+  `mapShadow` takes 13 taps in two rings and returns `min(k · ring / depth gap)` like `shadowMarch`'s `k · h / t`.
+- **Not done: it is not faster on the M4 yet.** With props still marched per pixel, the mesh path is about 6 % slower a
+  whole frame in town than the raymarched pass; without the props pass it is 28 % faster, so the gain comes with P4b
+  (with P4b's mesh props as well: 18 to 20 % faster, the section above).
+  Turning the flag on also freezes once for about 0.6 s on the M4 (the first draws of five new programs). Tried and
+  dropped: skipping the dynamic layer's taps away from the casters (no gain, 0.5 % of pixels changed).
+- **The compare harness** gets a dungeon view (a crypt floor) and named mesh paths: `--path=terrain` compares the views
+  with the flag on.
+
 ## Props baked to instanced meshes, behind a debug flag (issue 338, P4b, 2026-12-02)
 
 Phase P4b of issue 338: the 34 prop SDFs baked offline and drawn as instanced meshes. The SDF props stay the default;
@@ -30,7 +101,8 @@ list of what is missing: [performance.md](performance.md#props-baked-to-instance
   arrays (no allocation in the frame).
 - **Missing on purpose** (each listed in performance.md): no inked hull, no prop shadows (P4a's shadow map), flat
   per-vertex material, the animated kinds at rest, and the world shader still holding the SDFs for its shadow march, so
-  its link time did not fall.
+  its link time did not fall. With the mesh terrain on as well, the props cast and receive the shadow map and no
+  world program holds the SDFs ("Mesh terrain with mesh props", above).
 - **Debug only:** the flag, the `/bake/` dev route (`src/dev/serve-bake.ts`, `apply: 'serve'`) and the compare cases are
   not in a production build. Shipping would mean committing the `.glb` files like P0b proposes and loading by kind.
 - **The owner's rule:** every gitignored output goes under `.local/`, so `.bake/` is gone from `.gitignore`.

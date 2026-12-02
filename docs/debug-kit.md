@@ -116,6 +116,8 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `heldFrames(on)`                 | turns held frames (a still camera redraws only the tiles that changed, [performance.md](performance.md) "Held frames") off or on, to compare the look and the cost |
 | `heldCheck(n?)`                  | compares held frames with whole ones: the seventh frame in a row drawn held is drawn again whole and the two canvases compared, up to `n` (30) frames; resolves with `frames`, `tried`, `mean` (a channel's mean difference, 0 to 255), `over8` (the share of pixels more than 8 apart) and `max` |
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
+| `meshTerrain(on)`               | draws the terrain as chunked meshes with a sun shadow map (issue 338 P4a) instead of the raymarched world pass, or back; resolves with the setting |
+| `meshTerrainInfo()`             | the mesh terrain's state: `linked` (its programs ready; until then the world pass draws), `patches` (ground patches last frame), `shadowBuilds` (static shadow layer builds); `null` when off |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
 | `audio(reset?)`                 | what the sound engine did ([audio.md](audio.md)): `status` (`locked` until the first gesture, then the AudioContext state), `mix`, `scape`, `night`, `counts` and `heard` per sound (`heard`: it started a voice; a `skill` is also counted as `skill:<key>`), the last 80 `events` and the mix's `peak` level; `reset` clears them. `snapshot().audio` holds the same |
@@ -344,10 +346,11 @@ pnpm compare:mesh                         # the smoke subset (cases.ts), report 
 pnpm compare:mesh --subset=full           # the whole turntable: kit x 8 angles x 3 distances, every look axis and pose
 pnpm compare:mesh --only=hair,view-town   # ids or groups; --list prints the ids
 pnpm compare:mesh --update-baseline       # keep this run's raymarched pictures as the baseline of the CONTENT_HASH
+pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terrain (P4a)
 ```
 
 - **Cases** (`src/dev/compare/cases.ts`, data only): kit, face, hair, cloak, helm, gear flags, poses idle/walk/attack/cast,
-  and the town, field, boss and crowd views (a dungeon view needs a dungeon ground and is not in yet). Seeded random, fixed
+  and the town, field, boss, crowd and dungeon views (the dungeon: a crypt floor, `runner.ts`). Seeded random, fixed
   cameras, the clock frozen at noon.
 - **Props (issue 338, P4b):** `prop-<kind>-s<seed>-a<angle>` cases (group `props`, view `prop`: one prop stamped in the
   middle of an empty 5 x 5 cells, a camera sized to it) for the 34 prop kinds, and the `props` pair: the same view drawn
@@ -355,7 +358,8 @@ pnpm compare:mesh --update-baseline       # keep this run's raymarched pictures 
   `pnpm bake:props` first (the driver serves `.local/bake/` at `/bake/`). `--only=props,view-town,view-field,view-boss`.
 - **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
   must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
-  (`mesh-path.ts`: nothing until P1 calls `registerMeshPath`; the gallery says "pending P1").
+  (`mesh-path.ts`: each mesh renderer registers a named path, `--path=` picks one, default the first; with none the
+  gallery says "pending"). `terrain` (P4a, `terrain-path.ts`) draws the case with `PencilView.meshTerrain` on.
 - **Metrics** (`src/dev/compare/metrics.ts`, pure, tests in `apps/web/test/compare-metrics.test.ts`): silhouette IoU (mask =
   the pixels that differ from the same view without the figure), depth difference in the shared mask (n/a until both paths
   give depth), SSIM on luma, a FLIP-style error with a heat map, ink-line chamfer distance, mean colour ΔE per colour

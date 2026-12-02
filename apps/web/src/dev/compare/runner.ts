@@ -4,12 +4,14 @@
 // Fixed seeds, fixed cameras and a frozen clock: a case is built from its `CaseSpec`, drawn for a few frames so the
 // camera, the ground and the held 12 Hz poses settle, and read back as RGBA. The tool compares the reads.
 //   mode 'figure': the case as asked          mode 'empty': the same view without its figure (for the coverage mask)
-//   mode 'mesh':   the mesh path's picture, or `{ skipped }` until P1 registers one (mesh-path.ts)
-//   mode 'props':  the same frame with the world's props drawn as baked, instanced meshes (issue 338, P4b; mesh-props/pass.ts)
+//   mode 'mesh':   a mesh path's picture (`path`, mesh-path.ts), or `{ skipped }` when none is registered
+//   mode 'props':  the same frame with the world's props drawn as baked, instanced meshes (issue 338, P4b; mesh-props/pass.ts),
+//                  on the mesh terrain too when `path` is 'terrain' (P4a with P4b: the props cast into its shadow map)
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
 import type { CaseSpec } from './cases';
 import { ARCHETYPES } from '../../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
 import { meshPath } from './mesh-path';
+import './terrain-path';
 
 if (import.meta.env.VITE_DEBUG_TOOLS !== '1') throw new Error('the compare harness needs VITE_DEBUG_TOOLS=1');
 
@@ -21,6 +23,10 @@ const TIME = 10;
 const HOUR = 12;
 /** Where the figures stand: Hearthmere's plaza, as in the shader bench; the field is an arbitrary open point. */
 const SITES = { town: [3.5, 6.5], field: [80, -60], prop: [82, -46] } as const;
+/** The dungeon view's crypt (`createDungeonChunks`): a fixed seed. */
+const DUNGEON_SEED = 4242;
+/** `ZoneStats.terrain` of a crypt (zone-ground.ts). */
+const TERRAIN_CRYPT = 1;
 const CHUNK = 32;
 const CELL = 4;
 const CELLS = CHUNK / CELL;
@@ -42,11 +48,15 @@ function seedRandom(): void {
 }
 
 async function boot(): Promise<{
-  render(spec: CaseSpec, mode: 'figure' | 'empty' | 'mesh' | 'props'): Promise<RenderResult | { skipped: true }>;
+  render(
+    spec: CaseSpec,
+    mode: 'figure' | 'empty' | 'mesh' | 'props',
+    path?: string,
+  ): Promise<RenderResult | { skipped: true }>;
 }> {
   seedRandom();
   const mod: any = await import('@repo/renderer-three/pencil');
-  const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, HAIRS, pencilOf, PROPS } = mod;
+  const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, HAIRS, pencilOf, dungeonGen, PROPS } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const view = new PencilView(canvas, { graphics: 'high' });
   view.resize(WIDTH, HEIGHT, 1);
@@ -92,6 +102,22 @@ async function boot(): Promise<{
   };
 
   /** The entities of a case; the first is the one the camera follows (and the figure a crop frames). */
+  // The dungeon view's ground and where it stands: the crypt's way out (its entrance room), made once.
+  let crypt: { gen: () => unknown; at: readonly [number, number] } | null = null;
+  const dungeon = async (): Promise<NonNullable<typeof crypt>> => {
+    if (crypt) return crypt;
+    const engine: any = await import('@repo/engine');
+    const chunks = (await engine.loadSimWasm()).createDungeonChunks(DUNGEON_SEED, 'crypt');
+    const out = engine.createZoneChunkOut();
+    const exit = chunks.exit() ?? { x: 0, z: 0 };
+    crypt = {
+      gen: () =>
+        dungeonGen(DUNGEON_SEED, false, out, (cx: number, cz: number, o: unknown) => chunks.zoneChunk(cx, cz, o)),
+      at: [exit.x + 2, exit.z + 2],
+    };
+    return crypt;
+  };
+
   const entities = (spec: CaseSpec, mode: string): { list: any[]; at: readonly [number, number]; focus: any } => {
     if (spec.kind === 'figure' && spec.creature) {
       const e = creatureOf(spec.creature, mode);
@@ -114,7 +140,14 @@ async function boot(): Promise<{
       place(e, SITES.town[0], SITES.town[1]);
       return { list: [e], at: SITES.town, focus: null };
     }
-    const at = spec.view === 'field' ? SITES.field : spec.view === 'prop' ? SITES.prop : SITES.town;
+    const at =
+      spec.view === 'field'
+        ? SITES.field
+        : spec.view === 'prop'
+          ? SITES.prop
+          : spec.view === 'dungeon' && crypt
+            ? crypt.at
+            : SITES.town;
     const hero = human(0, 0, { grow: 0 });
     place(hero, at[0], at[1]);
     const list: any[] = [hero];
@@ -202,11 +235,16 @@ async function boot(): Promise<{
   };
 
   return {
-    async render(spec, mode) {
+    async render(spec, mode, name) {
       seedRandom();
-      const path = mode === 'mesh' ? meshPath() : null;
-      if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
+      const path = mode === 'mesh' || (mode === 'props' && name === 'terrain') ? meshPath(name) : null;
       if (mode === 'mesh' && !path) return { skipped: true };
+      if (spec.view === 'dungeon') {
+        const c = await dungeon();
+        view.setGround(TERRAIN_CRYPT, DUNGEON_SEED, c.gen);
+      } else view.setGround(0, 0, null);
+      if (path?.enable) await path.enable(view, true);
+      if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
       const { list, at, focus } = entities(spec, mode);
       const hero = list[0];
       view.fill(at[0], at[1]);
@@ -235,7 +273,7 @@ async function boot(): Promise<{
         await nextFrame();
       }
       view.render(scene, 1 / 60);
-      if (path) path.draw(canvas, spec, scene, view);
+      if (path?.draw) path.draw(canvas, spec, scene, view);
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       let crop: RenderResult['crop'] = null;
@@ -265,6 +303,7 @@ async function boot(): Promise<{
         }
       }
       const rgba = base64(read());
+      if (path?.enable) await path.enable(view, false);
       if (mode === 'props') await view.setMeshProps(false);
       if (stamped) restoreProp(stamped);
       return { w, h, rgba, crop };

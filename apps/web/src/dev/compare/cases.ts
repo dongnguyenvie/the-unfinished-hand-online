@@ -2,7 +2,7 @@
 // entities and a camera, the tool (`tools/compare-mesh.mjs`) walks the list. Add a row or an axis value to grow it.
 
 export type Pose = 'idle' | 'walk' | 'attack' | 'cast';
-export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'prop';
+export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'dungeon' | 'prop';
 
 /** One prop of the world (`PROPS[i].id`) alone on open ground, drawn by the P4b props path against the marched SDF. */
 export interface PropSpec {
@@ -61,7 +61,8 @@ export const POSES: readonly Pose[] = ['idle', 'walk', 'attack', 'cast'];
 export const HAIR_STYLES = 8;
 export const CLOAKS = 5;
 export const FACES = 3;
-export const VIEWS: readonly ViewName[] = ['town', 'field', 'boss', 'crowd'];
+/** `dungeon`: a crypt's entrance room (its own ground, `PencilView.setGround`), for the terrain path (P4a). */
+export const VIEWS: readonly ViewName[] = ['town', 'field', 'boss', 'crowd', 'dungeon'];
 
 /** The prop kinds with a baked mesh (`pnpm bake:props`, apps/web/tools/bake-props.mjs). */
 export const PROP_KINDS = [
