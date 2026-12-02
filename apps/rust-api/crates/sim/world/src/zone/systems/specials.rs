@@ -129,16 +129,10 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
         SpecialKind::Charge => {
             sp.left = param(sp_def, k.dist, 11.0) * rm;
             sp.r = w.monsters.info[m].radius;
-            // Its body runs the lane: as far as its own radius, an avatar's and `CHARGE_REACH`.
-            lane(
-                w,
-                m,
-                p.x,
-                p.z,
-                sp.left,
-                wind,
-                sp.r + AVATAR_RADIUS + CHARGE_REACH,
-            );
+            // Its body runs the lane: as far as its own radius, an avatar's and `CHARGE_REACH` to
+            // each side, and past the end of the run. `update` hits in this rectangle alone.
+            let reach = sp.r + AVATAR_RADIUS + CHARGE_REACH;
+            lane(w, m, p.x, p.z, sp.left + reach, wind, reach);
         }
         SpecialKind::Cloud => {
             sp.r = param(sp_def, k.r, 3.0) * rm;
@@ -317,8 +311,12 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                         continue;
                     }
                     let v = &w.avatars.mv[a];
-                    let reach = sp.r + v.radius + CHARGE_REACH;
-                    if len2(v.x - p.x, v.z - p.z) < reach * reach {
+                    // In front of it and in its lane: never behind, and never past the lane's end.
+                    let reach = sp.r + AVATAR_RADIUS + CHARGE_REACH;
+                    let (dx, dz) = (v.x - p.x, v.z - p.z);
+                    let ahead = dx * sp.vx + dz * sp.vz;
+                    let aside = (dx * sp.vz - dz * sp.vx).abs();
+                    if ahead >= 0.0 && ahead <= reach && aside <= reach {
                         combat::hurt_avatar(w, s, a, mult, false, el);
                         hit = true;
                         break;

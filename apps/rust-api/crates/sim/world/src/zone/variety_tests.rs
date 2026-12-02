@@ -329,6 +329,57 @@ fn a_lane_is_sent_as_wide_as_its_hit() {
     assert_eq!((shape, half), (telegraph_shape::LANE, 38));
 }
 
+/// Whether a Bristlehog's charge down +x hurts an avatar that stands `(ahead, aside)` of its start,
+/// and the length and half-width of the lane it was told.
+fn roll_hits(ahead: f32, aside: f32) -> (bool, f32, f32) {
+    let mut s = Arena::new();
+    let m = s.spawn("bristlehog", MonsterRank::Normal, -6.0, 0.0);
+    s.start_special(m);
+    let e = *s
+        .w
+        .events()
+        .iter()
+        .find(|e| e.kind == ZoneEventKind::Telegraph)
+        .unwrap();
+    let a = usize::from(s.a);
+    let mut hurt = false;
+    for _ in 0..60 {
+        let mv = &mut s.w.avatars.mv[a];
+        (mv.x, mv.z) = (AT.0 - 6.0 + ahead, AT.1 + aside);
+        s.tick(1);
+        hurt |= s
+            .w
+            .events()
+            .iter()
+            .any(|e| e.kind == ZoneEventKind::Damage && e.other == s.a);
+        if s.w.monsters.ai[m].state != AiState::Special || s.w.monsters.sp[m].phase == 2 {
+            break;
+        }
+    }
+    (hurt, e.a, f32::from(e.flags) / 10.0)
+}
+
+#[test]
+fn a_charge_hits_the_lane_it_was_drawn_and_nothing_else() {
+    let (hit, len, half) = roll_hits(5.0, 0.0);
+    assert!(hit, "in the middle of the lane");
+    // The drawn half-width is the hit's, rounded up to a decimetre.
+    for (ahead, aside, want) in [
+        (len - 0.1, 0.0, true),
+        (len + 0.1, 0.0, false),
+        (5.0, half - 0.15, true),
+        (5.0, 0.15 - half, true),
+        (5.0, half + 0.05, false),
+        (-0.6, 0.0, false),
+    ] {
+        assert_eq!(
+            roll_hits(ahead, aside).0,
+            want,
+            "{ahead} m ahead, {aside} m aside of a lane {len} x {half}"
+        );
+    }
+}
+
 #[test]
 fn a_circle_carries_no_lane_width() {
     let (shape, half, _) = wind_up_of("slaghorn");
