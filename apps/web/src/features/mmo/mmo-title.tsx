@@ -160,13 +160,11 @@ function HeroesCard(props: {
   const first = inRealm[0];
   const [pickedId, setPickedId] = useState('');
   const picked = inRealm.find((c) => c.id === pickedId) ?? first;
-  const pick = (c: CharacterSummary): void => {
-    setPickedId(c.id);
-    props.onPreview(previewOf(c));
-  };
+  const pick = (c: CharacterSummary): void => setPickedId(c.id);
+  // The figure follows the inked row, also when the list loads again: Enter plays the hero that is shown.
   useEffect(() => {
-    if (first) props.onPreview(previewOf(first));
-  }, [first]);
+    if (picked) props.onPreview(previewOf(picked));
+  }, [picked]);
   // Enter anywhere on the card (not on a button or a field, which handle it themselves) enters with the picked hero.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
