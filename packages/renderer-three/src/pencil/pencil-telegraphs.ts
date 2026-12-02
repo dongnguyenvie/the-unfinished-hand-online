@@ -1,5 +1,5 @@
 // The telegraphs on the ground (docs/content/skill-effects.md §4.5): a `warnring` or a `warnlane` counting down, and
-// the `shock` when it resolves. A charge's lane has no shock: what is left of it stays drawn ahead of the runner
+// the `shock` when it resolves. A quill roll's lane has no shock: what is left of it stays drawn ahead of the hog
 // until the run ends. Every record is made in the constructor, so a telegraph allocates nothing here. The countdown
 // runs on the effects' clock, which stands still in a hit pause with the marks themselves.
 import { FX_COLORS, FX_RESERVED, type FxOpts, type Particle, type PencilFx } from './pencil-fx';

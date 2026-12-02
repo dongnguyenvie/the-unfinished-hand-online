@@ -742,6 +742,22 @@ This is new: the client draws every Telegraph event (0). It follows story §8 an
 
 The audio cue in `zone-audio.ts` stays as it is.
 
+### 4.6 The Bristlehog's moves
+
+`pencil-moves.ts` (`MonsterMoves`) draws them from the Telegraph, Special and winded Miss events and from the figure as it
+is placed each frame, so every stroke starts at its body. Any figure of the archetype `bristlehog` has them. No other
+monster does.
+
+| Move | Wind-up | Move | End |
+| --- | --- | --- | --- |
+| Quill roll (`charge`) | it stamps, leans back, its quills rise (pose 7); from 62 % a ball turning faster on the spot (pose 8), `puff` and `scrap` behind it | the ball turns by the metres it moves; `scratch` every 0.8 m, dust every 0.55 m, a shed quill every 1.6 m; the lane has no `shock`: what is left of it stays ahead of the ball | missed: on its back, feet up, `dizzy` stars for the pause (pose 9). Hit: 9 quills break off, it stands bare (pose 11) |
+| Quill burst (`slam`) | it crouches, the crest rises in three rows and shakes (pose 10), dust off its feet, the usual circle | about 9 quills per metre of radius fly from the body to the circle's edge and half as many inside it; no `shock` | they stick for 0.7 to 0.9 s and fade; the hog is bare and its quills grow back in 1.2 s (pose 11) |
+
+- The quills are a book of their own (`pencil-quills.ts`), written behind the pool. An elite's circle and lane are larger
+  by the sim's rule, and the number of quills follows the radius.
+- Nothing is made in a frame. `scrap` and `puff` are thinned by the Graphics setting; quills and tracks are not.
+- A rolling hog is redrawn every frame, not on held drawings: it turns too far between two of them.
+
 ## 5. Resource on screen
 
 From the last column of [classes.md](classes.md) §9. These are held quads, put every frame, only for the **own

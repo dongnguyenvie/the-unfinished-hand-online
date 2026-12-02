@@ -802,7 +802,9 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
 3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
 4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
    cloud, shot, slam, guard, and the P26 volley, summon, burrow, frenzy, bulwark: telegraph event at windup start,
-   hit at the end; a `flee` monster runs its own loop in `ai`, never attacks and is never begun as a special)
+   hit at the end; a `flee` monster runs its own loop in `ai`, never attacks and is never begun as a special). A row's optional
+   `near_special` is tried when its own special is out of range, on the same timer. A charge hits only the lane and a
+   slam only the circle its telegraph drew
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
 6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,

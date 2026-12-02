@@ -1,5 +1,5 @@
-// The moves of monsters as they are drawn (docs/content/skill-effects.md §4.6): a charge's dust, and the Bristlehog's
-// quill roll and quill burst. The wire says when a special begins, how long it winds up and when a charge ended winded;
+// The Bristlehog's moves as they are drawn (docs/content/skill-effects.md §4.6): its charge is a quill roll, its slam a
+// quill burst. The wire says when a special begins, how long it winds up and when a charge ended winded;
 // the rest is read from the figure itself, so everything starts at its body, follows its speed and stops where it stops.
 // It only draws: nothing here reaches the sim. Every record is made in the constructor, so a frame allocates nothing.
 import { FX_COLORS, FX_DECOR, FX_NORMAL, type FxOpts, type PencilFx } from './pencil-fx';
@@ -75,9 +75,8 @@ export interface MoveGround {
   surface(x: number, z: number): number;
 }
 
-/** Whose quills fly: the roll and the burst are drawn for the first alone. */
+/** Whose moves these are: every other monster's keep the plain telegraph and its shock. */
 const isHog = (e: PencilEntity): boolean => e.archetype === 'bristlehog';
-const hasQuills = (e: PencilEntity): boolean => e.archetype === 'bristlehog' || e.archetype === 'old_hog';
 
 export class MonsterMoves {
   private readonly moves: Move[] = [];
@@ -128,9 +127,9 @@ export class MonsterMoves {
   /** A Special event of monster `slot`, right after its Telegraph. */
   special(slot: number, e: PencilEntity | null, kind: number): void {
     const m = this.moves[slot];
-    if (!m || !e || this.warnOf !== slot) return;
+    if (!m || !e || this.warnOf !== slot || !isHog(e)) return;
     const run = kind === SPECIAL_CHARGE;
-    if (!run && !(kind === SPECIAL_SLAM && isHog(e))) return;
+    if (!run && kind !== SPECIAL_SLAM) return;
     this.fx.warns.ends(slot, run ? WARN_RUN : WARN_QUIET);
     m.stage = run ? WIND_RUN : WIND_BURST;
     m.t = 0;
@@ -151,7 +150,7 @@ export class MonsterMoves {
   /** A charge of monster `slot` ended winded (a Miss event). */
   winded(slot: number, e: PencilEntity | null): void {
     const m = this.moves[slot];
-    if (!m || !e) return;
+    if (!m || !e || !isHog(e)) return;
     m.winded = true;
     // Its run is over on the picture already, or was never seen.
     if (m.stage !== RUN && m.stage !== WIND_RUN) this.dizzy(m, e);
@@ -178,18 +177,17 @@ export class MonsterMoves {
       return;
     }
     const acting = e.action === ACTION_SPECIAL;
-    const hog = isHog(e);
     switch (m.stage) {
       case WIND_RUN:
-        this.windUp(slot, m, e, hog, acting, moved, dt);
+        this.windUp(slot, m, e, acting, moved, dt);
         break;
       case RUN:
-        this.run(slot, m, e, hog, acting, moved, dt);
+        this.run(slot, m, e, acting, moved, dt);
         break;
       case DIZZY: {
         const up = m.t >= DIZZY_S || e.action !== 0 || (m.t > GRACE && moved > 1.2 * dt);
         if (up) m.stage = REST;
-        else if (hog) pose(e, POSE_DIZZY, m.t / DIZZY_S);
+        else pose(e, POSE_DIZZY, m.t / DIZZY_S);
         break;
       }
       case WIND_BURST:
@@ -218,15 +216,7 @@ export class MonsterMoves {
     }
   }
 
-  private windUp(
-    slot: number,
-    m: Move,
-    e: PencilEntity,
-    hog: boolean,
-    acting: boolean,
-    moved: number,
-    dt: number,
-  ): void {
+  private windUp(slot: number, m: Move, e: PencilEntity, acting: boolean, moved: number, dt: number): void {
     if (m.t > GRACE && !acting && moved < STOPPED * dt) {
       // Held, or its run was never seen.
       m.stage = REST;
@@ -239,14 +229,14 @@ export class MonsterMoves {
     if (m.t >= m.wind * 0.9 && moved > STOPPED * 1.6 * dt) {
       m.stage = RUN;
       m.slow = 0;
-      this.run(slot, m, e, hog, acting, moved, dt);
+      this.run(slot, m, e, acting, moved, dt);
       return;
     }
     const k = Math.min(1, m.t / m.wind);
-    const foot = (hog ? 0.3 : 0.2) * e.scale;
+    const foot = 0.3 * e.scale;
     m.dust += dt;
-    if (!hog || k < TUCKED) {
-      if (hog) pose(e, POSE_TUCK, k / TUCKED);
+    if (k < TUCKED) {
+      pose(e, POSE_TUCK, k / TUCKED);
       // Each stamp of its feet.
       if (m.dust > 0.17) {
         m.dust = 0;
@@ -264,9 +254,8 @@ export class MonsterMoves {
     }
   }
 
-  private run(slot: number, m: Move, e: PencilEntity, hog: boolean, acting: boolean, moved: number, dt: number): void {
+  private run(slot: number, m: Move, e: PencilEntity, acting: boolean, moved: number, dt: number): void {
     m.slow = moved < STOPPED * dt ? m.slow + dt : 0;
-    const quills = hasQuills(e);
     if (m.slow > STOP_S || (!acting && moved < STOPPED * dt)) {
       this.fx.warns.cancel(slot);
       const s = size(m);
@@ -276,27 +265,23 @@ export class MonsterMoves {
       if (m.winded) this.dizzy(m, e);
       else {
         // It ran into somebody: the quills it struck with break off.
-        if (quills) this.spill(e, m, 9);
-        if (hog) {
-          m.stage = SPENT;
-          m.t = 0;
-          pose(e, POSE_SHOT, 0);
-        } else m.stage = REST;
+        this.spill(e, m, 9);
+        m.stage = SPENT;
+        m.t = 0;
+        pose(e, POSE_SHOT, 0);
       }
       return;
     }
-    if (hog) {
-      m.turn += moved / (BALL_R * e.scale);
-      pose(e, POSE_ROLL, (m.turn / TAU) % 1);
-    }
+    m.turn += moved / (BALL_R * e.scale);
+    pose(e, POSE_ROLL, (m.turn / TAU) % 1);
     const s = size(m);
     const bx = e.x - m.dirX * 0.35 * s;
     const bz = e.z - m.dirZ * 0.35 * s;
-    if (quills && (m.track += moved) >= TRACK_M) {
+    if ((m.track += moved) >= TRACK_M) {
       m.track %= TRACK_M;
       const o = this.opts;
       reset(o);
-      o.size = (hog ? 0.42 : 0.5) * (hog ? e.scale : s);
+      o.size = 0.42 * e.scale;
       o.aspect = (TRACK_M * 0.62) / o.size;
       o.life = 2.2;
       o.color = GRAPHITE;
@@ -309,7 +294,7 @@ export class MonsterMoves {
       m.dust %= DUST_M;
       this.kick(bx, e.y, bz, m.dirX, m.dirZ, Math.min(4, (moved / dt) * 0.25), 0.2 * s);
     }
-    if (quills && (m.shed += moved) >= SHED_M) {
+    if ((m.shed += moved) >= SHED_M) {
       m.shed %= SHED_M;
       const side = Math.random() < 0.5 ? -1 : 1;
       const out = (0.35 + Math.random() * 0.3) * s * side;
@@ -322,14 +307,14 @@ export class MonsterMoves {
     m.stage = DIZZY;
     m.t = 0;
     m.winded = false;
-    if (hasQuills(e)) this.spill(e, m, 4);
+    this.spill(e, m, 4);
     const o = this.opts;
     reset(o);
     o.size = 0.42 * Math.min(1.8, e.scale);
     o.life = DIZZY_S;
     o.color = FX_COLORS.GOLD;
     o.follow = e;
-    o.dy = (isHog(e) ? 0.95 * e.scale : e.height * e.scale) + 0.15;
+    o.dy = 0.95 * e.scale + 0.15;
     this.fx.spawn('dizzy', e.x, e.y + o.dy, e.z, o, FX_NORMAL);
     o.follow = null;
   }

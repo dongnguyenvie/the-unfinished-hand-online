@@ -550,7 +550,10 @@ burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier
   `hold`, `block`), and `flee` (params `life`, `r`, `speed`), a whole behaviour rather than a move: the monster never
   attacks, runs from the nearest avatar within `r` at `speed` × its speed once it notices one or is hit, and vanishes
   `life` seconds later (its `every`, `min`, `max`, `windup` and `mult` are unused). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
-  compiler writes `MONSTER_LOOK` for the client from it). `drop_unique: {unique, chance}` is a boss's own unique: each
+  compiler writes `MONSTER_LOOK` for the client from it). `near_special` (format 38, optional) is a second move of the same shape, used when
+  the target is outside the first one's `min`..`max` and inside its own (the Bristlehog's burst); the two share one
+  timer, each setting its own `every`. It needs `min` < `max`, is not a `flee` or a `bulwark`, and a `flee` monster has
+  none. `drop_unique: {unique, chance}` is a boss's own unique: each
   eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore. `spill: {chance,
 drips, gold: [lo, hi], mat, chests, gems: [lo, hi]}` is a treasure creature's loot and goes with a `flee` special: a
   hit from a player spills one drop for that player with `chance` (one of the row's `mats` with `mat`, else gold that

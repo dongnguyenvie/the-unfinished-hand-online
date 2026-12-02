@@ -47,9 +47,9 @@ const LOG = () => {
       sx: m?.sx ?? 0,
       sy: m?.sy ?? 0,
     });
-    requestAnimationFrame(tick);
+    globalThis.requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  globalThis.requestAnimationFrame(tick);
   globalThis.__moves = {
     stop: () => {
       on = false;
