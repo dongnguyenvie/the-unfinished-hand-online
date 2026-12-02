@@ -1,5 +1,23 @@
 # Decisions
 
+## Sound in the iPhone home-screen app (2026-12-02)
+
+The owner: the game had sound in a Safari tab and none when opened from the Home Screen icon. No iPhone was at hand, so
+the cause is from reading the code and WebKit's rules, not observed. Web only (`shared/audio/engine.ts`; the vendored
+synth is unchanged).
+
+- **Likely cause: the audio session.** WebKit's default session type (`auto`) lets the ring/silent switch and the
+  app's state silence Web Audio, and a standalone web app has no tab that "plays" to promote it. `navigator.audioSession.type`
+  is now `playback` where it exists. The earlier code already retried `resume()` on every gesture, so a refused
+  first resume alone does not explain it; it was still made on `pointerdown`, which iOS does not count as an activation.
+- **Gestures are `pointerup`, `touchend`, `click`, `keydown`.** `pointerdown` made the context outside an activation.
+- **`interrupted` and `suspended`** (call, Siri, app switcher, lock) are retried on `statechange`, `visibilitychange`,
+  `pageshow`, `focus` and on the next gesture, while the page is visible and not muted.
+- **One silent sample** starts inside the gesture while the context is not running.
+- **`playback` means the silent switch no longer mutes the game**; the in-game mute and volume do. `ambient` would obey
+  the switch but is the very setting that left a standalone app silent. [audio.md](audio.md#architecture) has the rest.
+- **Not done:** a silent `<audio>` element (it can show lock-screen controls on iOS).
+
 ## A class without a first-line lesson goes from Pell's page to the board (2026-12-01)
 
 The owner: a Cyborg was stuck after `m1_03_pells_page`, and the Journal's story tab showed "Corvin walks with you —
