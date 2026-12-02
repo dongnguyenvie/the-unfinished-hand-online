@@ -1,5 +1,21 @@
 # Decisions
 
+## Phone: Attack always attacks, Talk / Use is a button of its own (2026-12-02)
+
+The owner, playing on a phone: near a person the Attack button turned into Talk, so fighting beside an NPC and doing
+quests was very hard. The prompt shows within about 4 u of any NPC and in range of a quest object, whatever the target
+or the fight, and `attack()` talked first whenever it showed. Client only (no wire, no `content/`).
+
+- **Attack never changes.** Sword icon, label and action are fixed; the swap code and `.talk` / `.i-talk` styles are
+  gone. It does nothing while a dialogue is open.
+- **Talk / Use is a second, smaller button** (`touch-use`, 44 px at least) above skill 4 in the empty column under the
+  minimap (above skill 3 beside next target when upright). A reserved place: no control moves for it and none sits there
+  when it is hidden. Dimmed while the hero fights (`hud.fight`, from damage events and a live monster target), still live.
+- **The pick** (`npc-pick.ts`, pure, no allocation, shared with E): a person with a quest for this player before one
+  with none, unless the hero is right beside the one with none and the quest person is clearly farther. Hysteresis keeps
+  the named one while the hero stands on a boundary. Companions stay out.
+- **Not built:** acting on pointer down for Attack and the skills (see the PR's list), a bigger prompt plate rework.
+
 ## Sound lost after coming back to the iPhone home-screen app (2026-12-02)
 
 The owner, with #355 live: one launch has sound and music, a later return to the app has none. No iPhone was at hand

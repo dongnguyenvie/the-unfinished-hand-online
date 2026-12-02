@@ -1400,9 +1400,20 @@ change.
 - **Fighting.** A big Attack button on the right: it swings at the targeted player while the hero may hurt them
   (below), else takes the monster of the target rule (**Keeping a target**, below: the current one or a nearer one, a
   new pick within 9 u and on the screen), targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
-  pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). While
-  the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown rings, potions R
-  and F, evade (dashes along the stick, or the facing) and next target (Tab).
+  pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). **It
+  never talks or uses**, near a person or a quest object too, and it does nothing while a dialogue is open (the dialogue
+  covers it). Around it: skills 1 to 4 with their cooldown rings, potions R and F, evade (dashes along the stick, or
+  the facing) and next target (Tab).
+- **Talk / Use.** A button of its own, shown only while the interact prompt shows: a hand for a person, a gem for a
+  thing, `data-testid="touch-use"`, labelled "Talk or use". It has its own place, above skill 4 (above skill 3 and
+  beside next target when upright), so it comes up without moving or covering a control and nothing else sits
+  there while it is hidden; at least 44 px, whatever the screen. It does what E does (`interact`). In a fight (a live
+  monster target within 16 u, or a hit given or taken in the last 4 s: `hud.fight`) it is dimmed but live. Tapping
+  the person, or the prompt line, still works. **Who the prompt names** (`npc-pick.ts`, the same pick for E): of
+  the people within 3.75 u (a companion never), one with a quest for this player (`npcMarks`) before one with none,
+  the nearest among equals; unless the hero stands within 1.5 u of one with none and the quest person is 1.5 u or
+  more farther (so a shop beside a quest giver still works). The one named holds a little longer (a 0.5 u bonus, 0.15 u of
+  reach, 0.4 u on the exception's limits), so it does not flicker while the hero stands still.
 - **Players.** A tap on a player targets them as a left click does (the frame and its "⋯" button show); a long press
   (500 ms, ≤ 10 px) or the "⋯" opens the player menu. Targeting a player tells the server "no target" (`0xffff`): it
   takes monsters only, and a cast with no target named falls back to its last one, so a stale monster target would

@@ -3414,24 +3414,25 @@ body.touch .mmo-pin-choice .pin-close {
    ladder buttons, party and pet frames, the potions and evade by the skills) and turns the panels into full-screen
    sheets. Held sideways; a phone held upright gets the "turn your phone" hint over everything until the player
    chooses to play upright (the upright layout, at the end of this file). */
+/* No touch button is under 44 px (the thumb's floor), whatever the screen's height makes of --u. */
 body.touch #hotbar .slot {
-  width: calc(12.5 * var(--u));
-  height: calc(12.5 * var(--u));
+  width: max(44px, calc(12.5 * var(--u)));
+  height: max(44px, calc(12.5 * var(--u)));
 }
 body.touch #hotbar .slot.act {
   width: calc(18.5 * var(--u));
   height: calc(18.5 * var(--u));
 }
 body.touch #hotbar .slot.next {
-  width: calc(11 * var(--u));
-  height: calc(11 * var(--u));
+  width: max(44px, calc(11 * var(--u)));
+  height: max(44px, calc(11 * var(--u)));
 }
 /* The tonics (R, F) sit low left of the cluster where the reference has its two dodge buttons; evade above them. */
 body.touch #hotbar .slot.s4,
 body.touch #hotbar .slot.s5,
 body.touch #hotbar .slot.evade {
-  width: calc(11.5 * var(--u));
-  height: calc(11.5 * var(--u));
+  width: max(44px, calc(11.5 * var(--u)));
+  height: max(44px, calc(11.5 * var(--u)));
 }
 body.touch #hotbar .slot.s4 {
   right: calc(60.5 * var(--u));
@@ -3444,6 +3445,12 @@ body.touch #hotbar .slot.s5 {
 body.touch #hotbar .slot.evade {
   right: calc(40 * var(--u));
   bottom: calc(32 * var(--u));
+}
+/* Under about 330 px tall --u stops shrinking (3.3 px) while the 44 px floor does not: evade rises a little off next target. */
+@media (orientation: landscape) and (max-height: 330px) {
+  body.touch #hotbar .slot.evade {
+    bottom: calc(34 * var(--u));
+  }
 }
 .slot.next,
 .slot.evade,
@@ -3460,6 +3467,24 @@ body.touch #hotbar .slot.next svg {
   inset: 18%;
   width: 64%;
   height: 64%;
+}
+
+/* The Talk / Use button (client.md §9.5): its own place above skill 4, in the empty column under the minimap, so it
+   comes up without moving or covering a control and nothing else sits there while it is hidden. It is as big as a skill
+   button and never under 44 px; dimmed (still live) while the hero is in a fight. */
+body.touch #hotbar .slot.use {
+  right: calc(2.05 * var(--u));
+  bottom: calc(44 * var(--u));
+  width: max(44px, calc(12.5 * var(--u)));
+  height: max(44px, calc(12.5 * var(--u)));
+  box-shadow:
+    inset 0 0 0 2.5px var(--paper),
+    inset 0 0 0 3.8px rgba(98, 60, 30, 0.45),
+    0 0 0 2.5px rgba(241, 235, 220, 0.85),
+    2px 3px 0 rgba(98, 60, 30, 0.2);
+}
+body.touch #hotbar .slot.use.fight {
+  opacity: 0.6;
 }
 
 /* The tracker (client.md §9.5): a summary that opens the quest sheet, the quest and what to do next. It wraps rather
@@ -5915,6 +5940,11 @@ body.touch .scrim > .panel .mmo-install-done {
   body.touch.upright #hotbar .slot.next {
     right: calc(2.5 * var(--u));
     bottom: calc(43 * var(--u));
+  }
+  /* The Talk / Use button above skill 3, beside the next-target button over skill 4. */
+  body.touch.upright #hotbar .slot.use {
+    right: calc(16.5 * var(--u));
+    bottom: calc(44 * var(--u));
   }
 
   /* Chat: only its button, over the stick (the last line is in the sheet). Open, a bottom sheet over the lower part. */

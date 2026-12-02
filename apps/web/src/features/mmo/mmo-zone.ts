@@ -102,6 +102,10 @@ const CLICK_SLOP = 4;
 /** How long a slot's ready flash and proc highlight last, seconds (their CSS animations). */
 const READY_FLASH_S = 0.5;
 const PROC_S = 1.6;
+/** The hero counts as fighting this long (s) after a hit given or taken, and while a live monster near is targeted. */
+const FIGHT_S = 4;
+/** A targeted monster farther than this (u) is no fight at hand. */
+const FIGHT_NEAR = 16;
 const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 10;
 /** A click on a player this close swings without walking up first. */
@@ -377,7 +381,7 @@ export interface MmoZoneHandle {
   /** Points at bar slot `i` for a moment: the hook for a combo or upgrade proc. The server sends no proc event yet,
    *  so nothing calls it. */
   procSlot(i: number): void;
-  /** The touch Attack button: the prompt's use or talk, else the target or the nearest foe (client.md §9.5). */
+  /** The touch Attack button: the target or the nearest foe, never a talk (client.md §9.5). */
   attack(): boolean;
   /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next foe on the screen. */
   cycleTarget(dir: 1 | -1): boolean;
@@ -579,6 +583,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const castFx = newSkillCastFx();
   let ownId = 0;
   let targetSlot = -1;
+  /** The scene time until which a hit given or taken keeps the hero in a fight (`FIGHT_S`). */
+  let fightUntil = 0;
   let targetGen = 0;
   let dead = false;
   let currentTick = 0;
@@ -838,6 +844,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
         impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
+        if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
         const ent = slots[other];
         if (ent) ent.flash = 1;
         // A skill's mark on each monster it strikes: a hit from an avatar itself, not damage over time.
@@ -1412,15 +1419,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   /**
-   * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the targeted player
-   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster, and before a
-   * monster other than the one that holds), else the monster `keepOrPick` gives: the current one or a nearer one;
-   * then the hero walks up and attacks (a click on it). False when there was nothing to do.
+   * The touch Attack button (client.md §9.5), which only ever fights and never talks or uses, near a person or a quest
+   * object too (that is the Talk button, `interact`): the targeted player while the hero may hurt them, else in PK a
+   * hostile player (the duel opponent before any monster, and before a monster other than the one that holds), else the
+   * monster `keepOrPick` gives: the current one or a nearer one; then the hero walks up and attacks (a click on it).
+   * False when there was nothing to do.
    */
   const attack = (): boolean => {
-    if (dead) return false;
+    // An open dialogue is the player's to close: Attack neither closes it nor starts a fight behind it.
+    if (dead || quests.talk.peek()) return false;
     walk.interrupt();
-    if (quests.prompt.peek() && quests.interact(scene.player.x, scene.player.z)) return true;
     const duel = social.duelFoe() >= 0;
     if (hurtableTarget() && (!duel || targetSlot === social.duelFoe())) {
       strike(targetSlot);
@@ -2092,6 +2100,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     endgame.flood.nearAt(ownEntity.x, ownEntity.z);
     mapFrame.frame++;
     quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
+    const foe = targetSlot >= 0 ? slots[targetSlot] : null;
+    // A signal, written only when it flips: nothing allocates here.
+    const fighting =
+      scene.time < fightUntil ||
+      (foe != null &&
+        foe.kind === 'monster' &&
+        (foe.x - ownEntity.x) ** 2 + (foe.z - ownEntity.z) ** 2 < FIGHT_NEAR * FIGHT_NEAR);
+    if (fighting !== hud.fight.peek()) hud.fight.value = fighting;
     questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
     questGlow.end();
     if (targetSlot < 0) {
@@ -2499,7 +2515,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       handleClick(false);
     },
     layout,
-    interact: () => quests.interact(scene.player.x, scene.player.z),
+    interact: () => !dead && quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     inView,
     onScreen: () => inView() && view.groundPending === 0,

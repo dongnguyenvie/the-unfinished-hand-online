@@ -8,7 +8,9 @@ import { playRotated, rotatedFrame } from '../../app/rotated-mode';
 import { canFullscreen, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t } from '../../shared/i18n';
 import { copyPageLink, IN_APP_NAME, inAppBrowser, openInBrowserHref } from '../../shared/in-app-browser';
+import { hud } from '../world/hud-store';
 import { glyph } from '../world/icons';
+import { acted, echo, isTouch, onButton, quickTap } from '../world/quick-tap';
 import { Btn } from './economy-ui';
 import { appleTouch } from './install-guide';
 import { touchLabels } from './loot-filter';
@@ -24,7 +26,9 @@ const TAP_SLOP = 10;
 
 const PEN = '#3a2a1c';
 const ICONS = {
-  attack: glyph('sword', '#d64634', 'i-attack') + glyph('hands', '#e2bc82', 'i-talk'),
+  attack: glyph('sword', '#d64634', 'i-attack'),
+  talk: glyph('hands', '#e2bc82', 'i-talk'),
+  use: glyph('gem', '#e2bc82', 'i-use'),
   next: glyph('eye', '#e2bc82'),
   evade: glyph('step', PEN),
 };
@@ -178,36 +182,99 @@ export function TouchStick({ zone }: { zone: Zone }) {
 }
 
 /** Attack (or talk and use, when the prompt shows), next target and evade, inside `#hotbar` by the skill slots. */
+/**
+ * One of the round buttons. A finger acts on the press (`when: 'down'`, Attack, evade, next target) or on the lift
+ * (`'up'`, Talk / Use: a dialogue that opens under a finger still down would take its lift), through `quick-tap.ts`,
+ * since a tap beside a finger on the stick sends no click; a click with no press before it (keyboard, screen reader,
+ * mouse) acts as before.
+ */
+function Round({
+  cls,
+  label,
+  id,
+  svg,
+  run,
+  when,
+}: {
+  cls: string;
+  label: string;
+  id: string;
+  svg: string;
+  run: () => void;
+  when: 'down' | 'up';
+}) {
+  const tap = useRef(quickTap());
+  const down = useRef(false);
+  return (
+    <button
+      type="button"
+      class={cls}
+      aria-label={label}
+      data-testid={id}
+      onPointerDown={(e) => {
+        if (!isTouch(e)) return;
+        if (when === 'down') {
+          acted(tap.current);
+          run();
+        } else down.current = true;
+      }}
+      onPointerUp={(e) => {
+        if (!isTouch(e) || when !== 'up' || !down.current) return;
+        down.current = false;
+        if (!onButton(e)) return;
+        acted(tap.current);
+        run();
+      }}
+      onPointerCancel={() => {
+        down.current = false;
+      }}
+      onClick={() => {
+        if (!echo(tap.current)) run();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+}
+
+/** Attack with the next-target and evade buttons, and the Talk / Use button while the prompt shows (client.md §9.5). */
 export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
-  const talk = q?.prompt.value != null;
+  const prompt = q?.prompt.value ?? null;
   return (
     <>
-      <button
-        type="button"
-        class={`slot act ${talk ? 'talk' : ''}`}
-        aria-label={talk ? TEXT.use : TEXT.attack}
-        data-testid="touch-attack"
-        onClick={() => zone()?.attack()}
-        onContextMenu={(e) => e.preventDefault()}
-        dangerouslySetInnerHTML={{ __html: ICONS.attack }}
+      <Round
+        cls="slot act"
+        label={TEXT.attack}
+        id="touch-attack"
+        svg={ICONS.attack}
+        when="down"
+        run={() => zone()?.attack()}
       />
-      <button
-        type="button"
-        class="slot next"
-        aria-label={TEXT.next}
-        data-testid="touch-next"
-        onClick={() => zone()?.cycleTarget(1)}
-        onContextMenu={(e) => e.preventDefault()}
-        dangerouslySetInnerHTML={{ __html: ICONS.next }}
+      {prompt ? (
+        <Round
+          cls={`slot use ${hud.fight.value ? 'fight' : ''}`}
+          label={TEXT.use}
+          id="touch-use"
+          svg={prompt.use ? ICONS.use : ICONS.talk}
+          when="up"
+          run={() => zone()?.interact()}
+        />
+      ) : null}
+      <Round
+        cls="slot next"
+        label={TEXT.next}
+        id="touch-next"
+        svg={ICONS.next}
+        when="down"
+        run={() => zone()?.cycleTarget(1)}
       />
-      <button
-        type="button"
-        class="slot evade"
-        aria-label={TEXT.evade}
-        data-testid="touch-evade"
-        onClick={() => zone()?.evade()}
-        onContextMenu={(e) => e.preventDefault()}
-        dangerouslySetInnerHTML={{ __html: ICONS.evade }}
+      <Round
+        cls="slot evade"
+        label={TEXT.evade}
+        id="touch-evade"
+        svg={ICONS.evade}
+        when="down"
+        run={() => zone()?.evade()}
       />
     </>
   );

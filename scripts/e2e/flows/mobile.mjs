@@ -1855,8 +1855,7 @@ export default {
     });
 
     await c.step('Attack with no target picks the nearest monster and fights it', async ({ shot }) => {
-      // Out of a patrolling guard's reach: with a talk prompt up, Attack talks (E) instead, and the talk is a
-      // full-screen sheet over the Attack button.
+      // Out of a patrolling guard's reach, so no talk prompt (and no Talk/Use button) is up beside the fight.
       await c.debug.op(a.id, 'teleport', { x: FIELD.x + 30, z: FIELD.z });
       await sleep(1500);
       await c.debug.op(a.id, 'god', { on: true });
