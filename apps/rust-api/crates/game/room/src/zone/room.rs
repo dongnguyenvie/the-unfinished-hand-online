@@ -645,10 +645,7 @@ impl ZoneRoom {
         if s.state == SlotState::Live {
             s.link = Link::Disconnected { since: t };
             let avatar = s.avatar;
-            self.world.apply(&[ZoneCommand {
-                avatar,
-                kind: ZoneCommandKind::Stop,
-            }]);
+            self.world.unattended(avatar);
         }
     }
 
@@ -745,10 +742,7 @@ impl ZoneRoom {
                 since: t.wrapping_sub(grace),
             };
             let avatar = s.avatar;
-            self.world.apply(&[ZoneCommand {
-                avatar,
-                kind: ZoneCommandKind::Stop,
-            }]);
+            self.world.unattended(avatar);
         }
     }
 

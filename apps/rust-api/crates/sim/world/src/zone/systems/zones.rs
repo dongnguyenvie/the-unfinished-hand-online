@@ -5,7 +5,9 @@
 //! and the room saves it and hands it to the API. Heap-free after [`ZonesState::new`].
 //!
 //! An avatar that arrives standing in a gate, door or exit must step out of it first
-//! ([`Transit::armed`]), so an arrival never bounces straight back.
+//! ([`Transit::armed`]), so an arrival never bounces straight back. A dungeon door asks the avatar
+//! to stand still in it for [`DOOR_STILL_S`] ([`DoorWait`]): one walked through on the road (doors
+//! stand on road crossings) leaves nobody in a dungeon.
 
 use rb_sim_math::len2;
 
@@ -34,6 +36,11 @@ pub const RAID_MIN: u16 = 6;
 const FIND_RADIUS: i32 = 32;
 /// An avatar this far from where its channel started has moved.
 const RECALL_SLACK: f32 = 0.25;
+/// Seconds an avatar stands still in a dungeon door before it goes in.
+pub const DOOR_STILL_S: f32 = 2.0;
+/// Seconds of standing still in a door before the checks run and the client is told
+/// ([`door_wait::STARTED`]): a stop on the way through says nothing.
+pub const DOOR_NOTICE_S: f32 = 0.4;
 
 /// Where an avatar goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,6 +146,14 @@ pub mod refused {
     pub const NO_GOLD: u8 = 13;
 }
 
+/// The steps of a wait in a dungeon door (`ZoneEvent::flags` of [`ZoneEventKind::DoorWait`]).
+pub mod door_wait {
+    /// The avatar moved, stepped out or got into a fight before it went in.
+    pub const CANCELLED: u8 = 0;
+    /// The avatar stood still in a door it may use: it goes in after `value` milliseconds.
+    pub const STARTED: u8 = 1;
+}
+
 /// The steps of a paid jump (`ZoneEvent::flags` of [`ZoneEventKind::Recall`]).
 pub mod recall {
     /// Moving, a fight or death broke the channel. Nothing was paid.
@@ -160,6 +175,16 @@ pub struct Recall {
     at: (u32, u32),
 }
 
+/// An avatar standing in the door of site `site`, still since tick `since` at the point whose
+/// bits are `at`; `told` once [`door_wait::STARTED`] went out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DoorWait {
+    pub site: u16,
+    pub since: u64,
+    at: (u32, u32),
+    pub told: bool,
+}
+
 /// Transfer state of one avatar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Transit {
@@ -171,6 +196,8 @@ pub struct Transit {
     pub travel: Option<(i8, i8)>,
     /// A paid jump being channelled.
     pub recall: Option<Recall>,
+    /// Standing in a dungeon door.
+    pub door: Option<DoorWait>,
     /// A transfer was raised: the avatar is frozen until the room takes it out.
     pub leaving: bool,
 }
@@ -341,6 +368,7 @@ pub fn run(w: &mut ZoneWorld) {
         let travel = w.zones.per[a].travel.take();
         if w.avatars.life[a].dead {
             cancel_recall(w, a);
+            cancel_door(w, a);
             super::endgame::drop_op(w, a);
             continue;
         }
@@ -359,15 +387,19 @@ pub fn run(w: &mut ZoneWorld) {
         }
         let (x, z) = (w.avatars.mv[a].x, w.avatars.mv[a].z);
         let at = trigger_at(w, x, z);
-        let t = &mut w.zones.per[a];
-        if !t.armed {
-            t.armed = at.is_none();
+        if !w.zones.per[a].armed {
+            // Turned back while it waited in a door (a refused jump): the door lets go of it too.
+            cancel_door(w, a);
+            w.zones.per[a].armed = at.is_none();
             continue;
+        }
+        if !matches!(at, Some(Trigger::Door(_))) {
+            cancel_door(w, a);
         }
         match at {
             None => {}
             Some(Trigger::Gate(g)) => gate(w, a, g),
-            Some(Trigger::Door(site)) => door(w, a, site),
+            Some(Trigger::Door(site)) => wait_in_door(w, a, site),
             Some(Trigger::Exit) => exit(w, a),
         }
     }
@@ -453,20 +485,98 @@ fn mirrored(t: &ZoneTerrain, side: GateSide, gx: f32, gz: f32) -> (f32, f32) {
     }
 }
 
-fn door(w: &mut ZoneWorld, a: usize, site: u16) {
-    let Some(s) = w.terrain.sites().get(site as usize) else {
+/// Avatar `a` stands in the door of site `site`: it goes in once it has stood still there for
+/// [`DOOR_STILL_S`]. Moving starts the count again; the checks run, and the client hears of it,
+/// after [`DOOR_NOTICE_S`] of standing still. A fight in the door and the channel of a paid jump
+/// are no wait to go in: the count starts after them.
+fn wait_in_door(w: &mut ZoneWorld, a: usize, site: u16) {
+    if w.zones.per[a].recall.is_some() || progression::in_combat(w, a) {
+        cancel_door(w, a);
+        return;
+    }
+    let mv = w.avatars.mv[a];
+    let input = w.avatars.act[a].input;
+    let here = (mv.x.to_bits(), mv.z.to_bits());
+    let fresh = DoorWait {
+        site,
+        since: w.tick,
+        at: here,
+        told: false,
+    };
+    let Some(wait) = w.zones.per[a].door.filter(|d| d.site == site) else {
+        cancel_door(w, a);
+        w.zones.per[a].door = Some(fresh);
         return;
     };
-    let theme = match s.delve {
-        Some(d) => d as u8,
-        None => return,
-    };
+    let moved = len2(
+        mv.x - f32::from_bits(wait.at.0),
+        mv.z - f32::from_bits(wait.at.1),
+    ) > RECALL_SLACK * RECALL_SLACK;
+    if moved || input.move_x != 0.0 || input.move_z != 0.0 {
+        cancel_door(w, a);
+        w.zones.per[a].door = Some(fresh);
+        return;
+    }
+    let hz = f32::from(w.cfg.tick_hz);
+    let still = w.tick.saturating_sub(wait.since);
+    let enter = (DOOR_STILL_S * hz).ceil() as u64;
+    if still >= enter {
+        w.zones.per[a].door = None;
+        if door_open(w, a, site).is_some() {
+            door(w, a, site);
+        }
+        return;
+    }
+    if !wait.told && still >= (DOOR_NOTICE_S * hz).ceil() as u64 {
+        if door_open(w, a, site).is_none() {
+            // Turned back (the toast says why); `armed` waits for a step out of the door.
+            w.zones.per[a].door = None;
+            return;
+        }
+        let left_ms = ((enter - still) as f32 * 1000.0 / hz) as u32;
+        door_event(w, a, door_wait::STARTED, left_ms);
+        if let Some(d) = w.zones.per[a].door.as_mut() {
+            d.told = true;
+        }
+    }
+}
+
+/// The player of avatar `a` is gone (a lost link): a door does not take in an avatar that only
+/// stands there because nobody moves it. Back in play, it steps out of the door and in again.
+pub(crate) fn unattended(w: &mut ZoneWorld, a: usize) {
+    if let Some(t) = w.zones.per.get_mut(a) {
+        t.door = None;
+        t.armed = false;
+    }
+}
+
+/// Drops avatar `a`'s wait in a door, telling the client when it had been told it began.
+fn cancel_door(w: &mut ZoneWorld, a: usize) {
+    if w.zones.per[a].door.take().is_some_and(|d| d.told) {
+        door_event(w, a, door_wait::CANCELLED, 0);
+    }
+}
+
+fn door_event(w: &mut ZoneWorld, a: usize, step: u8, value: u32) {
+    let mv = w.avatars.mv[a];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::DoorWait, a as u16, NONE)
+            .at(mv.x, mv.z)
+            .value(value)
+            .flags(step),
+    );
+}
+
+/// The theme of the dungeon behind site `site` when avatar `a` may go in; else `None`, after the
+/// refusal (level or chapter) went out.
+fn door_open(w: &mut ZoneWorld, a: usize, site: u16) -> Option<u8> {
+    let theme = w.terrain.sites().get(site as usize)?.delve? as u8;
     let (zx, zz) = w.terrain.zone_coords();
     let def = zone_def(w.db, zx, zz);
     let need = def.map_or(1, |d| d.min_level.max(1));
     if w.avatars.sheet[a].level < need {
         refuse(w, a, refused::LEVEL, u32::from(need));
-        return;
+        return None;
     }
     if let Some(ch) = def
         .and_then(|d| d.chapter)
@@ -475,9 +585,23 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
         // The quest log's flag (P15): a chapter done this session opens the door at once.
         if !super::quests::story_flag(w, a, ch.done_flag.index()) {
             refuse(w, a, refused::CHAPTER, u32::from(ch.number));
-            return;
+            return None;
         }
     }
+    Some(theme)
+}
+
+/// Avatar `a` goes into the dungeon behind site `site` (its party's, or the raid's).
+fn door(w: &mut ZoneWorld, a: usize, site: u16) {
+    let Some(theme) = w
+        .terrain
+        .sites()
+        .get(site as usize)
+        .and_then(|s| s.delve)
+        .map(|d| d as u8)
+    else {
+        return;
+    };
     let party = w.avatars.party[a];
     let members = if party == 0 {
         1
@@ -623,6 +747,8 @@ fn jump(w: &mut ZoneWorld, a: usize, zx: i32, zz: i32) {
             act.pursue = false;
             skills::clear_queue(w, a);
             progression::want_stand(w, a);
+            // The jump was asked for last: it takes over from a door's wait, with its own notice.
+            w.zones.per[a].door = None;
             recall_event(w, a, recall::STARTED, fare);
         }
     }
@@ -726,6 +852,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: Zone
     t.leaving = true;
     t.travel = None;
     t.recall = None;
+    t.door = None;
     w.zones.outs.push(TransferOut {
         avatar: a as u16,
         target,
@@ -766,12 +893,23 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         }
         let t = &w.zones.per[a];
         h.u64(t.ways);
-        h.u32(u32::from(t.armed) | u32::from(t.leaving) << 1 | u32::from(t.recall.is_some()) << 2);
+        h.u32(
+            u32::from(t.armed)
+                | u32::from(t.leaving) << 1
+                | u32::from(t.recall.is_some()) << 2
+                | u32::from(t.door.is_some()) << 3,
+        );
         if let Some(r) = t.recall {
             h.u32(u32::from(r.zx as u8) | u32::from(r.zz as u8) << 8);
             h.u64(r.until);
             h.u32(r.at.0);
             h.u32(r.at.1);
+        }
+        if let Some(d) = t.door {
+            h.u32(u32::from(d.site) | u32::from(d.told) << 16);
+            h.u64(d.since);
+            h.u32(d.at.0);
+            h.u32(d.at.1);
         }
     }
 }
@@ -797,6 +935,7 @@ pub(crate) fn relocate(w: &mut ZoneWorld, a: usize, x: f32, z: f32) -> bool {
     transit.armed = false;
     transit.travel = None;
     transit.recall = None;
+    transit.door = None;
     true
 }
 
@@ -959,6 +1098,93 @@ mod tests {
         assert_eq!(seen, vec![recall::CANCELLED]);
         assert_eq!(gold(&w, a), 10_000);
         assert!(w.transit(a).is_some_and(|t| t.recall.is_none()));
+    }
+
+    /// An avatar, every chapter done, standing in a dungeon door of `ow:0:0` it walked into.
+    fn in_a_door() -> (ZoneWorld, u16) {
+        let (mut w, a) = afield();
+        let mut log = crate::zone::systems::quests::QuestLog::new();
+        for ch in content().db.chapters.rows() {
+            log.flags.set(ch.done_flag.index());
+        }
+        w.set_quests(a, &log);
+        let door = w.terrain.sites().iter().find(|s| s.delve.is_some());
+        let [x, z] = door.map(|s| s.door).unwrap_or_default();
+        let mv = &mut w.avatars.mv[usize::from(a)];
+        (mv.x, mv.z) = (x, z);
+        w.zones.per[usize::from(a)].armed = true;
+        w.tick();
+        assert!(w.transit(a).is_some_and(|t| t.door.is_some()));
+        (w, a)
+    }
+
+    /// Runs `s` seconds: the `DoorWait` steps and the number of transfers seen.
+    fn run_for(w: &mut ZoneWorld, s: f32) -> (Vec<u8>, usize) {
+        let (mut steps, mut outs) = (Vec::new(), 0);
+        for _ in 0..(s * f32::from(w.cfg.tick_hz)).ceil() as u32 {
+            w.tick();
+            steps.extend(events(w, ZoneEventKind::DoorWait));
+            outs += w.transfers().len();
+        }
+        (steps, outs)
+    }
+
+    #[test]
+    fn a_fight_in_a_door_holds_the_wait_until_it_is_over() {
+        let (mut w, a) = in_a_door();
+        assert_eq!(run_for(&mut w, 1.0), (vec![door_wait::STARTED], 0));
+        combat::damage_avatar(&mut w, usize::from(a), 1, NONE, Element::Physical, 0);
+        let fight = progression::OUT_OF_COMBAT_S as f32 - 0.5;
+        assert_eq!(run_for(&mut w, fight), (vec![door_wait::CANCELLED], 0));
+        // Over: the two seconds run from here.
+        assert_eq!(run_for(&mut w, DOOR_STILL_S), (vec![door_wait::STARTED], 0));
+        assert_eq!(run_for(&mut w, 1.0), (vec![], 1));
+    }
+
+    #[test]
+    fn a_paid_jump_from_a_door_is_not_cut_short_by_the_dungeon() {
+        let (mut w, a) = in_a_door();
+        travel(&mut w, a);
+        assert_eq!(events(&w, ZoneEventKind::Recall), vec![recall::STARTED]);
+        let cast = content().db.progression.waystone.cast_s as f32;
+        let mut done = false;
+        for _ in 0..=(cast * f32::from(w.cfg.tick_hz)) as u32 {
+            w.tick();
+            assert!(w.transfers().is_empty());
+            assert!(events(&w, ZoneEventKind::DoorWait).is_empty());
+            done |= events(&w, ZoneEventKind::Recall) == vec![recall::DONE];
+        }
+        assert!(done, "the jump was made");
+    }
+
+    #[test]
+    fn a_door_does_not_take_an_avatar_whose_player_is_gone() {
+        let (mut w, a) = in_a_door();
+        w.unattended(a);
+        assert_eq!(run_for(&mut w, DOOR_STILL_S * 2.0), (vec![], 0));
+        // Stepping out arms the door again.
+        let i = usize::from(a);
+        let door = w.avatars.mv[i].x;
+        w.avatars.mv[i].x = door + 20.0;
+        w.tick();
+        w.avatars.mv[i].x = door;
+        assert_eq!(
+            run_for(&mut w, DOOR_STILL_S + 0.5),
+            (vec![door_wait::STARTED], 1)
+        );
+    }
+
+    #[test]
+    fn the_state_hash_covers_a_wait_in_a_door() {
+        let (mut w, a) = in_a_door();
+        let hash = |w: &ZoneWorld| {
+            let mut h = crate::StateHasher::new();
+            hash_state(&mut h, w);
+            h.finish()
+        };
+        let waiting = hash(&w);
+        w.zones.per[usize::from(a)].door = None;
+        assert_ne!(hash(&w), waiting);
     }
 
     #[test]

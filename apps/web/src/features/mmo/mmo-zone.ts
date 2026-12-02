@@ -174,6 +174,8 @@ const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
 /** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
 const ZEV_RECALL = 48;
+/** Our hero stands still in a dungeon door (`zones::door_wait`): `flags` 1 it goes in after `value` ms, 0 cancelled. */
+const ZEV_DOOR_WAIT = 49;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -903,6 +905,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           showToast(t('zone.recall.done', { gold: value }), '', 2.5);
         } else {
           showToast(t('zone.recall.cancelled'), '', 2.5);
+        }
+      } else if (kind === ZEV_DOOR_WAIT && actor === ownId) {
+        // A dungeon door takes an avatar in only after it stands still in it (`zones::DOOR_STILL_S`).
+        if (flags === 1) {
+          const seconds = Math.max(1, Math.round(value / 1000));
+          showToast(t('zone.door.enter', { seconds }), '', value / 1000);
+        } else {
+          showToast(t('zone.door.cancelled'), '', 1.5);
         }
       } else if (kind === ZEV_MEDITATION && actor === ownId) {
         showToast(t(value === 1 ? 'toast.meditation.start' : 'toast.meditation.stop'), '', 2.5);
