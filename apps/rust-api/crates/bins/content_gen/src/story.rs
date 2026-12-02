@@ -39,6 +39,8 @@ export interface StoryObjective {
   object: number;
   puzzle: number;
   map: boolean;
+  /** A `kill_player` that counts only players of another house. */
+  enemyHouse: boolean;
 }
 export interface StoryStage {
   /** The stage id: its optional hint is `quest.<quest>.hint.<id>` (content/README.md). */
@@ -309,6 +311,7 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u
     let mut npc = -1_i64;
     let mut object = -1_i64;
     let mut puzzle = -1_i64;
+    let mut enemy_house = false;
     let monster = |i: usize| db.monsters.get(i).map_or(String::new(), |d| d.key.clone());
     let kind = match &o.kind {
         O::Kill(t) => {
@@ -325,7 +328,10 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u
             }
             "kill"
         }
-        O::KillPlayer { .. } => "kill_player",
+        O::KillPlayer { enemy_house: other } => {
+            enemy_house = *other;
+            "kill_player"
+        }
         O::Collect { item: r, .. } => {
             (table, target) = item(db, *r);
             "collect"
@@ -383,8 +389,18 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u
             }
             "use_skill"
         }
-        O::Contribute { .. } => "contribute",
-        O::Reputation { .. } => "reputation",
+        O::Contribute { event } => {
+            table = "event";
+            target = db
+                .events
+                .get(event.index())
+                .map_or(String::new(), |d| d.key.clone());
+            "contribute"
+        }
+        O::Reputation { level_ge } => {
+            (table, target) = ("reputation", level_ge.to_string());
+            "reputation"
+        }
         O::Hold => "hold",
         O::Carry { cargo, .. } => {
             (table, target) = item(db, *cargo);
@@ -417,6 +433,7 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u
         "object": object,
         "puzzle": puzzle,
         "map": o.show_on_map,
+        "enemyHouse": enemy_house,
     })
 }
 

@@ -19,6 +19,7 @@ import {
   bountyLine,
   bountyReward,
   choiceRewards,
+  countText,
   fillSlots,
   npcName,
   objectiveLine,
@@ -63,7 +64,7 @@ function Objectives({ q, quest, live }: { q: Quests; quest: number; live: Active
             <li key={i} class={done ? 'done' : ''}>
               {done ? '✓ ' : ''}
               {bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o)}
-              {count > 1 ? ` (${done ? count : have}/${count})` : ''}
+              {countText(done ? count : have, count)}
             </li>
           );
         })}
@@ -346,7 +347,7 @@ function objectiveSummary(q: Quests, quest: number, live: ActiveQuest): string {
   const bounty = o.kind === 'bounty' ? q.bounties.value.get(quest) : undefined;
   const count = bounty?.need ?? o.count;
   const line = bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o);
-  return count > 1 ? `${line} (${Math.min(count, live.counters[i] ?? 0)}/${count})` : line;
+  return line + countText(Math.min(count, live.counters[i] ?? 0), count);
 }
 
 export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void }) {

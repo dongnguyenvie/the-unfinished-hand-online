@@ -18,7 +18,8 @@ use rb_sim_world::zone::systems::pvp::{
     self, DECAY_S, DuelPhase, JAIL_DECAY_S, NameColour, PkMode, PvpOp, PvpRestore, VENDETTA_GOLD,
     VENDETTA_MS, refused as pvp_refused,
 };
-use rb_sim_world::zone::systems::quests::QuestLog;
+use rb_sim_world::zone::systems::quests::{QuestLog, QuestSlot};
+use rb_sim_world::zone::systems::skills::CastRequest;
 use rb_sim_world::zone::systems::spawner;
 use rb_sim_world::zone::systems::vendors::Goods;
 use rb_sim_world::zone::systems::zones::{EXIT_RANGE, entry_point, refused};
@@ -1121,4 +1122,111 @@ fn the_pvp_step_does_not_allocate() {
     assert_eq!(open.pvp(s[0]).unwrap().mode, PkMode::Guild);
     assert_eq!(open.pvp(s[1]).unwrap().duel.phase, DuelPhase::Fight);
     assert!(can(&open, s[0], s[1]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Critique Notice's reply (pk.json `critique_notice`)
+
+/// Avatar `a` casts its skills at `b` until `b` falls (at most 60 s).
+fn fell(w: &mut ZoneWorld, a: u16, b: u16) {
+    for i in 0..1200_u32 {
+        let mv = w.avatars().mv[b as usize];
+        w.apply(&[ZoneCommand {
+            avatar: a,
+            kind: ZoneCommandKind::Cast(CastRequest {
+                slot: (i % 5) as u8,
+                target: None,
+                point: Some((mv.x, mv.z)),
+            }),
+        }]);
+        w.tick();
+        if !events_of(w, ZoneEventKind::PkKill, a).is_empty() {
+            return;
+        }
+    }
+    panic!("the victim never fell");
+}
+
+#[test]
+fn the_critique_reply_counts_only_kills_inside_the_standing_stones() {
+    let quest = db().quests.find("critique_notice").expect("the quest") as u16;
+    let def = db().quests.get(usize::from(quest)).unwrap();
+    let reply = def.stages.iter().position(|s| s.key == "reply").unwrap() as u8;
+    let stones = db().areas.find("standing_stones").unwrap();
+    let area = db().areas.get(stones).unwrap();
+    let AreaShape::Circle { x: cx, z: cz, r } = area.shape else {
+        panic!("a circle");
+    };
+    let half = ZONE_HALF as f32;
+    let size = ZONE_SIZE as f32;
+    let t = ZoneTerrain::generate_overworld(
+        DEFAULT_WORLD_SEED,
+        ((cx + half) / size).floor() as i32,
+        ((cz + half) / size).floor() as i32,
+    );
+    // Open ground for two, inside the Stones or well outside them and every site.
+    let spot = |inside: bool| {
+        for i in -40..=40 {
+            for j in -40..=40 {
+                let (x, z) = (cx + i as f32 * 3.0, cz + j as f32 * 3.0);
+                let d = len2(x - cx, z - cz);
+                let placed = if inside {
+                    d < (r - 8.0) * (r - 8.0)
+                } else {
+                    d > (r + 20.0) * (r + 20.0)
+                };
+                let open = (-2..=3)
+                    .all(|dx| (-2..=2).all(|dz| t.is_walkable(x + dx as f32, z + dz as f32)));
+                let wild = t
+                    .sites()
+                    .iter()
+                    .all(|s| len2(s.x - x, s.z - z) > 50.0 * 50.0);
+                if placed && open && (inside || wild) {
+                    return (x, z);
+                }
+            }
+        }
+        panic!("no open ground");
+    };
+    for (inside, counted) in [(true, 1), (false, 0)] {
+        let mut w = world(&t);
+        w.set_zone(area.zone);
+        let (x, z) = spot(inside);
+        let a = w.join_avatar(&sheet(60), x, z).unwrap();
+        let b = w.join_avatar(&sheet(25), x + 1.5, z).unwrap();
+        w.tick();
+        let mut log = QuestLog {
+            house: 0,
+            ..QuestLog::default()
+        };
+        log.slots[0] = QuestSlot {
+            quest,
+            stage: reply,
+            ..QuestSlot::EMPTY
+        };
+        w.set_quests(a, &log);
+        set_log(&mut w, b, 1, 0);
+        // Inside, both stay in Peace: the war area is enough. Outside, both fight freely, so the
+        // kill is lawful there too (the victim was hostile).
+        let mode = if inside {
+            PkMode::Peace
+        } else {
+            PkMode::FreeKill
+        };
+        set_mode(&mut w, a, mode, 0);
+        set_mode(&mut w, b, mode, 0);
+        fell(&mut w, a, b);
+        // War inside, a hostile victim outside: lawful either way.
+        let why = if inside {
+            pvp::kill_reason::WAR
+        } else {
+            pvp::kill_reason::HOSTILE
+        };
+        assert_eq!(events_of(&w, ZoneEventKind::PkKill, a), vec![(0, why)]);
+        w.tick();
+        let slot = w.quests(a).unwrap().slots[0];
+        assert_eq!((slot.quest, slot.stage), (quest, reply));
+        assert_eq!(slot.counters[0], counted, "inside: {inside}");
+        assert_eq!(points(&w, a), 0);
+    }
 }

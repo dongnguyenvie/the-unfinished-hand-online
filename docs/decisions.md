@@ -1,5 +1,16 @@
 # Decisions
 
+## Critique Notice: a house is required, and the reply is fought at the Standing Stones (2026-12-02)
+
+A player delivered the letter and did not know what came next: the journal said only "Carry on", the `reply` kills had
+no area (against pk-and-war.md rule 2) and a player with no house could take a quest whose kills need two houses.
+
+- `critique_notice` now requires `house_is` sepia or graphite (before: not chalk). The requirement is read only when
+  the quest is accepted, so a quest already held stays.
+- `reply` is in `standing_stones` (a war area). A holder part-way keeps the count; further kills count only there.
+- The journal phrases `carry`, `kill_player`, `contribute` and `reputation` objectives, and shows no count for a house
+  war's 65535.
+
 ## Repeatable quests pay less xp: the board pays a share of the level, repeatables fall by level band (2026-12-02)
 
 The owner: quests level players too fast, and there should be more grinding. The warden's board was the main leak: its
