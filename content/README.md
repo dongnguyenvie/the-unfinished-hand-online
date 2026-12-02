@@ -276,7 +276,11 @@ calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes th
 `xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `waystone` is
 `{fare_per_zone, cast_s}`: a jump from away from a waystone costs `fare_per_zone × zone distance × level` gold after
 a channel of `cast_s` seconds (§13.8). The compiler writes both numbers to `content-story.ts`, so the map shows the
-same price. `cup` is
+same price. `repeat_xp` is the xp of everything that comes back (mmo.md §12.6b): `bands` (`[{levels: [first, last],
+mul}]`, every level once, `mul` in 0–1) multiplies the xp of bounties, quests with a `repeat` and event tiers (never
+gold, items or a one-time quest), and `board` (`{per_day, counter}`) is how many finished bounties a day pay xp and the
+daily character counter that holds them. The compiler writes the bands to `content-ids.ts` for the reward previews.
+`cup` is
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
 `{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
 
@@ -552,7 +556,8 @@ drips, gold: [lo, hi], mat, chests, gems: [lo, hi]}` is a treasure creature's lo
   scales like the normal gold roll), at most `drips` while it lives; each player who earns the kill gets the normal
   roll, `chests` chest rolls at its level and `gems` first-grade gems into the gem pouch.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
-  and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
+  (`need`), `xp_pct` (the share of the level it pays, at most `quest_xp_k`, times the `repeat_xp` band) and a gold
+  formula (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.
 - **Puzzles**: `{id, kind (order | toggle | plates | match | quiz), area, elements: [{object, at}] (≤ 32), solution,
 reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {len}}` (drawn per owner). `order`:

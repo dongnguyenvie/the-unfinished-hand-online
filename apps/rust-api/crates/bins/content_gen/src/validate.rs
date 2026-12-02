@@ -450,6 +450,30 @@ fn progression(cx: &mut Ctx) {
                 .to_owned(),
         );
     }
+    let mut next = 1_u16;
+    let ok = p.repeat_xp.bands.iter().all(|b| {
+        let [lo, hi] = b.levels.map(u16::from);
+        let fits = lo == next && hi >= lo && (0.0..=1.0).contains(&b.mul);
+        next = hi + 1;
+        fits
+    });
+    if !ok || next != u16::from(p.level_cap) + 1 {
+        cx.errs.push(format!(
+            "content/progression.json: repeat_xp.bands cover levels 1..={} in order, each `mul` in 0..=1",
+            p.level_cap
+        ));
+    }
+    if let Some(b) = &p.repeat_xp.board {
+        let daily = cx.db.counters.get(b.counter.index()).is_some_and(|c| {
+            c.scope == FlagScope::Character && c.reset == CounterReset::Daily && c.max >= b.per_day
+        });
+        if b.per_day == 0 || !daily {
+            cx.errs.push(
+                "content/progression.json: repeat_xp.board names a daily character counter whose max is at least per_day (> 0)"
+                    .to_owned(),
+            );
+        }
+    }
     for (i, z) in cx.db.zones.rows().iter().enumerate() {
         if z.band[0] > z.band[1] || z.band[1] > p.level_cap {
             cx.err(
@@ -2184,6 +2208,14 @@ fn bounties(cx: &mut Ctx) {
                 i,
                 &b.key,
                 "the target pool is empty (or `back` ≥ its size, or `width` 0)",
+            );
+        }
+        if !(0.0..=db.progression.quest_xp_k).contains(&b.xp_pct) {
+            cx.err(
+                Kind::Bounty,
+                i,
+                &b.key,
+                format!("xp_pct {} is not in 0..=quest_xp_k", b.xp_pct),
             );
         }
     }

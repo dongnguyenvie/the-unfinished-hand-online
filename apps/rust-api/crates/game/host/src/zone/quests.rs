@@ -593,10 +593,14 @@ mod tests {
         let content = content();
         let db = &content.db;
         let kit = db.counters.find("mottram_kit_today").unwrap();
+        // The board's daily xp limit (`progression.json`) rides in the same record.
+        let board = db.progression.repeat_xp.board.unwrap();
+        let paid = board.counter.index();
         let title = db.titles.find("errand_runner").unwrap();
         let noon = 20_005 * DAY_MS + DAY_MS / 2;
         let mut log = QuestLog::new();
         log.counter_add(kit, 1, CounterReset::Daily, 1, noon);
+        log.counter_add(paid, 5, CounterReset::Daily, board.per_day, noon);
         log.titles.set(title);
 
         let mut prior = JourneyDto::default();
@@ -607,6 +611,7 @@ mod tests {
         assert_eq!(saved.counters["a_later_counter"], (4, 7));
         assert_eq!(saved.titles, ["errand_runner", "a_later_title"]);
 
+        assert_eq!(saved.counters["board_xp_today"].0, board.per_day);
         let (value, period) = saved.counters["mottram_kit_today"];
         let mut loaded = QuestLog::new();
         loaded.counters[kit] = value;

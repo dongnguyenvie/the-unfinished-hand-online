@@ -1,5 +1,30 @@
 # Decisions
 
+## Repeatable quests pay less xp: the board pays a share of the level, repeatables fall by level band (2026-12-02)
+
+The owner: quests level players too fast, and there should be more grinding. The warden's board was the main leak: its
+formulas grew with the level and the count, so a cull was worth about 45 % of a level at every level, with no limit a
+day. The other repeatables paid the same share at 95 as at 20. Rules: mmo.md §12.6b, grind.md §1.
+
+- **The board pays `xp_pct`** of the level at which the bounty is taken: cull and gather 0.08, elder 0.12, scout 0.06,
+  delve 0.15. Gold is as before. Design text said 3 bounties a day; five pay xp, later ones pay gold only.
+- **One multiplier table, not a row per band.** `repeat_xp.bands` in `progression.json` covers bounties, quests with a
+  `repeat` and event tiers: 1.0 / 0.7 / 0.45 / 0.3 / 0.15 for 1–19 / 20–44 / 45–69 / 70–84 / 85–99. A full day sums to
+  about 1.35 / 0.86 / 0.57 / 0.29 levels from 20 up (it was about 2.4 at every level) against targets of 1.2 / 0.8 / 0.5 /
+  0.25; without the party sitting it is within 6 % of them, so the values were not tuned further.
+- **The limit is a daily character counter** (`board_xp_today`), which the quest log already saves and resets at 00:00
+  UTC: no migration and no wire change. The journal's bounty rows already carry the xp, so the server sends what will be
+  paid (0 after the limit) and the board says why.
+- **Old saves.** A bounty pays the smaller of its stored xp and the rule's share at the hand-in. One taken at 19 and
+  handed in at 20 therefore pays the 20–44 share.
+- **Flat event xp became a share.** Spillover paid 80/200 and the Inkwell 150/300, up to 46 % and 69 % of level 5. They now
+  pay 0.02/0.05 and 0.04/0.08 of a level: less than before up to about level 25, and 1 to 3 % of a level more above it. The
+  Gutter's 2000 and the notice's 300 stay flat (they are small at their levels) and take the multiplier.
+- **Nobody is stuck.** With the story, its side quests and the kills they ask for, the main story's gates leave 9.0 (level
+  4), 2.7 (5), 1.7 (6), 5.6 (7), 9.4 (9) and 0.8 (10) minutes of hunting by the model of `pace.rs`. The story alone leaves 10.3
+  at level 4 and 12.0 at level 9.
+- `CONTENT_FORMAT_VERSION` 37 (`BountyDef.xp` is `xp_pct`, `Progression.repeat_xp`).
+
 ## Auto-walk skips gates on cut-off land; The Hips' walk cairn moved ashore (2026-12-02)
 
 The owner: the main quest `m6_09_not_him` marks a spot across the sea from Hearthmere, and auto-walk never got there.

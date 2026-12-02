@@ -34,5 +34,11 @@
     "scope": "character",
     "reset": "never",
     "max": 50
+  },
+  {
+    "id": "board_xp_today",
+    "scope": "character",
+    "reset": "daily",
+    "max": 5
   }
 ]

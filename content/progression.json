@@ -3,6 +3,16 @@
   "xp_base": 36,
   "xp_exp": 1.55,
   "quest_xp_k": 0.6,
+  "repeat_xp": {
+    "bands": [
+      { "levels": [1, 19], "mul": 1.0 },
+      { "levels": [20, 44], "mul": 0.7 },
+      { "levels": [45, 69], "mul": 0.45 },
+      { "levels": [70, 84], "mul": 0.3 },
+      { "levels": [85, 99], "mul": 0.15 }
+    ],
+    "board": { "per_day": 5, "counter": "board_xp_today" }
+  },
   "mastery": {
     "cap": 300,
     "growth": 1.05

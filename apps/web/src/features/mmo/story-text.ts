@@ -144,19 +144,34 @@ export function bountyLine(c: ContentText, kind: string, target: number): string
   }
 }
 
-export const bountyReward = (b: { xp: number; gold: number }): string =>
-  `${t('quest.reward.xp', { n: b.xp })} · ${t('quest.reward.gold', { n: b.gold })}`;
+/** What a bounty pays now, as the server says: no xp once the board's xp of the day is used up. */
+export const bountyReward = (b: { xp: number; gold: number }): string => {
+  const gold = t('quest.reward.gold', { n: b.gold });
+  return b.xp > 0 ? `${t('quest.reward.xp', { n: b.xp })} · ${gold}` : gold;
+};
 
-/** The reward lines of a quest, for the preview. `xpToNext` turns a share of a level into a number. */
-export function rewardLine(c: ContentText, r: Reward, xpToNext: number): string {
+/** What turns a quest's xp reward into the number this hero gets. */
+export interface XpRule {
+  /** The xp the hero's next level costs (`xp_pct` is a share of it). */
+  next: number;
+  /** The hero's band multiplier on the xp of repeatable quests (`content/progression.json` `repeat_xp`). */
+  repeat: number;
+}
+
+export const repeatXp = (level: number): number =>
+  (content.REPEAT_XP.find(([last]) => level <= last) ?? content.REPEAT_XP.at(-1))?.[1] ?? 1;
+
+/** One reward line of quest `q`, for the preview. */
+export function rewardLine(c: ContentText, q: Quest, r: Reward, xp: XpRule): string {
+  const mul = q.repeat === 'once' ? 1 : xp.repeat;
   const name = r.target ? text(c, `${r.table}.${r.target}.name`) : '';
   let line: string;
   switch (r.kind) {
     case 'xp':
-      line = t('quest.reward.xp', { n: r.n });
+      line = t('quest.reward.xp', { n: Math.round(r.n * mul) });
       break;
     case 'xp_pct':
-      line = t('quest.reward.xp', { n: Math.round(r.n * xpToNext) });
+      line = t('quest.reward.xp', { n: Math.round(r.n * xp.next * mul) });
       break;
     case 'gold':
       line = t('quest.reward.gold', { n: r.n });
@@ -189,9 +204,9 @@ export function rewardLine(c: ContentText, r: Reward, xpToNext: number): string 
 }
 
 /** The reward lines a quest shows up front (flags are not said; `choose` lists are offered apart). */
-export function rewardLines(c: ContentText, q: Quest, xpToNext: number): string[] {
+export function rewardLines(c: ContentText, q: Quest, xp: XpRule): string[] {
   return q.rewards.flatMap((r) => {
-    const line = rewardLine(c, r, xpToNext);
+    const line = rewardLine(c, q, r, xp);
     return line ? [line] : [];
   });
 }

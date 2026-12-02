@@ -1189,6 +1189,7 @@ export const en = {
   'quest.board.title': 'Warden’s board',
   'quest.board.open': 'Read the board',
   'quest.board.empty': 'Nothing is posted for you here.',
+  'quest.board.noXp': 'You have earned all of today’s xp from the board. Bounties still pay gold.',
   'quest.board.take': 'Take it',
   'quest.board.back': 'Back',
   'quest.bounty.cull': 'Hunt {target}',

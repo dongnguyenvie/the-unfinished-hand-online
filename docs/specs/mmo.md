@@ -1560,7 +1560,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 | **Side quests** | `kind: side`, giver NPC, 1–3 stages |
 | **NPC chains** | `kind: chain`, `requires: quest_state(prev, done)`; same giver or a hand-off NPC; branching via `ByChoice` |
 | **Exploration** | `Discover`/`Reach` objectives (ports `discover.ts`: caches, standing stones, beacons, waystones); the reference's **Long Walk** (pay per new country) is an auto-given repeatable `explore` quest with `Discover(land)` |
-| **Bounties** | the warden's board (`bounties.ts`): a **template** quest family (`cull`, `gather`, `elder`, `scout`, `delve`) whose targets are filled at offer time by the ported offer functions (seeded by `hash(character, day, bounties_done)`) into the slot's counters and params |
+| **Bounties** | the warden's board (`bounties.ts`): a **template** quest family (`cull`, `gather`, `elder`, `scout`, `delve`) whose targets are filled at offer time by the ported offer functions (seeded by `hash(character, day, bounties_done)`) into the slot's counters and params. Its xp is a share of the level (`xp_pct`) when it is taken; the first 5 finished in a game day pay xp, later ones gold only (§12.6b) |
 | **Escort** | `Escort` objective + personal/party spawn + `fail_if` npc dead (§12.4) |
 | **Puzzle** | `Puzzle` / ordered `Interact` objectives (§12.4) |
 | **Co-op / raid** | `group: Party{min}` / `Raid{min}`, raid instance, boss `Killed` |
@@ -1573,6 +1573,12 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 
 `rb_sim_world::zone::systems::quests` runs at tick step 10 (after the spawner):
 
+- **Repeatable xp.** `progression.json` `repeat_xp.bands` multiplies the xp (flat and `xp_pct`) of bounties, quests
+  with a `repeat` and event tiers by the avatar's level: 1.0 to 19, 0.7 to 44, 0.45 to 69, 0.3 to 84, 0.15 to 99. One-time
+  quests, gold and items are paid in full. `repeat_xp.board` names the daily character counter (`board_xp_today`) that
+  holds the board's paid bounties of the day. At the limit the journal's bounty rows carry 0 xp, and so does the
+  hand-in. A bounty pays the smaller of the xp it was filled with and the rule's share at the hand-in, so one from an old
+  save cannot pay its old amount.
 - **State.** Per avatar a `QuestLog` (fixed, `Copy`, ≈ 4 KiB): 25 `QuestSlot`s (quest, stage, state active or
   ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
   bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
@@ -1656,7 +1662,7 @@ no cellar story instance.
 `rb_bin_content_gen` (runs in `pnpm generate`; its outputs are gitignored like the contract, the source JSON is
 committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
 reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
-quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; no chain of
+quest, and a bounty's share, ≤ k × `xp_to_next(level)`); the repeatable-xp bands cover every level; dialogue choices with actions have a server-checkable condition; no chain of
 `start_dialogue` node actions leads back to itself (it would recurse in the sim); text keys exist
 in `text/en.json`, and the translations match it (§18.4). `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
 `CONTENT_HASH` is the FNV-1a 64 of `content.bin`'s body, in its header and in `content-ids.ts`, and the client and

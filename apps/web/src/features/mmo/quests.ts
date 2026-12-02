@@ -30,6 +30,7 @@ import {
   npcName,
   questTitle,
   rewardLines,
+  type XpRule,
   text,
   type Objective,
   type Quest,
@@ -398,7 +399,7 @@ export class Quests {
   }
 
   /** A `Quest` zone event of this avatar: `a` the stage or step, `b` a detail, `flags` a refusal. */
-  onEvent(code: number, quest: number, a: number, b: number, flags: number, xpToNext: number): void {
+  onEvent(code: number, quest: number, a: number, b: number, flags: number, xp: XpRule): void {
     const q = questAt(quest);
     const title = q ? questTitle(this.content, quest) : '';
     switch (code) {
@@ -418,7 +419,7 @@ export class Quests {
       case CODE.done: {
         const bounty = this.bounties.peek().get(quest);
         const lines =
-          q?.bounty && bounty ? bountyReward(bounty) : q ? rewardLines(this.content, q, xpToNext).join(' · ') : '';
+          q?.bounty && bounty ? bountyReward(bounty) : q ? rewardLines(this.content, q, xp).join(' · ') : '';
         showToast(t('quest.toast.done', { title }), lines, 5);
         if (this.picked.peek() === quest) this.picked.value = -1;
         break;
