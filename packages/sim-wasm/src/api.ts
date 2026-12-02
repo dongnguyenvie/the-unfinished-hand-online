@@ -297,6 +297,8 @@ export interface ZoneSimHandle extends SimHandle {
   /** Writes the zone's gates at `zone_gates_ptr` (`ZONE_GATE_FLOATS` each), reach from `(fx, fz)`; returns how many. */
   zone_gates(fx: number, fz: number): number;
   zone_gates_ptr(): number;
+  /** After `zone_gates`: whether the ground it flooded also leads to (x, z). */
+  zone_reached(x: number, z: number): boolean;
   zone_transfer_ptr(): number;
   /** After a close with code 2: fills `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`); false when none came. */
   zone_transfer(): boolean;

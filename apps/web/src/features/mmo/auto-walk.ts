@@ -149,6 +149,7 @@ export class AutoWalk {
   private reqId = 0;
   private asking = ASK_NONE;
   private wantGates = false;
+  private gatesId = 0;
   private pinX = 0;
   private pinZ = 0;
   /** Following: where the hero followed was last seen, and whether the walk is beside them. */
@@ -159,9 +160,12 @@ export class AutoWalk {
   /** `see` came this frame, and so the last frame (the online list's older rows then wait). */
   private seenNow = false;
   private seenLast = false;
-  /** The target zone's overworld cell (a gate leg leads towards it). */
+  /** The target zone's overworld cell (a gate leg leads towards it), and the land of it the target is on. */
   private goalX = 0;
   private goalZ = 0;
+  private goalLand = 0;
+  /** The target is in this zone: the gates were asked only to see whether its ground leads there. */
+  private inZone = false;
   /** The target's zone key ('' for this zone), for the probe. */
   private goalKey = '';
   /** A follow that left through a gate: its name, until when it picks up again (`resume`). */
@@ -287,13 +291,11 @@ export class AutoWalk {
     if (this.target?.follow) this.fail(line);
   }
 
-  /** Starts walking (or guiding) to `target`; `carried` goes on with a walk that came through a gate. */
-  go(target: WalkTarget, mode: WalkMode, carried = false): void {
+  /** Starts walking (or guiding) to `target`. */
+  go(target: WalkTarget, mode: WalkMode): void {
     const sink = this.sink;
     if (!sink) return;
     this.stop();
-    // The sides a walk found cut off hold for that walk only: they depend on where its hero stood.
-    if (!carried) this.zones.clearCuts();
     this.target = target;
     this.ended = '';
     this.mode = mode;
@@ -316,22 +318,38 @@ export class AutoWalk {
       return;
     }
     const follow = target.follow ? 'going' : '';
+    this.inZone = here;
     if (here) {
-      this.legX = target.x;
-      this.legZ = target.z;
-      this.legReach = target.reach;
-      this.toGate = false;
       this.hops = 0;
       this.state.value = { mode, label: target.label, via: '', zone: '', follow, hops: 0 };
-      this.ask(ASK_LEG, target.x, target.z);
+      // A zone cut in two by water: ask first whether the ground here leads to the target, or the way is through gates.
+      const cellIndex = this.cellOn ? this.zones.index(this.cellX, this.cellZ) : -1;
+      if (target.follow || !this.zones.split(cellIndex)) {
+        this.legToTarget(target);
+        return;
+      }
+      this.goalX = this.cellX;
+      this.goalZ = this.cellZ;
+      this.goalLand = this.zones.landAt(cellIndex, target.x, target.z);
     } else {
+      this.goalLand = this.zones.landAt(this.zones.index(this.goalX, this.goalZ), target.x, target.z);
       // The zones to cross, before the gates are asked: a level gate on the way stops it here.
-      if (!this.planZones(sink.level())) return;
-      this.wantGates = true;
+      if (!this.planZones(sink.level(), -1)) return;
       const hops = this.hops;
       this.state.value = { mode, label: target.label, via: '', zone: zoneLabel(this.text, key, key), follow, hops };
-      sink.send({ kind: 'gates', fx: this.heroX, fz: this.heroZ });
     }
+    this.wantGates = true;
+    this.gatesId = (this.gatesId + 1) >>> 0;
+    sink.send({ kind: 'gates', id: this.gatesId, fx: this.heroX, fz: this.heroZ, tx: target.x, tz: target.z });
+  }
+
+  /** The leg that ends at the target itself, over this zone's ground. */
+  private legToTarget(target: WalkTarget): void {
+    this.legX = target.x;
+    this.legZ = target.z;
+    this.legReach = target.reach;
+    this.toGate = false;
+    this.ask(ASK_LEG, target.x, target.z);
   }
 
   /** Walks to a quest mark (the zone map's, the tracker's, the guide arrow's). */
@@ -427,38 +445,42 @@ export class AutoWalk {
     this.sink?.guide.show(this.route, n);
   }
 
-  onGates(gates: Float32Array, count: number): void {
-    if (!this.wantGates || !this.target || !this.sink) return;
+  /** The zone's gates, with those the ground under the hero leads to, and whether it leads to the target (`goal`). */
+  onGates(id: number, gates: Float32Array, count: number, goal: boolean): void {
+    const target = this.target;
+    if (id !== this.gatesId || !this.wantGates || !target || !this.sink) return;
     this.wantGates = false;
     const zones = this.zones;
     const here = zones.index(this.cellX, this.cellZ);
-    // The sides of this zone with no gate lead nowhere, and those whose gates stand on ground the hero cannot walk to
-    // from here (across water) lead nowhere for this walk: the route goes round both.
-    let sides = 0;
-    let open = 0;
-    for (let i = 0; i < count; i++) {
-      const bit = sideBit(gates, i, this.cellX, this.cellZ);
-      sides |= bit;
-      if (reachable(gates, i)) open |= bit;
-    }
-    // No gate reached at all: the hero stood off the ground, and the flood knew nothing.
-    const known = open !== 0;
-    if (!known) open = sides;
-    for (let s = 0; s < 4; s++) {
-      if ((sides & (1 << s)) === 0) zones.closeSide(here, SIDE_DX[s] as number, SIDE_DZ[s] as number);
-      else if ((open & (1 << s)) === 0) zones.cutSide(here, SIDE_DX[s] as number, SIDE_DZ[s] as number);
+    // The land the hero stands on is the one its reached gates stand on; -1 when it has none.
+    let land = -1;
+    for (let i = 0; i < count && land < 0; i++) {
+      if ((gates[i * ZONE_GATE_FLOATS + 6] as number) !== 0) land = zones.gateLand(here, i);
     }
     const level = this.sink.level();
-    if (open !== 15 && !this.planZones(level)) return;
-    const d = zones.steps(here);
+    if (this.inZone) {
+      zones.plan(this.goalX, this.goalZ, this.goalLand, level);
+      if (goal || land < 0 || zones.steps(here, land) <= 0) {
+        this.legToTarget(target);
+        return;
+      }
+      // On the other side of the water: out through a gate and in through another. The target's zone has to be named, so
+      // the walk that comes through the first gate still knows it.
+      this.target = { ...target, zoneKey: this.boundKey };
+      this.goalKey = this.boundKey;
+    }
+    if (land < 0) {
+      this.fail(t('walk.toast.noWay'));
+      return;
+    }
+    if (!this.planZones(level, land)) return;
+    const d = this.hops;
     let best = -1;
     let bestD = Infinity;
     for (let i = 0; i < count; i++) {
+      // A gate on the hero's land, one nearer the target, into a zone the hero may enter; the nearest of those.
+      if (zones.gateLand(here, i) !== land || zones.stepsThrough(here, i, level) !== d - 1) continue;
       const o = i * ZONE_GATE_FLOATS;
-      const to = zones.index(gates[o + 3] as number, gates[o + 4] as number);
-      // A gate one zone nearer the target's, into a zone the hero may enter; the nearest of those to the hero.
-      if (to < 0 || zones.steps(to) !== d - 1 || !zones.enterable(to, level)) continue;
-      if (known && !reachable(gates, i)) continue;
       const gd = Math.hypot((gates[o] as number) - this.heroX, (gates[o + 1] as number) - this.heroZ);
       if (gd < bestD) {
         best = i;
@@ -501,7 +523,7 @@ export class AutoWalk {
       this.pendingT = inside ? this.pendingT + dt : 0;
       if (this.pendingT >= CARRY_DELAY) {
         this.pending = null;
-        this.go(pending, this.pendingMode, true);
+        this.go(pending, this.pendingMode);
       }
       return false;
     }
@@ -638,20 +660,20 @@ export class AutoWalk {
   }
 
   /**
-   * Plans the zones from here to the target's for a hero of `level`, and keeps the gates left (`hops`). False when
-   * there is no way: a zone on it the hero may not enter yet names its level, else "no way".
+   * Plans the gates from `land` of this zone (-1: not known yet) to the target's for a hero of `level`, and keeps how many
+   * are left (`hops`). False when there is no way: a zone on it the hero may not enter yet names its level, else "no way".
    */
-  private planZones(level: number): boolean {
+  private planZones(level: number, land: number): boolean {
     const zones = this.zones;
     const here = zones.index(this.cellX, this.cellZ);
-    zones.plan(this.goalX, this.goalZ, level);
-    const d = zones.steps(here);
+    zones.plan(this.goalX, this.goalZ, this.goalLand, level);
+    const d = zones.steps(here, land);
     if (d > 0) {
       this.hops = d;
       return true;
     }
-    zones.plan(this.goalX, this.goalZ, -1);
-    const b = here >= 0 ? zones.blocker(here, level) : -1;
+    zones.plan(this.goalX, this.goalZ, this.goalLand, -1);
+    const b = zones.blocker(here, land, level);
     if (b < 0) {
       this.fail(t('walk.toast.noWay'));
     } else {
@@ -731,22 +753,4 @@ export class AutoWalk {
     const c = story.ZONE_CELLS[zone];
     return c ? `ow:${c[0] ?? 0}:${c[1] ?? 0}` : '';
   }
-}
-
-/** Zone sides in `ZoneRoute`'s order (north, south, west, east), as cell steps. */
-const SIDE_DX = [0, 0, -1, 1] as const;
-const SIDE_DZ = [-1, 1, 0, 0] as const;
-
-/** The bit of the side of zone (cx, cz) that gate `i` leads out of, or 0 when it leads elsewhere. */
-/** Whether the ground from where the hero stood when the gates were asked leads to gate `i`. */
-function reachable(gates: Float32Array, i: number): boolean {
-  return (gates[i * ZONE_GATE_FLOATS + 6] as number) !== 0;
-}
-
-function sideBit(gates: Float32Array, i: number, cx: number, cz: number): number {
-  const o = i * ZONE_GATE_FLOATS;
-  const dx = (gates[o + 3] as number) - cx;
-  const dz = (gates[o + 4] as number) - cz;
-  for (let s = 0; s < 4; s++) if (SIDE_DX[s] === dx && SIDE_DZ[s] === dz) return 1 << s;
-  return 0;
 }

@@ -76,6 +76,10 @@ const RING_1 = 10;
 /** One zone's walk at 5.4 m/s, with room for the monsters on the way. */
 const LEG_MS = 6 * 60_000;
 
+/** A quest west of Hearthmere, and the shore beside its islet, whose gate is the nearest one but cannot be walked to. */
+const ISLET_QUEST = 'm6_09_not_him';
+const ISLET_SHORE = [-500, 176];
+
 /** The dungeon door of Hearthmere on the road from its south gate to the town (mmo.md §7.1). */
 const DOOR = [0, -254];
 
@@ -382,6 +386,61 @@ export default {
             : ' (its goal is done: no mark left)') +
           `; legs ${secs(far.t1 - far.t0)} s, ${secs(far.t2 - far.t1)} s, ${secs(Date.now() - far.t2)} s`
         );
+      },
+    );
+
+    await c.step(
+      'The nearest gate is across the water (m6_09_not_him): the walk takes one on its own land and goes on behind it',
+      async ({ shot }) => {
+        const b = await c.newPlayer({ name: 'Bien', locale: 'vi', preset: 'lvl60-tier3' });
+        await c.debug.ops(b.id, [
+          { op: 'god', on: true },
+          { op: 'setQuest', quest: ISLET_QUEST, state: 'active' },
+          { op: 'teleportArea', area: 'atelier' },
+        ]);
+        // Its first stage is a word with Grisaille; the next one is the spot in The Overdraw.
+        await sleep(1500);
+        await b.talk('grisaille');
+        await b.page.locator('#tracker', { hasText: 'Ụ Đá Chuyến Đi' }).waitFor({ timeout: 20_000 });
+        await b.page.keyboard.press('Escape');
+        await c.debug.op(b.id, 'teleport', { x: ISLET_SHORE[0], z: ISLET_SHORE[1] });
+        await untilTrue('the hero on the shore', async () => Math.abs((await b.probe()).x - ISLET_SHORE[0]) < 12, {
+          everyMs: 200,
+        });
+        await b.openPanel('journal');
+        await b.page.locator(`[data-quest=${ISLET_QUEST}] [data-act=track]`).click();
+        await b.openPanel(false);
+        await b.page.locator(`#tracker [data-act=walk-quest][data-quest=${ISLET_QUEST}]`).click();
+        const t0 = Date.now();
+        const w = await untilTrue(
+          'the first leg',
+          async () => {
+            const x = await walkOf(b);
+            return x.mode === 'walk' && x.toGate && x.points > 0 ? x : null;
+          },
+          { timeoutMs: 10_000, everyMs: 200 },
+        );
+        await shot(b, 'islet-shore');
+        await untilTrue(
+          'the transfer',
+          async () => {
+            const key = await zoneOf(b);
+            if (key === 'ow:0:0') c.assert((await walkOf(b))?.ended !== 'failed', 'the walk gave up in Hearthmere');
+            return key === w.nextZone;
+          },
+          { timeoutMs: LEG_MS, everyMs: 1000 },
+        );
+        const on = await untilTrue(
+          'the walk to go on',
+          async () => {
+            const x = await walkOf(b);
+            return x?.mode === 'walk' && x.points > 0 ? x : null;
+          },
+          { timeoutMs: 20_000, everyMs: 300 },
+        );
+        await shot(b, 'islet-past');
+        await b.close();
+        return `${w.hops} gates to The Overdraw: through one into ${w.nextZone} after ${Math.round((Date.now() - t0) / 1000)} s, then on to ${on.nextZone || 'the goal'}`;
       },
     );
 

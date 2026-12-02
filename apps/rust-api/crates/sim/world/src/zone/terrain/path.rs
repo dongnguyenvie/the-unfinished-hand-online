@@ -205,7 +205,7 @@ impl PathFinder {
     /// Floods the ground a walker at `(fx, fz)` (world units) can reach, for [`Self::reached`]: the cells A* could
     /// ever close from there (four-way steps reach the same cells as its eight without corner cutting). False when
     /// the start has no walkable ground. One flood per call, over the scratch `find` uses: a later `find` clears it.
-    /// The stack grows to the zone's size on the first flood and is kept.
+    /// It fills row by row, so the stack holds one cell per stretch of a row, not per cell, and stays small.
     pub fn flood(&mut self, grid: &CollisionGrid, fx: f32, fz: f32) -> bool {
         self.fit(grid);
         self.flags.fill(0);
@@ -215,25 +215,40 @@ impl PathFinder {
             return false;
         };
         let w = self.width as i32;
-        let start = (sz * w + sx) as u32;
-        self.flags[start as usize] = CLOSED;
-        self.cells.push(start);
+        self.cells.push((sz * w + sx) as u32);
         while let Some(at) = self.cells.pop() {
             let cx = (at % self.width) as i32;
             let cz = (at / self.width) as i32;
-            for &(dx, dz, _) in &DIRS[..4] {
-                let (nx, nz) = (cx + dx, cz + dz);
-                if !grid.is_cell_walkable(nx, nz) {
-                    continue;
-                }
-                let n = (nz * w + nx) as usize;
-                if self.flags[n] & CLOSED == 0 {
-                    self.flags[n] = CLOSED;
-                    self.cells.push(n as u32);
+            if self.flags[at as usize] & CLOSED != 0 {
+                continue;
+            }
+            let (mut lo, mut hi) = (cx, cx);
+            while self.unflooded(grid, lo - 1, cz) {
+                lo -= 1;
+            }
+            while self.unflooded(grid, hi + 1, cz) {
+                hi += 1;
+            }
+            let row = (cz * w) as usize;
+            self.flags[row + lo as usize..=row + hi as usize].fill(CLOSED);
+            for nz in [cz - 1, cz + 1] {
+                let mut open = false;
+                for nx in lo..=hi {
+                    let next = self.unflooded(grid, nx, nz);
+                    if next && !open {
+                        self.cells.push((nz * w + nx) as u32);
+                    }
+                    open = next;
                 }
             }
         }
         true
+    }
+
+    #[inline]
+    fn unflooded(&self, grid: &CollisionGrid, lx: i32, lz: i32) -> bool {
+        grid.is_cell_walkable(lx, lz)
+            && self.flags[(lz * self.width as i32 + lx) as usize] & CLOSED == 0
     }
 
     /// After [`Self::flood`]: whether flooded ground lies within [`NEAR_REACH`] cells of `(x, z)` (world units).

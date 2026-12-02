@@ -2294,7 +2294,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
       onChat: (line: ZoneChatLine) => social.onChat(line),
       onPath: (id, points, count, reached) => walk.onPath(id, points, count, reached),
-      onGates: (gates, count) => walk.onGates(gates, count),
+      onGates: (id, gates, count, goal) => walk.onGates(id, gates, count, goal),
     },
   });
 

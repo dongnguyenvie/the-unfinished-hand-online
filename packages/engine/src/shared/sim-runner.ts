@@ -35,7 +35,7 @@ export interface ZoneCallbacks {
   /** A `path` action's route: `count` waypoints as `x, z` pairs (a copy), `reached` when it ends at the goal. */
   onPath?: (id: number, points: Float32Array, count: number, reached: boolean) => void;
   /** The zone's gates, `ZONE_GATE_FLOATS` each (a copy). */
-  onGates?: (gates: Float32Array, count: number) => void;
+  onGates?: (id: number, gates: Float32Array, count: number, goal: boolean) => void;
 }
 
 export interface SimConfig {
@@ -313,7 +313,7 @@ export class SimRunner {
       case 'gates': {
         const count = z.zone_gates(a.fx, a.fz);
         const gates = new Float32Array(this.memory.buffer, z.zone_gates_ptr(), count * ZONE_GATE_FLOATS).slice();
-        this.zoneCb?.onGates?.(gates, count);
+        this.zoneCb?.onGates?.(a.id, gates, count, z.zone_reached(a.tx, a.tz));
         return;
       }
       case 'info': {

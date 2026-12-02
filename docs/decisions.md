@@ -13,10 +13,14 @@ Orchards and The Hips).
   reference. Removing the gates off the main land was also refused: in a split zone that cuts off a half whose areas
   are reached through those gates.
 - **Auto-walk asks which gates the hero can reach.** `zone_gates(fx, fz)` floods the collision grid once from the hero
-  and adds a reach flag to each gate (`ZONE_GATE_FLOATS` 6 to 7). The walk only takes a reached gate and plans the
-  zone route around a side with none (cut for that walk). A pocket reached through its own gate (Hearthmere's islet,
-  entered from the Strand) is still a dead end: the walk finds no reached gate onward and replans, up to its
-  12 legs.
+  and adds a reach flag to each gate (`ZONE_GATE_FLOATS` 6 to 7).
+- **The route is over pieces of land, not zones.** Knowing only this zone's reach is not enough: the gate one zone nearer
+  may lead to the wrong side of the next zone's water. Every walk from a zone's waystone to every fixed area of another
+  zone (4 848) was simulated: 54 % arrived with the nearest-gate choice, 83 % with unreached gates skipped, all of them with
+  a route over lands. The client has no terrain of the other zones, so which land a gate stands on and leads to is a small
+  generated table (`apps/web/src/features/mmo/zone-land.ts`, 3 characters a gate) that `world_walk` keeps in step.
+- **The flood fills row by row:** a stack of one cell per stretch of a row, not per cell, so the wasm memory of a phone
+  does not grow by megabytes for it.
 - **A world-walk test.** `crates/sim/world/tests/world_walk.rs` labels each zone's land pieces and walks from
   Hearthmere's town through gates as a player would. It found `hips_walk_cairn` (an explore quest) on The Hips'
   east half, whose gates lead only off the world: the cairn moved to (2908, 2972) on the reachable half.

@@ -802,6 +802,13 @@ impl ZoneSim {
         n
     }
 
+    /// After [`Self::zone_gates`]: whether its ground also leads to `(x, z)`. A later `zone_path` forgets it.
+    pub fn zone_reached(&self, x: f32, z: f32) -> bool {
+        self.client
+            .terrain()
+            .is_some_and(|t| self.path.reached(t.collision(), x, z))
+    }
+
     pub fn zone_gates_ptr(&self) -> u32 {
         ptr(&self.gates)
     }
