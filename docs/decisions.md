@@ -1,5 +1,51 @@
 # Decisions
 
+## Baked humanoid looks: every kit, hair style and cloak as parts (issue 338, P2 part 1, 2026-12-02)
+
+Phase P2 of issue 338, the bake half: every humanoid look baked into part meshes, as the issue's "Look variants" says
+(separate part meshes plus per-instance material values, never a mesh per combination). Nothing draws them yet: P1's
+one-figure path has not merged, so the drawing half of P2 waits for it. Numbers:
+[performance.md](performance.md#baked-humanoid-looks-p2-part-1-issue-338-2026-12-02).
+
+- **58 parts in four files**, `apps/web/src/assets/models/humanoid-{body,hair,kits,cloaks}.glb` (meshopt, quantized, P0b's
+  format, 768 KB; a zone loads `body` first and the others for the looks it has). `pnpm bake:humanoid`
+  (`apps/web/tools/bake-humanoid.mjs`, the GPU half `apps/web/src/dev/bake-humanoid.ts`, the part table
+  `apps/web/src/dev/bake/humanoid-parts.ts`). The files are shipped like P0b proposed: committed, hash-named by Vite's
+  `?url` import when the drawing path imports them. They were written by `--ship=1`.
+- **A part is cut out of the game's own `entMap`, three ways.** The page rewrites `entMap`'s source so each material
+  term also asks for a bit of a mask (it throws if the source no longer has the 13 terms it expects); a part is a
+  configuration (kit, `eSpare`, material mask), optionally a second configuration cut away (`max(a, -b)`: the
+  Glossator's quill out of the wood it shares with the strap and satchel), and a condition for where it is (a strap from
+  chest to hip is two halves that overlap, each on its own joint; the hood is the blend with the mantle above a plane).
+  Hair, cloaks and props are each the **part's own solid**, which overlaps the body: the union of meshes draws what the
+  SDF's `min` draws. Only the body is partitioned (a point belongs to its nearest term, a cap inside the figure), and it
+  is partitioned **without** the variants, so a part does not depend on what the others wear.
+- **The body has three configurations** (kit 0, a short skirt and short boots; kit 2, a robe; kit 3, tall boots). Head,
+  chest, arms and hands are one part each; a robe has its own hip; the tall boots their own legs and feet. The short legs
+  and feet serve the robe too: what shows of them under a robe also shows without it (the look check confirms it).
+- **Hair is 11 meshes**: styles 1, 2, 4 to 7, style 0 in three forms (the tuft, the Warden's ponytail, no tuft under the
+  Glossator's cap) and style 3 with and without its knot (put away under a helm). **Cloaks are 7**: cuts 1 to 4, and the
+  long cuts again for a robe (the back is longer). Faces, the pencil colours (`eColA/B/C` by material id), the belt, hem
+  and hair streaks are the shading's, from the material id and the position: no mesh. A helm is no mesh either: it
+  chooses which parts are drawn (no hood, cap or knot), and the gear pass already draws helms as meshes.
+- **The look table is `packages/renderer-three/src/pencil/baked/humanoid-looks.ts`** (`humanoidLookParts`): the one place
+  that knows which parts a look wears. It allocates once per look and is cached. `bake:humanoid` fails on a part name the
+  files lack and checks the table: for 68 looks it compares the parts it names with the SDF figure of that look, both
+  ways (coverage of the figure's surface by triangles, and the meshes' own points outside the figure). Worst gap 7.5 mm
+  at level 0, p99 at most 2.6 mm.
+- **Shown by the check and kept as it is:** the hips are 12 mm outside the figure at worst, as P0b found (the skirt's
+  hem wave on its axis); the string of the bow is baked straight with `_CORD` 1 (the cord marker of the gear layout; the
+  reader now reads it), to be stretched to the drawing hand by the vertex shader as the gear pass does.
+- **Rest pose only.** Shapes that follow the pose in the SDF are baked at rest and the drawing path has to follow them:
+  the cloak (its centre line between the shoulders and the hem, `cloakHem`), the scarf's tail, style 2's ponytail, the
+  hem wave, the bow's string, the Tamer's lash. A cloak is a sheet sheared by height, so the vertex shader can place it
+  exactly from the same `cloakHem`; the others are small. The compare harness decides which need more.
+- **Left and right are baked apart** (P0b did too): mirroring one side would save about a quarter of `body`.
+  Not done, because the right parts differ slightly where the cap meets a neighbour.
+- **Not done: dropping triangles hidden inside other parts.** Hair is a closed dome over the head, and every body part
+  has a cap; about a third of the triangles of those parts are never seen. Dropping them leaves the inverted hull open
+  inside the figure, which needs the drawing path to test it, so it waits for P1.
+
 ## Baked figure meshes: the P0b prototype and its file format (issue 338, 2026-12-02)
 
 Phase P0b of issue 338: can the figure SDFs be baked offline into small rigid part meshes? A prototype only: nothing

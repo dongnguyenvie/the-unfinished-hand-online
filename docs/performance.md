@@ -70,6 +70,126 @@ Read back against the baked arrays: glb position error 3.7e-5 (quantization, 14 
 raw within float32 (normals 0.04°: they are renormalized). Blender 5.3 (`apps/web/tools/bake/check-glb.py`) opens both glb forms with the same 24 meshes and triangle
 counts (it skips the quantized `_OUTLINE`, an int8 custom attribute).
 
+## Baked humanoid looks, P2 part 1 (issue 338, 2026-12-02)
+
+Every humanoid look baked into part meshes ([decisions.md](decisions.md) "Baked humanoid looks"). Nothing draws them
+yet (P1's one-figure path has not merged), so the perf bench and `perf:compare` do not apply.
+
+**Machine and method.** Mac, Apple M4, macOS, headless Chrome 157 on `ANGLE Metal Renderer: Apple M4`, Node 24.
+`pnpm bake:humanoid --ship=1 --blender=/opt/homebrew/bin/blender` (11 bench runs per file), shapes body
+`294b2fb68be7`, hair `ec682da2bc16`, kits `1ec8dab447ee`, cloaks `59ed2577656e`. **Bake ms** per part is
+the GPU field (one draw per slice and one read back), Surface Nets, two simplifications, the probe and building the
+vertices; one part is baked once before to warm up. **Bytes** are the part alone in a meshopt-compressed, quantized
+`.glb` (the shipped form). **Max error** is the part field's |distance| probed at every vertex and at each triangle's
+centroid and edge midpoints of a level, away from the caps (the same measure as P0b). Voxel in mm. The bake ms of the 58 parts add up to 1.36 s; with the page transfers
+(base64 over the debugging protocol) they take 6.2 s wall clock, and the whole run with the look check, the bench, the
+network emulation and Blender about 80 s.
+
+| Part | Voxel | Bake ms | Tris L0 / L1 | Bytes L0 / L1 | Max error L0 / L1 (mm) | p99 L0 (mm) |
+| ---- | ----- | ------- | ------------ | ------------- | ---------------------- | ----------- |
+| head | 10 | 27.8 | 1962 / 480 | 14317 / 3777 | 2.59 / 8.53 | 2.07 |
+| chest | 8 | 10.0 | 822 / 176 | 6122 / 1530 | 2.66 / 4.81 | 2.50 |
+| hip | 8 | 12.1 | 1260 / 236 | 9228 / 1977 | 14.93 / 14.52 | 10.19 |
+| hipRobe | 8 | 19.1 | 1220 / 242 | 8915 / 2020 | 17.72 / 12.00 | 9.06 |
+| armL | 6 | 8.9 | 460 / 96 | 3505 / 960 | 2.72 / 6.79 | 2.02 |
+| armR | 6 | 10.0 | 454 / 76 | 3477 / 804 | 2.68 / 6.93 | 2.20 |
+| handL | 6 | 5.0 | 466 / 90 | 3676 / 885 | 2.43 / 8.39 | 2.13 |
+| handR | 6 | 4.6 | 456 / 86 | 3621 / 872 | 2.35 / 9.14 | 2.13 |
+| legL | 6 | 4.1 | 458 / 54 | 3592 / 650 | 0.08 / 0.05 | 0.08 |
+| legR | 6 | 5.5 | 484 / 64 | 3770 / 731 | 0.78 / 0.00 | 0.78 |
+| footL | 6 | 13.1 | 874 / 200 | 6489 / 1723 | 2.80 / 8.91 | 2.19 |
+| footR | 6 | 12.5 | 868 / 198 | 6496 / 1717 | 2.89 / 8.11 | 2.09 |
+| legTallL | 6 | 3.1 | 200 / 24 | 1712 / 422 | 0.00 / 0.00 | 0.00 |
+| legTallR | 6 | 2.8 | 216 / 22 | 1802 / 416 | 0.00 / 0.00 | 0.00 |
+| footTallL | 6 | 10.5 | 926 / 194 | 6882 / 1682 | 2.58 / 8.78 | 2.07 |
+| footTallR | 6 | 10.5 | 908 / 186 | 6786 / 1586 | 3.08 / 9.77 | 2.01 |
+| hair0 | 10 | 26.5 | 1860 / 400 | 13477 / 3204 | 4.29 / 11.45 | 2.66 |
+| hair0Tail | 10 | 27.0 | 2102 / 464 | 15183 / 3664 | 4.29 / 9.83 | 2.75 |
+| hair0Bare | 10 | 28.3 | 1948 / 420 | 13976 / 3369 | 4.24 / 10.55 | 2.61 |
+| hair1 | 10 | 23.9 | 1834 / 408 | 13333 / 3233 | 4.12 / 10.07 | 2.59 |
+| hair2 | 10 | 30.9 | 2228 / 510 | 15945 / 4004 | 4.38 / 9.30 | 2.56 |
+| hair3 | 10 | 27.1 | 2208 / 490 | 16033 / 3861 | 3.97 / 9.16 | 2.52 |
+| hair3Helm | 10 | 27.2 | 1948 / 420 | 13976 / 3369 | 4.24 / 10.55 | 2.61 |
+| hair4 | 10 | 33.0 | 3444 / 788 | 24325 / 6011 | 3.69 / 13.75 | 2.61 |
+| hair5 | 10 | 32.2 | 3966 / 772 | 28364 / 5917 | 3.70 / 9.79 | 2.26 |
+| hair6 | 10 | 18.2 | 1346 / 304 | 9867 / 2486 | 4.07 / 10.19 | 2.55 |
+| hair7 | 10 | 28.2 | 2038 / 486 | 14710 / 3822 | 4.30 / 10.46 | 2.27 |
+| cloak1 | 5 | 26.5 | 408 / 50 | 3048 / 622 | 2.02 / 5.40 | 1.56 |
+| cloak2 | 5 | 46.8 | 480 / 58 | 3576 / 637 | 1.77 / 3.92 | 1.47 |
+| cloak3 | 5 | 40.4 | 610 / 70 | 4489 / 769 | 3.38 / 6.06 | 1.55 |
+| cloak4 | 5 | 46.9 | 480 / 58 | 3576 / 637 | 1.77 / 3.92 | 1.47 |
+| cloak2Robe | 5 | 51.1 | 568 / 72 | 4127 / 772 | 2.09 / 3.83 | 1.38 |
+| cloak3Robe | 5 | 49.5 | 616 / 70 | 4539 / 768 | 2.93 / 8.18 | 1.53 |
+| cloak4Robe | 5 | 51.6 | 568 / 72 | 4127 / 772 | 2.09 / 3.83 | 1.38 |
+| k0Scarf | 6 | 17.7 | 1172 / 300 | 8677 / 2453 | 3.11 / 9.75 | 2.00 |
+| k0Blade | 4 | 22.3 | 422 / 104 | 3166 / 983 | 2.87 / 10.59 | 2.12 |
+| k0Blade2 | 4 | 32.8 | 460 / 122 | 3343 / 1053 | 6.18 / 16.25 | 2.80 |
+| k0Shield | 8 | 9.6 | 350 / 72 | 2730 / 775 | 3.88 / 7.49 | 3.32 |
+| k1Hat | 8 | 36.6 | 2068 / 286 | 14172 / 2274 | 4.27 / 8.81 | 4.13 |
+| k1Cap | 8 | 16.0 | 988 / 240 | 7314 / 2008 | 3.46 / 11.05 | 2.21 |
+| k1Apron | 8 | 6.7 | 172 / 48 | 1477 / 603 | 2.60 / 7.76 | 2.37 |
+| k2Hood | 8 | 48.4 | 2110 / 498 | 15158 / 3916 | 2.93 / 11.27 | 2.05 |
+| k2Mantle | 8 | 34.0 | 1246 / 322 | 9017 / 2602 | 3.05 / 9.15 | 2.12 |
+| k2Staff | 5 | 23.2 | 588 / 144 | 4165 / 1264 | 2.68 / 9.06 | 2.10 |
+| k3Hood | 8 | 47.4 | 2014 / 470 | 14529 / 3694 | 2.84 / 10.13 | 2.11 |
+| k3Cowl | 8 | 16.7 | 818 / 204 | 6176 / 1755 | 2.76 / 9.35 | 2.10 |
+| k3Bow | 5 | 16.7 | 628 / 144 | 4581 / 1290 | 3.33 / 10.40 | 2.19 |
+| k3String | 2.5 | 10.6 | 44 / 6 | 567 / 334 | 2.42 / 5.75 | 2.42 |
+| k3Dagger | 4 | 8.9 | 184 / 38 | 1503 / 547 | 2.49 / 6.96 | 2.18 |
+| k5Cap | 6 | 43.4 | 1374 / 292 | 9949 / 2436 | 2.99 / 9.24 | 2.10 |
+| k5Strap | 5 | 7.4 | 238 / 30 | 1962 / 488 | 1.80 / 5.68 | 1.71 |
+| k5HipBag | 5 | 10.6 | 358 / 92 | 2864 / 955 | 2.61 / 6.10 | 2.42 |
+| k5Quill | 4 | 32.3 | 530 / 148 | 3879 / 1293 | 3.63 / 8.00 | 2.13 |
+| k5Pot | 4 | 7.7 | 304 / 60 | 2506 / 728 | 2.91 / 7.65 | 2.17 |
+| k6Hat | 6 | 99.8 | 2230 / 480 | 16041 / 3784 | 5.86 / 20.24 | 2.02 |
+| k6Strap | 5 | 6.2 | 198 / 24 | 1691 / 420 | 2.15 / 13.05 | 1.91 |
+| k6HipBag | 5 | 13.6 | 310 / 80 | 2463 / 828 | 2.57 / 13.73 | 2.02 |
+| k6Lash | 4 | 12.2 | 354 / 72 | 2777 / 789 | 3.14 / 12.40 | 2.15 |
+
+Every part is within the 50 ms budget except the Tamer's hat (about 100 ms: a 175 x 138 x 175 grid for the brim). The hips' 15
+and 18 mm are the SDF, as in P0b (the hem wave has no direction on the skirt's axis); every other part is within 4.4 mm
+except the two-handed blade (6.2 mm) and the Tamer's hat (5.9 mm).
+
+| Set | Parts | Bake ms | Tris L0 / L1 | .glb bytes | gzip | brotli | Worst max error L0 (mm) |
+| --- | ----- | ------- | ------------ | ---------- | ---- | ------ | ----------------------- |
+| body | 16 | 160 | 12034 / 2424 | 183432 | 96966 | 89875 | 17.72 |
+| hair | 11 | 303 | 24922 / 5462 | 250400 | 180067 | 168607 | 4.38 |
+| cloaks | 7 | 313 | 3730 / 450 | 46848 | 23220 | 21487 | 3.38 |
+| kits | 24 | 581 | 19160 / 4276 | 287260 | 162663 | 152271 | 6.18 |
+| **all** | 58 | 1356 | 59846 / 12612 | **767940** | **462916** | **432240** | |
+
+A figure wears 12 to 18 parts, **10 294 to 16 480 triangles** at level 0 and at most 3 586 at level 1, in the 68 looks
+below (P0b's one look: 11 980). The whole download is **768 KB** (463 KB gzip, 432 KB brotli) for the four files; a
+zone needs `body` first (90 KB brotli), and `hair`, `kits` and `cloaks` only for the looks in it.
+
+| Set, local server | Fetch ms | Decode ms | First draw ms | Total ms (warm) | Total ms (first run) |
+| ----------------- | -------- | --------- | ------------- | --------------- | -------------------- |
+| body | 1.4 | 1.4 | 0.9 | 3.8 | 3.8 |
+| hair | 2.7 | 2.0 | 1.2 | 5.7 | 7.6 |
+| cloaks | 0.6 | 0.4 | 0.5 | 1.5 | 1.3 |
+| kits | 2.9 | 2.1 | 1.0 | 6.3 | 7.3 |
+
+| First visit, network (each file alone, brotli) | Total ms per file |
+| ---------------------------------------------- | ----------------- |
+| 5 Mbit/s, 80 ms | body 235, hair 359, kits 334, cloaks 125 |
+| 20 Mbit/s, 40 ms | body 86, hair 116, kits 112, cloaks 56 |
+| 100 Mbit/s, 10 ms | body 26, hair 32, kits 31, cloaks 16 |
+
+**Does a look's set of parts make the figure?** For 68 looks (every kit with and without a helm and gear, all 8
+hair styles on three kits, all 4 cloaks on three kits, every gear flag) `bake:humanoid` takes the parts the look table
+(`baked/humanoid-looks.ts`) names, puts them at their rest frames and compares them with the SDF figure of that look
+(`eSpare` and kit, every material). *Coverage*: the figure's surface (sign changes of its distance on a 15 mm grid,
+placed by interpolation, about 40 000 points a look) against the nearest triangle: **worst 7.54 mm**, p99 at most
+2.60 mm and at most 0.13 % of a look's surface more than 5 mm from a triangle (level 1: worst
+14.07 mm). *Excess*: the meshes' own points outside the figure: 3.62 mm
+at most for every part but the hips, whose 10 to 12 mm are the SDF's skirt axis again. The check found two faults on
+the way, both fixed: the hood cut at a plane too high (a hole of 18 mm at the blend with the mantle), and the staff
+below the coarse box.
+
+Read back against the baked arrays: glb position error at most 6.3e-5 (quantization, 14 bits), normals 0.38°; plain glb
+within float32 (0.03°). Blender 5.3 (`apps/web/tools/bake/check-glb.py`) opens all 8 files (4 sets, meshopt and plain)
+with every part and level, the same triangle counts as the bake.
+
 ## Zone changes: the stall on entering a zone (2026-12-01)
 
 The first change into a zone froze the picture on Windows. Fix: [decisions.md](decisions.md) "A cold zone change".
