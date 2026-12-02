@@ -240,7 +240,7 @@ export const vi: SiteText = {
         id: 'controls',
         title: 'Điều khiển',
         paras: [
-          'Game chơi bằng bàn phím và chuột, hoặc cảm ứng trên điện thoại và máy tính bảng (xoay ngang để thấy rộng hơn).',
+          'Game chơi bằng bàn phím và chuột, hoặc cảm ứng trên điện thoại và máy tính bảng (giữ dọc hay xoay ngang đều chơi được).',
         ],
         list: [
           '*Bấm* xuống đất để đi; bấm vào quái để đánh, hoặc vào người để đi tới và nói chuyện.',
@@ -466,7 +466,6 @@ export const vi: SiteText = {
         'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
       loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, nhãn có tự ẩn sau khi đồ rơi hay không, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
       chat: 'Kênh chat bạn viết gần nhất, và khung xem trước chat trên điện thoại có đang thu gọn không, trên thiết bị này.',
-      rotated: 'Bạn đã chọn xoay ngang trò chơi trên điện thoại này (chế độ xoay).',
       perfReports:
         'Thiết bị này có gửi số liệu hiệu năng ẩn danh hay không (Cài đặt). Không bao giờ gửi lên tài khoản.',
       gfxWarmed:

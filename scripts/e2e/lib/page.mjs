@@ -79,7 +79,20 @@ export const seeOther = (p, name) =>
 export function hudOverlaps(p) {
   return p.page.evaluate(() => {
     const d = globalThis.document;
-    const box = (el) => el.getBoundingClientRect();
+    // The place name may give way (hidden, its box kept) under the Talk / Use button: the minimap above it is what counts.
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      const place = el.id === 'compass' ? el.querySelector('#place') : null;
+      if (!place || globalThis.getComputedStyle(place).visibility !== 'hidden') return r;
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: place.getBoundingClientRect().top,
+        width: r.width,
+        height: r.height,
+      };
+    };
     const shown = (el) => {
       const r = box(el);
       const s = globalThis.getComputedStyle(el);

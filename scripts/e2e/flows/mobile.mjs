@@ -1,11 +1,12 @@
 // Touch mode on a phone and a tablet (issue 122, client.md §9.5), in Vietnamese, with real touch input, against the
 // production web build (`web: 'build'`: the stylesheet order of the live site, which the dev server does not have):
 // the HUD at landscape sizes from 290 px tall (no plate over a control or another plate, none off the screen, the
-// share of the screen it covers) and the rotate hint in portrait, the upright HUD after Chơi dọc (390x844, 375x667,
+// share of the screen it covers), a phone opened upright with no tap and turned in the game both ways (no reload, view,
+// sheet, chat, stick), a saved old rotated-mode key cleared, the upright HUD (390x844, 375x667,
 // 430x932: nothing over a control, the banners over the controls, bottom sheets), a tamer's pet strip (844x390, 390x844,
 // 375x667, alone and in a party of three, its orders by taps), the touch settings (compact HUD,
 // hidden frame; kept on the device), the app manifest and cross-origin isolation, the install guide (iOS and Android
-// steps, Chrome's Install button, the in-app browser note, once per device, opened again from Settings and the menu) and the site's
+// steps, Chrome's Install button, the in-app browser note of Zalo, once per device, opened again from Settings and the menu) and the site's
 // "Play on your phone" section, the menu's Social, House, PK and
 // Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on the notice
 // board from afar, the chat fold, the tracker's quest sheet, every panel and dialog as a sheet that fits 667x290, the
@@ -75,33 +76,10 @@ const ZALO = () =>
     configurable: true,
   });
 const PORTRAIT = { width: 390, height: 844, touch: true };
-/** A user agent for the whole page (the in-app browser check reads it once, when the game loads). */
-const ua = (agent) =>
-  `Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ${JSON.stringify(agent)}, configurable: true });`;
-/** Facebook's browser on an iPhone (WKWebView, never turns sideways), on Android, and plain Safari on an iPhone. */
-const FB_IOS =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ' +
-  '[FBAN/FBIOS;FBAV/503.0.0.40.106;FBBV/712345678;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.5;FBSS/3;FBID/phone;FBLC/vi_VN;FBOP/5;FBRV/0]';
-const FB_ANDROID =
-  'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) ' +
-  'Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/494.0.0.55.73;]';
-const SAFARI_IOS =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 ' +
-  'Mobile/15E148 Safari/604.1';
-/** Threads on an iPhone (its codename `Barcelona`), Instagram on Android, and a WKWebView of an app with no token. */
-const THREADS_IOS =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ' +
-  'Barcelona 389.0.0.30.80 (iPhone15,2; iOS 18_5; vi_VN; vi; scale=3.00; 1179x2556; 712345678)';
-const INSTAGRAM_ANDROID =
-  'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) ' +
-  'Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Instagram 361.0.0.46.88 Android (34/14; 450dpi; ' +
-  '1080x2340; samsung; SM-A546E; a54x; s5e8835; vi_VN; 674675155)';
-const WKWEBVIEW_IOS =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const guide = (p) => p.page.locator('[data-testid=install-guide]');
 
 /**
- * The open guide's layout: inside the viewport, over the rotate hint (the point at its centre is the guide's), the
+ * The open guide's layout: inside the viewport, on top (the point at its centre is the guide's), the
  * step lines' print size, and the steps of which platform are drawn with a picture each.
  */
 function guideLayout(p) {
@@ -190,117 +168,6 @@ async function pushStick(p, dy, ms) {
   await cdp.detach();
 }
 
-/**
- * Rotated mode (app/rotated-mode.ts): the game in a frame turned 90° clockwise inside an upright 390x844 page. `r` is
- * the player seen through the frame: its `page` is the frame (locators, `__debug`), `top` the real page (touch, keys,
- * screenshots). `at(x, y)` turns a point of the game's own landscape viewport into the page's: the frame's top-left
- * corner sits at the page's top-right, its x running down the page and its y to the left.
- */
-function rotated(p, frame) {
-  const r = Object.create(p);
-  r.page = frame;
-  r.top = p.page;
-  r.dbg = (fn, arg) => Object.getPrototypeOf(p).dbg.call(r, fn, arg);
-  r.probe = () => r.dbg((d) => d.probe());
-  r.snap = () => r.dbg((d) => d.snapshot());
-  r.waitFor = (expr, timeoutMs = 10_000) => r.dbg((d, a) => d.waitFor(a.expr, a.t), { expr, t: timeoutMs });
-  r.shot = (label) => p.shot(label);
-  r.at = (x, y) => ({ x: PORTRAIT.width - y, y: x });
-  /** A finger on the centre of `sel` in the game, through the turn. */
-  r.tapOn = async (sel) => {
-    const b = await frame
-      .locator(sel)
-      .first()
-      .evaluate((el) => {
-        const q = el.getBoundingClientRect();
-        return { x: q.left + q.width / 2, y: q.top + q.height / 2 };
-      });
-    const pt = r.at(b.x, b.y);
-    await r.top.touchscreen.tap(pt.x, pt.y);
-  };
-  return r;
-}
-
-/** The stick pushed `dy` px up the game's screen and held `ms`, as CDP touches on the turned page. */
-async function pushStickRotated(r, dy, ms) {
-  const box = await r.page.locator('[data-testid=touch-stick]').evaluate((el) => {
-    const q = el.getBoundingClientRect();
-    return { x: q.left, y: q.top, width: q.width, height: q.height };
-  });
-  const x = box.x + box.width * 0.35;
-  const y = box.y + box.height * 0.65;
-  const cdp = await r.top.context().newCDPSession(r.top);
-  const touch = (type, gy) => {
-    const pt = r.at(x, gy);
-    return cdp.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(pt.x), y: Math.round(pt.y), id: 1 }],
-    });
-  };
-  await touch('touchStart', y);
-  for (let i = 1; i <= 6; i++) {
-    await touch('touchMove', y - (dy * i) / 6);
-    await sleep(40);
-  }
-  await sleep(ms);
-  await touch('touchEnd', y);
-  await cdp.detach();
-}
-
-/** After Xoay ngang: the page came back as rotated mode's host (a turned frame, no rotate hint, the choice kept). */
-async function playedRotated(v) {
-  await v.page.locator('[data-testid=rotated-frame]').waitFor({ timeout: 30_000 });
-  const got = await v.page.evaluate(() => ({
-    hint: !!globalThis.document.querySelector('[data-testid=rotate-hint]'),
-    kept: globalThis.localStorage.getItem('mmo.rotated'),
-  }));
-  if (got.hint || got.kept !== '1') throw new Error(`not rotated mode after Xoay ngang: ${JSON.stringify(got)}`);
-}
-
-/** After Chơi dọc: the game goes on upright on this page (no frame, nothing kept) and the hint stays away, turns too. */
-async function playedUpright(v) {
-  const read = () =>
-    v.page.evaluate(() => ({
-      hint: !!globalThis.document.querySelector('[data-testid=rotate-hint]'),
-      frame: !!globalThis.document.querySelector('[data-testid=rotated-frame]'),
-      game: !!globalThis.document.querySelector('.title-card'),
-      kept: globalThis.localStorage.getItem('mmo.rotated'),
-    }));
-  await untilTrue('the hint gone after Chơi dọc', async () => (!(await read()).hint ? true : null), {
-    timeoutMs: 5000,
-  });
-  await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-  await sleep(300);
-  await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await settled(v);
-  const got = await read();
-  if (got.hint || got.frame || !got.game || got.kept != null) {
-    throw new Error(`not upright after Chơi dọc: ${JSON.stringify(got)}`);
-  }
-}
-
-/** The frame's viewport, the stage's turn and the hint, read from both sides. */
-function rotatedLayout(r) {
-  return Promise.all([
-    r.page.evaluate(() => ({
-      w: globalThis.innerWidth,
-      h: globalThis.innerHeight,
-      iso: globalThis.crossOriginIsolated,
-    })),
-    r.top.evaluate(() => {
-      const d = globalThis.document;
-      const stage = d.querySelector('#rot-stage');
-      const hint = d.querySelector('[data-testid=rotated-hint]');
-      return {
-        host: d.documentElement.classList.contains('rot-host'),
-        game: !!d.querySelector('#game'),
-        turned: stage ? globalThis.getComputedStyle(stage).transform !== 'none' : null,
-        hint: !!hint && globalThis.getComputedStyle(hint).display !== 'none',
-      };
-    }),
-  ]).then(([inner, outer]) => ({ ...inner, ...outer }));
-}
-
 /** The camera pitch of each preset (camera-view.ts `PRESETS`). */
 const CAMERA_PITCH = { default: 0.8, top: 1.15, free: 0.8 };
 const near = (a, b) => Math.abs(a - b) < 0.02;
@@ -352,7 +219,7 @@ async function touches(p, start, at) {
 
 /**
  * A finger tap at game point (x, y) as a real one lands: down, a wobble of up to 7 px (past a mouse's 5 px click
- * slop), up, through CDP touch events on `page`. `at` turns a game point into the page's (rotated mode's `r.at`).
+ * slop), up, through CDP touch events on `page`. `at` turns a game point into the page's (identity unless given).
  */
 async function jitterTap(page, x, y, at = (gx, gy) => ({ x: gx, y: gy })) {
   const cdp = await page.context().newCDPSession(page);
@@ -422,7 +289,7 @@ function pinChoiceLayout(p) {
 /**
  * Drops the pin with a jittered finger tap on open ground about 12 m around the hero on the open map, as on a phone;
  * asserts the choice comes up laid out as `pinChoiceLayout` wants it. `page` and `at` are where the touches go
- * (rotated mode: the real page and `r.at`); `tapOn` taps a control and `open` opens the map again after a tap that hit
+ * (a frame's page, if any); `tapOn` taps a control and `open` opens the map again after a tap that hit
  * a quest mark (it walks there and closes the map).
  */
 async function tapPin(c, p, label, page = p.page, at = undefined, tapOn = undefined, open = () => openMap(p)) {
@@ -691,7 +558,7 @@ export async function chatSheetStep(c, a, shot) {
 /** The phone's chat preview (owner's request, 2026-11-30, "chơi không biết mọi người đang chat gì"): with the sheet
  * closed a translucent plate over the game always shows the last 3 player lines of 'Tất cả' (or a dim hint when nobody
  * spoke), tagged and coloured by channel, at most two rows each, clear of the controls and plates, over bright stone at noon and
- * in a dark night, at 844x390 and 667x290 and held upright (Chơi dọc) at 390x844 and 375x667; it is still there 11 s
+ * in a dark night, at 844x390 and 667x290 and held upright at 390x844 and 375x667; it is still there 11 s
  * after a line; its chevron folds it to one line (kept on the device); a tap opens the sheet on 'Tất cả' (from another
  * tab) and the plate is gone while it is open; closed again, it shows the lines again and counts the ones it cannot. */
 export async function chatPreviewStep(c, a, shot) {
@@ -845,12 +712,9 @@ export async function chatPreviewStep(c, a, shot) {
   c.assert((await chatPreviewBox(a)).lines.length === 3, 'unfolded: not three lines');
   rows.push('folds to the newest line and back, kept on the device');
 
-  // Held upright (Chơi dọc, the upright HUD): the plate hangs from the top of the banner column, which starts under it.
+  // Held upright (the upright HUD): the plate hangs from the top of the banner column, which starts under it.
   await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  const play = a.page.locator('[data-testid=rotate-play-upright]');
-  await play.waitFor({ state: 'visible', timeout: 15_000 });
-  await play.tap();
-  await a.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+  await settled(a);
   const ok = a.page.locator('[data-act=hint-ok]');
   if (await ok.count()) await ok.first().tap();
   await sleep(1200);
@@ -935,380 +799,255 @@ export default {
   async run(c) {
     // `visitors` makes pages of its own; `phone` is Aria's; `pc` is Bo's, with Aria beside; `pets` has players of its own.
     c.part('visitors');
-    await c.step('A phone turns touch mode on by itself; held upright it asks to be turned', async ({ shot }) => {
-      const v = await c.newVisitor({ name: 'phone', locale: 'vi', screen: PHONE });
-      await v.page
-        .locator('.mmo-realm-card, [data-testid=sign-in]')
-        .first()
-        .waitFor({ timeout: 30_000 })
-        .catch(() => {});
-      await untilTrue('body.touch from (pointer: coarse)', () => bodyTouch(v), { timeoutMs: 15_000 });
-      await shot(v, 'title-landscape');
-      await v.page.setViewportSize({ width: 390, height: 844 });
-      await v.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'visible', timeout: 5000 });
-      await v.page.locator('[data-testid=rotate-lock]').waitFor({ state: 'visible', timeout: 5000 });
-      await sleep(600);
-      const lock = await v.page.evaluate(() => {
-        const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
-        const r = h.querySelector('[data-testid=rotate-lock]').getBoundingClientRect();
-        return { platform: h.dataset.platform, top: r.top, bottom: r.bottom, H: globalThis.innerHeight };
-      });
-      // Not an iPhone (no navigator.standalone, no iPhone user agent): Android's Auto-rotate steps, in view unscrolled.
-      c.assert(lock.platform === 'android' && lock.top >= 0 && lock.bottom <= lock.H, JSON.stringify(lock));
-      await shot(v, 'portrait-rotate');
-      await v.close();
-      return 'body.touch with no ?touch, rotate hint in portrait with the rotation-lock card (Android steps) in view';
-    });
-
     await c.step(
-      'Inside an app’s browser (Facebook, Threads, Instagram, an unnamed WKWebView) the rotate hint offers Safari or Chrome, a copy of the link, Xoay ngang and Chơi dọc; in Safari the lock card shows both at once',
+      'A phone turns touch mode on by itself and, held upright, opens straight into the upright layout: no rotate hint, no choice, no tap',
       async ({ shot }) => {
-        const seen = [];
-        // [name, user agent, iOS, the app it should name (null: a real browser), Chơi dọc (else Xoay ngang), Home Screen]
-        for (const [name, agent, ios, app, upright, home] of [
-          ['fb-ios', FB_IOS, true, 'facebook'],
-          ['fb-android', FB_ANDROID, false, 'facebook'],
-          ['threads-ios', THREADS_IOS, true, 'threads', true],
-          ['instagram-android', INSTAGRAM_ANDROID, false, 'instagram', true],
-          ['wkwebview-ios', WKWEBVIEW_IOS, true, 'webview'],
-          ['home-screen-ios', WKWEBVIEW_IOS, true, null, true, true],
-          ['safari-ios', SAFARI_IOS, true, null],
-        ]) {
-          const init = ios ? [home ? IOS_APP : IOS, ua(agent)] : [ua(agent)];
-          const v = await c.newVisitor({ name, locale: 'vi', screen: PORTRAIT, init });
-          const hint = v.page.locator('[data-testid=rotate-hint]');
-          await hint.waitFor({ state: 'visible', timeout: 60_000 });
-          const card = v.page.locator(app ? '[data-testid=rotate-in-app]' : '[data-testid=rotate-lock]');
-          await card.waitFor({ state: 'visible', timeout: 5000 });
-          const read = () =>
-            v.page.evaluate(() => {
-              const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
-              const open = h.querySelector('[data-testid=rotate-open-browser]');
-              const esc = h.querySelector('[data-testid=rotate-escape]');
-              return {
-                platform: h.dataset.platform,
-                app: h.dataset.inApp ?? null,
-                lock: !!h.querySelector('[data-testid=rotate-lock]'),
-                href: open?.getAttribute('href') ?? null,
-                title: h.querySelector('h2')?.textContent ?? '',
-                escape: esc ? globalThis.getComputedStyle(esc).visibility : null,
-              };
-            });
-          const got = await read();
-          c.assert(got.platform === (ios ? 'ios' : 'android'), `${name}: ${JSON.stringify(got)}`);
-          c.assert(got.app === app && got.lock === !app, `${name}: ${JSON.stringify(got)}`);
-          const play = v.page.locator(`[data-testid=rotate-play-${upright ? 'upright' : 'rotated'}]`);
-          const played = () => (upright ? playedUpright(v) : playedRotated(v));
-          const how = upright ? 'Chơi dọc: upright' : 'Xoay ngang: rotated mode';
-          const copy = async () => {
-            await v.page.locator('[data-testid=rotate-copy-link]').tap();
-            const copied = v.page.locator('[data-testid=rotate-copied]');
-            await copied.waitFor({ state: 'visible', timeout: 5000 });
-            return (await copied.getAttribute('data-ok')) === '1' ? 'ok' : 'refused';
+        const v = await c.newVisitor({ name: 'phone', locale: 'vi', screen: PHONE });
+        await v.page
+          .locator('.mmo-realm-card, [data-testid=sign-in], [data-testid=auth-card]')
+          .first()
+          .waitFor({ timeout: 30_000 })
+          .catch(() => {});
+        await untilTrue('body.touch from (pointer: coarse)', () => bodyTouch(v), { timeoutMs: 15_000 });
+        await shot(v, 'title-landscape');
+        await v.close();
+        // A phone opened upright: nothing to tap before the game, the page is the upright one at once.
+        const u = await c.newVisitor({ name: 'upfirst', locale: 'vi', screen: PORTRAIT });
+        await u.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        await settled(u);
+        const got = await u.page.evaluate(() => {
+          const d = globalThis.document;
+          const card = d.querySelector('[data-testid=auth-card]').getBoundingClientRect();
+          return {
+            touch: d.body.classList.contains('touch'),
+            upright: d.body.classList.contains('upright'),
+            hint: d.querySelectorAll('[data-testid=rotate-hint], [data-testid=rotated-frame], #rot-stage').length,
+            kept: globalThis.localStorage.getItem('mmo.rotated'),
+            inside: card.left >= 0 && card.right <= globalThis.innerWidth && card.bottom <= globalThis.innerHeight,
+            scrollW: d.documentElement.scrollWidth,
+            W: globalThis.innerWidth,
           };
-          if (app) {
-            const want = ios
-              ? /^x-safari-https?:\/\/[^/]+\/play\//
-              : /^intent:\/\/[^/]+\/play\/.*package=com\.android\.chrome;/;
-            c.assert(want.test(got.href), `${name}: open href ${got.href}`);
-            const generic = 'Trình duyệt trong ứng dụng này không xoay ngang được';
-            c.assert(app === 'webview' ? got.title === generic : !got.title.includes('ứng dụng này'), got.title);
-            await sleep(600);
-            await shot(v, `in-app-${name}-390x844`);
-            // A shorter phone, or the app's own bars over a taller one: Xoay ngang and Chơi dọc still in view unscrolled.
-            if (name === 'threads-ios' || name === 'fb-android') {
-              await v.page.setViewportSize({ width: 375, height: 667 });
-              await sleep(300);
-              const box = await v.page.evaluate(() => {
-                const b = globalThis.document
-                  .querySelector('[data-testid=rotate-play-upright]')
-                  .getBoundingClientRect();
-                return { top: b.top, bottom: b.bottom, H: globalThis.innerHeight };
-              });
-              c.assert(box.top >= 0 && box.bottom <= box.H, `${name}: the choices at 375x667 ${JSON.stringify(box)}`);
-              await shot(v, `in-app-${name}-375x667`);
-              await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-            }
-            const ok = await copy();
-            if (name === 'fb-ios') await shot(v, `in-app-${name}-copied-390x844`);
-            // Xoay ngang: the page reloads as rotated mode's host (a turned frame, no hint); Chơi dọc: the hint goes.
-            await play.tap();
-            await played();
-            seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}, ${how}`);
-          } else {
-            // A real browser (or what passes for one): the lock card, its way out on show at once (no delay).
-            const shown = async () => {
-              const r = await read();
-              c.assert(r.escape === 'visible', `${name}: the way out at once ${JSON.stringify(r)}`);
-              await play.waitFor({ state: 'visible', timeout: 1000 });
-              await v.page.locator('[data-testid=rotate-copy-link]').waitFor({ state: 'visible', timeout: 1000 });
-            };
-            await shown();
-            await shot(v, `in-app-${name}-lock-card-play-390x844`);
-            // Smaller phones: the whole hint, buttons included, in view without a scroll.
-            for (const [w, h] of [
-              [375, 667],
-              [320, 568],
-            ]) {
-              await v.page.setViewportSize({ width: w, height: h });
-              await hint.waitFor({ state: 'visible', timeout: 5000 });
-              await shown();
-              const fit = await v.page.evaluate(() => {
-                const el = globalThis.document.querySelector('[data-testid=rotate-hint]');
-                const b = el.querySelector('[data-testid=rotate-escape]').getBoundingClientRect();
-                return { sh: el.scrollHeight, ch: el.clientHeight, bottom: b.bottom, H: globalThis.innerHeight };
-              });
-              c.assert(fit.sh <= fit.ch && fit.bottom <= fit.H, `${name}: ${w}x${h} ${JSON.stringify(fit)}`);
-              if (name === 'safari-ios' || w === 320) await shot(v, `in-app-${name}-lock-card-play-${w}x${h}`);
-            }
-            // Turned sideways the hint goes; upright again the way out is there at once too.
-            await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-            await hint.waitFor({ state: 'hidden', timeout: 5000 });
-            await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-            await hint.waitFor({ state: 'visible', timeout: 5000 });
-            await shown();
-            const ok = await copy();
-            await play.tap();
-            await played();
-            seen.push(
-              `${name}: the rotation-lock card, Xoay ngang / Chơi dọc and Sao chép link (${ok}) at once (390x844, 375x667 and 320x568 unscrolled, again after a turn), ${how}`,
-            );
-          }
-          await v.close();
-        }
-        return seen.join('; ');
+        });
+        c.assert(got.touch && got.upright && got.hint === 0, `upright first screen: ${JSON.stringify(got)}`);
+        c.assert(got.inside && got.scrollW <= got.W, `the sign-in card inside 390x844: ${JSON.stringify(got)}`);
+        // The title is two lines at most (it was three at 13vw: "The / Unfinished / Hand").
+        const titleLines = () =>
+          u.page.evaluate(() => {
+            const h = globalThis.document.querySelector('[data-testid=auth-card] h1');
+            const r = globalThis.document.createRange();
+            r.selectNodeContents(h);
+            const tops = new Set([...r.getClientRects()].map((q) => Math.round(q.top / 4)));
+            return { lines: tops.size, size: parseFloat(globalThis.getComputedStyle(h).fontSize) };
+          });
+        const t390 = await titleLines();
+        c.assert(t390.lines <= 2, `the title is ${t390.lines} lines at 390x844 (${t390.size}px)`);
+        await shot(u, 'upright-first-screen-390x844');
+        // No hint on the way in either.
+        await u.page.setViewportSize({ width: 375, height: 667 });
+        await settled(u);
+        const t375 = await titleLines();
+        c.assert(t375.lines <= 2, `the title is ${t375.lines} lines at 375x667 (${t375.size}px)`);
+        c.assert((await u.page.locator('[data-testid=rotate-hint]').count()) === 0, 'a rotate hint at 375x667');
+        await u.close();
+        return 'body.touch and body.upright with no ?touch and no tap, no rotate hint or frame, the sign-in card inside 390x844 and 375x667, the title on two lines';
       },
     );
 
     await c.step(
-      'Rotated mode: Xoay ngang turns the game inside an upright 390x844 page; stick, tap to target, a skill, chat, a sheet',
+      'Turning the phone in the game (portrait, landscape, portrait by a viewport change): no reload, the game runs, the view fills the screen, the sheet and chat stay open, the held stick lets go, nothing overlaps',
       async ({ shot }) => {
-        const p = await c.newPlayer({ name: 'Rota', locale: 'vi', screen: PHONE, query: '&touch=1' });
+        const p = await c.newPlayer({ name: 'Turn', locale: 'vi', screen: PORTRAIT, query: '&touch=1' });
         await c.debug.op(p.id, 'teleport', { x: FIELD.x + 30, z: FIELD.z - 20 });
-        await sleep(1000);
-        // Held upright: the rotate hint (a real browser: the lock card) and its Xoay ngang, which reloads as the host.
-        await p.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-        await p.page
-          .locator('[data-testid=rotate-lock] [data-testid=rotate-play-rotated]')
-          .waitFor({ timeout: 10_000 });
-        await shot(p, 'rotated-0-lock-card-play');
-        await p.page.locator('[data-testid=rotate-play-rotated]').tap();
-        const frameEl = p.page.locator('[data-testid=rotated-frame]');
-        await frameEl.waitFor({ timeout: 30_000 });
-        const frame = await (await frameEl.elementHandle()).contentFrame();
-        const r = rotated(p, frame);
-        await frame.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
-        // A tap goes to a point: the frame's loading screen must be gone first (on ANGLE D3D11 it stays until every
-        // figure program is warmed, client.md §12.3).
-        await frame.locator('#boot').waitFor({ state: 'detached', timeout: 120_000 });
-        await r.tapOn('.mmo-realm-card:not([disabled])');
-        await frame.locator('.hero-play', { hasText: p.character.name }).first().waitFor({ timeout: 60_000 });
-        await r.tapOn('.hero-play');
-        await frame.waitForFunction(() => globalThis.__debug && globalThis.__debug.probe().tick > 0, null, {
-          timeout: 60_000,
-        });
-        await sleep(1500);
-        const lay = await rotatedLayout(r);
-        c.assert(lay.host && !lay.game && lay.turned && lay.hint, `host ${JSON.stringify(lay)}`);
-        c.assert(lay.w === PORTRAIT.height && lay.h === PORTRAIT.width && lay.iso, `frame ${JSON.stringify(lay)}`);
-        c.assert((await frame.locator('#rotate-hint').count()) === 0, 'a rotate hint inside the frame');
-        await shot(r, 'rotated-1-in-zone-390x844');
-        const out = [`frame ${lay.w}x${lay.h} turned in 390x844, isolated, hint shown`];
-
-        // The stick: pushed up the game's screen, the hero walks.
-        const before = await r.probe();
-        await pushStickRotated(r, 60, 1600);
-        await sleep(300);
-        const walked = dist(before, await r.probe());
-        c.assert(walked > 2, `the stick moved the hero ${walked.toFixed(1)}`);
-        await shot(r, 'rotated-2-stick');
-        out.push(`stick walked ${walked.toFixed(1)}`);
-
-        // A tap on a monster drawn on the turned screen targets it.
-        await c.debug.op(p.id, 'god', { on: true });
-        await clear(r);
-        const mob = await spawn(c, r, { monster: 'sproutling', level: 20 });
-        await sleep(600);
-        const sp = await r.dbg((d, m) => d.screenAt(m.x, m.z, 0.5), mob);
-        const pt = r.at(sp.sx, sp.sy);
-        await r.top.touchscreen.tap(pt.x, pt.y);
-        const tgt = await untilTrue(
-          'the tapped monster targeted',
-          async () => {
-            const at = await r.probe();
-            return at.target === mob.slot ? at : null;
-          },
-          { timeoutMs: 8000, everyMs: 150 },
-        );
-        await shot(r, 'rotated-3-target');
-        out.push(
-          `tapped ${mob.key} at game (${Math.round(sp.sx)}, ${Math.round(sp.sy)}) = page (${pt.x}, ${pt.y}): target ${tgt.target}`,
-        );
-
-        // Attack, tapped through the turn, fills the fury; then a skill slot casts at the target.
-        await r.tapOn('[data-testid=touch-attack]');
-        await r.waitFor(`s.hud.mana >= ${SKILL2_COST} && s.hud.target !== null`, 20_000);
-        await clear(r);
-        await r.tapOn('#hotbar .slot.s1');
-        await untilTrue('skill 2 cast', async () => ((await audio(r)).counts[`skill:${SKILL2}`] > 0 ? true : null), {
-          timeoutMs: 8000,
-          everyMs: 150,
-        });
-        await shot(r, 'rotated-4-skill');
-        out.push(`skill:${SKILL2} cast from its slot`);
-        await c.debug.op(p.id, 'god', { on: false });
-
-        // Chat: open, tap the field, type on the keyboard, send; the line is in the log.
-        const line = 'Chơi xoay vẫn gõ được';
-        await r.tapOn('[data-testid=chat-toggle]');
-        await frame.locator('#chat.open').waitFor({ timeout: 5000 });
-        await r.tapOn('#chat-input');
-        await r.top.keyboard.type(line);
-        await r.top.keyboard.press('Enter');
-        await untilTrue('the typed line in the log', () =>
-          stores(r, (s, t) => s.social.chat.value.some((l) => l.text === t), line),
-        );
-        await shot(r, 'rotated-5-chat');
-        await r.tapOn('[data-testid=chat-toggle]');
-        out.push('chat typed and sent');
-
-        // A sheet: the bag, inside the game's own viewport.
-        await r.tapOn('#menu button[data-menu="inventory"]');
-        await sleep(800);
-        const fit = await sheetFit(r);
-        assertFit(c, fit, 'rotated bag');
-        await shot(r, 'rotated-6-bag-sheet');
-        await r.top.keyboard.press('Escape');
-        out.push(`bag sheet ${fit.rect.join(',')} inside the frame, its list scrolls`);
-
-        // The map: a jittered tap through the turn drops the pin, its choice inside the frame; Tự đi tới đó walks.
-        const mapRotated = async () => {
-          await r.tapOn('#map-ring');
-          await frame.locator('[data-testid=map-canvas]').waitFor({ timeout: 10_000 });
-          await frame.locator('.map-drawing').waitFor({ state: 'detached', timeout: 30_000 });
-          await sleep(400);
-        };
-        await mapRotated();
-        const pc = await tapPin(c, r, 'rotated', r.top, r.at, r.tapOn, mapRotated);
-        await shot(r, 'rotated-6b-map-pin-390x844');
-        await r.tapOn('[data-act=pin-walk]');
-        out.push(`map pin: choice ${pc.box.join(',')} in the frame, Tự đi tới đó → ${await walkStarted(r, r.tapOn)}`);
-
-        await r.top.locator('[data-testid=rotated-hint-close]').tap();
-        await r.top.locator('[data-testid=rotated-hint]').waitFor({ state: 'detached', timeout: 3000 });
-        out.push('hint dismissed');
-
-        // `__stayed` lives as long as the document: gone, the top page reloaded.
+        await settled(p);
+        const out = [];
         const mark = () => p.page.evaluate(() => (globalThis.__stayed = true));
-        const stayed = () => p.page.evaluate(() => globalThis.__stayed === true);
-        const turn = (size) => p.page.setViewportSize({ width: size.width, height: size.height });
-        // No reload for a wobble that turns back at once, nor for a keyboard that leaves the page wider than tall.
+        const turn = async (size) => {
+          await p.page.setViewportSize({ width: size.width, height: size.height });
+          await settled(p);
+        };
+        const view = () =>
+          p.page.evaluate(() => {
+            const c = globalThis.document.querySelector('canvas#view').getBoundingClientRect();
+            return {
+              stayed: globalThis.__stayed === true,
+              upright: globalThis.document.body.classList.contains('upright'),
+              canvas: [Math.round(c.width), Math.round(c.height)],
+              W: globalThis.innerWidth,
+              H: globalThis.innerHeight,
+              held: !!globalThis.document.querySelector('#stick.held'),
+              chat: !!globalThis.document.querySelector('#chat.open'),
+            };
+          });
+        // The game goes on: the server moves the hero to a new spot and the view's hero follows (net, sim and drawing alive).
+        let step = 0;
+        const running = async (label) => {
+          const to = { x: FIELD.x + 30 + (++step % 2) * 6, z: FIELD.z - 20 };
+          await c.debug.op(p.id, 'teleport', to);
+          await untilTrue(
+            `${label}: the hero follows a teleport`,
+            async () => {
+              const q = await p.probe();
+              return Math.hypot(q.x - to.x, q.z - to.z) < 2 ? true : null;
+            },
+            { timeoutMs: 8000, everyMs: 150 },
+          );
+        };
+        /** The layout of the moment: the view fills the page, nothing overlaps, the game goes on, no reload. */
+        const check = async (label, upright) => {
+          const v = await view();
+          c.assert(v.stayed, `${label}: the page reloaded`);
+          c.assert(v.upright, `${label}: body.upright is not kept (touch mode keeps it on)`);
+          c.assert(v.canvas[0] === v.W && v.canvas[1] >= v.H - 1, `${label}: the view ${v.canvas} in ${v.W}x${v.H}`);
+          const hits = await hudOverlaps(p);
+          c.assert(hits.length === 0, `${label}: ${hits.join(', ')}`);
+          await running(label);
+          if (upright) c.assert(v.H > v.W, `${label}: not upright`);
+          return v;
+        };
         await mark();
-        await turn(PHONE);
-        await sleep(80);
-        await turn(PORTRAIT);
-        await sleep(900);
-        await turn({ width: PORTRAIT.width, height: 360 });
-        await sleep(900);
-        await turn(PORTRAIT);
-        await sleep(900);
-        c.assert((await stayed()) && (await frameEl.count()) === 1, 'the host reloaded for a wobble or a keyboard');
-        out.push('no reload for a wobble or a 390x360 resize');
+        await check('portrait 390x844', true);
+        await shot(p, 'turn-0-upright-390x844');
 
-        // The page really turns: it reloads into the plain game, with no frame, and touch lands where it is drawn.
+        // A sheet and the chat stay open through a turn; the held stick lets go.
+        await p.openPanel('bag');
+        await sleep(600);
         await turn(PHONE);
-        await p.page.waitForFunction(() => globalThis.__stayed !== true, null, { timeout: 15_000 });
-        await p.page.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
-        await p.page.locator('#boot').waitFor({ state: 'detached', timeout: 120_000 });
-        await p.page.locator('.mmo-realm-card:not([disabled])').first().tap();
-        await p.page.locator('.hero-play', { hasText: p.character.name }).first().tap({ timeout: 60_000 });
-        await p.page.waitForFunction(() => globalThis.__debug && globalThis.__debug.probe().tick > 0, null, {
-          timeout: 60_000,
+        const side = await sheetFit(p);
+        assertFit(c, side, 'bag sheet after turning to 844x390');
+        await shot(p, 'turn-1-sheet-landscape-844x390');
+        await turn(PORTRAIT);
+        const back = await sheetFit(p);
+        assertFit(c, back, 'bag sheet after turning back to 390x844');
+        await p.openPanel(false);
+        await settled(p);
+        out.push(`bag sheet open through both turns (844x390 ${side.rect.join(',')}, 390x844 ${back.rect.join(',')})`);
+
+        await p.page.locator('[data-testid=chat-toggle]').tap();
+        await p.page.locator('#chat.open').waitFor({ timeout: 5000 });
+        await turn(PHONE);
+        c.assert((await view()).chat, 'the chat closed on the turn to landscape');
+        await turn(PORTRAIT);
+        c.assert((await view()).chat, 'the chat closed on the turn back');
+        await p.page.locator('[data-testid=chat-toggle]').tap();
+        await p.page.locator('#chat.open').waitFor({ state: 'detached', timeout: 5000 });
+        out.push('chat open through both turns');
+
+        // A finger held on the stick while the phone turns: the stick lets go (the hero stops, never walks on).
+        const box = await p.page.locator('[data-testid=touch-stick]').evaluate((el) => {
+          const q = el.getBoundingClientRect();
+          return { x: q.left + q.width * 0.35, y: q.top + q.height * 0.65 };
         });
-        await sleep(1500);
-        const plain = await p.page.evaluate(() => ({
-          frame: !!globalThis.document.querySelector('[data-testid=rotated-frame]'),
-          host: globalThis.document.documentElement.classList.contains('rot-host'),
-          kept: globalThis.localStorage.getItem('mmo.rotated'),
-        }));
-        c.assert(!plain.frame && !plain.host && plain.kept === '1', `landscape: ${JSON.stringify(plain)}`);
+        const cdp = await p.page.context().newCDPSession(p.page);
+        const touch = (type, y) =>
+          cdp.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(box.x), y: Math.round(y), id: 1 }],
+          });
+        await touch('touchStart', box.y);
+        for (let i = 1; i <= 4; i++) {
+          await touch('touchMove', box.y - 12 * i);
+          await sleep(40);
+        }
+        c.assert((await view()).held, 'the stick is not held before the turn');
+        const at = await p.probe();
+        await turn(PHONE);
+        c.assert(!(await view()).held, 'the stick is still held after the turn');
+        await sleep(600);
+        const a1 = await p.probe();
+        await sleep(600);
+        const a2 = await p.probe();
+        c.assert(dist(a1, a2) < 0.3, `the hero walks on after the turn (${dist(a1, a2).toFixed(2)})`);
+        await touch('touchEnd');
+        await cdp.detach();
+        out.push(
+          `stick released by the turn (moved ${dist(at, a1).toFixed(1)} before it, ${dist(a1, a2).toFixed(2)} after)`,
+        );
+
+        await check('landscape 844x390', false);
+        await shot(p, 'turn-2-landscape-844x390');
+        await turn(PORTRAIT);
+        await check('portrait again', true);
+        await shot(p, 'turn-3-upright-again-390x844');
+        // The stick still works upright after the round trip.
         const from = await p.probe();
         await pushStick(p, 60, 1600);
         await sleep(300);
         const moved = dist(from, await p.probe());
-        c.assert(moved > 2, `after the turn the stick moved the hero ${moved.toFixed(1)}`);
-        await shot(p, 'rotated-7-landscape-844x390');
-        out.push(`landscape: reloaded into the plain game, stick walked ${moved.toFixed(1)}`);
-
-        // Upright again: it reloads into the host and its frame.
-        await mark();
-        await turn(PORTRAIT);
-        await p.page.waitForFunction(() => globalThis.__stayed !== true, null, { timeout: 15_000 });
-        await frameEl.waitFor({ timeout: 30_000 });
-        const again = await (await frameEl.elementHandle()).contentFrame();
-        await again.locator('.mmo-realm-card:not([disabled])').first().waitFor({ timeout: 60_000 });
-        await shot(p, 'rotated-8-upright-host-390x844');
-        out.push('upright again: the host and its frame');
+        c.assert(moved > 2, `the stick moved the hero ${moved.toFixed(1)} after the round trip`);
+        out.push(
+          `canvas ${(await view()).canvas.join('x')} each time, no reload, nothing overlapping, stick walked ${moved.toFixed(1)}`,
+        );
         return out.join('; ');
       },
     );
 
     await c.step(
-      'Rotated mode turns off: the hint’s Tắt, and the Chế độ xoay ngang switch in Settings, bring back the upright page',
+      'A device that had chosen rotated mode (mmo.rotated, the tab names, an old host page) lands in the normal game: the key is gone, no reload loop',
       async ({ shot }) => {
         const out = [];
-        const v = await c.newVisitor({ name: 'rotaoff', locale: 'vi', screen: PORTRAIT });
-        const frameEl = v.page.locator('[data-testid=rotated-frame]');
-        const kept = () => v.page.evaluate(() => globalThis.localStorage.getItem('mmo.rotated'));
-        /** Rotated mode on (as Xoay ngang leaves it) and the page reloaded: the host and its frame. */
-        const rotatedOn = async () => {
-          await v.page.evaluate(() => globalThis.localStorage.setItem('mmo.rotated', '1'));
-          await v.page.reload();
-          await frameEl.waitFor({ timeout: 30_000 });
+        // Seeded once per tab (a session flag), so a reload would show whether the page cleared it for good.
+        const OLD_KEY = () => {
+          try {
+            if (globalThis.sessionStorage.getItem('e2e.seeded')) return;
+            globalThis.sessionStorage.setItem('e2e.seeded', '1');
+            globalThis.localStorage.setItem('mmo.rotated', '1');
+            globalThis.name = 'mmo-rotated-wanted';
+          } catch {
+            // Storage refused.
+          }
         };
-        /** Off: the top page came back as itself, the rotate hint and its choices up, no frame, nothing kept. */
-        const upright = async (how) => {
-          await v.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'visible', timeout: 30_000 });
-          const got = { frame: await frameEl.count(), kept: await kept() };
-          c.assert(got.frame === 0 && got.kept == null, `${how}: ${JSON.stringify(got)}`);
-        };
+        const v = await c.newVisitor({ name: 'oldkey', locale: 'vi', screen: PORTRAIT, init: [OLD_KEY] });
+        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        await settled(v);
+        const read = () =>
+          v.page.evaluate(() => ({
+            seeded: globalThis.sessionStorage.getItem('e2e.seeded'),
+            kept: globalThis.localStorage.getItem('mmo.rotated'),
+            name: globalThis.name,
+            frame: globalThis.document.querySelectorAll('[data-testid=rotated-frame], [data-testid=rotated-hint]')
+              .length,
+            upright: globalThis.document.body.classList.contains('upright'),
+          }));
+        let got = await read();
+        c.assert(got.seeded === '1' && got.kept == null && got.name === '' && got.frame === 0, JSON.stringify(got));
+        c.assert(got.upright, `the upright game: ${JSON.stringify(got)}`);
+        await v.page.evaluate(() => (globalThis.__stayed = true));
+        await sleep(2500);
+        c.assert(await v.page.evaluate(() => globalThis.__stayed === true), 'the page reloaded on its own (a loop)');
+        await shot(v, 'old-key-cleared-390x844');
+        // A reload keeps it gone (the seed runs once per tab).
+        await v.page.reload({ waitUntil: 'domcontentloaded' });
+        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        got = await read();
+        c.assert(got.kept == null && got.frame === 0, `after a reload ${JSON.stringify(got)}`);
+        out.push(
+          'mmo.rotated and the window name cleared at start, the upright sign-in card, no reload on its own or after one',
+        );
 
-        // The host's hint: Tắt beside the ✕.
-        await rotatedOn();
-        const off = v.page.locator('[data-testid=rotated-hint-off]');
-        await off.waitFor({ state: 'visible', timeout: 10_000 });
-        await sleep(1500);
-        await shot(v, 'rotated-off-0-hint-390x844');
-        await off.tap();
-        await upright('the hint’s Tắt');
-        await shot(v, 'rotated-off-1-upright-390x844');
-        out.push('the hint’s Tắt: the rotate hint again, no frame, mmo.rotated cleared');
-
-        // Settings inside the frame: the switch reads on, Tắt reloads the top page out of the frame.
-        await rotatedOn();
-        const frame = await (await frameEl.elementHandle()).contentFrame();
-        const r = rotated(v, frame);
-        const settings = 'button.btn.small:has-text("Cài đặt")';
-        await frame.locator(settings).first().waitFor({ timeout: 60_000 });
-        // As above: the frame's loading screen leaves first (on ANGLE D3D11 after the figures' warm-up).
-        await frame.locator('#boot').waitFor({ state: 'detached', timeout: 120_000 });
-        await r.tapOn(settings);
-        const on = frame.locator('[data-testid=touch-rotated-on]');
-        await on.waitFor({ timeout: 10_000 });
-        await frame.locator('[data-testid=touch-rotated-off]').scrollIntoViewIfNeeded();
-        await sleep(400);
-        c.assert((await on.getAttribute('aria-pressed')) === 'true', 'the switch reads on inside the frame');
-        await shot(v, 'rotated-off-2-settings-390x844');
-        await r.tapOn('[data-testid=touch-rotated-off]');
-        await upright('Settings’ switch');
-        out.push('Settings: Chế độ xoay ngang reads Bật in the frame, Tắt reloads the top page upright and clears it');
-
-        // Upright again, Xoay ngang still brings it back.
-        await v.page.locator('[data-testid=rotate-play-rotated]').waitFor({ state: 'visible', timeout: 10_000 });
-        await v.page.locator('[data-testid=rotate-play-rotated]').tap();
-        await frameEl.waitFor({ timeout: 30_000 });
-        c.assert((await kept()) === '1', 'Xoay ngang again keeps it');
-        out.push('Xoay ngang turns it back on');
+        // An old host page still open in a tab: its frame (this page, named mmo-rotated) takes the tab back.
+        const origin = new URL(c.stack.pageUrl()).origin;
+        await v.page.route(`${origin}/old-host.html`, (r) =>
+          r.fulfill({
+            contentType: 'text/html',
+            body: `<!doctype html><title>old host</title><iframe name="mmo-rotated" src="${c.stack.pageUrl()}" style="width:844px;height:390px"></iframe>`,
+          }),
+        );
+        await v.page.evaluate(() => {
+          globalThis.name = 'mmo-rotated-wanted';
+          globalThis.localStorage.setItem('mmo.rotated', '1');
+        });
+        await v.page.goto(`${origin}/old-host.html`);
+        await v.page.waitForURL((u) => u.pathname.startsWith('/play'), { timeout: 30_000 });
+        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        got = await read();
+        const frames = v.page.frames().length;
+        c.assert(
+          frames === 1 && got.kept == null && got.name === '',
+          `old host: ${frames} frames ${JSON.stringify(got)}`,
+        );
+        out.push(
+          'an old host page with its frame: the frame replaces the host with the plain game, one document, key gone',
+        );
         await v.close();
         return out.join('; ');
       },
@@ -1335,19 +1074,20 @@ export default {
       c.assert((m.errors ?? []).length === 0, `manifest errors ${JSON.stringify(m.errors)}`);
       c.assert(errors.length === 0, `installability ${errors.map((e) => e.errorId).join(', ')}`);
       c.assert(json.start_url === '/play/' && json.display === 'fullscreen', `manifest ${m.data}`);
+      c.assert(json.orientation === undefined, `the manifest locks the orientation: ${json.orientation}`);
       c.assert(iso.isolated === true && iso.sab === 'function', `isolation ${JSON.stringify(iso)}`);
       c.assert(iso.apple && iso.capable === 'yes', 'no apple-touch-icon or apple-mobile-web-app-capable');
       const icons = json.icons.map((i) => `${i.sizes}${i.purpose === 'maskable' ? ' maskable' : ''}`).join(', ');
       return (
         `manifest ${json.name} (${json.short_name}), start ${json.start_url}, display ${json.display} ` +
-        `(${json.display_override.join(' → ')}), ${json.orientation}, icons ${icons}; installability errors: none ` +
+        `(${json.display_override.join(' → ')}), orientation ${json.orientation ?? 'unset'}, icons ${icons}; installability errors: none ` +
         `(Chrome lists ${all.map((e) => e.errorId).join(', ') || 'nothing'}: the test browser is incognito); ` +
         `crossOriginIsolated ${iso.isolated}, SharedArrayBuffer ${iso.sab}`
       );
     });
 
     await c.step(
-      'The install guide (iPhone): opens once by itself, readable at 390x844 and 844x390, over the rotate hint',
+      'The install guide (iPhone): opens once by itself, readable at 390x844 and 844x390',
       async ({ shot }) => {
         const v = await c.newVisitor({ name: 'ios', locale: 'vi', screen: PORTRAIT, init: [IOS], installGuide: true });
         await guide(v).waitFor({ state: 'visible', timeout: 60_000 });
@@ -1382,7 +1122,7 @@ export default {
         c.assert(again === 0 && kept === '1', `after Đã hiểu: ${again} guide(s), flag ${kept}`);
         return (
           `iOS guide first (navigator.standalone), 4 steps with 4 pictures, ${up.font} px print, inside and on top ` +
-          `at 390x844 (over the rotate hint) and 844x390; the Android tab; none after Đã hiểu and a reload (mmo.install_hint = 1)`
+          `at 390x844 and 844x390; the Android tab; none after Đã hiểu and a reload (mmo.install_hint = 1)`
         );
       },
     );
@@ -1566,7 +1306,7 @@ export default {
     );
 
     await c.step(
-      'Upright (Chơi dọc from Threads on an iPhone): the view fills the screen and the HUD floats over it with nothing overlapping at 390x844, 375x667 and 430x932, the first-steps card, the talk prompt, the sheets and the dialogue; held sideways the landscape HUD is unchanged',
+      'Upright (a phone turned upright, no tap): the view fills the screen and the HUD floats over it with nothing overlapping at 390x844, 375x667 and 430x932, the first-steps card, the talk prompt, the sheets and the dialogue; held sideways the landscape HUD is unchanged',
       async ({ shot }) => uprightStep(c, shot),
     );
 
@@ -1581,7 +1321,7 @@ export default {
     );
 
     await c.step(
-      'The title cards on a phone (Chơi dọc from Threads on an iPhone): Chọn nhân vật and Tạo nhân vật fit 390x844, 375x667, 360x740, 844x390 and 667x290 with Vào game and the create button in view, the title one line; at 1280x720 the create card is laid out as before',
+      'The title cards on a phone (held upright, no tap): Chọn nhân vật and Tạo nhân vật fit 390x844, 375x667, 360x740, 844x390 and 667x290 with Vào game and the create button in view, the title one line; at 1280x720 the create card is laid out as before',
       async ({ shot }) => titleStep(c, shot),
     );
 
@@ -1868,8 +1608,7 @@ export default {
     });
 
     await c.step('Attack with no target picks the nearest monster and fights it', async ({ shot }) => {
-      // Out of a patrolling guard's reach: with a talk prompt up, Attack talks (E) instead, and the talk is a
-      // full-screen sheet over the Attack button.
+      // Out of a patrolling guard's reach, so no talk prompt (and no Talk/Use button) is up beside the fight.
       await c.debug.op(a.id, 'teleport', { x: FIELD.x + 30, z: FIELD.z });
       await sleep(1500);
       await c.debug.op(a.id, 'god', { on: true });
@@ -2865,8 +2604,7 @@ async function uprightLayout(p) {
 }
 
 /**
- * The upright step: a Threads page on an iPhone held sideways plays as ever, held upright gets the in-app card, and
- * Chơi dọc lays the upright HUD out. At each upright size: the first-steps card, the talk prompt by Bram, the bag,
+ * The upright step: a phone held sideways plays as ever, turned upright it gets the upright HUD with no tap. At each upright size: the first-steps card, the talk prompt by Bram, the bag,
  * map and chat sheets and the dialogue; then sideways again at 844x390, the landscape HUD.
  */
 async function uprightStep(c, shot) {
@@ -2875,7 +2613,6 @@ async function uprightStep(c, shot) {
     name: 'Uma',
     locale: 'vi',
     screen: PHONE,
-    init: [IOS, ua(THREADS_IOS)],
     query: '&touch=1',
   });
   const at = (s) => `${s.width}x${s.height}`;
@@ -2899,12 +2636,10 @@ async function uprightStep(c, shot) {
 
   await sleep(1500);
   await shot(u, 'upright-0-landscape-before-844x390');
-  const hint = u.page.locator('[data-testid=rotate-hint]');
   await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await u.page.locator('[data-testid=rotate-in-app]').waitFor({ state: 'visible', timeout: 5000 });
-  await u.page.locator('[data-testid=rotate-play-upright]').tap();
-  await hint.waitFor({ state: 'detached', timeout: 5000 });
-  rows.push('the in-app card, Chơi dọc: upright');
+  await settled(u);
+  c.assert((await u.page.locator('[data-testid=rotate-hint]').count()) === 0, 'a rotate hint upright');
+  rows.push('turned upright: the upright HUD at once, no hint, no tap');
 
   for (const s of UPRIGHT_SIZES) {
     await u.page.setViewportSize({ width: s.width, height: s.height });
@@ -3040,7 +2775,6 @@ async function uprightSheetsStep(c, shot) {
     locale: 'vi',
     preset: 'ch1-done',
     screen: PHONE,
-    init: [IOS, ua(THREADS_IOS)],
     query: '&touch=1',
   });
   await c.debug.op(u.id, 'giveItem', { base: 'axe', ilvl: 5, rarity: 2 });
@@ -3077,9 +2811,7 @@ async function uprightSheetsStep(c, shot) {
   rows.push(`844x390 skills: card beside the tree (${side.card.join(',')})`);
 
   await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await u.page.locator('[data-testid=rotate-in-app]').waitFor({ state: 'visible', timeout: 5000 });
-  await u.page.locator('[data-testid=rotate-play-upright]').tap();
-  await u.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+  await settled(u);
 
   const sheets = [
     ...PANELS.map((name) => [name, () => open(name)]),
@@ -3136,7 +2868,7 @@ async function bagSheetStep(c, shot) {
     locale: 'vi',
     preset: 'ch1-done',
     screen: PHONE,
-    init: [IOS, ua(THREADS_IOS)],
+    init: [IOS],
     query: '&touch=1',
   });
   // Two Legendary axes: the longest cards the sheet has to hold beside the worn weapon.
@@ -3208,8 +2940,6 @@ async function bagSheetStep(c, shot) {
   for (const screen of [PHONE, TINY]) await check(screen, false);
   await u.openPanel(false);
   await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await u.page.locator('[data-testid=rotate-play-upright]').tap();
-  await u.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
   for (const screen of [PORTRAIT, { width: 360, height: 740 }]) await check(screen, true);
   // Equip from the sheet wears it.
   await item.tap();
@@ -3272,7 +3002,7 @@ function petFit(p) {
 
 /**
  * The pet strip (client.md §9.5 "Pet strip"): a tamer on a phone with its companion out (the starting summon cast if
- * none is), checked at 844x390 and upright at 390x844 and 375x667 (Chơi dọc from Threads on an iPhone), the orders
+ * none is), checked at 844x390 and upright at 390x844 and 375x667 (held upright), the orders
  * tapped, then in a party of three (the pill folded over the strip), and a tamer at 1280x720 with the mouse frame.
  */
 export async function petStep(c, shot) {
@@ -3282,7 +3012,6 @@ export async function petStep(c, shot) {
     cls: 'tamer',
     locale: 'vi',
     screen: PHONE,
-    init: [IOS, ua(THREADS_IOS)],
     query: '&touch=1',
   });
   const out = async () =>
@@ -3384,9 +3113,7 @@ export async function petStep(c, shot) {
 
   const upright = [PORTRAIT, { width: 375, height: 667, touch: true }];
   await t.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await t.page.locator('[data-testid=rotate-in-app]').waitFor({ state: 'visible', timeout: 5000 });
-  await t.page.locator('[data-testid=rotate-play-upright]').tap();
-  await t.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+  await settled(t);
   for (const s of upright) {
     await t.page.setViewportSize({ width: s.width, height: s.height });
     await sleep(1500);
@@ -3538,8 +3265,7 @@ function titleLayout(p, sel) {
 }
 
 /**
- * The title cards on a phone: a Threads page on an iPhone (the owner's in-app browser case) held upright, Chơi dọc,
- * then Chọn nhân vật and Tạo nhân vật at each size, Vào game and the create button inside the window and the card;
+ * The title cards on a phone: held upright (opened so, no tap), then Chọn nhân vật and Tạo nhân vật at each size, Vào game and the create button inside the window and the card;
  * last a 1280x720 PC page, where the create card's choices block lays out exactly as the card's own rows did.
  */
 export async function titleStep(c, shot) {
@@ -3556,13 +3282,10 @@ export async function titleStep(c, shot) {
     name: 'Tess',
     locale: 'vi',
     screen: PORTRAIT,
-    init: [IOS, ua(THREADS_IOS)],
   });
   await p.open();
   c.players.push(p);
   await p.page.goto(c.stack.pageUrl('&touch=1'), { waitUntil: 'domcontentloaded' });
-  await p.page.locator('[data-testid=rotate-play-upright]').tap({ timeout: 30_000 });
-  await p.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
   await p.page.locator('.mmo-realm-card:not([disabled])').first().tap({ timeout: 30_000 });
   await p.page.locator('.title-card.heroes .mmo-hero-enter').first().waitFor({ timeout: 15_000 });
   const at = (s) => `${s.width}x${s.height}`;

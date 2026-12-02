@@ -33,19 +33,6 @@
 #boot.boot-out {
   opacity: 0;
 }
-/* Rotated mode's host held upright: turned like its frame (app/rotated-mode.ts), so the player reads it sideways. */
-@media (orientation: portrait) {
-  #boot.boot-rot {
-    inset: auto;
-    top: 0;
-    left: 0;
-    width: 100vh;
-    width: 100dvh;
-    height: 100vw;
-    transform-origin: 0 0;
-    transform: translateX(100vw) rotate(90deg);
-  }
-}
 .boot-card {
   display: grid;
   justify-items: center;

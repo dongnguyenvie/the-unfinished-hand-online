@@ -70,7 +70,7 @@ import { frameCap, windowFocus } from './frame-rate';
 import { PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { chatOpen, startTouchMode, touchMode, touchSettings } from './touch-mode';
-import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
+import { TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
@@ -1088,7 +1088,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           <CompanionPanel p={companion} e={eco} c={content} />
         )}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
-        {touchMode.value && <RotateHint />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}

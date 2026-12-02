@@ -310,9 +310,6 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.touch.compactHudHint': 'Khung nhân vật mỏng, nút nhỏ, nhiệm vụ gọn một dòng.',
   'mmo.settings.touch.hideFrame': 'Ẩn khung nhân vật',
   'mmo.settings.touch.hideFrameHint': 'Máu hiện trên đầu nhân vật của bạn.',
-  'mmo.settings.touch.rotated': 'Chế độ xoay ngang',
-  'mmo.settings.touch.rotatedHint':
-    'Khi cầm dọc, trò chơi xoay sẵn trong màn hình (cầm ngang điện thoại). Tắt: hiện lại màn hình xoay điện thoại.',
   'mmo.settings.touch.on': 'Bật',
   'mmo.settings.touch.off': 'Tắt',
   'mmo.settings.camera.view': 'Góc nhìn',
@@ -569,28 +566,6 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.attack': 'Đánh con quái gần nhất',
   'touch.use': 'Nói chuyện hoặc dùng',
   'touch.nextTarget': 'Mục tiêu kế',
-  'touch.rotate': 'Xoay ngang điện thoại để chơi.',
-  'touch.rotateLock.title': 'Đã xoay mà màn hình không đổi?',
-  'touch.rotateLock.lead': 'Điện thoại đang bật Khóa xoay màn hình. Tắt nó đi rồi xoay lại.',
-  'touch.rotateLock.ios': 'Vuốt xuống từ góc trên bên phải → chạm biểu tượng ổ khóa có mũi tên vòng (đỏ = đang khóa).',
-  'touch.rotateLock.iosHome': 'Máy có nút Home: vuốt lên từ cạnh dưới.',
-  'touch.rotateLock.android': 'Kéo thanh thông báo xuống → bật “Tự động xoay” (có máy ghi “Xoay tự động”).',
-  'touch.inApp.title': 'Trình duyệt trong {app} không xoay ngang được',
-  'touch.inApp.titleGeneric': 'Trình duyệt trong ứng dụng này không xoay ngang được',
-  'touch.inApp.lead': 'Nên mở bằng Safari hoặc Chrome để chơi mượt nhất.',
-  'touch.inApp.ios': 'Bấm ••• (góc trên bên phải) → “Mở bằng trình duyệt” hoặc “Mở trong Safari”.',
-  'touch.inApp.android': 'Bấm ⋮ → “Mở bằng Chrome”.',
-  'touch.inApp.open': 'Mở bằng trình duyệt',
-  'touch.inApp.copy': 'Sao chép link',
-  'touch.inApp.copied': 'Đã chép: dán vào Safari hoặc Chrome.',
-  'touch.inApp.copyFailed': 'Không chép được: giữ ngón tay trên link bên dưới.',
-  'touch.playRotated': 'Xoay ngang',
-  'touch.playUpright': 'Chơi dọc',
-  'touch.playRotatedNote':
-    'Xoay ngang: trò chơi xoay sẵn trong màn hình dọc, cầm ngang điện thoại, đầu máy quay sang trái. Chơi dọc: giữ màn hình đứng.',
-  'touch.rotated.hint': 'Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn.',
-  'touch.rotated.off': 'Tắt',
-  'touch.rotated.close': 'Đóng',
   'touch.chat.open': 'Mở chat',
   'touch.chat.close': 'Đóng chat',
   'touch.chat.hideKeyboard': 'Ẩn bàn phím',
@@ -1365,7 +1340,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Vệt gạch chéo trên đất báo đòn sắp đến: bấm sang chỗ khác hoặc nhấn phím cách. Bạn cũng có thể chỉ cần trụ trong vòng.',
   'quest.hint.ghostline':
     'Mở bản đồ (bấm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi bấm vào chỗ đó hoặc vào gợi ý.',
-  'quest.hint.touch.talk': 'Chạm vào người có dấu “?” để đi tới và nói chuyện.',
+  'quest.hint.touch.talk':
+    'Chạm vào người có dấu “?” để đi tới và nói chuyện, hoặc bấm nút bong bóng thoại cạnh thanh kiếm khi đã lại gần.',
   'quest.hint.touch.move':
     'Kéo cần điều khiển bên trái để đi, hoặc chạm xuống đất. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc chạm mũi tên để tự đi.',
   'quest.hint.touch.camera':
@@ -1382,7 +1358,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.hint.touch.duel':
     'Vệt gạch chéo trên đất báo đòn sắp đến: đi ra khỏi đó hoặc bấm nút né. Bạn cũng có thể chỉ cần trụ trong vòng.',
   'quest.hint.touch.ghostline':
-    'Mở bản đồ (chạm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi chạm vào chỗ đó hoặc bấm nút lớn.',
+    'Mở bản đồ (chạm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi chạm vào chỗ đó hoặc bấm nút bong bóng thoại cạnh thanh kiếm.',
   'quest.under.name.0': 'Aldo',
   'quest.under.name.1': 'Mirren',
   'quest.under.name.2': 'Tobiah',

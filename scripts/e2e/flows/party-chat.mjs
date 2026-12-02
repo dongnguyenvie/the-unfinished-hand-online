@@ -14,6 +14,7 @@ import {
   partyFit,
   personCard,
   seeOther,
+  settled,
   stores,
   untilTrue,
 } from '../lib/page.mjs';
@@ -524,10 +525,7 @@ export default {
           await check(`pet card ${size(v)}`);
         }
         await tam.page.setViewportSize({ width: 390, height: 844 });
-        const play = tam.page.locator('[data-testid=rotate-play-upright]');
-        await play.waitFor({ state: 'visible', timeout: 15_000 });
-        await play.tap();
-        await tam.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+        await settled(tam);
         for (const v of [
           { width: 390, height: 844 },
           { width: 375, height: 667 },

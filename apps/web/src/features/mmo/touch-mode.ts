@@ -1,7 +1,9 @@
 // Touch mode (issue 122, client.md §9.5): the stick, the Attack button and the compact HUD of a phone or a tablet. It
 // goes by what the player uses, never by the user agent: on from `(pointer: coarse)` or the first finger, off again on
 // a mouse press or a key outside a text field. `?touch=1` and `?touch=0` hold it either way. It sets `body.touch`,
-// which the vendored sheets (features/world/styles) and mmo.css lay the touch HUD out by.
+// which the vendored sheets (features/world/styles) and mmo.css lay the touch HUD out by, and `body.upright` beside it
+// (always, with `touch`): every rule of it sits in a portrait query, so the page follows the phone as it turns, with no
+// listener and no reload.
 import { signal } from '@preact/signals';
 
 import { startChatKeyboard } from './chat-keyboard';
@@ -16,6 +18,8 @@ let started = false;
 function set(on: boolean): void {
   if (touchMode.peek() !== on) touchMode.value = on;
   document.body.classList.toggle('touch', on);
+  // Held upright, a touch page lays the upright HUD out by `body.touch.upright` (mmo.css, in portrait media queries only).
+  document.body.classList.toggle('upright', on);
   applyTouchSettings();
 }
 
