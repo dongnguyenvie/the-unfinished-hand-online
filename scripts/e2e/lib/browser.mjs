@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
+import { orTimeout } from './page.mjs';
 import { ROOT, sleep } from './stack.mjs';
 
 const require = createRequire(join(ROOT, 'apps/web/package.json'));
@@ -66,6 +67,8 @@ export class Player {
     );
     for (const script of this.init ?? []) await this.context.addInitScript(script);
     this.page = await this.context.newPage();
+    // A crashed tab ends the flow now (like a service that exits), not at the next step's timeout.
+    this.page.on('crash', () => this.stack?.signalDeath?.(new Error(`${this.name}'s page crashed`)));
     this.page.on('pageerror', (e) => this.consoleErrors.push(`pageerror: ${e.message}`));
     this.page.on('console', (m) => {
       if (m.type() === 'error') this.consoleErrors.push(`console: ${m.text().slice(0, 300)}`);
@@ -121,7 +124,7 @@ export class Player {
     let anchorAt = Date.now();
     await this.moveTo(...target);
     while (Date.now() - t0 < timeoutMs) {
-      await sleep(250);
+      await sleep(120);
       const p = await this.probe();
       if (Math.hypot(p.x - x, p.z - z) <= within) return p;
       if (target[0] !== x && Math.hypot(p.x - target[0], p.z - target[1]) <= 1.5) {
@@ -165,11 +168,15 @@ export class Player {
   /** A JPEG of the page (canvas and HUD) into the run folder; returns its file name. */
   async shot(label) {
     const { file, path } = this.report.nextShot(`${this.name}-${label}`);
-    await this.page.screenshot({ path, type: 'jpeg', quality: 55 });
+    await this.page.screenshot({ path, type: 'jpeg', quality: 55, timeout: 15_000 });
     return file;
   }
 
+  /** Closes the page's context; one that does not answer in 10 s (a page stuck in a script) is left to the browser's own close. */
   async close() {
-    await this.context?.close().catch(() => {});
+    await orTimeout(
+      this.context?.close().catch(() => {}),
+      10_000,
+    );
   }
 }

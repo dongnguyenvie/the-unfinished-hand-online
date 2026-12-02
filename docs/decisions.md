@@ -1,5 +1,43 @@
 # Decisions
 
+## e2e runs: where the time went and what was changed (2026-12-02)
+
+The owner: `pnpm e2e <flow>` keeps getting slower and workers wait for it. The runner now prints and writes where a run's
+time goes ([debug-kit.md](debug-kit.md) "Run timing"); the numbers are in [performance.md](performance.md) "e2e run time".
+No assertion was dropped or weakened. The causes, by size:
+
+- **Flows that could not pass in time.** `pk-duel`'s fight between two geared heroes had a 150 s limit and a duel between
+  heroes with 2 000 life takes longer than that (it failed on the first and the second run). It is now Aria (geared) against
+  Dex, a level 10 hero with no gear, the lowest level the zone takes; the fight ends in seconds, with the same checks. The
+  steps after it had never been reached in a run since: their spawn geometry (a monster spawns on the nearest free spot,
+  which two heroes beside it push a unit or two; a sproutling then wanders) and a teleport that was not waited for made
+  them flaky: the monster is now a training dummy, spawned again until it is the nearer one, and the teleports are waited for. The "nobody was hurt" check read the hit points only while the duel was on: a duel that ends
+  inside one poll was a false failure, and the last look is now counted.
+- **A fixed wait on a refused op.** `lib/story.mjs` sent fractional positions; the game server refuses them (`expected i32`)
+  and the flow waited out its timeouts (`story-ch1` took 180 s on one quest, and failed on the second run after 240 s).
+  `Debug.op` rounds `x` and `z` for every flow.
+- **`/debug/otp` hashed up to a million candidates in a debug build**: 0.8 to 3 s on every sign-in of every flow. The search
+  is split over the cores and the hash crates are optimised in the dev profile (`[profile.dev.package.sha2]` and others,
+  as `rsa` already was); it takes 10 to 100 ms. Kit code only: `rb_app`'s `debug-tools` feature.
+- **A 61 s wait for a cooldown** (`auth`, the same address asked for a code twice): the kit lifts it with
+  `POST /debug/otp/cooldown`. The resend cooldown itself is the API's and is unchanged.
+- **Fixed sleeps in the shared helpers** (`lib/story.mjs`: after a key, a click, a teleport, a choice) wait for the page's
+  answer instead; `settled()` stands for the sleeps after a resize in `mobile`. Sleeps that are the measurement, and ones
+  that prove something does **not** happen (the install guide that must not open again), stay. A sleep that stood for a
+  banner going away is not a layout settling: the pet strip's stay (a first attempt failed there).
+- **Start-up** runs the containers, the Rust build, vite and the browser side by side and starts the API and the game
+  server together (they need Redis, not each other); Postgres is waited for over TCP, which dropped a 1.5 s sleep.
+- **Generated files.** A run never rebuilt the wasm or the content tables, so it could test the browser's old sim against
+  a new server. It checks them first (by modification time, and by content for a file only touched) and runs
+  `pnpm generate` when stale. A few milliseconds when nothing changed; it rebuilds when in doubt.
+- **Several flows on one stack** is opt-in (`SHARE_OK` in `scripts/e2e/run.mjs`): flows that make their own accounts and
+  heroes and leave nothing a later flow reads. A hero whose page closed lingers in its room for a while, and `warp` moves
+  the room clock, so a flow that counts what is around or reads the clock does not share.
+- **`mobile` in parts** (`--part visitors,phone,pc,pets`), the full run still the default.
+- **Not done, listed in the PR:** `story-ch1` still plays 22 quests (about 100 kills of 2.4 s each: a kill takes that long
+  whatever the gear or the cast rate); `zone-change`, `soak`, `power`, `perf-bench` and the others that measure keep their
+  waits; `intro-video` records.
+
 ## Sound lost after coming back to the iPhone home-screen app (2026-12-02)
 
 The owner, with #355 live: one launch has sound and music, a later return to the app has none. No iPhone was at hand

@@ -131,6 +131,12 @@ export default {
       });
     }
     for (const gap of story.gaps) c.gap('Objective finished by the kit', gap);
+    c.report.note(
+      `Time playing the objectives, by kind: ${Object.entries(story.spent)
+        .sort((x, y) => y[1] - x[1])
+        .map(([k, ms]) => `${k} ${(ms / 1000).toFixed(0)} s`)
+        .join(', ')}.`,
+    );
 
     await c.step('The chapter’s cutscenes played, and Linnet and Dunstan walked the cellar', async () => {
       const want = [
