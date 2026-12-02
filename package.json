@@ -13,6 +13,7 @@
     "lint:names": "ls-lint",
     "check:strip": "node scripts/check-strip.mjs",
     "e2e": "node scripts/e2e/run.mjs",
+    "compare:mesh": "node apps/web/tools/compare-mesh.mjs",
     "perf:bench": "node scripts/e2e/run.mjs perf-bench --headed",
     "perf:compare": "node scripts/perf/compare.mjs",
     "load:zone": "node scripts/load/zone.mjs",

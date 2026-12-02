@@ -331,6 +331,36 @@ Around the bots' measuring window the script samples the game node's `/metrics`,
 - On macOS the script sets `GAME_SPIN_US=6000` (the timer is coarse there); the spin is most of the game server's
   CPU in the report.
 
+## The mesh compare harness: `pnpm compare:mesh`
+
+Issue #338, phase P0a. Draws fixed scenes with the raymarched renderer and compares them with other pictures of the
+same scenes, so a move to meshes cannot drift unseen. It is a dev page (`apps/web/compare-harness.html`, code in
+`apps/web/src/dev/compare/`, driver `apps/web/tools/compare-mesh.mjs`); the page refuses to start without
+`VITE_DEBUG_TOOLS=1`, which the driver sets, and nothing in the game imports it. Needs `pnpm generate` and Chrome
+(headless, SwiftShader unless `--headed`; about 8 s a case on a laptop).
+
+```sh
+pnpm compare:mesh                         # the smoke subset (cases.ts), report in .local/compare-mesh/latest/report.html
+pnpm compare:mesh --subset=full           # the whole turntable: kit x 8 angles x 3 distances, every look axis and pose
+pnpm compare:mesh --only=hair,view-town   # ids or groups; --list prints the ids
+pnpm compare:mesh --update-baseline       # keep this run's raymarched pictures as the baseline of the CONTENT_HASH
+```
+
+- **Cases** (`src/dev/compare/cases.ts`, data only): kit, face, hair, cloak, helm, gear flags, poses idle/walk/attack/cast,
+  and the town, field, boss and crowd views (a dungeon view needs a dungeon ground and is not in yet). Seeded random, fixed
+  cameras, the clock frozen at noon.
+- **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
+  must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
+  (`mesh-path.ts`: nothing until P1 calls `registerMeshPath`; the gallery says "pending P1").
+- **Metrics** (`src/dev/compare/metrics.ts`, pure, tests in `apps/web/test/compare-metrics.test.ts`): silhouette IoU (mask =
+  the pixels that differ from the same view without the figure), depth difference in the shared mask (n/a until both paths
+  give depth), SSIM on luma, a FLIP-style error with a heat map, ink-line chamfer distance, mean colour ΔE per colour
+  region. The FLIP is **not** NVIDIA's reference (see the file header): compare its numbers between runs of this harness
+  only. The bars are `DEFAULT_THRESHOLDS`; P1 tunes them.
+- **Output:** `.local/compare-mesh/` (gitignored): `latest/` and `runs/<stamp>/` hold `report.html` (old | new | heat map,
+  pass/fail, numbers) and `report.json`; `baselines/<CONTENT_HASH>/` holds the baseline pictures. Exit code 1 when a pair
+  does not behave as expected.
+
 ## Adding to the kit
 
 - A new op: `DebugOp` and `apply` in `systems/debug.rs`, `DebugOpDto` in `crates/game/ticket/src/mmo.rs`, the
