@@ -2,7 +2,15 @@
 // entities and a camera, the tool (`tools/compare-mesh.mjs`) walks the list. Add a row or an axis value to grow it.
 
 export type Pose = 'idle' | 'walk' | 'attack' | 'cast';
-export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'dungeon';
+export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'dungeon' | 'prop';
+
+/** One prop of the world (`PROPS[i].id`) alone on open ground, drawn by the P4b props path against the marched SDF. */
+export interface PropSpec {
+  id: string;
+  /** The prop's seed (0..1) and palette (an index): they pick the baked variant. */
+  seed: number;
+  pal: number;
+}
 
 /** What the one figure of a figure case wears and does. */
 export interface FigureSpec {
@@ -17,6 +25,19 @@ export interface FigureSpec {
   pose: Pose;
 }
 
+/** The one creature, pet, missile or ground item of a creature case (issue #338, P3). */
+export interface CreatureSpec {
+  /** The archetype in the entity pass's table. */
+  archetype: string;
+  /** What the entity is: a monster (also a pet), a ground drop or a missile. */
+  entity: 'monster' | 'drop' | 'missile';
+  /** `eExtra`: a drop's kind (0 coin ... 8 shield); 0 elsewhere. */
+  extra: number;
+  /** Monster rank: 0 common, 1 elite, 2 boss. */
+  rank: number;
+  pose: Pose;
+}
+
 export interface CaseSpec {
   id: string;
   /** The report's grouping: a figure axis or a view. */
@@ -24,7 +45,9 @@ export interface CaseSpec {
   /** A figure case crops to the figure and masks it; a view case compares the whole frame. */
   kind: 'figure' | 'view';
   figure?: FigureSpec;
+  creature?: CreatureSpec;
   view?: ViewName;
+  prop?: PropSpec;
   /** Camera: yaw in radians, pitch, and distance in metres. */
   yaw: number;
   pitch: number;
@@ -40,6 +63,86 @@ export const CLOAKS = 5;
 export const FACES = 3;
 /** `dungeon`: a crypt's entrance room (its own ground, `PencilView.setGround`), for the terrain path (P4a). */
 export const VIEWS: readonly ViewName[] = ['town', 'field', 'boss', 'crowd', 'dungeon'];
+
+/** The prop kinds with a baked mesh (`pnpm bake:props`, apps/web/tools/bake-props.mjs). */
+export const PROP_KINDS = [
+  'tree',
+  'pine',
+  'bush',
+  'palm',
+  'mushroom',
+  'rock',
+  'crystal',
+  'stone',
+  'house',
+  'lamp',
+  'waystone',
+  'stall',
+  'well',
+  'birch',
+  'willow',
+  'deadtree',
+  'reeds',
+  'bigcap',
+  'stump',
+  'cairn',
+  'chest',
+  'beacon',
+  'haystack',
+  'fence',
+  'scarecrow',
+  'windmill',
+  'tent',
+  'campfire',
+  'pillar',
+  'signpost',
+  'delve',
+  'torch',
+  'tier_statue',
+  'rift_obelisk',
+] as const;
+/** Kinds the smoke list turns: a spread of the shapes (leafy, hard, tall, flat, built). */
+const SMOKE_PROPS = ['tree', 'pine', 'bush', 'rock', 'house', 'willow', 'cairn', 'campfire', 'well', 'crystal'];
+/** The critters of critters.js, the tamer's pets (pet-archetypes.js), the drop kinds and the arrow (P3). */
+export const CRITTERS = ['sproutling', 'puffcap', 'bristlehog', 'wisp', 'cragling', 'shellsnap'] as const;
+export const PETS = ['blotmastiff', 'quillfinch', 'hatchbeetle', 'smudgemoth'] as const;
+export const DROP_KINDS = ['coin', 'sack', 'flask', 'gem', 'blade', 'mace', 'armor', 'ring', 'shield'] as const;
+/** The monster and boss figures of variety-archetypes.js (`VARIETY_ARCHETYPES`). */
+export const VARIETY = [
+  'scrawlhorn',
+  'wickmoth',
+  'needlewife',
+  'rubworm',
+  'midge',
+  'mantlet',
+  'old_hog',
+  'amber_matron',
+  'hush_poser',
+  'lantern_mother',
+  'gall',
+  'undermarker',
+  'thread_widow',
+  'last_frame',
+  'inkwell',
+  'cellar_heart',
+  'varnam_shroud',
+  'pourer',
+  'gilt_kite',
+  'blot_grandmother',
+  'colossus',
+  'rasp_mother',
+  'pumice_gutter',
+  'study_flood',
+  'study_fire',
+  'study_grief',
+  'study_road',
+  'study_pumice',
+  'blot_thief',
+  'draftsword',
+  'draftbow',
+] as const;
+/** Bosses among them (drawn at rank 2, the rest common). */
+const BOSSES: ReadonlySet<string> = new Set(['colossus', 'last_frame', 'old_hog', 'undermarker']);
 
 const DEFAULT_PITCH = 0.8;
 const DEFAULT_YAW = Math.PI * 0.25;
@@ -94,6 +197,52 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
       for (let h = 0; h < HAIR_STYLES; h++) figure(`hair-${pad(h)}-d${d}`, 'hair', baseFigure({ hairStyle: h }), 0, d);
       for (let c = 0; c < CLOAKS; c++) figure(`cloak-${c}-d${d}`, 'cloak', baseFigure({ cloak: c }), 4, d);
     }
+  // Creatures, pets, drops and the arrow (P3): a turntable each, and walk and attack poses.
+  const creature = (
+    id: string,
+    group: string,
+    c: Partial<CreatureSpec> & Pick<CreatureSpec, 'archetype'>,
+    i: number,
+    d: number,
+  ): void => {
+    out.push({
+      id,
+      group,
+      kind: 'figure',
+      creature: { entity: 'monster', extra: 0, rank: 0, pose: 'idle', ...c },
+      yaw: angle(i),
+      pitch: DEFAULT_PITCH,
+      distance: d,
+    });
+  };
+  const turn = (
+    group: string,
+    archetype: string,
+    c: Partial<CreatureSpec>,
+    angles: readonly number[],
+    dists: readonly number[],
+  ): void => {
+    for (const d of dists)
+      for (const i of angles)
+        creature(`${group}-${archetype}${c.extra ? `-${c.extra}` : ''}-a${i}-d${d}`, group, { archetype, ...c }, i, d);
+  };
+  const all = [...Array(ANGLES).keys()];
+  const sparse = [0, 4];
+  const wide = full ? [DISTANCES[0], DISTANCES[1], DISTANCES[2]] : [DISTANCES[0]];
+  for (const a of CRITTERS) turn('creature', a, {}, full ? all : sparse, full ? wide : [DISTANCES[0]]);
+  for (const a of PETS) turn('pet', a, {}, full ? all : sparse, full ? wide : [DISTANCES[0]]);
+  turn('missile', 'arrow', { entity: 'missile' }, full ? all : [0, 2], [DISTANCES[0]]);
+  DROP_KINDS.forEach((_, k) => {
+    if (full || k === 0 || k === 4)
+      turn('drop', 'drop', { entity: 'drop', extra: k }, full ? all : [0], [DISTANCES[0]]);
+  });
+  for (const a of full ? VARIETY : (['mantlet', 'colossus', 'gall', 'wickmoth'] as const))
+    turn('creature', a, { rank: BOSSES.has(a) ? 2 : 0 }, full ? all : sparse, [DISTANCES[1]]);
+  for (const pose of ['walk', 'attack'] as const)
+    for (const a of full
+      ? [...CRITTERS, ...PETS, ...VARIETY]
+      : (['sproutling', 'bristlehog', 'shellsnap', 'blotmastiff', 'colossus'] as const))
+      creature(`pose-${pose}-${a}`, 'pose', { archetype: a, pose, rank: BOSSES.has(a) ? 2 : 0 }, 1, DISTANCES[0]);
   // Views: whole frames.
   for (const view of VIEWS)
     out.push({
@@ -105,6 +254,23 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
       pitch: DEFAULT_PITCH,
       distance: 15.5,
     });
+  // Props alone, one at a time (the P4b props path): kind × seed × angle (full: every kind at four angles, three seeds).
+  for (const id of full ? PROP_KINDS : SMOKE_PROPS) {
+    const angles = full ? [0, 2, 4, 6] : [1, 5];
+    const seeds = full ? [0.15, 0.5, 0.85] : [0.5];
+    for (const seed of seeds)
+      for (const i of angles)
+        out.push({
+          id: `prop-${id}-s${Math.round(seed * 100)}-a${i}`,
+          group: 'props',
+          kind: 'view',
+          view: 'prop',
+          prop: { id, seed, pal: 0 },
+          yaw: angle(i),
+          pitch: 0.55,
+          distance: 0,
+        });
+  }
   return out;
 }
 

@@ -1,5 +1,35 @@
 # Decisions
 
+## Mesh terrain with mesh props: one shadow map for both (issue 338, P4a with P4b, 2026-12-02)
+
+With both debug flags on (`__debug.meshTerrain(true)` and `?meshProps` / `PencilView.setMeshProps(true)`), the mesh
+terrain and the baked props now share one depth buffer and one shadow map, and no program marches a prop SDF. Numbers:
+[performance.md](performance.md#mesh-terrain-with-mesh-props-p4a-with-p4b-issue-338-2026-12-02).
+
+- **The props cast as meshes into the static shadow layer.** `ShadowMaps.propCasters` (set by the terrain pass each
+  frame from `frame.meshProps`) replaces the layer's fullscreen march down to the first prop SDF
+  (`mesh:shadow:props`, 52.9 KB) with `MeshPropsPass.drawCasters`: every loaded prop within the layer's square plus its
+  reach, one level of detail (`CASTER_LEVEL = 1`), drawn instanced with a depth-only program
+  (`mesh:shadow:propmesh`, 0.3 KB). The instances are gathered on the first strip of a rebuild, into the pass'
+  growth-only arrays. Turning the props flag on or off rebuilds the whole layer.
+- **The props read the map.** The props pass gets a variant (`props:<quality>:map`, `SHADOW_MAP 1`) whose fragment
+  shader takes the terrain's `mapShadow` (the same 13 taps, a normal offset of 0.08) instead of the terrain's
+  `groundShadow` only, so a prop is shaded by the other props, by itself and by the figures' dynamic layer. Until that
+  variant links the plain one draws.
+- **One depth buffer.** With mesh props the terrain pass draws the ground into the world target's depth buffer, then
+  a fullscreen sky and sea pass (`mesh:sky`, 16.5 KB, the world pass' sky and water code behind the ground's depth)
+  instead of the prop march (`mesh:props:*`, 64 KB), and the props draw on top with the depth test. Depth is distance
+  over `frame.far` on both sides; the sea writes its own depth, so a prop stands in the water.
+- **No prop SDF in a world program.** While the terrain pass links, the renderer falls back to the plain world
+  pass (prop SDFs, held frames as before) rather than to `world:<quality>:mesh` (74 KB, the prop SDFs kept for
+  `shadowMarch`), so with both flags on that program is never built. That is how the prop SDFs leave the shadow march
+  here: the march itself is gone. P4b's mesh world program stays for the props flag alone.
+- **Result on the M4:** a whole frame in town is 18 to 20 % shorter than with both flags off standing (6.9 against
+  8.5 ms) and 9 to 10 % shorter walking fast (the static layer's rebuilds).
+  A miss remains: the first frame with a cold Metal cache still freezes about 0.4 s longer than the raymarched one
+  (the first draws of the ground, sky, props and their shadow programs); a ship version draws them once behind the
+  loading screen.
+
 ## Mesh terrain and a sun shadow map, behind a debug flag (issue 338, P4a, 2026-12-02)
 
 Phase P4a of issue 338: the ground drawn as chunked meshes, and the sun's shadow read from a shadow map instead of
@@ -34,11 +64,48 @@ work). The raymarched world pass stays the default and is unchanged. Numbers:
   (`casterDraws` lets P1's meshes draw themselves into it instead). The pencil look keeps the world pass' penumbra:
   `mapShadow` takes 13 taps in two rings and returns `min(k · ring / depth gap)` like `shadowMarch`'s `k · h / t`.
 - **Not done: it is not faster on the M4 yet.** With props still marched per pixel, the mesh path is about 6 % slower a
-  whole frame in town than the raymarched pass; without the props pass it is 28 % faster, so the gain comes with P4b.
+  whole frame in town than the raymarched pass; without the props pass it is 28 % faster, so the gain comes with P4b
+  (with P4b's mesh props as well: 18 to 20 % faster, the section above).
   Turning the flag on also freezes once for about 0.6 s on the M4 (the first draws of five new programs). Tried and
   dropped: skipping the dynamic layer's taps away from the casters (no gain, 0.5 % of pixels changed).
 - **The compare harness** gets a dungeon view (a crypt floor) and named mesh paths: `--path=terrain` compares the views
   with the flag on.
+
+## Props baked to instanced meshes, behind a debug flag (issue 338, P4b, 2026-12-02)
+
+Phase P4b of issue 338: the 34 prop SDFs baked offline and drawn as instanced meshes. The SDF props stay the default;
+the flag is `?meshProps` (needs `VITE_DEBUG_TOOLS=1`) or `PencilView.setMeshProps`. Numbers, compare results and the
+list of what is missing: [performance.md](performance.md#props-baked-to-instanced-meshes-p4b-issue-338-2026-12-02).
+
+- **Bake: P0b's pipeline, a new driver.** `pnpm bake:props` (`apps/web/tools/bake-props.mjs`, page `bake-props.html`,
+  `src/dev/bake-props.ts`, shared `bake-gl.ts` and `tools/bake/mesh-util.mjs`) evaluates each prop's own `propSdf` in a
+  GPU voxel grid, Surface Nets, three levels of detail by meshopt, a probe for normals, the SDF's material and the
+  "open" term (the world pass' ao for a prop), quantized and meshopt-compressed into one `.glb` a kind, written to
+  `.local/bake/props/` (gitignored; `.local/bake/models/` for the figures). The rest pose has `uTime` stripped.
+- **Triangle budget:** every level's simplifier error is a share of the prop's size, times `SETTINGS.lodScale[kind]`
+  (the willow takes 2.4: its ripples cost 2 to 3 times any other kind's triangles for no visible gain). The bake drops
+  shells smaller than 2.5 voxels (`dropIslands`) and reports the crease share; the owner's "tiny contour lines" were
+  neither (performance.md).
+- **Per-instance variation is an attribute, not a mesh, wherever the SDF only varies by parameters.** Scale and turn are
+  instance attributes, so are tint and the sway phase. Seed and palette change the shape on some kinds (tree,
+  bush, rock, willow, cairn ...), so those kinds carry 2 or 3 variants and an instance picks the nearest by seed or
+  palette (`pickVariant`). One variant for the kinds that only scale.
+- **Drawing: its own pass in its own module** (`pencil/mesh-props/pass.ts`), so it composes with P4a. A depth pre-pass,
+  then colour with LEQUAL, into the world pass' MRTs (so the ink post pass and the paper pass work unchanged). The
+  material code is the world's own: `mesh-props/shade.ts` takes the `props` chunk's `mat_*` functions and cuts the
+  `sdf_*` ones. The hook in the vendored files is small: a `PROP_MESH` define in `passes/world.js` and `terrain.js`
+  (the march does the ground only and writes `gl_FragDepth`, and its step formula was fixed so the ground is found), a
+  `frame.meshProps` call after the world pass in `renderer.js`, and a depth buffer on the world target. Everything else
+  is outside `vendor/`.
+- **LOD** is picked per instance by projected pixel error; culling is per chunk, then per cell, in growth-only instance
+  arrays (no allocation in the frame).
+- **Missing on purpose** (each listed in performance.md): no inked hull, no prop shadows (P4a's shadow map), flat
+  per-vertex material, the animated kinds at rest, and the world shader still holding the SDFs for its shadow march, so
+  its link time did not fall. With the mesh terrain on as well, the props cast and receive the shadow map and no
+  world program holds the SDFs ("Mesh terrain with mesh props", above).
+- **Debug only:** the flag, the `/bake/` dev route (`src/dev/serve-bake.ts`, `apply: 'serve'`) and the compare cases are
+  not in a production build. Shipping would mean committing the `.glb` files like P0b proposes and loading by kind.
+- **The owner's rule:** every gitignored output goes under `.local/`, so `.bake/` is gone from `.gitignore`.
 
 ## Baked humanoid looks: every kit, hair style and cloak as parts (issue 338, P2 part 1, 2026-12-02)
 
@@ -85,6 +152,57 @@ one-figure path has not merged, so the drawing half of P2 waits for it. Numbers:
 - **Not done: dropping triangles hidden inside other parts.** Hair is a closed dome over the head, and every body part
   has a cap; about a third of the triangles of those parts are never seen. Dropping them leaves the inverted hull open
   inside the figure, which needs the drawing path to test it, so it waits for P1.
+
+## Baked creatures, pets and missiles: a rig table per archetype (issue 338, P3 part 1, 2026-12-02)
+
+Phase P3 of issue 338, the bake half: the critters, the arrow, the tamer's pets and the monster and boss figures are
+baked into rigid part meshes (`pnpm bake:creatures`). Nothing draws them yet (P1's pattern, and P1 is not on the base).
+Numbers: [performance.md](performance.md#baked-creatures-pets-and-missiles-p3-part-1-issue-338-2026-12-02).
+
+- **A rig says where each part is, in the archetype's own GLSL.** `packages/renderer-three/src/pencil/baked/rig.ts`
+  (types, the helpers `swing` and `limbFrame`) and `baked/rigs/{critters,pets,missiles,variety}.ts`. A rig names the
+  parts of one archetype and writes `partFrame(part, o, b)` (an affine frame: the point is at `o + b * local`) with the
+  archetype's pose globals (`sHop`, `bBob`, `cStomp`, ...), plus `ownerOf(p, mat, d)`, which part owns a point of the
+  figure at rest. The bake page appends both to the archetype's GLSL (not a copy of it); the drawing phase will append
+  `partFrame` to a vertex shader the same way, so a pose is the SDF's pose by construction, as the gear pass does
+  from `SKELETON`. Where a part moves the way the SDF moves it, the frame is exact: a hop or bob is a translation, a
+  squash a scale of the basis (a scaled ellipsoid is an ellipsoid), a turned wing a rotation (`p.xy = rot2(a) * p.xy`
+  becomes the transpose), a leg or arm from a hip to a foot a `swing` that turns and stretches it.
+- **No skinning.** The humanoid's smooth joints were left to P1 / P2. Here a smooth minimum between two parts that move
+  against each other (the wisp's tail puffs and core, a mastiff's legs and body, a boar's head and neck) is cut at the
+  nearest-term boundary, so the meshes meet in a crease and a cap hidden inside the neighbour at rest. A cap can
+  show when the parts move far (a head dipping 0.17 m, a snapping claw): the bake measures it (`poke`).
+- **Honest about what is not rigid.** Each rig lists what stays at its rest shape (`still`), and the bake checks every
+  rig against the SDF under seven poses (idle, two walk phases, attack, cast, hurt, lunge): the level 0 vertices are
+  placed by the part frames and the SDF probed there (`out`: how far a vertex floats off the posed surface; vertices
+  inside the posed figure are hidden by what covers them). The thirty-one variety figures share one rig (body by
+  `xf`, legs from `legs2` / `legs4`, wings for wickmoth and midge, the arms and hands of nine bosses, two bosses'
+  heads, the lantern mother's lights); the clock-driven flames, drips and the figures that write their legs out by hand
+  stay in the body, and the table says by how much that costs.
+- **Variants are per-instance values.** The three pencils (`eColA..C`) pick colour by the vertex's material id,
+  `scale` is the instance's, rank rides in the flags. The ink, hatching and eyes are `entSurf`'s: run unchanged in the
+  fragment shader on the posed figure-space position, they follow the pose too (proposed, not built). Three
+  things are *shape* and not instance values: the **drop's kind** (`eExtra` 0 to 8: coin, sack, flask, gem, blade,
+  mace, armor, ring, shield) is nine small models (`drop-<kind>.glb`); the **cragling's facets** depend on the seed
+  (`eLook.x`), baked with seed 0; a monster's **guard plate and burrow mound** (`eExtra` bits) are not baked.
+- **Stay as they are (not baked), and why.**
+  - *Rank rings* (`rank-rings.ts`): flat ground decals of the effect pass, a ring of inked strokes, no program of their
+    own, at most 32 a frame: nothing to gain from a mesh.
+  - *Drop beams* (`drop-beams.ts`) and the *skill missiles and bolts* of the effect pass (`pencil-fx.ts`,
+    `skill-vfx.ts`): glow and screen-space marks in the particle shader.
+  - *The arrow* is the only archetype of `missiles.js`, and it is baked (196 triangles).
+  - *Worn gear* (`gear/`): already meshes. *Story marks and objects*, props: P4.
+- **Files.** Shipped: `apps/web/src/assets/models/<name>.glb`, one per archetype (the format of P0b: quantized,
+  `EXT_meshopt_compression`; node extras hold the part, level, rest frame and the rig's `moves` and `still`). Run
+  outputs (plain .glb for tools without meshopt, `bake.json`, `bake.md`) go to `.local/bake-creatures`. The driver,
+  `apps/web/tools/bake-creatures.mjs`, and its page `apps/web/src/dev/bake-creatures.ts` are `bake-models` made to take
+  any rig; they were written as files of their own while P4b generalises `bake-models`, and can be folded into it then.
+  Their one change to a shared file: `surface-nets.mjs` takes an optional `farSteps` (the skip of cells far outside
+  assumes a field that does not overestimate the distance; lumps, cones and ellipsoids do, so those parts run
+  without it).
+- **A surface error in the field's own slope.** The humanoid's error was `|d|` at the mesh (its slope is about 1).
+  Some creature terms are scaled (`d * 0.85`, a cap `* 0.68`), so here the error is `|d|` over the field's slope (the
+  gradient's length, from the same four taps as the normal, at least 0.25): the distance to the surface to first order.
 
 ## Baked figure meshes: the P0b prototype and its file format (issue 338, 2026-12-02)
 

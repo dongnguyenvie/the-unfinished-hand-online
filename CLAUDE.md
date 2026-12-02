@@ -23,7 +23,9 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Monster and boss silhouettes (`?bestiary`)     | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`               |
 | Item meshes, icons, worn gear                  | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`)   |
 | Baked figure meshes (prototype, not drawn yet) | `apps/web/tools/bake-models.mjs` (`pnpm bake:models`), `packages/renderer-three/src/pencil/baked`  |
+| Baked props, drawn instanced (debug flag)      | `apps/web/tools/bake-props.mjs` (`pnpm bake:props`), `pencil/mesh-props`, `pencil/baked/props.ts`  |
 | Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`               |
+| Baked creature meshes (not drawn yet)          | `bake-creatures.mjs` (`pnpm bake:creatures`), `pencil/baked/rigs`, `.glb` in `src/assets/models`   |
 | Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)       |
 | Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`   |
 

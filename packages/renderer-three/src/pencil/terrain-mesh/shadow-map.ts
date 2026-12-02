@@ -1,7 +1,8 @@
 // The sun's shadow for the mesh terrain (pass.ts): one shadow map around the player, in two layers seen along the sun
 // (keyDir), each a 32-bit float depth texture. shaders.ts mapShadow reads them.
-//   - STATIC: the terrain (level-0 patches over the loaded window) and the props (a march down along the sun to the
-//     first prop, the props being SDFs until P4b), over the view circle and a margin. It is rebuilt into a second
+//   - STATIC: the terrain (level-0 patches over the loaded window) and the props over the view circle and a margin: a
+//     march down along the sun to the first prop SDF, or with the props as meshes (P4b, `propCasters`) their instances
+//     drawn along the sun. It is rebuilt into a second
 //     texture a quarter at a time (four frames) once the player has moved MOVE m, the sun turned or new chunks came,
 //     then the two swap (and the held frame is dropped: its shadows changed). A jump or the first frame builds it whole.
 //   - DYNAMIC: the figures' shadow spheres (frame.casters) over CASTER_REACH m around the player, drawn each frame
@@ -12,7 +13,14 @@ import { RENDER, WORLD } from '../vendor/config.js';
 import { Program } from '../vendor/gfx/gl.js';
 import { FULLSCREEN_VS } from '../vendor/gfx/glsl/common.js';
 import { PatchSelection } from './lod';
-import { DEPTH_ONLY_FS, PATCH_QUADS, SHADOW_CASTERS_VS, SHADOW_PROPS_FS, SHADOW_TERRAIN_VS } from './shaders';
+import {
+  DEPTH_ONLY_FS,
+  PATCH_QUADS,
+  SHADOW_CASTERS_VS,
+  SHADOW_PROP_MESH_VS,
+  SHADOW_PROPS_FS,
+  SHADOW_TERRAIN_VS,
+} from './shaders';
 
 type Gl = WebGL2RenderingContext;
 type Prog = InstanceType<typeof Program>;
@@ -35,6 +43,9 @@ const STRIPS = 4;
 /** The static layer's ground lies within this of its centre's height (maxY - DROP / 2). */
 const DROP = 120;
 const CASTER_REACH = 48;
+/** How far towards the sun an occluder still shades (mapShadow's cut, the march's 46 m): props this far past the layer's
+ * square cast into it. */
+const SHADE_REACH = 46;
 /** Sphere slices around and rings down, its points pushed out to hold the true sphere. */
 const SEG = 8;
 const RINGS = 5;
@@ -142,6 +153,14 @@ interface Layer {
   gen: number;
 }
 
+/**
+ * The props as meshes (mesh-props/pass.ts): draws the instances within `half` m of (x, z), on a square, with the
+ * program in use (SHADOW_PROP_MESH_VS's attributes); `fill` gathers them anew (a build's first strip).
+ */
+export interface PropCasters {
+  drawCasters(gl: Gl, worldTex: unknown, x: number, z: number, half: number, fill: boolean): void;
+}
+
 /** Inputs of a frame the layers need, besides the renderer's frame. */
 export interface ShadowInputs {
   focusX: number;
@@ -155,8 +174,14 @@ export interface ShadowInputs {
 export class ShadowMaps {
   private readonly gl: Gl;
   readonly terrain: Prog;
-  readonly props: Prog;
   readonly casters: Prog;
+  /** The props' programs, made when first needed: the SDF march, or the meshes' (with `propCasters`). */
+  private props: Prog | null = null;
+  private propMesh: Prog | null = null;
+  /** The props as meshes, set for each frame by the pass (pass.ts prepare); null: the SDF march. */
+  propCasters: PropCasters | null = null;
+  /** What the static layer was built with: a change rebuilds it whole. */
+  private castersFor: PropCasters | null = null;
   private front: Layer | null = null;
   private back: Layer | null = null;
   readonly dynamic: Layer;
@@ -184,7 +209,6 @@ export class ShadowMaps {
   constructor(gl: Gl, gridIndex: WebGLBuffer) {
     this.gl = gl;
     this.terrain = new Program(gl, 'mesh:shadow:terrain', SHADOW_TERRAIN_VS, DEPTH_ONLY_FS, {});
-    this.props = new Program(gl, 'mesh:shadow:props', FULLSCREEN_VS, SHADOW_PROPS_FS, {});
     this.casters = new Program(gl, 'mesh:shadow:casters', SHADOW_CASTERS_VS, DEPTH_ONLY_FS, {});
     this.patchBuf = gl.createBuffer()!;
     this.patchVao = gl.createVertexArray()!;
@@ -245,12 +269,18 @@ export class ShadowMaps {
     };
   }
 
-  /** True once its programs are linked (never waits with KHR_parallel_shader_compile). */
-  ready(): boolean {
+  /** True once the programs for props drawn as meshes (or not) are linked (never waits: KHR_parallel_shader_compile). */
+  ready(meshProps: boolean): boolean {
     const a = this.terrain.poll(),
-      b = this.props.poll(),
+      b = this.propsProgram(meshProps).poll(),
       c = this.casters.poll();
     return a && b && c;
+  }
+
+  private propsProgram(meshProps: boolean): Prog {
+    if (meshProps)
+      return (this.propMesh ??= new Program(this.gl, 'mesh:shadow:propmesh', SHADOW_PROP_MESH_VS, DEPTH_ONLY_FS, {}));
+    return (this.props ??= new Program(this.gl, 'mesh:shadow:props', FULLSCREEN_VS, SHADOW_PROPS_FS, {}));
   }
 
   /** The static layer that the shaders read, or null before the first build. */
@@ -302,7 +332,7 @@ export class ShadowMaps {
     const sunDot =
       (inp.sun[0]! * f.sun[0]! + inp.sun[1]! * f.sun[1]! + inp.sun[2]! * f.sun[2]!) /
       (Math.hypot(inp.sun[0]!, inp.sun[1]!, inp.sun[2]!) || 1);
-    const whole = f.gen < 0 || moved > JUMP || sunDot < SUN_JUMP;
+    const whole = f.gen < 0 || moved > JUMP || sunDot < SUN_JUMP || this.propCasters !== this.castersFor;
     if (whole) {
       this.start(inp);
       while (this.strip >= 0) this.drawStrip(worldTex, applyFrame);
@@ -342,6 +372,7 @@ export class ShadowMaps {
     b.sun[1] = inp.sun[1]!;
     b.sun[2] = inp.sun[2]!;
     b.gen = inp.gen;
+    this.castersFor = this.propCasters;
     lightFrame(b.frame, inp.sun, inp.focusX, inp.maxY - DROP / 2, inp.focusZ, STATIC_REACH, DROP / 2, 50);
     snap(b.frame, b.size);
     // The terrain's patches: the loaded window (world-textures.js update), level 0.
@@ -382,12 +413,16 @@ export class ShadowMaps {
     t.set('uBO', fr.o).set('uBX', fr.x).set('uBY', fr.y).set('uBZ', fr.z);
     gl.bindVertexArray(this.patchVao);
     gl.drawElementsInstanced(gl.TRIANGLES, PATCH_QUADS * PATCH_QUADS * 6, gl.UNSIGNED_SHORT, 0, this.sel.count);
-    const p = this.props.use();
-    applyFrame(p);
-    worldTex.bind(p);
+    const mesh = this.castersFor;
+    const p = this.propsProgram(!!mesh).use();
     p.set('uBO', fr.o).set('uBX', fr.x).set('uBY', fr.y).set('uBZ', fr.z);
-    gl.bindVertexArray(null);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (mesh) mesh.drawCasters(gl, worldTex, b.focusX, b.focusZ, STATIC_REACH + SHADE_REACH, this.strip === 0);
+    else {
+      applyFrame(p);
+      worldTex.bind(p);
+      gl.bindVertexArray(null);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
     if (++this.strip >= STRIPS) {

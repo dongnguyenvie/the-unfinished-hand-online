@@ -8,17 +8,20 @@
 //     shades it with the same groundSurf. Its depth (the distance along the ray, linear) goes to a depth texture.
 //   - PROPS: the world pass' march of the props, ended at that depth. Where it hits a prop before the ground the pixel
 //     is the prop's; with no ground under the pixel it draws the sky or the sea; otherwise it keeps the ground.
+//   - SKY: with the props drawn as meshes (P4b, mesh-props/pass.ts) the march is gone: the sky and the sea where no
+//     ground was drawn (the depth test finds them), with their depth for the props' draw after it.
 //   - The sun's shadow is read from shadow-map.ts instead of a march towards it (shadowMarch, 28 steps a pixel).
 import '../vendor/gfx/glsl/lighting.js';
 import '../vendor/gfx/glsl/terrain.js';
 import '../vendor/world/props.js';
 import { glsl, registerChunk } from '../vendor/gfx/shaderlib.js';
+import './shadow-chunk';
 
 /** Quads along a patch's side, and its grid's vertices (17 × 17) before the skirt's (4 × 17). */
 export const PATCH_QUADS = 16;
 export const GRID_VERTS = (PATCH_QUADS + 1) * (PATCH_QUADS + 1);
 export const SKIRT_VERTS = 4 * (PATCH_QUADS + 1);
-/** Depth is written as distance along the ray over this (linear, in a 32-bit float depth texture). */
+/** The ground's projection reaches this far (the fragment writes its depth: the distance over the frame's far). */
 export const DEPTH_FAR = 1000;
 /** The march that draws the props into the static shadow layer, in steps. */
 export const SHADOW_PROP_STEPS = 64;
@@ -68,45 +71,26 @@ vec3 patchVertex(vec3 eye, out float skirt) {
 `,
 );
 
-// A light-space frame: O = (origin, top of the depth range), X = (axis across the sun, 1 / half width), Y = (axis up
-// the sun's plane, 1 / half height), Z = (towards the sun, depth range). Depth = (top - c) / range, c along Z.
+// The sea's surface at wp, tw along the ray rd: the world pass' water over s (the colour under it, as it was). Needs
+// terrain-tex (hAt, cloudShadow), pencil and frame.
 registerChunk(
-  'mesh-shadow',
+  'mesh-sea',
   glsl`
-const vec2 HEX[6] = vec2[6](vec2(1.0, 0.0), vec2(0.5, 0.866), vec2(-0.5, 0.866), vec2(-1.0, 0.0), vec2(-0.5, -0.866),
-                            vec2(0.5, -0.866));
-// The light that reaches p (1 lit, 0 dark) through a layer, with p's normal N. The centre texel shades hard; two rings
-// of six taps around it soften the edge as the march did (res = min(k * clearance / distance)), clearance being the
-// ring's radius and distance how far towards the sun the occluder lies. Each tap's receiver is p's plane carried over
-// (g: c's slope along the layer), so a slope does not shadow itself. Past 46 m towards the sun nothing counts, as
-// with the march; nor outside the layer.
-float mapShadow(sampler2D m, vec4 O, vec4 X, vec4 Y, vec4 Z, vec3 p, vec3 N, float texel, vec2 radii, float k,
-                bool soft) {
-  vec3 q = p - O.xyz;
-  vec2 ab = vec2(dot(q, X.xyz), dot(q, Y.xyz));
-  vec2 sc = vec2(X.w, Y.w) * 0.5;
-  vec2 uv = ab * sc + 0.5;
-  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 1.0;
-  float c = dot(q, Z.xyz);
-  float nl = max(dot(N, Z.xyz), 0.1);
-  vec2 g = clamp(-vec2(dot(N, X.xyz), dot(N, Y.xyz)) / nl, vec2(-4.0), vec2(4.0));
-  float bias = 0.05 + texel * (abs(g.x) + abs(g.y));
-  float up = O.w - textureLod(m, uv, 0.0).r * Z.w - c;
-  if (up > bias && up < 46.0) return 0.0;
-  float res = 1.0;
-  for (int i = 0; i < 12; i++) {
-    vec2 h = HEX[i < 6 ? i : i - 6];
-    float r = i < 6 ? radii.x : radii.y;
-    vec2 o = (i < 6 ? h : vec2(h.x * 0.866 - h.y * 0.5, h.x * 0.5 + h.y * 0.866)) * r;
-    float u = O.w - textureLod(m, (ab + o) * sc + 0.5, 0.0).r * Z.w - (c + dot(g, o));
-    if (u > bias + 0.05 && u < 46.0) res = min(res, soft ? smoothstep(0.0, 1.0, k * r / u) : k * r / u);
-  }
-  return saturate(res);
-}
-// The layer's clip position of a world point (an orthographic view along the sun).
-vec4 lightClip(vec3 p, vec4 O, vec4 X, vec4 Y, vec4 Z) {
-  vec3 q = p - O.xyz;
-  return vec4(dot(q, X.xyz) * X.w, dot(q, Y.xyz) * Y.w, (O.w - dot(q, Z.xyz)) / Z.w * 2.0 - 1.0, 1.0);
+void seaSurf(vec3 rd, float tw, vec3 wp, inout Surf s, out float shade, out vec2 sheet, out float kind) {
+  float depthV = max(SEA - hAt(wp.xz), 0.0);
+  float k = saturate(depthV / 3.0);
+  float wob = vnoise(wp.xz * 1.3 + uTime * 0.2);
+  float lip = 1.0 - smoothstep(0.04, 0.14 + 0.1 * wob, depthV);
+  float band = smoothstep(0.72, 0.9, sin(depthV * 11.0 - uTime * 1.6 + wob * 4.0));
+  band *= (1.0 - smoothstep(0.3, 1.0, depthV)) * step(0.35, wob + 0.15);
+  float foam = saturate(lip + band * 0.7);
+  vec3 water = mix(P_SKY, mix(P_TEAL, P_SLATE, 0.45), k);
+  s.albedo = mix(mix(s.albedo, water, saturate(0.45 + depthV * 0.9)), nightPencil(water), uNight);
+  s.cover = mix(0.32, 0.72, k) * (1.0 - foam) * mix(1.0, 1.15, uNight);
+  s.ink = 0.0;
+  shade = (1.0 - cloudShadow(wp.xz)) * 0.6 * (1.0 - foam);
+  sheet = vec2(dot(rd, uPaperFwd), dot(rd, uPaperFwdB)) * tw;
+  kind = 2.0 - foam;
 }
 `,
 );
@@ -146,6 +130,7 @@ uniform vec4 uShO, uShX, uShY, uShZ;
 uniform sampler2D uDynMap;
 uniform vec4 uDyO, uDyX, uDyY, uDyZ;
 uniform vec2 uShTexel;
+uniform float uFar, uWetDepth;
 
 #include <common>
 #include <frame>
@@ -154,6 +139,7 @@ uniform vec2 uShTexel;
 #include <terrain-tex>
 #include <ground>
 #include <mesh-shadow>
+#include <mesh-sea>
 
 float casterContact(vec3 p) {
   float o = 0.0;
@@ -215,10 +201,12 @@ void main() {
   if (t < 0.05) discard;
   vec3 p = ro + rd * t;
   if (t > 420.0 || length(p.xz - uFocus.xz) > VIEW_DIST) discard;
-  gl_FragDepth = t / ${DEPTH_FAR.toFixed(1)};
 
   float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
   bool wet = tw < t;
+  // The distance over the frame's far: to the ground for the prop march (PROPS_FS), to the water's surface under it
+  // too (uWetDepth) for the props' meshes, whose depth test this is (the world pass' PROP_MESH depth).
+  gl_FragDepth = min((wet && uWetDepth > 0.5 ? tw : t) / uFar, 0.9999);
   Surf s;
   float depth = t, shade = 0.0;
   gPen = max(t * uPen, 0.004);
@@ -240,22 +228,9 @@ void main() {
   lightSurf(s, p, Nd, sh, ao, shade);
   if (wet) {
     vec3 wp = ro + rd * tw;
-    float depthV = max(SEA - hAt(wp.xz), 0.0);
-    float k = saturate(depthV / 3.0);
-    float wob = vnoise(wp.xz * 1.3 + uTime * 0.2);
-    float lip = 1.0 - smoothstep(0.04, 0.14 + 0.1 * wob, depthV);
-    float band = smoothstep(0.72, 0.9, sin(depthV * 11.0 - uTime * 1.6 + wob * 4.0));
-    band *= (1.0 - smoothstep(0.3, 1.0, depthV)) * step(0.35, wob + 0.15);
-    float foam = saturate(lip + band * 0.7);
-    vec3 water = mix(P_SKY, mix(P_TEAL, P_SLATE, 0.45), k);
-    s.albedo = mix(mix(s.albedo, water, saturate(0.45 + depthV * 0.9)), nightPencil(water), uNight);
-    s.cover = mix(0.32, 0.72, k) * (1.0 - foam) * mix(1.0, 1.15, uNight);
-    s.ink = 0.0;
-    shade = (1.0 - cloudShadow(wp.xz)) * 0.6 * (1.0 - foam);
+    seaSurf(rd, tw, wp, s, shade, sheet, kind);
     Nd = vec3(0.0, 1.0, 0.0);
     depth = tw; p = wp; id = 0.05; grass = 0.0;
-    sheet = vec2(dot(rd, uPaperFwd), dot(rd, uPaperFwdB)) * tw;
-    kind = 2.0 - foam;
   }
   float thin = 1.0 - 0.42 * smoothstep(26.0, 100.0, depth);
   float edge = 1.0 - smoothstep(VIEW_DIST * 0.66, VIEW_DIST * 0.97, length(p.xz - uFocus.xz));
@@ -285,6 +260,7 @@ uniform vec3 uLeafPal[12];
 uniform vec4 uReveal;
 uniform float uPen;
 uniform highp sampler2D uGroundDepth;
+uniform float uFar;
 uniform sampler2D uShadowMap;
 uniform vec4 uShO, uShX, uShY, uShZ;
 uniform vec2 uShTexel;
@@ -300,6 +276,7 @@ float gSnow = 0.0;
 #include <terrain-cells>
 #include <sky>
 #include <mesh-shadow>
+#include <mesh-sea>
 
 // traceScene's march and taps phases (passes/world.js), with one call of propSdf; the ground stops it (kind 1), as
 // does the end of the ray (the ground's depth). n: the prop's normal in its own space, open: main()'s open tap.
@@ -398,7 +375,7 @@ void main() {
   float tMax = (qa > 1e-6 && disc > 0.0) ? min((-qb + sqrt(disc)) / qa, 420.0) : 420.0;
   float gd = texelFetch(uGroundDepth, ivec2(gl_FragCoord.xy), 0).r;
   bool ground = gd < 1.0;
-  if (ground) tMax = min(tMax, gd * ${DEPTH_FAR.toFixed(1)});
+  if (ground) tMax = min(tMax, gd * uFar);
   float tMin = 0.05;
   if (ro.y > uMaxY) tMin = rd.y < 0.0 ? (uMaxY - ro.y) / rd.y : tMax;
   else if (rd.y > 1e-5) tMax = min(tMax, (uMaxY - ro.y) / rd.y);
@@ -472,22 +449,9 @@ void main() {
     }
     if (wet) {
       vec3 wp = ro + rd * tw;
-      float depthV = max(SEA - hAt(wp.xz), 0.0);
-      float k = saturate(depthV / 3.0);
-      float wob = vnoise(wp.xz * 1.3 + uTime * 0.2);
-      float lip = 1.0 - smoothstep(0.04, 0.14 + 0.1 * wob, depthV);
-      float band = smoothstep(0.72, 0.9, sin(depthV * 11.0 - uTime * 1.6 + wob * 4.0));
-      band *= (1.0 - smoothstep(0.3, 1.0, depthV)) * step(0.35, wob + 0.15);
-      float foam = saturate(lip + band * 0.7);
-      vec3 water = mix(P_SKY, mix(P_TEAL, P_SLATE, 0.45), k);
-      s.albedo = mix(mix(s.albedo, water, saturate(0.45 + depthV * 0.9)), nightPencil(water), uNight);
-      s.cover = mix(0.32, 0.72, k) * (1.0 - foam) * mix(1.0, 1.15, uNight);
-      s.ink = 0.0;
-      shade = (1.0 - cloudShadow(wp.xz)) * 0.6 * (1.0 - foam);
+      seaSurf(rd, tw, wp, s, shade, sheet, kind);
       N = vec3(0.0, 1.0, 0.0);
       depth = tw; p = wp; id = 0.05;
-      sheet = vec2(dot(rd, uPaperFwd), dot(rd, uPaperFwdB)) * tw;
-      kind = 2.0 - foam;
     }
     float thin = 1.0 - 0.42 * smoothstep(26.0, 100.0, depth);
     float edge = 1.0 - smoothstep(VIEW_DIST * 0.66, VIEW_DIST * 0.97, length(p.xz - uFocus.xz));
@@ -500,6 +464,85 @@ void main() {
   oGbuf = vec4(octEncode(N), depth, id);
   oMark = vec4(shade, s.ink, 0.0, kind);
   oSheet = vec4(sheet, 0.0, 1.0);
+}
+`;
+
+/**
+ * Sky and sea with the props as meshes (P4b): PROPS_FS without its march, drawn where the depth test finds no ground.
+ * Writes its depth (the sky's at the far end, the water's at its surface) for the props' draw after it.
+ */
+export const SKY_FS = glsl`
+in vec2 vUv;
+layout(location = 0) out vec4 oSheet;
+layout(location = 1) out vec4 oGbuf;
+layout(location = 2) out vec4 oMark;
+layout(location = 3) out vec4 oLay;
+
+uniform float uFar;
+
+#include <common>
+#include <frame>
+#include <pencil>
+#include <lighting>
+#include <terrain-tex>
+#include <sky>
+#include <mesh-sea>
+
+void main() {
+  vec2 ndc = vUv * 2.0 - 1.0;
+  vec3 ro = uCamPos;
+  vec3 rd = normalize(uCamFwd + uCamRight * (ndc.x * uTanFov.x) + uCamUp * (ndc.y * uTanFov.y));
+  vec2 oc = ro.xz - uFocus.xz;
+  float qa = dot(rd.xz, rd.xz), qb = dot(oc, rd.xz), qc = dot(oc, oc) - VIEW_DIST * VIEW_DIST;
+  float disc = qb * qb - qa * qc;
+  float tMax = (qa > 1e-6 && disc > 0.0) ? min((-qb + sqrt(disc)) / qa, 420.0) : 420.0;
+  float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
+
+  Surf s = newSurf();
+  float depth, id, shade = 0.0, kind;
+  vec2 sheet = vec2(8.0);
+  if (tw >= tMax) {
+    float skyInk;
+    s.albedo = skyLay(rd, s.cover, skyInk);
+    s.ink = skyInk;
+    kind = 1.0;
+    depth = 9000.0;
+    id = -1.0;
+  } else {
+    vec3 p = ro + rd * tw;
+    s.albedo = P_SLATE; s.cover = 0.7;
+    seaSurf(rd, tw, p, s, shade, sheet, kind);
+    depth = tw; id = 0.05;
+    float thin = 1.0 - 0.42 * smoothstep(26.0, 100.0, depth);
+    float edge = 1.0 - smoothstep(VIEW_DIST * 0.66, VIEW_DIST * 0.97, length(p.xz - uFocus.xz));
+    s.cover *= thin * edge;
+    shade *= thin * edge;
+    id = edge < 0.03 ? -1.0 : id;
+  }
+  oLay = vec4(s.albedo, s.cover);
+  oGbuf = vec4(octEncode(vec3(0.0, 1.0, 0.0)), depth, id);
+  oMark = vec4(shade, s.ink, 0.0, kind);
+  oSheet = vec4(sheet, 0.0, 1.0);
+  gl_FragDepth = min(depth / uFar, 0.9999);
+}
+`;
+
+/**
+ * The static layer's props as meshes (P4b): the baked props' instances (mesh-props/pass.ts drawCasters, its attribute
+ * locations) seen along the sun, at rest. Depth only, in place of SHADOW_PROPS_FS.
+ */
+export const SHADOW_PROP_MESH_VS = glsl`
+layout(location = 0) in vec3 aPos;
+layout(location = 3) in vec4 iPosScale;
+layout(location = 4) in vec4 iMisc;
+uniform vec4 uBO, uBX, uBY, uBZ;
+#include <common>
+#include <mesh-shadow>
+void main() {
+  float c = cos(iMisc.x), s = sin(iMisc.x);
+  mat2 back = transpose(mat2(c, -s, s, c));
+  vec3 w = iPosScale.xyz + vec3(back * (aPos.xz * iPosScale.w), aPos.y * iPosScale.w).xzy;
+  gl_Position = lightClip(w, uBO, uBX, uBY, uBZ);
 }
 `;
 

@@ -23,6 +23,8 @@ const creatures = params.get('creatures') === '1';
 const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
+/** Draws the props as baked meshes (issue 338, P4b): `pnpm bake:props` first, the dev server serves them at /bake/. */
+const meshProps = params.get('meshprops') === '1';
 const hour = Number(params.get('hour') ?? 12);
 /** `?mesh=1`: the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a). */
 const mesh = params.get('mesh') === '1';
@@ -30,9 +32,12 @@ const mesh = params.get('mesh') === '1';
  * `?ab=<rounds>` (with `mesh=1`): after the run, the frame time with the mesh terrain off and on in turn (off, on, on,
  * off per two rounds): 120 whole frames each from where the run ended, drawn back to back (the GPU busy, its clock up)
  * and timed to a sync, in one page, as the GPU's clock moves too much between two runs to compare them. Only the world
- * pass differs between the two.
+ * pass differs between the two. With `meshprops=1` too, both flags are turned off and on together (P4a with P4b: the
+ * props as meshes, casting into the shadow map) against both off.
  */
 const abRounds = Number(params.get('ab') ?? 0);
+/** `?abwalk=1`: the A/B's frames walk (the static shadow layer is rebuilt as the focus moves), instead of standing. */
+const abWalk = params.get('abwalk') === '1';
 
 declare global {
   interface Window {
@@ -61,6 +66,9 @@ let current = '';
 
 function labelOf(fs: string): string {
   const steps = /#define MARCH_STEPS (\d+)/.exec(fs);
+  if (steps && /#define PROP_MESH 1/.test(fs))
+    return 'world-mesh:' + ({ 120: 'high', 100: 'medium', 84: 'low' }[Number(steps[1])] ?? steps[1]);
+  if (/#define SHADOW_STEPS/.test(fs) && /uniform vec3 uLeafPal/.test(fs)) return 'props';
   if (steps) return 'world:' + ({ 120: 'high', 100: 'medium', 84: 'low' }[Number(steps[1])] ?? steps[1]);
   if (/#define PAPER_ONLY/.test(fs)) return 'final:paper';
   if (/out vec4 oEdge;/.test(fs)) return 'ink';
@@ -218,7 +226,8 @@ async function main(): Promise<unknown> {
   }
   current = '';
   if (typeof r.ready === 'function') while (!r.ready()) await nextFrame();
-  if (mesh) while (!view.meshTerrainInfo()?.linked) await nextFrame();
+  // With mesh props too, setMeshProps below waits for the mesh terrain's programs for them (not the prop march's).
+  if (mesh && (!meshProps || still)) while (!view.meshTerrainInfo()?.linked) await nextFrame();
   named();
   const warmed = now();
   if (dump) {
@@ -249,6 +258,7 @@ async function main(): Promise<unknown> {
   view.snap(player.x, player.y, player.z);
   const scene = { entities, player, target: null, hour, time: 0, hurt: 0, fade: 1, paused: false };
   if (still) {
+    if (meshProps) await view.setMeshProps(true);
     scene.time = 10;
     const rgba = new Uint8Array(canvas.width * canvas.height * 4);
     for (let i = 0; i < 40; i++) {
@@ -274,6 +284,16 @@ async function main(): Promise<unknown> {
     for (let i = 0; i < img.data.length; i += 0x8000) raw += String.fromCharCode(...img.data.subarray(i, i + 0x8000));
     return { shot: true, width: canvas.width, height: canvas.height, png: c2.toDataURL('image/png'), raw: btoa(raw) };
   }
+  let meshPropsMs = 0;
+  let propsPass: unknown = null;
+  if (meshProps) {
+    // The props files and the two programs (the world's, or the mesh terrain's, and the props'), linked, as a first frame
+    // would need them.
+    const m0 = now();
+    propsPass = await view.setMeshProps(true);
+    meshPropsMs = now() - m0;
+    named();
+  }
   const pixel = new Uint8Array(4);
   const sync = (): void => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -288,10 +308,10 @@ async function main(): Promise<unknown> {
   const firstFrame = now() - t;
   let laterAt = 0;
   let profile: unknown = null;
-  const step = (walking: boolean): void => {
+  const step = (walking: boolean, dx = 0.05): void => {
     scene.time += 1 / 60;
     if (walking) {
-      player.x += 0.05;
+      player.x += dx;
       player.walk = (player.walk ?? 0) + 0.12;
       player.y = view.world.surface(player.x, player.z);
     }
@@ -316,9 +336,16 @@ async function main(): Promise<unknown> {
     await nextFrame();
   }
   const ab: { base: number[]; mesh: number[] } | null = mesh && abRounds > 0 ? { base: [], mesh: [] } : null;
+  // `abwalk`: every round walks the same 18 m from the same place (the static shadow layer rebuilds twice, at 8 m).
+  const abX = player.x;
   for (let k = 0; ab && k < abRounds * 2; k++) {
     const on = k % 4 === 1 || k % 4 === 2;
     await view.meshTerrain(on);
+    if (meshProps) (view as any).frame.meshProps = on ? propsPass : null;
+    if (abWalk) {
+      player.x = abX;
+      player.y = view.world.surface(player.x, player.z);
+    }
     for (let i = 0; i < 10; i++) {
       (view as any).renderer.held.drop();
       view.render(scene, 1 / 60);
@@ -327,7 +354,7 @@ async function main(): Promise<unknown> {
     sync();
     const a0 = now();
     for (let i = 0; i < 120; i++) {
-      step(false);
+      step(abWalk, 0.15);
       (view as any).renderer.held.drop();
       view.render(scene, 1 / 60);
     }
@@ -363,6 +390,7 @@ async function main(): Promise<unknown> {
     firstFrameMs: firstFrame,
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
+    meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshProps?.stats } } : null,
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,

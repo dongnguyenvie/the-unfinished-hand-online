@@ -8,6 +8,7 @@
 //   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp>, latest/ and baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
 //   --path=<name>         the mesh path compared: 'terrain' (P4a) or a figure path (default: the first registered)
+//                         ('terrain' also draws the props row on the mesh terrain: P4a with P4b)
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
 // mesh path (once registered) fails.
 /* global document, window -- the callbacks handed to the page run in it */
@@ -18,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+
+import { serveBake } from '../src/dev/serve-bake.ts';
 
 import { buildCases, filterCases } from '../src/dev/compare/cases.ts';
 import {
@@ -119,6 +122,7 @@ const fromResult = (r) => ({ w: r.w, h: r.h, data: new Uint8Array(Buffer.from(r.
 process.env.VITE_DEBUG_TOOLS = '1';
 const server = await createServer({
   root,
+  plugins: [serveBake(repo)],
   logLevel: 'error',
   server: { port: 0 },
   optimizeDeps: { entries: ['compare-harness.html'] },
@@ -144,6 +148,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 700, height: 420 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // Shader compile errors come to the console, not as page errors.
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 1500)));
   await page.goto(`${base}compare-harness.html`);
   await page.waitForFunction(() => document.title === 'ready' || document.title === 'failed', null, {
     timeout: 300_000,
@@ -192,7 +198,7 @@ try {
       writeFileSync(join(imgDir, `${id}.old.png`), png(ca));
       writeFileSync(join(imgDir, `${id}.new.png`), png(cb));
       writeFileSync(join(imgDir, `${id}.heat.png`), png(heatImage(out.flipMap)));
-      const ok = expected === 'pass' ? pass : !pass;
+      const ok = expected === 'report' ? true : expected === 'pass' ? pass : !pass;
       if (!ok) bad++;
       rows.push({
         case: spec.id,
@@ -223,6 +229,11 @@ try {
         compare('baseline', 'pass', stored, empty ? (loadBaseline(`${spec.id}.empty`) ?? empty) : null);
     }
     if (args['update-baseline'] && empty) saveBaseline(`${spec.id}.empty`, empty);
+    // The props path (P4b): the same frame with the props drawn as baked, instanced meshes. Whole frames, reported not judged.
+    if (spec.kind === 'view') {
+      const props = await render(spec, 'props');
+      compare('props', 'report', fromResult(props), null);
+    }
     // The mesh path: nothing until P1 registers one.
     const mesh = await render(spec, 'mesh');
     if ('skipped' in mesh)
@@ -315,6 +326,6 @@ tr.unexpected{background:#fbd5d5}tr.pending{color:#777}small{color:#666}</style>
 <h1>Mesh compare (#338 P0a)</h1>
 <p>content ${s.contentHash} · ${s.renderer} · ${s.browser} · ${s.cases} cases (${s.subset}) · unexpected ${s.unexpected} · mesh pending ${s.meshPending}</p>
 <p>Bars: IoU ≥ ${t.iou}, SSIM ≥ ${t.ssim}, FLIP-style mean ≤ ${t.flip}, chamfer ≤ ${t.chamfer} px, ΔE ≤ ${t.deltaE}, depth ≤ ${t.depth} m (n/a until both paths give depth).
-<code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> is the mesh path${s.path ? ` <code>${s.path}</code>` : ''} (pending while none is registered).</p>
+<code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> is the mesh path${s.path ? ` <code>${s.path}</code>` : ''} (pending while none is registered), <code>props</code> (P4b) is reported, not judged.</p>
 ${body}</body></html>`;
 }

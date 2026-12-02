@@ -14,6 +14,7 @@ import type { DungeonGen } from './dungeon-ground';
 import type { MeshWorld } from './terrain-mesh/pass';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
+import { MeshPropsPass } from './mesh-props/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
@@ -313,11 +314,45 @@ export class PencilView {
       lightCount: 0,
       batches: this.batches,
       gear: this.gear,
+      meshProps: null as MeshPropsPass | null,
       sprites: this.sprites,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
   }
+
+  /**
+   * Debug only (issue 338, P4b): draws the world's props as baked, instanced meshes (mesh-props/pass.ts) instead of
+   * marching their SDFs. `base` is where `pnpm bake:props` wrote its files (the dev server's `/bake/props/`); off by
+   * default, so the SDF props stay what the game draws.
+   */
+  async setMeshProps(on: boolean, base = '/bake/props/'): Promise<MeshPropsPass | null> {
+    if (!on) {
+      this.frame.meshProps = null;
+      return null;
+    }
+    const pass = (this.meshProps ??= new MeshPropsPass(this.renderer.gl));
+    await pass.load(base);
+    // The world pass' mesh-props program and the props program link in the background: wait, so that the first frame
+    // drawn with mesh props is whole (the debug kit's scenes and the compare harness read it right after).
+    // With the mesh terrain (P4a) on, its programs for mesh props are the ones to wait for (the world pass' are not made).
+    const r = this.renderer;
+    const props = pass.warm(r.quality);
+    const alt = (r as { worldAlt: { ready(q: string, meshProps: boolean): boolean } | null }).worldAlt;
+    let linked: () => boolean;
+    if (alt) {
+      const map = pass.warm(r.quality, true);
+      linked = () => alt.ready(r.quality, true) && props.poll() && map.poll();
+    } else {
+      r.useMeshProps(true);
+      const world = r.worldPass.program(r.quality);
+      linked = () => r.worldPass.ready(world) && props.poll();
+    }
+    while (!linked()) await new Promise((done) => setTimeout(done, 25));
+    this.frame.meshProps = pass;
+    return pass;
+  }
+  private meshProps: MeshPropsPass | null = null;
 
   /** `world.surface` as a bound function, built once for the guide's per-frame dashes. */
   private readonly surfaceOf = (x: number, z: number): number => this.world.surface(x, z) as number;
@@ -589,7 +624,7 @@ export class PencilView {
     const m = this.meshWorld,
       r = this.renderer as { worldAlt: unknown; quality: string };
     if (!m || r.worldAlt !== m) return null;
-    return { linked: m.ready(r.quality), patches: m.patches, shadowBuilds: m.shadows.builds };
+    return { linked: m.ready(r.quality, !!this.frame.meshProps), patches: m.patches, shadowBuilds: m.shadows.builds };
   }
 
   render(scene: PencilScene, real: number): void {

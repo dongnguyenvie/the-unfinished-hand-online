@@ -352,6 +352,10 @@ pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terr
 - **Cases** (`src/dev/compare/cases.ts`, data only): kit, face, hair, cloak, helm, gear flags, poses idle/walk/attack/cast,
   and the town, field, boss, crowd and dungeon views (the dungeon: a crypt floor, `runner.ts`). Seeded random, fixed
   cameras, the clock frozen at noon.
+- **Props (issue 338, P4b):** `prop-<kind>-s<seed>-a<angle>` cases (group `props`, view `prop`: one prop stamped in the
+  middle of an empty 5 x 5 cells, a camera sized to it) for the 34 prop kinds, and the `props` pair: the same view drawn
+  with the SDF props (old) and the baked meshes (new, `PencilView.setMeshProps`), reported, never failed. Needs
+  `pnpm bake:props` first (the driver serves `.local/bake/` at `/bake/`). `--only=props,view-town,view-field,view-boss`.
 - **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
   must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
   (`mesh-path.ts`: each mesh renderer registers a named path, `--path=` picks one, default the first; with none the

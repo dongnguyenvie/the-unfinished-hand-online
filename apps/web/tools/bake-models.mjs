@@ -8,14 +8,14 @@
 //   2. extracts the surface with Surface Nets (tools/bake/surface-nets.mjs);
 //   3. simplifies it with meshoptimizer into level 0 and level 1, each within an absolute error in figure units;
 //   4. probes the SDF at the vertices (normal, material) and at points on the triangles (the surface error);
-// then writes, to --out (default .bake/models, gitignored):
+// then writes, to --out (default .local/bake/models, gitignored):
 //   - humanoid-sword.glb: glTF binary, quantized and EXT_meshopt_compression (the form P1 ships);
 //   - humanoid-sword.plain.glb: the same, float and uncompressed (for tools that cannot decode meshopt);
 //   - humanoid-sword.bin: the raw form (baked/model.ts writeBakedRaw);
 //   - bake.json and bake.md: the numbers.
 // It reads both forms back through packages/renderer-three/src/pencil/baked/model.ts (in Node, against the baked
 // arrays) and times fetch, decode and first draw of each in the page.
-//   --out=<dir>     where the files go (default .bake/models at the repository root)
+//   --out=<dir>     where the files go (default .local/bake/models at the repository root)
 //   --reps=<n>      bench runs per form (default 21; the first is reported as cold, the median of the rest as warm)
 //   --headed=1      a visible Chrome window       --angle=<backend>  Chrome's ANGLE backend (default metal on macOS)
 //   --blender=<path> also runs tools/bake/check-glb.py on the plain .glb in Blender (headless)
@@ -41,7 +41,7 @@ import { surfaceNets } from './bake/surface-nets.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(root, '../..');
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
-const out = resolve(repo, args.out ?? '.bake/models');
+const out = resolve(repo, args.out ?? '.local/bake/models');
 const reps = Number(args.reps ?? 21);
 
 /** Everything the shapes depend on besides the shader: part of the shape hash. */

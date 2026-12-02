@@ -5,8 +5,11 @@
 // camera, the ground and the held 12 Hz poses settle, and read back as RGBA. The tool compares the reads.
 //   mode 'figure': the case as asked          mode 'empty': the same view without its figure (for the coverage mask)
 //   mode 'mesh':   a mesh path's picture (`path`, mesh-path.ts), or `{ skipped }` when none is registered
+//   mode 'props':  the same frame with the world's props drawn as baked, instanced meshes (issue 338, P4b; mesh-props/pass.ts),
+//                  on the mesh terrain too when `path` is 'terrain' (P4a with P4b: the props cast into its shadow map)
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
 import type { CaseSpec } from './cases';
+import { ARCHETYPES } from '../../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
 import { meshPath } from './mesh-path';
 import './terrain-path';
 
@@ -19,11 +22,14 @@ const FRAMES = 10;
 const TIME = 10;
 const HOUR = 12;
 /** Where the figures stand: Hearthmere's plaza, as in the shader bench; the field is an arbitrary open point. */
-const SITES = { town: [3.5, 6.5], field: [80, -60] } as const;
+const SITES = { town: [3.5, 6.5], field: [80, -60], prop: [82, -46] } as const;
 /** The dungeon view's crypt (`createDungeonChunks`): a fixed seed. */
 const DUNGEON_SEED = 4242;
 /** `ZoneStats.terrain` of a crypt (zone-ground.ts). */
 const TERRAIN_CRYPT = 1;
+const CHUNK = 32;
+const CELL = 4;
+const CELLS = CHUNK / CELL;
 
 export interface RenderResult {
   w: number;
@@ -42,11 +48,15 @@ function seedRandom(): void {
 }
 
 async function boot(): Promise<{
-  render(spec: CaseSpec, mode: 'figure' | 'empty' | 'mesh', path?: string): Promise<RenderResult | { skipped: true }>;
+  render(
+    spec: CaseSpec,
+    mode: 'figure' | 'empty' | 'mesh' | 'props',
+    path?: string,
+  ): Promise<RenderResult | { skipped: true }>;
 }> {
   seedRandom();
   const mod: any = await import('@repo/renderer-three/pencil');
-  const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, HAIRS, pencilOf, dungeonGen } = mod;
+  const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, HAIRS, pencilOf, dungeonGen, PROPS } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const view = new PencilView(canvas, { graphics: 'high' });
   view.resize(WIDTH, HEIGHT, 1);
@@ -74,6 +84,23 @@ async function boot(): Promise<{
     e.y = view.world.surface(x, z);
   };
 
+  /** A creature, pet, drop or missile case's one entity (issue #338, P3): fixed pencils and seed, the pose as asked. */
+  const creatureOf = (c: NonNullable<CaseSpec['creature']>, mode: string): any => {
+    const e = makeEntity(c.entity, c.archetype);
+    e.colors = [pencilOf(TUNICS[0]), pencilOf(TUNICS[1]), pencilOf(HAIRS[0])];
+    e.seed = 0.37;
+    e.extra = c.extra;
+    e.rank = c.rank;
+    e.scale = c.rank === 2 ? 1.55 : c.rank === 1 ? 1.28 : 1;
+    e.move = c.pose === 'walk' ? 1 : 0;
+    e.walk = c.pose === 'walk' ? 1.3 : c.entity === 'missile' ? 0.3 : 0;
+    e.action = c.pose === 'attack' ? 1 : c.pose === 'cast' ? 2 : 0;
+    e.actionT = c.pose === 'attack' || c.pose === 'cast' ? 0.5 : 0;
+    e.lift = c.entity === 'missile' ? 0.6 : 0;
+    e.grow = mode === 'empty' ? 0 : 1;
+    return e;
+  };
+
   /** The entities of a case; the first is the one the camera follows (and the figure a crop frames). */
   // The dungeon view's ground and where it stands: the crypt's way out (its entrance room), made once.
   let crypt: { gen: () => unknown; at: readonly [number, number] } | null = null;
@@ -92,6 +119,11 @@ async function boot(): Promise<{
   };
 
   const entities = (spec: CaseSpec, mode: string): { list: any[]; at: readonly [number, number]; focus: any } => {
+    if (spec.kind === 'figure' && spec.creature) {
+      const e = creatureOf(spec.creature, mode);
+      place(e, SITES.town[0], SITES.town[1]);
+      return { list: [e], at: SITES.town, focus: null };
+    }
     if (spec.kind === 'figure' && spec.figure) {
       const f = spec.figure;
       const e = human(0, f.kit, {
@@ -108,10 +140,26 @@ async function boot(): Promise<{
       place(e, SITES.town[0], SITES.town[1]);
       return { list: [e], at: SITES.town, focus: null };
     }
-    const at = spec.view === 'field' ? SITES.field : spec.view === 'dungeon' && crypt ? crypt.at : SITES.town;
+    const at =
+      spec.view === 'field'
+        ? SITES.field
+        : spec.view === 'prop'
+          ? SITES.prop
+          : spec.view === 'dungeon' && crypt
+            ? crypt.at
+            : SITES.town;
     const hero = human(0, 0, { grow: 0 });
     place(hero, at[0], at[1]);
     const list: any[] = [hero];
+    if (spec.view === 'prop') {
+      // Nobody stands at the prop: a figure would hide it and, near a house or a tree, turn on the SDF's see-through
+      // reveal (the player's). The hero stands well away, out of view; an unseen entity holds the camera.
+      place(hero, at[0] + 30, at[1]);
+      const mark = human(1, 0, { grow: 0 });
+      place(mark, at[0], at[1]);
+      list.push(mark);
+      return { list, at, focus: mark };
+    }
     if (spec.view === 'boss') {
       const boss = makeEntity('monster', 'colossus');
       boss.rank = 2;
@@ -136,6 +184,41 @@ async function boot(): Promise<{
     return { list, at, focus: spec.view === 'boss' ? list[1] : null };
   };
 
+  /**
+   * Clears the cells around the prop site and stamps `spec.prop` in the middle one (the world's chunk texture, as
+   * worldgen's `stamp` writes it), so the marched path and the props path both draw it alone. `restore` regenerates it.
+   */
+  const stampProp = (spec: CaseSpec): { cx: number; cz: number; def: any } | null => {
+    if (!spec.prop) return null;
+    const def = (PROPS as any[]).find((p) => p.id === spec.prop!.id);
+    if (!def) throw new Error(`no prop ${spec.prop.id}`);
+    const [x, z] = SITES.prop;
+    const cx = Math.floor(x / CHUNK),
+      cz = Math.floor(z / CHUNK);
+    const chunk = view.world.chunk(cx, cz);
+    const mid = CELLS / 2;
+    for (let j = 0; j < CELLS; j++)
+      for (let i = 0; i < CELLS; i++)
+        if (Math.abs(i - mid) <= 2 && Math.abs(j - mid) <= 2) chunk.propsA[(j * CELLS + i) * 4 + 3] = 0;
+    const o = (mid * CELLS + mid) * 4;
+    const px = cx * CHUNK + (mid + 0.5) * CELL;
+    const pz = cz * CHUNK + (mid + 0.5) * CELL;
+    chunk.propsA[o] = chunk.propsA[o + 1] = 0;
+    chunk.propsA[o + 2] = view.world.surface(px, pz);
+    chunk.propsA[o + 3] = def.type;
+    chunk.propsB[o] = 40;
+    chunk.propsB[o + 1] = 127;
+    chunk.propsB[o + 2] = spec.prop.seed * 255;
+    chunk.propsB[o + 3] = spec.prop.pal;
+    view.renderer.worldTex.refresh(cx, cz);
+    return { cx, cz, def };
+  };
+  /** Puts the chunk back as the world generates it. */
+  const restoreProp = (at: { cx: number; cz: number }): void => {
+    view.world.refreshAt(at.cx * CHUNK + 1, at.cz * CHUNK + 1);
+    view.renderer.worldTex.refresh(at.cx, at.cz);
+  };
+
   const read = (): Uint8Array => {
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
@@ -154,21 +237,26 @@ async function boot(): Promise<{
   return {
     async render(spec, mode, name) {
       seedRandom();
-      const path = mode === 'mesh' ? meshPath(name) : null;
+      const path = mode === 'mesh' || (mode === 'props' && name === 'terrain') ? meshPath(name) : null;
       if (mode === 'mesh' && !path) return { skipped: true };
       if (spec.view === 'dungeon') {
         const c = await dungeon();
         view.setGround(TERRAIN_CRYPT, DUNGEON_SEED, c.gen);
       } else view.setGround(0, 0, null);
       if (path?.enable) await path.enable(view, true);
+      if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
       const { list, at, focus } = entities(spec, mode);
       const hero = list[0];
       view.fill(at[0], at[1]);
+      const stamped = stampProp(spec);
       const g = view.camera.goal;
       g.yaw = spec.yaw;
       g.pitch = spec.pitch;
-      g.distance = spec.distance;
-      view.snap(focus ? focus.x : hero.x, focus ? focus.y : hero.y, focus ? focus.z : hero.z);
+      g.distance = stamped
+        ? Math.max(7, Math.min(40, Math.max(stamped.def.height, 2 * stamped.def.reach) * 2.4))
+        : spec.distance;
+      const lift = stamped ? stamped.def.height * 0.4 : 0;
+      view.snap(focus ? focus.x : hero.x, (focus ? focus.y : hero.y) + lift, focus ? focus.z : hero.z);
       const scene: any = {
         entities: list,
         player: hero,
@@ -192,7 +280,14 @@ async function boot(): Promise<{
       if (spec.kind === 'figure') {
         // The figure's box on screen: its feet and its head, a margin, a minimum size.
         const feet = view.project(hero.x, hero.y, hero.z, sp) ? { x: sp.x * w, y: sp.y * h } : null;
-        const head = view.project(hero.x, hero.y + 1.9 * hero.scale, hero.z, sp) ? { x: sp.x * w, y: sp.y * h } : null;
+        // A creature's top is its bounding sphere's (archetype boundY + boundR); a figure's 1.9 m.
+        const def = spec.creature
+          ? (ARCHETYPES.get(hero.archetype) as { boundY: number; boundR: number } | undefined)
+          : undefined;
+        const top = def ? def.boundY + def.boundR * 0.8 : 1.9;
+        const head = view.project(hero.x, hero.y + top * hero.scale + hero.lift, hero.z, sp)
+          ? { x: sp.x * w, y: sp.y * h }
+          : null;
         if (feet && head) {
           const hh = Math.max(56, Math.abs(feet.y - head.y) * 1.5);
           const cx = (feet.x + head.x) / 2;
@@ -209,6 +304,8 @@ async function boot(): Promise<{
       }
       const rgba = base64(read());
       if (path?.enable) await path.enable(view, false);
+      if (mode === 'props') await view.setMeshProps(false);
+      if (stamped) restoreProp(stamped);
       return { w, h, rgba, crop };
     },
   };

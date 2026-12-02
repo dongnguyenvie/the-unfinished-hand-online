@@ -10,6 +10,75 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Mesh terrain with mesh props, P4a with P4b (issue 338, 2026-12-02)
+
+Both debug flags on: the mesh terrain with its shadow map and the baked props, the props casting into the map and
+reading it, and no prop SDF marched
+([decisions.md](decisions.md#mesh-terrain-with-mesh-props-one-shadow-map-for-both-issue-338-p4a-with-p4b-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158 headed, ANGLE Metal, on mains power; other agents' sessions
+were open. **Method:** `node apps/web/tools/shader-bench.mjs --mesh=1 --meshprops=1 --ab=8` (the bench town at noon,
+1600 × 900, Graphics High; `pnpm bake:props` first): after the run, 120 whole frames back to back (the held frame
+dropped, `gl.finish` before and after) with both flags off and both on in turn, 8 rounds each, in one page.
+`--abwalk=1` makes every round walk the same 18 m from the same place (the static shadow layer rebuilds twice a round).
+23 prop instances in view, 5 draws, 7356 triangles.
+
+### Frame time in town (ms a whole frame, GPU busy)
+
+| Run      | Both off, rounds                        | median | Both on, rounds                         | median |  gain |
+| -------- | --------------------------------------- | -----: | --------------------------------------- | -----: | ----: |
+| standing | 8.52 8.45 8.38 8.48 8.46 8.82 8.90 8.88 |   8.50 | 6.89 6.78 6.79 6.87 7.00 7.18 7.35 7.25 |   6.94 |  18 % |
+| standing | 8.63 8.52 8.44 8.61 8.62 8.91 8.88 8.86 |   8.63 | 6.90 6.85 6.92 6.82 6.97 7.14 7.23 7.33 |   6.94 |  20 % |
+| walking  | 8.06 7.99 8.01 8.21 8.48 8.97 8.99 8.96 |   8.48 | 6.92 6.91 7.01 7.30 7.73 7.88 7.93 7.92 |   7.73 |   9 % |
+| walking  | 8.03 8.39 8.34 8.64 8.74 8.99 9.00 8.96 |   8.74 | 7.08 7.29 7.42 7.55 7.87 7.86 8.01 7.85 |   7.85 |  10 % |
+
+The mesh terrain alone was 6 % slower than the raymarched pass (above, "Mesh terrain, P4a"); with the props as meshes
+too the whole frame is 18 to 20 % shorter standing. Walking keeps about half of that: at 9 m/s (0.15 m a frame,
+faster than a player runs, so the static layer rebuilds every 53 frames, a quarter of its 2048² map a frame) the
+frames with both on cost about 0.8 ms more than standing, while the raymarched frames cost the same. The rebuild (the
+terrain patches and every prop near the focus drawn along the sun) and the patches' changes of detail were not
+timed apart. The 780M (the issue's reference) was not measured.
+
+### Link and first draw (`--json`; ready ms is from the request to linked)
+
+| Program                | FS KB | ready ms, cold | first draw ms, cold | first draw ms, warm | with both on        |
+| ---------------------- | ----: | -------------: | ------------------: | ------------------: | ------------------- |
+| world:high             |  74.3 |             70 |                   – |                   – | the fallback only   |
+| mesh:ground            |  22.7 |            418 |                  76 |                 2.1 | drawn               |
+| mesh:sky               |  16.5 |            121 |                  35 |                 0.6 | drawn               |
+| props:high:map         |  37.7 |            254 |          74 and 119 |                 2.5 | drawn               |
+| mesh:shadow:propmesh   |   0.3 |             33 |                  96 |                 0.5 | drawn               |
+| mesh:shadow:terrain    |   0.3 |              8 |                 2.8 |                 4.4 | drawn               |
+| mesh:props:high        |  64.3 |              – |                   – |                   – | **no longer built** |
+| mesh:shadow:props      |  52.9 |              – |                   – |                   – | **no longer built** |
+| world:high:mesh        |  74.3 |              – |                   – |                   – | **no longer built** |
+
+The three programs that held the prop SDFs (191 KB of fragment shader between them, ready 258 to 435 ms cold and
+first drawn in 88 to 292 ms in the P4a and P4b runs) are not made with both flags on; the programs that replace them are
+54.5 KB and link in 254 ms at most, in parallel and without blocking the main thread.
+
+**First frame:** 534 ms with a cold Metal cache for the new programs (their first draws are about 400 ms of it; the
+first humanoid draw, 100 to 118 ms, is in every run), against 135 ms with both flags off and 166 ms once the cache is
+warm. **A miss: turning both flags on still freezes the first frame about 0.4 s on a cold cache.** Before, the mesh terrain
+alone froze 0.57 s and the props alone 0.49 s. Metal keeps the pipelines across Chrome runs, so
+only the first run of changed shader source is cold. A ship version draws these programs once, off screen, behind the
+loading screen.
+
+### Picture
+
+`shader-bench --shot` (town at noon, M4), pixels off by more than 2 of 255: both on against both off 5.2 % (mean 2.1;
+the prop silhouettes and material of P4b, and now the props' map shadows: the lamp's and the well's land on the mesh
+ground); both on against the props flag alone 2.2 % (mean 0.7: the shadow map's penumbra against the march's).
+`pnpm compare:mesh --only=view --path=terrain` (SwiftShader, 5/5 pass; the props rows are now drawn on the mesh terrain,
+against the raymarched picture):
+
+| View    | mesh terrain SSIM / FLIP | terrain and props SSIM / FLIP | ΔE terrain and props |
+| ------- | -----------------------: | ----------------------------: | -------------------: |
+| town    |          0.9912 / 0.0099 |               0.9676 / 0.0219 |                 0.26 |
+| field   |          0.9956 / 0.0063 |               0.9810 / 0.0135 |                 0.09 |
+| boss    |          0.9917 / 0.0091 |               0.9622 / 0.0247 |                 0.58 |
+| crowd   |          0.9895 / 0.0107 |               0.9665 / 0.0226 |                 0.31 |
+| dungeon |          0.9794 / 0.0142 |               0.9702 / 0.0186 |                 0.33 |
+
 ## Mesh terrain, P4a (issue 338, 2026-12-02)
 
 The ground as chunked meshes and the sun's shadow from a shadow map, behind `__debug.meshTerrain(true)`
@@ -83,6 +152,252 @@ ship, the programs need drawing once off screen while the loading screen is up, 
 On the M4 (`shader-bench --shot`, town at noon), 2.0 % of pixels differ from the raymarched picture by more than 2 of
 255 (mean 0.6): the shadow map's penumbra on the ground and a figure's shadow edge, the grain on a wall face in the
 dungeon, the ink along a ledge.
+
+## Props baked to instanced meshes, P4b (issue 338, 2026-12-02)
+
+The 34 prop SDFs (`vendor/world/props.js`, `endgame-props.js`) baked to one `.glb` a kind (`pnpm bake:props`) and drawn
+as instanced meshes behind a **debug flag** (`?meshProps` with `VITE_DEBUG_TOOLS=1`, or `PencilView.setMeshProps`); the
+SDF props stay the default. Design: [decisions.md](decisions.md) "Props baked to instanced meshes".
+
+Machine: Apple M4, Chrome 158 headed, ANGLE Metal; the compare images are headless SwiftShader. Bake: 34
+kinds in 46 to 80 s (`.local/bake/props/bake.md`; the slower with other work on the machine), 1 to 3 variants a kind (a look at one seed or palette; scale, turn,
+tint and sway are instance attributes), 3 levels of detail each.
+
+| Kind (examples)   | Variants | Tris L0 / L1 / L2 | .glb B | brotli B |
+| ----------------- | -------- | ----------------- | ------ | -------- |
+| tree              | 3        | 1209 / 343 / 123  | 60552  | 36437    |
+| pine              | 3        | 689 / 179 / 69    | 43548  | 22449    |
+| bush              | 3        | 1036 / 305 / 90   | 54792  | 31227    |
+| rock              | 3        | 975 / 323 / 131   | 54464  | 31382    |
+| willow            | 3        | 1004 / 275 / 75   | 53528  | 30592    |
+| house             | 1        | 166 / 54 / 48     | 9868   | 3012     |
+| well              | 1        | 512 / 190 / 108   | 13952  | 7008     |
+| campfire          | 1        | 3060 / 874 / 282  | 40432  | 30001    |
+| **all 34**        |          |                   | 862820 | 477322   |
+
+The other 26 kinds are in `bake.md`. **Download for a zone:** only the kinds a zone places. One biome's own props are
+77 to 146 kB brotli (a forest of tree, birch, bush, rock and stump 138 kB; the swamp with willow 127 kB; the
+crystal highlands 77 kB); all 19 kinds the biome tables use, 376 kB; the 15 site and structure kinds (house, well,
+stall, lamp, ...) about 100 kB more. The debug flag loads all 34 up front (0.48 MB brotli); a ship version would load by kind. Not measured: decode
+time a kind and a first visit over a throttled network (P0b's glb-against-raw numbers are the nearest).
+
+**Draw cost** (`shader-bench.mjs --angle=metal`, the bench town, high graphics, 120 walking frames of `view.profile`;
+23 prop instances in view, 5 draws, 7356 triangles; 4 runs each, SDF and mesh interleaved). The mesh props draw
+inside the world pass' timer slot, so the world pass ms is the whole of the props' cost:
+
+| World pass GPU ms | run 1 | run 2 | run 3 | run 4 | median |
+| ----------------- | ----- | ----- | ----- | ----- | ------ |
+| props as SDF      | 9.05  | 9.89  | 9.61  | 7.84  | 9.33   |
+| props as meshes   | 6.42  | 7.52  | 7.49  | 5.90  | 6.95   |
+
+About 25 % less on this scene, but the runs spread by 2 ms (the other passes moved by as much between runs: this
+machine is not quiet), so read it as "no worse, probably 1.5 to 3 ms better". The scene is sparse; a dense forest
+should favour meshes more (a mesh pays by triangles on screen, the march pays by the steps of every pixel that nears
+a prop), but that is not measured.
+
+**Compile and first draw** (same runs; main thread blocked 0 ms in all):
+
+| | SDF | mesh |
+| --- | --- | --- |
+| world program link | 34 to 51 ms (`world:high`) | the same, plus `world:high:mesh` 28 ms warm (258 to 287 ms cold) and `props:high` 60 to 63 ms warm (385 to 481 ms cold) |
+| first draw of the world program | 1 to 4 ms | 1.8 to 1.9 ms warm; 197 to 224 ms on the runs after a cold Metal cache |
+| first draw of the props pass | – | 1.4 ms warm; 72 + 123 ms on a cold run (two slow draws, the first of each pipeline) |
+| first frame | 66 to 131 ms | 55 to 63 ms warm; 486 to 596 ms cold |
+
+The cold figures are the first mesh run of each batch (2 of 5 runs; the other three were warm, though every run used a
+fresh Chrome profile): the program's pipeline is built on its first draw and something below Chrome keeps it after. A ship version would draw one frame of the props off screen while
+the zone loads. **The world shader link time did not fall:** the mesh world program still holds every prop SDF,
+because `shadowMarch` marches them for the shadows. With P4a's mesh terrain on too, `world:*:mesh` is not built at
+all (the section "Mesh terrain with mesh props" above).
+
+**Compare** (`pnpm compare:mesh --only=props,view-town,view-field,view-boss`, SwiftShader 640x360, old = SDF,
+new = mesh; `.local/compare-mesh/latest/report.html`). Self test 23 of 23, perturbed fails 2 of 2. Each prop case is one
+prop alone in an empty 5 x 5 cells, no figure near it (a figure hides a small prop, and the player's see-through
+reveal changes the SDF's drawing near a house or a tree); the camera is on the prop's cell. Two angles a kind
+(a1 / a5); the town, field and boss views are the real world with its props and figures.
+
+| Case                    | SSIM          | FLIP          | max dE |
+| ----------------------- | ------------- | ------------- | ------ |
+| view-town               | 0.974         | 0.017         | 0.3    |
+| view-field              | 0.985         | 0.011         | 0.0    |
+| view-boss               | 0.967         | 0.021         | 0.6    |
+| tree                    | 0.981 / 0.968 | 0.017 / 0.035 | 0.3    |
+| pine                    | 0.965 / 0.961 | 0.021 / 0.039 | 0.3    |
+| bush                    | 0.990 / 0.974 | 0.010 / 0.029 | 0.3    |
+| rock                    | 0.990 / 0.971 | 0.013 / 0.033 | 0.4    |
+| willow                  | 0.976 / 0.962 | 0.020 / 0.038 | 0.3    |
+| cairn                   | 0.992 / 0.975 | 0.009 / 0.029 | 0.3    |
+| campfire                | 0.988 / 0.972 | 0.010 / 0.030 | 0.3    |
+| crystal                 | 0.989 / 0.973 | 0.010 / 0.029 | 0.3    |
+| well                    | 0.958 / 0.947 | 0.038 / 0.052 | 1.2    |
+| house                   | 0.920 / 0.916 | 0.052 / 0.070 | 1.9    |
+
+Silhouettes match (chamfer at most 0.15 px everywhere). The house is the worst: its SDF is cut off along a cell edge
+(cells are 4 units; the march tests only the prop of the ray's own cell, so a house wider than a cell is clipped), and
+the mesh shows the whole house with its chimney and windows. The well differs in the same way, less. Not yet
+confirmed by moving the prop inside one cell, so read the house and well numbers as a defect of the SDF render, not
+of the mesh.
+
+**Triangle budget, islands and ridges** (a note from the owner's Blender sheet). *Willow* was 2901 triangles a variant
+(8704 for its three), 2 to 3 times any other kind, from the canopy's ripples (a 7 cm sine) at the 0.25 % error the
+other kinds use; its levels now take 2.4 times the error (`SETTINGS.lodScale`), 1004 / 275 / 75 triangles (the file half the
+size, 53.5 kB), and the compare shows no change that a person sees (SSIM 0.976 / 0.962). Campfire (3060, one
+variant, six shells of flame) is the largest left; it was not asked for. *Tiny shells:* the bake counts connected
+shells and now drops any smaller than 2.5 voxels across (`dropIslands`); none were found: every kind but willow
+(2: the trunk and the canopy) and campfire (6) is a single shell, so the contours are not islands. *Ridges:* the share
+of edges whose faces meet at more than 40 degrees is 0.2 to 5.3 % at level 0 for tree, bush, rock, cairn and
+haystack (willow 8 %: its ripples), so they are not a mesh of micro-ridges; level 2 reaches 4 to 27 %, as a coarse
+mesh does. The props pass draws no hull and no crease line (the lines of a mesh prop are the post pass' ink of
+the g-buffer, as the SDF's are), so none of this costs ink; the willow and bush pictures show no extra lines. *Haystack:* its SDF is
+`sdEllipsoid` of 0.95 x 0.92 x 0.95 cut at the ground, a near-sphere (a dome): its 1248 triangles at level 0 are
+more than a sphere needs, and its levels 1 and 2 (392 and 142) show it.
+
+**Misses and limits** (what the flag does not do yet):
+
+- **No inked hull.** The post pass draws the ink from the g-buffer id and distance, which the mesh pass writes, but
+  the hull (the outline the gear pass grows from `_OUTLINE`) is not made for props; the lines come only from the
+  post pass.
+- **No prop shadows** on the ground or on each other: a mesh prop gets the terrain's shadow only. A shadow map is P4a
+  (with the mesh terrain on too, the props cast and receive it: "Mesh terrain with mesh props" above).
+- **Flat material per vertex**: the SDF's `mat_*` is evaluated at the baked surface point, not per pixel, so fine
+  texture in the SDF (the roof's shingles, bark grain) is smoothed to the vertex density.
+- **Static animation kinds**: reeds, windmill sails, flames and orbs animate by `uTime` inside the SDF; the bake strips
+  it, so they are at rest (the sway of trees and bushes is the vertex shader's).
+- **Story props** are entity archetypes, not prop SDFs; they are not covered.
+- The vertex shader writes depth per vertex (planar), an approximation for a large triangle meeting the ground.
+
+## Baked creatures, pets and missiles, P3 part 1 (issue 338, 2026-12-02)
+
+The bake half of phase P3 ([decisions.md](decisions.md) "Baked creatures, pets and missiles"). Nothing is drawn from
+the meshes yet (P1's drawing pattern is not on the base), so the perf bench, `perf:compare` and the first-draw numbers
+do not apply; the pass GPU ms, first-draw freeze and link time rows of the P3 PR are the drawing part's.
+
+**Machine and method.** Mac, Apple M4, macOS 15.5, headless Chrome 157.0.8103.81 on `ANGLE Metal Renderer: Apple M4`,
+Node 24. `pnpm bake:creatures --blender=/opt/homebrew/bin/blender --reps=3` (the whole run took 3 min 12 s with the
+Blender checks): 51 models, 170 parts, the same pipeline as P0b (GPU field on a voxel grid per part, Surface Nets,
+meshoptimizer to level 0 at 1.5 mm and level 1 at 6 mm), with the grid step from the part's size (the longest side over
+150, between 4 and 8 mm, or the rig's own: 3 mm for the arrow's 17 mm shaft). **Bake ms** is a model's parts, the median
+of 3 runs each (one part is baked once before to warm up), and in brackets the worst part; the P0 budget was about 50 ms
+a part in a worker: 48 of 170 parts miss it (the largest, the
+undermarker's body, takes 377 ms; the mean is 48 ms), which does not matter while
+the meshes are baked offline and shipped, and would if they were baked in the browser on first use.
+**Max error** is the field's |distance| over its slope at every vertex and at each triangle's centroid and edge
+midpoints of level 0, where the part shows (outside the figure or in what it owns), away from its caps; **p99** its
+99th percentile. The slope is the gradient's length from the normal's four taps (at least 0.25): several creature terms
+are scaled (`d * 0.85`, a cap `* 0.68`), so plain |d| would read low (the humanoid's slope is about 1, so P0b's numbers
+stand). **Posed** is the new check: level 0's vertices are placed by the rig's part frames under each of seven poses
+(idle, two walk phases, attack, cast, hurt, lunge; `uTime` set so the idle sway and flaps are off rest) and the SDF is
+probed there; the number is how far a vertex floats *outside* the posed figure (inside it is hidden by what covers it).
+**Cap poke** is the same for the vertices on a part's cap, which sit inside the neighbouring part at rest and must stay
+inside it.
+
+| Model | Parts | Triangles L0 / L1 | .glb KB (brotli) | Bake ms (worst part) | Max error L0 (mm) | p99 L0 (mm) | Posed, worst of 7 poses (mm) | Cap poke (mm) |
+| ----- | ----- | ----------------- | ---------------- | -------------------- | ----------------- | ----------- | --------------------------- | ------------- |
+| sproutling | 6 | 4464 / 872 | 66.7 (33.5) | 176 (123) | 3.2 | 2.3 | 0.6 | 1.8 |
+| puffcap | 5 | 4938 / 956 | 65.6 (36.3) | 143 (104) | 5.7 | 2.9 | 7.2 | 6.4 |
+| bristlehog | 6 | 7106 / 1234 | 88.7 (49.7) | 217 (102) | 10.9 | 2.7 | 72.7 | 22.0 |
+| wisp | 8 | 7536 / 942 | 97.1 (49.0) | 151 (67) | 3.2 | 2.3 | 36.7 | 36.4 |
+| cragling | 5 | 10258 / 1350 | 102.4 (60.7) | 260 (83) | 6.1 | 3.0 | 4.3 | 2.3 |
+| shellsnap | 11 | 7856 / 1422 | 119.0 (58.9) | 195 (69) | 5.1 | 4.1 | 52.0 | 18.8 |
+| drop-coin | 1 | 302 / 94 | 8.3 (3.7) | 22 (22) | 3.7 | 2.7 | 0.0 | 0.0 |
+| drop-sack | 1 | 1094 / 276 | 15.4 (9.9) | 29 (29) | 2.7 | 2.1 | 1.9 | 0.0 |
+| drop-flask | 1 | 866 / 198 | 13.1 (7.9) | 24 (24) | 2.8 | 2.2 | 2.1 | 0.0 |
+| drop-gem | 1 | 148 / 12 | 6.6 (2.1) | 19 (19) | 4.2 | 2.6 | 0.0 | 0.0 |
+| drop-blade | 1 | 262 / 84 | 7.8 (3.3) | 12 (12) | 5.3 | 3.3 | 1.5 | 0.0 |
+| drop-mace | 1 | 466 / 84 | 9.3 (4.6) | 15 (15) | 2.8 | 2.0 | 1.2 | 0.0 |
+| drop-armor | 1 | 814 / 202 | 12.6 (7.7) | 22 (22) | 8.7 | 2.3 | 5.6 | 0.0 |
+| drop-ring | 1 | 696 / 184 | 11.8 (6.9) | 11 (11) | 4.2 | 2.2 | 1.4 | 0.0 |
+| drop-shield | 1 | 300 / 82 | 8.1 (3.6) | 20 (20) | 10.1 | 3.4 | 1.0 | 0.0 |
+| arrow | 1 | 196 / 44 | 7.1 (2.7) | 19 (19) | 5.7 | 3.9 | 1.5 | 0.0 |
+| blotmastiff | 7 | 12906 / 1700 | 131.8 (76.6) | 228 (69) | 4.9 | 2.8 | 62.7 | 33.0 |
+| quillfinch | 3 | 1804 / 338 | 29.7 (14.9) | 43 (21) | 8.5 | 4.3 | 1.4 | 0.6 |
+| hatchbeetle | 10 | 5240 / 1068 | 92.1 (40.7) | 147 (68) | 4.2 | 2.8 | 15.6 | 5.0 |
+| smudgemoth | 3 | 1966 / 316 | 31.3 (16.0) | 72 (29) | 9.3 | 6.6 | 3.7 | 1.3 |
+| scrawlhorn | 6 | 7683 / 1320 | 89.6 (51.1) | 151 (50) | 3.3 | 2.3 | 101.6 | 122.1 |
+| wickmoth | 3 | 4668 / 814 | 53.1 (34.5) | 99 (41) | 9.5 | 5.4 | 7.2 | 1.5 |
+| needlewife | 1 | 3384 / 854 | 32.5 (23.9) | 71 (71) | 14.5 | 4.6 | 47.4 | 0.0 |
+| rubworm | 1 | 2362 / 590 | 25.4 (17.9) | 50 (50) | 4.0 | 2.1 | 89.3 | 0.0 |
+| midge | 3 | 2844 / 506 | 38.6 (22.9) | 71 (50) | 10.6 | 7.3 | 2.7 | 1.3 |
+| mantlet | 3 | 2756 / 628 | 38.5 (21.7) | 92 (61) | 5.3 | 2.5 | 4.4 | 1.4 |
+| old_hog | 6 | 19046 / 2794 | 173.3 (109.5) | 322 (120) | 11.3 | 4.5 | 109.0 | 113.1 |
+| amber_matron | 1 | 11776 / 2042 | 97.1 (77.6) | 331 (331) | 15.1 | 3.3 | 116.5 | 0.0 |
+| hush_poser | 1 | 3144 / 558 | 30.4 (22.6) | 69 (69) | 7.5 | 3.7 | 84.2 | 0.0 |
+| lantern_mother | 4 | 5506 / 1194 | 64.9 (41.6) | 144 (120) | 13.1 | 5.7 | 12.2 | 0.0 |
+| gall | 5 | 12828 / 2010 | 124.1 (77.8) | 346 (178) | 8.5 | 2.8 | 26.9 | 2.1 |
+| undermarker | 1 | 15262 / 2746 | 123.2 (97.7) | 377 (377) | 14.6 | 3.5 | 111.6 | 0.0 |
+| thread_widow | 1 | 14300 / 2082 | 113.3 (90.6) | 280 (280) | 13.5 | 3.2 | 90.4 | 0.0 |
+| last_frame | 7 | 9462 / 1568 | 109.6 (62.3) | 275 (109) | 13.3 | 3.5 | 9.6 | 1.6 |
+| inkwell | 5 | 16978 / 2806 | 157.0 (105.4) | 441 (258) | 14.3 | 7.2 | 79.5 | 3.0 |
+| cellar_heart | 3 | 3530 / 834 | 45.2 (27.7) | 96 (81) | 5.2 | 2.6 | 110.7 | 9.5 |
+| varnam_shroud | 3 | 6714 / 1419 | 71.9 (48.2) | 301 (202) | 12.6 | 4.1 | 89.8 | 4.7 |
+| pourer | 3 | 8189 / 1556 | 80.7 (54.7) | 220 (190) | 10.7 | 2.9 | 19.1 | 0.6 |
+| gilt_kite | 1 | 3136 / 576 | 30.3 (22.5) | 68 (68) | 6.3 | 2.6 | 685.5 | 0.0 |
+| blot_grandmother | 3 | 13358 / 2144 | 118.7 (78.6) | 258 (188) | 4.6 | 2.5 | 173.4 | 25.6 |
+| colossus | 7 | 29020 / 4620 | 254.7 (160.9) | 606 (238) | 11.3 | 2.8 | 11.1 | 9.2 |
+| rasp_mother | 1 | 7526 / 1020 | 61.8 (48.8) | 150 (150) | 10.8 | 3.9 | 361.7 | 0.0 |
+| pumice_gutter | 5 | 18340 / 2834 | 166.1 (107.3) | 365 (230) | 5.1 | 2.4 | 95.3 | 23.9 |
+| study_flood | 1 | 9472 / 1976 | 81.7 (64.9) | 271 (271) | 15.9 | 5.4 | 101.0 | 0.0 |
+| study_fire | 3 | 8585 / 1290 | 81.0 (52.6) | 177 (139) | 22.3 | 4.3 | 779.4 | 74.4 |
+| study_grief | 1 | 3798 / 746 | 36.0 (27.5) | 93 (93) | 15.1 | 7.7 | 120.3 | 0.0 |
+| study_road | 3 | 4792 / 902 | 52.1 (33.0) | 140 (105) | 6.6 | 3.9 | 99.9 | 2.5 |
+| study_pumice | 5 | 11656 / 1918 | 116.0 (71.2) | 214 (124) | 6.9 | 2.5 | 64.7 | 12.1 |
+| blot_thief | 3 | 4022 / 832 | 49.2 (31.1) | 118 (102) | 8.9 | 2.7 | 144.2 | 20.1 |
+| draftsword | 3 | 5556 / 1016 | 59.5 (39.5) | 89 (62) | 21.1 | 7.7 | 628.1 | 3.1 |
+| draftbow | 3 | 6006 / 1094 | 63.0 (42.6) | 86 (60) | 21.1 | 9.1 | 210.6 | 3.1 |
+| **all 51** | 170 | **344917 / 58747** | **3563** (2257) | **8195** | | | | |
+
+Read the posed column by model:
+
+- **Exact or close (up to about 12 mm, most a few mm):** the arrow, the drops, sproutling (0.6 mm), the cragling,
+  quillfinch, smudgemoth, wickmoth, midge, mantlet, puffcap, the lantern mother (with her three lights), last frame and
+  colossus (with arms and hands).
+- **Walk on stretched legs, about 15 to 35 mm:** a leg is one piece from hip to foot that turns and stretches, so a
+  round thick leg elongates its rounded end (gall's, the pourer's), and a leg that bends at the knee (shellsnap,
+  hatchbeetle) is straightened. The bristlehog's 73 mm is its SDF: it cuts a leg at the plane `z = 0` of its quadrant
+  when the leg swings to the middle, where a rigid leg crosses it.
+- **Large, listed as not rigged (`still` in each model's extras):** the flames and drips of the study of fire, the
+  gilt kite and the grandmother (their parts move with the clock), the legs some figures write out by hand
+  (amber matron, thread widow, undermarker), the rubworm's segments, the sword arm of the draftsword, the bow of the
+  draftbow, rasp mother's arm, the cellar heart's pulse, the pouring spout and the study of flood's and grief's
+  bits. A head dipping with the lunge (scrawlhorn, old hog: 0.12 to 0.17 m) leaves its cap showing (122 and 113 mm).
+  The wisp's tail puffs follow the SDF but meet the core as plain spheres where the SDF blends them (a 0.12 smooth
+  minimum): 37 mm.
+
+| Model | idle | walk-a | walk-b | attack | cast | hurt | lunge |
+| ----- | ---- | ------ | ------ | ------ | ---- | ---- | ----- |
+| bristlehog | 21 | 73 | 19 | 17 | 6 | 26 | 16 |
+| wisp | 21 | 33 | 32 | 37 | 29 | 26 | 16 |
+| shellsnap | 7 | 29 | 27 | 52 | 3 | 12 | 12 |
+| blotmastiff | 8 | 49 | 28 | 22 | 63 | 37 | 9 |
+| scrawlhorn | 3 | 3 | 3 | 74 | 3 | 3 | 102 |
+| old_hog | 7 | 7 | 7 | 72 | 7 | 7 | 109 |
+| blot_grandmother | 173 | 121 | 72 | 31 | 157 | 50 | 37 |
+| pumice_gutter | 5 | 36 | 47 | 44 | 16 | 5 | 95 |
+| study_fire | 211 | 418 | 216 | 541 | 394 | 779 | 160 |
+| draftsword | 9 | 9 | 9 | 628 | 263 | 9 | 628 |
+| gilt_kite | 686 | 445 | 478 | 199 | 356 | 272 | 54 |
+| rasp_mother | 9 | 9 | 9 | 203 | 9 | 9 | 362 |
+| sproutling | 0 | 0 | 1 | 1 | 1 | 0 | 0 |
+| puffcap | 5 | 7 | 6 | 6 | 5 | 6 | 6 |
+| colossus | 11 | 7 | 11 | 11 | 11 | 11 | 11 |
+| gall | 5 | 27 | 16 | 5 | 5 | 5 | 5 |
+| last_frame | 10 | 10 | 10 | 10 | 10 | 10 | 10 |
+
+Totals: 344917 level 0 and 58747 level 1 triangles in all; the shipped `.glb` files are 3563 KB in all (2257 KB brotli), from
+7 KB (the arrow) to 255 KB (the colossus). Level 0 runs from 150 triangles (a gem) to 1 100 (a sack), 4 500 to 10 300 for a
+critter, 1 800 to 12 900 for a pet and 2 400 to 29 000 for a monster or boss, against the humanoid's 12 000; level 1
+(6 mm) from 12 to 4 600. Level 0 is as strict as the humanoid's 1.5 mm, which a figure drawn a few hundred pixels tall
+does not need: the drawing phase picks its level (or a coarser one) by distance. The meshopt decode of a model is
+about a millisecond (P0b: 1.2 ms for the humanoid's 164 KB).
+
+Read back through `baked/model.ts` (`readBakedGlb`, in Node) against the baked arrays: position error 1.4e-04
+(quantization, 14 bits), normals 0.38°. Blender 5.3
+(`apps/web/tools/bake/check-glb.py`, headless) opens the plain `.glb` of all 51 models with twice the parts as meshes
+(both levels) and the same level 0 triangle count. The bake's own shaders link in 9 ms on average (13 at most), for a
+field and a probe program of the archetype's own GLSL. A side by side of the raymarched pictures (`pnpm compare:mesh`,
+the new `creature`, `pet`, `missile`, `drop` and `pose` cases) and the baked meshes in Blender (Workbench shading, not
+the pencil look): [docs/playtest/runs/bake-creatures/sheet.png](playtest/runs/bake-creatures/sheet.png), made by
+`apps/web/tools/bake/preview-glb.py`.
 
 ## Baked figure meshes, P0b (issue 338, 2026-12-02)
 

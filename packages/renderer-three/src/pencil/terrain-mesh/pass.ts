@@ -3,6 +3,9 @@
 //   1. the sun's shadow layers (shadow-map.ts), before the held frame decides (a new static layer redraws it all);
 //   2. the ground: grid patches (lod.ts) shaded where they meet the height field, with their depth in a depth texture;
 //   3. props, sky and sea: the prop march, ended at the ground's depth.
+// With the props as meshes too (P4b, `frame.meshProps`), steps 2 and 3 change: the ground goes into the world target and
+// its depth buffer, then sky and sea (SKY_FS) where no ground is, and the renderer draws the props' meshes after; the
+// props cast into the static shadow layer as meshes (shadow-map.ts), and no program marches a prop SDF.
 // Water and the sky are the world pass' own code. Until its programs are linked the renderer draws the world pass.
 // A frame allocates nothing.
 import { WORLD } from '../vendor/config.js';
@@ -10,8 +13,9 @@ import { Program, drawFullscreen } from '../vendor/gfx/gl.js';
 import { FULLSCREEN_VS } from '../vendor/gfx/glsl/common.js';
 import { QUALITY } from '../vendor/gfx/passes/world.js';
 import { PatchSelection, RANGES } from './lod';
-import { GROUND_FS, GROUND_VS, PATCH_QUADS, PROPS_FS } from './shaders';
-import { ShadowMaps } from './shadow-map';
+import { GROUND_FS, GROUND_VS, PATCH_QUADS, PROPS_FS, SKY_FS } from './shaders';
+import type { PropShadowMap } from '../mesh-props/pass';
+import { ShadowMaps, type PropCasters } from './shadow-map';
 
 type Gl = WebGL2RenderingContext;
 type Prog = InstanceType<typeof Program>;
@@ -46,6 +50,10 @@ interface Frame {
   camera: { pos: ArrayLike<number>; tan: ArrayLike<number> };
   casters: Float32Array;
   casterCount: number;
+  /** The depth's far end (the world pass' and the props meshes' depth: distance over far). */
+  far: number;
+  /** The props as meshes (mesh-props/pass.ts), or null: they cast into the static layer and read it. */
+  meshProps?: (PropCasters & { shadowMap: PropShadowMap | null }) | null;
 }
 
 /** held-frame.js COLS and ROWS: the tiles a run counts in. */
@@ -84,6 +92,7 @@ export class MeshWorld {
   private readonly gl: Gl;
   private readonly ground: Prog;
   private readonly props: Record<string, Prog> = {};
+  private sky: Prog | null = null;
   readonly shadows: ShadowMaps;
   private readonly sel = new PatchSelection();
   private readonly vao: WebGLVertexArrayObject;
@@ -95,6 +104,9 @@ export class MeshWorld {
   private fboH = 0;
   private world: unknown = null;
   private readonly pen = new Float32Array(1);
+  private readonly far = new Float32Array(1);
+  private readonly wetDepth = new Float32Array(1);
+  private propShadow: PropShadowMap | null = null;
   private readonly lift = new Float32Array([1]);
   private readonly sunIn = { focusX: 0, focusZ: 0, sun: new Float32Array(3), maxY: 0, gen: 0 };
   /** Patches drawn last frame (the debug kit). */
@@ -127,11 +139,18 @@ export class MeshWorld {
     return p;
   }
 
-  /** True once every program the quality needs is linked (never waits). */
-  ready(quality: string): boolean {
+  private skyProgram(): Prog {
+    return (this.sky ??= new Program(this.gl, 'mesh:sky', FULLSCREEN_VS, SKY_FS, {}));
+  }
+
+  /**
+   * True once every program the quality needs is linked (never waits). With the props as meshes the prop march is not
+   * one of them: only what is asked for is compiled.
+   */
+  ready(quality: string, meshProps: boolean): boolean {
     const a = this.ground.poll(),
-      b = this.propsProgram(quality).poll(),
-      c = this.shadows.ready();
+      b = (meshProps ? this.skyProgram() : this.propsProgram(quality)).poll(),
+      c = this.shadows.ready(meshProps);
     return a && b && c;
   }
 
@@ -148,13 +167,17 @@ export class MeshWorld {
     s.sun.set(host.u.keyDir);
     s.maxY = worldTex.maxY;
     s.gen = worldTex.gen;
+    this.shadows.propCasters = frame.meshProps ?? null;
     this.shadows.update(s, host.quality, worldTex, applyFrame, frame.casters, frame.casterCount);
     if (this.shadows.swapped) host.held.drop();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(host.vao);
   }
 
-  /** The world pass' render (passes/world.js), with `cuts` the held frame's dirty tiles or null. */
+  /**
+   * The world pass' render (passes/world.js), with `cuts` the held frame's dirty tiles or null (always null with the
+   * props as meshes: the renderer holds no frame then).
+   */
   render(
     host: Host,
     target: Target,
@@ -169,9 +192,21 @@ export class MeshWorld {
       h = target.height;
     gl.disable(gl.BLEND);
     this.pen[0] = ((2 * frame.camera.tan[1]!) / h) * 1.3;
-    this.bindGround(target);
+    this.far[0] = frame.far;
+    const mesh = !!frame.meshProps;
     const st = this.shadows.staticLayer!,
       dy = this.shadows.dynamic;
+    if (frame.meshProps) {
+      const ps = (this.propShadow ??= { tex: st.tex, frame: st.frame, texel: new Float32Array(1) });
+      ps.tex = st.tex;
+      ps.frame = st.frame;
+      ps.texel[0] = this.shadows.texelSizes()[0]!;
+      frame.meshProps.shadowMap = ps;
+    }
+    this.wetDepth[0] = mesh ? 1 : 0;
+    // With the props as meshes their depth test is the world target's: the ground draws into it.
+    if (mesh) target.bind();
+    else this.bindGround(target);
     // The ground.
     const c = frame.camera.pos,
       maxY = worldTex.maxY;
@@ -183,6 +218,7 @@ export class MeshWorld {
     worldTex.bind(g);
     g.set('uCasters', frame.casters).set('uCasterCount', frame.casterCount).set('uPen', this.pen);
     g.set('uRanges', RANGES).set('uLift', this.lift).set('uShTexel', this.shadows.texelSizes());
+    g.set('uFar', this.far).set('uWetDepth', this.wetDepth);
     g.tex('uShadowMap', st.tex).set('uShO', st.frame.o).set('uShX', st.frame.x).set('uShY', st.frame.y);
     g.set('uShZ', st.frame.z);
     g.tex('uDynMap', dy.tex).set('uDyO', dy.frame.o).set('uDyX', dy.frame.x).set('uDyY', dy.frame.y);
@@ -210,14 +246,25 @@ export class MeshWorld {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.drawPatches();
     }
-    gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(host.vao);
+    if (mesh) {
+      // Sky and sea where the depth test finds no ground (cleared to 1, the sky writes 0.9999).
+      const k = this.skyProgram().use();
+      applyFrame(k);
+      worldTex.bind(k);
+      k.set('uFar', this.far);
+      drawFullscreen(gl);
+      gl.disable(gl.DEPTH_TEST);
+      return;
+    }
+    gl.disable(gl.DEPTH_TEST);
     // Props, sky and sea, into the world target itself (the depth texture is read, so not attached).
     target.bind();
     const p = this.propsProgram(quality).use();
     applyFrame(p);
     worldTex.bind(p);
     p.set('uPen', this.pen).tex('uGroundDepth', this.depth!).set('uShTexel', this.shadows.texelSizes());
+    p.set('uFar', this.far);
     p.tex('uShadowMap', st.tex).set('uShO', st.frame.o).set('uShX', st.frame.x).set('uShY', st.frame.y);
     p.set('uShZ', st.frame.z);
     if (cuts) cuts.draw(gl, w, h, 0);

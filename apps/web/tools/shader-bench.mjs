@@ -11,10 +11,12 @@
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
 //   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
 //   --json=<file>             also writes the result as JSON
+//   --meshprops=1             the props drawn as baked meshes (issue 338, P4b; `pnpm bake:props` first, served at /bake/)
 //   --shot=<file>             draws a still scene (--hour=12) and writes <file>.png and <file>.rgba (raw pixels)
 //   --mesh=1                  the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a)
 //   --ab=<rounds>             with --mesh=1: then the frame time with the mesh terrain off and on in turn, 120 whole
-//                             frames back to back each, in the same page (two runs' GPU clocks differ too much)
+//                             frames back to back each, in the same page (two runs' GPU clocks differ too much);
+//                             with --meshprops=1 both flags together. --abwalk=1: each round walks the same 18 m
 // `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
 /* global document, window -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -53,9 +55,11 @@ if (args.entloop) query.set('entloop', args.entloop);
 if (args.warm) query.set('warm', args.warm);
 if (args.creatures) query.set('creatures', args.creatures);
 if (args.shot) query.set('shot', '1');
+if (args.meshprops) query.set('meshprops', args.meshprops);
 if (args.hour) query.set('hour', args.hour);
 if (args.mesh) query.set('mesh', args.mesh);
 if (args.ab) query.set('ab', args.ab);
+if (args.abwalk) query.set('abwalk', args.abwalk);
 
 const server = await createServer({
   root,
