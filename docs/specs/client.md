@@ -1661,7 +1661,13 @@ change.
   what is drawn on a real phone); a top-level touch page with the choice reloads into the host again when it turns
   upright. The choice stays saved through both. A turn has to hold 300 ms, and the page's width has to differ from the
   one it started with, so neither a wobble nor an on-screen keyboard that resizes the page reloads it. The frame never
-  reloads for a turn, and nothing here runs per frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
+  reloads for a turn, and nothing here runs per frame. The phone's keyboard does not turn with the frame: it opens
+  upright along the screen's bottom, across the sideways game. So while a text field in the frame (text, search, email,
+  tel, url, number or a text area; never a password) has focus, the host lays an upright copy of it (`#rot-type`: its
+  label, then its text or placeholder) right above the keyboard, at the visual viewport's bottom. The player turns the
+  phone upright to type and reads the text there; the frame's field keeps the focus and the keystrokes, so suggestions,
+  Vietnamese input and Enter work unchanged. It follows the field's focus, `input` and `keyup` events and the visual
+  viewport's resize, never a frame loop. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
   off: the hint's Tắt, or 'Chế độ xoay ngang' Tắt in the touch settings (inside the frame), clears `mmo.rotated` and
   reloads the top page (`window.top`), which comes back upright with the rotate hint and its two choices
   (`setRotated`). `pnpm e2e mobile` plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed

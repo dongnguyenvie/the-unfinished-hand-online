@@ -1,5 +1,17 @@
 # Decisions
 
+## Rotated mode: an upright copy of the field being typed in (2026-12-02)
+
+The owner: in rotated mode the chat's keyboard opened across the sideways game, so the text being typed could not be
+read. Web only; spec: [client.md](specs/client.md) §9.5 (Rotated mode).
+
+- **The keyboard cannot turn.** It belongs to the phone, which is upright; only the frame is turned with CSS. So the
+  host shows an upright copy of the focused field just above the keyboard, and the player turns the phone upright to
+  type.
+- **The field in the frame keeps the focus.** The copy only shows text. Moving the focus to an input in the host would
+  need a cross-frame `focus()` inside the tap, which iOS does not reliably allow, and would need the send to be copied
+  back. Kept in the frame, suggestions, Vietnamese input and Enter work as before.
+- **Not chosen:** an in-game keyboard (no Vietnamese input, no suggestions).
 ## The own hero does not stutter: rolls and running (2026-12-02)
 
 The owner: the roll on Space often rubber-bands, worse the more it is pressed; running fast stutters too; the client
