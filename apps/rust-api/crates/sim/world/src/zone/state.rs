@@ -314,6 +314,8 @@ pub struct MonsterAi {
     pub timer: f32,
     pub cd: f32,
     pub scd: f32,
+    /// Its current or last special is the row's `near_special`.
+    pub near: bool,
     pub stun: f32,
     pub provoked: bool,
     pub struck: bool,

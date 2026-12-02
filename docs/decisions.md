@@ -1,5 +1,27 @@
 # Decisions
 
+## Bristlehog: quill roll and quill burst; a monster may have a second special (2026-12-03)
+
+The owner: the Bristlehog's skill does not fit it. Its one move was the plain `charge`: the hog trotted down a lane at
+13 m/s, its quills did nothing, and the telegraph's `shock` opened as a flat ellipse about 5 m in front of the body
+before the animal had moved.
+
+- **Quill roll**: the same `charge` row (damage, speed, distance and pause unchanged), drawn as a spiked ball that rolls
+  with its own speed, with a scratched track, paper dust and shed quills, and ends on its back for the `winded` pause.
+- **Quill burst**: a `slam` of 2.4 m when the target is within 2.2 m. It is in a new optional field, `near_special`, of
+  any monster row: a second special for a target the first is too far for. One timer serves both, so a monster does not
+  act more often. A new special kind would have repeated the slam. `linnet_duelist` (a story duel) keeps the roll alone.
+- **The zone is what is drawn, for every monster.** A charge's hit reached behind its start and past the drawn end of its
+  lane; the lane is now that much longer and the hit is the same rectangle. A slam hit round the body even when a blow had
+  pushed it out of the drawn circle; it now hits the circle.
+- **The client names the poses.** The wire already tells when a special begins, how long it winds up and when a charge ends
+  winded; `pencil-moves.ts` reads the rest from the figure. No wire, rules or render contract change.
+- **Only the `bristlehog` figure has the new drawing.** Scrawlhorn, Paperwasp, the Old Hog and the Study of the Road keep
+  the generic shock on their lane, which has the same fault: a later task.
+- **Danger** (level 40 test fight, avatar standing at 1.2 m for 600 s): 27.1 → 28.0 damage a second for a normal hog,
+  124.2 → 122.2 for an elite. Beyond 3.5 m nothing changed.
+- `CONTENT_FORMAT_VERSION` 38 (`MonsterDef.near_special`).
+
 ## A zone save never writes the house; the lease reads it from its owner (2026-12-03)
 
 A house joined in the game did not last. `POST /mmo/houses/sort` writes `character_houses` (`rb_mod_social`) and its

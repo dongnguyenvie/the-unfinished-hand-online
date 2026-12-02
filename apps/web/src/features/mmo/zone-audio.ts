@@ -67,7 +67,10 @@ const QUIET = 1 << 5;
 const SPECIAL_CHARGE = 1;
 const SPECIAL_CLOUD = 2;
 const SPECIAL_SHOT = 3;
+const SPECIAL_SLAM = 4;
 const SPECIAL_VOLLEY = 6;
+/** The archetype whose charge is a roll and whose slam is a burst of quills (shared/audio/quill-sounds.ts). */
+const QUILLED = 'bristlehog';
 /** `telegraph_shape::LANE`. */
 const LANE = 1;
 /** `discover::found`. */
@@ -237,6 +240,8 @@ export class ZoneAudio {
   private site = '';
   private beatIn = 0;
   private surveyed = false;
+  /** Seconds from the last Telegraph event to its end: a Special event follows its own. */
+  private warned = 0;
   /** The hero sits in meditation, and the seconds to its next breath. */
   private sitting = false;
   private breathIn = 0;
@@ -528,6 +533,13 @@ export class ZoneAudio {
       case EV.special: {
         this.engage(actor);
         const m = this.slots[actor];
+        if (m?.archetype === QUILLED && (value === SPECIAL_CHARGE || value === SPECIAL_SLAM)) {
+          this.creature(m, x, z);
+          gameAudio.play(value === SPECIAL_SLAM ? 'quill:rattle' : 'quill:tuck', this.p);
+          this.p.delay = this.warned;
+          gameAudio.play(value === SPECIAL_SLAM ? 'quill:burst' : 'quill:roll', this.p);
+          break;
+        }
         const family = m && FAMILY_CUES[m.archetype];
         if (m?.rank === RANK_BOSS) gameAudio.play('boss:attack', this.creature(m, x, z));
         else if (family) gameAudio.play(family.attack, this.creature(m, x, z));
@@ -550,7 +562,10 @@ export class ZoneAudio {
       case EV.telegraph:
         this.engage(actor);
         // It sounds when it lands, `b` seconds from now.
-        this.spot(x, z, Math.max(0, Math.min(4, b)));
+        this.warned = Math.max(0, Math.min(4, b));
+        // A quilled hog's roll sounds with its Special event, which comes right after this one.
+        if (value === LANE && this.slots[actor]?.archetype === QUILLED) break;
+        this.spot(x, z, this.warned);
         this.p.heavy = a >= 3;
         gameAudio.play(value === LANE ? 'charge:dust' : 'slam', this.p);
         break;

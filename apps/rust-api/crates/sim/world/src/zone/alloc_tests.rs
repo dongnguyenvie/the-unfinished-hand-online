@@ -1883,6 +1883,7 @@ fn every_monster_against_companions_does_not_allocate() {
         }
         let mut m = Meter::new("bestiary against companions");
         let mut specials = [false; 5];
+        let mut near = [false; 5];
         let mut cmds = [ZoneCommand {
             avatar: 0,
             kind: ZoneCommandKind::Stop,
@@ -1941,7 +1942,12 @@ fn every_monster_against_companions_does_not_allocate() {
                 if e.kind == ZoneEventKind::Special {
                     let def = w.monsters.info[usize::from(e.actor)].def.index();
                     if batch.contains(&def) {
-                        specials[def - first] = true;
+                        let seen = if w.monsters.ai[usize::from(e.actor)].near {
+                            &mut near
+                        } else {
+                            &mut specials
+                        };
+                        seen[def - first] = true;
                     }
                 }
             }
@@ -1957,6 +1963,9 @@ fn every_monster_against_companions_does_not_allocate() {
             {
                 unused.push(&row.key);
             }
+            if !near[def - first] && row.near_special.is_some() {
+                unused.push(&row.key);
+            }
         }
         summoned += m.events(ZoneEventKind::PetSummoned);
         pet_hurt += m.events(ZoneEventKind::PetHurt);
@@ -1965,7 +1974,7 @@ fn every_monster_against_companions_does_not_allocate() {
     }
     assert!(
         unused.is_empty(),
-        "of {count} monsters, these never used their special: {unused:?}"
+        "of {count} monsters, these never used a special of theirs: {unused:?}"
     );
     assert!(
         summoned > 0 && pet_hurt > 0 && pet_fell > 0 && died > 0,

@@ -13,12 +13,20 @@
 // - the per-tick water probe loops by index (no iterator objects).
 // - `reboot` closes the context and builds the kit, music and ambience on a new one (iOS, ../engine.ts).
 // - a `battle` mood for boss fights (it starts at once, its pad swells fast) and a drum pulse (`scape.drums`).
+// - repeat gaps for the Bristlehog's moves (../quill-sounds.ts).
 const LEVELS = { master: 1, sfx: 1, music: 0.6, ambience: 0.55, ui: 1 };
 const MAX_VOICES = { sfx: 24, chime: 32, music: 48, ambience: 16, ui: 16 };
 const HEARING = 30;
 const NEAR = 4;
 const REPEAT_GAP = 0.035;
-const REPEAT_GAPS = { step: 0.13, 'charge:dust': 0.1 };
+const REPEAT_GAPS = {
+  step: 0.13,
+  'charge:dust': 0.1,
+  'quill:tuck': 0.3,
+  'quill:roll': 0.3,
+  'quill:rattle': 0.3,
+  'quill:burst': 0.3,
+};
 const MAX_STAGGER = 0.12;
 const TICK = 0.1;
 const LOOKAHEAD = 0.5;

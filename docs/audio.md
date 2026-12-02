@@ -22,10 +22,11 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | `shared/audio/vendor/audio.js` | The reference's synth: kit (`tone`, `noise`, `bell`, `piano`), sound table, music, ambience. Its header lists every change from upstream; keep it close |
 | `shared/audio/engine.ts`     | `gameAudio`: unlock on the first gesture, the schedule timer, mute and suspend on a hidden tab, `play` |
-| `shared/audio/sounds.ts`     | Our sounds, and the registry of the five files below                                       |
+| `shared/audio/sounds.ts`     | Our sounds, and the registry of the six files below                                        |
 | `shared/audio/class-voices.ts` | The six classes' instruments, one sound per skill, their blows, channels and resource    |
 | `shared/audio/pet-sounds.ts` | The Tamer's companions                                                                     |
 | `shared/audio/creature-sounds.ts` | Monster families, bosses, world events, rifts, great drops                            |
+| `shared/audio/quill-sounds.ts` | The Bristlehog's two moves: stamp, roll, dizzy end, quill rattle and burst               |
 | `shared/audio/story-sounds.ts` | Quests, titles, puzzles, dialogue, cutscenes, `play_cue` cues                            |
 | `shared/audio/social-sounds.ts` | PK, duels, vendettas, trade, market, mail                                               |
 | `shared/audio/scapes.ts`     | Music and ambience of each biome, town and instance kind                                   |
@@ -122,8 +123,9 @@ seen twice. Instances go by the zone key's prefix.
 | `Blast` / `Chain`                        | by element, heavy from 3 m                      | `blast` / `chain`                                         |
 | `Alert`                                  | a family / any other monster                    | `<family>:aggro` / `monster:alert`                        |
 | `Special`                                | a boss / a family / any other monster           | `boss:attack` / `<family>:attack` / `monster:special`; shot and volley add `monster:shot`, cloud `hazard:cloud`, charge `charge:dust` |
+| `Special` of a `bristlehog` figure       | a charge / a slam; the second as the wind-up ends | `quill:tuck` then `quill:roll` / `quill:rattle` then `quill:burst`, each at most every 0.3 s; nothing else |
 | a boss's first sign of a fight           | `Alert`, `Damage`, `Special`, `Telegraph`       | `boss:aggro` and the boss theme                           |
-| `Telegraph`                              | when the wind-up ends (`b` seconds later)       | `slam` (circle), `charge:dust` (lane)                     |
+| `Telegraph`                              | when the wind-up ends (`b` seconds later)       | `slam` (circle), `charge:dust` (lane, but not a `bristlehog`'s) |
 | `MonsterDied`                            | a boss / a family / any other                   | `boss:death` / `<family>:death` / `monster:died`          |
 | `MonsterDied` of a boss                  | overworld / dungeon, raid or lair               | after the death: `worldboss:slain` / `dungeon:cleared`    |
 | `MonsterSpawned` of boss rank            |                                                 | `boss:spawn`                                              |

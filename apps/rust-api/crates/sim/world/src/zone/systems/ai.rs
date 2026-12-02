@@ -187,11 +187,37 @@ fn tier_phase(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
     }
 }
 
+/// The special of a monster's row, or of the boss phase it is in.
 #[inline]
 fn active_special<'a>(w: &ZoneWorld, m: usize, def: &'a MonsterDef) -> &'a SpecialDef {
     active_phase(w, m, def)
         .and_then(|p| p.special.as_ref())
         .unwrap_or(&def.special)
+}
+
+/// The special monster `m` can make at a target `dist` away, and whether it is its
+/// `near_special`: its own first.
+fn pick_special<'a>(
+    w: &ZoneWorld,
+    m: usize,
+    def: &'a MonsterDef,
+    dist: f32,
+) -> Option<(&'a SpecialDef, bool)> {
+    let l = w.monsters.life[m];
+    let fits = |sp: &SpecialDef| {
+        dist >= sp.min
+            && dist <= sp.max
+            && sp
+                .params
+                .get(w.keys.p.below)
+                .is_none_or(|b| l.hp < l.max_hp * b)
+    };
+    let own = active_special(w, m, def);
+    if fits(own) {
+        return Some((own, false));
+    }
+    let near = def.near_special.as_ref()?;
+    fits(near).then_some((near, true))
 }
 
 fn boss_phases(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
@@ -470,17 +496,15 @@ fn step(w: &mut ZoneWorld, m: usize) {
                         dz = uz * speed * dt;
                     }
                     face = Some((tx, tz, 9.0));
-                    let sp = active_special(w, m, def);
-                    let below = sp.params.get(w.keys.p.below);
-                    let l = w.monsters.life[m];
-                    let below_ok = below.is_none_or(|b| l.hp < l.max_hp * b);
-                    if pet.is_none()
-                        && ai.scd <= 0.0
-                        && to_p >= sp.min
-                        && to_p <= sp.max
-                        && below_ok
-                    {
-                        w.monsters.ai[m].state = AiState::Special;
+                    let special = if pet.is_none() && ai.scd <= 0.0 {
+                        pick_special(w, m, def, to_p)
+                    } else {
+                        None
+                    };
+                    if let Some((sp, near)) = special {
+                        let ai = &mut w.monsters.ai[m];
+                        ai.state = AiState::Special;
+                        ai.near = near;
                         specials::begin(w, m, sp);
                         dx = 0.0;
                         dz = 0.0;
@@ -536,7 +560,10 @@ fn step(w: &mut ZoneWorld, m: usize) {
                 }
             }
             AiState::Special => {
-                let sp = active_special(w, m, def);
+                let sp = match &def.near_special {
+                    Some(near) if w.monsters.ai[m].near => near,
+                    _ => active_special(w, m, def),
+                };
                 let (sx, sz, done) = specials::update(w, m, sp);
                 dx = sx;
                 dz = sz;

@@ -33,6 +33,7 @@ import {
   skillFxHit,
   skillFxIndex,
   GEAR_PIECES,
+  MonsterMoves,
   creatureFromRow,
   hourName,
   makeEntity,
@@ -152,11 +153,14 @@ const FOCUS_RANGE = 30;
 const ZEV_TELEGRAPH = 0;
 const ZEV_DAMAGE = 1;
 const ZEV_MISS = 2;
+/** A Miss event's `value` with `EFLAG_TO_MONSTER`: `other`, a charger, ended its run winded. */
+const MISS_WINDED = 2;
 const ZEV_MONSTER_DIED = 3;
 const ZEV_XP = 5;
 const ZEV_LEVEL_UP = 6;
 const ZEV_AVATAR_DIED = 7;
 const ZEV_AVATAR_RESPAWNED = 8;
+const ZEV_SPECIAL = 11;
 const ZEV_QUEST = 29;
 const ZEV_TRANSFER_REFUSED = 30;
 const ZEV_SKILL_CAST = 32;
@@ -434,6 +438,9 @@ export interface DebugEntity {
   role: number;
   /** The figure it is drawn as (a monster row's `archetype`: `inkwell` is the world boss of the spill basin). */
   archetype: string;
+  /** Its action (`zaction`, or a pose the client gave it) and how far along it is (0 to 1). */
+  action: number;
+  actionT: number;
   x: number;
   z: number;
   /** Where the figure is drawn, in CSS pixels (-1 behind the camera): a headless run clicks it there. */
@@ -548,6 +555,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
   const impact = new ZoneImpact(view, plates, slots, slotKind);
+  const moves = new MonsterMoves(view.fx, view.world, N);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
@@ -859,9 +867,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_TELEGRAPH) {
         // Telegraph `flags`: a lane's half-width in decimetres.
         impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
+        moves.telegraph(actor, x, z, value === 1 ? flags / 10 : a, b);
+      } else if (kind === ZEV_SPECIAL) {
+        moves.special(actor, slots[actor] ?? null, value);
       } else if (kind === ZEV_MONSTER_DIED) {
         impact.monsterDied(actor, other, x, y - 1.1, z);
       } else if (kind === ZEV_MISS) {
+        if (value === MISS_WINDED && (flags & EFLAG_TO_MONSTER) !== 0) moves.winded(other, slots[other] ?? null);
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
       } else if (kind === ZEV_XP && actor === ownId) {
         plates.float(null, x, y + 0.3, z, t('demo.float.xp', { xp: value }), 'xp');
@@ -1925,6 +1937,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
+        moves.forget(slot);
         if (hoverDrop === slot) hoverDrop = -1;
         slotEntity[slot] = null;
         bubbles.forget(slot);
@@ -1992,6 +2005,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.nemesis = endgame.nemesisAt(slot) >= 0;
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
+        moves.frame(slot, e, dt);
         // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0) foes.add(slot, e.x, e.z);
       }
@@ -2396,6 +2410,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 : '',
           role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
           archetype: e.archetype,
+          action: e.action,
+          actionT: e.actionT,
           x: e.x,
           z: e.z,
           ...screen(e),
