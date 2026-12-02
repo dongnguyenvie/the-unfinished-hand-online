@@ -391,8 +391,8 @@ export default {
         const d = await c.newPlayer({ name: 'Dung', locale: 'vi', preset: 'ch1-done' });
         await c.debug.op(d.id, 'god', { on: true });
         const [x, z] = DOOR;
-        await c.debug.op(d.id, 'teleport', { x, z: z + 12 });
-        await untilTrue('the hero by the door', async () => Math.abs((await d.probe()).z - (z + 12)) < 3, {
+        await c.debug.op(d.id, 'teleport', { x: x - 12, z });
+        await untilTrue('the hero by the door', async () => Math.abs((await d.probe()).x - (x - 12)) < 3, {
           everyMs: 200,
         });
         let nearest = Infinity;
@@ -400,21 +400,26 @@ export default {
         const watch = async () => {
           const snap = await d.snap();
           const p = await d.probe();
+          c.assert(Number.isFinite(p.x), `the hero left ${snap.zone.key}: "${snap.hud.toast?.title}"`);
           nearest = Math.min(nearest, Math.hypot(p.x - x, p.z - z));
           if (snap.hud.toast?.title.includes('Hầm Ngục')) told.push(snap.hud.toast.title);
           return { key: snap.zone.key, p };
         };
-        await d.moveTo(x, z - 14);
-        await untilTrue('the hero past the door', async () => (await watch()).p.z < z - 10, { everyMs: 60 });
+        const walkTo = async (tx, tz) => {
+          await openMap(d);
+          c.assert(await clickMap(d, tx, tz), `(${tx}, ${tz}) is off the map`);
+          await d.page.locator('[data-act=pin-walk]').click();
+          await mapClosed(d);
+        };
+        // Across the door, along the road it stands on (a straight line runs into the gate's posts).
+        await walkTo(x + 14, z);
+        await untilTrue('the hero past the door', async () => (await watch()).p.x > x + 10, { everyMs: 60 });
         await sleep(2500);
         const past = await watch();
-        c.assert(nearest < 3, `the hero passed ${nearest.toFixed(1)} m from the door`);
+        c.assert(nearest < 4, `the hero passed ${nearest.toFixed(1)} m from the door`);
         c.assert(past.key === 'ow:0:0' && told.length === 0, `walked through: ${past.key}, told "${told[0] ?? ''}"`);
 
-        await openMap(d);
-        c.assert(await clickMap(d, x, z), 'the door is off the map');
-        await d.page.locator('[data-act=pin-walk]').click();
-        await mapClosed(d);
+        await walkTo(x, z);
         await untilTrue('the notice', async () => (await watch()) && told[0], { timeoutMs: 20_000, everyMs: 60 });
         await shot(d, 'door-wait');
         const t0 = Date.now();
