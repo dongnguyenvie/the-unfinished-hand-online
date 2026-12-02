@@ -11,9 +11,10 @@
 // - Shading: the fragment shader runs the rig's `entPose()` and `entSurf` at the posed point, then entities.js's
 //   lighting, pencil lays, rank ink and rank rim, line for line.
 // - Lines: entities.js draws its contour, second stroke and inner lines from how close a ray passes the figure
-//   (`minD`). Here each vertex knows its surface's radius of curvature (measured on the mesh at load), so a fragment
-//   of a hull pushed out of the surface knows how close its ray passes that surface: the ray's distance from the
-//   centre of curvature, less the radius. The contour and the second stroke are the back of a hull pushed out by
+//   (`minD`). Here each vertex knows its surface's radius of curvature, the axis it bends least about and how round it
+//   is (measured on the mesh at load), so a fragment of a hull pushed out of the surface knows how close its ray passes
+//   that surface: the ray's distance from a short capsule round the centre of curvature, less the radius (a ball where
+//   the surface is round, drawn out along its axis where it is a limb, a blade or a cord). The contour and the second stroke are the back of a hull pushed out by
 //   1.85 w where no figure is drawn (stencil 0). The inner lines are the front of a hull pushed out by 0.6 w over a
 //   figure (stencil 1), kept back in depth by the way entities.js's ray goes before it counts a line (it must leave
 //   the near surface by 0.5 w more), so a surface just behind another draws none.
@@ -299,7 +300,8 @@ void main() {
 }
 
 /**
- * Each vertex's radius of curvature, into float 12 of the vertices `first` to `first + count`: the surface's largest
+ * Each vertex's radius of curvature, into float 15 of the vertices `first` to `first + count` (its least curvature's
+ * axis into 12 to 14, its least over its largest curvature into 17; see the comments below): the surface's largest
  * curvature, from a quadric fitted to the vertex's neighbours two edges away (height over its tangent plane against
  * x², xy, y², x, y; the linear terms take up the error of the bake's outline direction, which is noisy at this scale and
  * made the edge-wise estimates read radii a quarter too small). Caps are left out: they are inside the figure and fold

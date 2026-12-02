@@ -124,7 +124,7 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `pinHour(hour)`                 | draws the world at that hour of the day (0 to 24) for pictures; a negative hour follows the world clock again       |
 | `camera(pitch, distance, yaw?)` | puts the camera at that pitch (0.2 to 1.35 rad, low looks across the land), distance (7 to 42) and turn, for pictures |
 | `sprites(on)`                   | turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and the cost      |
-| `meshFigures(archetypes)`       | issue 338 P1: draws the figures of these archetypes as baked part meshes (only `'humanoid'` has a model, and only the warden's kit, face 0, hair 0, no cloak, no worn gear, rank 0; every other figure stays raymarched); `null` goes back to raymarching all. Resolves to the archetypes drawn as meshes. The model is `apps/web/src/assets/models/humanoid-sword.glb` |
+| `meshFigures(archetypes)`       | issue 338 P1/P2: draws the figures of these archetypes as baked part meshes (only `'humanoid'` has a model: every kit, face, hair style, cloak, helm, gear flag and rank, worn gear by the gear pass as on a raymarched figure; every other figure stays raymarched); `null` goes back to raymarching all. Resolves to the archetypes drawn as meshes. The rig is `packages/renderer-three/src/pencil/baked/humanoid-rig.ts`, the models `apps/web/src/assets/models/humanoid-{body,hair,kits,cloaks}.glb` (`pnpm bake:humanoid`) |
 | `net(op, ms)`                    | fakes a network fault on the zone socket ([mmo.md §9.5](specs/mmo.md)): `stall` (silent both ways for `ms`, then what was held arrives), `drop` (the socket dies now, a wifi switch), `offline` (`drop`, and every socket and `fetch` fails for `ms`), `refuse` (`drop`, and sockets fail for `ms` while `fetch` works: the API up, the game server down); `hold` is not a fault but the time a hidden tab keeps its socket from now on (`ms`, 0 = the default 15 min). `probe().reconnects` counts the times the zone came back, `probe().link` is the reconnect's state (`kind`: `up`, `trying` with `tries` of `max`, `lost` when the modal is up; `gaveUp` counts the modals) |
 | `hide(on)`                       | makes the page report itself hidden (`visibilityState`, `hidden`) or shown and fires `visibilitychange`, the way a tab in the background does: the engine pauses its tick loop and keeps the zone socket with keepalives (Chrome's timer throttling is not faked) |
 | `frameRate(fps)`                 | sets the Frame rate setting (`30`, `60`, `0` for unlimited; another number only reads) and returns the cap the page draws at now (30 on the title, behind the menu, map, Settings or Account, and without focus) |
@@ -364,8 +364,9 @@ pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terr
   gallery says "pending"). `figures` (P1, `figures-path.ts`, the default) draws the case with `meshFigures(['humanoid'])`:
   a figure the baked humanoid meshes do not cover stays raymarched, and the gallery and the summary say how many figures
   each render drew as meshes. `terrain` (P4a, `terrain-path.ts`) draws the case with `PencilView.meshTerrain` on.
-  The shader bench turns the same figures on with `--meshfigs=1` (`--wardens=1` for a scene they all cover,
-  `--abfigs=8` for the entity pass's GPU ms with them off and on in one page).
+  The shader bench turns the same figures on with `--meshfigs=1` (`--wardens=1` for the 12 figures in the warden's kit,
+  `--crowd=<n>` for n humanoids in mixed looks, `--abfigs=8` for the entity pass's GPU ms with them off and on in one
+  page).
 - **Metrics** (`src/dev/compare/metrics.ts`, pure, tests in `apps/web/test/compare-metrics.test.ts`): silhouette IoU (mask =
   the pixels that differ from the same view without the figure), depth difference in the shared mask (figure cases: the
   distance the entity target's second attachment holds, where a figure was written), SSIM on luma, a FLIP-style error with a heat map, ink-line chamfer distance, mean colour ΔE per colour

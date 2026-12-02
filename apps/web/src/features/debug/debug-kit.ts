@@ -169,9 +169,9 @@ export interface DebugApi {
   /** Turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and cost. */
   sprites(on: boolean): boolean;
   /**
-   * Issue 338 P1: draws the figures of these archetypes as baked part meshes (only the humanoid in the warden's kit,
-   * face 0, hair 0, no cloak or gear, has one; every other figure stays raymarched); null goes back to raymarching all.
-   * Resolves to the archetypes drawn as meshes.
+   * Issue 338 P1/P2: draws the figures of these archetypes as baked part meshes (only the humanoid has them, in every
+   * look; every other figure stays raymarched); null goes back to raymarching all. Resolves to the archetypes drawn as
+   * meshes.
    */
   meshFigures(archetypes: string[] | null): Promise<string[]>;
   /** What the sound engine did (docs/audio.md); `reset` clears the log, counts and peak after reading them. */
