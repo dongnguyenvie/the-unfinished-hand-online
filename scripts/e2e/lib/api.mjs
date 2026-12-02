@@ -38,6 +38,18 @@ const nextAddress = () => {
   return `10.0.${(addresses >> 8) & 255}.${addresses & 255}`;
 };
 
+/**
+ * A position in a debug op is whole world units on the wire: the game server refuses a fraction (`expected i32`, logged
+ * as "does not decode" and silent for the flow, which then waits out its own timeout). A probe's position is a
+ * fraction, so the kit rounds `x` and `z` here, for every flow.
+ */
+export function wholeUnits(fields) {
+  if (!fields || typeof fields !== 'object') return fields;
+  const out = { ...fields };
+  for (const k of ['x', 'z']) if (typeof out[k] === 'number') out[k] = Math.round(out[k]);
+  return out;
+}
+
 /** The debug routes (loopback only). `root` is the API origin without `/v1`. */
 export class Debug {
   constructor(root) {
@@ -45,11 +57,16 @@ export class Debug {
   }
   ping = () => call('GET', `${this.root}/debug/ping`);
   otp = (email) => call('GET', `${this.root}/debug/otp?email=${encodeURIComponent(email)}`);
+  /** Lifts the one-code-a-minute resend cooldown of an address (the kit's own route; the API's rule is untouched). */
+  otpCooldown = (email) => call('POST', `${this.root}/debug/otp/cooldown`, { body: { email } });
   characters = (email) => call('GET', `${this.root}/debug/characters?email=${encodeURIComponent(email)}`);
   /** One op (`{op:'setLevel', level:30}`) or several. */
   ops = (id, ops) =>
-    call('POST', `${this.root}/debug/characters/${id}/ops`, { body: Array.isArray(ops) ? { ops } : ops });
-  op = (id, name, fields = {}) => call('POST', `${this.root}/debug/characters/${id}/op/${name}`, { body: fields });
+    call('POST', `${this.root}/debug/characters/${id}/ops`, {
+      body: Array.isArray(ops) ? { ops: ops.map(wholeUnits) } : wholeUnits(ops),
+    });
+  op = (id, name, fields = {}) =>
+    call('POST', `${this.root}/debug/characters/${id}/op/${name}`, { body: wholeUnits(fields) });
   preset = (id, name) => call('POST', `${this.root}/debug/characters/${id}/preset/${name}`, { body: {} });
   /** Opens a locked class (`cyborg`) to the account, while the API process runs. */
   unlock = (email, cls) => call('POST', `${this.root}/debug/unlock`, { body: { email, class: cls } });

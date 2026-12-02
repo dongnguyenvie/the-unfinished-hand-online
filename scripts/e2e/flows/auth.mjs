@@ -1,13 +1,12 @@
 // Sign-up and sign-in through the real pencil card (docs/specs/mmo.md §3.1), no seeded session: a username account
 // (no email, the no-recovery warning), an email + password account confirmed by its code, a wrong password, the
 // account panel adding an email and a password, "sign in with a code instead" and "forgot password". The codes come
-// from `/debug/otp`. One code per address and minute (the resend cooldown), so each address gets one code at a time.
+// from `/debug/otp`. One code per address and minute (the resend cooldown): the kit lifts it where a flow asks an address twice.
 // Last, the create card's hero preview for three classes on the desktop and the phone.
 import { sleep } from '../lib/stack.mjs';
 
 const PASSWORD = 'pencil-and-ink-42';
 const NEW_PASSWORD = 'graphite-sketch-77';
-const COOLDOWN_MS = 61_000;
 
 const card = (p) => p.page.getByTestId('auth-card');
 const realm = (p) => p.page.locator('.mmo-realm-card').first();
@@ -108,7 +107,6 @@ export default {
     const emailC = `e2e-${c.suffix}-c@example.test`;
     let a;
     let b;
-    let bCodeAt = 0;
 
     await c.step('A phone opens the title signed out: the card has Sign in and Create account', async ({ shot }) => {
       a = await c.newVisitor({ name: 'phone', screen: { width: 390, height: 844, dpr: 2 } });
@@ -177,7 +175,6 @@ export default {
       await fill(b, 'auth-create', 'Repeat password', PASSWORD);
       await submit(b, 'auth-create');
       await b.page.getByTestId('auth-verify').waitFor({ timeout: 15_000 });
-      bCodeAt = Date.now();
       await shot(b, 'verify');
       await fill(b, 'auth-verify', 'Verification code', await code(c, emailB));
       await submit(b, 'auth-verify');
@@ -235,9 +232,8 @@ export default {
 
     await c.step('Forgot password: a code to the email, a new password, the old one refused', async ({ shot }) => {
       await signOut(b);
-      // One code per address and minute: the sign-up code went out above.
-      const wait = bCodeAt + COOLDOWN_MS - Date.now();
-      if (wait > 0) await sleep(wait);
+      // One code per address and minute: the sign-up code went out above, so the kit lifts the cooldown.
+      await c.debug.otpCooldown(emailB);
       await b.page.getByRole('button', { name: 'Forgot password?' }).click();
       await fill(b, 'auth-forgot', 'Username or email', emailB);
       await submit(b, 'auth-forgot');

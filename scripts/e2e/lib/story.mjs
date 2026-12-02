@@ -66,23 +66,68 @@ export class Story {
     this.allies = new Set();
     /** Objectives the walk could not finish through play: reported as gaps. */
     this.gaps = [];
+    /** Milliseconds spent playing each kind of objective (`kill`, `collect`, ...), for the report. */
+    this.spent = {};
   }
 
   state = () => this.p.dbg((d) => d.snapshot().quests);
   page = () => this.p.page;
   has = async (sel) => (await this.page().locator(sel).count()) > 0;
+  /** What the dialogue and the cutscene show now: a change is the page's answer to a click or a key. */
+  sig = () =>
+    this.page().evaluate(() => {
+      const d = globalThis.document;
+      return `${d.querySelector('[data-testid=panel-dialogue]')?.innerText ?? ''}|${d.querySelector('[data-testid=cutscene]') ? 'cut' : ''}`;
+    });
+
+  /** Polls `fn` until it is truthy or `ms` pass; true when it was. */
+  async within(ms, fn) {
+    const t0 = Date.now();
+    for (;;) {
+      if (await fn()) return true;
+      if (Date.now() - t0 >= ms) return false;
+      await sleep(40);
+    }
+  }
+
+  /**
+   * Waits up to `ms` for what the dialogue shows to change from `before` (the answer to the click that was just made), and
+   * then to stop changing (a line that is still being drawn, a list that is being replaced).
+   */
+  answered = async (before, ms) => {
+    const t0 = Date.now();
+    if (!(await this.within(ms, async () => (await this.sig()) !== before))) return false;
+    let last = await this.sig();
+    while (Date.now() - t0 < ms + 300) {
+      await sleep(70);
+      const now = await this.sig();
+      if (now === last) return true;
+      last = now;
+    }
+    return true;
+  };
+
   click = async (sel) => {
+    const before = await this.sig();
     await this.page()
       .locator(sel)
       .first()
       .click({ timeout: 4000 })
       .catch(() => {});
-    await sleep(350);
+    await this.answered(before, 350);
   };
   press = async (key, wait = 600) => {
     await this.page().keyboard.press(key);
     await sleep(wait);
   };
+
+  /** A key, then waiting up to `ms` for the page's answer: the quest state or the dialogue changing. */
+  async pressAnswered(key, ms) {
+    const mark = async () => `${JSON.stringify((await this.state()).active)}|${await this.sig()}`;
+    const before = await mark();
+    await this.page().keyboard.press(key);
+    await this.within(ms, async () => (await mark()) !== before);
+  }
 
   /** Watches a cutscene that is up (one picture per cue), then skips it. */
   async cutscene(waitMs = 0) {
@@ -104,14 +149,28 @@ export class Story {
     return this.p.shot(label);
   }
 
+  /**
+   * Teleports the hero to (x, z) and waits for the arrival: within 4 of the point, or (a point inside a house or a tree
+   * lands on the nearest free ground) somewhere else and standing still there. A teleport nothing came of (refused) is
+   * given up after 0.8 s.
+   */
   async teleport(x, z) {
-    await this.c.debug.op(this.p.id, 'teleport', { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
-    for (let i = 0; i < 20; i++) {
-      await sleep(150);
+    const before = await this.p.probe();
+    await this.c.debug.op(this.p.id, 'teleport', { x, z });
+    const t0 = Date.now();
+    let last = before;
+    let still = 0;
+    while (Date.now() - t0 < 3000) {
+      await sleep(60);
       const q = await this.p.probe();
       if (Math.hypot(q.x - x, q.z - z) < 4) break;
+      if (Math.hypot(q.x - before.x, q.z - before.z) > 1) {
+        still = Math.hypot(q.x - last.x, q.z - last.z) < 0.05 ? still + 1 : 0;
+        if (still >= 2) break;
+      } else if (Date.now() - t0 > 800) break;
+      last = q;
     }
-    await sleep(500);
+    await sleep(250);
   }
 
   /**
@@ -173,15 +232,20 @@ export class Story {
       }
       await this.shot('dialogue');
       const offers = [];
-      for (let k = 0; k < n; k++) offers.push(await choices.nth(k).getAttribute('data-offer'));
+      try {
+        for (let k = 0; k < n; k++) offers.push(await choices.nth(k).getAttribute('data-offer', { timeout: 1500 }));
+      } catch {
+        continue; // the choices changed under the read: read them again
+      }
       let pick = want ? offers.indexOf(want) : -1;
       // A greeting with offers we do not want ends with goodbye; a story line reads on with the first answer.
       if (pick < 0) pick = offers.some(Boolean) ? n - 1 : 0;
+      const before = await this.sig();
       await choices
         .nth(pick)
         .click({ timeout: 4000 })
         .catch(() => {});
-      await sleep(450);
+      await this.answered(before, 450);
     }
   }
 
@@ -200,7 +264,8 @@ export class Story {
     await this.approach(n ?? this.npcSpot(key), n ? 3 : 5);
     n = await seen();
     if (n) await this.approach(n, 3.2);
-    await this.press('e', 900);
+    await this.press('e', 0);
+    await this.within(900, () => this.talkOpen());
     if (!(await this.talkOpen())) {
       n = await seen();
       if (n && n.sx > 0) await this.page().mouse.click(n.sx, n.sy);
@@ -245,17 +310,21 @@ export class Story {
     if (!m && monster) {
       const q = await this.p.probe();
       await this.c.debug.op(this.p.id, 'spawn', { monster, count: 3, x: Math.round(q.x) + 2, z: Math.round(q.z) });
-      await sleep(900);
-      m = await near();
+      await this.within(900, async () => (m = await near()));
     }
     if (!m) return sleep(800);
     await this.p.target(m.slot);
     for (let i = 0; i < 40; i++) {
+      // The monster's end is watched every 60 ms, not once after 300 (a cast again at 350 ms, as before).
       await this.p.cast(i % 4 === 3 ? 1 : 0);
-      await sleep(300);
-      const q = await this.p.probe();
-      const still = q.mobs.find((x) => x.slot === m.slot && x.gen === m.gen);
-      if (!still || still.dead) break;
+      let q;
+      let still;
+      const gone = await this.within(350, async () => {
+        q = await this.p.probe();
+        still = q.mobs.find((x) => x.slot === m.slot && x.gen === m.gen);
+        return !still || still.dead;
+      });
+      if (gone) break;
       if (dist(still, q) > 3 && i % 5 === 4) await this.teleport(still.x + 1, still.z + 1);
     }
   }
@@ -291,14 +360,14 @@ export class Story {
     if (kind === 'interact') {
       await goTo(area, Math.max(1.5, (area.r ?? 3) * 0.6));
       await this.shot('use');
-      return this.press('e', 900);
+      return this.pressAnswered('e', 900);
     }
     if (kind === 'puzzle') {
       const puzzle = PUZZLES[arg];
       const c = circle(puzzle.area);
       for (const el of puzzle.elements) {
         await this.teleport(c.x + el.at[0], c.z + el.at[1]);
-        await this.press('e', 500);
+        await this.pressAnswered('e', 500);
         await this.shot('puzzle');
         const s = await this.state();
         const a = s.active.find((x) => x.key === qid);
@@ -343,7 +412,11 @@ export class Story {
         await sleep(900);
       }
       await this.p.target('nearest');
-      for (const key of ['1', '2', '1', '2']) await this.press(key, 700);
+      for (const key of ['1', '2', '1', '2']) {
+        // The skills are cast again at once: the kit clears the cooldowns the 700 ms stood for.
+        await this.c.debug.op(this.p.id, 'clearCooldowns', {});
+        await this.press(key, 250);
+      }
       return;
     }
     if (kind === 'escort') {
@@ -462,7 +535,12 @@ export class Story {
         await sleep(1500);
         continue;
       }
+      const k = stage.objectives[i].kind;
+      const kind = typeof k === 'string' ? k : Object.keys(k)[0];
+      const t1 = Date.now();
       await this.objective(qid, stage, stage.objectives[i]);
+      this.spent[kind] = (this.spent[kind] ?? 0) + Date.now() - t1;
+      if (process.env.STORY_TRACE) console.log(`    ${qid} ${stage.id} ${kind}: ${Date.now() - t1} ms`);
     }
     const s = await this.state();
     throw new Error(
