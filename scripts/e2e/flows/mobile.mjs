@@ -1576,6 +1576,11 @@ export default {
     );
 
     await c.step(
+      'The bag on touch: a tap on an item shows Equip, the changes and both cards with no scroll, sideways and upright',
+      async ({ shot }) => bagSheetStep(c, shot),
+    );
+
+    await c.step(
       'The title cards on a phone (Chơi dọc from Threads on an iPhone): Chọn nhân vật and Tạo nhân vật fit 390x844, 375x667, 360x740, 844x390 and 667x290 with Vào game and the create button in view, the title one line; at 1280x720 the create card is laid out as before',
       async ({ shot }) => titleStep(c, shot),
     );
@@ -3117,6 +3122,106 @@ async function uprightSheetsStep(c, shot) {
   await u.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await u.close();
   return rows.join('; ');
+}
+
+/**
+ * The bag's compare sheet (client.md §9.5 "Sheets"): at every size a tap on a bag item brings its sheet up over the
+ * bottom of the bag's body with no scroll, its buttons whole and clear of each other and of the cards; sideways the doll
+ * is left of the bag and the sheet under half the screen. An empty worn slot names itself; ✕ and Equip close it.
+ */
+async function bagSheetStep(c, shot) {
+  const rows = [];
+  const u = await c.newPlayer({
+    name: 'Tuyet',
+    locale: 'vi',
+    preset: 'ch1-done',
+    screen: PHONE,
+    init: [IOS, ua(THREADS_IOS)],
+    query: '&touch=1',
+  });
+  // Two Legendary axes: the longest cards the sheet has to hold beside the worn weapon.
+  for (let i = 0; i < 2; i++) await c.debug.op(u.id, 'giveItem', { base: 'axe', ilvl: 12, rarity: 4 });
+  await u.waitFor('s.economy && s.economy.bag >= 2', 10_000);
+  const sheet = u.page.locator('[data-testid=bag-sheet]');
+  const item = u.page.locator('.mmo-doll-bag .mmo-grid button.mmo-cell').first();
+  const read = () =>
+    u.page.evaluate(() => {
+      const d = globalThis.document;
+      const box = (e) => {
+        const r = e.getBoundingClientRect();
+        return [r.left, r.top, r.right, r.bottom].map(Math.round);
+      };
+      const el = d.querySelector('.mmo-sheet');
+      if (!el) return null;
+      const s = box(el);
+      const buttons = [...el.querySelectorAll('.mmo-actions button')].map((b) => ({ name: b.textContent, at: box(b) }));
+      const cards = el.querySelector('.mmo-compare');
+      const meet = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+      const bad = [];
+      buttons.forEach((b, i) => {
+        if (b.at[0] < s[0] || b.at[2] > s[2] || b.at[1] < s[1] || b.at[3] > s[3]) bad.push(`${b.name} is cut ${b.at}`);
+        if (cards && meet(b.at, box(cards))) bad.push(`${b.name} is over the cards`);
+        for (const o of buttons.slice(i + 1)) if (meet(b.at, o.at)) bad.push(`${b.name} meets ${o.name}`);
+      });
+      // The changes are what the tap is for: the first two lines show without a scroll.
+      const change = el.querySelectorAll('.mmo-diff .up, .mmo-diff .down')[1];
+      if (change && box(change)[3] > s[3]) bad.push(`the second change is under the sheet's edge ${box(change)}`);
+      const tall = buttons.filter((b) => b.at[3] - b.at[1] > 42).map((b) => b.name);
+      if (tall.length > 0) bad.push(`wrapped: ${tall.join(', ')}`);
+      const doll = box(d.querySelector('[data-testid=paper-doll]'));
+      const grid = box(d.querySelector('.mmo-doll-bag .mmo-grid'));
+      const text = el.textContent.trim();
+      return { s, bad, doll, grid, text, wide: el.scrollWidth > el.clientWidth + 1, h: globalThis.innerHeight };
+    });
+  const check = async (screen, upright) => {
+    const at = `${screen.width}x${screen.height}`;
+    await u.openPanel(false);
+    await u.page.setViewportSize({ width: screen.width, height: screen.height });
+    await settled(u);
+    await u.openPanel('bag');
+    await settled(u);
+    await item.tap();
+    await sheet.waitFor({ timeout: 5000 });
+    await settled(u);
+    const r = await read();
+    await shot(u, `bag-sheet-${at}`);
+    c.assert(r.s[1] >= 0 && r.s[3] <= r.h && r.s[3] - r.s[1] >= 90, `${at}: the sheet is at ${r.s}`);
+    c.assert(r.bad.length === 0, `${at}: ${r.bad.join('; ')}`);
+    c.assert(!r.wide, `${at}: the sheet overflows sideways`);
+    if (!upright) {
+      c.assert(r.doll[2] <= r.grid[0], `${at}: the doll ${r.doll} is not left of the bag ${r.grid}`);
+      c.assert(r.s[3] - r.s[1] <= r.h / 2, `${at}: the sheet is ${r.s[3] - r.s[1]} of ${r.h} px`);
+    }
+    assertFit(c, await sheetFit(u), `bag with an item picked ${at}`);
+    await sheet.locator('.mmo-sheet-x').tap();
+    await sheet.waitFor({ state: 'detached', timeout: 5000 });
+    // An empty worn slot has no hover title on touch: the sheet says which one it is.
+    const ghost = u.page.locator('[data-testid=paper-doll] .mmo-ghost').first();
+    const name = await ghost.getAttribute('aria-label');
+    await ghost.tap();
+    await settled(u);
+    const empty = await read();
+    c.assert(empty?.text.startsWith(`${name}:`), `${at}: the empty ${name} slot says "${empty?.text}"`);
+    await ghost.tap();
+    rows.push(`${at}: sheet ${r.s.join(',')}`);
+  };
+  for (const screen of [PHONE, TINY]) await check(screen, false);
+  await u.openPanel(false);
+  await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+  await u.page.locator('[data-testid=rotate-play-upright]').tap();
+  await u.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+  for (const screen of [PORTRAIT, { width: 360, height: 740 }]) await check(screen, true);
+  // Equip from the sheet wears it.
+  await item.tap();
+  const before = await stores(u, (s) => s.economy.worn.value.map((w) => w?.uid ?? w?.base ?? null).join());
+  await sheet.locator('[data-act=equip]').tap();
+  await untilTrue(
+    'the axe worn',
+    async () => (await stores(u, (s) => s.economy.worn.value.map((w) => w?.uid ?? w?.base ?? null).join())) !== before,
+    { timeoutMs: 5000 },
+  );
+  await u.close();
+  return `${rows.join('; ')}; an empty slot names itself, Equip wears it`;
 }
 
 /** The tamer's pet strip on `p`: its box, the order buttons' boxes (cut: past the strip's edges), the order in force,

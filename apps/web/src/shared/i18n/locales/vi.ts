@@ -920,7 +920,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'economy.item.broken': 'hỏng',
   'economy.doll.hint':
     'Chọn một ô đang trang bị để làm sáng các món vừa ô đó trong túi. Nhấp đúp một món trong túi để trang bị.',
-  'economy.doll.empty': 'Ô này đang trống. Các món vừa ô này trong túi được làm sáng.',
+  'economy.doll.hintTouch':
+    'Chạm một món trong túi để đặt cạnh món đang trang bị. Chạm một ô đang trang bị để làm sáng các món vừa ô đó. ▲ tốt hơn, ▼ kém hơn.',
+  'economy.doll.empty': '{slot}: đang trống. Các món vừa ô này trong túi được làm sáng.',
   'economy.compare.bag': 'Trong túi',
   'economy.compare.worn': 'Đang trang bị: {slot}',
   'economy.compare.empty': 'Ô đó đang trống.',

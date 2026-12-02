@@ -1184,6 +1184,103 @@ body.touch #target .who > .dim {
   grid-row: auto;
   grid-column: auto;
 }
+/* The bag's doll and grid, one above the other; side by side on a touch screen held sideways (below). */
+.mmo-doll-bag,
+.mmo-doll-bag > div {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.mmo-sheet-x {
+  margin-left: auto;
+}
+/* Touch: a picked item's detail is a sheet held to the bottom of the bag's body, the buttons and what changes first,
+   the two cards side by side under them, so a tap shows the verdict and Equip with no scroll. */
+body.touch .mmo-detail.mmo-sheet {
+  position: sticky;
+  bottom: -12px;
+  z-index: 2;
+  /* A scroll box counts as 0 tall in the body's grid, which has no room to spare: ask for its full height. */
+  height: max-content;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh; /* no svh (before Chrome 108 and iOS 15.4: in-app browsers of older phones) */
+  max-height: 55svh;
+  margin: 0 -6px -12px;
+  padding: 8px 12px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border: 1.4px solid var(--pen);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -6px 14px rgba(98, 60, 30, 0.18);
+  align-items: stretch;
+}
+body.touch .mmo-sheet > .mmo-actions {
+  order: -2;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+body.touch .mmo-sheet > .mmo-diff {
+  order: -1;
+  padding: 0 0 6px;
+  border-top: 0;
+  border-bottom: 1.2px dashed var(--faint);
+}
+body.touch .mmo-sheet .mmo-compare {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+body.touch .mmo-sheet .mmo-item small,
+body.touch .mmo-sheet .mmo-diff small {
+  font-size: 14px;
+}
+@media (orientation: landscape) {
+  body.touch .mmo-doll-bag {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll {
+    width: 260px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll-figure {
+    height: 84px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll-totals {
+    font-size: 13px;
+  }
+  /* Sideways the sheet stays low, so the picked item's row of the bag shows above it: the buttons and what changes
+     on the left, the two cards on the right. */
+  body.touch .mmo-detail.mmo-sheet {
+    display: grid;
+    /* The left column is never narrower than its row of buttons, and the buttons' row never taller than they are: the
+       cards span both rows, and their height belongs to the second. */
+    grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    gap: 4px 16px;
+    max-height: 48vh;
+    max-height: 48svh;
+  }
+  body.touch .mmo-sheet > .mmo-actions {
+    grid-area: 1 / 1;
+  }
+  body.touch .mmo-sheet > .mmo-actions .btn {
+    white-space: nowrap;
+  }
+  body.touch .mmo-sheet > .mmo-diff {
+    grid-area: 2 / 1;
+    align-content: start;
+    border-bottom: 0;
+  }
+  body.touch .mmo-sheet > .mmo-compare {
+    grid-area: 1 / 2 / span 2;
+  }
+  body.touch .mmo-sheet > .mmo-item {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+}
 /* The forge and the jeweller (mmo.md §13.6): one ruled box per kind of work, its price under its title. */
 .mmo-forge-box {
   display: grid;
