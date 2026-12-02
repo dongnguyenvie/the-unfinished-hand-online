@@ -170,6 +170,8 @@ const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
 /** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
 const ZEV_RECALL = 48;
+/** Our hero stands still in a dungeon door (`zones::door_wait`): `flags` 1 it goes in after `value` ms, 0 cancelled. */
+const ZEV_DOOR_WAIT = 49;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -598,6 +600,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let snapJitterUs = 0;
   let lateSamples = 0;
   let heldSamples = 0;
+  /** The own hero's prediction, for the debug probe. */
+  let corrections = 0;
+  let rttUs = 0;
+  let leadUs = 0;
+  let moveSpeed = 0;
   let transferHandled = false;
   // The reconnect (mmo.md §9.5): `lostTold` once `onLost` went out for this socket; `fresh` from a
   // `reconnect` until the first word of the new socket (the old one's last words still arrive); `backDue` until the
@@ -769,6 +776,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     endgame.onOwner(w, serverTickHz);
     opts.pets.onOwner(w, currentTick, serverTickHz);
     opts.companion.onOwner(w, currentTick, serverTickHz);
+    moveSpeed = bitsToF32(w[ZONE_OWNER.MOVE_SPEED_F] ?? 0);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -890,6 +898,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           showToast(t('zone.recall.done', { gold: value }), '', 2.5);
         } else {
           showToast(t('zone.recall.cancelled'), '', 2.5);
+        }
+      } else if (kind === ZEV_DOOR_WAIT && actor === ownId) {
+        // A dungeon door takes an avatar in only after it stands still in it (`zones::DOOR_STILL_S`).
+        if (flags === 1) {
+          const seconds = Math.max(1, Math.round(value / 1000));
+          showToast(t('zone.door.enter', { seconds }), '', value / 1000);
+        } else {
+          showToast(t('zone.door.cancelled'), '', 1.5);
         }
       } else if (kind === ZEV_MEDITATION && actor === ownId) {
         showToast(t(value === 1 ? 'toast.meditation.start' : 'toast.meditation.stop'), '', 2.5);
@@ -2236,6 +2252,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         snapJitterUs = info.zone.snapJitterUs;
         lateSamples = info.zone.extrapolated;
         heldSamples = info.zone.held;
+        corrections = info.zone.corrections;
+        rttUs = info.zone.rttUs;
+        leadUs = info.zone.leadUs;
         serverTickHz = info.zone.tickHz || tickHz;
         // The server's clock rules the night; the device's only stands in until the welcome.
         if (info.zone.worldDayMs !== welcomeDayMs) {
@@ -2429,6 +2448,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         snapJitterMs: snapJitterUs / 1000,
         lateSamples,
         heldSamples,
+        corrections,
+        rttMs: rttUs / 1000,
+        leadMs: leadUs / 1000,
+        moveSpeed,
         tick: currentTick,
         x: scene.player.x,
         y: scene.player.y,

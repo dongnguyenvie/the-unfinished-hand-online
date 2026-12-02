@@ -2,7 +2,8 @@
 // dashed trail on the ground and the minimap, a walk to the pin that clears it on arrival, the clickable quest arrow,
 // a tracker row and the badge's cancel, and a quest mark clicked on the map that the hero walks to and reaches. Then
 // a quest two zones away (issue 102): a level gate on the way stops the walk with its level, and at that level a
-// click on the tracker row walks the hero through two gates and on to the goal by itself.
+// click on the tracker row walks the hero through two gates and on to the goal by itself. Last, a dungeon door on the
+// road: it takes the hero in only when they stand still in it, as a walk whose goal is the door does.
 // The map's canvas exposes `toPx(x, z)` in a debug build only (zone-map.tsx), so the clicks land where a player's would.
 import { sleep } from '../lib/stack.mjs';
 import { untilTrue } from '../lib/page.mjs';
@@ -74,6 +75,9 @@ const FAR_ZONE = 'ow:1:-1';
 const RING_1 = 10;
 /** One zone's walk at 5.4 m/s, with room for the monsters on the way. */
 const LEG_MS = 6 * 60_000;
+
+/** The dungeon door of Hearthmere on the road from its south gate to the town (mmo.md §7.1). */
+const DOOR = [0, -254];
 
 const zoneOf = async (p) => (await p.snap()).zone.key;
 const badgeLine = async (p) => (await p.page.locator('[data-testid=auto-walk]').innerText()).replace(/\s+/g, ' ');
@@ -378,6 +382,53 @@ export default {
             : ' (its goal is done: no mark left)') +
           `; legs ${secs(far.t1 - far.t0)} s, ${secs(far.t2 - far.t1)} s, ${secs(Date.now() - far.t2)} s`
         );
+      },
+    );
+
+    await c.step(
+      'A dungeon door on the road: walking through it stays outside; an auto-walk to it stops, is told, and goes in',
+      async ({ shot }) => {
+        const d = await c.newPlayer({ name: 'Dung', locale: 'vi', preset: 'ch1-done' });
+        await c.debug.op(d.id, 'god', { on: true });
+        const [x, z] = DOOR;
+        await c.debug.op(d.id, 'teleport', { x: x - 12, z });
+        await untilTrue('the hero by the door', async () => Math.abs((await d.probe()).x - (x - 12)) < 3, {
+          everyMs: 200,
+        });
+        let nearest = Infinity;
+        const told = [];
+        const watch = async () => {
+          const snap = await d.snap();
+          const p = await d.probe();
+          c.assert(Number.isFinite(p.x), `the hero left ${snap.zone.key}: "${snap.hud.toast?.title}"`);
+          nearest = Math.min(nearest, Math.hypot(p.x - x, p.z - z));
+          if (snap.hud.toast?.title.includes('Hầm Ngục')) told.push(snap.hud.toast.title);
+          return { key: snap.zone.key, p };
+        };
+        const walkTo = async (tx, tz) => {
+          await openMap(d);
+          c.assert(await clickMap(d, tx, tz), `(${tx}, ${tz}) is off the map`);
+          await d.page.locator('[data-act=pin-walk]').click();
+          await mapClosed(d);
+        };
+        // Across the door, along the road it stands on (a straight line runs into the gate's posts).
+        await walkTo(x + 14, z);
+        await untilTrue('the hero past the door', async () => (await watch()).p.x > x + 10, { everyMs: 60 });
+        await sleep(2500);
+        const past = await watch();
+        c.assert(nearest < 4, `the hero passed ${nearest.toFixed(1)} m from the door`);
+        c.assert(past.key === 'ow:0:0' && told.length === 0, `walked through: ${past.key}, told "${told[0] ?? ''}"`);
+
+        await walkTo(x, z);
+        await untilTrue('the notice', async () => (await watch()) && told[0], { timeoutMs: 20_000, everyMs: 60 });
+        await shot(d, 'door-wait');
+        const t0 = Date.now();
+        await d.waitFor("s.zone.key !== 'ow:0:0' && s.probe && s.probe.tick > 0", 45_000);
+        const key = await zoneOf(d);
+        c.assert(!key.startsWith('ow:'), `went to ${key}`);
+        await shot(d, 'door-inside');
+        await d.close();
+        return `passed ${nearest.toFixed(1)} m from it and stayed in ow:0:0; the walk to it: "${told[0]}", in ${key} ${((Date.now() - t0) / 1000).toFixed(1)} s later`;
       },
     );
 

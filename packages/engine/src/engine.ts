@@ -243,7 +243,8 @@ class EngineImpl implements Engine {
       this.fatal({ kind: 'worker', message: e.message, stack: e.stack });
       return;
     }
-    if (!source.acquire(t0, pair)) return;
+    // The display's own time, not the callback's: steps between drawn frames are then as even as the frames are.
+    if (!source.acquire(now, pair)) return;
     if (!this.contractChecked) {
       try {
         pair.curr.assertContract();

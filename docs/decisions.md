@@ -22,6 +22,243 @@ Orchards and The Hips).
   east half, whose gates lead only off the world: the cairn moved to (2908, 2972) on the reachable half.
   `quest_areas` missed it because it accepts ground reached from any gate.
 
+## A dungeon door takes an avatar only after it stands still in it (2026-12-02)
+
+The owner: walking to an NPC threw the hero into a dungeon. Spec: [mmo.md](specs/mmo.md) §7.1.
+
+- **The cause.** Dungeon doors are built on road crossings (`build_site_at`), and stepping into the door's 4-unit
+  circle transferred at once. The roads lead to the NPCs, so the hand-walked road and auto-walk's route both crossed
+  doors: in `(0, 0)` the door at `(0, -254)` lies on the road from the south gate to Hearthmere. Since every door
+  dungeon now has monsters, a stray entry is a fight the player did not ask for.
+- **The fix: 2 s standing still.** The door starts a wait when the avatar is in it with no move input and has not
+  moved more than `RECALL_SLACK`; the wait goes in after `DOOR_STILL_S` and any move cancels it. Movement is read from
+  the position as well as the input, so any walk that moves the avatar cancels it. Level
+  and chapter refusals run at the notice (0.4 s), not on a walk-through, so passing a locked door shows nothing.
+- **What else holds the wait.** Fighting on the spot in a door is not asking to go in, so the 2 s start once the hero is
+  out of combat (the paid jump's rule). The channel of a paid jump started in a door ends in the jump, not in the
+  dungeon. A hero whose link is lost stands still because nobody moves it: the door leaves it alone until it steps out
+  and in again. So a door is no longer a way out of a fight.
+- **Not chosen:** moving the doors off the roads (changes the world's look and every site layout), an
+  `Interact` to enter (a new client action and hint), or routing auto-walk around doors (hand walking still trips).
+- `DoorWait` is event kind 49 with `Owner` scope; `ZONE_WIRE_FINGERPRINT` is bumped to …001e. Server and web deploy
+  together.
+
+## Player mails name the game; the code screens say to check Spam (2026-12-02)
+
+The sign-in code came from a mail domain shared by several products, with a subject that did not name the game, and
+Gmail put it in Spam.
+
+- **Every player mail** (`otp-code`, `data-export-ready`, `email-changed-notice`, and the phone-code and
+  phone-change SMS) starts its subject and body with "The Unfinished Hand" and ends with it. The sign-in mail has the
+  code large in the HTML, its lifetime, "ignore it if you did not ask", no link, no image, no tracking; the code is
+  never in the subject. The templates have no generator: they are edited by hand (`manifest.json` is unchanged, the
+  keys are the same). `MAIL_FROM` examples read `"The Unfinished Hand <no-reply@example.com>"`.
+- **Message-ID** uses the sender's domain (`SmtpMailer::build`); lettre would use the machine hostname, a container id.
+  `Date` is set by lettre. A unit test covers both and the quoted display name in `From`.
+- **Web:** the code screens (email code, reset-password code, account email change) carry `mmo.otp.spamHint` (sender
+  name, look in Spam, "Not spam"). There is no "send again" control, so none was added; the line sits under the button.
+- The mail domain, DKIM/SPF/DMARC and the real `MAIL_FROM` are deploy settings, not in this repository.
+
+## e2e runs: where the time went and what was changed (2026-12-02)
+
+The owner: `pnpm e2e <flow>` keeps getting slower and workers wait for it. The runner now prints and writes where a run's
+time goes ([debug-kit.md](debug-kit.md) "Run timing"); the numbers are in [performance.md](performance.md) "e2e run time".
+No assertion was dropped or weakened. The causes, by size:
+
+- **Flows that could not pass in time.** `pk-duel`'s fight between two geared heroes had a 150 s limit and a duel between
+  heroes with 2 000 life takes longer than that (it failed on the first and the second run). It is now Aria (geared) against
+  Dex, a level 10 hero with no gear, the lowest level the zone takes; the fight ends in seconds, with the same checks. The
+  steps after it had never been reached in a run since: their spawn geometry (a monster spawns on the nearest free spot,
+  which two heroes beside it push a unit or two; a sproutling then wanders) and a teleport that was not waited for made
+  them flaky: the monster is now a training dummy, spawned again until it is the nearer one, and the teleports are waited for. The "nobody was hurt" check read the hit points only while the duel was on: a duel that ends
+  inside one poll was a false failure, and the last look is now counted.
+- **A fixed wait on a refused op.** `lib/story.mjs` sent fractional positions; the game server refuses them (`expected i32`)
+  and the flow waited out its timeouts (`story-ch1` took 180 s on one quest, and failed on the second run after 240 s).
+  `Debug.op` rounds `x` and `z` for every flow.
+- **`/debug/otp` hashed up to a million candidates in a debug build**: 0.8 to 3 s on every sign-in of every flow. The search
+  is split over the cores and the hash crates are optimised in the dev profile (`[profile.dev.package.sha2]` and others,
+  as `rsa` already was); it takes 10 to 100 ms. Kit code only: `rb_app`'s `debug-tools` feature.
+- **A 61 s wait for a cooldown** (`auth`, the same address asked for a code twice): the kit lifts it with
+  `POST /debug/otp/cooldown`. The resend cooldown itself is the API's and is unchanged.
+- **Fixed sleeps in the shared helpers** (`lib/story.mjs`: after a key, a click, a teleport, a choice) wait for the page's
+  answer instead; `settled()` stands for the sleeps after a resize in `mobile`. Sleeps that are the measurement, and ones
+  that prove something does **not** happen (the install guide that must not open again), stay. A sleep that stood for a
+  banner going away is not a layout settling: the pet strip's stay (a first attempt failed there).
+- **Start-up** runs the containers, the Rust build, vite and the browser side by side and starts the API and the game
+  server together (they need Redis, not each other); Postgres is waited for over TCP, which dropped a 1.5 s sleep.
+- **Generated files.** A run never rebuilt the wasm or the content tables, so it could test the browser's old sim against
+  a new server. It checks them first (by modification time, and by content for a file only touched) and runs
+  `pnpm generate` when stale. A few milliseconds when nothing changed; it rebuilds when in doubt.
+- **Several flows on one stack** is opt-in (`SHARE_OK` in `scripts/e2e/run.mjs`): flows that make their own accounts and
+  heroes and leave nothing a later flow reads. A hero whose page closed lingers in its room for a while, and `warp` moves
+  the room clock, so a flow that counts what is around or reads the clock does not share.
+- **`mobile` in parts** (`--part visitors,phone,pc,pets`), the full run still the default.
+- **Not done, listed in the PR:** `story-ch1` still plays 22 quests (about 100 kills of 2.4 s each: a kill takes that long
+  whatever the gear or the cast rate); `zone-change`, `soak`, `power`, `perf-bench` and the others that measure keep their
+  waits; `intro-video` records.
+
+## Sound lost after coming back to the iPhone home-screen app (2026-12-02)
+
+The owner, with #355 live: one launch has sound and music, a later return to the app has none. No iPhone was at hand
+again: the cause is from WebKit's bug list and source, the repair is tested on a fake `AudioContext`
+(`pnpm --filter web test:audio`). Web only (`shared/audio/engine.ts`, and a `reboot` in the vendored synth).
+
+- **Likely cause: the context comes back `running` and dead, and every path of ours returned early on `running`.**
+  WebKit [263627](https://bugs.webkit.org/show_bug.cgi?id=263627) and
+  [276016](https://bugs.webkit.org/show_bug.cgi?id=276016): after the app was in the background the state is `running`
+  and `currentTime` stands still; suspend and resume, or a new context, bring it back.
+  [291892](https://bugs.webkit.org/show_bug.cgi?id=291892) is the same symptom in a home-screen app, now and then.
+  [281566](https://bugs.webkit.org/show_bug.cgi?id=281566): a `resume()` that never settles after a return.
+- **Our own suspend rarely ran there.** iOS makes the context `interrupted`, or freezes the page, before the 0.4 s timer,
+  and the timer only suspended a `running` one. It now suspends an `interrupted` one too.
+- **The clock is the proof, not the state.** The schedule timer that already ran checks it; no new timer, nothing per
+  frame, nothing while hidden or muted. The steps are in [audio.md](audio.md#architecture).
+- **The last wanted state wins.** A `suspend` under way no longer hides the need to `resume`, and one that settles after
+  the return (or a `resume` after the hide) is undone.
+- **A new context only inside a gesture, at most 3 per return.** The music's and the sounds' next times belong to the old
+  clock and start over: kept, the new context would have been without music until it was as old as the old one.
+- **Music alone missing** has no cause of its own in the code: the schedule jumps to now when it is more than 1 s behind.
+- **Rotated mode needs nothing:** a frame shares the page's visibility, gets the touches itself, and WebKit's
+  `audioSession.type` is the page's. From reading, not from a phone.
+- **Not covered:** a context whose clock moves and that stays silent after one suspend and resume. The page cannot hear
+  that. [291892](https://bugs.webkit.org/show_bug.cgi?id=291892) has iOS 26.0 and 26.1 reports where home-screen apps
+  get no sound at all after the first launch, whatever the page does, and one that says iOS 26.2 fixes it.
+
+## Phone chat: Enter sends, and the sheet sits on the keyboard (2026-12-02)
+
+The owner (iPhone, home-screen app): "improve the UI when messaging; the Enter key should send the message at once;
+study mobile messaging UI/UX, because the keyboard shows up and covers things". Web only; spec:
+[client.md](specs/client.md) §9.5 ("Chat and the keyboard", "Rotated mode"). It supersedes the rotated-mode copy of the
+field that PR #356 added (its commit is kept and built on). No phone was at hand: see "Not tried" below.
+
+**Why Enter did not just send.** The Send button was `disabled` while the draft signal was empty, and a form whose
+default button is disabled does not submit at all, so the Return key (implicit submission) did nothing whenever the
+signal was a beat behind the field. It was: the signal is written from `input`, and a phone's keyboard fills the field
+at the Return itself (an autocorrect, a QuickType suggestion, the last Telex syllable still marked), and Android's
+keyboard reports Enter as keyCode 229 while it composes. Nothing read the field's real value, and nothing handled
+composition. The send now goes through `chat-send.ts` (pure, unit tested):
+
+- Enter is handled in `keydown`, explicitly; the field's own `value` is read at the press (and a touch send waits one
+  task, so a commit that comes right after the key lands first); the Send button is never `disabled` (it is pale, and
+  does nothing on an empty field).
+- **A desktop IME's Enter that only confirms a composition does not send** (`isComposing`, keyCode 229, or between
+  `compositionstart` and `compositionend`: Safari reports that Enter after `compositionend` with `isComposing` false
+  and keyCode 229). **A phone's Return key always sends**: it is labelled Send (`enterkeyhint="send"`), the value
+  already holds the syllable still marked, and Android sends keyCode 229 for any key while composing.
+- **Never twice:** a keydown, a `beforeinput` line break and a `submit` can be one press; one guard (a send on its way,
+  250 ms since the last) lets only the first through. A late `compositionend` or `input` repeating the line just sent
+  is dropped, so the line does not come back in the field.
+- After a send: the field clears, keeps the focus (the keyboard stays), the log follows the newest line. Enter on an
+  empty field, the keyboard ✕ and a tap outside the sheet close the keyboard.
+
+**The keyboard.** On iOS (and Chrome for Android since 108) the keyboard does not resize the page: the layout viewport
+keeps its size, the visual viewport shrinks and may pan. `interactive-widget` is not an answer (Safari ignores it, and a
+home-screen app too). So `chat-keyboard.ts` reads `visualViewport` (feature detected, `resize` and `scroll` events, no
+per-frame work) while the chat field has the focus, and sets `--vv-top`, `--vv-h`, `--kb-b` and `body.kb-up` /
+`body.kb-compact`. Rules adopted from Messages, WhatsApp, Messenger and Zalo, and from landscape mobile games' chats:
+
+1. The composer is the last thing above the keyboard, always visible, one row (channel, field, pin, Send); the log is
+   above it and shrinks, newest line at the bottom, never the reverse.
+2. A messenger's keyboard stays up after a send; leaving it is deliberate (Return on an empty field, a tap outside, a
+   close button).
+3. In landscape there is room for the composer and two or three lines only (a phone's landscape keyboard leaves
+   120 to 180 px): the title and the tabs fold; the log keeps what height is left. An upright-size screen keeps the
+   whole sheet over the keyboard.
+4. The game is not paused or hidden more than it must be; the page never scrolls: the sheet follows the visual viewport,
+   and when the keyboard closes the page's scroll is put back to 0.
+5. Targets are 44 px, the field is 16 px (iOS zooms the page for a field under 16 px).
+
+**Rotated mode.** The keyboard belongs to the phone, which is upright; only the frame is turned with CSS, so the keyboard
+opens across the sideways game, and a frame's `visualViewport` knows nothing of it. So the host (the one page that knows)
+shows an upright composer right above the keyboard, over what #356 had: the channel, the text being typed with a caret,
+Send and hide-keyboard buttons, and the chat's last two lines. The field in the frame keeps the focus (a cross-frame
+`focus()` inside a tap is not reliable on iOS), so suggestions, Vietnamese input and Return work as anywhere; the Send
+button submits the frame's own form, the same path as Return. **Not chosen:** an in-game keyboard (no Vietnamese input, no
+suggestions); a second input in the host (focus, and the text copied back).
+
+**Not tried on a real phone:** everything above was checked in headless Chrome with a faked, shrunken visual viewport and
+a drawn keyboard slab, and with unit tests of the decisions. iOS Safari's own order of events at a Return with marked
+text, the pan it adds, and the late `offsetTop` after the keyboard closes (an iOS 26 report) need a real phone.
+
+## The own hero does not stutter: rolls and running (2026-12-02)
+
+The owner: the roll on Space often rubber-bands, worse the more it is pressed; running fast stutters too; the client
+must feel good before it is strict. Measured first, with a real room and client over a simulated link
+(`game/room/tests/own_hero.rs`) and in the browser (`pnpm e2e own-hero`);
+[performance.md](performance.md#the-own-hero-rolls-and-running-2026-12-02) has the numbers. It changes the wire
+(`ZONE_WIRE_FINGERPRINT` …001d, `ZONE_RULES_VERSION` 3): **the server and the web ship together.**
+
+**What was wrong**
+
+- **Every press was predicted as a roll.** The predictor knew neither the 4 s cooldown nor a stun, so each press in the
+  cooldown drew 4.2 units the server never did. At 4 units the correction also jumped instead of gliding.
+- **The presses used up the action budget.** An evade was sent on each press (3 a second, burst 5), so a masher's good
+  one was often refused too, and 30 refusals in a minute flag a character (`action_spam`).
+- **The two sides rolled on different ticks.** The server ran an evade when it arrived, the client on its next input
+  tick. With jitter that is 1 to 4 ticks apart, and the replay then rolled a second time from the middle of the first.
+- **The room threw a late input away** and went on with the last one that was on time. Inputs that sit 1 ms past the
+  deadline are all late, so the hero ran the old way until one was on time: a turn could take a second. The lead
+  controller aimed 2 ms before the deadline, less than the jitter of a browser's timers, and takes seconds to recover
+  (3 % at most). This is the run stutter. **The server has no speed check that corrects a runner**: it walks the avatar
+  from its inputs, one a tick, so there was nothing to loosen there.
+
+- **The drawn hero stopped for a frame and then took a double step**, with no correction at all: the page drew exactly
+  one tick behind the tick that is due, and the worker's timer publishes it a few ms later. Where a frame fell in between
+  there was no newer frame to walk toward: 6.8 % of the frames of a run on a 120 ms link.
+
+**What it does now**
+
+- **One rule, both sides** (`skills::evade_ready`, `evade_start`, `evade_cooldown`). The client rolls, and sends the
+  evade, only when the server would take it: the cooldown from `OwnerState`, no dash under way, not stopped.
+- **The evade carries its input tick**, and the room runs it on that tick (a late one at once; a cast sent after it
+  waits with it). A roll still on its way when a delta comes is replayed from the next tick, not taken back; the
+  server's `Evade` event says when it started.
+- **Buffer, `EVADE_BUFFER` 0.25 s**, on the client and in the room's latch: a press shortly before the cooldown ends, or
+  during a dash, rolls on the first tick it may. Longer would roll after the player has changed their mind.
+- **Grace, `EVADE_GRACE` 0.15 s** (3 ticks, the half round trip of a 300 ms link): the server takes an evade that early
+  and adds what was left to the next cooldown, so ten cooldowns stay ten cooldowns.
+- **A late input counts as the newest one.** The hero turns a tick late. It is still one step a tick at the server's
+  own speed: a speed hack gains nothing (the room test of it is unchanged).
+- **`LEAD_MIN_US` 10 ms** (was 2): a fifth of a tick covers a browser timer and a slow frame. Only the server's copy of
+  the hero is that much later; the player's own is predicted.
+
+- **Frames are drawn 10 ms later and on the display's own clock** (`PUBLISH_MARGIN_MS` in `sim-clock.ts`, the rAF
+  timestamp in `engine.ts`). 0, 6 and 12 ms were measured: 6.1, 1.5 and 0.1 % uneven frames. 10 ms more on the 50 ms
+  a tick already takes is not felt; the steps are.
+
+**Reconcile thresholds** (`zone/predict.rs`)
+
+| Constant | Was | Now | Why |
+| --- | --- | --- | --- |
+| `SNAP_EPSILON` | 0.05 | 0.15, or half a tick's walk if more (0.19 on the best mount) | a turn one tick late is under it at any speed; smaller errors close by a tenth a reconcile (`DRIFT`) with no correction |
+| `DASH_EPSILON` | as above | 1.2 while a roll runs | one tick of a roll (1.1): a roll that starts a tick apart ends in the same place |
+| `SNAP_FAR` | 4 | 6 | more than a roll (4.2) and the walk of a slow round trip, so a refused roll glides back; a teleport is farther |
+| `SMOOTH_RATE` | 12/s | 8/s | a corrected step is spread over about 250 ms |
+
+A client whose tick runs behind the server's (a very short link) now goes on with its last input to the server's tick
+and compares there; it used to take the server's record and drop the drawn offset.
+
+**Not done:** a skill's own dash, knockback and the slow walk of a cast are still not predicted; they cost smoothed
+corrections, as before.
+
+## Sound in the iPhone home-screen app (2026-12-02)
+
+The owner: the game had sound in a Safari tab and none when opened from the Home Screen icon. No iPhone was at hand, so
+the cause is from reading the code and WebKit's rules, not observed. Web only (`shared/audio/engine.ts`; the vendored
+synth is unchanged).
+
+- **Likely cause: the audio session.** WebKit's default session type (`auto`) lets the ring/silent switch and the
+  app's state silence Web Audio, and a standalone web app has no tab that "plays" to promote it. `navigator.audioSession.type`
+  is now `playback` where it exists. The earlier code already retried `resume()` on every gesture, so a refused
+  first resume alone does not explain it; it was still made on `pointerdown`, which iOS does not count as an activation.
+- **Gestures are `pointerup`, `touchend`, `click`, `keydown`.** `pointerdown` made the context outside an activation.
+- **`interrupted` and `suspended`** (call, Siri, app switcher, lock) are retried on `statechange`, `visibilitychange`,
+  `pageshow`, `focus` and on the next gesture, while the page is visible and not muted.
+- **One silent sample** starts inside the gesture while the context is not running.
+- **`playback` means the silent switch no longer mutes the game**; the in-game mute and volume do. `ambient` would obey
+  the switch but is the very setting that left a standalone app silent. [audio.md](audio.md#architecture) has the rest.
+- **Not done:** a silent `<audio>` element (it can show lock-screen controls on iOS).
+
 ## A class without a first-line lesson goes from Pell's page to the board (2026-12-01)
 
 The owner: a Cyborg was stuck after `m1_03_pells_page`, and the Journal's story tab showed "Corvin walks with you —

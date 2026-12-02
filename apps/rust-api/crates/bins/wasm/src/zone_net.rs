@@ -852,8 +852,13 @@ impl ZoneSim {
         })
     }
 
+    /// Rolls on the first tick the hero may (`ZoneClient::send_action`), so it has no `seq` yet: 0.
     pub fn zone_evade(&mut self, dir_x: f32, dir_z: f32) -> u32 {
-        self.act(ActionOp::Evade { dir_x, dir_z })
+        self.act(ActionOp::Evade {
+            dir_x,
+            dir_z,
+            tick: 0,
+        })
     }
 
     pub fn zone_potion(&mut self, tonic: u8) -> u32 {

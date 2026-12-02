@@ -10,6 +10,156 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## The own hero: rolls and running (2026-12-02)
+
+The owner: the roll on Space rubber-bands, worse the more it is pressed, and running fast stutters. Causes and fixes:
+[decisions.md](decisions.md) "The own hero does not stutter". Every cell is **before → after** (`main` at `6bbca569` →
+the branch).
+
+**In the browser.** `E2E_RELEASE=1 pnpm e2e own-hero` (optimized servers, vite dev page; `OWN_STRICT=0` on `main`, which
+got the flow and the `lag` fault for the run): geekom (Windows 11), headless Chrome, 62 frames/s, a level 30 hero on a
+rare mount (7.3 to 8.5 units/s, its gear is rolled), 15 s a scene, Space every ~150 ms when mashed. `lag` adds the round
+trip and up to a quarter of it as jitter each way. **Backwards** is how far the drawn hero, read each frame, went against
+its run or roll; an **uneven** frame of a straight run moved it a third more or less than the frame's time.
+
+| round trip | scene | corrections / 10 s | backwards / 10 s (units) | largest in a frame | uneven frames |
+| --- | --- | --- | --- | --- | --- |
+| local link | running back and forth | 0.7 → 0 | 0 → 0 | 0 → 0 | 16.8 → 0 % |
+| local link | running in a circle | 2.6 → 0 | 0 → 0 | 0 → 0 |  |
+| local link | standing, mashing Space | 60.2 → 0 | 47.8 → 0 | 0.34 → 0 |  |
+| local link | running, mashing Space | 63.5 → 0 | 0 → 0 | 0 → 0 |  |
+| +20 ms (~30) | running back and forth | 0 → 0 | 0 → 0 | 0 → 0 | 15.6 → 1.2 % |
+| +20 ms (~30) | running in a circle | 1.3 → 0 | 0 → 0 | 0 → 0 |  |
+| +20 ms (~30) | standing, mashing Space | 60.1 → 0 | 54.9 → 0 | 0.55 → 0 |  |
+| +20 ms (~30) | running, mashing Space | 60.3 → 0 | 0.7 → 0 | 0.08 → 0 |  |
+| +100 ms (~125) | running back and forth | 0 → 0 | 0 → 0 | 0 → 0 | 7.8 → 0.3 % |
+| +100 ms (~125) | running in a circle | 0 → 0 | 0 → 0 | 0 → 0 |  |
+| +100 ms (~125) | standing, mashing Space | 39.2 → 0 | 115.3 → 0 | 2.53 → 0 |  |
+| +100 ms (~125) | running, mashing Space | 38.3 → 0 | 17.3 → 0 | 0.38 → 0 |  |
+
+- **No correction is left in any scene**, and no drawn frame goes backwards.
+- The uneven frames have no correction behind them: the page drew a tick before the worker had published it.
+
+**In simulation.** `OWN_HERO_SECONDS=60 cargo test --release -p rb_game_room --test own_hero -- --nocapture`
+(deterministic, does not depend on the machine): a real `ZoneRoom` and `ZoneClient`, each message 0, 80 or 150 ms (round
+trip) plus uniform jitter each way, in order; "lossy" holds the stream 200 ms every 5 s on average; "60 Hz timer" is a
+client whose thread only wakes 60 times a second. 60 s after 5 s of warm-up.
+
+| round trip + jitter | play | ticks without their input | presses refused | corrections / 10 s | largest error | backwards / 10 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 ms, 60 Hz timer | running back and forth | 441 → 53 | 0 → 0 | 12.0 → 0.5 | 0.55 → 0.55 | 7.03 → 0.00 |
+| 0 ms, 60 Hz timer | running in a circle | 443 → 53 | 0 → 0 | 26.2 → 0.8 | 0.55 → 0.24 | 9.98 → 0.00 |
+| 0 ms, 60 Hz timer | riding in a circle | 444 → 52 | 0 → 0 | 27.8 → 0.7 | 0.83 → 0.35 | 13.33 → 0.00 |
+| 0 ms, 60 Hz timer | standing, Space once a cooldown | 443 → 54 | 0 → 0 | 0.5 → 0.0 | 1.10 → 0.01 | 0.08 → 0.00 |
+| 0 ms, 60 Hz timer | standing, mashing Space | 440 → 53 | 160 → 0 | 41.3 → 0.0 | 1.11 → 0.01 | 38.12 → 0.00 |
+| 0 ms, 60 Hz timer | running, Space once a cooldown | 437 → 54 | 0 → 0 | 18.0 → 0.3 | 1.38 → 0.54 | 9.18 → 0.00 |
+| 0 ms, 60 Hz timer | running, mashing Space | 440 → 53 | 160 → 0 | 49.5 → 0.5 | 1.38 → 0.54 | 13.91 → 0.00 |
+| 0 ms | running back and forth | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | running in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | riding in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | standing, Space once a cooldown | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | standing, mashing Space | 0 → 0 | 175 → 0 | 55.3 → 0.0 | 1.10 → 0.01 | 50.71 → 0.00 |
+| 0 ms | running, Space once a cooldown | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | running, mashing Space | 0 → 0 | 175 → 0 | 55.3 → 0.0 | 0.84 → 0.01 | 7.39 → 0.00 |
+| 80 ms + 0-30 | running back and forth | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 80 ms + 0-30 | running in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.03 → 0.01 | 0.00 → 0.00 |
+| 80 ms + 0-30 | riding in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.04 → 0.01 | 0.00 → 0.00 |
+| 80 ms + 0-30 | standing, Space once a cooldown | 0 → 0 | 0 → 0 | 0.3 → 0.0 | 1.09 → 0.01 | 0.15 → 0.00 |
+| 80 ms + 0-30 | standing, mashing Space | 0 → 0 | 174 → 0 | 36.0 → 0.0 | 4.20 → 0.01 | 89.77 → 0.00 |
+| 80 ms + 0-30 | running, Space once a cooldown | 0 → 0 | 0 → 0 | 0.3 → 0.0 | 0.83 → 0.01 | 0.01 → 0.00 |
+| 80 ms + 0-30 | running, mashing Space | 0 → 0 | 174 → 0 | 36.0 → 0.0 | 4.75 → 0.01 | 32.86 → 0.00 |
+| 150 ms + 0-60 | running back and forth | 14 → 13 | 0 → 0 | 0.2 → 0.2 | 0.54 → 0.53 | 0.00 → 0.00 |
+| 150 ms + 0-60 | running in a circle | 14 → 13 | 0 → 0 | 1.3 → 0.2 | 0.16 → 0.15 | 0.00 → 0.00 |
+| 150 ms + 0-60 | riding in a circle | 14 → 13 | 0 → 0 | 1.5 → 0.2 | 0.23 → 0.19 | 0.00 → 0.00 |
+| 150 ms + 0-60 | standing, Space once a cooldown | 15 → 15 | 0 → 0 | 3.0 → 0.0 | 2.20 → 0.01 | 1.40 → 0.00 |
+| 150 ms + 0-60 | standing, mashing Space | 18 → 15 | 173 → 0 | 38.0 → 0.0 | 4.21 → 0.01 | 105.47 → 0.00 |
+| 150 ms + 0-60 | running, Space once a cooldown | 15 → 15 | 0 → 0 | 3.0 → 0.0 | 1.66 → 0.01 | 0.08 → 0.00 |
+| 150 ms + 0-60 | running, mashing Space | 18 → 15 | 173 → 0 | 38.0 → 0.0 | 4.75 → 0.01 | 18.73 → 0.00 |
+| 80 ms + 0-30, lossy | running back and forth | 41 → 40 | 0 → 0 | 0.7 → 0.5 | 0.55 → 0.55 | 0.04 → 0.00 |
+| 80 ms + 0-30, lossy | running in a circle | 41 → 42 | 0 → 0 | 4.5 → 1.3 | 0.17 → 0.24 | 0.00 → 0.00 |
+| 80 ms + 0-30, lossy | riding in a circle | 41 → 42 | 0 → 0 | 4.5 → 1.7 | 0.23 → 0.38 | 0.00 → 0.00 |
+| 80 ms + 0-30, lossy | standing, Space once a cooldown | 40 → 41 | 0 → 0 | 4.5 → 0.0 | 4.21 → 0.90 | 2.93 → 0.00 |
+| 80 ms + 0-30, lossy | standing, mashing Space | 39 → 41 | 173 → 0 | 37.8 → 0.0 | 8.40 → 0.90 | 108.69 → 0.00 |
+| 80 ms + 0-30, lossy | running, Space once a cooldown | 40 → 40 | 0 → 0 | 5.0 → 0.7 | 3.12 → 1.08 | 0.82 → 0.01 |
+| 80 ms + 0-30, lossy | running, mashing Space | 39 → 41 | 173 → 0 | 37.8 → 0.3 | 6.23 → 0.64 | 28.12 → 0.00 |
+
+- **Mashing Space: 36 to 55 corrections in 10 s → at most 0.5**, off by up to 8.4 units → 0.9 on the lossy link, and the room
+  refused half the presses; now none is sent in vain. The rolls themselves are as many (one a cooldown).
+- **The first three rows are the run stutter of a client whose inputs come just late.** The room ran 441 of 1200 ticks
+  without their input, each on the way the hero had gone before its turn. The own browser runs above showed the lead at
+  1 to 2 ms on `main` and few corrections from it, so on this machine it is rare; a slower or busier one is not measured.
+- What is left is a turn that reaches the server late: one tick of a run (0.55 units when it turns right round), smoothed.
+- `SNAP_EPSILON` is larger now, so the correction counts of the two builds do not count the same errors. The largest
+  error, the backwards travel and the uneven frames do not depend on it.
+
+## e2e run time (2026-12-02)
+
+`pnpm e2e <flow>` was getting slower and workers waited for it. Machine: Apple M4, 10 cores, 16 GB, macOS 15.5, Docker 29.5,
+Chrome (the installed one, GPU). **The machine was shared**: another worker drew meshes in headless Chrome and the owner's
+own tools ran, so load was 3 to 4 throughout; every "before" and "after" below was taken back to back, in this order and
+on this machine, and the figures move by a few seconds from run to run. Seconds, wall clock from the first line the runner
+prints to its last (the report's `## Run timing`). "Before" is `origin/main` with only the timing added; "after" is this
+branch.
+
+### Before and after
+
+| Flow | Before: first run | Before: second | After: first run | After: second |
+| --- | --: | --: | --: | --: |
+| `auth` (fresh worktree: nothing built; **cold** includes `pnpm generate`, 42 s before and 45 s after) | 177 + 42, passed | 101, passed | 152, passed | 37, passed |
+| `click-talk` (builds warm) | 33, passed | 35, passed | 30, passed | 26, passed |
+| `pk-duel` | 48, **failed** (a toast missed) | 191, **failed** (the duel did not end in 150 s) | 57, passed | 61, passed |
+| `zone-change` | 281, passed | 281, passed | 273, passed | 276, passed |
+| `mobile` | 535, **failed** (a step) | 601, passed | 418, passed | 421, passed |
+| `story-ch1` | 730, passed | 482, **failed** (a quest timed out at 240 s) | 494, passed | 705, passed |
+
+"First run" and "second" are two runs in a row on one stack of builds; only `auth` was run with nothing built at all
+(a fresh worktree, the first run building every crate). The failures in "before": the `pk-duel` duel between two geared heroes cannot end in the 150 s the flow allows (the heroes
+have over 2 000 hit points and lose a few a second; the second run), its first run failed on a toast the next quest toast
+had replaced, while a build of my own ran on the machine; `story-ch1`'s teleports were refused by the game server
+(below); `mobile`'s first run failed at a step that waits for a target frame, which passed in the second. The second
+`story-ch1` after took 705 s because one objective stalled (`m2_01_blots`, "kill inkbound", 90 s, then the kit finished it,
+reported as a gap) and another quest took 44 s; the first took 494 s. `zone-change` and the other perf flows keep their
+dwell and sleep times: they are the measurement.
+
+### Where a warm run's time went (`click-talk`, before)
+
+| Phase | Before | After |
+| --- | --: | --: |
+| containers (Postgres, Redis) | 2.5 | 1.2 (side by side with the rest) |
+| `cargo build`, nothing changed | 0.7 | 1.0 (side by side) |
+| migrate and seed | 3.0 | 2.7 |
+| API, then the game server | 1.5 + 1.0 | 1.5 (both at once) |
+| vite | 0.5 to 1.6 | 0.6 (side by side) |
+| browser | 0.4 | 0.5 (side by side) |
+| teardown | 0.7 | 0.7 |
+| **start-up and teardown, in all** | **11** | **about 6 + 0.7** |
+| sign in, make a hero, enter the zone, per player | 7.3 | 4.6 (`/debug/otp` 0.8 to 3 s before, 10 to 100 ms now) |
+
+### The causes, by size
+
+1. **Flows that waited for something that never came or could not come.** `pk-duel` (150 s, then a failure), `story-ch1`
+   (fractional positions in a teleport op, refused by the game server as `expected i32`, silently: 180 s on one quest on
+   the first run and a 240 s timeout on the second; `Debug.op` now rounds), `auth` (61 s of a flow of 87: the resend
+   cooldown of an address asked for a code twice; the kit lifts it).
+2. **Fixed sleeps.** `story-ch1` slept 607 of its 626 s (`E2E_SLEEP_TRACE=1` lists them by line); after a key, a click,
+   a teleport, a choice it now waits for the page's answer. `mobile` has 148 `sleep` calls (133 s if each ran once; many are in loops): 42 after a resize now wait for the layout to settle (`settled()`), 7 min instead of 10.
+3. **`/debug/otp`** hashed a million candidates in a debug build: 0.8 to 3 s on every sign-in of every flow.
+4. **Start-up**: serial, with a 1.5 s sleep for Postgres; now side by side (above).
+5. **A run could test a stale bundle**: it never rebuilt the wasm or the content tables. It checks them (0.1 s when
+   current) and runs `pnpm generate` (45 s) only when a source is newer.
+
+### Left, with what it would save
+
+| What | Estimated saving |
+| --- | --: |
+| `story-ch1`: about 100 kills of 2.4 s each (180 s of the 494): a kill takes that long whatever the gear or the cast rate; an opt-in `completeObjective` for kill and collect objectives would cut them. It also gives up what the flow checks (the counters). Owner's call | 3 min |
+| `story-ch1`: the stall fallback waits 90 s without progress before the kit finishes an objective (`m2_01_blots`, 1 run in 3); finding why it stalls, or 45 s | 45 to 90 s on a run that stalls |
+| `zone-change` 7 dwells of 30 s: `ZC_DWELL=10` exists; it is the measurement | 2.5 min, at the cost of the sample |
+| `mobile`: the camera step (45 s) and the sleeps that wait for a camera pose or a banner, not a layout, 700 ms in `standAway` per try (20 s) | 1 to 2 min |
+| the flows not in `SHARE_OK` (each needs reading for what it leaves in the room) | 6 s a flow when run together |
+| `wanderers` (120 s of sleeps for the service's periods), `reconnect` (fault times), `soak`, `power`, `leak-dom`, `perf-bench`, `intro-video` | measure; not changed |
+| the first Rust build (about 70 s, cargo) | none here |
+
 ## Zone changes: the stall on entering a zone (2026-12-01)
 
 The first change into a zone froze the picture on Windows. Fix: [decisions.md](decisions.md) "A cold zone change".

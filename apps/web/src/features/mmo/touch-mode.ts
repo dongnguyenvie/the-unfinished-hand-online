@@ -4,6 +4,7 @@
 // which the vendored sheets (features/world/styles) and mmo.css lay the touch HUD out by.
 import { signal } from '@preact/signals';
 
+import { startChatKeyboard } from './chat-keyboard';
 import { loadTouchSettings, saveTouchSettings, type TouchSettings } from './mmo-settings';
 
 /** True while the touch HUD shows. */
@@ -44,6 +45,8 @@ export function startTouchMode(search: URLSearchParams): void {
   const q = search.get('touch');
   forced = q === '1' ? true : q === '0' ? false : null;
   set(forced ?? window.matchMedia('(pointer: coarse)').matches);
+  // The chat sheet follows the phone's keyboard (chat-keyboard.ts); it does nothing on a page without `visualViewport`.
+  startChatKeyboard();
   if (forced !== null) return;
   window.addEventListener('pointerdown', onPointer, { capture: true, passive: true });
   window.addEventListener('keydown', onKey, { capture: true, passive: true });
