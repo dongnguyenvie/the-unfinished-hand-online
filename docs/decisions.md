@@ -1,5 +1,86 @@
 # Decisions
 
+## Baked figure meshes, P2: every humanoid look drawn as meshes (issue 338, 2026-12-02)
+
+Phase P2 of issue 338, the drawing half: every humanoid look of P2's bake drawn from its part meshes behind P1's debug
+flag (`__debug.meshFigures(['humanoid'])`, the compare harness' `figures` path, `shader-bench --meshfigs=1`). The
+raymarched path stays the default. Numbers:
+[performance.md](performance.md#baked-figure-meshes-p2-issue-338-2026-12-02).
+
+- **A rig per archetype, one pass.** `MeshFigurePass` (`baked/figure-pass.ts`) is the same for every archetype and
+  takes a `FigureRig`: its part names, a vertex GLSL `placePart` (where a part goes in the pose drawn), a fragment GLSL
+  (`entPose`, `entSurf`) and `partsOf` (which parts a look wears, or null for the raymarched path). The humanoid's is
+  `baked/humanoid-rig.ts`, its looks P2's `humanoid-looks.ts`, its files P2's four `humanoid-*.glb`. P3 adds its rigs
+  beside it. The pass bins the instances by the run of parts they wear: the parts every figure wears are one run, a
+  look's own parts runs of the figures that wear them.
+- **Covered:** kits 0 to 6 (the townsfolk's dress, kits 1 and 4, too), the three faces, hair styles 0 to 7, cloaks
+  1 to 4 (with a robe's longer cut), the helm (it chooses the parts: no hood, cap or knot), the gear flags (shield,
+  second blade, the `geared` flag that hides the kit's own weapon), the rank's ink and rim, hover, and the worn gear of
+  a player with an outfit, drawn by the gear pass on the meshed figure as on a raymarched one.
+- **Not covered** (drawn, but not as the SDF moves it; every look is drawn as meshes, so no humanoid falls back):
+  the bow's bend while drawing (8 cm of 55 at full draw) and the arrow line between the hands, the lash's crack and
+  its droop turning with the handle. Where a mesh figure's outline falls over another mesh figure it draws in the inner
+  lines' style (the stencil says "figure" there), not as an outline.
+- **The outline from each surface's curvature, four draws.** entities.js draws its contour, its second stroke and its
+  inner lines from how close a ray passes the figure (`minD`) and the contour width `w`. P1 pushed hulls out by fixed
+  fractions of `w`, which gave a hard, even line (six draws). Now each vertex carries its surface's radius of curvature
+  `rho`, the axis it bends least about and how round it is (least over largest curvature), measured on the mesh at
+  load, so the fragment of a hull pushed out of the surface works out `minD` itself: the distance of its ray from a
+  short capsule round the centre of curvature (a ball where the surface is round, drawn out along the axis where it is
+  a limb, a blade or a cord), less `rho`. entities.js's own formulas then give the soft outer edge, the pencil's
+  pressure and the uneven second stroke. Draws: depth (marks the stencil the entity target now has), colour, the
+  inner hull (over the figure: stencil 1), the outline hull (beside it: stencil 0, with the second stroke).
+- **How `rho` is measured.** Edge-wise estimates read radii a quarter too small (the head 0.23 for 0.33), because
+  the bake's outline direction is noisy at this scale. A quadric fitted to the vertex's neighbours two edges away (with
+  linear terms that take up the normal's error) reads the head within 2 %. A flat or hollow side is no large ball: its
+  `rho` is capped at half the part's depth under the vertex (a ray along the fitted normal through a grid of the
+  part's triangles), which removed a dark band that a flat torso side put well clear of the figure. A thin cone (the
+  blade, `rho` 0.02 under a hull 0.055 high, seen obliquely) passes a grazing ray nearest well along it, which the
+  point centre missed (no outline on the blade): hence the axis. The axis is turned to agree with the part's long
+  direction, as the rasterizer blends it across a triangle. All of it runs once at load.
+- **The inner lines' gap.** The inner hull keeps the depth of the surface it was pushed out of and lies behind it by
+  `sqrt(rho w) + 0.5 w`: how far a ray that passed the surface at its line goes before it is 0.5 `w` further from it,
+  where entities.js counts a line. A surface less than that behind another draws none.
+- **The re-bake.** `pnpm bake:humanoid` after the hem fix, with P1's rule for parts a plain `min` joins: the legs
+  (`legL`, `legR` and the tall kits' pair) are baked whole, their own taper from knee to foot (`PartDef.whole`), not
+  cut where the boot or the skirt covers them at rest, so a stride does not open a gap at the boot's shaft. The entity
+  target has a stencil now (`gl.js` depth `'stencil'`, cleared in `entities.js`; vendored edits marked).
+- **Materials in the simplifier.** P2's bake simplified each part on its shape alone and probed the material at the
+  vertices left. A long thin part kept no vertex between its ends, so one end's material ran its length (kit 2's
+  staff white from the orb down to the hand). The simplifier now gets each vertex's material as one weight per
+  material of the part (`SETTINGS.matWeight` 0.01: moving a material across the surface costs as much as 1 cm of shape
+  error), so a border keeps its place and only simplifies along itself. Locking the corners of every triangle across
+  two materials did the same but doubled the blades and the quill and stopped level 1 simplifying them (k0Blade 3166
+  to 6823 triangles, level 1 983 to 5077); the weights keep the totals (59560 to 59623 at level 0). k3Hood's level 1
+  maximum error is 60 mm (a sliver; its p99 is under 10 mm, as every part's).
+- **Level 1 when small on screen.** At level 0 a crowd cost more than the raymarched figures (M4, entity pass GPU ms,
+  raymarched to meshes: 10 figures 1.79 to 2.83, 40 figures 2.05 to 5.96; whole frame at 40, 9.22 to 10.35). The
+  raymarched figures are marched into the sprite cache within a budget of the target's pixels a frame and composited, so
+  their cost barely grows with the crowd; the meshes draw every figure four times every frame. Measured first: drawn
+  scissored to one pixel the four draws cost nearly as much (4.95 of 5.96 ms), and the per-vertex pose and the constant
+  arrays nothing, so the cost is geometry (12k to 14k triangles a figure through the tiler, four times). So the pass
+  now draws a figure less than `level1Across` (300 px) across on the target at the bake's level 1 (a fifth of the
+  triangles, p99 error about 8 mm of a 2.4 bound: within a pixel there), chosen per figure on the CPU from the same
+  measure as the sprite cache and the shader's `vLod`. Both levels are one buffer; a part at level 1 is its own bin.
+  With it the whole frame is at or under the raymarched one at 1, 10 and 40 figures (40: 8.95 to 9.82 ms against 9.28
+  to 10.18 over three runs); the entity pass still costs 0.3 to 0.7 ms more at 40 (2.05 to 2.90 against 1.72 to 2.35),
+  as the meshes shade every figure every frame where the raymarched ones are cached sprites. Accepted (the whole frame
+  is the bar). Tried and worse, not kept: no depth prepass (the colour draw writing depth: 3.38 ms against 2.28, the
+  overdraw shaded), and the inner lines inked once by the stencil instead of depth writes (2.64 against 2.19).
+- **Level 1 takes level 0's curvature, and a hysteresis.** Fitted on level 1's own coarse rings the radii came out
+  larger and the outline drew heavier round the head at 24 m (turn-k0-a0-d24 ΔE 7.14, level 0 3.72). Each level 1
+  vertex now takes its nearest level 0 vertex's curvature at load (ΔE 6.41; setup time unchanged within noise); no ink
+  width or threshold changed. The switch is edge pixels: level 0 against level 1 of one figure, pixels off by more than 32 of 255 are
+  2 % of its picture's dark pixels at 24 m and 4 % at 14 m, mostly along the outline, once a crossing. A figure at level 1 goes back
+  to level 0 only past 1.1 `level1Across` (its level kept on the `PencilEntity`), so a camera shake at the limit does
+  not flicker. `MeshFigures.add` takes the entity for it.
+- **Known differences from the raymarched look** (seen in the compare pictures): dark and light specks along a hood's
+  rim and the shoulders, where a hull's triangle crosses from a round surface to a flat one; an inner line round the
+  hat's white disc and under the hood's brim, where the raymarched look draws a soft shade; the old look clips a long
+  weapon at the figure's bound sphere and the meshes do not; a thin light line along one edge of the staff. At level 1
+  (24 m in the compare) the silhouette is the coarser mesh's, and the outline still a little heavier than level 0's.
+- **`humanoid-sword.glb`** (P1's one figure) is no longer loaded; it stays, as P0b's and P1's tools still write it.
+
 ## Baked figure meshes, P1: one figure drawn as meshes (issue 338, 2026-12-02)
 
 Phase P1 of issue 338: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear, rank 0) drawn
