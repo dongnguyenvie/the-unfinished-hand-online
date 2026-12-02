@@ -130,6 +130,8 @@ export const en = {
   'mmo.otp.title': 'Enter code',
   'mmo.otp.sent': 'We emailed a 6-digit code to {email}.',
   'mmo.otp.codeLabel': 'Verification code',
+  'mmo.otp.spamHint':
+    'No mail? Check your Spam folder too: the mail is from The Unfinished Hand. If it is there, mark it “Not spam” so the next one reaches your inbox.',
   'mmo.otp.verify': 'Verify & sign in',
   'mmo.otp.verifying': 'Verifying…',
   'mmo.otp.invalid': 'Enter the 6-digit code from your email.',

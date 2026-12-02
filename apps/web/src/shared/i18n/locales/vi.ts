@@ -130,6 +130,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.otp.title': 'Nhập mã xác thực',
   'mmo.otp.sent': 'Chúng tôi đã gửi mã 6 chữ số tới {email}.',
   'mmo.otp.codeLabel': 'Mã xác thực',
+  'mmo.otp.spamHint':
+    'Không thấy mail? Hãy xem cả mục Thư rác (Spam), mail có tên The Unfinished Hand. Nếu thấy ở đó, bấm “Không phải thư rác” để lần sau mail vào Hộp thư đến.',
   'mmo.otp.verify': 'Xác nhận & đăng nhập',
   'mmo.otp.verifying': 'Đang xác nhận…',
   'mmo.otp.invalid': 'Hãy nhập mã 6 chữ số trong email.',
