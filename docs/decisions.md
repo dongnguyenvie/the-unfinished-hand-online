@@ -1,5 +1,31 @@
 # Decisions
 
+## Auto-walk skips gates on cut-off land; The Hips' walk cairn moved ashore (2026-12-02)
+
+The owner: the main quest `m6_09_not_him` marks a spot across the sea from Hearthmere, and auto-walk never got there.
+The hero walked to the gate nearest in a straight line, Hearthmere's west gate at (-510, 256), which stands on an
+islet of about 25 000 m² cut off by water; the walk stopped at the shore. A probe of the 49 overworld zones found
+gate pairs that cannot reach each other in 26 of them (islets, and zones split in two such as Kilnside, Umber
+Orchards and The Hips).
+
+- **The terrain is not changed.** A causeway to each islet would have to be cut in the Rust world generation and in
+  the vendored `pencil/vendor/world/world.js` the client draws water from, and the vendored files stay close to the
+  reference. Removing the gates off the main land was also refused: in a split zone that cuts off a half whose areas
+  are reached through those gates.
+- **Auto-walk asks which gates the hero can reach.** `zone_gates(fx, fz)` floods the collision grid once from the hero
+  and adds a reach flag to each gate (`ZONE_GATE_FLOATS` 6 to 7).
+- **The route is over pieces of land, not zones.** Knowing only this zone's reach is not enough: the gate one zone nearer
+  may lead to the wrong side of the next zone's water. Every walk from a zone's waystone to every fixed area of another
+  zone (4 848) was simulated: 54 % arrived with the nearest-gate choice, 83 % with unreached gates skipped, all of them with
+  a route over lands. The client has no terrain of the other zones, so which land a gate stands on and leads to is a small
+  generated table (`apps/web/src/features/mmo/zone-land.ts`, 3 characters a gate) that `world_walk` keeps in step.
+- **The flood fills row by row:** a stack of one cell per stretch of a row, not per cell, so the wasm memory of a phone
+  does not grow by megabytes for it.
+- **A world-walk test.** `crates/sim/world/tests/world_walk.rs` labels each zone's land pieces and walks from
+  Hearthmere's town through gates as a player would. It found `hips_walk_cairn` (an explore quest) on The Hips'
+  east half, whose gates lead only off the world: the cairn moved to (2908, 2972) on the reachable half.
+  `quest_areas` missed it because it accepts ground reached from any gate.
+
 ## A phone is played as it is held: upright by default, rotated mode and the rotate hint removed (2026-12-02)
 
 The owner: most players hold the phone upright, and a full-screen "turn your phone" card with two choices (Xoay ngang,

@@ -1870,9 +1870,18 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
     enter only. It runs when the walk starts and once in each zone it enters, never per frame.
   - A way blocked only by level gates ends the walk at once with "{zone} needs level {level}"
     ("Ngừng tự đi: {zone} cần cấp {level}"), naming the first closed zone on a shortest way. No way at all is "no way".
-  - `{kind:'gates'}` returns the zone's gates. A side of this zone with no gate in the list is closed and the route
-    planned again. The walk takes a gate into a zone one step nearer the goal, the one nearest the hero, and walks
-    there.
+  - **Lands.** Water cuts the ground of 17 of the 49 zones in two or three pieces that each have gates: an islet, or
+    two halves. So a node of the route is one land of one zone, and a gate joins the land it stands on to the land it leads
+    to (`zone-land.ts`, generated). A goal is on its fixed area's land, anything else on the zone's largest.
+  - `{kind:'gates', id, fx, fz, tx, tz}` returns the zone's gates, each with a reach flag, and whether the ground leads to
+    `(tx, tz)`: one flood of the collision grid from the hero (`PathFinder::flood`, the cells the A* can reach; about the
+    cost of one long A* search, in the worker). The reached gates name the hero's land. The walk takes the nearest of that
+    land's gates one step nearer the goal. A land with no gate is "no way".
+  - A target in this zone is walked to directly. In a zone cut in pieces the gates are asked first: with the target
+    across the water the walk goes out through one gate and comes back in through another.
+  - `rb_sim_world`'s `world_walk` test walks the world from Hearthmere's town over lands and gates, fails on a fixed
+    overworld area a player cannot reach on foot, and fails when `zone-land.ts` is stale
+    (`UPDATE_ZONE_LAND=1 cargo test -p rb_sim_world --release --test world_walk` writes it).
   - The badge names the goal's zone and the zone behind the gate; with two or more gates left it also says how many
     ("Ở {zone}, còn {hops} cổng: qua cổng sang {next}", `data-hops`).
   - The server's gate check (level, edge) decides the transfer as for a walking player. Inside three quarters of the
