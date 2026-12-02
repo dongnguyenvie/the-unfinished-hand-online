@@ -10,7 +10,7 @@ export const ARROW: Rig = {
   archetype: 'arrow',
   family: 'missiles',
   extra: 0,
-  parts: [{ name: 'arrow', mats: [0, 1, 2], voxel: 0.003 }],
+  parts: [{ name: 'arrow', mats: [0, 1, 2], voxel: 0.003, error: 0.15 }],
   moves: 'the whole arrow, pitched by ePose.x',
   still: '',
   glsl: `

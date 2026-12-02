@@ -1,5 +1,68 @@
 # Decisions
 
+## Baked creatures, pets, drops and arrows drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
+
+The drawing half of P3: the 51 models of the bake (decisions: "Baked creatures, pets and missiles") drawn as instanced
+part meshes in place of the raymarched figure, behind the debug flag `__debug.meshFigures(['creatures'])` (or any
+archetype by name), with P1's six-draw pattern. The raymarched path stays the default, and every figure the meshes do
+not cover stays raymarched. Numbers: [performance.md](performance.md#baked-creatures-drawn-as-meshes-p3-part-2-issue-338-2026-12-02).
+
+- **One pass a model, one program an archetype.** `baked/creature-pass.ts` (`CreatureFigurePass`) is `figure-pass.ts`
+  made rig-driven: the vertex shader runs the archetype's own `entPose()` on the instance floats and the figures' time
+  on twos, then the rig's `partFrame(part, o, b)` (the GLSL the bake placed the parts with), and puts a vertex at
+  `o + b * local`; normals and the outline direction take the cofactor of `b` (a frame may scale or stretch). The
+  fragment shader runs `entPose()` and the archetype's own `entSurf` at the posed figure-space point with the
+  vertex's material (flat: the provoking vertex), so eyes, spots, hatching and a wing's flap follow the pose and a
+  look change reaches both paths, then entities.js's lighting and pencil lays. `baked/figure-set.ts` holds the
+  humanoid's pass and the creature passes in PencilView's one `meshFigures` slot (`PencilView.useMeshFigures` takes
+  one program or a list to warm).
+- **The archetype's GLSL is cut to what each stage reaches** (`baked/glsl-prune.ts`). A figure's `def.glsl` is one text
+  with its pose, SDF and surface, and a vertex shader has no `gl_FragCoord` or derivatives for the surface code
+  to use, so the vertex shader gets `entPose` and `partFrame` and what they call, the fragment shader `entPose` and
+  `entSurf` and what they call, and the SDF is in neither. The prune is a word match over top-level functions, run
+  once when a pass is made.
+- **Rank is drawn** (P1 left it out): the rim and the ink of an elite or a boss (entities.js's, same constants) and a
+  boss's lines 1.35 times as wide. The rank rings (`rank-rings.ts`) are decals of the effect pass, independent of how
+  the figure is drawn: they stay as they are and show under a meshed figure as under a marched one.
+- **The contour lies 1 / k further out for an SDF that returns k times its distance.** Most creatures return
+  `d * 0.85` or `0.9` (the figures' step safety), and the raymarched contour and its half-pixel hit are measured in
+  that scaled distance, so the line is 1 / k wider than the plain `w`. `sdfScale` reads k from the figure's source and
+  the hulls and the half-pixel are divided by it.
+- **Lines on a part that stands out of its own body (the review's ear and arc).** The extra ring on a bristlehog's
+  near ear and the arc on a mastiff's shoulder were not the seams of separate parts but the hulls: the raymarched
+  contour and its inner lines are read from the 3D distance to the *union*, so a ray that grazes an ear and meets the
+  head behind it sees a head that is near and draws nothing, while a hull compares depths along the ray, and the head
+  behind a grazing ray is far in depth. Measured on the real GPU by leaving each of the draws out one at a time. Fixed in
+  three steps: the outline hulls take a depth set-back of 3 `w` (`OUTER_GAP`; the entity target's depth holds the
+  figures only, so it costs nothing against the background), the inner lines' set-back goes from 1.5 to 3 `w`, and a
+  part the SDF blends into its neighbour (`body`, `head`, `shell`, `item` and the wisp's `puff`s: an ear into a head,
+  spikes into a back) draws no inner lines (`BLENDED_PARTS`, a vertex outside the clip volume in that draw). A limb over
+  a body keeps its inner line. Not seams: a wisp's tail (puffs blended with a 0.12 smooth minimum, separate meshes
+  here) shows its crease but no ring.
+- **One material a triangle (the arrow's grey shaft, a pole streaked blue).** The material is read flat; a triangle the
+  simplifier left across two materials took its provoking vertex's whole, and a long one (the arrow's from head to
+  nock) coloured a shaft. `uniformMaterials` gives each triangle the material most of its corners have and copies
+  the others; the arrow is baked with a fifth of the simplifier's error (2 280 triangles, not 196: its materials
+  change along it).
+- **What is covered.** A baked model draws when it has linked, and the monster's `eExtra` is 0 in its two state bits
+  (guard up and burrowed are not baked); a drop's kind picks its model. `'creatures'` is every model but the ones in
+  `RAYMARCHED_ONLY` (`baked/creatures.ts`, with the reason for each): the cragling (its facets depend on the entity
+  seed, baked with seed 0), fifteen figures whose bake leaves large parts of their motion unrigged (the posed
+  error in performance.md), and the last frame (a thin frame and panel: a large flat face takes the normals of its edge
+  vertices, and the boss rim paints it whole). They stay raymarched, and can still be asked for by name. The humanoid,
+  worn gear, story figures, `gear_item` and flat marks are not creatures: raymarched or the gear pass, as before.
+- **Level 1 by size.** The pass holds both levels of the model in one mesh and sorts each frame's figures into two
+  runs: a figure whose bound is under 300 px across on the target draws the bake's level 1 (6 mm, about a sixth of
+  the triangles), else level 0; a slot at level 1 goes back only past 330 px (a camera shake at the limit does not
+  flicker). It is the rule P2's humanoid pass found for the crowd (a crowd's cost is its triangles, drawn six times);
+  the same 300 px. `meshFigures(names, { lod: 0 | 1 })` (the loader and the bench) forces one level.
+- **Compare: the bars were not tuned.** Nothing here moves a threshold. The creatures miss them, mostly on IoU and SSIM,
+  and mostly by the line (below); the numbers and the cases that miss are in performance.md.
+- **Known difference: the line.** The raymarched contour is a soft band that fades from full ink at 0.5 `w` to none at
+  `w` and shows whole on small and thin figures (a wing, an arrow: `w` has a floor of 3 cm, 7 px at 8 m); the hull is a
+  crisp line of the same area. P1's worker is correcting the humanoid's outline model in `figure-pass.ts`; this pass'
+  hulls are copies of the same constants and take the same correction when it lands.
+
 ## Baked figure meshes, P1: one figure drawn as meshes (issue 338, 2026-12-02)
 
 Phase P1 of issue 338: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear, rank 0) drawn
@@ -253,7 +316,7 @@ Numbers: [performance.md](performance.md#baked-creatures-pets-and-missiles-p3-pa
     own, at most 32 a frame: nothing to gain from a mesh.
   - *Drop beams* (`drop-beams.ts`) and the *skill missiles and bolts* of the effect pass (`pencil-fx.ts`,
     `skill-vfx.ts`): glow and screen-space marks in the particle shader.
-  - *The arrow* is the only archetype of `missiles.js`, and it is baked (196 triangles).
+  - *The arrow* is the only archetype of `missiles.js`, and it is baked (2 280 triangles after the review's fix).
   - *Worn gear* (`gear/`): already meshes. *Story marks and objects*, props: P4.
 - **Files.** Shipped: `apps/web/src/assets/models/<name>.glb`, one per archetype (the format of P0b: quantized,
   `EXT_meshopt_compression`; node extras hold the part, level, rest frame and the rig's `moves` and `still`). Run

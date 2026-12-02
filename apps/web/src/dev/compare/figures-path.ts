@@ -10,13 +10,14 @@ const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFram
 
 registerMeshPath({
   name: 'figures',
-  async enable(view, on) {
+  async enable(view, on, spec) {
     const v = view as PencilView;
     if (!on) {
       v.useMeshFigures(null);
       return;
     }
-    await useMeshFigures(v, ['humanoid']);
+    // A creature case draws its own archetype as meshes (P3), a figure case the humanoid.
+    await useMeshFigures(v, spec?.creature ? [spec.creature.archetype] : ['humanoid']);
     // The program links in the background; until it has, every figure would stay raymarched.
     const pass = (v as unknown as { frame: { meshFigures: { ready(): boolean } | null } }).frame.meshFigures;
     for (let i = 0; pass && !pass.ready(); i++) {

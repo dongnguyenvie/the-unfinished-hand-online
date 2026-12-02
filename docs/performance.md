@@ -10,6 +10,209 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked creatures drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
+
+The 51 baked creature, pet, drop and arrow models drawn as instanced part meshes behind `__debug.meshFigures(['creatures'])`
+([decisions.md](decisions.md#baked-creatures-pets-drops-and-arrows-drawn-as-meshes-p3-part-2-issue-338-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 15.5), headed Chrome 157.0.8103.81 on ANGLE Metal, 1600 x 900 at pixel ratio 1,
+Graphics High, on mains power. Another worker's e2e stack (worktree `e2e-speed`) shares the machine: its game server
+ran at about half a core in the first benches and was **idle for all the numbers below** (sampled every 2 s during
+every run: peak 0 %). The earlier, noisier runs (the server at 50 to 230 %) gave the same ratios within 2 to 5 %.
+
+### The crowd: 1, 10 and 40 mixed creatures, raymarched against meshes
+
+**Method:** `node apps/web/tools/creature-bench.mjs --phase=ab --n=1,10,40 --rounds=8` (new): Hearthmere's plaza at noon,
+the camera at the bench's 15.5 m, the creatures in a grid 1.6 m apart (8 across), half of them walking, each with its own
+seed and pencils. The mix of sixteen looks, dealt in this order: sproutling, blotmastiff, mantlet, bristlehog, quillfinch,
+cragling, scrawlhorn (elite), puffcap, hatchbeetle, shellsnap, gall, colossus (boss), wisp, smudgemoth, wickmoth, old hog.
+Three variants in turn in one page (rounds of 8, the order reversed every other round, 60 frames of warm-up each): the
+**raymarched** figures as the game draws them (the sprite cache on), the raymarched figures with the sprite cache off
+(every figure marched each frame), and **meshes** (level 1 for a figure under 300 px across, else level 0). Each: 120
+whole frames back to back timed to a sync (ms a frame, the GPU busy), then 60 frames with the renderer's GPU timers in
+fence mode (the entity pass's ms). Median of 3 runs, each of 8 rounds, after the review's fixes (the table of the first version, 4 runs: 7.51 / 7.65, 8.15 / 8.05, 10.13 / 9.14 ms); the runs agree within 1 %.
+(39 of the 40 are in view at 40; all 1 and 10 are.)
+
+| Creatures | Whole frame, ms: raymarched | sprite cache off | meshes | Entity pass, ms: raymarched | sprite cache off | meshes |
+| --------: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1  | 7.51  | 7.65  | 7.61 (+0.10) | 0.81 | 0.81 | 0.81 |
+| 10 | 8.18  | 8.55  | 8.04 (-0.14) | 1.67 | 2.20 | 1.50 |
+| 40 | 10.13 | 12.45 | 9.12 (-1.01) | 3.14 | 5.76 | 2.54 |
+
+Level 0 only (level 1 never) and level 1 only, the same way (2 runs each, the first version's, before the review's fixes):
+
+| Creatures | Whole frame, ms: meshes level 0 | meshes level 1 | Entity pass, ms: meshes level 0 | meshes level 1 |
+| --------: | ---: | ---: | ---: | ---: |
+| 1  | 7.62 | 7.63 | 0.83 | 0.79 |
+| 10 | 8.17 | 8.03 | 1.78 | 1.38 |
+| 40 | 9.53 | 8.84 | 3.25 | 1.86 |
+
+Read as it is:
+- **Meshes beat the marched figures the game draws at 10 and 40 creatures, and miss by 0.10 ms (1.3 %) at one.** The
+  bar was a whole frame at or under the raymarched one at 1, 10 and 40: met at 10 and 40, missed at 1. A lone creature
+  is nearly free either way (the entity pass is 0.80 against 0.81 ms, its fixed cost); the sprite cache holds it in a
+  cell and draws a picture, and the meshes run six draws of it, which is what the 0.10 ms is: with the sprite cache off
+  the raymarched frame is 7.65, the same as the meshes.
+- **The sprite cache hides most of the march.** Against the same figures marched every frame the meshes take the entity
+  pass from 5.76 to 2.54 ms at 40 (-56 %) and the frame from 12.45 to 9.12 ms (-27 %). Against the cache the gain at 40 is
+  0.5 ms of the pass and 1.0 ms of the frame, and it grows with what the cache cannot hold (more figures than its slots,
+  figures that change every frame).
+- **The cost of the meshes is their triangles.** 40 of the mix are 332 000 level-0 triangles in 166 000 vertices, drawn
+  six times (depth, colour, inner lines, outline, the second stroke's two). Level 1 (53 000 triangles) takes the entity
+  pass from 3.25 to 1.86 ms at 40; one figure costs the same at either level. That is the cost P2's humanoid crowd
+  found (its fix, the level by size, is the one used here, with its 300 px and a 10 % hysteresis); the pose and
+  `partFrame` run in every vertex of every draw and are not what the numbers show: at one creature, 2 800 vertices, the
+  whole pass is as cheap as the march.
+- Default (by size) is between the two columns, as it should: the 40's nearest figures are over 300 px across.
+
+### Link and first draw
+
+**Method:** `--phase=link --path=ray|mesh --salt=<n>`: the programs of the sixteen archetypes of the mix (raymarched: the
+entity pass' 16 programs; meshes: 16 `mesh-creature:*` programs) from the first request to every one linked, and the
+first frame that draws them, timed to a sync. A fresh Chrome profile each run; `salt` sets PI in every shader source
+to 3.14 plus n / 10000 so that the first run of an n compiles every program cold below Chrome too (the system's shader
+cache is keyed by the translated source; a comment, or 3 digits past float32's precision, did not change it), and a
+second run of the same n is warm. Three of each, median in the table; the first column of the meshes is fetching and
+reading the 16 models (about 15 to 161 KB brotli each, 0.89 MB in all) and building their buffers.
+
+| 16 programs, ms | Request / load | Linked | First frame that draws them | Total | Second frame |
+| --------------- | -------------: | -----: | --------------------------: | ----: | -----------: |
+| raymarched, cold | 0 | 671 | 1404 | 2075 | 7 |
+| meshes, cold | 84 | 843 | 1045 | 1970 | 7 |
+| raymarched, warm | 0 | 125 | 15 | 237 | 6 |
+| meshes, warm | 81 | 104 | 36 | 223 | 7 |
+
+(Total is the median of each run's total, the other columns medians. The three runs, in total: cold raymarched [2104, 2046, 2075], meshes [1983, 1968, 1970]; warm raymarched [237, 138, 240], meshes [223, 216, 224]; the warm raymarched run with 222 ms linked is the first, a cold-ish one.) The mesh programs take 5 % less in all to be ready cold than the raymarched ones, and 1.1 s of the
+cold total is the first draw either way (ANGLE Metal builds the pipeline there). The meshes' fragment shaders hold the
+surface and none of the SDF (a vertex shader holds the pose), 16.6 KB of fragment and 9.9 KB of vertex source on average
+against the raymarched entity shader's 23.9 KB (all 46 archetypes' programs, the humanoid's 42 KB among them), measured
+as the sum of sources made by the page. Warm it is a wash: the raymarched total was 138 to 240 ms (two of three runs had a 120 ms first draw) and the meshes 216
+to 224; the meshes' load (fetch and decode of the 16 .glb files, 81 ms) is the larger part, which a zone that shows two
+or three kinds of creature does not pay.
+
+### The compare
+
+**Method:** `pnpm compare:mesh --only=creature,pet,missile,drop,pose-walk-<archetype>,pose-attack-<archetype>` (the
+`figures` path, which now draws a creature case's archetype as meshes; 42 cases: the creature, pet, missile and drop
+turntables at two angles, a boss and four monsters at 14 m, and the walk and attack poses of five), headless Chrome on
+SwiftShader (the harness' renderer), figure cases on a 1152 x 1152 canvas, thresholds as shipped (IoU 0.97, SSIM
+0.95, chamfer 2 px, depth 0.05 m, ΔE 4). Old is the raymarched figure, new the same frame with the meshes on.
+
+Summary by group (the range over the cases of each; **14 of 42 pass every bar**, 9 before the review's fixes):
+
+| Cases | n | IoU | SSIM | Ink chamfer px | Depth m | ΔE | Pass all bars |
+| ----- | -: | --- | ---- | -------------- | ------- | -- | ------------: |
+| creature | 20 | 0.854-0.987 | 0.866-0.987 | 0.040-0.218 | 0.007-0.063 | 0.4-54.1 | 8/20 |
+| pet | 8 | 0.842-0.978 | 0.942-0.973 | 0.048-0.299 | 0.006-0.015 | 0.1-19.4 | 3/8 |
+| missile | 2 | 0.750-0.796 | 0.978-0.982 | 0.048-0.139 | 0.010-0.012 | 18.7-19.3 | 0/2 |
+| drop | 2 | 0.653-0.753 | 0.950-0.968 | 0.189-0.268 | 0.010-0.023 | 10.2-32.5 | 0/2 |
+| poses | 10 | 0.955-0.981 | 0.925-0.976 | 0.036-0.200 | 0.010-0.097 | 0.4-13.0 | 3/10 |
+
+Every case:
+
+| Case | IoU | SSIM | Chamfer px | Depth m | ΔE | Misses |
+| ---- | --- | ---- | ---------- | ------- | -- | ------ |
+| creature-sproutling-a0-d8 | 0.975 | 0.966 | 0.058 | 0.015 | 1.1 | - |
+| creature-sproutling-a4-d8 | 0.965 | 0.963 | 0.059 | 0.015 | 0.7 | iou |
+| creature-puffcap-a0-d8 | 0.960 | 0.944 | 0.079 | 0.010 | 0.9 | iou, ssim |
+| creature-puffcap-a4-d8 | 0.955 | 0.939 | 0.085 | 0.013 | 1.6 | iou, ssim |
+| creature-bristlehog-a0-d8 | 0.978 | 0.959 | 0.072 | 0.011 | 4.7 | deltaE |
+| creature-bristlehog-a4-d8 | 0.972 | 0.963 | 0.059 | 0.014 | 5.3 | deltaE |
+| creature-wisp-a0-d8 | 0.974 | 0.973 | 0.065 | 0.029 | 0.4 | - |
+| creature-wisp-a4-d8 | 0.913 | 0.956 | 0.093 | 0.023 | 2.2 | iou |
+| creature-cragling-a0-d8 | 0.945 | 0.888 | 0.218 | 0.046 | 54.1 | iou, ssim, deltaE |
+| creature-cragling-a4-d8 | 0.952 | 0.866 | 0.166 | 0.063 | 51.3 | iou, ssim, depth, deltaE |
+| creature-shellsnap-a0-d8 | 0.985 | 0.954 | 0.071 | 0.020 | 2.2 | - |
+| creature-shellsnap-a4-d8 | 0.970 | 0.963 | 0.051 | 0.011 | 1.6 | iou |
+| pet-blotmastiff-a0-d8 | 0.974 | 0.973 | 0.052 | 0.011 | 0.3 | - |
+| pet-blotmastiff-a4-d8 | 0.972 | 0.971 | 0.048 | 0.015 | 2.1 | - |
+| pet-quillfinch-a0-d8 | 0.946 | 0.964 | 0.155 | 0.009 | 0.8 | iou |
+| pet-quillfinch-a4-d8 | 0.917 | 0.963 | 0.143 | 0.009 | 0.6 | iou |
+| pet-hatchbeetle-a0-d8 | 0.978 | 0.961 | 0.055 | 0.011 | 1.9 | - |
+| pet-hatchbeetle-a4-d8 | 0.969 | 0.959 | 0.061 | 0.009 | 2.1 | iou |
+| pet-smudgemoth-a0-d8 | 0.897 | 0.942 | 0.299 | 0.014 | 19.4 | iou, ssim, deltaE |
+| pet-smudgemoth-a4-d8 | 0.842 | 0.943 | 0.201 | 0.006 | 0.1 | iou, ssim |
+| missile-arrow-a0-d8 | 0.750 | 0.978 | 0.139 | 0.012 | 19.3 | iou, deltaE |
+| missile-arrow-a2-d8 | 0.796 | 0.982 | 0.048 | 0.010 | 18.7 | iou, deltaE |
+| drop-drop-a0-d8 | 0.753 | 0.950 | 0.268 | 0.010 | 10.2 | iou, ssim, deltaE |
+| drop-drop-4-a0-d8 | 0.653 | 0.968 | 0.189 | 0.023 | 32.5 | iou, deltaE |
+| creature-mantlet-a0-d14 | 0.987 | 0.987 | 0.040 | 0.014 | 1.7 | - |
+| creature-mantlet-a4-d14 | 0.986 | 0.983 | 0.045 | 0.018 | 1.3 | - |
+| creature-colossus-a0-d14 | 0.979 | 0.941 | 0.129 | 0.062 | 10.2 | ssim, depth, deltaE |
+| creature-colossus-a4-d14 | 0.972 | 0.951 | 0.116 | 0.032 | 3.2 | - |
+| creature-gall-a0-d14 | 0.983 | 0.962 | 0.080 | 0.032 | 2.1 | - |
+| creature-gall-a4-d14 | 0.985 | 0.975 | 0.055 | 0.007 | 1.4 | - |
+| creature-wickmoth-a0-d14 | 0.914 | 0.949 | 0.174 | 0.012 | 8.8 | iou, ssim, deltaE |
+| creature-wickmoth-a4-d14 | 0.854 | 0.941 | 0.161 | 0.011 | 2.2 | iou, ssim |
+| pose-walk-sproutling | 0.973 | 0.968 | 0.054 | 0.019 | 1.0 | - |
+| pose-walk-bristlehog | 0.973 | 0.951 | 0.072 | 0.010 | 5.4 | deltaE |
+| pose-walk-shellsnap | 0.955 | 0.925 | 0.133 | 0.019 | 2.9 | iou, ssim |
+| pose-walk-blotmastiff | 0.978 | 0.971 | 0.054 | 0.013 | 0.5 | - |
+| pose-walk-colossus | 0.966 | 0.942 | 0.200 | 0.087 | 4.0 | iou, ssim, depth, deltaE |
+| pose-attack-sproutling | 0.981 | 0.976 | 0.036 | 0.014 | 0.4 | - |
+| pose-attack-bristlehog | 0.975 | 0.951 | 0.076 | 0.019 | 9.6 | deltaE |
+| pose-attack-shellsnap | 0.957 | 0.933 | 0.087 | 0.018 | 2.4 | iou, ssim |
+| pose-attack-blotmastiff | 0.959 | 0.960 | 0.072 | 0.018 | 2.3 | iou |
+| pose-attack-colossus | 0.970 | 0.938 | 0.199 | 0.097 | 13.0 | iou, ssim, depth, deltaE |
+14 / 42
+
+**Never tuned.** No threshold was moved. The creatures miss mostly on IoU and SSIM, and by one cause:
+
+- **The contour.** The raymarched contour is a band that fades from full ink at 0.5 `w` to nothing at `w`, and `w` has
+  a floor of 3 cm (7 px at 8 m): on a figure the size of these it is a soft dark halo that shows whole round a thin part
+  (a wing, a fin, an arrow's shaft, a leaf), and the coverage mask takes it as the figure. The hull is a crisp line of the
+  same area, about 3 px of ink. The same difference makes the P1 humanoid's outline "harder and darker" than the old
+  one; P1's worker is correcting it in `figure-pass.ts`, and the creature pass' hulls are the same constants and take it
+  when it lands. The fix that was in this pass' hands: the contour and the half-pixel hit lie 1 / k further out for an SDF
+  that returns k times its distance (most creatures: 0.85 or 0.9), which took the sproutling at 8 m from IoU 0.966 to
+  0.975 (it passes).
+- **Thin things:** the wickmoth (IoU 0.85 to 0.91), smudgemoth (0.84 to 0.90), quillfinch (0.92 to 0.95), the arrow
+  (0.75 to 0.80) and the blade and coin drops (0.65 to 0.75) are all halo: their ink is one line of 3 px against a
+  band of 7. SSIM stays at 0.93 to 0.97 for them: the picture inside the outline agrees.
+- **The cragling** (asked for by name: the pass leaves it raymarched) differs in shape, not in ink (ΔE 52 to 56): its
+  lumps' facets depend on the entity seed (the compare's is 0.37, the baked 0).
+- **Body tint** (bristlehog ΔE 4.7 to 9.6, colossus 3 to 13 with its boss rim, shellsnap and gall 1 to 3): the lay of the
+  body is a little denser than the marched one; the ink noise of `entSurf` is read at the mesh's point, a millimetre from
+  the SDF's, and the vertex normals are interpolated. Not looked into further.
+- **Depth** (colossus 0.04 to 0.10 m, the cragling 0.05 to 0.06): the soft halo's depth for the colossus, the same cause.
+- **Not a miss:** SSIM 0.93 to 0.99 and chamfer under 0.3 px everywhere the line is not the story (the mantlet, gall, the
+  blotmastiff, hatchbeetle and shellsnap at 8 m are 0.95 to 0.99 on SSIM).
+
+### Review fixes: lines and colours the metrics do not see
+
+The review of the first version found, in the sample pictures, parts and lines the raymarched figure does not show: a
+whole round ear with its own outline on a bristlehog's near side, an arc on a mastiff's shoulder and strokes on its
+neck. IoU does not see an extra inner line, so every covered figure was looked at at two angles, raymarched beside meshes
+(`apps/web/tools/creature-gallery.mjs`, on the real GPU, under a minute for 100 tiles).
+- **Cause, measured:** leaving each of the draws out in turn (the hulls: inner, outline, second stroke) put the ring in the
+  outline hull and the arc in the inner hull, not in a seam between parts (the ear is in the head's own mesh). The
+  raymarched contour and inner lines read the 3D distance to the union of the figure, so a ray grazing an ear and
+  meeting the head behind it sees a near head and draws nothing; a hull compares depth along the ray, where that head is
+  far. Fixed with a depth set-back of 3 `w` on the outline hulls and on the inner hull (was 1.5 on the inner), and no
+  inner lines on a part the SDF blends into its neighbour (body, head, shell, item, the wisp's puffs). A limb in front of
+  a body keeps its inner line.
+- **A second error the same look found:** the arrow's shaft was grey and a lantern pole streaked blue: the material is
+  read flat per triangle and a long triangle across two materials took its provoking vertex's. Each triangle now takes
+  the material most of its corners have (`uniformMaterials`), and the arrow is baked with a fifth of the simplifier's error
+  (2 280 level-0 triangles, 23 KB, was 196 and 7 KB).
+- **One figure moved to RAYMARCHED_ONLY:** the last frame (a thin frame and panel: a large flat face takes the normals
+  of its edge vertices and the boss rim paints it whole). Looked at and left as they are: the wisp's tail (the blend
+  between the puffs and the core is lost, a crease and no ring), the wings' flap phase (a 16 to 22 Hz flap: a frozen frame shows another angle).
+- **Effect on the compare:** 9 of 42 pass every bar before, 14 after; SSIM rose in every group (creature 0.866 to
+  0.987, pet 0.942 to 0.973, missile 0.978 to 0.982), the bristlehog's ΔE halved, the arrow's IoU went from 0.62 to
+  0.75 to 0.80. The crowd (above) was measured again after the fixes: the shader and the triangle count changed.
+
+### What is not covered (stays raymarched)
+
+- **By choice** (`RAYMARCHED_ONLY`, `baked/creatures.ts`, each with its reason): the cragling (seed-dependent facets) and
+  fifteen figures whose bake leaves large motion unrigged: rubworm, amber matron, undermarker, thread widow, inkwell,
+  cellar heart, varnam shroud, gilt kite, blot grandmother, study of flood, of fire and of grief, blot thief, rasp
+  mother, draftsword; and the last frame (its thin panel shades wrong). They draw as meshes when asked for by name (the compare harness does).
+- **By state:** a monster with its guard up or burrowed (`eExtra` bits 1 and 2): not baked.
+- **Not creatures:** the humanoid (P1, P2), worn gear and `gear_item`, story marks and objects, props, terrain, the
+  fx pass' bolts, beams and the rank rings (decals, unchanged: they draw under a meshed figure as under a marched one).
+- **Level 1 is drawn** (new): under 300 px across a figure uses the bake's 6 mm mesh. P1/P2 noted level 1 of the
+  humanoid's hip as a problem; the creatures' level 1 maximum error is 3 to 10 mm and was not looked at figure by figure.
+
 ## Baked figure meshes, P1 (issue 338, 2026-12-02)
 
 One figure drawn as meshes: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear) from its
@@ -424,7 +627,7 @@ inside it.
 | drop-armor | 1 | 814 / 202 | 12.6 (7.7) | 22 (22) | 8.7 | 2.3 | 5.6 | 0.0 |
 | drop-ring | 1 | 696 / 184 | 11.8 (6.9) | 11 (11) | 4.2 | 2.2 | 1.4 | 0.0 |
 | drop-shield | 1 | 300 / 82 | 8.1 (3.6) | 20 (20) | 10.1 | 3.4 | 1.0 | 0.0 |
-| arrow | 1 | 196 / 44 | 7.1 (2.7) | 19 (19) | 5.7 | 3.9 | 1.5 | 0.0 |
+| arrow | 1 | 2280 / 444 | 23.1 (16.0) | 27 (27) | 5.1 | 3.2 | 2.3 | 0.0 |
 | blotmastiff | 7 | 12906 / 1700 | 131.8 (76.6) | 228 (69) | 4.9 | 2.8 | 62.7 | 33.0 |
 | quillfinch | 3 | 1804 / 338 | 29.7 (14.9) | 43 (21) | 8.5 | 4.3 | 1.4 | 0.6 |
 | hatchbeetle | 10 | 5240 / 1068 | 92.1 (40.7) | 147 (68) | 4.2 | 2.8 | 15.6 | 5.0 |

@@ -501,7 +501,9 @@ export class PencilView {
    */
   useMeshFigures(pass: (MeshFigures & { warm(): unknown }) | null): void {
     this.frame.meshFigures = pass;
-    if (pass && !this.renderer.warmExtra.includes(pass.warm())) this.renderer.warmExtra.push(pass.warm());
+    if (!pass) return;
+    // One program, or a set's (baked/figure-set.ts).
+    for (const w of [pass.warm()].flat()) if (!this.renderer.warmExtra.includes(w)) this.renderer.warmExtra.push(w);
   }
 
   /** The share of `warmNext()`'s programs drawn at least once (0 to 1); 0 before the first frame. */
