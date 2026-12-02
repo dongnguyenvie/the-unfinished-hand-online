@@ -820,12 +820,21 @@ pub(crate) fn finish(w: &mut ZoneWorld, a: usize, s: usize, pick: u8) {
         l.version = l.version.wrapping_add(1);
     }
     w.quests.listen_dirty = true;
+    let xp_mul = match d.repeat {
+        Repeat::Once => 1.0,
+        _ => {
+            let level = w.avatars.sheet[a].level;
+            w.db.progression.repeat_xp_mul(level)
+        }
+    };
     for r in &d.rewards {
-        act::reward(w, a, r, d.level, pick);
+        act::reward_scaled(w, a, r, d.level, pick, 100, xp_mul);
     }
-    if slot.fill.target != NONE || slot.fill.xp != 0 || slot.fill.gold != 0 {
-        crate::zone::systems::progression::grant_xp(w, a, u64::from(slot.fill.xp), 0);
+    if let Some(b) = d.bounty.and_then(|b| w.db.bounties.get(b.index())) {
+        let xp = bounty::xp_now(w, a, b, slot.fill.xp);
+        crate::zone::systems::progression::grant_xp(w, a, u64::from(xp), 0);
         act::gold(w, a, slot.fill.gold);
+        bounty::count_paid(w, a);
     }
     note(
         w,

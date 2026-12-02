@@ -891,7 +891,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (value === QUEST_CODE.ink) endgame.flood.onNote(other, actor === ownId, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
         else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
-        else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
+        else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpRule());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
       } else if (kind === ZEV_RECALL && actor === ownId) {

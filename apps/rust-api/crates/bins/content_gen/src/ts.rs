@@ -99,6 +99,18 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         "export const RESPEC_RULES: readonly [number, number, number] = [{}, {}, {}];",
         r.free_below_level, r.level_sq_div, r.node_div
     );
+    let _ = writeln!(
+        s,
+        "/** `content/progression.json` `repeat_xp.bands`: `[last level, multiplier]` on the xp of every repeatable quest and event. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const REPEAT_XP: readonly (readonly [number, number])[] = ["
+    );
+    for b in &db.progression.repeat_xp.bands {
+        let _ = writeln!(s, "  [{}, {}],", b.levels[1], b.mul);
+    }
+    let _ = writeln!(s, "];");
     emit_looks(&mut s, db);
     emit_classes(&mut s, db);
     let _ = writeln!(

@@ -1192,6 +1192,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.board.title': 'Bảng Treo Thưởng',
   'quest.board.open': 'Đọc bảng',
   'quest.board.empty': 'Ở đây chưa có việc gì cho bạn.',
+  'quest.board.noXp': 'Hôm nay bạn đã nhận hết điểm kinh nghiệm từ bảng. Làm tiếp vẫn có vàng.',
   'quest.board.take': 'Nhận việc',
   'quest.board.back': 'Quay lại',
   'quest.bounty.cull': 'Săn {target}',
