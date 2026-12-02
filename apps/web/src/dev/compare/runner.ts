@@ -7,6 +7,7 @@
 //   mode 'mesh':   the mesh path's picture, or `{ skipped }` until P1 registers one (mesh-path.ts)
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
 import type { CaseSpec } from './cases';
+import { ARCHETYPES } from '../../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
 import { meshPath } from './mesh-path';
 
 if (import.meta.env.VITE_DEBUG_TOOLS !== '1') throw new Error('the compare harness needs VITE_DEBUG_TOOLS=1');
@@ -69,8 +70,30 @@ async function boot(): Promise<{
     e.y = view.world.surface(x, z);
   };
 
+  /** A creature, pet, drop or missile case's one entity (issue #338, P3): fixed pencils and seed, the pose as asked. */
+  const creatureOf = (c: NonNullable<CaseSpec['creature']>, mode: string): any => {
+    const e = makeEntity(c.entity, c.archetype);
+    e.colors = [pencilOf(TUNICS[0]), pencilOf(TUNICS[1]), pencilOf(HAIRS[0])];
+    e.seed = 0.37;
+    e.extra = c.extra;
+    e.rank = c.rank;
+    e.scale = c.rank === 2 ? 1.55 : c.rank === 1 ? 1.28 : 1;
+    e.move = c.pose === 'walk' ? 1 : 0;
+    e.walk = c.pose === 'walk' ? 1.3 : c.entity === 'missile' ? 0.3 : 0;
+    e.action = c.pose === 'attack' ? 1 : c.pose === 'cast' ? 2 : 0;
+    e.actionT = c.pose === 'attack' || c.pose === 'cast' ? 0.5 : 0;
+    e.lift = c.entity === 'missile' ? 0.6 : 0;
+    e.grow = mode === 'empty' ? 0 : 1;
+    return e;
+  };
+
   /** The entities of a case; the first is the one the camera follows (and the figure a crop frames). */
   const entities = (spec: CaseSpec, mode: string): { list: any[]; at: readonly [number, number]; focus: any } => {
+    if (spec.kind === 'figure' && spec.creature) {
+      const e = creatureOf(spec.creature, mode);
+      place(e, SITES.town[0], SITES.town[1]);
+      return { list: [e], at: SITES.town, focus: null };
+    }
     if (spec.kind === 'figure' && spec.figure) {
       const f = spec.figure;
       const e = human(0, f.kit, {
@@ -166,7 +189,14 @@ async function boot(): Promise<{
       if (spec.kind === 'figure') {
         // The figure's box on screen: its feet and its head, a margin, a minimum size.
         const feet = view.project(hero.x, hero.y, hero.z, sp) ? { x: sp.x * w, y: sp.y * h } : null;
-        const head = view.project(hero.x, hero.y + 1.9 * hero.scale, hero.z, sp) ? { x: sp.x * w, y: sp.y * h } : null;
+        // A creature's top is its bounding sphere's (archetype boundY + boundR); a figure's 1.9 m.
+        const def = spec.creature
+          ? (ARCHETYPES.get(hero.archetype) as { boundY: number; boundR: number } | undefined)
+          : undefined;
+        const top = def ? def.boundY + def.boundR * 0.8 : 1.9;
+        const head = view.project(hero.x, hero.y + top * hero.scale + hero.lift, hero.z, sp)
+          ? { x: sp.x * w, y: sp.y * h }
+          : null;
         if (feet && head) {
           const hh = Math.max(56, Math.abs(feet.y - head.y) * 1.5);
           const cx = (feet.x + head.x) / 2;
