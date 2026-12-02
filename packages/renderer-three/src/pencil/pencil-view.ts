@@ -20,6 +20,7 @@ import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
+import { POSE_ROLL } from './pencil-moves';
 import { putRankRings } from './rank-rings';
 import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
@@ -863,7 +864,8 @@ export class PencilView {
       ] as number;
       e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
       const pose = e.pose;
-      if (newDrawing || pose[3]! < 0) {
+      // A rolling ball turns too far between held drawings to read as a turn.
+      if (newDrawing || pose[3]! < 0 || e.action === POSE_ROLL) {
         pose[0] = e.yaw;
         pose[1] = e.walk;
         pose[2] = e.action;

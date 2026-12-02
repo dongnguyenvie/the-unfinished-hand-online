@@ -159,9 +159,12 @@ pub enum ActionOp {
         target: Option<(u16, u8)>,
         point: Option<(f32, f32)>,
     },
+    /// Rolls on input tick `tick`, as the client predicts it: the room keeps one that comes
+    /// early until then, and runs a late one at once.
     Evade {
         dir_x: f32,
         dir_z: f32,
+        tick: u32,
     },
     /// A `Tonic` index.
     Potion {
@@ -516,7 +519,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 point,
             })
         }
-        ActionOp::Evade { dir_x, dir_z } => {
+        ActionOp::Evade { dir_x, dir_z, .. } => {
             if !finite(dir_x) || !finite(dir_z) {
                 return Err(ActionCode::Invalid);
             }

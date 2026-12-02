@@ -19,6 +19,7 @@ import {
   bountyLine,
   bountyReward,
   choiceRewards,
+  countText,
   fillSlots,
   npcName,
   objectiveLine,
@@ -28,6 +29,7 @@ import {
   questTitle,
   rewardLine,
   rewardLines,
+  type XpRule,
   stageHint,
   text,
 } from './story-text';
@@ -62,7 +64,7 @@ function Objectives({ q, quest, live }: { q: Quests; quest: number; live: Active
             <li key={i} class={done ? 'done' : ''}>
               {done ? '✓ ' : ''}
               {bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o)}
-              {count > 1 ? ` (${done ? count : have}/${count})` : ''}
+              {countText(done ? count : have, count)}
             </li>
           );
         })}
@@ -76,11 +78,11 @@ function Objectives({ q, quest, live }: { q: Quests; quest: number; live: Active
   );
 }
 
-function Rewards({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
+function Rewards({ q, quest, xp }: { q: Quests; quest: number; xp: XpRule }) {
   const row = story.QUESTS[quest];
   if (!row) return null;
   const bounty = row.bounty ? q.bounties.value.get(quest) : undefined;
-  const lines = bounty ? [bountyReward(bounty)] : rewardLines(q.content, row, xpToNext);
+  const lines = bounty ? [bountyReward(bounty)] : rewardLines(q.content, row, xp);
   if (lines.length === 0) return null;
   return (
     <>
@@ -94,7 +96,7 @@ function Rewards({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: n
 
 // ---- Dialogue ----------------------------------------------------------------------------------------------------
 
-function Offer({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
+function Offer({ q, quest, xp }: { q: Quests; quest: number; xp: XpRule }) {
   const active = q.active.value.find((a) => a.quest === quest);
   return (
     <div class="mmo-offer" data-testid="quest-offer" data-quest={questKey(quest)}>
@@ -103,7 +105,7 @@ function Offer({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: num
       <p>{questSummary(q.content, quest)}</p>
       <div class="label">{t('quest.todo')}</div>
       <Objectives q={q} quest={quest} live={null} />
-      <Rewards q={q} quest={quest} xpToNext={xpToNext} />
+      <Rewards q={q} quest={quest} xp={xp} />
       <div class="pair">
         <Btn class="btn" data-act="decline" onClick={() => q.decline()}>
           {t('quest.decline')}
@@ -116,7 +118,7 @@ function Offer({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: num
   );
 }
 
-function HandIn({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
+function HandIn({ q, quest, xp }: { q: Quests; quest: number; xp: XpRule }) {
   const row = story.QUESTS[quest];
   const [pick, setPick] = useState(0);
   if (!row) return null;
@@ -125,7 +127,7 @@ function HandIn({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: nu
     <div class="mmo-offer" data-testid="quest-handin" data-quest={questKey(quest)}>
       <div class="label">{t('quest.handIn.ready')}</div>
       <h3>{questTitle(q.content, quest)}</h3>
-      <Rewards q={q} quest={quest} xpToNext={xpToNext} />
+      <Rewards q={q} quest={quest} xp={xp} />
       {choices.length > 0 && (
         <>
           <div class="label">{t('quest.handIn.choose')}</div>
@@ -138,7 +140,7 @@ function HandIn({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: nu
                 class={`chip ${i === pick ? 'on' : ''}`}
                 onClick={() => setPick(i)}
               >
-                {rewardLine(q.content, r, xpToNext)}
+                {rewardLine(q.content, row, r, xp)}
               </Btn>
             ))}
           </div>
@@ -188,6 +190,11 @@ function Board({ q }: { q: Quests }) {
     <div class="mmo-board" data-testid="bounty-board">
       <div class="label">{t('quest.board.title')}</div>
       {offers.length === 0 && <p class="dim">{t('quest.board.empty')}</p>}
+      {offers.length > 0 && offers.every((o) => o.xp === 0) && (
+        <p class="dim" data-testid="board-no-xp">
+          {t('quest.board.noXp')}
+        </p>
+      )}
       {offers.map((o) => (
         <div class="offer mmo-quest" key={o.slot} data-quest={questKey(o.quest)} data-slot={o.slot}>
           <strong>{questTitle(q.content, o.quest)}</strong>
@@ -229,7 +236,7 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
   const row = node ? story.DIALOGUES[node.dialogue]?.[node.node] : undefined;
   const name = talk.npc >= 0 ? npcName(q.content, talk.npc) : '';
   const speaker = row ? (row.speaker >= 0 ? npcName(q.content, row.speaker) : q.heroName) : name;
-  const xpToNext = e.xpToNext();
+  const xp = e.xpRule();
   const own = talk.npc >= 0 ? q.questsAt(talk.npc) : [];
   const role = content.NPC_ROLE[talk.npc] ?? -1;
   return (
@@ -241,7 +248,7 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
         </p>
       </Speaker>
       {talk.offer >= 0 ? (
-        <Offer q={q} quest={talk.offer} xpToNext={xpToNext} />
+        <Offer q={q} quest={talk.offer} xp={xp} />
       ) : talk.board ? (
         <Board q={q} />
       ) : (
@@ -249,7 +256,7 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
           <Choices q={q} talk={talk} />
           {own.map((o) =>
             o.ready ? (
-              <HandIn key={o.quest} q={q} quest={o.quest} xpToNext={xpToNext} />
+              <HandIn key={o.quest} q={q} quest={o.quest} xp={xp} />
             ) : (
               <Btn
                 key={o.quest}
@@ -340,7 +347,7 @@ function objectiveSummary(q: Quests, quest: number, live: ActiveQuest): string {
   const bounty = o.kind === 'bounty' ? q.bounties.value.get(quest) : undefined;
   const count = bounty?.need ?? o.count;
   const line = bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o);
-  return count > 1 ? `${line} (${Math.min(count, live.counters[i] ?? 0)}/${count})` : line;
+  return line + countText(Math.min(count, live.counters[i] ?? 0), count);
 }
 
 export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void }) {
@@ -563,7 +570,7 @@ function ActiveTab({ q, e }: { q: Quests; e: Economy }) {
             <strong>{questTitle(q.content, a.quest)}</strong>
             <small>{questSummary(q.content, a.quest)}</small>
             <Objectives q={q} quest={a.quest} live={a} />
-            <Rewards q={q} quest={a.quest} xpToNext={e.xpToNext()} />
+            <Rewards q={q} quest={a.quest} xp={e.xpRule()} />
             <div class="mmo-actions">
               <Btn
                 class={`btn small ${tracked?.quest === a.quest ? 'on' : ''}`}

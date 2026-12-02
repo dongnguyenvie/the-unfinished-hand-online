@@ -1,3 +1,9 @@
-Your sign-in code is {{esc .code}}.
+The Unfinished Hand
 
-It expires in {{esc .expiresInMinutes}} minutes. If you did not ask for it, ignore this mail.
+Your sign-in code:
+
+{{esc .code}}
+
+The code is valid for {{esc .expiresInMinutes}} minutes. If you did not ask for it, ignore this mail.
+
+The Unfinished Hand

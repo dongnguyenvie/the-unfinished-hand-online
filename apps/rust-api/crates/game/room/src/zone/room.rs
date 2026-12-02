@@ -33,7 +33,8 @@ use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::guard::{Guard, REJECT_REASONS, Reject, RejectCounts};
 use crate::zone::net::{
-    ACTIONS_PER_TICK, EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet, or_empty, send,
+    ACTIONS_PER_TICK, EARLY_MAX, EVADE_EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet,
+    or_empty, send,
 };
 use crate::zone::record::{
     ArenaOutcome, AvatarRecord, EntryPoint, LocalChat, PK_KILLS_KEPT, PkKillRow, Retired,
@@ -644,10 +645,7 @@ impl ZoneRoom {
         if s.state == SlotState::Live {
             s.link = Link::Disconnected { since: t };
             let avatar = s.avatar;
-            self.world.apply(&[ZoneCommand {
-                avatar,
-                kind: ZoneCommandKind::Stop,
-            }]);
+            self.world.unattended(avatar);
         }
     }
 
@@ -744,10 +742,7 @@ impl ZoneRoom {
                 since: t.wrapping_sub(grace),
             };
             let avatar = s.avatar;
-            self.world.apply(&[ZoneCommand {
-                avatar,
-                kind: ZoneCommandKind::Stop,
-            }]);
+            self.world.unattended(avatar);
         }
     }
 
@@ -1065,8 +1060,8 @@ impl ZoneRoom {
     }
 
     /// Takes the session's inputs into the slot's tick ring and its actions into commands, then
-    /// applies the frame of tick `t` (the last one again when it is missing; FIRE held = stand,
-    /// as the client predicts it).
+    /// applies the frame of tick `t` (the newest one before it when it is missing; FIRE held =
+    /// stand, as the client predicts it).
     fn drain(&mut self, i: usize, t: u32, rep: &mut StepReport) {
         let mut popped = 0;
         let mut gone = false;
@@ -1105,6 +1100,10 @@ impl ZoneRoom {
                             // the client's lead is too small.
                             if k == 0 {
                                 rep.inputs_late = rep.inputs_late.saturating_add(1);
+                                if ft > net.last_input_tick {
+                                    net.last_input = sanitize(*f);
+                                    net.last_input_tick = ft;
+                                }
                             }
                         } else if ft > t.wrapping_add(EARLY_MAX) {
                             rep.inputs_early = rep.inputs_early.saturating_add(1);
@@ -1135,7 +1134,18 @@ impl ZoneRoom {
                         match action_command(&a.op, &self.world) {
                             Ok(kind) => {
                                 net.actions += 1;
-                                self.cmds.push(ZoneCommand { avatar, kind });
+                                match (a.op, kind) {
+                                    // Early: kept for the tick the client rolls on.
+                                    (ActionOp::Evade { tick, .. }, _)
+                                        if tick > t && tick - t <= EVADE_EARLY_MAX =>
+                                    {
+                                        net.evade = Some((tick, kind));
+                                    }
+                                    (_, ZoneCommandKind::Cast(_)) if net.evade.is_some() => {
+                                        net.after_evade = Some(kind);
+                                    }
+                                    _ => self.cmds.push(ZoneCommand { avatar, kind }),
+                                }
                                 ActionCode::Ok
                             }
                             Err(code) => {
@@ -1162,8 +1172,17 @@ impl ZoneRoom {
             self.disconnect(i, t);
             return;
         }
+        if let Some((_, kind)) = net.evade.take_if(|(tick, _)| *tick <= t) {
+            self.cmds.push(ZoneCommand { avatar, kind });
+            if let Some(kind) = net.after_evade.take() {
+                self.cmds.push(ZoneCommand { avatar, kind });
+            }
+        }
         let f = match net.buffer.take(t) {
-            Some(f) => f,
+            Some(f) => {
+                net.last_input_tick = t;
+                f
+            }
             None => {
                 rep.inputs_missing = rep.inputs_missing.saturating_add(1);
                 net.last_input

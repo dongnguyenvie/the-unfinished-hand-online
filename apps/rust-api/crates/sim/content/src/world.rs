@@ -544,6 +544,8 @@ pub struct Progression {
     pub xp_exp: f32,
     /// A quest's xp reward is at most `quest_xp_k × xp_to_next(quest level)` (mmo.md §12.7).
     pub quest_xp_k: f32,
+    #[serde(default)]
+    pub repeat_xp: RepeatXp,
     /// Filled by the compiler: index `l` is the xp from level `l` to `l + 1` (index 0 unused).
     #[serde(default)]
     pub xp_to_next: Vec<u32>,
@@ -562,6 +564,34 @@ pub struct Progression {
     /// level-`l` monster (index 0 unused).
     #[serde(default)]
     pub monster_xp_scale: Vec<f32>,
+}
+
+/// What repeatable xp pays (mmo.md §12.7): the bounties of the board, quests with a `repeat`
+/// and the tiers of world events. One-time quests, gold and items are never multiplied.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepeatXp {
+    /// The multiplier by the character's level; the rows cover `1..=level_cap` in order.
+    pub bands: Vec<RepeatXpBand>,
+    /// `None` (hand-built content): the board has no daily limit.
+    #[serde(default)]
+    pub board: Option<BoardXp>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepeatXpBand {
+    pub levels: [u8; 2],
+    pub mul: f32,
+}
+
+/// The first `per_day` bounties finished in a day pay xp, counted in the daily character
+/// counter `counter`; later ones pay gold only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardXp {
+    pub per_day: u16,
+    pub counter: crate::ids::CounterId,
 }
 
 /// House cup points a character earns for its house (mmo.md §11.4). Reputation rises add their
@@ -608,6 +638,18 @@ impl Progression {
             .or_else(|| self.monster_xp_scale.last())
             .copied()
             .unwrap_or(1.0)
+    }
+
+    /// The multiplier on repeatable xp of a character of `level`; levels past the table use its
+    /// last row, and an empty table (hand-built content) scales nothing.
+    #[inline]
+    pub fn repeat_xp_mul(&self, level: u8) -> f32 {
+        let bands = &self.repeat_xp.bands;
+        bands
+            .iter()
+            .find(|b| level <= b.levels[1])
+            .or_else(|| bands.last())
+            .map_or(1.0, |b| b.mul)
     }
 
     /// Xp from mastery level `m` to `m + 1`; 0 at the mastery cap.

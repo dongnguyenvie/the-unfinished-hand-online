@@ -95,14 +95,13 @@ impl SocialMembershipProvider {
                 .and_then(|f| u8::try_from(f).ok()),
             None => None,
         };
-        let reputation = self
-            .store
-            .get_house(conn, character_id)
-            .await?
-            .map_or(0, |h| h.reputation);
+        let row = self.store.get_house(conn, character_id).await?;
+        let reputation = row.as_ref().map_or(0, |h| h.reputation);
+        let house = row.and_then(|h| u8::try_from(h.house).ok());
         Ok(CharacterSocial {
             party_id,
             guild_id,
+            house,
             reputation,
             guild_rank,
             guild_house,
@@ -113,11 +112,12 @@ impl SocialMembershipProvider {
         &self,
         tx: &mut rb_kernel_db::Tx<'_>,
         character_id: Uuid,
+        house: u8,
         reputation: i32,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<(), AppError> {
         self.store
-            .set_house_reputation(tx, character_id, reputation, now)
+            .set_house_reputation(tx, character_id, i16::from(house), reputation, now)
             .await?;
         Ok(())
     }

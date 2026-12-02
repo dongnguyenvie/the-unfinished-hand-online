@@ -30,7 +30,6 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.loot.v1`              | `features/mmo/loot-filter.ts`   | the drop label filter, how long labels show (auto, always, on demand) and the class mark of this device, never synced | never |
 | `mmo.chat.send`            | `features/mmo/social.ts`        | the chat channel last written in, this device        | never                    |
 | `mmo.chat.fold`            | `features/mmo/chat-preview.tsx` | the phone chat preview folded, this device           | never                    |
-| `mmo.rotated`              | `app/rotated-mode.ts`           | rotated mode chosen on this phone                    | turned off               |
 | `mmo.perfReports.v1`       | `features/mmo/perf-report.ts`   | anonymous performance reports turned on or off on this device, never synced | never |
 | `mmo.gfxWarmed`            | `features/mmo/mmo-boot.tsx`     | ANGLE D3D11 (Windows): the figures were prepared once, so the loading screen's first-time line is not shown again | never |
 

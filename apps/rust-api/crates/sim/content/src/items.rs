@@ -554,6 +554,11 @@ pub struct MonsterDef {
     #[serde(default)]
     pub keep: Option<[f32; 2]>,
     pub special: SpecialDef,
+    /// A second move, for a target `special` is too near or too far for: taken when `special`
+    /// cannot be and the target is within this one's own `min..max`. They share one cooldown,
+    /// which the move just made sets with its own `every`. Never a `flee` or a `bulwark`.
+    #[serde(default)]
+    pub near_special: Option<SpecialDef>,
     /// Optional multi-phase boss transitions sorted descending by `hp_pct` (§8.4, §14.4).
     #[serde(default)]
     pub phases: Vec<BossPhaseDef>,

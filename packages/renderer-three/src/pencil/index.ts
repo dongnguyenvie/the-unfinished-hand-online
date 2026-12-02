@@ -26,6 +26,7 @@ export {
   type FxType,
   type Particle,
 } from './pencil-fx';
+export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';
 export { telegraphHolds, type Telegraph } from './pencil-telegraphs';
 export {
   castSkillFx,

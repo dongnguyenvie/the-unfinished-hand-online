@@ -172,14 +172,16 @@ export default {
       await ph.page.locator('#chat .mmo-tabs [data-tab=world]').tap();
       const send = ph.page.locator('[data-testid=chat-send]');
       const input = ph.page.locator('#chat-input');
-      c.assert(await send.isDisabled(), 'Send is enabled with an empty field');
+      const idle = async () => ((await send.getAttribute('class')) ?? '').split(' ').includes('idle');
+      c.assert(await idle(), 'Send is not pale with an empty field');
+      c.assert(!(await send.isDisabled()), 'Send is disabled: that stops the Return key from submitting');
       c.assert((await input.getAttribute('enterkeyhint')) === 'send', 'the field has no enterkeyhint=send');
       const box = await send.boundingBox();
       c.assert(box && box.height >= 40 && box.width >= 40, `Send is ${box?.width}x${box?.height}`);
       const text = 'Gửi bằng nút, không cần phím Enter';
       await input.tap();
       await input.fill(text);
-      c.assert(!(await send.isDisabled()), 'Send stays pale with text in the field');
+      c.assert(!(await idle()), 'Send stays pale with text in the field');
       await shot(ph, 'chat-typed');
       await send.tap();
       await untilTrue('the line in the log', () =>
@@ -192,8 +194,24 @@ export default {
       const focused = await ph.page.evaluate(() => globalThis.document.activeElement?.id);
       c.assert(value === '', `the field still holds "${value}"`);
       c.assert(focused === 'chat-input', `the focus went to ${focused}`);
-      c.assert(await send.isDisabled(), 'Send is enabled after sending');
+      c.assert(await idle(), 'Send is not pale after sending');
       await shot(ph, 'chat-sent');
+      // The Return key sends on the first press, reading the field as it is (no `input` event: the draft signal is stale).
+      const enterText = 'Enter gửi ngay lần đầu';
+      await input.evaluate((el, v) => {
+        el.value = v;
+      }, enterText);
+      await input.press('Enter');
+      await untilTrue('the Enter line in the log', () =>
+        stores(ph, (s, t) => s.social.chat.value.some((l) => l.text === t), enterText),
+      );
+      const sentTwice = await stores(ph, (s, t) => s.social.chat.value.filter((l) => l.text === t).length, enterText);
+      c.assert(sentTwice === 1, `Enter sent the line ${sentTwice} times`);
+      c.assert((await input.inputValue()) === '', 'the field still holds the line sent by Enter');
+      c.assert(
+        (await ph.page.evaluate(() => globalThis.document.activeElement?.id)) === 'chat-input',
+        'Enter took the focus from the field',
+      );
       const fits = [];
       await input.fill('Bàn phím đang mở');
       for (const screen of [...PHONES, ...KEYBOARD]) {

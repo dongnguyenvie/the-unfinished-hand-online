@@ -34,7 +34,7 @@ use rb_sim_math::{len2, sin_cos, sqrt};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::quests::{
-    Ev, QuestEvent, QuestLog, QuestOp, QuestSlot, SlotState, quest_code, refused,
+    Ev, Fill, QuestEvent, QuestLog, QuestOp, QuestSlot, SlotState, quest_code, refused,
 };
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
@@ -840,6 +840,165 @@ fn bounty_board_fills_the_offer_and_pays_it() {
     assert_eq!(h.log(a).bounties_done, 1);
 }
 
+/// Sets avatar `a` to `level` with an empty xp bar.
+fn set_level(h: &mut H, a: u16, level: u8) {
+    let mut s = h.w.avatars().sheet[usize::from(a)];
+    s.level = level;
+    h.w.leave(a);
+    assert_eq!(h.w.join_avatar(&s, spot().0, spot().1).unwrap(), a);
+}
+
+fn xp(h: &H, a: u16) -> u32 {
+    h.w.avatars().progress[usize::from(a)].xp
+}
+
+/// Hands in a ready cull whose fill says `fill_xp`; returns the xp and gold paid.
+fn hand_in_cull(h: &mut H, a: u16, fill_xp: u32) -> (u32, u32) {
+    let db = h.db();
+    let cull = QuestId(db.quests.find("bounty_cull").unwrap() as u16);
+    let bram = h.npc_slot(NpcId(db.npcs.find("bram").unwrap() as u16));
+    let n = &h.w.npcs().list[usize::from(bram)];
+    let (bx, bz) = (n.x - spot().0 + 1.0, n.z - spot().1);
+    h.walk(a, bx, bz);
+    let mut log = *h.log(a);
+    let s = log.free_slot().unwrap();
+    log.slots[s] = QuestSlot {
+        quest: cull.0,
+        state: SlotState::Ready,
+        fill: Fill {
+            target: monster(db, "sproutling").0,
+            site: NONE,
+            need: 1,
+            xp: fill_xp,
+            gold: 7,
+        },
+        ..QuestSlot::EMPTY
+    };
+    h.w.set_quests(a, &log);
+    let before = (xp(h, a), h.gold(a));
+    h.op(a, QuestOp::Talk { npc: bram });
+    assert!(h.slot(a, cull).is_none(), "handed in");
+    (xp(h, a) - before.0, h.gold(a) - before.1)
+}
+
+fn cull_share(db: &ContentDb, level: u8) -> u32 {
+    let cull = db.bounties.find("cull").unwrap();
+    let p = &db.progression;
+    let share = f64::from(db.bounties.get(cull).unwrap().xp_pct);
+    let mul = f64::from(p.repeat_xp_mul(level));
+    (f64::from(p.xp_to_next(level)) * share * mul).round() as u32
+}
+
+#[test]
+fn a_bounty_pays_its_share_of_the_level_by_band() {
+    let (db, zone) = Lab::new().build();
+    let mut h = H::new(db, zone);
+    let a = h.join(0.0, 0.0);
+    for (level, mul) in [
+        (10, 1.0),
+        (19, 1.0),
+        (20, 0.7),
+        (45, 0.45),
+        (84, 0.3),
+        (99, 0.15),
+    ] {
+        assert_eq!(db.progression.repeat_xp_mul(level), mul, "level {level}");
+        set_level(&mut h, a, level);
+        let o = h.w.quest_board(a)[0].expect("a cull is posted");
+        assert_eq!(o.fill.xp, cull_share(db, level), "level {level}");
+    }
+}
+
+#[test]
+fn the_board_pays_xp_for_five_bounties_a_day_and_gold_for_all() {
+    let (db, zone) = Lab::new().build();
+    let mut h = H::new(db, zone);
+    let a = h.join(0.0, 0.0);
+    set_level(&mut h, a, 30);
+    let share = cull_share(db, 30);
+    for i in 0..5 {
+        assert_eq!(hand_in_cull(&mut h, a, share), (share, 7), "bounty {i}");
+    }
+    assert_eq!(
+        h.w.quest_board(a)[0].unwrap().fill.xp,
+        0,
+        "the board says so"
+    );
+    assert_eq!(hand_in_cull(&mut h, a, share), (0, 7), "gold only");
+    // The log a relogin or a zone change carries keeps the count.
+    let log = *h.log(a);
+    set_level(&mut h, a, 30);
+    h.w.set_quests(a, &log);
+    assert_eq!(hand_in_cull(&mut h, a, share), (0, 7));
+    h.t += 86_400_000;
+    h.step(1);
+    assert_eq!(h.w.quest_board(a)[0].unwrap().fill.xp, share);
+    assert_eq!(hand_in_cull(&mut h, a, share), (share, 7), "the next day");
+}
+
+/// A save can hold a bounty filled by the old formula, worth about a level.
+#[test]
+fn an_old_bounty_pays_at_most_the_new_share() {
+    let (db, zone) = Lab::new().build();
+    let mut h = H::new(db, zone);
+    let a = h.join(0.0, 0.0);
+    set_level(&mut h, a, 30);
+    let old = db.progression.xp_to_next(30);
+    assert_eq!(hand_in_cull(&mut h, a, old), (cull_share(db, 30), 7));
+    assert_eq!(hand_in_cull(&mut h, a, 3), (3, 7), "a smaller fill stays");
+}
+
+/// The band multiplies the xp of a quest that repeats; a one-time quest, gold and materials are
+/// paid in full.
+#[test]
+fn repeatable_xp_falls_by_band_and_one_time_xp_does_not() {
+    let mut lab = Lab::new();
+    let at = lab.area("t_rep", 0.0, 0.0, 2.0);
+    let npc = lab.npc("t_rep", at, None);
+    let leaf = material(&lab.db, "sprout_leaf");
+    let mk = |key: &str, repeat: Repeat| {
+        let mut q = quest(
+            key,
+            QuestKind::Side,
+            Giver::Npc(npc),
+            vec![stage(
+                "ask",
+                vec![obj(Objective::Talk(npc), 1, None)],
+                Next::Done,
+            )],
+        );
+        q.repeat = repeat;
+        q.rewards = vec![
+            Reward::XpPct(0.1),
+            Reward::Xp(100),
+            Reward::Gold(50),
+            Reward::Item {
+                item: ItemRef::Material(leaf),
+                count: 4,
+            },
+        ];
+        q
+    };
+    let once = lab.quest(mk("t_once", Repeat::Once));
+    let daily = lab.quest(mk("t_daily_xp", Repeat::Daily));
+    let (db, zone) = lab.build();
+    let mut h = H::new(db, zone);
+    let a = h.join(0.0, 0.0);
+    set_level(&mut h, a, 50);
+    let full = f64::from(db.progression.xp_to_next(50)) * 0.1;
+    let n = h.npc_slot(npc);
+    for (q, want) in [(once, full + 100.0), (daily, (full + 100.0) * 0.45)] {
+        let before = (xp(&h, a), h.gold(a), h.materials(a, leaf));
+        h.op(a, QuestOp::Accept { quest: q });
+        h.op(a, QuestOp::Talk { npc: n });
+        assert!(h.done(a, q));
+        let got = f64::from(xp(&h, a) - before.0);
+        assert!((got - want).abs() <= 1.5, "{got} xp, want {want}");
+        assert_eq!(h.gold(a) - before.1, 50);
+        assert_eq!(h.materials(a, leaf) - before.2, 4);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Escort: walks while its owner is near, arrives; fails when left alone
 
@@ -1280,7 +1439,7 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
                 min: 10,
                 rank_le: Some(1),
                 time_left_mul: 0.0,
-                rewards: vec![Reward::Flag(top)],
+                rewards: vec![Reward::Flag(top), Reward::XpPct(0.1), Reward::Gold(9)],
             },
         ],
         pvp: None,
@@ -1292,6 +1451,7 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
     let mut h = H::new(db, zone);
     let a = h.join(0.0, 0.0);
     let b = h.join(1.0, 1.0);
+    set_level(&mut h, a, 60);
     assert!(h.w.start_event(e));
     assert!(!h.w.start_event(e), "already running");
     h.seconds(1);
@@ -1307,9 +1467,19 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
         NONE,
         "for everyone"
     );
+    let gold = h.gold(a);
     h.slay(a, m);
     h.seconds(2);
     assert!(!h.running(e), "the kill's score closed the second phase");
+    // A world event comes back, so its tier xp is multiplied by the band too; gold is not.
+    let tier = (f64::from(db.progression.xp_to_next(60)) * 0.1 * 0.45).round() as u32;
+    let kill_at_most = 200;
+    assert!(
+        (tier..tier + kill_at_most).contains(&xp(&h, a)),
+        "{}",
+        xp(&h, a)
+    );
+    assert!(h.gold(a) >= gold + 9);
     assert!(h.w.world_flag(won.0));
     let has = |h: &H, x: u16, f: FlagId| h.log(x).flags.has(f.index());
     assert!(

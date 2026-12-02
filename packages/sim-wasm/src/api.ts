@@ -153,8 +153,11 @@ export const ZONE_TRANSFER_WORDS = 2 + 8 + 8;
 /** Auto-walk (`client.md` §9.6): most waypoints of `zone_path`, and its flag for a route that ends at the goal. */
 export const ZONE_PATH_MAX_POINTS = 256;
 export const ZONE_PATH_REACHED = 0x80000000;
-/** Floats per gate of `zone_gates_ptr`: `[x, z, radius, target zone x, target zone z, side]`, and the most kept. */
-export const ZONE_GATE_FLOATS = 6;
+/**
+ * Floats per gate of `zone_gates_ptr`: `[x, z, radius, target zone x, target zone z, side, reached]` (`reached` 1 when
+ * the ground from the asked point leads to it), and the most kept.
+ */
+export const ZONE_GATE_FLOATS = 7;
 export const ZONE_GATES_KEPT = 16;
 
 /** The frame surface of the wasm `ZoneSim`. Pointers are byte addresses into `memory().buffer`. */
@@ -291,13 +294,16 @@ export interface ZoneSimHandle extends SimHandle {
    *  (`ZONE_PATH_REACHED`) set when it ends at the goal. */
   zone_path(fx: number, fz: number, tx: number, tz: number): number;
   zone_path_ptr(): number;
-  /** Writes the zone's gates at `zone_gates_ptr` (`ZONE_GATE_FLOATS` each); returns how many. */
-  zone_gates(): number;
+  /** Writes the zone's gates at `zone_gates_ptr` (`ZONE_GATE_FLOATS` each), reach from `(fx, fz)`; returns how many. */
+  zone_gates(fx: number, fz: number): number;
   zone_gates_ptr(): number;
+  /** After `zone_gates`: whether the ground it flooded also leads to (x, z). */
+  zone_reached(x: number, z: number): boolean;
   zone_transfer_ptr(): number;
   /** After a close with code 2: fills `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`); false when none came. */
   zone_transfer(): boolean;
   zone_cast(slot: number, target: number, generation: number, hasPoint: boolean, x: number, z: number): number;
+  /** Rolls on the first tick the hero may, within a short buffer; it has no `seq` yet: always 0. */
   zone_evade(dirX: number, dirZ: number): number;
   zone_potion(tonic: number): number;
   zone_pick_up(drop: number): number;

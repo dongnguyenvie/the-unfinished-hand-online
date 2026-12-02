@@ -551,14 +551,16 @@ impl CharacterStore for PgStore {
         seq: Option<u64>,
         s: &CharacterStateDto,
     ) -> Result<bool, DbError> {
+        // Not `faction`: the house is `rb_mod_social`'s (`set_faction`), and `s` holds it as the
+        // session loaded it, which may be older (§11.4).
         let r = sqlx::query(
             "UPDATE characters SET level = $4, xp = $5, gold = $6, skill_ranks = $7, \
              bonus_points = $8, stat_points = $9, attributes = $10, mastery_level = $11, \
              mastery_xp = $12, mastery_board = $13, loadouts = $14, world_tier = $15, \
              rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
-             journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
-             pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
-             hp = $31, resource = $32, played_s = $33, rest = $34, gems = $35, companion = $36, \
+             journey = $21, flags = $22, tally = $23, pk_mode = $24, pk_points = $25, \
+             pk_decay_s = $26, zone_key = $27, pos_x = $28, pos_z = $29, hp = $30, \
+             resource = $31, played_s = $32, rest = $33, gems = $34, companion = $35, \
              save_seq = COALESCE($3, save_seq), updated_at = now() \
              WHERE id = $1 AND lease_epoch = $2 AND ($3::bigint IS NULL OR save_seq < $3) \
              AND deleted_at IS NULL",
@@ -586,7 +588,6 @@ impl CharacterStore for PgStore {
         .bind(Json(&s.journey))
         .bind(&s.flags)
         .bind(Json(&s.tally))
-        .bind(s.faction.map(i16::from))
         .bind(i16::from(s.pk_mode))
         .bind(s.pk_points)
         .bind(i32::try_from(s.pk_decay_s).unwrap_or(i32::MAX))

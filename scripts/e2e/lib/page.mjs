@@ -1,6 +1,16 @@
 // Small helpers flows share: run code against a page's stores, and poll.
 import { sleep } from './stack.mjs';
 
+/** `promise`, or `undefined` after `ms` (the timer does not keep the process alive, and stops when the promise is done). */
+export function orTimeout(promise, ms) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms);
+    timer.unref();
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /** Runs `fn(stores, arg)` in the page; `stores` is `window.__debug.stores()` (economy, social, endgame). */
 export const stores = (p, fn, arg) =>
   p.dbg((d, a) => new Function('s', 'arg', `return (${a.src})(s, arg)`)(d.stores(), a.arg), {
@@ -17,6 +27,39 @@ export async function untilTrue(what, fn, { timeoutMs = 20_000, everyMs = 500 } 
     await sleep(everyMs);
   }
   throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
+}
+
+/**
+ * Resolves when the page's layout has stopped moving: the window size, the scroll and the boxes of the canvas and of every
+ * element with an id or a test id hold still for `quiet` frames in a row (about a tenth of a second), or after `maxMs`.
+ * What a fixed `sleep` after a resize, a panel opening or a camera view change stood for: it waits as long as the page
+ * moves and no longer. Resolves true when the layout settled, false when `maxMs` ran out (the checks after it say what
+ * is wrong, as they did after the sleep).
+ */
+export function settled(p, { quiet = 6, maxMs = 3000 } = {}) {
+  return p.page.evaluate(
+    ({ quiet: q, maxMs: max }) =>
+      new Promise((resolve) => {
+        const w = globalThis;
+        const t0 = w.performance.now();
+        let last = '';
+        let still = 0;
+        const frame = () => {
+          let key = `${w.innerWidth}x${w.innerHeight}@${w.scrollX},${w.scrollY}`;
+          for (const el of w.document.querySelectorAll('canvas, [id], [data-testid]')) {
+            const r = el.getBoundingClientRect();
+            key += `|${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
+          }
+          still = key === last ? still + 1 : 0;
+          last = key;
+          if (still >= q) resolve(true);
+          else if (w.performance.now() - t0 > max) resolve(false);
+          else w.requestAnimationFrame(frame);
+        };
+        w.requestAnimationFrame(frame);
+      }),
+    { quiet, maxMs },
+  );
 }
 
 /** Another player in `p`'s view, by name part (a `player` entity of the probe). */
@@ -36,7 +79,20 @@ export const seeOther = (p, name) =>
 export function hudOverlaps(p) {
   return p.page.evaluate(() => {
     const d = globalThis.document;
-    const box = (el) => el.getBoundingClientRect();
+    // The place name may give way (hidden, its box kept) under the Talk / Use button: the minimap above it is what counts.
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      const place = el.id === 'compass' ? el.querySelector('#place') : null;
+      if (!place || globalThis.getComputedStyle(place).visibility !== 'hidden') return r;
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: place.getBoundingClientRect().top,
+        width: r.width,
+        height: r.height,
+      };
+    };
     const shown = (el) => {
       const r = box(el);
       const s = globalThis.getComputedStyle(el);

@@ -244,8 +244,9 @@ pub struct ZoneSim {
     gates: Vec<f32>,
 }
 
-/// Floats per gate in `zone_gates_ptr`: x, z, radius, target zone x, target zone z, side.
-const GATE_FLOATS: usize = 6;
+/// Floats per gate in `zone_gates_ptr`: x, z, radius, target zone x, target zone z, side, and 1 when the ground
+/// from the asked point reaches it (0: across water or a wall).
+const GATE_FLOATS: usize = 7;
 const GATES_KEPT: usize = 16;
 
 impl ZoneSim {
@@ -769,11 +770,15 @@ impl ZoneSim {
         ptr(self.path.points())
     }
 
-    /// Writes the zone's gates at `zone_gates_ptr` (`GATE_FLOATS` each) and returns how many.
-    pub fn zone_gates(&mut self) -> u32 {
+    /// Writes the zone's gates at `zone_gates_ptr` (`GATE_FLOATS` each) and returns how many. Each says
+    /// whether a walker at `(fx, fz)` can reach it: a gate on ground cut off by water leads nowhere from
+    /// there. One flood of the zone per call (once per zone a walk crosses, not per frame).
+    pub fn zone_gates(&mut self, fx: f32, fz: f32) -> u32 {
         let Some(terrain) = self.client.terrain() else {
             return 0;
         };
+        let grid = terrain.collision();
+        let flooded = self.path.flood(grid, fx, fz);
         let mut n = 0;
         for (g, out) in terrain
             .gates()
@@ -786,9 +791,22 @@ impl ZoneSim {
             out[3] = g.target_zx as f32;
             out[4] = g.target_zz as f32;
             out[5] = f32::from(g.side as u8);
+            // A start off the ground (no flood) knows nothing: every gate counts as reachable.
+            out[6] = if !flooded || self.path.reached(grid, g.x, g.z) {
+                1.0
+            } else {
+                0.0
+            };
             n += 1;
         }
         n
+    }
+
+    /// After [`Self::zone_gates`]: whether its ground also leads to `(x, z)`. A later `zone_path` forgets it.
+    pub fn zone_reached(&self, x: f32, z: f32) -> bool {
+        self.client
+            .terrain()
+            .is_some_and(|t| self.path.reached(t.collision(), x, z))
     }
 
     pub fn zone_gates_ptr(&self) -> u32 {
@@ -841,8 +859,13 @@ impl ZoneSim {
         })
     }
 
+    /// Rolls on the first tick the hero may (`ZoneClient::send_action`), so it has no `seq` yet: 0.
     pub fn zone_evade(&mut self, dir_x: f32, dir_z: f32) -> u32 {
-        self.act(ActionOp::Evade { dir_x, dir_z })
+        self.act(ActionOp::Evade {
+            dir_x,
+            dir_z,
+            tick: 0,
+        })
     }
 
     pub fn zone_potion(&mut self, tonic: u8) -> u32 {

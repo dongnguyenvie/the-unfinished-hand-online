@@ -17,10 +17,7 @@
       "per_slot": 2,
       "level_div": 2
     },
-    "xp": {
-      "def_need": 0.9,
-      "level_mul": 0.25
-    },
+    "xp_pct": 0.08,
     "gold": {
       "per_need": 3.5,
       "def_need": 0.35
@@ -43,10 +40,7 @@
       "base": 3,
       "level_div": 3
     },
-    "xp": {
-      "def_need": 2.2,
-      "level_mul": 0.2
-    },
+    "xp_pct": 0.08,
     "gold": {
       "def_need": 2.5
     },
@@ -66,11 +60,7 @@
     "need": {
       "base": 1
     },
-    "xp": {
-      "base": 70,
-      "per_far": 0.25,
-      "per_level": 20
-    },
+    "xp_pct": 0.12,
     "gold": {
       "base": 40,
       "per_far": 0.08,
@@ -90,11 +80,7 @@
     "need": {
       "base": 1
     },
-    "xp": {
-      "base": 30,
-      "per_far": 0.2,
-      "per_level": 8
-    },
+    "xp_pct": 0.06,
     "gold": {
       "base": 20,
       "per_far": 0.07
@@ -114,11 +100,7 @@
     "need": {
       "base": 1
     },
-    "xp": {
-      "base": 120,
-      "per_far": 0.3,
-      "per_level": 25
-    },
+    "xp_pct": 0.15,
     "gold": {
       "base": 60,
       "per_far": 0.1,

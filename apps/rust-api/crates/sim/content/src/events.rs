@@ -253,8 +253,7 @@ pub struct Need {
     pub level_div: u8,
 }
 
-/// `round((base + per_need·n + per_far·far + per_level·L + def_need·def·n) · (1 + level_mul·L))`,
-/// `def` the target's xp (monsters) or value (materials), `far` the site's distance.
+/// `round(base + per_need·n + per_far·far + per_level·L + def_need·def·n)`, `def` the target's xp (monsters) or value (materials), `far` the site's distance.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Formula {
@@ -263,7 +262,6 @@ pub struct Formula {
     pub per_far: f32,
     pub per_level: f32,
     pub def_need: f32,
-    pub level_mul: f32,
 }
 
 /// A bounty template: the board fills a `bounty` quest's objective and rewards from it.
@@ -275,7 +273,9 @@ pub struct BountyDef {
     pub kind: BountyKind,
     pub target: BountyTarget,
     pub need: Need,
-    pub xp: Formula,
+    /// The share of `xp_to_next` at the character's level it pays, before
+    /// [`Progression::repeat_xp_mul`](crate::world::Progression::repeat_xp_mul).
+    pub xp_pct: f32,
     pub gold: Formula,
     /// Takes the gathered goods at turn-in.
     #[serde(default)]

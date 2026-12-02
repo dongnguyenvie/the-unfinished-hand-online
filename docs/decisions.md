@@ -1,5 +1,382 @@
 # Decisions
 
+## Bristlehog: quill roll and quill burst; a monster may have a second special (2026-12-03)
+
+The owner: the Bristlehog's skill does not fit it. Its one move was the plain `charge`: the hog trotted down a lane at
+13 m/s, its quills did nothing, and the telegraph's `shock` opened as a flat ellipse about 5 m in front of the body
+before the animal had moved.
+
+- **Quill roll**: the same `charge` row (damage, speed, distance and pause unchanged), drawn as a spiked ball that rolls
+  with its own speed, with a scratched track, paper dust and shed quills, and ends on its back for the `winded` pause.
+- **Quill burst**: a `slam` of 2.4 m when the target is within 2.2 m. It is in a new optional field, `near_special`, of
+  any monster row: a second special for a target the first is too far for. One timer serves both, so a monster does not
+  act more often. A new special kind would have repeated the slam. `linnet_duelist` (a story duel) keeps the roll alone.
+- **The zone is what is drawn, for every monster.** A charge's hit reached behind its start and past the drawn end of its
+  lane; the lane is now that much longer and the hit is the same rectangle. A slam hit round the body even when a blow had
+  pushed it out of the drawn circle; it now hits the circle.
+- **The client names the poses.** The wire already tells when a special begins, how long it winds up and when a charge ends
+  winded; `pencil-moves.ts` reads the rest from the figure. No wire, rules or render contract change.
+- **Only the `bristlehog` figure has the new drawing.** Scrawlhorn, Paperwasp, the Old Hog and the Study of the Road keep
+  the generic shock on their lane, which has the same fault: a later task.
+- **Danger** (level 40 test fight, avatar standing at 1.2 m for 600 s): 27.1 → 28.0 damage a second for a normal hog,
+  124.2 → 122.2 for an elite. Beyond 3.5 m nothing changed.
+- `CONTENT_FORMAT_VERSION` 38 (`MonsterDef.near_special`).
+
+## A zone save never writes the house; the lease reads it from its owner (2026-12-03)
+
+A house joined in the game did not last. `POST /mmo/houses/sort` writes `character_houses` (`rb_mod_social`) and its
+copy `characters.faction` while the character is in a zone; the session kept the house it had loaded (none), and its
+next save wrote that back over the copy. Sorting again then refused (the row exists), and quests, PK and wars read no
+house.
+
+- **The save's `UPDATE` leaves `characters.faction` alone.** Writers are the create (none) and the social module
+  (`sort_house`, `change_house`), plus the repair below. Epoch and seq fencing are unchanged.
+- **The lease takes the house from `character_houses`** and rewrites a copy that differs. Migration
+  `20261203120000_social_house_repair.sql` fills in erased copies once; a server from before this change that saves
+  after it is covered by the lease.
+- **Reputation goes only to the house the session loaded**, so a late save from before `change_house` does not give
+  the new house the old one's reputation.
+- **A running zone is not told.** Quests, PK, wars and the cloak follow at the next zone change or sign-in (the house
+  panel says so). A new room message and a sim path for a mid-session house change were not worth building. The node's
+  house chat follows the newer record too.
+
+## Critique Notice: a house is required, and the reply is fought at the Standing Stones (2026-12-02)
+
+A player delivered the letter and did not know what came next: the journal said only "Carry on", the `reply` kills had
+no area (against pk-and-war.md rule 2) and a player with no house could take a quest whose kills need two houses.
+
+- `critique_notice` now requires `house_is` sepia or graphite (before: not chalk). The requirement is read only when
+  the quest is accepted, so a quest already held stays.
+- `reply` is in `standing_stones` (a war area). A holder part-way keeps the count; further kills count only there.
+- The journal phrases `carry`, `kill_player`, `contribute` and `reputation` objectives, and shows no count for a house
+  war's 65535.
+
+## Repeatable quests pay less xp: the board pays a share of the level, repeatables fall by level band (2026-12-02)
+
+The owner: quests level players too fast, and there should be more grinding. The warden's board was the main leak: its
+formulas grew with the level and the count, so a cull was worth about 45 % of a level at every level, with no limit a
+day. The other repeatables paid the same share at 95 as at 20. Rules: mmo.md §12.6b, grind.md §1.
+
+- **The board pays `xp_pct`** of the level at which the bounty is taken: cull and gather 0.08, elder 0.12, scout 0.06,
+  delve 0.15. Gold is as before. Design text said 3 bounties a day; five pay xp, later ones pay gold only.
+- **One multiplier table, not a row per band.** `repeat_xp.bands` in `progression.json` covers bounties, quests with a
+  `repeat` and event tiers: 1.0 / 0.7 / 0.45 / 0.3 / 0.15 for 1–19 / 20–44 / 45–69 / 70–84 / 85–99. A full day sums to
+  about 1.35 / 0.86 / 0.57 / 0.29 levels from 20 up (it was about 2.4 at every level) against targets of 1.2 / 0.8 / 0.5 /
+  0.25; without the party sitting it is within 6 % of them, so the values were not tuned further.
+- **The limit is a daily character counter** (`board_xp_today`), which the quest log already saves and resets at 00:00
+  UTC: no migration and no wire change. The journal's bounty rows already carry the xp, so the server sends what will be
+  paid (0 after the limit) and the board says why.
+- **Old saves.** A bounty pays the smaller of its stored xp and the rule's share at the hand-in. One taken at 19 and
+  handed in at 20 therefore pays the 20–44 share.
+- **Flat event xp became a share.** Spillover paid 80/200 and the Inkwell 150/300, up to 46 % and 69 % of level 5. They now
+  pay 0.02/0.05 and 0.04/0.08 of a level: less than before up to about level 25, and 1 to 3 % of a level more above it. The
+  Gutter's 2000 and the notice's 300 stay flat (they are small at their levels) and take the multiplier.
+- **Nobody is stuck.** With the story, its side quests and the kills they ask for, the main story's gates leave 9.0 (level
+  4), 2.7 (5), 1.7 (6), 5.6 (7), 9.4 (9) and 0.8 (10) minutes of hunting by the model of `pace.rs`. The story alone leaves 10.3
+  at level 4 and 12.0 at level 9.
+- `CONTENT_FORMAT_VERSION` 37 (`BountyDef.xp` is `xp_pct`, `Progression.repeat_xp`).
+
+## Auto-walk skips gates on cut-off land; The Hips' walk cairn moved ashore (2026-12-02)
+
+The owner: the main quest `m6_09_not_him` marks a spot across the sea from Hearthmere, and auto-walk never got there.
+The hero walked to the gate nearest in a straight line, Hearthmere's west gate at (-510, 256), which stands on an
+islet of about 25 000 m² cut off by water; the walk stopped at the shore. A probe of the 49 overworld zones found
+gate pairs that cannot reach each other in 26 of them (islets, and zones split in two such as Kilnside, Umber
+Orchards and The Hips).
+
+- **The terrain is not changed.** A causeway to each islet would have to be cut in the Rust world generation and in
+  the vendored `pencil/vendor/world/world.js` the client draws water from, and the vendored files stay close to the
+  reference. Removing the gates off the main land was also refused: in a split zone that cuts off a half whose areas
+  are reached through those gates.
+- **Auto-walk asks which gates the hero can reach.** `zone_gates(fx, fz)` floods the collision grid once from the hero
+  and adds a reach flag to each gate (`ZONE_GATE_FLOATS` 6 to 7).
+- **The route is over pieces of land, not zones.** Knowing only this zone's reach is not enough: the gate one zone nearer
+  may lead to the wrong side of the next zone's water. Every walk from a zone's waystone to every fixed area of another
+  zone (4 848) was simulated: 54 % arrived with the nearest-gate choice, 83 % with unreached gates skipped, all of them with
+  a route over lands. The client has no terrain of the other zones, so which land a gate stands on and leads to is a small
+  generated table (`apps/web/src/features/mmo/zone-land.ts`, 3 characters a gate) that `world_walk` keeps in step.
+- **The flood fills row by row:** a stack of one cell per stretch of a row, not per cell, so the wasm memory of a phone
+  does not grow by megabytes for it.
+- **A world-walk test.** `crates/sim/world/tests/world_walk.rs` labels each zone's land pieces and walks from
+  Hearthmere's town through gates as a player would. It found `hips_walk_cairn` (an explore quest) on The Hips'
+  east half, whose gates lead only off the world: the cairn moved to (2908, 2972) on the reachable half.
+  `quest_areas` missed it because it accepts ground reached from any gate.
+
+## A phone is played as it is held: upright by default, rotated mode and the rotate hint removed (2026-12-02)
+
+The owner: most players hold the phone upright, and a full-screen "turn your phone" card with two choices (Xoay ngang,
+Chơi dọc) before the title was one more tap in front of every first visit, plus the largest block of code and CSS in the
+phone layer (the game drawn turned inside an upright page, its hand-over, reload on a turn, its own keyboard and
+standalone-gap rules). **Supersedes** "Rotated mode is the game in a turned frame of itself" (2026-11-30), "Rotated mode
+reloads on a real turn" (2026-12-01), "The rotate screen dressed as the title screen" and "The rotate screen's Xoay ngang
+/ Chơi dọc show at once" (2026-11-30), and the rotate hint decisions of 2026-11-30 (rotation lock card, in-app card).
+Spec: client.md §9.5 (Orientation, Upright).
+
+- **A touch phone plays as it is held.** Upright it opens straight into the upright layout (no hint, choice or tap);
+  sideways, the landscape HUD. Nothing asks the system for an orientation: the manifest's `"orientation": "landscape"` is
+  gone and there never was a `screen.orientation.lock`.
+- **`body.upright` stays, always on in touch mode** (`touch-mode.ts` sets it with `body.touch`), rather than rewriting
+  ~190 `body.touch.upright` selectors to `body.touch`. Every upright rule already sits in a
+  `@media (orientation: portrait)` block, so the class decides nothing by itself; dropping it would change the
+  specificity and the order of those rules against the landscape ones for no gain.
+- **Turning is a viewport change.** CSS media queries swap the HUD, the canvas `ResizeObserver` and `resize` re-size the
+  view (the camera and view distance follow the aspect alone), open sheets and chat stay, and a finger held on the stick
+  is released by the `(orientation: portrait)` change (the hero stops). The iPhone app's bottom gap is re-measured on
+  `resize` / `orientationchange` as before.
+- **The old key is cleared, never read.** `app/legacy-rotated.ts` runs first in `main.ts`: it removes `mmo.rotated` and
+  the `mmo-rotated*` window name. An old host page still open in a tab (its frame named `mmo-rotated`) replaces the top
+  page with the plain game once. There is no service worker and the assets are hashed, so no cached page can trap a
+  player. The privacy page no longer lists the key (it is removed, never written), the site's touch line is reworded.
+- **Open in a browser / copy link are deleted with the rotate card.** The install guide already carries the in-app
+  browser note first ("Mở bằng Safari / Chrome", offered on the title and from Settings), so a second small line would
+  only repeat it.
+- **Kept:** #365's phone typing (the keyboard-aware chat); only the rotated-mode keyboard special case went.
+
+## Phone: Attack always attacks, Talk / Use is a button of its own (2026-12-02)
+
+The owner, playing on a phone: near a person the Attack button turned into Talk, so fighting beside an NPC and doing
+quests was very hard. The prompt shows within about 4 u of any NPC and in range of a quest object, whatever the target
+or the fight, and `attack()` talked first whenever it showed. Client only (no wire, no `content/`).
+
+- **Attack never changes.** Sword icon, label and action are fixed; the swap code and `.talk` / `.i-talk` styles are
+  gone. It does nothing while a dialogue is open.
+- **Talk / Use is a second, smaller button** (`touch-use`, 44 px at least) above skill 4 in the empty column under the
+  minimap (above skill 3 beside next target when upright). A reserved place: no control moves for it and none sits there
+  when it is hidden. Dimmed while the hero fights (`hud.fight`, from damage events and a live monster target), still live.
+- **The pick** (`npc-pick.ts`, pure, no allocation, shared with E): a person with a quest for this player before one
+  with none, unless the hero is right beside the one with none and the quest person is clearly farther. Hysteresis keeps
+  the named one while the hero stands on a boundary. Companions stay out.
+- **Acts on the press.** Attack, next target and evade act on the finger's press and Talk / Use on its lift (a dialogue
+  that opens under a finger still down would take that lift), through `world/quick-tap.ts`, so a tap beside a finger on the
+  stick is not lost; a click with no press before it (keyboard, screen reader) acts as before. 44 px is the floor at every
+  phone size, and the button shifts clear of the evade button on the shortest screens.
+- **The full HUD on the shortest screen.** With the compact HUD off at 667x290 the minimap and its place name reach down
+  to the button's column: there the button sits 1 u lower (clear of skill 3 by 3 px) and the place name is hidden, not
+  removed, while the button shows. Found by `pnpm e2e touch-use` ("The full HUD" step, every size).
+- **Phone sign-in card, upright (2026-12-02).** Upright was hidden behind the rotate hint until now. The title (51 px at
+  390 wide, three lines) is 32 to 46 px (two lines), and the links under the form (Forgot password?, Back to sign in)
+  are 40 px tall like the other title-card links; the create card fits 390x844 again.
+- **Not built:** a bigger prompt plate rework (see the PR's list).
+
+## A dungeon door takes an avatar only after it stands still in it (2026-12-02)
+
+The owner: walking to an NPC threw the hero into a dungeon. Spec: [mmo.md](specs/mmo.md) §7.1.
+
+- **The cause.** Dungeon doors are built on road crossings (`build_site_at`), and stepping into the door's 4-unit
+  circle transferred at once. The roads lead to the NPCs, so the hand-walked road and auto-walk's route both crossed
+  doors: in `(0, 0)` the door at `(0, -254)` lies on the road from the south gate to Hearthmere. Since every door
+  dungeon now has monsters, a stray entry is a fight the player did not ask for.
+- **The fix: 2 s standing still.** The door starts a wait when the avatar is in it with no move input and has not
+  moved more than `RECALL_SLACK`; the wait goes in after `DOOR_STILL_S` and any move cancels it. Movement is read from
+  the position as well as the input, so any walk that moves the avatar cancels it. Level
+  and chapter refusals run at the notice (0.4 s), not on a walk-through, so passing a locked door shows nothing.
+- **What else holds the wait.** Fighting on the spot in a door is not asking to go in, so the 2 s start once the hero is
+  out of combat (the paid jump's rule). The channel of a paid jump started in a door ends in the jump, not in the
+  dungeon. A hero whose link is lost stands still because nobody moves it: the door leaves it alone until it steps out
+  and in again. So a door is no longer a way out of a fight.
+- **Not chosen:** moving the doors off the roads (changes the world's look and every site layout), an
+  `Interact` to enter (a new client action and hint), or routing auto-walk around doors (hand walking still trips).
+- `DoorWait` is event kind 49 with `Owner` scope; `ZONE_WIRE_FINGERPRINT` is bumped to …001e. Server and web deploy
+  together.
+
+## Player mails name the game; the code screens say to check Spam (2026-12-02)
+
+The sign-in code came from a mail domain shared by several products, with a subject that did not name the game, and
+Gmail put it in Spam.
+
+- **Every player mail** (`otp-code`, `data-export-ready`, `email-changed-notice`, and the phone-code and
+  phone-change SMS) starts its subject and body with "The Unfinished Hand" and ends with it. The sign-in mail has the
+  code large in the HTML, its lifetime, "ignore it if you did not ask", no link, no image, no tracking; the code is
+  never in the subject. The templates have no generator: they are edited by hand (`manifest.json` is unchanged, the
+  keys are the same). `MAIL_FROM` examples read `"The Unfinished Hand <no-reply@example.com>"`.
+- **Message-ID** uses the sender's domain (`SmtpMailer::build`); lettre would use the machine hostname, a container id.
+  `Date` is set by lettre. A unit test covers both and the quoted display name in `From`.
+- **Web:** the code screens (email code, reset-password code, account email change) carry `mmo.otp.spamHint` (sender
+  name, look in Spam, "Not spam"). There is no "send again" control, so none was added; the line sits under the button.
+- The mail domain, DKIM/SPF/DMARC and the real `MAIL_FROM` are deploy settings, not in this repository.
+
+## e2e runs: where the time went and what was changed (2026-12-02)
+
+The owner: `pnpm e2e <flow>` keeps getting slower and workers wait for it. The runner now prints and writes where a run's
+time goes ([debug-kit.md](debug-kit.md) "Run timing"); the numbers are in [performance.md](performance.md) "e2e run time".
+No assertion was dropped or weakened. The causes, by size:
+
+- **Flows that could not pass in time.** `pk-duel`'s fight between two geared heroes had a 150 s limit and a duel between
+  heroes with 2 000 life takes longer than that (it failed on the first and the second run). It is now Aria (geared) against
+  Dex, a level 10 hero with no gear, the lowest level the zone takes; the fight ends in seconds, with the same checks. The
+  steps after it had never been reached in a run since: their spawn geometry (a monster spawns on the nearest free spot,
+  which two heroes beside it push a unit or two; a sproutling then wanders) and a teleport that was not waited for made
+  them flaky: the monster is now a training dummy, spawned again until it is the nearer one, and the teleports are waited for. The "nobody was hurt" check read the hit points only while the duel was on: a duel that ends
+  inside one poll was a false failure, and the last look is now counted.
+- **A fixed wait on a refused op.** `lib/story.mjs` sent fractional positions; the game server refuses them (`expected i32`)
+  and the flow waited out its timeouts (`story-ch1` took 180 s on one quest, and failed on the second run after 240 s).
+  `Debug.op` rounds `x` and `z` for every flow.
+- **`/debug/otp` hashed up to a million candidates in a debug build**: 0.8 to 3 s on every sign-in of every flow. The search
+  is split over the cores and the hash crates are optimised in the dev profile (`[profile.dev.package.sha2]` and others,
+  as `rsa` already was); it takes 10 to 100 ms. Kit code only: `rb_app`'s `debug-tools` feature.
+- **A 61 s wait for a cooldown** (`auth`, the same address asked for a code twice): the kit lifts it with
+  `POST /debug/otp/cooldown`. The resend cooldown itself is the API's and is unchanged.
+- **Fixed sleeps in the shared helpers** (`lib/story.mjs`: after a key, a click, a teleport, a choice) wait for the page's
+  answer instead; `settled()` stands for the sleeps after a resize in `mobile`. Sleeps that are the measurement, and ones
+  that prove something does **not** happen (the install guide that must not open again), stay. A sleep that stood for a
+  banner going away is not a layout settling: the pet strip's stay (a first attempt failed there).
+- **Start-up** runs the containers, the Rust build, vite and the browser side by side and starts the API and the game
+  server together (they need Redis, not each other); Postgres is waited for over TCP, which dropped a 1.5 s sleep.
+- **Generated files.** A run never rebuilt the wasm or the content tables, so it could test the browser's old sim against
+  a new server. It checks them first (by modification time, and by content for a file only touched) and runs
+  `pnpm generate` when stale. A few milliseconds when nothing changed; it rebuilds when in doubt.
+- **Several flows on one stack** is opt-in (`SHARE_OK` in `scripts/e2e/run.mjs`): flows that make their own accounts and
+  heroes and leave nothing a later flow reads. A hero whose page closed lingers in its room for a while, and `warp` moves
+  the room clock, so a flow that counts what is around or reads the clock does not share.
+- **`mobile` in parts** (`--part visitors,phone,pc,pets`), the full run still the default.
+- **Not done, listed in the PR:** `story-ch1` still plays 22 quests (about 100 kills of 2.4 s each: a kill takes that long
+  whatever the gear or the cast rate); `zone-change`, `soak`, `power`, `perf-bench` and the others that measure keep their
+  waits; `intro-video` records.
+
+## Sound lost after coming back to the iPhone home-screen app (2026-12-02)
+
+The owner, with #355 live: one launch has sound and music, a later return to the app has none. No iPhone was at hand
+again: the cause is from WebKit's bug list and source, the repair is tested on a fake `AudioContext`
+(`pnpm --filter web test:audio`). Web only (`shared/audio/engine.ts`, and a `reboot` in the vendored synth).
+
+- **Likely cause: the context comes back `running` and dead, and every path of ours returned early on `running`.**
+  WebKit [263627](https://bugs.webkit.org/show_bug.cgi?id=263627) and
+  [276016](https://bugs.webkit.org/show_bug.cgi?id=276016): after the app was in the background the state is `running`
+  and `currentTime` stands still; suspend and resume, or a new context, bring it back.
+  [291892](https://bugs.webkit.org/show_bug.cgi?id=291892) is the same symptom in a home-screen app, now and then.
+  [281566](https://bugs.webkit.org/show_bug.cgi?id=281566): a `resume()` that never settles after a return.
+- **Our own suspend rarely ran there.** iOS makes the context `interrupted`, or freezes the page, before the 0.4 s timer,
+  and the timer only suspended a `running` one. It now suspends an `interrupted` one too.
+- **The clock is the proof, not the state.** The schedule timer that already ran checks it; no new timer, nothing per
+  frame, nothing while hidden or muted. The steps are in [audio.md](audio.md#architecture).
+- **The last wanted state wins.** A `suspend` under way no longer hides the need to `resume`, and one that settles after
+  the return (or a `resume` after the hide) is undone.
+- **A new context only inside a gesture, at most 3 per return.** The music's and the sounds' next times belong to the old
+  clock and start over: kept, the new context would have been without music until it was as old as the old one.
+- **Music alone missing** has no cause of its own in the code: the schedule jumps to now when it is more than 1 s behind.
+- **Rotated mode needs nothing:** a frame shares the page's visibility, gets the touches itself, and WebKit's
+  `audioSession.type` is the page's. From reading, not from a phone.
+- **Not covered:** a context whose clock moves and that stays silent after one suspend and resume. The page cannot hear
+  that. [291892](https://bugs.webkit.org/show_bug.cgi?id=291892) has iOS 26.0 and 26.1 reports where home-screen apps
+  get no sound at all after the first launch, whatever the page does, and one that says iOS 26.2 fixes it.
+
+## Phone chat: Enter sends, and the sheet sits on the keyboard (2026-12-02)
+
+The owner (iPhone, home-screen app): "improve the UI when messaging; the Enter key should send the message at once;
+study mobile messaging UI/UX, because the keyboard shows up and covers things". Web only; spec:
+[client.md](specs/client.md) §9.5 ("Chat and the keyboard", "Rotated mode"). It supersedes the rotated-mode copy of the
+field that PR #356 added (its commit is kept and built on). No phone was at hand: see "Not tried" below.
+
+**Why Enter did not just send.** The Send button was `disabled` while the draft signal was empty, and a form whose
+default button is disabled does not submit at all, so the Return key (implicit submission) did nothing whenever the
+signal was a beat behind the field. It was: the signal is written from `input`, and a phone's keyboard fills the field
+at the Return itself (an autocorrect, a QuickType suggestion, the last Telex syllable still marked), and Android's
+keyboard reports Enter as keyCode 229 while it composes. Nothing read the field's real value, and nothing handled
+composition. The send now goes through `chat-send.ts` (pure, unit tested):
+
+- Enter is handled in `keydown`, explicitly; the field's own `value` is read at the press (and a touch send waits one
+  task, so a commit that comes right after the key lands first); the Send button is never `disabled` (it is pale, and
+  does nothing on an empty field).
+- **A desktop IME's Enter that only confirms a composition does not send** (`isComposing`, keyCode 229, or between
+  `compositionstart` and `compositionend`: Safari reports that Enter after `compositionend` with `isComposing` false
+  and keyCode 229). **A phone's Return key always sends**: it is labelled Send (`enterkeyhint="send"`), the value
+  already holds the syllable still marked, and Android sends keyCode 229 for any key while composing.
+- **Never twice:** a keydown, a `beforeinput` line break and a `submit` can be one press; one guard (a send on its way,
+  250 ms since the last) lets only the first through. A late `compositionend` or `input` repeating the line just sent
+  is dropped, so the line does not come back in the field.
+- After a send: the field clears, keeps the focus (the keyboard stays), the log follows the newest line. Enter on an
+  empty field, the keyboard ✕ and a tap outside the sheet close the keyboard.
+
+**The keyboard.** On iOS (and Chrome for Android since 108) the keyboard does not resize the page: the layout viewport
+keeps its size, the visual viewport shrinks and may pan. `interactive-widget` is not an answer (Safari ignores it, and a
+home-screen app too). So `chat-keyboard.ts` reads `visualViewport` (feature detected, `resize` and `scroll` events, no
+per-frame work) while the chat field has the focus, and sets `--vv-top`, `--vv-h`, `--kb-b` and `body.kb-up` /
+`body.kb-compact`. Rules adopted from Messages, WhatsApp, Messenger and Zalo, and from landscape mobile games' chats:
+
+1. The composer is the last thing above the keyboard, always visible, one row (channel, field, pin, Send); the log is
+   above it and shrinks, newest line at the bottom, never the reverse.
+2. A messenger's keyboard stays up after a send; leaving it is deliberate (Return on an empty field, a tap outside, a
+   close button).
+3. In landscape there is room for the composer and two or three lines only (a phone's landscape keyboard leaves
+   120 to 180 px): the title and the tabs fold; the log keeps what height is left. An upright-size screen keeps the
+   whole sheet over the keyboard.
+4. The game is not paused or hidden more than it must be; the page never scrolls: the sheet follows the visual viewport,
+   and when the keyboard closes the page's scroll is put back to 0.
+5. Targets are 44 px, the field is 16 px (iOS zooms the page for a field under 16 px).
+
+**Rotated mode.** The keyboard belongs to the phone, which is upright; only the frame is turned with CSS, so the keyboard
+opens across the sideways game, and a frame's `visualViewport` knows nothing of it. So the host (the one page that knows)
+shows an upright composer right above the keyboard, over what #356 had: the channel, the text being typed with a caret,
+Send and hide-keyboard buttons, and the chat's last two lines. The field in the frame keeps the focus (a cross-frame
+`focus()` inside a tap is not reliable on iOS), so suggestions, Vietnamese input and Return work as anywhere; the Send
+button submits the frame's own form, the same path as Return. **Not chosen:** an in-game keyboard (no Vietnamese input, no
+suggestions); a second input in the host (focus, and the text copied back).
+
+**Not tried on a real phone:** everything above was checked in headless Chrome with a faked, shrunken visual viewport and
+a drawn keyboard slab, and with unit tests of the decisions. iOS Safari's own order of events at a Return with marked
+text, the pan it adds, and the late `offsetTop` after the keyboard closes (an iOS 26 report) need a real phone.
+
+## The own hero does not stutter: rolls and running (2026-12-02)
+
+The owner: the roll on Space often rubber-bands, worse the more it is pressed; running fast stutters too; the client
+must feel good before it is strict. Measured first, with a real room and client over a simulated link
+(`game/room/tests/own_hero.rs`) and in the browser (`pnpm e2e own-hero`);
+[performance.md](performance.md#the-own-hero-rolls-and-running-2026-12-02) has the numbers. It changes the wire
+(`ZONE_WIRE_FINGERPRINT` …001d, `ZONE_RULES_VERSION` 3): **the server and the web ship together.**
+
+**What was wrong**
+
+- **Every press was predicted as a roll.** The predictor knew neither the 4 s cooldown nor a stun, so each press in the
+  cooldown drew 4.2 units the server never did. At 4 units the correction also jumped instead of gliding.
+- **The presses used up the action budget.** An evade was sent on each press (3 a second, burst 5), so a masher's good
+  one was often refused too, and 30 refusals in a minute flag a character (`action_spam`).
+- **The two sides rolled on different ticks.** The server ran an evade when it arrived, the client on its next input
+  tick. With jitter that is 1 to 4 ticks apart, and the replay then rolled a second time from the middle of the first.
+- **The room threw a late input away** and went on with the last one that was on time. Inputs that sit 1 ms past the
+  deadline are all late, so the hero ran the old way until one was on time: a turn could take a second. The lead
+  controller aimed 2 ms before the deadline, less than the jitter of a browser's timers, and takes seconds to recover
+  (3 % at most). This is the run stutter. **The server has no speed check that corrects a runner**: it walks the avatar
+  from its inputs, one a tick, so there was nothing to loosen there.
+
+- **The drawn hero stopped for a frame and then took a double step**, with no correction at all: the page drew exactly
+  one tick behind the tick that is due, and the worker's timer publishes it a few ms later. Where a frame fell in between
+  there was no newer frame to walk toward: 6.8 % of the frames of a run on a 120 ms link.
+
+**What it does now**
+
+- **One rule, both sides** (`skills::evade_ready`, `evade_start`, `evade_cooldown`). The client rolls, and sends the
+  evade, only when the server would take it: the cooldown from `OwnerState`, no dash under way, not stopped.
+- **The evade carries its input tick**, and the room runs it on that tick (a late one at once; a cast sent after it
+  waits with it). A roll still on its way when a delta comes is replayed from the next tick, not taken back; the
+  server's `Evade` event says when it started.
+- **Buffer, `EVADE_BUFFER` 0.25 s**, on the client and in the room's latch: a press shortly before the cooldown ends, or
+  during a dash, rolls on the first tick it may. Longer would roll after the player has changed their mind.
+- **Grace, `EVADE_GRACE` 0.15 s** (3 ticks, the half round trip of a 300 ms link): the server takes an evade that early
+  and adds what was left to the next cooldown, so ten cooldowns stay ten cooldowns.
+- **A late input counts as the newest one.** The hero turns a tick late. It is still one step a tick at the server's
+  own speed: a speed hack gains nothing (the room test of it is unchanged).
+- **`LEAD_MIN_US` 10 ms** (was 2): a fifth of a tick covers a browser timer and a slow frame. Only the server's copy of
+  the hero is that much later; the player's own is predicted.
+
+- **Frames are drawn 10 ms later and on the display's own clock** (`PUBLISH_MARGIN_MS` in `sim-clock.ts`, the rAF
+  timestamp in `engine.ts`). 0, 6 and 12 ms were measured: 6.1, 1.5 and 0.1 % uneven frames. 10 ms more on the 50 ms
+  a tick already takes is not felt; the steps are.
+
+**Reconcile thresholds** (`zone/predict.rs`)
+
+| Constant | Was | Now | Why |
+| --- | --- | --- | --- |
+| `SNAP_EPSILON` | 0.05 | 0.15, or half a tick's walk if more (0.19 on the best mount) | a turn one tick late is under it at any speed; smaller errors close by a tenth a reconcile (`DRIFT`) with no correction |
+| `DASH_EPSILON` | as above | 1.2 while a roll runs | one tick of a roll (1.1): a roll that starts a tick apart ends in the same place |
+| `SNAP_FAR` | 4 | 6 | more than a roll (4.2) and the walk of a slow round trip, so a refused roll glides back; a teleport is farther |
+| `SMOOTH_RATE` | 12/s | 8/s | a corrected step is spread over about 250 ms |
+
+A client whose tick runs behind the server's (a very short link) now goes on with its last input to the server's tick
+and compares there; it used to take the server's record and drop the drawn offset.
+
+**Not done:** a skill's own dash, knockback and the slow walk of a cast are still not predicted; they cost smoothed
+corrections, as before.
+
 ## Baked figure meshes, P2: every humanoid look drawn as meshes (issue 338, 2026-12-02)
 
 Phase P2 of issue 338, the drawing half: every humanoid look of P2's bake drawn from its part meshes behind P1's debug

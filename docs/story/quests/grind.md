@@ -42,10 +42,23 @@ band** or the dailies alone would level a 90 every day:
 | 70–85 | 0.5                                            | 0.6                            | 1.0–1.3      |
 | 85–99 | 0.25                                           | 0.5                            | 0.6–0.8      |
 
-In P1 the band is held by the rows themselves: every repeatable has one row per band (`r.d.errand_roll.b45`,
-`.b70`, `.b85`, each `level_ge(lo) & !level_ge(hi)`), and each band's row pays its share of that band's column. Zone
-dailies already sit in a band (their zone's). The sim-side cap (G4) is then a safety net against a content mistake,
-not the design. **Nothing caps kill xp.**
+**As built (2026-12-02)** one table holds the band, not a row per band: `repeat_xp.bands` in
+`content/progression.json` multiplies the xp of everything that comes back (board bounties, every quest with a
+`repeat`, scheduled-event tiers) by the character's level at the hand-in. Rows are written once, at their level 1–19
+worth. Gold, items and one-time quests are never multiplied.
+
+| Levels | Multiplier | A full day (L) | Without the party sitting (L) | Target (L) |
+| ------ | ---------- | -------------- | ----------------------------- | ---------- |
+| 1–19   | 1.0        | 0.6–0.9        |                               |            |
+| 20–44  | 0.7        | 1.33–1.36      | 1.23–1.25                     | 1.2        |
+| 45–69  | 0.45       | 0.86–0.87      | 0.80                          | 0.8        |
+| 70–84  | 0.3        | 0.57           | 0.53                          | 0.5        |
+| 85–99  | 0.15       | 0.29           | 0.26                          | 0.25       |
+
+A full day is the board's five paid bounties, the dailies and the house study, the Life Room sitting, all ten errands,
+three events at their best tier and a seventh of the weeklies, raids left out
+(`a_day_of_repeatables_is_worth_its_bands_share` in `crates/sim/world/tests/pace.rs`). The sim-side cap (G4) is not
+built. **Nothing caps kill xp.**
 
 ### The daily budget at a glance
 
@@ -59,7 +72,7 @@ registered letters, the Hanging and the war events.
 | ----------------------------------------------------------- | ------ | ---------------------------------------- | ----------- | ----------- | -------------- | ---------------------------------------------------------- |
 | [The Register](#the-register) (login)                       | 1+     | log in, 10 min active                    | 1 box       | —           | 0              | glint, Soot, Strong Tea, slips, Fixative; day-28 cosmetic  |
 | [Hours Kept](#hours-kept)                                   | 1+     | active time (AFK off)                    | 4 chests    | —           | 0              | glint, Rag/Fibre, Inlay Grain                              |
-| [Bram's Board](#brams-board)                                | 3+     | the town board                           | 3 bounties  | 15 min      | 0.09           | glint, materials                                           |
+| [Bram's Board](#brams-board)                                | 3+     | the town board                           | 5 paid bounties | 25 min  | 0.22           | glint, materials                                           |
 | [Zone dailies](#zone-dailies) (Re-ink the Walk, …)          | 2+     | the zone's town NPC                      | 1–2 of a pool | 10 min    | 0.08           | glint, zone materials                                      |
 | [The Errand Roll](#the-errand-roll)                         | 20+    | Errand Clerk at any Ink Post             | 10 links    | 30 min      | 0.20           | glint, caskets each 10th link, weekly milestones           |
 | [Ink Post Rounds](#ink-post-rounds)                         | 15+    | Postmistress                             | 3 letters   | 10 min      | 0.03           | glint (the best glint per minute in the loop), Post stamps |
@@ -117,8 +130,8 @@ templates `cull`, `gather`, `elder`, `scout`, `delve`, targets picked from the p
 | 2    | gather, cull                               | "Fourteen cider-blot rinds from the Orchards."                                                                                           |
 | 3    | elder, scout, delve (fallback scout, cull) | "The elder Bristlehog in the Court kennels." / "Read the stone at the Queen's Road procession." / "Clear the cellars under Umber Cross." |
 
-Three bounties a day count toward the cap (0.03 L each at 45–70; the band's row pays less higher up); a player may keep taking board
-bounties after the third for glint only. **Story tie:** Bram writes each notice himself; the `track` text has his
+The first five bounties finished in a day (reset 00:00 UTC) pay xp: 0.08 L a cull or gather, 0.12 an elder, 0.06 a scout,
+0.15 a delve, times the band's multiplier (§1; a cull is 0.036 L at 45–69). Later ones pay glint only, and the board says so. **Story tie:** Bram writes each notice himself; the `track` text has his
 voice ("{n} {name}. In {place}. Don't be clever about it.").
 
 ### Zone dailies

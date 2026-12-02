@@ -451,6 +451,9 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
       `character_flags` row (§16.3); a save that fails the shape checks (slots, ranges, duplicate uids) too
 ```
 
+- The `UPDATE` never writes `faction`: the academy house is `rb_mod_social`'s (§11.4), and the save holds it only as
+  the session loaded it.
+
 - `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
 - **Rows that travel once keep their order** (T1): market operations, mail claims, PK kills and cup points ride one
   save and no later one. If a later save were applied first, theirs would be dropped as stale while the later state
@@ -662,6 +665,13 @@ A gate area, a dungeon door, a waystone jump (reference `Zones`/waystones, now c
 action, a jail sentence, an arena match, or a drain. The sim raises `TransferOut { avatar, target: ZoneTarget,
 entry: EntryPoint }`; gates map to the neighbour zone and the mirrored gate point.
 
+A gate takes an avatar the moment it walks in. A dungeon door takes it only after it stands still in the door for
+`zones::DOOR_STILL_S` (2 s): doors stand on road crossings, and roads (and auto-walk routes to NPCs) run through
+them. After `DOOR_NOTICE_S` (0.4 s) still, the level and chapter checks run (a refusal turns it back as before) and
+the owner gets a `DoorWait` event; any move cancels the wait. A fight (a hit dealt or taken in the last 5 s) and the
+channel of a paid jump hold it: the 2 s start after them. A door does not take in an avatar whose link is lost: back in
+play, it steps out and in again, as after an arrival.
+
 ### 7.2 Sequence
 
 ```
@@ -792,7 +802,9 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
 3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
 4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
    cloud, shot, slam, guard, and the P26 volley, summon, burrow, frenzy, bulwark: telegraph event at windup start,
-   hit at the end; a `flee` monster runs its own loop in `ai`, never attacks and is never begun as a special)
+   hit at the end; a `flee` monster runs its own loop in `ai`, never attacks and is never begun as a special). A row's optional
+   `near_special` is tried when its own special is out of range, on the same timer. A charge hits only the lane and a
+   slam only the circle its telegraph drew
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
 6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,
@@ -875,7 +887,7 @@ assert), so a bump of either cannot reach the other. The fingerprint adds `CONTE
 | `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
 | `Chat` | S→C | channel, from character id, from (name, guild tag), text | from the room (say, yell) or the social bus; channel `Offline` answers a whisper to a character not online (tag `0x0B`) |
 | `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
-| `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
+| `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir, input tick}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
 | `ChatSend` | C→S | channel, target character id (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 (tag `0x0C`) |
 
 `Input` (C→S) is unchanged in layout: `move_xy` = stick or click-to-move direction, `aim` = facing, buttons =
@@ -1002,6 +1014,9 @@ class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `Z
 1 channel started, 2 paid and jumping; `value` the fare). `TransferRefused` code 3 is now `INSTANCE` (was "no waystone
 in reach") and gains `IN_COMBAT` (12) and `NO_GOLD` (13; `value` the fare). `ZONE_WIRE_FINGERPRINT` …0017.
 
+**As built (door dwell).** `ZoneEvents` kind `DoorWait` (49, owner: `flags` 0 cancelled, 1 started; `value` the
+milliseconds left before the avatar goes in, 0 when cancelled). No layout change; `ZONE_WIRE_FINGERPRINT` …001e.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1044,8 +1059,19 @@ which the encoder already is.
     measures stalls and snaps under jitter (docs/performance.md, "Remote entities under jitter").
 - **Own avatar prediction** (closes server.md §11 item 4 for zones): the client steps only its own avatar with
   `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
-  runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
-  are predicted; casts show the animation at once and wait for the server's hit events.
+  runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). The evade is
+  predicted; casts show the animation at once and wait for the server's hit events.
+- **Evade** (as built 2026-12-02, docs/decisions.md "The own hero does not stutter"): a press rolls on the first local
+  tick the server would take it (`skills::evade_ready`: cooldown, dash, stun), within `EVADE_BUFFER` (0.25 s; the time
+  stands still during a dash), or is dropped. Only then is the `Action` sent, stamped with that input tick. The room
+  keeps it until the tick and runs a late one at once; the sim takes it up to `EVADE_GRACE` (0.15 s) before the
+  cooldown ends, owed to the next one, and latches a refused one for `EVADE_BUFFER`. The replay places the server's
+  roll by the `Evade` event; until that or the refusal is in, the roll is replayed as starting on the next tick.
+- **Errors.** Up to 0.15 units or half a tick's walk (1.2 during a roll) the prediction goes on and closes a tenth of
+  the error a reconcile; up to 6 units the state is taken and the drawn hero keeps an offset that decays at 8/s; more
+  (a teleport) jumps.
+- **Late inputs.** The room runs the newest input at or before the tick: one that comes late replaces the one it
+  repeats, so a turn takes effect a tick late and never waits for the next input that is on time.
 - **Pursuit walk** (move to attack, as built): with the stick idle and `OwnerState` `PURSUIT` set, the predictor walks
   toward the target with the server's `pursuit_input` and `step_pursuit`. The target's position is the replica's
   newest frame, moved on by its replicated velocity for the ticks the client is ahead (8 at most). A moving stick ends
@@ -1293,6 +1319,10 @@ in the `faction` columns always means a house.
 - **House cup**: every quest, event score, rift clear and lawful war kill also gives **house points**; the season's
   house cup ladder (§14.6) is the sum per house; the winning house gets a season-long cosmetic and a small xp buff.
 - Drives house chat, the Faction PK mode (§15.1), territory wars (§15.7), house quest chains and dailies.
+- **Owner**: `character_houses` (`rb_mod_social`); `characters.faction` is its copy, written by sorting and changing
+  house, never by a zone save. The lease takes the house from the owner and restores a copy that differs. A running
+  zone is not told of a house joined: it applies at the next zone change or sign-in, and the house panel says so. A
+  save's reputation counts only for the house its session loaded.
 - Guilds: a guild may declare a house; then every member must be of that house (§11.3).
 
 ### 11.5 Sanctions
@@ -1539,7 +1569,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 | **Side quests** | `kind: side`, giver NPC, 1–3 stages |
 | **NPC chains** | `kind: chain`, `requires: quest_state(prev, done)`; same giver or a hand-off NPC; branching via `ByChoice` |
 | **Exploration** | `Discover`/`Reach` objectives (ports `discover.ts`: caches, standing stones, beacons, waystones); the reference's **Long Walk** (pay per new country) is an auto-given repeatable `explore` quest with `Discover(land)` |
-| **Bounties** | the warden's board (`bounties.ts`): a **template** quest family (`cull`, `gather`, `elder`, `scout`, `delve`) whose targets are filled at offer time by the ported offer functions (seeded by `hash(character, day, bounties_done)`) into the slot's counters and params |
+| **Bounties** | the warden's board (`bounties.ts`): a **template** quest family (`cull`, `gather`, `elder`, `scout`, `delve`) whose targets are filled at offer time by the ported offer functions (seeded by `hash(character, day, bounties_done)`) into the slot's counters and params. Its xp is a share of the level (`xp_pct`) when it is taken; the first 5 finished in a game day pay xp, later ones gold only (§12.6b) |
 | **Escort** | `Escort` objective + personal/party spawn + `fail_if` npc dead (§12.4) |
 | **Puzzle** | `Puzzle` / ordered `Interact` objectives (§12.4) |
 | **Co-op / raid** | `group: Party{min}` / `Raid{min}`, raid instance, boss `Killed` |
@@ -1552,6 +1582,12 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 
 `rb_sim_world::zone::systems::quests` runs at tick step 10 (after the spawner):
 
+- **Repeatable xp.** `progression.json` `repeat_xp.bands` multiplies the xp (flat and `xp_pct`) of bounties, quests
+  with a `repeat` and event tiers by the avatar's level: 1.0 to 19, 0.7 to 44, 0.45 to 69, 0.3 to 84, 0.15 to 99. One-time
+  quests, gold and items are paid in full. `repeat_xp.board` names the daily character counter (`board_xp_today`) that
+  holds the board's paid bounties of the day. At the limit the journal's bounty rows carry 0 xp, and so does the
+  hand-in. A bounty pays the smaller of the xp it was filled with and the rule's share at the hand-in, so one from an old
+  save cannot pay its old amount.
 - **State.** Per avatar a `QuestLog` (fixed, `Copy`, ≈ 4 KiB): 25 `QuestSlot`s (quest, stage, state active or
   ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
   bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
@@ -1635,7 +1671,7 @@ no cellar story instance.
 `rb_bin_content_gen` (runs in `pnpm generate`; its outputs are gitignored like the contract, the source JSON is
 committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
 reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
-quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; no chain of
+quest, and a bounty's share, ≤ k × `xp_to_next(level)`); the repeatable-xp bands cover every level; dialogue choices with actions have a server-checkable condition; no chain of
 `start_dialogue` node actions leads back to itself (it would recurse in the sim); text keys exist
 in `text/en.json`, and the translations match it (§18.4). `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
 `CONTENT_HASH` is the FNV-1a 64 of `content.bin`'s body, in its header and in `content-ids.ts`, and the client and
@@ -2562,7 +2598,8 @@ overflow forces a save).
 ### 16.3 Server authority and validation
 
 - The client sends intents only (`Input`, `Action`). The server moves the avatar from input (speed from the
-  avatar's `derived.move_speed`, collision grid), so speed and teleport hacks have nothing to send.
+  avatar's `derived.move_speed`, collision grid), so speed and teleport hacks have nothing to send. It never corrects
+  a fast runner: there is no position from the client to check.
 - Every `Action` is checked: rate (cast rate ≤ attack speed and cooldowns, potion cooldown, `evade` cooldown),
   range (target within skill range + 0.5, NPC within 4 units, drop within 2 units), line of sight for ranged casts,
   ownership (own drop, own items, item in the bag slot claimed), state (alive, not casting, not stunned), mode rules

@@ -12,9 +12,14 @@
           "level_ge": 25
         },
         {
-          "not": {
-            "house_is": "chalk"
-          }
+          "any": [
+            {
+              "house_is": "sepia"
+            },
+            {
+              "house_is": "graphite"
+            }
+          ]
         }
       ]
     },
@@ -58,6 +63,7 @@
                 "enemy_house": true
               }
             },
+            "area": "standing_stones",
             "count": 3
           }
         ],

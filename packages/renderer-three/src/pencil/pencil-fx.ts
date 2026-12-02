@@ -5,6 +5,7 @@ import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAM_FX } from './drop-beams';
 import { RANK_FX } from './rank-rings';
 import { GLYPH_FX } from './pencil-glyphs';
+import { QUILL_FX, QuillBook } from './pencil-quills';
 import { SkillSchedule } from './skill-schedule';
 import { TelegraphBook } from './pencil-telegraphs';
 import type { PencilEntity, Vec3 } from './pencil-types';
@@ -70,7 +71,8 @@ export type FxType =
   | 'laser'
   | (typeof GLYPH_FX)[number]
   | (typeof BEAM_FX)[number]
-  | (typeof RANK_FX)[number];
+  | (typeof RANK_FX)[number]
+  | (typeof QUILL_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -100,6 +102,7 @@ const FX_IDS: readonly FxType[] = [
   ...GLYPH_FX,
   ...BEAM_FX,
   ...RANK_FX,
+  ...QUILL_FX,
 ];
 
 export interface FxOpts {
@@ -253,7 +256,7 @@ const UP = Math.PI / 2;
  * The particle types the Graphics setting may thin out (fx density below 1): sparks, dust and motes. Areas, rings,
  * marks, beams and every telegraph are always drawn.
  */
-const THIN: readonly FxType[] = ['mote', 'leaf', 'spark', 'puff', 'bit', 'streak'];
+const THIN: readonly FxType[] = ['mote', 'leaf', 'spark', 'puff', 'bit', 'streak', 'scrap'];
 export function isThinFx(type: FxType): boolean {
   return THIN.includes(type);
 }
@@ -288,6 +291,8 @@ export class PencilFx {
   readonly casts = new SkillSchedule();
   /** The countdowns on the ground (pencil-telegraphs.ts). */
   readonly warns = new TelegraphBook();
+  /** Quills in the air and stuck in the ground (pencil-quills.ts). */
+  readonly quills = new QuillBook();
   /** The camera shake asked for since the view last took it (`shake`). */
   shakeAsked = 0;
   /** Hits drawn since the last step, for SPARK_HITS. */
@@ -438,6 +443,7 @@ export class PencilFx {
     // After the pool has stepped, so a stamp that comes due is drawn from its start.
     this.casts.step(dt, this);
     this.warns.step(this);
+    this.quills.step(dt);
     this.hits = 0;
     if (amb) this.ambient(dt, amb);
   }
@@ -449,6 +455,7 @@ export class PencilFx {
     this.lights.length = 0;
     this.casts.clear();
     this.warns.clear();
+    this.quills.clear();
     this.shakeAsked = 0;
   }
 
@@ -501,6 +508,7 @@ export class PencilFx {
       d[o + 15] = 0;
     }
     this.count = n;
+    this.quills.write(this);
   }
 
   /**
@@ -559,6 +567,27 @@ export class PencilFx {
     alpha: number,
     seed: number,
   ): boolean {
+    return this.along(type, x, y, z, half, aspect, 0, UP, color, alpha, seed, 0);
+  }
+
+  /**
+   * Like `upright`, a quad along an axis of its own (`yaw` about the vertical, then `pitch` up), turned about it to face
+   * the camera: a quill (pencil-quills.ts).
+   */
+  along(
+    type: FxType,
+    x: number,
+    y: number,
+    z: number,
+    half: number,
+    aspect: number,
+    yaw: number,
+    pitch: number,
+    color: Vec3,
+    alpha: number,
+    seed: number,
+    life: number,
+  ): boolean {
     if (this.count >= MAX) return false;
     const d = this.data;
     const o = this.count++ * FX_FLOATS;
@@ -567,18 +596,18 @@ export class PencilFx {
     d[o + 2] = z;
     d[o + 3] = half;
     d[o + 4] = this.T.get(type) ?? 0;
-    d[o + 5] = 0;
+    d[o + 5] = life;
     d[o + 6] = seed;
-    d[o + 7] = 0;
+    d[o + 7] = yaw;
     d[o + 8] = color[0];
     d[o + 9] = color[1];
     d[o + 10] = color[2];
     d[o + 11] = alpha;
-    // Axis mode, the axis pitched straight up.
+    // Axis mode.
     d[o + 12] = 2;
     d[o + 13] = aspect;
     d[o + 14] = 0;
-    d[o + 15] = UP;
+    d[o + 15] = pitch;
     return true;
   }
 

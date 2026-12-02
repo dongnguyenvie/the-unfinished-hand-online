@@ -992,7 +992,8 @@ pub fn journal(w: &ZoneWorld, slot: u16, done: &mut QuestBits, open: &mut QuestB
 
 /// The bounty board offers for avatar `slot` (§12.6).
 pub fn board(w: &ZoneWorld, slot: u16) -> [Option<Offer>; BOARD_SLOTS] {
-    bounty::offers(w, slot as usize)
+    let a = usize::from(slot);
+    bounty::offers(w, a).map(|o| o.map(|o| bounty::shown(w, a, o)))
 }
 
 /// The offers of the board avatar `slot` stands at (none anywhere else).
@@ -1000,20 +1001,21 @@ pub fn board_here(w: &ZoneWorld, slot: u16) -> [Option<Offer>; BOARD_SLOTS] {
     bounty::offers_here(w, usize::from(slot))
 }
 
-/// The bounties avatar `slot` holds, with what the board filled in: its offer slot is
+/// The bounties avatar `slot` holds, with what the board filled in and the xp they pay now: the offer slot is
 /// [`BOARD_SLOTS`].
 pub fn bounties_taken(w: &ZoneWorld, slot: u16) -> impl Iterator<Item = Offer> + '_ {
     w.quests(slot)
         .into_iter()
         .flat_map(|log| log.slots.iter())
         .filter(|s| !s.is_free())
-        .filter_map(|s| {
+        .filter_map(move |s| {
             let bounty = engine::def(w, s.quest)?.bounty?;
-            Some(Offer {
+            let o = Offer {
                 quest: s.quest,
                 bounty: bounty.0,
                 fill: s.fill,
-            })
+            };
+            Some(bounty::shown(w, usize::from(slot), o))
         })
 }
 

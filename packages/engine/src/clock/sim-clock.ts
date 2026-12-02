@@ -2,6 +2,12 @@
 import { CTRL } from '../shared/sab-layout';
 
 const SEQLOCK_TRIES = 4;
+/**
+ * A worker's timer wakes a few ms late and the net clock moves the epoch by up to 2 ms, so the frame of a tick is there
+ * a little after the tick was due. Drawing this much later keeps one on both sides; without it the hero stood for a
+ * frame and then took a double step, about one frame in 16 on a 120 ms link (docs/performance.md "The own hero").
+ */
+const PUBLISH_MARGIN_MS = 10;
 
 export class SimClock {
   private readonly offsetMs: number;
@@ -48,11 +54,11 @@ export class SimClock {
   }
 
   /**
-   * Fractional sim tick to render: one tick behind the newest due tick, so there is a frame on both
-   * sides. +Infinity (always the newest frame) until an epoch is known.
+   * Fractional sim tick to render: one tick and `PUBLISH_MARGIN_MS` behind the newest due tick, so there is a frame
+   * on both sides. +Infinity (always the newest frame) until an epoch is known.
    */
   renderTick(nowMs: number): number {
     if (!this.hasEpoch) return Infinity;
-    return (nowMs + this.offsetMs - this.epochMs) * this.ticksPerMs + this.epochTick - 1;
+    return (nowMs - PUBLISH_MARGIN_MS + this.offsetMs - this.epochMs) * this.ticksPerMs + this.epochTick - 1;
   }
 }

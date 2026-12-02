@@ -1820,6 +1820,59 @@ fn evade_dashes_with_invulnerability_and_a_cooldown() {
     assert_eq!(t.run(0.1).evades, 1);
 }
 
+/// Ticks until the next evade starts (the tick itself counted), up to 200.
+fn ticks_to_evade(t: &mut Arena, mut each: impl FnMut(&mut Arena, u32)) -> u32 {
+    for k in 1..=200 {
+        each(t, k);
+        t.w.tick();
+        if t.w.events().iter().any(|e| e.kind == ZoneEventKind::Evade) {
+            return k;
+        }
+    }
+    panic!("no evade in 200 ticks");
+}
+
+#[test]
+fn an_early_evade_is_taken_and_paid_for() {
+    let mut t = Arena::new("cleave");
+    let evade = ZoneCommandKind::Evade {
+        dir_x: 1.0,
+        dir_z: 0.0,
+    };
+    let mut total = 0;
+    ticks_to_evade(&mut t, |t, _| t.send(evade));
+    // Pressed every tick: each starts the grace (3 ticks) early and owes it to the next one, so
+    // ten cooldowns of 80 ticks stay ten cooldowns.
+    for _ in 0..10 {
+        total += ticks_to_evade(&mut t, |t, _| t.send(evade));
+    }
+    assert_eq!(total, 10 * 80 - 3);
+}
+
+#[test]
+fn an_evade_pressed_shortly_before_it_may_start_waits() {
+    let mut t = Arena::new("cleave");
+    let evade = ZoneCommandKind::Evade {
+        dir_x: 1.0,
+        dir_z: 0.0,
+    };
+    ticks_to_evade(&mut t, |t, _| t.send(evade));
+    // 8 ticks early: 3 of grace and 5 of waiting. 9 is too early, and the press is lost.
+    let press_at = |at: u32| {
+        move |t: &mut Arena, k: u32| {
+            if k == at {
+                t.send(evade)
+            }
+        }
+    };
+    assert_eq!(ticks_to_evade(&mut t, press_at(72)), 77);
+    // It owes 3 ticks, and the next one may start 3 early: 80 ticks apart.
+    t.send(evade);
+    assert_eq!(t.run(79.0 / 20.0).evades, 0, "long before it");
+    t.send(evade);
+    assert_eq!(t.run(0.1).evades, 1);
+}
+
 #[test]
 fn evade_cancels_the_cast_in_progress() {
     let mut t = Arena::new("cleave");

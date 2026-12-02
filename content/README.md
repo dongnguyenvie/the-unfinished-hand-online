@@ -276,7 +276,11 @@ calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes th
 `xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `waystone` is
 `{fare_per_zone, cast_s}`: a jump from away from a waystone costs `fare_per_zone × zone distance × level` gold after
 a channel of `cast_s` seconds (§13.8). The compiler writes both numbers to `content-story.ts`, so the map shows the
-same price. `cup` is
+same price. `repeat_xp` is the xp of everything that comes back (mmo.md §12.6b): `bands` (`[{levels: [first, last],
+mul}]`, every level once, `mul` in 0–1) multiplies the xp of bounties, quests with a `repeat` and event tiers (never
+gold, items or a one-time quest), and `board` (`{per_day, counter}`) is how many finished bounties a day pay xp and the
+daily character counter that holds them. The compiler writes the bands to `content-ids.ts` for the reward previews.
+`cup` is
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
 `{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
 
@@ -468,7 +472,8 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
 
 The client's copy of the quests (`content-story.ts`, not `content.bin`) also carries what the compiler works out for
 the words and the marks: a stage's `id`, an objective's `foes` (the monsters a kill counts or a collected material
-drops from, nearest the objective's area or the stage's spawns first, then by drop chance) and `near` (for a kill or
+drops from, nearest the objective's area or the stage's spawns first, then by drop chance), `enemyHouse` (a
+`kill_player` that counts only another house) and `near` (for a kill or
 collect with no `area`, the first area the stage spawns one of its foes in), and an area's `dir` (which of eight
 compass points it lies from its zone's town, `""` inside it).
 
@@ -545,14 +550,18 @@ burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier
   `hold`, `block`), and `flee` (params `life`, `r`, `speed`), a whole behaviour rather than a move: the monster never
   attacks, runs from the nearest avatar within `r` at `speed` × its speed once it notices one or is hit, and vanishes
   `life` seconds later (its `every`, `min`, `max`, `windup` and `mult` are unused). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
-  compiler writes `MONSTER_LOOK` for the client from it). `drop_unique: {unique, chance}` is a boss's own unique: each
+  compiler writes `MONSTER_LOOK` for the client from it). `near_special` (format 38, optional) is a second move of the same shape, used when
+  the target is outside the first one's `min`..`max` and inside its own (the Bristlehog's burst); the two share one
+  timer, each setting its own `every`. It needs `min` < `max`, is not a `flee` or a `bulwark`, and a `flee` monster has
+  none. `drop_unique: {unique, chance}` is a boss's own unique: each
   eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore. `spill: {chance,
 drips, gold: [lo, hi], mat, chests, gems: [lo, hi]}` is a treasure creature's loot and goes with a `flee` special: a
   hit from a player spills one drop for that player with `chance` (one of the row's `mats` with `mat`, else gold that
   scales like the normal gold roll), at most `drips` while it lives; each player who earns the kill gets the normal
   roll, `chests` chest rolls at its level and `gems` first-grade gems into the gem pouch.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
-  and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
+  (`need`), `xp_pct` (the share of the level it pays, at most `quest_xp_k`, times the `repeat_xp` band) and a gold
+  formula (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.
 - **Puzzles**: `{id, kind (order | toggle | plates | match | quiz), area, elements: [{object, at}] (≤ 32), solution,
 reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {len}}` (drawn per owner). `order`:

@@ -404,12 +404,9 @@ fn base_for(w: &mut ZoneWorld, slot: Option<SlotGroup>, level: u16) -> Option<It
         .copied()
 }
 
-/// Pays one reward at quest level `level`; `pick` chooses a `choose` reward.
-pub(crate) fn reward(w: &mut ZoneWorld, a: usize, r: &'static Reward, level: u8, pick: u8) {
-    reward_scaled(w, a, r, level, pick, 100);
-}
-
-/// [`reward`] with amounts times `mul_pct` / 100 (`per_counter`, `time_left_mul`).
+/// Pays one reward at quest level `level`; `pick` chooses a `choose` reward. Amounts are times
+/// `mul_pct` / 100 (`per_counter`, `time_left_mul`), and xp alone is also times `xp_mul`
+/// (repeatable xp, `Progression::repeat_xp_mul`; 1 for a one-time quest).
 pub(crate) fn reward_scaled(
     w: &mut ZoneWorld,
     a: usize,
@@ -417,14 +414,18 @@ pub(crate) fn reward_scaled(
     level: u8,
     pick: u8,
     mul_pct: u64,
+    xp_mul: f32,
 ) {
     let scale = |n: u64| n * mul_pct / 100;
     match r {
-        Reward::Xp(n) => progression::grant_xp(w, a, scale(u64::from(*n)), 0),
+        Reward::Xp(n) => {
+            let n = scale(u64::from(*n)) as f64 * f64::from(xp_mul);
+            progression::grant_xp(w, a, n.round() as u64, 0);
+        }
         Reward::XpPct(p) => {
             let need = f64::from(w.db.progression.xp_to_next(w.avatars.sheet[a].level));
-            let n = (need * f64::from(*p) * mul_pct as f64 / 100.0).round() as u64;
-            progression::grant_xp(w, a, n, 0);
+            let n = need * f64::from(*p) * mul_pct as f64 / 100.0 * f64::from(xp_mul);
+            progression::grant_xp(w, a, n.round() as u64, 0);
         }
         Reward::Gold(n) => gold(w, a, scale(u64::from(*n)).min(u64::from(u32::MAX)) as u32),
         Reward::Item { item, count } => give(w, a, *item, scale(u64::from(*count)) as u32),
@@ -464,12 +465,12 @@ pub(crate) fn reward_scaled(
         Reward::Boon(b) => discover::grant_boon(w, a, *b),
         Reward::Choose(list) => {
             if let Some(r) = list.get(usize::from(pick)).or_else(|| list.first()) {
-                reward_scaled(w, a, r, level, 0, mul_pct);
+                reward_scaled(w, a, r, level, 0, mul_pct, xp_mul);
             }
         }
         Reward::Chance { pct, reward } => {
             if w.quests.rng.below(100) < u32::from(*pct) {
-                reward_scaled(w, a, reward, level, pick, mul_pct);
+                reward_scaled(w, a, reward, level, pick, mul_pct, xp_mul);
             }
         }
         Reward::PerCounter {
@@ -479,7 +480,7 @@ pub(crate) fn reward_scaled(
         } => {
             let c = u64::from(super::cond::counter(w, a, counter.index()));
             let mul = mul_pct * (100 + u64::from(*pct) * c) / 100;
-            reward_scaled(w, a, reward, level, pick, mul);
+            reward_scaled(w, a, reward, level, pick, mul, xp_mul);
         }
     }
 }

@@ -1,6 +1,7 @@
 // Great drops and upgrade glow (issue 192), pictures only: a rare, a legendary and a unique sword dropped beside the
 // hero (their beams and minimap marks) and the hero holding a +5 and a +7 sword, at Graphics Low and High, on a
-// desktop page (1280x720) and a phone held upright (390x844, Chơi dọc); the bag with the glowing +7 sword.
+// desktop page (1280x720) and a phone held upright (390x844); the bag with the glowing +7 sword.
+import { settled } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -77,15 +78,7 @@ export default {
     await c.step('A phone held upright (390x844), the same field and drops', async () => {
       b = await c.newPlayer({ name: 'Ray', preset: 'lvl30-geared', screen: PHONE });
       await b.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-      // The rotate hint asks once whether to play upright; a page that has the upright HUD already skips it.
-      const play = b.page.locator('[data-testid=rotate-play-upright]');
-      if (
-        await play.waitFor({ state: 'visible', timeout: 5000 }).then(
-          () => true,
-          () => false,
-        )
-      )
-        await play.tap();
+      await settled(b);
       const ok = b.page.locator('[data-act=hint-ok]');
       if (await ok.count()) await ok.first().tap();
       await toField(c, b);
