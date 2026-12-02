@@ -1,5 +1,44 @@
 # Decisions
 
+## A run stopped when the clock corrected itself (2026-12-03)
+
+The owner, on a phone: after about 30 s of running straight the hero stops for a moment, like a jerk, and runs on. They
+thought of the zone's rendering. Measured first (`pnpm e2e straight-run`,
+[performance.md](performance.md#a-long-straight-run-2026-12-03)): **the frames never stopped, the hero did**. No frame over
+19 ms in any scene, and 0.8 s in which the drawn hero went back and forth over one step.
+
+**What was wrong**
+
+- **The client paused its own input clock.** The room tells each client how early its inputs come. Past 4 ticks of error
+  `LeadController` set the clock at once: too late, it ran ticks ahead; too early, it **held** up to 16 ticks, and the hero
+  is predicted by those ticks. Two things led there:
+  - **The server was late once.** A shard more than 3 ticks behind skips the rest (server.md D5), so every client of the
+    room is early by that much from then on. About 11 s later (a spike is given 8 s, after the room's window of 32 inputs)
+    each client held its hero for as long as the server had been late, up to 0.8 s. One late moment of 250 ms or more
+    was enough, in any zone, on any device.
+  - **The link was quiet for a moment in the first seconds of a zone** (or after the client's thread had slept 0.2 s). The
+    room reports the worst of the last 32 inputs, so the late ones read as a late clock. The client ran ahead by the whole
+    gap, was then too early by it, and held it back 2 s later.
+- **The page drew the held tick over and over**: each wake-up without a tick moved the frame clock's epoch, so the last
+  50 ms of the run were played again, up to 16 times. That is the jerk.
+
+**What it does now**
+
+- **A large error counts only when the client's own clock sees it too** (`ZoneClient::clock_lead_us`: the next input's lead
+  from the pings), and then the smaller of the two.
+- **A clock that is too early runs 5 % slower**, at once, instead of holding ticks: a second takes 20 s, and nobody sees a
+  run 5 % slower. While the hero stands it is held as before, and the hold ends with the first step. Ticks are held in a run
+  only past 40 (2 s), what the room (`EARLY_MAX` 60) and the prediction can take.
+- **`PREDICT_RING` 64** (was 32): 3.2 s of replay, so a server or a link 1 to 2 s late does not throw the prediction away.
+- **`MAX_DUE` 16** (was 4): a client thread that slept up to 0.8 s runs its ticks instead of dropping them and snapping.
+- **A wake-up that ran no tick leaves the epoch** (`tick-loop.ts`).
+
+**The price:** for up to 20 s after a late server a player who never stands has their inputs wait longer in the room, so the
+server's copy of the hero, the one monsters see, is that much behind. It was so for about 11 s before.
+
+**Not changed:** the wire, the rules, the content format and the server. The server walks the avatar from the same inputs,
+one a tick. **Only the web ships.** A server that is late is still a fault: monsters and other players stop with it.
+
 ## Bristlehog: quill roll and quill burst; a monster may have a second special (2026-12-03)
 
 The owner: the Bristlehog's skill does not fit it. Its one move was the plain `charge`: the hog trotted down a lane at

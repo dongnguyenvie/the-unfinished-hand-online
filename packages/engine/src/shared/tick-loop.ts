@@ -111,8 +111,10 @@ export class TickLoop {
     this.snap = false;
     // The tick that just ran was due at `dueMs`; re-anchor when the grid drifted off it (rate
     // changes), the tick jumped, or a rollback/resync moved it backwards.
+    // A wakeup that ran no tick (the clock holds one) leaves the epoch: moved to it, the page drew the last step over
+    // and over.
     const gridMs = this.step.epochMs + (this.step.tick - this.step.epochTick) * this.step.stepMs;
-    if (snap || moved !== 1 || Math.abs(gridMs - dueMs) > NET_EPOCH_SLACK_MS) {
+    if (snap || (moved !== 0 && (moved !== 1 || Math.abs(gridMs - dueMs) > NET_EPOCH_SLACK_MS))) {
       this.step.epochMs = dueMs;
       this.step.epochTick = this.step.tick;
       if (snap) this.resync = true;

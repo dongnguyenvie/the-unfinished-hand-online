@@ -93,6 +93,11 @@ export interface DebugApi {
   probe(): Snapshot;
   /** The HUD, the panels and the stores in one object. */
   snapshot(): Snapshot;
+  /**
+   * Writes six numbers into `out`, for a script that reads every frame (it allocates nothing, `probe()` does): the drawn
+   * hero's x and z, the camera's x and z (what it looks at), the prediction's corrections and the tick.
+   */
+  pose(out: Float64Array): boolean;
   /** Walks to a point (the click-to-move action). */
   moveTo(x: number, z: number): boolean;
   /** Where a world point (`y`, default 1, above the ground) is on the page in client pixels, -1 off screen: a flow taps there. */
@@ -429,6 +434,11 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return p ? { ...p, reconnects: ctx.reconnects(), link: ctx.link() } : {};
     },
     snapshot,
+    pose: (out) => {
+      const h = hooks();
+      h?.pose(out);
+      return !!h;
+    },
     moveTo: (x, z) => {
       const h = hooks();
       if (!h) return false;
