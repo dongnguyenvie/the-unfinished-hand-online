@@ -639,7 +639,7 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
               ? to
                 ? t('social.chat.to', { name: to.name })
                 : t('social.chat.whisperHint')
-              : t('social.chat.placeholder')
+              : t(touch ? 'touch.chat.placeholder' : 'social.chat.placeholder')
           }
           value={s.draft.value}
           onInput={(e) => {

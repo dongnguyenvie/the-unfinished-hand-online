@@ -589,6 +589,7 @@ export const en = {
   'touch.chat.open': 'Open the chat',
   'touch.chat.close': 'Close the chat',
   'touch.chat.hideKeyboard': 'Hide the keyboard',
+  'touch.chat.placeholder': 'Type a message',
   'touch.chat.feed': 'Recent chat: tap to open',
   'touch.chat.empty': 'No one has spoken — tap to chat',
   'touch.chat.fold': 'Show one line',

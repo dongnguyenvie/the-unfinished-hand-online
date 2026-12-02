@@ -88,6 +88,8 @@ test('the keyboard box: shrunken visual viewport, a pan, no keyboard, no visualV
   assert.deepEqual(keyboardBox({ height: 180, offsetTop: 0 }, 390), { up: true, top: 0, height: 180, bottom: 210 });
   // iOS panned the page down by 40 px: the visible area starts there, the keyboard is the same size.
   assert.deepEqual(keyboardBox({ height: 180, offsetTop: 40 }, 390), { up: true, top: 40, height: 180, bottom: 170 });
+  // Panned by the keyboard's whole height: nothing is covered at the layout viewport's bottom, the keyboard is still up.
+  assert.deepEqual(keyboardBox({ height: 180, offsetTop: 210 }, 390), { up: true, top: 210, height: 180, bottom: 0 });
   assert.equal(keyboardBox({ height: 390, offsetTop: 0 }, 390).up, false);
   assert.equal(keyboardBox({ height: 390 - KEYBOARD_MIN_PX + 1, offsetTop: 0 }, 390).up, false);
   assert.equal(keyboardBox(null, 390).up, false);

@@ -32,12 +32,14 @@ export function keyboardBox(vv: ViewportLike | null | undefined, innerHeight: nu
   const top = Math.max(0, Math.round(vv.offsetTop));
   const height = Math.max(0, Math.round(vv.height));
   const bottom = Math.max(0, Math.round(innerHeight - vv.offsetTop - vv.height));
-  return { up: bottom >= KEYBOARD_MIN_PX, top, height, bottom };
+  // By the lost height, not by `bottom`: iOS can pan the page by the keyboard's whole height, and `bottom` is then 0.
+  return { up: innerHeight - height >= KEYBOARD_MIN_PX, top, height, bottom };
 }
 
 /** The box now (the layout viewport's size where the browser has no `visualViewport`). */
 export function currentKeyboardBox(): KeyboardBox {
-  return keyboardBox(window.visualViewport, window.innerHeight);
+  // Some iOS versions shrink `innerHeight` with the keyboard; the root's client height stays the layout viewport's.
+  return keyboardBox(window.visualViewport, Math.max(window.innerHeight, document.documentElement.clientHeight));
 }
 
 /** Calls `fn` whenever the visual viewport resizes or pans; returns the remover. A no-op without `visualViewport`. */
