@@ -189,6 +189,9 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                     autocomplete: 'one-time-code',
                     inputMode: 'numeric',
                   })}
+                  <small class="dim" data-testid="auth-spam-hint">
+                    {t('mmo.otp.spamHint')}
+                  </small>
                   <div class="mmo-account-actions">
                     <button type="button" class="link" onClick={() => open('')} disabled={busy}>
                       {t('auth.account.cancel')}

@@ -89,9 +89,11 @@ export function emptyZoneStats(): ZoneStats {
  * session is closed. `drop`: the browser sees the socket die now (code 1006, a wifi switch); the server finds out
  * only by its own timeout. `offline`: `drop`, and every socket opened in the next `ms` fails. `refuse`: the same on the
  * socket alone, while `fetch` still works (the API answers, the game server does not: a restart, a blocked port).
+ * `lag`: from now on each message takes `ms / 2` more each way and up to a quarter of `ms` of jitter, in order, as a slow
+ * link does (0: none again).
  * `hold`: not a fault; a hidden tab keeps its socket `ms` (0: `HIDDEN_HOLD_MS` again), so the hold's end can be driven.
  */
-export type NetFaultOp = 'stall' | 'drop' | 'offline' | 'refuse' | 'hold';
+export type NetFaultOp = 'stall' | 'drop' | 'offline' | 'refuse' | 'lag' | 'hold';
 
 /** Posted to the page (worker → main, or directly in tier D) on state changes and at 4 Hz. */
 export interface NetInfo {

@@ -55,9 +55,9 @@ impl UseCases {
         let vi = otp_locale(locale) == Locale::Vi;
         self.issue_otp(&p.e164, &limits, |_, code| async move {
             let body = if vi {
-                format!("{code} là mã Boilerplate của bạn. Mã có hiệu lực trong 10 phút.")
+                format!("The Unfinished Hand: mã của bạn là {code}. Mã có hiệu lực trong 10 phút.")
             } else {
-                format!("{code} is your Boilerplate code. It expires in 10 minutes.")
+                format!("The Unfinished Hand: your code is {code}. It expires in 10 minutes.")
             };
             if let Err(e) = self.sms.send(&p.e164, &body).await {
                 tracing::error!(country = %p.country, error = %e, "sms_failed");
@@ -97,12 +97,8 @@ mod tests {
             .unwrap();
         let sent = h.sms.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 2);
-        assert!(
-            sent[0]
-                .1
-                .ends_with("is your Boilerplate code. It expires in 10 minutes.")
-        );
-        assert!(sent[1].1.contains("là mã Boilerplate của bạn"));
+        assert!(sent[0].1.starts_with("The Unfinished Hand: your code is "));
+        assert!(sent[1].1.contains("The Unfinished Hand: mã của bạn là"));
         // six caps: per number per day is 5, but the cooldown stops a repeat first, so the ip
         // hourly cap (10) is the one reached by distinct numbers from one address
         for i in 3..=10 {

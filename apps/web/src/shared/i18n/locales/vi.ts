@@ -130,6 +130,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.otp.title': 'Nhập mã xác thực',
   'mmo.otp.sent': 'Chúng tôi đã gửi mã 6 chữ số tới {email}.',
   'mmo.otp.codeLabel': 'Mã xác thực',
+  'mmo.otp.spamHint':
+    'Không thấy mail? Hãy xem cả mục Thư rác (Spam), mail có tên The Unfinished Hand. Nếu thấy ở đó, bấm “Không phải thư rác” để lần sau mail vào Hộp thư đến.',
   'mmo.otp.verify': 'Xác nhận & đăng nhập',
   'mmo.otp.verifying': 'Đang xác nhận…',
   'mmo.otp.invalid': 'Hãy nhập mã 6 chữ số trong email.',
@@ -295,6 +297,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'community.hint': 'Tham gia group Facebook của người chơi',
   'community.open': 'Mở group',
   'community.menu': 'Group Facebook',
+  'community.join': 'Tham gia',
+  'community.card.why': 'Tin tức, sự kiện, hỏi đáp, tìm tổ đội.',
   'mmo.settings.perfReports': 'Gửi số liệu hiệu năng ẩn danh',
   'mmo.settings.perfReportsHint':
     'Trò chơi chạy mượt đến đâu trên máy này (thời gian khung hình, card đồ họa, trình duyệt, cỡ màn hình) để chúng tôi làm trò chơi nhanh hơn. Không bao giờ gửi tài khoản hay nhân vật. Lưu trên thiết bị này.',
@@ -589,6 +593,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.rotated.close': 'Đóng',
   'touch.chat.open': 'Mở chat',
   'touch.chat.close': 'Đóng chat',
+  'touch.chat.hideKeyboard': 'Ẩn bàn phím',
+  'touch.chat.placeholder': 'Nhập tin nhắn',
   'touch.chat.feed': 'Tin nhắn mới: chạm để mở',
   'touch.chat.empty': 'Chưa ai nói gì — chạm để chat',
   'touch.chat.fold': 'Thu gọn còn một dòng',
@@ -916,7 +922,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'economy.item.broken': 'hỏng',
   'economy.doll.hint':
     'Chọn một ô đang trang bị để làm sáng các món vừa ô đó trong túi. Nhấp đúp một món trong túi để trang bị.',
-  'economy.doll.empty': 'Ô này đang trống. Các món vừa ô này trong túi được làm sáng.',
+  'economy.doll.hintTouch':
+    'Chạm một món trong túi để đặt cạnh món đang trang bị. Chạm một ô đang trang bị để làm sáng các món vừa ô đó. ▲ tốt hơn, ▼ kém hơn.',
+  'economy.doll.empty': '{slot}: đang trống. Các món vừa ô này trong túi được làm sáng.',
   'economy.compare.bag': 'Trong túi',
   'economy.compare.worn': 'Đang trang bị: {slot}',
   'economy.compare.empty': 'Ô đó đang trống.',

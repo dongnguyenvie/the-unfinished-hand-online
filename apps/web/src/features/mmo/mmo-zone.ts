@@ -599,6 +599,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let snapJitterUs = 0;
   let lateSamples = 0;
   let heldSamples = 0;
+  /** The own hero's prediction, for the debug probe. */
+  let corrections = 0;
+  let rttUs = 0;
+  let leadUs = 0;
+  let moveSpeed = 0;
   let transferHandled = false;
   // The reconnect (mmo.md §9.5): `lostTold` once `onLost` went out for this socket; `fresh` from a
   // `reconnect` until the first word of the new socket (the old one's last words still arrive); `backDue` until the
@@ -770,6 +775,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     endgame.onOwner(w, serverTickHz);
     opts.pets.onOwner(w, currentTick, serverTickHz);
     opts.companion.onOwner(w, currentTick, serverTickHz);
+    moveSpeed = bitsToF32(w[ZONE_OWNER.MOVE_SPEED_F] ?? 0);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -2245,6 +2251,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         snapJitterUs = info.zone.snapJitterUs;
         lateSamples = info.zone.extrapolated;
         heldSamples = info.zone.held;
+        corrections = info.zone.corrections;
+        rttUs = info.zone.rttUs;
+        leadUs = info.zone.leadUs;
         serverTickHz = info.zone.tickHz || tickHz;
         // The server's clock rules the night; the device's only stands in until the welcome.
         if (info.zone.worldDayMs !== welcomeDayMs) {
@@ -2438,6 +2447,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         snapJitterMs: snapJitterUs / 1000,
         lateSamples,
         heldSamples,
+        corrections,
+        rttMs: rttUs / 1000,
+        leadMs: leadUs / 1000,
+        moveSpeed,
         tick: currentTick,
         x: scene.player.x,
         y: scene.player.y,

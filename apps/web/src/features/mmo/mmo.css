@@ -1184,6 +1184,103 @@ body.touch #target .who > .dim {
   grid-row: auto;
   grid-column: auto;
 }
+/* The bag's doll and grid, one above the other; side by side on a touch screen held sideways (below). */
+.mmo-doll-bag,
+.mmo-doll-bag > div {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.mmo-sheet-x {
+  margin-left: auto;
+}
+/* Touch: a picked item's detail is a sheet held to the bottom of the bag's body, the buttons and what changes first,
+   the two cards side by side under them, so a tap shows the verdict and Equip with no scroll. */
+body.touch .mmo-detail.mmo-sheet {
+  position: sticky;
+  bottom: -12px;
+  z-index: 2;
+  /* A scroll box counts as 0 tall in the body's grid, which has no room to spare: ask for its full height. */
+  height: max-content;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh; /* no svh (before Chrome 108 and iOS 15.4: in-app browsers of older phones) */
+  max-height: 55svh;
+  margin: 0 -6px -12px;
+  padding: 8px 12px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border: 1.4px solid var(--pen);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -6px 14px rgba(98, 60, 30, 0.18);
+  align-items: stretch;
+}
+body.touch .mmo-sheet > .mmo-actions {
+  order: -2;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+body.touch .mmo-sheet > .mmo-diff {
+  order: -1;
+  padding: 0 0 6px;
+  border-top: 0;
+  border-bottom: 1.2px dashed var(--faint);
+}
+body.touch .mmo-sheet .mmo-compare {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+body.touch .mmo-sheet .mmo-item small,
+body.touch .mmo-sheet .mmo-diff small {
+  font-size: 14px;
+}
+@media (orientation: landscape) {
+  body.touch .mmo-doll-bag {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll {
+    width: 260px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll-figure {
+    height: 84px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll-totals {
+    font-size: 13px;
+  }
+  /* Sideways the sheet stays low, so the picked item's row of the bag shows above it: the buttons and what changes
+     on the left, the two cards on the right. */
+  body.touch .mmo-detail.mmo-sheet {
+    display: grid;
+    /* The left column is never narrower than its row of buttons, and the buttons' row never taller than they are: the
+       cards span both rows, and their height belongs to the second. */
+    grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    gap: 4px 16px;
+    max-height: 48vh;
+    max-height: 48svh;
+  }
+  body.touch .mmo-sheet > .mmo-actions {
+    grid-area: 1 / 1;
+  }
+  body.touch .mmo-sheet > .mmo-actions .btn {
+    white-space: nowrap;
+  }
+  body.touch .mmo-sheet > .mmo-diff {
+    grid-area: 2 / 1;
+    align-content: start;
+    border-bottom: 0;
+  }
+  body.touch .mmo-sheet > .mmo-compare {
+    grid-area: 1 / 2 / span 2;
+  }
+  body.touch .mmo-sheet > .mmo-item {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+}
 /* The forge and the jeweller (mmo.md §13.6): one ruled box per kind of work, its price under its title. */
 .mmo-forge-box {
   display: grid;
@@ -2985,6 +3082,161 @@ body.touch .title-card .swatch {
   }
 }
 
+/*
+ * The hero card (client.md §9.5 "Title cards"): the picked hero's row is inked, Delete is a quiet text button set off
+ * by a dashed rule so it is never the thumb's next stop after Enter, and the players' Facebook group is one paper
+ * banner under "New hero" (second to Enter, never a popup).
+ */
+#title .hero-list .hero.picked .hero-play {
+  background: #fbf1cf;
+  box-shadow: 0 0 0 1.5px var(--pen);
+}
+#title .hero-actions .mmo-hero-del {
+  min-height: 44px;
+  min-width: 44px;
+  margin-left: 6px;
+  padding: 4px 4px 6px 14px;
+  background: none;
+  border: 0;
+  border-left: 1.4px dashed var(--faint);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--red-ink);
+  font-size: 14px;
+}
+#title .hero-actions .mmo-hero-del:hover:not(:disabled) {
+  background: rgba(179, 52, 31, 0.1);
+}
+
+.heroes-foot {
+  display: grid;
+  gap: 10px;
+}
+.hero-community {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 10px 6px 8px;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(94, 156, 78, 0.12);
+  border: 1.4px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.hero-community:hover {
+  background: rgba(94, 156, 78, 0.2);
+}
+.hero-community:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hc-art {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--pen);
+}
+.hc-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.hc-text strong {
+  font: 400 17px/1.2 var(--hand);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-text small {
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.25;
+}
+.hc-join {
+  flex: none;
+  padding: 4px 14px 6px;
+  font: 400 17px/1.1 var(--hand);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.18);
+}
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .heroes-foot {
+    gap: 8px;
+  }
+  .hero-community {
+    min-height: 46px;
+    padding: 3px 8px 3px 6px;
+    gap: 8px;
+  }
+  .hc-art {
+    width: 28px;
+    height: 28px;
+  }
+  .hc-text strong {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .hc-text small {
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hc-join {
+    padding: 3px 10px 5px;
+    font-size: 15px;
+  }
+  /* The header is one row: the title gives way (an ellipsis), the actions stay whole at 44px. */
+  .title-card.heroes > .row {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .title-card.heroes > .row .head-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 4px 10px;
+  }
+  #title .title-card.heroes .head-actions .btn,
+  body.touch #title .title-card.heroes .head-actions .link {
+    min-height: 44px;
+  }
+  #title .title-card.heroes .head-actions .link {
+    font-size: 14px;
+  }
+  #title .hero-actions .btn:not(.mmo-hero-del) {
+    min-height: 44px;
+  }
+  #title .hero-list .hero {
+    flex-wrap: nowrap;
+  }
+  #title .hero-list .hero-play {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+  #title .hero-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 0;
+  }
+  #title .hero-actions .btn:not(.mmo-hero-del) {
+    margin-right: 6px;
+  }
+  .title-card.heroes .heroes-foot .title-actions button {
+    width: 100%;
+  }
+  .title-card.heroes > .hero-list {
+    padding: 2px;
+    margin: -2px;
+  }
+}
+
 /* The release notice (client.md §9.8): a plate at the top with no scrim, so Back and Sign out keep working. */
 .mmo-release {
   position: fixed;
@@ -4291,7 +4543,7 @@ body.touch #chat .chat-head {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 40px;
+  min-height: 44px;
 }
 body.touch #chat .chat-head h2 {
   min-width: 0;
@@ -4304,10 +4556,10 @@ body.touch #chat .chat-head h2 {
 }
 body.touch #chat.open .chat-toggle {
   flex: none;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 0 2px;
   font-size: 20px;
 }
@@ -4356,7 +4608,7 @@ body.touch #chat.open .mmo-tabs::-webkit-scrollbar {
 }
 body.touch #chat.open .mmo-tabs .btn {
   flex: none;
-  min-height: 36px;
+  min-height: 44px;
   padding: 3px 9px 5px;
   font-size: 15px;
   white-space: nowrap;
@@ -4370,25 +4622,29 @@ body.touch #chat.open .mmo-say {
 }
 body.touch #chat.open .mmo-say input {
   flex: 1 1 auto;
-  min-height: 40px;
+  min-height: 44px;
   font-size: 16px;
 }
 /* The 'all' tab's channel picker: as tall as the field, in 16 px so iOS does not zoom on it. */
 body.touch #chat.open .chat-send-on {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 16px;
 }
 /* The Send button beside the field: as tall as the field, wide enough to tap, pale while the field is empty. */
 body.touch #chat.open .chat-share-pin {
   min-width: 44px;
-  min-height: 40px;
+  min-height: 44px;
 }
 body.touch #chat.open .chat-send {
   flex: none;
   min-width: 64px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 3px 14px 5px;
   font-size: 16px;
+}
+/* Nothing to send: pale, and a tap does nothing (it is never `disabled`: that would stop the Return key's submit). */
+body.touch #chat.open .chat-send.idle {
+  opacity: 0.55;
 }
 
 /* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, the last 3 lines of 'Tất cả' as
@@ -6342,4 +6598,79 @@ body.touch .scrim > .panel .mmo-install-done {
   #status .bar.res.over {
     animation: none;
   }
+}
+
+/* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers
+   the page's bottom, `body.kb-up` sets --vv-top, --vv-h and --kb-b (the visible area's top and height and the
+   keyboard's height, px). The sheet sits right on the keyboard, the last lines of the log above the composer using the
+   height that is left; a short visible area (`kb-compact`, landscape) folds the title and the tabs into one row of
+   channel, field, pin and Send under two or three lines. The keyboard covers the home-indicator strip: no safe-area
+   padding under the composer. */
+body.touch.kb-up #chat.open {
+  bottom: calc(var(--kb-b, 0px) + var(--gap-b, 0px));
+  top: calc(var(--vv-top, 0px) + 4px);
+  padding-bottom: 6px;
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: 0 -2px 0 rgba(98, 60, 30, 0.2);
+}
+/* An upright-size screen keeps more log: the sheet takes the lower three quarters of what is visible. */
+body.touch.upright.kb-up #chat.open {
+  left: var(--sl);
+  right: var(--sr);
+  width: auto;
+  top: calc(var(--vv-top, 0px) + var(--vv-h, 0px) * 0.26);
+  border-radius: 14px 14px 0 0;
+}
+/* The keyboard's close button is only in the compact row: the title row's ✕ closes the keyboard first (chat-toggle). */
+.chat-kb-close,
+.chat-to {
+  display: none;
+}
+body.touch.kb-up.kb-compact #chat.open {
+  top: auto;
+  left: var(--sl);
+  right: var(--sr);
+  width: auto;
+  height: auto;
+  max-height: calc(var(--vv-h, 100px) - 4px);
+  gap: 4px;
+  padding: 4px 8px 6px;
+  border-radius: 12px 12px 0 0;
+}
+body.touch.kb-up.kb-compact #chat.open .chat-head,
+body.touch.kb-up.kb-compact #chat.open .mmo-tabs {
+  display: none;
+}
+/* Two or three lines: whatever the visible height leaves over a 44 px row. */
+body.touch.kb-up.kb-compact #chat.open #log {
+  flex: 0 1 auto;
+  max-height: max(0px, min(80px, calc(var(--vv-h, 100px) - 70px)));
+}
+body.touch.kb-up.kb-compact #chat.open .chat-kb-close,
+body.touch.kb-up.kb-compact #chat.open .chat-to {
+  display: inline-flex;
+}
+body.touch.kb-up.kb-compact #chat.open .chat-to {
+  flex: none;
+  align-items: center;
+  max-width: 7em;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  background: var(--paper);
+}
+body.touch.kb-up.kb-compact #chat.open .chat-kb-close {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0 2px;
+  font-size: 20px;
 }

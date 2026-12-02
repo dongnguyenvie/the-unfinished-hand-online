@@ -130,6 +130,8 @@ export const en = {
   'mmo.otp.title': 'Enter code',
   'mmo.otp.sent': 'We emailed a 6-digit code to {email}.',
   'mmo.otp.codeLabel': 'Verification code',
+  'mmo.otp.spamHint':
+    'No mail? Check your Spam folder too: the mail is from The Unfinished Hand. If it is there, mark it “Not spam” so the next one reaches your inbox.',
   'mmo.otp.verify': 'Verify & sign in',
   'mmo.otp.verifying': 'Verifying…',
   'mmo.otp.invalid': 'Enter the 6-digit code from your email.',
@@ -293,6 +295,8 @@ export const en = {
   'community.hint': "Join the players' Facebook group",
   'community.open': 'Open group',
   'community.menu': 'Facebook group',
+  'community.join': 'Join',
+  'community.card.why': 'News, events, help and finding a party.',
   'mmo.settings.perfReports': 'Send anonymous performance data',
   'mmo.settings.perfReportsHint':
     'How smoothly the game runs here (frame times, graphics card, browser, screen size), so we can make it faster. Never your account or hero. Saved on this device.',
@@ -588,6 +592,8 @@ export const en = {
   'touch.rotated.close': 'Close',
   'touch.chat.open': 'Open the chat',
   'touch.chat.close': 'Close the chat',
+  'touch.chat.hideKeyboard': 'Hide the keyboard',
+  'touch.chat.placeholder': 'Type a message',
   'touch.chat.feed': 'Recent chat: tap to open',
   'touch.chat.empty': 'No one has spoken — tap to chat',
   'touch.chat.fold': 'Show one line',
@@ -913,7 +919,9 @@ export const en = {
   'economy.slot.offhand': 'Off-hand',
   'economy.item.broken': 'broken',
   'economy.doll.hint': 'Pick a worn slot to light the bag items that fit it. Double-click a bag item to wear it.',
-  'economy.doll.empty': 'Nothing is worn here. The bag items that fit it are lit.',
+  'economy.doll.hintTouch':
+    'Tap a bag item to set it beside the worn one. Tap a worn slot to light the bag items that fit it. ▲ better, ▼ worse.',
+  'economy.doll.empty': '{slot}: nothing is worn here. The bag items that fit it are lit.',
   'economy.compare.bag': 'In the bag',
   'economy.compare.worn': 'Worn: {slot}',
   'economy.compare.empty': 'Nothing is worn there.',

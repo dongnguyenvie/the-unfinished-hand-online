@@ -9,6 +9,7 @@ import { zoneLabel } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { ChatPreview } from './chat-preview';
 import { channelClass, chatTag } from './chat-channels';
+import { enterAction, isSentEcho, submitAction } from './chat-send';
 import type { SharedLoc } from './chat-share';
 import { FOLLOW, ONLINE_LIST } from './online';
 import { modeName, PK_MODES } from './pk';
@@ -455,6 +456,48 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
   const lines = s.chat.value.filter((l) => (l.tabs & bit) !== 0).slice(-LINES_SHEET);
   const to = s.whisperTo.value;
   const input = useRef<HTMLInputElement>(null);
+  // The send path (chat-send.ts): the field's own value is read at the press, one guard keeps a press that comes by two
+  // paths (keydown, `beforeinput`, `submit`) from sending twice.
+  const composing = useRef(false);
+  const busy = useRef(false);
+  const sentAt = useRef(-Infinity);
+  const sentText = useRef('');
+  const sinceSend = (): number => performance.now() - sentAt.current;
+  const sendNow = (): void => {
+    busy.current = true;
+    sentAt.current = performance.now();
+    const go = (): void => {
+      const el = input.current;
+      if (!el || (el.value.trim() === '' && !s.shareArmed.peek())) {
+        busy.current = false;
+        return;
+      }
+      // The field's real value: the draft signal can be a beat behind it (suggestions, autocorrect, marked text).
+      s.draft.value = el.value;
+      sentText.current = el.value;
+      atEnd.current = true;
+      void s.say().finally(() => {
+        busy.current = false;
+        // Sent: the field clears and keeps the focus (the keyboard stays up); whoever watches it (rotated mode's
+        // composer) hears an `input`.
+        if (s.draft.peek() === '' && el.isConnected) {
+          el.value = '';
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (touch && el.isConnected) el.focus();
+      });
+    };
+    // On a phone the keyboard may commit its marked text right after the Return's key event: read the field one task later.
+    if (touch) window.setTimeout(go, 0);
+    else go();
+  };
+  /** The keyboard handing back the line just sent (a late `compositionend` or `input`): it is dropped. */
+  const dropEcho = (el: HTMLInputElement): boolean => {
+    if (!isSentEcho(el.value, sentText.current, sinceSend())) return false;
+    el.value = '';
+    s.draft.value = '';
+    return true;
+  };
   // The log scrolls whenever it shows (the desktop's box, the phone's sheet): it opens on the newest line and follows
   // new ones unless the player scrolled up.
   const log = useRef<HTMLDivElement>(null);
@@ -492,7 +535,11 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
       aria-expanded={open}
       aria-label={open ? t('touch.chat.close') : t('touch.chat.open')}
       data-testid="chat-toggle"
-      onClick={() => (chatOpen.value = !open)}
+      onClick={() => {
+        // With the keyboard up the ✕ first lowers it; the next tap closes the chat.
+        if (open && document.activeElement === input.current) input.current?.blur();
+        else chatOpen.value = !open;
+      }}
     >
       {open ? '✕' : t('social.chat.title')}
     </Btn>
@@ -540,8 +587,17 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
         class="mmo-say"
         onSubmit={(e) => {
           e.preventDefault();
-          void s.say();
-          // The Send button: the field keeps its focus, so the phone's keyboard stays up for the next line.
+          // The Send button (or an implicit submit): the field keeps its focus, so the keyboard stays up.
+          const v = input.current?.value ?? '';
+          if (
+            submitAction({
+              value: v,
+              shareArmed: s.shareArmed.peek(),
+              busy: busy.current,
+              sinceSendMs: sinceSend(),
+            }) === 'send'
+          )
+            sendNow();
           if (touch) input.current?.focus();
         }}
       >
@@ -565,6 +621,12 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
             ))}
           </select>
         )}
+        {touch && tab !== 'all' && (
+          // The compact row (keyboard up, landscape) has no tabs: the channel a line goes to shows beside the field.
+          <span class="chat-to" aria-hidden="true">
+            {t(TAB_NAMES[tab])}
+          </span>
+        )}
         <input
           ref={input}
           id="chat-input"
@@ -577,20 +639,61 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
               ? to
                 ? t('social.chat.to', { name: to.name })
                 : t('social.chat.whisperHint')
-              : t('social.chat.placeholder')
+              : t(touch ? 'touch.chat.placeholder' : 'social.chat.placeholder')
           }
           value={s.draft.value}
           onInput={(e) => {
-            s.draft.value = e.currentTarget.value;
-            s.typing(s.draft.value.trim() !== '');
+            const el = e.currentTarget;
+            if (dropEcho(el)) return;
+            s.draft.value = el.value;
+            s.typing(el.value.trim() !== '');
+          }}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={(e) => {
+            composing.current = false;
+            dropEcho(e.currentTarget);
+          }}
+          onBeforeInput={(e) => {
+            // A line break that arrives as an edit, not a key: the same send.
+            if (e.inputType !== 'insertLineBreak') return;
+            e.preventDefault();
+            const v = e.currentTarget.value;
+            if (
+              submitAction({
+                value: v,
+                shareArmed: s.shareArmed.peek(),
+                busy: busy.current,
+                sinceSendMs: sinceSend(),
+              }) === 'send'
+            )
+              sendNow();
           }}
           onBlur={() => s.typing(false)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape' || (e.key === 'Enter' && !s.draft.value.trim() && !s.shareArmed.value)) {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
             e.stopPropagation();
+            const el = e.currentTarget;
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              el.blur();
+              return;
+            }
+            const act = enterAction(
+              { key: e.key, keyCode: e.keyCode, isComposing: e.isComposing, repeat: e.repeat },
+              {
+                touch,
+                composing: composing.current,
+                value: el.value,
+                shareArmed: s.shareArmed.peek(),
+                busy: busy.current,
+                sinceSendMs: sinceSend(),
+              },
+            );
+            if (act === 'pass') return;
+            e.preventDefault();
+            if (act === 'close') el.blur();
+            else if (act === 'send') sendNow();
           }}
         />
         <button
@@ -614,13 +717,26 @@ function Chat({ s, extra, content }: { s: Social; extra?: JSX.Element | null; co
           // Pressing it does not take the focus from the field (the keyboard would close).
           <button
             type="submit"
-            class="btn small chat-send"
+            class={`btn small chat-send ${!s.draft.value.trim() && !s.shareArmed.value ? 'idle' : ''}`}
             data-testid="chat-send"
-            disabled={!s.draft.value.trim() && !s.shareArmed.value}
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
           >
             {t('social.chat.send')}
+          </button>
+        )}
+        {touch && (
+          // Keyboard up in landscape the title row is folded: this lowers the keyboard (the head's ✕ does the same).
+          <button
+            type="button"
+            class="btn small chat-kb-close"
+            data-testid="chat-kb-close"
+            aria-label={t('touch.chat.hideKeyboard')}
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => input.current?.blur()}
+          >
+            ▾
           </button>
         )}
       </form>
