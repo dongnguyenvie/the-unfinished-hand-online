@@ -7,16 +7,23 @@
 //   mode 'mesh':   a mesh path's picture (`path`, mesh-path.ts), or `{ skipped }` when none is registered
 //   mode 'props':  the same frame with the world's props drawn as baked, instanced meshes (issue 338, P4b; mesh-props/pass.ts),
 //                  on the mesh terrain too when `path` is 'terrain' (P4a with P4b: the props cast into its shadow map)
+// A figure case is drawn on a larger canvas than a view case (FIGURE_SIZE), so its crop is at least MIN_CROP pixels,
+// and returns the figures' depth too: the distance the entity pass writes (its second target, metres), NaN where no
+// figure is; a 'mesh' render with the figures path (P1) says how many figures it drew as meshes.
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
 import type { CaseSpec } from './cases';
 import { ARCHETYPES } from '../../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
 import { meshPath } from './mesh-path';
+import './figures-path';
 import './terrain-path';
 
 if (import.meta.env.VITE_DEBUG_TOOLS !== '1') throw new Error('the compare harness needs VITE_DEBUG_TOOLS=1');
 
 const WIDTH = 640;
 const HEIGHT = 360;
+/** A figure case's canvas: the figure at the middle distance fills about 270 px of it (crop 1.5 × its height). */
+const FIGURE_SIZE = 1152;
+const MIN_CROP = 256;
 const FRAMES = 10;
 /** The frozen scene clock (seconds) and the hour of day: noon. */
 const TIME = 10;
@@ -38,6 +45,10 @@ export interface RenderResult {
   rgba: string;
   /** Pixel rectangle of the figure (a figure case). */
   crop: { x: number; y: number; w: number; h: number } | null;
+  /** The figures' distance from the camera (metres, NaN where none is), Float32 base64, rows as `rgba` (figure cases). */
+  depth: string | null;
+  /** Figures the mesh path drew as meshes (mode 'mesh'), the rest were raymarched. */
+  meshed: number | null;
 }
 
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
@@ -62,10 +73,21 @@ async function boot(): Promise<{
   view.resize(WIDTH, HEIGHT, 1);
   const gl = view.renderer.gl as WebGL2RenderingContext;
   while (!view.renderer.ready()) await nextFrame();
+  const sizeFor = (spec: CaseSpec): void => {
+    const [w, h] = spec.kind === 'figure' ? [FIGURE_SIZE, FIGURE_SIZE] : [WIDTH, HEIGHT];
+    if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) {
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      view.resize(w, h, 1);
+    }
+  };
   const lookOfKit = (kit: number): any =>
     Object.values<any>(CLASS_LOOKS).find((l) => l.kit === kit) ?? CLASS_LOOKS.warden;
-  const buf = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
-  const flipped = new Uint8Array(buf.length);
+  const big = FIGURE_SIZE * FIGURE_SIZE * 4;
+  const buf = new Uint8Array(big);
+  const flipped = new Uint8Array(big);
+  const aux = new Float32Array(big);
+  const depth = new Float32Array(big / 4);
   const sp = { x: 0, y: 0, w: 0 };
 
   const human = (i: number, kit: number, over: Record<string, unknown> = {}): any => {
@@ -225,7 +247,26 @@ async function boot(): Promise<{
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     for (let y = 0; y < h; y++) flipped.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
-    return flipped;
+    return flipped.subarray(0, w * h * 4);
+  };
+
+  /** The entity target's second attachment: x the distance, w 1 where a figure was written (entities.js oAux). */
+  const readDepth = (): Float32Array | null => {
+    const ent = view.renderer.targets.ent;
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    if (ent.width !== w || ent.height !== h) return null;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ent.fbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, aux);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = ((h - 1 - y) * w + x) * 4;
+        depth[y * w + x] = (aux[i + 3] as number) > 0.5 ? (aux[i] as number) : NaN;
+      }
+    return depth.subarray(0, w * h);
   };
 
   const base64 = (bytes: Uint8Array): string => {
@@ -239,6 +280,7 @@ async function boot(): Promise<{
       seedRandom();
       const path = mode === 'mesh' || (mode === 'props' && name === 'terrain') ? meshPath(name) : null;
       if (mode === 'mesh' && !path) return { skipped: true };
+      sizeFor(spec);
       if (spec.view === 'dungeon') {
         const c = await dungeon();
         view.setGround(TERRAIN_CRYPT, DUNGEON_SEED, c.gen);
@@ -274,6 +316,7 @@ async function boot(): Promise<{
       }
       view.render(scene, 1 / 60);
       if (path?.draw) path.draw(canvas, spec, scene, view);
+      const meshed = path ? ((view as any).frame.meshFigures?.count ?? 0) : null;
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       let crop: RenderResult['crop'] = null;
@@ -289,7 +332,7 @@ async function boot(): Promise<{
           ? { x: sp.x * w, y: sp.y * h }
           : null;
         if (feet && head) {
-          const hh = Math.max(56, Math.abs(feet.y - head.y) * 1.5);
+          const hh = Math.max(MIN_CROP, Math.abs(feet.y - head.y) * 1.5);
           const cx = (feet.x + head.x) / 2;
           const cy = (feet.y + head.y) / 2;
           const x0 = Math.max(0, Math.round(cx - hh / 2));
@@ -303,10 +346,18 @@ async function boot(): Promise<{
         }
       }
       const rgba = base64(read());
+      const z = spec.kind === 'figure' ? readDepth() : null;
       if (path?.enable) await path.enable(view, false);
       if (mode === 'props') await view.setMeshProps(false);
       if (stamped) restoreProp(stamped);
-      return { w, h, rgba, crop };
+      return {
+        w,
+        h,
+        rgba,
+        crop,
+        depth: z ? base64(new Uint8Array(z.buffer, z.byteOffset, z.byteLength)) : null,
+        meshed,
+      };
     },
   };
 }

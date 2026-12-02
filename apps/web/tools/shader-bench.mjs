@@ -17,6 +17,10 @@
 //   --ab=<rounds>             with --mesh=1: then the frame time with the mesh terrain off and on in turn, 120 whole
 //                             frames back to back each, in the same page (two runs' GPU clocks differ too much);
 //                             with --meshprops=1 both flags together. --abwalk=1: each round walks the same 18 m
+//   --meshfigs=1              the baked humanoid meshes draw the figures they cover (issue 338 P1, debug kit)
+//   --abfigs=<rounds>         with --meshfigs=1: then the mesh figures off and on in turn, in the same page: 120 whole
+//                             frames back to back (ms a frame), then 60 with GPU timers (the entity pass's ms)
+//   --wardens=1               every humanoid in the warden's kit (the look the meshes cover)
 // `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
 /* global document, window -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -60,6 +64,11 @@ if (args.hour) query.set('hour', args.hour);
 if (args.mesh) query.set('mesh', args.mesh);
 if (args.ab) query.set('ab', args.ab);
 if (args.abwalk) query.set('abwalk', args.abwalk);
+if (args.meshfigs) query.set('meshfigs', args.meshfigs);
+if (args.abfigs) query.set('abfigs', args.abfigs);
+if (args.wardens) query.set('wardens', args.wardens);
+// The mesh figures load through the debug kit, which only a debug build holds.
+if (args.meshfigs === '1') process.env.VITE_DEBUG_TOOLS = '1';
 
 const server = await createServer({
   root,
@@ -125,6 +134,20 @@ try {
         `ms a whole frame (GPU busy), raymarched ${b.join(' ')} (median ${median(b)}), mesh ${m.join(' ')} (median ${median(m)})`,
       );
     }
+    if (result.abFigs) {
+      const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+      const { base: b, mesh: m } = result.abFigs;
+      console.log(
+        `ms a whole frame (GPU busy), raymarched ${b.frame.join(' ')} (median ${median(b.frame)}), ` +
+          `meshes ${m.frame.join(' ')} (median ${median(m.frame)})`,
+      );
+      console.log(
+        `entity pass GPU ms, raymarched ${b.entities.join(' ')} (median ${median(b.entities)}), ` +
+          `meshes ${m.entities.join(' ')} (median ${median(m.entities)})`,
+      );
+    }
+    if (result.meshFigures !== null && result.meshFigures !== undefined)
+      console.log(`figures drawn as meshes in the last frame: ${result.meshFigures}`);
     if (result.slowFrames?.length) console.log('slow frames (index, ms):', JSON.stringify(result.slowFrames));
     console.log('| Program | FS KB | started ms | ready ms | main thread blocked ms |');
     console.log('|---|---|---|---|---|');

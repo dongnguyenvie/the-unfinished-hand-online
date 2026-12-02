@@ -19,6 +19,7 @@ import '../../../../packages/renderer-three/src/pencil/vendor/gfx/glsl/lighting.
 import { ARCHETYPES } from '../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
 import '../../../../packages/renderer-three/src/pencil/vendor/gfx/archetypes/humanoid.js';
 import { assemble } from '../../../../packages/renderer-three/src/pencil/vendor/gfx/shaderlib.js';
+import { PART_FRAME_GLSL, PARTS } from '../../../../packages/renderer-three/src/pencil/baked/parts.js';
 
 export {};
 
@@ -30,26 +31,6 @@ declare global {
   }
 }
 
-/**
- * The parts of the humanoid, in owner id order. `joint` is the SKELETON joint the part hangs from, `aim` the joint its
- * y axis points to (none: the figure's axes), `mats` its entMap materials (the first one for a cap), `limb` -1 left,
- * 1 right, 0 middle (gear/mesh.ts), `voxel` the grid step in figure units.
- */
-export const PARTS = [
-  { name: 'head', joint: 'hHead', aim: '', mats: [0, 1], limb: 0, voxel: 0.01 },
-  { name: 'chest', joint: 'hChest', aim: '', mats: [2, 5], limb: 0, voxel: 0.008 },
-  { name: 'hip', joint: 'hHip', aim: '', mats: [2], limb: 0, voxel: 0.008 },
-  { name: 'armL', joint: 'shoulderL', aim: 'hHandL', mats: [2], limb: -1, voxel: 0.006 },
-  { name: 'armR', joint: 'shoulderR', aim: 'hHandR', mats: [2], limb: 1, voxel: 0.006 },
-  { name: 'handL', joint: 'hHandL', aim: '', mats: [0], limb: -1, voxel: 0.006 },
-  { name: 'handR', joint: 'hHandR', aim: '', mats: [0], limb: 1, voxel: 0.006 },
-  { name: 'legL', joint: 'kneeL', aim: 'hFootL+0.06y', mats: [3], limb: -1, voxel: 0.006 },
-  { name: 'legR', joint: 'kneeR', aim: 'hFootR+0.06y', mats: [3], limb: 1, voxel: 0.006 },
-  { name: 'footL', joint: 'hFootL', aim: 'kneeL', mats: [4], limb: -1, voxel: 0.006 },
-  { name: 'footR', joint: 'hFootR', aim: 'kneeR', mats: [4], limb: 1, voxel: 0.006 },
-  { name: 'blade', joint: 'hHandR', aim: 'hBlade', mats: [6, 7], limb: 1, voxel: 0.004 },
-] as const;
-
 /** The look baked: kit 0 (the sword), face 0, hair style 0, no cloak, no worn gear (pencil-view.ts `eSpare`). */
 export const LOOK = { kit: 0, spare: 0 };
 
@@ -58,29 +39,8 @@ const OWNER = glslOwner();
 function glslOwner(): string {
   const id = (n: string): number => PARTS.findIndex((p) => p.name === n);
   return `
-// The bake's split of the figure into parts (apps/web/src/dev/bake-models.ts PARTS).
-mat3 aimFrame(vec3 dir) {
-  vec3 y = normalize(dir);
-  vec3 x = cross(y, vec3(0.0, 0.0, 1.0));
-  x = length(x) < 1e-4 ? vec3(1.0, 0.0, 0.0) : normalize(x);
-  return mat3(x, y, normalize(cross(x, y)));
-}
-vec3 shoulderOf(float side) { return hChest + vec3(0.17 * side, 0.05, 0.0); }
-void partFrame(int part, out vec3 o, out mat3 b) {
-  b = mat3(1.0);
-  if (part == ${id('head')}) o = hHead;
-  else if (part == ${id('chest')}) o = hChest;
-  else if (part == ${id('hip')}) o = hHip;
-  else if (part == ${id('armL')}) { o = shoulderOf(-1.0); b = aimFrame(hHandL - o); }
-  else if (part == ${id('armR')}) { o = shoulderOf(1.0); b = aimFrame(hHandR - o); }
-  else if (part == ${id('handL')}) o = hHandL;
-  else if (part == ${id('handR')}) o = hHandR;
-  else if (part == ${id('legL')}) { o = kneeOf(-1.0); b = aimFrame(hFootL + vec3(0.0, 0.06, 0.0) - o); }
-  else if (part == ${id('legR')}) { o = kneeOf(1.0); b = aimFrame(hFootR + vec3(0.0, 0.06, 0.0) - o); }
-  else if (part == ${id('footL')}) { o = hFootL; b = aimFrame(kneeOf(-1.0) - o); }
-  else if (part == ${id('footR')}) { o = hFootR; b = aimFrame(kneeOf(1.0) - o); }
-  else { o = hHandR; b = aimFrame(hBlade); }
-}
+${PART_FRAME_GLSL}
+// The bake's split of the figure into parts (each SDF point's owner).
 int ownerOf(vec3 p, float mat) {
   int m = int(mat + 0.5);
   if (m == 1) return ${id('head')};
@@ -101,6 +61,15 @@ int ownerOf(vec3 p, float mat) {
   if (m == 4) return p.x < 0.0 ? ${id('footL')} : ${id('footR')};
   if (m >= 6 && m <= 9) return ${id('blade')};
   return ${id('chest')};
+}
+// A part baked whole: its own SDF term, not cut where another part covers it at rest. The legs: entMap joins them to
+// the boots and the skirt by a plain min, so whole parts drawn through the depth test are that union in any pose (a
+// stride lifts the leg's axis, which ends 6 cm above the foot, out of the boot's shaft). 1e9 for a part that is cut.
+const int LEG_L = ${id('legL')}, LEG_R = ${id('legR')};
+float wholeOf(int part, vec3 p) {
+  if (part == LEG_L) return sdTaper(p, kneeOf(-1.0), hFootL + vec3(0.0, 0.06, 0.0), 0.07, 0.056);
+  if (part == LEG_R) return sdTaper(p, kneeOf(1.0), hFootR + vec3(0.0, 0.06, 0.0), 0.07, 0.056);
+  return 1e9;
 }
 `;
 }
@@ -164,8 +133,14 @@ void main() {
     float mat;
     float d = entMap(p, mat);
     float f;
-    if (uMode == 0) f = d < uStep * 0.6 ? float(ownerOf(p, mat)) : -1.0;
-    else f = d >= 0.0 ? d : ownerOf(p, mat) == uPart ? d : uSentinel;
+    if (uMode == 0) {
+      f = d < uStep * 0.6 ? float(ownerOf(p, mat)) : -1.0;
+      if (wholeOf(LEG_L, p) < uStep * 0.6) f = float(LEG_L);
+      if (wholeOf(LEG_R, p) < uStep * 0.6) f = float(LEG_R);
+    } else {
+      float whole = wholeOf(uPart, p);
+      f = whole < 1e8 ? whole : d >= 0.0 ? d : ownerOf(p, mat) == uPart ? d : uSentinel;
+    }
     r[k] = v.x < uDim.x ? f : 0.0;
   }
   oOut = r;
@@ -192,7 +167,17 @@ void main() {
   float m;
   vec3 n = normalize(e.xyy * entMap(p + e.xyy, m) + e.yyx * entMap(p + e.yyx, m) +
                      e.yxy * entMap(p + e.yxy, m) + e.xxx * entMap(p + e.xxx, m));
-  oHit = vec4(d, mat, float(ownerOf(p, mat)), 0.0);
+  float owner = float(ownerOf(p, mat));
+  float whole = wholeOf(uPart, p);
+  if (whole < 1e8) {
+    // A whole part: its own term, its own material and gradient (the figure's is another part's where it is covered).
+    d = whole;
+    mat = 3.0;
+    owner = float(uPart);
+    n = normalize(e.xyy * wholeOf(uPart, p + e.xyy) + e.yyx * wholeOf(uPart, p + e.yyx) +
+                  e.yxy * wholeOf(uPart, p + e.yxy) + e.xxx * wholeOf(uPart, p + e.xxx));
+  }
+  oHit = vec4(d, mat, owner, 0.0);
   oNormal = vec4(transpose(b) * n, 0.0);
 }
 `;

@@ -168,6 +168,12 @@ export interface DebugApi {
   minimap(on: boolean): boolean;
   /** Turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and cost. */
   sprites(on: boolean): boolean;
+  /**
+   * Issue 338 P1: draws the figures of these archetypes as baked part meshes (only the humanoid in the warden's kit,
+   * face 0, hair 0, no cloak or gear, has one; every other figure stays raymarched); null goes back to raymarching all.
+   * Resolves to the archetypes drawn as meshes.
+   */
+  meshFigures(archetypes: string[] | null): Promise<string[]>;
   /** What the sound engine did (docs/audio.md); `reset` clears the log, counts and peak after reading them. */
   audio(reset?: boolean): DebugAudio;
   /**
@@ -611,6 +617,10 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return on;
     },
     sprites: (on) => (ctx.view().sprites.enabled = on),
+    meshFigures: async (archetypes) => {
+      const { useMeshFigures } = await import('./mesh-figures');
+      return useMeshFigures(ctx.view(), archetypes);
+    },
     audio,
     net: (op, ms) => {
       const h = hooks();
