@@ -1167,7 +1167,8 @@ export class SimClock {
   constructor(offsetMs: number, tickHz: number);
   setEpoch(epochMs: number, epochTick: number): void;   // tier B message / tier A seqlock read
   readEpochFrom(ctrl: Int32Array, ctrlF64: Float64Array): void; // seqlock: retry while EPOCH_SEQ odd or changed (max 4)
-  /** Fractional sim tick to render: (now + offset - epochMs) * hz / 1000 + epochTick - 1  (render one tick late). */
+  /** Fractional sim tick to render: (now - 10 ms + offset - epochMs) * hz / 1000 + epochTick - 1. One tick late, and
+   *  PUBLISH_MARGIN_MS more: the worker publishes a tick a few ms after it was due. `now` is the rAF timestamp. */
   renderTick(nowMs: number): number;
 }
 ```

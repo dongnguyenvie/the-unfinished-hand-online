@@ -6,6 +6,7 @@
 
 use rb_sim_contract::Layout;
 use rb_sim_world::zone::ZoneEventKind;
+use rb_sim_world::zone::systems::skills::EvadeWish;
 use rb_sim_world::zone::systems::stakes;
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
@@ -173,7 +174,10 @@ pub struct ZoneClient {
     /// The terrain of `terrain_key`.
     terrain: Option<Box<ZoneTerrain>>,
     terrain_key: Option<(i32, TerrainKey)>,
-    pending_evade: Option<(f32, f32)>,
+    /// Space was pressed: sent and predicted on the first tick the hero may roll, or dropped.
+    evade: Option<EvadeWish>,
+    /// The `seq` of the last evade sent.
+    evade_seq: u16,
     /// The tick of a `ZoneDelta` not reconciled yet: the reconcile waits for the next `advance`,
     /// so that the same tick's `OwnerState` (sent after the delta) has set the pursuit.
     reconcile_tick: Option<u32>,
@@ -219,7 +223,8 @@ impl ZoneClient {
             predictor: OwnPredictor::new(0.05),
             terrain: None,
             terrain_key: None,
-            pending_evade: None,
+            evade: None,
+            evade_seq: 0,
             reconcile_tick: None,
             next_seq: 1,
             events: Vec::with_capacity(ZONE_EVENTS_KEPT),
@@ -406,6 +411,7 @@ impl ZoneClient {
                 self.predictor
                     .set_body(self.owner.move_speed, self.owner.radius);
                 self.predictor.set_pursuit(self.owner.pursuit.active());
+                self.predictor.set_evade_ready(self.owner.evade_ready_tick);
                 self.stats.owner_seq = self.stats.owner_seq.wrapping_add(1);
                 Ok(())
             }
@@ -417,6 +423,12 @@ impl ZoneClient {
             }
             MsgTag::ActionResult => {
                 let a: ActionResult = decode_control(msg)?;
+                if a.seq == self.evade_seq {
+                    // It goes out after the delta of the tick that took the action.
+                    let tick = self.replica.newest_tick().unwrap_or(0);
+                    self.predictor
+                        .evade_answered(tick, a.code == ActionCode::Ok);
+                }
                 self.stats.action_seq = u32::from(a.seq);
                 self.stats.action_code = a.code as u32;
                 Ok(())
@@ -482,18 +494,15 @@ impl ZoneClient {
         self.dt_us = 1_000_000 / u32::from(w.tick_hz);
         self.replica.reset(w.origin);
         self.replica.set_tick_hz(w.tick_hz);
-        self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
-        self.predictor
-            .set_body(self.owner.move_speed, self.owner.radius);
-        self.predictor.set_pursuit(self.owner.pursuit.active());
-        self.pending_evade = None;
-        self.reconcile_tick = None;
+        self.restart_prediction();
         self.state = ZoneClientState::Running;
         if resync {
             // The local clock goes on; the server dropped its baselines.
             return Ok(());
         }
         self.owner = OwnerState::default();
+        // The ticks of another zone.
+        self.predictor.set_evade_ready(0);
         *self.gear = GearView::default();
         if !self.clock.has_rate(w.tick_hz) {
             self.clock = ClockSync::new(w.tick_hz);
@@ -513,6 +522,17 @@ impl ZoneClient {
         });
         self.last_ping_us = now_us;
         Ok(())
+    }
+
+    /// The prediction starts again from the next delta.
+    fn restart_prediction(&mut self) {
+        self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
+        self.predictor
+            .set_body(self.owner.move_speed, self.owner.radius);
+        self.predictor.set_pursuit(self.owner.pursuit.active());
+        self.predictor.set_evade_ready(self.owner.evade_ready_tick);
+        self.evade = None;
+        self.reconcile_tick = None;
     }
 
     fn on_delta(&mut self, msg: &[u8], now_us: u64) -> Result<(), DecodeError> {
@@ -614,6 +634,9 @@ impl ZoneClient {
             if self.away {
                 continue;
             }
+            if e.kind == ZoneEventKind::Evade as u8 && e.actor == self.welcome.own_id {
+                self.predictor.evade_started(tick, e.a, e.b);
+            }
             if self.events.len() >= ZONE_EVENTS_KEPT {
                 self.stats.events_dropped += 1;
                 continue;
@@ -624,22 +647,46 @@ impl ZoneClient {
         Ok(())
     }
 
-    /// Queues an `Action`; returns its `seq` (0 when not running). An evade is predicted from
-    /// the next tick.
+    /// Queues an `Action`; returns its `seq` (0 when not running). An evade waits for the tick it
+    /// is predicted on and gets its `seq` then: here it returns 0.
     pub fn send_action(&mut self, op: ActionOp) -> u16 {
         if self.state != ZoneClientState::Running {
             return 0;
         }
+        if let ActionOp::Evade { dir_x, dir_z, .. } = op {
+            self.evade = Some(EvadeWish::new(
+                dir_x,
+                dir_z,
+                self.dt_us as f32 / 1_000_000.0,
+            ));
+            return 0;
+        }
+        self.push_action(op)
+    }
+
+    fn push_action(&mut self, op: ActionOp) -> u16 {
         let seq = self.next_seq;
         self.next_seq = self.next_seq.wrapping_add(1).max(1);
-        if let ActionOp::Evade { dir_x, dir_z } = op
-            && !self.predictor.dashing()
-        {
-            self.pending_evade = Some((dir_x, dir_z));
-        }
         self.push_control(&Action { seq, op });
         self.sync_stats();
         seq
+    }
+
+    /// The evade that starts on local tick `tick`: sent now, stamped with the tick. One that may
+    /// not start yet waits for a moment, as on the server; a press the server would refuse is
+    /// neither sent nor predicted.
+    fn take_evade(&mut self, tick: u32) -> Option<(f32, f32)> {
+        let wish = self.evade.take()?;
+        if !self.predictor.evade_ready(tick) {
+            self.evade = wish.wait(self.predictor.dashing());
+            return None;
+        }
+        self.evade_seq = self.push_action(ActionOp::Evade {
+            dir_x: wish.x,
+            dir_z: wish.z,
+            tick,
+        });
+        Some((wish.x, wish.z))
     }
 
     /// Queues a chat line (§11.1). `target` is the whisper target's character id; `loc` shares
@@ -731,6 +778,12 @@ impl ZoneClient {
             for (i, f) in frames.iter_mut().take(n as usize).enumerate() {
                 *f = self.local[(tick - i as u32) as usize % LOCAL];
             }
+            // Before the tick's input, so that it is not the later of the two.
+            let evade = if self.state == ZoneClientState::Running {
+                self.take_evade(tick)
+            } else {
+                None
+            };
             let ack = self.replica.newest_tick().unwrap_or(0);
             let mut buf = [0u8; 80];
             if let Ok(len) = encode_input(&mut buf, tick, ack, &frames[..n as usize]) {
@@ -739,7 +792,6 @@ impl ZoneClient {
             if self.state == ZoneClientState::Running
                 && let Some(terrain) = self.terrain.as_deref()
             {
-                let evade = self.pending_evade.take();
                 let track = self
                     .predictor
                     .chasing()
@@ -800,14 +852,7 @@ impl ZoneClient {
         if let Ok(len) = encode_input(&mut buf, self.input_tick, ack, &[still]) {
             self.push_raw(&buf[..len]);
         }
-        if self.predictor.started() {
-            self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
-            self.predictor
-                .set_body(self.owner.move_speed, self.owner.radius);
-            self.predictor.set_pursuit(self.owner.pursuit.active());
-        }
-        self.pending_evade = None;
-        self.reconcile_tick = None;
+        self.restart_prediction();
         self.away = true;
         self.clear_events();
         self.sync_stats();

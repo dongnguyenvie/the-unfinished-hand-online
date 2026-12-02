@@ -875,7 +875,7 @@ assert), so a bump of either cannot reach the other. The fingerprint adds `CONTE
 | `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
 | `Chat` | S→C | channel, from character id, from (name, guild tag), text | from the room (say, yell) or the social bus; channel `Offline` answers a whisper to a character not online (tag `0x0B`) |
 | `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
-| `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
+| `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir, input tick}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
 | `ChatSend` | C→S | channel, target character id (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 (tag `0x0C`) |
 
 `Input` (C→S) is unchanged in layout: `move_xy` = stick or click-to-move direction, `aim` = facing, buttons =
@@ -1044,8 +1044,19 @@ which the encoder already is.
     measures stalls and snaps under jitter (docs/performance.md, "Remote entities under jitter").
 - **Own avatar prediction** (closes server.md §11 item 4 for zones): the client steps only its own avatar with
   `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
-  runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
-  are predicted; casts show the animation at once and wait for the server's hit events.
+  runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). The evade is
+  predicted; casts show the animation at once and wait for the server's hit events.
+- **Evade** (as built 2026-12-02, docs/decisions.md "The own hero does not stutter"): a press rolls on the first local
+  tick the server would take it (`skills::evade_ready`: cooldown, dash, stun), within `EVADE_BUFFER` (0.25 s; the time
+  stands still during a dash), or is dropped. Only then is the `Action` sent, stamped with that input tick. The room
+  keeps it until the tick and runs a late one at once; the sim takes it up to `EVADE_GRACE` (0.15 s) before the
+  cooldown ends, owed to the next one, and latches a refused one for `EVADE_BUFFER`. The replay places the server's
+  roll by the `Evade` event; until that or the refusal is in, the roll is replayed as starting on the next tick.
+- **Errors.** Up to 0.15 units or half a tick's walk (1.2 during a roll) the prediction goes on and closes a tenth of
+  the error a reconcile; up to 6 units the state is taken and the drawn hero keeps an offset that decays at 8/s; more
+  (a teleport) jumps.
+- **Late inputs.** The room runs the newest input at or before the tick: one that comes late replaces the one it
+  repeats, so a turn takes effect a tick late and never waits for the next input that is on time.
 - **Pursuit walk** (move to attack, as built): with the stick idle and `OwnerState` `PURSUIT` set, the predictor walks
   toward the target with the server's `pursuit_input` and `step_pursuit`. The target's position is the replica's
   newest frame, moved on by its replicated velocity for the ticks the client is ahead (8 at most). A moving stick ends
@@ -2562,7 +2573,8 @@ overflow forces a save).
 ### 16.3 Server authority and validation
 
 - The client sends intents only (`Input`, `Action`). The server moves the avatar from input (speed from the
-  avatar's `derived.move_speed`, collision grid), so speed and teleport hacks have nothing to send.
+  avatar's `derived.move_speed`, collision grid), so speed and teleport hacks have nothing to send. It never corrects
+  a fast runner: there is no position from the client to check.
 - Every `Action` is checked: rate (cast rate ≤ attack speed and cooldowns, potion cooldown, `evade` cooldown),
   range (target within skill range + 0.5, NPC within 4 units, drop within 2 units), line of sight for ranged casts,
   ownership (own drop, own items, item in the bag slot claimed), state (alive, not casting, not stunned), mode rules

@@ -298,6 +298,7 @@ export interface ZoneSimHandle extends SimHandle {
   /** After a close with code 2: fills `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`); false when none came. */
   zone_transfer(): boolean;
   zone_cast(slot: number, target: number, generation: number, hasPoint: boolean, x: number, z: number): number;
+  /** Rolls on the first tick the hero may, within a short buffer; it has no `seq` yet: always 0. */
   zone_evade(dirX: number, dirZ: number): number;
   zone_potion(tonic: number): number;
   zone_pick_up(drop: number): number;

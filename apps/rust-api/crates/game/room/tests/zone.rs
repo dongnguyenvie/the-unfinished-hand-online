@@ -23,8 +23,8 @@ use rb_sim_netcode::{
 };
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
-use rb_sim_world::zone::ZoneConfig;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use rb_sim_world::zone::{ZoneConfig, ZoneEventKind};
 
 static MODE: ModeSpec = ModeSpec {
     id: 5,
@@ -231,6 +231,7 @@ fn evade(seq: u16) -> Inbound {
         op: ActionOp::Evade {
             dir_x: 1.0,
             dir_z: 0.0,
+            tick: 0,
         },
     })
 }
@@ -292,6 +293,50 @@ fn an_action_spamming_client_is_rejected_and_flagged() {
     let (cid, epoch, kind, counts) = f[0];
     assert_eq!((cid, epoch, kind), ([1; 16], 6, FlagKind::ActionSpam));
     assert!(counts[Reject::RateEvade as usize] >= 30, "{counts:?}");
+}
+
+/// An input that misses its tick still turns the hero on the next one, and an evade runs on the
+/// tick it is stamped with.
+#[test]
+fn a_late_input_turns_the_hero_and_an_evade_waits_for_its_tick() {
+    let mut r = room(1000, 100, 0);
+    let (j, mut tx, _out) = join(1, 6, 1);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 2);
+    let x = |r: &ZoneRoom| r.world().avatars().mv[0].x;
+    for _ in 0..5 {
+        tx.push(stick(32767, r.tick() + 1)).unwrap();
+        run(&mut r, 1);
+    }
+    // Every input from here on comes a tick late.
+    run(&mut r, 1);
+    let at = x(&r);
+    for _ in 0..5 {
+        tx.push(stick(-32767, r.tick())).unwrap();
+        run(&mut r, 1);
+    }
+    assert!(x(&r) < at - 1.0, "{} from {at}", x(&r));
+    tx.push(stick(0, r.tick())).unwrap();
+    run(&mut r, 1);
+
+    let evades = |r: &ZoneRoom| {
+        let events = r.world().events().iter();
+        events.filter(|e| e.kind == ZoneEventKind::Evade).count()
+    };
+    let Inbound::Action(mut a) = evade(1) else {
+        unreachable!()
+    };
+    if let ActionOp::Evade { tick, .. } = &mut a.op {
+        *tick = r.tick() + 3;
+    }
+    tx.push(Inbound::Action(a)).unwrap();
+    let ran: Vec<usize> = (0..4)
+        .map(|_| {
+            run(&mut r, 1);
+            evades(&r)
+        })
+        .collect();
+    assert_eq!(ran, [0, 0, 1, 0]);
 }
 
 /// P31: a sped-up client (two ticks of input for each server tick) gains no ground, since the

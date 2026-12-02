@@ -22,7 +22,7 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
-use crate::zone::systems::movement::yaw_from_dir;
+use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
@@ -44,6 +44,14 @@ pub const EVADE_DISTANCE: f32 = 4.2;
 pub const EVADE_SPEED: f32 = 22.0;
 pub const EVADE_INVULN: f32 = 0.32;
 pub const EVADE_COOLDOWN: f32 = 4.0;
+/// The server takes an evade this much before its cooldown ends: the client counts the same
+/// cooldown, and a press it already shows as a roll is not refused for a few ticks of network
+/// delay. What was left is added to the next cooldown ([`evade_cooldown`]), so the average rate
+/// cannot rise.
+pub const EVADE_GRACE: f32 = 0.15;
+/// An evade pressed this long before it may start waits and starts on the first tick it may.
+/// The time does not run during a dash, which the evade then follows.
+pub const EVADE_BUFFER: f32 = 0.25;
 /// Seconds between two tonics: long enough that chugging cannot outheal a fight.
 pub const TONIC_COOLDOWN: f32 = 2.0;
 /// Extra tonic strength per potion tier (tier 4 is x1.4).
@@ -89,11 +97,79 @@ pub struct CastRequest {
     pub point: Option<(f32, f32)>,
 }
 
-/// Actions latched by `apply`, run at the start of the next tick.
+/// An evade toward `(x, z)` that has not started: dropped once `left` more ticks refused it. The
+/// server keeps one per avatar, and the client one for the own avatar.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct EvadeWish {
+    pub x: f32,
+    pub z: f32,
+    pub left: u16,
+}
+
+impl EvadeWish {
+    pub fn new(x: f32, z: f32, dt: f32) -> Self {
+        Self {
+            x,
+            z,
+            left: whole_ticks(EVADE_BUFFER, dt),
+        }
+    }
+
+    /// The wish after a tick that refused it.
+    #[inline]
+    pub fn wait(mut self, dashing: bool) -> Option<Self> {
+        if !dashing {
+            self.left = self.left.checked_sub(1)?;
+        }
+        Some(self)
+    }
+}
+
+/// Whether an evade may start: the server's rule, with a `grace` of [`EVADE_GRACE`], and the
+/// client's, with none. `cooldown` is the ticks left before this tick.
+#[inline]
+pub const fn evade_ready(cooldown: u32, grace: u32, dashing: bool, stopped: bool) -> bool {
+    cooldown <= grace && !dashing && !stopped
+}
+
+/// The cooldown in ticks an evade starts, with `left` ticks of the last one still to run.
+#[inline]
+pub fn evade_cooldown(left: u16, dt: f32) -> u16 {
+    whole_ticks(EVADE_COOLDOWN, dt).saturating_add(left)
+}
+
+/// Starts an evade toward `(x, z)`, both 0 the way `mv` faces: turns `mv` and ends the slow walk
+/// and the fixed facing of the cast it cancels. None when the direction is none. The server and
+/// the client's own-avatar prediction both run it.
+#[inline]
+pub fn evade_start(mv: &mut AvatarMove, x: f32, z: f32) -> Option<DashMove> {
+    let (mut dx, mut dz) = (x, z);
+    if dx == 0.0 && dz == 0.0 {
+        (dx, dz) = dir_from_yaw(mv.yaw);
+    }
+    let l = sqrt(len2(dx, dz));
+    if l <= 0.0 || !l.is_finite() {
+        return None;
+    }
+    dx /= l;
+    dz /= l;
+    mv.yaw = yaw_from_dir(dx, dz);
+    mv.slow = 1.0;
+    mv.lock_yaw = false;
+    Some(DashMove {
+        dir_x: dx,
+        dir_z: dz,
+        speed: EVADE_SPEED,
+        left: EVADE_DISTANCE / EVADE_SPEED,
+    })
+}
+
+/// Actions latched by `apply`, run at the start of the next tick. An evade that may not start yet
+/// stays for a moment ([`EvadeWish`]).
 #[derive(Clone, Copy, Default, Debug)]
 struct Wanted {
     cast: Option<CastRequest>,
-    evade: Option<(f32, f32)>,
+    evade: Option<EvadeWish>,
     tonic: Option<Tonic>,
 }
 
@@ -553,6 +629,10 @@ impl Skills {
                 h.u32(u32::from(c));
             }
             h.u32(u32::from(s.evade_cd));
+            let wish = s.wanted.evade.unwrap_or_default();
+            h.f32(wish.x);
+            h.f32(wish.z);
+            h.u32(u32::from(wish.left));
             h.u32(u32::from(s.tonic_cd));
             h.u32(u32::from(s.potions));
             h.u32(u32::from(s.potion_tier));
@@ -608,9 +688,15 @@ pub(crate) fn ticks(w: &ZoneWorld, seconds: f32) -> u64 {
     (seconds / w.dt - 1.0e-3).ceil().max(0.0) as u64
 }
 
+/// Whole ticks of `dt` that cover `seconds` (the cast of `f32` to `u16` saturates).
+#[inline]
+pub fn whole_ticks(seconds: f32, dt: f32) -> u16 {
+    (seconds / dt - 1.0e-3).ceil().max(0.0) as u16
+}
+
 #[inline]
 fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
-    ticks(w, seconds).min(u64::from(u16::MAX)) as u16
+    whole_ticks(seconds, w.dt)
 }
 
 /// The cooldown that may still run while a skill with `charges` has one left.
@@ -805,12 +891,12 @@ pub(crate) fn want_cast(w: &mut ZoneWorld, a: usize, mut req: CastRequest) {
 }
 
 pub(crate) fn want_evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) {
-    let dir = if dir_x.is_finite() && dir_z.is_finite() {
+    let (x, z) = if dir_x.is_finite() && dir_z.is_finite() {
         (dir_x, dir_z)
     } else {
         (0.0, 0.0)
     };
-    w.skills.avatars[a].wanted.evade = Some(dir);
+    w.skills.avatars[a].wanted.evade = Some(EvadeWish::new(x, z, w.dt));
 }
 
 pub(crate) fn want_tonic(w: &mut ZoneWorld, a: usize, tonic: Tonic) {
@@ -827,8 +913,11 @@ pub fn run_actions(w: &mut ZoneWorld) {
         if let Some(t) = wanted.tonic {
             drink(w, a, t);
         }
-        if let Some((x, z)) = wanted.evade {
-            evade(w, a, x, z);
+        if let Some(wish) = wanted.evade
+            && !evade(w, a, wish.x, wish.z)
+        {
+            let s = &mut w.skills.avatars[a];
+            s.wanted.evade = wish.wait(s.dash.is_some());
         }
         if let Some(req) = wanted.cast {
             request(w, a, req);
@@ -1307,32 +1396,27 @@ fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
 
 /// A dash out of danger; it cancels the cast in progress.
 fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
-    if w.skills.avatars[a].evade_cd > 0
-        || w.skills.avatars[a].dash.is_some()
-        || status::stopped(&w.avatars.statuses[a], &w.keys)
-    {
+    let left = w.skills.avatars[a].evade_cd;
+    if !evade_ready(
+        u32::from(left),
+        u32::from(whole_ticks(EVADE_GRACE, w.dt)),
+        w.skills.avatars[a].dash.is_some(),
+        status::stopped(&w.avatars.statuses[a], &w.keys),
+    ) {
         return false;
     }
-    let (mut dx, mut dz) = (dir_x, dir_z);
-    if dx == 0.0 && dz == 0.0 {
-        (dx, dz) = dir_from_yaw(w.avatars.mv[a].yaw);
-    }
-    let l = sqrt(len2(dx, dz));
-    if l <= 0.0 || !l.is_finite() {
+    let Some(motion) = evade_start(&mut w.avatars.mv[a], dir_x, dir_z) else {
         return false;
-    }
-    dx /= l;
-    dz /= l;
+    };
+    let (dx, dz) = (motion.dir_x, motion.dir_z);
     w.avatars.act[a].cast = None;
-    let cd = short_ticks(w, EVADE_COOLDOWN);
     let s = &mut w.skills.avatars[a];
     s.winding = None;
     s.buffered = None;
     s.dash = Some(Dash::line(dx, dz, EVADE_SPEED, EVADE_DISTANCE));
-    s.evade_cd = cd;
+    s.evade_cd = evade_cooldown(left, w.dt);
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(EVADE_INVULN);
-    w.avatars.mv[a].yaw = yaw_from_dir(dx, dz);
     let mv = w.avatars.mv[a];
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Evade, a as u16, NONE)
