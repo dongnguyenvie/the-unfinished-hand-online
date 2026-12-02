@@ -22,6 +22,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Sound: synth, events, music, settings          | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))            |
 | Monster and boss silhouettes (`?bestiary`)     | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`               |
 | Item meshes, icons, worn gear                  | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`)   |
+| Baked figure meshes (prototype, not drawn yet) | `apps/web/tools/bake-models.mjs` (`pnpm bake:models`), `packages/renderer-three/src/pencil/baked`  |
 | Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)       |
 | Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`   |
 
