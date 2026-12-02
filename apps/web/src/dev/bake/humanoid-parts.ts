@@ -130,7 +130,16 @@ const body = (
 const wholeLeg = (side: number): string =>
   `sdTaper(p, kneeOf(${side}.0), ${side < 0 ? 'hFootL' : 'hFootR'} + vec3(0.0, 0.06, 0.0), 0.07, 0.056)`;
 const leg = (name: string, logical: BodyPart, side: number, cfg?: Config): PartDef => ({
-  ...body(name, logical, side < 0 ? 'kneeL' : 'kneeR', side < 0 ? 'hFootL+0.06y' : 'hFootR+0.06y', [3], side, 0.006, cfg),
+  ...body(
+    name,
+    logical,
+    side < 0 ? 'kneeL' : 'kneeR',
+    side < 0 ? 'hFootL+0.06y' : 'hFootR+0.06y',
+    [3],
+    side,
+    0.006,
+    cfg,
+  ),
   whole: wholeLeg(side),
 });
 

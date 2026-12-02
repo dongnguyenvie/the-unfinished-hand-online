@@ -111,7 +111,7 @@ ${rig.vertexGlsl}
 invariant gl_Position;
 
 void main() {
-  int k = uWhoBase + gl_InstanceID;
+  int k = uWhoBase + int(gl_InstanceID);
   int who = int(texelFetch(uWho, ivec2(k & ${WHO_WIDTH - 1}, k >> ${Math.log2(WHO_WIDTH)}), 0).r);
   vec4 iPosScale = texelFetch(uInst, ivec2(0, who), 0);
   vec4 iPose = texelFetch(uInst, ivec2(1, who), 0);
