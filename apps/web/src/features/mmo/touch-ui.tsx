@@ -23,7 +23,7 @@ const TAP_SLOP = 10;
 const PEN = '#3a2a1c';
 const ICONS = {
   attack: glyph('sword', '#d64634', 'i-attack'),
-  talk: glyph('hands', '#e2bc82', 'i-talk'),
+  talk: glyph('speech', '#e2bc82', 'i-talk'),
   use: glyph('gem', '#e2bc82', 'i-use'),
   next: glyph('eye', '#e2bc82'),
   evade: glyph('step', PEN),

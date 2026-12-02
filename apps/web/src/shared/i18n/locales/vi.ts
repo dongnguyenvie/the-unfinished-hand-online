@@ -1341,7 +1341,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.hint.ghostline':
     'Mở bản đồ (bấm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi bấm vào chỗ đó hoặc vào gợi ý.',
   'quest.hint.touch.talk':
-    'Chạm vào người có dấu “?” để đi tới và nói chuyện, hoặc bấm nút bàn tay cạnh thanh kiếm khi đã lại gần.',
+    'Chạm vào người có dấu “?” để đi tới và nói chuyện, hoặc bấm nút bong bóng thoại cạnh thanh kiếm khi đã lại gần.',
   'quest.hint.touch.move':
     'Kéo cần điều khiển bên trái để đi, hoặc chạm xuống đất. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc chạm mũi tên để tự đi.',
   'quest.hint.touch.camera':
@@ -1358,7 +1358,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.hint.touch.duel':
     'Vệt gạch chéo trên đất báo đòn sắp đến: đi ra khỏi đó hoặc bấm nút né. Bạn cũng có thể chỉ cần trụ trong vòng.',
   'quest.hint.touch.ghostline':
-    'Mở bản đồ (chạm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi chạm vào chỗ đó hoặc bấm nút bàn tay cạnh thanh kiếm.',
+    'Mở bản đồ (chạm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi chạm vào chỗ đó hoặc bấm nút bong bóng thoại cạnh thanh kiếm.',
   'quest.under.name.0': 'Aldo',
   'quest.under.name.1': 'Mirren',
   'quest.under.name.2': 'Tobiah',

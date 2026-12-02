@@ -830,13 +830,26 @@ export default {
         });
         c.assert(got.touch && got.upright && got.hint === 0, `upright first screen: ${JSON.stringify(got)}`);
         c.assert(got.inside && got.scrollW <= got.W, `the sign-in card inside 390x844: ${JSON.stringify(got)}`);
+        // The title is two lines at most (it was three at 13vw: "The / Unfinished / Hand").
+        const titleLines = () =>
+          u.page.evaluate(() => {
+            const h = globalThis.document.querySelector('[data-testid=auth-card] h1');
+            const r = globalThis.document.createRange();
+            r.selectNodeContents(h);
+            const tops = new Set([...r.getClientRects()].map((q) => Math.round(q.top / 4)));
+            return { lines: tops.size, size: parseFloat(globalThis.getComputedStyle(h).fontSize) };
+          });
+        const t390 = await titleLines();
+        c.assert(t390.lines <= 2, `the title is ${t390.lines} lines at 390x844 (${t390.size}px)`);
         await shot(u, 'upright-first-screen-390x844');
         // No hint on the way in either.
         await u.page.setViewportSize({ width: 375, height: 667 });
         await settled(u);
+        const t375 = await titleLines();
+        c.assert(t375.lines <= 2, `the title is ${t375.lines} lines at 375x667 (${t375.size}px)`);
         c.assert((await u.page.locator('[data-testid=rotate-hint]').count()) === 0, 'a rotate hint at 375x667');
         await u.close();
-        return 'body.touch and body.upright with no ?touch and no tap, no rotate hint or frame, the sign-in card inside 390x844 and 375x667';
+        return 'body.touch and body.upright with no ?touch and no tap, no rotate hint or frame, the sign-in card inside 390x844 and 375x667, the title on two lines';
       },
     );
 

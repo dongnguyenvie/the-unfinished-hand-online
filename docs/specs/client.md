@@ -1404,8 +1404,8 @@ change.
   never talks or uses**, near a person or a quest object too, and it does nothing while a dialogue is open (the dialogue
   covers it). Around it: skills 1 to 4 with their cooldown rings, potions R and F, evade (dashes along the stick, or
   the facing) and next target (Tab).
-- **Talk / Use.** A button of its own, shown only while the interact prompt shows: a hand for a person, a gem for a
-  thing, `data-testid="touch-use"`, labelled "Talk or use". It has its own place, above skill 4 (above skill 3 and
+- **Talk / Use.** A button of its own, shown only while the interact prompt shows: a speech bubble for a person, a
+  gem for a thing, `data-testid="touch-use"`, labelled "Talk or use". It has its own place, above skill 4 (above skill 3 and
   beside next target when upright), so it comes up without moving or covering a control and nothing else sits
   there while it is hidden; at least 44 px, whatever the screen. It does what E does (`interact`). In a fight (a live
   monster target within 16 u, or a hit given or taken in the last 4 s: `hud.fight`) it is dimmed but live. Tapping

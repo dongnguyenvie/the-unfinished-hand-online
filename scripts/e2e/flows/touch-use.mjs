@@ -177,6 +177,16 @@ export default {
         const attackLabel = await a.page.locator('[data-testid=touch-attack]').getAttribute('aria-label');
         c.assert(attackLabel === 'Đánh con quái gần nhất', `Attack's label is "${attackLabel}"`);
         await shot(a, 'beside-667x375-quiet');
+        // The same quiet moment at the other two sizes the icon is judged at: the speech bubble beside the sword.
+        for (const s of [SIZES[2], UPRIGHT[0]]) {
+          await a.page.setViewportSize({ width: s.width, height: s.height });
+          await sleep(1200);
+          const q = await layout(c, a, `vi ${s.width}x${s.height} quiet`);
+          c.assert(q.opacity === 1 && !q.fight, `${s.width}x${s.height}: dimmed with no fight`);
+          await shot(a, `beside-${s.width}x${s.height}-quiet`);
+        }
+        await a.page.setViewportSize({ width: SIZES[0].width, height: SIZES[0].height });
+        await sleep(1200);
         return `Talk/Use ${m.w}x${m.h}, label "${m.label}", ${m.gap}px from Attack's centre`;
       },
     );
@@ -230,14 +240,27 @@ export default {
         const m = await measure(a);
         c.assert(m.opacity < 1, `the dimmed button has opacity ${m.opacity}`);
         await shot(a, 'dimmed-667x375');
-        await useBtn(a).tap();
-        await untilTrue('the dialogue', async () => ((await talkOpen(a)) > 0 ? true : null), { timeoutMs: 5000 });
+        // The Attack tap above sent the hero after the monster, and a dialogue closes when the hero walks out of its
+        // range (quests.ts): stand beside Bram again, with the fight still on, until the dialogue holds.
+        for (let tries = 0; tries < 4; tries++) {
+          await c.debug.op(a.id, 'teleport', { x: Math.round(bram.x), z: Math.round(bram.z + 2) });
+          await sleep(300);
+          await useBtn(a).tap();
+          await untilTrue('the dialogue', async () => ((await talkOpen(a)) > 0 ? true : null), { timeoutMs: 5000 });
+          await sleep(500);
+          if ((await talkOpen(a)) > 0) break;
+        }
         // Attack's handler fires under the open dialogue (a click on the button itself): the dialogue stays.
         for (let i = 0; i < 4; i++) {
           await a.page.evaluate(() => globalThis.document.querySelector('[data-testid=touch-attack]').click());
           await sleep(200);
         }
-        c.assert(await talkOpen(a), 'Attack closed the open dialogue');
+        const nowP = await a.probe();
+        const bramNow = await npcOf(a, 'bram');
+        c.assert(
+          await talkOpen(a),
+          `Attack closed the open dialogue (hero ${nowP.x.toFixed(1)},${nowP.z.toFixed(1)}, Bram ${bramNow?.x.toFixed(1)},${bramNow?.z.toFixed(1)})`,
+        );
         await shot(a, 'dialogue-after-attack');
         await closeTalk(a);
         return `opacity ${m.opacity}, dialogue opened by the button and kept through 4 Attack presses`;
