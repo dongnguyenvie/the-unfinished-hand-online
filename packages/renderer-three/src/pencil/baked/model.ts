@@ -75,6 +75,7 @@ export async function readBakedGlb(data: ArrayBuffer): Promise<BakedModel> {
     const outline = geometry.getAttribute('_outline') as Attr | undefined;
     const material = geometry.getAttribute('_material') as Attr | undefined;
     const limbs = geometry.getAttribute('_limb') as Attr | undefined;
+    const cord = geometry.getAttribute('_cord') as Attr | undefined;
     const origin = new Float32Array(extras.origin ?? [0, 0, 0]);
     const basis = new Float32Array(extras.basis ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]);
     // The mesh's matrix holds its joint frame and the quantization's scale and offset: take it to figure space, then
@@ -97,7 +98,7 @@ export async function readBakedGlb(data: ArrayBuffer): Promise<BakedModel> {
       else vertices.copyWithin(o + 6, o + 3, o + 6);
       vertices[o + 9] = material ? material.getX(i) : 0;
       vertices[o + 10] = limbs ? limbs.getX(i) : (extras.limb ?? 0);
-      vertices[o + 11] = 0;
+      vertices[o + 11] = cord ? cord.getX(i) : 0;
     }
     const index = geometry.index;
     if (!index) throw new Error(`baked part ${object.name} has no indices`);
