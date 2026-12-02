@@ -472,7 +472,8 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
 
 The client's copy of the quests (`content-story.ts`, not `content.bin`) also carries what the compiler works out for
 the words and the marks: a stage's `id`, an objective's `foes` (the monsters a kill counts or a collected material
-drops from, nearest the objective's area or the stage's spawns first, then by drop chance) and `near` (for a kill or
+drops from, nearest the objective's area or the stage's spawns first, then by drop chance), `enemyHouse` (a
+`kill_player` that counts only another house) and `near` (for a kill or
 collect with no `area`, the first area the stage spawns one of its foes in), and an area's `dir` (which of eight
 compass points it lies from its zone's town, `""` inside it).
 

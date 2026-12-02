@@ -98,6 +98,15 @@ export function objectiveLine(c: ContentText, o: Objective): string {
       return at(t('quest.obj.puzzle', { name: text(c, `puzzle.${content.PUZZLE_KEYS[o.puzzle] ?? ''}.name`) }));
     case 'escort':
       return t('quest.obj.escort', { name: npc, place });
+    case 'kill_player':
+      return at(t(o.enemyHouse ? 'quest.obj.killRivals' : 'quest.obj.killPlayers'));
+    case 'carry':
+      // The line names the place itself.
+      return t('quest.obj.carry', { item: target, place });
+    case 'contribute':
+      return at(t('quest.obj.contribute', { event: target }));
+    case 'reputation':
+      return t('quest.obj.reputation', { level: o.target });
     case 'defend':
       return at(t('quest.obj.defend'));
     case 'survive':
@@ -125,6 +134,13 @@ export function objectiveLine(c: ContentText, o: Objective): string {
       return at(t('quest.obj.other'));
   }
 }
+
+/** A count no player reaches (a house war's `contribute`: the war ends at its time). */
+const ENDLESS = 0xffff;
+
+/** " (have/count)" behind an objective's line; '' for a single thing or a count nobody reaches. */
+export const countText = (have: number, count: number): string =>
+  count > 1 && count < ENDLESS ? ` (${have}/${count})` : '';
 
 /** What a bounty of template kind `kind` asks, the board's target filled in. */
 export function bountyLine(c: ContentText, kind: string, target: number): string {
