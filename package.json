@@ -19,6 +19,7 @@
     "load:zone": "node scripts/load/zone.mjs",
     "load:ramp": "node scripts/load/ramp.mjs",
     "bake:models": "node apps/web/tools/bake-models.mjs",
+    "bake:humanoid": "node apps/web/tools/bake-humanoid.mjs",
     "check:prod-build": "node scripts/check-prod-build.mjs",
     "gen": "node scripts/gen/gen.mjs",
     "generate": "pnpm generate:contract && pnpm generate:content && pnpm --filter rust-api build:wasm",
