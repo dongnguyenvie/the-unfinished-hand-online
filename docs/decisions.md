@@ -74,6 +74,12 @@ raymarched path stays the default. Numbers:
   2 % of its picture's dark pixels at 24 m and 4 % at 14 m, mostly along the outline, once a crossing. A figure at level 1 goes back
   to level 0 only past 1.1 `level1Across` (its level kept on the `PencilEntity`), so a camera shake at the limit does
   not flicker. `MeshFigures.add` takes the entity for it.
+- **The compare, misses kept.** On 147 cases (every kit's turntable, look axis and pose) 62 pass every default bar,
+  none over chamfer or depth; no threshold was changed. Level 0's misses are the outline: its second stroke draws
+  darker and more broken than the raymarched faint grey, so ΔE (mean colour difference in the coverage) reads 4.1 to
+  5.6 on kit 0's 8 m turntable, where P1's one figure read 0.95 to 1.31. Level 1 misses IoU at 24 m on the coarser
+  silhouette. Both stay open. The harness had no case for kits 1 and 4: it has a short turntable of each now
+  (`OTHER_KITS` in `cases.ts`; the runner sets `eExtra` to the kit asked, with the warden's pencils).
 - **Known differences from the raymarched look** (seen in the compare pictures): dark and light specks along a hood's
   rim and the shoulders, where a hull's triangle crosses from a round surface to a flat one; an inner line round the
   hat's white disc and under the hood's brim, where the raymarched look draws a soft shade; the old look clips a long

@@ -14,7 +14,7 @@ export interface PropSpec {
 
 /** What the one figure of a figure case wears and does. */
 export interface FigureSpec {
-  /** Humanoid kit (`eExtra`): 0 warden, 2 emberwright, 3 strider, 5 glossator, 6 tamer. */
+  /** Humanoid kit (`eExtra`): 0 warden, 1 townsfolk, 2 emberwright, 3 and 4 strider, 5 glossator, 6 tamer. */
   kit: number;
   face: number;
   hairStyle: number;
@@ -55,6 +55,8 @@ export interface CaseSpec {
 }
 
 export const KITS = [0, 2, 3, 5, 6] as const;
+/** The kits no class wears (1 townsfolk, 4 the strider's other kit): a short turntable each, in both subsets. */
+export const OTHER_KITS = [1, 4] as const;
 export const ANGLES = 8;
 export const DISTANCES = [8, 14, 24] as const;
 export const POSES: readonly Pose[] = ['idle', 'walk', 'attack', 'cast'];
@@ -180,6 +182,9 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
     for (const d of dists)
       for (const i of angles) figure(`turn-k${kit}-a${i}-d${d}`, 'turntable', baseFigure({ kit }), i, d);
   }
+  for (const kit of OTHER_KITS)
+    for (const d of [DISTANCES[0], DISTANCES[1]])
+      for (const i of [0, 4]) figure(`turn-k${kit}-a${i}-d${d}`, 'turntable', baseFigure({ kit }), i, d);
   // Look axes at the middle distance, front and back (full: every angle of the turntable stays with kit 0).
   for (let h = 0; h < HAIR_STYLES; h++) figure(`hair-${pad(h)}`, 'hair', baseFigure({ hairStyle: h }), 0, DISTANCES[1]);
   for (let c = 0; c < CLOAKS; c++) figure(`cloak-${c}`, 'cloak', baseFigure({ cloak: c }), 4, DISTANCES[1]);

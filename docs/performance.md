@@ -104,6 +104,59 @@ average 7 to 8): within the noise.
 at load. **Link:** `mesh-figure:humanoid` FS 29 KB, ready 566 ms cold (the first run of a changed source) and 23 to
 28 ms warm; its first frame built two pipelines cold (245 and 103 ms), the rest under 0.3 ms.
 
+### The compare (every kit)
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --path=figures --subset=full --only=<list>` in three chunks run side
+by side (one page each), 147 cases: the turntable of kits 0, 2, 3, 5 and 6 at angles 0, 2, 4 and 6 and 8, 14 and 24
+m, every hair style and cloak at 8, 14 and 24 m, the three faces, helm on and off and the three gear flags at 8 m,
+and the four poses of every kit at two angles at 8 m. Headless Chrome on SwiftShader (the harness' renderer), figure
+cases on a 1152 x 1152 canvas, the default bars (IoU 0.97, SSIM 0.95, chamfer 2 px, depth 0.05 m, ΔE 4), none
+changed. Old is the raymarched figure, new the same frame with the meshes on. Code at 0ae199ac (before the P3 merge;
+after it the humanoid pictures are the same to the pixel, see below).
+
+- **Self:** 147/147 as expected. **Perturbed:** fails 20/20.
+- **Mesh:** 147/147 drawn as meshes; **62 pass every bar.** No case misses chamfer (largest 0.162 px) or depth.
+  Misses by bar: ΔE 65, IoU 50, SSIM 7.
+
+| Level (distance)    |   n | Pass | IoU       | SSIM      | ΔE (median)      | Misses              |
+| ------------------- | --: | ---: | --------- | --------- | ---------------- | ------------------- |
+| 0 (8 and 14 m)      | 114 |   62 | .945-.990 | .938-.975 | 0.71-7.52 (3.34) | ΔE 42, IoU 18, SSIM 7 |
+| 1 (24 m, < 300 px)  |  33 |    0 | .939-.971 | .979-.989 | 2.28-9.61 (5.09) | IoU 32, ΔE 23       |
+
+Level 0 by kit (16 cases each: the turntable at 8 and 14 m and the poses):
+
+| Kit             | Pass | IoU       | SSIM      | ΔE        | Chamfer max px |
+| --------------- | ---: | --------- | --------- | --------- | -------------: |
+| 0 Warden        | 5/16 | .968-.982 | .955-.974 | 2.42-6.70 |          0.091 |
+| 2 Emberwright   | 13/16 | .966-.988 | .957-.975 | 0.89-4.70 |         0.095 |
+| 3 Strider       | 10/16 | .963-.990 | .950-.974 | 0.71-7.14 |         0.102 |
+| 5 Glossator     | 13/16 | .969-.982 | .959-.972 | 1.50-4.34 |         0.090 |
+| 6 Tamer         | 6/16 | .945-.978 | .938-.957 | 0.82-7.52 |          0.162 |
+
+Level 0 by group: poses 21/40 (idle 7/10, walk 3/10, attack 4/10, cast 7/10), turntable 8 m 10/20 and 14 m 16/20,
+hair 11/16, cloak 2/10 (ΔE 2.86 to 6.45), face 1/3, helm 1/2, gear 0/3. The seven SSIM misses are kit 6's poses and
+one turntable angle (.938 to .948) and `hair-05` (.948). Kits 1 and 4 (the townsfolk's dress and the strider's other
+kit) had no case; the harness now has a short turntable of each (`OTHER_KITS`, angles 0 and 4 at 8 and 14 m, the
+warden's pencils), run after the merge: 4/8 pass, IoU .966-.990, SSIM .954-.974, ΔE 0.70-9.26 (turn-k4-a0-d8 9.26,
+its back 0.70); misses ΔE 4, IoU 1.
+
+**What misses, and why the bars stay.** Every level 0 miss is along the outline: the heat maps
+([docs/playtest/runs/mesh-p2](playtest/runs/mesh-p2), old | new | heat) are dark inside the figure and bright on its rim, the head's top and the boots most. The
+curvature outline's second stroke draws darker and more broken than the raymarched one, which is a faint grey there;
+ΔE, the mean colour difference inside the coverage, counts it. That is a regression against P1's one figure: P1's kit 0
+turntable at 8 m had ΔE 0.95-1.31 (8/8 pass), P2's 4.1-5.6. The metrics are unchanged since P1; P2 with P1's thin
+hull outline (before the curvature outline) read 6.40 at turn-k0-a0-d8 and the curvature outline 4.13, so the line
+moved closer but not back to P1's. Kit 6 misses SSIM and IoU in poses too: its staff and lash swing with the pose, and
+the sword (`gear-*`, `pose-attack`) is the gear pass' at a slightly different angle. At level 1 (24 m) the coarser
+silhouette costs IoU (a one-pixel shift along a 100 px figure is about 0.03, as in P1) and the heavier outline ΔE.
+**Open, not tuned away:** the second stroke's weight at level 0, and level 1's outline.
+
+**After the P3 merge** (`--only` of 8 cases, then 2): the humanoid cases read the same as before the merge
+(turn-k0-a0-d8 ΔE 4.127, pose-attack-k0-a5 6.709, turn-k3-a0-d24 6.233 at level 1, one figure counted at level 1
+through the `MeshFigureSet`), and the creature cases P3's table (creature-sproutling-a0-d8 pass, IoU .975, ΔE 1.07;
+its 24 m case at level 1, IoU .965; blotmastiff pass, ΔE 0.34; the arrow and the drop miss as in P3). Self 8/8,
+perturbed 6/6.
+
 ## Baked creatures drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
 
 The 51 baked creature, pet, drop and arrow models drawn as instanced part meshes behind `__debug.meshFigures(['creatures'])`
