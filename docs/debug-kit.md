@@ -49,6 +49,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `GET /debug/ping`                           | `{debug:true, ops:[...], presets:[...]}`; the way to know the kit is on                                |
 | `GET /debug/otp?email=`                     | the latest e-mail sign-in code of an address (read from the cached challenge), so no inbox is needed   |
+| `POST /debug/otp/cooldown` `{email}`        | lifts the one-code-a-minute resend cooldown of an address (a flow that asks one address twice does not wait a minute) |
 | `GET /debug/characters?email=`              | characters of an account with level, xp, gold, quests (state per quest) and the bag item count (DB)   |
 | `POST /debug/characters/{id}/op/{name}`     | one op, the body holds its fields                                                                      |
 | `POST /debug/characters/{id}/ops`           | `{ops:[{op:"setLevel", level:30}, ...]}`, run in order                                                 |
@@ -135,6 +136,9 @@ All calls are cheap and safe to repeat; none runs per frame.
 pnpm e2e list                  # flows
 pnpm e2e story-ch1             # one flow
 pnpm e2e all                   # every flow, each on its own fresh stack (one build)
+pnpm e2e click-talk market     # several flows: those marked independent share one stack (below); --isolated: one each
+pnpm e2e mobile --part pc      # one part of a flow that has parts (`E2E_PARTS=a,b` too); default: all of them
+E2E_SLEEP_TRACE=1 pnpm e2e auth  # at the end: the fixed sleeps by line, how long each line slept in all
 pnpm e2e market --headed       # show the browsers
 pnpm e2e market --keep         # leave the stack up (ports are printed; remove the rbe2e-* containers yourself)
 pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are already built with the feature
@@ -150,15 +154,56 @@ flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 
 and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
 Redis of your own, both throwaway: the kit writes test data into them. One run:
 
+0. checks that what `pnpm generate` writes (the contract layout, the content tables, the sim as wasm) is made from the
+   sources as they are, and runs `pnpm generate` when it is not (`scripts/e2e/lib/generate.mjs`: by modification time,
+   and by content for a file only touched; a few milliseconds when nothing changed). A run never tests a stale bundle;
 1. starts a **throwaway** Postgres 16 and Redis 7 in Docker (names `rbe2e-<pid>-<id>-pg|redis`, free ports), migrates
    and seeds;
 2. builds and starts `rb_bin_api` and `rb_bin_game` with `debug-tools` and `DEBUG_TOOLS=1` (`GAME_ZONES=1`, own
    ports, own keys), then vite with `VITE_DEBUG_TOOLS=1`. No Mailpit and no worker: the sign-in code comes from
-   `/debug/otp`;
+   `/debug/otp`. The containers, the Rust build, vite and the browser start side by side; the migration waits for the
+   first two, the API and the game server (started together) for the migration;
 3. per player: signs in through the real e-mail OTP flow, creates a character, opens a headless Chrome context,
    enters the zone through the real UI (realm card, hero card), and applies a preset;
 4. runs the flow's steps, taking JPEGs;
-5. writes `docs/playtest/runs/<flow>/report.md` and the screenshots, then stops everything (also on Ctrl-C).
+5. writes `docs/playtest/runs/<flow>/report.md` and the screenshots, then stops everything (also on Ctrl-C). A service
+   (API, game server, vite) that exits during the flow ends it at once, with its log tail in the report, not at the
+   next step's timeout.
+
+### Run timing
+
+The console and the report (`## Run timing`) say where a run's time went: the check of the generated files, the stack's
+start-up with the containers, the Rust build, the web (vite, or its build), the migration, the API and the game server
+side by side, the browser; then the flow, with the time of every step (the report's Time column) and the players' sign-in
+and set-up summed, then the teardown. A phase listed with a dash ran inside the one above it or beside its neighbours, so
+the phases do not add up to the total, which is the wall clock. Reading it: a slow start-up is a build (`cargo build`,
+`check generated files`) or a container; a slow flow is its steps. `E2E_SLEEP_TRACE=1` adds the fixed sleeps by line.
+On an Apple M4 (10 cores, Docker, other work on the machine), a start-up with nothing to build takes about 3 to 5 s; a
+cold one (nothing built) adds the Rust build, about a minute.
+
+### Several flows, one stack
+
+`pnpm e2e a b c` starts one stack for the flows that may share it (the `SHARE_OK` list in `scripts/e2e/run.mjs`: flows
+that make their own accounts and heroes and leave nothing a later flow reads, with the same `env` and `web`) and runs them
+one after the other, each with its own report: the start-up and the teardown are paid once. Any other flow gets its own
+stack, as before; `all` is one stack each; `--isolated` turns sharing off, `--share` turns it on for every flow (the
+world's state is then shared: monsters left behind, heroes that linger, the room clock).
+
+### Parts of a long flow
+
+A flow may name `parts` and mark them with `c.part('name')` (the steps after it belong to the part). `--part a,b` (or
+`E2E_PARTS`) runs only those parts and reports the others as skipped; without it every part runs, in order. `mobile` has
+`visitors` (pages of their own: rotate hint, install guide, the site's phone section), `phone` (Aria's HUD, sheets,
+camera, stick, taps, map, banners, death), `pc` (Bo's desktop HUD, key 1 and Tab, the phone's player menu, target ✕,
+party frame; Aria is made for it when `phone` does not run) and `pets` (the tamer pet strip).
+
+### Waiting in a flow
+
+A fixed `sleep` stands for something the flow waits for: wait for that. `settled(p)` (`lib/page.mjs`) resolves when the
+page's layout has stopped moving (after a resize, a panel, a view change), `untilTrue`, `p.waitFor`, `Story.within`
+poll for a condition. Keep the sleeps that are the measurement (perf, power, soak, smoothness, video) and the ones that prove
+that something does **not** happen. A position in a debug op is whole world units: `Debug.op` rounds `x` and `z` (the game
+server refuses a fraction, silently for the flow).
 
 `all` gives every flow a fresh stack: the sign-in endpoint allows only a few codes per address, so one stack cannot
 sign in the accounts of all flows. Click-to-move is client-side and walks in a straight line, so `Player.walkTo`
