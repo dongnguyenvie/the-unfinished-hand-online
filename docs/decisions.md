@@ -81,6 +81,57 @@ one-figure path has not merged, so the drawing half of P2 waits for it. Numbers:
   has a cap; about a third of the triangles of those parts are never seen. Dropping them leaves the inverted hull open
   inside the figure, which needs the drawing path to test it, so it waits for P1.
 
+## Baked creatures, pets and missiles: a rig table per archetype (issue 338, P3 part 1, 2026-12-02)
+
+Phase P3 of issue 338, the bake half: the critters, the arrow, the tamer's pets and the monster and boss figures are
+baked into rigid part meshes (`pnpm bake:creatures`). Nothing draws them yet (P1's pattern, and P1 is not on the base).
+Numbers: [performance.md](performance.md#baked-creatures-pets-and-missiles-p3-part-1-issue-338-2026-12-02).
+
+- **A rig says where each part is, in the archetype's own GLSL.** `packages/renderer-three/src/pencil/baked/rig.ts`
+  (types, the helpers `swing` and `limbFrame`) and `baked/rigs/{critters,pets,missiles,variety}.ts`. A rig names the
+  parts of one archetype and writes `partFrame(part, o, b)` (an affine frame: the point is at `o + b * local`) with the
+  archetype's pose globals (`sHop`, `bBob`, `cStomp`, ...), plus `ownerOf(p, mat, d)`, which part owns a point of the
+  figure at rest. The bake page appends both to the archetype's GLSL (not a copy of it); the drawing phase will append
+  `partFrame` to a vertex shader the same way, so a pose is the SDF's pose by construction, as the gear pass does
+  from `SKELETON`. Where a part moves the way the SDF moves it, the frame is exact: a hop or bob is a translation, a
+  squash a scale of the basis (a scaled ellipsoid is an ellipsoid), a turned wing a rotation (`p.xy = rot2(a) * p.xy`
+  becomes the transpose), a leg or arm from a hip to a foot a `swing` that turns and stretches it.
+- **No skinning.** The humanoid's smooth joints were left to P1 / P2. Here a smooth minimum between two parts that move
+  against each other (the wisp's tail puffs and core, a mastiff's legs and body, a boar's head and neck) is cut at the
+  nearest-term boundary, so the meshes meet in a crease and a cap hidden inside the neighbour at rest. A cap can
+  show when the parts move far (a head dipping 0.17 m, a snapping claw): the bake measures it (`poke`).
+- **Honest about what is not rigid.** Each rig lists what stays at its rest shape (`still`), and the bake checks every
+  rig against the SDF under seven poses (idle, two walk phases, attack, cast, hurt, lunge): the level 0 vertices are
+  placed by the part frames and the SDF probed there (`out`: how far a vertex floats off the posed surface; vertices
+  inside the posed figure are hidden by what covers them). The thirty-one variety figures share one rig (body by
+  `xf`, legs from `legs2` / `legs4`, wings for wickmoth and midge, the arms and hands of nine bosses, two bosses'
+  heads, the lantern mother's lights); the clock-driven flames, drips and the figures that write their legs out by hand
+  stay in the body, and the table says by how much that costs.
+- **Variants are per-instance values.** The three pencils (`eColA..C`) pick colour by the vertex's material id,
+  `scale` is the instance's, rank rides in the flags. The ink, hatching and eyes are `entSurf`'s: run unchanged in the
+  fragment shader on the posed figure-space position, they follow the pose too (proposed, not built). Three
+  things are *shape* and not instance values: the **drop's kind** (`eExtra` 0 to 8: coin, sack, flask, gem, blade,
+  mace, armor, ring, shield) is nine small models (`drop-<kind>.glb`); the **cragling's facets** depend on the seed
+  (`eLook.x`), baked with seed 0; a monster's **guard plate and burrow mound** (`eExtra` bits) are not baked.
+- **Stay as they are (not baked), and why.**
+  - *Rank rings* (`rank-rings.ts`): flat ground decals of the effect pass, a ring of inked strokes, no program of their
+    own, at most 32 a frame: nothing to gain from a mesh.
+  - *Drop beams* (`drop-beams.ts`) and the *skill missiles and bolts* of the effect pass (`pencil-fx.ts`,
+    `skill-vfx.ts`): glow and screen-space marks in the particle shader.
+  - *The arrow* is the only archetype of `missiles.js`, and it is baked (196 triangles).
+  - *Worn gear* (`gear/`): already meshes. *Story marks and objects*, props: P4.
+- **Files.** Shipped: `apps/web/src/assets/models/<name>.glb`, one per archetype (the format of P0b: quantized,
+  `EXT_meshopt_compression`; node extras hold the part, level, rest frame and the rig's `moves` and `still`). Run
+  outputs (plain .glb for tools without meshopt, `bake.json`, `bake.md`) go to `.local/bake-creatures`. The driver,
+  `apps/web/tools/bake-creatures.mjs`, and its page `apps/web/src/dev/bake-creatures.ts` are `bake-models` made to take
+  any rig; they were written as files of their own while P4b generalises `bake-models`, and can be folded into it then.
+  Their one change to a shared file: `surface-nets.mjs` takes an optional `farSteps` (the skip of cells far outside
+  assumes a field that does not overestimate the distance; lumps, cones and ellipsoids do, so those parts run
+  without it).
+- **A surface error in the field's own slope.** The humanoid's error was `|d|` at the mesh (its slope is about 1).
+  Some creature terms are scaled (`d * 0.85`, a cap `* 0.68`), so here the error is `|d|` over the field's slope (the
+  gradient's length, from the same four taps as the normal, at least 0.25): the distance to the surface to first order.
+
 ## Baked figure meshes: the P0b prototype and its file format (issue 338, 2026-12-02)
 
 Phase P0b of issue 338: can the figure SDFs be baked offline into small rigid part meshes? A prototype only: nothing
