@@ -24,9 +24,11 @@ for (let i = 0, e = 0; i < 8; i++)
  * @param {number[]} min
  * @param {number} step
  * @param {number} sentinel
+ * @param {number} [farSteps] a cell whose first corner is farther than this many steps outside is skipped (default 4: the
+ *   field must not overestimate the distance by more; Infinity skips none)
  * @returns {{ positions: Float32Array, seam: Uint8Array, indices: Uint32Array, borderInside: number }}
  */
-export function surfaceNets(field, dim, min, step, sentinel) {
+export function surfaceNets(field, dim, min, step, sentinel, farSteps = 4) {
   const [nx, ny, nz] = dim;
   const sy = nx;
   const sz = nx * ny;
@@ -39,7 +41,7 @@ export function surfaceNets(field, dim, min, step, sentinel) {
   let borderInside = 0;
   // The cell's far corner is step·√3 away; 4 steps leave room for terms that overestimate the distance (the
   // ellipsoids). A miss would not go unnoticed: the quads round its crossed edges would find no vertex and throw.
-  const far = 4 * step;
+  const far = farSteps * step;
   for (let z = 0; z < nz; z++)
     for (let y = 0; y < ny; y++) {
       const row = y * sy + z * sz;

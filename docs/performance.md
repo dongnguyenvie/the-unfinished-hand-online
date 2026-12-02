@@ -10,6 +10,139 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked creatures, pets and missiles, P3 part 1 (issue 338, 2026-12-02)
+
+The bake half of phase P3 ([decisions.md](decisions.md) "Baked creatures, pets and missiles"). Nothing is drawn from
+the meshes yet (P1's drawing pattern is not on the base), so the perf bench, `perf:compare` and the first-draw numbers
+do not apply; the pass GPU ms, first-draw freeze and link time rows of the P3 PR are the drawing part's.
+
+**Machine and method.** Mac, Apple M4, macOS 15.5, headless Chrome 157.0.8103.81 on `ANGLE Metal Renderer: Apple M4`,
+Node 24. `pnpm bake:creatures --blender=/opt/homebrew/bin/blender --reps=3` (the whole run took 3 min 12 s with the
+Blender checks): 51 models, 170 parts, the same pipeline as P0b (GPU field on a voxel grid per part, Surface Nets,
+meshoptimizer to level 0 at 1.5 mm and level 1 at 6 mm), with the grid step from the part's size (the longest side over
+150, between 4 and 8 mm, or the rig's own: 3 mm for the arrow's 17 mm shaft). **Bake ms** is a model's parts, the median
+of 3 runs each (one part is baked once before to warm up), and in brackets the worst part; the P0 budget was about 50 ms
+a part in a worker: 48 of 170 parts miss it (the largest, the
+undermarker's body, takes 377 ms; the mean is 48 ms), which does not matter while
+the meshes are baked offline and shipped, and would if they were baked in the browser on first use.
+**Max error** is the field's |distance| over its slope at every vertex and at each triangle's centroid and edge
+midpoints of level 0, where the part shows (outside the figure or in what it owns), away from its caps; **p99** its
+99th percentile. The slope is the gradient's length from the normal's four taps (at least 0.25): several creature terms
+are scaled (`d * 0.85`, a cap `* 0.68`), so plain |d| would read low (the humanoid's slope is about 1, so P0b's numbers
+stand). **Posed** is the new check: level 0's vertices are placed by the rig's part frames under each of seven poses
+(idle, two walk phases, attack, cast, hurt, lunge; `uTime` set so the idle sway and flaps are off rest) and the SDF is
+probed there; the number is how far a vertex floats *outside* the posed figure (inside it is hidden by what covers it).
+**Cap poke** is the same for the vertices on a part's cap, which sit inside the neighbouring part at rest and must stay
+inside it.
+
+| Model | Parts | Triangles L0 / L1 | .glb KB (brotli) | Bake ms (worst part) | Max error L0 (mm) | p99 L0 (mm) | Posed, worst of 7 poses (mm) | Cap poke (mm) |
+| ----- | ----- | ----------------- | ---------------- | -------------------- | ----------------- | ----------- | --------------------------- | ------------- |
+| sproutling | 6 | 4464 / 872 | 66.7 (33.5) | 176 (123) | 3.2 | 2.3 | 0.6 | 1.8 |
+| puffcap | 5 | 4938 / 956 | 65.6 (36.3) | 143 (104) | 5.7 | 2.9 | 7.2 | 6.4 |
+| bristlehog | 6 | 7106 / 1234 | 88.7 (49.7) | 217 (102) | 10.9 | 2.7 | 72.7 | 22.0 |
+| wisp | 8 | 7536 / 942 | 97.1 (49.0) | 151 (67) | 3.2 | 2.3 | 36.7 | 36.4 |
+| cragling | 5 | 10258 / 1350 | 102.4 (60.7) | 260 (83) | 6.1 | 3.0 | 4.3 | 2.3 |
+| shellsnap | 11 | 7856 / 1422 | 119.0 (58.9) | 195 (69) | 5.1 | 4.1 | 52.0 | 18.8 |
+| drop-coin | 1 | 302 / 94 | 8.3 (3.7) | 22 (22) | 3.7 | 2.7 | 0.0 | 0.0 |
+| drop-sack | 1 | 1094 / 276 | 15.4 (9.9) | 29 (29) | 2.7 | 2.1 | 1.9 | 0.0 |
+| drop-flask | 1 | 866 / 198 | 13.1 (7.9) | 24 (24) | 2.8 | 2.2 | 2.1 | 0.0 |
+| drop-gem | 1 | 148 / 12 | 6.6 (2.1) | 19 (19) | 4.2 | 2.6 | 0.0 | 0.0 |
+| drop-blade | 1 | 262 / 84 | 7.8 (3.3) | 12 (12) | 5.3 | 3.3 | 1.5 | 0.0 |
+| drop-mace | 1 | 466 / 84 | 9.3 (4.6) | 15 (15) | 2.8 | 2.0 | 1.2 | 0.0 |
+| drop-armor | 1 | 814 / 202 | 12.6 (7.7) | 22 (22) | 8.7 | 2.3 | 5.6 | 0.0 |
+| drop-ring | 1 | 696 / 184 | 11.8 (6.9) | 11 (11) | 4.2 | 2.2 | 1.4 | 0.0 |
+| drop-shield | 1 | 300 / 82 | 8.1 (3.6) | 20 (20) | 10.1 | 3.4 | 1.0 | 0.0 |
+| arrow | 1 | 196 / 44 | 7.1 (2.7) | 19 (19) | 5.7 | 3.9 | 1.5 | 0.0 |
+| blotmastiff | 7 | 12906 / 1700 | 131.8 (76.6) | 228 (69) | 4.9 | 2.8 | 62.7 | 33.0 |
+| quillfinch | 3 | 1804 / 338 | 29.7 (14.9) | 43 (21) | 8.5 | 4.3 | 1.4 | 0.6 |
+| hatchbeetle | 10 | 5240 / 1068 | 92.1 (40.7) | 147 (68) | 4.2 | 2.8 | 15.6 | 5.0 |
+| smudgemoth | 3 | 1966 / 316 | 31.3 (16.0) | 72 (29) | 9.3 | 6.6 | 3.7 | 1.3 |
+| scrawlhorn | 6 | 7683 / 1320 | 89.6 (51.1) | 151 (50) | 3.3 | 2.3 | 101.6 | 122.1 |
+| wickmoth | 3 | 4668 / 814 | 53.1 (34.5) | 99 (41) | 9.5 | 5.4 | 7.2 | 1.5 |
+| needlewife | 1 | 3384 / 854 | 32.5 (23.9) | 71 (71) | 14.5 | 4.6 | 47.4 | 0.0 |
+| rubworm | 1 | 2362 / 590 | 25.4 (17.9) | 50 (50) | 4.0 | 2.1 | 89.3 | 0.0 |
+| midge | 3 | 2844 / 506 | 38.6 (22.9) | 71 (50) | 10.6 | 7.3 | 2.7 | 1.3 |
+| mantlet | 3 | 2756 / 628 | 38.5 (21.7) | 92 (61) | 5.3 | 2.5 | 4.4 | 1.4 |
+| old_hog | 6 | 19046 / 2794 | 173.3 (109.5) | 322 (120) | 11.3 | 4.5 | 109.0 | 113.1 |
+| amber_matron | 1 | 11776 / 2042 | 97.1 (77.6) | 331 (331) | 15.1 | 3.3 | 116.5 | 0.0 |
+| hush_poser | 1 | 3144 / 558 | 30.4 (22.6) | 69 (69) | 7.5 | 3.7 | 84.2 | 0.0 |
+| lantern_mother | 4 | 5506 / 1194 | 64.9 (41.6) | 144 (120) | 13.1 | 5.7 | 12.2 | 0.0 |
+| gall | 5 | 12828 / 2010 | 124.1 (77.8) | 346 (178) | 8.5 | 2.8 | 26.9 | 2.1 |
+| undermarker | 1 | 15262 / 2746 | 123.2 (97.7) | 377 (377) | 14.6 | 3.5 | 111.6 | 0.0 |
+| thread_widow | 1 | 14300 / 2082 | 113.3 (90.6) | 280 (280) | 13.5 | 3.2 | 90.4 | 0.0 |
+| last_frame | 7 | 9462 / 1568 | 109.6 (62.3) | 275 (109) | 13.3 | 3.5 | 9.6 | 1.6 |
+| inkwell | 5 | 16978 / 2806 | 157.0 (105.4) | 441 (258) | 14.3 | 7.2 | 79.5 | 3.0 |
+| cellar_heart | 3 | 3530 / 834 | 45.2 (27.7) | 96 (81) | 5.2 | 2.6 | 110.7 | 9.5 |
+| varnam_shroud | 3 | 6714 / 1419 | 71.9 (48.2) | 301 (202) | 12.6 | 4.1 | 89.8 | 4.7 |
+| pourer | 3 | 8189 / 1556 | 80.7 (54.7) | 220 (190) | 10.7 | 2.9 | 19.1 | 0.6 |
+| gilt_kite | 1 | 3136 / 576 | 30.3 (22.5) | 68 (68) | 6.3 | 2.6 | 685.5 | 0.0 |
+| blot_grandmother | 3 | 13358 / 2144 | 118.7 (78.6) | 258 (188) | 4.6 | 2.5 | 173.4 | 25.6 |
+| colossus | 7 | 29020 / 4620 | 254.7 (160.9) | 606 (238) | 11.3 | 2.8 | 11.1 | 9.2 |
+| rasp_mother | 1 | 7526 / 1020 | 61.8 (48.8) | 150 (150) | 10.8 | 3.9 | 361.7 | 0.0 |
+| pumice_gutter | 5 | 18340 / 2834 | 166.1 (107.3) | 365 (230) | 5.1 | 2.4 | 95.3 | 23.9 |
+| study_flood | 1 | 9472 / 1976 | 81.7 (64.9) | 271 (271) | 15.9 | 5.4 | 101.0 | 0.0 |
+| study_fire | 3 | 8585 / 1290 | 81.0 (52.6) | 177 (139) | 22.3 | 4.3 | 779.4 | 74.4 |
+| study_grief | 1 | 3798 / 746 | 36.0 (27.5) | 93 (93) | 15.1 | 7.7 | 120.3 | 0.0 |
+| study_road | 3 | 4792 / 902 | 52.1 (33.0) | 140 (105) | 6.6 | 3.9 | 99.9 | 2.5 |
+| study_pumice | 5 | 11656 / 1918 | 116.0 (71.2) | 214 (124) | 6.9 | 2.5 | 64.7 | 12.1 |
+| blot_thief | 3 | 4022 / 832 | 49.2 (31.1) | 118 (102) | 8.9 | 2.7 | 144.2 | 20.1 |
+| draftsword | 3 | 5556 / 1016 | 59.5 (39.5) | 89 (62) | 21.1 | 7.7 | 628.1 | 3.1 |
+| draftbow | 3 | 6006 / 1094 | 63.0 (42.6) | 86 (60) | 21.1 | 9.1 | 210.6 | 3.1 |
+| **all 51** | 170 | **344917 / 58747** | **3563** (2257) | **8195** | | | | |
+
+Read the posed column by model:
+
+- **Exact or close (up to about 12 mm, most a few mm):** the arrow, the drops, sproutling (0.6 mm), the cragling,
+  quillfinch, smudgemoth, wickmoth, midge, mantlet, puffcap, the lantern mother (with her three lights), last frame and
+  colossus (with arms and hands).
+- **Walk on stretched legs, about 15 to 35 mm:** a leg is one piece from hip to foot that turns and stretches, so a
+  round thick leg elongates its rounded end (gall's, the pourer's), and a leg that bends at the knee (shellsnap,
+  hatchbeetle) is straightened. The bristlehog's 73 mm is its SDF: it cuts a leg at the plane `z = 0` of its quadrant
+  when the leg swings to the middle, where a rigid leg crosses it.
+- **Large, listed as not rigged (`still` in each model's extras):** the flames and drips of the study of fire, the
+  gilt kite and the grandmother (their parts move with the clock), the legs some figures write out by hand
+  (amber matron, thread widow, undermarker), the rubworm's segments, the sword arm of the draftsword, the bow of the
+  draftbow, rasp mother's arm, the cellar heart's pulse, the pouring spout and the study of flood's and grief's
+  bits. A head dipping with the lunge (scrawlhorn, old hog: 0.12 to 0.17 m) leaves its cap showing (122 and 113 mm).
+  The wisp's tail puffs follow the SDF but meet the core as plain spheres where the SDF blends them (a 0.12 smooth
+  minimum): 37 mm.
+
+| Model | idle | walk-a | walk-b | attack | cast | hurt | lunge |
+| ----- | ---- | ------ | ------ | ------ | ---- | ---- | ----- |
+| bristlehog | 21 | 73 | 19 | 17 | 6 | 26 | 16 |
+| wisp | 21 | 33 | 32 | 37 | 29 | 26 | 16 |
+| shellsnap | 7 | 29 | 27 | 52 | 3 | 12 | 12 |
+| blotmastiff | 8 | 49 | 28 | 22 | 63 | 37 | 9 |
+| scrawlhorn | 3 | 3 | 3 | 74 | 3 | 3 | 102 |
+| old_hog | 7 | 7 | 7 | 72 | 7 | 7 | 109 |
+| blot_grandmother | 173 | 121 | 72 | 31 | 157 | 50 | 37 |
+| pumice_gutter | 5 | 36 | 47 | 44 | 16 | 5 | 95 |
+| study_fire | 211 | 418 | 216 | 541 | 394 | 779 | 160 |
+| draftsword | 9 | 9 | 9 | 628 | 263 | 9 | 628 |
+| gilt_kite | 686 | 445 | 478 | 199 | 356 | 272 | 54 |
+| rasp_mother | 9 | 9 | 9 | 203 | 9 | 9 | 362 |
+| sproutling | 0 | 0 | 1 | 1 | 1 | 0 | 0 |
+| puffcap | 5 | 7 | 6 | 6 | 5 | 6 | 6 |
+| colossus | 11 | 7 | 11 | 11 | 11 | 11 | 11 |
+| gall | 5 | 27 | 16 | 5 | 5 | 5 | 5 |
+| last_frame | 10 | 10 | 10 | 10 | 10 | 10 | 10 |
+
+Totals: 344917 level 0 and 58747 level 1 triangles in all; the shipped `.glb` files are 3563 KB in all (2257 KB brotli), from
+7 KB (the arrow) to 255 KB (the colossus). Level 0 runs from 150 triangles (a gem) to 1 100 (a sack), 4 500 to 10 300 for a
+critter, 1 800 to 12 900 for a pet and 2 400 to 29 000 for a monster or boss, against the humanoid's 12 000; level 1
+(6 mm) from 12 to 4 600. Level 0 is as strict as the humanoid's 1.5 mm, which a figure drawn a few hundred pixels tall
+does not need: the drawing phase picks its level (or a coarser one) by distance. The meshopt decode of a model is
+about a millisecond (P0b: 1.2 ms for the humanoid's 164 KB).
+
+Read back through `baked/model.ts` (`readBakedGlb`, in Node) against the baked arrays: position error 1.4e-04
+(quantization, 14 bits), normals 0.38°. Blender 5.3
+(`apps/web/tools/bake/check-glb.py`, headless) opens the plain `.glb` of all 51 models with twice the parts as meshes
+(both levels) and the same level 0 triangle count. The bake's own shaders link in 9 ms on average (13 at most), for a
+field and a probe program of the archetype's own GLSL. A side by side of the raymarched pictures (`pnpm compare:mesh`,
+the new `creature`, `pet`, `missile`, `drop` and `pose` cases) and the baked meshes in Blender (Workbench shading, not
+the pencil look): [docs/playtest/runs/bake-creatures/sheet.png](playtest/runs/bake-creatures/sheet.png), made by
+`apps/web/tools/bake/preview-glb.py`.
+
 ## Baked figure meshes, P0b (issue 338, 2026-12-02)
 
 The bake prototype and the file format choice ([decisions.md](decisions.md) "Baked figure meshes"). Nothing is drawn
