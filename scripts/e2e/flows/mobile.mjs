@@ -2855,7 +2855,7 @@ async function bagSheetStep(c, shot) {
     locale: 'vi',
     preset: 'ch1-done',
     screen: PHONE,
-    init: [IOS, ua(THREADS_IOS)],
+    init: [IOS],
     query: '&touch=1',
   });
   // Two Legendary axes: the longest cards the sheet has to hold beside the worn weapon.
@@ -2927,8 +2927,6 @@ async function bagSheetStep(c, shot) {
   for (const screen of [PHONE, TINY]) await check(screen, false);
   await u.openPanel(false);
   await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-  await u.page.locator('[data-testid=rotate-play-upright]').tap();
-  await u.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
   for (const screen of [PORTRAIT, { width: 360, height: 740 }]) await check(screen, true);
   // Equip from the sheet wears it.
   await item.tap();
