@@ -26,4 +26,6 @@ export const RAYMARCHED_ONLY: Readonly<Record<string, string>> = {
   blot_thief: 'its satchel swings with the stride (144 mm off walking)',
   rasp_mother: 'its arm and fingers reach on an attack (362 mm off)',
   draftsword: 'its sword arm swings on an attack (628 mm off)',
+  last_frame:
+    'its thin frame and panel shade wrong: a large flat face takes the normals of its edge vertices (the boss rim paints it whole)',
 };

@@ -23,7 +23,7 @@ import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
 import { pruneGlsl } from './glsl-prune';
 import type { MeshFigures } from './figure-pass';
-import type { BakedModel } from './model';
+import type { BakedModel, BakedPart } from './model';
 import { rigSource, type Rig } from './rig';
 
 /** How far a seam vertex sits behind its neighbour's surface, in figure units (its depth only). */
@@ -31,9 +31,11 @@ const SEAM_BIAS = 0.004;
 /** figure-pass.ts: the hulls' shares of the contour width `w`. */
 const HULL_SHARE = 0.75;
 const INNER_SHARE = 0.42;
-const INNER_GAP = 1.5;
+const INNER_GAP = 3;
 const AGAIN_IN = 1.275;
 const AGAIN_OUT = 1.75;
+/** The outline hulls' set-back in depth, in `w` (INNER_GAP's role for the inner lines). */
+const OUTER_GAP = 3;
 
 const vec3Of = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
@@ -72,6 +74,8 @@ layout(location = 8) in vec4 iColB;
 layout(location = 9) in vec4 iColC;
 uniform mat4 uViewProj;
 uniform float uHull, uPixel, uFar;
+// 1 for a part that draws inner lines, 0 for a body or a head (their ears, lumps and spikes are blended into them).
+uniform float uInnerPart[${rig.parts.length}];
 uniform vec2 uBound;
 out vec3 vWorld, vFig, vNormal;
 out float vSeam;
@@ -119,8 +123,14 @@ void main() {
     p += oFig * w * (uHull < 1.5 ? ${HULL_SHARE.toFixed(2)} : inner ? ${INNER_SHARE.toFixed(2)}
       : uHull < 3.5 ? ${AGAIN_IN.toFixed(3)} : ${AGAIN_OUT.toFixed(2)});
     world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
+    // The entity target's depth holds the figures only, so a gap on the outline hull costs nothing against the
+    // background and hides the ring the hull would draw round a part standing out of its own body (an ear): a
+    // surface just behind it in distance is far behind in depth along a grazing ray.
     if (inner) gap = w * ${INNER_GAP.toFixed(2)} * scale;
-    else dist = length(world - uCamPos);
+    else {
+      dist = length(world - uCamPos);
+      gap = w * ${OUTER_GAP.toFixed(2)} * scale;
+    }
   } else {
     // Half a pixel fatter, as the raymarched hit (entities.js: d < 0.5 pix t).
     p += oFig * 0.5 * uPixel * dist / (scale * scale) / ${k.toFixed(3)};
@@ -139,6 +149,8 @@ void main() {
   float across = 2.0 * (bR * bD / sqrt(bD * bD - bR * bR) * 1.0824 * 1.03 + 0.02) / (bD * uPixel) + 2.0;
   vLod = clamp((across - 40.0) / 80.0, 0.0, 1.0);
   gl_Position = uViewProj * vec4(world, 1.0);
+  // The inner lines of a part the SDF blends into its neighbour: none (the raymarched union has no crease there).
+  if (uHull > 1.5 && uHull < 2.5 && uInnerPart[part] < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   float depth = dist + vSeam * ${SEAM_BIAS.toFixed(3)} * scale + gap;
   gl_Position.z = (clamp(depth / uFar, 0.0, 0.9999) * 2.0 - 1.0) * gl_Position.w;
 }
@@ -240,6 +252,55 @@ type Frame = {
 };
 type ApplyFrame = (program: Program) => void;
 
+/** Parts whose features the SDF blends into them with a smooth union (an ear into a head, spikes into a back): no inner lines. */
+const BLENDED_PARTS = /^(body|head|shell|item|puff\d)$/;
+
+interface PartMesh {
+  name: string;
+  lod: number;
+  vertices: Float32Array;
+  indices: ArrayLike<number>;
+}
+
+/**
+ * One material a triangle: the material is read flat in the fragment shader, and a triangle the simplifier left across
+ * two materials (a long one from the arrow's head to its nock) took its provoking vertex's whole. The triangle gets the
+ * material most of its corners have (the first if all three differ), and a corner with another one is copied with it.
+ */
+export function uniformMaterials(part: BakedPart): PartMesh {
+  const src = part.vertices;
+  const n = src.length / VERTEX_FLOATS;
+  const extra: number[] = [];
+  const copies = new Map<number, number>();
+  const indices = new Uint32Array(part.indices.length);
+  const mat = (i: number): number => src[i * VERTEX_FLOATS + 9]!;
+  for (let f = 0; f < part.indices.length; f += 3) {
+    const c = [part.indices[f]!, part.indices[f + 1]!, part.indices[f + 2]!];
+    const m = [mat(c[0]!), mat(c[1]!), mat(c[2]!)];
+    const win = m[1] === m[2] ? m[1]! : m[0]!;
+    for (let k = 0; k < 3; k++) {
+      let i = c[k]!;
+      if (m[k] !== win) {
+        // The corner again with the triangle's material (one copy a vertex and material).
+        const key = i * 64 + win;
+        let at = copies.get(key);
+        if (at === undefined) {
+          at = n + extra.length / VERTEX_FLOATS;
+          copies.set(key, at);
+          const o = i * VERTEX_FLOATS;
+          for (let e = 0; e < VERTEX_FLOATS; e++) extra.push(e === 9 ? win : src[o + e]!);
+        }
+        i = at;
+      }
+      indices[f + k] = i;
+    }
+  }
+  const vertices = new Float32Array(src.length + extra.length);
+  vertices.set(src);
+  vertices.set(extra, src.length);
+  return { name: part.name, lod: part.lod, vertices, indices };
+}
+
 /** Whether a figure is drawn by a pass of `rig`: its archetype, the drop's kind, no guard or burrow state. */
 export function rigCovers(rig: Rig, archetype: string, extra: number): boolean {
   if (archetype !== rig.archetype) return false;
@@ -267,6 +328,7 @@ export class CreatureFigurePass implements MeshFigures {
   private readonly pixel = new Float32Array(1);
   private readonly time = new Float32Array(1);
   private readonly bound = new Float32Array(2);
+  private readonly innerPart: Float32Array;
   private linked = false;
   data = new Float32Array(INSTANCE_FLOATS * 16);
   count = 0;
@@ -294,7 +356,8 @@ export class CreatureFigurePass implements MeshFigures {
     const def = ARCHETYPES.get(rig.archetype) as Def;
     this.bound[0] = def.boundY;
     this.bound[1] = def.boundR;
-    const levels = [0, 1].map((level) => model.parts.filter((p) => p.lod === level));
+    this.innerPart = Float32Array.from(rig.parts, (x) => (BLENDED_PARTS.test(x.name) ? 0 : 1));
+    const levels = [0, 1].map((level) => model.parts.filter((p) => p.lod === level).map(uniformMaterials));
     if (!levels[1]!.length) levels[1] = levels[0]!;
     let vertexCount = 0;
     let indexCount = 0;
@@ -482,7 +545,7 @@ export class CreatureFigurePass implements MeshFigures {
     // The figures' time on twos (EntityPass.drawInstances), not the frame's.
     this.time[0] = frame.timeTwos;
     p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
-    p.set('uBound', this.bound);
+    p.set('uBound', this.bound).set('uInnerPart', this.innerPart);
     const zero = this.partition(frame.camera.pos, this.pixel[0]);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);

@@ -28,12 +28,29 @@ not cover stays raymarched. Numbers: [performance.md](performance.md#baked-creat
   `d * 0.85` or `0.9` (the figures' step safety), and the raymarched contour and its half-pixel hit are measured in
   that scaled distance, so the line is 1 / k wider than the plain `w`. `sdfScale` reads k from the figure's source and
   the hulls and the half-pixel are divided by it.
+- **Lines on a part that stands out of its own body (the review's ear and arc).** The extra ring on a bristlehog's
+  near ear and the arc on a mastiff's shoulder were not the seams of separate parts but the hulls: the raymarched
+  contour and its inner lines are read from the 3D distance to the *union*, so a ray that grazes an ear and meets the
+  head behind it sees a head that is near and draws nothing, while a hull compares depths along the ray, and the head
+  behind a grazing ray is far in depth. Measured on the real GPU by leaving each of the draws out one at a time. Fixed in
+  three steps: the outline hulls take a depth set-back of 3 `w` (`OUTER_GAP`; the entity target's depth holds the
+  figures only, so it costs nothing against the background), the inner lines' set-back goes from 1.5 to 3 `w`, and a
+  part the SDF blends into its neighbour (`body`, `head`, `shell`, `item` and the wisp's `puff`s: an ear into a head,
+  spikes into a back) draws no inner lines (`BLENDED_PARTS`, a vertex outside the clip volume in that draw). A limb over
+  a body keeps its inner line. Not seams: a wisp's tail (puffs blended with a 0.12 smooth minimum, separate meshes
+  here) shows its crease but no ring.
+- **One material a triangle (the arrow's grey shaft, a pole streaked blue).** The material is read flat; a triangle the
+  simplifier left across two materials took its provoking vertex's whole, and a long one (the arrow's from head to
+  nock) coloured a shaft. `uniformMaterials` gives each triangle the material most of its corners have and copies
+  the others; the arrow is baked with a fifth of the simplifier's error (2 280 triangles, not 196: its materials
+  change along it).
 - **What is covered.** A baked model draws when it has linked, and the monster's `eExtra` is 0 in its two state bits
   (guard up and burrowed are not baked); a drop's kind picks its model. `'creatures'` is every model but the ones in
   `RAYMARCHED_ONLY` (`baked/creatures.ts`, with the reason for each): the cragling (its facets depend on the entity
-  seed, baked with seed 0) and fifteen figures whose bake leaves large parts of their motion unrigged (the posed
-  error in performance.md): they stay raymarched, and can still be asked for by name. The humanoid, worn gear, story
-  figures, `gear_item` and flat marks are not creatures: raymarched or the gear pass, as before.
+  seed, baked with seed 0), fifteen figures whose bake leaves large parts of their motion unrigged (the posed
+  error in performance.md), and the last frame (a thin frame and panel: a large flat face takes the normals of its edge
+  vertices, and the boss rim paints it whole). They stay raymarched, and can still be asked for by name. The humanoid,
+  worn gear, story figures, `gear_item` and flat marks are not creatures: raymarched or the gear pass, as before.
 - **Level 1 by size.** The pass holds both levels of the model in one mesh and sorts each frame's figures into two
   runs: a figure whose bound is under 300 px across on the target draws the bake's level 1 (6 mm, about a sixth of
   the triangles), else level 0; a slot at level 1 goes back only past 330 px (a camera shake at the limit does not
@@ -299,7 +316,7 @@ Numbers: [performance.md](performance.md#baked-creatures-pets-and-missiles-p3-pa
     own, at most 32 a frame: nothing to gain from a mesh.
   - *Drop beams* (`drop-beams.ts`) and the *skill missiles and bolts* of the effect pass (`pencil-fx.ts`,
     `skill-vfx.ts`): glow and screen-space marks in the particle shader.
-  - *The arrow* is the only archetype of `missiles.js`, and it is baked (196 triangles).
+  - *The arrow* is the only archetype of `missiles.js`, and it is baked (2 280 triangles after the review's fix).
   - *Worn gear* (`gear/`): already meshes. *Story marks and objects*, props: P4.
 - **Files.** Shipped: `apps/web/src/assets/models/<name>.glb`, one per archetype (the format of P0b: quantized,
   `EXT_meshopt_compression`; node extras hold the part, level, rest frame and the rig's `moves` and `still`). Run

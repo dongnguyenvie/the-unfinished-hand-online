@@ -321,7 +321,9 @@ try {
       const lods = [];
       for (const { error } of SETTINGS.lod) {
         const from = lods.length ? lods[lods.length - 1].indices : sn.indices;
-        const [indices, got] = MeshoptSimplifier.simplify(from, sn.positions, 3, 0, error, ['ErrorAbsolute']);
+        const [indices, got] = MeshoptSimplifier.simplify(from, sn.positions, 3, 0, error * (part.error ?? 1), [
+          'ErrorAbsolute',
+        ]);
         lods.push({ indices, error: got });
       }
       const simplifyMs = now() - t;

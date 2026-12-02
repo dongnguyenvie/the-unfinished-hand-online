@@ -29,16 +29,16 @@ Three variants in turn in one page (rounds of 8, the order reversed every other 
 **raymarched** figures as the game draws them (the sprite cache on), the raymarched figures with the sprite cache off
 (every figure marched each frame), and **meshes** (level 1 for a figure under 300 px across, else level 0). Each: 120
 whole frames back to back timed to a sync (ms a frame, the GPU busy), then 60 frames with the renderer's GPU timers in
-fence mode (the entity pass's ms). Median of 4 runs, each of 8 rounds; the runs agree within 1 %.
+fence mode (the entity pass's ms). Median of 3 runs, each of 8 rounds, after the review's fixes (the table of the first version, 4 runs: 7.51 / 7.65, 8.15 / 8.05, 10.13 / 9.14 ms); the runs agree within 1 %.
 (39 of the 40 are in view at 40; all 1 and 10 are.)
 
 | Creatures | Whole frame, ms: raymarched | sprite cache off | meshes | Entity pass, ms: raymarched | sprite cache off | meshes |
 | --------: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1  | 7.51  | 7.64  | 7.65 (+0.14) | 0.81 | 0.80 | 0.80 |
-| 10 | 8.15  | 8.53  | 8.05 (-0.10) | 1.65 | 2.28 | 1.49 |
-| 40 | 10.13 | 12.43 | 9.14 (-0.99) | 3.08 | 5.75 | 2.57 |
+| 1  | 7.51  | 7.65  | 7.61 (+0.10) | 0.81 | 0.81 | 0.81 |
+| 10 | 8.18  | 8.55  | 8.04 (-0.14) | 1.67 | 2.20 | 1.50 |
+| 40 | 10.13 | 12.45 | 9.12 (-1.01) | 3.14 | 5.76 | 2.54 |
 
-Level 0 only (level 1 never) and level 1 only, the same way (2 runs each):
+Level 0 only (level 1 never) and level 1 only, the same way (2 runs each, the first version's, before the review's fixes):
 
 | Creatures | Whole frame, ms: meshes level 0 | meshes level 1 | Entity pass, ms: meshes level 0 | meshes level 1 |
 | --------: | ---: | ---: | ---: | ---: |
@@ -47,13 +47,13 @@ Level 0 only (level 1 never) and level 1 only, the same way (2 runs each):
 | 40 | 9.53 | 8.84 | 3.25 | 1.86 |
 
 Read as it is:
-- **Meshes beat the marched figures the game draws at 10 and 40 creatures, and miss by 0.14 ms (1.9 %) at one.** The
+- **Meshes beat the marched figures the game draws at 10 and 40 creatures, and miss by 0.10 ms (1.3 %) at one.** The
   bar was a whole frame at or under the raymarched one at 1, 10 and 40: met at 10 and 40, missed at 1. A lone creature
   is nearly free either way (the entity pass is 0.80 against 0.81 ms, its fixed cost); the sprite cache holds it in a
-  cell and draws a picture, and the meshes run six draws of it, which is what the 0.14 ms is: with the sprite cache off
-  the raymarched frame is 7.64, the same as the meshes.
+  cell and draws a picture, and the meshes run six draws of it, which is what the 0.10 ms is: with the sprite cache off
+  the raymarched frame is 7.65, the same as the meshes.
 - **The sprite cache hides most of the march.** Against the same figures marched every frame the meshes take the entity
-  pass from 5.75 to 2.57 ms at 40 (-55 %) and the frame from 12.43 to 9.14 ms (-26 %). Against the cache the gain at 40 is
+  pass from 5.76 to 2.54 ms at 40 (-56 %) and the frame from 12.45 to 9.12 ms (-27 %). Against the cache the gain at 40 is
   0.5 ms of the pass and 1.0 ms of the frame, and it grows with what the cache cannot hold (more figures than its slots,
   figures that change every frame).
 - **The cost of the meshes is their triangles.** 40 of the mix are 332 000 level-0 triangles in 166 000 vertices, drawn
@@ -97,64 +97,63 @@ turntables at two angles, a boss and four monsters at 14 m, and the walk and att
 SwiftShader (the harness' renderer), figure cases on a 1152 x 1152 canvas, thresholds as shipped (IoU 0.97, SSIM
 0.95, chamfer 2 px, depth 0.05 m, ΔE 4). Old is the raymarched figure, new the same frame with the meshes on.
 
-Summary by group (the range over the cases of each; **9 of 42 pass every bar**):
+Summary by group (the range over the cases of each; **14 of 42 pass every bar**, 9 before the review's fixes):
 
 | Cases | n | IoU | SSIM | Ink chamfer px | Depth m | ΔE | Pass all bars |
 | ----- | -: | --- | ---- | -------------- | ------- | -- | ------------: |
-| creature | 20 | 0.853-0.987 | 0.856-0.984 | 0.047-0.276 | 0.008-0.068 | 1.3-55.6 | 3/20 |
-| pet | 8 | 0.841-0.978 | 0.936-0.961 | 0.062-0.312 | 0.008-0.018 | 0.1-18.1 | 3/8 |
-| missile | 2 | 0.624-0.657 | 0.964-0.965 | 0.089-0.270 | 0.013-0.013 | 36.2-47.7 | 0/2 |
-| drop | 2 | 0.638-0.753 | 0.948-0.968 | 0.183-0.277 | 0.009-0.026 | 11.7-31.6 | 0/2 |
-| poses | 10 | 0.954-0.981 | 0.913-0.964 | 0.048-0.271 | 0.011-0.096 | 0.8-16.2 | 3/10 |
+| creature | 20 | 0.854-0.987 | 0.866-0.987 | 0.040-0.218 | 0.007-0.063 | 0.4-54.1 | 8/20 |
+| pet | 8 | 0.842-0.978 | 0.942-0.973 | 0.048-0.299 | 0.006-0.015 | 0.1-19.4 | 3/8 |
+| missile | 2 | 0.750-0.796 | 0.978-0.982 | 0.048-0.139 | 0.010-0.012 | 18.7-19.3 | 0/2 |
+| drop | 2 | 0.653-0.753 | 0.950-0.968 | 0.189-0.268 | 0.010-0.023 | 10.2-32.5 | 0/2 |
+| poses | 10 | 0.955-0.981 | 0.925-0.976 | 0.036-0.200 | 0.010-0.097 | 0.4-13.0 | 3/10 |
 
 Every case:
 
 | Case | IoU | SSIM | Chamfer px | Depth m | ΔE | Misses |
 | ---- | --- | ---- | ---------- | ------- | -- | ------ |
-| creature-sproutling-a0-d8 | 0.975 | 0.955 | 0.070 | 0.015 | 1.8 | - |
-| creature-sproutling-a4-d8 | 0.965 | 0.955 | 0.070 | 0.015 | 1.7 | iou |
-| creature-puffcap-a0-d8 | 0.960 | 0.934 | 0.094 | 0.010 | 1.3 | iou, ssim |
-| creature-puffcap-a4-d8 | 0.955 | 0.928 | 0.099 | 0.012 | 1.4 | iou, ssim |
-| creature-bristlehog-a0-d8 | 0.976 | 0.927 | 0.108 | 0.013 | 9.7 | ssim, deltaE |
-| creature-bristlehog-a4-d8 | 0.970 | 0.930 | 0.097 | 0.019 | 12.1 | ssim, deltaE |
-| creature-wisp-a0-d8 | 0.974 | 0.970 | 0.068 | 0.028 | 1.7 | - |
-| creature-wisp-a4-d8 | 0.913 | 0.951 | 0.100 | 0.023 | 3.5 | iou |
-| creature-cragling-a0-d8 | 0.943 | 0.871 | 0.276 | 0.047 | 55.6 | iou, ssim, deltaE |
-| creature-cragling-a4-d8 | 0.952 | 0.856 | 0.173 | 0.062 | 51.5 | iou, ssim, depth, deltaE |
-| creature-shellsnap-a0-d8 | 0.984 | 0.939 | 0.091 | 0.024 | 5.1 | ssim, deltaE |
-| creature-shellsnap-a4-d8 | 0.969 | 0.948 | 0.066 | 0.013 | 3.1 | iou, ssim |
-| pet-blotmastiff-a0-d8 | 0.974 | 0.958 | 0.072 | 0.012 | 1.5 | - |
-| pet-blotmastiff-a4-d8 | 0.972 | 0.958 | 0.062 | 0.016 | 1.8 | - |
-| pet-quillfinch-a0-d8 | 0.946 | 0.961 | 0.161 | 0.010 | 1.8 | iou |
-| pet-quillfinch-a4-d8 | 0.917 | 0.960 | 0.147 | 0.009 | 1.1 | iou |
-| pet-hatchbeetle-a0-d8 | 0.978 | 0.957 | 0.062 | 0.012 | 2.5 | - |
-| pet-hatchbeetle-a4-d8 | 0.969 | 0.947 | 0.073 | 0.011 | 3.2 | iou, ssim |
-| pet-smudgemoth-a0-d8 | 0.896 | 0.937 | 0.312 | 0.018 | 18.1 | iou, ssim, deltaE |
-| pet-smudgemoth-a4-d8 | 0.841 | 0.936 | 0.210 | 0.008 | 0.1 | iou, ssim |
-| missile-arrow-a0-d8 | 0.624 | 0.965 | 0.270 | 0.013 | 36.2 | iou, deltaE |
-| missile-arrow-a2-d8 | 0.657 | 0.964 | 0.089 | 0.013 | 47.7 | iou, deltaE |
-| drop-drop-a0-d8 | 0.753 | 0.948 | 0.277 | 0.009 | 11.7 | iou, ssim, deltaE |
-| drop-drop-4-a0-d8 | 0.638 | 0.968 | 0.183 | 0.026 | 31.6 | iou, deltaE |
-| creature-mantlet-a0-d14 | 0.987 | 0.984 | 0.047 | 0.015 | 6.3 | deltaE |
-| creature-mantlet-a4-d14 | 0.986 | 0.981 | 0.049 | 0.020 | 4.1 | deltaE |
-| creature-colossus-a0-d14 | 0.979 | 0.932 | 0.149 | 0.068 | 11.6 | ssim, depth, deltaE |
-| creature-colossus-a4-d14 | 0.973 | 0.931 | 0.159 | 0.039 | 24.0 | ssim, deltaE |
-| creature-gall-a0-d14 | 0.983 | 0.944 | 0.103 | 0.034 | 5.1 | ssim, deltaE |
-| creature-gall-a4-d14 | 0.985 | 0.968 | 0.063 | 0.008 | 2.0 | - |
-| creature-wickmoth-a0-d14 | 0.912 | 0.941 | 0.186 | 0.014 | 8.1 | iou, ssim, deltaE |
-| creature-wickmoth-a4-d14 | 0.853 | 0.934 | 0.169 | 0.012 | 7.6 | iou, ssim, deltaE |
-| pose-walk-sproutling | 0.973 | 0.957 | 0.065 | 0.018 | 1.5 | - |
-| pose-walk-bristlehog | 0.972 | 0.921 | 0.105 | 0.011 | 10.8 | ssim, deltaE |
-| pose-walk-shellsnap | 0.954 | 0.913 | 0.146 | 0.021 | 3.8 | iou, ssim |
-| pose-walk-blotmastiff | 0.978 | 0.960 | 0.065 | 0.013 | 1.0 | - |
-| pose-walk-colossus | 0.966 | 0.933 | 0.256 | 0.090 | 6.9 | iou, ssim, depth, deltaE |
-| pose-attack-sproutling | 0.981 | 0.964 | 0.048 | 0.015 | 0.8 | - |
-| pose-attack-bristlehog | 0.975 | 0.932 | 0.099 | 0.021 | 13.4 | ssim, deltaE |
-| pose-attack-shellsnap | 0.955 | 0.920 | 0.101 | 0.020 | 2.8 | iou, ssim |
-| pose-attack-blotmastiff | 0.959 | 0.955 | 0.077 | 0.018 | 2.2 | iou |
-| pose-attack-colossus | 0.970 | 0.926 | 0.271 | 0.096 | 16.2 | iou, ssim, depth, deltaE |
-9 / 42
-
+| creature-sproutling-a0-d8 | 0.975 | 0.966 | 0.058 | 0.015 | 1.1 | - |
+| creature-sproutling-a4-d8 | 0.965 | 0.963 | 0.059 | 0.015 | 0.7 | iou |
+| creature-puffcap-a0-d8 | 0.960 | 0.944 | 0.079 | 0.010 | 0.9 | iou, ssim |
+| creature-puffcap-a4-d8 | 0.955 | 0.939 | 0.085 | 0.013 | 1.6 | iou, ssim |
+| creature-bristlehog-a0-d8 | 0.978 | 0.959 | 0.072 | 0.011 | 4.7 | deltaE |
+| creature-bristlehog-a4-d8 | 0.972 | 0.963 | 0.059 | 0.014 | 5.3 | deltaE |
+| creature-wisp-a0-d8 | 0.974 | 0.973 | 0.065 | 0.029 | 0.4 | - |
+| creature-wisp-a4-d8 | 0.913 | 0.956 | 0.093 | 0.023 | 2.2 | iou |
+| creature-cragling-a0-d8 | 0.945 | 0.888 | 0.218 | 0.046 | 54.1 | iou, ssim, deltaE |
+| creature-cragling-a4-d8 | 0.952 | 0.866 | 0.166 | 0.063 | 51.3 | iou, ssim, depth, deltaE |
+| creature-shellsnap-a0-d8 | 0.985 | 0.954 | 0.071 | 0.020 | 2.2 | - |
+| creature-shellsnap-a4-d8 | 0.970 | 0.963 | 0.051 | 0.011 | 1.6 | iou |
+| pet-blotmastiff-a0-d8 | 0.974 | 0.973 | 0.052 | 0.011 | 0.3 | - |
+| pet-blotmastiff-a4-d8 | 0.972 | 0.971 | 0.048 | 0.015 | 2.1 | - |
+| pet-quillfinch-a0-d8 | 0.946 | 0.964 | 0.155 | 0.009 | 0.8 | iou |
+| pet-quillfinch-a4-d8 | 0.917 | 0.963 | 0.143 | 0.009 | 0.6 | iou |
+| pet-hatchbeetle-a0-d8 | 0.978 | 0.961 | 0.055 | 0.011 | 1.9 | - |
+| pet-hatchbeetle-a4-d8 | 0.969 | 0.959 | 0.061 | 0.009 | 2.1 | iou |
+| pet-smudgemoth-a0-d8 | 0.897 | 0.942 | 0.299 | 0.014 | 19.4 | iou, ssim, deltaE |
+| pet-smudgemoth-a4-d8 | 0.842 | 0.943 | 0.201 | 0.006 | 0.1 | iou, ssim |
+| missile-arrow-a0-d8 | 0.750 | 0.978 | 0.139 | 0.012 | 19.3 | iou, deltaE |
+| missile-arrow-a2-d8 | 0.796 | 0.982 | 0.048 | 0.010 | 18.7 | iou, deltaE |
+| drop-drop-a0-d8 | 0.753 | 0.950 | 0.268 | 0.010 | 10.2 | iou, ssim, deltaE |
+| drop-drop-4-a0-d8 | 0.653 | 0.968 | 0.189 | 0.023 | 32.5 | iou, deltaE |
+| creature-mantlet-a0-d14 | 0.987 | 0.987 | 0.040 | 0.014 | 1.7 | - |
+| creature-mantlet-a4-d14 | 0.986 | 0.983 | 0.045 | 0.018 | 1.3 | - |
+| creature-colossus-a0-d14 | 0.979 | 0.941 | 0.129 | 0.062 | 10.2 | ssim, depth, deltaE |
+| creature-colossus-a4-d14 | 0.972 | 0.951 | 0.116 | 0.032 | 3.2 | - |
+| creature-gall-a0-d14 | 0.983 | 0.962 | 0.080 | 0.032 | 2.1 | - |
+| creature-gall-a4-d14 | 0.985 | 0.975 | 0.055 | 0.007 | 1.4 | - |
+| creature-wickmoth-a0-d14 | 0.914 | 0.949 | 0.174 | 0.012 | 8.8 | iou, ssim, deltaE |
+| creature-wickmoth-a4-d14 | 0.854 | 0.941 | 0.161 | 0.011 | 2.2 | iou, ssim |
+| pose-walk-sproutling | 0.973 | 0.968 | 0.054 | 0.019 | 1.0 | - |
+| pose-walk-bristlehog | 0.973 | 0.951 | 0.072 | 0.010 | 5.4 | deltaE |
+| pose-walk-shellsnap | 0.955 | 0.925 | 0.133 | 0.019 | 2.9 | iou, ssim |
+| pose-walk-blotmastiff | 0.978 | 0.971 | 0.054 | 0.013 | 0.5 | - |
+| pose-walk-colossus | 0.966 | 0.942 | 0.200 | 0.087 | 4.0 | iou, ssim, depth, deltaE |
+| pose-attack-sproutling | 0.981 | 0.976 | 0.036 | 0.014 | 0.4 | - |
+| pose-attack-bristlehog | 0.975 | 0.951 | 0.076 | 0.019 | 9.6 | deltaE |
+| pose-attack-shellsnap | 0.957 | 0.933 | 0.087 | 0.018 | 2.4 | iou, ssim |
+| pose-attack-blotmastiff | 0.959 | 0.960 | 0.072 | 0.018 | 2.3 | iou |
+| pose-attack-colossus | 0.970 | 0.938 | 0.199 | 0.097 | 13.0 | iou, ssim, depth, deltaE |
+14 / 42
 
 **Never tuned.** No threshold was moved. The creatures miss mostly on IoU and SSIM, and by one cause:
 
@@ -167,24 +166,47 @@ Every case:
   that returns k times its distance (most creatures: 0.85 or 0.9), which took the sproutling at 8 m from IoU 0.966 to
   0.975 (it passes).
 - **Thin things:** the wickmoth (IoU 0.85 to 0.91), smudgemoth (0.84 to 0.90), quillfinch (0.92 to 0.95), the arrow
-  (0.62 to 0.66) and the blade and coin drops (0.64 to 0.75) are all halo: their ink is one line of 3 px against a
+  (0.75 to 0.80) and the blade and coin drops (0.65 to 0.75) are all halo: their ink is one line of 3 px against a
   band of 7. SSIM stays at 0.93 to 0.97 for them: the picture inside the outline agrees.
 - **The cragling** (asked for by name: the pass leaves it raymarched) differs in shape, not in ink (ΔE 52 to 56): its
   lumps' facets depend on the entity seed (the compare's is 0.37, the baked 0).
-- **Body tint** (bristlehog ΔE 10 to 13, shellsnap and gall 3 to 5, colossus 6 to 24 with its boss rim): the lay of the
-  body is a little denser than the marched one (the bristlehog's body is `#c14638` against `#d64836`); the ink noise
-  of `entSurf` is read at the mesh's point, a millimetre from the SDF's, and the vertex normals are interpolated. Not
-  looked into further.
+- **Body tint** (bristlehog ΔE 4.7 to 9.6, colossus 3 to 13 with its boss rim, shellsnap and gall 1 to 3): the lay of the
+  body is a little denser than the marched one; the ink noise of `entSurf` is read at the mesh's point, a millimetre from
+  the SDF's, and the vertex normals are interpolated. Not looked into further.
 - **Depth** (colossus 0.04 to 0.10 m, the cragling 0.05 to 0.06): the soft halo's depth for the colossus, the same cause.
-- **Not a miss:** SSIM above 0.95 and chamfer under 2 px everywhere the line is not the story (the mantlet, gall, the
-  blotmastiff and hatchbeetle at 8 m are over 0.92 to 0.98 on SSIM).
+- **Not a miss:** SSIM 0.93 to 0.99 and chamfer under 0.3 px everywhere the line is not the story (the mantlet, gall, the
+  blotmastiff, hatchbeetle and shellsnap at 8 m are 0.95 to 0.99 on SSIM).
+
+### Review fixes: lines and colours the metrics do not see
+
+The review of the first version found, in the sample pictures, parts and lines the raymarched figure does not show: a
+whole round ear with its own outline on a bristlehog's near side, an arc on a mastiff's shoulder and strokes on its
+neck. IoU does not see an extra inner line, so every covered figure was looked at at two angles, raymarched beside meshes
+(`apps/web/tools/creature-gallery.mjs`, on the real GPU, under a minute for 100 tiles).
+- **Cause, measured:** leaving each of the draws out in turn (the hulls: inner, outline, second stroke) put the ring in the
+  outline hull and the arc in the inner hull, not in a seam between parts (the ear is in the head's own mesh). The
+  raymarched contour and inner lines read the 3D distance to the union of the figure, so a ray grazing an ear and
+  meeting the head behind it sees a near head and draws nothing; a hull compares depth along the ray, where that head is
+  far. Fixed with a depth set-back of 3 `w` on the outline hulls and on the inner hull (was 1.5 on the inner), and no
+  inner lines on a part the SDF blends into its neighbour (body, head, shell, item, the wisp's puffs). A limb in front of
+  a body keeps its inner line.
+- **A second error the same look found:** the arrow's shaft was grey and a lantern pole streaked blue: the material is
+  read flat per triangle and a long triangle across two materials took its provoking vertex's. Each triangle now takes
+  the material most of its corners have (`uniformMaterials`), and the arrow is baked with a fifth of the simplifier's error
+  (2 280 level-0 triangles, 23 KB, was 196 and 7 KB).
+- **One figure moved to RAYMARCHED_ONLY:** the last frame (a thin frame and panel: a large flat face takes the normals
+  of its edge vertices and the boss rim paints it whole). Looked at and left as they are: the wisp's tail (the blend
+  between the puffs and the core is lost, a crease and no ring), the wings' flap phase (a 16 to 22 Hz flap: a frozen frame shows another angle).
+- **Effect on the compare:** 9 of 42 pass every bar before, 14 after; SSIM rose in every group (creature 0.866 to
+  0.987, pet 0.942 to 0.973, missile 0.978 to 0.982), the bristlehog's ΔE halved, the arrow's IoU went from 0.62 to
+  0.75 to 0.80. The crowd (above) was measured again after the fixes: the shader and the triangle count changed.
 
 ### What is not covered (stays raymarched)
 
 - **By choice** (`RAYMARCHED_ONLY`, `baked/creatures.ts`, each with its reason): the cragling (seed-dependent facets) and
   fifteen figures whose bake leaves large motion unrigged: rubworm, amber matron, undermarker, thread widow, inkwell,
   cellar heart, varnam shroud, gilt kite, blot grandmother, study of flood, of fire and of grief, blot thief, rasp
-  mother, draftsword. They draw as meshes when asked for by name (the compare harness does).
+  mother, draftsword; and the last frame (its thin panel shades wrong). They draw as meshes when asked for by name (the compare harness does).
 - **By state:** a monster with its guard up or burrowed (`eExtra` bits 1 and 2): not baked.
 - **Not creatures:** the humanoid (P1, P2), worn gear and `gear_item`, story marks and objects, props, terrain, the
   fx pass' bolts, beams and the rank rings (decals, unchanged: they draw under a meshed figure as under a marched one).
@@ -605,7 +627,7 @@ inside it.
 | drop-armor | 1 | 814 / 202 | 12.6 (7.7) | 22 (22) | 8.7 | 2.3 | 5.6 | 0.0 |
 | drop-ring | 1 | 696 / 184 | 11.8 (6.9) | 11 (11) | 4.2 | 2.2 | 1.4 | 0.0 |
 | drop-shield | 1 | 300 / 82 | 8.1 (3.6) | 20 (20) | 10.1 | 3.4 | 1.0 | 0.0 |
-| arrow | 1 | 196 / 44 | 7.1 (2.7) | 19 (19) | 5.7 | 3.9 | 1.5 | 0.0 |
+| arrow | 1 | 2280 / 444 | 23.1 (16.0) | 27 (27) | 5.1 | 3.2 | 2.3 | 0.0 |
 | blotmastiff | 7 | 12906 / 1700 | 131.8 (76.6) | 228 (69) | 4.9 | 2.8 | 62.7 | 33.0 |
 | quillfinch | 3 | 1804 / 338 | 29.7 (14.9) | 43 (21) | 8.5 | 4.3 | 1.4 | 0.6 |
 | hatchbeetle | 10 | 5240 / 1068 | 92.1 (40.7) | 147 (68) | 4.2 | 2.8 | 15.6 | 5.0 |
