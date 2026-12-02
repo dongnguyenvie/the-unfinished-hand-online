@@ -21,7 +21,8 @@
 // - Four draws a run of parts: depth (marks the stencil), colour, inner lines, outline. The parts every figure wears
 //   are one run; a look's own parts are runs of the figures that wear them.
 // - Two levels of each part: a figure less than `level1Across` px across on the target draws the bake's level 1 (a
-//   fifth of the triangles). The cost of a crowd is its triangles, four times a frame (docs/performance.md).
+//   fifth of the triangles), and goes back to level 0 past a tenth more. Its curvature is level 0's, nearest vertex.
+//   The cost of a crowd is its triangles, four times a frame (docs/performance.md).
 //
 // A frame allocates nothing: the instance floats and the part bins go into arrays that only grow, and up to the GPU
 // through two float textures.
@@ -299,6 +300,49 @@ void main() {
   oAux = vec4(dist, mod(flags, 2.0), marks * 0.5, 1.0);
 }
 `;
+}
+
+/**
+ * Level 1's curvature (floats 12 to 15 and 17) from level 0's: each vertex takes its nearest level 0 vertex's. Fitted
+ * on level 1's own coarse rings the radii came out larger, and the outline drew heavier (docs/decisions.md). Seam
+ * vertices keep what `curvature` gave them. Runs once at load.
+ */
+function curvatureFrom(v: Float32Array, from: number, fromEnd: number, to: number, toEnd: number): void {
+  // Level 0's surface vertices sorted by x: the search walks out from the query's x until x alone is farther.
+  const order: number[] = [];
+  for (let j = from; j < fromEnd; j++) if (v[j * FLOATS + 10]! <= 0.5) order.push(j);
+  if (!order.length) return;
+  order.sort((p, q) => v[p * FLOATS]! - v[q * FLOATS]!);
+  const xs = Float64Array.from(order, (j) => v[j * FLOATS]!);
+  for (let i = to; i < toEnd; i++) {
+    const o = i * FLOATS;
+    if (v[o + 10]! > 0.5) continue;
+    const x = v[o]!;
+    let lo = 0;
+    let hi = xs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (xs[mid]! < x) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = -1;
+    let bestD = Infinity;
+    for (let step = -1; step <= 1; step += 2) {
+      for (let k = step < 0 ? lo - 1 : lo; k >= 0 && k < xs.length; k += step) {
+        const dx = xs[k]! - x;
+        if (dx * dx >= bestD) break;
+        const p = order[k]! * FLOATS;
+        const dy = v[p + 1]! - v[o + 1]!;
+        const dz = v[p + 2]! - v[o + 2]!;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+    }
+    for (const k of [12, 13, 14, 15, 17]) v[o + k] = v[best + k]!;
+  }
 }
 
 /**
@@ -654,8 +698,11 @@ export interface MeshFigures {
   covers(archetype: string, extra: number, spare: number, rank: number): boolean;
   /** Forgets last frame's figures. */
   begin(): void;
-  /** Room for the figure `covers` last said yes to: its instance floats go at the returned offset of `data`. */
-  add(): number;
+  /**
+   * Room for the figure `covers` last said yes to: its instance floats go at the returned offset of `data`. `owner`
+   * (the PencilEntity) keeps the figure's level between frames.
+   */
+  add(owner: { meshLevel: number }): number;
   readonly data: Float32Array;
   readonly count: number;
   draw(gl: WebGL2RenderingContext, frame: Frame, applyFrame: ApplyFrame, targetHeight: number): void;
@@ -676,6 +723,8 @@ export class MeshFigurePass implements MeshFigures {
   private whoRows = 0;
   /** The parts each figure of the frame wears; the bins: per part, the figures wearing it (in `who` from `binAt`). */
   private readonly wears: (readonly number[])[] = [];
+  /** Each figure of the frame's own record of its level (PencilEntity.meshLevel), for the hysteresis. */
+  private readonly owners: { meshLevel: number }[] = [];
   private last: readonly number[] | null = null;
   private who = new Float32Array(WHO_WIDTH);
   private readonly binAt: Int32Array;
@@ -694,7 +743,8 @@ export class MeshFigurePass implements MeshFigures {
   count = 0;
   /**
    * A figure whose bound is less than this many px across on the target draws level 1. Level 1's p99 error is about
-   * 8 mm of a bound 2.4 across, so 300 px keeps it within a pixel. 0: level 0 always.
+   * 8 mm of a bound 2.4 across, so 300 px keeps it within a pixel. 0: level 0 always. A figure at level 1 goes back to
+   * level 0 only past a tenth more (the hysteresis), so a camera shake at the limit does not flicker.
    */
   level1Across = 300;
   private level = new Uint8Array(16);
@@ -751,6 +801,7 @@ export class MeshFigurePass implements MeshFigures {
     let base = 0;
     let at = 0;
     let seam = 0;
+    const partBase = new Int32Array(2 * n + 1);
     parts.forEach((p, at2) => {
       const part = at2 % n;
       if (at2 === n) {
@@ -796,11 +847,15 @@ export class MeshFigurePass implements MeshFigures {
       }
       for (let i = 0; i < p.indices.length; i++) indices[at + i] = p.indices[i]! + base;
       curvature(v, base, count, p.indices);
+      partBase[at2] = base;
       this.partFirst[at2] = at;
       this.partCount[at2] = p.indices.length;
       base += count;
       at += p.indices.length;
     });
+    partBase[2 * n] = base;
+    for (let q = 0; q < n; q++)
+      curvatureFrom(v, partBase[q]!, partBase[q + 1]!, partBase[n + q]!, partBase[n + q + 1]!);
     for (const mats of partMats) while (mats.length < 4) mats.push(mats[0] ?? 0);
     this.stats = {
       vertices: vertices0,
@@ -887,7 +942,7 @@ export class MeshFigurePass implements MeshFigures {
     return (this.linked ||= this.program.poll());
   }
 
-  add(): number {
+  add(owner: { meshLevel: number }): number {
     if ((this.count + 1) * INSTANCE_FLOATS > this.data.length) {
       const bigger = new Float32Array(this.data.length * 2);
       bigger.set(this.data);
@@ -895,6 +950,7 @@ export class MeshFigurePass implements MeshFigures {
     }
     if (this.count >= this.level.length) this.level = new Uint8Array(this.level.length * 2);
     this.wears[this.count] = this.last!;
+    this.owners[this.count] = owner;
     return this.count++ * INSTANCE_FLOATS;
   }
 
@@ -995,7 +1051,7 @@ export class MeshFigurePass implements MeshFigures {
 
   /**
    * Each figure's level: its bound across on the target in px, as the vertex shader's `vLod` and the sprite cache
-   * measure it, against `level1Across`.
+   * measure it, against `level1Across` (and a tenth more for one at level 1 already).
    */
   private levels(cam: ArrayLike<number>, pixel: number): void {
     const data = this.data;
@@ -1010,7 +1066,10 @@ export class MeshFigurePass implements MeshFigures {
       const dz = data[o + 2]! - cam[2]!;
       const bD = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), bR * 1.01);
       const across = (2 * (((bR * bD) / Math.sqrt(bD * bD - bR * bR)) * 1.0824 * 1.03 + 0.02)) / (bD * pixel) + 2;
-      const one = across < limit ? 1 : 0;
+      // Hysteresis: back to level 0 only past a tenth more, so a figure at the limit (a camera shake) does not flicker.
+      const owner = this.owners[f]!;
+      const one = across < (owner.meshLevel ? limit * 1.1 : limit) ? 1 : 0;
+      owner.meshLevel = one;
       this.level[f] = one;
       ones += one;
     }

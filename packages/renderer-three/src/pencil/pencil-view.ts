@@ -900,7 +900,7 @@ export class PencilView {
       let d: Float32Array = this.aloneData;
       let o = 0;
       if (meshed) {
-        o = meshes.add();
+        o = meshes.add(e);
         d = meshes.data;
       } else if (!item) {
         o = onGround ? -1 : sprites.add(e);
