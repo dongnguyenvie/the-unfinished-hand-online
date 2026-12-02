@@ -674,9 +674,14 @@ export class Renderer {
     else this.beginTiming();
     gl.bindVertexArray(this.vao);
     // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
-    const H = this.held, held = H.begin(this, frame), cuts = held ? H : null;
+    const mesh = frame.meshProps, H = this.held;
+    // brushwild-online (issue 338, P4b): with mesh props (mesh-props/pass.ts) the world target has a depth buffer and no
+    // frame is held.
+    if (!!mesh !== this.worldPass.meshProps) this.useMeshProps(!!mesh);
+    const held = mesh ? (H.valid = H.last = false) : H.begin(this, frame), cuts = held ? H : null;
     pt.begin(0);
     this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    if (mesh) { mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality); gl.bindVertexArray(this.vao); }
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn, cuts);
     pt.end(); pt.begin(2);
@@ -704,6 +709,16 @@ export class Renderer {
     } else this.endTiming();
     if (probe) this.probeEnd(probeAt);
     this.framesDrawn++;
+  }
+
+  /** brushwild-online (issue 338, P4b): the world target with or without a depth buffer, the world pass for the props. */
+  useMeshProps(on) {
+    const scene = this.targets.scene, w = scene.width, h = scene.height;
+    this.worldPass.meshProps = on;
+    scene.dispose();
+    scene.useDepth = on;
+    scene.width = scene.height = 0;
+    if (w) scene.resize(w, h);
   }
 
   /**

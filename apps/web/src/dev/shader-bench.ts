@@ -23,6 +23,8 @@ const creatures = params.get('creatures') === '1';
 const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
+/** Draws the props as baked meshes (issue 338, P4b): `pnpm bake:props` first, the dev server serves them at /bake/. */
+const meshProps = params.get('meshprops') === '1';
 const hour = Number(params.get('hour') ?? 12);
 
 declare global {
@@ -52,6 +54,9 @@ let current = '';
 
 function labelOf(fs: string): string {
   const steps = /#define MARCH_STEPS (\d+)/.exec(fs);
+  if (steps && /#define PROP_MESH 1/.test(fs))
+    return 'world-mesh:' + ({ 120: 'high', 100: 'medium', 84: 'low' }[Number(steps[1])] ?? steps[1]);
+  if (/#define SHADOW_STEPS/.test(fs) && /uniform vec3 uLeafPal/.test(fs)) return 'props';
   if (steps) return 'world:' + ({ 120: 'high', 100: 'medium', 84: 'low' }[Number(steps[1])] ?? steps[1]);
   if (/#define PAPER_ONLY/.test(fs)) return 'final:paper';
   if (/out vec4 oEdge;/.test(fs)) return 'ink';
@@ -263,6 +268,13 @@ async function main(): Promise<unknown> {
     for (let i = 0; i < img.data.length; i += 0x8000) raw += String.fromCharCode(...img.data.subarray(i, i + 0x8000));
     return { shot: true, width: canvas.width, height: canvas.height, png: c2.toDataURL('image/png'), raw: btoa(raw) };
   }
+  let meshPropsMs = 0;
+  if (meshProps) {
+    // The props files and the two programs (the world's and the props'), linked, as a first frame would need them.
+    const m0 = now();
+    await view.setMeshProps(true);
+    meshPropsMs = now() - m0;
+  }
   const pixel = new Uint8Array(4);
   const sync = (): void => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -329,6 +341,7 @@ async function main(): Promise<unknown> {
     firstFrameMs: firstFrame,
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
+    meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshProps?.stats } } : null,
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,

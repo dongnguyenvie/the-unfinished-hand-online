@@ -11,6 +11,7 @@
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
 //   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
 //   --json=<file>             also writes the result as JSON
+//   --meshprops=1             the props drawn as baked meshes (issue 338, P4b; `pnpm bake:props` first, served at /bake/)
 //   --shot=<file>             draws a still scene (--hour=12) and writes <file>.png and <file>.rgba (raw pixels)
 // `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
 /* global document, window -- the callbacks handed to the page run in it */
@@ -50,6 +51,7 @@ if (args.entloop) query.set('entloop', args.entloop);
 if (args.warm) query.set('warm', args.warm);
 if (args.creatures) query.set('creatures', args.creatures);
 if (args.shot) query.set('shot', '1');
+if (args.meshprops) query.set('meshprops', args.meshprops);
 if (args.hour) query.set('hour', args.hour);
 
 const server = await createServer({

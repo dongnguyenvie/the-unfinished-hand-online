@@ -10,6 +10,118 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Props baked to instanced meshes, P4b (issue 338, 2026-12-02)
+
+The 34 prop SDFs (`vendor/world/props.js`, `endgame-props.js`) baked to one `.glb` a kind (`pnpm bake:props`) and drawn
+as instanced meshes behind a **debug flag** (`?meshProps` with `VITE_DEBUG_TOOLS=1`, or `PencilView.setMeshProps`); the
+SDF props stay the default. Design: [decisions.md](decisions.md) "Props baked to instanced meshes".
+
+Machine: Apple M4, Chrome 158 headed, ANGLE Metal; the compare images are headless SwiftShader. Bake: 34
+kinds in 46 to 80 s (`.local/bake/props/bake.md`; the slower with other work on the machine), 1 to 3 variants a kind (a look at one seed or palette; scale, turn,
+tint and sway are instance attributes), 3 levels of detail each.
+
+| Kind (examples)   | Variants | Tris L0 / L1 / L2 | .glb B | brotli B |
+| ----------------- | -------- | ----------------- | ------ | -------- |
+| tree              | 3        | 1209 / 343 / 123  | 60552  | 36437    |
+| pine              | 3        | 689 / 179 / 69    | 43548  | 22449    |
+| bush              | 3        | 1036 / 305 / 90   | 54792  | 31227    |
+| rock              | 3        | 975 / 323 / 131   | 54464  | 31382    |
+| willow            | 3        | 1004 / 275 / 75   | 53528  | 30592    |
+| house             | 1        | 166 / 54 / 48     | 9868   | 3012     |
+| well              | 1        | 512 / 190 / 108   | 13952  | 7008     |
+| campfire          | 1        | 3060 / 874 / 282  | 40432  | 30001    |
+| **all 34**        |          |                   | 862820 | 477322   |
+
+The other 26 kinds are in `bake.md`. **Download for a zone:** only the kinds a zone places. One biome's own props are
+77 to 146 kB brotli (a forest of tree, birch, bush, rock and stump 138 kB; the swamp with willow 127 kB; the
+crystal highlands 77 kB); all 19 kinds the biome tables use, 376 kB; the 15 site and structure kinds (house, well,
+stall, lamp, ...) about 100 kB more. The debug flag loads all 34 up front (0.48 MB brotli); a ship version would load by kind. Not measured: decode
+time a kind and a first visit over a throttled network (P0b's glb-against-raw numbers are the nearest).
+
+**Draw cost** (`shader-bench.mjs --angle=metal`, the bench town, high graphics, 120 walking frames of `view.profile`;
+23 prop instances in view, 5 draws, 7356 triangles; 4 runs each, SDF and mesh interleaved). The mesh props draw
+inside the world pass' timer slot, so the world pass ms is the whole of the props' cost:
+
+| World pass GPU ms | run 1 | run 2 | run 3 | run 4 | median |
+| ----------------- | ----- | ----- | ----- | ----- | ------ |
+| props as SDF      | 9.05  | 9.89  | 9.61  | 7.84  | 9.33   |
+| props as meshes   | 6.42  | 7.52  | 7.49  | 5.90  | 6.95   |
+
+About 25 % less on this scene, but the runs spread by 2 ms (the other passes moved by as much between runs: this
+machine is not quiet), so read it as "no worse, probably 1.5 to 3 ms better". The scene is sparse; a dense forest
+should favour meshes more (a mesh pays by triangles on screen, the march pays by the steps of every pixel that nears
+a prop), but that is not measured.
+
+**Compile and first draw** (same runs; main thread blocked 0 ms in all):
+
+| | SDF | mesh |
+| --- | --- | --- |
+| world program link | 34 to 51 ms (`world:high`) | the same, plus `world:high:mesh` 28 ms warm (258 to 287 ms cold) and `props:high` 60 to 63 ms warm (385 to 481 ms cold) |
+| first draw of the world program | 1 to 4 ms | 1.8 to 1.9 ms warm; 197 to 224 ms on the runs after a cold Metal cache |
+| first draw of the props pass | – | 1.4 ms warm; 72 + 123 ms on a cold run (two slow draws, the first of each pipeline) |
+| first frame | 66 to 131 ms | 55 to 63 ms warm; 486 to 596 ms cold |
+
+The cold figures are the first mesh run of each batch (2 of 5 runs; the other three were warm, though every run used a
+fresh Chrome profile): the program's pipeline is built on its first draw and something below Chrome keeps it after. A ship version would draw one frame of the props off screen while
+the zone loads. **The world shader link time did not fall:** the mesh world program still holds every prop SDF,
+because `shadowMarch` marches them for the shadows. That goes with P4a's shadow map (after which `world:*:mesh` drops
+the SDFs and the program is much smaller).
+
+**Compare** (`pnpm compare:mesh --only=props,view-town,view-field,view-boss`, SwiftShader 640x360, old = SDF,
+new = mesh; `.local/compare-mesh/latest/report.html`). Self test 23 of 23, perturbed fails 2 of 2. Each prop case is one
+prop alone in an empty 5 x 5 cells, no figure near it (a figure hides a small prop, and the player's see-through
+reveal changes the SDF's drawing near a house or a tree); the camera is on the prop's cell. Two angles a kind
+(a1 / a5); the town, field and boss views are the real world with its props and figures.
+
+| Case                    | SSIM          | FLIP          | max dE |
+| ----------------------- | ------------- | ------------- | ------ |
+| view-town               | 0.974         | 0.017         | 0.3    |
+| view-field              | 0.985         | 0.011         | 0.0    |
+| view-boss               | 0.967         | 0.021         | 0.6    |
+| tree                    | 0.981 / 0.968 | 0.017 / 0.035 | 0.3    |
+| pine                    | 0.965 / 0.961 | 0.021 / 0.039 | 0.3    |
+| bush                    | 0.990 / 0.974 | 0.010 / 0.029 | 0.3    |
+| rock                    | 0.990 / 0.971 | 0.013 / 0.033 | 0.4    |
+| willow                  | 0.976 / 0.962 | 0.020 / 0.038 | 0.3    |
+| cairn                   | 0.992 / 0.975 | 0.009 / 0.029 | 0.3    |
+| campfire                | 0.988 / 0.972 | 0.010 / 0.030 | 0.3    |
+| crystal                 | 0.989 / 0.973 | 0.010 / 0.029 | 0.3    |
+| well                    | 0.958 / 0.947 | 0.038 / 0.052 | 1.2    |
+| house                   | 0.920 / 0.916 | 0.052 / 0.070 | 1.9    |
+
+Silhouettes match (chamfer at most 0.15 px everywhere). The house is the worst: its SDF is cut off along a cell edge
+(cells are 4 units; the march tests only the prop of the ray's own cell, so a house wider than a cell is clipped), and
+the mesh shows the whole house with its chimney and windows. The well differs in the same way, less. Not yet
+confirmed by moving the prop inside one cell, so read the house and well numbers as a defect of the SDF render, not
+of the mesh.
+
+**Triangle budget, islands and ridges** (a note from the owner's Blender sheet). *Willow* was 2901 triangles a variant
+(8704 for its three), 2 to 3 times any other kind, from the canopy's ripples (a 7 cm sine) at the 0.25 % error the
+other kinds use; its levels now take 2.4 times the error (`SETTINGS.lodScale`), 1004 / 275 / 75 triangles (the file half the
+size, 53.5 kB), and the compare shows no change that a person sees (SSIM 0.976 / 0.962). Campfire (3060, one
+variant, six shells of flame) is the largest left; it was not asked for. *Tiny shells:* the bake counts connected
+shells and now drops any smaller than 2.5 voxels across (`dropIslands`); none were found: every kind but willow
+(2: the trunk and the canopy) and campfire (6) is a single shell, so the contours are not islands. *Ridges:* the share
+of edges whose faces meet at more than 40 degrees is 0.2 to 5.3 % at level 0 for tree, bush, rock, cairn and
+haystack (willow 8 %: its ripples), so they are not a mesh of micro-ridges; level 2 reaches 4 to 27 %, as a coarse
+mesh does. The props pass draws no hull and no crease line (the lines of a mesh prop are the post pass' ink of
+the g-buffer, as the SDF's are), so none of this costs ink; the willow and bush pictures show no extra lines. *Haystack:* its SDF is
+`sdEllipsoid` of 0.95 x 0.92 x 0.95 cut at the ground, a near-sphere (a dome): its 1248 triangles at level 0 are
+more than a sphere needs, and its levels 1 and 2 (392 and 142) show it.
+
+**Misses and limits** (what the flag does not do yet):
+
+- **No inked hull.** The post pass draws the ink from the g-buffer id and distance, which the mesh pass writes, but
+  the hull (the outline the gear pass grows from `_OUTLINE`) is not made for props; the lines come only from the
+  post pass.
+- **No prop shadows** on the ground or on each other: a mesh prop gets the terrain's shadow only. A shadow map is P4a.
+- **Flat material per vertex**: the SDF's `mat_*` is evaluated at the baked surface point, not per pixel, so fine
+  texture in the SDF (the roof's shingles, bark grain) is smoothed to the vertex density.
+- **Static animation kinds**: reeds, windmill sails, flames and orbs animate by `uTime` inside the SDF; the bake strips
+  it, so they are at rest (the sway of trees and bushes is the vertex shader's).
+- **Story props** are entity archetypes, not prop SDFs; they are not covered.
+- The vertex shader writes depth per vertex (planar), an approximation for a large triangle meeting the ground.
+
 ## Baked creatures, pets and missiles, P3 part 1 (issue 338, 2026-12-02)
 
 The bake half of phase P3 ([decisions.md](decisions.md) "Baked creatures, pets and missiles"). Nothing is drawn from

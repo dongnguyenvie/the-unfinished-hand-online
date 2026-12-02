@@ -66,6 +66,10 @@ void marchScene(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit) {
       return;
     }
     float d;
+#if PROP_MESH
+    // brushwild-online (issue 338, P4b): the props are meshes (mesh-props/pass.ts); only the ground is marched.
+    d = above < PROP_HMAX ? above * 0.5 : (above - PROP_HMAX) * 0.5 + 0.35;
+#else
     if (above < PROP_HMAX) {
       d = above * 0.5;
       ivec2 cell = ivec2(floor(p.xz / CELL));
@@ -86,6 +90,7 @@ void marchScene(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit) {
     } else {
       d = (above - PROP_HMAX) * 0.5 + 0.35;
     }
+#endif
     tPrev = t;
     t += max(d, 0.02);
     if (t > tMax) break;

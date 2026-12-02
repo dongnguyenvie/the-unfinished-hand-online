@@ -18,6 +18,11 @@ const WORLD_FS = glsl`
 #ifndef WORLD_STAGE
 #define WORLD_STAGE 0
 #endif
+// brushwild-online (issue 338, P4b): 1 when the props are meshes (mesh-props/pass.ts): the march leaves them out and the
+// pass writes the depth the meshes are tested against. 0 is the raymarched props.
+#ifndef PROP_MESH
+#define PROP_MESH 0
+#endif
 in vec2 vUv;
 #if WORLD_STAGE == 1
 layout(location = 0) out uvec4 oTrace;
@@ -40,6 +45,9 @@ uniform vec4 uCasters[MAX_CASTERS];
 uniform int uCasterCount;
 uniform vec4 uReveal;
 uniform float uPen;
+#if PROP_MESH
+uniform float uFar;
+#endif
 float gSnow = 0.0;
 
 #include <common>
@@ -121,13 +129,13 @@ void traceScene(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit, out vec3 
         }
         hit.t = b; hit.kind = 1;
         ended = true;
-      } else if (above < PROP_HMAX) {
+      } else if (PROP_MESH == 0 && above < PROP_HMAX) {
         d = above * 0.5;
         cell = ivec2(floor(x.xz / CELL));
         if (cell != last) { last = cell; has = cellProp(cell, pr); if (has) pm = propRot(pr); }
         ask = has;
       } else {
-        d = (above - PROP_HMAX) * 0.5 + 0.35;
+        d = (PROP_MESH == 1 && above < PROP_HMAX) ? above * 0.5 : (above - PROP_HMAX) * 0.5 + 0.35;
       }
     } else if (phase == PHASE_TAPS) {
       // propNormal's taps e.xyy, e.yyx, e.yxy, e.xxx of e = (1, -1) * 0.012, then the open tap.
@@ -150,7 +158,7 @@ void traceScene(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit, out vec3 
     if (ask) dp = propSdf(phase == PHASE_TAPS ? x : toProp(x, pr, pm), pr, m) * (phase == PHASE_TAPS ? 1.0 : pr.scale);
     if (phase == PHASE_MARCH) {
       if (!ended) {
-        if (above < PROP_HMAX) {
+        if (PROP_MESH == 0 && above < PROP_HMAX) {
           if (ask) {
             if (dp < eps) {
               if (!(gReveal && t < gRevealT && propSeeThrough(pr.type, m))) {
@@ -393,6 +401,9 @@ void main() {
   oGbuf = vec4(octEncode(N), depth, id);
   oMark = vec4(shade, s.ink, grass, kind);
   oSheet = vec4(sheet, 0.0, 1.0);
+#if PROP_MESH
+  gl_FragDepth = clamp(depth / uFar, 0.0, 0.9999);
+#endif
 #endif
 }
 `;
@@ -412,13 +423,17 @@ export class WorldPass {
     this.split = false;
     this.traceTarget = null;
     this.pen = new Float32Array(1);
+    /** brushwild-online (issue 338, P4b): the props are meshes (PROP_MESH above), set by the renderer. */
+    this.meshProps = false;
+    this.far = new Float32Array(1);
   }
   /** brushwild-online: a quality's programs, made on first ask: { trace, shade }, trace null when not split. */
   program(quality) {
-    let pr = this.programs[quality];
+    const key = this.meshProps ? quality + ':mesh' : quality;
+    let pr = this.programs[key];
     if (!pr) {
-      const gl = this.gl, d = QUALITY[quality], name = 'world:' + quality;
-      pr = this.programs[quality] = this.split
+      const gl = this.gl, d = { ...QUALITY[quality], PROP_MESH: this.meshProps ? 1 : 0 }, name = 'world:' + key;
+      pr = this.programs[key] = this.split
         ? { trace: new Program(gl, name + ':trace', FULLSCREEN_VS, WORLD_FS, { ...d, WORLD_STAGE: 1 }),
             shade: new Program(gl, name + ':shade', FULLSCREEN_VS, WORLD_FS, { ...d, WORLD_STAGE: 2 }) }
         : { trace: null, shade: new Program(gl, name, FULLSCREEN_VS, WORLD_FS, d) };
@@ -438,7 +453,11 @@ export class WorldPass {
     if (this.ready(want)) this.drawn = want;
     else if (this.drawn) want = this.drawn;
     const gl = this.gl;
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.disable(gl.BLEND);
+    // brushwild-online (issue 338, P4b): with mesh props the pass writes the depth of what it draws (gl_FragDepth) for
+    // the meshes' depth test, over the whole target.
+    if (this.meshProps) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); this.far[0] = frame.far; }
+    else gl.disable(gl.DEPTH_TEST);
     // brushwild-online: through a preallocated array (a number passed to Program.set is boxed).
     this.pen[0] = 2 * frame.camera.tan[1] / target.height * 1.3;
     let trace = null;
@@ -462,6 +481,7 @@ export class WorldPass {
     if (trace) p.tex('uTrace', trace);
     p.set('uCasters', frame.casters).set('uCasterCount', frame.casterCount);
     p.set('uPen', this.pen);
+    if (this.meshProps) p.set('uFar', this.far);
     if (cuts) cuts.draw(gl, target.width, target.height, 0);
     else drawFullscreen(gl);
   }

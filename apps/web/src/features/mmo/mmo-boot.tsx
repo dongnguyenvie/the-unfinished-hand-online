@@ -134,6 +134,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     compact: touchMode.peek(),
   });
   view.fill(3.5, 6.5);
+  // Debug only (issue 338, P4b): `?meshProps` draws the props as baked meshes (`pnpm bake:props`, served at /bake/ in dev).
+  if (import.meta.env.VITE_DEBUG_TOOLS === '1' && q.has('meshProps')) void view.setMeshProps(true);
   // The first-load screen (app/boot-loader, client.md §12.3) covers the page until the first world frames are drawn
   // (the programs compile in the background: a first visit on Windows takes seconds), the saved session is checked
   // and the fonts are in; a notice with Reload comes up if the WebGL context is lost (graphics-ui.tsx).
