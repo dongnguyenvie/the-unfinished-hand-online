@@ -9,6 +9,7 @@ use rb_sim_netcode::zone::{
     OwnerState, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig, owner_sections,
 };
 use rb_sim_netcode::{EncodeError, InputFrame, MsgTag};
+use rb_sim_world::zone::ZoneCommandKind;
 
 use super::gear::GearSync;
 use crate::jitter::{InputBuffer, LeadWindow};
@@ -25,6 +26,9 @@ pub(crate) const ACTIONS_PER_TICK: u8 = 4;
 const RESULTS: usize = 8;
 /// Inputs further ahead than this are dropped (the ring holds 64 ticks).
 pub(crate) const EARLY_MAX: u32 = 60;
+/// An evade stamped further ahead than this runs at once: the stamp is not a tick the client can
+/// be on.
+pub(crate) const EVADE_EARLY_MAX: u32 = 20;
 /// A vitals-only change (regeneration) goes out every this many ticks.
 const VITALS_EVERY: u32 = 2;
 /// A session whose outbox stays full this long is kicked (2 s at 20 Hz).
@@ -45,8 +49,15 @@ pub(crate) struct SlotNet {
     pub sync: ZoneClientSync,
     pub buffer: InputBuffer,
     pub lead: LeadWindow,
-    /// The frame applied last (repeated while inputs are missing).
+    /// The newest frame up to the last tick, and its input tick. It is repeated while inputs are
+    /// missing, and a late one replaces it: the hero turns a tick late instead of running on the
+    /// old way until an input comes in time (docs/decisions.md).
     pub last_input: InputFrame,
+    pub last_input_tick: u32,
+    /// An evade that came before its tick, with that tick.
+    pub evade: Option<(u32, ZoneCommandKind)>,
+    /// A cast sent after `evade`: it runs on the same tick, so the two keep their order.
+    pub after_evade: Option<ZoneCommandKind>,
     /// False until the session got its `ZoneWelcome` (join, take back, resync).
     pub welcomed: bool,
     /// The `OwnerState` last sent and its tick; `owner_full` asks for every section.
@@ -75,6 +86,9 @@ impl SlotNet {
             buffer: InputBuffer::default(),
             lead: LeadWindow::default(),
             last_input: InputFrame::default(),
+            last_input_tick: 0,
+            evade: None,
+            after_evade: None,
             welcomed: false,
             owner: OwnerState::default(),
             owner_tick: 0,
@@ -96,6 +110,9 @@ impl SlotNet {
         self.buffer.clear();
         self.lead.clear();
         self.last_input = InputFrame::default();
+        self.last_input_tick = 0;
+        self.evade = None;
+        self.after_evade = None;
         self.welcomed = false;
         self.owner_full = true;
         self.gear.restart();
@@ -110,14 +127,17 @@ impl SlotNet {
         self.results.push(ActionResult { seq, code });
     }
 
-    /// The sections of `cur` to send now (0 = none). Vitals-only changes are throttled.
+    /// The sections of `cur` to send now (0 = none). Vitals-only changes are throttled, but for
+    /// those the client's prediction steps with.
     pub fn owner_due(&self, cur: &OwnerState, t: u32) -> u8 {
         if self.owner_full {
             return owner_sections::ALL;
         }
         let c = cur.changed(&self.owner);
         let vitals_only = c == owner_sections::VITALS;
-        if vitals_only && t.wrapping_sub(self.owner_tick) < VITALS_EVERY {
+        let steps = cur.move_speed != self.owner.move_speed
+            || cur.evade_ready_tick != self.owner.evade_ready_tick;
+        if vitals_only && !steps && t.wrapping_sub(self.owner_tick) < VITALS_EVERY {
             // A level, gold or xp change is a vitals change too, but rare: it waits a tick.
             return 0;
         }

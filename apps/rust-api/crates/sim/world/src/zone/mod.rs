@@ -44,7 +44,7 @@ pub use state::{AiState, HazardKind, MonsterRef, NONE};
 
 /// Bump on any change to the zone rules that the client's prediction or the wire depends on
 /// (`docs/specs/mmo.md` §9: part of the zone fingerprint).
-pub const ZONE_RULES_VERSION: u32 = 2;
+pub const ZONE_RULES_VERSION: u32 = 3;
 pub use systems::behaviors::{Area, Blast, DashMove, Shot, Trap, step_dash};
 pub use systems::crafting::{
     CodexBitset, CraftLedgerEntry, CraftOp, CraftProgress, FlagBitset, MAX_CRAFT_LEDGER,

@@ -1167,7 +1167,8 @@ export class SimClock {
   constructor(offsetMs: number, tickHz: number);
   setEpoch(epochMs: number, epochTick: number): void;   // tier B message / tier A seqlock read
   readEpochFrom(ctrl: Int32Array, ctrlF64: Float64Array): void; // seqlock: retry while EPOCH_SEQ odd or changed (max 4)
-  /** Fractional sim tick to render: (now + offset - epochMs) * hz / 1000 + epochTick - 1  (render one tick late). */
+  /** Fractional sim tick to render: (now - 10 ms + offset - epochMs) * hz / 1000 + epochTick - 1. One tick late, and
+   *  PUBLISH_MARGIN_MS more: the worker publishes a tick a few ms after it was due. `now` is the rAF timestamp. */
   renderTick(nowMs: number): number;
 }
 ```
@@ -1559,15 +1560,44 @@ change.
   by gate, §9.6) and the map opens on the route. The say bubble shows the words, or 📍 alone; the preview a 📍
   before the words. `pnpm e2e map-chat` shares in World from the map and opens the other player's map on the pin.
 - **Chat sheet.** Folded, the chat is a button (and the preview above it). Opened, it is a sheet on the left (at most 440 px
-  wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
+  wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 44 px close
   button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which
   sits at the bottom next to the tabs and the input, and follows new lines unless the player scrolled up. It holds the
   whole kept history of the tab (50 lines, as the desktop log does). The lines are plain and left-aligned, time,
-  name, then text, as on the desktop, system lines too. The channel tabs and the online list's button are 36 px tall
+  name, then text, as on the desktop, system lines too. The channel tabs and the online list's button are 44 px tall
   and stay on one row, which scrolls sideways if it does not fit. The input asks the keyboard for a Send key
-  (`enterkeyhint="send"`), and a Send button ('Gửi', 40 px tall) beside it sends the line as Enter does, empties the
-  field and keeps the focus there, so the keyboard stays up; it is pale while the field is empty. `pnpm e2e mobile`
-  checks this at 844 × 390 and 667 × 290 with login lines and player lines, `pnpm e2e online-panel` the Send button.
+  (`enterkeyhint="send"`), and a Send button ('Gửi', 44 px tall) beside it sends the line as Enter does, empties the
+  field and keeps the focus there, so the keyboard stays up; it is pale while the field is empty, never `disabled`
+  (a disabled default button stops the form's implicit submit). The field, the picker, the pin and the Send button are 44 px
+  tall, the field's text 16 px (a smaller one makes iOS zoom the page). `pnpm e2e mobile` checks this at 844 × 390 and
+  667 × 290 with login lines and player lines, `pnpm e2e online-panel` the Send button.
+- **Chat and the keyboard** (`features/mmo/chat-send.ts`, `chat-keyboard.ts`, `shared/keyboard-viewport.ts`; the
+  reasons are in decisions.md, 2026-12-02).
+  - *Enter sends on the first press.* `keydown` is handled explicitly and reads the field's own `value` (never the
+    draft signal), and a touch send reads it one task later so a commit that follows the key lands first. A desktop
+    IME's Enter that only confirms a composition (`isComposing`, keyCode 229, or between `compositionstart` and
+    `compositionend`) does not send; on a touch page the Return key is the Send key and always sends. One guard (a send
+    on its way, 250 ms since the last) keeps a press that comes by `keydown`, `beforeinput` and `submit` from sending
+    twice, and a late `compositionend` or `input` repeating the line just sent (within 400 ms) is dropped. Enter on
+    an empty field (pin not armed), Escape, the ✕ and a tap outside the sheet close the keyboard. The pure decision is
+    unit tested (`pnpm --filter web test:chat`).
+  - *Keyboard up.* On iOS and Chrome for Android the keyboard shrinks the visual viewport and leaves the layout
+    viewport alone, so while the chat field has the focus `chat-keyboard.ts` reads `visualViewport` (only if it
+    exists; `resize` and `scroll` events, no frame work) and sets `--vv-top`, `--vv-h`, `--kb-b` on `<body>` with
+    `body.kb-up` (a keyboard of at least 100 px) and `body.kb-compact` (less than 340 px visible, landscape). The sheet
+    then sits right on the keyboard: the composer is its last row, the log above it uses the height that is left and
+    stays on its newest line. Compact: the title row and the tabs fold, the composer is one row (channel, field, pin,
+    Send, hide-keyboard ▾; a channel chip stands in for the picker off the 'all' tab) under two or three log lines, the
+    sheet as wide as the safe area. Upright-size screens keep the sheet from a quarter of the visible height down. The
+    keyboard covers the home-indicator strip, so the sheet has no safe-area padding under it. When the field loses the
+    focus the layout lets go after 150 ms (a pick in the channel select gives the focus back) and the page's scroll is
+    put back to 0 after 350 ms (iOS can leave it panned). With no keyboard, a mouse page or no `visualViewport` nothing is
+    set and the desktop layout is untouched.
+  - *Rotated mode.* The keyboard is upright and the frame cannot see it, so while the frame's chat field has the focus
+    the host lays an upright composer (`#rot-type`, `app/rotated-typing.ts`) at the visual viewport's bottom: the
+    channel chip, the text being typed with its caret, **Gửi** (submits the frame's form, the Return key's path) and a ✕
+    that hides the keyboard, with the chat's last two lines above them. Any other text field shows its label and text only. The
+    field in the frame keeps the focus and the keystrokes.
 - **Quest sheet.** A tap on the tracker in touch mode opens a full-screen sheet (`QuestSheet`, `questSheetOpen`)
   instead of unfolding it: the tracked quests with their objectives and progress, and a 'Đi tới' button per objective
   that starts the auto-walk (§9.6) and closes the sheet. With a mouse the tracker unfolds as before.
@@ -1608,6 +1638,9 @@ change.
   lines (the name with a locked class's level badge, then the tagline clamped to one line and the skill icons). The
   hero list and the create card's choices (`.create-looks`: classes, description, look rows) scroll inside the card,
   so "Nhân vật mới" and the name row with the create button (one line, under a dashed rule) are always in view.
+  The hero card also holds a Facebook group banner under "Nhân vật mới" (one link, a new tab, 46 px or more, never a
+  popup; the create card has none), the picked hero's row is inked, and Xóa is a quiet text button set off from
+  Vào game by a dashed rule; header actions stay on one row and tap targets are 44 px.
   Upright the hero preview keeps the top of the screen (at least 160 px or a third of it) and the card sits under
   it, 8 px off the edges; sideways the card stays beside the preview. In touch mode the title cards' header links,
   look chips and colour swatches are 40 px. `pnpm e2e auth-phone` measures each card at these sizes, upright and on
@@ -1662,7 +1695,13 @@ change.
   what is drawn on a real phone); a top-level touch page with the choice reloads into the host again when it turns
   upright. The choice stays saved through both. A turn has to hold 300 ms, and the page's width has to differ from the
   one it started with, so neither a wobble nor an on-screen keyboard that resizes the page reloads it. The frame never
-  reloads for a turn, and nothing here runs per frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
+  reloads for a turn, and nothing here runs per frame. The phone's keyboard does not turn with the frame: it opens
+  upright along the screen's bottom, across the sideways game. So while a text field in the frame (text, search, email,
+  tel, url, number or a text area; never a password) has focus, the host lays an upright composer (`#rot-type`,
+  `app/rotated-typing.ts`) right above the keyboard, at the visual viewport's bottom, as "Chat and the keyboard" above
+  says for the chat field: the player turns the phone upright to type and reads the text there; the frame's field keeps
+  the focus and the keystrokes, so suggestions, Vietnamese input and Enter work unchanged. It follows the field's focus,
+  `input` and `keyup` events and the visual viewport's resize, never a frame loop. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
   off: the hint's Tắt, or 'Chế độ xoay ngang' Tắt in the touch settings (inside the frame), clears `mmo.rotated` and
   reloads the top page (`window.top`), which comes back upright with the rotate hint and its two choices
   (`setRotated`). `pnpm e2e mobile` plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed

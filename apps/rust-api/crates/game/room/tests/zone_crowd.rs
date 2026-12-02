@@ -221,6 +221,7 @@ fn drive(tx: &mut rtrb::Producer<Inbound>, rng: &mut Pcg32, i: usize, tick: u32,
             op: ActionOp::Evade {
                 dir_x: dz as f32,
                 dir_z: dx as f32,
+                tick: 0,
             },
         }));
     }

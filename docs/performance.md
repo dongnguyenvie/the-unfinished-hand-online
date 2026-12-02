@@ -10,6 +10,88 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## The own hero: rolls and running (2026-12-02)
+
+The owner: the roll on Space rubber-bands, worse the more it is pressed, and running fast stutters. Causes and fixes:
+[decisions.md](decisions.md) "The own hero does not stutter". Every cell is **before → after** (`main` at `6bbca569` →
+the branch).
+
+**In the browser.** `E2E_RELEASE=1 pnpm e2e own-hero` (optimized servers, vite dev page; `OWN_STRICT=0` on `main`, which
+got the flow and the `lag` fault for the run): geekom (Windows 11), headless Chrome, 62 frames/s, a level 30 hero on a
+rare mount (7.3 to 8.5 units/s, its gear is rolled), 15 s a scene, Space every ~150 ms when mashed. `lag` adds the round
+trip and up to a quarter of it as jitter each way. **Backwards** is how far the drawn hero, read each frame, went against
+its run or roll; an **uneven** frame of a straight run moved it a third more or less than the frame's time.
+
+| round trip | scene | corrections / 10 s | backwards / 10 s (units) | largest in a frame | uneven frames |
+| --- | --- | --- | --- | --- | --- |
+| local link | running back and forth | 0.7 → 0 | 0 → 0 | 0 → 0 | 16.8 → 0 % |
+| local link | running in a circle | 2.6 → 0 | 0 → 0 | 0 → 0 |  |
+| local link | standing, mashing Space | 60.2 → 0 | 47.8 → 0 | 0.34 → 0 |  |
+| local link | running, mashing Space | 63.5 → 0 | 0 → 0 | 0 → 0 |  |
+| +20 ms (~30) | running back and forth | 0 → 0 | 0 → 0 | 0 → 0 | 15.6 → 1.2 % |
+| +20 ms (~30) | running in a circle | 1.3 → 0 | 0 → 0 | 0 → 0 |  |
+| +20 ms (~30) | standing, mashing Space | 60.1 → 0 | 54.9 → 0 | 0.55 → 0 |  |
+| +20 ms (~30) | running, mashing Space | 60.3 → 0 | 0.7 → 0 | 0.08 → 0 |  |
+| +100 ms (~125) | running back and forth | 0 → 0 | 0 → 0 | 0 → 0 | 7.8 → 0.3 % |
+| +100 ms (~125) | running in a circle | 0 → 0 | 0 → 0 | 0 → 0 |  |
+| +100 ms (~125) | standing, mashing Space | 39.2 → 0 | 115.3 → 0 | 2.53 → 0 |  |
+| +100 ms (~125) | running, mashing Space | 38.3 → 0 | 17.3 → 0 | 0.38 → 0 |  |
+
+- **No correction is left in any scene**, and no drawn frame goes backwards.
+- The uneven frames have no correction behind them: the page drew a tick before the worker had published it.
+
+**In simulation.** `OWN_HERO_SECONDS=60 cargo test --release -p rb_game_room --test own_hero -- --nocapture`
+(deterministic, does not depend on the machine): a real `ZoneRoom` and `ZoneClient`, each message 0, 80 or 150 ms (round
+trip) plus uniform jitter each way, in order; "lossy" holds the stream 200 ms every 5 s on average; "60 Hz timer" is a
+client whose thread only wakes 60 times a second. 60 s after 5 s of warm-up.
+
+| round trip + jitter | play | ticks without their input | presses refused | corrections / 10 s | largest error | backwards / 10 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 ms, 60 Hz timer | running back and forth | 441 → 53 | 0 → 0 | 12.0 → 0.5 | 0.55 → 0.55 | 7.03 → 0.00 |
+| 0 ms, 60 Hz timer | running in a circle | 443 → 53 | 0 → 0 | 26.2 → 0.8 | 0.55 → 0.24 | 9.98 → 0.00 |
+| 0 ms, 60 Hz timer | riding in a circle | 444 → 52 | 0 → 0 | 27.8 → 0.7 | 0.83 → 0.35 | 13.33 → 0.00 |
+| 0 ms, 60 Hz timer | standing, Space once a cooldown | 443 → 54 | 0 → 0 | 0.5 → 0.0 | 1.10 → 0.01 | 0.08 → 0.00 |
+| 0 ms, 60 Hz timer | standing, mashing Space | 440 → 53 | 160 → 0 | 41.3 → 0.0 | 1.11 → 0.01 | 38.12 → 0.00 |
+| 0 ms, 60 Hz timer | running, Space once a cooldown | 437 → 54 | 0 → 0 | 18.0 → 0.3 | 1.38 → 0.54 | 9.18 → 0.00 |
+| 0 ms, 60 Hz timer | running, mashing Space | 440 → 53 | 160 → 0 | 49.5 → 0.5 | 1.38 → 0.54 | 13.91 → 0.00 |
+| 0 ms | running back and forth | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | running in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | riding in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | standing, Space once a cooldown | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | standing, mashing Space | 0 → 0 | 175 → 0 | 55.3 → 0.0 | 1.10 → 0.01 | 50.71 → 0.00 |
+| 0 ms | running, Space once a cooldown | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 0 ms | running, mashing Space | 0 → 0 | 175 → 0 | 55.3 → 0.0 | 0.84 → 0.01 | 7.39 → 0.00 |
+| 80 ms + 0-30 | running back and forth | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.01 → 0.01 | 0.00 → 0.00 |
+| 80 ms + 0-30 | running in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.03 → 0.01 | 0.00 → 0.00 |
+| 80 ms + 0-30 | riding in a circle | 0 → 0 | 0 → 0 | 0.0 → 0.0 | 0.04 → 0.01 | 0.00 → 0.00 |
+| 80 ms + 0-30 | standing, Space once a cooldown | 0 → 0 | 0 → 0 | 0.3 → 0.0 | 1.09 → 0.01 | 0.15 → 0.00 |
+| 80 ms + 0-30 | standing, mashing Space | 0 → 0 | 174 → 0 | 36.0 → 0.0 | 4.20 → 0.01 | 89.77 → 0.00 |
+| 80 ms + 0-30 | running, Space once a cooldown | 0 → 0 | 0 → 0 | 0.3 → 0.0 | 0.83 → 0.01 | 0.01 → 0.00 |
+| 80 ms + 0-30 | running, mashing Space | 0 → 0 | 174 → 0 | 36.0 → 0.0 | 4.75 → 0.01 | 32.86 → 0.00 |
+| 150 ms + 0-60 | running back and forth | 14 → 13 | 0 → 0 | 0.2 → 0.2 | 0.54 → 0.53 | 0.00 → 0.00 |
+| 150 ms + 0-60 | running in a circle | 14 → 13 | 0 → 0 | 1.3 → 0.2 | 0.16 → 0.15 | 0.00 → 0.00 |
+| 150 ms + 0-60 | riding in a circle | 14 → 13 | 0 → 0 | 1.5 → 0.2 | 0.23 → 0.19 | 0.00 → 0.00 |
+| 150 ms + 0-60 | standing, Space once a cooldown | 15 → 15 | 0 → 0 | 3.0 → 0.0 | 2.20 → 0.01 | 1.40 → 0.00 |
+| 150 ms + 0-60 | standing, mashing Space | 18 → 15 | 173 → 0 | 38.0 → 0.0 | 4.21 → 0.01 | 105.47 → 0.00 |
+| 150 ms + 0-60 | running, Space once a cooldown | 15 → 15 | 0 → 0 | 3.0 → 0.0 | 1.66 → 0.01 | 0.08 → 0.00 |
+| 150 ms + 0-60 | running, mashing Space | 18 → 15 | 173 → 0 | 38.0 → 0.0 | 4.75 → 0.01 | 18.73 → 0.00 |
+| 80 ms + 0-30, lossy | running back and forth | 41 → 40 | 0 → 0 | 0.7 → 0.5 | 0.55 → 0.55 | 0.04 → 0.00 |
+| 80 ms + 0-30, lossy | running in a circle | 41 → 42 | 0 → 0 | 4.5 → 1.3 | 0.17 → 0.24 | 0.00 → 0.00 |
+| 80 ms + 0-30, lossy | riding in a circle | 41 → 42 | 0 → 0 | 4.5 → 1.7 | 0.23 → 0.38 | 0.00 → 0.00 |
+| 80 ms + 0-30, lossy | standing, Space once a cooldown | 40 → 41 | 0 → 0 | 4.5 → 0.0 | 4.21 → 0.90 | 2.93 → 0.00 |
+| 80 ms + 0-30, lossy | standing, mashing Space | 39 → 41 | 173 → 0 | 37.8 → 0.0 | 8.40 → 0.90 | 108.69 → 0.00 |
+| 80 ms + 0-30, lossy | running, Space once a cooldown | 40 → 40 | 0 → 0 | 5.0 → 0.7 | 3.12 → 1.08 | 0.82 → 0.01 |
+| 80 ms + 0-30, lossy | running, mashing Space | 39 → 41 | 173 → 0 | 37.8 → 0.3 | 6.23 → 0.64 | 28.12 → 0.00 |
+
+- **Mashing Space: 36 to 55 corrections in 10 s → at most 0.5**, off by up to 8.4 units → 0.9 on the lossy link, and the room
+  refused half the presses; now none is sent in vain. The rolls themselves are as many (one a cooldown).
+- **The first three rows are the run stutter of a client whose inputs come just late.** The room ran 441 of 1200 ticks
+  without their input, each on the way the hero had gone before its turn. The own browser runs above showed the lead at
+  1 to 2 ms on `main` and few corrections from it, so on this machine it is rare; a slower or busier one is not measured.
+- What is left is a turn that reaches the server late: one tick of a run (0.55 units when it turns right round), smoothed.
+- `SNAP_EPSILON` is larger now, so the correction counts of the two builds do not count the same errors. The largest
+  error, the backwards travel and the uneven frames do not depend on it.
+
 ## Zone changes: the stall on entering a zone (2026-12-01)
 
 The first change into a zone froze the picture on Windows. Fix: [decisions.md](decisions.md) "A cold zone change".

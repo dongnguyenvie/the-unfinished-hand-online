@@ -295,6 +295,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'community.hint': 'Tham gia group Facebook của người chơi',
   'community.open': 'Mở group',
   'community.menu': 'Group Facebook',
+  'community.join': 'Tham gia',
+  'community.card.why': 'Tin tức, sự kiện, hỏi đáp, tìm tổ đội.',
   'mmo.settings.perfReports': 'Gửi số liệu hiệu năng ẩn danh',
   'mmo.settings.perfReportsHint':
     'Trò chơi chạy mượt đến đâu trên máy này (thời gian khung hình, card đồ họa, trình duyệt, cỡ màn hình) để chúng tôi làm trò chơi nhanh hơn. Không bao giờ gửi tài khoản hay nhân vật. Lưu trên thiết bị này.',
@@ -589,6 +591,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.rotated.close': 'Đóng',
   'touch.chat.open': 'Mở chat',
   'touch.chat.close': 'Đóng chat',
+  'touch.chat.hideKeyboard': 'Ẩn bàn phím',
+  'touch.chat.placeholder': 'Nhập tin nhắn',
   'touch.chat.feed': 'Tin nhắn mới: chạm để mở',
   'touch.chat.empty': 'Chưa ai nói gì — chạm để chat',
   'touch.chat.fold': 'Thu gọn còn một dòng',

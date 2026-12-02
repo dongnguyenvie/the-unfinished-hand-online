@@ -293,6 +293,8 @@ export const en = {
   'community.hint': "Join the players' Facebook group",
   'community.open': 'Open group',
   'community.menu': 'Facebook group',
+  'community.join': 'Join',
+  'community.card.why': 'News, events, help and finding a party.',
   'mmo.settings.perfReports': 'Send anonymous performance data',
   'mmo.settings.perfReportsHint':
     'How smoothly the game runs here (frame times, graphics card, browser, screen size), so we can make it faster. Never your account or hero. Saved on this device.',
@@ -588,6 +590,8 @@ export const en = {
   'touch.rotated.close': 'Close',
   'touch.chat.open': 'Open the chat',
   'touch.chat.close': 'Close the chat',
+  'touch.chat.hideKeyboard': 'Hide the keyboard',
+  'touch.chat.placeholder': 'Type a message',
   'touch.chat.feed': 'Recent chat: tap to open',
   'touch.chat.empty': 'No one has spoken — tap to chat',
   'touch.chat.fold': 'Show one line',

@@ -1236,7 +1236,7 @@ Rules:
 - `ClockSync`: `Ping` every 250 ms (4 Hz); sample `rtt = now − client_us`, `server_tick_q8 + rtt/2 / dt` at `now`;
   window of 16, estimate from the minimum-RTT sample; `jitter` = median absolute deviation of RTT from the median
   (a retransmit-held sample does not move it).
-- Initial predicted tick: `server_tick_est + ceil((rtt/2 + margin) / dt)`, `margin = max(2 ms, 2 × jitter)`.
+- Initial predicted tick: `server_tick_est + ceil((rtt/2 + margin) / dt)`, `margin = max(10 ms, 2 × jitter)`.
 - Server feedback: `lead_100us` = minimum over the last 32 input packets of (deadline of the packet's newest tick −
   arrival time). Target = `margin`. `error = lead − target`.
 - `LeadController`: `rate = 1 − clamp(error / ((32 + 2 × rtt / dt) × dt), −0.03, +0.03)` (smoothed, EMA α = 0.1;

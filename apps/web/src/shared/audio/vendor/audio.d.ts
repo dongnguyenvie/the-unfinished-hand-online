@@ -110,6 +110,8 @@ export interface Mix {
 export interface AudioApi {
   /** Creates the AudioContext on the first call; resumes it after. Call from a user gesture. */
   boot(): void;
+  /** Closes the AudioContext and starts over on a new one, with the same mix. Call from a user gesture. */
+  reboot(): void;
   wake(): void;
   /** Schedules music and ambience a little ahead. Safe to call often. */
   tick(): void;

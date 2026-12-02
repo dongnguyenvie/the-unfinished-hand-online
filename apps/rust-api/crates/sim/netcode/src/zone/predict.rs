@@ -10,14 +10,21 @@
 //!
 //! Not predicted: damage, loot, casts (the animation plays at once, hits wait for events), the
 //! start of a pursuit (it starts when the server applies the action, which the client learns a
-//! round trip later), and knockback.
+//! round trip later), the dash of a skill, and knockback.
+//!
+//! An evade is predicted only when the server will take it ([`OwnPredictor::evade_ready`]: the
+//! server's own rule, with the cooldown of `OwnerState` counted on). It is sent stamped with its
+//! tick, and the server rolls on that tick, so the replay meets the same roll. Until the server's
+//! `Evade` event or its refusal is in, a roll that reached the server late is replayed from the
+//! next tick on, not taken back.
 
 use rb_sim_world::zone::systems::behaviors::{DashMove, step_dash};
 use rb_sim_world::zone::systems::movement::{
     AvatarMove, InputFrame as ZInput, input_flags, pursuit_input, step_avatar, step_pursuit,
-    yaw_from_dir,
 };
-use rb_sim_world::zone::systems::skills::{EVADE_DISTANCE, EVADE_SPEED};
+use rb_sim_world::zone::systems::skills::{
+    EVADE_DISTANCE, EVADE_SPEED, evade_cooldown, evade_ready, evade_start,
+};
 use rb_sim_world::zone::terrain::ZoneTerrain;
 
 use crate::input::InputFrame;
@@ -26,12 +33,23 @@ use crate::zone::replica::ZReplica;
 
 /// Inputs kept for replay (1.6 s at 20 Hz).
 pub const PREDICT_RING: usize = 32;
-/// Corrections below this (world units) are not shown at all.
-const SNAP_EPSILON: f32 = 0.05;
-/// Corrections above this snap at once (a teleport, a respawn).
-const SNAP_FAR: f32 = 4.0;
-/// Visual offset decay rate (1/s).
-const SMOOTH_RATE: f32 = 12.0;
+/// Errors up to this (world units), or up to half a tick's walk when that is more, are not
+/// corrected: the prediction goes on and closes `DRIFT` of them a reconcile, less than a pixel.
+const SNAP_EPSILON: f32 = 0.15;
+const DRIFT: f32 = 0.1;
+/// While a roll runs, up to this: one tick of a roll. One that starts a tick apart on the two
+/// sides ends in the same place.
+const DASH_EPSILON: f32 = 1.2;
+/// Corrections above this snap at once (a teleport, a respawn). More than a roll and the walk of
+/// a slow round trip: a refused roll glides back.
+const SNAP_FAR: f32 = 6.0;
+/// Visual offset decay rate (1/s): a third of it a tick at 20 Hz.
+const SMOOTH_RATE: f32 = 8.0;
+/// A client this many ticks behind the server catches up with its last input; further, it takes
+/// the server's record.
+const BEHIND_MAX: u32 = 4;
+/// Ticks an unanswered evade is taken to be on its way.
+const ROLL_WAIT: u32 = 20;
 const STICK: f32 = 32767.0;
 
 /// The zone sim's input from a wire input: the stick, and `FIRE` held = stand still.
@@ -106,9 +124,33 @@ struct Step {
     evade: Option<(f32, f32)>,
 }
 
-pub struct OwnPredictor {
+/// What a tick steps: the walk, the roll and what decides whether one may start.
+#[derive(Clone, Copy, Default)]
+struct Body {
     mv: AvatarMove,
     dash: Option<DashMove>,
+    /// The pursuit the steps walk (the server's, until a moving stick ends it).
+    chase: Option<Chase>,
+    /// The last tick of the evade cooldown (`OwnerState::evade_ready_tick`; 0 ready).
+    ready: u32,
+    /// The server's avatar runs a dash the client did not start (a skill): no roll before its end.
+    held_by_dash: bool,
+}
+
+/// The evade sent last, until the server has finished or refused it.
+#[derive(Clone, Copy)]
+struct Roll {
+    /// The tick it was predicted on and stamped with.
+    tick: u32,
+    dir: (f32, f32),
+    /// The tick the server started it on (its `Evade` event).
+    started: Option<u32>,
+    /// The server tick that took the action.
+    answered: Option<u32>,
+}
+
+pub struct OwnPredictor {
+    body: Body,
     ring: [Step; PREDICT_RING],
     /// The newest predicted tick (`ring[newest % RING]`).
     newest: u32,
@@ -119,15 +161,15 @@ pub struct OwnPredictor {
     corrections: u32,
     /// The server's pursuit (the newest `OwnerState`): the replay starts from it.
     pursuit: Option<Chase>,
-    /// The pursuit the local steps walk (the server's, until a moving stick ends it).
-    chase: Option<Chase>,
+    /// `OwnerState::evade_ready_tick`.
+    server_ready: u32,
+    roll: Option<Roll>,
 }
 
 impl OwnPredictor {
     pub fn new(dt: f32) -> Self {
         Self {
-            mv: AvatarMove::default(),
-            dash: None,
+            body: Body::default(),
             ring: [Step::default(); PREDICT_RING],
             newest: 0,
             started: false,
@@ -135,28 +177,34 @@ impl OwnPredictor {
             dt,
             corrections: 0,
             pursuit: None,
-            chase: None,
+            server_ready: 0,
+            roll: None,
         }
     }
 
     /// Starts from the server's own record at `tick` (welcome, respawn, resync).
     pub fn reset(&mut self, q: &ZoneQuant, own: &ZEntity, tick: u32, speed: f32, radius: f32) {
-        self.mv = AvatarMove {
-            x: q.world(own.x, 0),
-            z: q.world(own.y, 1),
-            yaw: q.world_yaw(own.yaw),
-            radius,
-            speed,
-            slow: 1.0,
-            held: false,
-            lock_yaw: false,
+        self.body = Body {
+            mv: AvatarMove {
+                x: q.world(own.x, 0),
+                z: q.world(own.y, 1),
+                yaw: q.world_yaw(own.yaw),
+                radius,
+                speed,
+                slow: 1.0,
+                held: false,
+                lock_yaw: false,
+            },
+            dash: None,
+            chase: self.pursuit,
+            ready: self.server_ready,
+            held_by_dash: false,
         };
-        self.dash = None;
         self.newest = tick;
         self.started = true;
         self.off = [0.0; 2];
         self.ring = [Step::default(); PREDICT_RING];
-        self.chase = self.pursuit;
+        self.roll = None;
     }
 
     pub fn started(&self) -> bool {
@@ -165,8 +213,8 @@ impl OwnPredictor {
 
     /// Walk speed and radius from `OwnerState`.
     pub fn set_body(&mut self, speed: f32, radius: f32) {
-        self.mv.speed = speed;
-        self.mv.radius = radius;
+        self.body.mv.speed = speed;
+        self.body.mv.radius = radius;
     }
 
     /// The server's pursuit from `OwnerState` (`(target wire id, stop distance)`). The local
@@ -178,12 +226,12 @@ impl OwnPredictor {
     /// The local steps take the server's pursuit now, not at the next reconcile: for a caller
     /// that knows the tick the server started it on (the parity runs).
     pub fn follow_pursuit(&mut self) {
-        self.chase = self.pursuit;
+        self.body.chase = self.pursuit;
     }
 
     /// The wire id of the target the local steps walk to ([`Self::step`]'s track).
     pub fn chasing(&self) -> Option<u16> {
-        self.chase.map(|c| c.target)
+        self.body.chase.map(|c| c.target)
     }
 
     /// The wire id of the server's pursuit target ([`Self::reconcile`]'s track).
@@ -191,8 +239,63 @@ impl OwnPredictor {
         self.pursuit.map(|c| c.target)
     }
 
-    /// Steps tick `tick` (the next one) with `input`, starting an evade along `evade` if given.
-    /// `track` places the target of [`Self::chasing`].
+    /// `OwnerState::evade_ready_tick`: the next reconcile counts the cooldown from it.
+    pub fn set_evade_ready(&mut self, ready: u32) {
+        self.server_ready = ready;
+    }
+
+    /// Whether the server would take an evade on tick `tick`, as far as the client knows.
+    pub fn evade_ready(&self, tick: u32) -> bool {
+        self.started && Self::may_evade(&self.body, tick)
+    }
+
+    fn may_evade(b: &Body, tick: u32) -> bool {
+        evade_ready(
+            Self::cooldown_left(b, tick),
+            0,
+            b.dash.is_some() || b.held_by_dash,
+            b.mv.held,
+        )
+    }
+
+    /// The ticks of the cooldown left before tick `tick`.
+    fn cooldown_left(b: &Body, tick: u32) -> u32 {
+        (b.ready + 1).saturating_sub(tick)
+    }
+
+    /// The server answered the last evade on tick `tick`.
+    pub fn evade_answered(&mut self, tick: u32, taken: bool) {
+        let Some(r) = &mut self.roll else {
+            return;
+        };
+        if taken {
+            r.answered = Some(tick);
+            return;
+        }
+        let s = &mut self.ring[r.tick as usize % PREDICT_RING];
+        if s.tick == r.tick {
+            s.evade = None;
+        }
+        self.roll = None;
+    }
+
+    /// The server's own avatar started to roll along `(x, z)` on tick `tick`.
+    pub fn evade_started(&mut self, tick: u32, x: f32, z: f32) {
+        match &mut self.roll {
+            Some(r) if r.tick <= tick => r.started = Some(tick),
+            _ => {
+                self.roll = Some(Roll {
+                    tick,
+                    dir: (x, z),
+                    started: Some(tick),
+                    answered: Some(tick),
+                });
+            }
+        }
+    }
+
+    /// Steps tick `tick` (the next one) with `input`, starting an evade along `evade` if given
+    /// and possible ([`Self::evade_ready`]). `track` places the target of [`Self::chasing`].
     pub fn step(
         &mut self,
         terrain: &ZoneTerrain,
@@ -201,78 +304,115 @@ impl OwnPredictor {
         evade: Option<(f32, f32)>,
         track: Option<&PursuitTrack>,
     ) {
-        if !self.started || tick <= self.newest {
+        if !self.started {
             return;
         }
-        let s = Step {
-            tick,
-            input: zone_input(input),
-            evade,
-        };
-        self.ring[tick as usize % PREDICT_RING] = s;
-        self.newest = tick;
-        Self::advance(
-            terrain,
-            &mut self.mv,
-            &mut self.dash,
-            &mut self.chase,
-            track,
-            &s,
-            self.dt,
-        );
+        if tick > self.newest {
+            let s = Step {
+                tick,
+                input: zone_input(input),
+                evade,
+            };
+            self.run(terrain, s, track);
+        }
         // The offset decays with time.
         let k = 1.0 - rb_sim_math::exp(-SMOOTH_RATE * self.dt);
         self.off[0] -= self.off[0] * k;
         self.off[1] -= self.off[1] * k;
     }
 
+    /// Steps the own body one tick and keeps the step for the replay.
+    fn run(&mut self, terrain: &ZoneTerrain, mut s: Step, track: Option<&PursuitTrack>) {
+        // Kept as the direction it took: none is the facing, which the replay may not have.
+        s.evade = Self::advance(terrain, &mut self.body, track, &s, self.dt);
+        if let Some(dir) = s.evade {
+            self.roll = Some(Roll {
+                tick: s.tick,
+                dir,
+                started: None,
+                answered: None,
+            });
+        }
+        self.ring[s.tick as usize % PREDICT_RING] = s;
+        self.newest = s.tick;
+    }
+
     /// One tick as the server's `movement::run` steps it: a dash, else the stick, else the
-    /// pursuit walk (a moving stick ends the pursuit).
+    /// pursuit walk (a moving stick ends the pursuit). Returns the direction of a roll that
+    /// started.
     fn advance(
         terrain: &ZoneTerrain,
-        mv: &mut AvatarMove,
-        dash: &mut Option<DashMove>,
-        chase: &mut Option<Chase>,
+        b: &mut Body,
         track: Option<&PursuitTrack>,
         s: &Step,
         dt: f32,
-    ) {
-        if let Some((mut dx, mut dz)) = s.evade
-            && dash.is_none()
+    ) -> Option<(f32, f32)> {
+        let mut rolled = None;
+        if let Some((dx, dz)) = s.evade
+            && Self::may_evade(b, s.tick)
+            && let Some(d) = evade_start(&mut b.mv, dx, dz)
         {
-            // As the server's `evade`: no direction dashes along the facing.
-            if dx == 0.0 && dz == 0.0 {
-                let (sn, cs) = rb_sim_math::sin_cos(mv.yaw);
-                (dx, dz) = (-sn, cs);
-            }
-            let l = rb_sim_math::sqrt(dx * dx + dz * dz);
-            if l > 0.0 && l.is_finite() {
-                *dash = Some(DashMove {
-                    dir_x: dx / l,
-                    dir_z: dz / l,
-                    speed: EVADE_SPEED,
-                    left: EVADE_DISTANCE / EVADE_SPEED,
-                });
-                mv.yaw = yaw_from_dir(dx, dz);
-            }
+            b.dash = Some(d);
+            // Its first tick counts.
+            b.ready = s.tick - 1 + u32::from(evade_cooldown(0, dt));
+            rolled = Some((d.dir_x, d.dir_z));
         }
-        if let Some(d) = dash {
-            if step_dash(terrain, mv, d, dt) {
-                *dash = None;
+        if let Some(d) = &mut b.dash {
+            if step_dash(terrain, &mut b.mv, d, dt) {
+                b.dash = None;
             }
-            return;
+            return rolled;
         }
         if s.input.moving() {
-            *chase = None;
+            b.chase = None;
         } else if s.input.flags & input_flags::STAND == 0
-            && let (Some(c), Some(t)) = (*chase, track)
+            && let (Some(c), Some(t)) = (b.chase, track)
         {
             let (tx, tz) = t.at(s.tick, dt);
-            let walk = pursuit_input(mv.x, mv.z, tx, tz, c.stop);
-            step_pursuit(terrain, mv, &walk, dt);
-            return;
+            let walk = pursuit_input(b.mv.x, b.mv.z, tx, tz, c.stop);
+            step_pursuit(terrain, &mut b.mv, &walk, dt);
+            return rolled;
         }
-        step_avatar(terrain, mv, &s.input, dt);
+        step_avatar(terrain, &mut b.mv, &s.input, dt);
+        rolled
+    }
+
+    /// The server's record at `tick` in terms of the last evade: its roll as far as it got, or
+    /// the direction of one that is still on its way and starts on the next tick.
+    fn meet_roll(&mut self, b: &mut Body, dashing: bool, tick: u32) -> Option<(f32, f32)> {
+        let r = self.roll.filter(|r| r.tick <= tick)?;
+        // The event, else the cooldown it started, else the flag (it comes in the delta, before
+        // the other two).
+        let cooldown = u32::from(evade_cooldown(0, self.dt));
+        let cooled = (self.server_ready + 1)
+            .checked_sub(cooldown)
+            .filter(|&t| t >= r.tick);
+        if let Some(start) = r.started.or(cooled).or(dashing.then_some(r.tick))
+            && start <= tick
+        {
+            let left = EVADE_DISTANCE / EVADE_SPEED - (tick - start + 1) as f32 * self.dt;
+            // As `step_dash` ends one.
+            if left > 1.0e-4 {
+                if dashing {
+                    b.dash = Some(DashMove {
+                        dir_x: r.dir.0,
+                        dir_z: r.dir.1,
+                        speed: EVADE_SPEED,
+                        left,
+                    });
+                }
+                b.ready = b.ready.max(start - 1 + cooldown);
+            } else {
+                self.roll = None;
+            }
+            return None;
+        }
+        let refused = r.answered.is_some_and(|at| tick >= at.max(r.tick));
+        if refused || tick - r.tick > ROLL_WAIT {
+            self.roll = None;
+            return None;
+        }
+        Some(r.dir)
     }
 
     /// Reconciles with the server's own record at `tick` (a `ZoneDelta` header tick): replays the
@@ -289,106 +429,107 @@ impl OwnPredictor {
         if !self.started {
             return 0.0;
         }
-        let mut mv = self.mv;
-        mv.x = q.world(own.x, 0);
-        mv.z = q.world(own.y, 1);
-        mv.yaw = q.world_yaw(own.yaw);
-        mv.held = own.flags & zflags::HELD != 0;
-        mv.slow = if own.flags & zflags::SLOWED != 0 {
+        if self.newest < tick && tick - self.newest <= BEHIND_MAX {
+            // The client's tick runs late: it goes on as the server did, with the last input, so
+            // that the two are compared on the same tick and the drawn hero keeps its pace.
+            let last = self.ring[self.newest as usize % PREDICT_RING];
+            let input = if last.tick == self.newest {
+                last.input
+            } else {
+                ZInput::default()
+            };
+            for t in self.newest + 1..=tick {
+                let s = Step {
+                    tick: t,
+                    input,
+                    evade: None,
+                };
+                self.run(terrain, s, track);
+            }
+        }
+        let mut b = self.body;
+        b.mv.x = q.world(own.x, 0);
+        b.mv.z = q.world(own.y, 1);
+        b.mv.yaw = q.world_yaw(own.yaw);
+        b.mv.held = own.flags & zflags::HELD != 0;
+        b.mv.slow = if own.flags & zflags::SLOWED != 0 {
             0.2
         } else {
             1.0
         };
-        mv.lock_yaw = own.flags & zflags::LOCK_YAW != 0;
-        // The server's dash: re-anchored on the evade the ring started, if the server shows it.
-        let mut dash = None;
-        if own.flags & zflags::DASHING != 0 {
-            for k in 0..PREDICT_RING as u32 {
-                let t = tick.wrapping_sub(k);
-                let s = &self.ring[t as usize % PREDICT_RING];
-                if s.tick != t || t == 0 {
-                    break;
-                }
-                if let Some((dx, dz)) = s.evade {
-                    let l = rb_sim_math::sqrt(dx * dx + dz * dz);
-                    let elapsed = (tick - t + 1) as f32 * self.dt;
-                    let left = EVADE_DISTANCE / EVADE_SPEED - elapsed;
-                    if l > 0.0 && left > 0.0 {
-                        dash = Some(DashMove {
-                            dir_x: dx / l,
-                            dir_z: dz / l,
-                            speed: EVADE_SPEED,
-                            left,
-                        });
-                    }
-                    break;
-                }
-            }
-        }
-        let mut chase = self.pursuit;
+        b.mv.lock_yaw = own.flags & zflags::LOCK_YAW != 0;
+        b.chase = self.pursuit;
+        b.ready = self.server_ready;
+        b.dash = None;
+        let dashing = own.flags & zflags::DASHING != 0;
+        let mut late = self.meet_roll(&mut b, dashing, tick);
+        b.held_by_dash = dashing && b.dash.is_none();
         if self.newest < tick || self.newest - tick >= PREDICT_RING as u32 {
-            // Behind the server or too far ahead to replay: take the server state.
+            // Too far behind the server, or too far ahead to replay: take the server state.
             self.newest = self.newest.max(tick);
-            self.apply(mv, dash, true);
-            self.chase = chase;
+            self.body = b;
+            self.off = [0.0; 2];
             return 0.0;
         }
-        let track = track.filter(|_| chase.is_some());
+        let track = track.filter(|_| b.chase.is_some());
         for t in tick + 1..=self.newest {
-            let s = self.ring[t as usize % PREDICT_RING];
+            let mut s = self.ring[t as usize % PREDICT_RING];
             if s.tick != t {
                 continue;
             }
-            Self::advance(terrain, &mut mv, &mut dash, &mut chase, track, &s, self.dt);
+            s.evade = late.take().or(s.evade);
+            Self::advance(terrain, &mut b, track, &s, self.dt);
         }
-        self.chase = chase;
-        let ex = self.mv.x - mv.x;
-        let ez = self.mv.z - mv.z;
+        let ex = self.body.mv.x - b.mv.x;
+        let ez = self.body.mv.z - b.mv.z;
         let err = rb_sim_math::sqrt(ex * ex + ez * ez);
-        if err > SNAP_EPSILON {
+        let rolling = self.body.dash.is_some() || b.dash.is_some();
+        let epsilon = if rolling {
+            DASH_EPSILON
+        } else {
+            SNAP_EPSILON.max(0.5 * b.mv.speed * self.dt)
+        };
+        if err > epsilon {
             self.corrections += 1;
-            self.apply(mv, dash, err > SNAP_FAR);
-            if err <= SNAP_FAR {
+            self.body = b;
+            if err > SNAP_FAR {
+                self.off = [0.0; 2];
+            } else {
                 self.off[0] += ex;
                 self.off[1] += ez;
             }
         } else {
-            // Keep the walk state the server set (held, slowed), not the position.
-            self.mv.held = mv.held;
-            self.mv.slow = mv.slow;
-            self.mv.lock_yaw = mv.lock_yaw;
+            // Keep what the server set (held, slowed, the cooldown), not the position or the roll.
+            let own = &mut self.body;
+            own.mv.held = b.mv.held;
+            own.mv.slow = b.mv.slow;
+            own.mv.lock_yaw = b.mv.lock_yaw;
+            own.chase = b.chase;
+            own.ready = b.ready;
+            own.held_by_dash = b.held_by_dash;
+            if !rolling {
+                own.mv.x -= ex * DRIFT;
+                own.mv.z -= ez * DRIFT;
+            }
         }
         err
-    }
-
-    fn apply(&mut self, mv: AvatarMove, dash: Option<DashMove>, snap: bool) {
-        let (speed, radius) = (self.mv.speed, self.mv.radius);
-        self.mv = AvatarMove {
-            speed,
-            radius,
-            ..mv
-        };
-        self.dash = dash;
-        if snap {
-            self.off = [0.0; 2];
-        }
     }
 
     /// The predicted position plus the decaying visual offset, and the yaw.
     pub fn drawn(&self) -> (f32, f32, f32) {
         (
-            self.mv.x + self.off[0],
-            self.mv.z + self.off[1],
-            self.mv.yaw,
+            self.body.mv.x + self.off[0],
+            self.body.mv.z + self.off[1],
+            self.body.mv.yaw,
         )
     }
 
     pub fn state(&self) -> &AvatarMove {
-        &self.mv
+        &self.body.mv
     }
 
     pub fn dashing(&self) -> bool {
-        self.dash.is_some()
+        self.body.dash.is_some()
     }
 
     pub fn corrections(&self) -> u32 {
