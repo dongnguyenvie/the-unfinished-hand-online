@@ -451,6 +451,9 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
       `character_flags` row (§16.3); a save that fails the shape checks (slots, ranges, duplicate uids) too
 ```
 
+- The `UPDATE` never writes `faction`: the academy house is `rb_mod_social`'s (§11.4), and the save holds it only as
+  the session loaded it.
+
 - `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
 - **Rows that travel once keep their order** (T1): market operations, mail claims, PK kills and cup points ride one
   save and no later one. If a later save were applied first, theirs would be dropped as stale while the later state
@@ -1314,6 +1317,10 @@ in the `faction` columns always means a house.
 - **House cup**: every quest, event score, rift clear and lawful war kill also gives **house points**; the season's
   house cup ladder (§14.6) is the sum per house; the winning house gets a season-long cosmetic and a small xp buff.
 - Drives house chat, the Faction PK mode (§15.1), territory wars (§15.7), house quest chains and dailies.
+- **Owner**: `character_houses` (`rb_mod_social`); `characters.faction` is its copy, written by sorting and changing
+  house, never by a zone save. The lease takes the house from the owner and restores a copy that differs. A running
+  zone is not told of a house joined: it applies at the next zone change or sign-in, and the house panel says so. A
+  save's reputation counts only for the house its session loaded.
 - Guilds: a guild may declare a house; then every member must be of that house (§11.3).
 
 ### 11.5 Sanctions
