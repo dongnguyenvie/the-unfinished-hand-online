@@ -1,5 +1,51 @@
 # Decisions
 
+## Baked creatures, pets, drops and arrows drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
+
+The drawing half of P3: the 51 models of the bake (decisions: "Baked creatures, pets and missiles") drawn as instanced
+part meshes in place of the raymarched figure, behind the debug flag `__debug.meshFigures(['creatures'])` (or any
+archetype by name), with P1's six-draw pattern. The raymarched path stays the default, and every figure the meshes do
+not cover stays raymarched. Numbers: [performance.md](performance.md#baked-creatures-drawn-as-meshes-p3-part-2-issue-338-2026-12-02).
+
+- **One pass a model, one program an archetype.** `baked/creature-pass.ts` (`CreatureFigurePass`) is `figure-pass.ts`
+  made rig-driven: the vertex shader runs the archetype's own `entPose()` on the instance floats and the figures' time
+  on twos, then the rig's `partFrame(part, o, b)` (the GLSL the bake placed the parts with), and puts a vertex at
+  `o + b * local`; normals and the outline direction take the cofactor of `b` (a frame may scale or stretch). The
+  fragment shader runs `entPose()` and the archetype's own `entSurf` at the posed figure-space point with the
+  vertex's material (flat: the provoking vertex), so eyes, spots, hatching and a wing's flap follow the pose and a
+  look change reaches both paths, then entities.js's lighting and pencil lays. `baked/figure-set.ts` holds the
+  humanoid's pass and the creature passes in PencilView's one `meshFigures` slot (`PencilView.useMeshFigures` takes
+  one program or a list to warm).
+- **The archetype's GLSL is cut to what each stage reaches** (`baked/glsl-prune.ts`). A figure's `def.glsl` is one text
+  with its pose, SDF and surface, and a vertex shader has no `gl_FragCoord` or derivatives for the surface code
+  to use, so the vertex shader gets `entPose` and `partFrame` and what they call, the fragment shader `entPose` and
+  `entSurf` and what they call, and the SDF is in neither. The prune is a word match over top-level functions, run
+  once when a pass is made.
+- **Rank is drawn** (P1 left it out): the rim and the ink of an elite or a boss (entities.js's, same constants) and a
+  boss's lines 1.35 times as wide. The rank rings (`rank-rings.ts`) are decals of the effect pass, independent of how
+  the figure is drawn: they stay as they are and show under a meshed figure as under a marched one.
+- **The contour lies 1 / k further out for an SDF that returns k times its distance.** Most creatures return
+  `d * 0.85` or `0.9` (the figures' step safety), and the raymarched contour and its half-pixel hit are measured in
+  that scaled distance, so the line is 1 / k wider than the plain `w`. `sdfScale` reads k from the figure's source and
+  the hulls and the half-pixel are divided by it.
+- **What is covered.** A baked model draws when it has linked, and the monster's `eExtra` is 0 in its two state bits
+  (guard up and burrowed are not baked); a drop's kind picks its model. `'creatures'` is every model but the ones in
+  `RAYMARCHED_ONLY` (`baked/creatures.ts`, with the reason for each): the cragling (its facets depend on the entity
+  seed, baked with seed 0) and fifteen figures whose bake leaves large parts of their motion unrigged (the posed
+  error in performance.md): they stay raymarched, and can still be asked for by name. The humanoid, worn gear, story
+  figures, `gear_item` and flat marks are not creatures: raymarched or the gear pass, as before.
+- **Level 1 by size.** The pass holds both levels of the model in one mesh and sorts each frame's figures into two
+  runs: a figure whose bound is under 300 px across on the target draws the bake's level 1 (6 mm, about a sixth of
+  the triangles), else level 0; a slot at level 1 goes back only past 330 px (a camera shake at the limit does not
+  flicker). It is the rule P2's humanoid pass found for the crowd (a crowd's cost is its triangles, drawn six times);
+  the same 300 px. `meshFigures(names, { lod: 0 | 1 })` (the loader and the bench) forces one level.
+- **Compare: the bars were not tuned.** Nothing here moves a threshold. The creatures miss them, mostly on IoU and SSIM,
+  and mostly by the line (below); the numbers and the cases that miss are in performance.md.
+- **Known difference: the line.** The raymarched contour is a soft band that fades from full ink at 0.5 `w` to none at
+  `w` and shows whole on small and thin figures (a wing, an arrow: `w` has a floor of 3 cm, 7 px at 8 m); the hull is a
+  crisp line of the same area. P1's worker is correcting the humanoid's outline model in `figure-pass.ts`; this pass'
+  hulls are copies of the same constants and take the same correction when it lands.
+
 ## Baked figure meshes, P1: one figure drawn as meshes (issue 338, 2026-12-02)
 
 Phase P1 of issue 338: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear, rank 0) drawn

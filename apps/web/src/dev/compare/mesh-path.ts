@@ -9,7 +9,7 @@ export interface MeshPath {
   /** The `--path=` name: 'figures', 'terrain'. */
   name?: string;
   /** Turns the path on in `view` before a case is drawn, and off after it; resolves once it draws. */
-  enable?(view: unknown, on: boolean): Promise<void>;
+  enable?(view: unknown, on: boolean, spec?: CaseSpec): Promise<void>;
   /** Draws the case's scene into `canvas` (same size, camera and frozen time as the raymarched path). */
   draw?(canvas: HTMLCanvasElement, spec: CaseSpec, scene: unknown, view: unknown): void;
 }

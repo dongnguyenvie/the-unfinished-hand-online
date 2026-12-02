@@ -285,7 +285,7 @@ async function boot(): Promise<{
         const c = await dungeon();
         view.setGround(TERRAIN_CRYPT, DUNGEON_SEED, c.gen);
       } else view.setGround(0, 0, null);
-      if (path?.enable) await path.enable(view, true);
+      if (path?.enable) await path.enable(view, true, spec);
       if (mode === 'props') await view.setMeshProps(true, '/bake/props/');
       const { list, at, focus } = entities(spec, mode);
       const hero = list[0];
