@@ -12,7 +12,13 @@ import { createAudio, type AudioApi, type AudioGame, type SoundPayload } from '.
 const TIMER_MS = 120;
 /** The master fades out over 0.3 s (`remix`), then the context suspends. */
 const SUSPEND_MS = 400;
-const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+/**
+ * The events iOS WebKit counts as a user activation. `pointerdown` and `touchstart` are not: an AudioContext made or
+ * resumed there stays suspended on iOS, so they are not listened to.
+ */
+const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+/** The events that say the page is back (a home-screen app is resumed without a `visibilitychange` at times). */
+const RETURNS = ['pageshow', 'focus'] as const;
 
 /**
  * Hears of every `play`: the voices it started, 0 when dropped, -1 when nothing could sound. `skill` is the payload's
@@ -42,13 +48,23 @@ export class GameAudio {
   private installed = false;
   private timer = 0;
   private suspendTimer = 0;
+  private stateBound = false;
 
   /** Listens for the first gesture (which starts the sound) and for the tab hiding. Safe to call again. */
   install(): void {
     if (this.installed) return;
     this.installed = true;
-    // Capture, so a handler that stops the event does not keep the sound locked.
+    // Safari 16.4+: play like media (the ring/silent switch does not mute it). Nowhere else it does anything.
+    try {
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
+    } catch {
+      // A refused value leaves the default.
+    }
+    // Capture, so a handler that stops the event does not keep the sound locked. The listeners stay for good: while
+    // the context runs, a gesture costs one state check; after an iOS interruption the next one resumes it.
     for (const type of GESTURES) addEventListener(type, this.unlock, { capture: true, passive: true });
+    for (const type of RETURNS) addEventListener(type, this.onVisibility);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.setMix(this.settings);
   }
@@ -86,13 +102,38 @@ export class GameAudio {
     return this.synth.kit?.master ?? null;
   }
 
+  /**
+   * Runs inside an activating gesture. The first one makes the context (`boot`); every later one retries `resume`
+   * while the context is not running (iOS refuses it outside a gesture, and `interrupted` after a call, Siri, the app
+   * switcher or a screen lock needs one).
+   */
   private readonly unlock = (): void => {
-    // Muted with the context made: a gesture must not wake it (setMix does on unmute).
-    if (this.settings.muted && this.synth.kit) return;
+    const live = this.synth.kit;
+    if (live) {
+      const state: string = live.ctx.state;
+      // Running or closed: nothing to do. Muted with the context made: a gesture must not wake it (setMix does on unmute).
+      if (state === 'running' || state === 'closed' || this.settings.muted) return;
+    }
     this.synth.boot();
-    if (!this.timer && this.synth.kit) this.timer = window.setInterval(this.synth.tick, TIMER_MS);
-    // A gesture resumes the context (`boot`); muted, it goes back to sleep.
-    if (this.settings.muted) this.sleepOrWake();
+    const kit = this.synth.kit;
+    if (!kit) return;
+    if (!this.timer) this.timer = window.setInterval(this.synth.tick, TIMER_MS);
+    if (!this.stateBound) {
+      this.stateBound = true;
+      kit.ctx.addEventListener('statechange', this.onState);
+    }
+    if (kit.ctx.state !== 'running') startSilence(kit.ctx);
+    // Resumes when visible and not muted (also clears a suspend the launch may have scheduled); otherwise sleeps.
+    this.onVisibility();
+  };
+
+  /** iOS only: `interrupted` (call, Siri, app switcher, lock) and a `suspended` we did not ask for. */
+  private readonly onState = (): void => {
+    const kit = this.synth.kit;
+    if (!kit || document.hidden || this.settings.muted) return;
+    const state: string = kit.ctx.state;
+    // May be refused outside a gesture; `unlock` then retries on the next one.
+    if (state === 'interrupted' || state === 'suspended') this.synth.wake();
   };
 
   private readonly onVisibility = (): void => {
@@ -114,6 +155,20 @@ export class GameAudio {
       this.suspendTimer = 0;
       if ((document.hidden || this.settings.muted) && ctx.state === 'running') ctx.suspend().catch(() => {});
     }, SUSPEND_MS);
+  }
+}
+
+/**
+ * Some iOS versions only unlock Web Audio once a sound has started inside the gesture: one silent sample, started now.
+ */
+function startSilence(ctx: AudioContext): void {
+  try {
+    const source = ctx.createBufferSource();
+    source.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // The context is closed or the browser refuses: nothing to unlock.
   }
 }
 

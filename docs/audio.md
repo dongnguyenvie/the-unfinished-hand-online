@@ -34,8 +34,16 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 | `features/mmo/ui-audio.ts`   | Clicks, sheets opening and closing                                                         |
 | `features/mmo/story-audio.ts` | Cutscene stings and dialogue blips, from the UI's state                                   |
 
-- **Start.** Browsers refuse sound without a gesture: the `AudioContext` is made on the first pointer or key event.
-  Sounds asked for before that are dropped, not queued.
+- **Start.** Browsers refuse sound without a gesture: the `AudioContext` is made on the first `pointerup`, `touchend`,
+  `click` or `keydown` (never `pointerdown` or `touchstart`: iOS does not count them as an activation and keeps the
+  context suspended). Sounds asked for before that are dropped, not queued.
+- **iOS.** Every such gesture retries `resume()` while the context is not `running` (iOS also has an `interrupted`
+  state after a call, Siri, the app switcher or a screen lock; a `statechange` to it or to `suspended`, a
+  `visibilitychange`, `pageshow` and `focus` try again while the page is visible and not muted), and starts one silent
+  sample inside the gesture, which some iOS versions need to unlock Web Audio. Where `navigator.audioSession` exists
+  (Safari 16.4+) its type is `playback`: the game plays like media, so **the ring/silent switch no longer mutes it;
+  the in-game mute and volume do**, and the game's sound can pause another app's music. Nowhere else does any of this
+  do anything.
 - **Hidden tab and mute.** The master fades to 0, nothing is scheduled and `play` drops every sound. 0.4 s later,
   once the fade is out, the `AudioContext` is suspended, so the audio thread (the reverb, the music and ambience
   voices) stops working for silence; it resumes when the tab is shown or the sound is turned on again
