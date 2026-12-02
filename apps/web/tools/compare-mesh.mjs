@@ -9,6 +9,7 @@
 //   --update-baseline     store this run's raymarched pictures as the baseline of the CONTENT_HASH
 //   --out=<dir>           default .local/compare-mesh (gitignored): runs/<stamp>, latest/ and baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
+//   --meshlod=<px>        the figures path: a mesh figure less than this across draws level 1 (0: never)
 //   --path=<name>         the mesh path compared: 'figures' (P1, the default) or 'terrain' (P4a)
 //                         ('terrain' also draws the props row on the mesh terrain: P4a with P4b)
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
@@ -158,6 +159,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   // Shader compile errors come to the console, not as page errors.
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 1500)));
+  if (args.meshlod !== undefined) await page.addInitScript((px) => (window.__meshLod = px), Number(args.meshlod));
   await page.goto(`${base}compare-harness.html`);
   await page.waitForFunction(() => document.title === 'ready' || document.title === 'failed', null, {
     timeout: 300_000,
