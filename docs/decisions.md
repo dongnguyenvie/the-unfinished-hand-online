@@ -48,6 +48,12 @@ or the fight, and `attack()` talked first whenever it showed. Client only (no wi
   that opens under a finger still down would take that lift), through `world/quick-tap.ts`, so a tap beside a finger on the
   stick is not lost; a click with no press before it (keyboard, screen reader) acts as before. 44 px is the floor at every
   phone size, and the button shifts clear of the evade button on the shortest screens.
+- **The full HUD on the shortest screen.** With the compact HUD off at 667x290 the minimap and its place name reach down
+  to the button's column: there the button sits 1 u lower (clear of skill 3 by 3 px) and the place name is hidden, not
+  removed, while the button shows. Found by `pnpm e2e touch-use` ("The full HUD" step, every size).
+- **Phone sign-in card, upright (2026-12-02).** Upright was hidden behind the rotate hint until now. The title (51 px at
+  390 wide, three lines) is 32 to 46 px (two lines), and the links under the form (Forgot password?, Back to sign in)
+  are 40 px tall like the other title-card links; the create card fits 390x844 again.
 - **Not built:** a bigger prompt plate rework (see the PR's list).
 
 ## e2e runs: where the time went and what was changed (2026-12-02)

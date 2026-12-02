@@ -3,8 +3,15 @@
 // tapped, the Talk/Use button opens Bram's talk, it is dimmed (and live) in the fight, it never sits on another control,
 // and a finger held on the stick does not stop either button. Shots go with the run (`--out`).
 import { sleep } from '../lib/stack.mjs';
-import { untilTrue } from '../lib/page.mjs';
+import { settled, untilTrue } from '../lib/page.mjs';
 import { spawn } from '../lib/audio.mjs';
+
+/** Held upright (the layout a phone opens in): an iPhone 14, an iPhone SE and an iPhone 15 Pro Max. */
+const UPRIGHT = [
+  { width: 390, height: 844, touch: true },
+  { width: 375, height: 667, touch: true },
+  { width: 430, height: 932, touch: true },
+];
 
 const SIZES = [
   { width: 667, height: 375, touch: true },
@@ -38,7 +45,14 @@ function measure(p) {
     ]
       .filter((el) => {
         const cs = globalThis.getComputedStyle(el);
-        return cs.display !== 'none' && cs.visibility !== 'hidden' && meet(r, el.getBoundingClientRect());
+        const box = el.getBoundingClientRect();
+        // The place name may give way (hidden, its box kept) under the button: the minimap above it is what counts.
+        const place = el.id === 'compass' ? el.querySelector('#place') : null;
+        const hidden = place && globalThis.getComputedStyle(place).visibility === 'hidden';
+        const shown = hidden
+          ? { left: box.left, right: box.right, top: box.top, bottom: place.getBoundingClientRect().top }
+          : box;
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && meet(r, shown);
       })
       .map((el) => el.id || el.dataset.testid || el.className.toString().slice(0, 30));
     const hit = d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -124,7 +138,7 @@ async function closeTalk(p) {
     await sleep(500);
   }
   if (await talkOpen(p)) {
-    await p.page.locator('[data-testid=panel-dialogue] [data-testid=panel-close], .panel-close').first().click();
+    await p.page.locator('[data-testid=panel-dialogue] [data-act=close]').click();
     await sleep(500);
   }
 }
@@ -147,6 +161,7 @@ export default {
   web: 'build',
   async run(c) {
     let a;
+    let b;
     let hp0 = 1;
     await c.step(
       'Beside Bram with a monster near: the Talk/Use button is up, Attack is still Attack',
@@ -202,6 +217,12 @@ export default {
     await c.step(
       'In the fight the Talk/Use button is dimmed but works; Attack never touches the open dialogue',
       async ({ shot }) => {
+        // The fight before may have led the hero off or killed its monster: stand beside Bram with a fresh one.
+        const bram = await npcOf(a, 'bram');
+        await c.debug.op(a.id, 'teleport', { x: Math.round(bram.x), z: Math.round(bram.z + 2) });
+        await untilTrue('the button', async () => ((await useBtn(a).count()) > 0 ? true : null), { timeoutMs: 8000 });
+        await spawn(c, a, { monster: 'sproutling', level: 20 });
+        await sleep(600);
         await a.page.locator('[data-testid=touch-attack]').tap();
         await untilTrue('the dimmed button', async () => ((await measure(a))?.fight ? true : null), {
           timeoutMs: 8000,
@@ -275,8 +296,36 @@ export default {
       },
     );
 
+    await c.step(
+      'The full HUD (compact off): the button is clear of the minimap, the place name and every control, at every size',
+      async ({ shot }) => {
+        await a.page.evaluate(() => globalThis.document.body.classList.remove('hud-compact'));
+        const rows = [];
+        const bad = [];
+        for (const s of [...SIZES, ...UPRIGHT]) {
+          await a.page.setViewportSize({ width: s.width, height: s.height });
+          await settled(a);
+          const m = await measure(a);
+          const over = m.others.concat(m.w < 44 || m.h < 44 ? [`${m.w}x${m.h}`] : []);
+          if (over.length) bad.push(`${s.width}x${s.height}: ${over.join(', ')}`);
+          await shot(a, `full-hud-${s.width}x${s.height}`);
+          const r = await a.page.evaluate(() => {
+            const q = (sel) => {
+              const e = globalThis.document.querySelector(sel)?.getBoundingClientRect();
+              return e ? [e.left, e.top, e.right, e.bottom].map(Math.round).join(',') : '-';
+            };
+            return `use ${q('[data-testid=touch-use]')} compass ${q('#compass')} s3 ${q('#hotbar .slot.s3')}`;
+          });
+          rows.push(`${s.width}x${s.height}: ${m.w}x${m.h}, touching ${m.others.join(', ') || 'none'} (${r})`);
+        }
+        await a.page.evaluate(() => globalThis.document.body.classList.add('hud-compact'));
+        c.assert(bad.length === 0, `the button overlaps in the full HUD: ${bad.join(' | ')} :: ${rows.join(' | ')}`);
+        return rows.join(' | ');
+      },
+    );
+
     await c.step('The same in English at 667x290 and 844x390', async ({ shot }) => {
-      const b = await c.newPlayer({ name: 'Ben', locale: 'en', screen: SIZES[1], query: '&touch=1' });
+      b = await c.newPlayer({ name: 'Ben', locale: 'en', screen: SIZES[1], query: '&touch=1' });
       const bram = await untilTrue('Bram in view', () => npcOf(b, 'bram'));
       await c.debug.op(b.id, 'teleport', { x: Math.round(bram.x), z: Math.round(bram.z + 2) });
       await untilTrue('the talk prompt', async () => ((await useBtn(b).count()) > 0 ? true : null));
@@ -291,5 +340,38 @@ export default {
       }
       return rows.join('; ');
     });
+
+    await c.step(
+      'Held upright (390x844, 375x667, 430x932) in Vietnamese and English: 44 px or more, clear of every control, and a tap opens the talk',
+      async ({ shot }) => {
+        const rows = [];
+        for (const [who, locale] of [
+          [a, 'vi'],
+          [b, 'en'],
+        ]) {
+          const bram = await npcOf(who, 'bram');
+          await c.debug.op(who.id, 'teleport', { x: Math.round(bram.x), z: Math.round(bram.z + 2) });
+          for (const s of UPRIGHT) {
+            await who.page.setViewportSize({ width: s.width, height: s.height });
+            await untilTrue('the button', async () => ((await useBtn(who).count()) > 0 ? true : null), {
+              timeoutMs: 8000,
+            });
+            await settled(who);
+            const m = await layout(c, who, `${locale} upright ${s.width}x${s.height}`);
+            const k = await crowd(who);
+            c.assert(k.small.length === 0, `${locale} ${s.width}x${s.height}: hotbar buttons under 44 px: ${k.small}`);
+            await shot(who, `${locale}-upright-${s.width}x${s.height}`);
+            rows.push(`${locale} ${s.width}x${s.height}: ${m.w}x${m.h}; touching: ${k.close.join(', ') || 'none'}`);
+          }
+          // A tap in the smallest upright size opens the talk.
+          await who.page.setViewportSize({ width: 375, height: 667 });
+          await settled(who);
+          await useBtn(who).tap();
+          await untilTrue('the dialogue', async () => ((await talkOpen(who)) > 0 ? true : null), { timeoutMs: 5000 });
+          await closeTalk(who);
+        }
+        return rows.join(' | ');
+      },
+    );
   },
 };

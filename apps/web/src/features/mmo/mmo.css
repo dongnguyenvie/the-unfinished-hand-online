@@ -2386,6 +2386,10 @@ body.cutscene #floaters {
 .mmo-auth-links .link {
   min-height: 36px;
 }
+/* A finger: the links under the form are 40 px tall, like the other title-card links. */
+body.touch .mmo-auth-links .link {
+  min-height: 40px;
+}
 
 .mmo-auth-warn {
   margin: 0;
@@ -2418,6 +2422,11 @@ body.cutscene #floaters {
 @media (max-width: 520px) {
   .title-card.mmo-auth {
     padding: 18px 16px;
+  }
+
+  /* Upright, the vendored title (13vw, 51px at 390) wrapped to three lines and pushed the form down: two lines fit. */
+  .title-card.mmo-auth h1 {
+    font-size: clamp(32px, 9.6vw, 46px);
   }
 
   .mmo-account .setting {
@@ -3485,6 +3494,17 @@ body.touch #hotbar .slot.use {
 }
 body.touch #hotbar .slot.use.fight {
   opacity: 0.6;
+}
+/* The full HUD (compact off) on the shortest landscape screens has a minimap and a place name that reach down to the
+   column: the button sits a little lower, clear of skill 3, and the place name gives way (hidden, not removed: nothing
+   moves) while it shows. */
+@media (orientation: landscape) and (max-height: 330px) {
+  body.touch:not(.hud-compact) #hotbar .slot.use {
+    bottom: calc(43 * var(--u));
+  }
+  body.touch:not(.hud-compact):has(#hotbar .slot.use) #place {
+    visibility: hidden;
+  }
 }
 
 /* The tracker (client.md §9.5): a summary that opens the quest sheet, the quest and what to do next. It wraps rather
@@ -5518,7 +5538,7 @@ body.touch .scrim > .panel .mmo-install-done {
   }
   body.touch.upright #hotbar .slot.next {
     right: calc(2.5 * var(--u));
-    
+    bottom: calc(43 * var(--u));
   }
   /* The Talk / Use button above skill 3, beside the next-target button over skill 4. */
   body.touch.upright #hotbar .slot.use {

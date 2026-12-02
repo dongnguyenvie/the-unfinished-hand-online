@@ -1333,7 +1333,8 @@ export const en = {
     'Hatching on the ground warns of a blow: click away from it or press Space. You may also just last in the ring.',
   'quest.hint.ghostline':
     'Open the map (click the minimap) and press “Walk there” on each marked place, then click the place or the prompt.',
-  'quest.hint.touch.talk': 'Tap the person marked “?” to walk up and talk.',
+  'quest.hint.touch.talk':
+    'Tap the person marked “?” to walk up and talk, or press the hand button beside the sword when you are close.',
   'quest.hint.touch.move':
     'Drag the stick on the left to walk, or tap the ground. Follow the red arrow and the red dot on your map, or tap the arrow to auto-walk.',
   'quest.hint.touch.camera': 'Drag across open ground, or with two fingers, to turn the view; pinch to zoom.',
@@ -1349,7 +1350,7 @@ export const en = {
   'quest.hint.touch.duel':
     'Hatching on the ground warns of a blow: walk out of it or press the evade button. You may also just last in the ring.',
   'quest.hint.touch.ghostline':
-    'Open the map (tap the minimap) and press “Walk there” on each marked place, then tap the place or the big button.',
+    'Open the map (tap the minimap) and press “Walk there” on each marked place, then tap the place or the hand button beside the sword.',
   'quest.under.name.0': 'Aldo',
   'quest.under.name.1': 'Mirren',
   'quest.under.name.2': 'Tobiah',
