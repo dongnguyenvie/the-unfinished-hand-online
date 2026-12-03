@@ -8,6 +8,7 @@
 import type { Program } from '../vendor/gfx/gl.js';
 import { INSTANCE_FLOATS } from '../vendor/gfx/passes/entities.js';
 import type { MeshFigures } from './figure-pass';
+import { MeshDirect } from './direct';
 import { MeshOutline, type OutlinedPass, type OutlineFrame } from './outline';
 
 type ApplyFrame = (program: Program) => void;
@@ -31,6 +32,9 @@ export class MeshFigureSet implements MeshFigures {
   private readonly byArchetype = new Map<string, number[]>();
   private readonly others: number[] = [];
   private readonly outline: MeshOutline;
+  private readonly direct: MeshDirect;
+  /** This frame's figures are drawn straight, lines as hulls (direct.ts), rather than through the outline. */
+  private straight = false;
   private width = 0;
   private height = 0;
   private lastFig = 0;
@@ -41,6 +45,7 @@ export class MeshFigureSet implements MeshFigures {
 
   constructor(gl: WebGL2RenderingContext, passes: readonly AnyPass[] = []) {
     this.outline = new MeshOutline(gl, this.passes);
+    this.direct = new MeshDirect(gl, this.passes);
     for (const p of passes) this.addPass(p);
     this.current = passes[0] as AnyPass;
   }
@@ -122,7 +127,9 @@ export class MeshFigureSet implements MeshFigures {
   begin(): void {
     this.covered = 0;
     for (const p of this.passes) p.begin();
-    this.outline.begin();
+    this.straight = !!(((globalThis as { __outlineCut?: number }).__outlineCut ?? 0) & 32);
+    if (this.straight) this.direct.begin();
+    else this.outline.begin();
   }
 
   add(owner: { meshLevel: number }): number {
@@ -133,7 +140,8 @@ export class MeshFigureSet implements MeshFigures {
 
   /** The figure just added (`add`) is drawn live through the outline. */
   liveLast(): void {
-    this.outline.addLive(this.chosen, this.lastFig);
+    if (this.straight) this.direct.addLive(this.chosen, this.lastFig);
+    else this.outline.addLive(this.chosen, this.lastFig);
   }
 
   /**
@@ -146,7 +154,10 @@ export class MeshFigureSet implements MeshFigures {
     const d = p.data;
     for (let k = 0; k < INSTANCE_FLOATS; k++) d[o + k] = from[at + k]!;
     const fig = o / p.stride;
-    if (cells) this.outline.addCell(pass, fig, cells, i);
+    if (this.straight) {
+      if (cells) this.direct.addCell(pass, fig, cells, i);
+      else this.direct.addLive(pass, fig);
+    } else if (cells) this.outline.addCell(pass, fig, cells, i);
     else this.outline.addLive(pass, fig);
   }
 
@@ -170,11 +181,13 @@ export class MeshFigureSet implements MeshFigures {
   ): void {
     this.width = target.width;
     this.height = target.height;
-    this.outline.prepare(gl, frame, applyFrame, target.width, target.height, sprites);
+    if (this.straight) this.direct.prepare(gl, frame, applyFrame, target.width, target.height, sprites);
+    else this.outline.prepare(gl, frame, applyFrame, target.width, target.height, sprites);
   }
 
   /** Called by the entity pass with its target bound, depth test and blending on: the live figures. */
   draw(): void {
-    this.outline.draw(this.width, this.height);
+    if (this.straight) this.direct.draw();
+    else this.outline.draw(this.width, this.height);
   }
 }

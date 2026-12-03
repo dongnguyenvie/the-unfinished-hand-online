@@ -22,6 +22,7 @@ import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
 import { pruneGlsl } from './glsl-prune';
 import type { MeshFigures } from './figure-pass';
+import { DIRECT_FS, DIRECT_VS, directState } from './direct';
 import { FIG_FLOATS, type OutlinedPass, type OutlineFrame } from './outline';
 import type { BakedModel, BakedPart } from './model';
 import { partDefines } from './clips';
@@ -80,6 +81,7 @@ uniform mat4 uViewProj;
 uniform vec4 uView;
 uniform float uPixel, uFar;
 uniform vec2 uBound;
+${DIRECT_VS}
 out vec3 vWorld, vFig, vNormal;
 ${local ? 'out vec3 vLocal;\nflat out int vPart;' : ''}
 out float vSeam;
@@ -120,13 +122,15 @@ void main() {
   mat2 back = transpose(mat2(c, -s, s, c));
   vec3 world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
   float dist = length(world - uCamPos);
-  // Half a pixel fatter, as the raymarched hit (entities.js: d < 0.5 pix t).
-  p += oFig * 0.5 * uPixel * dist / (scale * scale) / ${k.toFixed(3)};
+  // Half a pixel fatter, as the raymarched hit (entities.js: d < 0.5 pix t); a hull (direct.ts) out to its line.
+  float wLine = lineWidth(uPixel * dist / (scale * scale), iLook.w);
+  p += oFig * hullPush(uPixel * dist / (scale * scale), wLine, p.xy, iLook.x) / ${k.toFixed(3)};
   world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
   dist = length(world - uCamPos);
   vWorld = world;
   vFig = p;
-  vNormal = vec3(back * nFig.xz, nFig.y).xzy;
+  vec3 nOut = uMode > 1.5 ? oFig : nFig;
+  vNormal = vec3(back * nOut.xz, nOut.y).xzy;
   vMat = aInfo.x;
   vSeam = aInfo.y;
   vPosScale = iPosScale; vPose = iPose; vLook = iLook; vColA = iColA; vColB = iColB; vColC = iColC;
@@ -141,7 +145,7 @@ void main() {
   // From the entity target (uView.xy) to the scratch target (uView.zw), moved by the figure's offset.
   gl_Position.xy = gl_Position.xy * (uView.xy / uView.zw) + gl_Position.w * ((uView.xy + 2.0 * iPlace.xy) / uView.zw - 1.0);
   float depth = dist + vSeam * ${SEAM_BIAS.toFixed(3)} * scale;
-  gl_Position.z = (clamp(depth / uFar, 0.0, 0.9999) * 2.0 - 1.0) * gl_Position.w;
+  gl_Position.z = (clamp(hullDepth(depth, iPlace.z, uBound.y * scale, wLine * scale), 0.0, 0.9999) * 2.0 - 1.0) * gl_Position.w;
 }
 `;
   const fs = glsl`
@@ -160,6 +164,7 @@ uniform vec2 uBound;
 #include <frame>
 #include <pencil>
 #include <lighting>
+${DIRECT_FS}
 
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
@@ -167,6 +172,7 @@ float eMove, eExtra, eSpare;
 ${fsBody}
 
 void main() {
+  vec2 hullC = hullFacing(vWorld, vNormal);
   // Nothing past the figure's rectangle of the scratch target, nor past the sphere the raymarched figure marches in
   // (figure-pass.ts).
   if (any(lessThan(gl_FragCoord.xy, vRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, vRect.zw))) discard;
@@ -185,6 +191,10 @@ void main() {
   vec3 ink = hover ? P_VERMILION * 0.85 : INK_DARK;
   // A ranked monster keeps its own ink, hovered or targeted too (entities.js).
   if (rank > 0.5) ink = mix(boss ? rankPencil * 0.8 : rankPencil * 0.62, ink, hover ? 0.5 : 0.0);
+  if (uMode > 1.5) {
+    hullInk(hullC, vWorld, vFig, vPosScale.w, vLook, vD, ink, ${k.toFixed(3)}, oColor, oAux);
+    return;
+  }
   float dist = length(vWorld - uCamPos);
   ePose = vec4(vPose.yzw, vColA.w); eLook = vLook;
   eColA = vColA.rgb; eColB = vColB.rgb; eColC = vColC.rgb;
@@ -228,6 +238,7 @@ void main() {
   oColor = vec4(col, 1.0);
   // The outline's aux (figure-pass.ts): the depth from the figure's centre, the marks, entities.js's pe.
   oAux = vec4(dist - vD, marks * 0.5, vFig.xy);
+  if (uMode > 0.5) bodyOut(dist, vD, vLook.w, marks, oColor, oAux);
 }
 `;
   return { vs, fs };
@@ -528,11 +539,12 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     const n = this.levelIndices[level]!;
     const o = this.levelOffset[level]!;
     const type = this.indexType;
+    const NOPRE = ((globalThis as any).__outlineCut ?? 0) & 16;
     gl.colorMask(false, false, false, false);
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
     p.set('uDepthOnly', 1);
-    gl.drawElementsInstanced(gl.TRIANGLES, n, type, o, count);
+    if (!NOPRE) gl.drawElementsInstanced(gl.TRIANGLES, n, type, o, count);
     gl.colorMask(true, true, true, true);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
@@ -571,7 +583,7 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     // The figures' time on twos (EntityPass.drawInstances), not the frame's.
     this.time[0] = frame.timeTwos;
     p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
-    p.set('uBound', this.bound).set('uView', view);
+    p.set('uBound', this.bound).set('uView', view).set('uMode', 0).set('uCell', 0);
     if (this.clips) p.tex('uClips', this.clips);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
@@ -591,6 +603,65 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
       this.instancesFrom(gl, zero);
       this.drawLevel(gl, p, 1, total - zero);
     }
+    gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(null);
+  }
+
+  /** The figures of `round` straight into the bound target, lines and all (direct.ts). */
+  drawDirect(
+    gl: WebGL2RenderingContext,
+    frame: OutlineFrame,
+    applyFrame: ApplyFrame,
+    round: number,
+    view: Float32Array,
+    cell: boolean,
+  ): void {
+    if (!this.count) return;
+    const zero = this.partition(round);
+    const total = this.roundCount;
+    if (!total) return;
+    const p = this.program.use();
+    applyFrame(p);
+    this.far[0] = frame.far;
+    this.time[0] = frame.timeTwos;
+    p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
+    p.set('uBound', this.bound)
+      .set('uView', view)
+      .set('uCell', cell ? 1 : 0);
+    p.set('uEdge', this.edge).set('uAgain', this.again);
+    p.set('uDbg', ((globalThis as any).__outlineCut ?? 0) & 128 ? 1 : 0);
+    if (this.clips) p.tex('uClips', this.clips);
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
+    const used = total * FIG_FLOATS;
+    if (used > this.capacity) {
+      this.capacity = this.sorted.length;
+      gl.bufferData(gl.ARRAY_BUFFER, this.capacity * 4, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sorted, 0, used);
+    gl.enable(gl.CULL_FACE);
+    for (let mode = 1; mode <= (((globalThis as any).__outlineCut ?? 0) & 512 ? 1 : 3); mode++) {
+      directState(gl, mode, cell);
+      p.set('uMode', mode);
+      for (let level = 0; level < 2; level++) {
+        const first = level ? zero : 0;
+        const count = level ? total - zero : zero;
+        if (!count) continue;
+        this.instancesFrom(gl, first);
+        if (mode === 1) this.drawLevel(gl, p, level, count);
+        else {
+          gl.drawElementsInstanced(
+            gl.TRIANGLES,
+            this.levelIndices[level]!,
+            this.indexType,
+            this.levelOffset[level]!,
+            count,
+          );
+          this.stats.draws++;
+        }
+      }
+    }
+    directState(gl, 0, cell);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);
   }

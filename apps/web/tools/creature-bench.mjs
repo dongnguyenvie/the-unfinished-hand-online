@@ -28,7 +28,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 process.env.VITE_DEBUG_TOOLS = '1';
 const query = new URLSearchParams({ phase: args.phase ?? 'ab', graphics: args.graphics ?? 'high' });
-for (const k of ['path', 'n', 'rounds', 'salt', 'lod', 'motion', 'all']) if (args[k]) query.set(k, args[k]);
+for (const k of ['path', 'n', 'rounds', 'salt', 'lod', 'motion', 'all', 'cut']) if (args[k]) query.set(k, args[k]);
 if ('phone' in args) query.set('phone', '1');
 
 const server = await createServer({

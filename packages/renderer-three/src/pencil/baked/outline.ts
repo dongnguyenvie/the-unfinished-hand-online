@@ -63,6 +63,18 @@ export interface OutlinedPass {
     round: number,
     view: Float32Array,
   ): void;
+  /**
+   * Draws the figures of `round` (direct.ts: 0 the cells, 1 the live ones) into the bound target, depth test on:
+   * the body, the contour and the inner lines. `view` is the entity target's size and the bound target's.
+   */
+  drawDirect(
+    gl: WebGL2RenderingContext,
+    frame: OutlineFrame,
+    applyFrame: (p: Program) => void,
+    round: number,
+    view: Float32Array,
+    cell: boolean,
+  ): void;
 }
 
 export type OutlineFrame = { camera: Camera; far: number; timeTwos: number };
@@ -93,7 +105,7 @@ const SCRATCH_MAX = 4096;
  * about where entities.js's ray, passing a limb of radius rho at its silhouette, gets 0.5 w away from it before it meets
  * the surface behind (sqrt(rho w) along the ray).
  */
-const INNER_STEP = 1.5;
+export const INNER_STEP = 1.5;
 
 const vec3Of = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
@@ -703,6 +715,8 @@ export class MeshOutline {
     cells: Cells | null,
   ): void {
     if (!this.n) return;
+    const CUT = (globalThis as any).__outlineCut ?? 0;
+    if (CUT & 8) return;
     if (!this.ms) this.makeScratch(SCRATCH_W, SCRATCH_H);
     const pixel = (2 * (frame.camera.tan[1] as number)) / height;
     this.pixel[0] = pixel;
@@ -740,10 +754,11 @@ export class MeshOutline {
       gl.disable(gl.BLEND);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
-      for (const p of this.passes) if (p.count) p.drawRound(gl, frame, applyFrame, r, this.view);
+      if (!(CUT & 4)) for (const p of this.passes) if (p.count) p.drawRound(gl, frame, applyFrame, r, this.view);
       gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
+      if (CUT & 2) continue;
       // The samples' average: colour (alpha is the coverage), then the aux.
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.ms);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resolve);
@@ -757,6 +772,10 @@ export class MeshOutline {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       gl.bindVertexArray(this.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      if (CUT & 1) {
+        gl.bindVertexArray(null);
+        continue;
+      }
       const first = this.roundFirst[r] as number;
       const all = (this.roundCells[r] as number) + (this.roundLive[r] as number);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.seedFbo);

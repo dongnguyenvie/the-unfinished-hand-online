@@ -1,0 +1,320 @@
+// The baked mesh figures drawn straight into their sprite cache cell or onto the entity target, lines and all, in the
+// render pass that is open there (issue 338): no scratch target, no resolve, no screen-space passes.
+//
+// Each figure is drawn three times with the same mesh and pose:
+//
+// 1. The body (`uMode` 1): its colour and aux as the outline's ink wrote them (outline.ts), with a depth test.
+// 2. The contour (`uMode` 2): the mesh pushed out along its smooth outward normals (the bake's `aOut`) by the reach of the
+//    second stroke, 1.85 w, its back faces only. That shell's outline is where a ray passes within 1.85 w of the
+//    surface: entities.js's `minD`. A fragment of it knows how far it is from the shell's own outline, from how fast
+//    the shell turns from the eye there (exact on a sphere), so `minD` is the push less that. Its depth is one flat
+//    value behind the figure: hidden by its own body, drawn once a pixel where its layers overlap.
+// 3. The inner lines (`uMode` 3): the same at 0.6 w, at its own depth plus the step an inner line needs (outline.ts
+//    INNER_STEP), drawn only over what is already drawn (the blend scales it by the alpha there): a limb in front of
+//    the body puts its line on the body beside it.
+//
+// The pressure and the second stroke come from entities.js's noise at the shell's figure-space x, y, as the
+// raymarched ones at the surface's. A frame allocates nothing.
+import type { Camera } from '../vendor/gfx/camera.js';
+import type { Program } from '../vendor/gfx/gl.js';
+import { INSTANCE_FLOATS, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
+import { FIG_FLOATS, INNER_STEP, type OutlinedPass, type OutlineFrame } from './outline';
+
+const RANK = RANK_FLAG.toFixed(1);
+
+/** Vertex side: after the pass's own uniforms (`uPixel`, `uFar`). */
+export const DIRECT_VS = `
+uniform float uMode, uCell;
+// entities.js's line width w at pix (figure units), a boss's 1.35 times.
+float lineWidth(float pix, float flags) {
+  return max(1.6 * pix, 0.03) * (floor(flags / ${RANK}) > 1.5 ? 1.35 : 1.0);
+}
+out float vReach;
+// entities.js's stroke noise, a cheap hash: where the second stroke may show.
+float againAt(vec2 q) {
+  vec2 i = floor(q), f = q - i;
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)),
+    dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+// How far out along the outward normal (times the SDF's k): the body half a pixel (the raymarched hit), the contour
+// its line w, or 1.85 w where the second stroke shows (fig, the figure-space position, seed the figure's), the inner
+// lines 0.6 w. Sets vReach, the reach in w.
+float hullPush(float pix, float w, vec2 fig, float seed) {
+  vReach = uMode > 2.5 ? 0.6 : 1.0 + 0.85 * smoothstep(0.7, 0.78, againAt(fig * 1.6 + seed * 9.0));
+  return uMode > 1.5 ? vReach * w : 0.5 * pix;
+}
+// The depth in [0, 1]: distance over far on the entity target, round the figure's distance D in a cell. R is the
+// bound's radius, wS the line width in world units.
+float hullDepth(float depth, float D, float R, float wS) {
+  if (uMode > 1.5 && uMode < 2.5) return uCell > 0.5 ? 0.95 : (D + 1.21 * R) / uFar;
+  if (uMode > 2.5) depth += ${INNER_STEP.toFixed(2)} * wS;
+  return uCell > 0.5 ? 0.5 + (depth - D) / (4.0 * R) : depth / uFar;
+}
+`;
+
+/** Fragment side: after `<pencil>`. */
+export const DIRECT_FS = `
+uniform float uMode, uCell, uEdge, uAgain, uDbg;
+in float vReach;
+// How far a back face of a shell is from the shell's outline, as 1 - sin of the angle between its normal and the ray
+// (on a sphere, orthographic: exactly the distance in from the outline over the radius, so linear across the screen),
+// and its gradient in px; outside any branch.
+vec2 hullFacing(vec3 world, vec3 n) {
+  float c = max(dot(normalize(n), normalize(world - uCamPos)), 0.0);
+  float f = 1.0 - sqrt(max(1.0 - c * c, 0.0));
+  return vec2(f, length(vec2(dFdx(f), dFdy(f))));
+}
+// A hull's ink: entities.js's contour and second stroke, or its inner line, from minD.
+void hullInk(vec2 cg, vec3 world, vec3 fig, float scale, vec4 look, float D, vec3 ink, float k, out vec4 oColor,
+  out vec4 oAux) {
+  float dist = length(world - uCamPos);
+  float px = uPixel * dist / scale;
+  float flags = look.w, seed = look.x;
+  float w = max(1.6 * px / scale, 0.03) * (floor(flags / ${RANK}) > 1.5 ? 1.35 : 1.0);
+  bool inner = uMode > 2.5;
+  // A ray f / |grad f| px in from the shell's outline passes that much nearer the surface than the push h.
+  float h = vReach * w;
+  float minD = max(h - k * px * cg.x / max(cg.y, 1e-6), 0.0);
+  if (uDbg > 0.5 && !inner) {
+    oColor = vec4(clamp(minD / h, 0.0, 1.0), clamp(cg.x * 4.0, 0.0, 1.0), 0.0, 1.0);
+    oAux = vec4(dist - D, 0.0, 0.0, 1.0);
+    return;
+  }
+  float press = mix(0.72, 1.0, vnoise(fig.xy * 5.0 + seed * 31.0));
+  float e;
+  if (inner) e = smoothstep(0.6 * w, 0.25 * w, minD) * uEdge * press;
+  else e = max(smoothstep(w, 0.5 * w, minD) * uEdge * press,
+    smoothstep(1.85 * w, 1.65 * w, minD) * smoothstep(1.2 * w, 1.35 * w, minD)
+      * step(1.6, vReach) * uAgain);
+  if (e < 0.004) discard;
+  float ghost = mod(flags, 2.0);
+  float line = inner ? e * 0.5 : e;
+  oColor = vec4(ink * e, e);
+  oAux = uCell > 0.5 ? vec4(dist - D, line + 2.0 * ghost + (inner ? 4.0 : 0.0), 0.0, 1.0) : vec4(dist, ghost, line, 1.0);
+}
+// The body's aux as the cell or the entity target keeps it (outline.ts INK_FS), a live figure on the paper's grain.
+void bodyOut(float dist, float D, float flags, float marks, inout vec4 oColor, inout vec4 oAux) {
+  float ghost = mod(flags, 2.0);
+  if (uCell > 0.5) oAux = vec4(dist - D, marks * 0.5 + 2.0 * ghost + 4.0, 0.0, 1.0);
+  else {
+    oColor.rgb *= paperSheet(gl_FragCoord.xy).r / PAPER.r;
+    oAux = vec4(dist, ghost, marks * 0.5, 1.0);
+  }
+}
+`;
+
+/** The GL state of a draw of `mode` (1 body, 2 contour, 3 inner lines, 0 back to the entity pass's). */
+export function directState(gl: WebGL2RenderingContext, mode: number, cell: boolean): void {
+  if (mode === 2 || mode === 3) {
+    gl.cullFace(gl.FRONT);
+    gl.enable(gl.BLEND);
+    if (mode === 2) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthFunc(gl.LESS);
+      gl.depthMask(true);
+    } else {
+      gl.blendFunc(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
+    }
+    return;
+  }
+  gl.cullFace(gl.BACK);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthFunc(gl.LESS);
+  gl.depthMask(true);
+  if (cell) gl.disable(gl.BLEND);
+  else gl.enable(gl.BLEND);
+}
+
+/** The sprite cache, as the figures read it. */
+interface Cells {
+  readonly box: Float64Array;
+  readonly cen: Float64Array;
+  readonly tile: Float64Array;
+  readonly atlasFbo: WebGLFramebuffer | null;
+  readonly atlasW: number;
+  readonly atlasH: number;
+}
+
+const MAX_JOBS = 1024;
+const DEPTH_ONLY = [0x8d00];
+
+export class MeshDirect {
+  private n = 0;
+  private readonly pass = new Int8Array(MAX_JOBS);
+  private readonly fig = new Int32Array(MAX_JOBS);
+  private readonly live = new Uint8Array(MAX_JOBS);
+  /** The cells' rectangles in the atlas (x0, y0, x1, y1). */
+  private readonly rect = new Float64Array(MAX_JOBS * 4);
+  private cellsN = 0;
+  private liveN = 0;
+  private readonly view = new Float32Array(4);
+  private depth: WebGLRenderbuffer | null = null;
+  private depthFbo: WebGLFramebuffer | null = null;
+  private depthW = 0;
+  private depthH = 0;
+  private frame: OutlineFrame | null = null;
+  private applyFrame: ((p: Program) => void) | null = null;
+  private width = 0;
+  private height = 0;
+  readonly stats = { rounds: 0, jobs: 0, live: 0, scratchW: 0, scratchH: 0 };
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly passes: readonly OutlinedPass[],
+  ) {}
+
+  begin(): void {
+    this.n = this.cellsN = this.liveN = 0;
+  }
+
+  addLive(pass: number, fig: number): void {
+    const j = this.job(pass, fig, 1);
+    if (j >= 0) this.liveN++;
+  }
+
+  addCell(pass: number, fig: number, cells: Cells, i: number): void {
+    const j = this.job(pass, fig, 0);
+    if (j < 0) return;
+    this.cellsN++;
+    const p = this.passes[pass] as OutlinedPass;
+    const o = fig * FIG_FLOATS + INSTANCE_FLOATS;
+    const tx = cells.tile[i * 2] as number;
+    const ty = cells.tile[i * 2 + 1] as number;
+    const d = p.data;
+    d[o] = tx;
+    d[o + 1] = ty;
+    d[o + 2] = cells.cen[i * 4 + 3] as number;
+    for (let k = 0; k < 4; k++) {
+      const v = (cells.box[i * 4 + k] as number) + (k & 1 ? ty : tx);
+      d[o + 4 + k] = v;
+      this.rect[j * 4 + k] = v;
+    }
+  }
+
+  private job(pass: number, fig: number, live: number): number {
+    const p = this.passes[pass] as OutlinedPass;
+    p.data[fig * FIG_FLOATS + INSTANCE_FLOATS + 3] = live ? 1 : 0;
+    if (this.n >= MAX_JOBS) {
+      p.data[fig * FIG_FLOATS + INSTANCE_FLOATS + 3] = -1;
+      return -1;
+    }
+    const j = this.n++;
+    this.pass[j] = pass;
+    this.fig[j] = fig;
+    this.live[j] = live;
+    return j;
+  }
+
+  /** A depth buffer on the atlas (16 bits: a cell's depth is round its figure), made when the atlas is (re)made. */
+  private atlasDepth(cells: Cells): boolean {
+    const gl = this.gl;
+    const fbo = cells.atlasFbo!;
+    if (this.depthFbo === fbo && this.depthW === cells.atlasW && this.depthH === cells.atlasH) return true;
+    if (this.depth) gl.deleteRenderbuffer(this.depth);
+    this.depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, cells.atlasW, cells.atlasH);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (!ok) {
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+      gl.deleteRenderbuffer(this.depth);
+      this.depth = null;
+      return false;
+    }
+    this.depthFbo = fbo;
+    this.depthW = cells.atlasW;
+    this.depthH = cells.atlasH;
+    return true;
+  }
+
+  /** Before the entity pass binds its target: the cells' figures into the atlas. */
+  prepare(
+    gl: WebGL2RenderingContext,
+    frame: OutlineFrame,
+    applyFrame: (p: Program) => void,
+    width: number,
+    height: number,
+    cells: Cells | null,
+  ): void {
+    this.frame = frame;
+    this.applyFrame = applyFrame;
+    this.width = width;
+    this.height = height;
+    this.stats.jobs = this.n;
+    this.stats.live = this.liveN;
+    this.stats.rounds = 0;
+    if (!this.n) return;
+    const pixel = (2 * (frame.camera.tan[1] as number)) / height;
+    if (this.liveN) this.placeLive(frame.camera, width, height);
+    for (const p of this.passes) if (p.count) p.setup(gl, frame, pixel);
+    if (!this.cellsN || !cells?.atlasFbo || !this.atlasDepth(cells)) return;
+    this.stats.rounds = 1;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, cells.atlasFbo);
+    gl.viewport(0, 0, cells.atlasW, cells.atlasH);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.enable(gl.SCISSOR_TEST);
+    for (let j = 0; j < this.n; j++) {
+      if (this.live[j]) continue;
+      const r = j * 4;
+      const x0 = Math.floor(this.rect[r] as number);
+      const y0 = Math.floor(this.rect[r + 1] as number);
+      gl.scissor(x0, y0, Math.ceil(this.rect[r + 2] as number) - x0, Math.ceil(this.rect[r + 3] as number) - y0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.DEPTH_TEST);
+    this.view[0] = width;
+    this.view[1] = height;
+    this.view[2] = cells.atlasW;
+    this.view[3] = cells.atlasH;
+    for (const p of this.passes) if (p.count) p.drawDirect(gl, frame, applyFrame, 0, this.view, true);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    if (!((globalThis as { __outlineCut?: number }).__outlineCut! & 64))
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** The live figures' distance and rectangle (the whole target). */
+  private placeLive(cam: Camera, W: number, H: number): void {
+    const pos = cam.pos as ArrayLike<number>;
+    for (let j = 0; j < this.n; j++) {
+      if (!this.live[j]) continue;
+      const p = this.passes[this.pass[j] as number] as OutlinedPass;
+      const o = (this.fig[j] as number) * FIG_FLOATS;
+      const d = p.data;
+      const s = d[o + 3] as number;
+      const D = Math.hypot(
+        (d[o] as number) - (pos[0] as number),
+        (d[o + 1] as number) + p.boundY * s - (pos[1] as number),
+        (d[o + 2] as number) - (pos[2] as number),
+      );
+      const q = o + INSTANCE_FLOATS;
+      d[q] = 0;
+      d[q + 1] = 0;
+      d[q + 2] = D;
+      d[q + 4] = 0;
+      d[q + 5] = 0;
+      d[q + 6] = W;
+      d[q + 7] = H;
+    }
+  }
+
+  /** With the entity target bound, depth test and blending on: the live figures. */
+  draw(): void {
+    if (!this.liveN || !this.frame || !this.applyFrame) return;
+    const gl = this.gl;
+    this.view[0] = this.view[2] = this.width;
+    this.view[1] = this.view[3] = this.height;
+    for (const p of this.passes) if (p.count) p.drawDirect(gl, this.frame, this.applyFrame, 1, this.view, false);
+  }
+}
