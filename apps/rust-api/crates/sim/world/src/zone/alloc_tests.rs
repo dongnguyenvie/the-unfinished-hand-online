@@ -13,15 +13,15 @@ use std::sync::LazyLock;
 use allocation_counter::measure;
 use rb_sim_content::common::{Attr, BaseSlot, Element, MonsterRank, NpcRole, Rarity};
 use rb_sim_content::ids::{
-    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, RecipeId, SkillId,
-    ZoneId,
+    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, ParamId, RecipeId,
+    SkillId, ZoneId,
 };
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
 
-use crate::rpg::build::CharacterSheet;
+use crate::rpg::build::{CharacterSheet, CompiledParams};
 use crate::rpg::inventory::{EquipSlot, Inventory, add_gem, add_material};
 use crate::rpg::items::{DropRank, ItemInstance};
 use crate::rpg::tree::{BAR_SIZE, NodeIndex, TreeAllocation, build_tree, can_allocate};
@@ -41,6 +41,7 @@ use crate::zone::systems::trade::TradeOp;
 use crate::zone::systems::vendors::{InvOp, VendorOp};
 use crate::zone::systems::zones::{ZoneTarget, entry_point, walkable_near};
 use crate::zone::systems::{endgame, hazards, loot, rift};
+use crate::zone::systems::{placed, skills};
 use crate::zone::terrain::{
     DEFAULT_WORLD_SEED, DungeonRoomKind, DungeonTheme, SiteNpcRole, ZONE_SIZE, ZoneTerrain,
 };
@@ -1697,6 +1698,35 @@ fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
     glyphs::write(w, &ctx, v.x + 3.0, v.z, glyphs::Word::Night);
 }
 
+/// Whether `skill` flies to a rod and is not cast without one.
+fn needs_a_nib(w: &ZoneWorld, me: u16, skill: SkillId) -> bool {
+    let to_rod = db().params.find("toRod").map(|i| ParamId(i as u16));
+    let build = &w.avatars.build[usize::from(me)];
+    let params = build.skill(skill).map(|s| s.params);
+    let own = db().skills.get(skill.index()).unwrap();
+    let params = params.unwrap_or_else(|| CompiledParams::from_params(&own.params));
+    to_rod.and_then(|k| params.get(k)).unwrap_or(0.0) > 0.0
+}
+
+/// A nib down some paces from avatar `me`, when it has none.
+fn keep_a_nib(w: &mut ZoneWorld, me: u16) {
+    if w.placed(me).count() > 0 {
+        return;
+    }
+    let set = SkillId(db().skills.find("set_nib").unwrap() as u16);
+    let v = w.avatars.mv[usize::from(me)];
+    let at = (v.x + 5.0, v.z);
+    let aim = Aim {
+        x: at.0,
+        z: at.1,
+        dir_x: 1.0,
+        dir_z: 0.0,
+        target: None,
+    };
+    let c = skills::free_ctx(w, me, set, aim).unwrap();
+    placed::lay(w, &c, at, at);
+}
+
 #[test]
 fn every_skill_of_every_class_does_not_allocate() {
     const BEAT: u32 = 40;
@@ -1731,6 +1761,7 @@ fn every_skill_of_every_class_does_not_allocate() {
         m.run(&mut w, 20 * 12);
         let mut cast = [false; BAR_SIZE];
         let reader = load.iter().copied().find(|&s| only_reads(&w, me, s));
+        let flier = load.iter().copied().any(|s| needs_a_nib(&w, me, s));
         for tick in 0..BEAT * ROUNDS * load.len() as u32 + 200 {
             let near = (0..w.monsters.used.len())
                 .filter(|&i| w.monsters.used[i] && !w.monsters.life[i].dead)
@@ -1780,6 +1811,9 @@ fn every_skill_of_every_class_does_not_allocate() {
             let command = kind.map(|kind| ZoneCommand { avatar: me, kind });
             if let Some(reader) = reader {
                 keep_a_page(&mut w, me, reader);
+            }
+            if flier {
+                keep_a_nib(&mut w, me);
             }
             let before = w.avatars.life[usize::from(rival)].hp;
             m.tick(&mut w, command.as_slice());
