@@ -85,7 +85,7 @@ export class Player {
   }
 
   /** Realm card, hero card, then the zone running (`probe().tick` moving). */
-  async enterGame(timeoutMs = 60_000) {
+  async enterGame(timeoutMs = Number(process.env.E2E_JOIN_MS ?? 60_000)) {
     const { page } = this;
     await page.goto(this.stack.pageUrl(this.query ?? ''), { waitUntil: 'domcontentloaded' });
     await page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: timeoutMs });

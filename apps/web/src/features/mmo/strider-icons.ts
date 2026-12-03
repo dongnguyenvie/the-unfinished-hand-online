@@ -11,7 +11,8 @@ const VENOM = '#8a4fae';
 /** A needle from `(6, 34)` to its eye up right. */
 const NEEDLE = `<path d="M4 36L28 12c2-5 6-8 8-7s-1 6-6 8z" fill="${STEEL}"/><path d="M29 11l3-3" stroke="${PAPER}" stroke-width="1.8"/>`;
 /** A long open stroke of air that curls at its end. */
-const air = (d: string): string => `<path d="${d}" stroke="${TEAL}" stroke-width="4"/><path d="${d}" stroke-width="1"/>`;
+const air = (d: string): string =>
+  `<path d="${d}" stroke="${TEAL}" stroke-width="4"/><path d="${d}" stroke-width="1"/>`;
 /** A drop of venom with its pencil edge. */
 const drop = (x: number, y: number, s: number): string =>
   `<path d="M${x} ${y}c${3 * s} ${4 * s} ${5 * s} ${6 * s} ${5 * s} ${9 * s}a${5 * s} ${5 * s} 0 0 1-${10 * s} 0c0-${3 * s} ${2 * s}-${5 * s} ${5 * s}-${9 * s}z" fill="${VENOM}"/>`;

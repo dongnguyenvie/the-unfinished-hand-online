@@ -21,6 +21,9 @@ import {
 } from '@repo/engine';
 import {
   strideCadence,
+  LINE_FOE,
+  LINE_OTHER,
+  LINE_OWN,
   turnBetween,
   CREATURES,
   FX_COLORS,
@@ -94,6 +97,7 @@ import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
+import { StriderFx } from './strider-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -605,6 +609,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // The figure each slot was last dressed as: a new one is dressed again.
   const slotEntity: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotLook = new Uint32Array(N);
+  /** The class of the avatar in each slot, from its figure's def. */
+  const slotClass = new Int8Array(N).fill(-1);
   const slotOutfit = new Uint8Array(N);
   // An avatar's face and hair style (`EntityInfo.affix_mask`): only the info carries it, not the frame.
   const slotAffix = new Uint8Array(N);
@@ -723,12 +729,25 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     name: (slot) => slotNames[slot] ?? '',
     collected: (x, y, z, n) =>
       plates.float(null, x, y, z, t('zone.float.collected', { n }), n >= 5 ? 'crit debt' : 'debt'),
+    get doses() {
+      return striderFx.doses;
+    },
+    cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+  });
+  const striderRow = content.CLASS_KEYS.indexOf('strider');
+  const striderFx: StriderFx = new StriderFx({
+    view,
+    slots,
+    whose: (slot) => (slot === ownId ? LINE_OWN : branchFx.hostile(slot) ? LINE_FOE : LINE_OTHER),
+    strider: (slot) => (slot === ownId ? opts.heroClass === 'strider' : slotClass[slot] === striderRow),
+    target: () => targetSlot,
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
   const openings = new OpeningSigns(view, slots, {
     draw: (fx, hero, time) => {
       resourceFx.draw(fx, hero, time);
       branchFx.draw(hero, time);
+      striderFx.draw(hero, time);
     },
   });
   view.heldMarks = openings;
@@ -969,6 +988,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     );
     resourceFx.build(economy.tree.peek(), economy.worn.peek());
     branchFx.own(ownId);
+    striderFx.own(ownId);
     let words = w;
     if (import.meta.env.VITE_DEBUG_TOOLS === '1') lastOwner = w;
     if (import.meta.env.VITE_DEBUG_TOOLS === '1' && fakeTally) {
@@ -1012,6 +1032,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
     openings.owner(w);
+    striderFx.owner(w);
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
@@ -1045,6 +1066,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           (flags & EFLAG_DOT) !== 0,
           value,
           b,
+        );
+        striderFx.struck(
+          (flags & EFLAG_FROM_MONSTER) !== 0 ? NO_AVATAR : actor,
+          other,
+          a,
+          (flags & EFLAG_DOT) !== 0,
+          value,
         );
         if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
         const ent = slots[other];
@@ -1150,22 +1178,28 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
+          striderFx.cast(castFx, value);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
       } else if (kind === ZEV_PLACED) {
-        branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
+        // A cord is the Strider's; every other mark is drawn as a fire line.
+        if (!striderFx.placed(actor, other, x, z, a, b, value, serverTickHz))
+          branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
       } else if (kind === ZEV_BLAST && branchFx.blast(actor, x, z, a, value)) {
         // A shove or a wave: drawn whole by branch-fx.ts.
       } else if (kind === ZEV_BLAST) {
+        striderFx.blast(actor, x, z, a, value);
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_TURNED_BACK) {
-        // Drawn as an arrow that points the way it flies and is gone as it arrives.
-        const to = view.world.surface(a, b) + BACK_UP;
-        view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
+        if (!striderFx.turnedBack(actor, other, x, z, a, b, value / 1000)) {
+          // Drawn as an arrow that points the way it flies and is gone as it arrives.
+          const to = view.world.surface(a, b) + BACK_UP;
+          view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
+        }
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
@@ -2259,6 +2293,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (kind === 6) {
         slotLevels[slot] = level;
         partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
+        slotClass[slot] = archDef;
         impact.avatar(slot, archDef, zflags);
         const name = slotNames[slot] as string;
         const own = slot === ownId;
@@ -2805,6 +2840,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       ownId = 0;
       resourceFx.reset();
       branchFx.reset();
+      striderFx.reset();
       openings.reset();
       tethers.clear();
       targetSlot = -1;
