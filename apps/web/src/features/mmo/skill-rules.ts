@@ -3,9 +3,17 @@
 // `rb_sim_world::rpg::tree` also follows.
 import { story } from '@repo/contract';
 
+import { branchLock, NO_CHOICE, type BranchChoice, type BranchLock, type BranchTables } from './branch-rules.ts';
+
 export type TreeNode = (typeof story.SKILL_TREES)[number][number];
 
 export const START_POINTS = 2;
+
+export const BRANCHES: BranchTables = {
+  branches: story.BRANCHES,
+  rules: story.BRANCH_RULES,
+  clusters: story.CLUSTERS,
+};
 
 export const pointsEarned = (level: number, bonus: number): number => Math.max(0, level - 1) + START_POINTS + bonus;
 
@@ -17,17 +25,27 @@ export const pointsAbove = (tree: readonly TreeNode[], ranks: readonly number[],
   tree.reduce((sum, n, i) => sum + (n.cluster < cluster ? (ranks[i] ?? 0) : 0), 0);
 
 export type Refusal =
+  | BranchLock
   | { why: 'noPoints' }
   | { why: 'maxRank' }
   | { why: 'cluster'; needed: number }
   | { why: 'requires'; node: number }
   | { why: 'exclusive'; node: number };
 
-/** Why a point cannot go on node `at`, or null when it can. */
-export function refusal(tree: readonly TreeNode[], ranks: readonly number[], at: number, left: number): Refusal | null {
+/** Why a point cannot go on node `at`, or null when it can. `choice` and `level` matter to a class with branches. */
+export function refusal(
+  tree: readonly TreeNode[],
+  ranks: readonly number[],
+  at: number,
+  left: number,
+  choice: BranchChoice = NO_CHOICE,
+  level = 1,
+): Refusal | null {
   const n = tree[at];
   if (!n) return { why: 'maxRank' };
   if ((ranks[at] ?? 0) >= n.max) return { why: 'maxRank' };
+  const shut = branchLock(BRANCHES, n, choice, level);
+  if (shut) return shut;
   const req = story.CLUSTERS[n.cluster]?.req ?? 0;
   const above = pointsAbove(tree, ranks, n.cluster);
   if (above < req) return { why: 'cluster', needed: req - above };

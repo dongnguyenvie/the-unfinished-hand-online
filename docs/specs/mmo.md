@@ -1772,9 +1772,18 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
 - **Free respec after a skill change** ([classes.md §2.5](../content/classes.md#25-ids-saves-and-text)): the state
-  keeps `journey.tree_version`. A character saved under an older `TREE_VERSION` (`rb_game_ticket::mmo`) that spent a
+  keeps `journey.tree_version`. A character saved under an older number than its class's (`tree_version(class)` in
+  `rb_game_ticket::mmo`: one per class, so a release of one class refunds only that class) that spent a
   point beyond its starting skills gets every skill point back at its next zone load, free; the bar and the loadouts
   lose what is no longer learned. The skill panel says why until a skill is learned.
+- **Class branches** ([class-branches.md](../content/class-branches.md)): a class with rows in `content/branches.json` has
+  a trunk and three branches. Below level 15 the trunk and each branch's basic and first skill are open (no forks). From 15
+  `ProgressAction::ChooseBranch { npc, main, second }` sets the main branch, which opens whole (its ultimate from level 30,
+  its key passives from 40, its resource rules if it has its own), and a second, which lends skills and their enhancements,
+  at most 2 on the bar. The server checks every learn, bar slot and loadout against it. Filling an empty place is free and
+  needs no sage; replacing a branch needs one and costs the respec price. Points in what a choice shuts come back. The
+  choice is `journey.branches` in the save and the last 2 bytes of the `OwnerGear` progress block (0xFF: none). No shipped
+  class has branches yet, and a class without them plays as described above.
 - **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
   mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
   respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage

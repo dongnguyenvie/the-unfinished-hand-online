@@ -40,13 +40,14 @@ import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
 import { heldSlot, SlotCard } from './slot-card';
-import { pointsEarned, pointsSpent } from './skill-rules';
+import { BRANCHES, pointsEarned, pointsSpent } from './skill-rules';
 import { SagePanel, RESPEC } from './sage-ui';
 import { markRespecHint } from './sage-rules';
 import { nearestSage } from './sage-way';
 import { SkillsPanel } from './skills-ui';
 import { content as ids, story } from '@repo/contract';
 import { MmoAuth } from './mmo-auth';
+import { choiceWaits, freePoints } from './branch-rules';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
@@ -420,10 +421,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     hud.menuOn.value = panel === 'bag' ? 'inventory' : panel;
     const classId = (ids.CLASS_KEYS as readonly string[]).indexOf(eco.classKey);
     const tree = story.SKILL_TREES[classId] ?? [];
-    const left = pointsEarned(eco.level.value, eco.bonusPoints.value) - pointsSpent(tree, eco.tree.value);
+    const left =
+      pointsEarned(eco.level.value, eco.bonusPoints.value + freePoints(eco.branches.value)) -
+      pointsSpent(tree, eco.tree.value);
     const alerts: string[] = [];
     if (eco.points.value > 0) alerts.push('character');
-    if (eco.tree.value.length > 0 && left > 0) alerts.push('skills');
+    const choose = choiceWaits(BRANCHES, classId, eco.level.value, eco.branches.value);
+    if (eco.tree.value.length > 0 && (left > 0 || choose)) alerts.push('skills');
     // Touch mode keeps the social buttons in the menu sheet (client.md §9.5): the menu button says when they wait.
     const so = social.value;
     const o = so?.overview.value;

@@ -455,6 +455,21 @@ fn emit_looks(s: &mut String, db: &ContentDb) {
     );
 }
 
+/// What the resource bar draws of a rule list: the `throttle` or `steady` line (a fraction of the
+/// max, 0: none) and the `overflow` status row (-1: none).
+pub fn resource_marks(rules: &[ResourceRule]) -> (f32, i64) {
+    let mark = rules.iter().find_map(|x| match *x {
+        ResourceRule::Throttle { below, .. } => Some(below),
+        ResourceRule::Steady { above, .. } => Some(above),
+        _ => None,
+    });
+    let overflow = rules.iter().find_map(|x| match *x {
+        ResourceRule::Overflow { status, .. } => Some(status.index() as i64),
+        _ => None,
+    });
+    (mark.unwrap_or(0.0), overflow.unwrap_or(-1))
+}
+
 /// Classes, skills and mastery boards: what creation, the hotbar and the effects read.
 fn emit_classes(s: &mut String, db: &ContentDb) {
     list(
@@ -490,19 +505,7 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
         "readonly { readonly fill: boolean; readonly color: readonly [number, number, number]; readonly mark: number; readonly overflow: number }[]",
         db.classes.rows().iter().map(|c| {
             let r = &c.resource;
-            let mark = r
-                .rule(|x| match *x {
-                    ResourceRule::Throttle { below, .. } => Some(below),
-                    ResourceRule::Steady { above, .. } => Some(above),
-                    _ => None,
-                })
-                .unwrap_or(0.0);
-            let overflow = r
-                .rule(|x| match *x {
-                    ResourceRule::Overflow { status, .. } => Some(status.index() as i64),
-                    _ => None,
-                })
-                .unwrap_or(-1);
+            let (mark, overflow) = resource_marks(&r.rules);
             format!(
                 "{{ fill: {}, color: {}, mark: {mark}, overflow: {overflow} }}",
                 r.kind == ResourceKind::Fill,

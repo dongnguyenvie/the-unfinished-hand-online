@@ -15,6 +15,7 @@ import {
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
+import { NO_CHOICE, type BranchChoice } from './branch-rules';
 import { COMPANION_GEAR } from './companion';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
 import { repeatXp, type XpRule } from './story-text';
@@ -42,6 +43,7 @@ const SHEET_AT = TREE_AT + GEAR_TREE;
 const LOADOUT_AT = SHEET_AT + GEAR_SHEET;
 const MEDITATION_AT = LOADOUT_AT + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS;
 const CODEX_AT = MEDITATION_AT + 3;
+const BRANCHES_AT = CODEX_AT + GEAR_CODEX_WORDS;
 
 /** A saved loadout: the bar's skills (-1 empty) and how many worn items it remembers. */
 export interface Loadout {
@@ -189,6 +191,9 @@ export function uuidWords(id: string): [number, number, number, number] {
   return out;
 }
 
+/** A branch word of the gear block: `NO_BRANCH` (0xff) and an absent word are -1. */
+const branchRow = (word: number | undefined): number => (word === undefined || word >= 0xff ? -1 : word);
+
 function decodeItem(items: Uint8Array, slot: number): GearItem | null {
   const at = slot * ITEM_BYTES;
   if (at + ITEM_BYTES > items.length) return null;
@@ -267,6 +272,8 @@ export class Economy {
   /** Rank per skill tree node, and the skill points beyond what the level earns. */
   readonly tree = signal<readonly number[]>([]);
   readonly bonusPoints = signal(0);
+  /** The chosen class branches (`BRANCHES` rows). */
+  readonly branches = signal<BranchChoice>(NO_CHOICE);
   /** The character sheet's numbers, indexed by `SHEET`. */
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
@@ -377,6 +384,9 @@ export class Economy {
       const bits = words[CODEX_AT + k] ?? 0;
       for (let b = 0; b < 32; b++) if ((bits >>> b) & 1) codex.push(k * 32 + b);
     }
+    const main = branchRow(words[BRANCHES_AT]);
+    const second = branchRow(words[BRANCHES_AT + 1]);
+    const oldBranches = this.branches.value;
     const oldCodex = this.codex.value;
     const codexChanged = codex.length !== oldCodex.length || codex.some((v, i) => v !== oldCodex[i]);
     batch(() => {
@@ -384,6 +394,7 @@ export class Economy {
       this.meditation.value = meditation;
       this.treeRefunded.value = treeRefunded;
       if (codexChanged) this.codex.value = codex;
+      if (main !== oldBranches.main || second !== oldBranches.second) this.branches.value = { main, second };
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
@@ -596,6 +607,13 @@ export class Economy {
 
   refundSkill(node: number): void {
     this.send({ kind: 'progress', op: 4, a: this.npc.value, b: node });
+  }
+
+  /** Chooses or changes the class branches (`BRANCHES` rows, second -1 for none), at the sage if one is open. */
+  chooseBranches(to: BranchChoice): void {
+    const second = to.second < 0 ? NONE16 : to.second;
+    const npc = this.sage.value && this.npc.value >= 0 ? this.npc.value : NONE16;
+    this.send({ kind: 'progress', op: 11, a: npc, b: (to.main | (second << 16)) >>> 0 });
   }
 
   setBar(slot: number, skill: number): void {

@@ -143,6 +143,24 @@ export interface StoryTreeNode {
   requires: number;
   /** Nodes of one group exclude each other, -1 none. */
   group: number;
+  /** The class branch it belongs to (`BRANCHES` row), -1: the class's trunk. */
+  owner: number;
+}
+/** A class branch (`content/branches.json`): its class row, its basic attack and the skill open with it before the
+ *  choice (skill rows). `resource` is set when the branch has its own resource rules: the bar's line and the overflow
+ *  status, as in `CLASS_RESOURCE`. */
+export interface StoryBranch {
+  cls: number;
+  basic: number;
+  first: number;
+  resource: { mark: number; overflow: number } | null;
+}
+/** When branches open, and how many skills of the second one the bar holds. */
+export interface StoryBranchRules {
+  choose: number;
+  ultimate: number;
+  key: number;
+  secondSlots: number;
 }
 /** A passive's stat effect for one rank (`value` a fraction below 1, else a flat number). */
 export interface StoryStatEffect {
@@ -742,6 +760,7 @@ fn trees(db: &ContentDb) -> Value {
                     "max": row.max,
                     "requires": row.requires.map_or(-1, i64::from),
                     "group": group,
+                    "owner": row.branch.map_or(-1, |b| i64::from(b.0)),
                 }));
                 true
             });
@@ -923,6 +942,35 @@ pub fn emit(db: &ContentDb) -> String {
         "SKILL_TREES",
         "readonly (readonly StoryTreeNode[])[]",
         &trees(db),
+    );
+    let branches: Value = db
+        .branches
+        .rows()
+        .iter()
+        .map(|b| {
+            let resource = b.resource_rules.as_deref().map(|rules| {
+                let (mark, overflow) = crate::ts::resource_marks(rules);
+                json!({ "mark": mark, "overflow": overflow })
+            });
+            json!({
+                "cls": b.class.0,
+                "basic": b.basic.0,
+                "first": b.first.0,
+                "resource": resource,
+            })
+        })
+        .collect();
+    table("BRANCHES", "readonly StoryBranch[]", &branches);
+    let r = &db.progression.branches;
+    table(
+        "BRANCH_RULES",
+        "StoryBranchRules",
+        &json!({
+            "choose": r.choose_level,
+            "ultimate": r.ultimate_level,
+            "key": r.key_level,
+            "secondSlots": r.second_slots,
+        }),
     );
     table("SKILLS", "readonly StorySkill[]", &skills(db));
     let icons: Value = db.passives.rows().iter().map(|p| json!(p.icon)).collect();

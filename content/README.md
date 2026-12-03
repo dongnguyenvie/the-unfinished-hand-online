@@ -106,7 +106,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 | Group      | Tables                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`, `pvp`                                                                                             |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `branches`, `statuses`, `boons`, `clusters`, `pvp`                                                                                 |
 | Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names)                                                       |
 | Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                                          |
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
@@ -117,6 +117,31 @@ compiler names a typo where it is written. This file is the summary. The sample 
 A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`
 or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
 `element { skill, element }` (format 33) makes a skill deal another element: its hits, marks and element tag.
+
+### Class branches
+
+`branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
+rows there works without any of this, and all shipped classes are such.
+
+```json
+{
+  "id": "cinder",
+  "class": "warden",
+  "basic": "cinderstroke",
+  "first": "pyreline",
+  "resource_rules": [{ "on_hurt": { "per_pct": 0.6 } }]
+}
+```
+
+- `basic`: the branch's basic attack, free with the main branch; a skill of the branch or of the trunk.
+- `first`: the branch's skill that is open with its basic before the choice.
+- `resource_rules` (optional): the whole rule list of the class's resource while this is the main branch, in the form of
+  `classes.json` `resource.rules`. Without it the class's own rules hold.
+- `"branch": "<id>"` on a row of `skills`, `passives` or `key_passives` puts it in a branch. Without it the row is trunk.
+- Text: `branch.<id>.name`, `branch.<id>.line` (the choice screen), and `branch.<id>.rule` when it has `resource_rules`.
+- `progression.json` `branches`: `choose_level`, `ultimate_level`, `key_level` and `second_slots`.
+- Raise the class's own number in `tree_version` (`crates/game/ticket/src/mmo.rs`) in the same change, so its characters get
+  their points back once.
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit`, `element` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`,
@@ -587,6 +612,9 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   checks under [Languages](#languages). A file or folder no
   table reads (`quest.json` for `quests`) is an error; `gen/` and `*.md` are allowed.
 - Classes: start and bar skills belong to the class. Passives: `max` ≥ 1.
+- Branches: a class has none or exactly three, and is not a class with a `start_level`; `basic` is a basic skill of the branch
+  or the trunk; `first` is the branch's own, neither basic nor ultimate; start and bar skills are trunk; every ultimate and
+  key passive of such a class names a branch; a row's branch is of its own class.
 - Quests: a `quest.<quest>.hint.<stage>` key names an existing quest and one of its stages; 1–16 stages of 1–4 objectives; every stage is reachable from the first and can reach `done`; `by_choice`
   choices are distinct; `reach`, `survive`, `hold` and `carry` name an area; an escort has a `fail_if`; a `signal`
   objective has a `signal` action somewhere; a `contribute` objective names its own event; no prerequisite cycles

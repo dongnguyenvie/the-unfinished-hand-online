@@ -5,7 +5,7 @@
 use core::ops::Deref;
 
 use rb_sim_content::ContentDb;
-use rb_sim_content::combat::ClassDef;
+use rb_sim_content::combat::{ClassDef, ResourceRule, regen_of};
 use rb_sim_content::common::{Attr, Element, SkillTag};
 use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
@@ -827,12 +827,19 @@ pub struct ClassNumbers {
 
 impl ClassNumbers {
     #[inline]
-    pub fn from_class(cls: &ClassDef) -> Self {
+    /// `rules`: the character's resource rules (`ContentDb::resource_rules`).
+    pub fn new(cls: &ClassDef, rules: &[ResourceRule]) -> Self {
         Self {
             primary: cls.primary,
             resource_max: cls.resource.max,
-            resource_regen: cls.resource.regen(),
+            resource_regen: regen_of(rules),
         }
+    }
+
+    /// The numbers of a character without a main branch.
+    #[inline]
+    pub fn from_class(cls: &ClassDef) -> Self {
+        Self::new(cls, &cls.resource.rules)
     }
 }
 

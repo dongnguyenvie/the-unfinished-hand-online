@@ -119,6 +119,10 @@ pub enum OpResult {
     Busy,
     /// No such mail in the mailbox.
     NoMail,
+    /// The second branch has no more slots on the bar.
+    SecondFull,
+    /// The hero's level is too low.
+    TooLow,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.

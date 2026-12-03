@@ -132,6 +132,12 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     );
     each(o, &db.passives, "passive", &["name", "desc"]);
     each(o, &db.key_passives, "key_passive", &["name", "desc"]);
+    each(o, &db.branches, "branch", &["name", "line"]);
+    for b in db.branches.rows() {
+        if b.resource_rules.is_some() {
+            o.push(format!("branch.{}.rule", b.key));
+        }
+    }
     each(o, &db.statuses, "status", &["name", "desc"]);
     each(o, &db.boons, "boon", &["name", "desc"]);
     each(o, &db.item_bases, "item_base", &["name"]);

@@ -38,15 +38,18 @@ pub(crate) fn element_index(el: Element) -> f32 {
 // ---------------------------------------------------------------------------------------------
 // Builds
 
-/// The avatar's basic skill: bar slot 0, else the class's first starting skill.
+/// The avatar's basic skill: bar slot 0, else its main branch's basic, else the class's first
+/// starting skill.
 pub(crate) fn basic_skill(w: &ZoneWorld, a: usize) -> Option<(SkillId, &'static SkillDef)> {
     let db = w.db;
     let sheet = &w.avatars.sheet[a];
-    let id = sheet.bar[0].or_else(|| {
-        db.classes
-            .get(sheet.class_id.index())
-            .and_then(|c| c.start.first().copied())
-    })?;
+    let id = sheet.bar[0]
+        .or_else(|| sheet.branches.basic(db))
+        .or_else(|| {
+            db.classes
+                .get(sheet.class_id.index())
+                .and_then(|c| c.start.first().copied())
+        })?;
     db.skills.get(id.index()).map(|d| (id, d))
 }
 

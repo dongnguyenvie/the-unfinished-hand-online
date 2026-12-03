@@ -11,7 +11,7 @@
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
 use rb_sim_content::events::INK_CHESTS_MAX;
-use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
+use rb_sim_content::ids::{AspectId, BranchId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
@@ -380,17 +380,48 @@ pub enum TradeAction {
 /// `node` (mastery) content indices, `node` (tree) a `NodeIndex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgressAction {
-    LearnSkill { node: u8 },
-    SpendStat { attr: u8, points: u16 },
-    SetBar { slot: u8, skill: Option<u16> },
-    SpendMastery { node: u16 },
-    RefundSkill { npc: u16, node: u8 },
-    RespecSkills { npc: u16 },
-    RespecStats { npc: u16 },
-    RespecMastery { npc: u16 },
-    SaveLoadout { slot: u8 },
-    SwitchLoadout { slot: u8 },
-    Meditate { on: bool },
+    LearnSkill {
+        node: u8,
+    },
+    SpendStat {
+        attr: u8,
+        points: u16,
+    },
+    SetBar {
+        slot: u8,
+        skill: Option<u16>,
+    },
+    SpendMastery {
+        node: u16,
+    },
+    RefundSkill {
+        npc: u16,
+        node: u8,
+    },
+    RespecSkills {
+        npc: u16,
+    },
+    RespecStats {
+        npc: u16,
+    },
+    RespecMastery {
+        npc: u16,
+    },
+    SaveLoadout {
+        slot: u8,
+    },
+    SwitchLoadout {
+        slot: u8,
+    },
+    Meditate {
+        on: bool,
+    },
+    /// Branch rows; `npc` `0xFFFF`: away from a sage (a first choice).
+    ChooseBranch {
+        npc: u16,
+        main: u16,
+        second: Option<u16>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -647,6 +678,11 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 ProgressAction::SaveLoadout { slot } => ProgressOp::SaveLoadout { slot },
                 ProgressAction::SwitchLoadout { slot } => ProgressOp::SwitchLoadout { slot },
                 ProgressAction::Meditate { on } => ProgressOp::Meditate { on },
+                ProgressAction::ChooseBranch { npc, main, second } => ProgressOp::ChooseBranch {
+                    npc: sage(npc)?,
+                    main: BranchId(main),
+                    second: second.map(BranchId),
+                },
             })
         }
         ActionOp::Craft(c) => {

@@ -2361,7 +2361,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onOwner: onZoneOwner,
       onEvents: onZoneEvents,
       onInfo: onZoneInfo,
-      onGear: (words, items) => economy.onGear(words, items),
+      onGear: (words, items) => {
+        economy.onGear(words, items);
+        resourceBar.setBranch(economy.branches.peek().main);
+      },
       onJournal: (words) => quests.onJournal(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
       onChat: (line: ZoneChatLine) => social.onChat(line),

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use rb_game_ticket::mmo::{
     BAR_SIZE, CharacterStateDto, EQUIP_SLOTS, FILL_AT_LOAD, ItemDto, ItemSource, JourneyDto, Place,
-    RestDto, TREE_VERSION, TallyDto, WaypointDto,
+    RestDto, TallyDto, WaypointDto, tree_version,
 };
 
 /// One creatable class. Cyborg (starts at 99) is not creatable at launch (§20).
@@ -196,7 +196,7 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
             ways: vec![home.clone()],
             waystone: Some(home),
             tier_unlocked: 1,
-            tree_version: TREE_VERSION,
+            tree_version: tree_version(c.id),
             ..JourneyDto::default()
         },
         flags: Vec::new(),
@@ -346,7 +346,9 @@ mod tests {
         assert_eq!(s.bar[1].as_deref(), Some("cleave"));
         assert_eq!(s.skill_ranks.get("strike"), Some(&1));
         // A new character is on today's trees: no refund line at its first load.
-        assert_eq!(s.journey.tree_version, TREE_VERSION);
+        assert_eq!(s.journey.tree_version, tree_version("warden"));
+        // Every class has a number of its own.
+        assert!(CLASSES.iter().all(|c| tree_version(c.id) >= 6));
         assert_eq!((s.hp, s.resource), (FILL_AT_LOAD, 0));
         let items = starter_items(w, &[7, 8]);
         assert_eq!(items[0].slot, 8);

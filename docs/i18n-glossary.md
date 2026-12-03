@@ -129,6 +129,9 @@ Capitalize a status name where a line means the status.
 | Blinded                 | Bị Lóa Mắt                          |
 | Tandem                  | Hợp Kích                            |
 
+Class branches ([design](content/class-branches.md)): Nhánh (branch), Thân chung (trunk), nhánh chính / nhánh phụ (main /
+second branch). A skill group is "nhóm", never "nhánh". The branches' names are in that page.
+
 Skill groups: Cơ Bản (Basic), Cốt Lõi (Core), Phòng Thủ (Defensive), Cơ Động (Mobility), Tinh Thông (Mastery),
 Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, lửa, băng, sét, độc, bóng tối.
 

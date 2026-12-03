@@ -12,7 +12,7 @@
 //!
 //! No allocation: the rules are a slice of the static content, read in place.
 
-use rb_sim_content::combat::{Behavior, Idle, ResourceDef, ResourceRule, SkillDef};
+use rb_sim_content::combat::{Behavior, Idle, ResourceRule, SkillDef};
 use rb_sim_content::common::{Element, SkillCategory};
 use rb_sim_content::ids::{ParamId, StatusId};
 
@@ -30,20 +30,34 @@ const OVERFLOW_NOVA_RADIUS: f32 = 4.0;
 /// The most `steadyLess` lowers the Steady line: two of its aspect do not stack past one.
 const MAX_STEADY_LESS: f32 = 0.2;
 
-/// The resource of avatar `a`'s class.
+/// The resource rules of one avatar.
+#[derive(Clone, Copy)]
+struct Rules {
+    rules: &'static [ResourceRule],
+}
+
+impl Rules {
+    /// The first rule `f` picks.
+    fn rule<T>(&self, f: impl Fn(&ResourceRule) -> Option<T>) -> Option<T> {
+        self.rules.iter().find_map(f)
+    }
+}
+
+/// The resource rules of avatar `a`: its main branch's, else its class's.
 #[inline]
-fn def(w: &ZoneWorld, a: usize) -> Option<&'static ResourceDef> {
+fn def(w: &ZoneWorld, a: usize) -> Rules {
     let db = w.db;
-    db.classes
-        .get(w.avatars.sheet[a].class_id.index())
-        .map(|c| &c.resource)
+    let sheet = &w.avatars.sheet[a];
+    Rules {
+        rules: db.resource_rules(sheet.class_id, sheet.branches.main),
+    }
 }
 
 /// One tick of the time rules: `regen` (with `unhurt`), `decay` and the `overflow` timer.
 /// `calm` is the regen multiplier of the quiet out of combat (1.6, or 1).
 pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     let dt = w.dt;
-    let Some(res) = def(w, a) else { return };
+    let res = def(w, a);
     let d = w.avatars.build[a].derived;
     let max = d.max_resource as f32;
     // Unbroken: nothing decays while the avatar holds what turns `holdDecay` on.
@@ -62,7 +76,7 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
         }
         return;
     }
-    for rule in &res.rules {
+    for rule in res.rules {
         match *rule {
             ResourceRule::Regen { .. } => {
                 let mut rate = d.resource_regen * calm;
@@ -98,8 +112,8 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize, lost: f32, max_hp: f32, dot: boo
     if dot || max_hp <= 0.0 {
         return;
     }
-    let Some(res) = def(w, a) else { return };
-    for rule in &res.rules {
+    let res = def(w, a);
+    for rule in res.rules {
         match *rule {
             ResourceRule::OnHurt { per_pct } => {
                 combat::gain(w, a, lost / max_hp * 100.0 * per_pct, false);
@@ -116,7 +130,7 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize, lost: f32, max_hp: f32, dot: boo
 /// After a gain: a fill with an `overflow` rule that reached its max starts to overflow, for
 /// `overflowSeconds` longer. With `ventAtFull` it never does: that much is vented as a nova.
 pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
-    let Some(res) = def(w, a) else { return };
+    let res = def(w, a);
     let Some((id, seconds)) = res.rule(|r| match *r {
         ResourceRule::Overflow {
             status, seconds, ..
@@ -186,7 +200,7 @@ pub(crate) fn sealed(w: &ZoneWorld, a: usize) -> bool {
 /// A companion of avatar `a` hit a foe: `on_pet_hit`, with `extra` more on a Pointed foe. The
 /// sketch soldiers of #189 call this too.
 pub(crate) fn pet_hit(w: &mut ZoneWorld, a: usize, extra: f32) {
-    let Some(res) = def(w, a) else { return };
+    let res = def(w, a);
     let Some((amount, icd)) = res.rule(|r| match *r {
         ResourceRule::OnPetHit { amount, icd } => Some((amount, icd)),
         _ => None,
@@ -210,7 +224,7 @@ pub(crate) fn affordable(w: &ZoneWorld, a: usize, params: &CompiledParams, k: &S
 
 /// The `throttle` rule of avatar `a`'s class: `(below, slow)`.
 fn throttle(w: &ZoneWorld, a: usize) -> Option<(f32, f32)> {
-    def(w, a)?.rule(|r| match *r {
+    def(w, a).rule(|r| match *r {
         ResourceRule::Throttle { below, slow } => Some((below, slow)),
         _ => None,
     })
@@ -281,9 +295,9 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
         ..Before::default()
     };
     let more_crit = w.avatars.build[a].totals.add_of(StatId::PointCrit);
-    let Some(res) = def(w, a) else { return out };
+    let res = def(w, a);
     let max = w.avatars.build[a].derived.max_resource as f32;
-    for rule in &res.rules {
+    for rule in res.rules {
         match *rule {
             ResourceRule::PointCrit {
                 element: of,
@@ -345,7 +359,7 @@ pub(crate) fn crit_more(w: &ZoneWorld, a: usize, before: Before) -> f32 {
 
 /// The status of the class's `steady` rule.
 fn steady_status(w: &ZoneWorld, a: usize) -> Option<StatusId> {
-    def(w, a)?.rule(|r| match *r {
+    def(w, a).rule(|r| match *r {
         ResourceRule::Steady { status, .. } => Some(status),
         _ => None,
     })
@@ -472,11 +486,9 @@ pub(crate) fn pay(
     let res = def(w, a);
     if was_over {
         let burn = res
-            .and_then(|r| {
-                r.rule(|x| match *x {
-                    ResourceRule::Overflow { burn, .. } => Some(burn),
-                    _ => None,
-                })
+            .rule(|x| match *x {
+                ResourceRule::Overflow { burn, .. } => Some(burn),
+                _ => None,
             })
             .unwrap_or(0.0);
         let less = w.avatars.build[a].totals.add_of(StatId::OverflowBurnLess);
@@ -514,11 +526,9 @@ fn on_spend(w: &mut ZoneWorld, a: usize, spent: f32) {
     if spent <= 0.0 {
         return;
     }
-    if let Some((barrier, duration)) = def(w, a).and_then(|r| {
-        r.rule(|x| match *x {
-            ResourceRule::OnSpend { barrier, duration } => Some((barrier, duration)),
-            _ => None,
-        })
+    if let Some((barrier, duration)) = def(w, a).rule(|x| match *x {
+        ResourceRule::OnSpend { barrier, duration } => Some((barrier, duration)),
+        _ => None,
     }) {
         combat::barrier_avatar(w, a, barrier * spent, duration);
     }
@@ -541,7 +551,7 @@ pub(crate) fn channel(w: &mut ZoneWorld, a: usize, amount: f32, before: f32) -> 
 /// Fills the resource and overflows for `seconds` at the least (an `overheat` cast:
 /// Firestorm).
 fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
-    let Some(res) = def(w, a) else { return };
+    let res = def(w, a);
     let Some(id) = res.rule(|r| match *r {
         ResourceRule::Overflow { status, .. } => Some(status),
         _ => None,
@@ -569,7 +579,7 @@ fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
 
 /// Ends an overflow early (a vent or consume during it): the status goes, the timer stops.
 fn end_overflow(w: &mut ZoneWorld, a: usize) {
-    let Some(res) = def(w, a) else { return };
+    let res = def(w, a);
     w.avatars.life[a].overflow = 0.0;
     if let Some(id) = res.rule(|r| match *r {
         ResourceRule::Overflow { status, .. } => Some(status),

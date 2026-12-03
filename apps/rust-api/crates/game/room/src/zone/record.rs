@@ -120,6 +120,7 @@ impl AvatarRecord {
                 mastery_level: 0,
                 mastery: Default::default(),
                 tree: TreeAllocation::new(),
+                branches: Default::default(),
                 bar: [None; BAR_SIZE],
                 inventory: Inventory::new(),
                 boon: None,

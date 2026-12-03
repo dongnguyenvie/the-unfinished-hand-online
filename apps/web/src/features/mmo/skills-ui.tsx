@@ -7,6 +7,8 @@ import { useState } from 'preact/hooks';
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { fillSkillParams } from '../../shared/skill-params';
+import { BranchScreen, branchName } from './branch-ui';
+import { basicNode, branchesOf, choiceWaits, freePoints, lentOnBar } from './branch-rules';
 import type { Economy } from './economy';
 import { Loadouts } from './character-ui';
 import { Btn } from './economy-ui';
@@ -16,6 +18,7 @@ import { arcDegrees, nodeChanges, paramsAround, paramUnit } from './skill-change
 import { SageWay } from './sage-ui';
 import { skillPreview } from './skill-preview';
 import {
+  BRANCHES,
   paramsAtRank,
   pointsAbove,
   pointsEarned,
@@ -309,6 +312,10 @@ function nodeIcon(n: TreeNode): string {
 function refusalLine(c: ContentText, tree: readonly TreeNode[], r: Refusal): string {
   if (r.why === 'noPoints') return t('zone.op.noPoints');
   if (r.why === 'maxRank') return t('zone.op.maxRank');
+  if (r.why === 'unchosen') return t('skills.branch.locked.unchosen', { n: BRANCHES.rules.choose });
+  if (r.why === 'other') return t('skills.branch.locked.other');
+  if (r.why === 'lends') return t('skills.branch.locked.lends');
+  if (r.why === 'level') return t('skills.branch.locked.level', { n: r.level });
   if (r.why === 'cluster') return t('skills.locked.cluster', { count: r.needed });
   const other = tree[r.node];
   const name = other ? nodeName(c, other) : '';
@@ -327,7 +334,7 @@ function NodeButton(props: TreeProps & { at: number; sel: number; onSel(at: numb
   const n = tree[at];
   if (!n) return null;
   const rank = e.tree.value[at] ?? 0;
-  const can = refusal(tree, e.tree.value, at, props.left) === null;
+  const can = refusal(tree, e.tree.value, at, props.left, e.branches.value, e.level.value) === null;
   const tag = n.kind === 'enhance' ? '+' : n.kind === 'upgrade' ? (n.branch === 0 ? 'A' : 'B') : '';
   return (
     <Btn
@@ -358,7 +365,9 @@ function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
   const n = tree[at];
   if (!n) return null;
   const rank = e.tree.value[at] ?? 0;
-  const no = refusal(tree, e.tree.value, at, left);
+  const no = refusal(tree, e.tree.value, at, left, e.branches.value, e.level.value);
+  // The main branch's basic attack keeps its first rank.
+  const kept = rank === 1 && at === basicNode(BRANCHES, tree, e.branches.value);
   const params = n.kind === 'skill' ? story.SKILLS[n.id]?.params : undefined;
   const resource = text(c, `class.${e.classKey}.resource`);
   const bar = e.bar.value;
@@ -403,8 +412,8 @@ function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
         <Btn
           class="btn"
           data-act="refund"
-          disabled={!e.sage.value || rank === 0}
-          title={e.sage.value ? undefined : t('skills.refundAtSage')}
+          disabled={!e.sage.value || rank === 0 || kept}
+          title={e.sage.value ? (kept ? t('skills.branch.keeps') : undefined) : t('skills.refundAtSage')}
           onClick={() => e.refundSkill(at)}
         >
           {t('skills.refund')}
@@ -439,47 +448,105 @@ function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
   );
 }
 
-function Tree(props: TreeProps) {
-  const { c, tree, e } = props;
-  const [sel, setSel] = useState(0);
+/** The clusters that hold nodes of one owner (`BRANCHES` row, -1 the trunk)). A class without
+ *  branches has a trunk only. */
+function Clusters(props: TreeProps & { owner: number; sel: number; onSel(at: number): void }) {
+  const { c, tree, e, owner } = props;
   const ranks = e.tree.value;
+  return (
+    <>
+      {story.CLUSTERS.map((cluster, ci) => {
+        const nodes = tree.map((n, i) => [n, i] as const).filter(([n]) => n.cluster === ci && n.owner === owner);
+        if (nodes.length === 0) return null;
+        const short = cluster.req - pointsAbove(tree, ranks, ci);
+        const name = text(c, `cluster.${cluster.key}.name`);
+        return (
+          <section class={`branch ${short <= 0 ? 'open' : 'shut'}`} aria-label={name} key={cluster.key}>
+            <h3>
+              {name}
+              {short > 0 && <small> · {t('skills.locked.cluster', { count: short })}</small>}
+            </h3>
+            <div class="nodes">
+              {nodes
+                .filter(([n]) => n.kind === 'skill')
+                .map(([, at]) => (
+                  <div class="skill-group" key={at}>
+                    <NodeButton {...props} at={at} big />
+                    <div class="subs">
+                      {[at + 1, at + 2, at + 3].map((sub) => (
+                        <NodeButton key={sub} {...props} at={sub} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              {nodes
+                .filter(([n]) => n.kind === 'passive' || n.kind === 'key')
+                .map(([, at]) => (
+                  <NodeButton key={at} {...props} at={at} />
+                ))}
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/** A branched class's tree: the trunk, then the chosen branches, then the others (folded once a main is chosen). */
+function Grouped(props: TreeProps & { sel: number; onSel(at: number): void }) {
+  const { c, e, tree } = props;
+  const now = e.branches.value;
+  const rank = (row: number): number => (row === now.main ? 0 : row === now.second ? 1 : 2);
+  const rows = branchesOf(BRANCHES, e.classRow).sort((a, b) => rank(a) - rank(b));
+  const second = BRANCHES.rules.secondSlots;
+  return (
+    <>
+      <details class="tree-group" open data-testid="tree-trunk">
+        <summary>{t('skills.branch.trunk')}</summary>
+        <Clusters {...props} owner={-1} />
+      </details>
+      {rows.map((row) => {
+        const chosen = row === now.main || row === now.second;
+        return (
+          <details
+            class="tree-group"
+            // Opened afresh when the choice changes.
+            key={`${row}:${now.main}:${now.second}`}
+            open={chosen || now.main < 0}
+            data-testid="tree-branch"
+            data-branch={row}
+          >
+            <summary>
+              {branchName(c, row)}
+              {row === now.main && <small> · {t('skills.branch.main')}</small>}
+              {row === now.second && (
+                <small>
+                  {' '}
+                  · {t('skills.branch.second')} ·{' '}
+                  {t('skills.branch.onBar', { n: lentOnBar(tree, e.bar.value, now), max: second })}
+                </small>
+              )}
+            </summary>
+            <Clusters {...props} owner={row} />
+          </details>
+        );
+      })}
+    </>
+  );
+}
+
+function Tree(props: TreeProps) {
+  const { c, e } = props;
+  const [sel, setSel] = useState(0);
   return (
     <div class="tree-layout">
       <div class="branches">
         <Flow e={e} c={c} />
-        {story.CLUSTERS.map((cluster, ci) => {
-          const nodes = tree.map((n, i) => [n, i] as const).filter(([n]) => n.cluster === ci);
-          if (nodes.length === 0) return null;
-          const short = cluster.req - pointsAbove(tree, ranks, ci);
-          const name = text(c, `cluster.${cluster.key}.name`);
-          return (
-            <section class={`branch ${short <= 0 ? 'open' : 'shut'}`} aria-label={name} key={cluster.key}>
-              <h3>
-                {name}
-                {short > 0 && <small> · {t('skills.locked.cluster', { count: short })}</small>}
-              </h3>
-              <div class="nodes">
-                {nodes
-                  .filter(([n]) => n.kind === 'skill')
-                  .map(([, at]) => (
-                    <div class="skill-group" key={at}>
-                      <NodeButton {...props} at={at} sel={sel} onSel={setSel} big />
-                      <div class="subs">
-                        {[at + 1, at + 2, at + 3].map((sub) => (
-                          <NodeButton key={sub} {...props} at={sub} sel={sel} onSel={setSel} />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                {nodes
-                  .filter(([n]) => n.kind === 'passive' || n.kind === 'key')
-                  .map(([, at]) => (
-                    <NodeButton key={at} {...props} at={at} sel={sel} onSel={setSel} />
-                  ))}
-              </div>
-            </section>
-          );
-        })}
+        {branchesOf(BRANCHES, e.classRow).length > 0 ? (
+          <Grouped {...props} sel={sel} onSel={setSel} />
+        ) : (
+          <Clusters {...props} owner={-1} sel={sel} onSel={setSel} />
+        )}
       </div>
       <aside class="detail" aria-live="polite">
         <Detail {...props} at={sel} onSel={setSel} />
@@ -532,14 +599,20 @@ function Mastery({ e, c }: { e: Economy; c: ContentText }) {
   );
 }
 
+type SkillTab = 'tree' | 'branch' | 'mastery';
+
 export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
-  const [tab, setTab] = useState<'tree' | 'mastery'>('tree');
   const classId = (content.CLASS_KEYS as readonly string[]).indexOf(e.classKey);
+  const branched = branchesOf(BRANCHES, classId).length > 0;
+  const waits = choiceWaits(BRANCHES, classId, e.level.value, e.branches.value);
+  // A waiting choice opens first.
+  const [tab, setTab] = useState<SkillTab>(waits ? 'branch' : 'tree');
   const tree = story.SKILL_TREES[classId] ?? [];
   const spent = pointsSpent(tree, e.tree.value);
-  const left = pointsEarned(e.level.value, e.bonusPoints.value) - spent;
+  const left = pointsEarned(e.level.value, e.bonusPoints.value + freePoints(e.branches.value)) - spent;
   const title = t('skills.title', { name: text(c, `class.${e.classKey}.name`) });
-  const tabs = (['tree', 'mastery'] as const).map((id) => [id, t(`skills.tab.${id}` as MessageKey)] as const);
+  const ids: readonly SkillTab[] = branched ? ['tree', 'branch', 'mastery'] : ['tree', 'mastery'];
+  const tabs = ids.map((id) => [id, t(`skills.tab.${id}`)] as const);
   return (
     <section class="overlay plate skilltree" role="dialog" aria-label={title} data-testid="panel-skills">
       <header>
@@ -554,7 +627,7 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
               {t('sage.backTo')}
             </Btn>
           )}
-          {e.sage.value && (
+          {e.sage.value && tab !== 'branch' && (
             <Btn class="btn small" onClick={() => e.respec(tab === 'tree' ? 'skills' : 'mastery')}>
               {t(tab === 'tree' ? 'skills.refundAll' : 'economy.respec.mastery')}
             </Btn>
@@ -569,8 +642,18 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           {t('skills.respec.free')}
         </p>
       )}
-      <SageWay e={e} />
-      {tab === 'tree' ? <Tree e={e} c={c} tree={tree} left={left} /> : <Mastery e={e} c={c} />}
+      {(tab !== 'branch' || e.branches.value.main >= 0) && <SageWay e={e} />}
+      {tab === 'tree' && waits && (
+        <p class="respec-note" role="status" data-testid="branch-waits">
+          {t('skills.branch.waits')}{' '}
+          <Btn class="btn small" onClick={() => setTab('branch')}>
+            {t('skills.branch.choose')}
+          </Btn>
+        </p>
+      )}
+      {tab === 'tree' && <Tree e={e} c={c} tree={tree} left={left} />}
+      {tab === 'branch' && <BranchScreen e={e} c={c} tree={tree} />}
+      {tab === 'mastery' && <Mastery e={e} c={c} />}
     </section>
   );
 }
