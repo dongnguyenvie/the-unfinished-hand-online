@@ -8,7 +8,7 @@
 //!
 //! No allocation: statuses sit in the avatar's eight slots, and never push one of its own out.
 
-use rb_sim_content::combat::{StatusDef, StatusKind};
+use rb_sim_content::combat::{SkillDef, StatusDef, StatusKind};
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::StatusId;
 
@@ -24,6 +24,9 @@ pub const SLOW_MAX: f32 = 0.3;
 pub const HOLD_MAX_S: f32 = 0.6;
 /// Seconds after a hold in which no player's skill roots or stuns that player again.
 pub const HOLD_IMMUNE_S: f32 = 8.0;
+/// The most one blow, or one payout, of an opted-in skill takes of a player's full life: whatever the
+/// gear, no such skill kills a fresh player by itself.
+pub const BLOW_MAX: f32 = 0.4;
 
 /// The skill of `ctx` opted in: its statuses land on players.
 #[inline]
@@ -31,6 +34,19 @@ pub(crate) fn on(w: &ZoneWorld, ctx: &CastCtx) -> bool {
     w.db.skills
         .get(ctx.skill.index())
         .is_some_and(|d| d.players)
+}
+
+/// What one blow of skill `def` takes from avatar `b` at most: [`BLOW_MAX`] when it opted in.
+pub(crate) fn blow_max(w: &ZoneWorld, b: usize, def: &SkillDef) -> u32 {
+    if def.players {
+        share_max(w, b)
+    } else {
+        u32::MAX
+    }
+}
+
+fn share_max(w: &ZoneWorld, b: usize) -> u32 {
+    (w.avatars.life[b].max_hp * BLOW_MAX).max(1.0) as u32
 }
 
 /// What a player may put on a player: a slow, a root, a stun, damage over time and marks (a
@@ -201,23 +217,24 @@ fn consume(w: &mut ZoneWorld, ctx: &CastCtx, b: usize) {
 }
 
 /// A payout of avatar `a` on avatar `b`: `raw` damage, as a monster would take it before its
-/// resistance, at the payout scale of `pvp.json` and through the gate. It cannot crit, be dodged
+/// resistance, at the payout scale of `pvp.json`, up to [`BLOW_MAX`] and through the gate. It cannot crit, be dodged
 /// or blocked, and counts as damage over time. False when nothing landed.
 pub(crate) fn payout(w: &mut ZoneWorld, a: usize, b: usize, raw: f32, el: Element) -> bool {
     let landed = raw > 0.0 && pvp::can_damage(w, a, b);
     if landed {
         let scale = w.db.pvp.payout;
-        over_time(w, a, b, raw * scale, el);
+        let most = share_max(w, b);
+        over_time(w, a, b, raw * scale, el, most);
     }
     landed
 }
 
-fn over_time(w: &mut ZoneWorld, a: usize, b: usize, amount: f32, el: Element) {
+fn over_time(w: &mut ZoneWorld, a: usize, b: usize, amount: f32, el: Element, most: u32) {
     let vulnerable = w.avatars.statuses[b].has(w.keys.s.vulnerable);
     let resist = w.avatars.build[b].derived.resist.get(el);
     let amount = amount * (1.0 - resist) * if vulnerable { 1.2 } else { 1.0 };
     let flags = event_flags::FROM_AVATAR | event_flags::DOT;
-    pvp::land(w, a, b, status::dot_amount(amount), el, flags);
+    pvp::land(w, a, b, status::dot_amount(amount).min(most), el, flags);
 }
 
 /// One [`status::TICK`] of a status avatar `a` put on avatar `b`; `dot` is its element and
@@ -230,7 +247,7 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, b: usize, dot: Option<(Element, 
         return true;
     };
     let scale = w.db.pvp.dot;
-    over_time(w, a, b, raw * scale, el);
+    over_time(w, a, b, raw * scale, el, u32::MAX);
     // The tick may have ended a duel.
     pvp::can_damage(w, a, b)
 }

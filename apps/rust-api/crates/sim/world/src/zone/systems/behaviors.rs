@@ -872,7 +872,8 @@ pub(crate) fn hit_player(
     let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
     let tags = cast_tags(def, ctx.element, &mut tags);
-    let landed = pvp::hit_avatar(w, a, b, base, ctx.element, tags, ctx.more, ctx.crit);
+    let most = riders::blow_max(w, b, def);
+    let landed = pvp::hit_avatar_up_to(w, a, b, base, ctx.element, tags, ctx.more, ctx.crit, most);
     if !def.players || plain {
         return;
     }

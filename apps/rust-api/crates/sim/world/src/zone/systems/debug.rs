@@ -7,13 +7,17 @@
 //! bypass the rules a played game enforces. They are the e2e runner's way to put a character
 //! in any state in one call, never a game feature.
 
-use rb_sim_content::common::{MonsterRank, Rarity};
-use rb_sim_content::ids::{ItemBaseId, MaterialId, MonsterId};
+use rb_sim_content::common::{Attr, MonsterRank, Rarity};
+use rb_sim_content::ids::{BranchId, ItemBaseId, MaterialId, MonsterId, SkillId};
 
+use crate::rpg::branch::Branches;
 use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
 use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
+use crate::rpg::tree::{BAR_SIZE, build_tree};
+use crate::zone::systems::progression::ProgressOp;
 use crate::zone::systems::quests::engine;
 use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
+use crate::zone::systems::vendors::OpResult;
 use crate::zone::systems::{loot, progression, quests, respawn, skills, zones};
 use crate::zone::world::ZoneWorld;
 
@@ -149,6 +153,11 @@ pub enum DebugOp {
     },
     /// Level 1, empty bags, no quests, no gold, tier I: a new character of the same class.
     Reset,
+    /// A finished character of [`BUILDS`]: its branches, skill points, stat points and bar. It starts from a
+    /// respec and goes through the rules of play, so it is a build a player can have.
+    Build {
+        build: DebugName,
+    },
     /// Moves the game clock of this room by `ms` (negative: back). The room applies it.
     Warp {
         ms: i64,
@@ -359,6 +368,7 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             DebugOutcome::Done
         }
         DebugOp::Reset => reset(w, a),
+        DebugOp::Build { build } => apply_build(w, a, build.as_str()),
         // The room owns the clock.
         DebugOp::Warp { .. } => DebugOutcome::Refused("a room op"),
     }
@@ -587,6 +597,208 @@ fn reset(w: &mut ZoneWorld, a: usize) -> DebugOutcome {
     DebugOutcome::Done
 }
 
+/// A finished character: what a player of the branch would have at `level`.
+pub struct Build {
+    pub name: &'static str,
+    pub class: &'static str,
+    pub level: u8,
+    /// Main branch, second branch.
+    pub branches: [&'static str; 2],
+    /// Tree nodes and the ranks to learn, in an order the tree's gates allow.
+    pub learn: &'static [(&'static str, u8)],
+    /// The bar, the basic attack first.
+    pub bar: [&'static str; BAR_SIZE],
+}
+
+/// The level 60 Wardens, one for each branch.
+pub const BUILDS: &[Build] = &[
+    Build {
+        name: "warden-wall",
+        class: "warden",
+        level: 60,
+        branches: ["wall", "debt_ledger"],
+        learn: &[
+            ("bash", 5),
+            ("bash+", 1),
+            ("bash:b", 1),
+            ("toughskin", 3),
+            ("earthsplitter", 5),
+            ("earthsplitter+", 1),
+            ("earthsplitter:b", 1),
+            ("keep_door", 5),
+            ("keep_door+", 1),
+            ("keep_door:b", 1),
+            ("shieldwall", 5),
+            ("shieldwall+", 1),
+            ("wall_mortar", 1),
+            ("wall_echo", 1),
+            ("rally", 5),
+            ("rally+", 1),
+            ("laststand", 5),
+            ("laststand+", 1),
+            ("ironwill", 3),
+            ("shieldarm", 3),
+            ("heavyhand", 3),
+            ("stalwart", 3),
+            ("shieldwall:b", 1),
+            ("rally:a", 1),
+            ("laststand:a", 1),
+            ("unbroken", 1),
+        ],
+        bar: [
+            "bash",
+            "earthsplitter",
+            "keep_door",
+            "shieldwall",
+            "rally",
+            "laststand",
+        ],
+    },
+    Build {
+        name: "warden-ledger",
+        class: "warden",
+        level: 60,
+        branches: ["debt_ledger", "cinder_oath"],
+        learn: &[
+            ("debt_cut", 5),
+            ("debt_cut+", 1),
+            ("debt_cut:b", 1),
+            ("toughskin", 3),
+            ("reaping", 5),
+            ("reaping+", 1),
+            ("reaping:a", 1),
+            ("bloodletter", 3),
+            ("ledger_ink", 1),
+            ("whirl", 5),
+            ("whirl+", 1),
+            ("whirl:a", 1),
+            ("call_in", 5),
+            ("call_in+", 1),
+            ("ledger_swift", 1),
+            ("leap", 5),
+            ("leap+", 1),
+            ("page_ripper", 5),
+            ("page_ripper+", 1),
+            ("page_ripper:b", 1),
+            ("heavyhand", 3),
+            ("executioner", 3),
+            ("brute", 3),
+            ("call_in:b", 1),
+            ("leap:a", 1),
+            ("bloodrage", 1),
+        ],
+        bar: [
+            "debt_cut",
+            "reaping",
+            "whirl",
+            "call_in",
+            "leap",
+            "page_ripper",
+        ],
+    },
+    Build {
+        name: "warden-cinder",
+        class: "warden",
+        level: 60,
+        branches: ["cinder_oath", "wall"],
+        learn: &[
+            ("cinderstroke", 5),
+            ("cinderstroke+", 1),
+            ("cinderstroke:b", 1),
+            ("toughskin", 3),
+            ("pyreline", 5),
+            ("pyreline+", 1),
+            ("pyreline:a", 1),
+            ("emberoath", 3),
+            ("cinder_reach", 1),
+            ("hauling", 5),
+            ("hauling+", 1),
+            ("hauling:a", 1),
+            ("take_fire", 5),
+            ("take_fire+", 1),
+            ("cinder_stoke", 1),
+            ("brand", 5),
+            ("brand+", 1),
+            ("avalanche", 5),
+            ("avalanche+", 1),
+            ("avalanche:b", 1),
+            ("openveins", 3),
+            ("heavyhand", 3),
+            ("executioner", 3),
+            ("take_fire:b", 1),
+            ("brand:a", 1),
+            ("cinderoath", 1),
+        ],
+        bar: [
+            "cinderstroke",
+            "pyreline",
+            "hauling",
+            "take_fire",
+            "brand",
+            "avalanche",
+        ],
+    },
+];
+
+fn apply_build(w: &mut ZoneWorld, a: usize, name: &str) -> DebugOutcome {
+    let Some(b) = BUILDS.iter().find(|b| b.name == name) else {
+        return DebugOutcome::Unknown("build");
+    };
+    let db = w.db;
+    let class = w.avatars.sheet[a].class_id;
+    if db.classes.find(b.class) != Some(class.index()) {
+        return DebugOutcome::Refused("another class's build");
+    }
+    let [Some(main), Some(second)] = b.branches.map(|k| db.branches.find(k)) else {
+        return DebugOutcome::Unknown("branch");
+    };
+    let tree = build_tree(db, class);
+    progression::debug_calm(w, a);
+    progression::debug_set_level(w, a, b.level);
+    let sheet = &mut w.avatars.sheet[a];
+    sheet.branches = Branches::default();
+    sheet.bar = [None; BAR_SIZE];
+    progression::reset_tree(db, &tree, sheet);
+    let choose = ProgressOp::ChooseBranch {
+        npc: crate::zone::state::NONE,
+        main: BranchId(main as u16),
+        second: Some(BranchId(second as u16)),
+    };
+    if progression::run_op(w, a, choose).0 != OpResult::Ok {
+        return DebugOutcome::Refused("branches");
+    }
+    for &(key, ranks) in b.learn {
+        let Some(node) = tree.find(db, key) else {
+            return DebugOutcome::Unknown("tree node");
+        };
+        while w.avatars.sheet[a].tree.rank(node) < ranks {
+            if progression::run_op(w, a, ProgressOp::LearnSkill { node }).0 != OpResult::Ok {
+                return DebugOutcome::Refused("tree node");
+            }
+        }
+    }
+    for (slot, key) in b.bar.iter().enumerate() {
+        let op = ProgressOp::SetBar {
+            slot: slot as u8,
+            skill: db.skills.find(key).map(|s| SkillId(s as u16)),
+        };
+        if progression::run_op(w, a, op).0 != OpResult::Ok {
+            return DebugOutcome::Refused("bar");
+        }
+    }
+    // Two of three stat points on what the class hits with, the rest on life.
+    let points = w.avatars.sheet[a].stat_points;
+    let primary = db.classes.get(class.index()).map(|c| c.primary);
+    if let Some(attr) = primary {
+        let op = |attr, points| ProgressOp::SpendStat { attr, points };
+        let on_life = points / 3;
+        progression::run_op(w, a, op(attr, points - on_life));
+        progression::run_op(w, a, op(Attr::Vigor, on_life));
+    }
+    w.avatars.dirty[a] = true;
+    DebugOutcome::Done
+}
+
 #[cfg(test)]
 mod tests {
     use rb_sim_content::Content;
@@ -656,6 +868,32 @@ mod tests {
         );
         // A second op while that one is under way is refused; the first one lands.
         assert_eq!(apply(&mut w, i, &op), DebugOutcome::Refused("leaving"));
+    }
+
+    /// Each build is one a player can have: the rules of play take every step of it, no point is
+    /// left, and a join (which settles a tree and its bar) changes nothing.
+    #[test]
+    fn every_build_is_legal_and_spends_all_its_points() {
+        for b in BUILDS {
+            let (mut w, a) = one_hero();
+            let i = usize::from(a);
+            let Some(build) = DebugName::new(b.name) else {
+                panic!("{} is too long a name", b.name);
+            };
+            let op = DebugOp::Build { build };
+            assert_eq!(apply(&mut w, i, &op), DebugOutcome::Done, "{}", b.name);
+            let sheet = w.avatars.sheet[i];
+            assert_eq!(progression::skill_points(&sheet), 0, "{}", b.name);
+            assert_eq!(sheet.stat_points, 0, "{}", b.name);
+            assert!(sheet.bar.iter().all(Option::is_some), "{}", b.name);
+            let mut settled = sheet;
+            let tree = build_tree(w.db, sheet.class_id);
+            progression::reconcile_branches(w.db, &tree, &mut settled);
+            assert_eq!(settled.tree, sheet.tree, "{}", b.name);
+            assert_eq!(settled.bar, sheet.bar, "{}", b.name);
+            // Again over itself: the preset of a hero that already has one.
+            assert_eq!(apply(&mut w, i, &op), DebugOutcome::Done, "{}", b.name);
+        }
     }
 
     const NONE_SRC: u16 = crate::zone::state::NONE;

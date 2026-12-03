@@ -184,8 +184,14 @@ fn open_ground(t: &ZoneTerrain, cx: f32, cz: f32) -> (f32, f32) {
     panic!("no open ground near ({cx}, {cz})");
 }
 
+/// Joins with the tree and the bar of `s` as they are: the settling of a class with branches would
+/// leave a [`caster`] only the skills of its choice.
 fn join(w: &mut ZoneWorld, s: &CharacterSheet, (x, z): (f32, f32)) -> u16 {
-    w.join_avatar(s, x, z).expect("a free avatar slot")
+    let a = w.join_avatar(s, x, z).expect("a free avatar slot");
+    if w.avatars.sheet[usize::from(a)].tree != s.tree {
+        edit(w, a, |now| (now.tree, now.bar) = (s.tree, s.bar));
+    }
+    a
 }
 
 /// Joins beside the town's site NPC of `role` and gives the NPC's slot.

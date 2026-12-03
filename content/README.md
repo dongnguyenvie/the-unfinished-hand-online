@@ -121,7 +121,7 @@ or `resource_full` (format 33: the resource at its max, which a fill with `overf
 ### Class branches
 
 `branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
-rows there works without any of this, and all shipped classes are such.
+rows there works without any of this; the Warden has them, the other classes do not.
 
 ```json
 {
@@ -251,11 +251,11 @@ foe that has the status keeps the stronger of the two.
 **On players** (format 40, [mmo.md §15.13](../docs/specs/mmo.md)): a skill is damage only on another player, until its
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
-`taunt` and `freeze` never do. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
+`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
 `pvp.json` is `{ dot, payout, halve_healing }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
-**Class branch mechanics** (format 42, [mmo.md §15.14](../docs/specs/mmo.md)). No shipped row uses them. A share is 0 to 1,
+**Class branch mechanics** (format 42, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
 times are seconds, and every `coef…` is raised by ranks. Any of them may be changed by a `param` effect of a fork, passive or key.
 
 | Mechanic                                                      | Parameter                                    | Meaning                                                                                                                                                              |

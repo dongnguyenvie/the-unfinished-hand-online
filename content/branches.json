@@ -1,1 +1,82 @@
-[]
+[
+  {
+    "id": "wall",
+    "class": "warden",
+    "basic": "bash",
+    "first": "shieldwall",
+    "resource_rules": [
+      {
+        "on_hurt": {
+          "per_pct": 1.2
+        }
+      },
+      {
+        "on_soak": {
+          "per_pct": 0.6
+        }
+      },
+      {
+        "decay": {
+          "after": 6,
+          "per_s": 4
+        }
+      },
+      {
+        "on_spend": {
+          "barrier": 0.001,
+          "duration": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "debt_ledger",
+    "class": "warden",
+    "basic": "debt_cut",
+    "first": "reaping",
+    "resource_rules": [
+      {
+        "on_hurt": {
+          "per_pct": 1.2
+        }
+      },
+      {
+        "decay": {
+          "after": 6,
+          "per_s": 4
+        }
+      },
+      {
+        "on_spend": {
+          "barrier": 0.001,
+          "duration": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "cinder_oath",
+    "class": "warden",
+    "basic": "cinderstroke",
+    "first": "pyreline",
+    "resource_rules": [
+      {
+        "on_hurt": {
+          "per_pct": 0.6
+        }
+      },
+      {
+        "decay": {
+          "after": 6,
+          "per_s": 4
+        }
+      },
+      {
+        "on_spend": {
+          "barrier": 0.001,
+          "duration": 4
+        }
+      }
+    ]
+  }
+]

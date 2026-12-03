@@ -85,16 +85,19 @@ export function settled(
   return out;
 }
 
-/** Points learned now that `to` would give back. */
+/** Points that going from `now` to `to` gives back. A main branch's basic has one rank that cost none. */
 export function pointsBack(
   t: BranchTables,
   tree: readonly Node[],
   ranks: readonly number[],
+  now: BranchChoice,
   to: BranchChoice,
   level: number,
 ): number {
+  const free = (c: BranchChoice): number => (c.main >= 0 ? 1 : 0);
   const after = settled(t, tree, ranks, to, level);
-  return after.reduce((sum, r, i) => sum + Math.max(0, (ranks[i] ?? 0) - r), 0);
+  const less = after.reduce((sum, r, i) => sum + (ranks[i] ?? 0) - r, 0);
+  return Math.max(0, less - free(now) + free(to));
 }
 
 /** Filling an empty place is free and can be done anywhere; replacing a branch needs a sage and the respec price. */

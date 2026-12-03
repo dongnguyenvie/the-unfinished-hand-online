@@ -82,6 +82,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `clearDrops`            |                                                         | the hero's drops off the ground (`pnpm perf:bench`'s boss fight)               |
 | `ageDrops`              |                                                         | the hero's drops are in their last half minute: expiring, their label blinks (issue 306) |
 | `reset`                 |                                                         | level 1, empty bags, no quests, no gold, tier I                                |
+| `build`                 | `build`                                                 | a finished character by name (`BUILDS` in the sim's `systems/debug.rs`): level, branches, skill and stat points, bar, through the rules of play |
 | `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
 
 Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). An op is fire-and-forget:
@@ -92,7 +93,29 @@ room's sim: it does not follow the hero into the next zone, so a flow that fight
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
-chapter 3, world tier 3, equipped epic gear, 50 000 gold).
+chapter 3, world tier 3, equipped epic gear, 50 000 gold); `warden-wall`, `warden-ledger`, `warden-cinder` (the same hero with
+the op `build` of that name: a level 60 Warden of the branch with all its points spent, the key passive and six skills on the bar;
+of another class only the gear and level).
+
+To play one by hand: start a stack that stays up (about 20 s once built). It prints the web and the API address.
+
+```sh
+E2E_ONLY='Level 14' pnpm e2e warden-branches --keep
+```
+
+Open `http://localhost:<web port>/play/?api=http://127.0.0.1:<api port>/v1`, choose to sign in with a code, as `me@example.test`,
+make a Warden and enter the game. Then:
+
+```sh
+API=http://127.0.0.1:<api port>; MAIL=me@example.test
+curl "$API/debug/otp?email=$MAIL"                                  # the sign-in code, after asking for one on the page
+ID=$(curl -s "$API/debug/characters?email=$MAIL" | jq -r '.characters[0].id')
+curl -X POST "$API/debug/characters/$ID/preset/warden-ledger"      # or warden-wall, warden-cinder; again as often as you like
+curl -X POST "$API/debug/characters/$ID/op/teleport" -H 'content-type: application/json' -d '{"x":90,"z":60}'   # out of the town
+curl -X POST "$API/debug/characters/$ID/op/spawn" -H 'content-type: application/json' -d '{"monster":"cragling","level":60,"count":8}'
+```
+
+Afterwards stop `rb_bin_api`, `rb_bin_game` and vite, and remove the two `rbe2e-*` containers it named.
 
 ## `window.__debug` (web, `VITE_DEBUG_TOOLS=1`)
 
@@ -233,6 +256,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `auth-phone` | the sign-in card and the hero cards on the **production web build**, held sideways at 844x390 and 667x375 (touch), upright at 390x844 (the phone's own layout, no tap before the card) and on a 1280x720 desktop: Sign in, Create account (username, email), the code steps, Forgot password, the realm, create and hero cards; each card measured (fits or scrolls, inputs 16 px, taps 40 px) in a table in the report |
 | `sage-panel` | the Sage's panel (a click on Alder): the three rows, a skill refund through the tree and back, an attribute reset with its confirm, desktop and 390x844, Show the way from the skill tree (a pin on Alder), and from another zone (the guide walk to the nearest sage's zone) |
 | `skill-trees` | one hero per class, all six (Cyborg refused, then unlocked by the kit): K, a point spent by clicks, the class’s mastery boards |
+| `warden-branches` | the Warden's branches (class-branches.md): read at 14, the Wall chosen at 15 by clicks, then the Debt Ledger and the Cinder Oath at the sage, free; with each six slots filled and every skill used on elites; level 30 with Avalanche, a paid change, Page-Ripper, two skills borrowed and a third refused; a reload; the three level 60 presets |
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
 | `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |
 | `cutscenes`  | the opening beats by Space, Next and Escape; the hero stands; a beat passing by itself with the camera on its place; Skip in Vietnamese |

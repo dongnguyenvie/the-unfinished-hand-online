@@ -211,7 +211,7 @@ export const vi: SiteText = {
   },
   classes: {
     title: 'Sáu hệ nhân vật',
-    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 18 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
+    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 22 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
     role: 'Vai trò',
     resource: 'Tài nguyên',
     primary: 'Thuộc tính chính',
@@ -219,6 +219,10 @@ export const vi: SiteText = {
     offhand: 'Tay phụ',
     none: 'Không có',
     starts: 'Kỹ năng ban đầu',
+    trunk: 'Thân chung, nhánh nào cũng có',
+    branches: 'Các nhánh',
+    branchesNote:
+      'Đến cấp 15, mỗi nhân vật chọn một nhánh chính. Trước đó có thể dùng thử các kỹ năng đầu của cả ba nhánh. Ngoài ra còn được mượn tối đa hai kỹ năng của một nhánh phụ.',
     signature: 'Tuyệt Kỹ',
     allSkills: 'Toàn bộ cây kỹ năng',
     locked: 'Chưa mở cho người chơi: hiện Cyborg vẫn là một bí mật của cốt truyện.',

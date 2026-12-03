@@ -61,7 +61,9 @@ pub(super) fn status_id(key: &str) -> StatusId {
     StatusId(db().statuses.find(key).unwrap() as u16)
 }
 
-/// A level 50 hero with every skill of its class at rank 1, `skill` in bar slot 1.
+/// A level 50 hero with every skill of its class at rank 1, `skill` in bar slot 1 and its branch, if it
+/// has one, as the main branch. The tree is put on after it joined, so the other branches' skills are
+/// learned too, which no choice would leave.
 pub(super) struct Hero {
     pub(super) w: ZoneWorld,
     slot: u16,
@@ -103,7 +105,9 @@ impl Hero {
         s.bar = [None; BAR_SIZE];
         s.bar[0] = Some(db.classes.get(class.index()).unwrap().start[0]);
         s.bar[1] = Some(skill);
+        s.branches.main = db.skills.get(skill.index()).unwrap().branch;
         let a = w.join_avatar(&s, AT.0, AT.1).unwrap();
+        w.set_sheet(a, &s);
         Self { w, slot: a }
     }
 

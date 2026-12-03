@@ -138,7 +138,8 @@ function changeRows(c: ContentText, tree: readonly TreeNode[], ranks: readonly n
   const seen = new Set<string>();
   for (const fx of nodeChanges(node)) {
     if (fx.kind === 'param') {
-      if (seen.has(fx.key)) continue;
+      // A brace shelters as long as it holds: its `shelter` is a switch, not a time, and `allies` says the rest.
+      if (seen.has(fx.key) || (fx.key === 'shelter' && content.SKILL_INFO[node.id]?.[2] === 'brace')) continue;
       seen.add(fx.key);
       rows.push({
         name: t(`skills.param.${fx.key}` as MessageKey),

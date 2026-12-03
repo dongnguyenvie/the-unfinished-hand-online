@@ -211,7 +211,7 @@ export const en = {
   },
   classes: {
     title: 'The six classes',
-    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 18 skills on its skill tree, of which six go on your keys.',
+    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 22 skills on its skill tree, of which six go on your keys.',
     role: 'Role',
     resource: 'Resource',
     primary: 'Main attribute',
@@ -219,6 +219,10 @@ export const en = {
     offhand: 'Off-hand',
     none: 'None',
     starts: 'Starts with',
+    trunk: 'Trunk, for every branch',
+    branches: 'Branches',
+    branchesNote:
+      'At level 15 a hero chooses one branch as its own. Until then the first skills of all three can be tried. It may also borrow up to two skills from a second one.',
     signature: 'Ultimate skills',
     allSkills: 'The whole skill tree',
     locked: 'Not open to players yet: the Cyborg is a story secret for now.',

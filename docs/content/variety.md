@@ -420,9 +420,9 @@ passive and the class's own board. The shared boards are open to all.
 
 | Class       | Build                 | Core of it                                                                    |
 | ----------- | --------------------- | ----------------------------------------------------------------------------- |
-| Warden      | Red Ledger (bleed)    | Strike (Gash), Reaping; Open Veins; The Red Oath                              |
-| Warden      | Cinder Oath (fire)    | Cinder Stroke, Pyre Line; Ember Oath; key passive Cinder Oath                 |
-| Warden      | Wall (tank, control)  | Shield Wall, Gather the Line; Shield Arm; The Unbroken Vow                    |
+| Warden      | Debt Ledger (branch)  | Write It Down, Reaping, Call It In; Bloodletter; key passive Bloodrage; The Red Oath |
+| Warden      | Cinder Oath (branch)  | Cinder Stroke, Pyre Line, Take Up the Fire; Ember Oath; key passive Cinder Oath |
+| Warden      | The Wall (branch)     | Shield Bash, Keep the Door, Earthsplitter; Shield Arm; key passive Unbroken; The Unbroken Vow |
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
 | Emberwright | Frost                 | Ice Lance (Rime) with the older frost skills; Rime Reader; Rime Note, Frost Flower |
 | Emberwright | Storm                 | Call the Storm, Static Margin; Live Wire; key passive Living Storm            |
@@ -446,7 +446,8 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Warden (6 new)
 
-Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--hộ-vệ)); the table keeps the other five.
+The numbers when they were added. Gash became Strike's first fork (#260) and went with the branches (#403), which changed all
+five others: `content/skills.json` has today's ([class-branches.md](class-branches.md#the-warden-as-built)).
 
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
@@ -558,7 +559,7 @@ Reading the numbers:
 
 | Class | New passives (3 ranks each) | New key passives |
 |---|---|---|
-| Warden | Ember Oath (+8% Fire damage per rank); Open Veins (+8% damage over time per rank); Shield Arm (+3% block chance per rank) | Cinder Oath: Your melee hits have a 30% chance to set foes Burning for 40% of the blow. |
+| Warden | Ember Oath (+8% Fire damage per rank); Open Veins, now Slow Embers (+8% damage over time per rank); Shield Arm (+3% block chance per rank) | Cinder Oath: Your melee hits have a 30% chance to set foes Burning for 40% of the blow. |
 | Emberwright | Live Wire (+3% critical chance per rank); Ashfall (+8% damage over time per rank); Rime Reader (+10% damage to Chilled foes per rank) | Living Storm: Storm damage is 20% higher (×), and you have +8% critical chance. |
 | Strider | Umbral (+10% Shadow damage per rank); Snarecraft (+8% area damage per rank) | Night Walker: Shadow damage is 20% higher (×). Evading grants Ambush. |
 | Cyborg | Ensemble (+25% Mastery skill damage per rank) | — |
