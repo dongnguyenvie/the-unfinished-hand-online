@@ -12,6 +12,7 @@
 //   --seams=1                 rows of the picture that a held frame of the mesh world leaves wrong (must be 0)
 //   --cold=<runs>             a cold start of each path in turn, a fresh browser profile each: ms until the programs are
 //                             linked and for the first frame. Every shader's PI gets a salt, so nothing below Chrome has it
+//   --browser=webkit          Playwright's WebKit, headless (default: the installed Chrome, headed)
 //   --json=<file>             the times as JSON
 /* global document, window, WebGL2RenderingContext -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { chromium } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 import { createServer } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,6 +30,17 @@ const list = (v, d) => (v ?? d).split(',').filter(Boolean);
 const [width, height] = (args.size ?? '1600x900').split('x').map(Number);
 const out = resolve(repo, args.out ?? '.local/world/shots');
 const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
+
+/** A browser on a profile folder. WebKit headless: macOS halves a headed window's frame rate after a while. */
+const launch = (dir, options) =>
+  args.browser === 'webkit'
+    ? webkit.launchPersistentContext(dir, options)
+    : chromium.launchPersistentContext(dir, {
+        channel: 'chrome',
+        headless: false,
+        args: ['--disable-background-timer-throttling'],
+        ...options,
+      });
 
 process.env.VITE_DEBUG_TOOLS = '1';
 const server = await createServer({
@@ -40,22 +52,12 @@ const server = await createServer({
 await server.listen();
 const base = server.resolvedUrls.local[0];
 const profile = mkdtempSync(join(tmpdir(), 'world-bench-'));
-const context = await chromium.launchPersistentContext(profile, {
-  channel: 'chrome',
-  headless: false,
-  args: ['--disable-background-timer-throttling'],
-  viewport: { width, height },
-  deviceScaleFactor: Number(args.dpr ?? 1),
-});
+const context = await launch(profile, { viewport: { width, height }, deviceScaleFactor: Number(args.dpr ?? 1) });
 const results = [];
 /** One cold start: its own browser and profile. */
 const coldStart = async (graphics, path, salt) => {
   const dir = mkdtempSync(join(tmpdir(), 'world-cold-'));
-  const c = await chromium.launchPersistentContext(dir, {
-    channel: 'chrome',
-    headless: false,
-    viewport: { width, height },
-  });
+  const c = await launch(dir, { viewport: { width, height } });
   try {
     const page = c.pages()[0] ?? (await c.newPage());
     await page.addInitScript((n) => {
