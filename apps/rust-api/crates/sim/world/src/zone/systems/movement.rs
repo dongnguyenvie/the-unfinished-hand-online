@@ -7,7 +7,7 @@ use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
 use crate::zone::systems::{
-    behaviors, combat, monster_ref_live, mounts, run_cast, skills, status, stride,
+    behaviors, combat, footwork, monster_ref_live, mounts, run_cast, skills, status, stride,
 };
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
@@ -209,6 +209,7 @@ pub fn run(p: &mut ZoneWorld) {
             .is_some_and(|c| c.t < c.hit_at + run_cast::AFTER_HIT);
         let slow = run_cast::step(p, a, casting);
         if behaviors::run_dash(p, a) {
+            footwork::moved(p, a, 0.0);
             let mv = p.avatars.mv[a];
             visit_sites(p, a, mv.x, mv.z);
             continue;
@@ -236,7 +237,9 @@ pub fn run(p: &mut ZoneWorld) {
             step_avatar(&p.terrain, mv, &input, dt)
         };
         let (x, z) = (mv.x, mv.z);
-        stride::run(p, a, if ride > 1.0 { 0.0 } else { moved });
+        let walked = if ride > 1.0 { 0.0 } else { moved };
+        stride::run(p, a, walked);
+        footwork::moved(p, a, walked);
         // Face the target while in reach (`dampAngle(.., 18, dt)`).
         if let Some(t) = act.target
             && act.cast.is_none()

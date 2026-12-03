@@ -9,7 +9,9 @@ use rb_sim_math::{TAU, cos, exp, len2, sin, sqrt};
 use crate::rpg::rng_chance;
 use crate::zone::state::{AiState, NONE, THREAT_SLOTS};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, combat, pets, spawner, specials, status};
+use crate::zone::systems::{
+    avatar_fair, combat, openings, pets, spawner, specials, status, tether,
+};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, telegraph_shape};
 
 /// When the basic attack lands, as a fraction of its action (`HIT_AT`).
@@ -467,6 +469,8 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     Some((_, None)) => None,
                     None => pets::monster_pet(w, m, target),
                 };
+                // One a tether set on its neighbour goes there, past who it fought.
+                let pet = tether::goal(w, m).or(pet);
                 let p = w.monsters.pos[m];
                 let ai = w.monsters.ai[m];
                 let from_home = sqrt(len2(p.x - ai.hx, p.z - ai.hz));
@@ -534,7 +538,9 @@ fn step(w: &mut ZoneWorld, m: usize) {
                 let target = w.monsters.ai[m].target;
                 let p = w.monsters.pos[m];
                 let ai = w.monsters.ai[m];
-                if ai.on_pet && ai.pet != 0 {
+                if let Some((x, z, _)) = tether::goal(w, m) {
+                    face = Some((x - p.x, z - p.z, 9.0));
+                } else if ai.on_pet && ai.pet != 0 {
                     if let Some(x) = w.pets.get(usize::from(ai.pet - 1)) {
                         face = Some((x.x - p.x, x.z - p.z, 9.0));
                     }
@@ -553,6 +559,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     combat::maul(w, m);
                 }
                 if end {
+                    openings::blow_over(w, m);
                     let roll = 0.8 + w.rng_ai.next_f32() * 0.4;
                     let ai = &mut w.monsters.ai[m];
                     ai.action = false;
@@ -572,6 +579,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                 dx = sx;
                 dz = sz;
                 if done {
+                    openings::blow_over(w, m);
                     let mul = if info.boss() {
                         0.45
                     } else if info.elite() {

@@ -341,7 +341,7 @@ impl ZoneSim {
         w[2] = e.rift_end;
         let p = &o.pets;
         let w = &mut self.owner[ZONE_OWNER_PETS as usize..];
-        w[0] = u32::from(p.order) | (u32::from(p.slots) << 8);
+        w[0] = u32::from(p.order) | (u32::from(p.slots) << 8) | (u32::from(p.formation) << 16);
         for (i, e) in p.entries.iter().enumerate().take(PET_ENTRIES) {
             w[1 + i * 3] = u32::from(e.id) | (u32::from(e.pet) << 16);
             w[2 + i * 3] = u32::from(e.hp) | (u32::from(e.bond) << 8);

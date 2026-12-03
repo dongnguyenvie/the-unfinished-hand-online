@@ -30,6 +30,14 @@ static SHIPPED: LazyLock<Content> = LazyLock::new(|| {
 });
 
 static OPTED: LazyLock<ContentDb> = LazyLock::new(|| fixture(false));
+/// The shipped content with no skill opted in.
+static PLAIN: LazyLock<ContentDb> = LazyLock::new(|| {
+    let mut db = SHIPPED.db.clone();
+    let mut rows = db.skills.rows().to_vec();
+    rows.iter_mut().for_each(|s| s.players = false);
+    db.skills = Table::new(rows);
+    db
+});
 static HALVED: LazyLock<ContentDb> = LazyLock::new(|| fixture(true));
 
 fn fixture(halve_healing: bool) -> ContentDb {
@@ -189,7 +197,7 @@ fn a_skill_that_did_not_opt_in_is_damage_only() {
         assert!(branched, "{}", s.key);
     }
     assert!(!db.pvp.halve_healing);
-    let mut w = field(db, 2);
+    let mut w = field(&PLAIN, 2);
     let at = w.avatars.mv[B];
     cast(&mut w, A, B, "twincut", &ALL);
     assert!(w.avatars.life[B].hp < w.avatars.life[B].max_hp, "the blow");

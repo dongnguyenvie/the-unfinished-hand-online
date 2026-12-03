@@ -22,9 +22,11 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
+use crate::zone::systems::footwork::{self, Foot};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::laid::Laid;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
+use crate::zone::systems::openings::{self, Openings};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::rods::{self, Crossings};
 use crate::zone::systems::shell::Shells;
@@ -32,6 +34,7 @@ use crate::zone::systems::soak::{self, Brace};
 use crate::zone::systems::stride::Strides;
 use crate::zone::systems::switches::{self, SwitchState};
 use crate::zone::systems::tally::{self, Tally};
+use crate::zone::systems::tether::{self, Tethers};
 use crate::zone::systems::wave::Waves;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
@@ -214,6 +217,8 @@ pub(crate) struct CastCtx {
     pub partner: Partner,
     /// The part of `more` the resource this cast read bought (Scholiast).
     pub ink: f32,
+    /// The number of the caster's cast, which its blows on one foe share an opening by; 0: none.
+    pub serial: u32,
 }
 
 impl CastCtx {
@@ -343,6 +348,14 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Soldier formations and erase (`formations`, P8).
+    formation => "formation", wall_tough => "wallTough", wall_anchor => "wallAnchor",
+    wall_taunt => "wallTaunt", wall_taunt_dur => "wallTauntDur",
+    wall_taunt_every => "wallTauntEvery", wall_break => "wallBreak",
+    volley_every => "volleyEvery", volley_focus => "volleyFocus", volley_cost => "volleyCost",
+    volley_min => "volleyMin",
+    erase => "erase", erase_gen => "eraseGen", erase_sketch => "eraseSketch",
+    erase_sketch_cap => "eraseSketchCap", erase_heal => "eraseHeal",
     // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier
     // (`shell`).
     rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
@@ -371,6 +384,35 @@ skill_keys! {
     lay_doses => "layDoses", lay_dose_range => "layDoseRange",
     // The Breath a laid thing holds back (`switches`, `reserve_trap`).
     cross_back => "crossBack", spring_held => "springHeld",
+    // Footwork (`footwork`), the returning missile and openings (`openings`).
+    still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
+    return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
+    open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
+    slip => "slip",
+    // What forks hang on them (`returning`, `openings::forks`).
+    still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",
+    focus_next => "focusNext", veil_dur => "veilDur", open_next => "openNext",
+    open_ready => "openReady", open_ready_every => "openReadyEvery",
+    open_ready_max => "openReadyMax", open_back => "openBack",
+    open_back_safe => "openBackSafe", slip_foes => "slipFoes", slip_ready => "slipReady",
+    slip_open => "slipOpen", slip_idle => "slipIdle", returns => "returns",
+    return_still => "returnStill", return_per_s => "returnPerS", return_max => "returnMax",
+    // The tethers (`tether`).
+    tether => "tether", tether_break => "tetherBreak", tether_pvp_break => "tetherPvpBreak",
+    tether_slack => "tetherSlack", tether_pull => "tetherPull", tether_count => "tetherCount",
+    tether_less => "tetherLess", tether_slow => "tetherSlow", tether_near => "tetherNear",
+    tether_share => "tetherShare", tether_leap => "tetherLeap", on_tether => "onTether",
+    set_on => "setOn", set_on_every => "setOnEvery", set_on_blow => "setOnBlow",
+    tether_ally => "tetherAlly", tether_splash => "tetherSplash",
+    tether_splash_range => "tetherSplashRange", tether_splash_foes => "tetherSplashFoes",
+    // What upgrade forks change of the tethers.
+    tether_reach => "tetherReach", tether_one_way => "tetherOneWay", tether_hit => "tetherHit",
+    tether_hit_max => "tetherHitMax", tether_tangle => "tetherTangle",
+    tether_turn => "tetherTurn", tether_over => "tetherOver", tether_pass => "tetherPass",
+    tether_gather => "tetherGather", tether_gather_max => "tetherGatherMax",
+    tether_keep_turn => "tetherKeepTurn", set_on_pack => "setOnPack",
+    set_on_pack_range => "setOnPackRange", set_on_snap => "setOnSnap",
+    set_on_blow_mul => "setOnBlowMul",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -615,6 +657,8 @@ pub struct Skills {
     pub(crate) paths: Vec<Path>,
     /// What each avatar's Barrier and brace soaked.
     pub(crate) soaked: Vec<Rewind>,
+    pub(crate) footwork: Vec<Foot>,
+    pub(crate) openings: Openings,
     /// What each avatar wrote on its foes.
     pub(crate) tallies: Vec<Tally>,
     /// The avatars somebody wrote on, by slot bit (set by `tally::run`).
@@ -628,6 +672,8 @@ pub struct Skills {
     pub(crate) laid: Laid,
     /// The Barriers that burst.
     pub(crate) shells: Shells,
+    /// Lines from avatars to foes and companions.
+    pub(crate) tethers: Tethers,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -683,6 +729,8 @@ impl Skills {
             rewind: vec![Rewind::EMPTY; max_avatars],
             paths: vec![Path::EMPTY; max_avatars],
             soaked: vec![Rewind::EMPTY; max_avatars],
+            footwork: vec![Foot::EMPTY; max_avatars],
+            openings: Openings::new(max_avatars),
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
@@ -690,6 +738,7 @@ impl Skills {
             crossings: Crossings::new(max_avatars),
             laid: Laid::new(max_avatars),
             shells: Shells::new(max_avatars),
+            tethers: Tethers::new(max_avatars),
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -788,6 +837,13 @@ impl Skills {
         self.marks.hash(h);
         self.laid.hash(h);
         self.shells.hash(h);
+        for (f, used) in self.footwork.iter().zip(used) {
+            if *used {
+                f.hash(h);
+            }
+        }
+        self.openings.hash(h);
+        self.tethers.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -796,6 +852,7 @@ impl Skills {
             h.f32(s.x);
             h.f32(s.z);
             h.f32(s.left);
+            h.f32(s.back.turn);
         }
         for b in &self.blasts {
             h.f32(b.x);
@@ -968,6 +1025,8 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     w.skills.tallies[a] = Tally::EMPTY;
+    footwork::reset(w, a);
+    openings::clear(w, a);
     w.skills.switches[a] = SwitchState::default();
     branch_reset(w, a);
     placed::put(w, a);
@@ -981,8 +1040,10 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.soaked[a as usize] = Rewind::EMPTY;
     w.skills.switches[a as usize] = SwitchState::default();
     tally::leave(w, a);
+    openings::clear(w, usize::from(a));
     placed::leave(w, a as usize);
     branch_reset(w, a as usize);
+    tether::leave(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -1010,8 +1071,11 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     tally::on_fall(w, a);
+    footwork::reset(w, a);
+    openings::fell(w, a);
     branch_reset(w, a);
     placed::put(w, a);
+    tether::interrupt(w, a);
 }
 
 /// What rods, laid things and a bursting Barrier keep of avatar `a` is over.
@@ -1143,8 +1207,11 @@ pub(crate) fn engage_range(w: &ZoneWorld, a: usize) -> f32 {
             .get(usize::from(slot))
             .copied()
             .flatten()
-            .and_then(|id| w.db.skills.get(id.index()))
-            .map(|d| d.range)
+            .and_then(|id| {
+                let more = w.avatars.build[a].skill(id);
+                let more = more.map_or(0.0, |s| tether::longer(w, &s.params));
+                w.db.skills.get(id.index()).map(|d| d.range + more)
+            })
     };
     range
         .or_else(|| combat::basic_skill(w, a).map(|(_, d)| d.range))
@@ -1154,9 +1221,10 @@ pub(crate) fn engage_range(w: &ZoneWorld, a: usize) -> f32 {
 /// A cast command (`controls.useSlot`): an enemy skill out of range walks in first, a cast
 /// during a wind-up waits in the buffer.
 fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
-    let Some((_, def, _)) = skill_in_slot(w, a, req.slot) else {
+    let Some((_, def, params)) = skill_in_slot(w, a, req.slot) else {
         return;
     };
+    let range = def.range + tether::longer(w, &params);
     let target = req
         .target
         .filter(|&t| valid_target(w, a, t))
@@ -1164,7 +1232,7 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
     if def.targeting == rb_sim_content::combat::Targeting::Enemy
         && let Some(t) = target
         && distance_to(w, a, t.slot as usize)
-            > def.range + w.monsters.info[t.slot as usize].radius + 0.3
+            > range + w.monsters.info[t.slot as usize].radius + 0.3
     {
         let act = &mut w.avatars.act[a];
         act.target = Some(t);
@@ -1419,6 +1487,7 @@ pub(crate) fn free_ctx(w: &ZoneWorld, a: u16, skill: SkillId, aim: Aim) -> Optio
         pierce: before.pierce,
         partner: Partner::None,
         ink: 0.0,
+        serial: 0,
     })
 }
 
@@ -1481,10 +1550,16 @@ fn cast(
         };
         (partner, aim) = found;
     }
+    openings::through(w, a, def, &mut params, &mut aim);
     // A pounce with no foe or no companion to leap is not cast.
     if pets::pounce_needs_target(w, a, def, &params, &aim) {
         return false;
     }
+    // Nor is a tether with nobody to hold, or a leap along no line; some casts aim along one.
+    let Some(along) = tether::ready(w, a, def, &mut params, aim) else {
+        return false;
+    };
+    aim = along;
     // A reading with nothing written is not cast either.
     if glyphs::only_reads(def, &params, &k)
         && !glyphs::has_glyphs_in(w, a, params.get(k.read_reach).unwrap_or(0.0))
@@ -1504,7 +1579,8 @@ fn cast(
         .map_or(def.element, |s| s.element);
     // The throttle reads the resource before this cast pays.
     let slow = resource::cast_slow(w, a);
-    let before = resource::before(w, a, def, element);
+    let mut before = resource::before(w, a, def, element);
+    footwork::fire(w, a, def, &params, &mut before);
     // A beam that vents over its ticks splits by what it is about to take.
     let beam_vent = if params.get(k.rime).unwrap_or(0.0) > 0.0 {
         resource::ventable(w, a, &params, &k)
@@ -1539,6 +1615,7 @@ fn cast(
         + switches::vent_boost(w, a, element)
         + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
         - switches::same_element_less(w, a, element, &params, &k);
+    let more = more + footwork::still_more(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;
@@ -1558,6 +1635,7 @@ fn cast(
         pierce: pierce.max(before.pierce),
         partner,
         ink: per_unit,
+        serial: openings::next_cast(w, a),
     };
     if def.category == SkillCategory::Basic
         && let Some(word) = Word::of_basic(def.element)
@@ -1593,6 +1671,7 @@ fn cast(
     let invuln = ctx.val(k.invuln);
     let l = &mut w.avatars.life[a];
     l.invuln = l.invuln.max(invuln);
+    openings::slip(w, &ctx);
 
     let mv = w.avatars.mv[a];
     w.events.push(
@@ -1664,6 +1743,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     s.evade_cd = evade_cooldown(left, w.dt);
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(EVADE_INVULN);
+    openings::evaded(w, a);
     let mv = w.avatars.mv[a];
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Evade, a as u16, NONE)

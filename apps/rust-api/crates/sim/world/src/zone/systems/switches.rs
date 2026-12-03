@@ -21,7 +21,7 @@ use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::systems::skills::{self, SkillKeys};
-use crate::zone::systems::{combat, pets, placed, resource};
+use crate::zone::systems::{combat, formations, placed, resource};
 use crate::zone::world::ZoneWorld;
 
 /// Long status duration used while Overheat holds until opened or life drops.
@@ -93,7 +93,7 @@ pub(crate) fn reserved(w: &ZoneWorld, a: usize) -> f32 {
                 total += count_laid(w, a, true) as f32 * reserve;
             }
             ResourceRule::ReserveSoldier { reserve, .. } if reserve > 0.0 => {
-                total += count_live_soldiers(w, a) as f32 * reserve;
+                total += formations::standing_soldiers(w, a) as f32 * reserve;
             }
             _ => {}
         }
@@ -126,7 +126,7 @@ pub(crate) fn hold_decay(w: &ZoneWorld, a: usize) -> bool {
                 ..
             }
         )
-    }) && count_live_soldiers(w, a) > 0
+    }) && formations::standing_soldiers(w, a) > 0
 }
 
 /// What avatar `a` has down: traps, `laid` zones and cords; with `holding` not the cords that
@@ -147,15 +147,6 @@ fn count_laid(w: &ZoneWorld, a: usize, holding: bool) -> usize {
         .filter(|z| z.ctx.owner == owner && !z.trail && z.ctx.val(laid) > 0.0)
         .count();
     traps + zones + placed::cords(w, a, holding)
-}
-
-fn count_live_soldiers(w: &ZoneWorld, a: usize) -> usize {
-    (0..pets::SKETCH_SLOTS)
-        .filter(|&j| {
-            let pet = &w.pets.list[w.pets.sketch_slot(a, j)];
-            pet.live() && pet.soldier.is_some()
-        })
-        .count()
 }
 
 /// Enforces `ReserveTrap::max` before laying a new trap or `laid` zone: removes the oldest.

@@ -2663,6 +2663,20 @@ any way.
 **Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another
 status. Two such statuses run at once at most. A free shot is no cast: no resource, cooldown or triggers of one. Nothing is sent for it.
 
+**Tethers** (`systems/tether.rs`, P7; parameters in [content/README.md](../../content/README.md), format 45): per avatar up to 5
+lines to foes and one shared line to its own companion, in fixed arrays. A line ends when it is stretched too far, after its time,
+when its drain cannot be paid, and when either end dies, leaves, changes zone, gets up again, or the monster gives up and walks
+home; a line to a player also when `pvp::can_damage` shuts.
+
+- *Hooking:* a monster only when the caster or their party is its target or on its threat table, never an idle one; in range and
+  in clear line. A player only with `players` in the row.
+- *Drag:* a monster farther than the line is long is pulled after the holder, elites at half speed, round walls and never past its
+  leash. Bosses and Stonehide are not moved. A player is only slowed, through the riders.
+- *Share:* a blow (not damage over time or a cloud tick) on the caster or the companion gives its part to the other, after the
+  receiver's defences and past them for the other.
+- *Turn:* `miraged`, and the foe drops its swing and walks to the neighbour it was set on (within 6 m), whoever it fought. As any
+  Miraged monster it harms others only with basic attacks.
+
 **The wire** (`ZONE_WIRE_FINGERPRINT` …0020, no new message):
 
 | What | To whom | Bytes |
@@ -2671,6 +2685,11 @@ status. Two such statuses run at once at most. A free shot is no cast: no resour
 | Mark | every client within 64 m of its start, whoever the owner is: event 50 `Placed` | 22 (28 when it is the tick's only event) when laid or taken up, and again every 2 s while it lies (11 B/s), for who comes near and for a lost frame |
 
 | Running cast | its caster: after the tally in `PURSUIT` | 1 when none runs, 2 while one does (`percent u8 · ticks left u8`). The section is sent when a cast starts whose share or end is new, 15 bytes with the header (`ZONE_WIRE_FINGERPRINT` …0021) |
+
+| Line (P7) | every client within 64 m of its holder: event 51 `Tether` (`ZONE_WIRE_FINGERPRINT` …0023) | 22 when laid or cut, and again every 2 s while it holds (11 B/s a line). Nothing else |
+
+A `Tether` event names both ends, the line's number (0 to 4, 5 the shared one), its rule, the break distance, the skill and the
+ticks left (65535: no end). One not told again for 4 s may be dropped. Nobody predicts a line.
 
 A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
@@ -2717,6 +2736,19 @@ is caught by it but pulled no further.
 is the same slot told again; relayed jumps, the triangle, links and forks are `Chain` events (`other` none between rods).
 
 ---
+
+### 15.16 Footwork and openings (issue 403)
+
+For the Needle, the Wind-Bow and the Storm-Nib; parameters in
+[content/README.md](../../content/README.md#footwork-and-openings). The server alone decides them:
+
+- Only walked metres feed the `run` rule and a `loadRun` shot. A cast reads stillness when it is made.
+- Openings are one record a monster slot and one an avatar, stamped with ticks; nothing runs per tick for them. Smoke
+  (`veilDur`) and the fork timers are walked once a tick, one fixed record an avatar.
+- A returning missile stays in the missile pool while it waits.
+- **Wire:** bit 3 of the tally's counts byte (§15.14) says an openings block ends the section: `u8` (bit 7 a loaded shot, bits
+  0–3 a count) and a wire id `u16` for each foe the owner could take an opening on, the nearest 8 within 24 m. 0 bytes
+  without either, at most 17.
 
 ## 16. Saves and anti-cheat
 

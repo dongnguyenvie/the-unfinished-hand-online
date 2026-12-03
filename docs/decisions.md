@@ -1,5 +1,35 @@
 # Decisions
 
+## Tethers (2026-12-04)
+
+Part of issue 403, mechanic P7 ([mmo.md §15.14](specs/mmo.md)). No shipped skill uses it.
+
+- **A turned foe also walks to its neighbour and drops its swing.** `mirage` alone redirects only an attack the monster starts at
+  its own target: in a 3 s turn, on a 2.4 s cooldown or out of reach of the holder, it often struck nobody. The Cyborg's
+  Hallucination is unchanged. Specials are not redirected.
+- **A dragged line is as long as the foe was away when hooked** (3 m at least), so a hook yanks nothing: walking away drags.
+- **A Stonehide foe counts as a boss does:** it is not moved and deals `tetherLess` less.
+- **Resource for lashing the held foe is a resource rule** (`on_tether_hit`), not a parameter of the line, so a borrowed skill gives
+  a second branch none of it.
+- **A shared blow is split once**, after the struck end's defences; the other end takes its part as it is.
+- **No client work and no perf compare:** the netcode change is the scope of one new event that no content raises yet.
+
+## Class branches, footwork and openings (2026-12-04)
+
+Part of issue 403, the server half of mechanic P5 without casting on the run ([mmo.md §15.16](specs/mmo.md)). Nothing shipped
+uses it. Where the design left room:
+
+- **Behind is the rear 120°.** A monster turns to whom it fights, so alone it is seen after a dash through it and in a party.
+- **Players are open only after an evade or a blow that missed a slip,** never from behind or while held: turning on someone
+  is free in PvP. And only to skills with `players`, so the 40 % cap holds what an opening adds.
+- **An opening is taken by a cast, not by a blow.** Both cuts of Twin Cut crit on it. The next cast on that foe waits 1.5 s.
+- **"All its cuts go to one foe" is the swing's `targets`.** A row that spreads three cuts over three foes puts three on the
+  open one.
+- **A loaded shot is no status.** A status runs out and the shot must wait; it is a flag with a bit on the wire.
+- **`openOnly` rules the blows of casts,** not companions or a trigger's explosion.
+- **"Comes back after 1.5 s"** is counted from the shot leaving, and it flies to where the caster is at that moment, in a
+  straight line.
+
 ## Class branches, rods, cords and waiting doses (2026-12-04)
 
 Part of issue 403: the rest of P4 and P6 and the upgrade forks a parameter covers ([mmo.md §15.15](specs/mmo.md)). Nothing shipped
