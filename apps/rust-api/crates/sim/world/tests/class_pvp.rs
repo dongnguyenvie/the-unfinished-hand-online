@@ -36,7 +36,7 @@ const LEVELS: [u8; 2] = [60, 99];
 /// Paces between the two when it starts.
 const APART: f32 = 8.0;
 /// The other classes the branches are measured against: one that casts and one that shoots.
-const OTHERS: [&str; 2] = ["emberwright: storm_nib", "glossator"];
+const OTHERS: [&str; 2] = ["emberwright: storm_nib", "strider: bramble"];
 /// No blow of a branch takes more of a full life than this (`riders::BLOW_MAX`).
 const ONE_BLOW: f64 = 0.401;
 /// Nobody is unable to act for longer than this, in seconds, nor for this share of a fight.

@@ -47,7 +47,7 @@ Names of places that are ordinary words are translated (see the world table).
 
 Throttle (the Compute rule): Hạ Xung.
 
-Branch (class branch): nhánh. Trunk: thân. The Warden's: Bức Tường (The Wall), Sổ Nợ (Debt Ledger), Lời Thề Lửa Tàn (Cinder Oath).
+Branch (class branch): nhánh. Trunk: thân. The Warden's: Bức Tường (The Wall), Sổ Nợ (Debt Ledger), Lời Thề Lửa Tàn (Cinder Oath). The Glossator's: Lính Phác Thảo (Sketch-Guard), Bút Đỏ (Red-Pen), Trang Trắng (Blank Page). A correction: lỗi sửa (Cut: Cắt, Red: Đỏ, Ring: Khoanh).
 
 Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
 a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class

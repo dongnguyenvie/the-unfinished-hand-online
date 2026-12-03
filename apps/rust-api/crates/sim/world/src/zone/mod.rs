@@ -7,6 +7,10 @@ mod alloc_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod ally_effect_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod blank_page_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod bramble_tests;
 #[cfg(test)]
 mod branch_mechanic_tests;
@@ -42,10 +46,16 @@ mod order_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod placed_rule_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod red_pen_tests;
+#[cfg(test)]
 mod resource_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod run_cast_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod sketch_guard_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod skill_rule_tests;

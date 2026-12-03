@@ -58,12 +58,13 @@ pub(crate) enum FadeOutcome {
     RuleLost,
 }
 
-/// Number of live sketch soldiers owned by avatar `a`.
+/// Number of live sketch soldiers owned by avatar `a`, the guests outside the caps (The First
+/// Draft) left out.
 pub(crate) fn standing_soldiers(w: &ZoneWorld, a: usize) -> usize {
     (0..SKETCH_SLOTS)
         .filter(|&j| {
             let pet = &w.pets.list[w.pets.sketch_slot(a, j)];
-            pet.live() && pet.soldier.is_some()
+            pet.live() && pet.soldier.is_some_and(|s| s.source != DraftSource::Extra)
         })
         .count()
 }
@@ -104,6 +105,7 @@ pub(crate) fn toggle(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let wall_tough = ctx.val(k.wall_tough).max(0.0);
+    let haste = ctx.val(k.formation_haste).max(0.0);
     let wall_anchor = ctx.val(k.wall_anchor) > 0.0;
     let wall_taunt = ctx.val(k.wall_taunt).max(0.0);
     let wall_taunt_dur = ctx.val(k.wall_taunt_dur).max(0.0);
@@ -130,6 +132,7 @@ pub(crate) fn toggle(w: &mut ZoneWorld, ctx: &CastCtx) {
     };
 
     let o = &mut w.pets.owners[a];
+    o.formation_haste = haste;
     o.wall_tough = wall_tough;
     o.wall_break = wall_break;
     o.volley_every = volley_every;
@@ -356,7 +359,8 @@ pub(crate) fn check_soldier_fade(w: &mut ZoneWorld, a: usize, p: usize) -> FadeO
     let Some(s) = &mut w.pets.list[p].soldier else {
         return FadeOutcome::Keep;
     };
-    if hold {
+    // A guest outside the caps and a soldier drawn over a kill stay temporary whatever is held.
+    if hold && !s.drawn_over && s.source != DraftSource::Extra {
         s.held = true;
         return FadeOutcome::Keep;
     }

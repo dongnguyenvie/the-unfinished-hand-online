@@ -15,9 +15,29 @@ has what differs from its design).
   unless the blast has `springHeld`.
 - **Openings may stay longer for one avatar** (`openLonger`) and hit harder (`openMore`).
 - **Folded Arrow has a cooldown of 1.8 s**, against a loop of Breath on kill.
+- **A missile's first step looks back to its archer's spot.** It leaves 0.6 paces ahead, so a foe standing on the archer, or
+  a hair behind the way it faced, was passed over. Foes it already reached are reached in the same order as before.
 - **A focused swing on a player is one blow.** The cap of 40 % of a life is shared by the cuts `openFocus` puts on one player:
   counted cut by cut, one Shadow Fang took 120 %.
 - **The balance plans cast no ultimate.** Nightfall alone empties the pack, which says nothing about the branch.
+
+## Class branches, the Glossator (2026-12-04)
+
+Part of issue 403: Sketch-Guard, Red-Pen and Blank Page ([class-branches.md](content/class-branches.md), "The Glossator as
+built").
+
+- **Corrections are kind bits of the owned tally**, not statuses: they are the writer's own, take no status slot of the foe and
+  go by the same 6 entries as Debt. So The Red Pen strikes at most 6 foes.
+- **The finisher's multipliers sit on the trunk's Strikethrough**: only Red-Pen skills write corrections, so another branch
+  plays it as before, and a borrower of Circle It gets the ×1 to ×2.6 of what they wrote.
+- **A beam with `players` reaches players.** Without it the Red-Pen's finisher would do nothing in a fight between players.
+- **The Word cycle has an ink of its own.** A basic attack primes the next Word, so a cycle kept in that field began again at
+  Night with every flick.
+- **Guests are not soldiers to the inkwell.** The First Draft's army reserves no ink and stays temporary under Pentimento, and
+  so does Drawn Over's swordsman.
+- **Numbers moved far from the design's first guesses** to put the three branches in the `class_dps` band
+  ([balance.md](content/balance.md)): Blot, the Red-Pen's cuts and splashes, the Words and the soldiers' weapon share (also
+  the Rough Sketch aspect's soldiers).
 
 ## Class branches, the Emberwright (2026-12-04)
 

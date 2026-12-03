@@ -421,3 +421,84 @@ fn a_shot_cast_while_running_past_a_foe_still_flies_at_it() {
     assert!(h.w.avatars.mv[i].z - AT.1 > 2.0, "it ran across");
     assert_eq!(got.len(), 1, "and the arrow found the foe: {got:?}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// A foe inside the arrow's starting distance
+
+/// Casts bar slot 1 aimed at `(dx, dz)` from the start point.
+fn shoot(h: &mut Hero, dx: f32, dz: f32) {
+    let avatar = h.slot();
+    h.w.apply(&[ZoneCommand {
+        avatar,
+        kind: ZoneCommandKind::Cast(skills::CastRequest {
+            slot: 1,
+            target: None,
+            point: Some((AT.0 + dx, AT.1 + dz)),
+        }),
+    }]);
+}
+
+#[test]
+fn a_shot_hits_a_foe_on_the_archer_s_own_spot() {
+    // On the spot, and between the archer and where the arrow starts. (Bodies push a monster that
+    // stands anywhere behind well clear of a hero; only players overlap, below.)
+    for dx in [0.0, 0.3] {
+        let mut h = Hero::new("quickshot");
+        let m = dummy(&mut h, dx, 0.0);
+        let i = h.i();
+        h.w.avatars.mv[i].yaw = crate::zone::systems::movement::yaw_from_dir(1.0, 0.0);
+        shoot(&mut h, dx, 0.0);
+        let mut got = 0;
+        for _ in 0..20 {
+            // Held there: bodies push a monster off a hero while the bow is drawn.
+            place(&mut h, m, dx, 0.0);
+            h.w.tick();
+            got +=
+                h.w.events()
+                    .iter()
+                    .filter(|e| e.kind == ZoneEventKind::Damage && e.other == m.slot)
+                    .count();
+        }
+        assert_eq!(got, 1, "at {dx}");
+    }
+}
+
+/// Puts foe `m` at `dx, dz` from the start point.
+fn place(h: &mut Hero, m: MonsterRef, dx: f32, dz: f32) {
+    let i = usize::from(m.slot);
+    (h.w.monsters.pos[i].x, h.w.monsters.pos[i].z) = (AT.0 + dx, AT.1 + dz);
+}
+
+#[test]
+fn a_shot_hits_a_player_on_the_archer_s_own_spot() {
+    for dx in [0.0, -0.12, 0.3] {
+        let mut h = Hero::new("quickshot");
+        let b = super::footwork_tests::rival(&mut h, dx);
+        let i = h.i();
+        h.w.avatars.mv[i].yaw = crate::zone::systems::movement::yaw_from_dir(1.0, 0.0);
+        let full = h.w.avatars.life[usize::from(b)].hp;
+        shoot(&mut h, dx, 0.0);
+        h.run(1.0);
+        assert!(h.w.avatars.life[usize::from(b)].hp < full, "at {dx}");
+    }
+}
+
+#[test]
+fn a_shot_flies_past_a_foe_that_stands_behind_the_archer() {
+    let mut h = Hero::new("quickshot");
+    // At the archer's back, where bodies leave a monster that stands close.
+    let behind = dummy(&mut h, -0.85, 0.0);
+    let ahead = dummy(&mut h, 5.0, 0.0);
+    shoot(&mut h, 5.0, 0.0);
+    let mut got = [0, 0];
+    for _ in 0..20 {
+        h.w.tick();
+        for e in h.w.events() {
+            if e.kind == ZoneEventKind::Damage {
+                got[0] += usize::from(e.other == behind.slot);
+                got[1] += usize::from(e.other == ahead.slot);
+            }
+        }
+    }
+    assert_eq!(got, [0, 1]);
+}

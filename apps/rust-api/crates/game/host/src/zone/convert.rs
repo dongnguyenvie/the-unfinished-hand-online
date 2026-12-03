@@ -2008,11 +2008,11 @@ mod item_tests {
 
         // A class that did not change keeps its tree.
         let mut other = character();
-        other.class = "glossator".into();
+        other.class = "tamer".into();
         other.state.level = 60;
         other.state.journey.tree_version = 6;
-        other.state.skill_ranks = ranks(&[("inkflick", 3), ("strikethrough", 5)]);
-        other.state.bar = keys(&["inkflick", "strikethrough"]);
+        other.state.skill_ranks = ranks(&[("lash", 3), ("sketch_mastiff", 5)]);
+        other.state.bar = keys(&["lash", "sketch_mastiff"]);
         let rec = record_of(&other, db(), 0, Some(ZONE)).unwrap();
         let save = save_of(&other, &rec, &ticket(3), db(), 0, Some(ZONE), None);
         assert_eq!(save.state.skill_ranks, other.state.skill_ranks);
@@ -2133,6 +2133,74 @@ mod item_tests {
         let mut next = c.clone();
         next.state = save.state.clone();
         next.state.skill_ranks = ranks(&[("quickshot", 3), ("arrowfan", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
+    /// A Glossator of before its branches (issue 403), with ranks in all three and a key passive:
+    /// every point comes back once, and the bar and the loadout are left with the starting skills.
+    #[test]
+    fn an_old_glossator_loads_with_its_points_back_and_a_legal_bar() {
+        let old: &[(&str, u8)] = &[
+            ("inkflick", 5),
+            ("inkflick+", 1),
+            ("strikethrough", 5),
+            ("strikethrough:a", 1),
+            ("nibstroke", 5),
+            ("nibstroke:b", 1),
+            ("rubric", 3),
+            ("circle", 3),
+            ("redline", 3),
+            ("write_word", 5),
+            ("write_word:a", 1),
+            ("read_aloud", 1),
+            ("draft_sword", 3),
+            ("closereading", 3),
+            ("scholiast", 1),
+        ];
+        let mut c = character();
+        c.class = "glossator".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(old);
+        c.state.bar = keys(&[
+            "nibstroke",
+            "strikethrough",
+            "circle",
+            "redline",
+            "write_word",
+            "read_aloud",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let gold = c.state.gold;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert_eq!(
+            save.state.skill_ranks,
+            ranks(&[("inkflick", 1), ("strikethrough", 1)])
+        );
+        assert_eq!(save.state.bar, keys(&["inkflick", "strikethrough"]));
+        // A loadout only loses what is gone: nothing takes the free slots.
+        assert_eq!(
+            save.state.loadouts[0].bar[1].as_deref(),
+            Some("strikethrough")
+        );
+        assert_eq!(save.state.loadouts[0].bar.iter().flatten().count(), 1);
+        assert_eq!(save.state.gold, gold);
+        assert!(save.state.journey.tree_refunded);
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // Loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("inkflick", 3), ("strikethrough", 4)]);
         let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
         let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
         assert_eq!(save.state.skill_ranks, next.state.skill_ranks);

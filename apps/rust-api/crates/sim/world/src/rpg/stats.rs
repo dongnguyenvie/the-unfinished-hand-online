@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 117;
+pub const STAT_COUNT: usize = 118;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -196,8 +196,10 @@ pub enum StatId {
     BeastInstead = 114,
     /// A `decay` rule waits this many seconds longer (Frost-Ink's Pendulum).
     DecayWait = 115,
+    /// Drying ink grows the oldest Word this share faster (`dry_soak`).
+    DrySoak = 116,
     /// Foes stay open to the avatar this many seconds longer (`openings`).
-    OpenLonger = 116,
+    OpenLonger = 117,
 }
 
 impl StatId {
@@ -318,6 +320,7 @@ impl StatId {
         StatId::GreatBeast,
         StatId::BeastInstead,
         StatId::DecayWait,
+        StatId::DrySoak,
         StatId::OpenLonger,
     ];
 
@@ -444,6 +447,7 @@ impl StatId {
             StatId::GreatBeast => "greatBeast",
             StatId::BeastInstead => "beastInstead",
             StatId::DecayWait => "decayWait",
+            StatId::DrySoak => "drySoak",
             StatId::OpenLonger => "openLonger",
         }
     }
@@ -566,6 +570,7 @@ impl StatId {
             "greatBeast" => Some(StatId::GreatBeast),
             "beastInstead" => Some(StatId::BeastInstead),
             "decayWait" => Some(StatId::DecayWait),
+            "drySoak" => Some(StatId::DrySoak),
             "openLonger" => Some(StatId::OpenLonger),
             _ => None,
         }

@@ -1792,7 +1792,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   at most 2 on the bar. The server checks every learn, bar slot and loadout against it. Filling an empty place is free and
   needs no sage; replacing a branch needs one and costs the respec price. Points in what a choice shuts come back. The
   choice is `journey.branches` in the save and the last 2 bytes of the `OwnerGear` progress block (0xFF: none). The
-  Warden has branches; a class without them plays as described above.
+  Warden, the Emberwright and the Glossator have branches; a class without them plays as described above.
 - **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
   mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
   respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage
@@ -2591,7 +2591,7 @@ zone, lawful, reason) through the save job (§4.4).
 ### 15.13 Player riders (issue 403)
 
 A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
-the shipped skills the Warden's and the Strider's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+the shipped skills the Warden's, the Emberwright's, the Strider's and the Glossator's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|
@@ -2605,8 +2605,8 @@ the shipped skills the Warden's and the Strider's have it. `zone::systems::rider
 
 - **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a
   `snare` takes the nearest foe, monster or player) and a `mark` (the player nearest the aim when no monster is aimed
-  at; with a `radius` all within it). `chain` and `beam` still meet monsters only, so the validator refuses `players`
-  there. Of the build's on-hit rules only those that name the skill apply; triggers do not.
+  at; with a `radius` all within it), and a `beam` along its line. `chain` still meets monsters only, so the validator
+  refuses `players` there. Of the build's on-hit rules only those that name the skill apply; triggers do not.
 - **Credit.** The status keeps its source. A tick is a blow of the source (`pvp::land`): the aggressor flag, lawful or
   unlawful by the same table, PK points, vendetta, quest event, death penalties, and a duel that stops at 1 life. Putting
   a status on is a PvP act too, without damage as well.
@@ -2641,6 +2641,23 @@ when it lapses. Two writers on one foe do not mix.
   player the writer may hurt. Without the stat it is gone. The writer's death or leaving ends all.
 - *Players* only with `players` in the skill's row. The gate (`pvp::can_damage`) is asked every 0.5 s; shut, the entry ends.
 
+**Corrections** (the Red-Pen) are the tally's kind bits without points. A blow writes `tallyKind`, or with `kindMissing` the
+first kind the foe lacks; a kind that is new on the foe pays the writer `kindGen` resource (`kindGenMax` a cast).
+
+- *Finisher* (`kindClear`): read before the blow. A foe with `kindAt` kinds (1) or more takes `kindMul1`, `kindMul2` or
+  `kindMul3` times the blow, twice with `kindTwice` on a full set, and its kinds are spent when the cast's last blow has
+  landed. `kindKeep` leaves the one written last; `kindStays` honours the `kindStay` of the cast that wrote one. A foe a
+  finisher spent is not written on by it.
+- *Move:* `tallyCopy` (also from a `blast` with `targets` 1), `tallyPull` the other way (`pullNone` more damage with nothing
+  to take), `tallyShed` takes the first foe's own.
+- *Last strikes* (`finals` on a `melee`): after the sweep, every foe within `finalReach` that holds a kind is struck for
+  `coefFinal` as a finisher; `finalOne` puts them all on the foe with most kinds; `finalHeal` a foe struck.
+- *Set pieces:* `kindReady` gives the cooldown back when a blow completes a set (once a foe in that long), `setHaste` haste for
+  it, `kindTrim` takes that off the other writers' cooldowns on a foe that held two, `strokeJump` sends a swing's second cut
+  to another foe without that kind, `kindFirstLess` weakens a blow on a foe without any.
+- Beside them: `selfRing` (a second circle round the caster), a `melee` with `lineDur` lands as a point mark (`lineStand`
+  bursts who stands on it), `formationHaste`, and a `command` that draws a soldier over a kill names its `pet`.
+
 **Placed marks** (`systems/placed.rs`): segments and points with an owner, 4 an avatar in arrays of their own, so nobody fills
 another's and the 128 lingering areas stay free. They never block walking.
 
@@ -2660,7 +2677,8 @@ while it holds. Walking is free, and turning turns the front. Players get the sh
 speed the stick walk keeps during the wind-up, in place of 20 %. The share and the number of slowed ticks are fixed when the cast
 starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
 any way.
-A missile of such a cast leaves from where the caster is then, toward the point the cast aimed at (`aim_again`). A
+Every missile that leaves just ahead of its owner also reaches, on its first step, what stands between the owner's spot and
+its start. A missile of such a cast leaves from where the caster is then, toward the point the cast aimed at (`aim_again`). A
 branch rule `basic_run` does the same for the main branch's basics, which then give no resource.
 
 **Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another

@@ -699,6 +699,8 @@ fn a_class_with_three_branches_compiles_and_broken_ones_are_refused() {
     };
     let content = rb_sim_content::Content::decode(&compile(&good).unwrap()).unwrap();
     let db = &content.db;
+    // Three each of the Warden, the Emberwright and the Glossator.
+    assert_eq!(db.branches.len(), 9);
     let bash = db.skills.get(db.skills.find("bash").unwrap()).unwrap();
     let of_warden = db.branches.rows().iter().filter(|b| b.class == bash.class);
     assert_eq!(of_warden.count(), 3);

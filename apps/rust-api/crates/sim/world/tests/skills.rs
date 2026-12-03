@@ -1374,8 +1374,8 @@ fn glossator_nibstroke_cuts_twice() {
 }
 
 #[test]
-fn glossator_rubric_writes_in_fire() {
-    basic_hits_and_builds("rubric", 6.0, Some("burn"));
+fn glossator_rubric_writes_red_and_builds_ink() {
+    basic_hits_and_builds("rubric", 1.5, None);
 }
 
 #[test]
@@ -1398,13 +1398,25 @@ fn glossator_blot_lands_and_spreads() {
 }
 
 #[test]
-fn glossator_redline_jumps() {
+fn glossator_form_up_toggles_the_formation_and_its_cooldown_is_short() {
+    let mut t = Arena::new("form_up");
+    t.cast_and_run(None, 4.0, 0.0, 0.3);
+    assert!(t.cooldown("form_up") > 0.0 && t.cooldown("form_up") <= 1.0);
+}
+
+#[test]
+fn glossator_rub_out_erases_a_soldier_and_takes_its_cooldown() {
+    let mut t = Arena::new("rub_out");
+    t.cast_and_run(None, 0.0, 0.0, 0.8);
+    assert!(t.cooldown("rub_out") > 0.0);
+}
+
+#[test]
+fn glossator_redline_strikes_the_foe_it_is_aimed_at() {
     let mut t = Arena::new("redline");
     let first = t.foe(6.0, 0.0);
-    t.foe(8.0, 2.0);
-    t.foe(10.0, -1.0);
     let log = t.cast_and_run(Some(first), 6.0, 0.0, 1.5);
-    assert!(log.monsters_hit() >= 3, "{log:?}");
+    assert!(log.hits_on(first) >= 1, "{log:?}");
 }
 
 #[test]
@@ -1436,6 +1448,22 @@ fn glossator_write_word_waits_to_be_read() {
     let log = t.cast_and_run(None, 7.0, 0.0, 0.8);
     assert_eq!(log.blasts, 0);
     assert_eq!(t.w.skills().glyphs().len(), 1);
+}
+
+#[test]
+fn glossator_word_mending_waits_to_be_read() {
+    let mut t = Arena::new("word_mending");
+    let log = t.cast_and_run(None, 7.0, 0.0, 0.8);
+    assert_eq!(log.blasts, 0);
+    assert_eq!(t.w.skills().glyphs().len(), 1);
+}
+
+#[test]
+fn glossator_stet_other_shields_the_caster_when_alone() {
+    let mut t = Arena::new("stet_other");
+    t.cast_and_run(None, 0.0, 0.0, 0.5);
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+    assert!(t.cooldown("stet_other") > 12.0);
 }
 
 #[test]
@@ -1478,13 +1506,12 @@ fn glossator_transpose_trades_places_with_a_foe() {
 }
 
 #[test]
-fn glossator_circle_marks_for_the_reader() {
+fn glossator_circle_rings_the_foes_in_its_area() {
     let mut t = Arena::new("circle");
     let m = t.foe(9.0, 0.0);
     let near = t.foe(9.0, 2.0);
-    t.cast(Some(m), 9.0, 0.0);
-    assert!(t.sees(m, "marked", 1.0));
-    assert!(t.on(near, "marked"));
+    let log = t.cast_and_run(Some(m), 9.0, 0.0, 1.0);
+    assert!(log.hits_on(m) >= 1 && log.hits_on(near) >= 1, "{log:?}");
 }
 
 #[test]
@@ -1495,15 +1522,19 @@ fn glossator_palimpsest_writes_six_times() {
 }
 
 #[test]
-fn glossator_redpen_adds_a_red_line_to_the_basic() {
+fn glossator_redpen_sweeps_the_foe_in_front() {
     let mut t = Arena::new("redpen");
-    let m = t.foe(6.0, 0.0);
-    t.cast_and_run(None, 1.0, 0.0, 0.8);
-    assert!(t.me("redpen"));
-    t.slot = 0;
-    let log = t.cast_and_run(Some(m), 6.0, 0.0, 1.0);
-    assert!(log.chains >= 1, "{log:?}");
-    assert_eq!(t.cooldown("redline"), 0.0);
+    let m = t.foe(2.0, 0.0);
+    let log = t.cast_and_run(Some(m), 2.0, 0.0, 1.0);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn glossator_hand_back_dashes_past_and_writes() {
+    let mut t = Arena::new("hand_back");
+    let m = t.foe(1.5, 0.0);
+    let log = t.cast_and_run(Some(m), 1.5, 0.0, 1.0);
+    assert!(log.hits_on(m) >= 1 && t.resource() > 0.0, "{log:?}");
 }
 
 // The drafts (#189): sketch soldiers; `tests/sketch_soldiers.rs` has their rules.
