@@ -22,6 +22,7 @@ use rb_sim_math::{len2, sqrt};
 
 use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
+use crate::rpg::stats::StatId;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::behaviors::{MonsterSet, closest, segment_distance2};
 use crate::zone::systems::movement::AVATAR_RADIUS;
@@ -238,8 +239,16 @@ fn alive(w: &ZoneWorld, who: Debtor) -> bool {
     }
 }
 
+/// The ticks the openings of time stay on for avatar `a` (`openLonger`).
+fn longer(w: &ZoneWorld, a: usize) -> u64 {
+    let seconds = w.avatars.build[a].totals.add_of(StatId::OpenLonger);
+    if seconds > 0.0 { ticks(w, seconds) } else { 0 }
+}
+
 /// `who` is open to avatar `a`, whatever `a` has used.
 fn is_open(w: &ZoneWorld, a: usize, who: Debtor) -> bool {
+    let longer = longer(w, a);
+    let on = |until: u64| until > 0 && w.tick < until + longer;
     match who {
         Debtor::Monster(r) => {
             let m = usize::from(r.slot);
@@ -247,14 +256,14 @@ fn is_open(w: &ZoneWorld, a: usize, who: Debtor) -> bool {
                 return false;
             }
             let (generation, until) = w.skills.openings.monsters[m];
-            (generation == r.generation && w.tick < until)
+            (generation == r.generation && on(until))
                 || w.monsters.ai[m].stun > 0.0
                 || status::stopped(&w.monsters.statuses[m], &w.keys)
                 || behind(w, a, m)
         }
         Debtor::Avatar(b) => {
             let o = &w.skills.openings.avatars[usize::from(b)];
-            o.from <= w.tick && w.tick < o.until
+            o.from <= w.tick && on(o.until)
         }
     }
 }
@@ -285,9 +294,15 @@ fn chance(w: &ZoneWorld, a: usize, who: Debtor, cast: u32) -> Option<Chance> {
 /// `params` ask for openings.
 fn asks(w: &ZoneWorld, params: &CompiledParams) -> bool {
     let k = w.skills.keys;
-    [k.open_gen, k.open_focus, k.open_only, k.coef_open]
-        .iter()
-        .any(|&key| params.get(key).is_some_and(|v| v > 0.0))
+    [
+        k.open_gen,
+        k.open_focus,
+        k.open_only,
+        k.coef_open,
+        k.open_more,
+    ]
+    .iter()
+    .any(|&key| params.get(key).is_some_and(|v| v > 0.0))
 }
 
 /// A cast with `params` by avatar `a` reads openings.
@@ -358,6 +373,15 @@ pub(crate) fn coef(w: &ZoneWorld, ctx: &CastCtx, b: &Blow, coef: ParamId) -> Par
         k.coef_open
     } else {
         coef
+    }
+}
+
+/// `openMore`: what the blow `b` of `ctx` is multiplied with, more in an opening.
+pub(crate) fn more(w: &ZoneWorld, ctx: &CastCtx, b: &Blow) -> f32 {
+    if b.open {
+        1.0 + ctx.val(w.skills.keys.open_more).max(0.0)
+    } else {
+        1.0
     }
 }
 

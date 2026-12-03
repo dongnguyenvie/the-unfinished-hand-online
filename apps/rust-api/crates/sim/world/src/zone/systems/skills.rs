@@ -388,6 +388,7 @@ skill_keys! {
     still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
     return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
     open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
+    open_more => "openMore",
     slip => "slip",
     // What forks hang on them (`returning`, `openings::forks`).
     still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",
@@ -1595,6 +1596,10 @@ fn cast(
     }
     if reaches(&params, k.ditto_at) {
         params.set(k.twice, 1.0);
+    }
+    // A `basic_run` branch feeds on its legs: its basics give nothing.
+    if def.category == SkillCategory::Basic && resource::basic_run(w, a).is_some() {
+        params.set(k.generate, 0.0);
     }
     let (per_unit, units) = resource::pay_cast(w, a, &params, element, &k);
     let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);

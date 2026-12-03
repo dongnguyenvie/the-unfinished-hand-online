@@ -6,9 +6,11 @@
 //! told the share and that tick, and the client's prediction slows the same ticks ([`RunCast::slow_at`]).
 
 use rb_sim_content::combat::SkillDef;
+use rb_sim_content::common::SkillCategory;
 
 use crate::StateHasher;
 use crate::zone::systems::movement::CAST_SLOW;
+use crate::zone::systems::resource;
 use crate::zone::world::ZoneWorld;
 
 /// Seconds after the hit point the slow of a cast lasts.
@@ -70,6 +72,9 @@ impl Winding {
 /// those of the statuses it holds. 0 when nothing lets it run.
 fn percent(w: &ZoneWorld, a: usize, def: &SkillDef) -> u8 {
     let mut share = def.cast_run.unwrap_or(0.0);
+    if def.category == SkillCategory::Basic {
+        share = share.max(resource::basic_run(w, a).unwrap_or(0.0));
+    }
     for st in w.avatars.statuses[a].as_slice() {
         let run = w.db.statuses.get(st.id.index()).and_then(|d| d.cast_run);
         if let Some(run) = run

@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 112;
+pub const STAT_COUNT: usize = 113;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -187,6 +187,8 @@ pub enum StatId {
     AlternateIcd = 110,
     /// Drafted sketch soldiers do not fade with time while this is above 0.
     SoldiersHold = 111,
+    /// Foes stay open to the avatar this many seconds longer (`openings`).
+    OpenLonger = 112,
 }
 
 impl StatId {
@@ -303,6 +305,7 @@ impl StatId {
         StatId::AlternateFreeze,
         StatId::AlternateIcd,
         StatId::SoldiersHold,
+        StatId::OpenLonger,
     ];
 
     #[inline]
@@ -424,6 +427,7 @@ impl StatId {
             StatId::AlternateFreeze => "alternateFreeze",
             StatId::AlternateIcd => "alternateIcd",
             StatId::SoldiersHold => "soldiersHold",
+            StatId::OpenLonger => "openLonger",
         }
     }
 
@@ -541,6 +545,7 @@ impl StatId {
             "alternateFreeze" => Some(StatId::AlternateFreeze),
             "alternateIcd" => Some(StatId::AlternateIcd),
             "soldiersHold" => Some(StatId::SoldiersHold),
+            "openLonger" => Some(StatId::OpenLonger),
             _ => None,
         }
     }

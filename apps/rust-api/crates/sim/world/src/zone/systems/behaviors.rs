@@ -658,7 +658,8 @@ pub(crate) fn hit(
     // Read before the blow: what it leaves opens nothing for itself.
     let struck_in = openings::blow(w, ctx, tally::Debtor::Monster(who));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
+    let base =
+        combat::weapon_roll(w, a) * ctx.val(coef) * mult * openings::more(w, ctx, &struck_in);
     if base <= 0.0 {
         if !plain {
             touch(w, ctx, m);
@@ -930,7 +931,8 @@ pub(crate) fn hit_player(
     };
     let struck_in = openings::blow(w, ctx, tally::Debtor::Avatar(b as u16));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
+    let base =
+        combat::weapon_roll(w, a) * ctx.val(coef) * mult * openings::more(w, ctx, &struck_in);
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
     let tags = cast_tags(def, ctx.element, &mut tags);
     let most = riders::blow_max(w, b, def);
