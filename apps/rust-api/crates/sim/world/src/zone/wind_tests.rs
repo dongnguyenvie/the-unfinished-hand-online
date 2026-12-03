@@ -389,3 +389,35 @@ fn bow_tension_draws_longdraw_thirteen_percent_quicker_and_light_foot_is_six_per
     let low = walk_at(10.0);
     assert!((high / low - 1.06).abs() < 0.02, "{high} {low}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Shooting on the run
+
+#[test]
+fn a_shot_cast_while_running_past_a_foe_still_flies_at_it() {
+    let mut h = Hero::new("quickshot");
+    let m = dummy(&mut h, 8.0, 0.0);
+    heavy(&mut h);
+    let i = h.i();
+    let me = h.slot();
+    // Across the line of fire.
+    h.w.apply(&[ZoneCommand {
+        avatar: me,
+        kind: ZoneCommandKind::Input(InputFrame {
+            move_x: 0.0,
+            move_z: 1.0,
+            flags: 0,
+        }),
+    }]);
+    h.w.apply(&[ZoneCommand {
+        avatar: me,
+        kind: ZoneCommandKind::Cast(skills::CastRequest {
+            slot: 1,
+            target: Some(m),
+            point: None,
+        }),
+    }]);
+    let got = hits(&mut h, m, 1.5);
+    assert!(h.w.avatars.mv[i].z - AT.1 > 2.0, "it ran across");
+    assert_eq!(got.len(), 1, "and the arrow found the foe: {got:?}");
+}

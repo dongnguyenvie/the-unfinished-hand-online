@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 
 mod class_plans;
 
-use class_plans::{Foe, Mind, PLANS, Plan, db, hero, pick};
+use class_plans::{Foe, Mind, PLANS, Plan, circle, db, hero, pick};
 use rb_sim_math::{len2, sqrt};
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpRestore};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZONE_SIZE, ZoneTerrain};
@@ -36,7 +36,7 @@ const LEVELS: [u8; 2] = [60, 99];
 /// Paces between the two when it starts.
 const APART: f32 = 8.0;
 /// The other classes the branches are measured against: one that casts and one that shoots.
-const OTHERS: [&str; 2] = ["emberwright", "strider"];
+const OTHERS: [&str; 2] = ["emberwright", "glossator"];
 /// No blow of a branch takes more of a full life than this (`riders::BLOW_MAX`).
 const ONE_BLOW: f64 = 0.401;
 /// Nobody is unable to act for longer than this, in seconds, nor for this share of a fight.
@@ -140,11 +140,16 @@ fn bout(one: &Plan, two: &Plan, level: u8, roll: u64) -> Bout {
             } else {
                 0.0
             };
+            let (move_x, move_z) = if plans[i].runs {
+                circle(&w, me, Foe::Avatar(foe))
+            } else {
+                (dx * step, dz * step)
+            };
             w.apply(&[ZoneCommand {
                 avatar: me,
                 kind: ZoneCommandKind::Input(InputFrame {
-                    move_x: dx * step,
-                    move_z: dz * step,
+                    move_x,
+                    move_z,
                     flags: 0,
                 }),
             }]);

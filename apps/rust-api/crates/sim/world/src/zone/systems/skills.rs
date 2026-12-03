@@ -1679,7 +1679,8 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
-    run_cast::start(w, a, def, dur, hit_at);
+    let aimed = target.is_some() || point.is_some() || aim.target.is_some();
+    run_cast::start(w, a, def, dur, hit_at, aimed);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -2050,9 +2051,10 @@ fn advance_cast(w: &mut ZoneWorld, a: usize) {
     }
     w.avatars.act[a].cast = if c.t >= c.dur { None } else { Some(c) };
     if due
-        && let Some(ctx) = w.skills.avatars[a].winding.take()
+        && let Some(mut ctx) = w.skills.avatars[a].winding.take()
         && let Some(def) = w.db.skills.get(ctx.skill.index())
     {
+        run_cast::aim_again(w, a, def, &mut ctx);
         fire(w, &ctx, def);
     }
 }

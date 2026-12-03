@@ -27,14 +27,15 @@ use std::fmt::Write as _;
 mod class_plans;
 
 use class_plans::{
-    Foe, Mind, PLANS, Plan, class_id, db, hero, open_ground, pick, room_for, skill_id, terrain,
+    Foe, Mind, PLANS, Plan, circle, class_id, db, hero, open_ground, pick, room_for, skill_id,
+    terrain,
 };
 use rb_sim_content::common::MonsterRank;
 use rb_sim_content::ids::MonsterId;
 use rb_sim_math::{len2, sin_cos};
 use rb_sim_world::zone::{
-    CastRequest, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
-    event_flags,
+    CastRequest, InputFrame, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind,
+    ZoneWorld, event_flags,
 };
 
 /// Seconds a run lasts at most (it ends early when everything is dead).
@@ -127,6 +128,12 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
     let a = w.join_avatar(&sheet, x, z).unwrap();
     let ai = usize::from(a);
+    assert_eq!(
+        w.avatars().sheet[ai].bar,
+        sheet.bar,
+        "{}: the join took skills off the bar",
+        plan.name
+    );
     sketch_companions(&mut w, plan, a);
     let cragling = MonsterId(db().monsters.find("cragling").unwrap() as u16);
 
@@ -205,6 +212,17 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
                 left[i] > 0.0 && len2(p.x - mv.x, p.z - mv.z) < NEAR * NEAR
             })
             .count();
+        if plan.runs {
+            let (move_x, move_z) = circle(&w, a, Foe::Monster(target));
+            w.apply(&[ZoneCommand {
+                avatar: a,
+                kind: ZoneCommandKind::Input(InputFrame {
+                    move_x,
+                    move_z,
+                    flags: 0,
+                }),
+            }]);
+        }
         if let Some(slot) = pick(&w, plan, a, Foe::Monster(target), near, &mut mind) {
             w.apply(&[ZoneCommand {
                 avatar: a,
