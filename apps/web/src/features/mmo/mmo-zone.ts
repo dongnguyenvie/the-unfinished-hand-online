@@ -106,6 +106,7 @@ import {
 import { stick, touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
+import { ZEV_TETHER, ZoneTethers } from './tethers';
 import { absorbedText, ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
 import { versionClose } from './version-watch';
@@ -606,6 +607,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
   const impact = new ZoneImpact(view, plates, slots, slotKind);
+  // The lines of tethers (mmo.md §15.14): told by events, drawn from the slots' figures each frame.
+  const tethers = new ZoneTethers(slots, slotGen, view.tethers);
   const moves = new MonsterMoves(view.fx, view.world, N);
   moves.hornedWarden.onInkBurn = (x, z, seconds) => sound.hazard(x, z, seconds);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
@@ -1022,6 +1025,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const value = words[at + 6] ?? 0;
       const y = view.world.surface(x, z) + 1.1;
       sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
+      if (kind === ZEV_MONSTER_DIED || kind === ZEV_AVATAR_DIED) tethers.ended(actor);
+      else if (kind === ZEV_PET_FELL) tethers.ended(other);
+      else if (kind === ZEV_TETHER)
+        tethers.event(actor, other, a, value, serverTickHz, performance.now() / 1000, ownId);
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
         impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
@@ -2309,6 +2316,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         activeEntities.push(e);
       }
     }
+    tethers.frame(performance.now() / 1000, dt, ownId);
     avatarPlates.end();
     dropLabels.hover(hoverDrop);
     dropLabels.end();
@@ -2730,6 +2738,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         walk: walk.debugState(),
         openings: openings.marked(),
         loadedShot: hud.resLoaded.peek(),
+        tethers: tethers.size,
       }),
     };
   };
@@ -2784,6 +2793,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       resourceFx.reset();
       branchFx.reset();
       openings.reset();
+      tethers.clear();
       targetSlot = -1;
       lostTold = false;
       fresh = true;
@@ -2826,6 +2836,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       questMarks.dispose();
       questGlow.dispose();
       impact.dispose();
+      tethers.clear();
       engine?.dispose();
     },
   };
