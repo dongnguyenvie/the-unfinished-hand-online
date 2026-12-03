@@ -9,7 +9,8 @@
 //   Two at a time; the code is a chunk of its own (baked/figure-load.ts), fetched with the first.
 // - No change in view: an archetype goes over to meshes at a frame's start only when none of its figures was drawn in
 //   the last SEEN_FRAMES frames (so its first figure is drawn that way from its first frame), or at a zone's loading
-//   screen (`warmLate`, PencilView.warmMeshFigures), for one that is always in view (the hero).
+//   screen (`warmLate`, PencilView.warmMeshFigures), for one that is always in view (the hero). One drawn only as meshes
+//   goes over as soon as it is ready: what is in view is its stand-in.
 // - No first draw in play: the programs are optional (a failure is no error for the boot) and join the warm-up list
 //   (renderer.js warmExtra, drawn into the entity target, as in a frame). Where a first draw is cheap (not ANGLE
 //   D3D11) they are drawn once off screen as the archetype goes over; on D3D11 it waits, 'late', for warmNext or a
@@ -41,6 +42,7 @@ type Load = typeof import('./baked/figure-load');
 
 interface Entry {
   archetype: string;
+  meshOnly: boolean;
   state: MeshFigureState;
   seenFrame: number;
   passes: AnyPass[];
@@ -108,14 +110,15 @@ export class MeshFigureSwitch {
     else if (this.request(archetype)) this.entries.get(archetype)!.seenFrame = this.frameNo;
   }
 
-  /** At a frame's start: the archetypes ready go over to meshes (when none of their figures is in view). */
+  /** At a frame's start: the archetypes ready go over to meshes (unless a figure of theirs is in view, raymarched). */
   tick(): void {
     this.frameNo++;
     const list = this.pending;
     for (let i = 0; i < list.length; i++) {
       const e = list[i] as Entry;
       if (e.state === 'linking') this.linking(e);
-      if (e.state === 'late' && this.frameNo - e.seenFrame > SEEN_FRAMES && this.warmed(e, false)) this.turnOn(e);
+      const free = e.meshOnly || this.frameNo - e.seenFrame > SEEN_FRAMES;
+      if (e.state === 'late' && free && this.warmed(e, false)) this.turnOn(e);
       // Out of the loop for good (a splice a change of state, not a frame).
       if (e.state === 'on' || e.state === 'failed' || e.state === 'none') list.splice(i--, 1);
     }
@@ -167,7 +170,14 @@ export class MeshFigureSwitch {
     const def = ARCHETYPES.get(archetype) as { meshOnly?: boolean } | undefined;
     if (archetype !== 'humanoid' && !def) return false;
     if (!this.all && !def?.meshOnly) return false;
-    const e: Entry = { archetype, state: 'queued', seenFrame: -SEEN_FRAMES * 2, passes: [], programs: [] };
+    const e: Entry = {
+      archetype,
+      meshOnly: !!def?.meshOnly,
+      state: 'queued',
+      seenFrame: -SEEN_FRAMES * 2,
+      passes: [],
+      programs: [],
+    };
     this.entries.set(archetype, e);
     this.pending.push(e);
     this.next();

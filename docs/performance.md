@@ -420,6 +420,36 @@ At play distance it reads the same.
 
 **Not measured:** a phone with this form. The M4, and one large figure filling the screen, are in the next subsection.
 
+## Four monsters that are only meshes (2026-12-03)
+
+The Plumb-Knight, the Charcoal Hound, the Lock-Box and the Blot-Ogre, each beside an existing monster that is drawn as meshes too. Apple M4,
+headed Chrome 158 (ANGLE Metal), 1600 × 900, the sprite cache on as in play, the median of 6 rounds of the mesh path:
+`node apps/web/tools/creature-bench.mjs --phase=cost --n=1,10 --only=<archetype> --scale=<scale> --rounds=6 --graphics=high` (and `low`).
+The new ones are at their scale in the game (1, 1, 1.05 and 1.1). Whole frame in ms, run / stand, and in brackets the entity pass' GPU ms:
+
+| Monster | High, 1 figure | High, 10 figures | Low, 1 figure | Low, 10 figures |
+| --- | --- | --- | --- | --- |
+| Plumb-Knight | 5.19 / 5.48 (1.00 / 0.93) | 6.00 / 5.83 (1.26 / 1.29) | 2.13 / 2.04 (1.06 / 0.90) | 2.26 / 2.33 (1.19 / 1.71) |
+| mantlet, scale 1.2 | 5.29 / 5.15 (0.97 / 0.90) | 5.74 / 5.89 (1.24 / 1.19) | 2.00 / 1.99 (1.30 / 1.18) | 2.23 / 2.31 (1.69 / 1.70) |
+| Charcoal Hound | 5.12 / 5.22 (0.97 / 0.94) | 5.78 / 5.92 (1.26 / 1.31) | 2.00 / 2.05 (1.32 / 1.26) | 2.31 / 2.22 (1.76 / 1.77) |
+| scrawlhorn, scale 1.1 | 5.24 / 5.23 (0.99 / 0.91) | 6.00 / 6.13 (1.00 / 1.24) | 2.00 / 2.00 (1.30 / 1.26) | 2.46 / 2.36 (1.67 / 1.68) |
+| Lock-Box | 5.16 / 5.13 (0.93 / 0.96) | 5.71 / 5.73 (1.27 / 1.28) | 1.99 / 1.97 (1.32 / 1.20) | 2.18 / 2.19 (1.83 / 1.77) |
+| shellsnap, scale 1.05 | 5.23 / 5.23 (1.06 / 0.92) | 5.97 / 5.79 (1.21 / 1.20) | 1.98 / 2.03 (1.32 / 1.22) | 2.23 / 2.25 (1.69 / 1.68) |
+| Blot-Ogre | 5.34 / 5.18 (0.98 / 0.94) | 6.70 / 6.67 (2.13 / 2.06) | 2.01 / 2.00 (1.39 / 1.34) | 3.17 / 3.08 (2.55 / 2.53) |
+
+- **One figure:** level with the existing ones; what is between them is within the spread of the rounds.
+- **Ten Plumb-Knights, Hounds or Lock-Boxes:** within about 0.3 ms of the monster beside them, in both directions.
+- **Ten Blot-Ogres miss the goal** (no dearer than a monster of like size): 0.8 to 1.0 ms more a frame than ten mantlets. 9 of the 10 are
+  drawn live every frame, where the mantlets come from the sprite cache. His bounding sphere holds the raised arms of the slam, and so near the
+  camera its box is over the cache's largest cell (560 px). In the game he is one in three or four of a pack of 3 to 5, so ten of
+  him this near are not expected.
+- **Against the mantlet of his height** (scale 1.55) he was run twice, and both times other work slowed the machine unevenly: one mantlet at
+  High took 9.6 to 10.0 ms, against 5.2 above. Ten at High, whole frame, run / stand: mantlets 12.5 / 11.9 and 12.3 / 13.1, Blot-Ogres 8.0 / 7.9 and
+  14.2 / 14.2. At Low: mantlets 2.6 / 4.5 and 4.6 / 2.3, Blot-Ogres 3.4 / 3.3 and 3.2 / 3.5. The frames do not settle it; the entity pass
+  was dearer for him in seven of the eight pairs, and 2 of 10 mantlets of that size are drawn live.
+
+**Not measured:** a phone, the Radeon 780M, `pnpm perf:bench`, the cost of the marks on the ground.
+
 ## The Overdrawn Colossus as meshes (2026-12-03)
 
 The boss' new model (3,374 triangles at level 0, 1,082 at level 1) against its raymarched figure, one figure at the content's scale of 2.8

@@ -156,7 +156,8 @@ Existing colours: `GOLD`, `WHITE` (chalk), `DUST`, `SKY` (storm), `LEAFY` (heal)
 | warn ring    | **new `warnring`**: telegraph circle (§4.5)                                                                   | size, life (= countdown), colour                | S      | same, never thinned                                |
 | warn lane    | **new `warnlane`**: telegraph rectangle (§4.5), `aspect` = length / width                                      | width, aspect, rot, life                        | S      | same, never thinned                                |
 
-The 9 new shapes are `crack`, `dashring`, `word`, `bang`, `dots`, `paw`, `grid`, `warnring` and `warnlane`.
+The 9 new shapes are `crack`, `dashring`, `word`, `bang`, `dots`, `paw`, `grid`, `warnring` and `warnlane`. Two came later, both the
+part of a circle ahead of a monster: `warnfan` (its countdown, never thinned) and `shockfan` (its end). `aspect` carries the angle.
 
 Only `word` has a variant: it reads `rot` (already sent per quad, `FX_FLOATS` 16) as the hand, and turns the letter
 back upright for the camera's starting yaw. That works because a `word` never spins. `bang` has one form and stays
@@ -596,8 +597,8 @@ Where the first draft was wrong, and what is built:
 ## 4. Impact feedback
 
 All of this is in `apps/web/src/features/mmo/zone-impact.ts` (called from `onZoneEvents` in `mmo-zone.ts`),
-`PencilFx` and `pencil-telegraphs.ts`. It uses the events that already arrive. The one wire change since is a lane's
-half-width (§4.5).
+`PencilFx` and `pencil-telegraphs.ts`. It uses the events that already arrive. The one wire change since is what a
+lane and a sector need beside their size, in the event's `flags` (§4.5).
 
 ### 4.1 Hit sparks by element and crit
 
@@ -720,6 +721,9 @@ This is new: the client draws every Telegraph event (0). It follows story §8 an
     - **Volley:** a shot's reach, and how far the outer shots are from the middle one at the lane's 9 m. One lane
       covers the whole fan: it is the fan's outer bound, wider than the hit near the monster, and it also covers the
       gaps between shots.
+- **Sector** (`value` 2): `warnfan` round `x, z`, with radius `a` and life `b`. It turns with the monster as a lane does. `flags` are the whole
+  degrees it opens to each side, and the sim hits in those same whole degrees. A `slam` with an `arc` sends it. Its end is a `shockfan`, which
+  stays inside it.
 - **Every sender.** The event also announces plain monster swings, boss phase bursts (with no sender), guards,
   frenzies and summons. All are drawn. A death of the sender removes its shapes with no resolve.
 - **The look of the shape** (`life` runs from 0 to 1 over the countdown):
@@ -745,8 +749,8 @@ The audio cue in `zone-audio.ts` stays as it is.
 ### 4.6 The Bristlehog's moves
 
 `pencil-moves.ts` (`MonsterMoves`) draws them from the Telegraph, Special and winded Miss events and from the figure as it
-is placed each frame, so every stroke starts at its body. Any figure of the archetype `bristlehog` has them. The only other
-monster with moves of its own is the Overdrawn Colossus (§4.7).
+is placed each frame, so every stroke starts at its body. Any figure of the archetype `bristlehog` has them. The other
+monsters with moves of their own are the Overdrawn Colossus (§4.7) and the four of §4.8.
 
 | Move | Wind-up | Move | End |
 | --- | --- | --- | --- |
@@ -777,6 +781,23 @@ monster with moves of its own is the Overdrawn Colossus (§4.7).
   after a phase began shows no mark for it.
 - The hazard has the sound of a poison cloud (`hazard:cloud`). The other sounds are those every monster has.
 - `kiln` and `chevrons` say where not to stand: they are in the reserved band and never thinned.
+
+### 4.8 The four monsters with one attack clip
+
+`strike-moves.ts` (`StrikeMoves`) times the clips of the Plumb-Knight, the Charcoal Hound, the Lock-Box and the Blot-Ogre. Each has one attack
+clip whose blow is at its middle: the wind-up plays up to there, however long the content makes it, and the rest follows the blow.
+
+| Monster | Special | Mark | Moves |
+| --- | --- | --- | --- |
+| Plumb-Knight | `slam`, `arc` 150 | sector, 3.0 m | the cleave; `shockfan` |
+| Charcoal Hound | `charge` | lane, 6 m | it crouches to 36 % of the clip, is in the air by the metres it moves, and its teeth shut at the end; `puff` where it springs and lands |
+| Lock-Box | `slam`, `arc` 70, `stun` 0.6 s | sector, 2.6 m | the lid's snap; `shockfan` |
+| Blot-Ogre | `slam` | circle, 4.0 m, 1.5 s | both fists; `shock` and 8 `puff` |
+
+- **The Lock-Box is a chest** until it stirs: it moves, winds up, bites or is hurt. Until then it has no plate, bar, ring, outline, map dot or quest glow,
+  and no skill key, Tab or touch Attack picks it. At full health and still for 5 s it is a chest again. Only the client hides it: the wire tells of it
+  as of any monster.
+- **Their deaths take 0.8 s.** The sim frees a body after 0.4 s, so `mmo-zone.ts` keeps up to 8 of them for the rest, as figures in no slot.
 
 ## 5. Resource on screen
 
@@ -843,7 +864,7 @@ that writes that class's recipes goes by `content/`, as PR C did for §3.3 and �
 
 The band is the last argument to `spawn()`, after the options, defaulting to normal. A full band returns `null` as
 today, and callers already treat `null` as "skip". In PR A the target mark and the quest glow take the reserved band,
-and a recipe's `word`, `warnring` and `warnlane`.
+and a recipe's `word`, `warnring`, `warnlane` and `warnfan`.
 
 ### 6.3 Distance and crowd rules
 

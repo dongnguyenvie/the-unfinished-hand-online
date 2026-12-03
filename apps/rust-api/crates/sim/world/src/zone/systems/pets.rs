@@ -28,6 +28,7 @@ use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
 use crate::rpg::stats::{ElementResists, StatId};
 use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
+use crate::zone::systems::specials::Sector;
 use crate::zone::systems::{
     behaviors, combat, companion, minions, monster_ref_live, pvp, resource, skills, status,
     vendors, zones,
@@ -1788,6 +1789,7 @@ pub(crate) fn area_hit(
     mult: f32,
     quiet: bool,
     el: Element,
+    sector: Option<Sector>,
 ) {
     for p in 0..w.pets.list.len() {
         let pet = &w.pets.list[p];
@@ -1795,7 +1797,8 @@ pub(crate) fn area_hit(
             continue;
         }
         let reach = r + pet.radius;
-        if len2(pet.x - x, pet.z - z) < reach * reach {
+        let (dx, dz) = (pet.x - x, pet.z - z);
+        if len2(dx, dz) < reach * reach && sector.is_none_or(|c| c.holds(dx, dz)) {
             hurt_by_monster(w, s, p, mult, quiet, el);
         }
     }

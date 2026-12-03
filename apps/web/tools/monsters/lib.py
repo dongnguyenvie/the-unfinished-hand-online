@@ -35,7 +35,10 @@ class Source:
 
 
 class Part:
-    """A rigid piece: its mesh at two levels. mode 0: level 0 only, 1: level 1 only, 2: both (level 1 is simplified from it)."""
+    """A rigid piece: its mesh at two levels. mode 0: level 0 only, 1: level 1 only, 2: both (level 1 is simplified from it), 3: as 2,
+    but level 0 only.
+    `fine`: how many of the sides and rings that a builder writes level 0 gets. A part's `level0` is its skin's triangle count there (0: all)."""
+    fine = 1
 
     def __init__(self, name, parent, joint):
         self.name, self.parent, self.joint = name, parent, V(joint)
@@ -62,7 +65,8 @@ class Part:
         self.cap = False
 
     def ball(self, c, r, mat=0, seg=10, rings=6, warp=0.0, low=(6, 4)):
-        self.both(lambda: self._ball(c, r, mat, seg, rings, warp), low and (lambda: self._ball(c, r, mat, low[0], low[1], warp)))
+        k = self.fine
+        self.both(lambda: self._ball(c, r, mat, max(round(seg * k), 4), max(round(rings * k), 3), warp), low and (lambda: self._ball(c, r, mat, low[0], low[1], warp)))
 
     def _ball(self, c, r, mat, seg, rings, warp):
         r = r if hasattr(r, '__len__') else (r, r, r)
@@ -83,7 +87,7 @@ class Part:
 
     def tube(self, pts, rad, mat=0, seg=7, low=4, fat=1.0):
         rad = rad if hasattr(rad, '__len__') else [rad] * len(pts)
-        self.both(lambda: self._tube(pts, rad, mat, seg), low and (lambda: self._tube(pts, [r * fat for r in rad], mat, low)))
+        self.both(lambda: self._tube(pts, rad, mat, max(round(seg * self.fine), 3)), low and (lambda: self._tube(pts, [r * fat for r in rad], mat, low)))
 
     def _tube(self, pts, rad, mat, seg, closed=False, up=Z):
         n = len(pts)
@@ -126,7 +130,7 @@ class Part:
                 x, y = math.cos(p) * rx, math.sin(p) * ry
                 pts.append(V(c) + V({'z': (x, y, 0), 'x': (0, y, x), 'y': (x, 0, y)}[axis]))
             self._tube(pts, [rad] * len(pts), mat, sides, full, {'z': Z, 'x': X, 'y': Y}[axis])
-        self.both(lambda: draw(seg, rad, 5), low and (lambda: draw(low, rad * fat, 3)))
+        self.both(lambda: draw(round(seg * self.fine), rad, 5 if self.fine == 1 else 3), low and (lambda: draw(low, rad * fat, 3)))
 
     def prism(self, outline, thick, mat, frame=None, low=True):
         """A flat sheet cut to an outline (x, y), its thickness along z; frame a 4x4 into the part's space. low: True the same at
@@ -364,7 +368,7 @@ def export(name, parts, clips, info, path):
     for p in parts:
         data['parts'].append(dict(name=p.name, parent=p.parent, joint=[r(x) for x in p.joint], verts=[r(x) for v in p.verts for x in v],
                                   tris=[x for t in p.tris for x in t[:3]], mats=[t[3] for t in p.tris], caps=[t[4] for t in p.tris], mode=[t[5] for t in p.tris],
-                                  level1=getattr(p, 'level1', 60)))
+                                  level0=getattr(p, 'level0', 0), level1=getattr(p, 'level1', 60)))
     for c in clips:
         signs(parts, c['keys'])
         data['clips'].append(dict(name=c['name'], seconds=c['seconds'], loop=c['loop'], stride=c['stride'],

@@ -1,4 +1,5 @@
-// The telegraphs on the ground (docs/content/skill-effects.md §4.5): a `warnring` or a `warnlane` counting down, and
+// The telegraphs on the ground (docs/content/skill-effects.md §4.5): a `warnring`, a `warnlane` or a
+// `warnfan` (the part of a circle ahead of the monster) counting down, and
 // the `shock` when it resolves. A quill roll's lane has no shock: what is left of it stays drawn ahead of the hog
 // until the run ends. Every record is made in the constructor, so a telegraph allocates nothing here. The countdown
 // runs on the effects' clock, which stands still in a hit pause with the marks themselves.
@@ -16,6 +17,14 @@ const RUN_ALPHA = 0.7;
 /** The longest a runner's lane is kept, if its end is never told (s). */
 const RUN_S = 2.5;
 
+/** What a countdown is drawn as: the shapes of a Telegraph event (rb_sim_world `telegraph_shape`). */
+export const WARN_CIRCLE = 0;
+export const WARN_LANE = 1;
+export const WARN_SECTOR = 2;
+
+/** How `warnfan` and `shockfan` are told the radians a sector opens to each side (skill-glyphs.ts). */
+const fanAspect = (open: number): number => 1 + open / 10;
+
 /** How a countdown ends: with a shock, with nothing (the mover draws its own), or as a runner's lane. */
 export const WARN_SHOCK = 0;
 export const WARN_QUIET = 1;
@@ -30,22 +39,24 @@ export interface Telegraph {
   actor: number;
   boss: boolean;
   lane: boolean;
+  /** The radians a sector opens to each side of its direction. 0: not a sector. */
+  open: number;
   /** A WARN_ ending, and whether its runner is on its way. */
   end: number;
   running: boolean;
-  /** A circle's centre, or where a lane starts. */
+  /** A circle's or a sector's centre, or where a lane starts. */
   x: number;
   z: number;
   /** The height its marks lie at. */
   y: number;
-  /** A circle's radius, or a lane's length, as drawn. */
+  /** A circle's or a sector's radius, or a lane's length, as drawn. */
   size: number;
-  /** How far a lane reaches to each side of its centre line: the special's hit width. 0 for a circle. */
+  /** How far a lane reaches to each side of its centre line: the special's hit width. 0 for the others. */
   half: number;
-  /** A lane's direction. */
+  /** A lane's or a sector's direction. */
   dirX: number;
   dirZ: number;
-  /** The figure a lane turns with: the special's direction is its yaw, which is not on the event. */
+  /** The figure they turn with: the special's direction is its yaw, which is not on the event. */
   turn: PencilEntity | null;
   mark: Particle | null;
   /** The mark's seed: a pooled particle handed out again has another. */
@@ -69,6 +80,7 @@ export class TelegraphBook {
         actor: 0,
         boss: false,
         lane: false,
+        open: 0,
         end: WARN_SHOCK,
         running: false,
         x: 0,
@@ -86,8 +98,8 @@ export class TelegraphBook {
   }
 
   /**
-   * Draws a countdown of `seconds` on the ground at height `y`. `size` is a circle's radius or a lane's length. A lane
-   * reaches `half` to each side and points along (`dirX`, `dirZ`), or along the yaw of `turn` while it counts down.
+   * Draws a countdown of `seconds` on the ground at height `y`. `size` is a circle's or a sector's radius or a lane's
+   * length. A lane reaches `half` metres to each side, a sector opens `half` radians to each. Both point along (`dirX`, `dirZ`), or along the yaw of `turn` while it counts down.
    */
   add(
     fx: PencilFx,
@@ -96,7 +108,7 @@ export class TelegraphBook {
     x: number,
     y: number,
     z: number,
-    lane: boolean,
+    shape: number,
     size: number,
     half: number,
     seconds: number,
@@ -122,7 +134,10 @@ export class TelegraphBook {
     w.order = this.order++;
     w.actor = actor;
     w.boss = boss;
+    const lane = shape === WARN_LANE;
+    const fan = shape === WARN_SECTOR;
     w.lane = lane;
+    w.open = fan ? half : 0;
     w.end = WARN_SHOCK;
     w.running = false;
     w.x = x;
@@ -132,17 +147,17 @@ export class TelegraphBook {
     w.half = lane ? half : 0;
     w.dirX = dirX;
     w.dirZ = dirZ;
-    w.turn = lane ? turn : null;
+    w.turn = lane || fan ? turn : null;
     const o = this.opts;
     o.color = color;
     o.size = lane ? w.half : w.size;
-    o.aspect = lane ? w.size / 2 / w.half : 1;
+    o.aspect = lane ? w.size / 2 / w.half : fan ? fanAspect(half) : 1;
     o.life = seconds;
     o.ground = true;
     o.rot = 0;
-    w.mark = fx.spawn(lane ? 'warnlane' : 'warnring', x, y, z, o, FX_RESERVED);
+    w.mark = fx.spawn(lane ? 'warnlane' : fan ? 'warnfan' : 'warnring', x, y, z, o, FX_RESERVED);
     w.seed = w.mark?.seed ?? 0;
-    if (lane) this.aim(w);
+    if (lane || fan) this.aim(w);
   }
 
   /** The latest countdown of `actor` ends as `end` says. */
@@ -164,7 +179,7 @@ export class TelegraphBook {
     }
   }
 
-  /** Turns the lanes and resolves what has come due. */
+  /** Turns the lanes and sectors and resolves what has come due. */
   step(fx: PencilFx): void {
     if (this.live === 0) return;
     for (let i = 0; i < WARN_MAX; i++) {
@@ -187,15 +202,16 @@ export class TelegraphBook {
       }
       const o = this.opts;
       o.color = FX_COLORS.INK;
-      // A lane's shock is the lane's own box.
+      // A lane's shock is the lane's own box, a sector's stays in it.
       o.size = w.lane ? w.half : w.size;
-      o.aspect = w.lane ? w.size / 2 / w.half : 1;
+      o.aspect = w.lane ? w.size / 2 / w.half : w.open > 0 ? fanAspect(w.open) : 1;
       o.life = RESOLVE_LIFE;
       o.ground = true;
       o.rot = Math.atan2(w.dirX, w.dirZ);
       // From the record: the pool may have taken the mark back in this same step.
       const mid = w.lane ? w.size / 2 : 0;
-      fx.spawn('shock', w.x + w.dirX * mid, w.y, w.z + w.dirZ * mid, o, FX_RESERVED);
+      const shock = w.open > 0 ? 'shockfan' : 'shock';
+      fx.spawn(shock, w.x + w.dirX * mid, w.y, w.z + w.dirZ * mid, o, FX_RESERVED);
       this.onResolve?.(w);
       this.drop(w);
     }
@@ -247,7 +263,7 @@ export class TelegraphBook {
     mark.z = w.z + w.dirZ * mid;
   }
 
-  /** Lays a lane's mark along its direction, from its start. */
+  /** Lays the mark along its direction: a lane's from its start, a sector's round its middle. */
   private aim(w: Telegraph): void {
     if (w.turn) {
       w.dirX = -Math.sin(w.turn.yaw);
@@ -256,6 +272,7 @@ export class TelegraphBook {
     const mark = w.mark;
     if (!mark || mark.seed !== w.seed) return;
     mark.rot = Math.atan2(w.dirX, w.dirZ);
+    if (!w.lane) return;
     mark.x = w.x + (w.dirX * w.size) / 2;
     mark.z = w.z + (w.dirZ * w.size) / 2;
   }
@@ -278,7 +295,10 @@ export class TelegraphBook {
 export function telegraphHolds(w: Telegraph, x: number, z: number): boolean {
   const dx = x - w.x;
   const dz = z - w.z;
-  if (!w.lane) return dx * dx + dz * dz <= w.size * w.size;
   const along = dx * w.dirX + dz * w.dirZ;
+  if (!w.lane) {
+    const d2 = dx * dx + dz * dz;
+    return d2 <= w.size * w.size && (w.open === 0 || along >= Math.cos(w.open) * Math.sqrt(d2));
+  }
   return along >= 0 && along <= w.size && Math.abs(dx * w.dirZ - dz * w.dirX) <= w.half;
 }

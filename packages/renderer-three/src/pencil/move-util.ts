@@ -1,4 +1,4 @@
-// What the drawn moves share (pencil-moves.ts, colossus-moves.ts).
+// What the drawn moves share (pencil-moves.ts, colossus-moves.ts, strike-moves.ts).
 import type { FxOpts } from './pencil-fx';
 import type { PencilEntity, Vec3 } from './pencil-types';
 

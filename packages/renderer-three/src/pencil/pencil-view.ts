@@ -6,6 +6,7 @@ import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
 import { ARCHETYPES, INSTANCE_FLOATS, RANK_FLAG } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
+import './baked/drawn-monsters';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
@@ -22,6 +23,7 @@ import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pen
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
 import { POSE_ROLL } from './pencil-moves';
+import { DISGUISED } from './strike-moves';
 import { putRankRings } from './rank-rings';
 import { SPRITE_LIVE, SPRITE_MARCH, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
@@ -817,6 +819,7 @@ export class PencilView {
     let bestT = Infinity;
     for (const e of list) {
       if (e === skip || e.dead || e.grow < 0.5 || e.kind === 'missile') continue;
+      if (e.kind === 'monster' && (e.extra & DISGUISED) !== 0) continue;
       const s = e.scale * e.grow;
       const cy = e.y + e.lift + e.height * s * 0.5;
       const ox = e.x - o[0];
@@ -1224,6 +1227,7 @@ export class PencilView {
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e, 1, 2.6);
+      else if (e.kind === 'monster' && (e.extra & DISGUISED) !== 0) continue;
       else if (e.kind === 'monster' && !e.dead && e.nemesis) mm.add(e, 9, 3.4);
       else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
       else if (e.kind === 'drop') {

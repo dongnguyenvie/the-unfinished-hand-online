@@ -451,7 +451,11 @@ fn step(w: &mut ZoneWorld, m: usize) {
         }
     } else {
         match w.monsters.ai[m].state {
-            AiState::Idle => idle(w, m, def.aggro, speed, &mut dx, &mut dz),
+            AiState::Idle => {
+                // One that keeps still is at its own spot already: walking home ends there.
+                let speed = if def.still { 0.0 } else { speed };
+                idle(w, m, def.aggro, speed, &mut dx, &mut dz)
+            }
             AiState::Chase => {
                 let taunt = taunter(w, m);
                 let target = taunt.map_or_else(|| pick_target(w, m), |(a, _)| a);

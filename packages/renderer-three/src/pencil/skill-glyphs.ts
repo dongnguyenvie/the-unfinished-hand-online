@@ -1,5 +1,5 @@
 // The strokes the skill recipes add (docs/content/skill-effects.md §2): a ground crack, guide rings and aim dots, the
-// Glossator's letters, the taunt mark, a pawprint, graph paper and the two telegraph shapes. pencil-glyphs.ts takes
+// Glossator's letters, the taunt mark, a pawprint, graph paper and the three telegraph shapes. pencil-glyphs.ts takes
 // them into the one effect program, so the loading screen's warm-up compiles them with the rest.
 //
 // A held quad (`vMore.z` 0: `put()`, or a particle on hold) has no life to run: it is drawn complete and does not fade.
@@ -16,6 +16,8 @@ export const SKILL_GLYPH_FX = [
   'grid',
   'warnring',
   'warnlane',
+  'warnfan',
+  'shockfan',
 ] as const;
 
 // Three to five faults branching from the centre, by seed; stretched (aspect over 1) it is one fault along uv.y.
@@ -231,5 +233,50 @@ vec4 fx_warnlane(vec2 uv, float life, float seed, vec4 col) {
   float lines = skHatch((p.x - p.y) * 0.7071, spacing, max(gPx2.x, gPx2.y * len)) * filled;
   float fill = inside * (last ? 0.55 : lines * 0.78);
   return over(mark(SK_WARN_INK, drawn * (1.0 - inside)), mark(col.rgb * 0.9, fill)) * min(col.a, 1.0);
+}`,
+);
+
+// A telegraph's sector: the same, for the part of a circle along uv.y from its middle. The size is the true radius, and
+// the aspect is 1 plus a tenth of the radians it opens to each side (`fanAspect`): the quad is a little longer for it.
+registerFx(
+  'warnfan',
+  `
+// How far inside the rim of a sector of radius 0.985 the point is, and the most that can be.
+float skFan(vec2 p, float open) {
+  float r = length(p), off = open - abs(atan(p.x, p.y));
+  return min(0.985 - r, off > 1.5708 ? r : r * sin(max(off, -1.5708)));
+}
+float skFanDeep(float open) { float s = sin(min(open, 1.5708)); return 0.985 * s / (1.0 + s); }
+vec4 fx_warnfan(vec2 uv, float life, float seed, vec4 col) {
+  bool last = skLast();
+  vec2 p = vec2(uv.x, uv.y * vMore.y);
+  float open = (vMore.y - 1.0) * 10.0;
+  float aa = min(length(gPx2) * 0.7, 0.2);
+  float bw = min(max(0.07, 0.25 / vPosSize.w) * (last ? 2.0 : 1.0), 0.3);
+  float rim = skFan(p, open);
+  float drawn = smoothstep(-aa, aa, rim);
+  float inside = smoothstep(-aa, aa, rim - bw);
+  float filled = 1.0 - smoothstep(-aa, aa, rim - bw - life * max(skFanDeep(open) - bw, 0.05));
+  float spacing = mix(0.5, 0.2, life) / vPosSize.w;
+  float lines = skHatch((p.x - p.y) * 0.7071, spacing, max(gPx2.x, gPx2.y)) * filled;
+  float fill = inside * (last ? 0.55 : lines * 0.78);
+  return over(mark(SK_WARN_INK, drawn * (1.0 - inside)), mark(col.rgb * 0.9, fill)) * min(col.a, 1.0);
+}`,
+);
+
+// The same sector as it lands: a front runs out from the middle, ink strokes behind it.
+registerFx(
+  'shockfan',
+  `
+vec4 fx_shockfan(vec2 uv, float life, float seed, vec4 col) {
+  vec2 p = vec2(uv.x, uv.y * vMore.y);
+  float r = length(p), inside = step(0.0, skFan(p, (vMore.y - 1.0) * 10.0));
+  float front = mix(0.25, 0.95, 1.0 - pow(1.0 - life, 3.0));
+  float d = abs(r - front) - (0.12 * (1.0 - life) + 0.02);
+  float streaks = step(0.6, fract(atan(p.x, p.y) * 5.0 + seed)) * step(r, front) * step(front * 0.45, r) * (1.0 - life) * 0.8;
+  vec4 c = mark(mix(col.rgb, vec3(1.0), 0.3), body(d) * (0.4 + 0.5 * hatch(p, seed)));
+  c = over(mark(FX_INK, pen(d) * 0.85), c);
+  c = over(mark(col.rgb * 0.8, streaks), c);
+  return c * inside * step(life, 0.95) * min(col.a, 1.0);
 }`,
 );

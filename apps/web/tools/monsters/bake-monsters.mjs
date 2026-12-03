@@ -4,7 +4,7 @@
 //   <out>/<name>.glb         the model in P3's form: a node a part and level, quantized, EXT_meshopt_compression
 //   <out>/<name>.clips.bin   its motion, ready to fill a texture (below)
 //   <stats>/<name>.blend     the same for people, and <stats>/monsters.json, the numbers
-// Both shipped files are the same bytes on every run. No network, no downloads: extract_golem.py made the source once.
+// Both shipped files are the same bytes on every run. No network, no downloads: extract.py and extract_golem.py made the sources once.
 //
 // <name>.clips.bin, little-endian: u32 magic "BWC1" (0x31435742), u32 header bytes, the header (JSON, UTF-8, padded with spaces to 4), then
 // `width * height` RGBA half floats (Uint16), the rows of an RGBA16F texture from the top: texImage2D(TEXTURE_2D, 0, RGBA16F, width, height, 0,
@@ -31,13 +31,15 @@ import { dropDoubles, gltfDocument, VERTEX_FLOATS as F } from '../bake/glb-model
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
-const names = args.only ? args.only.split(',') : ['overdrawn_colossus'];
+const names = args.only
+  ? args.only.split(',')
+  : ['overdrawn_colossus', 'plumb_knight', 'charcoal_hound', 'lock_box', 'blot_ogre'];
 const out = resolve(args.out ?? join(here, '../../src/assets/models'));
 const stats = resolve(args.stats ?? join(here, '../../../../.local/bake-monsters'));
 const blender =
   args.blender ?? ['/opt/homebrew/bin/blender', '/usr/bin/blender'].find((p) => existsSync(p)) ?? 'blender';
 
-/** Level 0's error (metres, P3's), and how far level 1's skin may go to reach its part's triangle count. */
+/** Level 0's error (metres, P3's), and how far a skin may go to reach its part's triangle count (level 1's, and level 0's where the builder gives one). */
 const ERROR0 = 0.0015;
 const ERROR1 = 0.05;
 
@@ -99,7 +101,7 @@ function levels(p) {
     }
     weld.push(ids.get(key));
   }
-  const sets = [[], [], []];
+  const sets = [[], [], [], []];
   p.mats.forEach((mat, f) => {
     const t = [0, 1, 2].map((k) => weld[p.tris[f * 3 + k]]);
     if (new Set(t).size === 3) sets[p.mode[f]].push([...t, mat, p.caps[f]]);
@@ -146,7 +148,7 @@ function levels(p) {
     return made;
   };
   return [
-    vertices(points, [...simplify(sets[2], 0, ERROR0), ...sets[0]]),
+    vertices(points, [...simplify([...sets[2], ...sets[3]], p.level0, p.level0 ? ERROR1 : ERROR0), ...sets[0]]),
     vertices(points, [...simplify(sets[2], p.level1, ERROR1), ...sets[1]]),
   ];
 }

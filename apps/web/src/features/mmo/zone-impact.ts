@@ -11,6 +11,8 @@ import {
   HIT_LIGHT,
   skillFxChain,
   telegraphHolds,
+  WARN_LANE,
+  WARN_SECTOR,
   type PencilEntity,
   type PencilView,
   type Telegraph,
@@ -34,8 +36,6 @@ const EFLAG_DOT = 1 << 3;
 const EFLAG_BLOCKED = 1 << 4;
 /** With `EFLAG_TO_MONSTER`: the blow is `actor`'s story companion's (`event_flags::BY_COMPANION`). */
 const EFLAG_BY_COMPANION = 1 << 6;
-/** A Telegraph event's `value` for a lane. */
-const TELEGRAPH_LANE = 1;
 
 // The number classes by element (features/world/styles/ui.css), made once.
 const OWN_CLASS = ELEMENT_FX.map((_, i) => `e${i}`);
@@ -198,9 +198,9 @@ export class ZoneImpact {
   }
 
   /**
-   * A Telegraph event: a circle of radius `size` at (x, z), or a lane of length `size` from there that reaches
-   * `halfDm` decimetres to each side. A lane's direction is not on the wire: it turns with the monster, which faces
-   * its special while it winds up. `target` is the avatar aimed at, the direction of a lane whose monster is not in
+   * A Telegraph event: a circle of radius `size` at (x, z), a lane of length `size` from there that reaches `half`
+   * decimetres to each side, or a sector of radius `size` that opens `half` degrees to each. The direction is not on the wire: it turns with the monster, which faces
+   * its special while it winds up. `target` is the avatar aimed at, the direction when the monster is not in
    * view.
    */
   telegraph(
@@ -212,11 +212,10 @@ export class ZoneImpact {
     size: number,
     seconds: number,
     shape: number,
-    halfDm: number,
+    half: number,
   ): void {
     const from = this.slotKind[monster] === KIND_MONSTER ? (this.slots[monster] ?? null) : null;
     const rank = from?.rank ?? 0;
-    const lane = shape === TELEGRAPH_LANE;
     let dirX = 0;
     let dirZ = 1;
     const at = from ? null : this.slots[target];
@@ -235,9 +234,9 @@ export class ZoneImpact {
       x,
       ground + 0.08,
       z,
-      lane,
+      shape,
       size,
-      halfDm / 10,
+      shape === WARN_SECTOR ? (half * Math.PI) / 180 : shape === WARN_LANE ? half / 10 : 0,
       seconds,
       // The Colossus warns in its own chalk.
       from?.archetype === 'colossus' ? from.colors[0] : rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
