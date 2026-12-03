@@ -13,7 +13,8 @@ const T = (id) => `[data-testid=${id}]`;
 const PHONE = { width: 844, height: 390, touch: true, dpr: 2 };
 
 /** The row of a branch in `content/branches.json`: what the client's `main` and `second` hold. */
-const row = (key) => JSON.parse(readFileSync(join(ROOT, 'content/branches.json'), 'utf8')).findIndex((b) => b.id === key);
+const row = (key) =>
+  JSON.parse(readFileSync(join(ROOT, 'content/branches.json'), 'utf8')).findIndex((b) => b.id === key);
 
 const state = (p) =>
   stores(p, (s) => ({ bar: [...s.economy.bar.value], ...s.economy.branches.value, gold: s.economy.gold.value }));
@@ -101,7 +102,9 @@ export function classBranches(spec) {
       /** The tree at the sage: out of a fight, beside Alder. */
       const openAtSage = async () => {
         if (field) await c.debug.op(a.id, 'teleport', { x: 0, z: 0 });
-        const alder = await untilTrue('Alder in view', async () => (await a.probe()).npcs.find((n) => n.key === 'alder'));
+        const alder = await untilTrue('Alder in view', async () =>
+          (await a.probe()).npcs.find((n) => n.key === 'alder'),
+        );
         await c.debug.op(a.id, 'teleport', { x: Math.round(alder.x + 1), z: Math.round(alder.z + 1) });
         await sleep(6000); // Out of combat.
         await a.talk('alder');
@@ -332,7 +335,11 @@ export function classBranches(spec) {
         const out = [];
         for (const [preset, label, slots] of spec.phone) {
           await c.applyPreset(p, preset);
-          await c.debug.ops(p.id, [{ op: 'teleport', x: 90, z: 60 }, { op: 'god', on: true }, { op: 'clearCooldowns' }]);
+          await c.debug.ops(p.id, [
+            { op: 'teleport', x: 90, z: 60 },
+            { op: 'god', on: true },
+            { op: 'clearCooldowns' },
+          ]);
           await sleep(1500);
           await spawn(c, p, { monster: 'bristlehog', level: 60, rank: 1, count: 3 });
           for (const slot of slots) {

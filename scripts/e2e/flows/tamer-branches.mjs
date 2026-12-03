@@ -7,27 +7,29 @@ import { sleep } from '../lib/stack.mjs';
 const ROSTER = '[data-testid=sketch-roster]';
 
 /** Picks `names` for the Sketch button on the skill screen; the Sketch cast of the fight then draws them. */
-const roster = (names) => async ({ c, a, openTree, tab, closePanels, shot }) => {
-  await openTree();
-  await tab('tree');
-  await a.page.locator(ROSTER).waitFor({ timeout: 8000 });
-  for (const [slot, name] of names.entries()) {
-    await a.page.locator(`${ROSTER} select[data-slot="${slot}"]`).selectOption({ label: name });
-    await sleep(600);
-  }
-  await shot(a, 'sketch-roster');
-  await closePanels();
-  const slot = (await a.snap()).hud.slots.findIndex((s) => s.title === 'Sketch');
-  c.assert(slot >= 0, 'no Sketch button on the bar');
-  await c.debug.op(a.id, 'clearCooldowns');
-  await a.cast(slot);
-  const pets = await untilTrue(`${names.length} companions out`, async () => {
-    const shown = await a.page.locator('.mmo-pet[data-pet]:not(.away)').allInnerTexts();
-    return names.every((n) => shown.some((s) => s.includes(n))) ? shown : null;
-  });
-  await shot(a, 'sketched');
-  return `the Sketch button drew ${pets.length}: ${names.join(', ')}`;
-};
+const roster =
+  (names) =>
+  async ({ c, a, openTree, tab, closePanels, shot }) => {
+    await openTree();
+    await tab('tree');
+    await a.page.locator(ROSTER).waitFor({ timeout: 8000 });
+    for (const [slot, name] of names.entries()) {
+      await a.page.locator(`${ROSTER} select[data-slot="${slot}"]`).selectOption({ label: name });
+      await sleep(600);
+    }
+    await shot(a, 'sketch-roster');
+    await closePanels();
+    const slot = (await a.snap()).hud.slots.findIndex((s) => s.title === 'Sketch');
+    c.assert(slot >= 0, 'no Sketch button on the bar');
+    await c.debug.op(a.id, 'clearCooldowns');
+    await a.cast(slot);
+    const pets = await untilTrue(`${names.length} companions out`, async () => {
+      const shown = await a.page.locator('.mmo-pet[data-pet]:not(.away)').allInnerTexts();
+      return names.every((n) => shown.some((s) => s.includes(n))) ? shown : null;
+    });
+    await shot(a, 'sketched');
+    return `the Sketch button drew ${pets.length}: ${names.join(', ')}`;
+  };
 
 export default classBranches({
   title: "The Tamer's branches: chosen, played, changed, borrowed from and kept over a reload.",
