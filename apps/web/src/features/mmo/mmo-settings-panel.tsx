@@ -4,6 +4,8 @@ import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
+import { hud } from '../world/hud-store';
+import { glyph } from '../world/icons';
 import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
@@ -14,13 +16,16 @@ import {
   CAMERA_PRESETS,
   FRAME_RATES,
   GRAPHICS_QUALITIES,
+  SKILL_BUTTON_COUNTS,
+  type BigButtonChoice,
   type CameraPreset,
   type FrameRate,
   type GraphicsQuality,
   type MmoSettings,
-  type TouchSettings,
+  type SkillButtonCount,
 } from './mmo-settings';
 import { setTouchSettings, touchMode, touchSettings } from './touch-mode';
+import { activeBigSlot } from './touch-ui';
 
 const QUALITY_LABEL = {
   auto: 'mmo.settings.qualityAuto',
@@ -194,10 +199,75 @@ const MIX_LABEL = {
 const TOUCH_ROWS = [
   { key: 'compactHud', name: 'mmo.settings.touch.compactHud', hint: 'mmo.settings.touch.compactHudHint' },
   { key: 'hideFrame', name: 'mmo.settings.touch.hideFrame', hint: 'mmo.settings.touch.hideFrameHint' },
-] as const satisfies readonly { key: keyof TouchSettings; name: MessageKey; hint: MessageKey }[];
+] as const satisfies readonly {
+  key: 'compactHud' | 'hideFrame';
+  name: MessageKey;
+  hint: MessageKey;
+}[];
+
+const ATTACK_SVG = glyph('sword', '#d64634', 'i-attack');
+
+/** Preview positions (right, bottom in `--u` units) matching mmo.css / ui.css for each skill button count. */
+const PREVIEW_POS: Record<SkillButtonCount, readonly [number, number][]> = {
+  3: [
+    [31.4, 9.5],
+    [24, 24.2],
+    [8.6, 30],
+  ],
+  4: [
+    [31.5, 7.5],
+    [27.2, 20.7],
+    [15.95, 28.9],
+    [2.05, 28.9],
+  ],
+  5: [
+    [31.5, 7.5],
+    [27.2, 20.7],
+    [15.95, 28.9],
+    [2.05, 28.9],
+    [16.5, 44],
+  ],
+};
+
+function ClusterPreview({ count, big }: { count: SkillButtonCount; big: BigButtonChoice }) {
+  const slots = hud.slots.value;
+  const bigSlot = activeBigSlot(big, count);
+  const bigEntry = bigSlot >= 0 ? slots[bigSlot] : null;
+  return (
+    <div class="touch-cluster-preview" data-testid="touch-cluster-preview" aria-label={t('mmo.settings.touch.preview')}>
+      <span
+        class={`pv-slot pv-act ${bigEntry ? 'is-skill' : 'is-attack'}`}
+        title={bigEntry ? bigEntry.title : t('mmo.settings.touch.attackChip')}
+        dangerouslySetInnerHTML={{ __html: bigEntry ? bigEntry.icon : ATTACK_SVG }}
+      />
+      {PREVIEW_POS[count].map(([r, b], i) => {
+        const isAtk = bigSlot === i;
+        const entry = !isAtk ? slots[i] : null;
+        return (
+          <span
+            key={i}
+            class={`pv-slot ${isAtk ? 'is-attack' : 'is-skill'}`}
+            style={{ right: `${r * 2.1}px`, bottom: `${b * 2.1}px` }}
+            title={isAtk ? t('mmo.settings.touch.attackChip') : (entry?.title ?? String(i + 1))}
+          >
+            {isAtk ? (
+              <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: ATTACK_SVG }} />
+            ) : entry && !entry.locked ? (
+              <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: entry.icon }} />
+            ) : (
+              <b>{i + 1}</b>
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
 
 function TouchSection() {
   const now = touchSettings.value;
+  const slots = hud.slots.value;
+  const isDefault = now.skillButtons === 5 && now.bigButton === 'attack';
   return (
     <>
       <div class="setting mmo-settings-group" data-testid="touch-settings">
@@ -228,6 +298,76 @@ function TouchSection() {
           </div>
         </div>
       ))}
+      <div class="setting choice">
+        <div>
+          <strong>{t('mmo.settings.touch.skillButtons')}</strong>
+          <small>{t('mmo.settings.touch.skillButtonsHint')}</small>
+        </div>
+        <div class="chips">
+          {SKILL_BUTTON_COUNTS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              class={`chip ${now.skillButtons === n ? 'on' : ''}`}
+              aria-pressed={now.skillButtons === n}
+              data-testid={`touch-skillButtons-${n}`}
+              onClick={() => setTouchSettings({ ...touchSettings.peek(), skillButtons: n })}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="setting choice">
+        <div>
+          <strong>{t('mmo.settings.touch.bigButton')}</strong>
+          <small>{t('mmo.settings.touch.bigButtonHint')}</small>
+        </div>
+        <div class="chips">
+          <button
+            type="button"
+            class={`chip ${now.bigButton === 'attack' ? 'on' : ''}`}
+            aria-pressed={now.bigButton === 'attack'}
+            data-testid="touch-bigButton-attack"
+            onClick={() => setTouchSettings({ ...touchSettings.peek(), bigButton: 'attack' })}
+          >
+            {t('mmo.settings.touch.attackChip')}
+          </button>
+          {Array.from({ length: now.skillButtons }, (_, i) => {
+            const entry = slots[i];
+            const active = now.bigButton === i;
+            return (
+              <button
+                key={i}
+                type="button"
+                class={`chip touch-big-chip ${active ? 'on' : ''} ${entry?.locked ? 'dim' : ''}`}
+                aria-pressed={active}
+                title={entry && !entry.locked ? entry.title : String(i + 1)}
+                data-testid={`touch-bigButton-${i}`}
+                onClick={() => setTouchSettings({ ...touchSettings.peek(), bigButton: i as BigButtonChoice })}
+              >
+                {entry && !entry.locked && <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: entry.icon }} />}
+                <span>{i + 1}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div class="setting choice touch-preview-row">
+        <div>
+          <strong>{t('mmo.settings.touch.preview')}</strong>
+          <button
+            type="button"
+            class="btn small"
+            disabled={isDefault}
+            data-testid="touch-reset-defaults"
+            onClick={() => setTouchSettings({ ...touchSettings.peek(), skillButtons: 5, bigButton: 'attack' })}
+          >
+            {t('mmo.settings.touch.reset')}
+          </button>
+        </div>
+        <ClusterPreview count={now.skillButtons} big={now.bigButton} />
+      </div>
       <CameraRows id="touch-camera" />
       {!installed() && (
         <div class="setting">

@@ -132,6 +132,10 @@ export function saveSettings(s: MmoSettings, userId?: string): void {
  * and a desktop on one account keep their own. They change nothing outside touch mode. A new switch
  * is a field here, a default, a line in `parseTouch` and a row in the settings panel's `TOUCH_ROWS`.
  */
+export type SkillButtonCount = 3 | 4 | 5;
+export const SKILL_BUTTON_COUNTS: readonly SkillButtonCount[] = [3, 4, 5];
+export type BigButtonChoice = 'attack' | 0 | 1 | 2 | 3 | 4 | 5;
+
 export interface TouchSettings {
   /** The compact phone HUD: a slim player strip, three icon buttons, the tracker as one line. On by default. */
   compactHud: boolean;
@@ -139,6 +143,10 @@ export interface TouchSettings {
   hideFrame: boolean;
   /** The camera view in touch mode: Tự do, unlocked, by default (the owner's choice, as on the mouse and keys). */
   camera: CameraView;
+  /** How many small skill buttons show around the big button (3, 4 or 5; default 5). */
+  skillButtons: SkillButtonCount;
+  /** What the big button casts: Attack (default) or a bar slot (0..5); that slot's small button becomes Attack. */
+  bigButton: BigButtonChoice;
 }
 
 const TOUCH_SETTINGS_KEY = 'mmo.touch.v1';
@@ -146,7 +154,19 @@ const DEFAULT_TOUCH: TouchSettings = {
   compactHud: true,
   hideFrame: false,
   camera: { preset: 'free', lockYaw: false, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 },
+  skillButtons: 5,
+  bigButton: 'attack',
 };
+
+function parseSkillButtons(v: unknown): SkillButtonCount {
+  return v === 3 || v === 4 || v === 5 ? v : DEFAULT_TOUCH.skillButtons;
+}
+
+function parseBigButton(v: unknown): BigButtonChoice {
+  if (v === 'attack') return 'attack';
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 5) return v as BigButtonChoice;
+  return DEFAULT_TOUCH.bigButton;
+}
 
 function parseTouch(raw: string | null): TouchSettings {
   if (!raw) return { ...DEFAULT_TOUCH, camera: copyView(DEFAULT_TOUCH.camera) };
@@ -156,6 +176,8 @@ function parseTouch(raw: string | null): TouchSettings {
       compactHud: typeof p.compactHud === 'boolean' ? p.compactHud : DEFAULT_TOUCH.compactHud,
       hideFrame: typeof p.hideFrame === 'boolean' ? p.hideFrame : DEFAULT_TOUCH.hideFrame,
       camera: parseCameraView(p.camera, DEFAULT_TOUCH.camera),
+      skillButtons: parseSkillButtons(p.skillButtons),
+      bigButton: parseBigButton(p.bigButton),
     };
   } catch {
     return { ...DEFAULT_TOUCH, camera: copyView(DEFAULT_TOUCH.camera) };

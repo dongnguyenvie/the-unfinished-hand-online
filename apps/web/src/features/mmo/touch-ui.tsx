@@ -6,15 +6,17 @@ import { useEffect, useRef } from 'preact/hooks';
 
 import { canFullscreen, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t } from '../../shared/i18n';
+import { Slot, type HudActions } from '../world/hud';
 import { hud } from '../world/hud-store';
 import { glyph } from '../world/icons';
 import { acted, echo, isTouch, onButton, quickTap } from '../world/quick-tap';
 import { Btn } from './economy-ui';
 import type { HitchCauses } from './hitch-causes';
 import { touchLabels } from './loot-filter';
+import type { BigButtonChoice, SkillButtonCount } from './mmo-settings';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
-import { stick } from './touch-mode';
+import { stick, touchSettings } from './touch-mode';
 
 /** Below this share of the stick's reach the hero stands. */
 const DEAD_ZONE = 0.2;
@@ -203,19 +205,42 @@ function Round({
   );
 }
 
-/** Attack with the next-target and evade buttons, and the Talk / Use button while the prompt shows (client.md §9.5). */
-export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
+/** Which bar slot (0..5) sits on the big button right now, or -1 when the big button is Attack. */
+export function activeBigSlot(big: BigButtonChoice, count: SkillButtonCount): number {
+  if (typeof big !== 'number' || big < 0 || big >= count) return -1;
+  const s = hud.slots.value[big];
+  return s && !s.locked ? big : -1;
+}
+
+/** Attack (or a chosen bar slot, with Attack moved to its small button), next target, evade, and Talk / Use (client.md §9.5). */
+export function TouchButtons({ zone, q, act }: { zone: Zone; q: Quests | null; act: HudActions }) {
   const prompt = q?.prompt.value ?? null;
+  const { skillButtons, bigButton } = touchSettings.value;
+  const bigSlot = activeBigSlot(bigButton, skillButtons);
   return (
     <>
-      <Round
-        cls="slot act"
-        label={TEXT.attack}
-        id="touch-attack"
-        svg={ICONS.attack}
-        when="down"
-        run={() => zone()?.attack()}
-      />
+      {bigSlot >= 0 ? (
+        <>
+          <Slot i={bigSlot} act={act} cls="slot act" when="down" testId="touch-big-skill" />
+          <Round
+            cls={`slot s${bigSlot}`}
+            label={TEXT.attack}
+            id="touch-attack"
+            svg={ICONS.attack}
+            when="down"
+            run={() => zone()?.attack()}
+          />
+        </>
+      ) : (
+        <Round
+          cls="slot act"
+          label={TEXT.attack}
+          id="touch-attack"
+          svg={ICONS.attack}
+          when="down"
+          run={() => zone()?.attack()}
+        />
+      )}
       {prompt ? (
         <Round
           cls={`slot use ${hud.fight.value ? 'fight' : ''}`}

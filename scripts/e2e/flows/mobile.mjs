@@ -1680,6 +1680,112 @@ export default {
       );
     });
 
+    await c.step(
+      'Touch skill layout: 5 and 3 buttons (sideways and upright, no overlap), skill on big button casts, reload keeps it',
+      async ({ shot }) => {
+        const minButtonSize = () =>
+          a.page.evaluate(() => {
+            const els = [...globalThis.document.querySelectorAll('#hotbar .slot')].filter((el) => {
+              const s = globalThis.getComputedStyle(el);
+              return s.display !== 'none' && s.visibility !== 'hidden';
+            });
+            return els.reduce((m, el) => {
+              const r = el.getBoundingClientRect();
+              return Math.min(m, r.width, r.height);
+            }, Infinity);
+          });
+        const checkSizes = async (label) => {
+          for (const v of [PHONE, TINY, PORTRAIT]) {
+            await a.page.setViewportSize({ width: v.width, height: v.height });
+            await settled(a);
+            const hits = await hudOverlaps(a);
+            c.assert(hits.length === 0, `${label} ${v.width}x${v.height}: ${hits.join('; ')}`);
+            const minSz = await minButtonSize();
+            c.assert(minSz >= 43.5, `${label} ${v.width}x${v.height}: smallest slot ${minSz.toFixed(1)} px`);
+          }
+        };
+        // Default 5 buttons: shots sideways (844x390) and upright (390x844), plus overlap checks.
+        await checkSizes('5-buttons');
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await settled(a);
+        await shot(a, 'touch-layout-5-sideways-844x390');
+        await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+        await settled(a);
+        await shot(a, 'touch-layout-5-upright-390x844');
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await settled(a);
+
+        // Set 4 skill buttons and check sizes/overlaps.
+        await a.openPanel('settings');
+        await a.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+        await a.page.locator('[data-testid=touch-skillButtons-4]').tap();
+        await a.openPanel(false);
+        await settled(a);
+        await checkSizes('4-buttons');
+
+        // Set 3 skill buttons and slot 1 (skill 2) on the big button.
+        await a.openPanel('settings');
+        await a.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+        await a.page.locator('[data-testid=touch-skillButtons-3]').tap();
+        await a.page.locator('[data-testid=touch-bigButton-1]').tap();
+        await a.page.locator('[data-testid=touch-cluster-preview]').waitFor({ timeout: 5000 });
+        await a.openPanel(false);
+        await settled(a);
+
+        await c.assert(
+          (await a.page.locator('[data-testid=touch-big-skill]').count()) === 1,
+          'big skill button not shown',
+        );
+        await c.assert(
+          (await a.page.locator('[data-testid=touch-attack].slot.s1').count()) === 1,
+          'Attack did not move to s1',
+        );
+        await checkSizes('3-buttons');
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await settled(a);
+        await shot(a, 'touch-layout-3-sideways-844x390');
+        await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+        await settled(a);
+        await shot(a, 'touch-layout-3-upright-390x844');
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await settled(a);
+
+        // Cast the skill on the big button.
+        await a.waitFor(`s.hud.mana >= ${SKILL2_COST}`, 15_000);
+        await clear(a);
+        await a.page.locator('[data-testid=touch-big-skill]').tap();
+        await untilTrue(
+          'big button skill cast',
+          async () => {
+            const got = await audio(a);
+            return got.counts[`skill:${SKILL2}`] > 0 ? got : null;
+          },
+          { timeoutMs: 8000, everyMs: 150 },
+        );
+
+        // Reload and verify 3 buttons + skill 1 on big button persisted.
+        await a.enterGame();
+        await sleep(1500);
+        c.assert(
+          (await a.page.locator('[data-testid=touch-big-skill]').count()) === 1,
+          'big skill button lost after reload',
+        );
+        c.assert((await a.page.locator('body.skill-count-3').count()) === 1, 'skill-count-3 lost after reload');
+
+        // Reset back to defaults for the remaining steps.
+        await a.openPanel('settings');
+        await a.page.locator('[data-testid=touch-reset-defaults]').tap();
+        await a.openPanel(false);
+        await settled(a);
+        c.assert(
+          (await a.page.locator('body.skill-count-5').count()) === 1 &&
+            (await a.page.locator('[data-testid=touch-attack].slot.act').count()) === 1,
+          'reset to default failed',
+        );
+        return '5 & 3 buttons clear at 844x390, 667x290, 390x844; big-button skill cast; persisted after reload';
+      },
+    );
+
     await c.step('Quick taps on Attack and a skill, and a pinch on the HUD, never zoom the page', async ({ shot }) => {
       // iOS Safari ignores maximum-scale, so the page cancels WebKit's pinch events and the double tap's dblclick
       // (app/no-page-zoom.ts): checked with the events themselves, then with real touches in this browser.
