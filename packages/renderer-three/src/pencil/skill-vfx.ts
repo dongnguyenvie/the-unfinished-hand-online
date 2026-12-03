@@ -412,6 +412,11 @@ const lanceWind: Phase = {
 };
 const lance: Phase = { stamps: [line('laser', 10, 0.15, 0.26, FROST)] };
 const frostChips = (count: number): Scatter => scatter('bit', 'self', count, FROST, 0.4, 1.6, 1.4, 4, 0.1, 0.4);
+const ruleWind: Phase = { stamps: [upright('frostchime', 'self', 0.3, UNTIL_RELEASE, 1.4, FROST)] };
+const ruleRelease: Phase = { stamps: [], scatter: scatter('puff', 'aim', 4, WHITE, 0.8, 0.5, 0.7, 0, 0.16, 0.5) };
+const hammerWind: Phase = { stamps: [worn('frosthammer', 0.55, UNTIL_RELEASE, 2.1, FROST)] };
+/** The ring of the hammer on what it struck. */
+const hammerHit = (size: number): Phase => ({ stamps: [upright('frostring', 'self', size, 0.3, 1, FROST)] });
 const chainWind: Phase = { stamps: [upright('asterisk', 'self', 0.3, UNTIL_RELEASE, 1.4, INK)] };
 const chainArc: Phase = { stamps: [line('arc', 0, 0.6, 0.25, VIOLET)] };
 const chainHit: Phase = { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] };
@@ -1277,6 +1282,29 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   set_nib: { wind: setNibWind, release: { stamps: [] } },
   ruled_bolt: { release: { stamps: [] } },
   back_to_nib: { release: lunge, onHit: { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] } },
+  // The lines, the crossings and what the hammer eats are the Emberwright's own layer.
+  frost_rule: { wind: ruleWind, release: ruleRelease },
+  // Snap Frost: the ice already creaks where the line is drawn.
+  'frost_rule:a': { wind: ruleWind, release: { ...ruleRelease, stamps: [flat('frostcrack', 'aim', 0.8, 0.5, FROST)] } },
+  // Crossbar: the second stroke.
+  'frost_rule:b': {
+    wind: ruleWind,
+    release: { ...ruleRelease, stamps: [upright('frostchime', 'aim', 0.6, 0.35, 0.9, FROST)] },
+  },
+  hammer_tap: {
+    wind: hammerWind,
+    release: { stamps: [flat('frostsweep', 'self', 4.5, 0.38, FROST)], scatter: frostChips(4) },
+    onHit: hammerHit(0.55),
+  },
+  // Full Swing: no arc, the whole weight on one.
+  'hammer_tap:a': {
+    wind: hammerWind,
+    release: {
+      stamps: [upright('frosthammer', 'aim', 0.8, 0.28, 1.4, FROST), flat('shock', 'aim', 1.2, 0.35, FROST)],
+      scatter: frostChips(4),
+    },
+    onHit: hammerHit(0.9),
+  },
   // Strider
   quickshot: { wind: nockWind, release: { stamps: [arrow] }, onHit: arrowHit },
   // Split.

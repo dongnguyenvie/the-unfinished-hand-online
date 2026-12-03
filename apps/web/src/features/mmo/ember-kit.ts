@@ -20,6 +20,9 @@ export interface EmberHost {
   readonly bar: Int32Array;
   /** A player the hero may be hurt by, as far as the client can tell. */
   enemy(slot: number): boolean;
+  /** The statuses on the figure in a slot, as the frame being drawn has them: bit `i` is `STATUS_KEYS` row `i`, the
+   * first 16 rows only (`ZEntity.status`). */
+  status(slot: number): number;
   readonly cue: Cue;
 }
 

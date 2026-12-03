@@ -866,6 +866,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'zone.ember.temper.title': 'Tôi Luyện',
   'zone.ember.temper.ready': 'Đổi hệ lần tới: đóng băng',
   'zone.ember.temper.cooling': 'Đóng băng lại sau {n} giây',
+  'zone.ember.temper.held': 'Đổi hệ lúc này là phí: chờ {n} giây',
   'zone.ember.vent': 'Chiêu khác hệ {element}: +{n}%',
   'zone.ember.nib.title': 'Ngòi Bút',
   'zone.ember.nib.joined': 'đã nối',

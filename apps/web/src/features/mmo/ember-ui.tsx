@@ -30,7 +30,7 @@ function Kiln({ k }: { k: KilnHud }) {
 function Temper({ s }: { s: TemperHud }) {
   const last = ELEMENT_CLASS[s.last] ?? '';
   return (
-    <div class={`temper ${s.ready ? 'ready' : ''}`} data-testid="ember-temper">
+    <div class={`temper ${s.ready ? 'ready' : ''} ${s.held ? 'held' : ''}`} data-testid="ember-temper">
       <h4>{t('zone.ember.temper.title')}</h4>
       <div class="pips" aria-label={`${s.count}/${s.target}`}>
         {Array.from({ length: s.target }, (_, i) => (
@@ -44,7 +44,9 @@ function Temper({ s }: { s: TemperHud }) {
       {s.ready ? (
         <p class="gain">{t('zone.ember.temper.ready')}</p>
       ) : (
-        s.cooling > 0 && <p class="cost">{t('zone.ember.temper.cooling', { n: s.cooling })}</p>
+        s.cooling > 0 && (
+          <p class="cost">{t(s.held ? 'zone.ember.temper.held' : 'zone.ember.temper.cooling', { n: s.cooling })}</p>
+        )
       )}
     </div>
   );

@@ -863,6 +863,7 @@ export const en = {
   'zone.ember.temper.title': 'Temper',
   'zone.ember.temper.ready': 'Next change freezes',
   'zone.ember.temper.cooling': 'Freeze again in {n} s',
+  'zone.ember.temper.held': 'A change now is lost: wait {n} s',
   'zone.ember.vent': 'Next cast not {element}: +{n}%',
   'zone.ember.nib.title': 'Nibs',
   'zone.ember.nib.joined': 'joined',

@@ -624,6 +624,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** Scratch lists the pickers fill at input rate: the hostile players, and Tab's monsters and hostile players. */
   const hostiles = new Foes(N);
   const tabList = new Foes(N * 2);
+  /** The statuses of each slot's figure this frame (`ZEntity.status`, the first 16 status rows). */
+  const slotStatus = new Uint16Array(N);
   /** The own avatar's zone flags this frame. */
   let ownZFlags = 0;
   const entityToSlot = new Map<PencilEntity, number>();
@@ -730,6 +732,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       foes,
       bar: barSkills,
       enemy: rivalFoe,
+      status: (slot) => slotStatus[slot] ?? 0,
       cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
     },
     opts.heroClass,
@@ -2122,6 +2125,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const mAt = slot * Meta.WORDS;
       const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
       if ((flagsCurr & C.META_VISIBLE) === 0 && slot !== ownId) {
+        slotStatus[slot] = 0;
         keepBody(slot);
         continue;
       }
@@ -2154,6 +2158,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       let actionT = 0;
       let hpFrac = 1;
       let zflags = 0;
+      let statuses = 0;
       if (zCurr) {
         const zAt = slot * ZoneMeta.WORDS;
         const arch = zCurr[zAt + ZoneMeta.ARCHETYPE] as number;
@@ -2164,12 +2169,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const act = zCurr[zAt + ZoneMeta.ACTION] as number;
         actionId = act & 0xff;
         actionT = ((act >>> 8) & 0xff) / 255;
+        statuses = act >>> 16;
         const st = zCurr[zAt + ZoneMeta.STATE] as number;
         hpFrac = (st & 0xff) / 255;
         zflags = (st >>> 16) & 0xffff;
       }
 
       slotKind[slot] = kind;
+      slotStatus[slot] = statuses;
       if (slotGen[slot] !== gen) {
         slotGen[slot] = gen;
         slotNames[slot] = '';

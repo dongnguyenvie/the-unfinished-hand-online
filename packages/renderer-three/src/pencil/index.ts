@@ -30,6 +30,11 @@ export {
 } from './pencil-fx';
 export { LINE_FOE, LINE_OTHER, LINE_OWN, TALLY_FADING, TALLY_ON_ME, TALLY_TALL } from './branch-glyphs';
 export {
+  FROST_ICE,
+  FROST_PAIR,
+  FROST_PIPS_STATE,
+  FROST_PIPS_TARGET,
+  FROST_SNAP,
   NIB_OVER,
   NIB_STRUCK,
   WIRE_ARMED,

@@ -25,6 +25,8 @@ export interface TemperHud {
   last: number;
   /** The next change of element freezes. */
   ready: boolean;
+  /** One change is left to count, but the Freeze may not fall yet: that change would be lost. */
+  held: boolean;
   /** Tenths of the window left to change in, 0 without a count. */
   window: number;
   /** Seconds until the Freeze may fall again, 0 when it may. */

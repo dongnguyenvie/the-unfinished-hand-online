@@ -460,6 +460,9 @@ body.contrast .chat-bubble::after {
   border-style: dashed;
   animation: low 0.9s ease-in-out infinite;
 }
+#ember .temper.held .cost {
+  color: var(--red-ink);
+}
 #ember .element {
   margin-left: 4px;
   font-size: 13px;
