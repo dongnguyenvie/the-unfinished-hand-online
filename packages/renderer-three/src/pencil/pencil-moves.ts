@@ -1,10 +1,26 @@
 // The Bristlehog's moves as they are drawn (docs/content/skill-effects.md §4.6): its charge is a quill roll, its slam a
 // quill burst. The wire says when a special begins, how long it winds up and when a charge ended winded;
 // the rest is read from the figure itself, so everything starts at its body, follows its speed and stops where it stops.
+// The Colossus' moves are in colossus-moves.ts, and this hands them on.
 // It only draws: nothing here reaches the sim. Every record is made in the constructor, so a frame allocates nothing.
+import { ColossusMoves, isColossus } from './colossus-moves';
+import {
+  ACTION_SPECIAL,
+  GRACE,
+  GRAPHITE,
+  PAPER_DUST,
+  pose,
+  reset,
+  SPECIAL_CHARGE,
+  SPECIAL_SLAM,
+  STOPPED,
+  STOP_S,
+} from './move-util';
 import { FX_COLORS, FX_DECOR, FX_NORMAL, type FxOpts, type PencilFx } from './pencil-fx';
 import { WARN_QUIET, WARN_RUN } from './pencil-telegraphs';
-import type { PencilEntity, Vec3 } from './pencil-types';
+import type { PencilEntity } from './pencil-types';
+
+export { SPECIAL_CHARGE, SPECIAL_SLAM } from './move-util';
 
 /** The Bristlehog's poses beyond the wire's actions (vendor/gfx/archetypes/critters.js `hogMove`). */
 export const POSE_TUCK = 7;
@@ -12,12 +28,6 @@ export const POSE_ROLL = 8;
 export const POSE_DIZZY = 9;
 export const POSE_BRISTLE = 10;
 export const POSE_SHOT = 11;
-
-/** A Special event's `value` (rb_sim_content `SpecialKind`). */
-export const SPECIAL_CHARGE = 1;
-export const SPECIAL_SLAM = 4;
-/** The wire's action of a monster in its special. */
-const ACTION_SPECIAL = 3;
 
 const REST = 0;
 const WIND_RUN = 1;
@@ -33,19 +43,11 @@ const BALL_R = 0.43;
 /** A winded charger's pause when its row names none (specials.rs), and how long a shot hog's quills take to grow (s). */
 const DIZZY_S = 1.4;
 const SPENT_S = 1.2;
-/** The wire's action may trail its event by this much (s). */
-const GRACE = 0.35;
-/** Below this speed (m/s) a runner has stopped, once it has been that slow for `STOP_S`. */
-const STOPPED = 3;
-const STOP_S = 0.07;
 /** Metres of a run between two stretches of track, two kicks of dust and two shed quills. */
 const TRACK_M = 0.8;
 const DUST_M = 0.55;
 const SHED_M = 1.6;
 const TAU = Math.PI * 2;
-
-const GRAPHITE: Vec3 = [70 / 255, 62 / 255, 60 / 255];
-const PAPER_DUST: Vec3 = [222 / 255, 206 / 255, 176 / 255];
 
 interface Move {
   stage: number;
@@ -79,6 +81,7 @@ export interface MoveGround {
 const isHog = (e: PencilEntity): boolean => e.archetype === 'bristlehog';
 
 export class MonsterMoves {
+  readonly colossus: ColossusMoves;
   private readonly moves: Move[] = [];
   // The latest Telegraph: a Special event follows its own in the same tick.
   private warnOf = -1;
@@ -86,6 +89,7 @@ export class MonsterMoves {
   private warnX = 0;
   private warnZ = 0;
   private warnS = 0;
+  private warnLength = 0;
   private readonly opts: FxOpts = {};
 
   constructor(
@@ -93,6 +97,7 @@ export class MonsterMoves {
     private readonly ground: MoveGround,
     slots: number,
   ) {
+    this.colossus = new ColossusMoves(fx);
     for (let i = 0; i < slots; i++) {
       this.moves.push({
         stage: REST,
@@ -115,19 +120,25 @@ export class MonsterMoves {
     }
   }
 
-  /** A Telegraph event of monster `slot` at (x, z): a circle's radius or a lane's half width, and its seconds. */
-  telegraph(slot: number, x: number, z: number, reach: number, seconds: number): void {
+  /** A Telegraph event of monster `slot` at (x, z): a circle's radius or a lane's half width and length, and its seconds. */
+  telegraph(slot: number, x: number, z: number, reach: number, seconds: number, length: number): void {
     this.warnOf = slot;
     this.warnX = x;
     this.warnZ = z;
     this.warnReach = reach;
     this.warnS = seconds;
+    this.warnLength = length;
   }
 
   /** A Special event of monster `slot`, right after its Telegraph. */
   special(slot: number, e: PencilEntity | null, kind: number): void {
     const m = this.moves[slot];
-    if (!m || !e || this.warnOf !== slot || !isHog(e)) return;
+    if (!m || !e || this.warnOf !== slot) return;
+    if (isColossus(e)) {
+      this.colossus.special(slot, e, kind, this.warnX, this.warnZ, this.warnReach, this.warnS, this.warnLength);
+      return;
+    }
+    if (!isHog(e)) return;
     const run = kind === SPECIAL_CHARGE;
     if (!run && kind !== SPECIAL_SLAM) return;
     this.fx.warns.ends(slot, run ? WARN_RUN : WARN_QUIET);
@@ -150,6 +161,7 @@ export class MonsterMoves {
   /** A charge of monster `slot` ended winded (a Miss event). */
   winded(slot: number, e: PencilEntity | null): void {
     const m = this.moves[slot];
+    if (e && isColossus(e)) this.colossus.winded(slot);
     if (!m || !e || !isHog(e)) return;
     m.winded = true;
     // Its run is over on the picture already, or was never seen.
@@ -160,10 +172,15 @@ export class MonsterMoves {
   forget(slot: number): void {
     const m = this.moves[slot];
     if (m) m.stage = REST;
+    this.colossus.forget(slot);
   }
 
-  /** Monster `slot` this frame, placed and with the wire's action: draws its move and gives the hog its pose. */
-  frame(slot: number, e: PencilEntity, dt: number): void {
+  /** Monster `slot` this frame, placed and with the wire's action and its health (0 to 1): draws its move, poses it. */
+  frame(slot: number, e: PencilEntity, dt: number, hp: number): void {
+    if (isColossus(e)) {
+      this.colossus.frame(slot, e, dt, hp);
+      return;
+    }
     const m = this.moves[slot];
     if (!m || m.stage === REST) return;
     const dx = e.x - m.x;
@@ -393,28 +410,4 @@ export class MonsterMoves {
 /** How big a runner is beside a hog, from the width its charge hits: the body's share of it. */
 function size(m: Move): number {
   return Math.min(2.6, Math.max(0.8, (m.reach - 0.66) / 0.48));
-}
-
-function pose(e: PencilEntity, id: number, k: number): void {
-  e.action = id;
-  e.actionT = k;
-}
-
-function reset(o: FxOpts): void {
-  o.size = 0.1;
-  o.life = 0.5;
-  o.color = PAPER_DUST;
-  o.alpha = 1;
-  o.vx = 0;
-  o.vy = 0;
-  o.vz = 0;
-  o.grow = 0;
-  o.gravity = 0;
-  o.drag = 0;
-  o.rot = 0;
-  o.spin = 0;
-  o.ground = false;
-  o.aspect = 1;
-  o.follow = null;
-  o.dy = 0;
 }

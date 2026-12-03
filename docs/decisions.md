@@ -1,5 +1,23 @@
 # Decisions
 
+## The Overdrawn Colossus as a model of its own, with its moves (issue 338, 2026-12-03)
+
+The colossus baked from its raymarched figure is 29,020 triangles at level 0 and 4,620 at level 1, against a boss' budget of 6,000 and
+2,000. Its meshes are now a model made from a CC0 one (the Golem Knight, `THIRD_PARTY_NOTICES.md`): 3,374 and 1,082 triangles, its own proportions, inked edges and clips
+([performance](performance.md#the-overdrawn-colossus-as-meshes-2026-12-03)).
+
+- **Two figures, one archetype.** `MESH_FIGURES` stays off, so `colossus` keeps its raymarched figure. `baked/mesh-def.ts`
+  attaches a second definition (surface GLSL, bounds, model) that the mesh path takes when the switch is on. An archetype that is
+  drawn only as meshes (`def.meshOnly`) has no such fallback.
+- **Motion is clips, not the SDF's pose.** `pnpm bake:monsters` (Blender, by hand, not in `pnpm check`) writes the `.glb` and
+  `.clips.bin`. The rig's GLSL picks a clip from the wire's action, and from the poses `colossus-moves.ts` sets for the moves the wire only
+  names as a special. The game's size, reach, timings and damage are the old ones.
+- **Every player sees the new marks**, with the switch on or off ([skill effects §4.7](content/skill-effects.md)). The raymarched figure has no
+  poses for the moves and stands through them.
+- **No level 2.** Level 1 is 1,082 triangles and the hulls always use it, so its parts are closed.
+- **Left out:** a mark for the enrage that the wire confirms (the client counts its 50 s from 25 % health), a flinch when it is hit (the
+  clip is in the file, nothing asks for it), sounds of its own.
+
 ## The figures' data are uniforms, the hulls coarse (issue 338, 2026-12-03)
 
 On a Radeon 780M (ANGLE D3D11) the figures as meshes cost up to 92 % more a frame than raymarched. They now cost no more, but

@@ -67,6 +67,9 @@ export class Player {
         ...(this.locale ? { 'game.lang': this.locale } : {}),
       },
     );
+    // `E2E_MESHFIGS=1` (or 0): the figures as meshes (or raymarched) in every page, as `?meshfigs=` (features/mmo/mesh-figures).
+    const figs = process.env.E2E_MESHFIGS;
+    if (figs) await this.context.addInitScript((v) => localStorage.setItem('mmo.mesh_figures', v), figs);
     for (const script of this.init ?? []) await this.context.addInitScript(script);
     // WebKit refuses a worker whose cached copy vite revalidates (its 304 has no COEP header); a routed request is not cached.
     if (process.env.E2E_BROWSER === 'webkit') await this.context.route(/sim-worker/, (r) => r.continue());

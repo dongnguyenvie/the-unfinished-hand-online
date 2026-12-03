@@ -13,10 +13,14 @@
 // What plays (the rig below): the idle clip at its own `seconds`, offset by the figure's seed (eLook.x) so a pack does
 // not breathe as one; the walk and run by the distance walked (ePose.x / 2.2 m, one cycle a `stride` m), mixed in by
 // ePose.w (above 0 walking, above 1 running); an action by its progress (ePose.z): 1 attack and 3 special play the
-// attack clip, 7 hurt the hurt clip, 5 death the death clip alone.
+// attack clip, 7 hurt the hurt clip, 5 death the death clip alone. A clip of a boss's move (MOVE_POSES) plays by its own
+// pose, which the client gives the figure (../colossus-moves.ts); one that loops takes the progress as its turns.
 import type { Rig } from './rig';
 
 export const CLIPS_MAGIC = 0x31435742;
+
+/** The pose (`e.action`) that plays a move's clip, by the clip's name. */
+export const MOVE_POSES = { slam: 12, brace: 13, rush: 14, winded: 15, rip: 16, stomp: 17 } as const;
 
 export interface Clip {
   name: string;
@@ -103,6 +107,16 @@ export function clipRig(c: ClipFile, archetype: string): Rig {
   const call = (r: Clip, f: string): string => `clipAt(part, ${r.first}, ${r.count}, ${r.loop}, ${f}, q, t);`;
   const gait = (r: Clip): string => call(r, `fract(ePose.x / 2.2 / ${num(r.stride || 1)})`);
   const prog = 'clamp(ePose.z, 0.0, 1.0)';
+  // A move follows on from another or from the idle: it blends in and out of what the figure does besides.
+  const moves = Object.entries(MOVE_POSES)
+    .map(([name, id]) => {
+      const c = find(name);
+      if (!c) return '';
+      if (c.loop) return `if (clip == ${id}) { ${call(c, 'fract(ePose.z)')} Q = q; T = t; }`;
+      return `if (clip == ${id}) { ${call(c, prog)} clipBlend(Q, T, q, t, smoothstep(0.0, 0.06, ${prog}) * smoothstep(1.0, 0.94, ${prog})); }`;
+    })
+    .filter(Boolean)
+    .join('\n  ');
   const glsl = `
 uniform highp sampler2D uClips;
 void clipAt(int part, int first, int count, bool loop, float f, out vec4 q, out vec3 t) {
@@ -127,6 +141,7 @@ void partFrame(int part, out vec3 o, out mat3 b) {
   ${attack ? `if (clip == 1 || clip == 3) { ${call(attack, prog)} clipBlend(Q, T, q, t, smoothstep(0.0, 0.08, ${prog}) * smoothstep(1.0, 0.92, ${prog})); }` : ''}
   ${hurt ? `if (clip == 7) { ${call(hurt, prog)} clipBlend(Q, T, q, t, smoothstep(0.0, 0.08, ${prog}) * smoothstep(1.0, 0.85, ${prog})); }` : ''}
   ${death ? `if (clip == 5) { ${call(death, prog)} Q = q; T = t; }` : ''}
+  ${moves}
   q = Q;
   o = T;
   b = mat3(1.0 - 2.0 * (q.y * q.y + q.z * q.z), 2.0 * (q.x * q.y + q.w * q.z), 2.0 * (q.x * q.z - q.w * q.y),

@@ -420,6 +420,23 @@ At play distance it reads the same.
 
 **Not measured:** an M4 and a phone with this form; the cost without a depth prepass with one large figure filling the screen.
 
+## The Overdrawn Colossus as meshes (2026-12-03)
+
+The boss' new model (3,374 triangles at level 0, 1,082 at level 1) against its raymarched figure, one figure at the content's scale of 2.8
+(the game draws a boss another 1.55 times larger). Apple M4, headed Chrome 158 (ANGLE Metal), 1600 × 900, the form with the figures' data as
+uniforms and the hulls at level 1, the median of 6 rounds:
+`node apps/web/tools/creature-bench.mjs --phase=cost --n=1 --only=colossus --scale=2.8 --rounds=6 --graphics=high` (and `low`).
+
+| Graphics | Motion | Whole frame, ms | Entity pass, GPU ms | JS in `render()`, ms |
+| --- | --- | --- | --- | --- |
+| High | run | 10.88 → 8.72 (−20 %) | 4.66 → 2.16 | 0.21 → 0.23 |
+| High | stand | 11.50 → 9.21 (−20 %) | 4.70 → 2.23 | 0.24 → 0.24 |
+| Low | run | 6.93 → 4.91 (−29 %) | 4.30 → 2.35 | 0.27 → 0.31 |
+| Low | stand | 7.02 → 4.70 (−33 %) | 4.35 → 2.30 | 0.25 → 0.26 |
+
+Raymarched → meshes. The meshes were lighter in the whole frame and in the entity pass in every round. The machine ran other work beside it. Files: 133 kB
+(`.glb`) and 48 kB (clips) raw. **Not measured:** a phone, the Radeon 780M, phone size, the cost of the new marks.
+
 ## Figures as meshes: cost (issue 338, 2026-12-03)
 
 > **Replaced** by the lines as hulls (section above). This is the outline of #383, measured on a crowd without its
