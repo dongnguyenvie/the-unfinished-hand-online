@@ -49,7 +49,7 @@ declare global {
 }
 
 /** The mix, in the order it is dealt: critters, pets, monsters and a boss (rank 2) of every look the pass draws. */
-const MIX: { id: string; rank: number }[] = [
+const ALL: { id: string; rank: number }[] = [
   { id: 'sproutling', rank: 0 },
   { id: 'blotmastiff', rank: 0 },
   { id: 'mantlet', rank: 0 },
@@ -67,6 +67,10 @@ const MIX: { id: string; rank: number }[] = [
   { id: 'wickmoth', rank: 0 },
   { id: 'old_hog', rank: 0 },
 ];
+/** `?only=<archetype>&scale=<n>` (cost): nothing but that creature, no hero, at its scale in the game. */
+const only = params.get('only');
+const onlyScale = Number(params.get('scale') ?? 1);
+const MIX = only ? ALL.filter((m) => m.id === only) : ALL;
 
 const now = (): number => performance.now();
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
@@ -288,8 +292,11 @@ function costCrowd(mod: any, view: any, n: number): any[] {
   const { makeEntity, TUNICS, HAIRS, pencilOf } = mod;
   const list: any[] = [];
   for (let i = 0; i < n; i++) {
-    const hero = i % HERO_EVERY === 0;
-    const m = MIX[(i - Math.floor(i / HERO_EVERY) - 1 + MIX.length) % MIX.length] as { id: string; rank: number };
+    const hero = !only && i % HERO_EVERY === 0;
+    const m = MIX[only ? 0 : (i - Math.floor(i / HERO_EVERY) - 1 + MIX.length) % MIX.length] as {
+      id: string;
+      rank: number;
+    };
     const e = hero ? makeEntity('player', 'humanoid') : makeEntity('monster', m.id);
     e.colors = [
       pencilOf(TUNICS[i % TUNICS.length]),
@@ -305,7 +312,7 @@ function costCrowd(mod: any, view: any, n: number): any[] {
       e.extra = i % 3;
     } else {
       e.rank = m.rank;
-      e.scale = m.rank === 2 ? 1.55 : m.rank === 1 ? 1.28 : 1;
+      e.scale = (m.rank === 2 ? 1.55 : m.rank === 1 ? 1.28 : 1) * onlyScale;
     }
     e.x = 3.5 + (i % 8) * 1.6;
     e.z = 6.5 + Math.floor(i / 8) * 1.6;

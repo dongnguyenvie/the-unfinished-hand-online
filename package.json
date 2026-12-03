@@ -22,6 +22,7 @@
     "bake:props": "node apps/web/tools/bake-props.mjs",
     "bake:humanoid": "node apps/web/tools/bake-humanoid.mjs",
     "bake:creatures": "node apps/web/tools/bake-creatures.mjs",
+    "bake:monsters": "node apps/web/tools/monsters/bake-monsters.mjs",
     "check:prod-build": "node scripts/check-prod-build.mjs",
     "gen": "node scripts/gen/gen.mjs",
     "generate": "pnpm generate:contract && pnpm generate:content && pnpm --filter rust-api build:wasm",

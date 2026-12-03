@@ -561,6 +561,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const infoAskedAt = new Float64Array(N);
   const impact = new ZoneImpact(view, plates, slots, slotKind);
   const moves = new MonsterMoves(view.fx, view.world, N);
+  moves.colossus.onKiln = (x, z, seconds) => sound.hazard(x, z, seconds);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
@@ -872,7 +873,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_TELEGRAPH) {
         // Telegraph `flags`: a lane's half-width in decimetres.
         impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
-        moves.telegraph(actor, x, z, value === 1 ? flags / 10 : a, b);
+        moves.telegraph(actor, x, z, value === 1 ? flags / 10 : a, b, a);
       } else if (kind === ZEV_SPECIAL) {
         moves.special(actor, slots[actor] ?? null, value);
       } else if (kind === ZEV_MONSTER_DIED) {
@@ -2007,7 +2008,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.nemesis = endgame.nemesisAt(slot) >= 0;
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
-        moves.frame(slot, e, dt);
+        moves.frame(slot, e, dt, hpFrac);
         // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0) foes.add(slot, e.x, e.z);
       }

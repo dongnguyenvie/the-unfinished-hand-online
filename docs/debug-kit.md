@@ -150,6 +150,7 @@ E2E_LOCALE=vi pnpm e2e story-ch1  # players in Vietnamese (default en) unless th
 E2E_ONLY='Turning the phone' pnpm e2e mobile  # only the steps whose title matches (flows whose steps stand alone)
 E2E_WEB=build pnpm e2e market   # the production web bundle under vite preview (default dev; a flow may ask: mobile does)
 E2E_WEB=build E2E_MINIFY=0 ...  # the same bundle unminified: function names in a profile (perf-bench PERF_PROFILE=1)
+E2E_MESHFIGS=1 pnpm e2e monster-moves  # the figures as meshes in every page (0: raymarched), as `?meshfigs=1`
 E2E_BROWSER=webkit E2E_WEB=build pnpm e2e mesh-world  # Playwright's WebKit (`npx playwright install webkit`); a flow that uses Chrome's CDP cannot
 E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that times what waits on them)
 ```

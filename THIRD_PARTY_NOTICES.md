@@ -84,3 +84,9 @@ SOFTWARE.
 - Licence: MIT, Copyright (c) 2026 Arjun Barrett (the text above, with that line)
 - Used for: inflating the props' file in a browser without `DecompressionStream`
   (`packages/renderer-three/src/pencil/mesh-props/pack.ts`), a chunk of its own that other browsers do not load.
+
+## 3D models
+
+| Files in this repository                                                                                                                                                                              | Source                                                       | Author                     | Licence                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------- | -------------------------------------- |
+| `apps/web/src/assets/models/overdrawn_colossus.glb` and `.clips.bin`, `apps/web/tools/monsters/sources/overdrawn_colossus.json.gz` (its pieces, reshaped, with our own parts, proportions and motion) | [Golem Knight](https://opengameart.org/content/golem-knight) | Q2DENJINDREW (OpenGameArt) | CC0 1.0 Universal (checked 2026-12-03) |

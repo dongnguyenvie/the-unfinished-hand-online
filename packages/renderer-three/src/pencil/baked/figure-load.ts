@@ -5,15 +5,19 @@
 //   - a creature, pet, drop or missile: a .glb a rig (creature-pass.ts), every rig of the archetype whose file is there
 //     (a drop has one a kind), but those RAYMARCHED_ONLY names (the bake's posed error);
 //   - a figure drawn only as meshes (`def.meshOnly`, issue 338): its .glb and its clips (`<model>.clips.bin`,
-//     clips.ts), played by a rig made from the clip file's header.
+//     clips.ts), played by a rig made from the clip file's header;
+//   - a figure whose meshes are a model of their own (`def.mesh`, mesh-def.ts: the colossus): the same two files, when
+//     the switch is on.
 // A file the build does not have leaves its rig out; an archetype with none stays raymarched.
 import { ARCHETYPES } from '../vendor/gfx/passes/entities.js';
 import { clipRig, readClips, uploadClips } from './clips';
+import './colossus-mesh';
 import { CreatureFigurePass } from './creature-pass';
 import { RAYMARCHED_ONLY } from './creatures';
 import { MeshFigurePass } from './figure-pass';
 import { MeshFigureSet, type AnyPass } from './figure-set';
 import { HUMANOID_RIG } from './humanoid-rig';
+import { meshDefOf } from './mesh-def';
 import { RAW_MAGIC, readBakedGlb, readBakedRaw, type BakedModel } from './model';
 import { RIGS } from './rigs/index';
 
@@ -31,12 +35,17 @@ interface MeshOnlyDef {
   model?: string;
 }
 
+/** The model whose clips an archetype's meshes play, or null when they are baked from its raymarched figure. */
+function clipModelOf(archetype: string): string | null {
+  const def = ARCHETYPES.get(archetype) as MeshOnlyDef | undefined;
+  return def?.meshOnly ? (def.model ?? archetype) : (meshDefOf(archetype)?.model ?? null);
+}
+
 /** The files an archetype's passes are made from (by base name), or null when it has none in `have`. */
 export function filesOf(archetype: string, have: (name: string) => boolean): string[] | null {
   if (archetype === 'humanoid') return HUMANOID_FILES.every(have) ? HUMANOID_FILES : null;
-  const def = ARCHETYPES.get(archetype) as MeshOnlyDef | undefined;
-  if (def?.meshOnly) {
-    const model = def.model ?? archetype;
+  const model = clipModelOf(archetype);
+  if (model) {
     const files = [`${model}.glb`, `${model}.clips.bin`];
     return files.every(have) ? files : null;
   }
@@ -54,11 +63,10 @@ export async function makePasses(
   bytes: readonly ArrayBuffer[],
 ): Promise<AnyPass[]> {
   if (archetype === 'humanoid') return [new MeshFigurePass(gl, HUMANOID_RIG, await Promise.all(bytes.map(readModel)))];
-  const def = ARCHETYPES.get(archetype) as MeshOnlyDef | undefined;
-  if (def?.meshOnly) {
+  if (clipModelOf(archetype)) {
     const clips = readClips(bytes[1]!);
     const model = await readModel(bytes[0]!);
-    const pass = new CreatureFigurePass(gl, model, clipRig(clips, archetype));
+    const pass = new CreatureFigurePass(gl, model, clipRig(clips, archetype), meshDefOf(archetype));
     pass.clips = uploadClips(gl, clips);
     return [pass];
   }

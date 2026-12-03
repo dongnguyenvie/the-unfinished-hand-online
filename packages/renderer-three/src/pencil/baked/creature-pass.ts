@@ -64,9 +64,7 @@ export function sdfScale(source: string): number {
   return all.length ? Number(all[all.length - 1]![1]) : 1;
 }
 
-function sources(rig: Rig): { vs: string; fs: string } {
-  const def = ARCHETYPES.get(rig.archetype) as Def | undefined;
-  if (!def) throw new Error(`no archetype ${rig.archetype}`);
+function sources(rig: Rig, def: Def): { vs: string; fs: string } {
   const k = sdfScale(def.glsl);
   const vsBody = pruneGlsl(`${def.glsl}\n${rigSource(rig)}`, ['entPose', 'partFrame']);
   // A surface in part space (a figure drawn only as meshes: clips.ts) reads the vertex's place in its part and the part
@@ -345,13 +343,18 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     drawn: number;
   };
 
-  /** Uploads `model`'s parts at both levels merged into one mesh, and starts compiling the program. */
+  /**
+   * Uploads `model`'s parts at both levels merged into one mesh, and starts compiling the program. `own`: the surface
+   * and bounds, when they are not the archetype's (mesh-def.ts).
+   */
   constructor(
     gl: WebGL2RenderingContext,
     model: BakedModel,
     readonly rig: Rig,
+    own?: Def,
   ) {
-    const def = ARCHETYPES.get(rig.archetype) as Def;
+    const def = own ?? (ARCHETYPES.get(rig.archetype) as Def | undefined);
+    if (!def) throw new Error(`no archetype ${rig.archetype}`);
     this.bound[0] = this.boundY = def.boundY;
     this.bound[1] = this.boundR = def.boundR;
     this.k = sdfScale(def.glsl);
@@ -428,7 +431,7 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     this.vao = vao;
-    const { vs, fs } = sources(rig);
+    const { vs, fs } = sources(rig, def);
     this.program = new Program(gl, 'mesh-creature:' + rig.name, vs, fs);
   }
 

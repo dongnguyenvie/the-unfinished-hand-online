@@ -26,6 +26,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | The world: terrain, props, sun's shadow map    | `pencil/{terrain-mesh,mesh-props,prop-file.ts}`, `features/mmo/world-props.ts`, `pnpm bake:props`  |
 | Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`               |
 | Baked creature meshes, drawn (debug)           | `bake-creatures.mjs`, `baked/{rigs,creature-pass.ts}`, `.glb` in `src/assets/models`               |
+| Monsters from outside models (colossus)        | `pnpm bake:monsters` (Blender), `baked/{mesh-def,colossus-mesh}.ts`, `colossus-{moves,fx}.ts`      |
 | Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)       |
 | Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`   |
 

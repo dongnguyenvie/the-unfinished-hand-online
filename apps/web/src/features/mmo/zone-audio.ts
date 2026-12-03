@@ -439,6 +439,13 @@ export class ZoneAudio {
     if (began) this.petSound('pet:attack', e.archetype, e.x, e.z, this.isOwnPet(slot));
   }
 
+  /** A patch of ground at (x, z) is harmful for `seconds`. */
+  hazard(x: number, z: number, seconds: number): void {
+    this.spot(x, z, 0);
+    this.p.life = seconds;
+    gameAudio.play('hazard:cloud', this.p);
+  }
+
   private isOwnPet(slot: number): boolean {
     return this.ownPets[0] === slot || this.ownPets[1] === slot || this.ownPets[2] === slot;
   }
