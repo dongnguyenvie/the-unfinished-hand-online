@@ -5,8 +5,8 @@
 //
 // Each figure is drawn three times with the same mesh and pose:
 //
-// 1. The body (`uMode` 1): depth first, then its colour and the aux the cell or the entity target keeps, half a pixel
-//    fatter than the SDF (the raymarched hit).
+// 1. The body (`uMode` 1): its colour and the aux the cell or the entity target keeps, half a pixel fatter than the SDF
+//    (the raymarched hit). No depth pass before it: on these closed meshes it cost more vertices than it saved pixels.
 // 2. The contour (`uMode` 2): the mesh pushed out along its smooth outward normals (the bake's `aOut`) by the line
 //    width w, or by the reach of the second stroke, 1.85 w, where the stroke noise lets that stroke show (per vertex),
 //    its back faces only. That shell's outline is where a ray passes within its push of the surface: entities.js's
@@ -16,6 +16,9 @@
 // 3. The inner lines (`uMode` 3): the same at 0.6 w, at its own depth plus the step an inner line needs (INNER_STEP),
 //    drawn only over what is already drawn (the blend scales it by the alpha there): a limb in front of the body puts
 //    its line on the body beside it.
+//
+// The hulls are always the mesh's level 1: a line needs only the outline. The figures' floats are uniforms (`uFig`), no
+// buffer or texture is filled in a frame.
 //
 // The pressure and the second stroke come from entities.js's noise at the shell's figure-space x, y, as the
 // raymarched ones at the surface's. A frame allocates nothing: the jobs are fixed arrays.
@@ -38,6 +41,71 @@ export const FIG_FLOATS = INSTANCE_FLOATS + 8;
  */
 export const INNER_STEP = 1.5;
 
+/**
+ * Figures a draw takes at most: their floats are uniforms (`uFig`), 8 vectors each. A pass with more in a round draws
+ * them in several goes; the sprite cache refreshes two or three cells a frame.
+ */
+export const FIG_BATCH = 8;
+
+/** `uWho` for a draw of the batch's first figures, in order. */
+export const WHO_ALL = 0x76543210;
+
+/** The GLSL of the batch, in both stages: `uFig[at + k]`, vector k of the figure whose vectors start at `at`. */
+export const FIG_GLSL = `
+uniform vec4 uFig[${FIG_BATCH * (FIG_FLOATS / 4)}];
+`;
+
+/** Vertex side: where the instance's figure starts in `uFig` (`uWho` has 4 bits an instance: its figure in the batch). */
+export const FIG_VS = `
+uniform int uWho;
+flat out int vAt;
+int figureAt() { return ((uWho >> (4 * int(gl_InstanceID))) & 15) * ${FIG_FLOATS / 4}; }
+`;
+
+/** Fragment side: the figure's vectors under the names of its instance floats (entities.js). */
+export const FIG_FS = `
+flat in int vAt;
+#define fPosScale uFig[vAt]
+#define fPose uFig[vAt + 1]
+#define fLook uFig[vAt + 2]
+#define fColA uFig[vAt + 3]
+#define fColB uFig[vAt + 4]
+#define fColC uFig[vAt + 5]
+#define fD uFig[vAt + 6].z
+#define fRect uFig[vAt + 7]
+`;
+
+/**
+ * The figures of one batch, sent as uniforms. Filling a buffer or a texture in the frame that draws from it costs about
+ * 0.35 ms on ANGLE D3D11 whatever its size (docs/decisions.md), a few hundred bytes of uniforms nothing that shows.
+ */
+export class FigureBatch {
+  /** The figures' numbers in the pass's data, and how many they are. */
+  readonly figures = new Int32Array(FIG_BATCH);
+  count = 0;
+  private readonly floats = new Float32Array(FIG_BATCH * FIG_FLOATS);
+
+  /** Takes the next figures of `round` from number `from` on; returns the number to go on from (`count` 0: none left). */
+  take(data: Float32Array, total: number, round: number, from: number): number {
+    let n = 0;
+    let f = from;
+    for (; f < total && n < FIG_BATCH; f++) {
+      const o = f * FIG_FLOATS;
+      if (data[o + INSTANCE_FLOATS + 3] !== round) continue;
+      const at = n * FIG_FLOATS;
+      for (let k = 0; k < FIG_FLOATS; k++) this.floats[at + k] = data[o + k] as number;
+      this.figures[n++] = f;
+    }
+    this.count = n;
+    return f;
+  }
+
+  send(gl: WebGL2RenderingContext, p: Program): void {
+    const u = (p.uniforms as Record<string, { loc: WebGLUniformLocation } | undefined>)['uFig'];
+    if (u) gl.uniform4fv(u.loc, this.floats, 0, this.count * FIG_FLOATS);
+  }
+}
+
 export type FigureFrame = { camera: Camera; far: number; timeTwos: number };
 
 /** A mesh pass whose figures are drawn here. */
@@ -51,8 +119,8 @@ export interface LinedPass {
   readonly again: number;
   /** The factor its SDF returns distances times (creature-pass.ts sdfScale): 1 for the humanoid. */
   readonly k: number;
-  /** Picks each figure's level of detail and uploads the figures, once a frame. */
-  setup(gl: WebGL2RenderingContext, frame: FigureFrame, pixel: number): void;
+  /** Picks each figure's level of detail, once a frame. */
+  setup(frame: FigureFrame, pixel: number): void;
   /**
    * Draws the figures of `round` (0 the cells, 1 the live ones) into the bound target, depth test on: the body, the
    * contour and the inner lines. `view` is the entity target's size and the bound target's.
@@ -295,7 +363,7 @@ export class MeshDirect {
     if (!this.n) return;
     const pixel = (2 * (frame.camera.tan[1] as number)) / height;
     if (this.liveN) this.placeLive(frame.camera, width, height);
-    for (const p of this.passes) if (p.count) p.setup(gl, frame, pixel);
+    for (const p of this.passes) if (p.count) p.setup(frame, pixel);
     if (!this.cellsN || !cells?.atlasFbo || !this.atlasDepth(cells)) return;
     this.stats.rounds = 1;
     gl.bindFramebuffer(gl.FRAMEBUFFER, cells.atlasFbo);
