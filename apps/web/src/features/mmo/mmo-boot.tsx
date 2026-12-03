@@ -55,6 +55,7 @@ import { Pets } from './pets';
 import { PetFrames } from './pets-ui';
 import { Companion } from './companion';
 import { CompanionFrame, CompanionPanel } from './companion-ui';
+import { DebtsOnMe } from './debt-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -1070,6 +1071,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               ? {
                   left: (
                     <>
+                      <DebtsOnMe />
                       <PartyFrame s={s} content={content} />
                       <PetFrames p={pets} />
                       {eco && <CompanionFrame p={companion} e={eco} c={content} />}

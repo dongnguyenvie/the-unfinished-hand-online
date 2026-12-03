@@ -972,6 +972,19 @@ export class ZoneAudio {
     return this.p;
   }
 
+  /** A mark of a class branch (branch-fx.ts): the hero's own is full and centred. */
+  branch(name: string, x: number, z: number, mine: boolean, weight: number): void {
+    this.reset();
+    if (!mine) {
+      this.at.x = x;
+      this.at.z = z;
+      this.p.at = this.at;
+      this.p.gain = OTHERS;
+    }
+    this.p.weight = weight;
+    gameAudio.play(name, this.p);
+  }
+
   private play(name: string, gain = 1, delay = 0): void {
     this.reset();
     this.p.gain = gain;
