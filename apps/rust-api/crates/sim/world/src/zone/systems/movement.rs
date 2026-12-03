@@ -6,7 +6,9 @@
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
-use crate::zone::systems::{behaviors, combat, monster_ref_live, mounts, run_cast, skills, status};
+use crate::zone::systems::{
+    behaviors, combat, monster_ref_live, mounts, run_cast, skills, status, stride,
+};
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
 
@@ -228,12 +230,13 @@ pub fn run(p: &mut ZoneWorld) {
         mv.slow = slow;
         mv.held = pinned;
         mv.lock_yaw = act.cast.is_some();
-        if pursuing {
-            step_pursuit(&p.terrain, mv, &input, dt);
+        let moved = if pursuing {
+            step_pursuit(&p.terrain, mv, &input, dt)
         } else {
-            step_avatar(&p.terrain, mv, &input, dt);
-        }
+            step_avatar(&p.terrain, mv, &input, dt)
+        };
         let (x, z) = (mv.x, mv.z);
+        stride::run(p, a, if ride > 1.0 { 0.0 } else { moved });
         // Face the target while in reach (`dampAngle(.., 18, dt)`).
         if let Some(t) = act.target
             && act.cast.is_none()

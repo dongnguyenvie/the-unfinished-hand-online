@@ -2661,6 +2661,9 @@ speed the stick walk keeps during the wind-up, in place of 20 %. The share and t
 starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
 any way.
 
+**Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another
+status. Two such statuses run at once at most. A free shot is no cast: no resource, cooldown or triggers of one. Nothing is sent for it.
+
 **The wire** (`ZONE_WIRE_FINGERPRINT` …0020, no new message):
 
 | What | To whom | Bytes |

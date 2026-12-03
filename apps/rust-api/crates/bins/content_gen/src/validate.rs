@@ -2119,6 +2119,21 @@ fn branch_mechanics(cx: &mut Ctx) {
         if s.cast_run.is_some_and(|r| !runs(r.share)) {
             cx.err(Kind::Status, i, &s.key, CAST_RUN);
         }
+        let strides = |r: rb_sim_content::combat::Stride| {
+            let shoots = |id: rb_sim_content::ids::SkillId| {
+                let def = db.skills.get(id.index());
+                def.is_some_and(|d| d.behavior == Behavior::Projectile)
+            };
+            r.every > 0.0
+                && r.max > 0
+                && (r.cast.is_some() || r.gives.is_some())
+                && r.cast.is_none_or(shoots)
+                && r.gives.is_none_or(|g| g.duration > 0.0)
+        };
+        if s.stride.is_some_and(|r| !strides(r)) {
+            let text = "a `stride` has `every` and `max` above 0, and a `projectile` to `cast` or a status it `gives`";
+            cx.err(Kind::Status, i, &s.key, text);
+        }
     }
     for (i, s) in db.skills.rows().iter().enumerate() {
         let get = |key: &str| param(&s.params, key);
