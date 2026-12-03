@@ -437,7 +437,7 @@ body.contrast .chat-bubble::after {
   color: var(--red-ink);
   text-decoration: underline;
 }
-#ember .kiln.low .cost {
+#ember .kiln .warn {
   color: var(--red-ink);
   animation: low 1.9s ease-in-out infinite;
 }

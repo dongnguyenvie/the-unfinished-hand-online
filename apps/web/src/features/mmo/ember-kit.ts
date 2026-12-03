@@ -34,6 +34,8 @@ export interface EmberOwner {
   maxHp: number;
   heat: number;
   maxHeat: number;
+  /** The Barrier held, in life (the Kiln's glaze). */
+  barrier: number;
   /** An Overheat that holds (the Kiln): the casts that burned in it, -1 without one. */
   hotCasts: number;
   /** Permafrost: the element changes it takes to Freeze, 0 without it. */
@@ -58,6 +60,7 @@ export const newOwner = (): EmberOwner => ({
   maxHp: 1,
   heat: 0,
   maxHeat: 0,
+  barrier: 0,
   hotCasts: -1,
   target: 0,
   count: 0,

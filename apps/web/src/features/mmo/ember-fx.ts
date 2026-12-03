@@ -85,7 +85,16 @@ export class EmberFx {
   }
 
   /** One owner frame. */
-  owner(w: Uint32Array, hp: number, maxHp: number, heat: number, maxHeat: number, tick: number, hz: number): void {
+  owner(
+    w: Uint32Array,
+    hp: number,
+    maxHp: number,
+    heat: number,
+    maxHeat: number,
+    barrier: number,
+    tick: number,
+    hz: number,
+  ): void {
     if (this.classRow !== content.CLASS.emberwright) return;
     const o = this.owned;
     Object.assign(this.was, o);
@@ -96,6 +105,7 @@ export class EmberFx {
     o.maxHp = maxHp;
     o.heat = heat;
     o.maxHeat = maxHeat;
+    o.barrier = barrier;
     o.hotCasts = (head & 0xff) - 1;
     o.count = (head >>> 8) & 0xff;
     o.target = (head >>> 16) & 0xff;

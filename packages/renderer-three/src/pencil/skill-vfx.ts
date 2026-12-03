@@ -471,6 +471,13 @@ const firestorm = (size: number, extra: Stamp[]): SkillFxRecipe => ({
   pulse: { stamps: [flat('flames', 'self', 0.35, 0.3, FLAME)], to: 9000, every: 500 },
 });
 const stormWind: Phase = { stamps: [under('dashring', 0, UNTIL_RELEASE, INK)] };
+// The Kiln's fired clay. The shell, the shut door and what they burst into are the web app's (kiln-fx.ts).
+const glazeWind: Phase = { stamps: [worn('kilnshard', 0.3, UNTIL_RELEASE, 2.1, OCHRE)] };
+const glazeSet: Phase = { stamps: [], scatter: scatter('kilnshard', 'self', 6, OCHRE, 0.9, 1.2, -1.4, 3, 0.16, 0.45) };
+// Wide Spark's six are thin strokes: six of the whole ember are over a basic skill's budget.
+const littleEmber = more(ember, { shape: 'spark', size: 0.22 });
+/** Embers of the Cinderling, each flying its own way, in degrees off the aim. */
+const emberFan = (one: Stamp, turns: readonly number[]): Phase => ({ stamps: spread(one, turns) });
 const stormEdge = held(more(under('arc', radii(1), 5, INK), { spin: 5 }));
 // The Storm-Nib's violet. Its nibs, their lines and Ruled Bolt's charge and beam are the web app's (nib-fx.ts): the
 // cast event's delay is shorter than that charge.
@@ -1083,21 +1090,20 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     impact: { stamps: [rimeStar] },
     onHit: { stamps: [flat('snowflake', 'self', 0.35, 0.35, FROST)] },
   },
+  // Three embers; Wide Spark six smaller ones in a half circle, Single Coal one great one.
   cinderling: {
     wind: moteWind,
-    release: { stamps: [ember] },
-    impact: { stamps: [emberStain], scatter: emberSparks(3) },
+    release: emberFan(ember, [-24, 0, 24]),
+    impact: { stamps: [], scatter: emberSparks(2) },
   },
-  // Twin Motes.
   'cinderling:a': {
     wind: moteWind,
-    release: { stamps: spread(ember, [-8, 8]) },
-    impact: { stamps: [emberStain], scatter: emberSparks(2) },
+    release: emberFan(littleEmber, [-79, -47, -16, 16, 47, 79]),
+    impact: { stamps: [emberStain] },
   },
-  // Kindle.
   'cinderling:b': {
     wind: moteWind,
-    release: { stamps: [ember] },
+    release: { stamps: [more(ember, { size: 0.45 })] },
     impact: {
       stamps: [emberStain, more(upright('burst', 'aim', 0.6, 0.22, 1, FLAME), { light: true })],
       scatter: emberSparks(2),
@@ -1184,16 +1190,29 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     },
   },
   inkfall: inkfall(1, flat('inkblot', 'aim', 0, 1.4, CHAR)),
-  // Downpour: three smaller drops. The first falls on the aim; the Blast events ring where the others fall.
-  'inkfall:a': inkfall(0.7, flat('inkblot', 'aim', radii(0.7), 1.4, CHAR)),
-  // Ink Lake.
-  'inkfall:b': inkfall(1, held(flat('inkblot', 'aim', 0, 6, CHAR)), {
-    stamps: [],
-    scatter: scatter('spark', 'self', 2, FLAME, 0.3, 1.8, 1.4, 3, 0.12, 0.3),
-    from: 900,
-    to: 6900,
-    every: 500,
-  }),
+  // Thick Blot: one wide drop at the caster's feet, whose ground burns on.
+  'inkfall:a': {
+    wind: { stamps: [flat('dashring', 'self', radii(1.4), 1.1, CHAR), flat('mark', 'self', radii(1.4), 1.1, FLAME)] },
+    release: { stamps: [] },
+    impact: {
+      stamps: [
+        more(held(flat('inkblot', 'self', radii(1.4), 5, CHAR)), { t: 900 }),
+        more(flat('flames', 'self', radii(1.1), 0.5, FLAME), { t: 900, light: true }),
+      ],
+      scatter: { ...flakes('self', 6, CHAR), t: 900 },
+    },
+    pulse: {
+      stamps: [],
+      scatter: scatter('spark', 'self', 2, FLAME, 0.3, 1.8, 1.4, 3, 0.12, 0.3),
+      from: 900,
+      to: 5900,
+      every: 500,
+    },
+    shake: 0.1,
+    shakeAt: 900,
+  },
+  // Split Ink: each drop finds its foe; the Blast events ring where they fall.
+  'inkfall:b': inkfall(1, flat('inkblot', 'aim', 0, 1.4, CHAR)),
   vent: {
     wind: ventWind,
     release: {
@@ -1205,31 +1224,29 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     },
     shake: 0.2,
   },
-  // Frost Vent: the fork changes the element, which the cast does not carry.
+  // Backdraft: all or nothing, so the ground cracks wider. A shut door's Vent is drawn over this (kiln-fx.ts).
   'vent:a': {
     wind: ventWind,
     release: {
       stamps: [
-        more(flat('shock', 'self', 0, 0.5, FROST), { light: true }),
-        flat('snowflake', 'self', radii(0.7), 0.6, FROST),
+        more(flat('shock', 'self', 0, 0.5, FLAME), { light: true }),
+        flat('crack', 'self', radii(0.8), 0.8, CHAR),
       ],
       scatter: flakes('self', 8, ASH),
     },
-    onHit: { stamps: [flat('hex', 'self', 0.6, 0.9, FROST)] },
     shake: 0.2,
   },
-  // Chimney: a column toward the aim, not a ring.
+  // Residual Heat: a ring of it stays warm about the feet.
   'vent:b': {
     wind: ventWind,
     release: {
       stamps: [
-        line('lane', 6, 1.2, 0.5, FLAME),
-        more(pillar('self', 1, 0.7, 3, FLAME), { light: true }),
-        upright('flames', 'self', 0.9, 0.6, 1, FLAME),
+        more(flat('shock', 'self', 0, 0.5, FLAME), { light: true }),
+        more(flat('ring', 'self', radii(0.45), 1.4, OCHRE), { alpha: 0.7 }),
       ],
-      scatter: flakes('self', 8, ASH),
+      scatter: flakes('self', 6, ASH),
     },
-    shake: 0.2,
+    shake: 0.15,
   },
   firestorm: firestorm(1, []),
   // Wide.
@@ -1279,6 +1296,7 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
       to: 10000,
     },
   },
+  crackle_glaze: { wind: glazeWind, release: glazeSet },
   set_nib: { wind: setNibWind, release: { stamps: [] } },
   ruled_bolt: { release: { stamps: [] } },
   back_to_nib: { release: lunge, onHit: { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] } },

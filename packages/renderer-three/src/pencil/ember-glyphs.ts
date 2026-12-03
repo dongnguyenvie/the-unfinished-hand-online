@@ -24,6 +24,14 @@ export const EMBER_FX = [
   'frostcrack',
   'frostbloom',
   'frostshell',
+  'kilnring',
+  'kilnshell',
+  'kilnreach',
+  'kilnburst',
+  'kilnshard',
+  'kilnbrick',
+  'kilnshut',
+  'kilnchimney',
 ] as const;
 
 // -- the Storm-Nib ------------------------------------------------------------------------------
@@ -619,5 +627,307 @@ vec4 fx_frostshell(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(mix(col.rgb, vec3(1.0), 0.55), efrRule(abs(d + 0.075), 0.022, gPx)), c);
   c = over(mark(EFR_COLD, pen(d)), c);
   return c * (1.0 - smoothstep(0.72, 1.0, life)) * min(col.a, 1.0);
+}`,
+);
+
+// -- the Kiln -----------------------------------------------------------------------------------
+// Fired clay: bricks, crackled glaze, seams that glow. Terracotta and pale orange. No tongue of flame and no charcoal
+// line: those are fire's and the Warden's.
+
+/** In a `kilnring`: `casts + KILN_FLAGS * flags + KILN_FROM * from`, the flags the sum of the four below and `from` the
+ * casts a Vent needs before they add anything. Its fraction is the life above the floor. */
+export const KILN_FLAGS = 16;
+export const KILN_FROM = 256;
+/** A Vent adds the most it can; life is near the floor; White-Hot; casts burn nothing for now. */
+export const KILN_FULL = 1;
+export const KILN_LOW = 2;
+export const KILN_WHITE = 4;
+export const KILN_SAFE = 8;
+/** Beside `LINE_*` in a `kilnshell`, times how cracked it is (0 to 3). Its fraction is the share of its time left. */
+export const KILN_CRACK = 4;
+
+// The shut door round the hero's own feet, +uv.y toward the camera: ten places for bricks, one fired for each cast that
+// burned (pale and raw while a Vent would add nothing for them), and inside them an arc as long as the life that stands
+// above the floor. At the most a Vent adds, a notched ring outside; near the floor, red and beating twice.
+registerFx(
+  'kilnring',
+  `
+float eknRule(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, d); }
+// Crackle: how far a point is from the edge between the two nearest of a jittered grid of points.
+float eknCraze(vec2 p, float key) {
+  vec2 i = floor(p), f = fract(p);
+  float a = 8.0, b = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 o = vec2(hash12(i + g + key * 17.0), hash12(i + g + key * 41.0 + 7.0));
+      vec2 r = g + 0.15 + 0.7 * o - f;
+      float d = dot(r, r);
+      if (d < a) {
+        b = a;
+        a = d;
+      } else if (d < b) b = d;
+    }
+  }
+  return sqrt(b) - sqrt(a);
+}
+float eknBox(vec2 q, vec2 h, float round_) {
+  vec2 e = abs(q) - h + round_;
+  return length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0) - round_;
+}
+const vec3 EKN_CLAY = vec3(0.80, 0.40, 0.21);
+const vec3 EKN_PALE = vec3(0.97, 0.73, 0.49);
+const vec3 EKN_FIRED = vec3(0.38, 0.16, 0.09);
+const vec3 EKN_GLOW = vec3(1.0, 0.83, 0.40);
+const vec3 EKN_RED = vec3(0.72, 0.11, 0.09);
+vec4 fx_kilnring(vec2 uv, float life, float seed, vec4 col) {
+  float code = floor(vParams.y + 0.001), room = fract(vParams.y + 0.001);
+  float n = mod(code, 16.0), flags = mod(floor(code / 16.0), 16.0), from = floor(code / 256.0);
+  bool full = mod(flags, 2.0) > 0.5, low = mod(floor(flags / 2.0), 2.0) > 0.5;
+  bool white = mod(floor(flags / 4.0), 2.0) > 0.5, safe = flags > 7.5;
+  float r = length(uv);
+  if (r > 1.0 || r < 0.42) return vec4(0.0);
+  float ang = atan(uv.x, uv.y);
+  float turn = fract(ang / 6.2832 + 1.0);
+  float i = floor(turn * 10.0);
+  vec2 q = vec2((fract(turn * 10.0) - 0.5) * 0.62832 * r, r - 0.78);
+  bool fired = i < n;
+  bool newest = fired && i > n - 1.5;
+  float d = eknBox(q, vec2(0.205, newest ? 0.135 : 0.11), 0.035);
+  vec4 c = vec4(0.0);
+  if (fired) {
+    bool raw = n < from;
+    vec3 clay = raw ? mix(EKN_PALE, FX_PAPER, 0.35) : mix(col.rgb, EKN_FIRED, 0.38 * hatch(uv, seed + i));
+    c = mark(clay, body(d));
+    if (!raw) {
+      float seam = eknCraze(q * 12.0 + vec2(i * 3.1, 0.0), seed);
+      float hot = 0.7 + 0.3 * sin(uTime * 4.0 + i * 1.7);
+      c = over(mark(white ? vec3(1.0) : EKN_GLOW, eknRule(seam, white ? 0.1 : 0.065, 0.07) * body(d + 0.02) * hot), c);
+    }
+    c = over(mark(EKN_FIRED, pen(d)), c);
+    if (newest) c = over(mark(EKN_GLOW, eknRule(abs(d - 0.03), 0.016, gPx) * (0.5 + 0.5 * sin(uTime * 9.0))), c);
+  } else {
+    c = mark(FX_PAPER, body(d) * 0.4);
+    c = over(mark(EKN_FIRED, pen(d) * step(0.4, fract((q.x + q.y) * 11.0)) * 0.85), c);
+  }
+  // The life above the floor, drawn from the camera's side both ways.
+  float on = step(abs(ang) / 3.1416, room);
+  vec3 lifeC = low ? EKN_RED : safe ? vec3(0.96, 0.75, 0.22) : col.rgb;
+  float arc = eknRule(abs(r - 0.54), low ? 0.042 : 0.028, gPx);
+  c = over(c, mark(FX_PAPER, eknRule(abs(r - 0.54), 0.062, gPx) * on * 0.75));
+  c = over(mark(lifeC, arc * on), c);
+  c = over(mark(EKN_FIRED, eknRule(abs(r - 0.47), 0.011, gPx) * (on > 0.5 ? 1.0 : step(0.55, fract(turn * 36.0)) * 0.6)), c);
+  if (low) {
+    float t = fract(uTime * 1.5);
+    float beat = exp(-90.0 * (t - 0.12) * (t - 0.12)) + exp(-90.0 * (t - 0.36) * (t - 0.36));
+    c = over(mark(EKN_RED, eknRule(abs(r - 0.955), 0.04, gPx) * (0.35 + 0.65 * saturate(beat))), c);
+    c = over(c, mark(EKN_RED, step(0.57, r) * step(r, 0.9) * saturate(beat) * 0.28));
+  }
+  if (full) {
+    float notch = step(0.5, fract(turn * 30.0 - uTime * 0.8));
+    float ring = eknRule(abs(r - 0.955), 0.016 + 0.024 * notch, gPx);
+    c = over(c, mark(EKN_FIRED, eknRule(abs(r - 0.955), 0.052, gPx) * notch * 0.8));
+    c = over(mark(EKN_GLOW, ring), c);
+  }
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// A shell of glaze about a figure, upright: a pale orange rim crazed all over, a shine on its shoulder, and an outline
+// that stays thick as far round as its time goes. Struck, its seams light from within. Own: full. A stranger's: faint.
+// An enemy's: a red outline with shards standing out of it.
+registerFx(
+  'kilnshell',
+  `
+vec4 fx_kilnshell(vec2 uv, float life, float seed, vec4 col) {
+  float code = floor(vParams.y + 0.001), left = fract(vParams.y + 0.001);
+  float kind = mod(code, 4.0), crack = floor(code / 4.0);
+  bool other = kind > 0.5 && kind < 1.5, foe = kind > 1.5;
+  vec2 p = vec2(uv.x / (0.85 - 0.09 * uv.y), uv.y / 0.91);
+  float r = length(p);
+  float d = (r - 1.0) * 0.84;
+  if (d > 0.15 || (d < -0.36 && crack < 0.5)) return vec4(0.0);
+  float turn = fract(atan(p.x, p.y) / 6.2832 + 1.0);
+  float on = step(turn, left);
+  float inner = body(d);
+  float rim = smoothstep(-0.34, -0.03, d) * inner;
+  vec2 g = uv * vec2(3.4, 4.2) + vec2(seed * 9.0, 0.0);
+  float cr = eknCraze(g, seed);
+  float struck = step(hash12(floor(g * 0.55) + seed * 3.0), crack * 0.27);
+  vec3 line = foe ? EKN_RED : EKN_FIRED;
+  vec4 c = mark(mix(col.rgb, EKN_PALE, 0.4), rim * (other ? 0.26 : 0.46));
+  float web = eknRule(cr, 0.045, 0.06) * max(smoothstep(-0.34, -0.12, d) * inner, struck * inner);
+  c = over(mark(line, web * (other ? 0.45 : 0.85)), c);
+  c = over(mark(EKN_FIRED, eknRule(cr, 0.105, 0.05) * struck * inner), c);
+  c = over(mark(vec3(1.0, 0.60, 0.16), eknRule(cr, 0.065, 0.04) * struck * inner), c);
+  c = over(mark(EKN_GLOW, eknRule(cr, 0.028, 0.03) * struck * inner * (0.6 + 0.4 * sin(uTime * 6.0))), c);
+  // The shine of the glaze.
+  float shine = eknRule(abs(d + 0.115), 0.022, gPx) * step(0.79, turn) * step(turn, 0.93);
+  c = over(mark(vec3(1.0, 0.97, 0.90), shine * (other ? 0.6 : 1.0)), c);
+  float thick = other ? 0.024 : 0.045;
+  float blink = left < 0.25 && !other ? 0.5 + 0.5 * step(0.45, fract(uTime * 4.0)) : 1.0;
+  c = over(mark(foe ? EKN_RED : col.rgb, eknRule(abs(d), thick, gPx) * on * blink), c);
+  c = over(mark(line, (pen(d - thick) * on + pen(d + thick * 0.9) * on * 0.7) * (other ? 0.6 : 1.0)), c);
+  c = over(mark(line, pen(d) * (1.0 - on) * step(0.5, fract(turn * 28.0)) * 0.8), c);
+  if (foe) {
+    float tooth = abs(fract(turn * 14.0) - 0.5) * 2.0;
+    c = over(mark(EKN_RED, step(0.035, d) * step(d, 0.14 - 0.12 * tooth)), c);
+  }
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// How far a shell bursts, on the ground, the size that radius: a ring of small curved plates. An enemy's: red, with
+// teeth inward. The fraction of `vParams.y` makes the own one beat as the burst comes.
+registerFx(
+  'kilnreach',
+  `
+vec4 fx_kilnreach(vec2 uv, float life, float seed, vec4 col) {
+  float kind = floor(vParams.y + 0.001), near = fract(vParams.y + 0.001);
+  float r = length(uv);
+  if (r < 0.8 || r > 1.0) return vec4(0.0);
+  float turn = fract(atan(uv.x, uv.y) / 6.2832 + 1.0 + uTime * 0.012);
+  float aa = min(length(gPx2) * 0.8, 0.05);
+  float plate = step(0.26, abs(fract(turn * 28.0) - 0.5) * 2.0);
+  float beat = 1.0 - near * 0.5 * step(0.5, fract(uTime * 6.0));
+  vec4 c = vec4(0.0);
+  if (kind > 1.5) {
+    float tooth = abs(fract(turn * 28.0) - 0.5) * 2.0;
+    c = mark(EKN_RED, step(0.89 + 0.07 * tooth, r) * step(r, 0.965));
+    c = over(mark(EKN_RED, eknRule(abs(r - 0.96), 0.011, aa)), c);
+    c = over(c, mark(FX_INK, eknRule(abs(r - 0.98), 0.006, aa)));
+  } else {
+    c = mark(col.rgb, eknRule(abs(r - 0.945), 0.017, aa) * plate);
+    c = over(mark(EKN_FIRED, (eknRule(abs(r - 0.965), 0.005, aa) + eknRule(abs(r - 0.925), 0.004, aa)) * plate), c);
+  }
+  return c * beat * min(col.a, 1.0);
+}`,
+);
+
+// The shell breaks, or the door is thrown open: the ground crazed with glowing seams and a ring of fired plates and
+// coals thrown out to the size. In grey it is the fire gone out.
+registerFx(
+  'kilnburst',
+  `
+vec4 fx_kilnburst(vec2 uv, float life, float seed, vec4 col) {
+  float r = length(uv);
+  if (r > 1.0) return vec4(0.0);
+  float turn = fract(atan(uv.x, uv.y) / 6.2832 + 1.0 + seed);
+  float front = mix(0.2, 0.86, sqrt(saturate(life * 1.5)));
+  float aa = min(length(gPx2) * 0.8, 0.05);
+  vec3 glow = mix(col.rgb, vec3(1.0, 0.93, 0.62), 0.65);
+  vec4 c = vec4(0.0);
+  if (r < front) {
+    float cr = eknCraze(uv * 4.6, seed);
+    float gone = 1.0 - smoothstep(0.35, 0.95, life);
+    c = mark(FX_INK * 0.55, eknRule(cr, 0.075, 0.07) * 0.75 * gone);
+    c = over(mark(glow, eknRule(cr, 0.028, 0.04) * gone * smoothstep(0.05, 0.3, r)), c);
+  }
+  float s = floor(turn * 13.0), h = hash12(vec2(s, seed * 13.0));
+  float at = front + (h - 0.5) * 0.14;
+  float side = (fract(turn * 13.0) - 0.5) * 0.4833 * r;
+  vec2 q = rot2((h - 0.5) * 2.4 * life) * vec2(side, r - at + 1.4 * side * side);
+  float plate = eknBox(q, vec2(0.12 + 0.04 * h, 0.065), 0.02);
+  c = over(mark(mix(col.rgb, FX_INK * 0.55, 0.5 * hatch(uv, seed + s)), body(plate)), c);
+  c = over(mark(glow, eknRule(abs(q.y + 0.045), 0.012, aa) * body(plate)), c);
+  c = over(mark(FX_INK * 0.4, pen(plate)), c);
+  // Coals past the plates.
+  float k = floor(turn * 23.0), h2 = hash12(vec2(k, seed * 29.0));
+  vec2 e = vec2((fract(turn * 23.0) - 0.5) * 0.2732 * r, r - mix(0.25, 0.8 + 0.18 * h2, sqrt(life)));
+  float coal = length(e) - 0.03 * (1.0 - life * 0.6);
+  c = over(mark(glow, body(coal)), over(mark(col.rgb, body(coal - 0.018)), c));
+  return c * (1.0 - smoothstep(0.65, 1.0, life)) * min(col.a, 1.0);
+}`,
+);
+
+// A shard of glaze thrown off: a curved sliver of fired clay with its bright face and one crack. Its turn is the
+// particle's.
+registerFx(
+  'kilnshard',
+  `
+vec4 fx_kilnshard(vec2 uv, float life, float seed, vec4 col) {
+  vec2 q = uv;
+  q.y += 0.55 * q.x * q.x - 0.15;
+  float d = max(abs(q.y) - 0.34 * (1.0 - abs(q.x) * 0.85), abs(q.x + 0.12 * q.y) - 0.82);
+  float face = step(0.02, q.y);
+  vec4 c = mark(mix(mix(col.rgb, EKN_FIRED, 0.4 * hatch(uv, seed)), mix(col.rgb, vec3(1.0), 0.5), face), body(d));
+  float zig = abs(q.x - 0.2 * (seed - 0.5) - 0.12 * (abs(fract(q.y * 3.0) - 0.5) * 4.0 - 1.0)) - 0.025;
+  c = over(mark(EKN_FIRED, body(zig) * body(d)), c);
+  c = over(mark(FX_INK * 0.5, pen(d)), c);
+  return c * (1.0 - smoothstep(0.7, 1.0, life)) * min(col.a, 1.0);
+}`,
+);
+
+// One brick of the door set in its place: it falls, and flashes as it seats.
+registerFx(
+  'kilnbrick',
+  `
+vec4 fx_kilnbrick(vec2 uv, float life, float seed, vec4 col) {
+  float seated = smoothstep(0.45, 0.55, life);
+  vec2 q = uv * vec2(1.0, 1.0 + 0.35 * seated * (1.0 - smoothstep(0.55, 0.75, life)));
+  float d = eknBox(q, vec2(0.62, 0.34), 0.08);
+  vec4 c = mark(mix(col.rgb, EKN_FIRED, 0.4 * hatch(uv, seed)), body(d));
+  c = over(mark(EKN_GLOW, eknRule(abs(q.y - 0.02 - 0.08 * sin(q.x * 9.0 + seed * 20.0)), 0.04, gPx) * body(d + 0.05)), c);
+  c = over(mark(FX_INK * 0.5, pen(d)), c);
+  float flash = seated * (1.0 - smoothstep(0.55, 0.9, life));
+  c = over(c, mark(EKN_GLOW, body(d - 0.2) * flash * 0.9));
+  return c * (1.0 - smoothstep(0.8, 1.0, life)) * min(col.a, 1.0);
+}`,
+);
+
+// The kiln's mouth over the hero's head: an arch of bricks, and the door that drops and shuts it. Light is left only in
+// the slit under it.
+registerFx(
+  'kilnshut',
+  `
+vec4 fx_kilnshut(vec2 uv, float life, float seed, vec4 col) {
+  vec2 p = uv * 1.12;
+  float hole = p.y > 0.0 ? length(p) - 0.58 : max(abs(p.x) - 0.58, -p.y - 0.66);
+  float stone = max(hole - 0.28, -hole);
+  stone = max(stone, -p.y - 0.66);
+  vec4 c = mark(mix(col.rgb, EKN_FIRED, 0.45 * hatch(uv, seed)), body(stone));
+  float joint = p.y > 0.0 ? abs(fract(atan(p.x, p.y) * 2.55 + 0.5) - 0.5) * 0.39 : abs(fract(p.y * 3.4) - 0.5) * 0.29;
+  c = over(mark(FX_PAPER, eknRule(joint, 0.016, gPx) * body(stone)), c);
+  c = over(mark(FX_INK * 0.45, pen(stone)), c);
+  float drop = smoothstep(0.05, 0.3, life);
+  float bounce = 0.07 * sin(saturate((life - 0.3) * 8.0) * 3.1416);
+  float low = mix(0.7, -0.52, drop) + bounce;
+  float door = max(hole, low - p.y);
+  float heat = body(hole) * (1.0 - body(door));
+  c = over(mark(mix(EKN_GLOW, EKN_CLAY, saturate(p.y + 0.5)), heat), c);
+  vec4 slab = mark(mix(vec3(0.55, 0.28, 0.17), EKN_FIRED, 0.5 * hatch(uv, seed + 2.0)), body(door));
+  float band = min(abs(p.y - low - 0.25), abs(p.y - low - 0.72)) - 0.06;
+  slab = over(mark(FX_INK * 0.35, body(band) * body(door)), slab);
+  slab = over(mark(EKN_GLOW, eknRule(eknCraze(p * 3.6, seed), 0.025, 0.04) * body(door + 0.06)), slab);
+  slab = over(mark(FX_INK * 0.35, pen(door)), slab);
+  c = over(slab * step(0.5, body(hole)), c);
+  return c * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
+}`,
+);
+
+// Heat let out of the open door: a column of fired plates thrown straight up about a glowing seam.
+registerFx(
+  'kilnchimney',
+  `
+vec4 fx_kilnchimney(vec2 uv, float life, float seed, vec4 col) {
+  float top = mix(-0.7, 1.0, sqrt(saturate(life * 2.2)));
+  float h = uv.y * 0.5 + 0.5;
+  if (uv.y > top) return vec4(0.0);
+  float flare = 0.36 + 0.34 * h;
+  float core = abs(uv.x - 0.09 * sin(uv.y * 8.0 - uTime * 14.0 + seed * 20.0)) - flare * 0.6 * (1.0 - 0.8 * life);
+  vec4 c = mark(col.rgb, body(core - 0.16) * 0.75);
+  c = over(mark(vec3(1.0, 0.90, 0.56), body(core)), c);
+  c = over(mark(FX_INK * 0.5, pen(core - 0.16) * 0.7), c);
+  // Plates on both sides, the two columns out of step.
+  float side = uv.x < 0.0 ? -1.0 : 1.0;
+  float rise = uv.y * 4.2 - life * 10.0 + (side > 0.0 ? 0.5 : 0.0);
+  float row = floor(rise);
+  float k = hash12(vec2(row, seed * 19.0 + side));
+  vec2 q = vec2(uv.x - side * flare * (0.65 + 0.4 * k), (fract(rise) - 0.5) / 4.2);
+  float plate = eknBox(rot2((k - 0.5) * 1.5) * q, vec2(0.2, 0.08), 0.025);
+  c = over(mark(mix(col.rgb, EKN_FIRED, 0.5 * hatch(uv, seed + row)), body(plate)), c);
+  c = over(mark(FX_INK * 0.45, pen(plate)), c);
+  float ends = smoothstep(-1.0, -0.8, uv.y) * (1.0 - smoothstep(top - 0.25, top, uv.y));
+  return c * ends * (1.0 - smoothstep(0.6, 1.0, life)) * min(col.a, 1.0);
 }`,
 );

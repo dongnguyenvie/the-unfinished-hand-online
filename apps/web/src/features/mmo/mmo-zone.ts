@@ -1038,6 +1038,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       maxHp,
       bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
       bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
       currentTick,
       serverTickHz,
     );

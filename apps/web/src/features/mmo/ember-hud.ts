@@ -6,14 +6,19 @@ import { signal } from '@preact/signals';
 export interface KilnHud {
   /** The casts that burned in this Overheat. */
   casts: number;
-  /** The percent of life the next cast burns. */
+  /** The percent of life the next cast burns, and the seconds casts still burn nothing (0: they burn). */
   burn: number;
-  /** The percent a Vent now adds to its damage, and whether that is the most it can. */
+  safe: number;
+  /** The percent a Vent now adds to its damage, and whether the casts' part of it is the most it can be. */
   vent: number;
   full: boolean;
+  /** The casts a Vent needs before they add anything, while there are fewer; else 0. */
+  from: number;
   /** Life is near the share the door gives way at, and that share in percent. */
   low: boolean;
   floor: number;
+  /** The next cast burns life down to that share. */
+  last: boolean;
 }
 export const kilnHud = signal<KilnHud | null>(null);
 

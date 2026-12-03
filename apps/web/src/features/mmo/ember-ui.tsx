@@ -21,8 +21,15 @@ function Kiln({ k }: { k: KilnHud }) {
         ))}
         <b>{k.casts}</b>
       </div>
-      <p class="gain">{t('zone.ember.kiln.vent', { n: k.vent })}</p>
-      <p class="cost">{k.low ? t('zone.ember.kiln.low', { n: k.floor }) : t('zone.ember.kiln.burn', { n: k.burn })}</p>
+      <p class="gain">
+        {k.from > 0 ? t('zone.ember.kiln.wait', { n: k.from }) : t('zone.ember.kiln.vent', { n: k.vent })}
+      </p>
+      <p class="cost">
+        {k.safe > 0 ? t('zone.ember.kiln.safe', { n: k.safe }) : t('zone.ember.kiln.burn', { n: k.burn })}
+      </p>
+      {k.low && (
+        <p class="cost warn">{k.last ? t('zone.ember.kiln.last') : t('zone.ember.kiln.low', { n: k.floor })}</p>
+      )}
     </div>
   );
 }
