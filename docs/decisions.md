@@ -1,5 +1,16 @@
 # Decisions
 
+## iPhones and iPads draw the figures raymarched for now (2026-12-03)
+
+**Temporary**, until the meshes are drawn right there. On an iPhone 13 (iOS 17.7) the figures as meshes lost the hero's body, drew a
+Sprout almost black, and lagged. With `?meshfigs=0` its owner found the same build good and without lag. The cause is not known yet.
+
+- **`MESH_FIGURES_IOS`** (`apps/web/src/features/mmo/mesh-figures.ts`) is false: the default on iOS and iPadOS, whatever the browser. Android
+  and desktops stay on meshes.
+- **A device's choice still wins:** `?meshfigs=1` or `0`, kept for the next visits. An iPhone that was once opened with `?meshfigs=1` stays on
+  meshes until it is opened with `?meshfigs=0`.
+- **Not covered:** the ten monsters drawn only as meshes (`def.meshOnly`) are meshes there too.
+
 ## Phones make only the figures they show (2026-12-03)
 
 After the meshes went live, iPhones (an iPhone 13 on iOS 17.7) lost the WebGL context a few seconds after the load or in the first zone,
