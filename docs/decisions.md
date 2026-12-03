@@ -47,6 +47,19 @@ pressure and inner lines, no gaps at corners, no shimmer. Close up:
 skips, so #383's crowd was creatures only. They are drawn now; the numbers before and after are not comparable cell for
 cell.
 
+## The mesh world is on for everybody (issue 338, 2026-12-03)
+
+The owner tried it on a phone on the live site and turned it on: `MESH_WORLD` in
+`apps/web/src/features/mmo/mesh-world.ts` is true. The two sections on the mesh world below were written while it was off;
+how it works and what it costs is as they say.
+
+- **A device can still go back:** `?meshworld=0` is kept on it (`mmo.mesh_world`), and a choice made earlier stays.
+- **The raymarched world stays in the build.** It draws when `props.bin` or a mesh program fails, or the file is over 8 s late.
+- **The price:** one more file at the first visit (393 kB), about 7 to 10 MB more on the GPU, and at High a dungeon or
+  standing in the birches is up to 6 % slower. Low, the default on phones, is faster everywhere that was measured (an M4 and a Radeon
+  780M; no phone was timed).
+- **To turn it off for everybody:** the one line, and a web deploy. The figures are still raymarched.
+
 ## Long runs on a phone: late wakeups, uneven frames, two ground chunks at once (2026-12-03)
 
 The owner, on a phone, after "A run stopped when the clock corrected itself": a long run hitches less but still does. That
@@ -235,13 +248,12 @@ raymarched path stays the default. Numbers:
   mask takes the shadow too, and on a figure that small a fraction of a pixel along the edge is a few per cent of its
   area; side by side they look alike. The bars were not changed.
 
-
 ## The mesh world is one production switch, off by default (issue 338, P4, 2026-12-03)
 
 The mesh terrain (P4a) and the baked props (P4b) as a graphics path the game can ship: the owner turns it on after seeing
 the pictures and the numbers ([performance](performance.md#the-mesh-world-as-a-production-path-issue-338-2026-12-03)).
 
-- **One switch for both.** `MESH_WORLD` in `apps/web/src/features/mmo/mesh-world.ts` (false) is the default;
+- **One switch for both.** `MESH_WORLD` in `apps/web/src/features/mmo/mesh-world.ts` (false then, true now) is the default;
   `?meshworld=1` or `0` sets it for a device and is kept there (`mmo.mesh_world`), so it can be tried on the live site.
   The renderer's side is `pencil/mesh-world.ts` (`PencilViewOptions.meshWorld`). The terrain alone and the props alone stay
   debug flags (`__debug.meshTerrain`, `?meshProps`): both are slower than either whole path.
