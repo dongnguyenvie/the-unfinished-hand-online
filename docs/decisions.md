@@ -74,6 +74,14 @@ the pictures and the numbers ([performance](performance.md#the-mesh-world-as-a-p
   driver took 10 ms more for the props drawn right behind it (15.4 against 5.7 ms a frame in town). The cause is inside
   the driver and not known; a flush keeps the draws apart. Elsewhere it would split a render pass, so it is not done.
 
+**On main with the switch off** ([performance](performance.md#the-mesh-world-on-main-switch-off-a-mac-and-webkit-issue-338-2026-12-03)):
+
+- **The marched figure is main's again.** P1's fade of the skirt's wave near its axis is now the bake's alone (`BAKE_FIELD` in `humanoid.js`, set by
+  `dev/bake-humanoid.ts` and `dev/bake-models.ts`): the re-baked body has the same geometry, and players' shader did not need to change.
+- **The world target's depth is discarded after the props** (`invalidateFramebuffer`): a tiled GPU (phones, the Macs) wrote it to memory for nothing, 0.8 ms
+  a frame on an M4. Without it standing still was dearer than the raymarched world there.
+- **To leave it on a device** the address needs `?meshworld=0`: the choice is kept. An app opened from the home screen has its own storage, so a choice made in a Safari tab may not reach it.
+
 ## A run stopped when the clock corrected itself (2026-12-03)
 
 The owner, on a phone: after about 30 s of running straight the hero stops for a moment, like a jerk, and runs on. They
@@ -730,7 +738,8 @@ meshes do not cover stays raymarched. Numbers: [performance.md](performance.md#b
   bound. A meshed figure is never put in the sprite cache: it is cheap to draw every frame.
 - **The hip's 15 mm (P0b) is fixed in the SDF.** The skirt's hem wave now fades out within 2 to 10 cm of the skirt's
   axis (`humanoid.js`), where `atan` has no direction and the field was not a distance. Hip level 0 went from 14.9 to
-  4.2 mm at worst (p99 3.0 mm). The raymarched look changes only under the skirt, near its axis. P2's
+  4.2 mm at worst (p99 3.0 mm). The raymarched look changes only under the skirt, near its axis (since the mesh world went to main the
+  fade is the bake's alone, `BAKE_FIELD`). P2's
   `humanoid-*.glb` were baked before this (their shape hash covers `entMap`'s source): its drawing half re-bakes them.
 - **Compare: thresholds kept.** On the full kit-0 subset 33 of 40 pass every default bar. SSIM and ink chamfer pass
   in all 40. IoU misses only at 24 m (a0, a6, a7: 0.9665 to 0.9676), where a one-pixel edge shift on a figure about

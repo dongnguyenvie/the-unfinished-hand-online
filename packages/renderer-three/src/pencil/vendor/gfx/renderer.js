@@ -2,6 +2,8 @@
 import { RENDER } from '../config.js';
 import { clamp } from '../core/math.js';
 
+/** brushwild-online: gl.DEPTH_ATTACHMENT, as invalidateFramebuffer takes it. */
+const DEPTH_ONLY = [0x8d00];
 const PAPER_TURN = 0.3;
 /** brushwild-online (issue 170): a 60 Hz frame (ms), what Graphics auto's GPU budget is a share of. */
 const FRAME_MS = 16.7;
@@ -729,7 +731,12 @@ export class Renderer {
     // On D3D11 (AMD 780M) the props' draws right behind a ground of few patches took 10 ms more than the two apart: a flush
     // between them keeps them apart. Elsewhere it would cut a render pass in two, which a phone's GPU pays for.
     if (mesh && alt && this.heavyFirstDraws) gl.flush();
-    if (mesh) { mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality); gl.bindVertexArray(this.vao); }
+    if (mesh) {
+      mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality);
+      gl.bindVertexArray(this.vao);
+      // Nothing reads this depth again: a tiled GPU (phones, the Macs) then need not write it to memory.
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
+    }
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn, cuts);
     pt.end(); pt.begin(2);
