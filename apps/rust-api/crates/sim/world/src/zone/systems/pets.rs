@@ -598,7 +598,7 @@ pub(crate) struct PetNumbers {
 // Numbers
 
 /// Companions avatar `a` may keep: none for a class that sketches none, else [`BASE_SLOTS`] +
-/// `petSlots`, at most [`PET_SLOTS`].
+/// `petSlots`, at most [`PET_SLOTS`] and `petMost`.
 pub(crate) fn slots(w: &ZoneWorld, a: usize) -> usize {
     let class = w.avatars.sheet[a].class_id.index();
     if !w.pets.keepers.get(class).copied().unwrap_or(false) {
@@ -606,7 +606,13 @@ pub(crate) fn slots(w: &ZoneWorld, a: usize) -> usize {
     }
     let t = &w.avatars.build[a].totals;
     let extra = (t.add_of(StatId::PetSlots) * t.more_of(StatId::PetSlots)).round();
-    (BASE_SLOTS as f32 + extra.max(0.0)).min(PET_SLOTS as f32) as usize
+    let slots = (BASE_SLOTS as f32 + extra.max(0.0)).min(PET_SLOTS as f32);
+    let most = t.add_of(StatId::PetMost).round();
+    if most > 0.0 {
+        slots.min(most) as usize
+    } else {
+        slots as usize
+    }
 }
 
 pub(super) fn def(w: &ZoneWorld, kind: PetId) -> Option<&'static PetDef> {
