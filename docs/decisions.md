@@ -88,6 +88,8 @@ of 14 places, standing and running. It is now faster in all of them. Numbers:
 - **A rebuild of the shadow map draws only what its quarter holds**, patches and props, not everything four times.
 - **Tried and dropped**, as they did not pay: coarser prop levels, even 9 times the error (0 to 5 %); one shade lay (2 %, and the shade looked
   flat); a discard of the depth on this GPU (none; the base has it for tiled ones); filling the instance buffer ahead of the passes or with a new store (none).
+- **A low program that fails ends in the raymarched world**, the two final passes included: their low forms are optional programs, and `MeshWorldSwitch` looks at them too. The noise texture is
+  made when the low form is first asked for, never with the switch off.
 - **Precision:** only the noise texture is `mediump`. A PC does not show what 16 bits do to the rest, and positions, time and noise coordinates need 32.
 
 ## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
