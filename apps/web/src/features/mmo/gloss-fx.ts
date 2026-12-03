@@ -61,7 +61,7 @@ export class GlossFx {
   /** One owner frame: `w` its words, Wet Ink and its maximum, and the Barrier. */
   owner(w: Uint32Array, resource: number, max: number, barrier: number, formation: number): void {
     this.red.owner(w);
-    this.guard.owner(formation, resource, max);
+    this.guard.owner(formation, max);
     this.page.owner(barrier);
     if (!this.inked) return;
     const lost = this.resource - resource;

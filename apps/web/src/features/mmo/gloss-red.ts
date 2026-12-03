@@ -370,12 +370,15 @@ export class RedPen {
     }
     if ((p['kindClear'] ?? 0) > 0 || (p['finals'] ?? 0) > 0) this.finish(at, p);
     if (key === 'redline') {
+      // What a pull takes from a foe is no verdict.
+      this.finishTo = -1;
       this.redTo = at + REDLINE_S;
       this.redTarget = c.target ? this.kit.host.slots.indexOf(c.target) : -1;
     }
   }
 
   private finish(at: number, p: Readonly<Record<string, number>>): void {
+    this.redTo = -1;
     this.finishTo = at + FINISH_S;
     this.finishP = p;
   }

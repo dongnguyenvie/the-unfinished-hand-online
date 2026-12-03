@@ -45,6 +45,8 @@ const FORM_S = 0.7;
 const SHARE_S = 1;
 /** Seconds Rub Out stays on the bar after it was last seen there. */
 const RUB_SEEN_S = 0.3;
+/** Seconds a maximum holds with nobody standing before it counts as the whole inkwell. */
+const SETTLED_S = 1;
 /** Half a soldier's life: below it, the erase tag may mark the weakest. */
 const HURT = 0.5;
 /** The swordsman's life counts this much more when the weakest is picked: it is the one to keep. */
@@ -83,8 +85,6 @@ export class SketchGuard {
   private prev: Soldier[];
   private ownLen = 0;
   private prevLen = 0;
-  /** Own soldiers standing in the frame before: what the Wet Ink lost to them. */
-  private stood = 0;
   private readonly others: Soldier[];
   private othersLen = 0;
   /** The swordsmen picked for a line, and the line itself. */
@@ -98,7 +98,9 @@ export class SketchGuard {
   private snapCue = false;
   private flashTo = -1;
   private cueVolleyAt = -Infinity;
-  /** The Wet Ink maximum while no own soldier stood, and what the soldiers held when last written. */
+  /** The Wet Ink maximum now, when it last changed, the one with no own soldier standing, and what they hold. */
+  private max = 0;
+  private maxAt = 0;
   private base = 0;
   private heldNow = 0;
   private rubAt = -1;
@@ -117,13 +119,13 @@ export class SketchGuard {
   reset(): void {
     this.ownLen = 0;
     this.prevLen = 0;
-    this.stood = 0;
     this.othersLen = 0;
     this.formation = 0;
     this.snapTo = -1;
     this.snapCue = false;
     this.flashTo = -1;
     this.cueVolleyAt = -Infinity;
+    this.max = 0;
     this.base = 0;
     this.heldNow = 0;
     if (hud.resHeld.peek() !== 0) hud.resHeld.value = 0;
@@ -135,15 +137,25 @@ export class SketchGuard {
   }
 
   /** One owner frame: the own formation (0 none, 1 Wall, 2 Volley), Wet Ink and its maximum. */
-  owner(formation: number, _resource: number, max: number): void {
+  owner(formation: number, max: number): void {
     if (formation === WALL && this.formation !== WALL) {
       this.snapTo = this.kit.now + SNAP_S;
       this.snapCue = true;
     }
     this.formation = formation;
-    // Nobody stands: the maximum is the base. Standing soldiers take ten each from it.
-    if (this.stood === 0) this.base = max;
-    const held = this.stood > 0 ? Math.max(0, this.base - max) : 0;
+    if (max !== this.max) {
+      this.max = max;
+      this.maxAt = this.kit.now;
+    }
+  }
+
+  /**
+   * What the standing soldiers take from the maximum: it is less than the one with nobody standing by that. A maximum
+   * is taken as that one only after it has held a while, for the owner words are ahead of the figures.
+   */
+  private hold(now: number): void {
+    if (this.ownLen === 0 && (this.base === 0 || now - this.maxAt > SETTLED_S)) this.base = this.max;
+    const held = this.ownLen > 0 ? Math.max(0, this.base - this.max) : 0;
     if (held !== this.heldNow) {
       this.heldNow = held;
       hud.resHeld.value = held;
@@ -225,7 +237,6 @@ export class SketchGuard {
   frame(): void {
     const now = this.kit.now;
     if (now >= this.shareAt && now <= this.shareTo) this.vanished();
-    this.stood = this.ownLen;
     const t = this.prev;
     this.prev = this.own;
     this.own = t;
@@ -253,6 +264,7 @@ export class SketchGuard {
     const kit = this.kit;
     const now = kit.now;
     const { fx } = kit.host.view;
+    this.hold(now);
     if (this.snapCue) {
       this.snapCue = false;
       kit.host.cue('guard:snap', hero.x, hero.z, true, 1);
