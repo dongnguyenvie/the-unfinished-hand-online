@@ -66,7 +66,7 @@ const TAUNTED_SEEK: f32 = 8.0;
 /// The seconds a leap beside the companions takes (Leap With Them).
 const POUNCE_AIR: f32 = 0.35;
 /// Where that leap ends, short of the foe's edge.
-const POUNCE_GAP: f32 = 1.2;
+pub(crate) const POUNCE_GAP: f32 = 1.2;
 /// A `pull` landing drags a foe to this far from the landing point.
 const GATHER_GAP: f32 = 1.0;
 /// Turn between two heads of a beam, in radians.
@@ -258,7 +258,7 @@ fn carry(w: &mut ZoneWorld, a: u16, struck: &MonsterSet, dx: f32, dz: f32) {
 
 /// Monster `m` cannot be moved: a boss, a guard, Stonehide, or in the middle of a special (as
 /// with knockback).
-fn rooted(w: &ZoneWorld, m: usize) -> bool {
+pub(crate) fn rooted(w: &ZoneWorld, m: usize) -> bool {
     let info = &w.monsters.info[m];
     info.boss()
         || info.affix_mask & w.keys.a.stonehide != 0
@@ -1250,6 +1250,9 @@ fn summon(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let k = w.skills.keys;
     let n = count_of(ctx, k.count, 1.0);
     if !is_soldier(w, kind) {
+        if pets::orders::sketch_roster(w, ctx) {
+            return;
+        }
         pets::summon(w, a, kind, n);
         return;
     }
@@ -1298,6 +1301,9 @@ fn is_soldier(w: &ZoneWorld, kind: PetId) -> bool {
 /// them back to guard; 2 is a [`pounce`]. `pct` mends them, `barrierPct` shields them for
 /// `barrierDur`.
 fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
+    if pets::orders::command(w, ctx) {
+        return;
+    }
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let order = ctx.val(k.order);
@@ -1353,7 +1359,7 @@ fn pounce(w: &mut ZoneWorld, ctx: &CastCtx) {
 }
 
 /// A leap of avatar `a` toward `(x, z)` that stops `gap` short of it and lands no blow.
-fn leap_beside(w: &mut ZoneWorld, a: usize, x: f32, z: f32, gap: f32) {
+pub(crate) fn leap_beside(w: &mut ZoneWorld, a: usize, x: f32, z: f32, gap: f32) {
     let mv = w.avatars.mv[a];
     let (dx, dz) = (x - mv.x, z - mv.z);
     let l = sqrt(len2(dx, dz));
@@ -1487,6 +1493,9 @@ fn pack_strike(w: &mut ZoneWorld, ctx: &CastCtx, struck: &MonsterSet, first: usi
     let point = ctx.val(k.point);
     if point > 0.0 {
         pets::point(w, a, first, point);
+        if ctx.val(k.call_in) > 0.0 {
+            pets::orders::call_in(w, a);
+        }
     }
     let coef = ctx.val(k.pet_strike);
     if coef <= 0.0 {

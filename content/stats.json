@@ -310,5 +310,14 @@
   },
   {
     "id": "tallyMove"
+  },
+  {
+    "id": "sharedLife"
+  },
+  {
+    "id": "greatBeast"
+  },
+  {
+    "id": "beastInstead"
   }
 ]

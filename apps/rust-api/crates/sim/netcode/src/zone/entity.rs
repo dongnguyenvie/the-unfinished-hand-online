@@ -113,6 +113,9 @@ pub mod zflags {
     pub const INVULN: u16 = 1 << 2;
     pub const ELITE: u16 = 1 << 3;
     pub const BOSS: u16 = 1 << 4;
+    /// A companion that is a great beast (mmo.md §15.15). [`ELITE`]'s bit: only a monster sets
+    /// that, the kind tells them apart.
+    pub const GREAT: u16 = ELITE;
     /// The PK name colour (mmo.md §15.3, P27): neither white, `AGGRESSOR` orange (flagged or in
     /// FreeKill), `RED_NAME` red (1..=4 points), both dark red (5 or more).
     pub const RED_NAME: u16 = 1 << 5;
@@ -898,6 +901,9 @@ impl ZoneFrame {
             if p.dead {
                 flags |= zflags::DEAD;
             }
+            if w.pet_is_great(s) {
+                flags |= zflags::GREAT;
+            }
             if usize::from(p.owner) < av.used.len() && av.life[usize::from(p.owner)].safe {
                 flags |= zflags::SAFE;
             }
@@ -905,7 +911,7 @@ impl ZoneFrame {
                 (zaction::DEATH, 0)
             } else if p.action {
                 (zaction::ATTACK, phase(p.action_t, 1.0))
-            } else if p.state == PetState::Return {
+            } else if matches!(p.state, PetState::Return | PetState::Charge) {
                 (zaction::DASH, 0)
             } else {
                 (zaction::NONE, 0)

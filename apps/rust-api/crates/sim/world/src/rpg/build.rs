@@ -50,6 +50,7 @@ const fn when_bit(when: When) -> u8 {
         When::Injured => 1 << 3,
         When::Barrier => 1 << 4,
         When::ResourceFull => 1 << 5,
+        When::PetsGone => 1 << 6,
     }
 }
 
@@ -517,6 +518,15 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
                     1.0
                 };
                 out.push(resolved, scale);
+            }
+        }
+    }
+
+    // What the main branch itself brings.
+    if let Some(branch) = input.main.and_then(|b| db.branches.get(b.index())) {
+        for e in &branch.effects {
+            if let Some(resolved) = resolve_effect(db, e, 0.0) {
+                out.push(resolved, 1.0);
             }
         }
     }

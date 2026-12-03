@@ -44,6 +44,8 @@ const LOADOUT_AT = SHEET_AT + GEAR_SHEET;
 const MEDITATION_AT = LOADOUT_AT + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS;
 const CODEX_AT = MEDITATION_AT + 3;
 const BRANCHES_AT = CODEX_AT + GEAR_CODEX_WORDS;
+/** The Sketch button's roster, a byte an entry (0xFF none). */
+const ROSTER_AT = BRANCHES_AT + 2;
 
 /** A saved loadout: the bar's skills (-1 empty) and how many worn items it remembers. */
 export interface Loadout {
@@ -274,6 +276,8 @@ export class Economy {
   readonly bonusPoints = signal(0);
   /** The chosen class branches (`BRANCHES` rows). */
   readonly branches = signal<BranchChoice>(NO_CHOICE);
+  /** The companions the Sketch button draws (`PET_KEYS` rows), -1 none. */
+  readonly roster = signal<readonly number[]>([-1, -1, -1]);
   /** The character sheet's numbers, indexed by `SHEET`. */
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
@@ -387,6 +391,12 @@ export class Economy {
     const main = branchRow(words[BRANCHES_AT]);
     const second = branchRow(words[BRANCHES_AT + 1]);
     const oldBranches = this.branches.value;
+    const packed = words[ROSTER_AT] ?? 0xffffff;
+    const roster = [0, 8, 16].map((at) => {
+      const row = (packed >>> at) & 0xff;
+      return row === 0xff ? -1 : row;
+    });
+    const rosterChanged = roster.some((v, i) => v !== this.roster.value[i]);
     const oldCodex = this.codex.value;
     const codexChanged = codex.length !== oldCodex.length || codex.some((v, i) => v !== oldCodex[i]);
     batch(() => {
@@ -395,6 +405,7 @@ export class Economy {
       this.treeRefunded.value = treeRefunded;
       if (codexChanged) this.codex.value = codex;
       if (main !== oldBranches.main || second !== oldBranches.second) this.branches.value = { main, second };
+      if (rosterChanged) this.roster.value = roster;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
@@ -614,6 +625,12 @@ export class Economy {
     const second = to.second < 0 ? NONE16 : to.second;
     const npc = this.sage.value && this.npc.value >= 0 ? this.npc.value : NONE16;
     this.send({ kind: 'progress', op: 11, a: npc, b: (to.main | (second << 16)) >>> 0 });
+  }
+
+  /** Chooses the companions the Sketch button draws (`PET_KEYS` rows, -1 none). */
+  setRoster(roster: readonly number[]): void {
+    const packed = roster.reduce((all, row, i) => all | ((row < 0 ? 0xff : row) << (8 * i)), 0);
+    this.send({ kind: 'progress', op: 12, a: packed >>> 0, b: 0 });
   }
 
   setBar(slot: number, skill: number): void {
