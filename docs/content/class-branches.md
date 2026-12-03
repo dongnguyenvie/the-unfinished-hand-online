@@ -496,7 +496,7 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 ## Mechanics the skills need
 
 P1 to P4 and P6 are built, and the Warden uses them ([mmo.md §15.14](../specs/mmo.md)); the relay of P4 and the burst on break
-of P6 are not. The others come with the first class that uses them.
+of P6 came after ([§15.15](../specs/mmo.md)). The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |
 | --- | --- | --- | --- |

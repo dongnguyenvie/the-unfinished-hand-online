@@ -1,5 +1,25 @@
 # Decisions
 
+## Class branches, rods, cords and waiting doses (2026-12-04)
+
+Part of issue 403: the rest of P4 and P6 and the upgrade forks a parameter covers ([mmo.md §15.15](specs/mmo.md)). Nothing shipped
+uses them.
+
+- **A rod is a placed mark, and its charges are the skill's.** No second pool and no wire field; the 4 slots an avatar has are enough
+  for 2 rods or 2 crossed lines.
+- **A crossbar is two marks tied into one rule**, not a new shape: the client draws it from the two events it already knows.
+- **A dose is worth what the writer's latest dosing cast says**, one number an avatar, not one a point: a record a point would be an
+  array for each of 768 entries for a difference of a rank at most. The weapon's middle is used, so a dose does not roll.
+- **Doses land on a step in, never on standing.** Else a zone dropped on a dosed foe would be a second cash with no setup.
+- **A snap line stuns a player** where it freezes a monster: players are never frozen (riders allow no freeze), and without a stun the
+  upgrade would do nothing in a duel.
+- **"If no nib is in reach it jumps only 2 times"** is read as: the bolt jumps `bareJumps` times until it has gone through a rod. A
+  chain that may come back through a rod takes a fresh foe first.
+- **A trap laid again arms 0.5 s at least**, so that one foe that stands still does not take all six at once.
+- **Left for later**, with the mechanic they need: Ruled Bolt "counts as standing still beside a nib" and the loss of that bonus (P5's
+  *still* condition, not built); a Venom Wire giving its Breath back at the first crossing only, and Venom Burst's springs returning
+  only the held Breath (P9's reserve).
+
 ## Casting while running (2026-12-04)
 
 Part of issue 403, mechanic P5 ([mmo.md §9.3 and §15.14](specs/mmo.md)). Nothing shipped uses it.
