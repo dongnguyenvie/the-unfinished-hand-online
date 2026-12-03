@@ -83,6 +83,12 @@ export function paramsAround(
 export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'radians' | 'flag' | 'count';
 
 const MORE_PCT = new Set([
+  'bounceMult',
+  'forkMult',
+  'stillMore',
+  'stillLess',
+  'rodCrit',
+  'heatMore',
   'sameElementLess',
   'moreVsSlowed',
   'more',
@@ -110,6 +116,7 @@ const MORE_PCT = new Set([
   'cash',
 ]);
 const SECONDS = new Set([
+  'castTime',
   'snapFreeze',
   'altCd',
   'thawReady',
@@ -150,6 +157,14 @@ const SECONDS = new Set([
   'tallyGrow',
 ]);
 const METRES = new Set([
+  'rodLink',
+  'rodBounce',
+  'rodSnap',
+  'eachRod',
+  'eachRadius',
+  'rodFork',
+  'stillRod',
+  'rodCritReach',
   'snapRadius',
   'strikeLines',
   'strikeReach',
@@ -175,6 +190,11 @@ const METRES = new Set([
   'tallySpill',
 ]);
 const FLAGS = new Set([
+  'rodRestrike',
+  'asTrap',
+  'toRod',
+  'rodSwap',
+  'rodBring',
   'asBeam',
   'ownCross',
   'crossbar',

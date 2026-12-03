@@ -211,7 +211,7 @@ export const vi: SiteText = {
   },
   classes: {
     title: 'Sáu hệ nhân vật',
-    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 22 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
+    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 23 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
     role: 'Vai trò',
     resource: 'Tài nguyên',
     primary: 'Thuộc tính chính',
