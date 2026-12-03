@@ -99,6 +99,12 @@ fn nearest(rods: &Rods, p: (f32, f32), r: f32) -> Option<(f32, f32)> {
         .min_by(|x, y| distance2(p, *x).total_cmp(&distance2(p, *y)))
 }
 
+/// Whether the caster stands within `r` metres of one of its rods; never with `r` 0.
+pub(crate) fn beside(w: &ZoneWorld, a: usize, r: f32) -> bool {
+    let mv = w.avatars.mv[a];
+    r > 0.0 && nearest(&of(w, a), (mv.x, mv.z), r).is_some()
+}
+
 /// `rodCrit`: the crit chance the caster has standing within `rodCritReach` of a rod whose row
 /// gives it. The best of those rods counts, once.
 pub(crate) fn crit(w: &ZoneWorld, a: usize) -> f32 {

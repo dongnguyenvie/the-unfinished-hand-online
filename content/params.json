@@ -1045,5 +1045,17 @@
   },
   {
     "id": "coefBreak"
+  },
+  {
+    "id": "stillRod"
+  },
+  {
+    "id": "stillFor"
+  },
+  {
+    "id": "stillMore"
+  },
+  {
+    "id": "stillLess"
   }
 ]

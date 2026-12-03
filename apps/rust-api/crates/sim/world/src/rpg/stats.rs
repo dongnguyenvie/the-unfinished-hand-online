@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 112;
+pub const STAT_COUNT: usize = 113;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -185,8 +185,10 @@ pub enum StatId {
     AlternateFreeze = 109,
     /// Cooldown in seconds between alternating-element payoffs.
     AlternateIcd = 110,
+    /// Drafted sketch soldiers do not fade with time while this is above 0.
+    SoldiersHold = 111,
     /// A `decay` rule waits this many seconds longer (Frost-Ink's Pendulum).
-    DecayWait = 111,
+    DecayWait = 112,
 }
 
 impl StatId {
@@ -302,6 +304,7 @@ impl StatId {
         StatId::AlternateTarget,
         StatId::AlternateFreeze,
         StatId::AlternateIcd,
+        StatId::SoldiersHold,
         StatId::DecayWait,
     ];
 
@@ -423,6 +426,7 @@ impl StatId {
             StatId::AlternateTarget => "alternateTarget",
             StatId::AlternateFreeze => "alternateFreeze",
             StatId::AlternateIcd => "alternateIcd",
+            StatId::SoldiersHold => "soldiersHold",
             StatId::DecayWait => "decayWait",
         }
     }
@@ -540,6 +544,7 @@ impl StatId {
             "alternateTarget" => Some(StatId::AlternateTarget),
             "alternateFreeze" => Some(StatId::AlternateFreeze),
             "alternateIcd" => Some(StatId::AlternateIcd),
+            "soldiersHold" => Some(StatId::SoldiersHold),
             "decayWait" => Some(StatId::DecayWait),
             _ => None,
         }

@@ -1694,6 +1694,7 @@ fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
         pierce: 0,
         partner: Partner::None,
         ink: 0.0,
+        serial: 0,
     };
     glyphs::write(w, &ctx, v.x + 3.0, v.z, glyphs::Word::Night);
 }

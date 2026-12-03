@@ -5893,6 +5893,14 @@
               "op": "set",
               "value": 1
             }
+          },
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "stillRod",
+              "op": "set",
+              "value": 3
+            }
           }
         ]
       }
@@ -5917,7 +5925,9 @@
       "length": 16,
       "width": 0.7,
       "ticks": 1,
-      "coef": 3.2
+      "coef": 3.2,
+      "stillFor": 1,
+      "stillMore": 0.35
     },
     "players": true,
     "enhance": {
@@ -5950,6 +5960,14 @@
               "op": "set",
               "value": 0.8
             }
+          },
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "stillMore",
+              "op": "set",
+              "value": 0
+            }
           }
         ]
       },
@@ -5966,9 +5984,17 @@
           {
             "param": {
               "skill": "ruled_bolt",
-              "key": "coef",
-              "op": "mul",
-              "value": 1.45
+              "key": "stillMore",
+              "op": "set",
+              "value": 0.9
+            }
+          },
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "stillLess",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]

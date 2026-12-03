@@ -4,7 +4,7 @@
 
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::skills::{Aim, CastRequest};
-use crate::zone::systems::{placed, skills};
+use crate::zone::systems::{footwork, placed, skills};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
 
 use super::skill_rule_tests::{AT, Hero, close, skill_id};
@@ -150,18 +150,66 @@ fn forked_tip_forks_the_beam_from_a_nib_to_the_other() {
     assert!(!fork(false));
 }
 
-#[test]
-fn overcharge_winds_up_longer_and_hits_harder() {
-    let total = |nodes: &[&str]| {
+/// The damage of one Ruled Bolt cast on a foe 8 m east, from where the hero now stands.
+fn ruled(h: &mut Hero) -> f32 {
+    let at = h.at();
+    let m = post(h, at.0 - AT.0 + 8.0, 0.0);
+    pin(h, &[m]);
+    assert!(h.cast_at(1, at.0 - AT.0 + 8.0, 0.0));
+    blows(h, m, 3.0).iter().sum::<u32>() as f32
+}
+
+/// How much more `h` deals with the bolt after standing than on the move.
+fn stood_over_moved(nodes: &[&str]) -> f32 {
+    let at = |moved: bool| {
         let mut h = Hero::with("ruled_bolt", nodes);
-        let m = post(&mut h, 8.0, 0.0);
-        pin(&mut h, &[m]);
-        assert!(h.cast_at(1, 8.0, 0.0));
-        blows(&mut h, m, 3.0).iter().sum::<u32>() as f32
+        h.run(2.5);
+        if moved {
+            let i = h.i();
+            h.w.avatars.mv[i].x += 0.5;
+            h.run(0.05);
+        }
+        ruled(&mut h)
     };
-    let (plain, over) = (total(&[]), total(&["ruled_bolt:b"]));
-    let ratio = over / plain;
-    assert!((1.35..1.55).contains(&ratio), "{plain} → {over}");
+    at(false) / at(true)
+}
+
+#[test]
+fn ruled_bolt_deals_more_after_a_second_of_standing() {
+    let ratio = stood_over_moved(&[]);
+    assert!((1.25..1.45).contains(&ratio), "{ratio}");
+}
+
+#[test]
+fn forked_tip_gives_up_the_stand_still_bonus() {
+    let ratio = stood_over_moved(&["ruled_bolt:a"]);
+    assert!((0.92..1.08).contains(&ratio), "{ratio}");
+}
+
+#[test]
+fn overcharge_winds_up_longer_and_swings_more_with_standing() {
+    // 1.9 standing, 0.8 on the move.
+    let ratio = stood_over_moved(&["ruled_bolt:b"]);
+    assert!((2.15..2.6).contains(&ratio), "{ratio}");
+}
+
+#[test]
+fn anchor_pin_counts_as_standing_beside_a_nib() {
+    let more = |nodes: &[&str], nib: f32| {
+        let mut h = Hero::with("ruled_bolt", nodes);
+        lay_nib(&mut h, nib, 0.0);
+        let i = h.i();
+        h.w.avatars.mv[i].x += 0.5;
+        h.run(0.05);
+        let params = h.w.avatars.build[i]
+            .skill(skill_id("ruled_bolt"))
+            .unwrap()
+            .params;
+        footwork::still_more(&h.w, i, &params)
+    };
+    assert!(close(more(&["set_nib:b"], 2.0), 0.35));
+    assert!(close(more(&["set_nib:b"], 9.0), 0.0));
+    assert!(close(more(&[], 2.0), 0.0));
 }
 
 // ---------------------------------------------------------------------------------------------
