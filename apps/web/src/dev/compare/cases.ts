@@ -45,6 +45,8 @@ export interface CreatureSpec {
   /** Monster rank: 0 common, 1 elite, 2 boss. */
   rank: number;
   pose: Pose;
+  /** An archetype's own move instead of the pose's: `ePose.y` and its time (the bristlehog's 7 to 11, issue 375). */
+  act?: readonly [number, number];
 }
 
 export interface CaseSpec {

@@ -220,17 +220,17 @@ try {
       for (let z = 0, i = 0; z < cdim[2]; z++)
         for (let y = 0; y < cdim[1]; y++)
           for (let x = 0; x < cdim[0]; x++, i++) {
-          const k = coarse.field[i];
-          if (k < 0 || (only < 0 ? PARTS[k]?.rest : k !== only)) continue;
-          if (!x || (!y && cmin[1] > -0.5) || !z || x === cdim[0] - 1 || y === cdim[1] - 1 || z === cdim[2] - 1)
-            coarseBorder++;
-          if (k >= PARTS.length) throw new Error(`${rigInfo.name}: ownerOf gave part ${k}`);
-          const l = toLocal(k, [cmin[0] + x * cs, cmin[1] + y * cs, cmin[2] + z * cs]);
-          for (let a = 0; a < 3; a++) {
-            lo[k][a] = Math.min(lo[k][a], l[a]);
-            hi[k][a] = Math.max(hi[k][a], l[a]);
+            const k = coarse.field[i];
+            if (k < 0 || (only < 0 ? PARTS[k]?.rest : k !== only)) continue;
+            if (!x || (!y && cmin[1] > -0.5) || !z || x === cdim[0] - 1 || y === cdim[1] - 1 || z === cdim[2] - 1)
+              coarseBorder++;
+            if (k >= PARTS.length) throw new Error(`${rigInfo.name}: ownerOf gave part ${k}`);
+            const l = toLocal(k, [cmin[0] + x * cs, cmin[1] + y * cs, cmin[2] + z * cs]);
+            for (let a = 0; a < 3; a++) {
+              lo[k][a] = Math.min(lo[k][a], l[a]);
+              hi[k][a] = Math.max(hi[k][a], l[a]);
+            }
           }
-        }
     }
     if (coarseBorder)
       console.warn(`warning: ${rigInfo.name} reaches the edge of the coarse box (${coarseBorder} voxels)`);
@@ -246,10 +246,45 @@ try {
     };
     const partReports = [];
 
+    // A part the figure hides at rest wherever it owns a voxel (a quill of a raised side row inside the body): one
+    // empty triangle a level at `at`, so the part ids stay those of the rig.
+    const emptyPart = (k, at) => {
+      const part = PARTS[k];
+      console.warn(`warning: ${rigInfo.name}.${part.name} shows nothing at rest: an empty part`);
+      const vertices = new Float32Array(3 * VERTEX_FLOATS);
+      for (let i = 0; i < 3; i++) {
+        const o = i * VERTEX_FLOATS;
+        vertices.set(at, o);
+        vertices[o + 4] = vertices[o + 7] = 1;
+        vertices[o + 9] = part.mats?.[0] ?? 0;
+      }
+      const entries = SETTINGS.lod.map((_, li) => ({
+        name: part.name,
+        lod: li,
+        limb: 0,
+        joint: part.name,
+        aim: '',
+        origin: new Float32Array(frames[k].origin),
+        basis: new Float32Array(frames[k].basis),
+        vertices,
+        indices: Uint16Array.from([0, 1, 2]),
+      }));
+      const zero = { max: 0, p99: 0, buried: 0, poke: 0 };
+      return {
+        entries,
+        report: {
+          part: part.name,
+          empty: true,
+          ms: { bake: 0 },
+          lods: SETTINGS.lod.map(() => ({ tris: 0, vertices: 0, maxErr: 0, p99Err: 0, meanErr: 0, samples: 0 })),
+          posed: poses.map((p) => ({ pose: p.name, ...zero })),
+        },
+      };
+    };
     // One part's bake: its level 0 and level 1 entries for the model, and its numbers.
     const bakePart = async (k) => {
       const part = PARTS[k];
-      if (!Number.isFinite(lo[k][0])) throw new Error(`${rigInfo.name}.${part.name} owns nothing`);
+      if (!Number.isFinite(lo[k][0])) return emptyPart(k, [0, 0, 0]);
       const extent = Math.max(...[0, 1, 2].map((a) => hi[k][a] - lo[k][a]));
       const step =
         part.voxel ?? Math.min(SETTINGS.voxelBounds[1], Math.max(SETTINGS.voxelBounds[0], extent / SETTINGS.voxelDiv));
@@ -320,6 +355,11 @@ try {
           );
         }
       }
+      if (!sn.positions.length)
+        return emptyPart(
+          k,
+          [0, 1, 2].map((a) => (lo[k][a] + hi[k][a]) / 2),
+        );
       t = now();
       // Each level from the one before (the error is measured against the SDF below, not against that level).
       const lods = [];

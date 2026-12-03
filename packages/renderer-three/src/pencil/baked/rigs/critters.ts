@@ -105,14 +105,14 @@ int ownerOf(vec3 p, float mat, float d) {
 `,
 };
 
-/** A row of the bristlehog's crest: seven quills, each a part (it turns and grows about its own root). */
-const quills = (row: string, rest: boolean): RigPart[] =>
-  [0, 1, 2, 3, 4, 5, 6].map((j) => ({ name: `${row}${j}`, mats: [1], voxel: 0.0025, rest }));
+/** A row of the bristlehog's crest: n quills from the tail, each a part (it turns and grows about its own root). */
+const quills = (row: string, rest: boolean, n = 7): RigPart[] =>
+  Array.from({ length: n }, (_, j) => ({ name: `${row}${j}`, mats: [1], voxel: 0.0025, rest }));
 
 /**
  * Bristlehog (#375's moves). Its legs hang from four hips of the body and are told apart by the quadrant of `lp` (the
  * SDF's own split). Its crest is a part a quill, so each turns up and grows about its own root: the crest at rest
- * (`crest0` to `crest6`, as the SDF cuts each quill at its neighbour's cell), and the three rows of a raised crest baked
+ * (`crest0` to `crest5`, as the SDF cuts each quill at its neighbour's cell; the seventh is inside the head), and the three rows of a raised crest baked
  * raised and whole (`upC`, `upL`, `upR`), shown in turn as `bRaise` leaves 0 as the SDF switches. The rolled-up ball
  * is a part of its own baked rolled up; what the pose does not show shrinks to a speck inside what it does. A pose on
  * its back (`bSide`) turns every part as `hogLocal`.
@@ -130,7 +130,7 @@ const BRISTLEHOG: Rig = {
     { name: 'legBL', mats: [0] },
     { name: 'legBR', mats: [0] },
     { name: 'ball', mats: [0, 1], voxel: 0.004, rest: true },
-    ...quills('crest', false),
+    ...quills('crest', false, 6),
     ...quills('upC', true),
     ...quills('upL', true),
     ...quills('upR', true),
@@ -171,7 +171,7 @@ void bhQuill(float row, float j, float th0, float len0, out vec3 o, out mat3 b) 
   o = vec3(0.0, 0.54 + 0.03 * (1.0 - abs(z) / 0.34) - z * z * 0.5, z - 0.03);
   b = swing(bhAxis(th0), bhAxis(-0.5 + 0.4 * bRaise), 0.17 * bQuill * (1.0 + 0.75 * bRaise) / len0);
   if (row != 0.0) {
-    mat3 r = transpose(mxy(row * 0.55 * min(bRaise, 1.0)));
+    mat3 r = transpose(mxy(-row * 0.55 * min(bRaise, 1.0)));
     o = r * (o - vec3(0.0, 0.38, 0.0)) + vec3(0.0, 0.38, 0.0);
     b = r * b;
   }
@@ -188,7 +188,7 @@ void bhFrame(int part, out vec3 o, out mat3 b) {
     bhLeg(part, h, f, h0, f0);
     limbFrame(h0, f0, h, f, o, b);
   } else if (part == P_BALL) { o = mid; b = mat3(1e-3); }
-  else if (part <= P_CREST6) {
+  else if (part < P_UPC0) {
     if (bRaise > 0.0) { o = mid; b = mat3(1e-3); }
     else bhQuill(0.0, float(part - P_CREST3), -0.5, 0.17, o, b);
   } else {
@@ -218,7 +218,7 @@ int ownerOf(vec3 p, float mat, float d) {
     vec3 q = p; q.z -= bCharge; q.y -= bBob;
     float tail = sdCapsule(q, vec3(0.0, 0.42, -0.38), vec3(0.0, 0.52 + 0.03 * sin(uTime * 6.0), -0.47), 0.025);
     if (tail * 0.9 <= d + 1e-4) return P_BODY;
-    if (bRaise == 0.0) return P_CREST3 + int(clamp(floor((q.z + 0.03) / 0.11 + 0.5), -3.0, 3.0));
+    if (bRaise == 0.0) return P_CREST3 + int(clamp(floor((q.z + 0.03) / 0.11 + 0.5), -3.0, 2.0));
     // The row whose quill is nearest, then the quill in the row's own space (hogQuills).
     float row = 0.0, best = hogQuills(q, 0.0);
     for (int i = -1; i <= 1; i += 2) {
@@ -226,7 +226,7 @@ int ownerOf(vec3 p, float mat, float d) {
       if (e < best) { best = e; row = float(i); }
     }
     vec3 r = q;
-    if (row != 0.0) { r.y -= 0.38; r.xy = rot2(row * 0.55 * min(bRaise, 1.0)) * r.xy; r.y += 0.38; }
+    if (row != 0.0) { r.y -= 0.38; r.xy = rot2(-row * 0.55 * min(bRaise, 1.0)) * r.xy; r.y += 0.38; }
     int j = int(clamp(floor((r.z + 0.03) / 0.11 + 0.5), -3.0, 3.0));
     return (row == 0.0 ? P_UPC3 : row < 0.0 ? P_UPL3 : P_UPR3) + j;
   }
