@@ -413,3 +413,16 @@ fn grapple_lands_on_the_far_side_of_its_foe_and_never_hooks_past_its_range() {
     let f = dummy(&mut far, 9.0, 0.0);
     assert!(!cast_foe(&mut far, 1, f), "out of range");
 }
+
+#[test]
+fn smoke_pouch_deals_nothing_and_uses_up_no_opening() {
+    let mut h = Hero::new("smokepouch");
+    let a = h.slot();
+    let m = dummy(&mut h, 1.0, 0.0);
+    // Open already, as a foe is after its own blow, and longer than the smoke's stun.
+    stun(&mut h, m, 6.0);
+    assert!(shown(&h, a, m));
+    assert!(h.cast());
+    h.run(0.4);
+    assert!(shown(&h, a, m), "the opening is still there to strike");
+}
