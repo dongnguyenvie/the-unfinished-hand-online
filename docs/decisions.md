@@ -1,5 +1,16 @@
 # Decisions
 
+## Class branches, companion orders on screen (2026-12-04)
+
+Part of issue 403 ([mmo.md §15.17](specs/mmo.md)).
+
+- **The ram's lane is drawn from the cast event**, not from a new event: the beast, the target and the hit delay are on the
+  client already, and the lane's length and width are the skill's. A fork that changed them would not show.
+- **Three spare bits tell the owner what its build does** (one life, great beast, nothing may be drawn). The client could
+  guess them from equal life fractions and timers, and would guess wrong.
+- **The time left closed in is the resource over the drain.** It counts no regeneration, so it errs on the short side.
+- **The great beast is drawn at its base `greatSize`**, from the content, as the flag says only that it is one.
+
 ## Openings on the screen (2026-12-04)
 
 Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).

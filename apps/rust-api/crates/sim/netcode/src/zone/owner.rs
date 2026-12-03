@@ -80,9 +80,10 @@ pub const NO_NEMESIS: u16 = 0xFFFF;
 pub const NEMESIS_AWAY: u16 = 0xFFFF;
 /// `OwnerEndgame.rift_level` outside a rift.
 pub const NO_RIFT: u8 = 0xFF;
-/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`, then
-/// the story companion: `flags, role, picks, free, hp, weapon %, relic % (u8 each) · ready u32`.
-const PETS_BYTES: usize = 2 + PET_SLOTS * 10 + 11;
+/// `order u8 · slots u8 · formation u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick
+/// u32)`, then the story companion: `flags, role, picks, free, hp, weapon %, relic % (u8 each) ·
+/// ready u32`.
+const PETS_BYTES: usize = 3 + PET_SLOTS * 10 + 11;
 /// `OwnerCompanion.flags`.
 pub mod companion_flags {
     /// The avatar has a story companion.
@@ -342,10 +343,42 @@ impl OwnerCompanion {
     }
 }
 
+/// What `OwnerPets.order` says above the order.
+pub mod pet_bits {
+    use rb_sim_world::zone::ZoneWorld;
+
+    /// The roster shares one life bar.
+    pub const SHARED: u8 = 1 << 4;
+    /// The roster is one great beast.
+    pub const GREAT: u8 = 1 << 5;
+    /// Nothing may be drawn: the pack is down, or the beast fell in its owner's place. The
+    /// entries' `ready` say for how long.
+    pub const GONE: u8 = 1 << 6;
+
+    /// The stance in bits 2-3 and the bits above.
+    pub(super) fn of(w: &ZoneWorld, slot: u16) -> u8 {
+        let (stance, gone) = w
+            .pet_squad(slot)
+            .map_or((0, false), |s| (s.stance as u8, s.gone > 0));
+        let mut bits = stance << 2;
+        for (on, bit) in [
+            (w.pet_shares_life(slot), SHARED),
+            (w.pet_keeps_beast(slot), GREAT),
+            (gone, GONE),
+        ] {
+            if on {
+                bits |= bit;
+            }
+        }
+        bits
+    }
+}
+
 /// The own companions (`pets`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwnerPets {
-    /// `PetOrder` as a number in bits 0-1, the pack's `Stance` in bits 2-3.
+    /// `PetOrder` as a number in bits 0-1, the pack's `Stance` in bits 2-3, then
+    /// [`pet_bits`].
     pub order: u8,
     /// Entries the build opens (0 for a class without companions).
     pub slots: u8,
@@ -361,7 +394,7 @@ impl OwnerPets {
             return Self::default();
         };
         let mut s = Self {
-            order: o.order as u8 | w.pet_squad(slot).map_or(0, |s| (s.stance as u8) << 2),
+            order: o.order as u8 | pet_bits::of(w, slot),
             slots: w.pet_slots(slot) as u8,
             formation: o.formation as u8,
             companion: OwnerCompanion::fill(w, slot, tick),
