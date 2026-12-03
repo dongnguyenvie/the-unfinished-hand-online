@@ -24,7 +24,7 @@ import { content } from '@repo/contract';
 
 import type { ContentText } from '../../shared/i18n/content-text';
 import { t as msg } from '../../shared/i18n';
-import { hud, quant, showToast, type SlotDef } from './hud-store';
+import { hud, quant, showToast, SLOT_COUNT, type SlotDef } from './hud-store';
 import { ELEMENT_PENCIL, glyph } from './icons';
 import { HOUR_TEXT, NPC_TITLES, npcName, placeName } from './names';
 
@@ -134,12 +134,14 @@ function hotbar(content: ContentText): readonly SlotDef[] {
     },
     { key: '3', title: locked('bash'), icon: glyph('shield', ELEMENT_PENCIL.physical), locked: true },
     { key: '4', title: locked('charge'), icon: glyph('charge', ELEMENT_PENCIL.physical), locked: true },
+    { key: '5', title: locked('dash'), icon: glyph('slash', ELEMENT_PENCIL.physical), locked: true },
+    { key: '6', title: locked('rally'), icon: glyph('shield', ELEMENT_PENCIL.physical), locked: true },
     { key: 'R', title: msg('demo.slot.healTonic'), icon: glyph('flask', '#c63e3a'), locked: false },
     { key: 'F', title: msg('demo.slot.manaTonic'), icon: glyph('flask', '#4f86b4'), locked: false },
   ];
 }
 /** Cooldown of each slot in seconds. */
-const COOLDOWNS = [0, 4, 0, 0, 1.2, 1.2];
+const COOLDOWNS = [0, 4, 0, 0, 0, 0, 1.2, 1.2];
 
 export class DemoGame {
   readonly entities: PencilEntity[] = [];
@@ -161,8 +163,8 @@ export class DemoGame {
   private level = 1;
   private xp = 0;
   private readonly potions = [3, 1];
-  private readonly cooldowns = new Float32Array(6);
-  private readonly fired = new Float32Array(6);
+  private readonly cooldowns = new Float32Array(SLOT_COUNT);
+  private readonly fired = new Float32Array(SLOT_COUNT);
   private moving = false;
   private goX = 0;
   private goZ = 0;
@@ -292,8 +294,8 @@ export class DemoGame {
         this.moving = false;
       }
     } else if (i === 1) this.startCleave();
-    else if (i === 2 || i === 3) showToast(msg('demo.toast.notLearned'), msg('demo.toast.spendPoints'), 2.5);
-    else if (i === 4 || i === 5) this.drink(i);
+    else if (i >= 2 && i <= 5) showToast(msg('demo.toast.notLearned'), msg('demo.toast.spendPoints'), 2.5);
+    else if (i === 6 || i === 7) this.drink(i);
   }
 
   evade(): void {
@@ -547,7 +549,7 @@ export class DemoGame {
   }
 
   private drink(i: number): void {
-    const k = i - 4;
+    const k = i - 6;
     if ((this.cooldowns[i] as number) > 0 || (this.potions[k] as number) <= 0) return;
     this.potions[k] = (this.potions[k] as number) - 1;
     this.cooldowns[i] = COOLDOWNS[i] as number;
@@ -977,12 +979,12 @@ export class DemoGame {
     hud.place.value = this.started ? this.place : '';
     const hour = hourName(this.scene.hour);
     hud.clock.value = HOUR_TEXT[hour] ?? hour;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < SLOT_COUNT; i++) {
       const max = COOLDOWNS[i] as number;
       (hud.cool[i] as (typeof hud.cool)[number]).value = max > 0 ? quant((this.cooldowns[i] as number) / max, 0.02) : 0;
       (hud.fired[i] as (typeof hud.fired)[number]).value = (this.fired[i] as number) > 0;
     }
-    (hud.count[4] as (typeof hud.count)[number]).value = this.potions[0] as number;
-    (hud.count[5] as (typeof hud.count)[number]).value = this.potions[1] as number;
+    (hud.count[6] as (typeof hud.count)[number]).value = this.potions[0] as number;
+    (hud.count[7] as (typeof hud.count)[number]).value = this.potions[1] as number;
   }
 }
