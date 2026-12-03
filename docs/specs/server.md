@@ -1359,7 +1359,7 @@ Anonymous reports of how the game runs on players' machines (issue #172; the cli
   (`text/plain`) is taken as well as `application/json`; at most 4 KiB (413), unknown fields refused (422), bad JSON
   400. 204 when stored. Fields: `sessionId` (a UUID made per page load), `playSeconds`, `frames`, `fpsAvg`, `fpsP5`,
   `frameP50Ms`, `frameP95Ms`, `frameP99Ms`, `hitch50PerMin`, `hitch100PerMin`, `hitchCauses?` (cause → count, at most
-  16), `graphics` (`auto|high|medium|low`), `frameCap` (`0|30|60`), `autoScale`, `gpu` (the WebGL renderer string),
+  16; the client's causes: client.md §12.4), `graphics` (`auto|high|medium|low`), `frameCap` (`0|30|60`), `autoScale`, `gpu` (the WebGL renderer string),
   `browser` + `browserMajor`, `os`, `touch`, `screenW`, `screenH`, `dpr`, `firstLoadMs?`, `signInMs?`, `zone`.
 - **Validated, then clamped** (`domain/report.rs`): a field out of its set (`sessionId`, `graphics`, `frameCap`,
   `zone` `[a-z0-9:_-]{0,32}`, a cause key `[a-z0-9_.-]{1,32}`) or `frames = 0` is a 422; numbers are clamped to sane

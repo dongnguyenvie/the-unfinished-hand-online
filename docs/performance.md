@@ -10,6 +10,153 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## A long run on a phone (2026-12-03)
+
+The owner, on a phone, after the fix below was live: a long run still hitches, a little less than before. Causes and fix:
+[decisions.md](decisions.md) "Long runs on a phone". Every cell is **before → after**: the client of `3797f6f5` → the
+branch. The server, the flow and the test link are the same in both.
+
+**In the browser.** `E2E_RELEASE=1 pnpm e2e straight-run --headed` with `RUN_SCENES=far-` (`RUN_STRICT=0` for the numbers):
+Mac mini M4, 60 Hz, the real GPU, the production bundle, a 390x844 screen at DPR 3, Graphics Low (Auto in `far-gate`), a
+level 30 hero on a mount, a finger on the touch stick that never lets go, **180 s a scene**, there and back in Kitefield.
+
+- **link**: a TCP proxy on the game's socket (`scripts/e2e/lib/link.mjs`), both ways apart: 60 to 120 ms round trip, up to
+  20 ms of jitter, 1.5 % of the packets lost; a loss stops its way for 200 to 600 ms and then everything comes in one burst.
+  `far-bad-link`: 1 % and 400 to 1500 ms.
+- **worker**: the client's worker does everything 4 or 6 times slower, beside the page's CPU throttle. `late`: one of its
+  timers in 20 is also 20 to 150 ms late.
+- **busy**: after every drawn frame the page is busy for 6 to 24 ms more (4 to 30 at a cap of 60), so that it misses
+  refreshes as a weak GPU's does. **30**: the Frame rate setting.
+- **webkit**: Playwright's WebKit. **ios**: Safari 26.3 in the iOS Simulator (`scripts/e2e/lib/simulator.mjs`), with the
+  touches made in the page and the scene's targets in half floats (the Simulator's GPU takes 32 bytes of colour a pixel,
+  the game uses 48).
+
+A **stand** is the time in which the drawn hero came no farther while the direction was held. A long frame is a stand too.
+The **leap** is how far one drawn step went past what its time gives. Units differ with the mount's rolled speed and the water.
+
+| scene | units run | longest frame ms | frames over 50 ms | longest stand ms | stands over 60 ms | biggest leap (units) | steps back | corrections |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `far-link` | 1371 → 1131 | 19 → 100 | 0 → 3 | 0 → 100 | 0 → 3 | 0.03 → 0.02 | 0 → 0 | 9 → 4 |
+| `far-link`, again | 1132 → 1259 | 100 → 100 | 2 → 2 | 100 → 100 | 2 → 1 | 1.12 → 0.03 | 0 → 0 | 3 → 5 |
+| `far-bad-link` | 1442 → 1451 | 19 → 117 | 0 → 1 | 67 → 117 | 1 → 1 | 0.07 → 0.06 | 0 → 0 | 22 → 35 |
+| `far-bad-link`, again | 1129 → 1379 | 19 → 199 | 0 → 2 | 200 → 199 | 1 → 2 | 0.04 → 0.03 | 2 → 0 | 33 → 21 |
+| `far-late-worker-4x` | 1418 → 1423 | 19 → 19 | 0 → 0 | 185 → 84 | 195 → 27 | 1.65 → 0.29 | 29 → 0 | 0 → 0 |
+| `far-slow-worker-6x` | 1241 → 1298 | 51 → 19 | 1 → 0 | 0 → 0 | 0 → 0 | 0.02 → 0.01 | 0 → 0 | 0 → 0 |
+| `far-30-busy` | 1205 → 1250 | 132 → 35 | 3 → 0 | 132 → 0 | 2 → 0 | 0.04 → 0.06 | 0 → 0 | 0 → 0 |
+| `far-60-busy` | 1128 → 1485 | 35 → 50 | 0 → 0 | 0 → 0 | 0 → 0 | 0.01 → 0.11 | 0 → 0 | 0 → 0 |
+| `far-30-busy-link-4x` | 1212 → 1218 | 50 → 52 | 1 → 1 | 200 → 133 | 225 → 42 | 1.3 → 0.29 | 12 → 1 | 9 → 8 |
+| `far-gate` | 94 → 1251 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 | 0.02 → 0.02 | 1 → 0 | 0 → 3 |
+| `far-webkit` | 1130 → 1129 | 38 → 37 | 0 → 0 | 66 → 65 | 1 → 1 | 0.03 → 0.03 | 0 → 0 | 0 → 0 |
+| `far-webkit-30-busy-link` | 1301 → 1132 | 105 → 51 | 7 → 4 | 105 → 0 | 2 → 0 | 0.11 → 0.04 | 0 → 0 | 8 → 1 |
+| `far-ios` | 1247 → 1130 | 139 → 358 | 15 → 12 | 139 → 358 | 10 → 8 | 0.02 → 0.02 | 0 → 0 | 15 → 10 |
+| `far-ios-30-busy` | 1549 → 1212 | 92 → 379 | 27 → 10 | 92 → 379 | 17 → 6 | 0.13 → 0.07 | 0 → 0 | 5 → 1 |
+
+- **The worker's late timer is the worst** (`far-late-worker-4x`, `far-30-busy-link-4x`): about 200 stands in 3 minutes, one
+  a second, with every frame on time. That is what a run that hitches looks like. Left: 27 and 42 stands, nearly all of 65
+  to 69 ms, where the timer was later than the picture can go on by itself.
+- **`far-gate` before**: the hero came through one gate and stood for the rest of the run, for the finger that had not moved
+  gave no direction in the new zone. After: seven gates, the hero runs on 17 to 232 ms after it arrives.
+- **The link by itself hardly shows.** With 50 to 64 silences over 250 ms in a run, the prediction carries the hero. A
+  correction (more than half a tick's walk) is blended, and the biggest leap stays at 0.06 units. No resync in any branch run.
+- **A burst of inputs fits the server's limits** (read from the code, not counted in the runs): the client sends 20 packets a
+  second, the socket takes 30 at once and 120 a second, and the room takes inputs up to 60 ticks early. The late ones of a
+  burst are not replayed, and the room goes on with the newest direction: on a straight run that is the same one.
+- **A zone's first seconds**: the input clock is set forward by some ticks once the room has told how early the inputs come.
+  The picture leapt there (1.12 units in `far-link`, again, before); it is caught up over several frames now.
+- **iOS at 30**: p95 41 → 34 ms, p99 50 → 44 ms. The iPhone reports say p95 45 and p99 51.
+
+**Misses, and what is the machine**
+
+- **Frames of 100 to 200 ms in `far-link` and `far-bad-link`**, up to 3 in a run, with at most 22 ms of the page's own work
+  in them. Other browsers and a simulator ran on this Mac then: an earlier run of the branch had none (33 and 19 ms). The
+  client before had them too in `far-link` when it was run again beside them, but not in `far-bad-link` (19 ms). The machine
+  is the likely cause, not a proven one.
+- **The Simulator's long frames** (12 to 15 over 50 ms in 3 minutes, up to 379 ms) are on both builds with nothing on the main
+  thread, at no fixed time or place. They are not a phone's. Only the comparison at 30 fps says something.
+- `far-60-busy`: the longest frame is 50 ms, was 35. A frame that takes 34 ms or more misses two refreshes.
+- `far-30-busy-link-4x`: one frame of 52 ms, as before.
+- **Not tested**: a real phone, its GPU and its heat, and a browser's own gestures on a real finger. Four cores instead of ten
+  cannot be forced here; the late timers stand for them.
+
+**Work by distance, at a sixth of this Mac's speed.** The page's own time in a drawn frame (everything that runs there:
+ground, props, minimap, sprite cache, HUD), p50 / p99 / max ms: `far-slow-worker-6x` 0.1 / 8.9 / 13.1 → 0.1 / 5.3 / 15.3,
+`far-late-worker-4x` 0.2 / 6 / 18.6 → 0.1 / 3.3 / 9.3, `far-30-busy-link-4x` 0.3 / 7.3 / 14.5 → 0.3 / 3.9 / 7.8. The GPU's
+time is not in it.
+
+- **Ground chunks** are the one burst found. In Node, one chunk takes 1.12 ms at p50, 1.65 at p99, 2.55 at most. Two came in
+  one frame 68 to 95 times in 60 s of running, about 13 ms at 6x. Now never two, and the next row is made ahead: the p99
+  of the textures' update went from 2.3 to 2.6 ms to about 1.25 ms, and the longest wait for a row is as it was (3 frames, 7
+  on a diagonal).
+- **The rest of a phone's frame is likely its GPU.** At 6x the median frame has 0.1 ms of page work, and the phones in the
+  reports are at the floor of the Auto scale. This Mac cannot show more than that.
+
+### Frame pacing on phones
+
+**The 30 cap, simulated** (`FramePacer` with callbacks at the first refresh after the page is free, rAF times rounded to
+1 ms, ±1 ms of jitter, 3 minutes), frames of 50 ms or more a minute, before → after:
+
+| a frame's cost | 60 Hz display | 120 Hz display |
+| --- | --- | --- |
+| 12 ± 6 ms | 29.7 → 0 | 66.7 → 0 |
+| 14 ± 8 ms | 17.0 → 0 | 104.0 → 0 |
+
+The iPhones at a cap of 30 report 30 a minute. With a cost of 24 ± 10 ms about 40 a minute are left at 60 Hz: such a frame
+does not fit into 33 ms.
+
+**WebKit's callbacks** carry their own time, not the refresh's: 25 ms, then 8, and after a while the browser calls at 30 Hz
+instead of 60. The recorded times of one WebKit run (3 minutes), played to the pacers: 4 frames over 50 ms with the old one, 1
+with the new one, and 772 with the first version of the new one, which took two close callbacks for a 500 Hz display.
+
+**Late wakeups, simulated** (the real `TickLoop`, `SimClock` and `selectPair`, a hero at 9 units/s, drawn at 60 fps,
+3 minutes), before → after:
+
+| the worker's timer is late | uneven frames a minute | steps back a minute | longest stand ms | biggest leap (units) |
+| --- | --- | --- | --- | --- |
+| 10 % by 10 to 40 ms | 148 → 0 | 0 → 0 | 17 → 0 | 0.26 → 0 |
+| 5 % by 50 to 100 ms | 312 → 0 | 36 → 0 | 117 → 0 | 0.75 → 0.03 |
+| 5 % by 20 to 150 ms | 319 → 38 | 28 → 0 | 150 → 50 | 1.20 → 0.04 |
+| 2 % by 150 to 250 ms | 309 → 159 | 18 → 0 | 250 → 150 | 2.10 → 0.76 |
+| 1 % by 300 to 400 ms | 256 → 262 | 10 → 0 | 367 → 300 | 3.45 → 0.72 |
+
+A stall of 300 ms still stands: no frame exists to draw. What follows it is spread over more frames, so it counts more uneven
+ones.
+
+### Perf bench against main
+
+`pnpm perf:bench`, `10de656a` → this branch on top of it, one run each, one after the other (Mac mini M4, Chrome 158, 1440 × 900
+at ratio 2, 60 s a scene):
+
+| Graphics | Scene | fps avg | fps p5 | ft p95 | ft p99 | >50 ms | >100 ms | long tasks | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 (+0) | 60 → 60 (+0) | 18.44 → 18.07 (-0.37) | 18.65 → 18.64 (-0.01) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 68.3 → 69.5 (+1.2) | 1.81 → 1.72 (-0.09) | 17.7 → 20.9 (+3.2) |
+| low | field | 60 → 60 (+0) | 60 → 60 (+0) | 18.5 → 18.04 (-0.46) | 18.64 → 18.58 (-0.06) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 76.3 → 76.9 (+0.6) | 1.85 → 1.85 (+0) | 16.3 → 16.8 (+0.5) |
+| low | boss | 60 → 60 (+0) | 60 → 60 (+0) | 18.52 → 18.31 (-0.21) | 18.74 → 18.64 (-0.1) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 83.5 → 84 (+0.5) | 2.72 → 2.87 (+0.15) | 36.3 → 33.2 (-3.1) |
+| auto | town | 60 → 60 (+0) | 60 → 60 (+0) | 18.31 → 17.49 (-0.82) | 18.66 → 18.51 (-0.15) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 84.5 → 86 (+1.5) | 3.03 → 2.95 (-0.08) | 15.5 → 16.3 (+0.8) |
+| auto | field | 60 → 60 (+0) | 60 → 60 (+0) | 17.86 → 18.56 (+0.7) | 18.62 → 18.75 (+0.13) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 85.1 → 83.8 (-1.3) | 4.54 → 5.02 (+0.48) | 16.8 → 16.2 (-0.6) |
+| auto | boss | 60 → 60 (+0) | 60 → 60 (+0) | 18.43 → 18.01 (-0.42) | 18.73 → 18.53 (-0.2) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 83.8 → 91.7 (+7.9) | **4.49 → 12.14 (+7.65) ✗** | 36.8 → 34.2 (-2.6) |
+
+**`perf:compare` flags one cell**, the GPU's watts in `auto` / `boss`. That scene alone, four more runs of each build in
+alternating order, base → branch:
+
+| pair | GPU W | Chrome CPU % | frame p95 ms | frames over 50 ms |
+| --- | --- | --- | --- | --- |
+| 1 | 7.31 → 8.18 | 34.8 → 41.2 | 18.51 → 17.99 | 0 → 0 |
+| 2 | 15.39 → 14.64 | 37.8 → 45.6 | 18.29 → 18.06 | 0 → 0 |
+| 3 | 7.64 → 8.24 | 34.5 → 36.0 | 18.11 → 18.05 | 0 → 0 |
+| 4 | 8.18 → 9.36 | 41.2 → 47.3 | 18.2 → 18.37 | 1 → 0 |
+
+- **Watts:** the base alone goes from 4.5 to 15.4 W in this scene, so 12.1 W says nothing. The 4.49 W of the flagged pair is a run
+  in which Auto had settled lower (scale 0.65 at ratio 1.25; the others 0.7 at 1.5). The branch is 0.6 to 1.2 W higher in three
+  of the four pairs, which is inside the limit of 1.57 W; a difference that small cannot be ruled out here.
+- **CPU:** higher in all four pairs, by 1.5 to 7.8 points, and lower in this scene in the flagged run (36.8 → 34.2). A main-thread
+  profile of it, two runs of each build: all scripts 22.1 and 23.4 → 24.4 and 24.8 ms a second, the new code about 0.3 ms of
+  it, Chrome's CPU 34.5 and 38.2 → 36.8 and 37.2 %. The page's scripts do not explain the points; the worker and
+  the GPU process were not profiled.
+
+**On `10de656a`**, with the flow's limits on (`RUN_STRICT` not 0), three of the scenes above ran again and passed: `far-late-worker-4x`
+(longest stand 85 ms, 27 over 60 ms, leap 0.17), `far-30-busy` (longest frame 35 ms, no stand) and `far-gate` (eight
+gates, the hero runs on after 48 to 216 ms, leap 0.14). The table above is from before the rebase, on `3797f6f5`; the other scenes did not run again.
+
 ## Figures as meshes: cost (issue 338, 2026-12-03)
 
 The figures' production switch ([decisions](decisions.md#the-figures-as-meshes-are-one-production-switch-off-by-default-issue-338-2026-12-03)),
@@ -153,7 +300,6 @@ pixels body red in both pictures the means are (214, 72, 54) and (213, 72, 54). 
 colour bin, and about 330 of its 4460 pixels are spike, line or background in the mesh's: the bake's spikes are jagged
 and a little off. These numbers are from before #375 (since merged into this base with main), which changes the bristlehog;
 its re-bake goes with that.
-
 
 ## A long straight run (2026-12-03)
 
@@ -373,6 +519,105 @@ Headless it stays at 60. The numbers above are headless for WebKit.
 - **Where a phone may still differ:** the four colour targets are 48 bytes a pixel, so an Adreno or Mali splits the picture into more tiles, and geometry (which the raymarched world
   does not have) is worked through for each; the ground writes its own depth, so no GPU can skip hidden ground; the props' depth draw and colour draw must give the same depth
   (`invariant gl_Position` asks for it), or props flicker; a second depth buffer and shadow maps take 8 MB more at Low, 32 MB at High.
+
+## Graphics Low of the mesh world on main: a Mac and WebKit (issue 338, 2026-12-03)
+
+The low pencil (the section below) brought to `main` with the mesh world's switch off, measured as the section above was.
+**Machine:** Mac mini (Apple M4, 16 GB, macOS 15.5), Chrome (ANGLE Metal) headed, Playwright's WebKit headless; load average 2 from other
+agents' sessions. **No phone was measured, nor Safari itself.**
+
+### Switch off: the same as main
+
+`main` at `d80fe9a4` against the branch:
+
+- **Production builds at the title:** the same 17 requests, 55 programs and textures; no noise texture and no low program is made. JS always
+  loaded: 514.5 → 515.9 kB gzip (**+1.4 kB**, at the title; the language and other later chunks are not in it).
+- **Shaders:** of 60 different sources after the preprocessor, 58 are the same text. The two final passes multiply one channel by 1.0 (twice), which changes nothing.
+- **Pictures** (dev server, Chrome): 72 raymarched views at High and Low, day and night (14 places, 64 humanoids, every creature and pet): **0 pixels differ**.
+- **Frame times:** the raymarched frames of the tables below are those of the section above within 5 % (town, High 2.67 and 8.10 ms then and now; Low 2.04 and 4.20 → 2.00 and 4.19).
+- **`pnpm perf:bench`**, production web builds, 60 s a scene, run as main, branch, branch, main. Every window of all four is 60 fps with no frame over 50 ms. The first pair
+  **flagged auto/field** (GPU busy 72.3 → 91.8 %, 2.1 → 3.8 W); the second flagged nothing (84.9 → 85.9 %, 3.06 → 3.12 W). `main`'s own two runs are flagged against each
+  other by the same limits (72.3 and 84.9 %), at the same render scale (0.70), so the first run of `main` is the odd one.
+
+| Second pair | Scene | frame p99 ms | GPU busy % | Chrome CPU % of a core |
+| --- | --- | ---: | ---: | ---: |
+| low | town | 18.63 → 18.71 | 46.6 → 44.6 | 22.0 → 22.7 |
+| low | field | 18.44 → 18.84 | 51.5 → 51.2 | 19.6 → 24.6 |
+| low | boss | 18.50 → 18.49 | 74.4 → 73.4 | 40.8 → 38.4 |
+| auto | town | 18.31 → 18.58 | 93.7 → 93.6 | 18.1 → 23.4 |
+| auto | field | 18.53 → 18.67 | 84.9 → 85.9 | 19.6 → 23.9 |
+| auto | boss | 18.52 → 18.58 | 86.7 → 87.8 | 39.6 → 37.9 |
+
+Chrome's CPU moved by up to 5 points either way between runs (low/field: 20.6 → 16.8 in the first pair, 19.6 → 24.6 in the second).
+
+### Switch on: frame time on the M4
+
+ms a whole frame, raymarched → meshes, median of 6 rounds (High at 1600 x 900: 8). **Low is faster than the raymarched Low in every place, at every size, in both browsers.**
+
+Low, Chrome:
+
+| Place | 1600 x 900, standing | 1600 x 900, running | 390 x 797 at 3, standing | 390 x 797 at 3, running | 844 x 390 at 3, standing | 844 x 390 at 3, running |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 2.00 → 1.73 (-14 %) | 4.19 → 2.91 (-31 %) | 0.77 → 0.70 (-9 %) | 1.25 → 0.95 (-24 %) | 0.83 → 0.69 (-17 %) | 1.38 → 1.05 (-24 %) |
+| houses | 2.04 → 1.70 (-17 %) | 4.55 → 2.95 (-35 %) | 0.96 → 0.86 (-10 %) | 1.35 → 0.98 (-27 %) | 0.76 → 0.66 (-13 %) | 1.55 → 1.14 (-26 %) |
+| field | 1.85 → 1.63 (-12 %) | 3.91 → 3.00 (-23 %) | 0.88 → 0.80 (-9 %) | 1.07 → 0.93 (-13 %) | 0.83 → 0.73 (-11 %) | 1.34 → 1.14 (-15 %) |
+| forest | 2.40 → 1.74 (-27 %) | 5.70 → 3.06 (-46 %) | 0.87 → 0.70 (-20 %) | 1.70 → 1.08 (-37 %) | 1.01 → 0.76 (-25 %) | 1.85 → 1.11 (-40 %) |
+| pines | 2.32 → 1.78 (-23 %) | 5.78 → 3.40 (-41 %) | 1.01 → 0.83 (-18 %) | 1.62 → 1.05 (-36 %) | 0.92 → 0.72 (-21 %) | 1.91 → 1.32 (-31 %) |
+| birches | 2.50 → 2.02 (-19 %) | 6.01 → 3.64 (-39 %) | 1.25 → 1.08 (-14 %) | 1.71 → 1.24 (-27 %) | 0.89 → 0.72 (-19 %) | 1.99 → 1.41 (-29 %) |
+| marsh | 2.44 → 1.74 (-29 %) | 6.21 → 3.41 (-45 %) | 1.16 → 0.93 (-20 %) | 1.71 → 1.08 (-37 %) | 0.93 → 0.67 (-28 %) | 2.06 → 1.34 (-35 %) |
+| shore | 2.22 → 1.81 (-18 %) | 4.95 → 3.44 (-31 %) | 0.80 → 0.69 (-14 %) | 1.39 → 1.17 (-16 %) | 1.02 → 0.90 (-12 %) | 1.69 → 1.28 (-24 %) |
+| farm | 2.31 → 1.92 (-17 %) | 5.01 → 3.30 (-34 %) | 0.85 → 0.74 (-13 %) | 1.29 → 0.93 (-27 %) | 0.88 → 0.73 (-18 %) | 1.69 → 1.21 (-28 %) |
+| camp | 2.21 → 1.82 (-18 %) | 4.29 → 2.98 (-31 %) | 1.11 → 0.99 (-11 %) | 1.28 → 0.98 (-23 %) | 0.79 → 0.66 (-16 %) | 1.47 → 1.08 (-26 %) |
+| delve | 2.03 → 1.58 (-22 %) | 5.26 → 3.29 (-38 %) | 0.96 → 0.86 (-10 %) | 1.39 → 0.94 (-32 %) | 0.89 → 0.77 (-14 %) | 1.67 → 1.21 (-28 %) |
+| beacon | 2.16 → 1.92 (-11 %) | 4.33 → 3.32 (-23 %) | 0.89 → 0.81 (-9 %) | 1.13 → 0.97 (-14 %) | 0.82 → 0.74 (-10 %) | 1.50 → 1.25 (-16 %) |
+| boss | 3.99 → 3.59 (-10 %) | 5.68 → 4.08 (-28 %) | 1.22 → 1.09 (-10 %) | 1.76 → 1.42 (-19 %) | 1.16 → 1.02 (-12 %) | 1.61 → 1.21 (-25 %) |
+| dungeon | 2.07 → 1.80 (-13 %) | 3.99 → 3.00 (-25 %) | 0.76 → 0.69 (-9 %) | 1.13 → 0.91 (-19 %) | 0.81 → 0.69 (-15 %) | 1.31 → 1.05 (-20 %) |
+
+Low, WebKit:
+
+| Place | 1280 x 720, standing | 1280 x 720, running | 390 x 797 at 3, standing | 390 x 797 at 3, running | 844 x 390 at 3, standing | 844 x 390 at 3, running |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 1.42 → 1.20 (-15 %) | 2.79 → 1.94 (-31 %) | 0.73 → 0.67 (-9 %) | 1.21 → 0.86 (-29 %) | 0.79 → 0.67 (-16 %) | 1.33 → 0.96 (-28 %) |
+| forest | 1.67 → 1.25 (-25 %) | 3.86 → 2.07 (-46 %) | 0.83 → 0.67 (-20 %) | 1.59 → 1.01 (-37 %) | 0.94 → 0.68 (-28 %) | 1.80 → 1.05 (-42 %) |
+| birches | 1.68 → 1.40 (-17 %) | 4.07 → 2.64 (-35 %) | 1.21 → 1.04 (-14 %) | 1.63 → 1.12 (-31 %) | 0.86 → 0.70 (-19 %) | 1.93 → 1.31 (-32 %) |
+| dungeon | 1.42 → 1.24 (-13 %) | 2.69 → 2.00 (-26 %) | 0.74 → 0.67 (-10 %) | 1.09 → 0.83 (-24 %) | 0.76 → 0.64 (-16 %) | 1.26 → 0.96 (-24 %) |
+
+High, Chrome, is what it was in the section above, within 3 %: its small losses (a dungeon, standing in the birches) are still there:
+
+| Place | 1600 x 900, standing | 1600 x 900, running | 390 x 797 at 3, standing | 390 x 797 at 3, running | 844 x 390 at 3, standing | 844 x 390 at 3, running |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 2.67 → 2.31 (-13 %) | 8.10 → 6.08 (-25 %) | 1.89 → 1.91 (+1 %) | 3.39 → 2.94 (-13 %) | 1.91 → 1.84 (-4 %) | 3.70 → 3.26 (-12 %) |
+| forest | 3.33 → 2.63 (-21 %) | 11.22 → 6.85 (-39 %) | 2.19 → 2.00 (-9 %) | 4.59 → 3.62 (-21 %) | 2.30 → 2.13 (-7 %) | 5.08 → 3.95 (-22 %) |
+| birches | 3.43 → 3.64 (+6 %) | 12.52 → 9.63 (-23 %) | 7.82 → 7.66 (-2 %) | 6.04 → 5.42 (-10 %) | 2.17 → 2.18 (+0 %) | 5.33 → 4.67 (-12 %) |
+| dungeon | 2.48 → 2.41 (-3 %) | 6.12 → 6.34 (+4 %) | 1.95 → 1.99 (+2 %) | 3.18 → 3.25 (+2 %) | 1.89 → 1.93 (+2 %) | 3.53 → 3.62 (+3 %) |
+
+High in WebKit at 1280 x 720: -21 to +3 % standing, -37 to +4 % running, as before.
+
+### WebKit and the game
+
+- Every program compiles, no GL error. 144 pictures (both worlds, High and Low, day and night, figures too) equal Chrome's: 25 pixels differ, by 1 of 255.
+- `pnpm e2e mesh-world`, 12 zone changes at Low: the GL objects and their bytes are level from lap 1 to 4 in WebKit (390x797 and 844x390 at 3) and Chrome (1280 x 720). At
+  844x390 the mesh world holds 85.0 MB, the raymarched one 78.2 MB. (The flow now counts `texStorage2D` too, so its totals are higher than in the section above.)
+- `pnpm e2e zone-change` on a production web build, switch off and on: enters, 6 zone changes, no frame over 50 ms in either.
+- A missing, broken or 12 s late `props.bin`, no `DecompressionStream`, and each of the five low programs failing to compile end in the raymarched world, in both browsers. A lost context shows the notice.
+  **This was broken for the two final programs:** one that did not compile left the loading screen up for good. Fixed here.
+- `world-bench --seams=1`: 0 rows, but 2 in the birches at 390x797, the same on `main`; not looked into.
+
+### What the low form asks of a phone (read and counted, not run)
+
+| | Used at most | WebGL2 guarantees |
+| --- | ---: | ---: |
+| Uniform vectors, vertex: the ground (`uPatch` is 64 of them) | 71 active, 82 declared | 256 |
+| the same, the shadow map's ground | 71 active, 86 declared | 256 |
+| the same, the props (`uInst` is 32) | 44 active, 55 declared | 256 |
+| Uniform vectors, a whole program (both stages) | 143 | 224 in a fragment shader alone |
+| Texture units, fragment / vertex | 9 / 1 | 16 / 16 |
+
+- **`RGBA32F` read in the vertex shader** (`uProps`, 128 x 64): `texelFetch` with NEAREST is plain WebGL2, no extension; its 4096 numbers fit the 16 bits an instance has. The ground's heights are a filtered `RGBA16F` texture, also plain WebGL2, as before.
+- **Targets:** `RG32F` needs `EXT_color_buffer_float`, as the raymarched world's two `RGBA32F` targets do. Where it is missing both fall back to 16-bit floats (`RG16F`, `RGBA16F`, with
+  `EXT_color_buffer_half_float`); with neither, the game refuses to start, with either world. With the extension hidden, the mesh Low draws without a GL error in both browsers, but the strokes' place is then in
+  16 bits, which draws dotted bands on sand and sea.
+- **16 bits:** only the noise texture's fetch is `mediump`. Its values are 8-bit, and a filtered one is rounded by at most 1/2048; what is worked out from them goes into `highp` variables. The coordinates are `highp`.
 
 ## Graphics Low on the mesh world (issue 338, 2026-12-03)
 

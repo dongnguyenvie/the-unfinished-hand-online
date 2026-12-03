@@ -1117,6 +1117,8 @@ Tick loop (`FixedStep`), worker side:
 - `step()`: run all due ticks, **max 3 per wakeup**; beyond that drop the backlog: `TICKS_DROPPED += k`, reset
   epoch to now with `epochTick = current tick`, set RESYNC on the next snapshot, publish the epoch (seqlock in
   A, `epoch` message in B).
+- Online (`runNet`), a wakeup that ran several due ticks sets the epoch to the time the **last of them was due**, not to
+  the time it woke up: a late timer does not move the picture's clock.
 - Per tick, tier A: `n = inputReader.drainInto(runner.inputView(), cap)`; read cam floats from control;
   `runner.tick(n, cam, flags)`; `writer.commit(writer.begin(), runner.snapshotBytes())`; events →
   `EventRingWriter.write`; telemetry (EMA of `performance.now()` deltas, µs, `Atomics.store`).
@@ -1151,11 +1153,14 @@ export interface FrameSource {
 Pair selection (same rule in all tiers, implemented once in `frame-source.ts` as
 `selectPair(ticks: ArrayLike<number>, valid: number /*mask*/, renderTick: number, out: {prev, curr}): void`):
 
-- `renderTick` = `clock.renderTick(nowMs)` (M3) or, in M2, `+Infinity` (always newest, `alpha = 1`).
+- `renderTick` = `clock.drawTick(nowMs, oldest, newest)` (below) or, in M2, `+Infinity` (always newest, `alpha = 1`).
 - `curr` = slot with the smallest tick `> renderTick`; `prev` = slot with the largest tick `≤ renderTick`.
-- No `curr` (sim behind the clock) → `prev = curr = newest`, `alpha = 1`.
+- No `curr` (the newest tick is late) → `curr` = the newest and `prev` = the one before it, `alpha > 1`: the picture goes
+  on along the newest step, so a run does not stop for a late worker. The clock keeps it within 1.5 ticks of the newest.
+  Two frames more than 4 ticks apart are not a step: `prev = curr = newest`, `alpha = 1`. The app multiplies by `alpha` as
+  it is and sets 1 for an entity that teleported or is new.
 - No `prev` (just resynced or first frame) → `prev = curr`, `alpha = 1`.
-- `alpha = (renderTick - prev.tick) / (curr.tick - prev.tick)` clamped to [0, 1].
+- `alpha = (renderTick - prev.tick) / (curr.tick - prev.tick)`, at least 0.
 - A frame with RESYNC in `curr.flags` → snap: `prev = curr`, `alpha = 1`, `resync = true`, and the clock
   re-reads the epoch.
 
@@ -1170,8 +1175,17 @@ export class SimClock {
   /** Fractional sim tick to render: (now - 10 ms + offset - epochMs) * hz / 1000 + epochTick - 1. One tick late, and
    *  PUBLISH_MARGIN_MS more: the worker publishes a tick a few ms after it was due. `now` is the rAF timestamp. */
   renderTick(nowMs: number): number;
+  /** `renderTick` for a frame that is drawn, once a frame: never back, seldom a leap (below). `oldest` and `newest`:
+   *  the ticks there are (`oldestTick`, `newestTick`). */
+  drawTick(nowMs: number, oldest: number, newest: number): number;
 }
 ```
+
+`drawTick` keeps the picture's time even when the epoch moves (a late wakeup, a dropped backlog, a corrected input clock).
+It goes on from the tick it drew last by the time gone by, and takes a difference to `renderTick` out slowly: 15 % slower
+while the picture is ahead, 25 % faster while it is behind, and faster still past 1.75 ticks behind (a third of the ticks
+past the first, per tick). It leaps only to the oldest frame left. More than 2 ticks ahead or 10 behind, or a frame over
+250 ms, is taken at once. [performance.md](../performance.md#a-long-run-on-a-phone-2026-12-03).
 
 `performance.timeOrigin` differs between worker and main (v4 §4.2), hence the offset. The worker's
 `timeOrigin` arrives in `ready`. All math in f64 (deviation 13).
@@ -1235,13 +1249,15 @@ Per rAF frame (`engine.ts`), in this order:
 0. The next `requestAnimationFrame` is asked for first. Nothing more is done while `document.hidden` (a browser that
    still runs rAF for a hidden page, or a page told it is hidden), nor on a tick the frame cap skips:
    `FramePacer.due(now)`: a cap that is a whole number of display ticks (within 0.1 of one: 60 at 60 or 61 Hz, 60 at
-   120 Hz, 30 at 59.94 Hz) draws every that many ticks, counted, so the frame time never alternates (16.7 and 33 ms)
-   when the display's rate is a hair off the cap; any other cap draws the rAF ticks nearest a steady `1000 / fps`
-   cadence, with half a display period of slack (a 60 cap at 144 Hz draws every 2nd or 3rd tick), and no burst after
-   a hitch. The app sets
-   the cap from the Frame rate setting (30, 60 (the default), unlimited) and lowers it to 30 on quiet screens (the
-   title and hero list, the Esc menu, Settings, Account and the zone map over the world, a window without focus);
-   `docs/performance.md` "Heat" has the measured cost.
+   120 Hz, 30 at 59.94 Hz) draws once that many refreshes have gone by since the last drawn one, so the frame time never
+   alternates (16.7 and 33 ms) when the display's rate is a hair off the cap. The refreshes are told by the time since
+   then, not by counting the rAF calls: one that rAF missed counts, or a 30 cap would draw a 50 ms frame after it. The
+   display's period is a mean over the rAF intervals in which a late call and the early one after it make two refreshes,
+   and falls only when many pairs of intervals are short: WebKit gives the call's own time, which jitters by 10 ms. Any
+   other cap draws the rAF ticks nearest a steady `1000 / fps` cadence, with half a display period of slack (a 60 cap at
+   144 Hz draws every 2nd or 3rd tick), and no burst after a hitch. The app sets the cap from the Frame rate setting (30,
+   60 (the default), unlimited) and lowers it to 30 on quiet screens (the title and hero list, the Esc menu, Settings,
+   Account and the zone map over the world, a window without focus); `docs/performance.md` "Heat" has the measured cost.
 1. `now = performance.now()`; tier D: `inline.advance(now)`.
 2. `source.acquire(now, pair)`; if false → `requestAnimationFrame` and return.
 3. If `curr.staticVersion !== lastStatic` → `renderer.applyStatic(staticView)`.
@@ -1391,7 +1407,9 @@ change.
   outside a text field (a phone's own keyboard sends keys while writing). `?touch=1` and `?touch=0` hold it either
   way. No user-agent sniffing. It sets `body.touch`, which every touch rule keys off, and the `touchMode` signal.
 - **Moving.** A floating stick in the left part of the screen (the base comes up under the finger, dead zone 20 %)
-  walks the hero relative to the camera, as WASD does. A quick tap on the stick's area (≤ 300 ms, ≤ 10 px) still taps
+  walks the hero relative to the camera, as WASD does. What the finger holds is the page's, not the zone's (`stick` in
+  `touch-mode.ts`): a finger that keeps still through a gate runs on in the new zone, for it sends no event there. A quick
+  tap on the stick's area (≤ 300 ms, ≤ 10 px) still taps
   the ground there. A tap on the ground walks there, a tap on a person walks up and talks (the click-talk path), a tap
   on a monster targets it, a tap on a drop picks it up.
 - **Quest objects.** A click or a tap on a board, a book, a plate or the ring of such a spot (any `interact` or puzzle
@@ -2432,7 +2450,24 @@ How the game runs on real players' machines, without knowing who they are (issue
   reached, the WebGL renderer string (unmasked by `WEBGL_debug_renderer_info` where the browser allows), browser family
   and major version and OS family (from the user agent, only to group reports), touch mode, the window's CSS size and
   DPR, page start to the first drawn world and to the sign-in card, and the zone key. A random id made per page load
-  ties a session's reports together. Hitch causes are sent once the client has a hitch log.
+  ties a session's reports together.
+- **Hitch causes** (`hitchCauses`, `features/mmo/hitch-causes.ts`): counts since the page loaded, no times and no places.
+  The API takes at most 16 and refuses the whole report for a bad key, so a new one must fit (a test holds it). Only those
+  that happened are sent:
+  - `frame-zone`, `frame-auto`, `frame-first-draw`, `frame-ground`, `frame-none`: frames over 50 ms, by what came with them
+    (the first 5 s of a zone, the Auto graphics scale changed, a program's first draw, a ground chunk's upload, nothing
+    known). One cause a frame, in this order.
+  - `hero-stand`, `hero-leap`: with the direction held and frames under 50 ms, the drawn hero stood for 50 ms to 1 s and ran
+    on the same way, or went 1.8 times (and 0.25 units) farther than its speed gives. Not while a skill, a roll or a stun
+    moves or holds it, nor in its first half second of running (a zone that loads is not a stand).
+  - `stick-taken`, `stick-middle`: the touch stick gave no direction any more under the finger: the browser cancelled the
+    pointer, or the finger came into the dead zone.
+  - `link-250`, `link-1000`: nothing came from the server for that many ms while the client's own loop ran (a longer one
+    counts in both).
+  - `correction`, `resync`: the server had the hero more than half a tick's walk from where it was predicted; the whole zone
+    was sent again.
+  - `tick-late-25`, `tick-late-100`: a tick of the client's sim ran that many ms after it was due (in both, as above). A page
+    that slept is not counted, nor a tick that a message from the server made due in the past.
 - **When:** once after 3 minutes of play, then again when the tab hides or the page closes (`visibilitychange`,
   `pagehide`) if there are new frames, at most once a minute. `navigator.sendBeacon` with a JSON string (`text/plain`,
   no preflight); a `keepalive` fetch where there is no beacon. Nothing is retried.

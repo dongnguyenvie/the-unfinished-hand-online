@@ -38,12 +38,17 @@ function countGl() {
       return drop.call(this, o);
     };
   }
-  const sizes = { 0x8814: 16, 0x8d70: 16, 0x881a: 8, 0x8cac: 4, 0x81a6: 4, 0x8058: 4 };
+  const sizes = { 0x8814: 16, 0x8d70: 16, 0x881a: 8, 0x8230: 8, 0x822b: 2, 0x822f: 4, 0x8cac: 4, 0x81a6: 4, 0x8058: 4 };
   const tex = P.texImage2D;
   P.texImage2D = function (...a) {
     if (a.length >= 9 && a[1] === 0)
       live.bytes.set(this.getParameter(this.TEXTURE_BINDING_2D), a[3] * a[4] * (sizes[a[2]] ?? 4));
     return tex.apply(this, a);
+  };
+  const store = P.texStorage2D;
+  P.texStorage2D = function (...a) {
+    live.bytes.set(this.getParameter(this.TEXTURE_BINDING_2D), a[3] * a[4] * (sizes[a[2]] ?? 4));
+    return store.apply(this, a);
   };
   const rb = P.renderbufferStorage;
   P.renderbufferStorage = function (...a) {

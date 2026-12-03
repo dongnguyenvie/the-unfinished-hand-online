@@ -8,6 +8,30 @@ const SEQLOCK_TRIES = 4;
  * frame and then took a double step, about one frame in 16 on a 120 ms link (docs/performance.md "The own hero").
  */
 const PUBLISH_MARGIN_MS = 10;
+/**
+ * How far past the newest frame the picture goes on when the next one is late, along the newest step (ticks). A phone's
+ * worker wakes later than the margin now and then; the picture then stood and leapt. A hero that runs on is drawn
+ * where the late tick puts it; one that stops or turns in that tick is put right by it.
+ */
+const MAX_AHEAD = 1.5;
+/**
+ * When the clock moves (a held tick, a new epoch) or a frame was later than `MAX_AHEAD`, the picture goes on from where
+ * it was and takes the difference out slowly: this much of the time while it is ahead, and while it is behind.
+ */
+const SLOW_DOWN = 0.15;
+const SPEED_UP = 0.25;
+/**
+ * Farther behind than about 2 ticks it goes faster, by the ticks past the first over this many: the frames it draws are
+ * soon gone (the ring holds 4), and it leaps to the oldest one left.
+ */
+const CATCH_UP = 3;
+/**
+ * A picture ahead by more than this (ticks) goes back at once. One that is behind by more than `MAX_OFF`, or a page that
+ * drew nothing for `MAX_GAP_MS`, starts afresh.
+ */
+const MAX_AHEAD_OFF = 2;
+const MAX_OFF = 10;
+const MAX_GAP_MS = 250;
 
 export class SimClock {
   private readonly offsetMs: number;
@@ -17,6 +41,9 @@ export class SimClock {
   private hasEpoch = false;
   /** EPOCH_SEQ of the last epoch read from a control block; 0 = never published. */
   private seq = 0;
+  /** What `drawTick` gave last, and when. */
+  private drawn = 0;
+  private drawnMs = -Infinity;
 
   /**
    * `offsetMs` turns main time into the sim host's time: `mainTimeOrigin - hostTimeOrigin`
@@ -60,5 +87,29 @@ export class SimClock {
   renderTick(nowMs: number): number {
     if (!this.hasEpoch) return Infinity;
     return (nowMs - PUBLISH_MARGIN_MS + this.offsetMs - this.epochMs) * this.ticksPerMs + this.epochTick - 1;
+  }
+
+  /**
+   * The tick to draw at `nowMs` when there are frames from `oldest` to `newest`: `renderTick`, without its jumps. Called
+   * once a drawn frame, it goes on evenly from the last one.
+   */
+  drawTick(nowMs: number, oldest: number, newest: number): number {
+    const due = this.renderTick(nowMs);
+    if (due === Infinity) return due;
+    const gap = nowMs - this.drawnMs;
+    let at = due;
+    if (gap >= 0 && gap < MAX_GAP_MS) {
+      const step = gap * this.ticksPerMs;
+      const off = this.drawn + step - due;
+      if (off > 0 && off <= MAX_AHEAD_OFF) at = due + Math.max(0, off - step * SLOW_DOWN);
+      else if (off < 0 && off >= -MAX_OFF) {
+        const faster = Math.max(SPEED_UP, (-off - 1) / CATCH_UP);
+        at = Math.min(due, Math.max(oldest, due + off + step * faster));
+      }
+    }
+    if (at > newest + MAX_AHEAD) at = newest + MAX_AHEAD;
+    this.drawn = at;
+    this.drawnMs = nowMs;
+    return at;
   }
 }

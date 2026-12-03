@@ -6,6 +6,8 @@
 // `record` runs every frame and allocates nothing.
 import { signal } from '@preact/signals';
 
+import type { HitchCauses } from './hitch-causes';
+
 /** The frame histogram: 1 ms bins up to this, then one bin for longer frames. */
 const BINS = 1000;
 /** A frame longer than this is a stall (a GPU reset, a debugger, a sleeping laptop), not a frame: left out. */
@@ -52,6 +54,8 @@ export interface PerfContext {
   /** Page start to the first drawn world and to the sign-in card (ms), when they happened. */
   firstLoadMs(): number | null;
   signInMs(): number | null;
+  /** What was felt as a hitch, counted by cause (hitch-causes.ts). */
+  hitches: HitchCauses;
 }
 
 export interface PerfReportBody {
@@ -65,6 +69,7 @@ export interface PerfReportBody {
   frameP99Ms: number;
   hitch50PerMin: number;
   hitch100PerMin: number;
+  hitchCauses?: Record<string, number>;
   graphics: string;
   frameCap: number;
   autoScale: number;
@@ -147,6 +152,7 @@ export class PerfReporter {
     this.ctx = ctx;
     document.addEventListener('visibilitychange', () => {
       this.skip = true;
+      this.ctx.hitches.skipNext();
       if (document.visibilityState === 'hidden') this.send();
     });
     window.addEventListener('pagehide', () => this.send());
@@ -197,6 +203,7 @@ export class PerfReporter {
     const firstLoad = ctx.firstLoadMs();
     const signIn = ctx.signInMs();
     const zone = ctx.zone().toLowerCase();
+    const hitchCauses = ctx.hitches.counts();
     return {
       sessionId: this.id,
       playSeconds: Math.round(this.sumMs / 1000),
@@ -208,6 +215,7 @@ export class PerfReporter {
       frameP99Ms: this.percentile(0.99),
       hitch50PerMin: round(this.over50 / minutes, 2),
       hitch100PerMin: round(this.over100 / minutes, 2),
+      ...(Object.keys(hitchCauses).length > 0 && { hitchCauses }),
       graphics: ctx.graphics(),
       frameCap: ctx.frameCap(),
       autoScale: round(ctx.autoScale(), 3),

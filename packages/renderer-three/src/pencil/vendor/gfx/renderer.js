@@ -154,8 +154,9 @@ export class Renderer {
     // brushwild-online (issue 338): not with the mesh world (`opts.noWorld`), which does not need it: PencilView asks for
     // it (raymarch) when the meshes do not come.
     if (!opts.noWorld) this.worldPass.program(this.quality);
-    // brushwild-online (issue 338): the mesh world's Graphics Low draws its strokes from a noise texture (low-pencil.js).
-    this.noise = noiseTexture(gl);
+    // brushwild-online (issue 338): the mesh world's Graphics Low draws its strokes from a noise texture (low-pencil.js),
+    // made when it is asked for (linkedWorld).
+    this.noise = null;
     this.post.start(!!opts.noWorld && this.wantsLow());
     /** True while the world is drawn with the low pencil (useLow). */
     this.low = false;
@@ -649,7 +650,7 @@ export class Renderer {
     p.set('uLightPos', f.lightPos).set('uLightCol', f.lightCol).set('uLightCount', f.lightCount);
     p.set('uPencil', this.pencil).set('uPaperAnchor', this.paperAnchor);
     p.set('uPaperRight', u.paperRight).set('uPaperUp', u.paperUp).set('uPaperFwd', u.paperFwd);
-    p.tex('uNoise', this.noise);
+    if (this.low) p.tex('uNoise', this.noise);
     p.set('uPaperRightB', u.paperRightB).set('uPaperUpB', u.paperUpB).set('uPaperFwdB', u.paperFwdB).set('uPaperMix', u.paperMix);
   }
 
@@ -795,6 +796,7 @@ export class Renderer {
    * pencil), the strokes' of the final pass too; asks for those not made yet.
    */
   linkedWorld(meshProps, low) {
+    if (low && !this.noise) this.noise = noiseTexture(this.gl);
     const a = this.worldAlt.ready(this.quality, !!meshProps, low), b = !meshProps || meshProps.warm(this.quality, true, low).poll();
     const c = this.post.start(low);
     return a && b && c;

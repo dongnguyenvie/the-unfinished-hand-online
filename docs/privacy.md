@@ -70,7 +70,8 @@ analytics or any other non-essential storage needs a real consent choice first.
 | performance reports (`perf_reports`)              | anonymous, 30 days; random id per page load, no account, IP or UA (below) |
 
 Performance reports (issue 172, server.md §5.12, client.md §12.4) are on by default and turned off per device in
-Settings. After 3 minutes of play and again when the tab hides or closes, the client posts frame-time numbers, the
+Settings. After 3 minutes of play and again when the tab hides or closes, the client posts frame-time numbers, how often
+the picture, the hero, the touch stick, the link or the client's clock hitched (counts by cause, no times or places), the
 Graphics and Frame rate settings, the WebGL renderer string, browser and OS family, touch mode, window size and DPR,
 load times and the zone key, with a random id made per page load. The server stores no account, character, e-mail, IP
 or user agent with them; the IP is used only hashed, as a rate-limit key in Redis. Rows are kept 30 days (`perf.prune`).

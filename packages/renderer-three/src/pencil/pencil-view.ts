@@ -615,6 +615,14 @@ export class PencilView {
     return this.renderer.heavyFirstDraws === true;
   }
 
+  /** Ground chunks put on the GPU and programs drawn for the first time since the view began (hitch-causes.ts). */
+  get groundDrawn(): number {
+    return this.renderer.worldTex.gen;
+  }
+  get firstDraws(): number {
+    return (this.renderer.gl as WebGL2RenderingContext & { firstDraws?: number }).firstDraws ?? 0;
+  }
+
   /** The internal scale of the world pass: what Auto graphics reached, or the preset's (the performance report). */
   get renderScale(): number {
     return Number(this.renderer.scale) || 0;
