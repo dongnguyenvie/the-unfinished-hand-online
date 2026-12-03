@@ -156,8 +156,16 @@ export default classFx({
     await c.step('Living Storm: the triangle armed, and struck at full Heat', async () => {
       // Open ground: a tree on another field hid the triangle.
       await k.go(-96, -124);
-      await nibs(8);
-      const m = await dummy(1.9, 0);
+      await ready();
+      // Set the Nib goes onto a foe in reach, a wild one too: each of the two is given its own.
+      const still = (dz) => mob(5, dz, { monster: 'bad_dummy', rank: 1, level: 255 });
+      const m = await still(-5);
+      await shoot(m, 1);
+      await sleep(600);
+      const n = await still(5);
+      await ready();
+      await shoot(n, 1);
+      await sleep(600);
       await aim(m);
       await fill(80);
       const a = await film('triangle-armed', [200], () => sleep(50));
