@@ -1,4 +1,4 @@
-// The Wind-Bow's marks (strider-fx.ts; docs/content/skill-effects.md §4.10): folded paper and moving air.
+// The Wind-Bow's marks (strider-fx.ts; docs/content/skill-effects.md §4.11): folded paper and moving air.
 import type { StriderCtx, StriderPart } from './strider-fx';
 
 export class WindFx implements StriderPart {

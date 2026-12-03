@@ -245,6 +245,11 @@ export class BranchFx {
     this.ownId = slot;
   }
 
+  /** A player the hero may be hurt by, or who struck the hero lately. */
+  isFoe(slot: number): boolean {
+    return this.host.enemy(slot) || this.now < (this.foeTo[slot] as number);
+  }
+
   /** Swings that throw a large wave, for the Attack slot; -1 for none. */
   loaded(): number {
     return this.loads > 0 && this.now < this.loadsTo ? this.loads : NOTHING;
@@ -431,11 +436,6 @@ export class BranchFx {
 
   // -- the fire lines ---------------------------------------------------------------------------
 
-  /** Whether the avatar in `slot` is an enemy: the client's guess, as its marks are drawn (§4.9). */
-  hostile(slot: number): boolean {
-    return this.host.enemy(slot) || this.now < (this.foeTo[slot] as number);
-  }
-
   /** Event kind 50: a line was laid or told again, or (no time left) taken up. */
   placed(actor: number, skill: number, x: number, z: number, a: number, b: number, value: number, hz: number): void {
     const left = (value & 0xffff) / hz;
@@ -547,7 +547,7 @@ export class BranchFx {
     if (l.actor === this.ownId) return LINE_OWN;
     if (this.now >= l.kindAt) {
       l.kindAt = this.now + KIND_EVERY;
-      l.kind = this.hostile(l.actor) ? LINE_FOE : LINE_OTHER;
+      l.kind = this.isFoe(l.actor) ? LINE_FOE : LINE_OTHER;
     }
     return l.kind;
   }

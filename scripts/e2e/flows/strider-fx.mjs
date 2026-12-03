@@ -1,13 +1,14 @@
-// The Strider's three branches as a player sees them (docs/content/skill-effects.md §4.10, issue #403): the Needle's
+// The Strider's three branches as a player sees them (docs/content/skill-effects.md §4.11, issue #403): the Needle's
 // thread, the Wind-Bow's paper and air, the Bramble's cords, traps and venom, the legs of a hero that runs one way and
-// faces another, and all of it as a second player sees it. The screens and settings are lib/class-fx.mjs' own.
+// faces another, and all of it as a second player sees it. The harness and its variables: lib/class-fx.mjs.
 //
 //   pnpm e2e strider-fx --out .local/strider-fx
+//   E2E_PHONE=1 pnpm e2e strider-fx --out .local/strider-fx-phone      844x390 with touch
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { audio, clear, spawn } from '../lib/audio.mjs';
-import { classFx, node, row } from '../lib/class-fx.mjs';
+import { classFx } from '../lib/class-fx.mjs';
 import { ROOT, sleep } from '../lib/stack.mjs';
 
 const BRANCHES = JSON.parse(readFileSync(join(ROOT, 'content/branches.json'), 'utf8'));
@@ -15,19 +16,12 @@ const branch = (id) => BRANCHES.findIndex((b) => b.id === id);
 
 export default classFx({
   cls: 'strider',
-  needs: 'thread_through',
+  requires: 'thread_through',
   title: "The Strider's branches: needle and thread, paper and air, thorns and venom, in pictures.",
   async steps(c, k) {
-    const { SCREEN, MESH, bar, mob, film, next, hero, build } = k;
-    let p;
-
-    await c.step('A level 60 Strider in god mode on open ground', async () => {
-      p = await hero('Aria');
-      await c.debug.op(p.id, 'god', { on: true });
-      await build('strider-needle');
-      await next();
-      return `${SCREEN.width}x${SCREEN.height}, meshfigs ${MESH ?? 'default'}`;
-    });
+    const { row, node, bar, mob, film, next, hero, build } = k;
+    await k.start('strider-needle');
+    const p = k.p;
 
     // The Needle ------------------------------------------------------------------------------------------------
 
@@ -184,7 +178,7 @@ export default classFx({
       await bar(1, 'thread_through', q);
       await bar(2, 'nightfall', q);
       await bar(3, 'shadowfang', q);
-      const [x, z] = [k.AT.x, k.AT.z];
+      const [x, z] = [k.at.x, k.at.z];
       await c.debug.op(q.id, 'teleport', { x: x - 1.5, z: z - 1.5 });
       await sleep(1500);
       const m = await dummy(2, -1.5);

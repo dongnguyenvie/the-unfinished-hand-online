@@ -14,6 +14,99 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The effect pass in pages (2026-12-04)
+
+The effect pass was one program with every shape; it is now five, asked for together
+([skill-effects.md §6.5](content/skill-effects.md)). **Machine:** GEEKOM A8 MAX, Ryzen 9 8945HS (16 threads), Radeon
+780M, Windows 11 Pro 26200, Chrome on ANGLE D3D11. Other agents' builds and test runs came and went on it: absolute times
+moved by up to a factor of two between sessions, so the builds were run in turn and are compared within a session.
+
+### The effect programs alone, cold
+
+**Method:** the programs' assembled sources compiled and linked in headless Chrome, a new browser (new profile) a run
+and a random constant in each fragment shader, so that no cache answers; ms from the first `compileShader` to the last
+`COMPLETION_STATUS_KHR`. The variants in turn, seven runs, median (range).
+
+| Build | Programs, shapes in each | All linked, ms | First draws, ms |
+| --- | --- | --- | --- |
+| `main` and `class-branches` before #420 | 1: 64 | 5278 (3417–6137) | 392–639 |
+| `class-branches` at `e49b976b` | 1: 76 | **9133** (5934–14377) | 522–722 |
+| five pages | 35, 31, 26, 21, 39 | **2118** (1861–2535) | 7–11, and 84–189 for the 39 |
+
+A quieter session (five runs) read 4.2 s (3.9–5.3) for the 64 shapes and 7.0 s (6.7–8.2) for the 76. The `first draws`
+column is a program's first draw read back (one output): ANGLE D3D11 compiles for the GPU again then.
+
+**Where the time goes.** The calls themselves take 1–2 ms of the main thread and no 4 ms timer was late by more than
+8 ms: the compile is all in the background. It grows much faster than the shapes in the switch (the quieter session,
+programs of the first shapes of the list): none 20 ms, 19 shapes 0.34–0.4 s, 39 shapes 1.9–2.2 s, 56 shapes 3.5 s, all
+76 7.0 s. The form
+of the dispatch does not matter (four runs each): `switch` 5.7 s, a tree of `if`s 5.5 s, 76 separate `if`s 5.4 s; an
+`else if` chain was no better. Nor does dropping the unused functions from a page's source: three pages with only their
+own functions and three with all 76 and their own cases linked within each other's spread (medians 2.9 and 3.5 s, one
+run of 8.5 s among the former). Five pages take about as much compile time in all as the one program did (each page's own
+time sums to about 8 s), spread over five threads: a machine with two cores would gain little.
+
+### A cold first visit
+
+**Method:** the production bundle under `vite preview` (no API: the sign-in card), headed Chrome, 1600 × 900, a new
+profile a run, every fragment shader given a branch that never runs with a random number in it. Five pairs, base and
+branch in turn. Seconds from the page's start, median (range).
+
+| Build | Effects asked for | Every effect program linked | Loading screen gone |
+| --- | --- | --- | --- |
+| `e49b976b` | 8.2 | **50.4** (31.4–71.0) | 44.5 (29.3–57.1) |
+| five pages | 7.2 | **25.1** (25.1–28.6) | 30.2 (29.2–58.0) |
+
+- **What the player saw before.** The loading screen did not wait for the effect program (it is not in the list it
+  warms). The program compiled beside the page, behind the figures' compiles, and until it linked nothing of the effect
+  pass was drawn: in three of five runs for 21 to 27 s after the loading screen had gone. Its first draw then took
+  0.5–0.7 s more (above).
+- **Now** every page was linked before the loading screen went, in five runs of five, and each was drawn once off screen
+  in the frame it linked.
+- **The loading screen's own time did not change** beyond its spread. A first version put the five warm-up draws in the
+  loading screen's list: it takes a frame of about 0.6 s for each entry there, so it grew by about 3 s. Not kept.
+- **A miss, in both builds:** one frame of 15 to 25 s with no script running comes at about the loading screen's end,
+  also with nothing in the page wrapped (three pairs: 17 to 20 s base, 14 s and once 39 s on the branch) and with only
+  the effect shaders made new (three pairs). In a traced run of the branch all its 48 programs had linked before it, so
+  it is not a link of an effect program. Its cause was not looked for further.
+
+### Draws and picture
+
+- **Draws.** The effect quads of `pnpm e2e warden-fx`, logged from the base in their order (2,974 frames, median 12
+  quads, at most 149), grouped as the pages are: a frame takes 1 draw at the median, 1.9 on average, 5 at the 95th
+  percentile, 20 at the most. A draw more costs the page about 3 µs (800 quads in 800 runs against one run: 2.2 ms
+  against 0.03 ms of JS a frame).
+- **Picture.** 836 quads of all 76 shapes, shuffled, as billboards, ground decals and axis quads, drawn by one program
+  and by the five pages: no pixel of 768 × 768 differs by more than 2 of 255 (largest 0.0001 of 1). Drawn in the reverse
+  order 417,000 pixels differ, so the comparison sees the order. With one page held back its quads are left out and the
+  rest is the same. The phones' one program is the base's source, byte for byte.
+- **Not measured:** a Mac, a phone, another Windows GPU or a CPU with fewer cores; the GPU memory of five programs
+  against one.
+
+## The Glossator's branch effects (issue 403, 2026-12-04)
+
+Eleven shapes more in the one effect program (15.2 kB of GLSL before `#define`s), no program, buffer or draw call more.
+**Machine:** Mac mini M4, Chrome 157, 1440 × 900 at ratio 2, `pnpm perf:bench`, 60 s a scene, other agents' sessions open
+(load average about 3). `class-branches` (`a57361b3`) against this branch (`d69bea71`), **one pair**.
+
+| Graphics | Scene | fps avg | ft p95 | ft p99 | >50 ms | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 | 18.21 → 17.97 | 18.95 → 18.65 | 0 → 0 | 34.9 → 34.3 | 1.24 → 1.27 | 26 → 23 |
+| low | field | 60 → 60 | 17.54 → 17.88 | 18.24 → 18.46 | 0 → 0 | 36.8 → 38.7 | 1.42 → 1.42 | 20.3 → 23.7 |
+| low | boss | 60 → 60 | 17.82 → 17.95 | 18.51 → 18.63 | 0 → 0 | 53.1 → 54.4 | 1.53 → 1.52 | 38.9 → 41.3 |
+| auto | town | 60 → 60 | 17.67 → 17.6 | 18.39 → 18.37 | 0 → 0 | 89.1 → 90.6 | 3.04 → 3.09 | 18.9 → 20.1 |
+| auto | field | 60 → 60 | 17.67 → 17.81 | 18.42 → 18.53 | 0 → 0 | 88.9 → 91.7 | 3.15 → 3.42 | 19.8 → 24.7 |
+| auto | boss | 60 → 60 | 17.85 → 17.99 | 18.57 → 18.64 | 0 → 0 | **83.8 → 91.9 ✗** | **2.53 → 4.72 ✗** | 39.1 → 39.1 |
+
+- **`perf:compare` flags GPU load and watts at the Auto boss.** The two runs did not draw the same picture: the base's
+  window had settled at pixel ratio 1.25, this branch's at 1.5 (both at scale 0.7, neither changing in the window), so
+  about 44 % more pixels; 21 and 25 figures. Frame times and CPU are level. Earlier runs of one build range over 71 to
+  93 % and 2.5 to 15 W in this scene (the sections below). The pair was not run again, so a small GPU cost of the larger
+  program cannot be ruled out.
+- **Not measured:** a phone, Windows, the compile and link time of the larger program, and the frame cost of many marks at
+  once. The bench's Glossator has no branch and draws few of the new shapes; `pnpm e2e glossator-fx` shows them and
+  times nothing.
+
 ## The Warden's branch effects (issue 403, 2026-12-04)
 
 Seven shapes more in the one effect program (10.3 kB of GLSL before `#define`s), no program, buffer or draw call more. Covers the netcode of

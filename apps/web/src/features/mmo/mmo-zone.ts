@@ -97,6 +97,7 @@ import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
+import { GlossFx } from './gloss-fx';
 import { StriderFx } from './strider-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
@@ -738,15 +739,32 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const striderFx: StriderFx = new StriderFx({
     view,
     slots,
-    whose: (slot) => (slot === ownId ? LINE_OWN : branchFx.hostile(slot) ? LINE_FOE : LINE_OTHER),
+    whose: (slot) => (slot === ownId ? LINE_OWN : branchFx.isFoe(slot) ? LINE_FOE : LINE_OTHER),
     strider: (slot) => (slot === ownId ? opts.heroClass === 'strider' : slotClass[slot] === striderRow),
     target: () => targetSlot,
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
+  /** Each avatar's life, 0 to 1, as last seen in a frame. */
+  const avatarLife = new Float32Array(N).fill(1);
+  const glossFx = new GlossFx(
+    {
+      view,
+      slots,
+      page: resourceFx,
+      enemy: (slot) => branchFx.isFoe(slot),
+      party: (slot) => partySlots[slot] === true,
+      life: (slot) => avatarLife[slot] ?? 1,
+      name: (slot) => slotNames[slot] ?? '',
+      float: (x, y, z, text, cls) => plates.float(null, x, y, z, text, cls),
+      cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+    },
+    opts.heroClass,
+  );
   const openings = new OpeningSigns(view, slots, {
     draw: (fx, hero, time) => {
       resourceFx.draw(fx, hero, time);
       branchFx.draw(hero, time);
+      glossFx.draw(hero, time);
       striderFx.draw(hero, time);
     },
   });
@@ -1001,6 +1019,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
       bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
     );
+    glossFx.own(ownId);
+    glossFx.owner(
+      words,
+      bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
+      ((w[ZONE_OWNER.PETS] ?? 0) >>> 16) & 0xff,
+    );
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -1178,21 +1204,29 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
+          glossFx.cast(castFx, value, fork < 3 ? fork : 0);
           striderFx.cast(castFx, value);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
       } else if (kind === ZEV_PLACED) {
-        // A cord is the Strider's; every other mark is drawn as a fire line.
-        if (!striderFx.placed(actor, other, x, z, a, b, value, serverTickHz))
+        // The Glossator's marks and the Strider's cords are theirs; every other mark is drawn as a fire line.
+        if (
+          !glossFx.placed(actor, other, x, z, a, b, value, serverTickHz) &&
+          !striderFx.placed(actor, other, x, z, a, b, value, serverTickHz)
+        )
           branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
       } else if (kind === ZEV_BLAST && branchFx.blast(actor, x, z, a, value)) {
         // A shove or a wave: drawn whole by branch-fx.ts.
+      } else if (kind === ZEV_BLAST && (flags & BLAST_WORD) === 0 && glossFx.blast(actor, x, z, a)) {
+        // A last strike or an erasing: drawn whole by gloss-fx.ts.
       } else if (kind === ZEV_BLAST) {
         striderFx.blast(actor, x, z, a, value);
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
+        // Before the own page lets the Word go.
+        if ((flags & BLAST_WORD) !== 0) glossFx.word(actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_TURNED_BACK) {
         if (!striderFx.turnedBack(actor, other, x, z, a, b, value / 1000)) {
@@ -2109,6 +2143,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
     petsSeen.reset();
+    glossFx.frame();
     foes.clear();
     rivals.clear();
     for (let slot = 0; slot < cap; slot++) {
@@ -2289,8 +2324,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
       }
       // A story companion is a person, not part of a pack.
-      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) petsSeen.see(slot);
+      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) {
+        petsSeen.see(slot);
+        glossFx.companion(slot, e, archDef, slotValues[slot] as number, hpFrac, actionId);
+      }
       if (kind === 6) {
+        avatarLife[slot] = e.dead ? 0 : hpFrac;
         slotLevels[slot] = level;
         partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
         slotClass[slot] = archDef;
@@ -2417,7 +2456,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A sweep never reads as ready while a tick is left.
       (hud.cool[i] as (typeof hud.cool)[number]).value = left > 0 ? Math.max(0.02, quant(left, 0.02)) : 0;
       (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
-      (hud.proc[i] as (typeof hud.proc)[number]).value = scene.time < (procUntil[i] ?? 0);
+      (hud.proc[i] as (typeof hud.proc)[number]).value =
+        scene.time < (procUntil[i] ?? 0) || (i < 6 && glossFx.ready(barSkills[i] as number));
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }
 
@@ -2591,6 +2631,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onGear: (words, items) => {
         economy.onGear(words, items);
         resourceBar.setBranch(economy.branches.peek().main);
+        glossFx.setBranch(economy.branches.peek().main);
       },
       onJournal: (words) => quests.onJournal(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
@@ -2840,6 +2881,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       ownId = 0;
       resourceFx.reset();
       branchFx.reset();
+      glossFx.reset();
       striderFx.reset();
       openings.reset();
       tethers.clear();

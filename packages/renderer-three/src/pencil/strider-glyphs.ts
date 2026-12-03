@@ -1,7 +1,7 @@
-// The marks of the Strider's branches (docs/content/skill-effects.md §4.10). Each branch has a shape and a colour family
+// The marks of the Strider's branches (docs/content/skill-effects.md §4.11). Each branch has a shape and a colour family
 // of its own, so they are told apart without reading a word: needle, thread and stitches for the Needle, folded paper and
 // long open strokes for the Wind-Bow, thorned vines, cords and drops for the Bramble. They are shapes of the effect pass
-// (vendor/gfx/passes/fx.js), on the page `strider` where the pass has pages (§6.5); nothing here is a program of its own.
+// (vendor/gfx/passes/fx.js), on its page `strider` (§6.5); nothing here is a program of its own.
 //
 // A held quad (`put`, `upright`) has no life to run, so `vParams.y` carries what its shape needs to know. `life` does not:
 // the pass rounds it.
@@ -9,11 +9,6 @@ import { registerFx } from './vendor/gfx/passes/fx.js';
 import type { Vec3 } from './pencil-types';
 
 export const STRIDER_FX = ['ndlneedle', 'ndlthread', 'ndlstitch'] as const;
-
-/** Registers one of these shapes. A pass without pages takes no third argument and leaves it. */
-export const striderShape = (id: (typeof STRIDER_FX)[number], glsl: string): void => {
-  (registerFx as unknown as (id: string, glsl: string, page: string) => void)(id, glsl, 'strider');
-};
 
 /** The branches' pencils: dark steel and mustard thread; pale teal and paper; dark green and violet venom. */
 export const STRIDER_COLORS = {
@@ -30,7 +25,7 @@ export const STRIDER_COLORS = {
 // One needle along uv.y, the point at +y: dark steel with a light along it, an eye at the tail and a little paper round
 // it. It slides in, lies, and thins away. The size is half its width, the aspect its length over its width. Over 1.5
 // `vParams.y` is a fish hook (the rest over 2 its progress), drawn at an aspect of 1.4.
-striderShape(
+registerFx(
   'ndlneedle',
   `
 float ndlSeg(vec2 p, vec2 a, vec2 b) {
@@ -70,11 +65,12 @@ vec4 fx_ndlneedle(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK * 0.45, 1.0 - smoothstep(px, 2.0 * px, abs(d))), c);
   return c * (1.0 - smoothstep(0.82, 1.0, t)) * min(col.a, 1.0);
 }`,
+  'strider',
 );
 
 // A length of thread along uv.y, twisted and inked down its sides, sewn out from its tail. Pieces laid end to end make
 // one line: its ends are not drawn shut. The size is half the width of its paper edge.
-striderShape(
+registerFx(
   'ndlthread',
   `
 vec4 fx_ndlthread(vec2 uv, float life, float seed, vec4 col) {
@@ -89,12 +85,13 @@ vec4 fx_ndlthread(vec2 uv, float life, float seed, vec4 col) {
   float sewn = step(uv.y, mix(-1.0, 1.02, smoothstep(0.0, 0.22, t)));
   return c * sewn * (1.0 - smoothstep(0.74, 1.0, t)) * min(col.a, 1.0);
 }`,
+  'strider',
 );
 
 // Stitches. On the ground: a ring of running stitch at the quad's size, sewn round as it begins, a needle hole at both
 // ends of each. Standing: a row of crossed stitches on one line of thread, sewn one after the other; the whole part of
 // `vParams.y` is how many (1 to 4, and 3 for none), and it is drawn at an aspect of 0.5.
-striderShape(
+registerFx(
   'ndlstitch',
   `
 vec4 fx_ndlstitch(vec2 uv, float life, float seed, vec4 col) {
@@ -147,4 +144,5 @@ vec4 fx_ndlstitch(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(hole, 1.0 - smoothstep(-px, px, ends - 0.05)), c);
   return c * fade;
 }`,
+  'strider',
 );

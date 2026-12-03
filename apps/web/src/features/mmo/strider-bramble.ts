@@ -1,4 +1,4 @@
-// The Bramble's marks (strider-fx.ts; docs/content/skill-effects.md §4.10): thorned vines, cords and traps on the
+// The Bramble's marks (strider-fx.ts; docs/content/skill-effects.md §4.11): thorned vines, cords and traps on the
 // ground, and the venom doses waiting on a foe.
 import type { PencilEntity } from '@repo/renderer-three/pencil';
 

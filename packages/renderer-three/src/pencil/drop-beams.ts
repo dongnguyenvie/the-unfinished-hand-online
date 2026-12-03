@@ -41,6 +41,7 @@ vec4 fx_pillar(vec2 uv, float life, float seed, vec4 col) {
   c = over(c, over(mark(col.rgb * 0.8, tick), mark(col.rgb, fill)));
   return c * fade * pulse;
 }`,
+  'reference',
 );
 
 /** The pencil of each rarity class's beam: rare mustard, legendary orange, unique gold, set green. */

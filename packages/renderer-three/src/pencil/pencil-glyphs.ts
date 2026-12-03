@@ -2,7 +2,7 @@
 // ground. They join the vendored effect table (vendor/gfx/passes/fx.js) and use its pen and hatch helpers. The effect
 // shader is assembled when it first draws, so registering on import is early enough.
 import { SKILL_GLYPH_FX } from './skill-glyphs';
-import { registerFx } from './vendor/gfx/passes/fx.js';
+import { FX_CORE, registerFx } from './vendor/gfx/passes/fx.js';
 
 export const GLYPH_FX = [
   'strike',
@@ -41,6 +41,7 @@ vec4 fx_strike(vec2 uv, float life, float seed, vec4 col) {
   c = over(c, mark(col.rgb * 0.8, second * 0.7));
   return c * drawn * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
 }`,
+  FX_CORE,
 );
 
 registerFx(
@@ -59,6 +60,7 @@ vec4 fx_inkblot(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.9), mark(col.rgb * 0.72, body(d) * (0.45 + 0.4 * hatch(uv * 1.4, seed))));
   return c * (1.0 - smoothstep(0.72, 1.0, life)) * min(col.a, 1.0);
 }`,
+  FX_CORE,
 );
 
 // A circle drawn by hand around something, overshooting where it started.
@@ -75,6 +77,7 @@ vec4 fx_loop(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, saturate(first + again) * 0.7), mark(col.rgb * 0.85, saturate(thick + again)));
   return c * (1.0 - smoothstep(0.8, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 registerFx(
@@ -89,6 +92,7 @@ vec4 fx_underline(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, saturate(ink) * 0.8), mark(col.rgb, wax));
   return c * step(uv.x, reach) * step(abs(uv.x), 0.95) * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 registerFx(
@@ -105,6 +109,7 @@ vec4 fx_asterisk(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.85), mark(mix(FX_PAPER, col.rgb, 0.45 + 0.5 * hatch(uv, seed)), body(d)));
   return c * (1.0 - smoothstep(0.78, 1.0, life)) * min(col.a, 1.0);
 }`,
+  FX_CORE,
 );
 
 // The proofreader's caret: something is inserted here.
@@ -119,6 +124,7 @@ vec4 fx_caret(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.8), mark(mix(FX_PAPER, col.rgb, 0.8), body(d)));
   return c * (1.0 - smoothstep(0.72, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 registerFx(
@@ -138,6 +144,7 @@ vec4 fx_spikes(vec2 uv, float life, float seed, vec4 col) {
   c = over(c * inside, mark(col.rgb * 0.8, rim));
   return c * (1.0 - smoothstep(0.82, 1.0, life)) * min(col.a, 1.0);
 }`,
+  FX_CORE,
 );
 
 registerFx(
@@ -153,6 +160,7 @@ vec4 fx_flames(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.8), mark(hot, body(d) * (0.45 + 0.45 * hatch(uv * 1.3, seed + flick))));
   return c * (1.0 - smoothstep(0.76, 1.0, life)) * min(col.a, 1.0);
 }`,
+  FX_CORE,
 );
 
 registerFx(
@@ -174,6 +182,7 @@ vec4 fx_snowflake(vec2 uv, float life, float seed, vec4 col) {
   c = over(c, mark(col.rgb * 0.82, saturate(rim + frost)));
   return c * (1.0 - smoothstep(0.78, 1.0, life)) * min(col.a, 1.0);
 }`,
+  FX_CORE,
 );
 
 // A loose leaf of the book, turning over as it fades.
@@ -191,6 +200,7 @@ vec4 fx_sheet(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK, pen(d) * 0.85), c);
   return c * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 // A chain along uv.y, running out from the near end.
@@ -209,6 +219,7 @@ vec4 fx_links(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(mix(FX_PAPER, col.rgb, 0.7), core), mark(FX_INK, line * 0.85));
   return c * drawn * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 registerFx(
@@ -225,6 +236,7 @@ vec4 fx_scrawl(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = mark(mix(FX_INK, col.rgb, 0.65), saturate(ink) * 0.9);
   return c * (1.0 - smoothstep(0.78, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 // One dash of the auto-walk trail (docs/specs/client.md §9.6): a short pencil stroke along uv.y, laid on the ground.
@@ -239,6 +251,7 @@ vec4 fx_dash(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.75), mark(col.rgb, fill * 0.9));
   return c * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 // The map pin a player drops: a teardrop head with a hole on a short stem, standing up (a billboard).
@@ -255,6 +268,7 @@ vec4 fx_pin(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(shape) * 0.9), mark(col.rgb, body(shape) * (0.6 + 0.4 * hatch(uv, seed))));
   return c * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 // The gold star over what an active quest asks for (apps/web/src/features/mmo/quest-glow.ts): a four-point twinkle in
@@ -270,4 +284,5 @@ vec4 fx_quest(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.9), mark(mix(FX_PAPER, col.rgb, 0.7 + 0.3 * hatch(uv, seed)), body(d)));
   return over(c, mark(col.rgb * 0.85, glint)) * min(col.a, 1.0);
 }`,
+  'reference',
 );

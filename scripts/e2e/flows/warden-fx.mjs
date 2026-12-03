@@ -1,27 +1,22 @@
 // The Warden's branch mechanics as a player sees them (docs/content/skill-effects.md §4.9, issue #403): Debt written,
 // growing, lapsing and collected; Debt on the hero; fire lines of the hero's own, a stranger's and an enemy's, crossed and
 // taken up; Keep the Door, its free time and its shove; the waves; and sixty lines in view. Frames of each as JPEG, and the
-// step's report names them.
+// step's report names them. The harness and its variables: lib/class-fx.mjs.
 //
 //   pnpm e2e warden-fx --out .local/warden-fx
 //   E2E_PHONE=1 pnpm e2e warden-fx --out .local/warden-fx-phone      844x390 with touch
-//
-// The screens and settings are lib/class-fx.mjs' own.
-// It needs the branch skills in content (`debt_cut`, `keep_door`, ...).
-import { classFx, node, params, row } from '../lib/class-fx.mjs';
+import { classFx, PLACED } from '../lib/class-fx.mjs';
+import { seeOther, stores } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
-
-const PLACED = 50;
 
 export default classFx({
   cls: 'warden',
-  needs: 'debt_cut',
   title: "The Warden's branch mechanics: Debt, fire lines, Keep the Door and the waves, in pictures.",
+  requires: 'debt_cut',
+  // The Wall fills a bar: the key passives of the other two take what their builders give.
+  filler: 'warden-wall',
   async steps(c, k) {
-    const { SCREEN, MESH, bar, fill, mob, film, next, hero, build } = k;
-    let p;
-    const ready = () => k.ready();
-    const cast = (slot) => k.cast(slot);
+    const { row, params, node, build, bar, fill, ready, cast, next, charged, film, hero, mob } = k;
     /** A Ledger who borrows Pyre Line from the Oath. */
     const ledgerWithFire = async (who) => {
       await who.dbg((d) => d.stores().economy.chooseBranches({ main: 1, second: 2 }));
@@ -31,26 +26,9 @@ export default classFx({
         await sleep(200);
       }
     };
-    /**
-     * The build `name` with a full bar, on clean ground. The Wall fills it: the key passives of the other two take what
-     * their builders give.
-     */
-    const charged = async (name) => {
-      await k.goTo(60, -160);
-      await mob(1.6, 0, { rank: 2 });
-      await build('warden-wall');
-      await fill(95);
-      await build(name);
-      await next();
-    };
 
-    await c.step('A level 60 Warden in god mode on open ground', async () => {
-      p = await hero('Aria');
-      await c.debug.op(p.id, 'god', { on: true });
-      await build('warden-ledger');
-      await next();
-      return `${SCREEN.width}x${SCREEN.height}, meshfigs ${MESH ?? 'default'}`;
-    });
+    await k.start('warden-ledger');
+    const p = k.p;
 
     await c.step('Debt: written, at five, at ten, about to lapse', async () => {
       await bar(0, 'debt_cut');
@@ -248,7 +226,15 @@ export default classFx({
       await ledgerWithFire(q);
       await bar(0, 'debt_cut', q);
       await c.debug.op(p.id, 'god', { on: false });
-      const { me } = await k.duel(q);
+      await c.debug.op(p.id, 'teleport', { x: k.ground.x, z: k.ground.z });
+      await c.debug.op(q.id, 'teleport', { x: k.ground.x + 2, z: k.ground.z });
+      await sleep(1200);
+      const them = await seeOther(p, q.character.name);
+      await p.send({ kind: 'pvp', op: 1, a: them.slot });
+      await q.waitFor('s.social.duelOffer', 15_000);
+      await stores(q, (d) => d.social.answerDuel(true));
+      await Promise.all([p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
+      const me = await seeOther(q, p.character.name);
       await q.target(me.slot);
       await c.debug.op(q.id, 'clearCooldowns');
       for (let i = 0; i < 4; i++) {

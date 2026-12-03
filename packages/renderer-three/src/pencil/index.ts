@@ -30,6 +30,14 @@ export {
   type Particle,
 } from './pencil-fx';
 export { LINE_FOE, LINE_OTHER, LINE_OWN, TALLY_FADING, TALLY_ON_ME, TALLY_TALL } from './branch-glyphs';
+export {
+  CORRECTION_ALL,
+  CORRECTION_ASPECT,
+  CORRECTION_FADING,
+  CORRECTION_ON_ME,
+  CORRECTION_POP,
+  GLOSS_FX,
+} from './gloss-glyphs';
 export { DISGUISED } from './strike-moves';
 export { STRIDER_COLORS } from './strider-glyphs';
 export { putOpeningMark } from './opening-marks';

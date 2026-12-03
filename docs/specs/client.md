@@ -2130,8 +2130,8 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
   bag, the character sheet and market and mail rows show a weapon from +5 with a CSS glow on its icon (`glow-1`,
   `glow-2`; the strong one shimmers in steps unless reduced motion is asked for).
-- **Cost.** No new shader program (issue 168): the beam is a case of the effect shader, which compiles after the first
-  frame and draws from then on (motes, dust), the glow a branch of the gear shader (renderer.js `warmExtra`), and the
+- **Cost.** No shader program of its own (issue 168): the beam is a case of the effect pass
+  ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
 
 - **Monster rank (issue 246).** A common monster is drawn as before. An elite or a boss (`PencilEntity.rank` 1 or 2,
@@ -2193,7 +2193,8 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   alone does not; past that it is straight and thins to under half at the break, and past 0.86 it
   trembles. A snapped one whips back to both ends in 0.42 s. A line that holds a foe is the **lash** (a rust twisted
   cord), one to a companion the **braid** (two green strands); another player's is paler and thinner.
-- **Cost.** No program and no draw call of its own: each straight piece is one axis quad of the effect pass (as a drop
+- **Cost.** No program of its own: each straight piece is one axis quad of the effect pass, on its page `tamer`
+  ([skill-effects.md §6.5](../content/skill-effects.md)) (as a drop
   beam, §10.3), 1 for a straight line, 7 for a hanging one, 4 on **Graphics Low** (which also leaves the tremble out).
   At most 64 lines within 48 m of the camera's focus and 16 flicks. A frame allocates nothing (§0.2). The line book's
   tests: `pnpm --filter web test:tethers`.
