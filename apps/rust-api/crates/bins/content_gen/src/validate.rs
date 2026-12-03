@@ -2098,6 +2098,14 @@ fn player_riders(cx: &mut Ctx) {
     }
 }
 
+/// `cast_run` is a share of the run speed, more than a cast keeps without it. Whole percents, as the
+/// wire has them.
+fn runs(share: f32) -> bool {
+    let percent = share * 100.0;
+    share > 0.2 && share <= 1.0 && (percent - percent.round()).abs() < 1.0e-3
+}
+const CAST_RUN: &str = "`cast_run` is above 0.2 and at most 1, in whole percents";
+
 /// The class branch mechanics (mmo.md §15.14): what a skill needs beside a parameter of theirs. A
 /// skill row alone is read, not what a tree node or an item adds to it.
 fn branch_mechanics(cx: &mut Ctx) {
@@ -2107,9 +2115,17 @@ fn branch_mechanics(cx: &mut Ctx) {
     let param = |p: &rb_sim_content::num::Params, key: &str| {
         db.params.find(key).and_then(|i| p.get(ParamId(i as u16)))
     };
+    for (i, s) in db.statuses.rows().iter().enumerate() {
+        if s.cast_run.is_some_and(|r| !runs(r.share)) {
+            cx.err(Kind::Status, i, &s.key, CAST_RUN);
+        }
+    }
     for (i, s) in db.skills.rows().iter().enumerate() {
         let get = |key: &str| param(&s.params, key);
         let mut wrong: Vec<&str> = Vec::new();
+        if s.cast_run.is_some_and(|v| !runs(v)) {
+            wrong.push(CAST_RUN);
+        }
         let writes = ["tally", "tallyKind", "tallyNew", "tallyBack"];
         if writes.iter().any(|k| get(k).is_some())
             && !(get("tallyLife").is_some_and(|v| v > 0.0)

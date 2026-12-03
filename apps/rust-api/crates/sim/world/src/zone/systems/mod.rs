@@ -32,6 +32,7 @@ pub mod resource;
 pub mod respawn;
 pub mod riders;
 pub mod rift;
+pub mod run_cast;
 pub mod skills;
 pub(crate) mod soak;
 pub mod spawner;

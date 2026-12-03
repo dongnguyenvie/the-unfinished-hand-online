@@ -21,6 +21,9 @@ mod glossator_tests;
 mod resource_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod run_cast_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod skill_rule_tests;
 pub mod state;
 #[cfg(test)]

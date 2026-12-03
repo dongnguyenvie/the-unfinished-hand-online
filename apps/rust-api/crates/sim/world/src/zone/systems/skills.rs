@@ -27,7 +27,7 @@ use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::soak::{self, Brace};
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
-use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -456,6 +456,7 @@ pub(crate) struct AvatarSkills {
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
     pub(crate) brace: Option<Brace>,
+    pub(crate) run: run_cast::Winding,
     pub(crate) waves: Waves,
     /// The resource the cast in progress got for what it collected (`cashGenMax`).
     pub(crate) cashed: f32,
@@ -500,6 +501,7 @@ impl AvatarSkills {
             pen: None,
             owed: 0.0,
             brace: None,
+            run: run_cast::Winding::NONE,
             waves: Waves {
                 until: 0,
                 loads: 0,
@@ -524,6 +526,7 @@ impl AvatarSkills {
         self.pen = None;
         self.owed = 0.0;
         self.brace = None;
+        self.run = run_cast::Winding::NONE;
         self.waves = Waves::default();
     }
 
@@ -708,6 +711,7 @@ impl Skills {
             if let Some(b) = &s.brace {
                 b.hash(h);
             }
+            s.run.hash(h);
             if s.waves != Waves::default() {
                 h.u32(u32::from(s.waves.loads));
                 h.u64(s.waves.until);
@@ -1451,6 +1455,7 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
+    run_cast::start(w, a, def, dur, hit_at);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -1525,6 +1530,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     };
     let (dx, dz) = (motion.dir_x, motion.dir_z);
     soak::release(w, a);
+    run_cast::stop(w, a);
     w.avatars.act[a].cast = None;
     let s = &mut w.skills.avatars[a];
     s.winding = None;

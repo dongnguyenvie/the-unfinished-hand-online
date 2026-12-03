@@ -227,6 +227,10 @@ pub struct SkillDef {
     /// `dash`, `trap` or `mark` finds players. Without it a player takes a hit's damage only.
     #[serde(default)]
     pub players: bool,
+    /// The share of the run speed the stick walk keeps while it is cast (Quick Shot of the Wind-Bow). Without
+    /// it a cast slows the walk to a fifth.
+    #[serde(default)]
+    pub cast_run: Option<f32>,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -436,6 +440,15 @@ pub struct CastBonus {
     pub consume: bool,
 }
 
+/// The share of the run speed kept while casting a skill with `tag`, or any skill without one.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CastRun {
+    #[serde(default)]
+    pub tag: Option<SkillTag>,
+    pub share: f32,
+}
+
 /// A status (text `status.<id>.name`, `.desc`).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -454,6 +467,9 @@ pub struct StatusDef {
     pub mods: Vec<StatMod>,
     #[serde(default)]
     pub cast_bonus: Option<CastBonus>,
+    /// Whoever holds it casts running (Run the Wind). The highest share counts, a skill's own too.
+    #[serde(default)]
+    pub cast_run: Option<CastRun>,
     /// Effects that hold while the status does, gathered into the build like a passive's
     /// (The Red Pen). A [`Num`] reads the status's potency (`x`).
     #[serde(default)]
