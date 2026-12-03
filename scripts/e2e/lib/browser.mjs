@@ -9,7 +9,9 @@ import { ROOT, sleep } from './stack.mjs';
 const require = createRequire(join(ROOT, 'apps/web/package.json'));
 
 export async function launchBrowser({ headed = false } = {}) {
-  const { chromium } = require('@playwright/test');
+  const { chromium, webkit } = require('@playwright/test');
+  // E2E_BROWSER=webkit: Playwright's WebKit (`npx playwright install webkit`), for a flow that needs nothing of Chrome's.
+  if (process.env.E2E_BROWSER === 'webkit') return webkit.launch({ headless: !headed });
   // The installed Chrome on the real GPU; E2E_SOFTWARE_GL=1 for a machine without one.
   const args =
     process.env.E2E_SOFTWARE_GL === '1'
@@ -69,6 +71,8 @@ export class Player {
     const mesh = process.env.E2E_MESHWORLD;
     if (mesh) await this.context.addInitScript((v) => localStorage.setItem('mmo.mesh_world', v), mesh);
     for (const script of this.init ?? []) await this.context.addInitScript(script);
+    // WebKit refuses a worker whose cached copy vite revalidates (its 304 has no COEP header); a routed request is not cached.
+    if (process.env.E2E_BROWSER === 'webkit') await this.context.route(/sim-worker/, (r) => r.continue());
     this.page = await this.context.newPage();
     // A crashed tab ends the flow now (like a service that exits), not at the next step's timeout.
     this.page.on('crash', () => this.stack?.signalDeath?.(new Error(`${this.name}'s page crashed`)));
