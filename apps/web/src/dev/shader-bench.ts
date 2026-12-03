@@ -23,7 +23,38 @@ const creatures = params.get('creatures') === '1';
 const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
+/** Draws the props as baked meshes (issue 338, P4b). */
+const meshProps = params.get('meshprops') === '1';
 const hour = Number(params.get('hour') ?? 12);
+/** `?mesh=1`: the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a). */
+const mesh = params.get('mesh') === '1';
+/**
+ * `?ab=<rounds>` (with `mesh=1`): after the run, the frame time with the mesh terrain off and on in turn (off, on, on,
+ * off per two rounds): 120 whole frames each from where the run ended, drawn back to back (the GPU busy, its clock up)
+ * and timed to a sync, in one page, as the GPU's clock moves too much between two runs to compare them. Only the world
+ * pass differs between the two. With `meshprops=1` too, both flags are turned off and on together (P4a with P4b: the
+ * props as meshes, casting into the shadow map) against both off.
+ */
+const abRounds = Number(params.get('ab') ?? 0);
+/** `?abwalk=1`: the A/B's frames walk (the static shadow layer is rebuilt as the focus moves), instead of standing. */
+const abWalk = params.get('abwalk') === '1';
+/** `?meshfigs=1` (issue 338 P1): the baked humanoid meshes draw the figures they cover (debug kit; needs VITE_DEBUG_TOOLS). */
+const meshFigs = params.get('meshfigs') === '1';
+/**
+ * `?abfigs=<rounds>` (with `meshfigs=1`): after the run, the mesh figures off and on in turn (off, on, on, off per two
+ * rounds), from where the run ended: 120 whole frames back to back timed to a sync (the GPU busy, its clock up), then 60
+ * with the renderer's GPU timers (the entity pass's ms), in one page, as the GPU's clock moves too much between runs.
+ */
+const abFigs = Number(params.get('abfigs') ?? 0);
+/** `?wardens=1`: every humanoid in the warden's kit (P1's one look), not warden, emberwright, strider. */
+const wardens = params.get('wardens') === '1';
+/**
+ * `?crowd=<n>` (issue 338 P2): n humanoids in mixed looks instead of the 12 figures: every kit (the townsfolk's too),
+ * hair style, cloak and face in turn, some with a helm or a shield, in a grid around the player.
+ */
+const crowd = Number(params.get('crowd') ?? 0);
+/** `?meshlod=<px>` (issue 338 P2): the mesh figures' `level1Across` (a figure less than this across draws level 1; 0 never). */
+const meshLod = params.get('meshlod');
 
 declare global {
   interface Window {
@@ -52,6 +83,9 @@ let current = '';
 
 function labelOf(fs: string): string {
   const steps = /#define MARCH_STEPS (\d+)/.exec(fs);
+  if (steps && /#define PROP_MESH 1/.test(fs))
+    return 'world-mesh:' + ({ 120: 'high', 100: 'medium', 84: 'low' }[Number(steps[1])] ?? steps[1]);
+  if (/#define SHADOW_STEPS/.test(fs) && /uniform vec3 uLeafPal/.test(fs)) return 'props';
   if (steps) return 'world:' + ({ 120: 'high', 100: 'medium', 84: 'low' }[Number(steps[1])] ?? steps[1]);
   if (/#define PAPER_ONLY/.test(fs)) return 'final:paper';
   if (/out vec4 oEdge;/.test(fs)) return 'ink';
@@ -170,6 +204,7 @@ async function main(): Promise<unknown> {
   }
   const t0 = now();
   const mod: any = await import('@repo/renderer-three/pencil');
+  const { loadProps } = await import('../features/mmo/mesh-world');
   const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, pencilOf } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   let lost = 0;
@@ -180,10 +215,20 @@ async function main(): Promise<unknown> {
     worldSplit: split === null ? undefined : split === '1',
     entLoop: entLoop ?? undefined,
   });
+  if (mesh) await view.meshTerrain(true);
   const gl = view.renderer.gl as WebGL2RenderingContext;
   const made = now();
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
   const r = view.renderer;
+  let meshFigsMs = 0;
+  if (meshFigs) {
+    current = 'mesh figures';
+    const m0 = now();
+    const { useMeshFigures } = await import('../features/debug/mesh-figures');
+    await useMeshFigures(view, ['humanoid']);
+    // The files fetched and read, each vertex's curvature fitted, the buffers made (not the program's link).
+    meshFigsMs = now() - m0;
+  }
   // Programs made by this tree's renderer carry their names.
   const named = (): void => {
     for (const p of (gl as any).programList ?? []) {
@@ -208,6 +253,11 @@ async function main(): Promise<unknown> {
   }
   current = '';
   if (typeof r.ready === 'function') while (!r.ready()) await nextFrame();
+  // With mesh props too, setMeshProps below waits for the mesh terrain's programs for them (not the prop march's).
+  if (mesh && (!meshProps || still)) while (!view.meshTerrainInfo()?.linked) await nextFrame();
+  const meshes = meshFigs ? (view as any).frame.meshFigures : null;
+  if (meshes) while (!meshes.ready()) await nextFrame();
+  if (meshes && meshLod !== null) for (const p of meshes.passes ?? [meshes]) p.level1Across = Number(meshLod);
   named();
   const warmed = now();
   if (dump) {
@@ -218,11 +268,30 @@ async function main(): Promise<unknown> {
 
   // A scene: Hearthmere's plaza at noon with a few figures, the camera walking.
   const entities: any[] = [];
-  const cls = ['warden', 'emberwright', 'strider'];
-  for (let i = 0; i < 12; i++) {
+  const cls = wardens ? ['warden'] : ['warden', 'emberwright', 'strider'];
+  if (crowd > 0) {
+    const cols = Math.ceil(Math.sqrt(crowd));
+    for (let i = 0; i < crowd; i++) {
+      const e = makeEntity(i % 4 === 3 ? 'npc' : 'player', 'humanoid');
+      e.extra = i % 7;
+      e.colors = [pencilOf(TUNICS[i % TUNICS.length]), pencilOf(TUNICS[(i + 3) % TUNICS.length]), [0.3, 0.25, 0.2]];
+      e.hairStyle = (i * 3) % 8;
+      e.cloak = (i * 2) % 5;
+      e.face = i % 3;
+      // A helm on every fifth, a shield (gear bit 1) or the second blade (2) on others.
+      e.gear = (i % 5 === 4 ? 128 : 0) + (i % 3);
+      e.x = 7 + ((i % cols) - (cols - 1) / 2) * 1.3;
+      e.z = 9 + (Math.floor(i / cols) - (cols - 1) / 2) * 1.3;
+      e.y = view.world.surface(e.x, e.z);
+      e.yaw = i * 0.9;
+      e.move = i % 2;
+      entities.push(e);
+    }
+  }
+  for (let i = 0; i < (crowd > 0 ? 0 : 12); i++) {
     const beast = creatures && i % 2 === 1 && i !== 5;
     const e = beast ? makeEntity('monster', CREATURES[(i >> 1) % CREATURES.length]) : makeEntity('player', 'humanoid');
-    const look = CLASS_LOOKS[cls[i % 3] as string];
+    const look = CLASS_LOOKS[cls[i % cls.length] as string];
     if (!beast) {
       e.extra = look.kit;
       e.colors = [pencilOf(TUNICS[i % TUNICS.length]), look.pencils[1], look.pencils[2]];
@@ -233,11 +302,12 @@ async function main(): Promise<unknown> {
     e.move = i % 2;
     entities.push(e);
   }
-  const player = entities[5];
+  const player = entities[crowd > 0 ? Math.floor(crowd / 2) : 5];
   view.fill(player.x, player.z);
   view.snap(player.x, player.y, player.z);
   const scene = { entities, player, target: null, hour, time: 0, hurt: 0, fade: 1, paused: false };
   if (still) {
+    if (meshProps) await view.setMeshProps(true, loadProps);
     scene.time = 10;
     const rgba = new Uint8Array(canvas.width * canvas.height * 4);
     for (let i = 0; i < 40; i++) {
@@ -263,6 +333,17 @@ async function main(): Promise<unknown> {
     for (let i = 0; i < img.data.length; i += 0x8000) raw += String.fromCharCode(...img.data.subarray(i, i + 0x8000));
     return { shot: true, width: canvas.width, height: canvas.height, png: c2.toDataURL('image/png'), raw: btoa(raw) };
   }
+  let meshPropsMs = 0;
+  let propsPass: unknown = null;
+  if (meshProps) {
+    // The props files and the two programs (the world's, or the mesh terrain's, and the props'), linked, as a first frame
+    // would need them.
+    const m0 = now();
+    await view.setMeshProps(true, loadProps);
+    propsPass = (view as any).frame.meshProps;
+    meshPropsMs = now() - m0;
+    named();
+  }
   const pixel = new Uint8Array(4);
   const sync = (): void => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -277,6 +358,15 @@ async function main(): Promise<unknown> {
   const firstFrame = now() - t;
   let laterAt = 0;
   let profile: unknown = null;
+  const step = (walking: boolean, dx = 0.05): void => {
+    scene.time += 1 / 60;
+    if (walking) {
+      player.x += dx;
+      player.walk = (player.walk ?? 0) + 0.12;
+      player.y = view.world.surface(player.x, player.z);
+    }
+    for (const e of entities) if (e.move) e.walk = (e.walk ?? 0) + 0.12;
+  };
   for (let i = 0; i < frames; i++) {
     // The last 120 walking frames (whole frames): GPU time per pass, by the renderer's own timer queries (fence mode).
     if (typeof view.profile === 'function') {
@@ -287,20 +377,73 @@ async function main(): Promise<unknown> {
       }
     }
     if (!laterAt && (r.laterDone || typeof r.ready !== 'function')) laterAt = now() - t0;
-    scene.time += 1 / 60;
     // Half the run walking (the camera moves: whole frames), half standing (held frames).
-    if (i < frames / 2) {
-      player.x += 0.05;
-      player.walk = (player.walk ?? 0) + 0.12;
-      player.y = view.world.surface(player.x, player.z);
-    }
-    for (const e of entities) if (e.move) e.walk = (e.walk ?? 0) + 0.12;
+    step(i < frames / 2);
     t = now();
     view.render(scene, 1 / 60);
     sync();
     frameMs.push(now() - t);
     await nextFrame();
   }
+  const ab: { base: number[]; mesh: number[] } | null = mesh && abRounds > 0 ? { base: [], mesh: [] } : null;
+  // `abwalk`: every round walks the same 18 m from the same place (the static shadow layer rebuilds twice, at 8 m).
+  const abX = player.x;
+  for (let k = 0; ab && k < abRounds * 2; k++) {
+    const on = k % 4 === 1 || k % 4 === 2;
+    await view.meshTerrain(on);
+    if (meshProps) (view as any).frame.meshProps = on ? propsPass : null;
+    if (abWalk) {
+      player.x = abX;
+      player.y = view.world.surface(player.x, player.z);
+    }
+    for (let i = 0; i < 10; i++) {
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+      await nextFrame();
+    }
+    sync();
+    const a0 = now();
+    for (let i = 0; i < 120; i++) {
+      step(abWalk, 0.15);
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+    }
+    sync();
+    (on ? ab.mesh : ab.base).push(+((now() - a0) / 120).toFixed(3));
+    await nextFrame();
+  }
+  type Side = { frame: number[]; entities: number[] };
+  const abf: { base: Side; mesh: Side } | null =
+    meshes && abFigs > 0 ? { base: { frame: [], entities: [] }, mesh: { frame: [], entities: [] } } : null;
+  for (let k = 0; abf && k < abFigs * 2; k++) {
+    const on = k % 4 === 1 || k % 4 === 2;
+    view.useMeshFigures(on ? meshes : null);
+    for (let i = 0; i < 10; i++) {
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+      await nextFrame();
+    }
+    sync();
+    const a0 = now();
+    for (let i = 0; i < 120; i++) {
+      step(false);
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+    }
+    sync();
+    const side = on ? abf.mesh : abf.base;
+    side.frame.push(+((now() - a0) / 120).toFixed(3));
+    view.profile(true, 'fence');
+    for (let i = 0; i < 60; i++) {
+      step(false);
+      (view as any).renderer.held.drop();
+      view.render(scene, 1 / 60);
+      await nextFrame();
+    }
+    side.entities.push(+(view.readProfile() as any).gpu.entities.toFixed(3));
+    view.profile(false);
+  }
+  if (meshes) view.useMeshFigures(meshes);
   // Each figure's warm-up (`--warm=1`): its first draw into the figure target, once it is linked, timed to a sync.
   const warms: { id: string; linkWaitMs: number; ms: number }[] = [];
   if (warmEach) {
@@ -329,9 +472,20 @@ async function main(): Promise<unknown> {
     firstFrameMs: firstFrame,
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
+    meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshPropStats } } : null,
+    meshFigures: meshes
+      ? {
+          count: meshes.count,
+          setupMs: +meshFigsMs.toFixed(0),
+          stats: meshes.passes ? meshes.passes[0].stats : meshes.stats,
+          outline: meshes.outlineStats ? { ...meshes.outlineStats } : null,
+        }
+      : null,
     warms,
     entLoop: r.entityPass.oneLoop,
     gpu: (profile as any)?.gpu ?? null,
+    ab,
+    abFigs: abf,
     slowFrames: frameMs.map((ms, i) => [i, ms]).filter(([, ms]) => (ms as number) > 50),
     records: (named(), records).map((x) => ({
       label: x.label,

@@ -4,7 +4,7 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type { MeshWorldState, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
@@ -154,6 +154,18 @@ export interface DebugApi {
   /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
   graphics(mode: PencilGraphics): PencilGraphics;
   /**
+   * Draws the terrain as meshes with a shadow map (issue 338 P4a) instead of the raymarched world pass, or back.
+   * Resolves with the setting.
+   */
+  meshTerrain(on: boolean): Promise<boolean>;
+  /**
+   * The world as meshes (terrain and props, the production path behind `?meshworld=1`) or raymarched, at once; without an
+   * argument only its state: `off`, `loading`, `late`, `on` or `failed`.
+   */
+  meshWorld(on?: boolean): Promise<MeshWorldState>;
+  /** The mesh terrain's state: its programs linked, the ground patches drawn last frame, static shadow builds; null when off. */
+  meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null;
+  /**
    * Draws `n` client-only figures (avatars and tamer pets) walking around the hero; `geared` dresses the avatars
    * in the hero's worn gear. 0 removes them.
    */
@@ -166,6 +178,12 @@ export interface DebugApi {
   minimap(on: boolean): boolean;
   /** Turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and cost. */
   sprites(on: boolean): boolean;
+  /**
+   * Issue 338 P1/P2: draws the figures of these archetypes as baked part meshes (only the humanoid has them, in every
+   * look; every other figure stays raymarched); null goes back to raymarching all. Resolves to the archetypes drawn as
+   * meshes.
+   */
+  meshFigures(archetypes: string[] | null): Promise<string[]>;
   /** What the sound engine did (docs/audio.md); `reset` clears the log, counts and peak after reading them. */
   audio(reset?: boolean): DebugAudio;
   /**
@@ -589,6 +607,12 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       ctx.view().setGraphics(mode);
       return ctx.view().graphics;
     },
+    meshTerrain: (on) => ctx.view().meshTerrain(on),
+    meshWorld: async (on) => {
+      if (on !== undefined) await ctx.view().useMeshWorld(on, (await import('../mmo/mesh-world')).loadProps);
+      return ctx.view().meshWorldState;
+    },
+    meshTerrainInfo: () => ctx.view().meshTerrainInfo(),
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {
       const h = hooks();
@@ -613,6 +637,10 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return on;
     },
     sprites: (on) => (ctx.view().sprites.enabled = on),
+    meshFigures: async (archetypes) => {
+      const { useMeshFigures } = await import('./mesh-figures');
+      return useMeshFigures(ctx.view(), archetypes);
+    },
     audio,
     net: (op, ms) => {
       const h = hooks();

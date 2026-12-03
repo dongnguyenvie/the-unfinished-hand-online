@@ -2,6 +2,8 @@
 import { RENDER } from '../config.js';
 import { clamp } from '../core/math.js';
 
+/** brushwild-online: gl.DEPTH_ATTACHMENT, as invalidateFramebuffer takes it. */
+const DEPTH_ONLY = [0x8d00];
 const PAPER_TURN = 0.3;
 /** brushwild-online (issue 170): a 60 Hz frame (ms), what Graphics auto's GPU budget is a share of. */
 const FRAME_MS = 16.7;
@@ -27,7 +29,7 @@ export const GRAPHICS = {
   low: { scale: 0.55, dpr: 1, quality: 'low', fx: 0.45 },
 };
 import { LEAF_PALETTE } from '../world/biomes.js';
-import { createContext, Target } from './gl.js';
+import { createContext, drawFullscreen, Target } from './gl.js';
 import './glsl/common.js';
 import { WorldTextures } from './world-textures.js';
 import { WorldPass } from './passes/world.js';
@@ -49,6 +51,10 @@ export class Renderer {
     this.worldTex = new WorldTextures(gl, world);
     this.minimap = new Minimap(this.worldTex);
     this.worldPass = new WorldPass(gl);
+    // brushwild-online: the world drawn another way when set and ready, else the world pass: the mesh terrain
+    // (pencil/terrain-mesh, issue 338 P4a). { ready(quality, meshProps), prepare(r, frame, worldTex, applyFrame),
+    // render(r, target, frame, worldTex, applyFrame, quality, cuts) }.
+    this.worldAlt = null;
     this.quality = 'high';
     this.graphics = 'auto';
     /** The canvas and entity pixel ratio cap and the fx density, set by setGraphics() and autoLevels(). */
@@ -144,7 +150,9 @@ export class Renderer {
     // brushwild-online: there only the large figures take the one loop (passes/entities.js ONE_LOOP_GLSL, issue 170):
     // it made the creatures 37 to 41 % dearer on the GPU. `opts.entLoop` ('all', 'large' or 'none') overrides it.
     this.entityPass.oneLoop = ENT_LOOPS[opts.entLoop] ?? (d3d11 ? 'large' : false);
-    this.worldPass.program(this.quality);
+    // brushwild-online (issue 338): not with the mesh world (`opts.noWorld`), which does not need it: PencilView asks for
+    // it (raymarch) when the meshes do not come.
+    if (!opts.noWorld) this.worldPass.program(this.quality);
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
     // others once these are linked, so that they do not hold these up.
@@ -445,12 +453,43 @@ export class Renderer {
     let all = true;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      if (p.poll()) continue;
+      // The mesh world's are not waited for here (PencilView does), and one that fails is not the end: the raymarched
+      // world draws.
+      if (p.optional || p.poll()) continue;
       if (p.failed) throw p.failed;
       all = false;
     }
     this.allReady = all;
     return all;
+  }
+
+  /** brushwild-online (issue 338): the raymarched world's program after all; ready() waits for it. */
+  raymarch() {
+    this.worldPass.program(this.quality);
+    this.allReady = false;
+  }
+
+  /**
+   * brushwild-online (issue 338): draws the mesh world (`alt` the terrain, `props` the props) once into a small target
+   * like the world's, from the last frame's view: its programs' first draws, off screen.
+   */
+  warmWorld(alt, props) {
+    const f = this.frame, gl = this.gl;
+    if (!f || this.lost) return;
+    const t = new Target(gl, this.targets.scene.spec, true), was = f.meshProps;
+    t.resize(64, 36);
+    f.meshProps = props;
+    gl.bindVertexArray(this.vao);
+    alt.prepare(this, f, this.worldTex, this.frameFn);
+    alt.render(this, t, f, this.worldTex, this.frameFn, this.quality, null);
+    props.draw(gl, f, this.worldTex, this.frameFn, t, this.quality);
+    // A view without a prop drew none.
+    const p = props.warm(this.quality, true);
+    if (!p.drawn) { gl.bindVertexArray(this.vao); p.use(); t.bind(); drawFullscreen(gl); }
+    f.meshProps = was;
+    t.dispose();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.held.drop();
   }
 
   /** brushwild-online: polls the programs ready() started last, until all are linked (each frame, allocation-free). */
@@ -673,10 +712,30 @@ export class Renderer {
     if (pt.on) pt.collect();
     else this.beginTiming();
     gl.bindVertexArray(this.vao);
-    // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
-    const H = this.held, held = H.begin(this, frame), cuts = held ? H : null;
+    // brushwild-online: the mesh terrain (worldAlt) draws its shadow maps before the held frame decides, as a new one
+    // drops it; in the world pass' time.
     pt.begin(0);
-    this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    // brushwild-online (issue 338, P4b): with mesh props (mesh-props/pass.ts) the world target has a depth buffer. With
+    // the mesh terrain too, its pass draws the ground under them; until it is linked the world pass draws with its own
+    // props (SDFs), so that its mesh-props program is never made. On the raymarched ground mesh props (a debug flag) hold
+    // no frame.
+    const alt = this.worldAlt && this.worldAlt.ready(this.quality, !!frame.meshProps) ? this.worldAlt : null;
+    const mesh = frame.meshProps && (alt || !this.worldAlt) ? frame.meshProps : null, H = this.held;
+    if (!!mesh !== this.worldPass.meshProps) this.useMeshProps(!!mesh);
+    if (alt) alt.prepare(this, frame, this.worldTex, this.frameFn);
+    // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
+    const held = mesh && !alt ? (H.valid = H.last = false) : H.begin(this, frame), cuts = held ? H : null;
+    if (alt) alt.render(this, t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    else this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    // On D3D11 (AMD 780M) the props' draws right behind a ground of few patches took 10 ms more than the two apart: a flush
+    // between them keeps them apart. Elsewhere it would cut a render pass in two, which a phone's GPU pays for.
+    if (mesh && alt && this.heavyFirstDraws) gl.flush();
+    if (mesh) {
+      mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality);
+      gl.bindVertexArray(this.vao);
+      // Nothing reads this depth again: a tiled GPU (phones, the Macs) then need not write it to memory.
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
+    }
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn, cuts);
     pt.end(); pt.begin(2);
@@ -704,6 +763,17 @@ export class Renderer {
     } else this.endTiming();
     if (probe) this.probeEnd(probeAt);
     this.framesDrawn++;
+  }
+
+  /** brushwild-online (issue 338, P4b): the world target with or without a depth buffer, the world pass for the props. */
+  useMeshProps(on) {
+    const scene = this.targets.scene, w = scene.width, h = scene.height;
+    this.worldPass.meshProps = on;
+    scene.dispose();
+    scene.useDepth = on;
+    scene.width = scene.height = 0;
+    if (w) scene.resize(w, h);
+    this.held.drop();
   }
 
   /**

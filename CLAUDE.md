@@ -22,6 +22,10 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Sound: synth, events, music, settings          | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))            |
 | Monster and boss silhouettes (`?bestiary`)     | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`               |
 | Item meshes, icons, worn gear                  | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`)   |
+| Baked figure meshes (prototype, not drawn yet) | `apps/web/tools/bake-models.mjs` (`pnpm bake:models`), `packages/renderer-three/src/pencil/baked`  |
+| World as meshes: terrain, props (off)          | `pencil/{mesh-world.ts,terrain-mesh,mesh-props}`, `features/mmo/mesh-world.ts`, `pnpm bake:props`  |
+| Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`               |
+| Baked creature meshes, drawn (debug)           | `bake-creatures.mjs`, `baked/{rigs,creature-pass.ts}`, `.glb` in `src/assets/models`               |
 | Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)       |
 | Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`   |
 
@@ -89,7 +93,7 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `auth`, `auth-phone`, `market`, `party-chat`, `friends`, `chat-history`, `map-chat`, `auto-walk`, `click-talk`, `follow-online`, `online-panel`, `pk-duel`, `player-menu`, `dungeon`, `rift`, `world-boss`, `transfer`, `transfer-loop`, `audio`, `first-visit`, `loader`, `render-perf`, `perf-bench`, `power`, `soak`, `smooth-play`, `leak-dom`, `reconnect`, `site-shots`, `intro-video`, `night-look`, `hp-bars`, `monster-moves`, `drop-beams`, `drop-labels`, `wanderers`, `mobile`, `touch-use`, `zone-change`, `own-hero`, `straight-run`; `pnpm e2e list`): it starts a
+(`story-ch1`, `auth`, `auth-phone`, `market`, `party-chat`, `friends`, `chat-history`, `map-chat`, `auto-walk`, `click-talk`, `follow-online`, `online-panel`, `pk-duel`, `player-menu`, `dungeon`, `rift`, `world-boss`, `transfer`, `transfer-loop`, `audio`, `first-visit`, `loader`, `render-perf`, `perf-bench`, `power`, `soak`, `smooth-play`, `mesh-world`, `leak-dom`, `reconnect`, `site-shots`, `intro-video`, `night-look`, `hp-bars`, `monster-moves`, `drop-beams`, `drop-labels`, `wanderers`, `mobile`, `touch-use`, `zone-change`, `own-hero`, `straight-run`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the

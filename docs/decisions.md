@@ -1,5 +1,49 @@
 # Decisions
 
+## The mesh world is one production switch, off by default (issue 338, P4, 2026-12-03)
+
+The mesh terrain (P4a) and the baked props (P4b) as a graphics path the game can ship: the owner turns it on after seeing
+the pictures and the numbers ([performance](performance.md#the-mesh-world-as-a-production-path-issue-338-2026-12-03)).
+
+- **One switch for both.** `MESH_WORLD` in `apps/web/src/features/mmo/mesh-world.ts` (false) is the default;
+  `?meshworld=1` or `0` sets it for a device and is kept there (`mmo.mesh_world`), so it can be tried on the live site.
+  The renderer's side is `pencil/mesh-world.ts` (`PencilViewOptions.meshWorld`). The terrain alone and the props alone stay
+  debug flags (`__debug.meshTerrain`, `?meshProps`): both are slower than either whole path.
+- **The loading screen hides the cost.** With the switch on, the raymarched world's program is not made. The first frame
+  waits for the mesh programs and the props' file, and draws with them, so their first draws are where the raymarched
+  world's were. When the file or a program fails, or the file takes longer than 8 s, the raymarched program is compiled after all and
+  the world draws as today. Meshes that come after the first frame (`late`) draw their programs once off screen, and take over, at the next
+  zone's loading screen, never in play.
+- **One file of every prop, `props.bin`** (393 kB, `pnpm bake:props --ship=1`, committed in `assets/models`), instead
+  of a `.glb` a kind. A zone's own kinds would save little (a forest is most of it) and cost a request a kind. It is deflated with its bytes grouped by meaning, as small as
+  meshopt's codec makes it, and the browser inflates it: no decoder and no three.js to ship. The bake still writes `.glb`
+  files for a look in other tools. Both passes' code is a chunk of its own, loaded only with the switch on.
+- **The bake gives a triangle one material** (`tools/bake/prop-mesh.mjs`). Before, a vertex had the SDF's, and a wall
+  next to a roof was painted as roof in half its triangles. Now the vertices are put on the edges (least squares over the tangent planes around them), each
+  triangle takes the material at its middle, borders are doubled vertices that the simplifier keeps, and a corner takes the
+  normal of its own face. The simplifier also weighs the ambient term, or a chimney's dark foot spread over the whole roof.
+  Shingles, bark and windows were always painted per pixel (`mat_*`); they looked flat only where the material was wrong.
+- **What moved, moves in the vertex shader:** the sails, the flames, the reeds, the orb and the shard (`propMove`), by
+  the SDFs' own formulas. No kind was too dear. Their shadows stand at rest.
+- **A mesh is as thick as the march drew it.** The march stops at 0.0016 t + 3 mm from the surface, which is most of a
+  far reed, so the vertex shader pushes each vertex out by that.
+- **Figures' shadows are spheres in the ground's shader again**, the world pass' own loop. P4a's second shadow layer had stair edges
+  and cost a map, a pass and a program. The sun's layer is read with a grain fixed in the world, half a texel wide, so an edge is as rough as a pencil's.
+- **Held frames work on the mesh path.** They did not with mesh props, so standing still would have cost three times as
+  much as today. Depth is cleared to 0, which nothing passes, and to 1 in the dirty tiles; the ground's shader skips the other tiles. The patches and the
+  props are culled to the part of the view that is drawn.
+- **A flush between the ground and the props, on D3D11 only.** With the ground culled to a dozen patches, the 780M's
+  driver took 10 ms more for the props drawn right behind it (15.4 against 5.7 ms a frame in town). The cause is inside
+  the driver and not known; a flush keeps the draws apart. Elsewhere it would split a render pass, so it is not done.
+
+**On main with the switch off** ([performance](performance.md#the-mesh-world-on-main-switch-off-a-mac-and-webkit-issue-338-2026-12-03)):
+
+- **The marched figure is main's again.** P1's fade of the skirt's wave near its axis is now the bake's alone (`BAKE_FIELD` in `humanoid.js`, set by
+  `dev/bake-humanoid.ts` and `dev/bake-models.ts`): the re-baked body has the same geometry, and players' shader did not need to change.
+- **The world target's depth is discarded after the props** (`invalidateFramebuffer`): a tiled GPU (phones, the Macs) wrote it to memory for nothing, 0.8 ms
+  a frame on an M4. Without it standing still was dearer than the raymarched world there.
+- **To leave it on a device** the address needs `?meshworld=0`: the choice is kept. An app opened from the home screen has its own storage, so a choice made in a Safari tab may not reach it.
+
 ## A run stopped when the clock corrected itself (2026-12-03)
 
 The owner, on a phone: after about 30 s of running straight the hero stops for a moment, like a jerk, and runs on. They
@@ -415,6 +459,501 @@ and compares there; it used to take the server's record and drop the drawn offse
 
 **Not done:** a skill's own dash, knockback and the slow walk of a cast are still not predicted; they cost smoothed
 corrections, as before.
+
+## Baked figure meshes: the outline from the silhouette, in the sprite cache's cells (issue 338, 2026-12-03)
+
+P2's outline (hulls pushed out by each surface's curvature, four draws) left ragged dark chunks round a hat's rim,
+breaks on hair and boots and doubled lines by an arm, which a player would see. It is replaced by an outline worked out
+in screen space from each figure's silhouette (`baked/outline.ts`), shared by the humanoid pass and every creature pass.
+The raymarched path stays the default; the mesh path is still the debug flag. Numbers:
+[performance.md](performance.md#baked-figure-meshes-the-outline-from-the-silhouette-issue-338-2026-12-03).
+
+- **A picture of the figure has `minD`.** entities.js draws its contour, its second stroke and its inner lines from
+  how close a ray passed the figure. A pixel's distance to the silhouette, in px, times the size of a px at the figure
+  is that distance in figure units, so the outline draws each figure once (colour, the depth from its centre, its marks
+  and its figure-space x and y, 4 samples a pixel) into a rectangle of a scratch target, finds each edge pixel's point
+  on the silhouette (direction from the coverage's gradient, offset from the coverage) and each step in depth (the
+  inner lines), takes the nearest of them per pixel in two separable passes (rows, then columns), and puts that
+  distance through entities.js's own formulas: the width `w`, the pencil's pressure from `pe`, the soft outer edge, the
+  faint second stroke. A distance to the silhouette is smooth by construction; the hulls, the curvature measured at
+  load and the entity target's stencil are gone (`gl.js`, `renderer.js` and `entities.js` are back to the reference but
+  for one marked hook).
+- **In the sprite cache's cells.** A meshed figure goes into the sprite cache as a raymarched one does: when the cache
+  refreshes its cell, the mesh is drawn and inked into the cell; otherwise the cell is composited as it is. A crowd
+  costs what it costs raymarched, a figure is alone in its cell (no outline over another figure drawn as an inner
+  line), and the outline is worked out once per refresh. A figure the cache draws live (near, large, or past its slots)
+  is drawn the same way into the scratch target and inked onto the entity target in the entity pass. The cache does not
+  bind its atlas to clear a meshed cell: the ink writes every pixel of the cell's box, and on a tiled GPU a bind costs a
+  load and a store of the whole 64 MB atlas.
+- **The scratch target** starts at 1024 x 512 and grows (to 4096 a side) only when a figure does not fit in it; figures
+  are packed on shelves in rounds, the live ones in the last round, which stays for the entity pass.
+- **The lash bends as the SDF's.** Kit 6's weapon is the lash: humanoid.js draws a handle and two capsules through a
+  sagging middle to the tip, which straighten on an attack's crack. P2 turned the whole mesh with the handle, so it drew
+  broken into an angle in an attack where the raymarched one is straight. Each vertex now keeps its place along the
+  nearest of the three segments at rest and turns with that segment; the middle is between the grip's 0.2 and the tip,
+  as humanoid.js has it.
+- **No line round a speck.** A pixel of one part poking through another at a bent joint (kit 6's boot in a walk, for
+  a frame) drew a ring of inner line, a blink the SDF's smooth union never shows. A pixel in front of all four of its
+  neighbours seeds no inner line.
+- **Left:** at 24 m (figures 60 to 70 px high) the mesh's silhouette is about a pixel inside the raymarched one on a
+  hat's rim and its line is lighter at the outer edge (kit 0 a0 ΔE 9.3, kit 6 a2 12.0, IoU 0.96 to 0.97, where P2's
+  hulls, pushed out, passed), so the far turntable does not pass; at 8 and 14 m it does. A 2 px mark where a part pokes
+  through the blotmastiff's body stays (2 px is not a speck to the rule above). The outline's three passes and the resolve are four render passes, about 0.3 ms of the entity pass at 40
+  humanoids on an M4 whatever their size; the whole frame is still less than raymarched. Invalidating the scratch
+  targets (`invalidateFramebuffer`) made it worse on ANGLE Metal and was dropped.
+
+## Baked figure meshes, P2: every humanoid look drawn as meshes (issue 338, 2026-12-02)
+
+Phase P2 of issue 338, the drawing half: every humanoid look of P2's bake drawn from its part meshes behind P1's debug
+flag (`__debug.meshFigures(['humanoid'])`, the compare harness' `figures` path, `shader-bench --meshfigs=1`). The
+raymarched path stays the default. Numbers:
+[performance.md](performance.md#baked-figure-meshes-p2-issue-338-2026-12-02).
+
+- **A rig per archetype, one pass.** `MeshFigurePass` (`baked/figure-pass.ts`) is the same for every archetype and
+  takes a `FigureRig`: its part names, a vertex GLSL `placePart` (where a part goes in the pose drawn), a fragment GLSL
+  (`entPose`, `entSurf`) and `partsOf` (which parts a look wears, or null for the raymarched path). The humanoid's is
+  `baked/humanoid-rig.ts`, its looks P2's `humanoid-looks.ts`, its files P2's four `humanoid-*.glb`. P3 adds its rigs
+  beside it. The pass bins the instances by the run of parts they wear: the parts every figure wears are one run, a
+  look's own parts runs of the figures that wear them.
+- **Covered:** kits 0 to 6 (the townsfolk's dress, kits 1 and 4, too), the three faces, hair styles 0 to 7, cloaks
+  1 to 4 (with a robe's longer cut), the helm (it chooses the parts: no hood, cap or knot), the gear flags (shield,
+  second blade, the `geared` flag that hides the kit's own weapon), the rank's ink and rim, hover, and the worn gear of
+  a player with an outfit, drawn by the gear pass on the meshed figure as on a raymarched one.
+- **Not covered** (drawn, but not as the SDF moves it; every look is drawn as meshes, so no humanoid falls back):
+  the bow's bend while drawing (8 cm of 55 at full draw) and the arrow line between the hands, the lash's crack and
+  its droop turning with the handle. Where a mesh figure's outline falls over another mesh figure it draws in the inner
+  lines' style (the stencil says "figure" there), not as an outline.
+- **The outline from each surface's curvature, four draws.** entities.js draws its contour, its second stroke and its
+  inner lines from how close a ray passes the figure (`minD`) and the contour width `w`. P1 pushed hulls out by fixed
+  fractions of `w`, which gave a hard, even line (six draws). Now each vertex carries its surface's radius of curvature
+  `rho`, the axis it bends least about and how round it is (least over largest curvature), measured on the mesh at
+  load, so the fragment of a hull pushed out of the surface works out `minD` itself: the distance of its ray from a
+  short capsule round the centre of curvature (a ball where the surface is round, drawn out along the axis where it is
+  a limb, a blade or a cord), less `rho`. entities.js's own formulas then give the soft outer edge, the pencil's
+  pressure and the uneven second stroke. Draws: depth (marks the stencil the entity target now has), colour, the
+  inner hull (over the figure: stencil 1), the outline hull (beside it: stencil 0, with the second stroke).
+- **How `rho` is measured.** Edge-wise estimates read radii a quarter too small (the head 0.23 for 0.33), because
+  the bake's outline direction is noisy at this scale. A quadric fitted to the vertex's neighbours two edges away (with
+  linear terms that take up the normal's error) reads the head within 2 %. A flat or hollow side is no large ball: its
+  `rho` is capped at half the part's depth under the vertex (a ray along the fitted normal through a grid of the
+  part's triangles), which removed a dark band that a flat torso side put well clear of the figure. A thin cone (the
+  blade, `rho` 0.02 under a hull 0.055 high, seen obliquely) passes a grazing ray nearest well along it, which the
+  point centre missed (no outline on the blade): hence the axis. The axis is turned to agree with the part's long
+  direction, as the rasterizer blends it across a triangle. All of it runs once at load.
+- **The inner lines' gap.** The inner hull keeps the depth of the surface it was pushed out of and lies behind it by
+  `sqrt(rho w) + 0.5 w`: how far a ray that passed the surface at its line goes before it is 0.5 `w` further from it,
+  where entities.js counts a line. A surface less than that behind another draws none.
+- **The re-bake.** `pnpm bake:humanoid` after the hem fix, with P1's rule for parts a plain `min` joins: the legs
+  (`legL`, `legR` and the tall kits' pair) are baked whole, their own taper from knee to foot (`PartDef.whole`), not
+  cut where the boot or the skirt covers them at rest, so a stride does not open a gap at the boot's shaft. The entity
+  target has a stencil now (`gl.js` depth `'stencil'`, cleared in `entities.js`; vendored edits marked).
+- **Materials in the simplifier.** P2's bake simplified each part on its shape alone and probed the material at the
+  vertices left. A long thin part kept no vertex between its ends, so one end's material ran its length (kit 2's
+  staff white from the orb down to the hand). The simplifier now gets each vertex's material as one weight per
+  material of the part (`SETTINGS.matWeight` 0.01: moving a material across the surface costs as much as 1 cm of shape
+  error), so a border keeps its place and only simplifies along itself. Locking the corners of every triangle across
+  two materials did the same but doubled the blades and the quill and stopped level 1 simplifying them (k0Blade 3166
+  to 6823 triangles, level 1 983 to 5077); the weights keep the totals (59560 to 59623 at level 0). k3Hood's level 1
+  maximum error is 60 mm (a sliver; its p99 is under 10 mm, as every part's).
+- **Level 1 when small on screen.** At level 0 a crowd cost more than the raymarched figures (M4, entity pass GPU ms,
+  raymarched to meshes: 10 figures 1.79 to 2.83, 40 figures 2.05 to 5.96; whole frame at 40, 9.22 to 10.35). The
+  raymarched figures are marched into the sprite cache within a budget of the target's pixels a frame and composited, so
+  their cost barely grows with the crowd; the meshes draw every figure four times every frame. Measured first: drawn
+  scissored to one pixel the four draws cost nearly as much (4.95 of 5.96 ms), and the per-vertex pose and the constant
+  arrays nothing, so the cost is geometry (12k to 14k triangles a figure through the tiler, four times). So the pass
+  now draws a figure less than `level1Across` (300 px) across on the target at the bake's level 1 (a fifth of the
+  triangles, p99 error about 8 mm of a 2.4 bound: within a pixel there), chosen per figure on the CPU from the same
+  measure as the sprite cache and the shader's `vLod`. Both levels are one buffer; a part at level 1 is its own bin.
+  With it the whole frame is at or under the raymarched one at 1, 10 and 40 figures (40: 8.95 to 9.82 ms against 9.28
+  to 10.18 over three runs); the entity pass still costs 0.3 to 0.7 ms more at 40 (2.05 to 2.90 against 1.72 to 2.35),
+  as the meshes shade every figure every frame where the raymarched ones are cached sprites. Accepted (the whole frame
+  is the bar). Tried and worse, not kept: no depth prepass (the colour draw writing depth: 3.38 ms against 2.28, the
+  overdraw shaded), and the inner lines inked once by the stencil instead of depth writes (2.64 against 2.19).
+- **Level 1 takes level 0's curvature, and a hysteresis.** Fitted on level 1's own coarse rings the radii came out
+  larger and the outline drew heavier round the head at 24 m (turn-k0-a0-d24 ΔE 7.14, level 0 3.72). Each level 1
+  vertex now takes its nearest level 0 vertex's curvature at load (ΔE 6.41; setup time unchanged within noise); no ink
+  width or threshold changed. The switch is edge pixels: level 0 against level 1 of one figure, pixels off by more than 32 of 255 are
+  2 % of its picture's dark pixels at 24 m and 4 % at 14 m, mostly along the outline, once a crossing. A figure at level 1 goes back
+  to level 0 only past 1.1 `level1Across` (its level kept on the `PencilEntity`), so a camera shake at the limit does
+  not flicker. `MeshFigures.add` takes the entity for it.
+- **The compare, misses kept.** On 147 cases (every kit's turntable, look axis and pose) 62 pass every default bar,
+  none over chamfer or depth; no threshold was changed. Level 0's misses are the outline: its second stroke draws
+  darker and more broken than the raymarched faint grey, so ΔE (mean colour difference in the coverage) reads 4.1 to
+  5.6 on kit 0's 8 m turntable, where P1's one figure read 0.95 to 1.31. Level 1 misses IoU at 24 m on the coarser
+  silhouette. Both stay open. The harness had no case for kits 1 and 4: it has a short turntable of each now
+  (`OTHER_KITS` in `cases.ts`; the runner sets `eExtra` to the kit asked, with the warden's pencils).
+- **Known differences from the raymarched look** (seen in the compare pictures): dark and light specks along a hood's
+  rim and the shoulders, where a hull's triangle crosses from a round surface to a flat one; an inner line round the
+  hat's white disc and under the hood's brim, where the raymarched look draws a soft shade; the old look clips a long
+  weapon at the figure's bound sphere and the meshes do not; a thin light line along one edge of the staff. At level 1
+  (24 m in the compare) the silhouette is the coarser mesh's, and the outline still a little heavier than level 0's.
+- **`humanoid-sword.glb`** (P1's one figure) is no longer loaded; it stays, as P0b's and P1's tools still write it.
+
+## Baked creatures, pets, drops and arrows drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
+
+The drawing half of P3: the 51 models of the bake (decisions: "Baked creatures, pets and missiles") drawn as instanced
+part meshes in place of the raymarched figure, behind the debug flag `__debug.meshFigures(['creatures'])` (or any
+archetype by name), with P1's six-draw pattern. The raymarched path stays the default, and every figure the meshes do
+not cover stays raymarched. Numbers: [performance.md](performance.md#baked-creatures-drawn-as-meshes-p3-part-2-issue-338-2026-12-02).
+
+- **One pass a model, one program an archetype.** `baked/creature-pass.ts` (`CreatureFigurePass`) is `figure-pass.ts`
+  made rig-driven: the vertex shader runs the archetype's own `entPose()` on the instance floats and the figures' time
+  on twos, then the rig's `partFrame(part, o, b)` (the GLSL the bake placed the parts with), and puts a vertex at
+  `o + b * local`; normals and the outline direction take the cofactor of `b` (a frame may scale or stretch). The
+  fragment shader runs `entPose()` and the archetype's own `entSurf` at the posed figure-space point with the
+  vertex's material (flat: the provoking vertex), so eyes, spots, hatching and a wing's flap follow the pose and a
+  look change reaches both paths, then entities.js's lighting and pencil lays. `baked/figure-set.ts` holds the
+  humanoid's pass and the creature passes in PencilView's one `meshFigures` slot (`PencilView.useMeshFigures` takes
+  one program or a list to warm).
+- **The archetype's GLSL is cut to what each stage reaches** (`baked/glsl-prune.ts`). A figure's `def.glsl` is one text
+  with its pose, SDF and surface, and a vertex shader has no `gl_FragCoord` or derivatives for the surface code
+  to use, so the vertex shader gets `entPose` and `partFrame` and what they call, the fragment shader `entPose` and
+  `entSurf` and what they call, and the SDF is in neither. The prune is a word match over top-level functions, run
+  once when a pass is made.
+- **Rank is drawn** (P1 left it out): the rim and the ink of an elite or a boss (entities.js's, same constants) and a
+  boss's lines 1.35 times as wide. The rank rings (`rank-rings.ts`) are decals of the effect pass, independent of how
+  the figure is drawn: they stay as they are and show under a meshed figure as under a marched one.
+- **The contour lies 1 / k further out for an SDF that returns k times its distance.** Most creatures return
+  `d * 0.85` or `0.9` (the figures' step safety), and the raymarched contour and its half-pixel hit are measured in
+  that scaled distance, so the line is 1 / k wider than the plain `w`. `sdfScale` reads k from the figure's source and
+  the hulls and the half-pixel are divided by it.
+- **Lines on a part that stands out of its own body (the review's ear and arc).** The extra ring on a bristlehog's
+  near ear and the arc on a mastiff's shoulder were not the seams of separate parts but the hulls: the raymarched
+  contour and its inner lines are read from the 3D distance to the *union*, so a ray that grazes an ear and meets the
+  head behind it sees a head that is near and draws nothing, while a hull compares depths along the ray, and the head
+  behind a grazing ray is far in depth. Measured on the real GPU by leaving each of the draws out one at a time. Fixed in
+  three steps: the outline hulls take a depth set-back of 3 `w` (`OUTER_GAP`; the entity target's depth holds the
+  figures only, so it costs nothing against the background), the inner lines' set-back goes from 1.5 to 3 `w`, and a
+  part the SDF blends into its neighbour (`body`, `head`, `shell`, `item` and the wisp's `puff`s: an ear into a head,
+  spikes into a back) draws no inner lines (`BLENDED_PARTS`, a vertex outside the clip volume in that draw). A limb over
+  a body keeps its inner line. Not seams: a wisp's tail (puffs blended with a 0.12 smooth minimum, separate meshes
+  here) shows its crease but no ring.
+- **One material a triangle (the arrow's grey shaft, a pole streaked blue).** The material is read flat; a triangle the
+  simplifier left across two materials took its provoking vertex's whole, and a long one (the arrow's from head to
+  nock) coloured a shaft. `uniformMaterials` gives each triangle the material most of its corners have and copies
+  the others; the arrow is baked with a fifth of the simplifier's error (2 280 triangles, not 196: its materials
+  change along it).
+- **What is covered.** A baked model draws when it has linked, and the monster's `eExtra` is 0 in its two state bits
+  (guard up and burrowed are not baked); a drop's kind picks its model. `'creatures'` is every model but the ones in
+  `RAYMARCHED_ONLY` (`baked/creatures.ts`, with the reason for each): the cragling (its facets depend on the entity
+  seed, baked with seed 0), fifteen figures whose bake leaves large parts of their motion unrigged (the posed
+  error in performance.md), and the last frame (a thin frame and panel: a large flat face takes the normals of its edge
+  vertices, and the boss rim paints it whole). They stay raymarched, and can still be asked for by name. The humanoid,
+  worn gear, story figures, `gear_item` and flat marks are not creatures: raymarched or the gear pass, as before.
+- **Level 1 by size.** The pass holds both levels of the model in one mesh and sorts each frame's figures into two
+  runs: a figure whose bound is under 300 px across on the target draws the bake's level 1 (6 mm, about a sixth of
+  the triangles), else level 0; a slot at level 1 goes back only past 330 px (a camera shake at the limit does not
+  flicker). It is the rule P2's humanoid pass found for the crowd (a crowd's cost is its triangles, drawn six times);
+  the same 300 px. `meshFigures(names, { lod: 0 | 1 })` (the loader and the bench) forces one level.
+- **Compare: the bars were not tuned.** Nothing here moves a threshold. The creatures miss them, mostly on IoU and SSIM,
+  and mostly by the line (below); the numbers and the cases that miss are in performance.md.
+- **Known difference: the line.** The raymarched contour is a soft band that fades from full ink at 0.5 `w` to none at
+  `w` and shows whole on small and thin figures (a wing, an arrow: `w` has a floor of 3 cm, 7 px at 8 m); the hull is a
+  crisp line of the same area. P1's worker is correcting the humanoid's outline model in `figure-pass.ts`; this pass'
+  hulls are copies of the same constants and take the same correction when it lands.
+
+## Baked figure meshes, P1: one figure drawn as meshes (issue 338, 2026-12-02)
+
+Phase P1 of issue 338: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear, rank 0) drawn
+from its baked part meshes in place of the raymarched figure. Debug only: `__debug.meshFigures(['humanoid'])`, the
+compare harness (`--path=figures`) and `shader-bench --meshfigs=1` turn it on; the raymarched path stays the default and every figure the
+meshes do not cover stays raymarched. Numbers: [performance.md](performance.md#baked-figure-meshes-p1-issue-338-2026-12-02).
+
+- **Pass and file.** `packages/renderer-three/src/pencil/baked/figure-pass.ts` (`MeshFigurePass`, the gear pass's
+  template: one instanced draw of every part, the instance floats of the raymarched figure) draws into the entity
+  target after the raymarched figures and the sprite cache. `apps/web/src/features/debug/mesh-figures.ts` loads it,
+  dynamically, from `apps/web/src/assets/models/humanoid-sword.glb` (the P0b proposal's ship location, imported with
+  `?url`; copied there from the bake by hand, shape `5fe1def4fa2c`). No production module imports either.
+- **Placement is SKELETON's code.** The vertex shader runs `basePose()` on the instance floats and the figures' time
+  on twos, as the raymarched figure and the worn gear do, and puts each part in its joint frame (`parts.ts`). No
+  skinning and no blend piece: the parts are closed (the bake caps each inside its neighbour), so a limb turned about
+  its shoulder or knee (the centres of the sleeve's and the leg's round ends) stays closed through the depth test. The
+  one blend is the torso's: chest and hip vertices shear between the hip's and the chest's moves, as the SDF's taper
+  from hip to chest does. A limb stretches along its length as the SDF's taper does; a hand turns with its arm (a
+  sphere, so its look does not change); the boot's shaft follows the shin while its toe stays level. The motion the
+  bake did not see (ponytail, scarf tail, skirt wave) is added where the SDF adds it.
+- **The legs are baked whole.** P0b cut every part where another one covers it at rest (the owner split), which left
+  the leg only the short ring between the skirt and the boot's cuff. The leg's axis ends 6 cm above the foot and the
+  boot's shaft starts at the foot, so a stride lifts the leg out of the shaft, and a cut leg left a gap there (the
+  boot looked tall, the shin missing). entMap joins the legs to the boots and the skirt by a plain `min`, so the bake
+  now gives each leg its own whole taper (`wholeOf` in `apps/web/src/dev/bake-models.ts`: field, bounds, material and
+  normal), and the depth test draws the union in any pose. Parts joined by `smin` (torso, skirt, sleeves) stay cut.
+- **Shading is the SDF figure's.** The fragment shader runs `entPose()` and the humanoid's own `entSurf` (split out
+  of `humanoid.js` as `HUMANOID_POSE` and `HUMANOID_SURF`, so both paths compile the same text) and then entities.js's
+  lighting and pencil lays line for line, writing the same colour and aux (distance, ghost, line) and the same depth
+  (distance over far).
+- **Lines.** The outline is the back faces of a hull pushed out by 0.75 of the raymarched contour width `w` (the gear
+  pass's method), with the SDF's pressure noise. The inner lines (an arm over the chest, the blade over the skirt) are
+  the front faces of a hull pushed out by 0.42 `w` and set back 1.5 `w` from the depth of the surface it was pushed out
+  of, so they show only over a surface well behind. Its own depth would not do: where a part is seen at a grazing
+  angle (the blade pointing at the camera) the pushed-out point lies far nearer along the ray than the surface, and
+  the first try inked the whole blade. The faint second stroke beside the contour (entities.js `again`, from 1.2 `w`
+  to 1.85 `w` where a noise lets it through) is the back of a hull pushed out by 1.75 `w`, held off the outline by
+  one pushed out by 1.275 `w` that writes depth only: six draws in all.
+- **Half a pixel fatter, as the SDF.** The raymarched figure takes a ray within half a pixel of its surface as a hit
+  (`d < 0.5 pix t`), so its body is half a pixel fatter than its SDF and its contour starts there. The mesh body is
+  pushed out by the same half pixel. Near the camera it is a millimetre; at 24 m, where the contour is 1.6 px wide,
+  it is a third of the line, and without it the mesh's far outline was twice as thick (IoU 0.957 to 0.969, ΔE 11 to
+  4.6 on the far turntable).
+- **Level of detail as the sprite cache's.** A figure under about 60 px across gets one shade lay of the two
+  (`sprite-cache.ts` measure, entities.js `vLod`); the vertex shader works out the same size from the humanoid's
+  bound. A meshed figure is never put in the sprite cache: it is cheap to draw every frame.
+- **The hip's 15 mm (P0b) is fixed in the SDF.** The skirt's hem wave now fades out within 2 to 10 cm of the skirt's
+  axis (`humanoid.js`), where `atan` has no direction and the field was not a distance. Hip level 0 went from 14.9 to
+  4.2 mm at worst (p99 3.0 mm). The raymarched look changes only under the skirt, near its axis (since the mesh world went to main the
+  fade is the bake's alone, `BAKE_FIELD`). P2's
+  `humanoid-*.glb` were baked before this (their shape hash covers `entMap`'s source): its drawing half re-bakes them.
+- **Compare: thresholds kept.** On the full kit-0 subset 33 of 40 pass every default bar. SSIM and ink chamfer pass
+  in all 40. IoU misses only at 24 m (a0, a6, a7: 0.9665 to 0.9676), where a one-pixel edge shift on a figure about
+  100 px tall costs about 0.03 while chamfer is 0.013 px and SSIM 0.99. The rest are ΔE, which is not one of the
+  task's bars. The bars were not tuned; the misses are explained in performance.md.
+- **Known differences.** The raymarched figure is cut at its bound sphere (humanoid `boundR` 1.08): mid-swing the
+  sword's last 10 to 15 cm lie outside it and are not drawn; the mesh draws the whole blade. The attack poses still
+  pass the compare (IoU 0.9713 to 0.9720); the bound stays as it is (a wider one marches more pixels for every
+  humanoid). Not built: the rank rim (rank 0 only); level 1 (no level of detail yet: P0b's
+  level 1 of the hip is now 46 mm off, a simplifier artefact to look at before using it); worn gear on a meshed
+  figure (a player with an outfit stays raymarched). A seam vertex is found as one whose normal equals its outline
+  normal (the bake gives a cap its mesh normal); a few surface vertices match too and get the seam's 4 mm depth
+  bias, which does not show.
+
+## Mesh terrain with mesh props: one shadow map for both (issue 338, P4a with P4b, 2026-12-02)
+
+With both debug flags on (`__debug.meshTerrain(true)` and `?meshProps` / `PencilView.setMeshProps(true)`), the mesh
+terrain and the baked props now share one depth buffer and one shadow map, and no program marches a prop SDF. Numbers:
+[performance.md](performance.md#mesh-terrain-with-mesh-props-p4a-with-p4b-issue-338-2026-12-02).
+
+- **The props cast as meshes into the static shadow layer.** `ShadowMaps.propCasters` (set by the terrain pass each
+  frame from `frame.meshProps`) replaces the layer's fullscreen march down to the first prop SDF
+  (`mesh:shadow:props`, 52.9 KB) with `MeshPropsPass.drawCasters`: every loaded prop within the layer's square plus its
+  reach, one level of detail (`CASTER_LEVEL = 1`), drawn instanced with a depth-only program
+  (`mesh:shadow:propmesh`, 0.3 KB). The instances are gathered on the first strip of a rebuild, into the pass'
+  growth-only arrays. Turning the props flag on or off rebuilds the whole layer.
+- **The props read the map.** The props pass gets a variant (`props:<quality>:map`, `SHADOW_MAP 1`) whose fragment
+  shader takes the terrain's `mapShadow` (the same 13 taps, a normal offset of 0.08) instead of the terrain's
+  `groundShadow` only, so a prop is shaded by the other props, by itself and by the figures' dynamic layer. Until that
+  variant links the plain one draws.
+- **One depth buffer.** With mesh props the terrain pass draws the ground into the world target's depth buffer, then
+  a fullscreen sky and sea pass (`mesh:sky`, 16.5 KB, the world pass' sky and water code behind the ground's depth)
+  instead of the prop march (`mesh:props:*`, 64 KB), and the props draw on top with the depth test. Depth is distance
+  over `frame.far` on both sides; the sea writes its own depth, so a prop stands in the water.
+- **No prop SDF in a world program.** While the terrain pass links, the renderer falls back to the plain world
+  pass (prop SDFs, held frames as before) rather than to `world:<quality>:mesh` (74 KB, the prop SDFs kept for
+  `shadowMarch`), so with both flags on that program is never built. That is how the prop SDFs leave the shadow march
+  here: the march itself is gone. P4b's mesh world program stays for the props flag alone.
+- **Result on the M4:** a whole frame in town is 18 to 20 % shorter than with both flags off standing (6.9 against
+  8.5 ms) and 9 to 10 % shorter walking fast (the static layer's rebuilds).
+  A miss remains: the first frame with a cold Metal cache still freezes about 0.4 s longer than the raymarched one
+  (the first draws of the ground, sky, props and their shadow programs); a ship version draws them once behind the
+  loading screen.
+
+## Mesh terrain and a sun shadow map, behind a debug flag (issue 338, P4a, 2026-12-02)
+
+Phase P4a of issue 338: the ground drawn as chunked meshes, and the sun's shadow read from a shadow map instead of
+marched towards the sun, both behind `__debug.meshTerrain(true)` (`PencilView.meshTerrain`, independent of the figure
+work). The raymarched world pass stays the default and is unchanged. Numbers:
+[performance.md](performance.md#mesh-terrain-p4a-issue-338-2026-12-02).
+
+- **Where:** `packages/renderer-three/src/pencil/terrain-mesh/` (`pass.ts` the pass, `lod.ts` the patches,
+  `shadow-map.ts` the two shadow layers, `shaders.ts`). The vendored renderer gets one hook, `worldAlt` (renderer.js,
+  a `brushwild-online:` comment): when it is set and its programs are linked it draws the world target instead of
+  `WorldPass`; until then the world pass draws, so turning the flag on never shows a blank frame. The vendored
+  `terrain` chunk is split in three (`terrain-tex`, `terrain-cells`, `terrain`), so the mesh shaders take the height
+  field and the prop cells without the march loops; `terrain` includes both and world.js sees the same source.
+- **The ground is CDLOD** (Strugar 2009): a quadtree over the view circle, one 16 × 16 instanced grid patch per node,
+  three levels (1, 2 and 4 m spacing; ranges 48, 96 and 192 m), vertices morphing onto the coarser grid over the last
+  quarter of their level's range, skirts against cracks. Patches are sorted front to back; back faces are culled (the
+  fragment writes its depth, so there is no early depth test and a hill's far side was shaded for nothing). The same
+  height texture feeds the dungeon floor, so a dungeon needs nothing of its own. The "two ground chunks a frame" budget
+  is the chunk loader's and is unchanged: the patches read the height texture, they hold no copy of it.
+- **The pixel is the raymarched one, not the mesh's.** A grid of 1 m cannot hold the pavers' joints or a wall's face,
+  and the paper grain (oSheet) and the pen width depend on the distance along the ray. So each vertex is lifted to the
+  highest height around it, and the fragment walks on from the raster hit to the contour the world pass' march stops at
+  (`above < 0.0016 t + 0.003`, a few steps, five bisections, a secant step) and shades that point with the world pass'
+  own `groundSurf`. A first version refined onto the true surface instead (Newton steps): the joints and the grain moved
+  by a pixel everywhere, and the dungeon's walls broke into bands where Newton did not converge.
+- **Props stay SDFs until P4b.** A second, fullscreen pass marches only the props, from the camera to the ground's
+  depth, and draws the sky and the sea where no ground was drawn (their code is the world pass').
+- **One shadow map around the player, in two layers seen along the sun.** A static layer (the terrain's level-0
+  patches and the props, a march down along the sun to the first prop), 2048² at High over the view circle and 16 m,
+  rebuilt into a second texture a quarter per frame once the player moved 8 m, the sun turned or chunks came, then
+  swapped; and a dynamic layer, 1024² over the figures' shadow spheres near the player, drawn each frame they are there
+  (`casterDraws` lets P1's meshes draw themselves into it instead). The pencil look keeps the world pass' penumbra:
+  `mapShadow` takes 13 taps in two rings and returns `min(k · ring / depth gap)` like `shadowMarch`'s `k · h / t`.
+- **Not done: it is not faster on the M4 yet.** With props still marched per pixel, the mesh path is about 6 % slower a
+  whole frame in town than the raymarched pass; without the props pass it is 28 % faster, so the gain comes with P4b
+  (with P4b's mesh props as well: 18 to 20 % faster, the section above).
+  Turning the flag on also freezes once for about 0.6 s on the M4 (the first draws of five new programs). Tried and
+  dropped: skipping the dynamic layer's taps away from the casters (no gain, 0.5 % of pixels changed).
+- **The compare harness** gets a dungeon view (a crypt floor) and named mesh paths: `--path=terrain` compares the views
+  with the flag on.
+
+## Props baked to instanced meshes, behind a debug flag (issue 338, P4b, 2026-12-02)
+
+Phase P4b of issue 338: the 34 prop SDFs baked offline and drawn as instanced meshes. The SDF props stay the default;
+the flag is `?meshProps` (needs `VITE_DEBUG_TOOLS=1`) or `PencilView.setMeshProps`. Numbers, compare results and the
+list of what is missing: [performance.md](performance.md#props-baked-to-instanced-meshes-p4b-issue-338-2026-12-02).
+
+- **Bake: P0b's pipeline, a new driver.** `pnpm bake:props` (`apps/web/tools/bake-props.mjs`, page `bake-props.html`,
+  `src/dev/bake-props.ts`, shared `bake-gl.ts` and `tools/bake/mesh-util.mjs`) evaluates each prop's own `propSdf` in a
+  GPU voxel grid, Surface Nets, three levels of detail by meshopt, a probe for normals, the SDF's material and the
+  "open" term (the world pass' ao for a prop), quantized and meshopt-compressed into one `.glb` a kind, written to
+  `.local/bake/props/` (gitignored; `.local/bake/models/` for the figures). The rest pose has `uTime` stripped.
+- **Triangle budget:** every level's simplifier error is a share of the prop's size, times `SETTINGS.lodScale[kind]`
+  (the willow takes 2.4: its ripples cost 2 to 3 times any other kind's triangles for no visible gain). The bake drops
+  shells smaller than 2.5 voxels (`dropIslands`) and reports the crease share; the owner's "tiny contour lines" were
+  neither (performance.md).
+- **Per-instance variation is an attribute, not a mesh, wherever the SDF only varies by parameters.** Scale and turn are
+  instance attributes, so are tint and the sway phase. Seed and palette change the shape on some kinds (tree,
+  bush, rock, willow, cairn ...), so those kinds carry 2 or 3 variants and an instance picks the nearest by seed or
+  palette (`pickVariant`). One variant for the kinds that only scale.
+- **Drawing: its own pass in its own module** (`pencil/mesh-props/pass.ts`), so it composes with P4a. A depth pre-pass,
+  then colour with LEQUAL, into the world pass' MRTs (so the ink post pass and the paper pass work unchanged). The
+  material code is the world's own: `mesh-props/shade.ts` takes the `props` chunk's `mat_*` functions and cuts the
+  `sdf_*` ones. The hook in the vendored files is small: a `PROP_MESH` define in `passes/world.js` and `terrain.js`
+  (the march does the ground only and writes `gl_FragDepth`, and its step formula was fixed so the ground is found), a
+  `frame.meshProps` call after the world pass in `renderer.js`, and a depth buffer on the world target. Everything else
+  is outside `vendor/`.
+- **LOD** is picked per instance by projected pixel error; culling is per chunk, then per cell, in growth-only instance
+  arrays (no allocation in the frame).
+- **Missing on purpose** (each listed in performance.md): no inked hull, no prop shadows (P4a's shadow map), flat
+  per-vertex material, the animated kinds at rest, and the world shader still holding the SDFs for its shadow march, so
+  its link time did not fall. With the mesh terrain on as well, the props cast and receive the shadow map and no
+  world program holds the SDFs ("Mesh terrain with mesh props", above).
+- **Debug only:** the flag, the `/bake/` dev route (`src/dev/serve-bake.ts`, `apply: 'serve'`) and the compare cases are
+  not in a production build. Shipping would mean committing the `.glb` files like P0b proposes and loading by kind.
+- **The owner's rule:** every gitignored output goes under `.local/`, so `.bake/` is gone from `.gitignore`.
+
+## Baked humanoid looks: every kit, hair style and cloak as parts (issue 338, P2 part 1, 2026-12-02)
+
+Phase P2 of issue 338, the bake half: every humanoid look baked into part meshes, as the issue's "Look variants" says
+(separate part meshes plus per-instance material values, never a mesh per combination). Nothing draws them yet: P1's
+one-figure path has not merged, so the drawing half of P2 waits for it. Numbers:
+[performance.md](performance.md#baked-humanoid-looks-p2-part-1-issue-338-2026-12-02).
+
+- **58 parts in four files**, `apps/web/src/assets/models/humanoid-{body,hair,kits,cloaks}.glb` (meshopt, quantized, P0b's
+  format, 768 KB; a zone loads `body` first and the others for the looks it has). `pnpm bake:humanoid`
+  (`apps/web/tools/bake-humanoid.mjs`, the GPU half `apps/web/src/dev/bake-humanoid.ts`, the part table
+  `apps/web/src/dev/bake/humanoid-parts.ts`). The files are shipped like P0b proposed: committed, hash-named by Vite's
+  `?url` import when the drawing path imports them. They were written by `--ship=1`.
+- **A part is cut out of the game's own `entMap`, three ways.** The page rewrites `entMap`'s source so each material
+  term also asks for a bit of a mask (it throws if the source no longer has the 13 terms it expects); a part is a
+  configuration (kit, `eSpare`, material mask), optionally a second configuration cut away (`max(a, -b)`: the
+  Glossator's quill out of the wood it shares with the strap and satchel), and a condition for where it is (a strap from
+  chest to hip is two halves that overlap, each on its own joint; the hood is the blend with the mantle above a plane).
+  Hair, cloaks and props are each the **part's own solid**, which overlaps the body: the union of meshes draws what the
+  SDF's `min` draws. Only the body is partitioned (a point belongs to its nearest term, a cap inside the figure), and it
+  is partitioned **without** the variants, so a part does not depend on what the others wear.
+- **The body has three configurations** (kit 0, a short skirt and short boots; kit 2, a robe; kit 3, tall boots). Head,
+  chest, arms and hands are one part each; a robe has its own hip; the tall boots their own legs and feet. The short legs
+  and feet serve the robe too: what shows of them under a robe also shows without it (the look check confirms it).
+- **Hair is 11 meshes**: styles 1, 2, 4 to 7, style 0 in three forms (the tuft, the Warden's ponytail, no tuft under the
+  Glossator's cap) and style 3 with and without its knot (put away under a helm). **Cloaks are 7**: cuts 1 to 4, and the
+  long cuts again for a robe (the back is longer). Faces, the pencil colours (`eColA/B/C` by material id), the belt, hem
+  and hair streaks are the shading's, from the material id and the position: no mesh. A helm is no mesh either: it
+  chooses which parts are drawn (no hood, cap or knot), and the gear pass already draws helms as meshes.
+- **The look table is `packages/renderer-three/src/pencil/baked/humanoid-looks.ts`** (`humanoidLookParts`): the one place
+  that knows which parts a look wears. It allocates once per look and is cached. `bake:humanoid` fails on a part name the
+  files lack and checks the table: for 68 looks it compares the parts it names with the SDF figure of that look, both
+  ways (coverage of the figure's surface by triangles, and the meshes' own points outside the figure). Worst gap 7.5 mm
+  at level 0, p99 at most 2.6 mm.
+- **Shown by the check and kept as it is:** the hips are 12 mm outside the figure at worst, as P0b found (the skirt's
+  hem wave on its axis); the string of the bow is baked straight with `_CORD` 1 (the cord marker of the gear layout; the
+  reader now reads it), to be stretched to the drawing hand by the vertex shader as the gear pass does.
+- **Rest pose only.** Shapes that follow the pose in the SDF are baked at rest and the drawing path has to follow them:
+  the cloak (its centre line between the shoulders and the hem, `cloakHem`), the scarf's tail, style 2's ponytail, the
+  hem wave, the bow's string, the Tamer's lash. A cloak is a sheet sheared by height, so the vertex shader can place it
+  exactly from the same `cloakHem`; the others are small. The compare harness decides which need more.
+- **Left and right are baked apart** (P0b did too): mirroring one side would save about a quarter of `body`.
+  Not done, because the right parts differ slightly where the cap meets a neighbour.
+- **Not done: dropping triangles hidden inside other parts.** Hair is a closed dome over the head, and every body part
+  has a cap; about a third of the triangles of those parts are never seen. Dropping them leaves the inverted hull open
+  inside the figure, which needs the drawing path to test it, so it waits for P1.
+
+## Baked creatures, pets and missiles: a rig table per archetype (issue 338, P3 part 1, 2026-12-02)
+
+Phase P3 of issue 338, the bake half: the critters, the arrow, the tamer's pets and the monster and boss figures are
+baked into rigid part meshes (`pnpm bake:creatures`). Nothing draws them yet (P1's pattern, and P1 is not on the base).
+Numbers: [performance.md](performance.md#baked-creatures-pets-and-missiles-p3-part-1-issue-338-2026-12-02).
+
+- **A rig says where each part is, in the archetype's own GLSL.** `packages/renderer-three/src/pencil/baked/rig.ts`
+  (types, the helpers `swing` and `limbFrame`) and `baked/rigs/{critters,pets,missiles,variety}.ts`. A rig names the
+  parts of one archetype and writes `partFrame(part, o, b)` (an affine frame: the point is at `o + b * local`) with the
+  archetype's pose globals (`sHop`, `bBob`, `cStomp`, ...), plus `ownerOf(p, mat, d)`, which part owns a point of the
+  figure at rest. The bake page appends both to the archetype's GLSL (not a copy of it); the drawing phase will append
+  `partFrame` to a vertex shader the same way, so a pose is the SDF's pose by construction, as the gear pass does
+  from `SKELETON`. Where a part moves the way the SDF moves it, the frame is exact: a hop or bob is a translation, a
+  squash a scale of the basis (a scaled ellipsoid is an ellipsoid), a turned wing a rotation (`p.xy = rot2(a) * p.xy`
+  becomes the transpose), a leg or arm from a hip to a foot a `swing` that turns and stretches it.
+- **No skinning.** The humanoid's smooth joints were left to P1 / P2. Here a smooth minimum between two parts that move
+  against each other (the wisp's tail puffs and core, a mastiff's legs and body, a boar's head and neck) is cut at the
+  nearest-term boundary, so the meshes meet in a crease and a cap hidden inside the neighbour at rest. A cap can
+  show when the parts move far (a head dipping 0.17 m, a snapping claw): the bake measures it (`poke`).
+- **Honest about what is not rigid.** Each rig lists what stays at its rest shape (`still`), and the bake checks every
+  rig against the SDF under seven poses (idle, two walk phases, attack, cast, hurt, lunge): the level 0 vertices are
+  placed by the part frames and the SDF probed there (`out`: how far a vertex floats off the posed surface; vertices
+  inside the posed figure are hidden by what covers them). The thirty-one variety figures share one rig (body by
+  `xf`, legs from `legs2` / `legs4`, wings for wickmoth and midge, the arms and hands of nine bosses, two bosses'
+  heads, the lantern mother's lights); the clock-driven flames, drips and the figures that write their legs out by hand
+  stay in the body, and the table says by how much that costs.
+- **Variants are per-instance values.** The three pencils (`eColA..C`) pick colour by the vertex's material id,
+  `scale` is the instance's, rank rides in the flags. The ink, hatching and eyes are `entSurf`'s: run unchanged in the
+  fragment shader on the posed figure-space position, they follow the pose too (proposed, not built). Three
+  things are *shape* and not instance values: the **drop's kind** (`eExtra` 0 to 8: coin, sack, flask, gem, blade,
+  mace, armor, ring, shield) is nine small models (`drop-<kind>.glb`); the **cragling's facets** depend on the seed
+  (`eLook.x`), baked with seed 0; a monster's **guard plate and burrow mound** (`eExtra` bits) are not baked.
+- **Stay as they are (not baked), and why.**
+  - *Rank rings* (`rank-rings.ts`): flat ground decals of the effect pass, a ring of inked strokes, no program of their
+    own, at most 32 a frame: nothing to gain from a mesh.
+  - *Drop beams* (`drop-beams.ts`) and the *skill missiles and bolts* of the effect pass (`pencil-fx.ts`,
+    `skill-vfx.ts`): glow and screen-space marks in the particle shader.
+  - *The arrow* is the only archetype of `missiles.js`, and it is baked (2 280 triangles after the review's fix).
+  - *Worn gear* (`gear/`): already meshes. *Story marks and objects*, props: P4.
+- **Files.** Shipped: `apps/web/src/assets/models/<name>.glb`, one per archetype (the format of P0b: quantized,
+  `EXT_meshopt_compression`; node extras hold the part, level, rest frame and the rig's `moves` and `still`). Run
+  outputs (plain .glb for tools without meshopt, `bake.json`, `bake.md`) go to `.local/bake-creatures`. The driver,
+  `apps/web/tools/bake-creatures.mjs`, and its page `apps/web/src/dev/bake-creatures.ts` are `bake-models` made to take
+  any rig; they were written as files of their own while P4b generalises `bake-models`, and can be folded into it then.
+  Their one change to a shared file: `surface-nets.mjs` takes an optional `farSteps` (the skip of cells far outside
+  assumes a field that does not overestimate the distance; lumps, cones and ellipsoids do, so those parts run
+  without it).
+- **A surface error in the field's own slope.** The humanoid's error was `|d|` at the mesh (its slope is about 1).
+  Some creature terms are scaled (`d * 0.85`, a cap `* 0.68`), so here the error is `|d|` over the field's slope (the
+  gradient's length, from the same four taps as the normal, at least 0.25): the distance to the surface to first order.
+
+## Baked figure meshes: the P0b prototype and its file format (issue 338, 2026-12-02)
+
+Phase P0b of issue 338: can the figure SDFs be baked offline into small rigid part meshes? A prototype only: nothing
+draws them yet (P1 places the parts from `SKELETON`). Numbers: [performance.md](performance.md#baked-figure-meshes-p0b-issue-338-2026-12-02).
+
+- **The bake runs the game's own SDF on the GPU.** `pnpm bake:models` (`apps/web/tools/bake-models.mjs`) drives a dev
+  page (`apps/web/src/dev/bake-models.ts`, not in the build) in headless Chrome: the page compiles `entMap` from
+  `vendor/gfx/archetypes/humanoid.js` (not a copy), evaluates it on a voxel grid per part in the part's joint-local
+  space, and probes it for normals, materials and the error check. Node runs Surface Nets (`tools/bake/surface-nets.mjs`,
+  written fresh) and meshoptimizer's simplifier (error-driven, absolute error 1.5 mm for level 0, 6 mm for level 1).
+- **One rigid part per SKELETON joint**: head, chest, hip, arms, hands, legs, feet, blade. A part owns the figure's
+  points whose nearest SDF term is its own; inside another part's region its field is a small positive sentinel, so
+  each part is a closed mesh with a cap where it meets its neighbour (hidden inside the figure at rest).
+- **Vertex layout is the gear pass's** (`gear/mesh.ts` `VERTEX_FLOATS`): position, normal (the SDF's gradient; on caps
+  the mesh normal), `_OUTLINE` (the area-weighted mesh normal, continuous so the hull does not crack), `_MATERIAL`,
+  `_LIMB`. `packages/renderer-three/src/pencil/baked/model.ts` reads both file forms into it.
+- **Format: `.glb`, quantized and `EXT_meshopt_compression`.** Measured against a raw custom binary of the same arrays
+  (zero decode). First visit, over Chrome's network emulation, the glb is 30 to 45 % faster per model (233 against 419
+  ms at 5 Mbit/s, 93 against 136 ms at 20 Mbit/s, 25 against 33 ms at 100 Mbit/s, both brotli) and 2.4 times smaller
+  (87 KB against 204 KB brotli; 164 KB against 436 KB without transport compression, so it does not depend on the host
+  compressing `model/gltf-binary`). Raw wins only when the bytes are already local: about 1.2 ms of meshopt decode per
+  model on an M4 (a phone maybe 4 times that), plus 10 to 15 ms once for the decoder's WebAssembly. The first visit
+  gap is far past the 20 % / 5 ms rule, so .glb; Blender and other tools also open it.
+- **Proposed for P1, not built:** keep the decode off the zone load by caching the decoded arrays in the raw layout
+  (Cache API or IndexedDB, keyed by the file's hash) after the first decode, and decode in the worker.
+- **Proposed ship location and cache-busting, not built:** the baked `.glb` files committed under
+  `apps/web/src/assets/models/<archetype>-<look>.glb` and imported with `?url`, so Vite puts a content hash in the name
+  and `/assets/*` already has `immutable` caching (`public/_headers`). The bake needs a GPU and Chrome, so it does not
+  run in CI; each file's root node carries `shapeHash` (SDF source, part table, look and bake settings), and a cheap
+  `pnpm check` step would fail when the hash no longer matches the current SDF, so a stale model cannot ship.
+- **Known error: the hip.** Its level 0 is 15 mm off at worst (p99 10 mm, every other part 2.5 to 3.8 mm). The skirt's
+  hem wave uses `atan(sp.x, sp.z)`, which has no direction on the skirt's axis, so near the underside centre the SDF
+  is not a distance there and the check reads the field, not the mesh. A fix belongs in the SDF (or a mask) if P1 sees it.
+  P1 fixed it in the SDF (4.2 mm, see the P1 entry above).
 
 ## Sound in the iPhone home-screen app (2026-12-02)
 

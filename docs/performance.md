@@ -92,6 +92,248 @@ longer one drawn step was than its time asks.
 - A real phone: its GPU, its heat and its worker's speed. The page's throttle does not reach the worker.
 - Whether the live server is late: `game_ticks_dropped_total` on the game node counts it.
 
+## The mesh world on main: switch off, a Mac and WebKit (issue 338, 2026-12-03)
+
+**Machine:** Mac mini (Apple M4, 16 GB, macOS 15.5), mains power, Chrome 157.0.8103.81 (ANGLE Metal) headed, Playwright's WebKit 27.2; other
+agents' sessions open (load average 2 to 3). **No phone was measured, nor Safari itself** (its remote automation was not turned on).
+
+### Switch off: the same as main
+
+`main` at `3797f6f5` against the branch, production builds and one Chrome:
+
+- **Requests:** no `props.bin`, `.glb` or mesh code is fetched at the title: 17 requests on both.
+- **JS:** 2.9 kB gzip more is always loaded (596.2 → 599.1 kB): the switch and the renderer's hooks. The mesh passes (20.5 kB) are chunks of their own.
+- **Shaders:** of 62 different sources the page compiles, 60 are `main`'s but for comments. The other two are the world program's: a define
+  (`PROP_MESH 0`), branches it turns off, and one function moved.
+- **Pictures:** 84 raymarched views (14 scenes, day and night, High and Low, 64 humanoids of every kit, hair, cloak and face, every creature): 1 pixel
+  differs in all of them, and 1 pixel between two runs of `main`.
+- **`pnpm perf:bench`**, 60 s a scene, twice. Every window of all four runs is 60 fps with no frame over 50 ms. The first pair
+  (`main`, then the branch, each in its own folder) **flagged a regression**: Chrome's CPU in auto/field 16.7 → 27.3 % of a core, and 2 to 11 points more in all
+  six windows. The second pair (the branch first, both in one folder) did not show it: -3.1 to +0.4 points, nothing flagged. The same commit gave 27.3
+  and 15.0 %, so the first is put down to the run; its cause was not found.
+
+| Second pair | Scene | frame p99 ms | GPU busy % | Chrome CPU % of a core |
+| ----------- | ----- | ------------ | ---------- | ---------------------- |
+| low | town | 18.97 → 18.63 | 44.3 → 43.1 | 25.0 → 22.5 |
+| low | field | 18.51 → 18.29 | 49.9 → 49.1 | 16.2 → 16.6 |
+| low | boss | 18.58 → 18.48 | 67.9 → 65.6 | 31.9 → 32.1 |
+| auto | town | 18.63 → 18.60 | 90.2 → 92.3 | 15.3 → 13.4 |
+| auto | field | 18.26 → 18.47 | 87.2 → 86.2 | 16.4 → 15.0 |
+| auto | boss | 18.59 → 18.42 | 92.3 → 91.3 | 33.1 → 30.0 |
+
+### Switch on: frame time on the M4
+
+The scenes and method of the section below, ms a whole frame back to back, median of 8 rounds (6 at the phone sizes and in WebKit).
+
+**The depth is no longer stored.** On a tiled GPU the world target's depth was written to memory each frame and never read. Discarding it took standing at
+High from 3.13 to 2.31 ms in town and 3.31 to 2.42 ms in the dungeon (raymarched 2.67 and 2.49): before it, standing was 18 and 33 % dearer than today.
+
+Chrome, 1600 x 900 at ratio 1:
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 2.67 → 2.32 | -13 % | 8.10 → 6.08 | -25 % |
+| forest | High | 3.33 → 2.63 | -21 % | 11.20 → 6.88 | -39 % |
+| birches | High | 3.44 → 3.66 | +6 % | 12.52 → 9.67 | -23 % |
+| dungeon | High | 2.49 → 2.40 | -4 % | 6.12 → 6.35 | +4 % |
+| town | Low | 2.04 → 1.96 | -4 % | 4.20 → 3.63 | -14 % |
+| forest | Low | 2.39 → 2.15 | -10 % | 5.67 → 4.48 | -21 % |
+| birches | Low | 2.54 → 2.50 | -1 % | 5.99 → 5.36 | -11 % |
+| dungeon | Low | 2.07 → 2.06 | -1 % | 3.98 → 4.12 | +4 % |
+
+Chrome, a phone's size upright, 390 x 797 at ratio 3 (the canvas is capped at 2 at High and 1 at Low):
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 1.89 → 1.91 | +1 % | 3.38 → 2.99 | -12 % |
+| forest | High | 2.21 → 2.01 | -9 % | 4.58 → 3.63 | -21 % |
+| birches | High | 7.79 → 7.65 | -2 % | 6.04 → 5.43 | -10 % |
+| dungeon | High | 1.96 → 2.01 | +2 % | 3.18 → 3.26 | +3 % |
+| town | Low | 0.76 → 0.75 | -2 % | 1.28 → 1.15 | -10 % |
+| forest | Low | 0.86 → 0.80 | -7 % | 1.66 → 1.36 | -18 % |
+| birches | Low | 1.28 → 1.21 | -5 % | 1.70 → 1.63 | -4 % |
+| dungeon | Low | 0.78 → 0.78 | +1 % | 1.13 → 1.18 | +4 % |
+
+Chrome, sideways, 844 x 390 at ratio 3:
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 1.91 → 1.88 | -2 % | 3.69 → 3.32 | -10 % |
+| forest | High | 2.31 → 2.13 | -8 % | 5.12 → 3.96 | -23 % |
+| birches | High | 2.17 → 2.18 | +0 % | 5.36 → 4.71 | -12 % |
+| dungeon | High | 1.89 → 1.96 | +4 % | 3.52 → 3.63 | +3 % |
+| town | Low | 0.83 → 0.79 | -6 % | 1.40 → 1.26 | -10 % |
+| forest | Low | 0.98 → 0.85 | -13 % | 1.83 → 1.46 | -20 % |
+| birches | Low | 0.91 → 0.89 | -2 % | 2.01 → 1.88 | -7 % |
+| dungeon | Low | 0.80 → 0.79 | -2 % | 1.38 → 1.34 | -3 % |
+
+WebKit, 1280 x 720 at ratio 1:
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 1.85 → 1.66 | -10 % | 5.40 → 4.08 | -24 % |
+| forest | High | 2.34 → 1.86 | -21 % | 7.53 → 4.74 | -37 % |
+| birches | High | 2.38 → 2.42 | +2 % | 8.46 → 6.66 | -21 % |
+| dungeon | High | 1.76 → 1.73 | -2 % | 4.14 → 4.34 | +5 % |
+| town | Low | 1.45 → 1.37 | -6 % | 2.83 → 2.58 | -9 % |
+| forest | Low | 1.71 → 1.52 | -11 % | 3.88 → 3.16 | -19 % |
+| birches | Low | 1.74 → 1.77 | +2 % | 4.12 → 3.78 | -8 % |
+| dungeon | Low | 1.49 → 1.47 | -1 % | 2.77 → 2.90 | +5 % |
+
+**Misses:** a dungeon gains nothing and costs 3 to 5 % more when running in most rows; standing in the birches at High costs 6 %. At a
+phone's size the gain is 4 to 23 % when running outdoors, less than on a large screen. Upright at High in the birches neither world held its frames (too many dirty tiles).
+
+**Cold start** (5 runs, a new profile and salted shaders each, ms to the first frame on the screen, median): High 443 raymarched, 446 meshes; Low 435 and
+449. No difference on a Mac.
+
+### Switch on: in the game
+
+`E2E_WEB=build pnpm e2e mesh-world` (12 zone changes, then Graphics Auto; debug servers), all passed:
+
+| Browser, screen | GL memory, laps 1 to 4 | Auto settles at | Steps in play after it |
+| --- | --- | --- | --- |
+| Chrome 1280 x 720 (vite dev) | 47.4 MB, level | 0.95 after 7.9 s | 0 |
+| Chrome 1280 x 720, raymarched | 37.4 MB, level | 0.95 after 7.7 s | 0 |
+| WebKit 1280 x 720 | 47.4 MB, level | 0.90 after 6.3 s | 0 |
+| WebKit 1280 x 720, raymarched | 37.4 MB, level | 0.80 after 2.9 s | 0 |
+| Chrome 844 x 390 at 3 | 23.5 MB, level | 0.80 after 6.3 s | 0 |
+| WebKit 390 x 797 at 3 | 22.7 MB, level | 0.80 after 6.4 s | 0 |
+| WebKit 844 x 390 at 3 | 23.5 MB, level | 0.80 after 6.3 s | 0 |
+
+The memory is what the page asked of WebGL (textures, renderbuffers, buffers), not the process' own; the object counts are level too. 60 frames a second at Low, standing and
+running, in each WebKit run and the Chrome phone run. Auto resizes the world targets 2 to 5 times in the 8 s it settles, as it does with the raymarched world.
+
+**A trap:** a headed WebKit window falls to 30 frames a second after about 40 s, with either world (they were switched in turn in one page), and Auto then steps down to 0.45.
+Headless it stays at 60. The numbers above are headless for WebKit.
+
+### WebKit: programs, pictures, failures
+
+- Every program compiles and links, no GL error in 14 scenes, day and night, High and Low. The 112 pictures (both worlds) equal Chrome's: 28 pixels differ, by 1 of 255.
+- On the production build in WebKit and Chrome: a missing `props.bin`, a broken one, a shader that does not compile, no `DecompressionStream` (iOS before 16.4) and a file 12 s late each end in the
+  raymarched world. A lost context shows the notice with Reload.
+
+### What the shaders ask of a phone (read and counted, not run)
+
+| | Used at most by a mesh program | WebGL2 guarantees |
+| --- | ---: | ---: |
+| Texture units, fragment | 4 | 16 |
+| Texture units, vertex | 1 | 16 |
+| Varyings (vectors) | 7 | 15 |
+| Uniform vectors in a program | 79 | 224 fragment, 256 vertex |
+| Attributes | 5 | 16 |
+| Draw buffers | 4 | 4 |
+
+- **Precision:** no `mediump` or `lowp` in any shader; every one starts with `highp` for float, int and `sampler2D`. So nothing is worked out in 16 bits on a phone.
+- **Formats:** the mesh path adds `DEPTH_COMPONENT32F` textures read with NEAREST and a `DEPTH_COMPONENT24` renderbuffer, both guaranteed. Its colour targets are the raymarched world's.
+- **Where a phone may still differ:** the four colour targets are 48 bytes a pixel, so an Adreno or Mali splits the picture into more tiles, and geometry (which the raymarched world
+  does not have) is worked through for each; the ground writes its own depth, so no GPU can skip hidden ground; the props' depth draw and colour draw must give the same depth
+  (`invariant gl_Position` asks for it), or props flicker; a second depth buffer and shadow maps take 8 MB more at Low, 32 MB at High.
+
+## The mesh world as a production path (issue 338, 2026-12-03)
+
+The mesh terrain with the mesh props behind one switch, off by default
+([decisions](decisions.md#the-mesh-world-is-one-production-switch-off-by-default-issue-338-p4-2026-12-03)), against the raymarched world.
+**Machine:** GEEKOM, Ryzen 9 8945HS, Radeon 780M, Windows 11, Chrome 158 headed, ANGLE D3D11, 1600 x 900 at ratio 1. Nothing
+else was measured: not the M4, a phone or Graphics Auto. **Method:** `apps/web/tools/world-bench.mjs`. The numbers in this section
+were taken before one last change of two lines to the props' shading (a side turned from the sun); the pictures and the compare after it.
+
+### Frame time (`--time=6`, ms a whole frame, back to back, median of 6 rounds of 120 frames, the paths in turn in one page)
+
+Standing is as in play: held frames, which redraw about a quarter of the world. Running is 5.4 m/s, every frame whole. "Birches" is the densest
+forest found (about 200 props in view). The largest spread of a path's rounds was 0.5 ms (birches running at Low 1.6).
+
+| Place   | Graphics | Standing: raymarched | meshes |  diff | Running: raymarched | meshes |   diff |
+| ------- | -------- | -------------------: | -----: | ----: | ------------------: | -----: | -----: |
+| town    | High     |                 3.32 |   2.95 | -11 % |               10.15 |   6.78 |  -33 % |
+| forest  | High     |                 3.89 |   3.29 | -15 % |               12.09 |   6.47 |  -46 % |
+| birches | High     |                 4.12 |   3.95 |  -4 % |               14.83 |   8.99 |  -39 % |
+| dungeon | High     |                 3.19 |   3.21 |  +1 % |                7.13 |   6.33 |  -11 % |
+| town    | Low      |                 2.32 |   2.53 |  +9 % |                4.92 |   4.28 |  -13 % |
+| forest  | Low      |                 2.55 |   2.79 |  +9 % |                5.41 |   4.42 |  -18 % |
+| birches | Low      |                 2.67 |   3.18 | +19 % |                6.39 |   5.65 |  -12 % |
+| dungeon | Low      |                 2.30 |   2.60 | +13 % |                4.27 |   4.31 |   +1 % |
+
+**A miss: standing still at Low costs 0.2 to 0.5 ms more** (of 16.7 ms), the price of the geometry where the march had only
+a sixth of a small picture to do. A dungeon at Low gains nothing.
+
+The GPU's clock follows the load, so compare only within a row.
+
+### JS time and allocation
+
+CPU ms inside `render()` at 60 frames a second, High, median (p95):
+
+| Place   | Standing: raymarched |      meshes | Running: raymarched |      meshes |
+| ------- | -------------------: | ----------: | ------------------: | ----------: |
+| town    |          0.41 (1.00) | 0.54 (1.19) |         0.41 (0.67) | 0.49 (1.08) |
+| birches |          0.43 (0.83) | 0.67 (1.43) |         0.26 (0.53) | 0.60 (1.18) |
+| dungeon |          0.41 (0.82) | 0.47 (1.11) |         0.35 (0.72) | 0.41 (0.85) |
+
+V8's sampled allocations over 400 frames in the birches at Low: 1.6 to 1.7 kB a frame on the mesh path, 3.6 to 5.1 kB on the raymarched one. All of
+it is boxed numbers from code not optimized yet; no arrays or objects are made in a frame.
+
+### Cold start (`--cold=5`, a new browser profile a run, every shader salted; ms from the view's making, median, range)
+
+| Graphics | Path       | Programs linked | First frame | First frame on the screen |
+| -------- | ---------- | --------------: | ----------: | ------------------------: |
+| High     | raymarched |            3417 |        6108 |      9511 (9455 to 9613) |
+| High     | meshes     |            3112 |        5946 |      9138 (8655 to 9426) |
+| Low      | raymarched |            3434 |        6057 |      9459 (9411 to 9962) |
+| Low      | meshes     |            3107 |        5589 |      8690 (8660 to 8754) |
+
+The mesh path is 0.4 to 0.8 s sooner, and no run of it was slower than the raymarched median. An earlier batch of three runs with other work on the
+machine was mixed (the meshes up to 3 s later), so run this on a quiet one. Of the first frame, one at a time: `mesh:ground` 0.54 s, `mesh:sky` 0.18 s, `props:map` 1.92 s (nearly all of it
+the 34 kinds' materials), against `world:high:shade` 3.1 to 3.5 s; the first humanoid's 3 s is in both.
+
+**Late meshes:** with `props.bin` held back for 12 s the raymarched world drew first; the off-screen draw took 3.3 s behind the zone's screen,
+and the next frame 17 ms. A missing file, a broken one and a shader that does not compile each ended in the raymarched world.
+
+### Download
+
+Only with the switch on: `props.bin` 393 kB (already deflated) and two chunks of code, 56 kB (20 kB gzip). Graphics memory: the sun's shadow map is two textures,
+32 MB at High and 8 MB at Low. With the switch off nothing of it is fetched.
+
+### In the real game (local stack, release servers, headed)
+
+`pnpm e2e zone-change` with `E2E_MESHWORLD=1` and `0`: both pass. Six zone changes took 58 ms to 1.9 s with the meshes and
+60 ms to 1.8 s without. No program of the world was first drawn in play, and no frame passed 50 ms in the 15 s spent in each zone.
+`pnpm perf:bench` (1440 x 900, 20 s a scene, not the usual 60), raymarched to meshes: every window 60 fps, no
+regression past the thresholds.
+
+| Graphics | Scene | frame p99 ms  | GPU busy % | Chrome CPU % of a core |
+| -------- | ----- | ------------- | ---------- | ---------------------- |
+| low      | town  | 17.49 → 18.04 | 71 → 54    | 40 → 46                |
+| low      | field | 17.65 → 18.18 | 70 → 60    | 36 → 43                |
+| low      | boss  | 18.25 → 17.95 | 71 → 70    | 57 → 61                |
+| high     | town  | 17.50 → 17.72 | 71 → 71    | 33 → 35                |
+| high     | field | 17.83 → 17.63 | 71 → 71    | 37 → 39                |
+| high     | boss  | 20.23 → 18.12 | 80 → 71    | 59 → 60                |
+
+The GPU lowers its clock until it is about 70 % busy, so an equal share can hide a gain. Chrome's CPU goes up by 2 to 7 % of a core: more draw calls.
+
+### Picture
+
+Old | new at day and night, High and Low: `docs/playtest/runs/mesh-world/`. `pnpm compare:mesh --only=view --path=terrain` (SwiftShader, 5/5 pass),
+terrain and props against the raymarched picture, with P4b's numbers before this change:
+
+| View    | SSIM before |   now | FLIP before |   now | ΔE before |  now |
+| ------- | ----------: | ----: | ----------: | ----: | --------: | ---: |
+| town    |       0.968 | 0.983 |       0.022 | 0.015 |      0.26 | 0.13 |
+| field   |       0.981 | 0.990 |       0.014 | 0.010 |      0.09 | 0.05 |
+| boss    |       0.962 | 0.982 |       0.025 | 0.016 |      0.58 | 0.25 |
+| crowd   |       0.967 | 0.984 |       0.023 | 0.014 |      0.31 | 0.15 |
+| dungeon |       0.970 | 0.976 |       0.019 | 0.016 |      0.33 | 0.35 |
+
+The full `--only=props` run crashed its tab after 10 of 20 cases on Windows (SwiftShader, about 320 s in). A run of 11 of them finished; the
+view itself does not leak (48 changes of path, the same count of GL objects and the same heap).
+
+**What still differs:**
+
+- A prop's shape is the nearest of three baked seeds, so a tree's or a rock's outline is a little another one.
+- A house and the windmill's sails are whole. The march cuts a prop off at its 4 m cell.
+- The ground reaches the horizon. The march runs out of steps on a long slope and leaves blank paper, more so at Low.
+- Shadow edges are the map's: 12 cm a texel at High, 24 cm at Low. A shaded side of foliage seen from very near is a little mottled at Low.
+- The shadows of the sails, flames and swaying crowns stand still.
+
 ## The own hero: rolls and running (2026-12-02)
 
 The owner: the roll on Space rubber-bands, worse the more it is pressed, and running fast stutters. Causes and fixes:
@@ -241,6 +483,1147 @@ dwell and sleep times: they are the measurement.
 | the flows not in `SHARE_OK` (each needs reading for what it leaves in the room) | 6 s a flow when run together |
 | `wanderers` (120 s of sleeps for the service's periods), `reconnect` (fault times), `soak`, `power`, `leak-dom`, `perf-bench`, `intro-video` | measure; not changed |
 | the first Rust build (about 70 s, cargo) | none here |
+
+## Baked figure meshes: the outline from the silhouette (issue 338, 2026-12-03)
+
+The mesh figures' outline worked out in screen space from each figure's silhouette, in the sprite cache's cells
+([decisions.md](decisions.md#baked-figure-meshes-the-outline-from-the-silhouette-in-the-sprite-caches-cells-issue-338-2026-12-03)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158.0.8127.89, ANGLE Metal, on mains power; other agents' sessions
+were open (load average 2 to 21 across the runs).
+
+### A crowd
+
+**Method:** as P2's (below): `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>`,
+medians of 8 rounds of the mesh figures off and on in one page, one run each.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Outlined a frame | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------------: | ---------: |
+|         1 |                          0.702 |  0.737 |                      7.685 |  7.539 |                1 |          6 |
+|        10 |                          1.833 |  1.989 |                      8.860 |  8.128 |                2 |         10 |
+|        40 |                          2.131 |  2.454 |                      9.271 |  8.574 |                3 |         12 |
+
+P2 at 40 drew 152 draws, 5.964 ms in the pass and 10.350 ms whole frame. Now the figures are in the sprite cache, so
+only the few it refreshes a frame are drawn (1 to 3 here) and the rest are composited. **The whole frame is less than
+raymarched at 1, 10 and 40** (0.1, 0.7 and 0.7 ms). **The entity pass is not:** 0.04, 0.16 and 0.32 ms more. That
+misses the task's bar for the pass at 40 (no more than raymarched); the whole frame meets it. Two more runs at 40
+after the speck rule (below), load average about 3: entity pass 2.036 / 1.941 and 2.027 / 2.218 ms, whole frame
+9.221 / 8.558 and 9.112 / 8.479 ms. The pass is within the noise of the bar (−0.10 to +0.32 ms over the three runs);
+the whole frame is 0.6 to 0.7 ms less.
+
+**Where the pass's time goes** (40 humanoids, a temporary switch, not committed):
+
+| Variant (40 humanoids)                                        | Entity pass, raymarched | meshes | Whole frame, raymarched | meshes |
+| ------------------------------------------------------------- | ----------------------: | -----: | ----------------------: | -----: |
+| mesh draws only (no resolve, no outline passes)               |                   2.149 |  1.513 |                   9.226 |  8.442 |
+| mesh draws and the resolve (no seeds, rows or ink)            |                   2.074 |  1.770 |                   9.206 |  8.435 |
+| all, as first built (the atlas bound twice a frame)           |                   2.173 |  2.559 |                   9.286 |  8.683 |
+| all, every scratch target invalidated before it is drawn      |                   2.104 |  3.183 |                   9.230 |  9.285 |
+| the atlas bound once, still invalidated                       |                   2.235 |  3.190 |                   9.199 |  9.226 |
+| the atlas bound once, not invalidated (**kept**)              |                   2.131 |  2.454 |                   9.271 |  8.574 |
+| the same, scratch target 512 x 256 (it grew to 512 x 512)     |                   2.153 |  2.471 |                   9.369 |  8.703 |
+
+The mesh draws cost less than the marches they replace (0.6 ms less). The resolve and the three outline passes add
+about 0.25 and 0.7 ms for only 1 to 3 small figures, and do not change with the scratch target's size: it is a cost
+per render pass on this tile GPU, not per pixel. `invalidateFramebuffer` (to skip the tiles' loads and stores) made it
+0.6 ms worse on ANGLE Metal and was dropped. The sprite cache no longer binds its 64 MB atlas only to clear the meshed
+cells (the ink writes them whole), which saved about 0.1 ms. Fusing passes (seeds into the row pass) would cost a
+neighbourhood fetch per row sample; it was not tried. On D3D11 (the coordinator's Radeon 780M, P2: meshes 1.8 ms more
+than raymarched at 40 on High) the new programs are small: the seeds 1.9 KB, the rows 0.9 KB, the ink 13.9 KB of
+fragment code, linked in about 10 ms here.
+
+**Memory:** the scratch target at 1024 x 512 is about 32 MB of 4x MSAA colour, aux and depth (64 B a pixel) and 18 MB
+of resolved colour, aux, seeds and rows (36 B a pixel); it grows only when a figure does not fit (to 4096 a side).
+
+### The compare (20 cases)
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --subset=full --only=<20 cases>` (SwiftShader, level 0, no bars
+changed). Pictures (raymarched | P2 | new): `docs/playtest/runs/mesh-outline/`.
+
+| Case                      |   IoU |  SSIM |   ΔE | P2's ΔE | Pass                                         |
+| ------------------------- | ----: | ----: | ---: | ------: | -------------------------------------------- |
+| turn-k0-a0-d8             | 0.988 | 0.986 | 1.31 |    4.13 | yes (P1: 0.95 to 1.31 on this turntable)     |
+| turn-k0-a1-d8             | 0.988 | 0.986 | 1.67 |       – | yes                                          |
+| turn-k0-a0-d14            | 0.991 | 0.985 | 1.98 |    2.42 | yes                                          |
+| turn-k1-a0-d8             | 0.983 | 0.980 | 2.70 |       – | yes                                          |
+| turn-k2-a2-d8             | 0.989 | 0.988 | 0.99 |    1.03 | yes                                          |
+| turn-k3-a4-d8             | 0.993 | 0.988 | 0.85 |    5.51 | yes                                          |
+| turn-k4-a0-d8             | 0.990 | 0.988 | 1.32 |       – | yes                                          |
+| turn-k5-a1-d8             | 0.984 | 0.981 | 2.39 |       – | yes                                          |
+| turn-k6-a0-d8             | 0.985 | 0.977 | 3.06 |    5.11 | yes                                          |
+| turn-k6-a2-d24            | 0.959 | 0.984 | 12.0 |    2.86 | **no** (IoU, ΔE): see below                  |
+| pose-attack-k0-a1         | 0.988 | 0.984 | 2.07 |    6.70 | yes                                          |
+| pose-attack-k2-a1         | 0.981 | 0.980 | 1.84 |    1.79 | yes                                          |
+| pose-attack-k3-a5         | 0.990 | 0.985 | 0.90 |    1.03 | yes                                          |
+| pose-attack-k5-a1         | 0.984 | 0.983 | 1.84 |    1.92 | yes                                          |
+| pose-attack-k6-a1         | 0.986 | 0.977 | 1.05 |    0.82 | yes                                          |
+| pose-attack-k6-a5         | 0.983 | 0.976 | 2.30 |    2.61 | yes (P2's lash was bent; P2 run before: 6.3) |
+| pose-walk-k5-a1           | 0.982 | 0.977 | 2.89 |    4.34 | yes                                          |
+| pose-walk-blotmastiff     | 0.990 | 0.985 | 1.38 |       – | yes                                          |
+| creature-sproutling-a4-d8 | 0.981 | 0.980 | 1.83 |       – | yes                                          |
+| creature-bristlehog-a0-d8 | 0.984 | 0.963 | 5.75 |  (4.7)¹ | **no** (ΔE): the body tint, as in P3         |
+
+¹ P3's table (below). **At 24 m** (figures 60 to 70 px high) the mesh's silhouette is about a pixel inside the raymarched
+one on the hat's rim and its line lighter at the outer edge; P2's hulls, pushed out, covered that. At 8 and 14 m every
+humanoid case passes. The full compare was not run, since the short one has this miss.
+
+### Shimmer over successive frames
+
+**Method:** a temporary script (not committed) rendered 8 successive frames through the compare harness, raymarched and
+meshes: a turn (camera yaw in 1.5° steps; kits 6, 1 and 0 standing at 8 m) and a walk (walk phase +0.06 and the clock
++1/60 s a frame; kits 6 and 5, the blotmastiff). Shimmer is measured as the mean |second temporal difference| of
+luminance in the crop: steady motion is close to linear from frame to frame, a blinking pixel is not.
+
+| Sequence              | d2 raymarched | d2 meshes | Ratio |
+| --------------------- | ------------: | --------: | ----: |
+| turn-k6-a1-d8         |             – |         – |  1.02 |
+| turn-k1-a0-d8         |             – |         – |  1.03 |
+| turn-k0-a1-d8         |             – |         – |  1.01 |
+| pose-walk-k6-a1       |         1.147 |     1.404 |  1.22 |
+| pose-walk-k5-a1       |         1.032 |     1.376 |  1.33 |
+| pose-walk-blotmastiff |         0.512 |     1.092 |  2.13 |
+
+By eye (`walk-k6-shimmer.jpg`: the frames, then |d2| x4 for raymarched and meshes), the outline holds still: the
+kit 6 hat's faint second stroke is steadier than the raymarched one, which jumps in a sawtooth (pixels with d2 over 120:
+1720 raymarched, 943 meshes). The meshes' excess is in the shading's grain inside the body and in specks: a pixel of
+one part poking through another at a bent joint (kit 6's boot, one frame) drew a ring of inner line; a seed in front
+of all four neighbours now draws none, and that speck is gone. **Left:** a 2 px mark on the blotmastiff's body where a
+part pokes through, there in every frame and changing shape, which raises its ratio; the raymarched figure has none.
+
+## Baked figure meshes, P2 (issue 338, 2026-12-02)
+
+Every humanoid look drawn as meshes behind the same debug flag
+([decisions.md](decisions.md#baked-figure-meshes-p2-every-humanoid-look-drawn-as-meshes-issue-338-2026-12-02)): the
+four `humanoid-*.glb` of P2's bake, 58 parts, 29898 vertices and 59560 triangles at level 0 (6497 and 12758 at level
+1), four draws a run of parts; a figure wears 12k to 14k of them (kit 0 12030, kit 2 14310). The re-bake
+with materials in the simplifier came after these runs and holds 29930 vertices and 59623 triangles (6529 and 12822),
+0.1 % more: the level 0 numbers below stand. **Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158.0.8127.89, on mains
+power; other agents' sessions were open (load average 13 to 17).
+
+### A crowd
+
+**Method:** `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>` (headed Chrome, ANGLE Metal,
+the bench town at noon, 1600 x 900, Graphics High). `--crowd=<n>` puts n humanoids in a grid 1.3 m apart around the
+player, each in its own look: kit `i % 7` (townsfolk every fourth), hair `3i % 8`, cloak `2i % 5`, face `i % 3`, a
+helm on every fifth, a shield or a second blade on two of three, half walking, all turned differently; the camera is
+the bench's (15.5 m). After the run, the mesh figures off and on in turn, 8 rounds each in one page: 120 whole frames
+back to back timed to a sync, then 60 with the renderer's GPU timers in fence mode (the entity pass). Medians of the
+rounds; one run each.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------: |
+|         1 |                          0.786 |  0.969 |                      7.667 |  7.678 |         12 |
+|        10 |                          1.792 |  2.829 |                      8.779 |  8.584 |        124 |
+|        40 |                          2.045 |  5.964 |                      9.222 | 10.350 |        152 |
+
+**At level 0 meshes are worse in a crowd.** The raymarched figures sit in the sprite cache (`sprite-cache.ts`): a
+figure is marched into an atlas cell when its picture is out of date, within a budget of 9 % of the target's pixels a
+frame, and composited every frame, so ten or forty figures cost little more than one. The meshes draw every figure
+every frame, four times. One figure costs 0.18 ms more in the entity pass and the same whole frame; ten, 1.0 ms more
+in the pass and 0.2 ms less whole frame; forty, 3.9 ms more in the pass and 1.1 ms more whole frame. (The fence-mode
+pass timer and the whole frame disagree on the size: the timer drains the GPU around the pass, and the marches the
+meshes save are partly elsewhere in the frame. The whole frame is the number to go by.)
+
+**Where the time goes** (40 humanoids, same method, a temporary switch in the pass, not committed):
+
+| Variant (40 humanoids)                            | Entity pass, raymarched | meshes | Whole frame, raymarched | meshes |
+| ------------------------------------------------- | ----------------------: | -----: | ----------------------: | -----: |
+| depth draw only                                   |                   2.064 |  1.790 |                   9.183 |  8.485 |
+| depth and colour                                  |                   2.172 |  3.416 |                   9.154 |  9.370 |
+| and the inner hull                                |                   2.089 |  4.780 |                   9.190 |  9.922 |
+| all four draws, scissored to one pixel            |                   2.052 |  4.953 |                   9.175 |  9.390 |
+| scissored, no constant arrays in the vertex code  |                   2.030 |  4.831 |                   9.142 |  9.310 |
+| scissored, no pose in the vertex code             |                   2.082 |  4.723 |                   9.273 |  9.032 |
+| scissored, neither                                |                   2.152 |  4.662 |                   9.361 |  9.252 |
+| level 1 meshes, all four draws                    |                   2.267 |  2.815 |                   9.273 |  8.798 |
+| level 1 meshes, scissored                         |                   2.038 |  2.390 |                   9.328 |  8.553 |
+
+Scissored to one pixel (no fragment work) the four draws still take 4.95 of the 5.96 ms, and neither the per-vertex
+pose (`basePose`) nor the constant arrays the vertex code indexes are the cost: it is the geometry itself, every
+figure's level-0 triangles through the M4's vertex and tiling stages four times a frame.
+
+### Level 1 when small on screen
+
+The pass now draws a figure less than `level1Across` (300 px) across on the target at the bake's level 1 (a fifth of
+the triangles; p99 error about 8 mm of a bound 2.4 across, so within a pixel there). At the bench camera (15.5 m)
+every crowd figure is under it; the compare's 8 m and 14 m figures are over it, its 24 m ones under. Same method, after
+the re-bake; `--meshlod=0` forces level 0 in the same build. Load average 2 to 7.
+
+| Humanoids | Level     | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Triangles a draw |
+| --------: | --------- | -----------------------------: | -----: | -------------------------: | -----: | ---------------: |
+|         1 | 1         |                          0.729 |  0.857 |                      7.728 |  7.545 |             2646 |
+|        10 | 1         |                          1.974 |  1.812 |                      8.685 |  8.018 |            28486 |
+|        10 | 0, forced |                          1.596 |  2.710 |                      9.165 |  9.076 |           130631 |
+|        40 | 1, run 1  |                          2.165 |  2.901 |                      9.278 |  8.954 |           116998 |
+|        40 | 1, run 2  |                          2.352 |  2.726 |                     10.182 |  9.822 |           116998 |
+|        40 | 1, run 3  |                          1.716 |  2.046 |                      9.764 |  9.376 |           116998 |
+|        40 | 0, forced |                          1.956 |  5.906 |                      9.397 | 10.419 |           538728 |
+|        40 | 0, forced |                          2.062 |  5.883 |                      9.884 | 11.106 |           538728 |
+
+With level 1 the whole frame is 0.2 to 0.7 ms *under* the raymarched one at every crowd size. The entity pass is not:
+forty figures cost 0.3 to 0.7 ms more there (run to run it moves by as much), as the meshes shade every figure every
+frame where the raymarched ones are cached sprites. At 40 figures, level 1: depth alone 1.18 ms, with colour 1.75, with
+the inner hull 2.19, all four 2.28 (one run). Tried and measured worse, not kept: no depth prepass (the colour draw
+writing depth: 3.38 ms, shading overdraw) and the inner lines inked once by the stencil instead of depth writes (2.64
+ms). What is left to win in the pass is fragment work (the colour and the inner hull), or drawing the meshes into the
+sprite cache's cells, as the marches are.
+
+**Level 1's curvature from level 0** (after the runs above; the triangles drawn are the same). `node
+apps/web/tools/compare-mesh.mjs --path=figures --subset=full --only=turn-k0-a0-d14,turn-k0-a0-d24 --meshlod=<px>`
+(`0` forces level 0, `100000` level 1), then the two runs' mesh pictures diffed pixel by pixel:
+
+| turn-k0-a0 | Level 0 ΔE | Level 1, own curvature | Level 1, level 0's | Pixels off > 32 of 255, level 0 to level 1 (own / level 0's) | Figure crop px |
+| ---------- | ---------: | ---------------------: | -----------------: | -----------------------------------------------------------: | -------------: |
+| d14        |       2.42 |                   4.80 |               4.41 |                                                  2191 / 1863 |          71022 |
+| d24        |       3.72 |                   7.14 |               6.41 |                                                    816 / 711 |          65536 |
+
+Mesh setup with the nearest-vertex transfer: 166 to 168 ms, against 167 to 271 ms without it in the same minutes (load
+average 7 to 8): within the noise.
+
+**Mesh setup** (the files read, each vertex's curvature fitted, the buffers made; on the main thread): 117 to 148 ms
+at load. **Link:** `mesh-figure:humanoid` FS 29 KB, ready 566 ms cold (the first run of a changed source) and 23 to
+28 ms warm; its first frame built two pipelines cold (245 and 103 ms), the rest under 0.3 ms.
+
+### The compare (every kit)
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --path=figures --subset=full --only=<list>` in three chunks run side
+by side (one page each), 147 cases: the turntable of kits 0, 2, 3, 5 and 6 at angles 0, 2, 4 and 6 and 8, 14 and 24
+m, every hair style and cloak at 8, 14 and 24 m, the three faces, helm on and off and the three gear flags at 8 m,
+and the four poses of every kit at two angles at 8 m. Headless Chrome on SwiftShader (the harness' renderer), figure
+cases on a 1152 x 1152 canvas, the default bars (IoU 0.97, SSIM 0.95, chamfer 2 px, depth 0.05 m, ΔE 4), none
+changed. Old is the raymarched figure, new the same frame with the meshes on. Code at 0ae199ac (before the P3 merge;
+after it the humanoid pictures are the same to the pixel, see below).
+
+- **Self:** 147/147 as expected. **Perturbed:** fails 20/20.
+- **Mesh:** 147/147 drawn as meshes; **62 pass every bar.** No case misses chamfer (largest 0.162 px) or depth.
+  Misses by bar: ΔE 65, IoU 50, SSIM 7.
+
+| Level (distance)    |   n | Pass | IoU       | SSIM      | ΔE (median)      | Misses              |
+| ------------------- | --: | ---: | --------- | --------- | ---------------- | ------------------- |
+| 0 (8 and 14 m)      | 114 |   62 | .945-.990 | .938-.975 | 0.71-7.52 (3.34) | ΔE 42, IoU 18, SSIM 7 |
+| 1 (24 m, < 300 px)  |  33 |    0 | .939-.971 | .979-.989 | 2.28-9.61 (5.09) | IoU 32, ΔE 23       |
+
+Level 0 by kit (16 cases each: the turntable at 8 and 14 m and the poses):
+
+| Kit             | Pass | IoU       | SSIM      | ΔE        | Chamfer max px |
+| --------------- | ---: | --------- | --------- | --------- | -------------: |
+| 0 Warden        | 5/16 | .968-.982 | .955-.974 | 2.42-6.70 |          0.091 |
+| 2 Emberwright   | 13/16 | .966-.988 | .957-.975 | 0.89-4.70 |         0.095 |
+| 3 Strider       | 10/16 | .963-.990 | .950-.974 | 0.71-7.14 |         0.102 |
+| 5 Glossator     | 13/16 | .969-.982 | .959-.972 | 1.50-4.34 |         0.090 |
+| 6 Tamer         | 6/16 | .945-.978 | .938-.957 | 0.82-7.52 |          0.162 |
+
+Level 0 by group: poses 21/40 (idle 7/10, walk 3/10, attack 4/10, cast 7/10), turntable 8 m 10/20 and 14 m 16/20,
+hair 11/16, cloak 2/10 (ΔE 2.86 to 6.45), face 1/3, helm 1/2, gear 0/3. The seven SSIM misses are kit 6's poses and
+one turntable angle (.938 to .948) and `hair-05` (.948). Kits 1 and 4 (the townsfolk's dress and the strider's other
+kit) had no case; the harness now has a short turntable of each (`OTHER_KITS`, angles 0 and 4 at 8 and 14 m, the
+warden's pencils), run after the merge: 4/8 pass, IoU .966-.990, SSIM .954-.974, ΔE 0.70-9.26 (turn-k4-a0-d8 9.26,
+its back 0.70); misses ΔE 4, IoU 1.
+
+**What misses, and why the bars stay.** Every level 0 miss is along the outline: the heat maps
+([docs/playtest/runs/mesh-p2](playtest/runs/mesh-p2), old | new | heat) are dark inside the figure and bright on its rim, the head's top and the boots most. The
+curvature outline's second stroke draws darker and more broken than the raymarched one, which is a faint grey there;
+ΔE, the mean colour difference inside the coverage, counts it. That is a regression against P1's one figure: P1's kit 0
+turntable at 8 m had ΔE 0.95-1.31 (8/8 pass), P2's 4.1-5.6. The metrics are unchanged since P1; P2 with P1's thin
+hull outline (before the curvature outline) read 6.40 at turn-k0-a0-d8 and the curvature outline 4.13, so the line
+moved closer but not back to P1's. Kit 6 misses SSIM and IoU in poses too: its staff and lash swing with the pose, and
+the sword (`gear-*`, `pose-attack`) is the gear pass' at a slightly different angle. At level 1 (24 m) the coarser
+silhouette costs IoU (a one-pixel shift along a 100 px figure is about 0.03, as in P1) and the heavier outline ΔE.
+**Open, not tuned away:** the second stroke's weight at level 0, and level 1's outline.
+
+**After the P3 merge** (`--only` of 8 cases, then 2): the humanoid cases read the same as before the merge
+(turn-k0-a0-d8 ΔE 4.127, pose-attack-k0-a5 6.709, turn-k3-a0-d24 6.233 at level 1, one figure counted at level 1
+through the `MeshFigureSet`), and the creature cases P3's table (creature-sproutling-a0-d8 pass, IoU .975, ΔE 1.07;
+its 24 m case at level 1, IoU .965; blotmastiff pass, ΔE 0.34; the arrow and the drop miss as in P3). Self 8/8,
+perturbed 6/6.
+
+## Baked creatures drawn as meshes, P3 part 2 (issue 338, 2026-12-02)
+
+The 51 baked creature, pet, drop and arrow models drawn as instanced part meshes behind `__debug.meshFigures(['creatures'])`
+([decisions.md](decisions.md#baked-creatures-pets-drops-and-arrows-drawn-as-meshes-p3-part-2-issue-338-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 15.5), headed Chrome 157.0.8103.81 on ANGLE Metal, 1600 x 900 at pixel ratio 1,
+Graphics High, on mains power. Another worker's e2e stack (worktree `e2e-speed`) shares the machine: its game server
+ran at about half a core in the first benches and was **idle for all the numbers below** (sampled every 2 s during
+every run: peak 0 %). The earlier, noisier runs (the server at 50 to 230 %) gave the same ratios within 2 to 5 %.
+
+### The crowd: 1, 10 and 40 mixed creatures, raymarched against meshes
+
+**Method:** `node apps/web/tools/creature-bench.mjs --phase=ab --n=1,10,40 --rounds=8` (new): Hearthmere's plaza at noon,
+the camera at the bench's 15.5 m, the creatures in a grid 1.6 m apart (8 across), half of them walking, each with its own
+seed and pencils. The mix of sixteen looks, dealt in this order: sproutling, blotmastiff, mantlet, bristlehog, quillfinch,
+cragling, scrawlhorn (elite), puffcap, hatchbeetle, shellsnap, gall, colossus (boss), wisp, smudgemoth, wickmoth, old hog.
+Three variants in turn in one page (rounds of 8, the order reversed every other round, 60 frames of warm-up each): the
+**raymarched** figures as the game draws them (the sprite cache on), the raymarched figures with the sprite cache off
+(every figure marched each frame), and **meshes** (level 1 for a figure under 300 px across, else level 0). Each: 120
+whole frames back to back timed to a sync (ms a frame, the GPU busy), then 60 frames with the renderer's GPU timers in
+fence mode (the entity pass's ms). Median of 3 runs, each of 8 rounds, after the review's fixes (the table of the first version, 4 runs: 7.51 / 7.65, 8.15 / 8.05, 10.13 / 9.14 ms); the runs agree within 1 %.
+(39 of the 40 are in view at 40; all 1 and 10 are.)
+
+| Creatures | Whole frame, ms: raymarched | sprite cache off | meshes | Entity pass, ms: raymarched | sprite cache off | meshes |
+| --------: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1  | 7.51  | 7.65  | 7.61 (+0.10) | 0.81 | 0.81 | 0.81 |
+| 10 | 8.18  | 8.55  | 8.04 (-0.14) | 1.67 | 2.20 | 1.50 |
+| 40 | 10.13 | 12.45 | 9.12 (-1.01) | 3.14 | 5.76 | 2.54 |
+
+Level 0 only (level 1 never) and level 1 only, the same way (2 runs each, the first version's, before the review's fixes):
+
+| Creatures | Whole frame, ms: meshes level 0 | meshes level 1 | Entity pass, ms: meshes level 0 | meshes level 1 |
+| --------: | ---: | ---: | ---: | ---: |
+| 1  | 7.62 | 7.63 | 0.83 | 0.79 |
+| 10 | 8.17 | 8.03 | 1.78 | 1.38 |
+| 40 | 9.53 | 8.84 | 3.25 | 1.86 |
+
+Read as it is:
+- **Meshes beat the marched figures the game draws at 10 and 40 creatures, and miss by 0.10 ms (1.3 %) at one.** The
+  bar was a whole frame at or under the raymarched one at 1, 10 and 40: met at 10 and 40, missed at 1. A lone creature
+  is nearly free either way (the entity pass is 0.80 against 0.81 ms, its fixed cost); the sprite cache holds it in a
+  cell and draws a picture, and the meshes run six draws of it, which is what the 0.10 ms is: with the sprite cache off
+  the raymarched frame is 7.65, the same as the meshes.
+- **The sprite cache hides most of the march.** Against the same figures marched every frame the meshes take the entity
+  pass from 5.76 to 2.54 ms at 40 (-56 %) and the frame from 12.45 to 9.12 ms (-27 %). Against the cache the gain at 40 is
+  0.5 ms of the pass and 1.0 ms of the frame, and it grows with what the cache cannot hold (more figures than its slots,
+  figures that change every frame).
+- **The cost of the meshes is their triangles.** 40 of the mix are 332 000 level-0 triangles in 166 000 vertices, drawn
+  six times (depth, colour, inner lines, outline, the second stroke's two). Level 1 (53 000 triangles) takes the entity
+  pass from 3.25 to 1.86 ms at 40; one figure costs the same at either level. That is the cost P2's humanoid crowd
+  found (its fix, the level by size, is the one used here, with its 300 px and a 10 % hysteresis); the pose and
+  `partFrame` run in every vertex of every draw and are not what the numbers show: at one creature, 2 800 vertices, the
+  whole pass is as cheap as the march.
+- Default (by size) is between the two columns, as it should: the 40's nearest figures are over 300 px across.
+
+### Link and first draw
+
+**Method:** `--phase=link --path=ray|mesh --salt=<n>`: the programs of the sixteen archetypes of the mix (raymarched: the
+entity pass' 16 programs; meshes: 16 `mesh-creature:*` programs) from the first request to every one linked, and the
+first frame that draws them, timed to a sync. A fresh Chrome profile each run; `salt` sets PI in every shader source
+to 3.14 plus n / 10000 so that the first run of an n compiles every program cold below Chrome too (the system's shader
+cache is keyed by the translated source; a comment, or 3 digits past float32's precision, did not change it), and a
+second run of the same n is warm. Three of each, median in the table; the first column of the meshes is fetching and
+reading the 16 models (about 15 to 161 KB brotli each, 0.89 MB in all) and building their buffers.
+
+| 16 programs, ms | Request / load | Linked | First frame that draws them | Total | Second frame |
+| --------------- | -------------: | -----: | --------------------------: | ----: | -----------: |
+| raymarched, cold | 0 | 671 | 1404 | 2075 | 7 |
+| meshes, cold | 84 | 843 | 1045 | 1970 | 7 |
+| raymarched, warm | 0 | 125 | 15 | 237 | 6 |
+| meshes, warm | 81 | 104 | 36 | 223 | 7 |
+
+(Total is the median of each run's total, the other columns medians. The three runs, in total: cold raymarched [2104, 2046, 2075], meshes [1983, 1968, 1970]; warm raymarched [237, 138, 240], meshes [223, 216, 224]; the warm raymarched run with 222 ms linked is the first, a cold-ish one.) The mesh programs take 5 % less in all to be ready cold than the raymarched ones, and 1.1 s of the
+cold total is the first draw either way (ANGLE Metal builds the pipeline there). The meshes' fragment shaders hold the
+surface and none of the SDF (a vertex shader holds the pose), 16.6 KB of fragment and 9.9 KB of vertex source on average
+against the raymarched entity shader's 23.9 KB (all 46 archetypes' programs, the humanoid's 42 KB among them), measured
+as the sum of sources made by the page. Warm it is a wash: the raymarched total was 138 to 240 ms (two of three runs had a 120 ms first draw) and the meshes 216
+to 224; the meshes' load (fetch and decode of the 16 .glb files, 81 ms) is the larger part, which a zone that shows two
+or three kinds of creature does not pay.
+
+### The compare
+
+**Method:** `pnpm compare:mesh --only=creature,pet,missile,drop,pose-walk-<archetype>,pose-attack-<archetype>` (the
+`figures` path, which now draws a creature case's archetype as meshes; 42 cases: the creature, pet, missile and drop
+turntables at two angles, a boss and four monsters at 14 m, and the walk and attack poses of five), headless Chrome on
+SwiftShader (the harness' renderer), figure cases on a 1152 x 1152 canvas, thresholds as shipped (IoU 0.97, SSIM
+0.95, chamfer 2 px, depth 0.05 m, ΔE 4). Old is the raymarched figure, new the same frame with the meshes on.
+
+Summary by group (the range over the cases of each; **14 of 42 pass every bar**, 9 before the review's fixes):
+
+| Cases | n | IoU | SSIM | Ink chamfer px | Depth m | ΔE | Pass all bars |
+| ----- | -: | --- | ---- | -------------- | ------- | -- | ------------: |
+| creature | 20 | 0.854-0.987 | 0.866-0.987 | 0.040-0.218 | 0.007-0.063 | 0.4-54.1 | 8/20 |
+| pet | 8 | 0.842-0.978 | 0.942-0.973 | 0.048-0.299 | 0.006-0.015 | 0.1-19.4 | 3/8 |
+| missile | 2 | 0.750-0.796 | 0.978-0.982 | 0.048-0.139 | 0.010-0.012 | 18.7-19.3 | 0/2 |
+| drop | 2 | 0.653-0.753 | 0.950-0.968 | 0.189-0.268 | 0.010-0.023 | 10.2-32.5 | 0/2 |
+| poses | 10 | 0.955-0.981 | 0.925-0.976 | 0.036-0.200 | 0.010-0.097 | 0.4-13.0 | 3/10 |
+
+Every case:
+
+| Case | IoU | SSIM | Chamfer px | Depth m | ΔE | Misses |
+| ---- | --- | ---- | ---------- | ------- | -- | ------ |
+| creature-sproutling-a0-d8 | 0.975 | 0.966 | 0.058 | 0.015 | 1.1 | - |
+| creature-sproutling-a4-d8 | 0.965 | 0.963 | 0.059 | 0.015 | 0.7 | iou |
+| creature-puffcap-a0-d8 | 0.960 | 0.944 | 0.079 | 0.010 | 0.9 | iou, ssim |
+| creature-puffcap-a4-d8 | 0.955 | 0.939 | 0.085 | 0.013 | 1.6 | iou, ssim |
+| creature-bristlehog-a0-d8 | 0.978 | 0.959 | 0.072 | 0.011 | 4.7 | deltaE |
+| creature-bristlehog-a4-d8 | 0.972 | 0.963 | 0.059 | 0.014 | 5.3 | deltaE |
+| creature-wisp-a0-d8 | 0.974 | 0.973 | 0.065 | 0.029 | 0.4 | - |
+| creature-wisp-a4-d8 | 0.913 | 0.956 | 0.093 | 0.023 | 2.2 | iou |
+| creature-cragling-a0-d8 | 0.945 | 0.888 | 0.218 | 0.046 | 54.1 | iou, ssim, deltaE |
+| creature-cragling-a4-d8 | 0.952 | 0.866 | 0.166 | 0.063 | 51.3 | iou, ssim, depth, deltaE |
+| creature-shellsnap-a0-d8 | 0.985 | 0.954 | 0.071 | 0.020 | 2.2 | - |
+| creature-shellsnap-a4-d8 | 0.970 | 0.963 | 0.051 | 0.011 | 1.6 | iou |
+| pet-blotmastiff-a0-d8 | 0.974 | 0.973 | 0.052 | 0.011 | 0.3 | - |
+| pet-blotmastiff-a4-d8 | 0.972 | 0.971 | 0.048 | 0.015 | 2.1 | - |
+| pet-quillfinch-a0-d8 | 0.946 | 0.964 | 0.155 | 0.009 | 0.8 | iou |
+| pet-quillfinch-a4-d8 | 0.917 | 0.963 | 0.143 | 0.009 | 0.6 | iou |
+| pet-hatchbeetle-a0-d8 | 0.978 | 0.961 | 0.055 | 0.011 | 1.9 | - |
+| pet-hatchbeetle-a4-d8 | 0.969 | 0.959 | 0.061 | 0.009 | 2.1 | iou |
+| pet-smudgemoth-a0-d8 | 0.897 | 0.942 | 0.299 | 0.014 | 19.4 | iou, ssim, deltaE |
+| pet-smudgemoth-a4-d8 | 0.842 | 0.943 | 0.201 | 0.006 | 0.1 | iou, ssim |
+| missile-arrow-a0-d8 | 0.750 | 0.978 | 0.139 | 0.012 | 19.3 | iou, deltaE |
+| missile-arrow-a2-d8 | 0.796 | 0.982 | 0.048 | 0.010 | 18.7 | iou, deltaE |
+| drop-drop-a0-d8 | 0.753 | 0.950 | 0.268 | 0.010 | 10.2 | iou, ssim, deltaE |
+| drop-drop-4-a0-d8 | 0.653 | 0.968 | 0.189 | 0.023 | 32.5 | iou, deltaE |
+| creature-mantlet-a0-d14 | 0.987 | 0.987 | 0.040 | 0.014 | 1.7 | - |
+| creature-mantlet-a4-d14 | 0.986 | 0.983 | 0.045 | 0.018 | 1.3 | - |
+| creature-colossus-a0-d14 | 0.979 | 0.941 | 0.129 | 0.062 | 10.2 | ssim, depth, deltaE |
+| creature-colossus-a4-d14 | 0.972 | 0.951 | 0.116 | 0.032 | 3.2 | - |
+| creature-gall-a0-d14 | 0.983 | 0.962 | 0.080 | 0.032 | 2.1 | - |
+| creature-gall-a4-d14 | 0.985 | 0.975 | 0.055 | 0.007 | 1.4 | - |
+| creature-wickmoth-a0-d14 | 0.914 | 0.949 | 0.174 | 0.012 | 8.8 | iou, ssim, deltaE |
+| creature-wickmoth-a4-d14 | 0.854 | 0.941 | 0.161 | 0.011 | 2.2 | iou, ssim |
+| pose-walk-sproutling | 0.973 | 0.968 | 0.054 | 0.019 | 1.0 | - |
+| pose-walk-bristlehog | 0.973 | 0.951 | 0.072 | 0.010 | 5.4 | deltaE |
+| pose-walk-shellsnap | 0.955 | 0.925 | 0.133 | 0.019 | 2.9 | iou, ssim |
+| pose-walk-blotmastiff | 0.978 | 0.971 | 0.054 | 0.013 | 0.5 | - |
+| pose-walk-colossus | 0.966 | 0.942 | 0.200 | 0.087 | 4.0 | iou, ssim, depth, deltaE |
+| pose-attack-sproutling | 0.981 | 0.976 | 0.036 | 0.014 | 0.4 | - |
+| pose-attack-bristlehog | 0.975 | 0.951 | 0.076 | 0.019 | 9.6 | deltaE |
+| pose-attack-shellsnap | 0.957 | 0.933 | 0.087 | 0.018 | 2.4 | iou, ssim |
+| pose-attack-blotmastiff | 0.959 | 0.960 | 0.072 | 0.018 | 2.3 | iou |
+| pose-attack-colossus | 0.970 | 0.938 | 0.199 | 0.097 | 13.0 | iou, ssim, depth, deltaE |
+14 / 42
+
+**Never tuned.** No threshold was moved. The creatures miss mostly on IoU and SSIM, and by one cause:
+
+- **The contour.** The raymarched contour is a band that fades from full ink at 0.5 `w` to nothing at `w`, and `w` has
+  a floor of 3 cm (7 px at 8 m): on a figure the size of these it is a soft dark halo that shows whole round a thin part
+  (a wing, a fin, an arrow's shaft, a leaf), and the coverage mask takes it as the figure. The hull is a crisp line of the
+  same area, about 3 px of ink. The same difference makes the P1 humanoid's outline "harder and darker" than the old
+  one; P1's worker is correcting it in `figure-pass.ts`, and the creature pass' hulls are the same constants and take it
+  when it lands. The fix that was in this pass' hands: the contour and the half-pixel hit lie 1 / k further out for an SDF
+  that returns k times its distance (most creatures: 0.85 or 0.9), which took the sproutling at 8 m from IoU 0.966 to
+  0.975 (it passes).
+- **Thin things:** the wickmoth (IoU 0.85 to 0.91), smudgemoth (0.84 to 0.90), quillfinch (0.92 to 0.95), the arrow
+  (0.75 to 0.80) and the blade and coin drops (0.65 to 0.75) are all halo: their ink is one line of 3 px against a
+  band of 7. SSIM stays at 0.93 to 0.97 for them: the picture inside the outline agrees.
+- **The cragling** (asked for by name: the pass leaves it raymarched) differs in shape, not in ink (ΔE 52 to 56): its
+  lumps' facets depend on the entity seed (the compare's is 0.37, the baked 0).
+- **Body tint** (bristlehog ΔE 4.7 to 9.6, colossus 3 to 13 with its boss rim, shellsnap and gall 1 to 3): the lay of the
+  body is a little denser than the marched one; the ink noise of `entSurf` is read at the mesh's point, a millimetre from
+  the SDF's, and the vertex normals are interpolated. Not looked into further.
+- **Depth** (colossus 0.04 to 0.10 m, the cragling 0.05 to 0.06): the soft halo's depth for the colossus, the same cause.
+- **Not a miss:** SSIM 0.93 to 0.99 and chamfer under 0.3 px everywhere the line is not the story (the mantlet, gall, the
+  blotmastiff, hatchbeetle and shellsnap at 8 m are 0.95 to 0.99 on SSIM).
+
+### Review fixes: lines and colours the metrics do not see
+
+The review of the first version found, in the sample pictures, parts and lines the raymarched figure does not show: a
+whole round ear with its own outline on a bristlehog's near side, an arc on a mastiff's shoulder and strokes on its
+neck. IoU does not see an extra inner line, so every covered figure was looked at at two angles, raymarched beside meshes
+(`apps/web/tools/creature-gallery.mjs`, on the real GPU, under a minute for 100 tiles).
+- **Cause, measured:** leaving each of the draws out in turn (the hulls: inner, outline, second stroke) put the ring in the
+  outline hull and the arc in the inner hull, not in a seam between parts (the ear is in the head's own mesh). The
+  raymarched contour and inner lines read the 3D distance to the union of the figure, so a ray grazing an ear and
+  meeting the head behind it sees a near head and draws nothing; a hull compares depth along the ray, where that head is
+  far. Fixed with a depth set-back of 3 `w` on the outline hulls and on the inner hull (was 1.5 on the inner), and no
+  inner lines on a part the SDF blends into its neighbour (body, head, shell, item, the wisp's puffs). A limb in front of
+  a body keeps its inner line.
+- **A second error the same look found:** the arrow's shaft was grey and a lantern pole streaked blue: the material is
+  read flat per triangle and a long triangle across two materials took its provoking vertex's. Each triangle now takes
+  the material most of its corners have (`uniformMaterials`), and the arrow is baked with a fifth of the simplifier's error
+  (2 280 level-0 triangles, 23 KB, was 196 and 7 KB).
+- **One figure moved to RAYMARCHED_ONLY:** the last frame (a thin frame and panel: a large flat face takes the normals
+  of its edge vertices and the boss rim paints it whole). Looked at and left as they are: the wisp's tail (the blend
+  between the puffs and the core is lost, a crease and no ring), the wings' flap phase (a 16 to 22 Hz flap: a frozen frame shows another angle).
+- **Effect on the compare:** 9 of 42 pass every bar before, 14 after; SSIM rose in every group (creature 0.866 to
+  0.987, pet 0.942 to 0.973, missile 0.978 to 0.982), the bristlehog's ΔE halved, the arrow's IoU went from 0.62 to
+  0.75 to 0.80. The crowd (above) was measured again after the fixes: the shader and the triangle count changed.
+
+### What is not covered (stays raymarched)
+
+- **By choice** (`RAYMARCHED_ONLY`, `baked/creatures.ts`, each with its reason): the cragling (seed-dependent facets) and
+  fifteen figures whose bake leaves large motion unrigged: rubworm, amber matron, undermarker, thread widow, inkwell,
+  cellar heart, varnam shroud, gilt kite, blot grandmother, study of flood, of fire and of grief, blot thief, rasp
+  mother, draftsword; and the last frame (its thin panel shades wrong). They draw as meshes when asked for by name (the compare harness does).
+- **By state:** a monster with its guard up or burrowed (`eExtra` bits 1 and 2): not baked.
+- **Not creatures:** the humanoid (P1, P2), worn gear and `gear_item`, story marks and objects, props, terrain, the
+  fx pass' bolts, beams and the rank rings (decals, unchanged: they draw under a meshed figure as under a marched one).
+- **Level 1 is drawn** (new): under 300 px across a figure uses the bake's 6 mm mesh. P1/P2 noted level 1 of the
+  humanoid's hip as a problem; the creatures' level 1 maximum error is 3 to 10 mm and was not looked at figure by figure.
+
+## Baked figure meshes, P1 (issue 338, 2026-12-02)
+
+One figure drawn as meshes: the humanoid in the warden's kit (kit 0, face 0, hair 0, no cloak, no worn gear) from its
+baked part meshes, behind the debug flag `__debug.meshFigures(['humanoid'])`
+([decisions.md](decisions.md#baked-figure-meshes-p1-one-figure-drawn-as-meshes-issue-338-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158.0.8127.89, on mains power; other agents' sessions were open.
+
+### The bake
+
+`pnpm bake:models` (shape `5fe1def4fa2c`; output `.local/bake/models`, the `.glb` copied by hand to
+`apps/web/src/assets/models/humanoid-sword.glb`, 161636 bytes, 86006 brotli). Against P0b: the legs are baked whole
+(legL / legR 362 / 332 triangles at level 0, worst 2.8 / 3.3 mm, where the owner split left them 0.8 mm rings) and the
+hip's worst error at level 0 is 4.2 mm (p99 3.0 mm), not 14.9 mm, after the skirt wave's fix in the SDF. All 12 parts:
+11566 / 2338 triangles at level 0 / 1. Level 1 is not drawn: its hip is 46 mm off (a simplifier artefact).
+
+### The compare (kit 0)
+
+**Method:** `pnpm compare:mesh --subset=full --only=turn-k0,hair-00,cloak-0,face-0,helm-off,-k0-` (path `figures`,
+the default), headless Chrome on SwiftShader (the harness' renderer), figure cases on a 1152 x 1152 canvas so the crop
+is at least 256 px; old is the raymarched figure, new the same frame with the meshes on.
+
+Run on the full kit-0 subset (40 cases; `.local/compare-mesh-p1/latest/report.json`):
+- **Self:** 40/40 as expected.
+- **Perturbed:** fails 6/6.
+- **Mesh:** 40/40 drawn as meshes; 33 pass every default bar (IoU 0.97, SSIM 0.95, chamfer 2 px, depth 0.05 m, ΔE 4).
+
+| Cases                              | IoU          | SSIM        | Ink chamfer px | Depth m     | ΔE        | Pass  |
+| ---------------------------------- | ------------ | ----------- | -------------- | ----------- | --------- | ----- |
+| Turntable 8 m, a0-a7               | .9718-.9825  | .9678-.9787 | .042-.086      | .014-.024   | 0.95-1.31 | 8/8   |
+| Turntable 14 m, a0-a5              | .9784-.9842  | .9723-.9815 | .041-.061      | .015-.021   | 0.90-1.28 | 6/6   |
+| Turntable 14 m, a6-a7              | .9779-.9810  | .9735-.9756 | .048-.051      | .012-.014   | 5.36-5.75 | 0/2   |
+| Turntable 24 m, a1-a4              | .9713-.9743  | .9915-.9938 | .009-.013      | .014-.019   | 1.98-2.75 | 4/4   |
+| Turntable 24 m, a0, a5-a7          | .9665-.9720  | .9905-.9922 | .012-.015      | .011-.018   | 2.56-4.70 | 0/4   |
+| Poses idle, walk, attack, cast     | .9706-.9801  | .9590-.9738 | .052-.086      | .013-.021   | 0.83-1.34 | 8/8   |
+| Hair, cloak, face, helm (8-24 m)   | .9676-.9842  | .9678-.9938 | .009-.086      | .015-.020   | 1.01-4.70 | 7/8   |
+
+All four poses pass, attack included.
+
+**The task's three bars:**
+- SSIM ≥ 0.95 and chamfer ≤ 2 px hold in every case.
+- IoU ≥ 0.97 misses only at 24 m, for a0, a6 and a7 at .9665-.9676. `hair-00-d24` is the same picture as `turn-k0-a0-d24`.
+
+Why the bars stay where they are:
+- IoU is not scale-invariant. At 24 m the figure is about 100 px tall, so a one-pixel shift along the outline costs about 0.03 IoU.
+- The other measures in the same cases say the outline sits in the same place: chamfer is 0.013 px and SSIM 0.99.
+- The thresholds were left unchanged so the 8 m and 14 m results keep their meaning.
+
+**ΔE** (not one of the task's bars) misses at 14 m a6-a7 and at some 24 m angles:
+- It is the mean colour difference inside the coverage. At small sizes it is dominated by the ink and paper grain on the 1-2 px rim, which the two paths draw at slightly different places.
+- The pictures (`docs/playtest/runs/mesh-p1/`, old | new | heat) show no visible change of colour.
+
+The run's one page error is a single 404 resource load. It is most likely `/favicon.ico`, since `compare-harness.html` declares no icon. It happens once per page load, not per case.
+
+### GPU time, link and first draw
+
+**Method:** `node apps/web/tools/shader-bench.mjs --wardens=1 --meshfigs=1 --abfigs=8` (headed Chrome, ANGLE Metal,
+the bench town at noon, 1600 x 900, Graphics High, 12 humanoids in the warden's kit, all 12 drawn as meshes). After
+the run, the mesh figures off and on in turn, 8 rounds each, in one page: 120 whole frames back to back timed to a
+sync (ms a frame), then 60 with the renderer's GPU timers in fence mode (the entity pass's ms). Two runs; the close
+row moves the camera to 5 m (a one-off: the bench's camera is at 15.5 m and the game zooms from 7 to 42 m, so 5 m
+stands for figures larger on screen than a player's) and the empty row hides every figure. Link
+and first draw: separate runs without and with `--meshfigs=1` (a fresh Chrome profile each; the first run of a shader
+source is cold below Chrome too, the second warm), from the bench's program table and first frame.
+
+| Entity pass, GPU ms (median of the rounds) | Raymarched | Meshes |
+| ------------------------------------------ | ---------: | -----: |
+| bench town, run 1                          |      1.649 |  1.640 |
+| bench town, run 2                          |      1.683 |  1.626 |
+| camera at 5 m                              |      1.766 |  1.574 |
+| no figure drawn (grow 0)                   |      1.657 |  1.632 |
+
+| Whole frame, ms (GPU busy, median) | Raymarched | Meshes |
+| ---------------------------------- | ---------: | -----: |
+| bench town, run 1                  |      8.769 |  8.480 |
+| bench town, run 2                  |      8.876 |  8.407 |
+| camera at 5 m                      |      8.806 |  8.467 |
+| no figure drawn (grow 0)           |      8.482 |  8.317 |
+
+On the M4 the entity pass is almost all fixed cost: 1.65 ms with no figure drawn at all (its targets, cleared and
+composited at full size). Twelve figures at the bench's distance add about 0.03 ms raymarched, within the noise, and
+nothing measurable as meshes. At 5 m, where the figures fill a good part of the screen, the meshes take 0.19 ms (11 %)
+off the pass and bring it back to its floor. The whole-frame gain (0.3 to 0.5 ms) is not all
+the figures': the A/B moves the frame by about 0.17 ms with no figure drawn, so read it as 0.15 to 0.3 ms. The
+issue's reference GPU (Radeon 780M) was not measured; a GPU with less march throughput should gain more.
+
+| Program (bench, cold / warm run)    | FS KB | Link ready ms | First draw ms             |
+| ----------------------------------- | ----: | ------------: | ------------------------- |
+| `entity:humanoid` (raymarched)      |  42.2 |    480 / 40   | 463 / 78                  |
+| `mesh-figure:humanoid` (P1)         |    27 |    149 / 17   | 87 + 73 / 0.8 + 0.3       |
+
+The mesh program's first frame has six draws (depth, colour, three hulls); its first two each built a pipeline cold
+(87 and 73 ms), the rest under 0.2 ms. The first frame took 480 ms raymarched cold and 237 ms with the meshes; warm,
+89 and 45 ms. One cold sample each: the cold run is the first of a changed shader source, and the cache below Chrome
+keeps it after. With the meshes on, the raymarched humanoid program is still made (a figure the meshes do not cover
+needs it), but no longer in the first frame's path of a warden.
+
+### The pattern, for P2 and P3
+
+- **Bake whole what `min` joins, split what `smin` blends.** A part joined to its neighbours by a plain `min` (the
+  legs, under the skirt and in the boots) is baked as its own whole taper and the depth test draws the union in any
+  pose; parts blended by `smin` (torso, skirt, sleeves) keep P0b's owner split, a cap inside the neighbour.
+- **Place in the vertex shader with the SDF's own code.** `SKELETON` and the archetype's pose function run on the same
+  instance floats and the figures' time on twos; each part sits in its joint frame (`baked/parts.ts`). Shade in the
+  fragment shader with the archetype's own `entSurf` and entities.js's lighting and lays, compiled from the same text
+  (`HUMANOID_POSE` / `HUMANOID_SURF`), so a look change reaches both paths.
+- **Half a pixel fatter.** The raymarched figure counts a ray within half a pixel as a hit, so push the mesh body out
+  by `0.5 pix t` too; at 24 m without it the outline read twice as thick (IoU 0.957, ΔE 11).
+- **Lines as hulls.** Outline: back faces pushed out by 0.75 of the contour width `w`, with the SDF's pressure noise.
+  Inner lines: front faces pushed out by 0.42 `w` with the depth of the un-pushed surface plus 1.5 `w` (a pushed
+  point's own depth inks a grazing blade whole). The second stroke: a 1.275 `w` hull writing depth only, then a 1.75 `w`
+  one gated by the same noise. Six draws of one instanced mesh, one program.
+- **Level of detail from the bound.** The sprite cache gives a figure under about 60 px one shade lay of two; work out
+  the same size from the archetype's bound in the vertex shader. A meshed figure is never sprite-cached.
+- **Measure on a large figure.** At a normal distance the march is a small share of the entity pass on an M4; the
+  gain shows where figures are large, and on a weaker GPU.
+
+## Mesh terrain with mesh props, P4a with P4b (issue 338, 2026-12-02)
+
+Both debug flags on: the mesh terrain with its shadow map and the baked props, the props casting into the map and
+reading it, and no prop SDF marched
+([decisions.md](decisions.md#mesh-terrain-with-mesh-props-one-shadow-map-for-both-issue-338-p4a-with-p4b-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158 headed, ANGLE Metal, on mains power; other agents' sessions
+were open. **Method:** `node apps/web/tools/shader-bench.mjs --mesh=1 --meshprops=1 --ab=8` (the bench town at noon,
+1600 × 900, Graphics High; `pnpm bake:props` first): after the run, 120 whole frames back to back (the held frame
+dropped, `gl.finish` before and after) with both flags off and both on in turn, 8 rounds each, in one page.
+`--abwalk=1` makes every round walk the same 18 m from the same place (the static shadow layer rebuilds twice a round).
+23 prop instances in view, 5 draws, 7356 triangles.
+
+### Frame time in town (ms a whole frame, GPU busy)
+
+| Run      | Both off, rounds                        | median | Both on, rounds                         | median |  gain |
+| -------- | --------------------------------------- | -----: | --------------------------------------- | -----: | ----: |
+| standing | 8.52 8.45 8.38 8.48 8.46 8.82 8.90 8.88 |   8.50 | 6.89 6.78 6.79 6.87 7.00 7.18 7.35 7.25 |   6.94 |  18 % |
+| standing | 8.63 8.52 8.44 8.61 8.62 8.91 8.88 8.86 |   8.63 | 6.90 6.85 6.92 6.82 6.97 7.14 7.23 7.33 |   6.94 |  20 % |
+| walking  | 8.06 7.99 8.01 8.21 8.48 8.97 8.99 8.96 |   8.48 | 6.92 6.91 7.01 7.30 7.73 7.88 7.93 7.92 |   7.73 |   9 % |
+| walking  | 8.03 8.39 8.34 8.64 8.74 8.99 9.00 8.96 |   8.74 | 7.08 7.29 7.42 7.55 7.87 7.86 8.01 7.85 |   7.85 |  10 % |
+
+The mesh terrain alone was 6 % slower than the raymarched pass (above, "Mesh terrain, P4a"); with the props as meshes
+too the whole frame is 18 to 20 % shorter standing. Walking keeps about half of that: at 9 m/s (0.15 m a frame,
+faster than a player runs, so the static layer rebuilds every 53 frames, a quarter of its 2048² map a frame) the
+frames with both on cost about 0.8 ms more than standing, while the raymarched frames cost the same. The rebuild (the
+terrain patches and every prop near the focus drawn along the sun) and the patches' changes of detail were not
+timed apart. The 780M (the issue's reference) was not measured.
+
+### Link and first draw (`--json`; ready ms is from the request to linked)
+
+| Program                | FS KB | ready ms, cold | first draw ms, cold | first draw ms, warm | with both on        |
+| ---------------------- | ----: | -------------: | ------------------: | ------------------: | ------------------- |
+| world:high             |  74.3 |             70 |                   – |                   – | the fallback only   |
+| mesh:ground            |  22.7 |            418 |                  76 |                 2.1 | drawn               |
+| mesh:sky               |  16.5 |            121 |                  35 |                 0.6 | drawn               |
+| props:high:map         |  37.7 |            254 |          74 and 119 |                 2.5 | drawn               |
+| mesh:shadow:propmesh   |   0.3 |             33 |                  96 |                 0.5 | drawn               |
+| mesh:shadow:terrain    |   0.3 |              8 |                 2.8 |                 4.4 | drawn               |
+| mesh:props:high        |  64.3 |              – |                   – |                   – | **no longer built** |
+| mesh:shadow:props      |  52.9 |              – |                   – |                   – | **no longer built** |
+| world:high:mesh        |  74.3 |              – |                   – |                   – | **no longer built** |
+
+The three programs that held the prop SDFs (191 KB of fragment shader between them, ready 258 to 435 ms cold and
+first drawn in 88 to 292 ms in the P4a and P4b runs) are not made with both flags on; the programs that replace them are
+54.5 KB and link in 254 ms at most, in parallel and without blocking the main thread.
+
+**First frame:** 534 ms with a cold Metal cache for the new programs (their first draws are about 400 ms of it; the
+first humanoid draw, 100 to 118 ms, is in every run), against 135 ms with both flags off and 166 ms once the cache is
+warm. **A miss: turning both flags on still freezes the first frame about 0.4 s on a cold cache.** Before, the mesh terrain
+alone froze 0.57 s and the props alone 0.49 s. Metal keeps the pipelines across Chrome runs, so
+only the first run of changed shader source is cold. A ship version draws these programs once, off screen, behind the
+loading screen.
+
+### Picture
+
+`shader-bench --shot` (town at noon, M4), pixels off by more than 2 of 255: both on against both off 5.2 % (mean 2.1;
+the prop silhouettes and material of P4b, and now the props' map shadows: the lamp's and the well's land on the mesh
+ground); both on against the props flag alone 2.2 % (mean 0.7: the shadow map's penumbra against the march's).
+`pnpm compare:mesh --only=view --path=terrain` (SwiftShader, 5/5 pass; the props rows are now drawn on the mesh terrain,
+against the raymarched picture):
+
+| View    | mesh terrain SSIM / FLIP | terrain and props SSIM / FLIP | ΔE terrain and props |
+| ------- | -----------------------: | ----------------------------: | -------------------: |
+| town    |          0.9912 / 0.0099 |               0.9676 / 0.0219 |                 0.26 |
+| field   |          0.9956 / 0.0063 |               0.9810 / 0.0135 |                 0.09 |
+| boss    |          0.9917 / 0.0091 |               0.9622 / 0.0247 |                 0.58 |
+| crowd   |          0.9895 / 0.0107 |               0.9665 / 0.0226 |                 0.31 |
+| dungeon |          0.9794 / 0.0142 |               0.9702 / 0.0186 |                 0.33 |
+
+## Mesh terrain, P4a (issue 338, 2026-12-02)
+
+The ground as chunked meshes and the sun's shadow from a shadow map, behind `__debug.meshTerrain(true)`
+([decisions.md](decisions.md#mesh-terrain-and-a-sun-shadow-map-behind-a-debug-flag-issue-338-p4a-2026-12-02)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158, ANGLE Metal, on mains power. Other agents' sessions were open.
+
+**Method.** `node apps/web/tools/shader-bench.mjs` (the renderer in a headed Chrome with a new profile: cold shader
+cache, the town at noon, 1600 × 900, Graphics High). `--mesh=1` turns the flag on before the first frame. `--ab=8` then
+draws 120 whole frames back to back (the held frame dropped each time, `gl.finish` before and after) with the flag off
+and on in turn, 8 rounds each, in the same page: the GPU's clock moves too much between two runs (fence timings of one
+pass differed by ±20 % between runs of the same build), while the in-page A/B repeats within about 5 %.
+
+### Frame time in town (`--ab=8`, ms a whole frame, GPU busy)
+
+| Path              | Rounds                                                | Median |
+| ----------------- | ----------------------------------------------------- | -----: |
+| raymarched (base) | 8.75 8.72 8.71 8.92 8.98 9.33 9.57 9.50               |   8.98 |
+| mesh terrain      | 9.04 8.85 8.95 8.92 9.49 9.72 9.93 9.86               |   9.49 |
+
+**A miss: the mesh path is about 6 % slower on the M4**, not faster. Where the time goes (medians of `--ab=6` runs with
+one part of the mesh path switched off, raymarched / mesh; each pair from one page, before back-face culling):
+
+| Mesh path with                         | raymarched | mesh | what it says                                   |
+| -------------------------------------- | ---------: | ---: | ---------------------------------------------- |
+| everything                             |       9.17 | 9.72 |                                                |
+| no props pass                          |       9.26 | 6.68 | the props pass (a fullscreen march) ≈ 3.0 ms   |
+| no ground patches                      |       9.22 | 5.92 | the ground ≈ 3.8 ms                            |
+| ground: the walk only, no shading      |       8.64 | 6.68 | the ground's shading ≈ 3 ms                    |
+| ground: no shadow-map taps             |       8.92 | 8.01 | the 26 taps ≈ 1.5 ms                           |
+
+Back-face culling then took about 0.3 ms off the mesh path (same picture); skipping the dynamic layer's taps where no
+caster stands towards the sun gained nothing measurable and was dropped; the static layer's taps on the ground are
+about 0.5 ms. The props pass is the world pass' own march with the ground taken out, so it costs most of what the
+world pass did, and the ground is paid on top: the mesh path wins only once the props are meshes too (P4b; without
+the props pass the frame is 28 % shorter). The 780M (the issue's reference, 8.8 of 11.9 ms in the world pass) was not
+measured.
+
+### Link and first draw (`--json`, cold cache)
+
+| Program               | FS KB | ready ms | first draw ms |
+| --------------------- | ----: | -------: | ------------: |
+| world:high (base run) |  73.6 |       57 |           3.5 |
+| mesh:ground           |  22.2 |      438 |          88.7 |
+| mesh:props:high       |  64.2 |      266 |         291.5 |
+| mesh:shadow:props     |  52.9 |      435 |          88.4 |
+| mesh:shadow:terrain   |   0.3 |      287 |          94.2 |
+| mesh:shadow:casters   |   0.3 |      284 |           5.9 |
+
+The mesh programs link in parallel with the others (no main-thread block), but **their first draws freeze the page
+for about 0.57 s** on the M4 (Metal builds the pipeline at the first draw). The flag is debug only; before it could
+ship, the programs need drawing once off screen while the loading screen is up, as the world pass' are.
+
+### Flag off: `pnpm perf:bench`, base and branch
+
+`pnpm perf:bench` (1440 × 900 at ratio 2, 60 s a scene) on the base (`25d471e1`) and the branch, then
+`pnpm perf:compare`: no regression past the thresholds (all six windows 60 fps, frame p99 within 0.16 ms, no frame over
+50 ms). The bench does not turn the flag on: it shows only that the default path is unchanged (the renderer's one hook,
+`worldAlt`, costs nothing while it is null). The branch's first run failed once in the field (the transfer to
+`ow:0:-1` was followed by a re-entry to town; the zone flow, which this branch does not touch); the second passed.
+
+### Picture (`pnpm compare:mesh --only=view --path=terrain`, SwiftShader, 5/5 pass)
+
+| View    |   SSIM |   FLIP | chamfer px |    ΔE |
+| ------- | -----: | -----: | ---------: | ----: |
+| town    | 0.9912 | 0.0099 |      0.026 | 0.052 |
+| field   | 0.9956 | 0.0063 |      0.026 | 0.082 |
+| boss    | 0.9917 | 0.0091 |      0.021 | 0.062 |
+| crowd   | 0.9895 | 0.0107 |      0.025 | 0.057 |
+| dungeon | 0.9794 | 0.0142 |      0.035 | 0.322 |
+
+On the M4 (`shader-bench --shot`, town at noon), 2.0 % of pixels differ from the raymarched picture by more than 2 of
+255 (mean 0.6): the shadow map's penumbra on the ground and a figure's shadow edge, the grain on a wall face in the
+dungeon, the ink along a ledge.
+
+## Props baked to instanced meshes, P4b (issue 338, 2026-12-02)
+
+The 34 prop SDFs (`vendor/world/props.js`, `endgame-props.js`) baked to one `.glb` a kind (`pnpm bake:props`) and drawn
+as instanced meshes behind a **debug flag** (`?meshProps` with `VITE_DEBUG_TOOLS=1`, or `PencilView.setMeshProps`); the
+SDF props stay the default. Design: [decisions.md](decisions.md) "Props baked to instanced meshes".
+
+Machine: Apple M4, Chrome 158 headed, ANGLE Metal; the compare images are headless SwiftShader. Bake: 34
+kinds in 46 to 80 s (`.local/bake/props/bake.md`; the slower with other work on the machine), 1 to 3 variants a kind (a look at one seed or palette; scale, turn,
+tint and sway are instance attributes), 3 levels of detail each.
+
+| Kind (examples)   | Variants | Tris L0 / L1 / L2 | .glb B | brotli B |
+| ----------------- | -------- | ----------------- | ------ | -------- |
+| tree              | 3        | 1209 / 343 / 123  | 60552  | 36437    |
+| pine              | 3        | 689 / 179 / 69    | 43548  | 22449    |
+| bush              | 3        | 1036 / 305 / 90   | 54792  | 31227    |
+| rock              | 3        | 975 / 323 / 131   | 54464  | 31382    |
+| willow            | 3        | 1004 / 275 / 75   | 53528  | 30592    |
+| house             | 1        | 166 / 54 / 48     | 9868   | 3012     |
+| well              | 1        | 512 / 190 / 108   | 13952  | 7008     |
+| campfire          | 1        | 3060 / 874 / 282  | 40432  | 30001    |
+| **all 34**        |          |                   | 862820 | 477322   |
+
+The other 26 kinds are in `bake.md`. **Download for a zone:** only the kinds a zone places. One biome's own props are
+77 to 146 kB brotli (a forest of tree, birch, bush, rock and stump 138 kB; the swamp with willow 127 kB; the
+crystal highlands 77 kB); all 19 kinds the biome tables use, 376 kB; the 15 site and structure kinds (house, well,
+stall, lamp, ...) about 100 kB more. The debug flag loads all 34 up front (0.48 MB brotli); a ship version would load by kind. Not measured: decode
+time a kind and a first visit over a throttled network (P0b's glb-against-raw numbers are the nearest).
+
+**Draw cost** (`shader-bench.mjs --angle=metal`, the bench town, high graphics, 120 walking frames of `view.profile`;
+23 prop instances in view, 5 draws, 7356 triangles; 4 runs each, SDF and mesh interleaved). The mesh props draw
+inside the world pass' timer slot, so the world pass ms is the whole of the props' cost:
+
+| World pass GPU ms | run 1 | run 2 | run 3 | run 4 | median |
+| ----------------- | ----- | ----- | ----- | ----- | ------ |
+| props as SDF      | 9.05  | 9.89  | 9.61  | 7.84  | 9.33   |
+| props as meshes   | 6.42  | 7.52  | 7.49  | 5.90  | 6.95   |
+
+About 25 % less on this scene, but the runs spread by 2 ms (the other passes moved by as much between runs: this
+machine is not quiet), so read it as "no worse, probably 1.5 to 3 ms better". The scene is sparse; a dense forest
+should favour meshes more (a mesh pays by triangles on screen, the march pays by the steps of every pixel that nears
+a prop), but that is not measured.
+
+**Compile and first draw** (same runs; main thread blocked 0 ms in all):
+
+| | SDF | mesh |
+| --- | --- | --- |
+| world program link | 34 to 51 ms (`world:high`) | the same, plus `world:high:mesh` 28 ms warm (258 to 287 ms cold) and `props:high` 60 to 63 ms warm (385 to 481 ms cold) |
+| first draw of the world program | 1 to 4 ms | 1.8 to 1.9 ms warm; 197 to 224 ms on the runs after a cold Metal cache |
+| first draw of the props pass | – | 1.4 ms warm; 72 + 123 ms on a cold run (two slow draws, the first of each pipeline) |
+| first frame | 66 to 131 ms | 55 to 63 ms warm; 486 to 596 ms cold |
+
+The cold figures are the first mesh run of each batch (2 of 5 runs; the other three were warm, though every run used a
+fresh Chrome profile): the program's pipeline is built on its first draw and something below Chrome keeps it after. A ship version would draw one frame of the props off screen while
+the zone loads. **The world shader link time did not fall:** the mesh world program still holds every prop SDF,
+because `shadowMarch` marches them for the shadows. With P4a's mesh terrain on too, `world:*:mesh` is not built at
+all (the section "Mesh terrain with mesh props" above).
+
+**Compare** (`pnpm compare:mesh --only=props,view-town,view-field,view-boss`, SwiftShader 640x360, old = SDF,
+new = mesh; `.local/compare-mesh/latest/report.html`). Self test 23 of 23, perturbed fails 2 of 2. Each prop case is one
+prop alone in an empty 5 x 5 cells, no figure near it (a figure hides a small prop, and the player's see-through
+reveal changes the SDF's drawing near a house or a tree); the camera is on the prop's cell. Two angles a kind
+(a1 / a5); the town, field and boss views are the real world with its props and figures.
+
+| Case                    | SSIM          | FLIP          | max dE |
+| ----------------------- | ------------- | ------------- | ------ |
+| view-town               | 0.974         | 0.017         | 0.3    |
+| view-field              | 0.985         | 0.011         | 0.0    |
+| view-boss               | 0.967         | 0.021         | 0.6    |
+| tree                    | 0.981 / 0.968 | 0.017 / 0.035 | 0.3    |
+| pine                    | 0.965 / 0.961 | 0.021 / 0.039 | 0.3    |
+| bush                    | 0.990 / 0.974 | 0.010 / 0.029 | 0.3    |
+| rock                    | 0.990 / 0.971 | 0.013 / 0.033 | 0.4    |
+| willow                  | 0.976 / 0.962 | 0.020 / 0.038 | 0.3    |
+| cairn                   | 0.992 / 0.975 | 0.009 / 0.029 | 0.3    |
+| campfire                | 0.988 / 0.972 | 0.010 / 0.030 | 0.3    |
+| crystal                 | 0.989 / 0.973 | 0.010 / 0.029 | 0.3    |
+| well                    | 0.958 / 0.947 | 0.038 / 0.052 | 1.2    |
+| house                   | 0.920 / 0.916 | 0.052 / 0.070 | 1.9    |
+
+Silhouettes match (chamfer at most 0.15 px everywhere). The house is the worst: its SDF is cut off along a cell edge
+(cells are 4 units; the march tests only the prop of the ray's own cell, so a house wider than a cell is clipped), and
+the mesh shows the whole house with its chimney and windows. The well differs in the same way, less. Not yet
+confirmed by moving the prop inside one cell, so read the house and well numbers as a defect of the SDF render, not
+of the mesh.
+
+**Triangle budget, islands and ridges** (a note from the owner's Blender sheet). *Willow* was 2901 triangles a variant
+(8704 for its three), 2 to 3 times any other kind, from the canopy's ripples (a 7 cm sine) at the 0.25 % error the
+other kinds use; its levels now take 2.4 times the error (`SETTINGS.lodScale`), 1004 / 275 / 75 triangles (the file half the
+size, 53.5 kB), and the compare shows no change that a person sees (SSIM 0.976 / 0.962). Campfire (3060, one
+variant, six shells of flame) is the largest left; it was not asked for. *Tiny shells:* the bake counts connected
+shells and now drops any smaller than 2.5 voxels across (`dropIslands`); none were found: every kind but willow
+(2: the trunk and the canopy) and campfire (6) is a single shell, so the contours are not islands. *Ridges:* the share
+of edges whose faces meet at more than 40 degrees is 0.2 to 5.3 % at level 0 for tree, bush, rock, cairn and
+haystack (willow 8 %: its ripples), so they are not a mesh of micro-ridges; level 2 reaches 4 to 27 %, as a coarse
+mesh does. The props pass draws no hull and no crease line (the lines of a mesh prop are the post pass' ink of
+the g-buffer, as the SDF's are), so none of this costs ink; the willow and bush pictures show no extra lines. *Haystack:* its SDF is
+`sdEllipsoid` of 0.95 x 0.92 x 0.95 cut at the ground, a near-sphere (a dome): its 1248 triangles at level 0 are
+more than a sphere needs, and its levels 1 and 2 (392 and 142) show it.
+
+**Misses and limits** (what the flag does not do yet):
+
+- **No inked hull.** The post pass draws the ink from the g-buffer id and distance, which the mesh pass writes, but
+  the hull (the outline the gear pass grows from `_OUTLINE`) is not made for props; the lines come only from the
+  post pass.
+- **No prop shadows** on the ground or on each other: a mesh prop gets the terrain's shadow only. A shadow map is P4a
+  (with the mesh terrain on too, the props cast and receive it: "Mesh terrain with mesh props" above).
+- **Flat material per vertex**: the SDF's `mat_*` is evaluated at the baked surface point, not per pixel, so fine
+  texture in the SDF (the roof's shingles, bark grain) is smoothed to the vertex density.
+- **Static animation kinds**: reeds, windmill sails, flames and orbs animate by `uTime` inside the SDF; the bake strips
+  it, so they are at rest (the sway of trees and bushes is the vertex shader's).
+- **Story props** are entity archetypes, not prop SDFs; they are not covered.
+- The vertex shader writes depth per vertex (planar), an approximation for a large triangle meeting the ground.
+
+## Baked creatures, pets and missiles, P3 part 1 (issue 338, 2026-12-02)
+
+The bake half of phase P3 ([decisions.md](decisions.md) "Baked creatures, pets and missiles"). Nothing is drawn from
+the meshes yet (P1's drawing pattern is not on the base), so the perf bench, `perf:compare` and the first-draw numbers
+do not apply; the pass GPU ms, first-draw freeze and link time rows of the P3 PR are the drawing part's.
+
+**Machine and method.** Mac, Apple M4, macOS 15.5, headless Chrome 157.0.8103.81 on `ANGLE Metal Renderer: Apple M4`,
+Node 24. `pnpm bake:creatures --blender=/opt/homebrew/bin/blender --reps=3` (the whole run took 3 min 12 s with the
+Blender checks): 51 models, 170 parts, the same pipeline as P0b (GPU field on a voxel grid per part, Surface Nets,
+meshoptimizer to level 0 at 1.5 mm and level 1 at 6 mm), with the grid step from the part's size (the longest side over
+150, between 4 and 8 mm, or the rig's own: 3 mm for the arrow's 17 mm shaft). **Bake ms** is a model's parts, the median
+of 3 runs each (one part is baked once before to warm up), and in brackets the worst part; the P0 budget was about 50 ms
+a part in a worker: 48 of 170 parts miss it (the largest, the
+undermarker's body, takes 377 ms; the mean is 48 ms), which does not matter while
+the meshes are baked offline and shipped, and would if they were baked in the browser on first use.
+**Max error** is the field's |distance| over its slope at every vertex and at each triangle's centroid and edge
+midpoints of level 0, where the part shows (outside the figure or in what it owns), away from its caps; **p99** its
+99th percentile. The slope is the gradient's length from the normal's four taps (at least 0.25): several creature terms
+are scaled (`d * 0.85`, a cap `* 0.68`), so plain |d| would read low (the humanoid's slope is about 1, so P0b's numbers
+stand). **Posed** is the new check: level 0's vertices are placed by the rig's part frames under each of seven poses
+(idle, two walk phases, attack, cast, hurt, lunge; `uTime` set so the idle sway and flaps are off rest) and the SDF is
+probed there; the number is how far a vertex floats *outside* the posed figure (inside it is hidden by what covers it).
+**Cap poke** is the same for the vertices on a part's cap, which sit inside the neighbouring part at rest and must stay
+inside it.
+
+| Model | Parts | Triangles L0 / L1 | .glb KB (brotli) | Bake ms (worst part) | Max error L0 (mm) | p99 L0 (mm) | Posed, worst of 7 poses (mm) | Cap poke (mm) |
+| ----- | ----- | ----------------- | ---------------- | -------------------- | ----------------- | ----------- | --------------------------- | ------------- |
+| sproutling | 6 | 4464 / 872 | 66.7 (33.5) | 176 (123) | 3.2 | 2.3 | 0.6 | 1.8 |
+| puffcap | 5 | 4938 / 956 | 65.6 (36.3) | 143 (104) | 5.7 | 2.9 | 7.2 | 6.4 |
+| bristlehog | 6 | 7106 / 1234 | 88.7 (49.7) | 217 (102) | 10.9 | 2.7 | 72.7 | 22.0 |
+| wisp | 8 | 7536 / 942 | 97.1 (49.0) | 151 (67) | 3.2 | 2.3 | 36.7 | 36.4 |
+| cragling | 5 | 10258 / 1350 | 102.4 (60.7) | 260 (83) | 6.1 | 3.0 | 4.3 | 2.3 |
+| shellsnap | 11 | 7856 / 1422 | 119.0 (58.9) | 195 (69) | 5.1 | 4.1 | 52.0 | 18.8 |
+| drop-coin | 1 | 302 / 94 | 8.3 (3.7) | 22 (22) | 3.7 | 2.7 | 0.0 | 0.0 |
+| drop-sack | 1 | 1094 / 276 | 15.4 (9.9) | 29 (29) | 2.7 | 2.1 | 1.9 | 0.0 |
+| drop-flask | 1 | 866 / 198 | 13.1 (7.9) | 24 (24) | 2.8 | 2.2 | 2.1 | 0.0 |
+| drop-gem | 1 | 148 / 12 | 6.6 (2.1) | 19 (19) | 4.2 | 2.6 | 0.0 | 0.0 |
+| drop-blade | 1 | 262 / 84 | 7.8 (3.3) | 12 (12) | 5.3 | 3.3 | 1.5 | 0.0 |
+| drop-mace | 1 | 466 / 84 | 9.3 (4.6) | 15 (15) | 2.8 | 2.0 | 1.2 | 0.0 |
+| drop-armor | 1 | 814 / 202 | 12.6 (7.7) | 22 (22) | 8.7 | 2.3 | 5.6 | 0.0 |
+| drop-ring | 1 | 696 / 184 | 11.8 (6.9) | 11 (11) | 4.2 | 2.2 | 1.4 | 0.0 |
+| drop-shield | 1 | 300 / 82 | 8.1 (3.6) | 20 (20) | 10.1 | 3.4 | 1.0 | 0.0 |
+| arrow | 1 | 2280 / 444 | 23.1 (16.0) | 27 (27) | 5.1 | 3.2 | 2.3 | 0.0 |
+| blotmastiff | 7 | 12906 / 1700 | 131.8 (76.6) | 228 (69) | 4.9 | 2.8 | 62.7 | 33.0 |
+| quillfinch | 3 | 1804 / 338 | 29.7 (14.9) | 43 (21) | 8.5 | 4.3 | 1.4 | 0.6 |
+| hatchbeetle | 10 | 5240 / 1068 | 92.1 (40.7) | 147 (68) | 4.2 | 2.8 | 15.6 | 5.0 |
+| smudgemoth | 3 | 1966 / 316 | 31.3 (16.0) | 72 (29) | 9.3 | 6.6 | 3.7 | 1.3 |
+| scrawlhorn | 6 | 7683 / 1320 | 89.6 (51.1) | 151 (50) | 3.3 | 2.3 | 101.6 | 122.1 |
+| wickmoth | 3 | 4668 / 814 | 53.1 (34.5) | 99 (41) | 9.5 | 5.4 | 7.2 | 1.5 |
+| needlewife | 1 | 3384 / 854 | 32.5 (23.9) | 71 (71) | 14.5 | 4.6 | 47.4 | 0.0 |
+| rubworm | 1 | 2362 / 590 | 25.4 (17.9) | 50 (50) | 4.0 | 2.1 | 89.3 | 0.0 |
+| midge | 3 | 2844 / 506 | 38.6 (22.9) | 71 (50) | 10.6 | 7.3 | 2.7 | 1.3 |
+| mantlet | 3 | 2756 / 628 | 38.5 (21.7) | 92 (61) | 5.3 | 2.5 | 4.4 | 1.4 |
+| old_hog | 6 | 19046 / 2794 | 173.3 (109.5) | 322 (120) | 11.3 | 4.5 | 109.0 | 113.1 |
+| amber_matron | 1 | 11776 / 2042 | 97.1 (77.6) | 331 (331) | 15.1 | 3.3 | 116.5 | 0.0 |
+| hush_poser | 1 | 3144 / 558 | 30.4 (22.6) | 69 (69) | 7.5 | 3.7 | 84.2 | 0.0 |
+| lantern_mother | 4 | 5506 / 1194 | 64.9 (41.6) | 144 (120) | 13.1 | 5.7 | 12.2 | 0.0 |
+| gall | 5 | 12828 / 2010 | 124.1 (77.8) | 346 (178) | 8.5 | 2.8 | 26.9 | 2.1 |
+| undermarker | 1 | 15262 / 2746 | 123.2 (97.7) | 377 (377) | 14.6 | 3.5 | 111.6 | 0.0 |
+| thread_widow | 1 | 14300 / 2082 | 113.3 (90.6) | 280 (280) | 13.5 | 3.2 | 90.4 | 0.0 |
+| last_frame | 7 | 9462 / 1568 | 109.6 (62.3) | 275 (109) | 13.3 | 3.5 | 9.6 | 1.6 |
+| inkwell | 5 | 16978 / 2806 | 157.0 (105.4) | 441 (258) | 14.3 | 7.2 | 79.5 | 3.0 |
+| cellar_heart | 3 | 3530 / 834 | 45.2 (27.7) | 96 (81) | 5.2 | 2.6 | 110.7 | 9.5 |
+| varnam_shroud | 3 | 6714 / 1419 | 71.9 (48.2) | 301 (202) | 12.6 | 4.1 | 89.8 | 4.7 |
+| pourer | 3 | 8189 / 1556 | 80.7 (54.7) | 220 (190) | 10.7 | 2.9 | 19.1 | 0.6 |
+| gilt_kite | 1 | 3136 / 576 | 30.3 (22.5) | 68 (68) | 6.3 | 2.6 | 685.5 | 0.0 |
+| blot_grandmother | 3 | 13358 / 2144 | 118.7 (78.6) | 258 (188) | 4.6 | 2.5 | 173.4 | 25.6 |
+| colossus | 7 | 29020 / 4620 | 254.7 (160.9) | 606 (238) | 11.3 | 2.8 | 11.1 | 9.2 |
+| rasp_mother | 1 | 7526 / 1020 | 61.8 (48.8) | 150 (150) | 10.8 | 3.9 | 361.7 | 0.0 |
+| pumice_gutter | 5 | 18340 / 2834 | 166.1 (107.3) | 365 (230) | 5.1 | 2.4 | 95.3 | 23.9 |
+| study_flood | 1 | 9472 / 1976 | 81.7 (64.9) | 271 (271) | 15.9 | 5.4 | 101.0 | 0.0 |
+| study_fire | 3 | 8585 / 1290 | 81.0 (52.6) | 177 (139) | 22.3 | 4.3 | 779.4 | 74.4 |
+| study_grief | 1 | 3798 / 746 | 36.0 (27.5) | 93 (93) | 15.1 | 7.7 | 120.3 | 0.0 |
+| study_road | 3 | 4792 / 902 | 52.1 (33.0) | 140 (105) | 6.6 | 3.9 | 99.9 | 2.5 |
+| study_pumice | 5 | 11656 / 1918 | 116.0 (71.2) | 214 (124) | 6.9 | 2.5 | 64.7 | 12.1 |
+| blot_thief | 3 | 4022 / 832 | 49.2 (31.1) | 118 (102) | 8.9 | 2.7 | 144.2 | 20.1 |
+| draftsword | 3 | 5556 / 1016 | 59.5 (39.5) | 89 (62) | 21.1 | 7.7 | 628.1 | 3.1 |
+| draftbow | 3 | 6006 / 1094 | 63.0 (42.6) | 86 (60) | 21.1 | 9.1 | 210.6 | 3.1 |
+| **all 51** | 170 | **344917 / 58747** | **3563** (2257) | **8195** | | | | |
+
+Read the posed column by model:
+
+- **Exact or close (up to about 12 mm, most a few mm):** the arrow, the drops, sproutling (0.6 mm), the cragling,
+  quillfinch, smudgemoth, wickmoth, midge, mantlet, puffcap, the lantern mother (with her three lights), last frame and
+  colossus (with arms and hands).
+- **Walk on stretched legs, about 15 to 35 mm:** a leg is one piece from hip to foot that turns and stretches, so a
+  round thick leg elongates its rounded end (gall's, the pourer's), and a leg that bends at the knee (shellsnap,
+  hatchbeetle) is straightened. The bristlehog's 73 mm is its SDF: it cuts a leg at the plane `z = 0` of its quadrant
+  when the leg swings to the middle, where a rigid leg crosses it.
+- **Large, listed as not rigged (`still` in each model's extras):** the flames and drips of the study of fire, the
+  gilt kite and the grandmother (their parts move with the clock), the legs some figures write out by hand
+  (amber matron, thread widow, undermarker), the rubworm's segments, the sword arm of the draftsword, the bow of the
+  draftbow, rasp mother's arm, the cellar heart's pulse, the pouring spout and the study of flood's and grief's
+  bits. A head dipping with the lunge (scrawlhorn, old hog: 0.12 to 0.17 m) leaves its cap showing (122 and 113 mm).
+  The wisp's tail puffs follow the SDF but meet the core as plain spheres where the SDF blends them (a 0.12 smooth
+  minimum): 37 mm.
+
+| Model | idle | walk-a | walk-b | attack | cast | hurt | lunge |
+| ----- | ---- | ------ | ------ | ------ | ---- | ---- | ----- |
+| bristlehog | 21 | 73 | 19 | 17 | 6 | 26 | 16 |
+| wisp | 21 | 33 | 32 | 37 | 29 | 26 | 16 |
+| shellsnap | 7 | 29 | 27 | 52 | 3 | 12 | 12 |
+| blotmastiff | 8 | 49 | 28 | 22 | 63 | 37 | 9 |
+| scrawlhorn | 3 | 3 | 3 | 74 | 3 | 3 | 102 |
+| old_hog | 7 | 7 | 7 | 72 | 7 | 7 | 109 |
+| blot_grandmother | 173 | 121 | 72 | 31 | 157 | 50 | 37 |
+| pumice_gutter | 5 | 36 | 47 | 44 | 16 | 5 | 95 |
+| study_fire | 211 | 418 | 216 | 541 | 394 | 779 | 160 |
+| draftsword | 9 | 9 | 9 | 628 | 263 | 9 | 628 |
+| gilt_kite | 686 | 445 | 478 | 199 | 356 | 272 | 54 |
+| rasp_mother | 9 | 9 | 9 | 203 | 9 | 9 | 362 |
+| sproutling | 0 | 0 | 1 | 1 | 1 | 0 | 0 |
+| puffcap | 5 | 7 | 6 | 6 | 5 | 6 | 6 |
+| colossus | 11 | 7 | 11 | 11 | 11 | 11 | 11 |
+| gall | 5 | 27 | 16 | 5 | 5 | 5 | 5 |
+| last_frame | 10 | 10 | 10 | 10 | 10 | 10 | 10 |
+
+Totals: 344917 level 0 and 58747 level 1 triangles in all; the shipped `.glb` files are 3563 KB in all (2257 KB brotli), from
+7 KB (the arrow) to 255 KB (the colossus). Level 0 runs from 150 triangles (a gem) to 1 100 (a sack), 4 500 to 10 300 for a
+critter, 1 800 to 12 900 for a pet and 2 400 to 29 000 for a monster or boss, against the humanoid's 12 000; level 1
+(6 mm) from 12 to 4 600. Level 0 is as strict as the humanoid's 1.5 mm, which a figure drawn a few hundred pixels tall
+does not need: the drawing phase picks its level (or a coarser one) by distance. The meshopt decode of a model is
+about a millisecond (P0b: 1.2 ms for the humanoid's 164 KB).
+
+Read back through `baked/model.ts` (`readBakedGlb`, in Node) against the baked arrays: position error 1.4e-04
+(quantization, 14 bits), normals 0.38°. Blender 5.3
+(`apps/web/tools/bake/check-glb.py`, headless) opens the plain `.glb` of all 51 models with twice the parts as meshes
+(both levels) and the same level 0 triangle count. The bake's own shaders link in 9 ms on average (13 at most), for a
+field and a probe program of the archetype's own GLSL. A side by side of the raymarched pictures (`pnpm compare:mesh`,
+the new `creature`, `pet`, `missile`, `drop` and `pose` cases) and the baked meshes in Blender (Workbench shading, not
+the pencil look): [docs/playtest/runs/bake-creatures/sheet.png](playtest/runs/bake-creatures/sheet.png), made by
+`apps/web/tools/bake/preview-glb.py`.
+
+## Baked figure meshes, P0b (issue 338, 2026-12-02)
+
+The bake prototype and the file format choice ([decisions.md](decisions.md) "Baked figure meshes"). Nothing is drawn
+from it yet, so the perf bench and `perf:compare` do not apply.
+
+**Machine and method.** Mac, Apple M4, macOS 26.1, headless Chrome 158.0.8127.89 on `ANGLE Metal Renderer: Apple
+M4`, Node 24. `pnpm bake:models --blender=/opt/homebrew/bin/blender` (default 21 bench runs per form), shape
+`a8f9af185bcb`: the humanoid, plain look with the sword. **Bake ms** per part is the GPU field (one draw per slice and
+one read back), Surface Nets, two simplifications, the probe and building the vertices; one part is baked once before
+to warm up. **Surface error** is the SDF's |distance| probed at every vertex and at each triangle's centroid and edge
+midpoints of a level, where the part shows (outside the figure or in what it owns), away from its caps. The bench is
+`fetch` (`no-store`) of the file from a local server, the read into the gear layout (`baked/model.ts`), upload of
+level 0 and a draw with a one-pixel read back; warm is the median of runs 2 to 21. The network rows use Chrome's
+network emulation (download and RTT as named), 6 runs each.
+
+| Part      | Voxel (m) | Grid      | Bake ms   | Triangles L0 / L1 | Max error L0 / L1 (mm) | p99 L0 (mm) |
+| --------- | --------- | --------- | --------- | ----------------- | ---------------------- | ----------- |
+| head      | 0.01      | 83×84×95  | 49.0      | 3252 / 710        | 3.78 / 10.57           | 2.45        |
+| chest     | 0.008     | 63×53×90  | 24.9      | 2206 / 372        | 2.98 / 9.31            | 2.35        |
+| hip       | 0.008     | 65×40×63  | 22.1      | 1270 / 222        | 14.93 / 12.35          | 10.19       |
+| armL      | 0.006     | 39×73×40  | 14.1      | 452 / 74          | 2.49 / 7.13            | 2.15        |
+| armR      | 0.006     | 39×73×40  | 11.7      | 554 / 96          | 2.41 / 6.87            | 2.41        |
+| handL     | 0.006     | 41×38×41  | 5.1       | 466 / 90          | 2.43 / 8.39            | 2.13        |
+| handR     | 0.006     | 41×38×41  | 6.3       | 504 / 92          | 2.43 / 8.39            | 2.02        |
+| legL      | 0.006     | 35×28×35  | 6.2       | 458 / 54          | 0.08 / 0.05            | 0.08        |
+| legR      | 0.006     | 32×28×35  | 5.7       | 484 / 64          | 0.78 / 0.00            | 0.78        |
+| footL     | 0.006     | 43×75×58  | 23.9      | 874 / 200         | 2.80 / 8.91            | 2.19        |
+| footR     | 0.006     | 43×76×58  | 18.0      | 868 / 198         | 2.89 / 8.11            | 2.09        |
+| blade     | 0.004     | 85×256×43 | 20.6      | 592 / 108         | 2.38 / 8.25            | 2.00        |
+| **all 12** |          |           | **207.5** | **11980 / 2280**  |                        |             |
+
+Every part is within the 50 ms budget (head 45 to 55 ms over four runs, the rest under 32 ms; mean 17 ms). The legs
+show little: the skirt covers most of them. The hip's 15 mm is the SDF, not the mesh ([decisions.md](decisions.md));
+P1 fixed it in the SDF (4.2 mm, below).
+
+| File                        | Bytes  | gzip   | brotli |
+| --------------------------- | ------ | ------ | ------ |
+| humanoid-sword.glb (meshopt) | 163668 | 93104  | 86640  |
+| humanoid-sword.plain.glb    | 430176 | 248677 | 206270 |
+| humanoid-sword.bin (raw)    | 435568 | 256414 | 203814 |
+
+| Form, local server | Fetch ms | Decode ms | First draw ms | Total ms (warm) | Total ms (first run) |
+| ------------------ | -------- | --------- | ------------- | --------------- | -------------------- |
+| glb                | 1.0      | 1.5       | 1.0           | 3.5             | 12.2                 |
+| glb, brotli        | 1.6      | 1.2       | 1.0           | 3.9             | 5.0                  |
+| raw                | 0.9      | 0.1       | 0.9           | 1.8             | 2.3                  |
+| raw, brotli        | 2.8      | 0.1       | 0.9           | 3.8             | 3.6                  |
+
+The first glb run includes the meshopt decoder's WebAssembly start (once per page). Warm totals move by about 1 ms
+between runs; the decode column is steady.
+
+| First visit, network | glb, brotli: total ms | raw, brotli: total ms |
+| -------------------- | --------------------- | --------------------- |
+| 5 Mbit/s, 80 ms      | 232.8                 | 418.9                 |
+| 20 Mbit/s, 40 ms     | 92.8                  | 135.5                 |
+| 100 Mbit/s, 10 ms    | 24.8                  | 33.2                  |
+
+Read back against the baked arrays: glb position error 3.7e-5 (quantization, 14 bits), normals 0.37°; plain glb and
+raw within float32 (normals 0.04°: they are renormalized). Blender 5.3 (`apps/web/tools/bake/check-glb.py`) opens both glb forms with the same 24 meshes and triangle
+counts (it skips the quantized `_OUTLINE`, an int8 custom attribute).
+
+## Baked humanoid looks, P2 part 1 (issue 338, 2026-12-02)
+
+Every humanoid look baked into part meshes ([decisions.md](decisions.md) "Baked humanoid looks"). Nothing draws them
+yet (P1's one-figure path has not merged), so the perf bench and `perf:compare` do not apply.
+
+**Machine and method.** Mac, Apple M4, macOS, headless Chrome 157 on `ANGLE Metal Renderer: Apple M4`, Node 24.
+`pnpm bake:humanoid --ship=1 --blender=/opt/homebrew/bin/blender` (11 bench runs per file), shapes body
+`294b2fb68be7`, hair `ec682da2bc16`, kits `1ec8dab447ee`, cloaks `59ed2577656e`. **Bake ms** per part is
+the GPU field (one draw per slice and one read back), Surface Nets, two simplifications, the probe and building the
+vertices; one part is baked once before to warm up. **Bytes** are the part alone in a meshopt-compressed, quantized
+`.glb` (the shipped form). **Max error** is the part field's |distance| probed at every vertex and at each triangle's
+centroid and edge midpoints of a level, away from the caps (the same measure as P0b). Voxel in mm. The bake ms of the 58 parts add up to 1.36 s; with the page transfers
+(base64 over the debugging protocol) they take 6.2 s wall clock, and the whole run with the look check, the bench, the
+network emulation and Blender about 80 s.
+
+| Part | Voxel | Bake ms | Tris L0 / L1 | Bytes L0 / L1 | Max error L0 / L1 (mm) | p99 L0 (mm) |
+| ---- | ----- | ------- | ------------ | ------------- | ---------------------- | ----------- |
+| head | 10 | 27.8 | 1962 / 480 | 14317 / 3777 | 2.59 / 8.53 | 2.07 |
+| chest | 8 | 10.0 | 822 / 176 | 6122 / 1530 | 2.66 / 4.81 | 2.50 |
+| hip | 8 | 12.1 | 1260 / 236 | 9228 / 1977 | 14.93 / 14.52 | 10.19 |
+| hipRobe | 8 | 19.1 | 1220 / 242 | 8915 / 2020 | 17.72 / 12.00 | 9.06 |
+| armL | 6 | 8.9 | 460 / 96 | 3505 / 960 | 2.72 / 6.79 | 2.02 |
+| armR | 6 | 10.0 | 454 / 76 | 3477 / 804 | 2.68 / 6.93 | 2.20 |
+| handL | 6 | 5.0 | 466 / 90 | 3676 / 885 | 2.43 / 8.39 | 2.13 |
+| handR | 6 | 4.6 | 456 / 86 | 3621 / 872 | 2.35 / 9.14 | 2.13 |
+| legL | 6 | 4.1 | 458 / 54 | 3592 / 650 | 0.08 / 0.05 | 0.08 |
+| legR | 6 | 5.5 | 484 / 64 | 3770 / 731 | 0.78 / 0.00 | 0.78 |
+| footL | 6 | 13.1 | 874 / 200 | 6489 / 1723 | 2.80 / 8.91 | 2.19 |
+| footR | 6 | 12.5 | 868 / 198 | 6496 / 1717 | 2.89 / 8.11 | 2.09 |
+| legTallL | 6 | 3.1 | 200 / 24 | 1712 / 422 | 0.00 / 0.00 | 0.00 |
+| legTallR | 6 | 2.8 | 216 / 22 | 1802 / 416 | 0.00 / 0.00 | 0.00 |
+| footTallL | 6 | 10.5 | 926 / 194 | 6882 / 1682 | 2.58 / 8.78 | 2.07 |
+| footTallR | 6 | 10.5 | 908 / 186 | 6786 / 1586 | 3.08 / 9.77 | 2.01 |
+| hair0 | 10 | 26.5 | 1860 / 400 | 13477 / 3204 | 4.29 / 11.45 | 2.66 |
+| hair0Tail | 10 | 27.0 | 2102 / 464 | 15183 / 3664 | 4.29 / 9.83 | 2.75 |
+| hair0Bare | 10 | 28.3 | 1948 / 420 | 13976 / 3369 | 4.24 / 10.55 | 2.61 |
+| hair1 | 10 | 23.9 | 1834 / 408 | 13333 / 3233 | 4.12 / 10.07 | 2.59 |
+| hair2 | 10 | 30.9 | 2228 / 510 | 15945 / 4004 | 4.38 / 9.30 | 2.56 |
+| hair3 | 10 | 27.1 | 2208 / 490 | 16033 / 3861 | 3.97 / 9.16 | 2.52 |
+| hair3Helm | 10 | 27.2 | 1948 / 420 | 13976 / 3369 | 4.24 / 10.55 | 2.61 |
+| hair4 | 10 | 33.0 | 3444 / 788 | 24325 / 6011 | 3.69 / 13.75 | 2.61 |
+| hair5 | 10 | 32.2 | 3966 / 772 | 28364 / 5917 | 3.70 / 9.79 | 2.26 |
+| hair6 | 10 | 18.2 | 1346 / 304 | 9867 / 2486 | 4.07 / 10.19 | 2.55 |
+| hair7 | 10 | 28.2 | 2038 / 486 | 14710 / 3822 | 4.30 / 10.46 | 2.27 |
+| cloak1 | 5 | 26.5 | 408 / 50 | 3048 / 622 | 2.02 / 5.40 | 1.56 |
+| cloak2 | 5 | 46.8 | 480 / 58 | 3576 / 637 | 1.77 / 3.92 | 1.47 |
+| cloak3 | 5 | 40.4 | 610 / 70 | 4489 / 769 | 3.38 / 6.06 | 1.55 |
+| cloak4 | 5 | 46.9 | 480 / 58 | 3576 / 637 | 1.77 / 3.92 | 1.47 |
+| cloak2Robe | 5 | 51.1 | 568 / 72 | 4127 / 772 | 2.09 / 3.83 | 1.38 |
+| cloak3Robe | 5 | 49.5 | 616 / 70 | 4539 / 768 | 2.93 / 8.18 | 1.53 |
+| cloak4Robe | 5 | 51.6 | 568 / 72 | 4127 / 772 | 2.09 / 3.83 | 1.38 |
+| k0Scarf | 6 | 17.7 | 1172 / 300 | 8677 / 2453 | 3.11 / 9.75 | 2.00 |
+| k0Blade | 4 | 22.3 | 422 / 104 | 3166 / 983 | 2.87 / 10.59 | 2.12 |
+| k0Blade2 | 4 | 32.8 | 460 / 122 | 3343 / 1053 | 6.18 / 16.25 | 2.80 |
+| k0Shield | 8 | 9.6 | 350 / 72 | 2730 / 775 | 3.88 / 7.49 | 3.32 |
+| k1Hat | 8 | 36.6 | 2068 / 286 | 14172 / 2274 | 4.27 / 8.81 | 4.13 |
+| k1Cap | 8 | 16.0 | 988 / 240 | 7314 / 2008 | 3.46 / 11.05 | 2.21 |
+| k1Apron | 8 | 6.7 | 172 / 48 | 1477 / 603 | 2.60 / 7.76 | 2.37 |
+| k2Hood | 8 | 48.4 | 2110 / 498 | 15158 / 3916 | 2.93 / 11.27 | 2.05 |
+| k2Mantle | 8 | 34.0 | 1246 / 322 | 9017 / 2602 | 3.05 / 9.15 | 2.12 |
+| k2Staff | 5 | 23.2 | 588 / 144 | 4165 / 1264 | 2.68 / 9.06 | 2.10 |
+| k3Hood | 8 | 47.4 | 2014 / 470 | 14529 / 3694 | 2.84 / 10.13 | 2.11 |
+| k3Cowl | 8 | 16.7 | 818 / 204 | 6176 / 1755 | 2.76 / 9.35 | 2.10 |
+| k3Bow | 5 | 16.7 | 628 / 144 | 4581 / 1290 | 3.33 / 10.40 | 2.19 |
+| k3String | 2.5 | 10.6 | 44 / 6 | 567 / 334 | 2.42 / 5.75 | 2.42 |
+| k3Dagger | 4 | 8.9 | 184 / 38 | 1503 / 547 | 2.49 / 6.96 | 2.18 |
+| k5Cap | 6 | 43.4 | 1374 / 292 | 9949 / 2436 | 2.99 / 9.24 | 2.10 |
+| k5Strap | 5 | 7.4 | 238 / 30 | 1962 / 488 | 1.80 / 5.68 | 1.71 |
+| k5HipBag | 5 | 10.6 | 358 / 92 | 2864 / 955 | 2.61 / 6.10 | 2.42 |
+| k5Quill | 4 | 32.3 | 530 / 148 | 3879 / 1293 | 3.63 / 8.00 | 2.13 |
+| k5Pot | 4 | 7.7 | 304 / 60 | 2506 / 728 | 2.91 / 7.65 | 2.17 |
+| k6Hat | 6 | 99.8 | 2230 / 480 | 16041 / 3784 | 5.86 / 20.24 | 2.02 |
+| k6Strap | 5 | 6.2 | 198 / 24 | 1691 / 420 | 2.15 / 13.05 | 1.91 |
+| k6HipBag | 5 | 13.6 | 310 / 80 | 2463 / 828 | 2.57 / 13.73 | 2.02 |
+| k6Lash | 4 | 12.2 | 354 / 72 | 2777 / 789 | 3.14 / 12.40 | 2.15 |
+
+Every part is within the 50 ms budget except the Tamer's hat (about 100 ms: a 175 x 138 x 175 grid for the brim). The hips' 15
+and 18 mm are the SDF, as in P0b (the hem wave has no direction on the skirt's axis); every other part is within 4.4 mm
+except the two-handed blade (6.2 mm) and the Tamer's hat (5.9 mm).
+
+| Set | Parts | Bake ms | Tris L0 / L1 | .glb bytes | gzip | brotli | Worst max error L0 (mm) |
+| --- | ----- | ------- | ------------ | ---------- | ---- | ------ | ----------------------- |
+| body | 16 | 160 | 12034 / 2424 | 183432 | 96966 | 89875 | 17.72 |
+| hair | 11 | 303 | 24922 / 5462 | 250400 | 180067 | 168607 | 4.38 |
+| cloaks | 7 | 313 | 3730 / 450 | 46848 | 23220 | 21487 | 3.38 |
+| kits | 24 | 581 | 19160 / 4276 | 287260 | 162663 | 152271 | 6.18 |
+| **all** | 58 | 1356 | 59846 / 12612 | **767940** | **462916** | **432240** | |
+
+A figure wears 12 to 18 parts, **10 294 to 16 480 triangles** at level 0 and at most 3 586 at level 1, in the 68 looks
+below (P0b's one look: 11 980). The whole download is **768 KB** (463 KB gzip, 432 KB brotli) for the four files; a
+zone needs `body` first (90 KB brotli), and `hair`, `kits` and `cloaks` only for the looks in it.
+
+| Set, local server | Fetch ms | Decode ms | First draw ms | Total ms (warm) | Total ms (first run) |
+| ----------------- | -------- | --------- | ------------- | --------------- | -------------------- |
+| body | 1.4 | 1.4 | 0.9 | 3.8 | 3.8 |
+| hair | 2.7 | 2.0 | 1.2 | 5.7 | 7.6 |
+| cloaks | 0.6 | 0.4 | 0.5 | 1.5 | 1.3 |
+| kits | 2.9 | 2.1 | 1.0 | 6.3 | 7.3 |
+
+| First visit, network (each file alone, brotli) | Total ms per file |
+| ---------------------------------------------- | ----------------- |
+| 5 Mbit/s, 80 ms | body 235, hair 359, kits 334, cloaks 125 |
+| 20 Mbit/s, 40 ms | body 86, hair 116, kits 112, cloaks 56 |
+| 100 Mbit/s, 10 ms | body 26, hair 32, kits 31, cloaks 16 |
+
+**Does a look's set of parts make the figure?** For 68 looks (every kit with and without a helm and gear, all 8
+hair styles on three kits, all 4 cloaks on three kits, every gear flag) `bake:humanoid` takes the parts the look table
+(`baked/humanoid-looks.ts`) names, puts them at their rest frames and compares them with the SDF figure of that look
+(`eSpare` and kit, every material). *Coverage*: the figure's surface (sign changes of its distance on a 15 mm grid,
+placed by interpolation, about 40 000 points a look) against the nearest triangle: **worst 7.54 mm**, p99 at most
+2.60 mm and at most 0.13 % of a look's surface more than 5 mm from a triangle (level 1: worst
+14.07 mm). *Excess*: the meshes' own points outside the figure: 3.62 mm
+at most for every part but the hips, whose 10 to 12 mm are the SDF's skirt axis again. The check found two faults on
+the way, both fixed: the hood cut at a plane too high (a hole of 18 mm at the blend with the mantle), and the staff
+below the coarse box.
+
+Read back against the baked arrays: glb position error at most 6.3e-5 (quantization, 14 bits), normals 0.38°; plain glb
+within float32 (0.03°). Blender 5.3 (`apps/web/tools/bake/check-glb.py`) opens all 8 files (4 sets, meshopt and plain)
+with every part and level, the same triangle counts as the bake.
 
 ## Zone changes: the stall on entering a zone (2026-12-01)
 

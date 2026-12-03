@@ -11,7 +11,18 @@
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
 //   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
 //   --json=<file>             also writes the result as JSON
+//   --meshprops=1             the props drawn as baked meshes (issue 338, P4b)
 //   --shot=<file>             draws a still scene (--hour=12) and writes <file>.png and <file>.rgba (raw pixels)
+//   --mesh=1                  the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a)
+//   --ab=<rounds>             with --mesh=1: then the frame time with the mesh terrain off and on in turn, 120 whole
+//                             frames back to back each, in the same page (two runs' GPU clocks differ too much);
+//                             with --meshprops=1 both flags together. --abwalk=1: each round walks the same 18 m
+//   --meshfigs=1              the baked humanoid meshes draw the figures they cover (issue 338 P1, debug kit)
+//   --abfigs=<rounds>         with --meshfigs=1: then the mesh figures off and on in turn, in the same page: 120 whole
+//                             frames back to back (ms a frame), then 60 with GPU timers (the entity pass's ms)
+//   --wardens=1               every humanoid in the warden's kit (P1's one look)
+//   --crowd=<n>               n humanoids in mixed looks (every kit, hair, cloak, face, helm) instead of the 12 figures
+//   --meshlod=<px>            with --meshfigs=1: a mesh figure less than this across draws level 1 (0: never)
 // `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
 /* global document, window -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -50,7 +61,18 @@ if (args.entloop) query.set('entloop', args.entloop);
 if (args.warm) query.set('warm', args.warm);
 if (args.creatures) query.set('creatures', args.creatures);
 if (args.shot) query.set('shot', '1');
+if (args.meshprops) query.set('meshprops', args.meshprops);
 if (args.hour) query.set('hour', args.hour);
+if (args.mesh) query.set('mesh', args.mesh);
+if (args.ab) query.set('ab', args.ab);
+if (args.abwalk) query.set('abwalk', args.abwalk);
+if (args.meshfigs) query.set('meshfigs', args.meshfigs);
+if (args.abfigs) query.set('abfigs', args.abfigs);
+if (args.wardens) query.set('wardens', args.wardens);
+if (args.crowd) query.set('crowd', args.crowd);
+if (args.meshlod) query.set('meshlod', args.meshlod);
+// The mesh figures load through the debug kit, which only a debug build holds.
+if (args.meshfigs === '1') process.env.VITE_DEBUG_TOOLS = '1';
 
 const server = await createServer({
   root,
@@ -109,6 +131,30 @@ try {
     if (result.firstDraws?.length)
       console.log('first frame draws (program ms):', result.firstDraws.map((d) => `${d.program} ${d.ms}`).join(', '));
     if (result.gpu) console.log('GPU ms per pass (120 walking frames):', JSON.stringify(result.gpu));
+    if (result.ab) {
+      const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+      const { base: b, mesh: m } = result.ab;
+      console.log(
+        `ms a whole frame (GPU busy), raymarched ${b.join(' ')} (median ${median(b)}), mesh ${m.join(' ')} (median ${median(m)})`,
+      );
+    }
+    if (result.abFigs) {
+      const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+      const { base: b, mesh: m } = result.abFigs;
+      console.log(
+        `ms a whole frame (GPU busy), raymarched ${b.frame.join(' ')} (median ${median(b.frame)}), ` +
+          `meshes ${m.frame.join(' ')} (median ${median(m.frame)})`,
+      );
+      console.log(
+        `entity pass GPU ms, raymarched ${b.entities.join(' ')} (median ${median(b.entities)}), ` +
+          `meshes ${m.entities.join(' ')} (median ${median(m.entities)})`,
+      );
+    }
+    if (result.meshFigures)
+      console.log(
+        `figures drawn as meshes in the last frame: ${result.meshFigures.count}; mesh setup ` +
+          `${result.meshFigures.setupMs} ms; ${JSON.stringify(result.meshFigures.stats)}`,
+      );
     if (result.slowFrames?.length) console.log('slow frames (index, ms):', JSON.stringify(result.slowFrames));
     console.log('| Program | FS KB | started ms | ready ms | main thread blocked ms |');
     console.log('|---|---|---|---|---|');

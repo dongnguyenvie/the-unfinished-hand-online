@@ -10,16 +10,19 @@ import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
+import type { MeshFigureSet } from './baked/figure-set';
 import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
+import type { MeshPropsPass } from './mesh-props/pass';
+import { MeshWorldSwitch, type MeshWorldState } from './mesh-world';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
 import { POSE_ROLL } from './pencil-moves';
 import { putRankRings } from './rank-rings';
-import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
+import { SPRITE_LIVE, SPRITE_MARCH, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
 type V3 = [number, number, number];
@@ -121,6 +124,12 @@ export interface PencilViewOptions {
    * 'none' (elsewhere). For the shader bench.
    */
   entLoop?: 'all' | 'large' | 'none';
+  /**
+   * Draws the world as meshes (issue 338 P4: the mesh terrain with the baked props, mesh-world.ts) instead of raymarching
+   * it: gives the baked props' file (`props.bin`). The world is raymarched as without it when the file or a program of
+   * the meshes does not come.
+   */
+  meshWorld?: () => Promise<ArrayBuffer>;
 }
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
@@ -245,6 +254,8 @@ export class PencilView {
   private nightCap = 1;
   private px = 0;
   private pz = 0;
+  /** The world as meshes: the production switch (`PencilViewOptions.meshWorld`) and its debug flags. */
+  private readonly meshes: MeshWorldSwitch;
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = this.overworld = new World(opts.seed ?? GAME.SEED);
@@ -253,6 +264,7 @@ export class PencilView {
       compact: opts.compact === true,
       worldSplit: opts.worldSplit,
       entLoop: opts.entLoop,
+      noWorld: opts.meshWorld !== undefined,
     });
     // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
     // Firefox do not, and nothing changes there.
@@ -311,10 +323,49 @@ export class PencilView {
       lightCount: 0,
       batches: this.batches,
       gear: this.gear,
+      meshProps: null as MeshPropsPass | null,
       sprites: this.sprites,
+      meshFigures: null as MeshFigureSet | null,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
+    this.meshes = new MeshWorldSwitch(this.renderer, this.frame);
+    if (opts.meshWorld) this.meshes.start(opts.meshWorld);
+  }
+
+  /** How the world is drawn: 'on' as meshes, the rest raymarched (mesh-world.ts). */
+  get meshWorldState(): MeshWorldState {
+    return this.meshes.state;
+  }
+
+  /**
+   * The mesh world came too late for the first frame (a slow download): draws its programs once, off screen, and turns it
+   * on from the next frame. Each first draw may hold the page for seconds (D3D11), so only where that does not show: a
+   * zone's loading screen. False when there is nothing to do (it is on already, off, or not there yet).
+   */
+  warmMeshWorld(): boolean {
+    return this.meshes.warmLate();
+  }
+
+  /**
+   * Debug only: the mesh world off and on again at once, for an A/B in one page (the benches, `__debug`). `file` as
+   * `PencilViewOptions.meshWorld`, when the view was made without it. Resolves once the next frame draws that way.
+   */
+  useMeshWorld(on: boolean, file: () => Promise<ArrayBuffer>): Promise<void> {
+    return this.meshes.use(on, on, file);
+  }
+
+  /**
+   * Debug only (issue 338, P4b): the world's props alone as baked, instanced meshes (mesh-props/pass.ts), on whichever
+   * ground is drawn.
+   */
+  async setMeshProps(on: boolean, file: () => Promise<ArrayBuffer>): Promise<void> {
+    await this.meshes.use(null, on, file);
+  }
+
+  /** The props as meshes: what the last frame drew, or null. */
+  get meshPropStats(): MeshPropsPass['stats'] | null {
+    return this.frame.meshProps?.stats ?? null;
   }
 
   /** `world.surface` as a bound function, built once for the guide's per-frame dashes. */
@@ -435,7 +486,7 @@ export class PencilView {
    * compile or link error; false on a lost context.
    */
   ready(): boolean {
-    return this.renderer.ready();
+    return this.meshes.settled() && this.renderer.ready();
   }
 
   /**
@@ -454,6 +505,17 @@ export class PencilView {
    */
   wantFigures(ids: Iterable<string> | null): void {
     this.renderer.want(ids);
+  }
+
+  /**
+   * Debug only (issue 338): from now on the figures `pass` covers are drawn by it, as baked part meshes, instead of
+   * raymarched; null goes back to raymarching every figure. Its program joins the warm-up list.
+   */
+  useMeshFigures(pass: MeshFigureSet | null): void {
+    this.frame.meshFigures = pass;
+    if (!pass) return;
+    // One program, or a set's (baked/figure-set.ts).
+    for (const w of [pass.warm()].flat()) if (!this.renderer.warmExtra.includes(w)) this.renderer.warmExtra.push(w);
   }
 
   /** The share of `warmNext()`'s programs drawn at least once (0 to 1); 0 before the first frame. */
@@ -565,9 +627,23 @@ export class PencilView {
     return this.pauseLeft > 0;
   }
 
+  /**
+   * Debug only (issue 338 P4a): the terrain alone as meshes with a shadow map, on or off; the props stay as they are.
+   * Slower than both paths with the props raymarched (docs/performance.md): the game only ever turns on both.
+   */
+  async meshTerrain(on: boolean): Promise<boolean> {
+    await this.meshes.use(on, null);
+    return on;
+  }
+
+  /** The mesh terrain's state for the debug kit: null when off. */
+  meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null {
+    return this.meshes.info();
+  }
+
   /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
-    if (!this.renderer.ready()) return;
+    if (!this.ready()) return;
     const t0 = this.profiling ? performance.now() : 0;
     const p = scene.player;
     const r = this.renderer;
@@ -760,11 +836,14 @@ export class PencilView {
     this.batches.forEach(resetBatch);
     this.gear.begin();
     this.gear.still = this.renderer.quality === 'low';
+    const meshes = f.meshFigures;
+    meshes?.begin();
     const sprites = this.sprites;
     const ent = this.renderer.targets.ent;
     sprites.begin(cam, ent.width, ent.height, scene.time, p, scene.target);
     let alone = 0;
     let overflow = 0;
+    let meshOverflow = 0;
     const ents = scene.entities;
     const time = scene.time;
     const tick = Math.floor(time * 12);
@@ -810,14 +889,37 @@ export class PencilView {
 
       // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
       const item = e.archetype === 'gear_item';
+      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 geared + 128 helm + 16384 hair style +
+      // 131072 cloak.
+      const dressed = e.kind === 'player' || e.kind === 'npc';
+      const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
+      const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      const rank = e.kind === 'monster' ? e.rank : 0;
+      // Debug only: a figure the mesh pass covers is drawn by it (baked/figure-pass.ts), its worn gear by the gear pass
+      // as a live figure's. One drawn through the outline (baked/outline.ts) goes to the sprite cache as a raymarched
+      // one does; the cache says below whether it is drawn into its cell or live.
+      const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
-      if (!item && !this.renderer.entityPass.ready(e.archetype)) continue;
+      if (!item && !meshed && !this.renderer.entityPass.ready(e.archetype)) continue;
       // A figure goes to the sprite cache, which decides below how it is drawn (live past its last slot). A flat mark
       // on the ground (story-props.js) is always marched: a moved picture's depth would sink it into the ground.
       const onGround = e.archetype === 'story_mark';
       let d: Float32Array = this.aloneData;
       let o = 0;
-      if (!item) {
+      let meshLive = false;
+      if (meshed) {
+        const pass = meshes.pass;
+        o = sprites.add(e);
+        if (o >= 0) {
+          d = sprites.stage;
+          sprites.meshOf[o / INSTANCE_FLOATS] = pass + 1;
+        } else {
+          o = meshes.add(e);
+          d = meshes.data;
+          meshLive = true;
+          meshOverflow++;
+        }
+      } else if (!item) {
         o = onGround ? -1 : sprites.add(e);
         if (o >= 0) d = sprites.stage;
         else {
@@ -839,7 +941,6 @@ export class PencilView {
       d[o + 8] = e.seed;
       d[o + 9] = e.flash;
       d[o + 10] = e.shade;
-      const rank = e.kind === 'monster' ? e.rank : 0;
       d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0) + RANK_FLAG * rank;
       const t = e.tint;
       const k = t ? 0.45 : 0;
@@ -854,11 +955,8 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
-      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 geared + 128 helm + 16384 hair style +
-      // 131072 cloak.
-      const dressed = e.kind === 'player' || e.kind === 'npc';
-      const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
-      d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      d[o + 23] = spare;
+      if (meshLive) meshes!.liveLast();
       if (item) {
         this.gear.alone(e.extra, e.gear, d, o);
         alone++;
@@ -872,13 +970,19 @@ export class PencilView {
     for (let i = 0; i < staged; i++) {
       const e = sprites.figs[i] as PencilEntity;
       const o = i * INSTANCE_FLOATS;
-      if (sprites.mode[i] === SPRITE_LIVE) {
+      const mesh = sprites.meshOf[i] as number;
+      if (mesh) {
+        // A mesh figure: drawn live, or into its cell (one already in its cell is composited as it is).
+        const mode = sprites.mode[i];
+        if (mode === SPRITE_LIVE) meshes!.stage(mesh - 1, e, sprites.stage, o, null, i);
+        else if (mode === SPRITE_MARCH) meshes!.stage(mesh - 1, e, sprites.stage, o, sprites, i);
+      } else if (sprites.mode[i] === SPRITE_LIVE) {
         const b = this.liveSlot(e.archetype);
         copyFloats(b.data, b.count++ * INSTANCE_FLOATS, sprites.stage, o, INSTANCE_FLOATS);
       }
       if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, sprites.drawn, o);
     }
-    this.figuresDrawn = alone + overflow + staged;
+    this.figuresDrawn = alone + overflow + staged + meshOverflow;
 
     f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
     for (let i = 0; i < f.casterCount; i++) {

@@ -427,6 +427,9 @@ export class EntityPass {
       this.uSprite[2] = sprites.atlasH;
       sprites.refresh(this);
     }
+    // brushwild-online: the baked mesh figures drawn through their outline (debug only, ../../../baked/outline.ts) go
+    // into their cells and a scratch target first.
+    frame.meshFigures?.prepare?.(gl, frame, applyFrame, target, sprites ?? null);
     target.bind();
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
@@ -441,6 +444,9 @@ export class EntityPass {
     batches.forEach(this.drawBatch);
     // brushwild-online: then the figures cached in the sprite cache, composited from their cells.
     sprites?.draw(frame.far);
+    // brushwild-online: figures drawn as baked part meshes (debug only, ../../../baked/figure-pass.ts, issue 338), timed
+    // with the figures.
+    frame.meshFigures?.draw(gl, frame, applyFrame, target.height);
     cur.target = cur.frame = cur.applyFrame = null;
     // brushwild-online: worn and dropped items, rasterized into the same target (../../../gear/pass.ts).
     frame.passTimer?.end();

@@ -34,6 +34,7 @@ import { KeyList } from './key-list';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { CharacterSheetPanel } from './character-ui';
+import { loadProps, meshWorldOn } from './mesh-world';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
@@ -132,8 +133,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const view = new PencilView(canvas, {
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
+    // The world as meshes or raymarched (issue 338 P4).
+    meshWorld: meshWorldOn(q) ? loadProps : undefined,
   });
   view.fill(3.5, 6.5);
+  // Debug only (issue 338, P4b): `?meshProps` draws the props alone as baked meshes, on the raymarched ground.
+  if (import.meta.env.VITE_DEBUG_TOOLS === '1' && q.has('meshProps')) void view.setMeshProps(true, loadProps);
   // The first-load screen (app/boot-loader, client.md §12.3) covers the page until the first world frames are drawn
   // (the programs compile in the background: a first visit on Windows takes seconds), the saved session is checked
   // and the fonts are in; a notice with Reload comes up if the WebGL context is lost (graphics-ui.tsx).
@@ -600,7 +605,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     view.wantFigures(zoneFigures(zoneKey, heroClass));
     zoneWarming = true;
     const from = view.warmProgress();
-    if (from < 1) await zoneLoading.show();
+    const late = view.meshWorldState === 'late';
+    if (from < 1 || late) await zoneLoading.show();
+    // The mesh world's programs, when they came after the loading screen.
+    if (late) {
+      view.warmMeshWorld();
+      await gpuDone();
+    }
     let burst = 1;
     let last = performance.now();
     while (view.warmProgress() < 1 && !gfxLost.peek()) {
@@ -650,7 +661,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     // zone's own figures, behind the paper the last zone faded to (or the hero list); elsewhere whatever the title
     // has not warmed yet (a quick player can be here first).
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
-    else while (view.warmNext());
+    else {
+      view.warmMeshWorld();
+      while (view.warmNext());
+    }
     performance.mark('zone-change:warmed');
     zoneLoading.progress(LOAD_WARMED);
     // Graphics 'auto' settles again for the new zone (issue 170): its scale may move in the zone's first seconds, then

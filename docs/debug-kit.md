@@ -118,12 +118,16 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `heldFrames(on)`                 | turns held frames (a still camera redraws only the tiles that changed, [performance.md](performance.md) "Held frames") off or on, to compare the look and the cost |
 | `heldCheck(n?)`                  | compares held frames with whole ones: the seventh frame in a row drawn held is drawn again whole and the two canvases compared, up to `n` (30) frames; resolves with `frames`, `tried`, `mean` (a channel's mean difference, 0 to 255), `over8` (the share of pixels more than 8 apart) and `max` |
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
+| `meshTerrain(on)`               | the terrain alone as chunked meshes with a sun shadow map (issue 338 P4a), the props as they are, or back; resolves with the setting. Slower than either path with the props raymarched: use `meshWorld` |
+| `meshWorld(on?)` | the world as meshes, terrain and props together (the production path behind `?meshworld=1`), or raymarched, at once; without an argument only its state: `off`, `loading`, `late`, `on` or `failed` |
+| `meshTerrainInfo()`             | the mesh terrain's state: `linked` (its programs ready; until then the world pass draws), `patches` (ground patches last frame), `shadowBuilds` (static shadow layer builds); `null` when off |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
 | `audio(reset?)`                 | what the sound engine did ([audio.md](audio.md)): `status` (`locked` until the first gesture, then the AudioContext state), `mix`, `scape`, `night`, `counts` and `heard` per sound (`heard`: it started a voice; a `skill` is also counted as `skill:<key>`), the last 80 `events` and the mix's `peak` level; `reset` clears them. `snapshot().audio` holds the same |
 | `pinHour(hour)`                 | draws the world at that hour of the day (0 to 24) for pictures; a negative hour follows the world clock again       |
 | `camera(pitch, distance, yaw?)` | puts the camera at that pitch (0.2 to 1.35 rad, low looks across the land), distance (7 to 42) and turn, for pictures |
 | `sprites(on)`                   | turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and the cost      |
+| `meshFigures(archetypes)`       | issue 338 P1 to P3: draws the figures of these archetypes as baked part meshes; `null` goes back to raymarching all. `'humanoid'` (every kit, face, hair style, cloak, helm, gear flag and rank, worn gear by the gear pass as on a raymarched figure; the rig is `packages/renderer-three/src/pencil/baked/humanoid-rig.ts`, the models `humanoid-{body,hair,kits,cloaks}.glb`, `pnpm bake:humanoid`), any baked creature, pet, drop or arrow by archetype (`'blotmastiff'`; `'drop'` is all nine kinds) or model name (`'drop-coin'`), or `'creatures'` for every baked model the posed error lets the mesh path draw (`RAYMARCHED_ONLY` in `baked/creatures.ts` lists the rest, which stay raymarched unless asked for by name); a monster in a guard or burrow state, and every other figure, stays raymarched. Resolves to the archetypes drawn as meshes. The models are `apps/web/src/assets/models/*.glb` |
 | `net(op, ms)`                    | fakes a network fault on the zone socket ([mmo.md §9.5](specs/mmo.md)): `stall` (silent both ways for `ms`, then what was held arrives), `drop` (the socket dies now, a wifi switch), `offline` (`drop`, and every socket and `fetch` fails for `ms`), `refuse` (`drop`, and sockets fail for `ms` while `fetch` works: the API up, the game server down); `lag` (from now on each message takes `ms / 2` more each way and up to a quarter of `ms` of jitter, in order; 0 ends it); `hold` is not a fault but the time a hidden tab keeps its socket from now on (`ms`, 0 = the default 15 min). `probe().reconnects` counts the times the zone came back, `probe().link` is the reconnect's state (`kind`: `up`, `trying` with `tries` of `max`, `lost` when the modal is up; `gaveUp` counts the modals) |
 | `hide(on)`                       | makes the page report itself hidden (`visibilityState`, `hidden`) or shown and fires `visibilitychange`, the way a tab in the background does: the engine pauses its tick loop and keeps the zone socket with keepalives (Chrome's timer throttling is not faked) |
 | `frameRate(fps)`                 | sets the Frame rate setting (`30`, `60`, `0` for unlimited; another number only reads) and returns the cap the page draws at now (30 on the title, behind the menu, map, Settings or Account, and without focus) |
@@ -147,6 +151,8 @@ E2E_LOCALE=vi pnpm e2e story-ch1  # players in Vietnamese (default en) unless th
 E2E_ONLY='Turning the phone' pnpm e2e mobile  # only the steps whose title matches (flows whose steps stand alone)
 E2E_WEB=build pnpm e2e market   # the production web bundle under vite preview (default dev; a flow may ask: mobile does)
 E2E_WEB=build E2E_MINIFY=0 ...  # the same bundle unminified: function names in a profile (perf-bench PERF_PROFILE=1)
+E2E_MESHWORLD=1 pnpm e2e zone-change  # the world as meshes in every page (0: raymarched), as `?meshworld=1`
+E2E_BROWSER=webkit E2E_WEB=build pnpm e2e mesh-world  # Playwright's WebKit (`npx playwright install webkit`); a flow that uses Chrome's CDP cannot
 E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that times what waits on them)
 ```
 
@@ -267,6 +273,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `leak-dom` | which action leaves DOM nodes behind (docs/performance.md "Heat"): each soak action (idle, every panel, a zone transfer out and back, a fight, a network drop) three times on its own; after each, the nodes Chrome counts (CDP, after a GC), the elements in the document, listeners, the heap and the element classes whose count changed |
 | `reconnect` | the network drops and comes back (mmo.md §9.5): a 3 s dip, a wifi switch, a 15 s silence past the server timeout, 45 s offline past the ticket (with the reconnecting badge), a frozen tab, a hidden tab whose game server refuses for 12 s, and the tries running out to the connection-lost modal and its Reconnect; after each the hero sees the other hero, the monsters and every NPC again within 10 s, by `probe()` counts. Hero A plays in Vietnamese |
 | `site-shots` | the site's pictures (`apps/web/public/site`, [README](../README.md#the-site)): twelve scenes with the HUD hidden at a pinned hour, the HUD and nine panels the guide shows, and one geared hero per class close up, as WebP (1200 px and a 720 px `-sm` copy) with their sizes in `shots.json`. `SITE_SHOTS=scenes,hud,classes` takes only those groups. Commit the pictures |
+| `mesh-world` | the world as meshes in the game: live WebGL objects and their bytes over `MW_LAPS` (4) laps of three zones (they must not grow), frames a second at the default Graphics, then where Graphics Auto settles and its steps in play. `MW_MESH=0` the raymarched world, `MW_SCREEN=390x797@3` a phone; runs in WebKit too (`E2E_BROWSER=webkit`) |
 | `zone-change` | the stall on entering a zone (docs/performance.md "Zone changes"): in one new browser profile, a new hero's entry from the hero list, then a level 30 hero through `ZC_ROUTE` (default three overworld zones, two of them again, Hoarwood and its dungeon) by the real transfer, `ZC_DWELL` seconds (default 30) in each; per change, from outside the game: when the new zone was on the screen, the client's `zone-change:*` marks, the long frames, WebGL call time, first draws and the entering overlay (which must be gone at the end), and the slow frames of each stay; to `zone-change.json`. `ZC_CAST=1` keeps the picture held through each change's longest freeze, `ZC_NO_PRELOAD=1` turns the compiles ahead off, `ZC_PROFILE=1` and `ZC_TRACE=1` add a CPU profile and a trace. Headed on the real GPU (`--headed`) with `E2E_RELEASE=1`. The production bundle (`web: 'build'`) |
 | `own-hero` | does the own hero rubber-band (docs/performance.md "The own hero"): a level 30 hero runs back and forth and in a circle and mashes Space standing and running, `OWN_MS` (default 15 s) each, on the local link and with `__debug.net('lag')` at each of `OWN_LAGS` (default `0,20,100` ms); per scene the prediction's corrections and how far the hero, read where it is drawn each frame, went against its run or roll, and the share of the frames of a straight run whose step is a third off; to `own-hero.json`. Fails past 5 corrections or 2 units backwards in 10 s (`OWN_STRICT=0` only measures) |
 | `straight-run` | does a long straight run stop (docs/performance.md "A long straight run"): a level 30 hero runs across a zone without letting go (W held, or a finger on the touch stick), on a way that nothing blocks (`lib/long-path.mjs`), 75 s a scene (`RUN_MS`): Hearthmere, Larkmeadow and Kitefield, on foot and on a mount, Graphics Low and Auto, the page 4x and 6x slower, a phone upright and sideways, and with the link quiet (`__debug.net('stall')`) or the game server stopped (SIGSTOP, not on Windows) for a moment. Per scene the long frames and, apart from them, the time in which the drawn hero came no farther, its steps back and the camera's, each with time, place and distance; to `straight-run.json`. Fails past a frame of 50 ms (100 with the page slowed) or a stand of 100 ms (`RUN_STRICT=0` only measures). `RUN_SCENES=<regex>`, `RUN_PROFILE=1`, `RUN_TRACE=1`; `--headed` with `E2E_RELEASE=1` |
@@ -380,6 +387,49 @@ Around the bots' measuring window the script samples the game node's `/metrics`,
   all). Its table is `docs/playtest/runs/load-zone/<prefix>/ramp.md`.
 - On macOS the script sets `GAME_SPIN_US=6000` (the timer is coarse there); the spin is most of the game server's
   CPU in the report.
+
+## The mesh compare harness: `pnpm compare:mesh`
+
+Issue #338, phase P0a. Draws fixed scenes with the raymarched renderer and compares them with other pictures of the
+same scenes, so a move to meshes cannot drift unseen. It is a dev page (`apps/web/compare-harness.html`, code in
+`apps/web/src/dev/compare/`, driver `apps/web/tools/compare-mesh.mjs`); the page refuses to start without
+`VITE_DEBUG_TOOLS=1`, which the driver sets, and nothing in the game imports it. Needs `pnpm generate` and Chrome
+(headless, SwiftShader unless `--headed`; about 40 s a figure case on a laptop). A figure case is drawn on a
+1152 × 1152 canvas so its crop is at least 256 px (the figure at the middle distance is about 180 px tall).
+
+```sh
+pnpm compare:mesh                         # the smoke subset (cases.ts), report in .local/compare-mesh/latest/report.html
+pnpm compare:mesh --subset=full           # the whole turntable: kit x 8 angles x 3 distances, every look axis and pose
+pnpm compare:mesh --only=hair,view-town   # ids or groups; --list prints the ids
+pnpm compare:mesh --update-baseline       # keep this run's raymarched pictures as the baseline of the CONTENT_HASH
+pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terrain (P4a)
+```
+
+- **Cases** (`src/dev/compare/cases.ts`, data only): kit, face, hair, cloak, helm, gear flags, poses idle/walk/attack/cast,
+  and the town, field, boss, crowd and dungeon views (the dungeon: a crypt floor, `runner.ts`). Seeded random, fixed
+  cameras, the clock frozen at noon.
+- **Props (issue 338, P4b):** `prop-<kind>-s<seed>-a<angle>` cases (group `props`, view `prop`: one prop stamped in the
+  middle of an empty 5 x 5 cells, a camera sized to it) for the 34 prop kinds, and the `props` pair: the same view drawn
+  with the SDF props (old) and the baked meshes (new, `PencilView.setMeshProps`), reported, never failed. `--only=props,view-town,view-field,view-boss`.
+- **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
+  must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
+  (`mesh-path.ts`: each mesh renderer registers a named path, `--path=` picks one, default the first; with none the
+  gallery says "pending"). `figures` (P1, `figures-path.ts`, the default) draws the case with `meshFigures(['humanoid'])`:
+  a figure the baked humanoid meshes do not cover stays raymarched, and the gallery and the summary say how many figures
+  each render drew as meshes. `terrain` (P4a, `terrain-path.ts`) draws the case with `PencilView.meshTerrain` on.
+  The shader bench turns the same figures on with `--meshfigs=1` (`--wardens=1` for the 12 figures in the warden's kit,
+  `--crowd=<n>` for n humanoids in mixed looks, `--abfigs=8` for the entity pass's GPU ms with them off and on in one
+  page, `--meshlod=<px>` for the level 1 limit); a creature case draws its own archetype as meshes, and
+  `node apps/web/tools/creature-bench.mjs` times a mixed creature crowd (1, 10, 40) raymarched against meshes, and the
+  programs' cold and warm link (`--phase=link --path=ray|mesh --salt=<digits>`).
+- **Metrics** (`src/dev/compare/metrics.ts`, pure, tests in `apps/web/test/compare-metrics.test.ts`): silhouette IoU (mask =
+  the pixels that differ from the same view without the figure), depth difference in the shared mask (figure cases: the
+  distance the entity target's second attachment holds, where a figure was written), SSIM on luma, a FLIP-style error with a heat map, ink-line chamfer distance, mean colour ΔE per colour
+  region. The FLIP is **not** NVIDIA's reference (see the file header): compare its numbers between runs of this harness
+  only. The bars are `DEFAULT_THRESHOLDS`; P1 tunes them.
+- **Output:** `.local/compare-mesh/` (gitignored): `latest/` and `runs/<stamp>/` hold `report.html` (old | new | heat map,
+  pass/fail, numbers) and `report.json`; `baselines/<CONTENT_HASH>/` holds the baseline pictures. Exit code 1 when a pair
+  does not behave as expected.
 
 ## Adding to the kit
 
