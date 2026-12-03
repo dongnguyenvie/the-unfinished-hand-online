@@ -415,7 +415,7 @@ skill_keys! {
     tether_gather => "tetherGather", tether_gather_max => "tetherGatherMax",
     tether_keep_turn => "tetherKeepTurn", set_on_pack => "setOnPack",
     set_on_pack_range => "setOnPackRange", set_on_snap => "setOnSnap",
-    set_on_blow_mul => "setOnBlowMul",
+    set_on_blow_mul => "setOnBlowMul", tether_gen => "tetherGen",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -1826,6 +1826,7 @@ fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
         When::ResourceHigh => l.resource >= max_res * 0.5,
         When::ResourceLow => l.resource < max_res * 0.25,
         When::PetsGone => pets::orders::gone(w, a),
+        When::BesideBeast => pets::orders::beside_beast(w, a),
     }
 }
 

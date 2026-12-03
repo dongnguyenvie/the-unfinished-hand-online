@@ -70,6 +70,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     let full = max_res > 0.0 && life.resource >= max_res - 1.0e-3;
     when.set(When::ResourceFull, full);
     when.set(When::PetsGone, pets::orders::gone(w, a));
+    when.set(When::BesideBeast, pets::orders::beside_beast(w, a));
     if !force && !w.avatars.dirty[a] && !conds_changed(&w.avatars.build[a], when) {
         return;
     }
@@ -255,6 +256,11 @@ fn land_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) -> u32 {
         more += p(k.p.more_vs_vulnerable);
     }
     more += p(k.p.more);
+    // `heldMore`: harder on a foe the avatar holds with a tether (Long Lash).
+    if p(k.p.held_more) > 0.0 && tether::holds(w, a, m) {
+        more += p(k.p.held_more);
+    }
+    let st = &w.monsters.statuses[m];
     let crit_bonus = h.crit_bonus + p(k.p.crit);
     let was_chilled = st.has(k.s.chill);
     let target = MonsterRef {

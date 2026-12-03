@@ -114,8 +114,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
 | Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
 
-A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`
-or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
+A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`,
+`pets_gone`, `beside_beast` (within 4 m of the great beast) or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
 `element { skill, element }` (format 33) makes a skill deal another element: its hits, marks and element tag.
 
 ### Class branches

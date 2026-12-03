@@ -878,5 +878,11 @@
   },
   {
     "id": "readySwap"
+  },
+  {
+    "id": "tetherGen"
+  },
+  {
+    "id": "heldMore"
   }
 ]

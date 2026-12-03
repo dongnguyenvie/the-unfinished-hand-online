@@ -27,7 +27,9 @@ closed!(When {
     ResourceFull,
     // The companions may not be drawn yet: the pack is down, or the beast fell in its owner's
     // place (mmo.md §15.17).
-    PetsGone
+    PetsGone,
+    // Within a few paces of the great beast (Side by Side).
+    BesideBeast
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.

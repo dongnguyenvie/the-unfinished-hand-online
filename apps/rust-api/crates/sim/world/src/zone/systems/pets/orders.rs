@@ -36,6 +36,8 @@ const RAM_WIDTH: f32 = 1.0;
 const RAM_SPEED: f32 = 20.0;
 /// A ram that gets less than this share of its step on ran into a wall.
 const BLOCKED: f32 = 0.25;
+/// This near its great beast, an avatar is beside it (`When::BesideBeast`).
+const BESIDE: f32 = 4.0;
 
 /// How the pack stands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -665,6 +667,15 @@ pub(super) fn joined(w: &mut ZoneWorld, p: usize) {
 #[inline]
 pub(super) fn great(w: &ZoneWorld, a: usize) -> bool {
     super::owner_stat(w, a, StatId::GreatBeast) > 0.0
+}
+
+/// Whether avatar `a` stands within [`BESIDE`] of its great beast (`When::BesideBeast`).
+pub(crate) fn beside_beast(w: &ZoneWorld, a: usize) -> bool {
+    great(w, a)
+        && leader(w, a).is_some_and(|p| {
+            let (x, mv) = (&w.pets.list[p], &w.avatars.mv[a]);
+            len2(x.x - mv.x, x.z - mv.z) <= BESIDE * BESIDE
+        })
 }
 
 /// Avatar `a` may have a companion of `kind`: any, or with a great beast one whose summon skill

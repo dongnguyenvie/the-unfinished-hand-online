@@ -51,6 +51,7 @@ const fn when_bit(when: When) -> u8 {
         When::Barrier => 1 << 4,
         When::ResourceFull => 1 << 5,
         When::PetsGone => 1 << 6,
+        When::BesideBeast => 1 << 7,
     }
 }
 
