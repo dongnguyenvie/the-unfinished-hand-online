@@ -5,6 +5,7 @@ import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAST_FX } from './beast-fx';
 import { HORNED_WARDEN_FX } from './horned-warden-fx';
 import { BEAM_FX } from './drop-beams';
+import { TETHER_FX } from './tether-lines';
 import { RANK_FX } from './rank-rings';
 import { GLYPH_FX } from './pencil-glyphs';
 import { QUILL_FX, QuillBook } from './pencil-quills';
@@ -73,6 +74,7 @@ export type FxType =
   | 'laser'
   | (typeof GLYPH_FX)[number]
   | (typeof BEAM_FX)[number]
+  | (typeof TETHER_FX)[number]
   | (typeof RANK_FX)[number]
   | (typeof QUILL_FX)[number]
   | (typeof HORNED_WARDEN_FX)[number]
@@ -105,6 +107,7 @@ const FX_IDS: readonly FxType[] = [
   'laser',
   ...GLYPH_FX,
   ...BEAM_FX,
+  ...TETHER_FX,
   ...RANK_FX,
   ...QUILL_FX,
   ...HORNED_WARDEN_FX,
