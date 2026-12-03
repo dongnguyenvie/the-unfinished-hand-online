@@ -90,6 +90,12 @@ fn fixture(rules: &[ResourceRule], edits: &[Edit]) -> &'static ContentDb {
     own.extend_from_slice(rules);
     classes[class].resource.rules = own;
     new.classes = Table::new(classes);
+    // The rules above are the class's: the shipped branches have their own.
+    let mut branches = new.branches.rows().to_vec();
+    for b in branches.iter_mut().filter(|b| b.class.index() == class) {
+        b.resource_rules = None;
+    }
+    new.branches = Table::new(branches);
 
     let old = new.clone();
     let mut rows = old.skills.rows().to_vec();
@@ -136,6 +142,8 @@ const FOLDED: Edit = (
         ("pierce", 0.0),
     ],
 );
+/// The shipped Shadow Fang opens an Opening on a focused foe: a Wind-Bow avatar reads none.
+const NO_FOCUS: Edit = ("shadowfang", &[("openFocus", 0.0)]);
 const STITCH: Edit = ("twincut", &[("openOnly", 1.0), ("openCritDamage", 1.0)]);
 const FANG: Edit = (
     "shadowfang",
@@ -154,7 +162,7 @@ fn wind() -> &'static ContentDb {
             per_m: 1.8,
             max_per_s: 14.0,
         };
-        fixture(&[run], &[LONGDRAW, FOLDED])
+        fixture(&[run], &[LONGDRAW, FOLDED, NO_FOCUS])
     })
 }
 
@@ -205,7 +213,7 @@ fn stick(h: &mut Hero, x: f32, z: f32) {
 }
 
 /// Walks east and back, `metres` in all, within the open ground.
-fn jog(h: &mut Hero, metres: f32) {
+pub(super) fn jog(h: &mut Hero, metres: f32) {
     let mut done = 0.0;
     while done < metres {
         let east = h.at().0 < AT.0 + 2.0;
@@ -230,7 +238,7 @@ fn teleport(h: &mut Hero, dx: f32, dz: f32) {
 }
 
 /// Turns `m` toward the hero, or its back to it.
-fn turn(h: &mut Hero, m: MonsterRef, away: bool) {
+pub(super) fn turn(h: &mut Hero, m: MonsterRef, away: bool) {
     let (at, p) = (h.at(), h.foe_at(m));
     let sign = if away { -1.0 } else { 1.0 };
     h.w.monsters.pos[usize::from(m.slot)].yaw =
@@ -238,7 +246,7 @@ fn turn(h: &mut Hero, m: MonsterRef, away: bool) {
 }
 
 /// A foe that stands, faces the hero and does nothing.
-fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
+pub(super) fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     let m = post(h, dx, dz);
     let i = usize::from(m.slot);
     h.w.monsters.info[i].speed_mul = 0.0;
@@ -248,18 +256,18 @@ fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     m
 }
 
-fn stun(h: &mut Hero, m: MonsterRef, seconds: f32) {
+pub(super) fn stun(h: &mut Hero, m: MonsterRef, seconds: f32) {
     let id = h.w.keys.s.stun;
     status::apply_monster(&mut h.w, usize::from(m.slot), id, seconds, 0.0, 1, None);
 }
 
 /// The hero's attacker `a` is shown an opening on `m`.
-fn shown(h: &Hero, a: u16, m: MonsterRef) -> bool {
+pub(super) fn shown(h: &Hero, a: u16, m: MonsterRef) -> bool {
     h.w.openings_of(a).as_slice().contains(&Debtor::Monster(m))
 }
 
 /// Whether each direct blow on `m` of the last tick crit.
-fn crits(h: &Hero, m: MonsterRef) -> Vec<bool> {
+pub(super) fn crits(h: &Hero, m: MonsterRef) -> Vec<bool> {
     h.w.events()
         .iter()
         .filter(|e| {
@@ -273,7 +281,7 @@ fn crits(h: &Hero, m: MonsterRef) -> Vec<bool> {
 }
 
 /// Casts slot `slot` of avatar `a` at `m` and runs until it struck; whether each blow crit.
-fn swing(h: &mut Hero, a: u16, slot: u8, m: MonsterRef) -> Vec<bool> {
+pub(super) fn swing(h: &mut Hero, a: u16, slot: u8, m: MonsterRef) -> Vec<bool> {
     let (x, z) = h.foe_at(m);
     h.w.apply(&[ZoneCommand {
         avatar: a,
@@ -627,12 +635,13 @@ fn a_player_is_open_after_an_evade_to_a_skill_that_opted_in() {
     let m = dummy(&mut h, 3.0, 0.0);
     let mut ctx = ctx_at(&h, needle(), "twincut", m, &[]);
     assert!(openings::blow(&h.w, &ctx, Debtor::Avatar(b)).open);
-    ctx.skill = SkillId(needle().skills.find("quickshot").unwrap() as u16);
+    // Hawk's Eye is a buff, which has no `players`.
+    ctx.skill = SkillId(needle().skills.find("hawkseye").unwrap() as u16);
     assert!(!openings::blow(&h.w, &ctx, Debtor::Avatar(b)).open);
 }
 
 /// A second player `dx` east, both free to fight.
-fn rival(h: &mut Hero, dx: f32) -> u16 {
+pub(super) fn rival(h: &mut Hero, dx: f32) -> u16 {
     let mut sheet = h.w.avatars.sheet[h.i()];
     sheet.level = 50;
     let b = h.w.join_avatar(&sheet, AT.0 + dx, AT.1).unwrap();

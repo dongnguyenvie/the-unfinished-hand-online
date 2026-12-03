@@ -399,6 +399,8 @@ skill_keys! {
     splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
     splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
     lay_doses => "layDoses", lay_dose_range => "layDoseRange",
+    // The Breath a laid thing holds back (`switches`, `reserve_trap`).
+    cross_back => "crossBack", spring_held => "springHeld",
     // The Red-Pen's corrections: the tally's kind bits (`tally`).
     kind_gen => "kindGen", kind_gen_max => "kindGenMax", kind_missing => "kindMissing",
     kind_first_less => "kindFirstLess", kind_ready => "kindReady", kind_trim => "kindTrim",
@@ -414,6 +416,7 @@ skill_keys! {
     still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
     return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
     open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
+    open_more => "openMore", open_leave => "openLeave",
     slip => "slip",
     // What forks hang on them (`returning`, `openings::forks`).
     still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",
@@ -1644,6 +1647,10 @@ fn cast(
     if reaches(&params, k.ditto_at) {
         params.set(k.twice, 1.0);
     }
+    // A `basic_run` branch feeds on its legs: its basics give nothing.
+    if def.category == SkillCategory::Basic && resource::basic_run(w, a).is_some() {
+        params.set(k.generate, 0.0);
+    }
     let (per_unit, units) = resource::pay_cast(w, a, &params, element, &k);
     let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);
     if units > 0.0 && leave > w.avatars.life[a].resource {
@@ -1707,7 +1714,8 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
-    run_cast::start(w, a, def, dur, hit_at);
+    let aimed = target.is_some() || point.is_some() || aim.target.is_some();
+    run_cast::start(w, a, def, dur, hit_at, aimed);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -2078,9 +2086,10 @@ fn advance_cast(w: &mut ZoneWorld, a: usize) {
     }
     w.avatars.act[a].cast = if c.t >= c.dur { None } else { Some(c) };
     if due
-        && let Some(ctx) = w.skills.avatars[a].winding.take()
+        && let Some(mut ctx) = w.skills.avatars[a].winding.take()
         && let Some(def) = w.db.skills.get(ctx.skill.index())
     {
+        run_cast::aim_again(w, a, def, &mut ctx);
         fire(w, &ctx, def);
     }
 }

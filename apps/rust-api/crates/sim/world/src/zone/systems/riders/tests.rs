@@ -30,6 +30,14 @@ static SHIPPED: LazyLock<Content> = LazyLock::new(|| {
 });
 
 static OPTED: LazyLock<ContentDb> = LazyLock::new(|| fixture(false));
+/// The shipped content with no skill opted in.
+static PLAIN: LazyLock<ContentDb> = LazyLock::new(|| {
+    let mut db = SHIPPED.db.clone();
+    let mut rows = db.skills.rows().to_vec();
+    rows.iter_mut().for_each(|s| s.players = false);
+    db.skills = Table::new(rows);
+    db
+});
 static HALVED: LazyLock<ContentDb> = LazyLock::new(|| fixture(true));
 
 fn fixture(halve_healing: bool) -> ContentDb {
@@ -189,7 +197,7 @@ fn a_skill_that_did_not_opt_in_is_damage_only() {
         assert!(branched, "{}", s.key);
     }
     assert!(!db.pvp.halve_healing);
-    let mut w = field(db, 2);
+    let mut w = field(&PLAIN, 2);
     let at = w.avatars.mv[B];
     cast(&mut w, A, B, "twincut", &ALL);
     assert!(w.avatars.life[B].hp < w.avatars.life[B].max_hp, "the blow");
@@ -214,7 +222,7 @@ fn an_opted_in_blow_takes_two_fifths_of_a_life_at_most() {
         1.0 - w.avatars.life[B].hp / w.avatars.life[B].max_hp
     };
     assert!((hit(&OPTED, 1.0e4) - BLOW_MAX).abs() < 0.01);
-    assert!(hit(&SHIPPED.db, 1.0e4) > 0.99);
+    assert!(hit(&PLAIN, 1.0e4) > 0.99);
     // A payout has the same limit.
     let mut w = field(&OPTED, 2);
     assert!(payout(&mut w, A, B, 1.0e7, Element::Physical));

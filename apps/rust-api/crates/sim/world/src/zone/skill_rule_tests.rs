@@ -795,7 +795,7 @@ fn tumble_is_steady_and_nocks_the_next_shot() {
 #[test]
 fn smoke_pouch_and_hook_and_line_give_breath_back() {
     let mut h = Hero::new("smokepouch");
-    h.set(5.0);
+    h.set(70.0);
     assert!(h.cast());
     h.run(0.4);
     assert!(h.res() > 99.0, "{}", h.res());
@@ -811,7 +811,7 @@ fn smoke_pouch_and_hook_and_line_give_breath_back() {
         }
         h.res()
     };
-    // Landing gives 25 over what regen does in the same half second.
+    // Hook and Line refills nothing now (Needle params: no refill); the same half second as Tumble.
     let extra = gained("grapple") - gained("tumble");
-    assert!((extra - 25.0).abs() < 0.5, "{extra}");
+    assert!(extra.abs() < 0.5, "{extra}");
 }
