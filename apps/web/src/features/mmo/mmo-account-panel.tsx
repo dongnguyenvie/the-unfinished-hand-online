@@ -1,11 +1,12 @@
 // The Account panel, opened from Settings when signed in (docs/specs/mmo.md §3.1): the username, the email that
 // recovers the account (added or changed with a code) and the password (added, or changed with the current one).
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { lang, t } from '../../shared/i18n';
-import { errorLine, normalizeEmail } from './api-error';
+import { ApiError, type ApiErrorField, errorLine, normalizeEmail } from './api-error';
+import { FormErrorBanner, FormField, RuleMarks, useFocusFirstInvalid } from './form-field';
 import type { MemberCredentials, MmoAuth } from './mmo-auth';
-import { newPasswordProblem } from './mmo-sign-in';
+import { newPasswordErrors, PASSWORD_MIN } from './mmo-sign-in';
 
 export interface AccountPanelProps {
   auth: MmoAuth;
@@ -13,24 +14,30 @@ export interface AccountPanelProps {
 }
 
 type Editing = '' | 'email' | 'emailCode' | 'password';
+type FieldErrors = Partial<Record<ApiErrorField, string>>;
 
 export function AccountPanel({ auth, onClose }: AccountPanelProps) {
   const [creds, setCreds] = useState<MemberCredentials | null>(null);
   const [editing, setEditing] = useState<Editing>('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState('');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [focusTick, setFocusTick] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstInvalid(formRef, focusTick, busy);
 
   const load = async (): Promise<void> => {
     try {
       setCreds(await auth.myCredentials());
     } catch (e) {
-      setError(errorLine(e));
+      setFormError(errorLine(e));
     }
   };
   useEffect(() => {
@@ -39,23 +46,48 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
 
   const open = (what: Editing): void => {
     setEditing(what);
-    setError('');
+    setFormError('');
+    setFieldErrors({});
     setNotice('');
     setCode('');
     setCurrent('');
     setNext('');
     setRepeat('');
+    setShowPassword(false);
+  };
+
+  const clearField = (field: ApiErrorField): void => {
+    setFormError('');
+    setFieldErrors((prev) => {
+      if (!prev[field] && !(field === 'password' && prev.repeat)) return prev;
+      const copy = { ...prev };
+      delete copy[field];
+      if (field === 'password') delete copy.repeat;
+      return copy;
+    });
+  };
+
+  const failFields = (errs: FieldErrors): void => {
+    setFormError('');
+    setFieldErrors(errs);
+    setFocusTick((n) => n + 1);
   };
 
   const run = (work: () => Promise<void>) => async (e: Event) => {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    setError('');
+    setFormError('');
+    setFieldErrors({});
     try {
       await work();
     } catch (err) {
-      setError(errorLine(err));
+      if (err instanceof ApiError && err.field) {
+        setFieldErrors({ [err.field]: err.message });
+        setFocusTick((n) => n + 1);
+      } else {
+        setFormError(errorLine(err));
+      }
     } finally {
       setBusy(false);
     }
@@ -64,7 +96,7 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
   const sendEmailCode = run(async () => {
     const addr = normalizeEmail(email);
     if (!addr) {
-      setError(t('auth.error.emailInvalid'));
+      failFields({ email: t('auth.error.emailInvalid') });
       return;
     }
     await auth.requestEmailChange(addr, lang);
@@ -74,7 +106,7 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
 
   const confirmEmail = run(async () => {
     if (!code.trim()) {
-      setError(t('mmo.otp.invalid'));
+      failFields({ code: t('mmo.otp.invalid') });
       return;
     }
     await auth.confirmEmailChange(code.trim());
@@ -85,13 +117,10 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
 
   const savePassword = run(async () => {
     const had = creds?.hasPassword ?? false;
-    if (had && !current) {
-      setError(t('auth.error.currentPassword'));
-      return;
-    }
-    const problem = newPasswordProblem(next, repeat);
-    if (problem) {
-      setError(problem);
+    const errs: FieldErrors = newPasswordErrors(next, repeat);
+    if (had && !current) errs.currentPassword = t('auth.error.currentPassword');
+    if (Object.keys(errs).length > 0) {
+      failFields(errs);
       return;
     }
     await auth.setPassword(had ? current : null, next);
@@ -100,28 +129,16 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
     await load();
   });
 
-  const input = (
-    label: string,
-    value: string,
-    set: (v: string) => void,
-    opts: { type?: string; name: string; autocomplete: string; inputMode?: 'numeric' | 'email' },
-  ) => (
-    <label class="mmo-field">
-      <span>{label}</span>
-      <input
-        type={opts.type ?? 'text'}
-        name={opts.name}
-        autocomplete={opts.autocomplete}
-        inputMode={opts.inputMode}
-        autocapitalize="off"
-        spellcheck={false}
-        maxLength={opts.type === 'password' ? 256 : 320}
-        value={value}
-        disabled={busy}
-        onInput={(e) => set(e.currentTarget.value)}
-      />
-    </label>
-  );
+  const passwordToggle = {
+    shown: showPassword,
+    showLabel: t('auth.password.show'),
+    hideLabel: t('auth.password.hide'),
+    onToggle: () => setShowPassword((v) => !v),
+  };
+  const passwordRules = [
+    { label: t('auth.rule.passwordLength', { min: PASSWORD_MIN }), met: next.length >= PASSWORD_MIN },
+    { label: t('auth.rule.passwordMatch'), met: next.length > 0 && next === repeat },
+  ];
 
   return (
     <div class="scrim" role="dialog" aria-modal="true" aria-label={t('auth.account.title')}>
@@ -134,7 +151,10 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
         </header>
         <div class="body">
           {!creds ? (
-            <p class="dim">{error ? '' : t('auth.account.loading')}</p>
+            <>
+              {!formError && <p class="dim">{t('auth.account.loading')}</p>}
+              <FormErrorBanner error={formError} testId="account-error" />
+            </>
           ) : (
             <>
               <div class="setting">
@@ -148,7 +168,7 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                 <div>
                   <strong>{t('auth.field.email')}</strong>
                   <small data-testid="account-email">{creds.recoveryEmail ?? t('auth.account.none')}</small>
-                  {!creds.recoveryEmail && <small class="mmo-auth-warn">{t('auth.account.noRecovery')}</small>}
+                  {!creds.recoveryEmail && <small class="mmo-auth-info">{t('auth.account.noRecovery')}</small>}
                 </div>
                 {editing !== 'email' && editing !== 'emailCode' && (
                   <button
@@ -165,13 +185,30 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                 )}
               </div>
               {editing === 'email' && (
-                <form class="mmo-account-form" onSubmit={sendEmailCode}>
-                  {input(t('auth.field.email'), email, setEmail, {
-                    type: 'email',
-                    name: 'email',
-                    autocomplete: 'email',
-                    inputMode: 'email',
-                  })}
+                <form ref={formRef} class="mmo-account-form" onSubmit={sendEmailCode}>
+                  <FormField
+                    label={t('auth.field.email')}
+                    type="email"
+                    name="email"
+                    autocomplete="email"
+                    inputMode="email"
+                    enterKeyHint="send"
+                    maxLength={320}
+                    value={email}
+                    busy={busy}
+                    error={fieldErrors.email}
+                    errorTestId="account-error-email"
+                    onInput={(v) => {
+                      setEmail(v);
+                      clearField('email');
+                    }}
+                    onBlur={() => {
+                      if (email.trim().length > 0 && !normalizeEmail(email)) {
+                        setFieldErrors((prev) => ({ ...prev, email: t('auth.error.emailInvalid') }));
+                      }
+                    }}
+                  />
+                  <FormErrorBanner error={formError} testId="account-error" />
                   <div class="mmo-account-actions">
                     <button type="button" class="link" onClick={() => open('')} disabled={busy}>
                       {t('auth.account.cancel')}
@@ -183,15 +220,27 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                 </form>
               )}
               {editing === 'emailCode' && (
-                <form class="mmo-account-form" onSubmit={confirmEmail}>
-                  {input(t('mmo.otp.codeLabel'), code, setCode, {
-                    name: 'otp',
-                    autocomplete: 'one-time-code',
-                    inputMode: 'numeric',
-                  })}
+                <form ref={formRef} class="mmo-account-form" onSubmit={confirmEmail}>
+                  <FormField
+                    label={t('mmo.otp.codeLabel')}
+                    name="otp"
+                    autocomplete="one-time-code"
+                    inputMode="numeric"
+                    enterKeyHint="done"
+                    maxLength={16}
+                    value={code}
+                    busy={busy}
+                    error={fieldErrors.code}
+                    errorTestId="account-error-code"
+                    onInput={(v) => {
+                      setCode(v);
+                      clearField('code');
+                    }}
+                  />
                   <small class="dim" data-testid="auth-spam-hint">
                     {t('mmo.otp.spamHint')}
                   </small>
+                  <FormErrorBanner error={formError} testId="account-error" />
                   <div class="mmo-account-actions">
                     <button type="button" class="link" onClick={() => open('')} disabled={busy}>
                       {t('auth.account.cancel')}
@@ -222,24 +271,76 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                 )}
               </div>
               {editing === 'password' && (
-                <form class="mmo-account-form" onSubmit={savePassword}>
-                  {creds.hasPassword &&
-                    input(t('auth.field.currentPassword'), current, setCurrent, {
-                      type: 'password',
-                      name: 'current-password',
-                      autocomplete: 'current-password',
-                    })}
-                  {input(t('auth.field.newPassword'), next, setNext, {
-                    type: 'password',
-                    name: 'new-password',
-                    autocomplete: 'new-password',
-                  })}
-                  {input(t('auth.field.repeat'), repeat, setRepeat, {
-                    type: 'password',
-                    name: 'repeat-password',
-                    autocomplete: 'new-password',
-                  })}
+                <form ref={formRef} class="mmo-account-form" onSubmit={savePassword}>
+                  {creds.hasPassword && (
+                    <FormField
+                      label={t('auth.field.currentPassword')}
+                      type={showPassword ? 'text' : 'password'}
+                      name="current-password"
+                      autocomplete="current-password"
+                      enterKeyHint="next"
+                      maxLength={256}
+                      value={current}
+                      busy={busy}
+                      error={fieldErrors.currentPassword}
+                      errorTestId="account-error-currentPassword"
+                      togglePassword={passwordToggle}
+                      onInput={(v) => {
+                        setCurrent(v);
+                        clearField('currentPassword');
+                      }}
+                    />
+                  )}
+                  <FormField
+                    label={t('auth.field.newPassword')}
+                    type={showPassword ? 'text' : 'password'}
+                    name="new-password"
+                    autocomplete="new-password"
+                    enterKeyHint="next"
+                    maxLength={256}
+                    value={next}
+                    busy={busy}
+                    error={fieldErrors.password}
+                    errorTestId="account-error-password"
+                    togglePassword={!creds.hasPassword ? passwordToggle : undefined}
+                    onInput={(v) => {
+                      setNext(v);
+                      clearField('password');
+                    }}
+                    onBlur={() => {
+                      if (next.length > 0 && next.length < PASSWORD_MIN) {
+                        setFieldErrors((prev) => ({ ...prev, password: t('auth.error.passwordShort') }));
+                      }
+                      if (repeat.length > 0 && next !== repeat) {
+                        setFieldErrors((prev) => ({ ...prev, repeat: t('auth.error.passwordMismatch') }));
+                      }
+                    }}
+                  />
+                  <FormField
+                    label={t('auth.field.repeat')}
+                    type={showPassword ? 'text' : 'password'}
+                    name="repeat-password"
+                    autocomplete="new-password"
+                    enterKeyHint="done"
+                    maxLength={256}
+                    value={repeat}
+                    busy={busy}
+                    error={fieldErrors.repeat}
+                    errorTestId="account-error-repeat"
+                    onInput={(v) => {
+                      setRepeat(v);
+                      clearField('repeat');
+                    }}
+                    onBlur={() => {
+                      if (repeat.length > 0 && next !== repeat) {
+                        setFieldErrors((prev) => ({ ...prev, repeat: t('auth.error.passwordMismatch') }));
+                      }
+                    }}
+                  >
+                    <RuleMarks rules={passwordRules} />
+                  </FormField>
                   {creds.hasPassword && <small class="dim">{t('auth.account.endsOthers')}</small>}
+                  <FormErrorBanner error={formError} testId="account-error" />
                   <div class="mmo-account-actions">
                     <button type="button" class="link" onClick={() => open('')} disabled={busy}>
                       {t('auth.account.cancel')}
@@ -252,16 +353,12 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
               )}
             </>
           )}
-          {notice && !error && (
+          {notice && !formError && (
             <p class="dim" role="status" data-testid="account-notice">
               {notice}
             </p>
           )}
-          {error && (
-            <p class="mmo-error" role="alert" data-testid="account-error">
-              {error}
-            </p>
-          )}
+          {!editing && <FormErrorBanner error={formError} testId="account-error" />}
         </div>
       </div>
     </div>

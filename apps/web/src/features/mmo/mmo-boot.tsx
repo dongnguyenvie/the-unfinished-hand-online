@@ -1233,6 +1233,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             onOpenSettings={() => {
               settingsOpen.value = true;
             }}
+            onClearError={() => {
+              error.value = '';
+            }}
             onCreateHero={async (rawName, cls, look) => {
               if (!api) return;
               const trimmed = rawName.trim();

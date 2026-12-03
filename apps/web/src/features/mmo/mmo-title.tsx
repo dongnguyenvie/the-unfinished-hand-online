@@ -11,6 +11,7 @@ import type { CharacterLook, CharacterSeason, CharacterSummary, SeasonInfo } fro
 import type { MeAccount, MmoAuth } from './mmo-auth';
 import { CLASS_CHOICES, LOOK_CHOICES, type LookChoice } from './mmo-creation';
 import type { HeroStage, PreviewHero } from './hero-stage';
+import { focusFirstInvalid, FormField } from './form-field';
 import { SignInFlow } from './mmo-sign-in';
 import { skillIcon } from './skill-icons';
 import { zoneIndexOf } from './zone-map';
@@ -45,6 +46,7 @@ export interface MmoTitleProps {
   onSignOut(): void;
   onOpenSettings(): void;
   onCreateHero(name: string, cls: string, look: CharacterLook): void;
+  onClearError?(): void;
   onOpenJourney(c: CharacterSummary): void;
   onClaimGoal(goal: string): void;
 }
@@ -373,15 +375,22 @@ function CreateCard(props: {
   onBack(): void;
   onOpenSettings(): void;
   onCreate(name: string, cls: string, look: CharacterLook): void;
+  onClearError?(): void;
   onPreview(h: PreviewHero): void;
 }) {
   const [cls, setCls] = useState(CLASS_CHOICES[0]?.id ?? 'warden');
   const [name, setName] = useState('');
+  const [localError, setLocalError] = useState('');
   const [tunic, setTunic] = useState('tunic_vermilion');
   const [hair, setHair] = useState('hair_umber');
   const [face, setFace] = useState('face_cheerful');
   const [hairStyle, setHairStyle] = useState('style_classic');
   const [cloak, setCloak] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const nameError = localError || props.error;
+  useEffect(() => {
+    if (props.error) focusFirstInvalid(formRef.current);
+  }, [props.error]);
 
   const open = (id: string) => CLASS_CHOICES.some((c) => c.id === id && (c.creatable || props.cyborgUnlocked));
   const classDesc = props.content[`class.${cls}.about`] ?? '';
@@ -486,28 +495,42 @@ function CreateCard(props: {
       </div>
 
       <form
+        ref={formRef}
         class="mmo-signin-form"
         onSubmit={(e) => {
           e.preventDefault();
+          const trimmed = name.trim();
+          if (trimmed.length < 3 || trimmed.length > 16) {
+            setLocalError(t('mmo.create.nameInvalid'));
+            focusFirstInvalid(formRef.current);
+            return;
+          }
           if (open(cls)) props.onCreate(name, cls, { tunic, hair, face, hairStyle, cloak });
         }}
       >
-        <label class="name-field">
-          <span>{t('mmo.create.nameLabel')}</span>
-          <input
-            type="text"
-            maxLength={16}
-            placeholder={t('mmo.create.namePlaceholder')}
-            value={name}
-            onInput={(e) => setName(e.currentTarget.value)}
-            disabled={props.busy}
-          />
-        </label>
-        {props.error && (
-          <p class="mmo-error" role="alert">
-            {props.error}
-          </p>
-        )}
+        <FormField
+          class="name-field"
+          label={t('mmo.create.nameLabel')}
+          name="hero-name"
+          enterKeyHint="done"
+          maxLength={16}
+          placeholder={t('mmo.create.namePlaceholder')}
+          value={name}
+          busy={props.busy}
+          error={nameError}
+          errorTestId="create-name-error"
+          onInput={(v) => {
+            setName(v);
+            setLocalError('');
+            if (props.error) props.onClearError?.();
+          }}
+          onBlur={() => {
+            const trimmed = name.trim();
+            if (trimmed.length > 0 && (trimmed.length < 3 || trimmed.length > 16)) {
+              setLocalError(t('mmo.create.nameInvalid'));
+            }
+          }}
+        />
         <div class="title-actions">
           <button type="submit" class="primary" disabled={props.busy}>
             {props.busy ? t('mmo.create.creating') : t('mmo.create.submit')}
@@ -646,6 +669,7 @@ export function MmoTitle(props: MmoTitleProps) {
           onBack={props.onBackToHeroes}
           onOpenSettings={props.onOpenSettings}
           onCreate={props.onCreateHero}
+          onClearError={props.onClearError}
           onPreview={preview}
         />
       )}
