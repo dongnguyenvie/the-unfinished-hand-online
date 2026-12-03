@@ -104,7 +104,16 @@
     "id": "red_pen",
     "class": "glossator",
     "basic": "nibstroke",
-    "first": "rubric"
+    "first": "rubric",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      }
+    ]
   },
   {
     "id": "blank_page",

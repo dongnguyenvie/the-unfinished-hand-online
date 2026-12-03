@@ -15,9 +15,9 @@ export default classBranchesFlow({
       basic: 'Flick of the Nib',
       learn: [
         ['Flick of the Nib', 4],
-        ['Draft: Swordsman', 2],
-        ['Draft: Archer', 1],
+        ['Draft: Swordsman', 3],
         ['Rub Out', 2],
+        ['Draft: Archer', 1],
         ['Form Up', 1],
       ],
       cast: {
@@ -69,7 +69,7 @@ export default classBranchesFlow({
     key: 'palimpsest',
     name: 'Palimpsest',
     learn: [
-      ['Write a Word', 3],
+      ['Write a Word', 2],
       ['Palimpsest', 1],
     ],
   },
