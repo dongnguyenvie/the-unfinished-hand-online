@@ -932,5 +932,8 @@
   },
   {
     "id": "crossMax"
+  },
+  {
+    "id": "crossStay"
   }
 ]

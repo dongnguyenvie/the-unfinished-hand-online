@@ -6476,22 +6476,27 @@
     "targeting": "enemy",
     "range": 2.0,
     "params": {
-      "fill": 8,
       "coef": 0.55,
       "castTime": 0.45,
       "reach": 2.2,
       "arc": 0.1,
       "targets": 2,
-      "hits": 2
+      "hits": 2,
+      "tallyKind": 1,
+      "kindGenMax": 36,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "nibstroke",
-            "key": "fill",
+            "key": "kindGen",
             "op": "add",
-            "value": 5
+            "value": 3
           }
         }
       ]
@@ -6502,17 +6507,17 @@
           {
             "param": {
               "skill": "nibstroke",
-              "key": "bleed",
+              "key": "targets",
               "op": "set",
-              "value": 0.3
+              "value": 1
             }
           },
           {
             "param": {
               "skill": "nibstroke",
-              "key": "bleedDur",
+              "key": "kindTrim",
               "op": "set",
-              "value": 3
+              "value": 0.4
             }
           }
         ]
@@ -6522,17 +6527,9 @@
           {
             "param": {
               "skill": "nibstroke",
-              "key": "targets",
+              "key": "strokeJump",
               "op": "set",
-              "value": 5
-            }
-          },
-          {
-            "param": {
-              "skill": "nibstroke",
-              "key": "arc",
-              "op": "set",
-              "value": -0.2
+              "value": 4
             }
           }
         ]
@@ -6544,32 +6541,36 @@
     "class": "glossator",
     "branch": "red_pen",
     "category": "core",
-    "tags": ["core", "ranged", "projectile", "fire"],
+    "tags": ["core", "melee", "area", "fire"],
     "element": "fire",
     "icon": "rubric",
-    "behavior": "projectile",
-    "anim": "cast",
-    "targeting": "direction",
-    "range": 12,
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 2.6,
     "params": {
-      "coef": 0.92,
-      "castTime": 0.62,
-      "speed": 19,
-      "radius": 0.35,
-      "life": 0.75,
-      "count": 1,
-      "spread": 0.12,
-      "burn": 0.3,
-      "burnDur": 3
+      "coef": 1.5,
+      "castTime": 0.45,
+      "reach": 3.0,
+      "arc": 0.4,
+      "targets": 5,
+      "hits": 1,
+      "cooldown": 3,
+      "tallyKind": 2,
+      "kindGenMax": 45,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "rubric",
-            "key": "burn",
+            "key": "cooldown",
             "op": "add",
-            "value": 0.15
+            "value": -0.5
           }
         }
       ]
@@ -6580,9 +6581,25 @@
           {
             "param": {
               "skill": "rubric",
-              "key": "moreVsVulnerable",
+              "key": "targets",
               "op": "set",
-              "value": 0.4
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "kindReady",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "kindFirstLess",
+              "op": "set",
+              "value": 0.25
             }
           }
         ]
@@ -6592,17 +6609,57 @@
           {
             "param": {
               "skill": "rubric",
-              "key": "explode",
+              "key": "lineDur",
               "op": "set",
-              "value": 1.3
+              "value": 4
             }
           },
           {
             "param": {
               "skill": "rubric",
-              "key": "explodeCoef",
+              "key": "lineWidth",
               "op": "set",
-              "value": 0.35
+              "value": 2.5
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "lineMax",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "coefCross",
+              "op": "set",
+              "value": 0.9
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "lineStand",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "crossMax",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "crossStay",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -7164,29 +7221,34 @@
     "class": "glossator",
     "branch": "red_pen",
     "category": "mastery",
-    "tags": ["mastery", "shadow"],
+    "tags": ["mastery", "area", "shadow"],
     "element": "shadow",
     "icon": "ring",
-    "behavior": "mark",
+    "behavior": "blast",
     "anim": "cast",
     "targeting": "enemy",
-    "range": 14,
+    "range": 12,
     "params": {
-      "cooldown": 12,
-      "castTime": 0.3,
+      "coef": 1.1,
       "radius": 3.5,
-      "duration": 9,
-      "potency": 0.25
+      "delay": 0.15,
+      "cooldown": 6,
+      "castTime": 0.4,
+      "tallyKind": 3,
+      "kindGenMax": 45,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
-    "status": "marked",
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "circle",
-            "key": "duration",
+            "key": "radius",
             "op": "add",
-            "value": 4
+            "value": 0.8
           }
         }
       ]
@@ -7197,9 +7259,17 @@
           {
             "param": {
               "skill": "circle",
-              "key": "radius",
-              "op": "add",
-              "value": 1.5
+              "key": "targets",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "circle",
+              "key": "kindStay",
+              "op": "set",
+              "value": 8
             }
           }
         ]
@@ -7209,7 +7279,15 @@
           {
             "param": {
               "skill": "circle",
-              "key": "annotate",
+              "key": "radius",
+              "op": "add",
+              "value": -1
+            }
+          },
+          {
+            "param": {
+              "skill": "circle",
+              "key": "selfRing",
               "op": "set",
               "value": 1
             }
@@ -7226,29 +7304,33 @@
     "tags": ["mastery", "ranged", "fire"],
     "element": "fire",
     "icon": "redline",
-    "behavior": "chain",
+    "behavior": "blast",
     "anim": "cast",
     "targeting": "enemy",
     "range": 12,
     "params": {
-      "cooldown": 2.6,
-      "fill": 12,
+      "coef": 1.6,
+      "radius": 1.5,
+      "delay": 0.1,
+      "targets": 1,
+      "cooldown": 6,
       "castTime": 0.45,
-      "coef": 1.7,
-      "jumps": 4,
-      "jumpRange": 6,
-      "falloff": 0.92,
-      "burn": 0.4,
-      "burnDur": 3
+      "tallyCopy": 3,
+      "tallyRange": 6,
+      "kindGenMax": 45,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "redline",
-            "key": "coef",
-            "op": "mul",
-            "value": 1.2
+            "key": "tallyRange",
+            "op": "add",
+            "value": 2
           }
         }
       ]
@@ -7259,7 +7341,137 @@
           {
             "param": {
               "skill": "redline",
-              "key": "jumps",
+              "key": "tallyCopy",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyPull",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyRange",
+              "op": "add",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "pullNone",
+              "op": "set",
+              "value": 0.4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyCopy",
+              "op": "set",
+              "value": 5
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyShed",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hand_back",
+    "class": "glossator",
+    "branch": "red_pen",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "melee", "physical"],
+    "element": "physical",
+    "icon": "penknife",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 7,
+    "params": {
+      "cooldown": 7,
+      "distance": 7,
+      "speed": 24,
+      "width": 1.3,
+      "coef": 1.2,
+      "invuln": 0.3,
+      "targets": 1,
+      "kindMissing": 1,
+      "kindGenMax": 60,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "hand_back",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 2,
+                  "potency": 0.15,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "kindAt",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "kindClear",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "kindMul3",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "cooldown",
               "op": "add",
               "value": 2
             }
@@ -7270,10 +7482,26 @@
         "effects": [
           {
             "param": {
-              "skill": "redline",
-              "key": "jumpInk",
+              "skill": "hand_back",
+              "key": "distance",
+              "op": "set",
+              "value": 9
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "targets",
               "op": "set",
               "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -7424,26 +7652,38 @@
     "class": "glossator",
     "branch": "red_pen",
     "category": "ultimate",
-    "tags": ["ultimate", "fire"],
+    "tags": ["ultimate", "melee", "area", "fire"],
     "element": "fire",
     "icon": "redpen",
-    "behavior": "buff",
-    "anim": "cast",
-    "targeting": "self",
-    "range": 0,
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "direction",
+    "range": 4.5,
     "params": {
+      "coef": 2.4,
       "cooldown": 45,
-      "castTime": 0.4,
-      "duration": 8
+      "castTime": 0.55,
+      "hitAt": 0.5,
+      "reach": 4.5,
+      "arc": -0.3,
+      "targets": 24,
+      "hits": 1,
+      "finals": 6,
+      "finalReach": 12,
+      "coefFinal": 1.4,
+      "kindMul1": 1,
+      "kindMul2": 1.6,
+      "kindMul3": 2.6
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "redpen",
-            "key": "cooldown",
-            "op": "add",
-            "value": -14
+            "key": "finalHeal",
+            "op": "set",
+            "value": 0.02
           }
         }
       ]
@@ -7454,9 +7694,17 @@
           {
             "param": {
               "skill": "redpen",
-              "key": "extraJumps",
+              "key": "finalOne",
               "op": "set",
-              "value": 2
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "redpen",
+              "key": "coefFinal",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -7466,15 +7714,22 @@
           {
             "param": {
               "skill": "redpen",
-              "key": "killRefill",
+              "key": "kindKeep",
               "op": "set",
-              "value": 15
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "redpen",
+              "key": "coefFinal",
+              "op": "mul",
+              "value": 0.85
             }
           }
         ]
       }
-    ],
-    "status": "redpen"
+    ]
   },
   {
     "id": "draft_sword",

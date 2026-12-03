@@ -34,6 +34,7 @@ export const PCT_PARAMS = new Set([
   'markedInk',
   'petStrike',
   'coefCash',
+  'coefFinal',
   'coefCross',
   'coefWave',
   'less',

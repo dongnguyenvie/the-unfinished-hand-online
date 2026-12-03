@@ -1119,6 +1119,114 @@
     "icon": "redline"
   },
   {
+    "id": "red_strict",
+    "class": "glossator",
+    "branch": "red_pen",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "kindMul3",
+          "op": "mul",
+          "value": 1.1
+        }
+      }
+    ],
+    "icon": "asterisk"
+  },
+  {
+    "id": "red_inkwell",
+    "class": "glossator",
+    "branch": "red_pen",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "nibstroke",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "nibstroke",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "rubric",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "rubric",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "circle",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "circle",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "hand_back",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "hand_back",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "redline",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "redline",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      }
+    ],
+    "icon": "flask"
+  },
+  {
     "id": "hardnib",
     "class": "glossator",
     "cluster": "core",

@@ -118,11 +118,12 @@ fn a_word_takes_the_ink_of_the_last_basic() {
     cast(&mut h, 1, 5.0, 0.0);
     // With no basic yet, the ink is Night.
     assert_eq!(words(&h), [Word::Night]);
+    // Rubric is core now, not a basic, so it sets no ink: the Word takes the last basic's (Iron).
     cast(&mut h, 2, 5.0, 0.0);
     cast(&mut h, 1, 5.0, 2.0);
     cast(&mut h, 3, 1.5, 0.0);
     cast(&mut h, 1, 5.0, 4.0);
-    assert_eq!(words(&h), [Word::Night, Word::Fire, Word::Iron]);
+    assert_eq!(words(&h), [Word::Night, Word::Night, Word::Iron]);
 }
 
 #[test]
@@ -139,11 +140,7 @@ fn a_fourth_word_takes_the_place_of_the_first() {
 
 #[test]
 fn a_word_waits_to_be_read_and_each_ink_leaves_its_own_mark() {
-    for (basic, status) in [
-        ("inkflick", "vulnerable"),
-        ("rubric", "burn"),
-        ("nibstroke", "stun"),
-    ] {
+    for (basic, status) in [("inkflick", "vulnerable"), ("nibstroke", "stun")] {
         let mut h = hero("write_word", &[], &["read_aloud", basic]);
         if basic != "inkflick" {
             cast(&mut h, 3, 1.5, 0.0);
@@ -372,39 +369,8 @@ fn a_finisher_at_80_ink_leaves_a_blot() {
     }
 }
 
-#[test]
-fn overwrite_strikes_twice_at_full_ink_and_leaves_20() {
-    // The Blot of 80+ ink is one more hit on the foe either way.
-    for (held, want) in [(99.0, 2), (100.0, 3)] {
-        let mut h = hero("strikethrough", &[], &[]);
-        with_key(&mut h, "overwrite");
-        let m = post(&mut h, 4.0, 0.0);
-        ink(&mut h, held);
-        assert!(h.cast_at(1, 4.0, 0.0));
-        assert!(close(h.res(), 20.0), "{}", h.res());
-        assert_eq!(blows(&mut h, m, 1.2), want, "at {held}");
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Mastery and ultimates
-
-#[test]
-fn margin_note_writes_ink_for_each_jump() {
-    let held = |nodes: &[&str]| {
-        let mut h = hero("redline", nodes, &[]);
-        for (dx, dz) in [(5.0, 0.0), (7.0, 2.0), (9.0, -1.0)] {
-            post(&mut h, dx, dz);
-        }
-        ink(&mut h, 0.0);
-        assert!(h.cast_at(1, 5.0, 0.0));
-        h.run(1.2);
-        h.res()
-    };
-    let (plain, noted) = (held(&[]), held(&["redline:b"]));
-    // Two jumps past the first foe.
-    assert!(noted >= plain + 8.0, "{plain} then {noted}");
-}
 
 #[test]
 fn palimpsest_writes_a_ring_and_reads_it_twice() {
@@ -424,62 +390,6 @@ fn palimpsest_writes_a_ring_and_reads_it_twice() {
         froze |= h.foe_has(m, "freeze");
     }
     assert!(froze);
-}
-
-/// The Chain events of one Flick of the Nib while `h` holds nothing but its own ink.
-fn flick(h: &mut Hero) -> u32 {
-    assert!(h.cast_at(0, 5.0, 0.0));
-    let mut chains = 0;
-    for _ in 0..30 {
-        chains +=
-            h.w.events()
-                .iter()
-                .filter(|e| e.kind == ZoneEventKind::Chain)
-                .count() as u32;
-        h.run(0.05);
-    }
-    chains
-}
-
-#[test]
-fn the_red_pen_throws_a_free_red_line_with_each_basic() {
-    let chains = |nodes: &[&str]| {
-        let mut h = hero("redpen", nodes, &["redline"]);
-        for k in 0..9 {
-            post(&mut h, 5.0 + k as f32 * 0.8, (k % 3) as f32 - 1.0);
-        }
-        assert_eq!(flick(&mut h), 0);
-        cast(&mut h, 1, 0.0, 0.0);
-        assert!(h.has("redpen"));
-        let n = flick(&mut h);
-        // Free: Red Line itself is still ready.
-        assert_eq!(h.w.cooldown_left(h.slot(), skill_id("redline")), 0.0);
-        n
-    };
-    let (plain, longer) = (chains(&[]), chains(&["redpen:a"]));
-    assert!(plain >= 3, "{plain}");
-    assert_eq!(longer, plain + 2);
-}
-
-#[test]
-fn final_edit_pays_ink_for_a_kill_under_the_red_pen() {
-    let held = |nodes: &[&str]| {
-        let mut h = hero("redpen", nodes, &[]);
-        cast(&mut h, 1, 0.0, 0.0);
-        let m = h.foe(5.0, 0.0);
-        ink(&mut h, 10.0);
-        let i = h.i();
-        crate::zone::systems::combat::damage_monster(
-            &mut h.w,
-            usize::from(m.slot),
-            u32::MAX,
-            Some(i as u16),
-            rb_sim_content::common::Element::Physical,
-            0,
-        );
-        h.res()
-    };
-    assert!(close(held(&["redpen:b"]), held(&[]) + 15.0));
 }
 
 // ---------------------------------------------------------------------------------------------
