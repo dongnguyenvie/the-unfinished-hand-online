@@ -1,6 +1,6 @@
 // Ported from Brushwild (MIT) src/game/systems/behaviors.ts and skills.ts (missiles, blasts,
 // areas, traps) — see THIRD_PARTY_NOTICES.md
-//! The 19 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
+//! The 21 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
 //! happens later is a [`Pending`] action (the reference's timer closures) or a [`Shot`],
 //! [`Blast`], [`Area`], [`Trap`] or [`glyphs`] entry that carries the cast with it. Dashes move in the movement
 //! step ([`run_dash`]).
@@ -21,7 +21,8 @@ use crate::zone::systems::skills::{
     SkillKeys, Undying, dir_from_yaw, foe, ticks,
 };
 use crate::zone::systems::{
-    combat, monster_ref_live, pets, pvp, quarry, resource, riders, skills, status,
+    combat, monster_ref_live, pets, placed, pvp, quarry, resource, riders, skills, soak, status,
+    tally, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -163,7 +164,9 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
         && !dash.leap
         && (ctx.val(w.skills.keys.coef) > 0.0
             || ctx.val(w.keys.p.knock) != 0.0
-            || ctx.val(w.keys.p.taunt) != 0.0)
+            || ctx.val(w.keys.p.taunt) != 0.0
+            || ctx.val(w.skills.keys.cash) > 0.0
+            || ctx.val(w.skills.keys.tally_new) > 0.0)
     {
         let width = ctx.or(w.skills.keys.width, 1.2);
         let coef = w.skills.keys.coef;
@@ -189,6 +192,13 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
             dash_players(w, &ctx, &mut dash.hit_av, from, to);
         }
         lay_trail(w, &ctx, &mut dash.run, from, to);
+        // `pickUp`: the caster's marks it runs over go out, and load a wave each.
+        if ctx.val(w.skills.keys.pick_up) > 0.0 {
+            let n = placed::pick_up(w, a, from, to, ctx.or(w.skills.keys.width, 1.2));
+            if n > 0 {
+                wave::load(w, &ctx, n);
+            }
+        }
     }
     if over {
         w.skills.avatars[a].dash = None;
@@ -302,7 +312,7 @@ fn trail_patch(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32) {
 }
 
 /// Squared distance from `p` to the segment `a → b`.
-fn segment_distance2(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
+pub(crate) fn segment_distance2(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
     let (sx, sz) = (b.0 - a.0, b.1 - a.1);
     let l2 = len2(sx, sz);
     let t = if l2 > 0.0 {
@@ -575,7 +585,7 @@ pub(crate) fn closest(
 
 /// One hit of a cast on monster `m`, with the coefficient `coef` names (`Skills.hit`). `plain`
 /// leaves the skill's statuses and knock out.
-fn hit(
+pub(crate) fn hit(
     w: &mut ZoneWorld,
     ctx: &CastCtx,
     m: usize,
@@ -591,10 +601,25 @@ fn hit(
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
     };
+    // What the caster wrote on the foe is collected before the blow: a death would pass it on.
+    let had = !plain && tally::wrote_on_monster(w, a, m);
+    let mut cashed = 0.0;
+    if had && ctx.val(w.skills.keys.cash) > 0.0 && !w.monsters.life[m].under {
+        let Some(who) = w.monster_ref(m as u16) else {
+            return;
+        };
+        let (points, raw) = tally::collect(w, ctx, tally::Debtor::Monster(who));
+        cashed = points;
+        if raw > 0.0 && land_raw(w, ctx, m, def, raw, ctx.element) {
+            return;
+        }
+    }
     let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
     if base <= 0.0 {
         if !plain {
             touch(w, ctx, m);
+            tally::touch_monster(w, a, m);
+            tally::struck(w, ctx, m, had, cashed);
         }
         return;
     }
@@ -627,6 +652,9 @@ fn hit(
             triggers: true,
         },
     );
+    if !plain {
+        tally::struck(w, ctx, m, had, cashed);
+    }
     if refunds && w.monsters.life[m].dead {
         let owed = core::mem::take(&mut w.skills.avatars[a].owed);
         combat::gain(w, a, owed, false);
@@ -684,28 +712,44 @@ fn consume_dots(
         if rest <= 0.0 {
             continue;
         }
-        let resist = status::monster_resist(w, m, element).min(0.7);
-        let vuln = if w.monsters.statuses[m].has(k.s.vulnerable) {
-            1.2
-        } else {
-            1.0
-        };
-        let amount = (rest * (1.0 - resist) * vuln * (1.0 - w.monsters.info[m].dr))
-            .round()
-            .max(1.0) as u32;
-        let target = w.monster_ref(m as u16);
         // It is still on the foe while the damage lands, so a death can spread it.
-        combat::damage_monster(w, m, amount, Some(ctx.owner), element, event_flags::DOT);
-        if w.monsters.life[m].dead {
-            let a = ctx.owner as usize;
-            let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
-            let tags = cast_tags(def, ctx.element, &mut tags);
-            skills::fire_triggers(w, a, TriggerOn::Kill, Some(ctx.skill), tags, target);
+        if land_raw(w, ctx, m, def, rest, element) {
             return true;
         }
         w.monsters.statuses[m].remove(id);
     }
     false
+}
+
+/// A payout of `raw` damage on monster `m`, as damage over time lands it: past its resistance, not
+/// its armor, and never a crit. True when that killed it (the cast's kill triggers then fire here).
+fn land_raw(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    m: usize,
+    def: &'static SkillDef,
+    raw: f32,
+    element: Element,
+) -> bool {
+    let resist = status::monster_resist(w, m, element).min(0.7);
+    let vuln = if w.monsters.statuses[m].has(w.keys.s.vulnerable) {
+        1.2
+    } else {
+        1.0
+    };
+    let amount = (raw * (1.0 - resist) * vuln * (1.0 - w.monsters.info[m].dr))
+        .round()
+        .max(1.0) as u32;
+    let target = w.monster_ref(m as u16);
+    combat::damage_monster(w, m, amount, Some(ctx.owner), element, event_flags::DOT);
+    let dead = w.monsters.life[m].dead;
+    if dead {
+        let a = ctx.owner as usize;
+        let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
+        let tags = cast_tags(def, ctx.element, &mut tags);
+        skills::fire_triggers(w, a, TriggerOn::Kill, Some(ctx.skill), tags, target);
+    }
+    dead
 }
 
 /// Copies the status `from` of the dead monster `dead` onto the `count` foes of avatar `a`
@@ -813,7 +857,14 @@ pub(crate) fn avatar_near(w: &ZoneWorld, a: usize, b: usize, x: f32, z: f32, r: 
 
 /// One hit of a cast on avatar `b` (PvP, P27): damage only, no knock or triggers. A skill with
 /// `players` leaves its statuses too ([`riders`]), without damage as well; not when `plain`.
-fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f32, plain: bool) {
+pub(crate) fn hit_player(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    b: usize,
+    coef: ParamId,
+    mult: f32,
+    plain: bool,
+) {
     let a = ctx.owner as usize;
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
@@ -829,7 +880,10 @@ fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f
         riders::struck(w, ctx, b, amount);
     } else if base <= 0.0 {
         riders::leave(w, a, b, &ctx.params, 0.0);
+    } else {
+        return;
     }
+    tally::struck_player(w, ctx, b);
 }
 
 /// A Blast event with `flags` ([`crate::zone::world::blast_flags`]): a blow of the caster's that
@@ -948,7 +1002,10 @@ pub(crate) fn explode(
 /// These behaviours fire when the cast starts, not at its hit point.
 #[inline]
 pub(crate) const fn instant(behavior: Behavior) -> bool {
-    matches!(behavior, Behavior::Dash | Behavior::Leap | Behavior::Swap)
+    matches!(
+        behavior,
+        Behavior::Dash | Behavior::Leap | Behavior::Swap | Behavior::Brace
+    )
 }
 
 /// The hit point of a cast.
@@ -973,6 +1030,8 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Rally => rally(w, ctx, def),
         Behavior::Swap => swap(w, ctx),
         Behavior::Inscribe => glyphs::inscribe(w, ctx, def),
+        Behavior::Brace => soak::start(w, ctx),
+        Behavior::Place => placed::place(w, ctx, def),
     }
 }
 
@@ -1362,18 +1421,60 @@ fn melee(w: &mut ZoneWorld, ctx: &CastCtx) {
     let k = w.skills.keys;
     w.avatars.mv[a].yaw = yaw_from_dir(ctx.aim.dir_x, ctx.aim.dir_z);
     let hits = count_of(ctx, k.hits, 1.0);
-    let (struck, first) = strike(w, ctx, 1.0);
+    // `tallySpill` is the last cut's.
+    let mut cut = *ctx;
+    if hits > 1 && ctx.val(k.tally_spill) > 0.0 {
+        cut.params.set(k.tally_spill, 0.0);
+    }
+    let (struck, first) = strike(w, &cut, 1.0);
     if let Some(first) = first {
         pack_strike(w, ctx, &struck, first);
+        tally::copy(w, ctx, first);
     }
+    tally::double(w, ctx);
+    wave::throw(w, ctx);
+    torn(w, ctx);
     rebuke(w, ctx);
     for i in 1..hits {
-        later(w, 0.09 * i as f32, ctx, PendingKind::Swing { mult: 1.0 });
+        let swing = if i + 1 < hits { &cut } else { ctx };
+        later(w, 0.09 * i as f32, swing, PendingKind::Swing { mult: 1.0 });
     }
     let echo = ctx.val(k.echo);
     if echo != 0.0 {
         later(w, 0.22, ctx, PendingKind::Swing { mult: echo });
     }
+}
+
+/// A melee's `zoneDur`: its arc stays that long as ground that slows by `zoneSlow`, a circle as wide
+/// as the swing reaches.
+fn torn(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let k = w.skills.keys;
+    let duration = ctx.val(k.zone_dur);
+    if duration <= 0.0 {
+        return;
+    }
+    let mv = w.avatars.mv[ctx.owner as usize];
+    let r = ctx.or(w.keys.p.reach, 1.9) * 0.5;
+    add_area(
+        w,
+        Area {
+            x: mv.x + ctx.aim.dir_x * r,
+            z: mv.z + ctx.aim.dir_z * r,
+            r,
+            left: duration,
+            element: Element::Physical,
+            follow: false,
+            tick: 0.4,
+            next: 0.05,
+            damage: false,
+            slow: ctx.val(k.zone_slow),
+            volley: false,
+            fired: 0,
+            trail: false,
+            drained: 0.0,
+            ctx: *ctx,
+        },
+    );
 }
 
 /// What a swing asks of the companions, aimed at the first foe it struck: `point` makes it
@@ -1721,12 +1822,26 @@ fn pulse(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
 /// A nova's `column`: in place of the ring, a straight line that long toward the aim, `width`
 /// to each side (Chimney). Blasts along it mark where it fell.
 fn column_strike(w: &mut ZoneWorld, ctx: &CastCtx, length: f32, mult: f32) {
-    let a = ctx.owner as usize;
     let k = w.skills.keys;
+    let half = ctx.or(k.width, COLUMN_WIDTH);
+    lane_strike(w, ctx, ctx, length, half, k.coef, mult);
+}
+
+/// Every foe along a line `length` long from the caster toward the aim, `half` to each side, takes
+/// the blow of `ctx` (of `burning` when it is a Burning monster) with the coefficient `coef` names.
+pub(crate) fn lane_strike(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    burning: &CastCtx,
+    length: f32,
+    half: f32,
+    coef: ParamId,
+    mult: f32,
+) {
+    let a = ctx.owner as usize;
     let mv = w.avatars.mv[a];
     let from = (mv.x, mv.z);
     let to = (mv.x + ctx.aim.dir_x * length, mv.z + ctx.aim.dir_z * length);
-    let half = ctx.or(k.width, COLUMN_WIDTH);
     let in_line = |x: f32, z: f32, radius: f32| {
         let reach = half + radius;
         segment_distance2(from, to, (x, z)) < reach * reach
@@ -1740,7 +1855,12 @@ fn column_strike(w: &mut ZoneWorld, ctx: &CastCtx, length: f32, mult: f32) {
     for m in 0..w.monsters.used.len() {
         let p = w.monsters.pos[m];
         if foe(w, ctx.owner, m) && in_line(p.x, p.z, w.monsters.info[m].radius) {
-            hit(w, ctx, m, k.coef, mult, None, false);
+            let cast = if w.monsters.statuses[m].has(w.keys.s.burn) {
+                burning
+            } else {
+                ctx
+            };
+            hit(w, cast, m, coef, mult, None, false);
         }
     }
     for b in 0..w.avatars.used.len() {
@@ -1751,13 +1871,13 @@ fn column_strike(w: &mut ZoneWorld, ctx: &CastCtx, length: f32, mult: f32) {
             && in_line(p.x, p.z, AVATAR_RADIUS)
             && pvp::can_damage(w, a, b)
         {
-            hit_player(w, ctx, b, k.coef, mult, false);
+            hit_player(w, ctx, b, coef, mult, false);
         }
     }
     for q in 0..w.pets.companion_base() {
         let pet = &w.pets.list[q];
         if pet.live() && usize::from(pet.owner) != a && in_line(pet.x, pet.z, pet.radius) {
-            hit_pet(w, ctx, q, k.coef, mult);
+            hit_pet(w, ctx, q, coef, mult);
         }
     }
 }
@@ -1792,7 +1912,16 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         } else {
             (ctx.aim.x, ctx.aim.z)
         };
-        if let Some(prey) = prey {
+        // `onLines`: they fall along the marks the caster has down, if any.
+        let marked = if ctx.val(k.on_lines) > 0.0 {
+            let f = (i as f32 + 0.5) / count as f32;
+            placed::along(w, usize::from(ctx.owner), f)
+        } else {
+            None
+        };
+        if let Some(at) = marked {
+            (x, z) = at;
+        } else if let Some(prey) = prey {
             let p = &w.monsters.pos[usize::from(prey.slot)];
             (x, z) = (p.x, p.z);
         } else if scatter != 0.0 && (i > 0 || on_self) {
@@ -1880,8 +2009,26 @@ fn land_blast(w: &mut ZoneWorld, b: &Blast) {
     if vent > 0.0 && !w.avatars.life[usize::from(ctx.owner)].dead {
         resource::vent(w, usize::from(ctx.owner), vent);
     }
-    blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element, 0);
-    hit_around(w, &ctx, b.x, b.z, b.r, k.coef, b.mult, Some((b.x, b.z)));
+    let lane = ctx.val(k.column);
+    let haul = ctx.val(k.haul);
+    if lane > 0.0 {
+        // `column`: a crack from the caster toward the aim in place of the circle (Fault Line).
+        column_strike(w, &ctx, lane, b.mult);
+    } else {
+        let mut caught = MonsterSet::EMPTY;
+        if haul > 0.0 {
+            for m in 0..w.monsters.used.len() {
+                if near(w, ctx.owner, m, b.x, b.z, b.r) {
+                    caught.insert(m);
+                }
+            }
+        }
+        blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element, 0);
+        hit_around(w, &ctx, b.x, b.z, b.r, k.coef, b.mult, Some((b.x, b.z)));
+        if haul > 0.0 {
+            haul_in(w, ctx.owner, &caught, haul);
+        }
+    }
     let duration = ctx.val(k.zone_dur);
     if duration != 0.0 {
         let fire = ctx.val(k.zone_fire) != 0.0 || ctx.element == Element::Fire;
@@ -1917,6 +2064,35 @@ fn land_blast(w: &mut ZoneWorld, b: &Blast) {
                 ..b
             },
         );
+    }
+}
+
+/// `haul`: the monsters in `caught` are dragged that far toward avatar `a` at once, and stop short
+/// of it. Every mark on their way counts. What cannot be knocked back stays, and players are never
+/// moved.
+fn haul_in(w: &mut ZoneWorld, a: u16, caught: &MonsterSet, haul: f32) {
+    if w.avatars.life[usize::from(a)].dead {
+        return;
+    }
+    let mv = w.avatars.mv[usize::from(a)];
+    for m in 0..w.monsters.used.len() {
+        if !caught.has(m) || !foe(w, a, m) || w.monsters.life[m].under || rooted(w, m) {
+            continue;
+        }
+        let p = w.monsters.pos[m];
+        let d = sqrt(len2(mv.x - p.x, mv.z - p.z));
+        let go = haul.min(d - GATHER_GAP);
+        if go <= 0.0 {
+            continue;
+        }
+        let (dx, dz) = ((mv.x - p.x) / d * go, (mv.z - p.z) / d * go);
+        let radius = w.monsters.info[m].radius;
+        let to = w.terrain.move_circle(p.x, p.z, dx, dz, radius);
+        (w.monsters.pos[m].x, w.monsters.pos[m].z) = to;
+        let ai = &mut w.monsters.ai[m];
+        ai.push_x = 0.0;
+        ai.push_z = 0.0;
+        placed::swept(w, m, (p.x, p.z), to);
     }
 }
 
@@ -2082,6 +2258,15 @@ fn area_tick(w: &mut ZoneWorld, area: &mut Area) {
     };
     // `eye`: what stands that near the centre of the zone takes `eyeMore` more.
     let eye = if own { ctx.val(k.eye) } else { 0.0 };
+    // `tallyEvery`: only every that many turns writes (Whirl).
+    let every = ctx.val(k.tally_every).round() as u32;
+    let mut ctx = ctx;
+    if own && every > 1 {
+        area.fired = area.fired.wrapping_add(1);
+        if !area.fired.is_multiple_of(every) {
+            ctx.params.set(k.tally, 0.0);
+        }
+    }
     let mut centre = ctx;
     centre.more += ctx.val(k.eye_more);
     for m in 0..w.monsters.used.len() {
@@ -2455,6 +2640,7 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let duration = ctx.or(k.duration, 6.0);
+    wave::arm(w, ctx, duration);
     let drum = ctx.val(k.drum);
     let (status, potency) = if drum > 0.0 {
         (Some(w.skills.wardrum), drum)
@@ -2503,7 +2689,7 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
 }
 
 /// Avatar `b` is a living party member of `a` within `radius` (0: nobody).
-fn ally_near(w: &ZoneWorld, a: usize, b: usize, radius: f32) -> bool {
+pub(crate) fn ally_near(w: &ZoneWorld, a: usize, b: usize, radius: f32) -> bool {
     let party = w.avatars.party[a];
     if radius <= 0.0
         || party == 0
@@ -2866,6 +3052,9 @@ fn beam(w: &mut ZoneWorld, ctx: &CastCtx) {
     let count = count_of(ctx, k.ticks, 1.0);
     let gap = ctx.or(k.gap, 0.1);
     firebreak(w, ctx);
+    if ctx.val(k.line_dur) > 0.0 {
+        beam_lines(w, ctx);
+    }
     burn_beam(w, ctx);
     for i in 1..count {
         later(w, gap * i as f32, ctx, PendingKind::Beam);
@@ -2948,6 +3137,22 @@ fn firebreak(w: &mut ZoneWorld, ctx: &CastCtx) {
                 ctx: *ctx,
             },
         );
+    }
+}
+
+/// A beam's `lineDur`: each head leaves a mark where it burned ([`placed`]).
+fn beam_lines(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let k = w.skills.keys;
+    let Some(def) = w.db.skills.get(ctx.skill.index()) else {
+        return;
+    };
+    let length = ctx.or(k.length, def.range);
+    let heads = count_of(ctx, k.heads, 1.0);
+    let from = muzzle(&w.avatars.mv[ctx.owner as usize]);
+    for head in 0..heads {
+        let (dx, dz) = turned(ctx, (head as f32 - (heads - 1) as f32 / 2.0) * BEAM_SPLAY);
+        let to = (from.0 + dx * length, from.1 + dz * length);
+        placed::lay(w, ctx, from, to);
     }
 }
 
@@ -3373,6 +3578,9 @@ pub(crate) fn run(w: &mut ZoneWorld) {
     run_areas(w);
     run_traps(w);
     glyphs::run(w);
+    placed::run(w);
+    soak::run(w);
+    tally::run(w);
 }
 
 #[cfg(test)]

@@ -602,5 +602,170 @@
   },
   {
     "id": "burst"
+  },
+  {
+    "id": "tally"
+  },
+  {
+    "id": "tallyKind"
+  },
+  {
+    "id": "tallyMax"
+  },
+  {
+    "id": "tallyLife"
+  },
+  {
+    "id": "tallyGrow"
+  },
+  {
+    "id": "tallyEvery"
+  },
+  {
+    "id": "tallyNew"
+  },
+  {
+    "id": "tallySpill"
+  },
+  {
+    "id": "tallyBack"
+  },
+  {
+    "id": "tallyCopy"
+  },
+  {
+    "id": "tallyRange"
+  },
+  {
+    "id": "cash"
+  },
+  {
+    "id": "cashMul"
+  },
+  {
+    "id": "coefCash"
+  },
+  {
+    "id": "cashGen"
+  },
+  {
+    "id": "cashGenMax"
+  },
+  {
+    "id": "cashBack"
+  },
+  {
+    "id": "cashBackShare"
+  },
+  {
+    "id": "cashBackEvery"
+  },
+  {
+    "id": "cashHaste"
+  },
+  {
+    "id": "cashHasteDur"
+  },
+  {
+    "id": "writeMul"
+  },
+  {
+    "id": "writeDur"
+  },
+  {
+    "id": "lineDur"
+  },
+  {
+    "id": "lineMax"
+  },
+  {
+    "id": "lineWidth"
+  },
+  {
+    "id": "lineHold"
+  },
+  {
+    "id": "across"
+  },
+  {
+    "id": "coefCross"
+  },
+  {
+    "id": "crossEvery"
+  },
+  {
+    "id": "crossGen"
+  },
+  {
+    "id": "crossGenMax"
+  },
+  {
+    "id": "pickUp"
+  },
+  {
+    "id": "onLines"
+  },
+  {
+    "id": "haul"
+  },
+  {
+    "id": "wave"
+  },
+  {
+    "id": "waveWidth"
+  },
+  {
+    "id": "coefWave"
+  },
+  {
+    "id": "waveOn"
+  },
+  {
+    "id": "waveSize"
+  },
+  {
+    "id": "waveKeep"
+  },
+  {
+    "id": "waveReach"
+  },
+  {
+    "id": "waveStun"
+  },
+  {
+    "id": "waveVsBurning"
+  },
+  {
+    "id": "less"
+  },
+  {
+    "id": "free"
+  },
+  {
+    "id": "freeGen"
+  },
+  {
+    "id": "heavyAt"
+  },
+  {
+    "id": "soakBack"
+  },
+  {
+    "id": "soakMax"
+  },
+  {
+    "id": "soakMore"
+  },
+  {
+    "id": "soakWindow"
+  },
+  {
+    "id": "barrierLeft"
+  },
+  {
+    "id": "guardHeal"
+  },
+  {
+    "id": "slowEvery"
   }
 ]

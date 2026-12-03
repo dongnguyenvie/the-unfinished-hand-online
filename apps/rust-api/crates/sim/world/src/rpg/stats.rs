@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 98;
+pub const STAT_COUNT: usize = 103;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -159,6 +159,16 @@ pub enum StatId {
     /// Bonded Hand: you and a companion hitting one foe close together lands a Tandem strike of
     /// this weapon share.
     Tandem = 97,
+    /// Unbroken: Barriers add up and do not time out, up to this share of max life.
+    BarrierAdds = 98,
+    /// With `barrierAdds`: the cap in a fight with players.
+    BarrierPvp = 99,
+    /// Life regeneration, life on hit and tonics heal this share less.
+    HealLess = 100,
+    /// What the avatar wrote on a foe within this many metres does not lapse (`tally`).
+    TallyHold = 101,
+    /// When a foe dies, what the avatar wrote on it moves to the nearest foe this near.
+    TallyMove = 102,
 }
 
 impl StatId {
@@ -261,6 +271,11 @@ impl StatId {
         StatId::CommandThrift,
         StatId::SoloPoint,
         StatId::Tandem,
+        StatId::BarrierAdds,
+        StatId::BarrierPvp,
+        StatId::HealLess,
+        StatId::TallyHold,
+        StatId::TallyMove,
     ];
 
     #[inline]
@@ -368,6 +383,11 @@ impl StatId {
             StatId::CommandThrift => "commandThrift",
             StatId::SoloPoint => "soloPoint",
             StatId::Tandem => "tandem",
+            StatId::BarrierAdds => "barrierAdds",
+            StatId::BarrierPvp => "barrierPvp",
+            StatId::HealLess => "healLess",
+            StatId::TallyHold => "tallyHold",
+            StatId::TallyMove => "tallyMove",
         }
     }
 
@@ -471,6 +491,11 @@ impl StatId {
             "commandThrift" => Some(StatId::CommandThrift),
             "soloPoint" => Some(StatId::SoloPoint),
             "tandem" => Some(StatId::Tandem),
+            "barrierAdds" => Some(StatId::BarrierAdds),
+            "barrierPvp" => Some(StatId::BarrierPvp),
+            "healLess" => Some(StatId::HealLess),
+            "tallyHold" => Some(StatId::TallyHold),
+            "tallyMove" => Some(StatId::TallyMove),
             _ => None,
         }
     }

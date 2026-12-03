@@ -85,6 +85,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     nemesis(&mut cx);
     ink_flood(&mut cx);
     player_riders(&mut cx);
+    branch_mechanics(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -2068,6 +2069,7 @@ fn player_riders(cx: &mut Ctx) {
         cx.errs
             .push("content/pvp.json: `dot` and `payout` are above 0 and at most 1".to_owned());
     }
+    let lines = db.params.find("lineDur").map(|i| ParamId(i as u16));
     for (i, s) in db.skills.rows().iter().enumerate() {
         let reaches = matches!(
             s.behavior,
@@ -2081,15 +2083,66 @@ fn player_riders(cx: &mut Ctx) {
                 | Behavior::Trap
                 | Behavior::Mark
                 | Behavior::Inscribe
-        );
+                | Behavior::Brace
+                | Behavior::Place
+        ) || lines.is_some_and(|k| s.params.get(k).is_some());
         if s.players && !reaches {
             cx.err(
                 Kind::Skill,
                 i,
                 &s.key,
-                "`players` is for a behaviour that reaches players (not a `chain`, a `beam` or one \
-                 on allies and companions)",
+                "`players` is for a behaviour that reaches players (not a `chain`, a `beam` without \
+                 `lineDur` or one on allies and companions)",
             );
+        }
+    }
+}
+
+/// The class branch mechanics (mmo.md §15.14): what a skill needs beside a parameter of theirs. A
+/// skill row alone is read, not what a tree node or an item adds to it.
+fn branch_mechanics(cx: &mut Ctx) {
+    use rb_sim_content::combat::{Behavior, Targeting};
+
+    let db = cx.db;
+    let param = |p: &rb_sim_content::num::Params, key: &str| {
+        db.params.find(key).and_then(|i| p.get(ParamId(i as u16)))
+    };
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        let get = |key: &str| param(&s.params, key);
+        let mut wrong: Vec<&str> = Vec::new();
+        let writes = ["tally", "tallyKind", "tallyNew", "tallyBack"];
+        if writes.iter().any(|k| get(k).is_some())
+            && !(get("tallyLife").is_some_and(|v| v > 0.0)
+                && get("tallyMax").is_some_and(|v| (1.0..=127.0).contains(&v)))
+        {
+            wrong.push("a skill that writes a tally has `tallyMax` (1 to 127) and `tallyLife`");
+        }
+        if get("cash").is_some_and(|v| !(v > 0.0 && v <= 1.0)) {
+            wrong.push("`cash` is a share: above 0 and at most 1");
+        }
+        if get("lineMax").is_some_and(|v| !(1.0..=4.0).contains(&v)) {
+            wrong.push("`lineMax` is 1 to 4");
+        }
+        if get("lineDur").is_some() && !matches!(s.behavior, Behavior::Beam | Behavior::Place) {
+            wrong.push("`lineDur` is for a `beam` or a `place`");
+        }
+        if s.behavior == Behavior::Place && get("lineDur").is_none() {
+            wrong.push("a `place` skill has `lineDur`");
+        }
+        if s.behavior == Behavior::Brace
+            && !(get("duration").is_some_and(|v| v > 0.0)
+                && get("less").is_some_and(|v| v > 0.0 && v <= 1.0))
+        {
+            wrong.push("a `brace` skill has `duration` and `less` (above 0 and at most 1)");
+        }
+        if s.behavior == Behavior::Brace && s.targeting != Targeting::Direction {
+            wrong.push("a `brace` skill turns to the aim: `targeting` is `direction`");
+        }
+        if get("wave").is_some() && s.behavior != Behavior::Melee {
+            wrong.push("a `wave` is thrown by a `melee`");
+        }
+        for msg in wrong {
+            cx.err(Kind::Skill, i, &s.key, msg);
         }
     }
 }

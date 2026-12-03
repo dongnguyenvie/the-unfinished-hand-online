@@ -302,6 +302,11 @@ pub enum ZoneEventKind {
     /// Avatar `actor` stands still in a dungeon door (`zones`): `flags` a `zones::door_wait` step,
     /// `value` the milliseconds left before it goes in (0 when cancelled).
     DoorWait = 49,
+    /// A mark of avatar `actor` lies on the ground (`placed`): from `x, z` to `a, b` (the same point
+    /// twice for a point), `other` the skill, `value` the ticks it has left (bits 0–15), which of the
+    /// owner's marks it is (16–17), its element (18–20) and half its width in decimetres (21–28).
+    /// One with the number of another takes its place, and one with no time left is gone.
+    Placed = 50,
 }
 
 pub mod event_flags {

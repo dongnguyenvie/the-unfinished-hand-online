@@ -13,12 +13,14 @@ use crate::rpg::build::{
 };
 use crate::rpg::damage::{AttackerView, DefenderView, HitResult, HitSpec, resolve_hit};
 use crate::rpg::rng_chance;
-use crate::rpg::stats::{ElementResists, StatId, xp_factor};
+use crate::rpg::stats::{
+    ElementResists, HitCircumstance, StatId, damage_buckets, damage_stats, xp_factor,
+};
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
-    quarry, quests, resource, rift, skills, specials, stakes, status, vendors,
+    quarry, quests, resource, rift, skills, soak, specials, stakes, status, tally, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -125,6 +127,22 @@ fn end_undying(w: &mut ZoneWorld, a: usize) {
     }
 }
 
+/// What `base` weapon damage of a payout of `ctx` is worth before the target's defences: the main
+/// attribute, the cast's bonuses and the damage stats that always hold, as a blow of the skill has
+/// them.
+pub(crate) fn scaled(w: &ZoneWorld, ctx: &skills::CastCtx, base: f32) -> f32 {
+    let Some(def) = w.db.skills.get(ctx.skill.index()) else {
+        return 0.0;
+    };
+    let build = &w.avatars.build[usize::from(ctx.owner)];
+    let mut tags = [SkillTag::Basic; behaviors::MAX_CAST_TAGS];
+    let tags = behaviors::cast_tags(def, ctx.element, &mut tags);
+    let stats = damage_stats(ctx.element, tags, &HitCircumstance::default());
+    let buckets = damage_buckets(&build.totals, &stats);
+    let more = ctx.more + ctx.val(w.keys.p.more);
+    base * build.derived.main_mult * (1.0 + more) * (1.0 + buckets.inc) * buckets.more
+}
+
 /// `weaponRoll`.
 pub(crate) fn weapon_roll(w: &mut ZoneWorld, a: usize) -> f32 {
     let wp = w.avatars.build[a].derived.weapon;
@@ -134,7 +152,7 @@ pub(crate) fn weapon_roll(w: &mut ZoneWorld, a: usize) -> f32 {
 fn regen(w: &mut ZoneWorld, a: usize) {
     let dt = w.dt;
     let d = w.avatars.build[a].derived;
-    let heal_mul = w.endgame.heal_mul;
+    let heal_mul = w.endgame.heal_mul * soak::heal_left(w, a);
     let l = &mut w.avatars.life[a];
     l.calm += dt;
     let calm = l.calm > 5.0;
@@ -287,6 +305,7 @@ fn land_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) -> u32 {
     // Read before the blow: a death clears what the foe held.
     let was_mine = res.crit && quarry::marked_by(w, m, a);
     damage_monster(w, m, res.amount, Some(a as u16), h.element, flags);
+    tally::touch_monster(w, a, m);
     let amount = res.amount as f32;
     if let Some(params) = h.params {
         leave_statuses(w, a, m, params, amount, was_chilled);
@@ -316,7 +335,7 @@ fn land_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) -> u32 {
     }
     let loh = w.avatars.build[a].derived.life_on_hit;
     if loh > 0.0 {
-        heal_avatar(w, a, loh, true);
+        heal_avatar(w, a, loh * soak::heal_left(w, a), true);
     }
     if gph != 0.0 {
         gain(w, a, gph, true);
@@ -561,6 +580,8 @@ pub(crate) struct Striker {
     pub hp_frac: f32,
     pub x: f32,
     pub z: f32,
+    /// A telegraphed blow, not a basic attack or a missile: what a brace waits for ([`soak`]).
+    pub heavy: bool,
 }
 
 pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
@@ -588,6 +609,7 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
         hp_frac: hp_frac(l.hp, l.max_hp),
         x: p.x,
         z: p.z,
+        heavy: false,
     }
 }
 
@@ -751,10 +773,11 @@ fn strike_avatar(
         }
         return false;
     }
-    let res = HitResult {
-        amount: taunted_less(w, a, usize::from(s.slot), res.amount),
-        ..res
-    };
+    let mut amount = taunted_less(w, a, usize::from(s.slot), res.amount);
+    if !over_time {
+        amount = soak::guard(w, a, (s.x, s.z), amount, s.heavy);
+    }
+    let res = HitResult { amount, ..res };
     let mut flags = if res.blocked { event_flags::BLOCKED } else { 0 };
     if quiet {
         flags |= event_flags::QUIET;
@@ -824,6 +847,7 @@ fn land_damage(
         return;
     }
     let k = w.keys;
+    soak::before_player_blow(w, a, flags);
     let l = &mut w.avatars.life[a];
     let mut amount = amount as f32;
     let mut barrier_gone = false;
@@ -852,6 +876,7 @@ fn land_damage(
         w.avatars.statuses[a].remove(k.s.warded);
     }
     w.skills.rewind[a].record(w.tick, lost);
+    soak::soaked(w, a, soak, over_time);
     progression::mark_combat(w, a);
     let mv = w.avatars.mv[a];
     let from = if src == NONE || flags & event_flags::FROM_AVATAR != 0 {
@@ -942,14 +967,21 @@ pub(crate) fn heal_avatar(w: &mut ZoneWorld, a: usize, amount: f32, threat: bool
     }
 }
 
-/// `barrierHero`: a barrier of `pct` of maximum life that lasts `duration` seconds.
+/// `barrierHero`: a barrier of `pct` of maximum life that lasts `duration` seconds. The stronger of
+/// two holds, unless they add up ([`soak::barrier_cap`]).
 pub(crate) fn barrier_avatar(w: &mut ZoneWorld, a: usize, pct: f32, duration: f32) {
     if w.avatars.life[a].dead {
         return;
     }
     let gen_mul = w.avatars.build[a].derived.barrier_gen;
+    let cap = soak::barrier_cap(w, a);
     let l = &mut w.avatars.life[a];
-    l.barrier = l.barrier.max(l.max_hp * pct * gen_mul);
+    let mut raised = l.max_hp * pct * gen_mul;
+    // `barrierAdds`: it goes on top of the one that holds, up to the cap.
+    if cap > 0.0 {
+        raised = (l.barrier + raised).min(cap);
+    }
+    l.barrier = l.barrier.max(raised);
     let barrier = l.barrier;
     let warded = w.keys.s.warded;
     status::apply_avatar(w, a, warded, duration, barrier, 1);
@@ -1029,6 +1061,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         glyphs::on_kill(w, a, pos.x, pos.z);
     }
     quarry::jump(w, m, &had);
+    tally::on_slay(w, m);
     if info.affix_mask & k.a.blazing != 0 {
         specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);
     }

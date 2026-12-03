@@ -14,6 +14,23 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## Placed marks: the tick (2026-12-04)
+
+Mac mini with an Apple M4, native release, load average about 4. 100 avatars and 500 monsters in a square of 40 m, every monster walking
+4 m/s. The mean is of 10 000 ticks of 50 ms: `marks_load` in `rb_sim_world` (`MARKS=0|1|2 TICKS=n`, ignored by default) at 12 000 ticks less
+the same at 2 000, the best of three, timed from outside because the sim has no clock. The p99 is of 2 000 ticks of the same load with a
+clock around `tick()`, not committed.
+
+| | Mean of a tick, µs | p99, µs |
+| --- | --- | --- |
+| No marks | 143 | 172 |
+| 400 marks of 7 m, crossings that deal nothing | 226 | 258 |
+| 400 marks, about 3 700 bursts a second | 238 | 278 |
+
+The marks cost 83 µs a tick, 95 µs with their bursts: 0.2 % of the 50 ms. Before the foes were spread over the ticks one tick in four
+took all of it. Packed this close is the worst case; marks with nobody near cost their cells only. The tally and the brace are not in it: both walk
+at most 128 small arrays.
+
 ## Flat varyings on Metal (2026-12-03)
 
 For [decisions.md](decisions.md) "Flat varyings take the first vertex". **No iPhone was measured.** Mac mini M4, Playwright's WebKit 17.4 (the

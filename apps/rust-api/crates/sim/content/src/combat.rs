@@ -163,11 +163,12 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 19 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// The 21 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
     /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
     /// `swap` trades places with a companion, a soldier or a monster; `inscribe` writes glyphs
-    /// on the ground (`classes.md` §2.2).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe }
+    /// on the ground (`classes.md` §2.2); `brace` takes less from the front and shoves at its end;
+    /// `place` lays a mark on the ground (mmo.md §15.14).
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe, Brace, Place }
 );
 closed!(Anim {
     Swing,
@@ -326,6 +327,8 @@ pub enum ResourceRule {
         pierce: u8,
         status: StatusId,
     },
+    /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
+    OnSoak { per_pct: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).

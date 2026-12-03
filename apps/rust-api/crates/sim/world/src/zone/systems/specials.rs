@@ -10,7 +10,7 @@ use rb_sim_math::{PI, TAU, cos, len2, sin, sqrt, tan};
 use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
 use crate::zone::systems::combat::{self, Striker};
 use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, monster_ref_live, pets, spawner, status};
+use crate::zone::systems::{avatar_fair, monster_ref_live, pets, soak, spawner, status};
 use crate::zone::world::{
     MAX_HAZARDS, ParamKeys, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape,
 };
@@ -248,7 +248,10 @@ fn area_hit_in(
     sector: Option<Sector>,
     stun: f32,
 ) -> bool {
-    let s = combat::striker(w, m);
+    let s = Striker {
+        heavy: true,
+        ..combat::striker(w, m)
+    };
     let target = w.monsters.ai[m].target;
     let mut hit_target = false;
     for a in 0..w.avatars.used.len() {
@@ -348,7 +351,10 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                 }
                 sp.lx = p.x;
                 sp.lz = p.z;
-                let s = combat::striker(w, m);
+                let s = Striker {
+                    heavy: true,
+                    ..combat::striker(w, m)
+                };
                 let mut hit = false;
                 for a in 0..w.avatars.used.len() {
                     if !avatar_fair(w, a) {
@@ -719,6 +725,7 @@ fn hazard_striker(w: &ZoneWorld, h: &Hazard) -> Striker {
         hp_frac: 1.0,
         x: h.x,
         z: h.z,
+        heavy: false,
     }
 }
 
@@ -745,6 +752,7 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                         if len2(v.x - h.x, v.z - h.z) < h.r * h.r {
                             // A burst that hits once is a direct hit, not damage over time.
                             if h.tick >= ONCE_TICK {
+                                let s = Striker { heavy: true, ..s };
                                 combat::hurt_avatar(w, s, a, h.mult, true, h.element);
                             } else {
                                 combat::tick_avatar(w, s, a, h.mult, h.element);
@@ -771,7 +779,12 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                         let reach = h.r + AVATAR_RADIUS;
                         if len2(v.x - h.x, v.z - h.z) < reach * reach {
                             let s = hazard_striker(w, &h);
-                            combat::hurt_avatar(w, s, a, h.mult, false, h.element);
+                            // A brace stops it dead (`soak`).
+                            if soak::stops(w, a, h.vx, h.vz) {
+                                combat::miss_avatar(w, a, miss::UNTOUCHED);
+                            } else {
+                                combat::hurt_avatar(w, s, a, h.mult, false, h.element);
+                            }
                             alive = false;
                             break;
                         }

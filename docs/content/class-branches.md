@@ -472,7 +472,8 @@ named only where a build depends on it. The quoted lines are the ones on the cho
 
 ## Mechanics the skills need
 
-P1 and P2 are built. The others come with the first class that uses them.
+P1 to P4 and P6 are built, the last three for the Warden and without content that uses them ([mmo.md §15.14](../specs/mmo.md)); the relay
+of P4 and the burst on break of P6 are not. The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |
 | --- | --- | --- | --- |

@@ -1016,6 +1016,9 @@ class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `Z
 1 channel started, 2 paid and jumping; `value` the fare). `TransferRefused` code 3 is now `INSTANCE` (was "no waystone
 in reach") and gains `IN_COMBAT` (12) and `NO_GOLD` (13; `value` the fare). `ZONE_WIRE_FINGERPRINT` …0017.
 
+**As built (tally, placed marks).** The end of section `PURSUIT` carries the tally, and event kind 50 `Placed` a mark on the
+ground, with scope `Near`: §15.14.
+
 **As built (door dwell).** `ZoneEvents` kind `DoorWait` (49, owner: `flags` 0 cancelled, 1 started; `value` the
 milliseconds left before the avatar goes in, 0 when cancelled). No layout change; `ZONE_WIRE_FINGERPRINT` …001e.
 
@@ -2612,6 +2615,51 @@ has it yet. `zone::systems::riders` is the whole rule; every step goes through `
 - **Wire:** unchanged. The entity's status bits and the owner's status list carried avatars already; a root sets `HELD`,
   which the prediction reads. Numbers of a tick show as damage over time to the source. As for monsters, the client
   draws no status icon.
+
+### 15.14 Class branch mechanics (issue 403)
+
+What the Warden's branches need beside parameters ([class-branches.md](../content/class-branches.md), P3, P4 and P6), built
+for the other classes too. The parameters are in [content/README.md](../../content/README.md) (format 42). **No shipped skill
+uses them**: the tests run on a fixture (`branch_mechanic_tests.rs`).
+
+**Owned tally** (`systems/tally.rs`): per avatar a fixed array of 6 entries: the foe (monster or player), a count, 3 kind bits,
+when it lapses. Two writers on one foe do not mix.
+
+- *Write:* a blow adds points, up to the writer's cap. With 6 foes written on, a seventh gets nothing. *Keep:* any direct blow of
+  the writer renews the time; it grows by 1 each `tallyGrow` with a blow in it. *Copy* takes the higher count, never a sum.
+- *Cash:* before the blow, so that a death does not pass the debt on first. On a monster the payout lands like damage over time
+  (past its resistance, not its armor, no crit), at the strength of the collector's damage stats. On a player it lands after the blow
+  through `riders::payout`.
+- *Move:* when a foe dies its entry goes to the nearest foe of the writer within the `tallyMove` stat, from a player also to another
+  player the writer may hurt. Without the stat it is gone. The writer's death or leaving ends all.
+- *Players* only with `players` in the skill's row. The gate (`pvp::can_damage`) is asked every 0.5 s; shut, the entry ends.
+
+**Placed marks** (`systems/placed.rs`): segments and points with an owner, 4 an avatar in arrays of their own, so nobody fills
+another's and the 128 lingering areas stay free. They never block walking.
+
+- 5 times a second each foe's way since the last look is tried against the marks near it: a grid of 8 m cells, rebuilt when a mark
+  comes or goes, a quarter of the foes each tick. A foe that stepped into a mark or passed over it takes the burst; one that stands in
+  it does not, until it has left. A mark remembers 32 foes for its `crossEvery`. A way over 30 m is a teleport.
+- A drag (`haul`) tries its own way at once, so every line passed counts. Players cross only with `players`.
+- *Take up* (`pickUp`) puts marks out; laying past the limit takes the oldest. A relay between points (the Storm-Nib) is not built;
+  `Marks::of` gives an owner's marks in order for it.
+
+**Soak memory and brace** (`systems/soak.rs`): a ring of 3.2 s of what a Barrier and a brace kept off, read by `soakMore`, and the
+resource rule `on_soak`. A brace takes `less` off blows from the front (the attacker's place decides; damage over time and clouds
+are not blows), stops monster missiles and drains the resource. It ends in its shove when its time or the resource is over, on a second
+tap once its free time is over or used, and on another cast or an evade. A stun or death ends it without one. Basic attacks wait
+while it holds. Walking is free, and turning turns the front. Players get the shove's own damage, never what was soaked.
+
+**The wire** (`ZONE_WIRE_FINGERPRINT` …0020, no new message):
+
+| What | To whom | Bytes |
+|---|---|---|
+| Tally | its writer, and the highest 4 entries on a player to that player: at the end of the `PURSUIT` section of `OwnerState` | 1 when nothing is written, and 3 an entry (wire id 13 bits, kinds 3, count 7, fading 1), so 29 more at most. Sent when one changes. The time is not sent: `fading` is set under 2 s |
+| Mark | every client within 64 m of its start, whoever the owner is: event 50 `Placed` | 22 (28 when it is the tick's only event) when laid or taken up, and again every 2 s while it lies (11 B/s), for who comes near and for a lost frame |
+
+A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
+replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
+event, and a row may name a status that holds with it.
 
 ---
 

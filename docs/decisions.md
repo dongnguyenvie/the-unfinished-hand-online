@@ -1,5 +1,30 @@
 # Decisions
 
+## Class branches, the Warden's mechanics (2026-12-04)
+
+Part of issue 403: the tally, the placed marks, the soak memory and the brace ([mmo.md §15.14](specs/mmo.md)). Nothing shipped uses them.
+
+- **The tally is no status.** Entries are per writer and a foe has eight status slots for everybody, so ten Ledgers on a boss would have
+  pushed out its stuns. It also moves, grows and is cashed, which no status does.
+- **A full tally refuses the seventh foe** instead of dropping another: in a pack the sweep would push debts round and none would grow.
+- **A payout is not a blow.** It ignores armor and cannot crit, on monsters as on players, so collecting late is worth what was written and
+  no more. It does read the collector's damage stats; otherwise it would fall behind with every item.
+- **Only stepping in counts.** With a burst a second for standing in a line, the best play would be to stand on it, not to pull foes
+  across.
+- **At most 24 Resolve in *any* second**: a ring per tick, because windows that start on the first crossing paid twice at their edge.
+- **Marks are told by an event, again every 2 s**, not as entities: an entity record has one point, and a second one would have widened
+  every monster's and player's. The price is 11 B/s a mark for each client near.
+- **The tally shares the `PURSUIT` section.** The mask of `OwnerState` is full, and a wider one costs a byte in every message; this way only the
+  messages with a pursuit pay one.
+- **What others wrote on a player is sent to that player too**: the design wants the victim to see the count and run.
+- **A heavy blow is a telegraphed one**, from a flag the specials set. Damage alone would depend on armor, so `heavyAt` is only the way for blows of
+  players, who have no telegraph.
+- **A second tap ends the brace only after its free time**, so that tapping in a hurry does not throw away the window it is for.
+- **Walking while bracing is not slowed**, so the client predicts it as it is. A row's status may slow it.
+- **Changed from the fork list:** Undertow pulls everybody in the whirl with the old `pull` (metres a second), not only debtors. Wide Threshold is
+  the old `sheltered` (30 % less from all sides). Scorching Border's slow is also on the beam's own ticks. Torn Margin is a circle over the cone.
+  Chalk Counter is more damage per tenth of life soaked, in the unit of `spendBarrier`, not the points themselves.
+
 ## Class branches, the layer (2026-12-03)
 
 Part of issue 403: the choice of a main and a second branch, with no class using it yet
