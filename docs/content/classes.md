@@ -482,6 +482,10 @@ weapon and Marked) and #203 (companion items). Without #202 no Tamer build here 
 
 ## 8. Glossator — Chú Giải Sư
 
+**Replaced** (#403): the Glossator plays three branches now, [class-branches.md](class-branches.md#glossator--chú-giải-sư-wet-ink--mực-ướt).
+This section is the kit of #264 they grew from: the fantasy, the resource and the trunk (Flick of the Nib, Strikethrough, Stet,
+Turn the Page) still hold, the builds, forks and key passives below do not.
+
 ### Identity
 
 | Item      | Design                                                                                                                                                                                                               |

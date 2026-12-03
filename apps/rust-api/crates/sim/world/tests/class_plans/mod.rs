@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::{ItemKind, Rarity};
 use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId, StatusId};
 use rb_sim_content::{Content, ContentDb};
@@ -17,7 +18,7 @@ use rb_sim_world::rpg::inventory::{EquipSlot, Inventory, slots_for};
 use rb_sim_world::rpg::items::{RollOptions, generate_item, usable_by};
 use rb_sim_world::rpg::stats::stat_points_earned;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
-use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets, SKETCH_SLOTS};
 use rb_sim_world::zone::systems::tally::Debtor;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{AiState, MonsterRef, ZoneWorld};
@@ -41,7 +42,7 @@ pub struct Plan {
     pub passive: &'static str,
 }
 
-pub const PLANS: [Plan; 10] = [
+pub const PLANS: [Plan; 12] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -171,18 +172,48 @@ pub const PLANS: [Plan; 10] = [
         passive: "full_page",
     },
     Plan {
-        name: "glossator",
+        name: "glossator: sketch_guard",
         class: "glossator",
-        branch: "",
+        branch: "sketch_guard",
         bar: [
             "inkflick",
+            "draft_sword",
+            "draft_archer",
+            "rub_out",
             "strikethrough",
             "blot",
+        ],
+        rotation: &[3, 5, 4, 1, 2, 0],
+        passive: "",
+    },
+    Plan {
+        name: "glossator: red_pen",
+        class: "glossator",
+        branch: "red_pen",
+        bar: [
+            "nibstroke",
+            "rubric",
+            "circle",
+            "strikethrough",
+            "hand_back",
             "redline",
+        ],
+        rotation: &[3, 1, 2, 4, 5, 0],
+        passive: "",
+    },
+    Plan {
+        name: "glossator: blank_page",
+        class: "glossator",
+        branch: "blank_page",
+        bar: [
+            "inkflick",
             "write_word",
             "read_aloud",
+            "word_mending",
+            "strikethrough",
+            "footnote",
         ],
-        rotation: &[5, 2, 1, 3, 4, 0],
+        rotation: &[2, 5, 1, 3, 4, 0],
         passive: "",
     },
 ];
@@ -404,6 +435,16 @@ pub fn check_bar(w: &ZoneWorld, a: u16, plan: &Plan) {
 /// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
 /// and fewer of the kind out than its cap. A summon never replaces a companion that is out.
 pub fn room_for(w: &ZoneWorld, a: usize, pet: PetId) -> bool {
+    let def = db().pets.get(pet.index());
+    let cap = def.map_or(1, |d| usize::from(d.cap));
+    // A sketch soldier counts in its own pool, by kind.
+    if def.is_some_and(|d| d.pool == PetPool::Sketch) {
+        let out = (0..SKETCH_SLOTS)
+            .filter_map(|j| w.pets().get(w.pets().sketch_slot(a, j)))
+            .filter(|x| x.live() && x.kind == pet)
+            .count();
+        return out < cap;
+    }
     let (mut kin, mut all) = (0, 0);
     for i in 0..PET_SLOTS {
         if let Some(x) = w.pets().get(Pets::slot_of(a, i)).filter(|x| x.live()) {
@@ -411,7 +452,6 @@ pub fn room_for(w: &ZoneWorld, a: usize, pet: PetId) -> bool {
             kin += usize::from(x.kind == pet);
         }
     }
-    let cap = db().pets.get(pet.index()).map_or(1, |d| usize::from(d.cap));
     kin < cap && all < PET_SLOTS
 }
 
@@ -456,6 +496,14 @@ pub struct Mind {
 /// Seconds a player holds a brace that meets no heavy blow.
 const BRACE_HOLD_S: f32 = 1.0;
 
+/// The life share of each sketch soldier of hero `a`.
+fn soldiers(w: &ZoneWorld, a: usize) -> impl Iterator<Item = f32> {
+    (0..SKETCH_SLOTS)
+        .filter_map(move |j| w.pets().get(w.pets().sketch_slot(a, j)))
+        .filter(|x| x.live())
+        .map(|x| x.hp / x.max_hp.max(1.0))
+}
+
 /// The bar slot hero `a` casts this tick at `foe`, one of `foes` near: the first skill of the plan's
 /// rotation that is ready, affordable and worth it, else the basic attack. `None`: it waits.
 pub fn pick(
@@ -475,6 +523,11 @@ pub fn pick(
             .map_or(0, |e| u32::from(e.count))
     };
     let mine = owed(foe.debtor());
+    // The corrections on the foe, a bit each.
+    let marks = w
+        .tally(a)
+        .find(|e| e.who == foe.debtor())
+        .map_or(0, |e| e.kinds);
     let (mv, at) = (w.avatars().mv[ai], foe.pos(w));
     let far = sqrt(len2(at.0 - mv.x, at.1 - mv.z));
     if let Some(since) = &mut mind.brace {
@@ -532,14 +585,39 @@ pub fn pick(
         }
         let worth = match plan.bar[s] {
             // A page is read when it is full: `PAGE` Words down.
+            // At a pack two Words are a page: it does not stand together for long.
             "read_aloud" => {
+                let page = if mind.pack { PAGE - 1 } else { PAGE };
                 w.skills()
                     .glyphs()
                     .iter()
                     .filter(|g| g.owner() == a)
                     .count()
-                    >= PAGE
+                    >= page
             }
+            // Struck through when the set is full; at a pack, two are enough.
+            "strikethrough" if plan.branch == "red_pen" => {
+                marks == 7 || (mind.pack && marks.count_ones() >= 2)
+            }
+            // A correction the foe has is worth writing again only where others stand near.
+            "rubric" => marks & 2 == 0 || foes >= 3,
+            "circle" => marks & 4 == 0 || foes >= 3,
+            "hand_back" => marks != 7,
+            // Words are written where the pack has come together; a binding one goes under it.
+            "write_word" | "word_mending" if mind.pack => foes >= 2,
+            "footnote" => foes >= 3,
+            // A line opens the fight; later the ink goes to the army, and spills over into lines.
+            "strikethrough" if plan.branch == "sketch_guard" => {
+                !mind.pack && (soldiers(w, ai).count() == 0 && resource >= 20.0 || resource >= 70.0)
+            }
+            // A soldier is erased before it falls, or when the inkwell holds too little to draw.
+            // At a pack the burst is worth a sound soldier too: its ink comes back for the next.
+            "rub_out" => {
+                soldiers(w, ai).any(|share| share < 0.35)
+                    || (mind.pack && foes >= 3 && soldiers(w, ai).count() >= 2)
+            }
+            // The words come first: the line takes the ink only when no page is being filled.
+            "strikethrough" if plan.branch == "blank_page" => resource >= 90.0,
             // Debt is collected when it is worth it, and the dash when half of it makes it come back.
             "reaping" => mind.pack || mine >= 8,
             "call_in" => mine >= 9 || far > 3.0,

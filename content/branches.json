@@ -175,5 +175,62 @@
         }
       }
     ]
+  },
+  {
+    "id": "sketch_guard",
+    "class": "glossator",
+    "basic": "inkflick",
+    "first": "draft_sword",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      },
+      {
+        "reserve_soldier": {
+          "reserve": 10,
+          "hold_decay": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "red_pen",
+    "class": "glossator",
+    "basic": "nibstroke",
+    "first": "rubric",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      }
+    ]
+  },
+  {
+    "id": "blank_page",
+    "class": "glossator",
+    "basic": "inkflick",
+    "first": "write_word",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      },
+      {
+        "dry_soak": {
+          "per_point": 0.005,
+          "max": 0.5
+        }
+      }
+    ]
   }
 ]

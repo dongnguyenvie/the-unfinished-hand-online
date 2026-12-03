@@ -1157,6 +1157,7 @@
   {
     "id": "redink",
     "class": "glossator",
+    "branch": "red_pen",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1168,6 +1169,148 @@
       }
     ],
     "icon": "redline"
+  },
+  {
+    "id": "red_strict",
+    "class": "glossator",
+    "branch": "red_pen",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "kindMul3",
+          "op": "mul",
+          "value": 1.1
+        }
+      }
+    ],
+    "icon": "asterisk"
+  },
+  {
+    "id": "red_inkwell",
+    "class": "glossator",
+    "branch": "red_pen",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "nibstroke",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "nibstroke",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "rubric",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "rubric",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "circle",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "circle",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "hand_back",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "hand_back",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "redline",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "redline",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      }
+    ],
+    "icon": "flask"
+  },
+  {
+    "id": "blank_soak",
+    "class": "glossator",
+    "branch": "blank_page",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "drySoak",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "page"
+  },
+  {
+    "id": "blank_calm",
+    "class": "glossator",
+    "branch": "blank_page",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "stet_other",
+          "key": "cooldown",
+          "op": "add",
+          "value": -1.5
+        }
+      }
+    ],
+    "icon": "stet"
   },
   {
     "id": "hardnib",
@@ -1187,6 +1330,7 @@
   {
     "id": "draftsmanship",
     "class": "glossator",
+    "branch": "sketch_guard",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1198,6 +1342,40 @@
       }
     ],
     "icon": "draftsword"
+  },
+  {
+    "id": "guard_thick_ink",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "draftsword"
+  },
+  {
+    "id": "guard_fast_erase",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "rub_out",
+          "key": "eraseGen",
+          "op": "mul",
+          "value": 1.1
+        }
+      }
+    ],
+    "icon": "page"
   },
   {
     "id": "blotter",
@@ -1252,7 +1430,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsMarked",
+          "stat": "dmgVsInjured",
           "value": 0.1
         }
       }

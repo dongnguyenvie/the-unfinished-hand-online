@@ -372,6 +372,8 @@ pub struct PetOwner {
     pub formation: formations::Formation,
     /// Extra life share for melee soldiers in Wall formation.
     pub wall_tough: f32,
+    /// Soldiers walk this share faster to their place in the Wall (`formationHaste`).
+    pub formation_haste: f32,
     /// Anchored Wall center `(cx, cz, ux, uz)` when `wallAnchor > 0`.
     pub wall_anchor: Option<(f32, f32, f32, f32)>,
     /// Break distance for an anchored Wall (`0`: never).
@@ -426,6 +428,7 @@ impl PetOwner {
         wanted: None,
         formation: formations::Formation::None,
         wall_tough: 0.0,
+        formation_haste: 0.0,
         wall_anchor: None,
         wall_break: 0.0,
         wall_taunt_cd: 0.0,
@@ -2583,7 +2586,14 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
             }
         }
     }
-    walk(w, a, p, d.speed, goal);
+    // `formationHaste`: a soldier on its way to its place in the Wall is that much faster.
+    let to_wall = goal.is_some() && goal == formations::wall_goal(w, a, p);
+    let haste = if to_wall {
+        w.pets.owners[a].formation_haste
+    } else {
+        0.0
+    };
+    walk(w, a, p, d.speed * (1.0 + haste), goal);
 }
 
 /// Moves pet `p` toward `goal` (`(x, z, stop distance)`), apart from its kin.
