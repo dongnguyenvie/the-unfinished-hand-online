@@ -2,6 +2,7 @@
 // THIRD_PARTY_NOTICES.md) without the game bus: the scene calls the effect methods itself. Particles come from a
 // pool, so after warm-up a frame allocates nothing.
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
+import { BEAST_FX } from './beast-fx';
 import { HORNED_WARDEN_FX } from './horned-warden-fx';
 import { BEAM_FX } from './drop-beams';
 import { RANK_FX } from './rank-rings';
@@ -74,7 +75,8 @@ export type FxType =
   | (typeof BEAM_FX)[number]
   | (typeof RANK_FX)[number]
   | (typeof QUILL_FX)[number]
-  | (typeof HORNED_WARDEN_FX)[number];
+  | (typeof HORNED_WARDEN_FX)[number]
+  | (typeof BEAST_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -106,6 +108,7 @@ const FX_IDS: readonly FxType[] = [
   ...RANK_FX,
   ...QUILL_FX,
   ...HORNED_WARDEN_FX,
+  ...BEAST_FX,
 ];
 
 export interface FxOpts {

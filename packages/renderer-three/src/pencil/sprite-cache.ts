@@ -14,6 +14,7 @@ import './vendor/gfx/glsl/common.js';
 import './vendor/gfx/glsl/pencil.js';
 import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { glsl } from './vendor/gfx/shaderlib.js';
+import { BOX_FLOATS } from './baked/clip-boxes';
 import type { PencilEntity } from './pencil-types';
 
 const F = INSTANCE_FLOATS;
@@ -428,8 +429,11 @@ export class SpriteCache {
 
   /** The figure's box on the entity target (the octagon the entity pass draws) and its centre; false: draw it live. */
   private measure(i: number, e: PencilEntity): boolean {
-    const def = ARCHETYPES.get(e.archetype) as { boundY: number; boundR: number } | undefined;
+    const def = ARCHETYPES.get(e.archetype) as
+      { boundY: number; boundR: number; lodR?: number; boxes?: Float32Array } | undefined;
     if (!def) return false;
+    // A figure that plays clips fills much less than the sphere round all of them.
+    const boxes = this.meshOf[i] ? def.boxes : undefined;
     const cam = this.cam as Camera;
     const o = i * F;
     const s = this.stage[o + 3] as number;
@@ -442,9 +446,10 @@ export class SpriteCache {
     const vy = cy - (pos[1] as number);
     const vz = cz - (pos[2] as number);
     const D = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    if (D < r * NEAR) return false;
+    if (D < (boxes && def.lodR ? def.lodR * s * 1.1 : r) * NEAR) return false;
     const b = i * 4;
-    if (!octagonBox(cam, this.entW, this.entH, cx, cy, cz, r, D, this.box, b)) return false;
+    const boxed = boxes !== undefined && poseBox(cam, this.entW, this.entH, boxes, this.stage, o, this.box, b);
+    if (!boxed && !octagonBox(cam, this.entW, this.entH, cx, cy, cz, r, D, this.box, b)) return false;
     const x0 = this.box[b] as number;
     const y0 = this.box[b + 1] as number;
     const x1 = this.box[b + 2] as number;
@@ -784,6 +789,58 @@ export class SpriteCache {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.comp, 0, floats);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.compN);
   }
+}
+
+/**
+ * The box on a `W` x `H` target of what a figure (instance floats `d` from `o`) fills in its pose, from its archetype's
+ * boxes a pose (baked/clip-boxes.ts): as octagonBox's. False when a corner is behind the camera.
+ */
+export function poseBox(
+  cam: Camera,
+  W: number,
+  H: number,
+  boxes: Float32Array,
+  d: Float32Array,
+  o: number,
+  out: Float64Array,
+  at: number,
+): boolean {
+  let q = Math.round(d[o + 6] as number) * BOX_FLOATS;
+  if (!(q >= 0 && q < boxes.length)) q = 0;
+  const s = d[o + 3] as number;
+  const c = Math.cos(d[o + 4] as number) * s;
+  const sn = Math.sin(d[o + 4] as number) * s;
+  const m = cam.viewProj as Float32Array;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let k = 0; k < 8; k++) {
+    const bx = boxes[q + (k & 1 ? 3 : 0)] as number;
+    const by = boxes[q + (k & 2 ? 4 : 1)] as number;
+    const bz = boxes[q + (k & 4 ? 5 : 2)] as number;
+    const px = (d[o] as number) + bx * c - bz * sn;
+    const py = (d[o + 1] as number) + by * s;
+    const pz = (d[o + 2] as number) + bx * sn + bz * c;
+    const w = (m[3] as number) * px + (m[7] as number) * py + (m[11] as number) * pz + (m[15] as number);
+    if (w < 0.05) return false;
+    const sx =
+      ((((m[0] as number) * px + (m[4] as number) * py + (m[8] as number) * pz + (m[12] as number)) / w) * 0.5 + 0.5) *
+      W;
+    const sy =
+      ((((m[1] as number) * px + (m[5] as number) * py + (m[9] as number) * pz + (m[13] as number)) / w) * 0.5 + 0.5) *
+      H;
+    if (sx < x0) x0 = sx;
+    if (sx > x1) x1 = sx;
+    if (sy < y0) y0 = sy;
+    if (sy > y1) y1 = sy;
+  }
+  // Far away a line is some pixels wide, whatever the body's size.
+  out[at] = Math.floor(x0) - 4;
+  out[at + 1] = Math.floor(y0) - 4;
+  out[at + 2] = Math.ceil(x1) + 4;
+  out[at + 3] = Math.ceil(y1) + 4;
+  return true;
 }
 
 /**

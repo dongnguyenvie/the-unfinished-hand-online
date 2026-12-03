@@ -13,15 +13,25 @@
 // What plays (the rig below): the idle clip at its own `seconds`, offset by the figure's seed (eLook.x) so a pack does
 // not breathe as one; the walk and run by the distance walked (ePose.x / 2.2 m, one cycle a `stride` m), mixed in by
 // ePose.w (above 0 walking, above 1 running); an action by its progress (ePose.z): 1 attack and 3 special play the
-// attack clip, 7 hurt the hurt clip, 5 death the death clip alone. A clip of a boss's move (MOVE_POSES) plays by its own
-// pose, which the client gives the figure (../horned-warden-moves.ts); one that loops takes the progress as its turns.
+// attack clip, 7 hurt the hurt clip, 5 death the death clip alone. A clip of a move (MOVE_POSES) plays by its own
+// pose, which the client gives the figure (../horned-warden-moves.ts, ../strike-moves.ts); one that loops takes the progress as its turns.
 // A figure with a wild clip stands in that one instead of the idle while `WILD_IDLE` is set in its `extra`.
 import type { Rig } from './rig';
 
 export const CLIPS_MAGIC = 0x31435742;
 
 /** The pose (`e.action`) that plays a move's clip, by the clip's name. */
-export const MOVE_POSES = { slam: 12, brace: 13, rush: 14, winded: 15, rip: 16, stomp: 17 } as const;
+export const MOVE_POSES = {
+  slam: 12,
+  brace: 13,
+  rush: 14,
+  winded: 15,
+  rip: 16,
+  stomp: 17,
+  gust: 18,
+  seal: 19,
+  spit: 20,
+} as const;
 
 /** The bit of `PencilEntity.extra` that puts the wild clip in the idle's place (1, 2, 4 and 8 are other states). */
 export const WILD_IDLE = 16;

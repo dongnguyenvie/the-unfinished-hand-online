@@ -73,6 +73,11 @@ const DRAWN: { id: string; rank: number }[] = [
   { id: 'charcoal_hound', rank: 0 },
   { id: 'lock_box', rank: 0 },
   { id: 'blot_ogre', rank: 0 },
+  { id: 'sketch_wyvern', rank: 0 },
+  { id: 'charcoal_manticore', rank: 0 },
+  { id: 'ink_drake', rank: 0 },
+  { id: 'crosshatch_fiend', rank: 1 },
+  { id: 'tatter_cloak', rank: 1 },
   { id: 'colossus', rank: 2 },
 ];
 /** `?only=<archetype>&scale=<n>` (cost): nothing but that creature, no hero, at its scale in the game. */

@@ -386,7 +386,11 @@ fn a_circle_carries_no_lane_width() {
 
 #[test]
 fn a_sector_is_sent_with_its_half_angle() {
-    for (key, want) in [("plumb_knight", 75), ("lock_box", 35)] {
+    for (key, want) in [
+        ("plumb_knight", 75),
+        ("lock_box", 35),
+        ("sketch_wyvern", 75),
+    ] {
         let (shape, half, _) = wind_up_of(key);
         assert_eq!((shape, half), (telegraph_shape::SECTOR, want), "{key}");
     }
@@ -429,6 +433,7 @@ fn a_slam_hits_the_sector_it_was_drawn_and_nothing_else() {
     for (key, r, half, stuns) in [
         ("plumb_knight", 3.0, 75.0, false),
         ("lock_box", 2.6, 35.0, true),
+        ("sketch_wyvern", 3.4, 75.0, false),
     ] {
         for (d, deg, want) in [
             (r - 0.1, 0.0, true),
@@ -446,6 +451,86 @@ fn a_slam_hits_the_sector_it_was_drawn_and_nothing_else() {
         }
     }
     assert_eq!(slam_hits("blot_ogre", 3.9, 180.0), (true, false));
+}
+
+/// The cloud of `key` at an avatar 4 m from it that then stands `d` from its middle: whether its
+/// landing hurts, the seconds of its wind-up and of what it leaves, and that cloud's radius over
+/// the radius that was drawn.
+fn landing(key: &str, rank: MonsterRank, d: f32) -> (bool, f32, f32, f32) {
+    let mut s = Arena::new();
+    let m = s.spawn(key, rank, 0.0, 0.0);
+    s.start_special(m);
+    let e =
+        *s.w.events()
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::Telegraph)
+            .unwrap();
+    assert_eq!(e.value, telegraph_shape::CIRCLE);
+    let mut hurt = false;
+    let mut lies = (0.0, 0.0);
+    for _ in 0..200 {
+        let mv = &mut s.w.avatars.mv[usize::from(s.a)];
+        (mv.x, mv.z) = (e.x + d, e.z);
+        s.tick(1);
+        let cloud = s.w.hazards.list.iter().find(|h| h.mult > 0.0);
+        if let Some(h) = cloud {
+            assert!((h.x - e.x).abs() < 0.01 && (h.z - e.z).abs() < 0.01);
+            lies = (h.left, h.r);
+            hurt =
+                s.w.events()
+                    .iter()
+                    .any(|e| e.kind == ZoneEventKind::Damage && e.other == s.a);
+            break;
+        }
+    }
+    (hurt, e.b, lies.0, lies.1 / e.a)
+}
+
+#[test]
+fn a_cloud_with_a_burst_lands_in_its_circle_and_stays_there() {
+    // (what, its radius, wind-up and the seconds it lies)
+    for (key, rank, r, wind, life) in [
+        ("ink_drake", MonsterRank::Normal, 2.5, 1.2, 4.0),
+        ("tatter_cloak", MonsterRank::Elite, 3.0, 1.2, 3.0),
+    ] {
+        let (inside, warn, left, share) = landing(key, rank, r - 0.1);
+        assert!(inside, "{key}: inside {r}");
+        assert!(!landing(key, rank, r + 0.1).0, "{key}: outside {r}");
+        assert!((warn - wind).abs() < 0.02, "{key}: {warn} s to step out");
+        assert!((left - life).abs() < 0.1, "{key}: it lies for {left} s");
+        assert!(
+            (share - 1.0).abs() < 0.001,
+            "{key}: as wide as it was drawn"
+        );
+    }
+    // Without a burst a cloud only lies there, as it did.
+    assert!(!landing("chalkworm", MonsterRank::Normal, 0.5).0);
+}
+
+#[test]
+fn a_tatter_cloak_throws_its_quill_at_whoever_is_near() {
+    let mut s = Arena::new();
+    let m = s.spawn("tatter_cloak", MonsterRank::Elite, 0.0, 0.0);
+    s.engage(m);
+    let (mut darts, mut seals) = (0, 0);
+    for i in 0..20 * 40 {
+        // Near for the first half, then out of the quill's reach.
+        let p = s.w.monsters.pos[m];
+        let mv = &mut s.w.avatars.mv[usize::from(s.a)];
+        (mv.x, mv.z) = (p.x + if i < 400 { 3.0 } else { 7.0 }, p.z);
+        s.tick(1);
+        for e in s.w.events() {
+            if e.kind == ZoneEventKind::Special {
+                if i < 400 {
+                    assert_eq!(e.value, 3, "a shot");
+                    darts += 1;
+                } else {
+                    seals += u32::from(e.value == 2);
+                }
+            }
+        }
+    }
+    assert!(darts >= 3 && seals >= 2, "{darts} darts, {seals} seals");
 }
 
 #[test]

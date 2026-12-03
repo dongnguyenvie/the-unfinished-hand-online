@@ -7,6 +7,8 @@ export const GRAPHITE: Vec3 = [70 / 255, 62 / 255, 60 / 255];
 
 /** A Special event's `value` (rb_sim_content `SpecialKind`). */
 export const SPECIAL_CHARGE = 1;
+export const SPECIAL_CLOUD = 2;
+export const SPECIAL_SHOT = 3;
 export const SPECIAL_SLAM = 4;
 /** The wire's action of a monster in its special. */
 export const ACTION_SPECIAL = 3;

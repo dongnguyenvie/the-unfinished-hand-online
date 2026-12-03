@@ -450,6 +450,35 @@ The new ones are at their scale in the game (1, 1, 1.05 and 1.1). Whole frame in
 
 **Not measured:** a phone, the Radeon 780M, `pnpm perf:bench`, the cost of the marks on the ground.
 
+### Five beasts, and the Blot-Ogre again (2026-12-03)
+
+The same bench on the same Apple M4 (headed Chrome 158, 1600 × 900, sprite cache on), the median of 3 rounds (`--rounds=3`), each at its
+scale in the game (1, 1.15, 1, 0.9 and 0.86; the Fiend and the Cloak at an ordinary monster's rank). The three old monsters below them were
+measured in the same hour. Whole frame in ms, run / stand, in brackets the entity pass' GPU ms. The last column: how many of the ten the
+cache does not hold.
+
+| Monster | High, 1 figure | High, 10 figures | Low, 1 figure | Low, 10 figures | Live |
+| --- | --- | --- | --- | --- | --- |
+| Sketch-Wyvern | 4.94 / 5.08 (1.06 / 0.94) | 5.90 / 5.87 (1.44 / 1.42) | 2.00 / 1.94 (1.36 / 1.28) | 2.37 / 2.37 (1.85 / 1.83) | 5 |
+| Charcoal Manticore | 5.08 / 4.95 (0.97 / 0.90) | 5.71 / 5.56 (1.34 / 1.40) | 1.97 / 1.87 (1.34 / 1.27) | 2.29 / 2.28 (1.78 / 1.83) | 4 |
+| Ink-Drake | 5.15 / 5.17 (1.00 / 0.99) | 5.90 / 5.73 (1.44 / 1.39) | 1.96 / 1.90 (1.36 / 1.35) | 2.31 / 2.25 (1.89 / 1.97) | 6 |
+| Crosshatch Fiend | 5.23 / 4.94 (0.99 / 0.97) | 6.00 / 6.10 (1.57 / 1.58) | 1.95 / 1.98 (1.38 / 1.34) | 2.50 / 2.52 (2.01 / 2.15) | 6 |
+| Tatter-Cloak | 5.01 / 4.91 (1.06 / 0.91) | 5.73 / 5.80 (1.32 / 1.27) | 1.96 / 2.03 (1.41 / 1.22) | 2.23 / 2.24 (1.79 / 1.84) | 2 |
+| Blot-Ogre, again | 4.90 / 5.07 (1.01 / 0.92) | 5.82 / 5.99 (1.53 / 1.52) | 1.94 / 1.91 (1.51 / 1.38) | 2.41 / 2.40 (2.06 / 2.12) | 4 |
+| scrawlhorn, scale 1.1 | 5.20 / 4.99 (0.94 / 0.96) | 5.65 / 5.69 (1.26 / 1.27) | 2.02 / 1.93 (1.30 / 1.31) | 2.35 / 2.27 (1.79 / 1.85) | 1 |
+| shellsnap, scale 1.05 | 4.99 / 4.88 (0.99 / 0.89) | 5.86 / 5.58 (1.22 / 1.17) | 1.96 / 1.93 (1.40 / 1.26) | 2.19 / 2.16 (1.67 / 1.68) | 0 |
+| mantlet, scale 1.2 | 5.13 / 4.92 (0.93 / 0.97) | 5.55 / 5.64 (1.26 / 1.23) | 1.98 / 1.96 (1.38 / 1.28) | 2.19 / 2.23 (1.63 / 1.60) | 0 |
+
+- **One figure:** no dearer than the old ones.
+- **Ten Cloaks, Manticores, Drakes or Wyverns:** within about 0.3 ms of the old ones.
+- **Ten Crosshatch Fiends are dearer:** 0.45 ms at High and 0.3 ms at Low more than ten mantlets. Its horns and claws make it almost 3 m
+  wide and high, and 6 of the 10 are over the largest cell. It is an elite, one in five of a pack.
+- **The Blot-Ogre** cost 0.8 to 1.0 ms more than ten mantlets, and now costs 0.2 to 0.35 ms more: the cache measures him by a box round
+  the pose he is in (`baked/clip-boxes.ts`), not by the sphere round all his clips. 4 of the 10 are drawn live, where it was 9.
+- **Cells of 640 and 720 px** left 1 to 3 of the ten live and gained 0.2 ms or less, for an atlas that can have to be twice as high. Not taken.
+
+**Not measured:** a phone, the Radeon 780M, `pnpm perf:bench`, the cost of the marks on the ground, elites.
+
 ## The Overdrawn Colossus as meshes (2026-12-03)
 
 The boss' new model (3,374 triangles at level 0, 1,082 at level 1) against its raymarched figure, one figure at the content's scale of 2.8

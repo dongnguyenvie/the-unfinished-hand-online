@@ -26,7 +26,18 @@ import { loadContentText } from '../../shared/i18n/content-text';
 const FAMILIES = 6;
 const NEW_BOSSES = 8;
 /** The monsters drawn only as meshes (docs/content/bosses.md), after the others. */
-const DRAWN = ['plumb_knight', 'charcoal_hound', 'lock_box', 'blot_ogre', 'colossus'];
+const DRAWN = [
+  'plumb_knight',
+  'charcoal_hound',
+  'lock_box',
+  'blot_ogre',
+  'colossus',
+  'sketch_wyvern',
+  'charcoal_manticore',
+  'ink_drake',
+  'crosshatch_fiend',
+  'tatter_cloak',
+];
 const ORDER = [...VARIETY_ARCHETYPES, ...DRAWN];
 const MAX_DT = 0.1;
 

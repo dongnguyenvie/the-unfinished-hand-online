@@ -554,7 +554,7 @@ burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier
   the target is outside the first one's `min`..`max` and inside its own (the Bristlehog's burst); the two share one
   timer, each setting its own `every`. It needs `min` < `max`, is not a `flee` or a `bulwark`, and a `flee` monster has
   none. A `slam` may name `arc`, the degrees it opens ahead of the monster (none: all round), and `stun`, the seconds it stuns
-  whom it hurts. `still: true` (format 39, optional) is a monster that stands where it spawned until it notices someone (the Lock-Box). `drop_unique: {unique, chance}` is a boss's own unique: each
+  whom it hurts. A `cloud` may name `burst`: it lands with a blow of `burst` × the attack in its circle, and the cloud stays (its ticks use `mult`). `still: true` (format 39, optional) is a monster that stands where it spawned until it notices someone (the Lock-Box). `drop_unique: {unique, chance}` is a boss's own unique: each
   eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore. `spill: {chance,
 drips, gold: [lo, hi], mat, chests, gems: [lo, hi]}` is a treasure creature's loot and goes with a `flee` special: a
   hit from a player spills one drop for that player with `chance` (one of the row's `mats` with `mat`, else gold that
