@@ -21,7 +21,7 @@ use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, openings, pets,
     progression, pvp, quarry, quests, resource, rift, shell, skills, soak, specials, stakes,
-    status, switches, tally, vendors,
+    status, switches, tally, tether, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -310,6 +310,7 @@ fn land_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) -> u32 {
     let was_mine = res.crit && quarry::marked_by(w, m, a);
     damage_monster(w, m, res.amount, Some(a as u16), h.element, flags);
     tally::touch_monster(w, a, m);
+    tether::struck(w, a, m, h.skill, res.amount, h.element);
     let amount = res.amount as f32;
     if let Some(params) = h.params {
         leave_statuses(w, a, m, params, amount, was_chilled);
@@ -619,6 +620,10 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
 
 /// `maul`: the basic monster attack on its target.
 pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
+    // A foe a tether set on its neighbours strikes one of them, whoever it was after.
+    if tether::turned(w, m) && mirage(w, m, maul_reach(w, m)) {
+        return;
+    }
     let ai = w.monsters.ai[m];
     if ai.on_pet && ai.pet != 0 {
         pets::maul(w, m, usize::from(ai.pet - 1));
@@ -634,11 +639,7 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
     }
     let mp = w.monsters.pos[m];
     let mv = w.avatars.mv[a];
-    let range =
-        w.db.monsters
-            .get(w.monsters.info[m].def.index())
-            .map_or(1.0, |d| d.range);
-    let reach = range + w.monsters.info[m].radius + 0.55;
+    let reach = maul_reach(w, m);
     if len2(mv.x - mp.x, mv.z - mp.z) > reach * reach {
         miss_avatar(w, a, miss::DODGED);
         return;
@@ -654,6 +655,35 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
     hurt_avatar(w, striker(w, m), a, 1.0, false, Element::Physical);
 }
 
+/// How far the basic attack of monster `m` reaches, from its middle.
+pub(crate) fn maul_reach(w: &ZoneWorld, m: usize) -> f32 {
+    let range =
+        w.db.monsters
+            .get(w.monsters.info[m].def.index())
+            .map_or(1.0, |d| d.range);
+    range + w.monsters.info[m].radius + 0.55
+}
+
+/// The other monster nearest `m` within `reach` of it.
+pub(crate) fn neighbour(w: &ZoneWorld, m: usize, reach: f32) -> Option<usize> {
+    let p = w.monsters.pos[m];
+    let mut best = None;
+    let mut best_d = 0.0;
+    for o in 0..w.monsters.used.len() {
+        if o == m || !w.monsters.used[o] || w.monsters.life[o].dead || w.monsters.life[o].under {
+            continue;
+        }
+        let q = w.monsters.pos[o];
+        let to = reach + w.monsters.info[o].radius;
+        let d2 = len2(q.x - p.x, q.z - p.z);
+        if d2 < to * to && (best.is_none() || d2 < best_d) {
+            best = Some(o);
+            best_d = d2;
+        }
+    }
+    best
+}
+
 /// Mirage: monster `m`, Miraged by an avatar, strikes the nearest other monster within `reach`
 /// for its basic attack instead of its target; with none in reach it strikes nothing. True when
 /// it was Miraged. The blow is credited to the avatar that Miraged it.
@@ -664,25 +694,12 @@ fn mirage(w: &mut ZoneWorld, m: usize, reach: f32) -> bool {
     else {
         return false;
     };
-    let p = w.monsters.pos[m];
-    let mut best = usize::MAX;
-    let mut best_d = 0.0;
-    for o in 0..w.monsters.used.len() {
-        if o == m || !w.monsters.used[o] || w.monsters.life[o].dead || w.monsters.life[o].under {
-            continue;
-        }
-        let q = w.monsters.pos[o];
-        let to = reach + w.monsters.info[o].radius;
-        let d2 = len2(q.x - p.x, q.z - p.z);
-        if d2 < to * to && (best == usize::MAX || d2 < best_d) {
-            best = o;
-            best_d = d2;
-        }
-    }
-    if best != usize::MAX {
+    // One a tether set on somebody goes for that one.
+    if let Some(best) = tether::victim(w, m, reach).unwrap_or_else(|| neighbour(w, m, reach)) {
         let roll = 0.85 + w.rng_combat.next_f32() * 0.3;
         let amount = (striker(w, m).atk * roll).round().max(1.0) as u32;
         damage_monster(w, best, amount, Some(by), Element::Physical, 0);
+        tether::ally_struck(w, usize::from(by), m, best);
     }
     true
 }
@@ -785,8 +802,11 @@ fn strike_avatar(
         return false;
     }
     let mut amount = taunted_less(w, a, usize::from(s.slot), res.amount);
+    amount = tether::eased(w, a, s.slot, amount);
     if !over_time {
         amount = soak::guard(w, a, (s.x, s.z), amount, s.heavy);
+        let from = event_flags::FROM_MONSTER;
+        amount = tether::share_avatar(w, a, amount, s.slot, el, from);
     }
     let res = HitResult { amount, ..res };
     let mut flags = if res.blocked { event_flags::BLOCKED } else { 0 };

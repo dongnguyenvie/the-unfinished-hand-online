@@ -86,6 +86,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     ink_flood(&mut cx);
     player_riders(&mut cx);
     branch_mechanics(&mut cx);
+    tethers(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -2092,6 +2093,7 @@ fn player_riders(cx: &mut Ctx) {
                 | Behavior::Inscribe
                 | Behavior::Brace
                 | Behavior::Place
+                | Behavior::Tether
         ) || lines.is_some_and(|k| s.params.get(k).is_some());
         if s.players && !reaches {
             cx.err(
@@ -2226,6 +2228,56 @@ fn branch_mechanics(cx: &mut Ctx) {
             && !(s.behavior == Behavior::Summon && roster)
         {
             wrong.push("`sketchButton` and `greatSize` are for a `summon` of a `pet` companion");
+        }
+        for msg in wrong {
+            cx.err(Kind::Skill, i, &s.key, msg);
+        }
+    }
+}
+
+/// The tethers (mmo.md §15.14): what a `tether` skill needs. The skill row alone is read.
+fn tethers(cx: &mut Ctx) {
+    use rb_sim_content::combat::{Behavior, Targeting};
+
+    let db = cx.db;
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        let get = |key: &str| {
+            let id = db.params.find(key)?;
+            s.params.get(ParamId(id as u16))
+        };
+        let tether = s.behavior == Behavior::Tether;
+        let rule = get("tether");
+        let mut wrong: Vec<&str> = Vec::new();
+        if rule.is_some() && !tether {
+            wrong.push("`tether` is for the `tether` behaviour");
+        }
+        if tether && rule.is_none() {
+            if !get("setOn").is_some_and(|v| v > 0.0) || !get("setOnBlow").is_some_and(|v| v > 0.0)
+            {
+                wrong.push("a `tether` skill has `tether`, or `setOn` and `setOnBlow` (above 0)");
+            }
+        } else if tether {
+            if !rule.is_some_and(|v| v == 1.0 || v == 2.0 || v == 3.0) {
+                wrong.push("`tether` is 1 (share), 2 (drag) or 3 (slow)");
+            }
+            if !get("tetherBreak").is_some_and(|v| v > 0.0) {
+                wrong.push("a line has `tetherBreak`");
+            }
+            if !["duration", "drain"]
+                .iter()
+                .any(|k| get(k).is_some_and(|v| v > 0.0))
+            {
+                wrong.push("a line ends: it has a `duration` or a `drain`");
+            }
+            if rule == Some(1.0) && s.targeting != Targeting::Own {
+                wrong.push("a shared line goes to the caster's companion: `targeting` is `self`");
+            }
+            if rule == Some(3.0) && !s.players {
+                wrong.push("a line that slows is for players: the skill has `players`");
+            }
+            if get("tetherCount").is_some_and(|v| !(1.0..=5.0).contains(&v)) {
+                wrong.push("`tetherCount` is 1 to 5");
+            }
         }
         for msg in wrong {
             cx.err(Kind::Skill, i, &s.key, msg);

@@ -19,6 +19,20 @@ Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). N
 - **Left out:** a Lash that is shorter and faster beside the beast; Tandem against players (there is
   none, so a Great Beast fighting players gets no Rapport).
 
+## Tethers (2026-12-04)
+
+Part of issue 403, mechanic P7 ([mmo.md §15.14](specs/mmo.md)). No shipped skill uses it.
+
+- **A turned foe also walks to its neighbour and drops its swing.** `mirage` alone redirects only an attack the monster starts at
+  its own target: in a 3 s turn, on a 2.4 s cooldown or out of reach of the holder, it often struck nobody. The Cyborg's
+  Hallucination is unchanged. Specials are not redirected.
+- **A dragged line is as long as the foe was away when hooked** (3 m at least), so a hook yanks nothing: walking away drags.
+- **A Stonehide foe counts as a boss does:** it is not moved and deals `tetherLess` less.
+- **Resource for lashing the held foe is a resource rule** (`on_tether_hit`), not a parameter of the line, so a borrowed skill gives
+  a second branch none of it.
+- **A shared blow is split once**, after the struck end's defences; the other end takes its part as it is.
+- **No client work and no perf compare:** the netcode change is the scope of one new event that no content raises yet.
+
 ## Class branches, footwork and openings (2026-12-04)
 
 Part of issue 403, the server half of mechanic P5 without casting on the run ([mmo.md §15.16](specs/mmo.md)). Nothing shipped
