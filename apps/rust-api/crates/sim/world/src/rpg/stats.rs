@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 113;
+pub const STAT_COUNT: usize = 116;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -187,8 +187,15 @@ pub enum StatId {
     AlternateIcd = 110,
     /// Drafted sketch soldiers do not fade with time while this is above 0.
     SoldiersHold = 111,
+    /// Above 0 the roster shares one life bar; at zero all fall for this many seconds.
+    SharedLife = 112,
+    /// Above 0 the roster is one great beast, of a kind whose summon skill has `greatSize`.
+    GreatBeast = 113,
+    /// A blow that would kill the avatar fells its first companion instead, which is then gone
+    /// this many seconds.
+    BeastInstead = 114,
     /// A `decay` rule waits this many seconds longer (Frost-Ink's Pendulum).
-    DecayWait = 112,
+    DecayWait = 115,
 }
 
 impl StatId {
@@ -305,6 +312,9 @@ impl StatId {
         StatId::AlternateFreeze,
         StatId::AlternateIcd,
         StatId::SoldiersHold,
+        StatId::SharedLife,
+        StatId::GreatBeast,
+        StatId::BeastInstead,
         StatId::DecayWait,
     ];
 
@@ -427,6 +437,9 @@ impl StatId {
             StatId::AlternateFreeze => "alternateFreeze",
             StatId::AlternateIcd => "alternateIcd",
             StatId::SoldiersHold => "soldiersHold",
+            StatId::SharedLife => "sharedLife",
+            StatId::GreatBeast => "greatBeast",
+            StatId::BeastInstead => "beastInstead",
             StatId::DecayWait => "decayWait",
         }
     }
@@ -545,6 +558,9 @@ impl StatId {
             "alternateFreeze" => Some(StatId::AlternateFreeze),
             "alternateIcd" => Some(StatId::AlternateIcd),
             "soldiersHold" => Some(StatId::SoldiersHold),
+            "sharedLife" => Some(StatId::SharedLife),
+            "greatBeast" => Some(StatId::GreatBeast),
+            "beastInstead" => Some(StatId::BeastInstead),
             "decayWait" => Some(StatId::DecayWait),
             _ => None,
         }

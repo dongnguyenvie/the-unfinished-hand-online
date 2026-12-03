@@ -51,6 +51,7 @@ pub mod status;
 pub(crate) mod stride;
 pub(crate) mod switches;
 pub mod tally;
+pub mod tether;
 pub mod trade;
 pub mod typing;
 pub mod vendors;

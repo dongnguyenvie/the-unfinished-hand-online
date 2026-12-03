@@ -33,6 +33,9 @@ mod glossator_tests;
 mod kiln_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod order_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod placed_rule_tests;
 #[cfg(test)]
 mod resource_tests;
@@ -60,6 +63,8 @@ pub mod systems;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tamer_tests;
 pub mod terrain;
+#[cfg(test)]
+mod tether_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod treasure_tests;

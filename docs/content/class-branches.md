@@ -498,7 +498,8 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 P1 to P4 and P6 are built, and the Warden uses them ([mmo.md §15.14](../specs/mmo.md)); the relay of P4 and the burst on break
 of P6 came after ([§15.15](../specs/mmo.md)). Of P5 the server has the run resource, standing still, the loaded shot, the
 returning missile, openings and the dash through ([§15.16](../specs/mmo.md)) and casting on the run; what the eyes see is not
-in it. The others come with the first class that uses them.
+in it. P7 is built too, and no skill uses it yet. Of P8 the companion modes and the Sketch button are built
+([§15.17](../specs/mmo.md)); the soldier formations came separately. The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |
 | --- | --- | --- | --- |

@@ -138,6 +138,7 @@ rows there works without any of this; the Warden has them, the other classes do 
 - `resource_rules` (optional): the whole rule list of the class's resource while this is the main branch, in the form of
   `classes.json` `resource.rules`. Without it the class's own rules hold.
 - `"branch": "<id>"` on a row of `skills`, `passives` or `key_passives` puts it in a branch. Without it the row is trunk.
+- `effects` (optional, format 46): effects that hold for a character of this main branch, as a key passive's do.
 - Text: `branch.<id>.name`, `branch.<id>.line` (the choice screen), and `branch.<id>.rule` when it has `resource_rules`.
 - `progression.json` `branches`: `choose_level`, `ultimate_level`, `key_level` and `second_slots`.
 - Raise the class's own number in `tree_version` (`crates/game/ticket/src/mmo.rs`) in the same change, so its characters get
@@ -152,7 +153,7 @@ that fell within that many metres of one of the owner's soldiers, where it fell,
 (format 34, only `on: cast`) casts `skill` free, aimed where the triggering cast aimed: no cost, cooldown or cast
 triggers, and never a skill whose own status casts for free. A status may carry `effects` (format 34): they hold while
 the status does, gathered into the build like a passive's, a `Num` reading the status's potency. A skill's behaviour is
-one of 21 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap`, `inscribe`, `brace` and `place`) with data
+one of 22 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap`, `inscribe`, `brace`, `place` and `tether`) with data
 parameters. A `swap` skill trades places with a partner
 within `range`: `with` 0 takes only a companion of the caster, 1 a sketch soldier too, 2 a monster too; around where the
 partner arrives (`radius`) foes get `knock` and `coef`, a creature then Taunts them (`taunt`), and a swapped monster is
@@ -253,7 +254,7 @@ foe that has the status keeps the stronger of the two.
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
 `taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
-`pvp.json` is `{ dot, payout, halve_healing }`: the share of damage over time and of payouts a player takes (above 0, at
+`pvp.json` is `{ dot, payout, halve_healing, pet }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
 **Class branch mechanics** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
@@ -364,6 +365,36 @@ not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "du
 and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
 `more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
 
+**Tethers** (format 45, [mmo.md §15.14](../docs/specs/mmo.md)): the `tether` behaviour ties a line from the caster, and other
+skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when stretched past this), and `duration` or `drain`
+(resource a **second**), or both. Shares are 0 to 1, times seconds. No shipped row uses them, and their names are not in
+`params.json` yet: declare each there with the first row that uses it.
+
+| On                               | Parameter                                               | Meaning                                                                                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A `tether` skill                 | `tether`                                                | 1 share (`targeting: self`: to the caster's nearest roster companion), 2 drag a foe the caster or party fights (with `players` also a player, slowed), 3 slow (players only)                                 |
+|                                  | `tetherCount`, `tetherReach`                            | foes held at once (1, at most 5); metres more than the row's `range` it hooks                                                                                                                                |
+| Drag                             | `tetherSlack`, `tetherPull`                             | the line is as long as the foe was away, this at least (3); the speed it is pulled at (8, at most 16; 0 drags nothing; elites at half)                                                                       |
+|                                  | `tetherLess`                                            | a held boss or Stonehide foe, which is never moved, deals this much less to the holder                                                                                                                       |
+| Slow                             | `tetherPvpBreak`, `tetherSlow`                          | the stretch that frees a player (`tetherBreak`); the slow (0.3, the cap)                                                                                                                                     |
+| Share                            | `tetherNear`, `tetherShare`, `tetherOneWay`             | every blow on either end within this (4) gives this share (0.5) to the other; 1: only blows on the caster do                                                                                                 |
+| A `tether` without `tether`      | `setOn`, `setOnEvery`, `setOnBlow`                      | needs a held monster: it attacks its neighbour this long (`miraged`), once in this (10) a foe; a boss with nobody within 6 m takes one Tandem blow of this share of the weapon, or the `tandem` stat if more |
+|                                  | `setOnPack`, `setOnPackRange`                           | the other way round: this many fought foes within this (5) of the held one attack it                                                                                                                         |
+|                                  | `setOnSnap`, `setOnBlowMul`                             | 1: the line snaps when the turn ends; the lone boss's blow counts this many times                                                                                                                            |
+| A `leap`                         | `tetherLeap`                                            | 1: it goes along a line to the held foe, and is not cast without one                                                                                                                                         |
+|                                  | `tetherOver`, `tetherPass`                              | it lands this far behind the foe; on landing the line passes to another fought monster within this, elites first                                                                                             |
+| `melee`, `nova`, `blast`, `zone` | `onTether`                                              | 1: aimed at and centred on the held foe, if any (a `melee` strikes all round it, within `radius` or `reach`; a `blast` or `zone` needs `targeting` other than `self`)                                        |
+| Any cast                         | `tetherGather`, `tetherGatherMax`                       | before it lands, the monsters within this of the held foe are pulled to it (5 at most)                                                                                                                       |
+| A `melee`                        | `tetherKeepTurn`                                        | a monster the caster turned is not hurt, and its turn lasts this much longer, once                                                                                                                           |
+| Set on the line's skill          | `tetherAlly`                                            | 1: the held foe's blows count as a companion's for Tandem                                                                                                                                                    |
+|                                  | `tetherSplash`, `tetherSplashRange`, `tetherSplashFoes` | this share of the caster's blows on a held monster also strikes this many (4) others within this (3)                                                                                                         |
+|                                  | `tetherHit`, `tetherHitMax`                             | weapon damage for a foe the dragged one is pulled into, once a second each, this many (5) a second                                                                                                           |
+|                                  | `tetherTangle`                                          | when its `duration` ends the held monsters are thrown together and each foe takes this, times the number held                                                                                                |
+|                                  | `tetherTurn`                                            | the held monsters fight each other this long from the start, which counts as their `setOn` (a lone boss: `setOnBlow`)                                                                                        |
+
+The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster. No rule
+here moves or turns a player.
+
 **Rods, cords, laid again, waiting doses, the bursting Barrier** (format 44, [mmo.md §15.15](../docs/specs/mmo.md)). No shipped
 row uses them, and their names are not in `params.json` yet: declare each there with the first row that uses it. A skill holds 32
 parameters at most. A value in brackets is the one without the parameter.
@@ -464,6 +495,48 @@ A monster is **open** for 1.3 s after an attack or special of it ends, while stu
 within 60° of its back; a player for 1.3 s after an evade. Only a cast that reads openings (`openGen`, `openFocus`,
 `openOnly`, `coefOpen`, or the `on_opening` rule) uses one; its blows on that foe share it, and the attacker's next on that
 foe is 1.5 s away (16 foes at once). On players only for skills with `players`.
+
+**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). No shipped row uses them. New names are in
+`params.json` and `stats.json`; `order`, `radius`, `taunt`, `drain`, `length`, `width`, `speed`, `petStrike` and `stun`
+are the old ones.
+
+| On                                                                                          | Parameter                                      | Meaning                                                                                                                                            |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a `command`, `order` 4 (fan out / close in; the skill stays on the bar)                     | `radius` (13), `taunt`                         | fanned out, each companion takes a different foe this near the caster and Taunts it that long                                                      |
+|                                                                                             | `closeMore`, `drain`                           | closed in, all go on the Pointed foe, hit this much harder and the resource drains this much a second; casts, hits and companions generate nothing |
+|                                                                                             | `fanFoes`, `fanRadius`, `fanLess`              | taking a foe Taunts that many in all, those within that of it; fanned out they hit this share less                                                 |
+|                                                                                             | `chaseRadius`, `chaseFree`                     | the death of the foe they closed in on Points the nearest other within that, and nothing drains that long                                          |
+| a `melee` with `point`                                                                      | `callIn`                                       | 1: its Point closes a fanned-out pack in                                                                                                           |
+| a `command`, `order` 3 (ram; `targeting: enemy`, or `direction` to charge without a target) | `length` (10), `width` (1, half), `speed` (20) | the first companion charges this lane from where it stands                                                                                         |
+|                                                                                             | `petStrike` (1), `stun`                        | each foe in it takes that share of its hit once and is knocked down this long, if it can be knocked back                                           |
+|                                                                                             | `stopFirst`                                    | 1: it stops at the first foe, the caster leaps to its side, and the hit is a Tandem blow                                                           |
+|                                                                                             | `readySwap`                                    | 1: if it hit anything the caster's `swap` skills are ready, once a ram                                                                             |
+| a `summon` of a `pet` kind                                                                  | `sketchButton`                                 | 1: the skill shares the one Sketch slot of the bar, and its cast draws the chosen roster (none chosen: its own kind)                               |
+|                                                                                             | `greatSize`                                    | the kind may be a great beast, and is this share wider as one                                                                                      |
+
+The stats: `sharedLife` (above 0 the roster shares one life bar, and at zero all fall for that many seconds), `greatBeast`
+(above 0 the roster is one companion, of a kind with `greatSize`) and `beastInstead` (a blow that would kill the avatar
+fells the first companion instead, gone that many seconds). A stat's `when` may be `pets_gone` (the pack is down, or the
+beast fell that way). A resource rule `on_tandem { amount }` gives `amount` a Tandem blow, and with it casts, hits and
+companions generate nothing else. A branch row may carry `effects`, held by its main-branch characters. `pvp.json` `pet`
+(0.17) is the share of a companion's or soldier's hit a player takes.
+
+One row of each:
+
+```jsonc
+// skills.json: the toggle (forks: fanFoes 3 + fanRadius 2.5 + fanLess 0.3 · chaseRadius 10 + chaseFree 3 + drain set 8)
+"behavior": "command", "targeting": "self", "params": { "order": 4, "castTime": 0.3, "cooldown": 1, "radius": 10, "taunt": 2, "closeMore": 0.25, "drain": 6 }
+// skills.json: the ram (forks: stopFirst 1 · stun set 0 + readySwap 1)
+"behavior": "command", "targeting": "enemy", "range": 13, "params": { "order": 3, "cooldown": 8, "castTime": 0.35, "length": 10, "width": 1, "petStrike": 1.5, "stun": 1.5 }
+// skills.json: sketch_mastiff (the other three take `sketchButton` alone)
+"params": { "cooldown": 2, "castTime": 0.6, "count": 1, "pounceStun": 1, "sketchButton": 1, "greatSize": 0.5 }
+// branches.json: the Great Beast, and the Pack's Lash
+{ "id": "great_beast", "resource_rules": [{ "on_tandem": { "amount": 30 } }], "effects": [{ "stat": { "stat": "greatBeast", "value": 1 } }] }
+{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 1 } }] }
+// key_passives.json
+{ "id": "pack_leader", "effects": [{ "stat": { "stat": "petSlots", "value": 1 } }, { "stat": { "stat": "sharedLife", "value": 12 } }] }
+{ "id": "great_beast", "effects": [{ "stat": { "stat": "beastInstead", "value": 45 } }, { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }] }
+```
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

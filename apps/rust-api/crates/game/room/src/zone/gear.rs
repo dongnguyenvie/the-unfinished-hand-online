@@ -183,7 +183,8 @@ impl GearSync {
                 world.progression(avatar),
                 progression::meditation(world, avatar),
             )
-            .with_codex(world.craft_progress(avatar).map(|c| &c.codex));
+            .with_codex(world.craft_progress(avatar).map(|c| &c.codex))
+            .with_roster(world.pet_squad(avatar));
         if self.fresh || prog != self.progress {
             self.p_progress = Some(prog);
         }

@@ -337,5 +337,14 @@
   },
   {
     "id": "decayWait"
+  },
+  {
+    "id": "sharedLife"
+  },
+  {
+    "id": "greatBeast"
+  },
+  {
+    "id": "beastInstead"
   }
 ]
