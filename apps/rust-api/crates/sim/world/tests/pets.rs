@@ -91,6 +91,14 @@ fn tamer(level: u8, full_page: bool) -> CharacterSheet {
     s
 }
 
+/// Joins with the tree and the bar of `s` as they are: every Tamer skill learned, which no choice
+/// of a branch would leave.
+fn join(w: &mut ZoneWorld, s: &CharacterSheet, x: f32, z: f32) -> u16 {
+    let a = w.join_avatar(s, x, z).unwrap();
+    w.set_sheet(a, s);
+    a
+}
+
 fn warden(level: u8) -> CharacterSheet {
     let mut rng = Pcg32::new(12, 1);
     let mut uid = 1;
@@ -247,7 +255,7 @@ fn pvp_damage(w: &ZoneWorld, a: u16, b: u16) -> u32 {
 fn a_summon_skill_sketches_a_companion_that_follows() {
     let mut w = world_on(&OW_1_0, 1);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     w.tick();
     assert_eq!(w.pet_slots(a), 2);
     assert!(live(&w, a).is_empty());
@@ -278,7 +286,7 @@ fn a_summon_skill_sketches_a_companion_that_follows() {
 fn slots_cap_the_roster_and_finches_fill_three() {
     let mut w = world_on(&OW_1_0, 2);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     w.tick();
     assert_eq!(w.pet_slots(a), 2);
     cast(&mut w, a, 1, None, None);
@@ -308,7 +316,7 @@ fn a_level_one_tamer_keeps_two_companions_out() {
     s.bar[1] = Some(skill("sketch_mastiff"));
     s.bar[2] = Some(skill("sketch_finch"));
     assert_eq!(s.level, 1);
-    let a = w.join_avatar(&s, x, z).unwrap();
+    let a = join(&mut w, &s, x, z);
     w.tick();
     assert_eq!(w.pet_slots(a), 2);
     w.set_vitals(a, w.avatars().life[a as usize].max_hp, 100.0);
@@ -329,14 +337,14 @@ fn a_level_one_tamer_keeps_two_companions_out() {
 fn full_page_opens_the_third_slot_and_the_cap_stays_three() {
     let mut w = world_on(&OW_1_0, 22);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, true), x, z);
     let mut all = tamer(30, true);
     let tree = build_tree(db(), class("tamer"));
     assert!(all.tree.set_by_key(db(), &tree, "pack_leader", 1));
     let crowded = db().mastery_nodes.find("crowded_page").unwrap();
     all.mastery
         .set_rank(rb_sim_content::ids::MasteryNodeId(crowded as u16), 1);
-    let b = w.join_avatar(&all, x + 3.0, z).unwrap();
+    let b = join(&mut w, &all, x + 3.0, z);
     w.tick();
     assert_eq!(w.pet_slots(a), 3);
     assert_eq!(w.pet_slots(b), 3);
@@ -353,7 +361,7 @@ fn full_page_opens_the_third_slot_and_the_cap_stays_three() {
 fn a_companion_left_far_behind_is_drawn_back_at_the_owners_side() {
     let mut w = world_on(&OW_1_0, 3);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -370,7 +378,7 @@ fn a_companion_left_far_behind_is_drawn_back_at_the_owners_side() {
 fn companions_attack_the_owners_target_and_the_owner_gets_the_kill() {
     let mut w = world_on(&OW_1_0, 4);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, true), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
@@ -413,7 +421,7 @@ fn companions_attack_the_owners_target_and_the_owner_gets_the_kill() {
 fn companion_hits_build_rapport() {
     let mut w = world_on(&OW_1_0, 4);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, true), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
@@ -453,7 +461,7 @@ fn companion_hits_build_rapport() {
 fn a_hound_draws_the_monster_falls_and_is_sketched_again() {
     let mut w = world_on(&OW_1_0, 5);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(10, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(10, false), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -495,7 +503,7 @@ fn a_hound_draws_the_monster_falls_and_is_sketched_again() {
 fn the_companions_fall_with_their_owner_and_return_after_the_respawn() {
     let mut w = world_on(&OW_1_0, 6);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(5, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(5, false), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -524,7 +532,7 @@ fn the_companions_fall_with_their_owner_and_return_after_the_respawn() {
 fn heel_calls_them_back_and_guards() {
     let mut w = world_on(&OW_1_0, 7);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -545,7 +553,7 @@ fn heel_calls_them_back_and_guards() {
 fn the_heel_skill_recalls_the_companions_at_once() {
     let mut w = world_on(&OW_1_0, 7);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -571,7 +579,7 @@ fn the_heel_skill_recalls_the_companions_at_once() {
 fn companions_ride_the_save_across_a_zone_transfer() {
     let mut w = world_on(&OW_1_0, 8);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, true), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
@@ -595,7 +603,7 @@ fn companions_ride_the_save_across_a_zone_transfer() {
         rb_sim_world::zone::ZoneEntry::Start,
         0,
     );
-    let b = d.join_avatar(&sheet, ex, ez).unwrap();
+    let b = join(&mut d, &sheet, ex, ez);
     d.set_pets(b, &save);
     let after = live(&d, b);
     assert_eq!(after.len(), 2, "both companions came along");
@@ -612,7 +620,7 @@ fn companions_ride_the_save_across_a_zone_transfer() {
 fn a_fallen_companion_in_the_save_comes_back_on_its_timer() {
     let mut w = world_on(&OW_1_0, 10);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     let mut save = PetSave::EMPTY;
     save.roster[0] = Some((pet("hatchbeetle"), 0.0, 2.0));
     save.bonds[pet("hatchbeetle").index()].level = 7;
@@ -631,8 +639,8 @@ fn a_fallen_companion_in_the_save_comes_back_on_its_timer() {
 fn pvp_pair(seed: u64) -> (ZoneWorld, u16, u16) {
     let mut w = world_on(&OW_1_0, seed);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
-    let b = w.join_avatar(&warden(30), x + 2.0, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
+    let b = join(&mut w, &warden(30), x + 2.0, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -704,8 +712,8 @@ fn companions_join_a_duel_and_stop_at_one_life() {
 fn companions_never_fight_in_a_safe_area() {
     let mut w = world_on(&OW_0_0, 23);
     let (x, z) = town(&OW_0_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
-    let b = w.join_avatar(&warden(30), x + 2.0, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
+    let b = join(&mut w, &warden(30), x + 2.0, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -769,9 +777,12 @@ fn menagerie(seed: u64) -> (ZoneWorld, Vec<u16>) {
     let (x, z) = open_ground(&OW_1_0);
     let mut av = Vec::new();
     for i in 0..4 {
-        let a = w
-            .join_avatar(&tamer(20 + i as u8 * 5, true), x + i as f32 * 1.5, z)
-            .unwrap();
+        let a = join(
+            &mut w,
+            &tamer(20 + i as u8 * 5, true),
+            x + i as f32 * 1.5,
+            z,
+        );
         av.push(a);
     }
     wave(&mut w, x, z);
@@ -895,8 +906,8 @@ fn companions_do_not_allocate() {
 fn duel(level: u8, seed: u64) -> Duel {
     let mut w = world_on(&OW_1_0, seed);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(level, false), x, z).unwrap();
-    let b = w.join_avatar(&warden(level), x + 2.0, z).unwrap();
+    let a = join(&mut w, &tamer(level, false), x, z);
+    let b = join(&mut w, &warden(level), x + 2.0, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -973,7 +984,7 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
         }
     }
     eprintln!("duels: {report:#?}");
-    // The numbers in docs/content/variety.md come from this run (4 of 12 at `PVP_SCALE` 0.17):
+    // The numbers in docs/content/variety.md come from this run (4 of 12 at 0.17 of `pvp.json` `pet`):
     // a tamer and its hound are an even match for a warden at most, never the favourite.
     assert!(wins <= 6, "the tamer won {wins} of 12: {report:?}");
 }
@@ -983,12 +994,12 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
 fn arrow_at_hound(seed: u64, strider_mode: PkMode) -> usize {
     let mut w = world_on(&OW_1_0, seed);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let a = join(&mut w, &tamer(30, false), x, z);
     let mut rng = Pcg32::new(13, 1);
     let mut uid = 1;
     let mut s = CharacterSheet::new_starter(db(), class("strider"), &mut rng, &mut uid);
     s.level = 30;
-    let b = w.join_avatar(&s, x, z - 12.0).unwrap();
+    let b = join(&mut w, &s, x, z - 12.0);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -1073,7 +1084,7 @@ fn hit(w: &ZoneWorld, a: u16, m: MonsterRef) -> bool {
 fn second_foe_hit(aspect: Option<&str>, bar: [&str; 5], target_dx: f32, dx: f32, dz: f32) -> bool {
     let mut w = world_on(&OW_1_0, 21);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer_with(30, bar, aspect), x, z).unwrap();
+    let a = join(&mut w, &tamer_with(30, bar, aspect), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
@@ -1119,7 +1130,7 @@ fn beetle_bursts(aspect: Option<&str>) -> (bool, bool) {
     let bar = ["sketch_beetle", "sketch_finch", "sic", "heel", "redraw"];
     let mut w = world_on(&OW_1_0, 22);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer_with(10, bar, aspect), x, z).unwrap();
+    let a = join(&mut w, &tamer_with(10, bar, aspect), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -1153,7 +1164,7 @@ fn moth_barrier(aspect: Option<&str>) -> f32 {
     let bar = ["sketch_moth", "sketch_finch", "sic", "heel", "redraw"];
     let mut w = world_on(&OW_1_0, 23);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer_with(30, bar, aspect), x, z).unwrap();
+    let a = join(&mut w, &tamer_with(30, bar, aspect), x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
@@ -1200,7 +1211,7 @@ fn companion_takes_marked_junk_to_town_sells_it_and_returns() {
     s.inventory.bag[0] = Some(junk);
     s.inventory.bag[1] = Some(keep);
 
-    let a = w.join_avatar(&s, x, z).unwrap();
+    let a = join(&mut w, &s, x, z);
     w.tick();
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 25);
@@ -1251,4 +1262,61 @@ fn companion_takes_marked_junk_to_town_sells_it_and_returns() {
         .find(|(r, _)| *r == GoldReason::VendorSell)
         .map_or(0, |(_, v)| v);
     assert_eq!(sold, i64::from(expected_gold));
+}
+
+/// A refund or a choice that leaves fewer places benches the companions past them (issue 403): a
+/// save in between keeps them, the same animals come back with the place, and a kind drawn again
+/// meanwhile is not doubled past its cap.
+#[test]
+fn a_companion_past_the_places_waits_for_one() {
+    let mut w = world_on(&OW_1_0, 31);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = join(&mut w, &tamer(30, true), x, z);
+    w.tick();
+    // The finch (slot 2) twice, then the hound (slot 1): the hound is the third entry.
+    for slot in [2, 2, 1] {
+        w.set_vitals(a, w.avatars().life[a as usize].max_hp, 100.0);
+        cast(&mut w, a, slot, None, None);
+        ticks(&mut w, 60);
+    }
+    let kinds = |w: &ZoneWorld, a| live(w, a).iter().map(|p| p.1).collect::<Vec<PetId>>();
+    let all = vec![pet("quillfinch"), pet("quillfinch"), pet("blotmastiff")];
+    assert_eq!(kinds(&w, a), all);
+
+    w.set_sheet(a, &tamer(30, false));
+    ticks(&mut w, 400);
+    assert_eq!(kinds(&w, a), all[..2]);
+    let saved = w.pet_save(a);
+    assert_eq!(
+        saved.roster.map(|e| e.map(|e| e.0)),
+        [0, 1, 2].map(|i| Some(all[i]))
+    );
+    assert!(
+        saved.roster[2].is_some_and(|e| e.1 > 0.0),
+        "it left standing"
+    );
+
+    // Loaded elsewhere with two places, then given the third again.
+    let mut v = world_on(&OW_1_0, 32);
+    let b = join(&mut v, &tamer(30, false), x, z);
+    v.set_pets(b, &saved);
+    ticks(&mut v, 30);
+    assert_eq!(kinds(&v, b), all[..2]);
+    v.set_sheet(b, &tamer(30, true));
+    ticks(&mut v, 30);
+    assert_eq!(kinds(&v, b), all);
+
+    // A second hound sketched while the first waits: only one comes back.
+    v.set_sheet(b, &tamer(30, false));
+    ticks(&mut v, 5);
+    v.set_vitals(b, v.avatars().life[b as usize].max_hp, 100.0);
+    cast(&mut v, b, 1, None, None);
+    ticks(&mut v, 60);
+    v.set_sheet(b, &tamer(30, true));
+    ticks(&mut v, 60);
+    let hounds = kinds(&v, b)
+        .iter()
+        .filter(|&&k| k == pet("blotmastiff"))
+        .count();
+    assert_eq!(hounds, 1);
 }

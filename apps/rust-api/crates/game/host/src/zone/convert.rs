@@ -701,6 +701,12 @@ fn pets_of(p: Option<&PetsDto>, db: &ContentDb) -> PetSave {
             Some((id, hp, left))
         });
     }
+    for (o, key) in out.picks.iter_mut().zip(&p.picks) {
+        *o = db.pets.find(key).map(|i| PetId(i as u16));
+    }
+    if p.gone_s.is_finite() {
+        out.gone_s = p.gone_s.clamp(0.0, 600.0);
+    }
     for (key, b) in &p.bonds {
         if let Some(i) = db.pets.find(key)
             && let Some(slot) = out.bonds.get_mut(i)
@@ -718,7 +724,8 @@ fn pets_of(p: Option<&PetsDto>, db: &ContentDb) -> PetSave {
 fn pets_dto(p: &PetSave, db: &ContentDb) -> Option<PetsDto> {
     let any_roster = p.roster.iter().any(Option::is_some);
     let any_bond = p.bonds.iter().any(|b| *b != Bond::START);
-    if !any_roster && !any_bond {
+    let any_order = p.picks.iter().any(Option::is_some) || p.gone_s > 0.0;
+    if !any_roster && !any_bond && !any_order {
         return None;
     }
     let roster = p
@@ -749,10 +756,21 @@ fn pets_dto(p: &PetSave, db: &ContentDb) -> Option<PetsDto> {
             ))
         })
         .collect();
+    let pick = |id: &Option<PetId>| {
+        id.and_then(|id| db.pets.get(id.index()))
+            .map_or_else(String::new, |d| d.key.clone())
+    };
+    let picks = if p.picks.iter().any(Option::is_some) {
+        p.picks.iter().map(pick).collect()
+    } else {
+        Vec::new()
+    };
     Some(PetsDto {
         roster,
         order: p.order as u8,
         bonds,
+        picks,
+        gone_s: p.gone_s,
     })
 }
 
@@ -2053,6 +2071,7 @@ mod item_tests {
             ],
             order: 1,
             bonds: [("hatchbeetle".to_owned(), BondDto { level: 9, xp: 4 })].into(),
+            ..PetsDto::default()
         };
         c.state.journey.pets = Some(pets.clone());
         let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
@@ -2061,7 +2080,10 @@ mod item_tests {
         let start = ranks(&[("lash", 1), ("sketch_mastiff", 1)]);
         assert_eq!(save.state.skill_ranks, start);
         assert_eq!(save.state.bar, keys(&["lash", "sketch_mastiff"]));
-        assert_eq!(save.state.loadouts[0].bar, keys(&["lash", "sketch_mastiff"]));
+        assert_eq!(
+            save.state.loadouts[0].bar,
+            keys(&["lash", "sketch_mastiff"])
+        );
         assert_eq!(save.state.journey.pets, Some(pets));
         assert!(save.state.journey.tree_refunded);
         assert_eq!(save.state.journey.tree_version, tree_version("tamer"));
@@ -2376,7 +2398,8 @@ mod pet_tests {
         .db
     }
 
-    /// `journey.pets` → the sim's save → `journey.pets`: the roster, the order and the bonds.
+    /// `journey.pets` → the sim's save → `journey.pets`: the roster, the order, the bonds, the
+    /// Sketch button's roster and the wait for a fallen pack.
     #[test]
     fn companions_round_trip_through_the_journey() {
         let dto = PetsDto {
@@ -2395,6 +2418,8 @@ mod pet_tests {
             ],
             order: 1,
             bonds: [("quillfinch".to_owned(), BondDto { level: 6, xp: 12 })].into(),
+            picks: vec!["quillfinch".into(), String::new(), "hatchbeetle".into()],
+            gone_s: 7.5,
         };
         let save = pets_of(Some(&dto), db());
         assert_eq!(save.order, PetOrder::Guard);

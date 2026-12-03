@@ -1,5 +1,24 @@
 # Decisions
 
+## Class branches, companion orders (2026-12-04)
+
+Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.
+
+- **"Closed in, build none" covers everything a cast or a hit generates**, the Lash's own included. Else a Lash every 0.5 s fills
+  more than the drain takes and the pack never has to go out. Regeneration, triggers and tonics still work.
+- **The one life bar is the sum of the companions' lives.** A sweep is as bad as before and a single blow three times less so,
+  which is the design's weakness read plainly.
+- **Nothing shortens the wait** of a fallen pack or of the beast that took a blow, not Redraw nor Crowded Margin's revive: else the
+  key passive would cost nothing.
+- **Only a blow is taken by the beast.** A burn or a bleed that kills still kills.
+- **"Only Tandem blows give Rapport" is the rule itself** (`on_tandem`), not parameters set to 0 on every generating skill.
+- **A branch may carry effects.** "The Mastiff is the only companion" holds from level 15, and no skill or passive of the branch
+  is sure to be learned then.
+- **The Wide Net is cast around the foe a companion takes**, not around the companion, which may still be on its way.
+- **The great beast is as wide as its row says** and counts as one companion: filling the slots is that nothing else fits.
+- **Left out:** a Lash that is shorter and faster beside the beast; Tandem against players (there is
+  none, so a Great Beast fighting players gets no Rapport).
+
 ## Tethers (2026-12-04)
 
 Part of issue 403, mechanic P7 ([mmo.md §15.14](specs/mmo.md)). No shipped skill uses it.
