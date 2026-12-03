@@ -146,6 +146,16 @@ const SECONDS = new Set([
   'waveStun',
   'lineDur',
   'tallyGrow',
+  'veilDur',
+  'openNext',
+  'slip',
+  'slipReady',
+  'slipOpen',
+  'slipIdle',
+  'openReady',
+  'openReadyEvery',
+  'openBack',
+  'openBackSafe',
 ]);
 const METRES = new Set([
   'allies',
@@ -176,6 +186,8 @@ const METRES = new Set([
   'eachRadius',
   'layUnder',
   'layDoseRange',
+  'focusNext',
+  'through',
 ]);
 const FLAGS = new Set([
   'follow',
@@ -200,6 +212,8 @@ const FLAGS = new Set([
   'crossBack',
   'springHeld',
   'tallyHeld',
+  'openFocus',
+  'openOnly',
 ]);
 
 export function paramUnit(key: string): ParamUnit {

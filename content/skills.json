@@ -1927,6 +1927,7 @@
       "targets": 1,
       "hits": 2
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -2124,19 +2125,26 @@
       "coef": 0,
       "stun": 1.5,
       "invuln": 0.8,
-      "hasteSelf": 0.25,
-      "hasteDur": 3,
       "dropThreat": 1,
-      "refill": 100
+      "refill": 40
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "smokepouch",
-            "key": "cooldown",
-            "op": "add",
-            "value": -3
+            "key": "hasteSelf",
+            "op": "set",
+            "value": 0.2
+          }
+        },
+        {
+          "param": {
+            "skill": "smokepouch",
+            "key": "hasteDur",
+            "op": "set",
+            "value": 2
           }
         }
       ]
@@ -2147,9 +2155,17 @@
           {
             "param": {
               "skill": "smokepouch",
-              "key": "vuln",
+              "key": "veilDur",
               "op": "set",
               "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "smokepouch",
+              "key": "invuln",
+              "op": "set",
+              "value": 0
             }
           }
         ]
@@ -2159,9 +2175,17 @@
           {
             "param": {
               "skill": "smokepouch",
-              "key": "invuln",
+              "key": "refill",
               "op": "set",
-              "value": 1.5
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "smokepouch",
+              "key": "openNext",
+              "op": "set",
+              "value": 3
             }
           }
         ]
@@ -5856,19 +5880,20 @@
       "cost": 22,
       "castTime": 0.45,
       "coef": 0.9,
-      "hits": 3,
+      "hits": 1,
       "reach": 2.4,
       "arc": 0.2,
       "targets": 3,
-      "crit": 0.15
+      "openFocus": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "shadowfang",
-            "key": "crit",
-            "op": "add",
+            "key": "openMore",
+            "op": "set",
             "value": 0.15
           }
         }
@@ -5888,6 +5913,14 @@
           {
             "param": {
               "skill": "shadowfang",
+              "key": "targets",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
               "key": "coef",
               "op": "mul",
               "value": 0.5
@@ -5896,15 +5929,15 @@
           {
             "param": {
               "skill": "shadowfang",
-              "key": "bleed",
+              "key": "focusCuts",
               "op": "set",
-              "value": 0.4
+              "value": 3
             }
           },
           {
             "param": {
               "skill": "shadowfang",
-              "key": "bleedDur",
+              "key": "focusNext",
               "op": "set",
               "value": 4
             }
@@ -5916,9 +5949,33 @@
           {
             "param": {
               "skill": "shadowfang",
-              "key": "moreVsCC",
+              "key": "hits",
               "op": "set",
-              "value": 0.4
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
+              "key": "targets",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
+              "key": "coef",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
+              "key": "coefOpen",
+              "op": "set",
+              "value": 4.2
             }
           }
         ]
@@ -5935,17 +5992,17 @@
     "icon": "hook",
     "behavior": "leap",
     "anim": "lunge",
-    "targeting": "ground",
+    "targeting": "enemy",
     "range": 8,
     "params": {
       "cooldown": 11,
       "distance": 8,
       "air": 0.35,
       "radius": 2.2,
-      "coef": 1.0,
-      "vuln": 2,
-      "refill": 25
+      "coef": 1,
+      "through": 1.5
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -5964,9 +6021,33 @@
           {
             "param": {
               "skill": "grapple",
-              "key": "reel",
+              "key": "openReady",
               "op": "set",
-              "value": 1
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "grapple",
+              "key": "openReadyEvery",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "grapple",
+              "key": "openReadyMax",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "grapple",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -5976,9 +6057,119 @@
           {
             "param": {
               "skill": "grapple",
-              "key": "stun",
+              "key": "openBack",
               "op": "set",
-              "value": 1
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "grapple",
+              "key": "openBackSafe",
+              "op": "set",
+              "value": 0.3
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "thread_through",
+    "class": "strider",
+    "branch": "needle",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "melee", "physical"],
+    "element": "physical",
+    "icon": "daggers",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "enemy",
+    "range": 5,
+    "params": {
+      "cooldown": 8,
+      "castTime": 0.2,
+      "coef": 1.4,
+      "distance": 4,
+      "speed": 26,
+      "through": 1.5,
+      "slip": 0.3,
+      "openLeave": 1
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "thread_through",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 1.5,
+                  "potency": 0.15,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "thread_through",
+              "key": "through",
+              "op": "set",
+              "value": 7
+            }
+          },
+          {
+            "param": {
+              "skill": "thread_through",
+              "key": "slipFoes",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "thread_through",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.7
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "thread_through",
+              "key": "slipReady",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "thread_through",
+              "key": "slipOpen",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "thread_through",
+              "key": "slipIdle",
+              "op": "set",
+              "value": 3
             }
           }
         ]
@@ -6203,6 +6394,7 @@
       "hasteSelf": 0.4,
       "hasteDur": 6
     },
+    "players": true,
     "enhance": {
       "effects": [
         {

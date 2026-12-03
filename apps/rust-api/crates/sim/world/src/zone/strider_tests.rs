@@ -5,8 +5,8 @@
 use allocation_counter::measure;
 use rb_sim_content::common::{Element, MonsterRank, SkillTag};
 
-use super::skill_rule_tests::{AT, Hero, close, near, skill_id, status_id};
-use super::warden_tests::{POST, blows, give, hurt, life, post, with_aspect, with_key};
+use super::skill_rule_tests::{AT, Hero, close, skill_id, status_id};
+use super::warden_tests::{POST, give, hurt, life, post, with_aspect, with_key};
 use crate::rpg::damage::StatusInstance;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::{combat, status};
@@ -111,12 +111,6 @@ fn crit_hit(h: &mut Hero, m: MonsterRef) {
     );
 }
 
-fn stacks(h: &Hero, key: &str) -> u8 {
-    h.w.avatars.statuses[h.i()]
-        .get(status_id(key))
-        .map_or(0, |s| s.stacks)
-}
-
 /// Where the roll ends, from the start point.
 fn rolled(h: &Hero) -> (f32, f32) {
     (h.at().0 - AT.0, h.at().1 - AT.1)
@@ -136,36 +130,6 @@ fn ricochet_bounces_a_quick_shot_to_one_more() {
     };
     assert_eq!(hits(&[]), (true, false));
     assert_eq!(hits(&["quickshot:b"]), (true, true));
-}
-
-#[test]
-fn flurry_is_six_bleeding_cuts_and_fang_of_night_loves_the_held() {
-    let cuts = |nodes: &[&str], held: bool| {
-        let mut h = Hero::with("shadowfang", nodes);
-        // No crits, so two runs compare blow for blow.
-        let i = h.i();
-        h.w.avatars.build[i].derived.crit_chance = -1.0;
-        let m = dummy(&mut h, 1.4, 0.0);
-        if held {
-            give(&mut h, m, "stun", 5.0, 0.0);
-        }
-        assert!(h.cast_at(1, 1.4, 0.0));
-        let v = blows(&mut h, m, 1.2);
-        (v.len(), v.iter().sum::<u32>() as f32, h.foe_has(m, "bleed"))
-    };
-    let (plain, flurry) = (cuts(&[], false), cuts(&["shadowfang:a"], false));
-    assert_eq!((plain.0, plain.2), (3, false));
-    assert_eq!((flurry.0, flurry.2), (6, true));
-    // Six at half are three whole.
-    assert!(
-        (flurry.1 - plain.1).abs() < plain.1 * 0.2,
-        "{plain:?} {flurry:?}"
-    );
-    let (free, held) = (
-        cuts(&["shadowfang:b"], false),
-        cuts(&["shadowfang:b"], true),
-    );
-    assert!(held.1 > free.1 * 1.3, "{free:?} {held:?}");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -293,23 +257,6 @@ fn caltrop_roll_leaves_a_trail_that_slows() {
     };
     assert_eq!(trail(&[]), (false, false, false));
     assert_eq!(trail(&["tumble:b"]), (true, true, true));
-}
-
-#[test]
-fn reel_in_drags_the_hooked_foe_over_but_swings_to_a_boss() {
-    let mut h = Hero::with("grapple", &["grapple:a"]);
-    let m = post(&mut h, 6.0, 0.0);
-    h.set(0.0);
-    assert!(h.cast_at(1, 6.0, 0.0));
-    assert!(h.res() >= 25.0, "it refills as it lands: {}", h.res());
-    assert!(near(h.at(), AT, 0.1), "the hero stays");
-    assert!(near(h.foe_at(m), AT, 1.6), "{:?}", h.foe_at(m));
-    assert!(hurt(&h, m) && h.foe_has(m, "vulnerable"));
-
-    let mut h = Hero::with("grapple", &["grapple:a"]);
-    let boss = h.spawn(MonsterRank::Boss, 6.0, 0.0);
-    cast_run(&mut h, 6.0, 0.0, 0.6);
-    assert!(near(h.at(), h.foe_at(boss), 2.5), "{:?}", h.at());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -610,16 +557,6 @@ fn precision_makes_steady_crits_hit_forty_percent_harder() {
     );
 }
 
-#[test]
-fn night_walker_took_ambusher() {
-    for skill in ["tumble", "smokepouch"] {
-        let mut h = Hero::new(skill);
-        with_key(&mut h, "nightwalker");
-        assert!(h.cast());
-        assert_eq!(stacks(&h, "ambush"), 3, "{skill}");
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Synergies
 
@@ -651,7 +588,7 @@ fn snare_tumble_longdraw_ends_the_quarry_and_the_mark_jumps() {
 fn smoke_fang_tumble_cuts_while_steady_and_rolls_out() {
     let mut h = Hero::new("smokepouch");
     let m = dummy(&mut h, 1.4, 0.0);
-    h.set(5.0);
+    h.set(70.0);
     assert!(h.cast());
     h.run(0.4);
     assert!(h.res() > 99.0 && h.before("shadowfang").steady);

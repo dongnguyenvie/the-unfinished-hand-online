@@ -313,7 +313,11 @@ fn reads(w: &ZoneWorld, a: usize, params: &CompiledParams) -> bool {
 /// The opening a blow of `ctx` on `who` is struck in, if any.
 fn of_cast(w: &ZoneWorld, ctx: &CastCtx, who: Debtor) -> Option<Chance> {
     let a = usize::from(ctx.owner);
-    if !reads(w, a, &ctx.params) || matches!(who, Debtor::Avatar(_)) && !riders::on(w, ctx) {
+    // `openLeave`: a cast that only makes openings leaves them to the next one.
+    if ctx.val(w.skills.keys.open_leave) > 0.0
+        || !reads(w, a, &ctx.params)
+        || matches!(who, Debtor::Avatar(_)) && !riders::on(w, ctx)
+    {
         return None;
     }
     chance(w, a, who, ctx.serial)

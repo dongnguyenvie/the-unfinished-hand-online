@@ -388,7 +388,7 @@ skill_keys! {
     still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
     return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
     open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
-    open_more => "openMore",
+    open_more => "openMore", open_leave => "openLeave",
     slip => "slip",
     // What forks hang on them (`returning`, `openings::forks`).
     still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",

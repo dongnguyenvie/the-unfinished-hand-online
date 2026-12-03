@@ -222,7 +222,7 @@ fn an_opted_in_blow_takes_two_fifths_of_a_life_at_most() {
         1.0 - w.avatars.life[B].hp / w.avatars.life[B].max_hp
     };
     assert!((hit(&OPTED, 1.0e4) - BLOW_MAX).abs() < 0.01);
-    assert!(hit(&SHIPPED.db, 1.0e4) > 0.99);
+    assert!(hit(&PLAIN, 1.0e4) > 0.99);
     // A payout has the same limit.
     let mut w = field(&OPTED, 2);
     assert!(payout(&mut w, A, B, 1.0e7, Element::Physical));

@@ -37,6 +37,9 @@ export const PCT_PARAMS = new Set([
   'coefCross',
   'coefWave',
   'coefStep',
+  'coefOpen',
+  'openMore',
+  'openCritDamage',
   'less',
   'soakMax',
 ]);

@@ -102,6 +102,11 @@
           "pierce": 1,
           "status": "steady"
         }
+      },
+      {
+        "on_opening": {
+          "amount": 20
+        }
       }
     ]
   },

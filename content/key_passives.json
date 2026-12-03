@@ -423,57 +423,17 @@
     "icon": "nightfall",
     "effects": [
       {
-        "stat": {
-          "stat": "dmgShadow",
-          "value": 0.2,
-          "more": true
+        "param": {
+          "key": "openOnly",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "trigger": {
-          "on": "evade",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 4,
-                "potency": 0.6,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "tumble",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "smokepouch",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
+        "param": {
+          "key": "openCritDamage",
+          "op": "set",
+          "value": 1
         }
       }
     ]

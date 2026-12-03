@@ -1274,5 +1274,39 @@
       }
     ],
     "icon": "drop"
+  },
+  {
+    "id": "needle_patience",
+    "class": "strider",
+    "branch": "needle",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "openLonger",
+          "value": 0.2
+        }
+      }
+    ],
+    "icon": "eye"
+  },
+  {
+    "id": "needle_seam",
+    "class": "strider",
+    "branch": "needle",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "twincut",
+          "key": "openMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "daggers"
   }
 ]

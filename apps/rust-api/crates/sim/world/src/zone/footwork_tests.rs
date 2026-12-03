@@ -142,6 +142,8 @@ const FOLDED: Edit = (
         ("pierce", 0.0),
     ],
 );
+/// The shipped Shadow Fang opens an Opening on a focused foe: a Wind-Bow avatar reads none.
+const NO_FOCUS: Edit = ("shadowfang", &[("openFocus", 0.0)]);
 const STITCH: Edit = ("twincut", &[("openOnly", 1.0), ("openCritDamage", 1.0)]);
 const FANG: Edit = (
     "shadowfang",
@@ -160,7 +162,7 @@ fn wind() -> &'static ContentDb {
             per_m: 1.8,
             max_per_s: 14.0,
         };
-        fixture(&[run], &[LONGDRAW, FOLDED])
+        fixture(&[run], &[LONGDRAW, FOLDED, NO_FOCUS])
     })
 }
 
@@ -236,7 +238,7 @@ fn teleport(h: &mut Hero, dx: f32, dz: f32) {
 }
 
 /// Turns `m` toward the hero, or its back to it.
-fn turn(h: &mut Hero, m: MonsterRef, away: bool) {
+pub(super) fn turn(h: &mut Hero, m: MonsterRef, away: bool) {
     let (at, p) = (h.at(), h.foe_at(m));
     let sign = if away { -1.0 } else { 1.0 };
     h.w.monsters.pos[usize::from(m.slot)].yaw =
@@ -244,7 +246,7 @@ fn turn(h: &mut Hero, m: MonsterRef, away: bool) {
 }
 
 /// A foe that stands, faces the hero and does nothing.
-fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
+pub(super) fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     let m = post(h, dx, dz);
     let i = usize::from(m.slot);
     h.w.monsters.info[i].speed_mul = 0.0;
@@ -254,18 +256,18 @@ fn dummy(h: &mut Hero, dx: f32, dz: f32) -> MonsterRef {
     m
 }
 
-fn stun(h: &mut Hero, m: MonsterRef, seconds: f32) {
+pub(super) fn stun(h: &mut Hero, m: MonsterRef, seconds: f32) {
     let id = h.w.keys.s.stun;
     status::apply_monster(&mut h.w, usize::from(m.slot), id, seconds, 0.0, 1, None);
 }
 
 /// The hero's attacker `a` is shown an opening on `m`.
-fn shown(h: &Hero, a: u16, m: MonsterRef) -> bool {
+pub(super) fn shown(h: &Hero, a: u16, m: MonsterRef) -> bool {
     h.w.openings_of(a).as_slice().contains(&Debtor::Monster(m))
 }
 
 /// Whether each direct blow on `m` of the last tick crit.
-fn crits(h: &Hero, m: MonsterRef) -> Vec<bool> {
+pub(super) fn crits(h: &Hero, m: MonsterRef) -> Vec<bool> {
     h.w.events()
         .iter()
         .filter(|e| {
@@ -279,7 +281,7 @@ fn crits(h: &Hero, m: MonsterRef) -> Vec<bool> {
 }
 
 /// Casts slot `slot` of avatar `a` at `m` and runs until it struck; whether each blow crit.
-fn swing(h: &mut Hero, a: u16, slot: u8, m: MonsterRef) -> Vec<bool> {
+pub(super) fn swing(h: &mut Hero, a: u16, slot: u8, m: MonsterRef) -> Vec<bool> {
     let (x, z) = h.foe_at(m);
     h.w.apply(&[ZoneCommand {
         avatar: a,

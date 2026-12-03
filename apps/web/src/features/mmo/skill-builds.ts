@@ -58,7 +58,16 @@ export const BUILDS = [
     skills: ['thornshot', 'venomburst', 'rainofarrows', 'snaretrap', 'huntersmark', 'dead_end'],
     key: 'venomous',
   },
-  { id: 'knife', skills: ['twincut', 'shadowfang', 'smokepouch', 'tumble', 'nightfall'], key: 'nightwalker' },
+  {
+    id: 'single_stitch',
+    skills: ['twincut', 'thread_through', 'shadowfang', 'huntersmark', 'smokepouch', 'nightfall'],
+    key: 'nightwalker',
+  },
+  {
+    id: 'running_stitch',
+    skills: ['twincut', 'grapple', 'thread_through', 'shadowfang', 'nightfall'],
+    key: 'nightwalker',
+  },
   { id: 'beam', skills: ['attentionbeam', 'regularize'] },
   { id: 'swarm', skills: ['droneswarm', 'overclock'] },
   { id: 'collapse', skills: ['singularity', 'gradientdescent'] },
