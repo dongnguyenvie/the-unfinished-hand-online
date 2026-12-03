@@ -101,9 +101,10 @@ const _: () = assert!(
 /// tick in `ActionOp::Evade`; door dwell: event kind 49, no layout change; four new
 /// monsters: the sector shape of a Telegraph, no layout change; class branches: the tally at the end
 /// of the `PURSUIT` owner section and event kind 50; casting while running: the running cast after it;
-/// companion orders: the pack's stance in bits 2-3 of the `PETS` order byte, `zflags::GREAT` on a
-/// companion, `ProgressAction::SetRoster` and three bytes at the end of `OwnerGear`'s progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0022;
+/// soldier formations: a byte after the slots of the `PETS` owner section; companion orders: the
+/// pack's stance in bits 2-3 of that section's order byte, `zflags::GREAT` on a companion,
+/// `ProgressAction::SetRoster` and three bytes at the end of `OwnerGear`'s progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0023;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

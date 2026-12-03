@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 109;
+pub const STAT_COUNT: usize = 115;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -175,13 +175,25 @@ pub enum StatId {
     ReadReach = 104,
     /// Above 0: `inscribe` Words without a fixed ink take Night, Fire and Iron in turn.
     WordCycle = 105,
+    /// The avatar never enters Overheat.
+    NeverOverheat = 106,
+    /// Time limit in seconds for an element change to count toward alternating element.
+    AlternateWindow = 107,
+    /// Number of element changes needed to trigger the alternating-element payoff.
+    AlternateTarget = 108,
+    /// Seconds of Freeze applied by the alternating-element payoff.
+    AlternateFreeze = 109,
+    /// Cooldown in seconds between alternating-element payoffs.
+    AlternateIcd = 110,
+    /// Drafted sketch soldiers do not fade with time while this is above 0.
+    SoldiersHold = 111,
     /// Above 0 the roster shares one life bar; at zero all fall for this many seconds.
-    SharedLife = 106,
+    SharedLife = 112,
     /// Above 0 the roster is one great beast, of a kind whose summon skill has `greatSize`.
-    GreatBeast = 107,
+    GreatBeast = 113,
     /// A blow that would kill the avatar fells its first companion instead, which is then gone
     /// this many seconds.
-    BeastInstead = 108,
+    BeastInstead = 114,
 }
 
 impl StatId {
@@ -292,6 +304,12 @@ impl StatId {
         StatId::FullWords,
         StatId::ReadReach,
         StatId::WordCycle,
+        StatId::NeverOverheat,
+        StatId::AlternateWindow,
+        StatId::AlternateTarget,
+        StatId::AlternateFreeze,
+        StatId::AlternateIcd,
+        StatId::SoldiersHold,
         StatId::SharedLife,
         StatId::GreatBeast,
         StatId::BeastInstead,
@@ -410,6 +428,12 @@ impl StatId {
             StatId::FullWords => "fullWords",
             StatId::ReadReach => "readReach",
             StatId::WordCycle => "wordCycle",
+            StatId::NeverOverheat => "neverOverheat",
+            StatId::AlternateWindow => "alternateWindow",
+            StatId::AlternateTarget => "alternateTarget",
+            StatId::AlternateFreeze => "alternateFreeze",
+            StatId::AlternateIcd => "alternateIcd",
+            StatId::SoldiersHold => "soldiersHold",
             StatId::SharedLife => "sharedLife",
             StatId::GreatBeast => "greatBeast",
             StatId::BeastInstead => "beastInstead",
@@ -524,6 +548,12 @@ impl StatId {
             "fullWords" => Some(StatId::FullWords),
             "readReach" => Some(StatId::ReadReach),
             "wordCycle" => Some(StatId::WordCycle),
+            "neverOverheat" => Some(StatId::NeverOverheat),
+            "alternateWindow" => Some(StatId::AlternateWindow),
+            "alternateTarget" => Some(StatId::AlternateTarget),
+            "alternateFreeze" => Some(StatId::AlternateFreeze),
+            "alternateIcd" => Some(StatId::AlternateIcd),
+            "soldiersHold" => Some(StatId::SoldiersHold),
             "sharedLife" => Some(StatId::SharedLife),
             "greatBeast" => Some(StatId::GreatBeast),
             "beastInstead" => Some(StatId::BeastInstead),

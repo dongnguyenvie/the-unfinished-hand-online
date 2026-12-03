@@ -16,7 +16,7 @@ Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.16](specs/mmo.md)). N
   is sure to be learned then.
 - **The Wide Net is cast around the foe a companion takes**, not around the companion, which may still be on its way.
 - **The great beast is as wide as its row says** and counts as one companion: filling the slots is that nothing else fits.
-- **Left out:** the Sketch-Guard's formations; a Lash that is shorter and faster beside the beast; Tandem against players (there is
+- **Left out:** a Lash that is shorter and faster beside the beast; Tandem against players (there is
   none, so a Great Beast fighting players gets no Rapport).
 
 ## Class branches, rods, cords and waiting doses (2026-12-04)

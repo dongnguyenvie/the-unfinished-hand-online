@@ -2751,7 +2751,7 @@ companions whose kind is in the roster, lets the others go, sketches those down 
 weakest. A pick counts only with its skill learned, within the kind's cap, the open entries, and for a lent skill within the
 second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen pack `journey.pets.gone_s`.
 
-**The wire** (`ZONE_WIRE_FINGERPRINT` …0022):
+**The wire** (`ZONE_WIRE_FINGERPRINT` …0023):
 
 | What | To whom | Bytes |
 |---|---|---|
