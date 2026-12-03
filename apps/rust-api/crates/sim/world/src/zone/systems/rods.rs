@@ -61,12 +61,12 @@ impl Crossings {
 #[derive(Clone, Copy, Default, Debug)]
 pub(crate) struct Rods {
     at: [(f32, f32); PLACED_SLOTS],
-    len: usize,
+    len: u8,
 }
 
 impl Rods {
     pub(crate) fn as_slice(&self) -> &[(f32, f32)] {
-        &self.at[..self.len]
+        &self.at[..usize::from(self.len)]
     }
 }
 
@@ -78,7 +78,7 @@ pub(crate) fn of(w: &ZoneWorld, a: usize) -> Rods {
     let mut out = Rods::default();
     for m in w.skills.marks.of(a).into_iter().flatten() {
         if is_rod(w, m) {
-            out.at[out.len] = m.from;
+            out.at[usize::from(out.len)] = m.from;
             out.len += 1;
         }
     }
@@ -104,9 +104,9 @@ fn nearest(rods: &Rods, p: (f32, f32), r: f32) -> Option<(f32, f32)> {
 /// The next jump of a chain: its foe, and the rods it passes on the way (none, one or two).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Jump {
-    pub foe: usize,
+    pub foe: u16,
     pub via: [(f32, f32); 2],
-    pub rods: usize,
+    pub rods: u8,
 }
 
 /// The rods a chain may still jump through, each once a cast (`rodUses` times).
@@ -171,7 +171,7 @@ impl Relay {
         }
         if straight && let Some(foe) = reached(w, a, p, range, struck) {
             return Some(Jump {
-                foe,
+                foe: foe as u16,
                 via: [p, p],
                 rods: 0,
             });
@@ -198,7 +198,7 @@ impl Relay {
                 (
                     1,
                     Jump {
-                        foe: m,
+                        foe: m as u16,
                         via: [q, q],
                         rods: 1,
                     },
@@ -211,7 +211,7 @@ impl Relay {
                         (
                             2,
                             Jump {
-                                foe: m,
+                                foe: m as u16,
                                 via: [q, s],
                                 rods: 2,
                             },

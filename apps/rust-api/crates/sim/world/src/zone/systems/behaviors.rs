@@ -7,7 +7,7 @@
 
 use rb_sim_content::combat::{Behavior, PetPool, SkillDef, Targeting, TriggerOn};
 use rb_sim_content::common::{Element, SkillTag};
-use rb_sim_content::ids::{ParamId, PetId};
+use rb_sim_content::ids::{ParamId, PetId, SkillId};
 use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
 use crate::rpg::build::CompiledParams;
@@ -21,8 +21,8 @@ use crate::zone::systems::skills::{
     SkillKeys, Undying, dir_from_yaw, foe, ticks,
 };
 use crate::zone::systems::{
-    combat, laid, monster_ref_live, pets, placed, pvp, quarry, resource, riders, rods, shell,
-    skills, soak, status, tally, wave,
+    ally_effects, combat, laid, monster_ref_live, pets, placed, pvp, quarry, resource, riders,
+    rods, shell, skills, soak, status, tally, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -2576,21 +2576,40 @@ fn quick_shots(w: &mut ZoneWorld, ctx: &CastCtx) {
         (foes[0], n) = (m as u16, 1);
     }
     for &m in &foes[..n] {
-        let p = w.monsters.pos[usize::from(m)];
-        let (dx, dz) = (p.x - mv.x, p.z - mv.z);
-        let d = sqrt(len2(dx, dz)).max(1.0e-4);
-        let aim = Aim {
-            x: p.x,
-            z: p.z,
-            dir_x: dx / d,
-            dir_z: dz / d,
-            target: w.monster_ref(m),
-        };
-        let Some(shot) = skills::free_ctx(w, a, w.skills.quickshot, aim) else {
-            return;
-        };
+        loose_at(w, a, w.skills.quickshot, m);
+    }
+}
+
+/// A free shot of the `projectile` skill `skill` of avatar `a` at monster `m`.
+fn loose_at(w: &mut ZoneWorld, a: u16, skill: SkillId, m: u16) {
+    let mv = w.avatars.mv[usize::from(a)];
+    let p = w.monsters.pos[usize::from(m)];
+    let (dx, dz) = (p.x - mv.x, p.z - mv.z);
+    let d = sqrt(len2(dx, dz)).max(1.0e-4);
+    let aim = Aim {
+        x: p.x,
+        z: p.z,
+        dir_x: dx / d,
+        dir_z: dz / d,
+        target: w.monster_ref(m),
+    };
+    if let Some(shot) = skills::free_ctx(w, a, skill, aim) {
         volley(w, &shot, 1.0);
     }
+}
+
+/// [`loose_at`] the foe nearest within the skill's range. False without one.
+pub(crate) fn loose_nearest(w: &mut ZoneWorld, a: usize, skill: SkillId) -> bool {
+    let Some(range) = w.db.skills.get(skill.index()).map(|d| d.range) else {
+        return false;
+    };
+    let mv = w.avatars.mv[a];
+    let a = a as u16;
+    let found = closest(w, a, mv.x, mv.z, |w, m, _| near(w, a, m, mv.x, mv.z, range));
+    if let Some(m) = found {
+        loose_at(w, a, skill, m as u16);
+    }
+    found.is_some()
 }
 
 /// `reel`: instead of leaping to the foe it hooks, the caster drags it over and lands the blow
@@ -2750,8 +2769,15 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         (def.status, ctx.val(k.potency))
     };
     let (radius, heal) = (ctx.val(k.allies), ctx.val(k.ally_heal));
+    let least_reach = ctx.val(k.least_life);
+    let least_target = (least_reach > 0.0).then(|| ally_effects::least_life(w, a, least_reach));
+    let cleanse = ctx.val(k.cleanse) > 0.0;
     for b in 0..w.avatars.used.len() {
-        if b != a && !ally_near(w, a, b, radius) {
+        let hit = match least_target {
+            Some(t) => b == t,
+            None => b == a || ally_near(w, a, b, radius),
+        };
+        if !hit {
             continue;
         }
         if let Some(id) = status {
@@ -2760,6 +2786,9 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         if heal > 0.0 {
             let max = w.avatars.life[b].max_hp;
             combat::heal_avatar(w, b, max * heal, true);
+        }
+        if cleanse && least_target.is_some() {
+            status::cleanse_avatar(w, b);
         }
     }
     // The Red Pen's forks hold as long as its status does.
@@ -2808,18 +2837,31 @@ pub(crate) fn ally_near(w: &ZoneWorld, a: usize, b: usize, radius: f32) -> bool 
 fn heal(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
+    let target = ally_effects::least_life(w, a, ctx.val(k.least_life));
     let duration = ctx.or(k.duration, 3.0).max(w.dt);
     let pct = ctx.or(k.pct, 0.3);
     // A heal bought with vented Heat heals nothing when there was none.
     if pct > 0.0 {
-        let potency = w.avatars.life[a].max_hp * pct / duration;
+        let potency = w.avatars.life[target].max_hp * pct / duration;
         let mending = w.keys.s.mending;
-        status::apply_avatar(w, a, mending, duration, potency, 1);
+        status::apply_avatar(w, target, mending, duration, potency, 1);
     }
     // Checkpoint Restore: the life lost in the last `rewind` seconds comes back at once.
     let rewind = ctx.val(k.rewind);
     if rewind > 0.0 {
-        rewind_life(w, a, rewind);
+        rewind_life(w, target, rewind);
+    }
+    if ctx.val(k.least_life) > 0.0 && ctx.val(k.cleanse) > 0.0 {
+        status::cleanse_avatar(w, target);
+    }
+    if ctx.val(k.coef_word) > 0.0 {
+        let t_mv = w.avatars.mv[target];
+        let word = w.skills.avatars[a].last_word;
+        glyphs::write(w, ctx, t_mv.x, t_mv.z, word);
+    }
+    let echo_reach = ctx.val(k.echo_reach);
+    if echo_reach > 0.0 {
+        glyphs::echo_within(w, ctx, echo_reach, ctx.or(k.echo_share, 1.0));
     }
     // A heal with a blow of its own (Searing).
     let r = ctx.val(k.radius);
@@ -2838,9 +2880,10 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     if ctx.val(k.coef) != 0.0 {
         hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
     }
+    let target = ally_effects::least_life(w, a, ctx.val(k.least_life));
     let rewind = ctx.val(k.rewind);
     if rewind > 0.0 {
-        rewind_life(w, a, rewind);
+        rewind_life(w, target, rewind);
     }
     // A rewind raises no barrier of its own unless a `pct` says so.
     let mut pct = ctx.or(k.pct, if rewind > 0.0 { 0.0 } else { 0.25 });
@@ -2853,8 +2896,22 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     let duration = ctx.or(k.duration, 5.0);
     if pct > 0.0 {
-        combat::barrier_avatar(w, a, pct, duration);
-        set_reflect(w, ctx, duration, false);
+        combat::barrier_avatar(w, target, pct, duration);
+        if target == a {
+            set_reflect(w, ctx, duration, false);
+        }
+    }
+    if ctx.val(k.least_life) > 0.0 && ctx.val(k.cleanse) > 0.0 {
+        status::cleanse_avatar(w, target);
+    }
+    if ctx.val(k.coef_word) > 0.0 {
+        let t_mv = w.avatars.mv[target];
+        let word = w.skills.avatars[a].last_word;
+        glyphs::write(w, ctx, t_mv.x, t_mv.z, word);
+    }
+    let echo_reach = ctx.val(k.echo_reach);
+    if echo_reach > 0.0 {
+        glyphs::echo_within(w, ctx, echo_reach, ctx.or(k.echo_share, 1.0));
     }
     let allies = ctx.val(k.allies);
     if allies > 0.0 {
@@ -3025,7 +3082,7 @@ fn chain(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         mult *= falloff;
         if let Some(jump) = next.filter(|n| n.rods > 0) {
             // The arcs to the rods are seen as the next foe is struck.
-            for &rod in &jump.via[..jump.rods] {
+            for &rod in &jump.via[..usize::from(jump.rods)] {
                 let arc = PendingKind::Arc { from, to: rod };
                 later(w, 0.05 * (j + 1) as f32, ctx, arc);
                 from = rod;
@@ -3033,7 +3090,7 @@ fn chain(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
             mult = 1.0;
             through = true;
         }
-        current = next.map(|n| n.foe);
+        current = next.map(|n| usize::from(n.foe));
     }
 }
 
