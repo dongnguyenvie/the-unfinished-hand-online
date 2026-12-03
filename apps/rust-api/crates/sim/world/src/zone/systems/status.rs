@@ -8,7 +8,7 @@ use rb_sim_content::ids::StatusId;
 use crate::rpg::damage::StatusInstance;
 use crate::rpg::stats::StatId;
 use crate::zone::state::{STATUS_SLOTS, Statuses};
-use crate::zone::systems::{combat, riders};
+use crate::zone::systems::{combat, riders, soak};
 use crate::zone::world::{Keys, ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
 /// DoT tick interval (`TICK`).
@@ -380,6 +380,14 @@ fn run_avatar(w: &mut ZoneWorld, a: usize) {
     }
     if w.avatars.life[a].dead {
         return;
+    }
+    // A Barrier that adds up does not time out (`barrierAdds`).
+    if w.avatars.life[a].barrier > 0.0
+        && soak::barrier_cap(w, a) > 0.0
+        && let Some(s) = list.find_mut(k.s.warded)
+        && s.left <= 0.0
+    {
+        s.left = s.dur.max(dt);
     }
     let mut barrier_off = false;
     let mut mods_off = false;

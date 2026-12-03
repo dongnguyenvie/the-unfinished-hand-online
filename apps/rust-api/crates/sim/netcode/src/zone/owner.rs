@@ -8,7 +8,8 @@
 //! its chests and the avatar's ink (§14, §14.10, §14.11). `PETS` is the tamer's companions
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
-//! (§9.3). Inventory comes with its phase.
+//! (§9.3). It also carries the tally (§15.14): what the avatar wrote on its foes, and what others wrote
+//! on it. Inventory comes with its phase.
 
 use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
@@ -20,6 +21,8 @@ use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS};
 use rb_sim_world::zone::systems::rift::{self, RiftPhase};
+use rb_sim_world::zone::systems::skills::whole_ticks;
+use rb_sim_world::zone::systems::tally::{Debtor, Entry, FADING_S, TALLY_SLOTS};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -38,7 +41,7 @@ pub mod owner_sections {
     pub const ENDGAME: u8 = 1 << 5;
     /// Tamer companions: the order, the slots and each roster entry.
     pub const PETS: u8 = 1 << 6;
-    /// The pursuit walk: its target and stop distance.
+    /// The pursuit walk: its target and stop distance; then the tally.
     pub const PURSUIT: u8 = 1 << 7;
     /// Every bit: a ninth section needs a wider mask.
     pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME | PETS | PURSUIT;
@@ -85,8 +88,17 @@ pub mod companion_flags {
 }
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
-/// `target u16 · stop f32`.
-const PURSUIT_BYTES: usize = 6;
+/// `target u16 · stop f32`, then the tally: `counts u8` (bits 0–3 the avatar's own entries, 4–7 those
+/// on it) and that many entries.
+const PURSUIT_BYTES: usize = 7;
+/// `wire id | kinds << 13 (u16) · count | fading << 7 (u8)`.
+const TALLY_BYTES: usize = 3;
+/// Entries of other avatars on the own one, the highest of them.
+pub const TALLIES_ON: usize = 4;
+const _: () = assert!(
+    crate::zone::ZONE_MAX_IDS as u32 <= 1 << 13,
+    "a wire id no longer leaves room for the kinds"
+);
 /// `OwnerPursuit.target` when the avatar does not walk to a target.
 pub const NO_PURSUIT: u16 = 0xFFFF;
 
@@ -98,6 +110,110 @@ pub struct OwnerPursuit {
     pub target: u16,
     /// The distance the walk stops at (exact, it decides the tick the walk ends on).
     pub stop: f32,
+}
+
+/// One entry of the tally (§15.14).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerTally {
+    /// The foe's wire id, or the writer's of an entry on the own avatar.
+    pub id: u16,
+    /// The kind bits.
+    pub kinds: u8,
+    pub count: u8,
+    /// It lapses within `FADING_S` unless it is kept.
+    pub fading: bool,
+}
+
+impl OwnerTally {
+    fn of(id: u16, e: &Entry, tick: u64, fading: u64) -> Self {
+        Self {
+            id,
+            kinds: e.kinds,
+            count: e.count,
+            fading: e.until.saturating_sub(tick) <= fading,
+        }
+    }
+}
+
+/// The tally as the own client sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerTallies {
+    pub mine: [OwnerTally; TALLY_SLOTS],
+    pub mine_len: u8,
+    pub on_me: [OwnerTally; TALLIES_ON],
+    pub on_me_len: u8,
+}
+
+impl OwnerTallies {
+    fn fill(w: &ZoneWorld, slot: u16) -> Self {
+        let tick = w.tick_count();
+        let fading = u64::from(whole_ticks(FADING_S, w.dt()));
+        let mut s = Self::default();
+        for (o, e) in s.mine.iter_mut().zip(w.tally(slot)) {
+            let id = match e.who {
+                Debtor::Monster(m) => monster_wire(m.slot),
+                Debtor::Avatar(b) => avatar_wire(b),
+            };
+            *o = OwnerTally::of(id, e, tick, fading);
+            s.mine_len += 1;
+        }
+        for (a, e) in w.tally_on(slot) {
+            let new = OwnerTally::of(avatar_wire(a), e, tick, fading);
+            let n = usize::from(s.on_me_len);
+            if n < TALLIES_ON {
+                s.on_me[n] = new;
+                s.on_me_len += 1;
+            } else if let Some(least) = s.on_me.iter_mut().min_by_key(|o| o.count)
+                && least.count < new.count
+            {
+                *least = new;
+            }
+        }
+        s
+    }
+
+    pub fn mine(&self) -> &[OwnerTally] {
+        &self.mine[..usize::from(self.mine_len)]
+    }
+
+    pub fn on_me(&self) -> &[OwnerTally] {
+        &self.on_me[..usize::from(self.on_me_len)]
+    }
+
+    fn len(&self) -> usize {
+        usize::from(self.mine_len) + usize::from(self.on_me_len)
+    }
+
+    fn write(&self, c: &mut Cursor<'_>) {
+        c.u8(self.mine_len | self.on_me_len << 4);
+        for e in self.mine().iter().chain(self.on_me()) {
+            c.u16(e.id | u16::from(e.kinds) << 13);
+            c.u8(e.count | u8::from(e.fading) << 7);
+        }
+    }
+
+    fn read(r: &mut Reader<'_>) -> Result<Self, DecodeError> {
+        let counts = r.u8()?;
+        let mut s = Self {
+            mine_len: counts & 15,
+            on_me_len: counts >> 4,
+            ..Self::default()
+        };
+        if usize::from(s.mine_len) > TALLY_SLOTS || usize::from(s.on_me_len) > TALLIES_ON {
+            return Err(DecodeError::BadValue);
+        }
+        let (mine, on_me) = (usize::from(s.mine_len), usize::from(s.on_me_len));
+        for e in s.mine[..mine].iter_mut().chain(&mut s.on_me[..on_me]) {
+            let (id, count) = (r.u16()?, r.u8()?);
+            *e = OwnerTally {
+                id: id & 0x1FFF,
+                kinds: (id >> 13) as u8,
+                count: count & 0x7F,
+                fading: count & 0x80 != 0,
+            };
+        }
+        Ok(s)
+    }
 }
 
 impl Default for OwnerPursuit {
@@ -578,6 +694,7 @@ pub struct OwnerState {
     pub endgame: OwnerEndgame,
     pub pets: OwnerPets,
     pub pursuit: OwnerPursuit,
+    pub tallies: OwnerTallies,
 }
 
 impl Default for OwnerState {
@@ -608,6 +725,7 @@ impl Default for OwnerState {
             endgame: OwnerEndgame::default(),
             pets: OwnerPets::default(),
             pursuit: OwnerPursuit::default(),
+            tallies: OwnerTallies::default(),
         }
     }
 }
@@ -673,6 +791,7 @@ impl OwnerState {
         self.endgame = OwnerEndgame::fill(w, slot);
         self.pets = OwnerPets::fill(w, slot, tick);
         self.pursuit = OwnerPursuit::fill(w, slot);
+        self.tallies = OwnerTallies::fill(w, slot);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -748,6 +867,7 @@ impl OwnerState {
         }
         if (self.pursuit.target, self.pursuit.stop.to_bits())
             != (old.pursuit.target, old.pursuit.stop.to_bits())
+            || self.tallies != old.tallies
         {
             m |= owner_sections::PURSUIT;
         }
@@ -780,7 +900,7 @@ impl OwnerState {
             need += PETS_BYTES;
         }
         if sections & owner_sections::PURSUIT != 0 {
-            need += PURSUIT_BYTES;
+            need += PURSUIT_BYTES + self.tallies.len() * TALLY_BYTES;
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -902,6 +1022,7 @@ impl OwnerState {
         if sections & owner_sections::PURSUIT != 0 {
             c.u16(self.pursuit.target);
             c.u32(self.pursuit.stop.to_bits());
+            self.tallies.write(&mut c);
         }
         Ok(c.at)
     }
@@ -1069,6 +1190,7 @@ impl OwnerState {
                 target: r.u16()?,
                 stop: r.f32()?,
             };
+            s.tallies = OwnerTallies::read(&mut r)?;
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

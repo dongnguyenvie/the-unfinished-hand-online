@@ -16,6 +16,8 @@ const HEADER: usize = 6;
 /// `WireEvent.actor` / `other` naming no entity.
 pub const NO_WIRE: u16 = 0xFFFF;
 const EVENT_POS_SCALE: f32 = 16.0;
+/// How far a [`Scope::Near`] event is sent: what a client sees of the zone.
+pub const NEAR_RANGE: f32 = 64.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WireEvent {
@@ -41,12 +43,14 @@ impl WireEvent {
 }
 
 /// Who may receive an event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scope {
     /// Clients that hold either wire id (or are one of them); `NO_WIRE` matches nobody.
     Interest(u16, u16),
     /// Only the avatar slot.
     Owner(u16),
+    /// Clients whose avatar is within [`NEAR_RANGE`] of the point (world units from the zone origin).
+    Near(f32, f32),
     /// Only these two avatar slots (a trade step); `u16::MAX` is nobody.
     Pair(u16, u16),
     Global,
@@ -236,6 +240,12 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         K::PetMend => {
             w.actor = pet(frame, e.actor);
             Scope::Interest(w.actor, NO_WIRE)
+        }
+        // `other` is the skill. A client may come near long after its owner left its sight.
+        K::Placed => {
+            w.actor = avatar(e.actor);
+            w.other = e.other;
+            Scope::Near(e.x - o[0], e.z - o[1])
         }
         K::PetOrder => {
             w.actor = avatar(e.actor);

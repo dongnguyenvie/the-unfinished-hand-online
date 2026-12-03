@@ -4,6 +4,8 @@
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod alloc_tests;
 #[cfg(test)]
+mod branch_mechanic_tests;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod capstone_tests;
 #[cfg(test)]

@@ -19,7 +19,7 @@ use rb_sim_content::ids::{ParamId, StatusId};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{behaviors, combat, status};
+use crate::zone::systems::{behaviors, combat, soak, status};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
@@ -124,6 +124,18 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize, lost: f32, max_hp: f32, dot: boo
             }
             _ => {}
         }
+    }
+}
+
+/// A Barrier of avatar `a` soaked `amount` of a hit: `on_soak` (not for damage over time).
+pub(crate) fn soaked(w: &mut ZoneWorld, a: usize, amount: f32, dot: bool) {
+    let max = w.avatars.life[a].max_hp;
+    let per_pct = def(w, a).rule(|r| match *r {
+        ResourceRule::OnSoak { per_pct } => Some(per_pct),
+        _ => None,
+    });
+    if let Some(per_pct) = per_pct.filter(|_| !dot && max > 0.0) {
+        combat::gain(w, a, amount / max * 100.0 * per_pct, false);
     }
 }
 
@@ -544,6 +556,12 @@ pub(crate) fn channel(w: &mut ZoneWorld, a: usize, amount: f32, before: f32) -> 
         return 0.0;
     }
     l.resource -= took;
+    // A Barrier that adds up counts each tick's own points once.
+    let before = if soak::barrier_cap(w, a) > 0.0 {
+        0.0
+    } else {
+        before
+    };
     on_spend(w, a, before + took);
     took
 }

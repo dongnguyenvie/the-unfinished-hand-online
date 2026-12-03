@@ -295,5 +295,20 @@
   },
   {
     "id": "tandem"
+  },
+  {
+    "id": "barrierAdds"
+  },
+  {
+    "id": "barrierPvp"
+  },
+  {
+    "id": "healLess"
+  },
+  {
+    "id": "tallyHold"
+  },
+  {
+    "id": "tallyMove"
   }
 ]

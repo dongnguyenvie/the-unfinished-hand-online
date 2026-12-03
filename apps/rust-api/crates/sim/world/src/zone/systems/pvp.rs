@@ -16,7 +16,9 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{arena, combat, minions, pets, progression, quests, riders, zones};
+use crate::zone::systems::{
+    arena, combat, minions, pets, progression, quests, riders, soak, tally, zones,
+};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -735,8 +737,10 @@ pub(crate) fn hit_avatar(
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
-    land(w, a, b, res.amount, element, flags);
-    Some(res.amount)
+    let amount = soak::guard(w, b, (ma.x, ma.z), res.amount, false);
+    land(w, a, b, amount, element, flags);
+    tally::touch(w, a, tally::Debtor::Avatar(b as u16));
+    Some(amount)
 }
 
 /// What every damage of a player on a player ends in: avatar `b` takes `amount` from avatar `a`
@@ -822,7 +826,8 @@ pub(crate) fn pet_hit_avatar(
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
-    land(w, a, b, res.amount, element, flags);
+    let amount = soak::guard(w, b, (x, z), res.amount, false);
+    land(w, a, b, amount, element, flags);
 }
 
 #[inline]

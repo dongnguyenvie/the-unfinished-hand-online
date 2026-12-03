@@ -23,6 +23,10 @@ use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
+use crate::zone::systems::placed::{self, Marks};
+use crate::zone::systems::soak::{self, Brace};
+use crate::zone::systems::tally::{self, Tally};
+use crate::zone::systems::wave::Waves;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
@@ -303,6 +307,28 @@ skill_keys! {
     share => "share",
     // The Cyborg kit (#265).
     rollback => "rollback",
+    // Class branches (#403): the owned tally (`tally`).
+    tally => "tally", tally_kind => "tallyKind", tally_max => "tallyMax",
+    tally_life => "tallyLife", tally_grow => "tallyGrow", tally_every => "tallyEvery",
+    tally_new => "tallyNew", tally_spill => "tallySpill", tally_back => "tallyBack",
+    tally_copy => "tallyCopy", tally_range => "tallyRange",
+    cash => "cash", cash_mul => "cashMul", coef_cash => "coefCash", cash_gen => "cashGen",
+    cash_gen_max => "cashGenMax", cash_back => "cashBack", cash_back_share => "cashBackShare",
+    cash_back_every => "cashBackEvery", cash_haste => "cashHaste",
+    cash_haste_dur => "cashHasteDur", write_mul => "writeMul", write_dur => "writeDur",
+    // The placed marks (`placed`) and the waves (`wave`).
+    line_dur => "lineDur", line_max => "lineMax", line_width => "lineWidth",
+    line_hold => "lineHold", across => "across", coef_cross => "coefCross",
+    cross_every => "crossEvery", cross_gen => "crossGen", cross_gen_max => "crossGenMax",
+    pick_up => "pickUp", on_lines => "onLines", haul => "haul",
+    wave => "wave", wave_width => "waveWidth", coef_wave => "coefWave", wave_on => "waveOn",
+    wave_size => "waveSize", wave_keep => "waveKeep", wave_reach => "waveReach",
+    wave_stun => "waveStun", wave_vs_burning => "waveVsBurning",
+    // The soak memory and the brace (`soak`).
+    less => "less", free => "free", free_gen => "freeGen", heavy_at => "heavyAt",
+    soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
+    soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
+    slow_every => "slowEvery",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -338,14 +364,15 @@ impl Path {
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
 pub(crate) const REWIND_TICKS: usize = 64;
 
-/// The life an avatar lost in its last [`REWIND_TICKS`] ticks, one bucket per tick.
+/// The life an avatar lost in its last [`REWIND_TICKS`] ticks, one bucket per tick; also what its
+/// Barrier and brace soaked ([`soak`]) and what its marks gave it ([`placed`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rewind {
     lost: [(u64, f32); REWIND_TICKS],
 }
 
 impl Rewind {
-    const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         lost: [(0, 0.0); REWIND_TICKS],
     };
 
@@ -357,16 +384,19 @@ impl Rewind {
         bucket.1 += amount;
     }
 
-    /// The life lost in the last `window` ticks up to `now`; the ring is then empty, so no
-    /// loss comes back twice.
-    pub(crate) fn take(&mut self, now: u64, window: u64) -> f32 {
+    /// What was recorded in the last `window` ticks up to `now`.
+    pub(crate) fn sum(&self, now: u64, window: u64) -> f32 {
         let window = window.min(REWIND_TICKS as u64);
-        let sum = self
-            .lost
+        self.lost
             .iter()
             .filter(|(tick, _)| tick + window > now)
             .map(|(_, amount)| amount)
-            .sum();
+            .sum()
+    }
+
+    /// [`Self::sum`]; the ring is then empty, so no loss comes back twice.
+    pub(crate) fn take(&mut self, now: u64, window: u64) -> f32 {
+        let sum = self.sum(now, window);
         *self = Self::EMPTY;
         sum
     }
@@ -425,6 +455,12 @@ pub(crate) struct AvatarSkills {
     pub(crate) pen: Option<Pen>,
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
+    pub(crate) brace: Option<Brace>,
+    pub(crate) waves: Waves,
+    /// The resource the cast in progress got for what it collected (`cashGenMax`).
+    pub(crate) cashed: f32,
+    /// Casts of a skill with `slowEvery`.
+    beats: u32,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -463,6 +499,15 @@ impl AvatarSkills {
             last_word: Word::Night,
             pen: None,
             owed: 0.0,
+            brace: None,
+            waves: Waves {
+                until: 0,
+                loads: 0,
+                size: 0.0,
+                keep: 0,
+            },
+            cashed: 0.0,
+            beats: 0,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -478,6 +523,8 @@ impl AvatarSkills {
         self.undying = Undying::default();
         self.pen = None;
         self.owed = 0.0;
+        self.brace = None;
+        self.waves = Waves::default();
     }
 
     #[inline]
@@ -515,6 +562,14 @@ pub struct Skills {
     /// Per avatar, apart from [`AvatarSkills`] for its size: the life it lost, and where it stood.
     pub(crate) rewind: Vec<Rewind>,
     pub(crate) paths: Vec<Path>,
+    /// What each avatar's Barrier and brace soaked.
+    pub(crate) soaked: Vec<Rewind>,
+    /// What each avatar wrote on its foes.
+    pub(crate) tallies: Vec<Tally>,
+    /// The avatars somebody wrote on, by slot bit (set by `tally::run`).
+    pub(crate) owing: u128,
+    /// Segments and points laid on the ground.
+    pub(crate) marks: Marks,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -567,6 +622,10 @@ impl Skills {
             avatars: vec![AvatarSkills::new(); max_avatars],
             rewind: vec![Rewind::EMPTY; max_avatars],
             paths: vec![Path::EMPTY; max_avatars],
+            soaked: vec![Rewind::EMPTY; max_avatars],
+            tallies: vec![Tally::EMPTY; max_avatars],
+            owing: 0,
+            marks: Marks::new(max_avatars),
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -646,7 +705,19 @@ impl Skills {
             h.u32(s.last_word as u32);
             h.u32(u32::from(s.pen.is_some()));
             h.f32(s.owed);
+            if let Some(b) = &s.brace {
+                b.hash(h);
+            }
+            if s.waves != Waves::default() {
+                h.u32(u32::from(s.waves.loads));
+                h.u64(s.waves.until);
+                h.u64(s.waves.keep);
+            }
         }
+        for t in &self.tallies {
+            t.hash(h);
+        }
+        self.marks.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -825,6 +896,9 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.avatars[a] = s;
     w.skills.rewind[a] = Rewind::EMPTY;
     w.skills.paths[a] = Path::EMPTY;
+    w.skills.soaked[a] = Rewind::EMPTY;
+    w.skills.tallies[a] = Tally::EMPTY;
+    placed::put(w, a);
 }
 
 /// Avatar `a` left: everything it cast leaves with it, so a reused slot owns nothing.
@@ -832,6 +906,9 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.avatars[a as usize] = AvatarSkills::new();
     w.skills.rewind[a as usize] = Rewind::EMPTY;
     w.skills.paths[a as usize] = Path::EMPTY;
+    w.skills.soaked[a as usize] = Rewind::EMPTY;
+    tally::leave(w, a);
+    placed::leave(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -857,6 +934,9 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.avatars[a].interrupt();
     w.skills.rewind[a] = Rewind::EMPTY;
     w.skills.paths[a] = Path::EMPTY;
+    w.skills.soaked[a] = Rewind::EMPTY;
+    tally::on_fall(w, a);
+    placed::put(w, a);
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -1162,8 +1242,29 @@ fn cast_flags(fork: u8, hit_at: f32) -> u8 {
     (fork & 3) | (steps << 2)
 }
 
+/// A skill gets `share` of the cooldown of its cast `ctx` back (`cashBack`).
+pub(crate) fn give_back(w: &mut ZoneWorld, ctx: &CastCtx, share: f32) {
+    let by = short_ticks(w, ctx.val(w.skills.keys.cooldown) * share.clamp(0.0, 1.0));
+    let ord = usize::from(w.skills.ordinal[ctx.skill.index()]);
+    let c = &mut w.skills.avatars[usize::from(ctx.owner)].cooldowns[ord];
+    *c = c.saturating_sub(by);
+}
+
+/// `slowEvery`: only every that many casts of the skill slow (Pommel Check).
+fn slow_beat(w: &mut ZoneWorld, a: usize, params: &mut CompiledParams) {
+    let every = params.get(w.skills.keys.slow_every).unwrap_or(0.0).round() as u32;
+    if every > 1 {
+        let beats = &mut w.skills.avatars[a].beats;
+        *beats = (*beats + 1) % every;
+        if *beats != 0 {
+            params.set(w.keys.p.slow, 0.0);
+        }
+    }
+}
+
 /// `spendBarrier`: the cast breaks the caster's Barrier and deals that much more for each
-/// tenth of max life broken. With `keepBarrier` seconds, once in that long the Barrier stays.
+/// tenth of max life broken. With `keepBarrier` seconds, once in that long the Barrier stays; with
+/// `barrierLeft` that share of it always does.
 fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
     let k = w.skills.keys;
     let per_tenth = params.get(k.spend_barrier).unwrap_or(0.0);
@@ -1176,7 +1277,12 @@ fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
     if keep > 0.0 && w.tick >= w.skills.avatars[a].keep_ready {
         w.skills.avatars[a].keep_ready = w.tick + ticks(w, keep);
     } else {
-        combat::break_barrier(w, a);
+        let left = params.get(k.barrier_left).unwrap_or(0.0);
+        if left > 0.0 {
+            w.avatars.life[a].barrier *= left.min(1.0);
+        } else {
+            combat::break_barrier(w, a);
+        }
     }
     more
 }
@@ -1220,6 +1326,10 @@ fn cast(
     };
     let k = w.skills.keys;
     let ord = usize::from(w.skills.ordinal[skill.index()]);
+    // A second tap of a brace ends it.
+    if soak::tap(w, a, skill) {
+        return false;
+    }
     let cleanse = params.get(k.cleanse).is_some_and(|v| v > 0.0);
     if w.avatars.life[a].dead
         || (!cleanse && status::stopped(&w.avatars.statuses[a], &w.keys))
@@ -1233,8 +1343,9 @@ fn cast(
     if !resource::affordable(w, a, &params, &k) {
         return false;
     }
-    // A channel holds the weapon: no basic attack feeds the resource it drains.
-    if def.category == SkillCategory::Basic && behaviors::channeling(w, a) {
+    // A channel holds the weapon: no basic attack feeds the resource it drains. So does a brace.
+    if def.category == SkillCategory::Basic && (behaviors::channeling(w, a) || soak::bracing(w, a))
+    {
         return false;
     }
     let mut aim = aim(w, a, def, target, point);
@@ -1261,6 +1372,10 @@ fn cast(
     if cleanse {
         status::cleanse_avatar(w, a);
     }
+    // Another skill ends a brace, with its shove.
+    soak::release(w, a);
+    w.skills.avatars[a].cashed = 0.0;
+    slow_beat(w, a, &mut params);
     // A fork may convert the skill; its element tag goes with it.
     let element = w.avatars.build[a]
         .skill(skill)
@@ -1295,7 +1410,7 @@ fn cast(
         *c = c.saturating_add(add);
     }
     let (more, crit, pierce) = cast_bonus(w, a, def);
-    let more = more + per_unit + spend_barrier(w, a, &params);
+    let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;
@@ -1409,6 +1524,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
         return false;
     };
     let (dx, dz) = (motion.dir_x, motion.dir_z);
+    soak::release(w, a);
     w.avatars.act[a].cast = None;
     let s = &mut w.skills.avatars[a];
     s.winding = None;
@@ -1453,6 +1569,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
     let power = d.potion_power * (1.0 + f32::from(s.potion_tier) * TONIC_TIER_STEP);
     match tonic {
         Tonic::Healing => {
+            let power = power * soak::heal_left(w, a);
             combat::heal_avatar(w, a, l.max_hp * TONIC_HEAL * power, true);
             let mending = w.keys.s.mending;
             let per_second = l.max_hp * TONIC_MEND * power / TONIC_MEND_SECONDS;

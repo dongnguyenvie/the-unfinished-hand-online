@@ -78,25 +78,31 @@ impl Hero {
     }
 
     pub(super) fn build(skill: &str, nodes: &[&str], wall: bool) -> Self {
+        Self::on(db(), skill, nodes, wall)
+    }
+
+    /// On other content than the shipped (a fixture that changes rows of it).
+    pub(super) fn on(db: &'static ContentDb, skill: &str, nodes: &[&str], wall: bool) -> Self {
+        let skill = SkillId(db.skills.find(skill).expect(skill) as u16);
         let cfg = ZoneConfig {
             spawning: false,
             ..ZoneConfig::overworld(11)
         };
-        let mut w = ZoneWorld::new(cfg, db(), ground(wall)).unwrap();
-        let class: ClassId = db().skills.get(skill_id(skill).index()).unwrap().class;
+        let mut w = ZoneWorld::new(cfg, db, ground(wall)).unwrap();
+        let class: ClassId = db.skills.get(skill.index()).unwrap().class;
         let mut uid = 1;
-        let mut s = CharacterSheet::new_starter(db(), class, &mut Pcg32::new(5, 1), &mut uid);
+        let mut s = CharacterSheet::new_starter(db, class, &mut Pcg32::new(5, 1), &mut uid);
         s.inventory = crate::rpg::inventory::Inventory::new();
         s.level = 50;
         s.tree = TreeAllocation::new();
-        let tree = build_tree(db(), class);
-        let learned = db().skills.rows().iter().filter(|d| d.class == class);
+        let tree = build_tree(db, class);
+        let learned = db.skills.rows().iter().filter(|d| d.class == class);
         for key in learned.map(|d| d.key.as_str()).chain(nodes.iter().copied()) {
-            assert!(s.tree.set_by_key(db(), &tree, key, 1), "{key}");
+            assert!(s.tree.set_by_key(db, &tree, key, 1), "{key}");
         }
         s.bar = [None; BAR_SIZE];
-        s.bar[0] = Some(db().classes.get(class.index()).unwrap().start[0]);
-        s.bar[1] = Some(skill_id(skill));
+        s.bar[0] = Some(db.classes.get(class.index()).unwrap().start[0]);
+        s.bar[1] = Some(skill);
         let a = w.join_avatar(&s, AT.0, AT.1).unwrap();
         Self { w, slot: a }
     }

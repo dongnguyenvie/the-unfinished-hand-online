@@ -16,8 +16,8 @@ use rb_sim_netcode::zone::{
     ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_CODEX_WORDS,
     GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction,
     JOURNAL_WORDS, MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE,
-    ProgressAction, PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS,
-    ZoneClient,
+    ProgressAction, PvpAction, TALLIES_ON, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT,
+    ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, ChatLoc, InputFrame, MsgTag,
@@ -28,6 +28,7 @@ use rb_sim_world::zone::LOADOUTS;
 use rb_sim_world::zone::systems::flood::INK_CHESTS_MAX;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
+use rb_sim_world::zone::systems::tally::TALLY_SLOTS;
 use rb_sim_world::zone::terrain::path::PathFinder;
 use wasm_bindgen::prelude::*;
 
@@ -90,8 +91,11 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// (`ZONE_QUEST_WORDS` each), then per nemesis (§14.10) `[monster | wire id << 16, level |
 /// first name << 8 | second name << 16]` (monster `0xFFFF` for none, wire id `0xFFFF` while it
 /// is away), then the ink flood here (§14.11): `[end tick (0: none), ink | opened << 16 |
-/// chests << 24]` and per chest `[x | z << 16]` (half metres, signed).
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
+/// chests << 24]` and per chest `[x | z << 16]` (half metres, signed), then the tally (§15.14): its own
+/// entries and those on the avatar, `[own | on it << 8]` how many, then a word each, `[wire id | count
+/// << 16 | kinds << 24 | fading << 31]`.
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
+const ZONE_OWNER_TALLY: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
 const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
 const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
 const ZONE_OWNER_COMPANION: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
@@ -368,6 +372,15 @@ impl ZoneSim {
         w[1] = u32::from(f.ink) | (u32::from(f.opened) << 16) | (u32::from(f.chests) << 24);
         for (out, &(x, z)) in w[2..].iter_mut().zip(&f.at) {
             *out = u32::from(x as u16) | (u32::from(z as u16) << 16);
+        }
+        let t = &o.tallies;
+        let w = &mut self.owner[ZONE_OWNER_TALLY as usize..];
+        w[0] = u32::from(t.mine_len) | (u32::from(t.on_me_len) << 8);
+        for (out, e) in w[1..].iter_mut().zip(t.mine.iter().chain(&t.on_me)) {
+            *out = u32::from(e.id)
+                | (u32::from(e.count) << 16)
+                | (u32::from(e.kinds) << 24)
+                | (u32::from(e.fading) << 31);
         }
     }
 
