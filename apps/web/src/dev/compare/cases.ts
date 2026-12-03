@@ -99,7 +99,6 @@ export const VARIETY = [
   'pourer',
   'gilt_kite',
   'blot_grandmother',
-  'colossus',
   'rasp_mother',
   'pumice_gutter',
   'study_flood',
@@ -112,7 +111,7 @@ export const VARIETY = [
   'draftbow',
 ] as const;
 /** Bosses among them (drawn at rank 2, the rest common). */
-const BOSSES: ReadonlySet<string> = new Set(['colossus', 'last_frame', 'old_hog', 'undermarker']);
+const BOSSES: ReadonlySet<string> = new Set(['last_frame', 'old_hog', 'undermarker']);
 
 const DEFAULT_PITCH = 0.8;
 const DEFAULT_YAW = Math.PI * 0.25;
@@ -212,12 +211,12 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
     if (full || k === 0 || k === 4)
       turn('drop', 'drop', { entity: 'drop', extra: k }, full ? all : [0], [DISTANCES[0]]);
   });
-  for (const a of full ? VARIETY : (['mantlet', 'colossus', 'gall', 'wickmoth'] as const))
+  for (const a of full ? VARIETY : (['mantlet', 'last_frame', 'gall', 'wickmoth'] as const))
     turn('creature', a, { rank: BOSSES.has(a) ? 2 : 0 }, full ? all : sparse, [DISTANCES[1]]);
   for (const pose of ['walk', 'attack'] as const)
     for (const a of full
       ? [...CRITTERS, ...PETS, ...VARIETY]
-      : (['sproutling', 'bristlehog', 'shellsnap', 'blotmastiff', 'colossus'] as const))
+      : (['sproutling', 'bristlehog', 'shellsnap', 'blotmastiff', 'last_frame'] as const))
       creature(`pose-${pose}-${a}`, 'pose', { archetype: a, pose, rank: BOSSES.has(a) ? 2 : 0 }, 1, DISTANCES[0]);
   // The play range (full): the default camera (15.5 m), 24 m and the zoom's far end (42 m), standing, walking and
   // attacking, kits 0, 1, 4 and 6 and two creatures.

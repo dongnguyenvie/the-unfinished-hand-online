@@ -60,10 +60,6 @@ interface Host {
   warmExtra: Program[];
   warmProgram(p: Program): boolean;
 }
-interface Bound {
-  boundY: number;
-  boundR: number;
-}
 interface Cells {
   dropArchetype(archetype: string): void;
 }
@@ -257,13 +253,6 @@ export class MeshFigureSwitch {
   private turnOn(e: Entry): void {
     const set = this.set!;
     for (const p of e.passes) set.addPass(p);
-    // Meshes of their own (baked/mesh-def.ts) may reach further than the raymarched figure they replace: what culls the
-    // figure and sizes its cell reads the archetype's bound. The raymarched program keeps the one it was made with.
-    const def = ARCHETYPES.get(e.archetype) as { mesh?: Bound } & Bound;
-    if (def?.mesh) {
-      def.boundY = def.mesh.boundY;
-      def.boundR = def.mesh.boundR;
-    }
     e.state = 'on';
     if (!this.overridden) this.frame.meshFigures = set;
     this.cells.dropArchetype(e.archetype);

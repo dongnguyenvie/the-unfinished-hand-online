@@ -467,6 +467,39 @@ uniforms and the hulls at level 1, the median of 6 rounds:
 Raymarched → meshes. The meshes were lighter in the whole frame and in the entity pass in every round. The machine ran other work beside it. Files: 133 kB
 (`.glb`) and 48 kB (clips) raw. **Not measured:** a phone, the Radeon 780M, phone size, the cost of the new marks.
 
+### The Ink-Horned Warden in the Colossus' place (2026-12-03)
+
+The same boss' new figure (4,716 triangles at level 0, 1,926 at level 1) against the figure of the table above, both as meshes: main c35f0e0f and
+the Warden's branch on it, so before the four monsters. The same machine and command with `--graphics=high` and `low`, desktop size and `--phone`, the
+median of 6 rounds. Colossus → Warden:
+
+| Graphics, size | Motion | Whole frame, ms | Entity pass, GPU ms |
+| --- | --- | --- | --- |
+| High, desktop | run | 10.23 → 12.35 | 2.83 → 2.59 |
+| High, desktop | stand | 9.90 → 12.10 | 2.76 → 2.39 |
+| High, phone | run | 5.84 → 5.35 | 3.17 → 2.74 |
+| High, phone | stand | 6.28 → 4.14 | 2.96 → 2.86 |
+| Low, desktop | run | 4.18 → 3.63 | 3.09 → 2.55 |
+| Low, desktop | stand | 3.95 → 5.29 | 2.67 → 2.30 |
+| Low, phone | run | 1.43 → 1.22 | 1.54 → 1.70 |
+| Low, phone | stand | 1.30 → 1.31 | 1.67 → 1.69 |
+
+High at desktop size twice more, 8 rounds each, the order turned about:
+
+| Repeat | Motion | Whole frame, ms | Entity pass, GPU ms |
+| --- | --- | --- | --- |
+| 1 | run | 11.94 → 10.49 | 3.33 → 2.21 |
+| 1 | stand | 10.59 → 11.71 | 2.93 → 2.38 |
+| 2 | run | 11.68 → 7.19 | 3.23 → 2.18 |
+| 2 | stand | 11.77 → 7.33 | 3.07 → 2.04 |
+
+- **The entity pass** is lighter for the Warden at every desktop and High size, and level to 0.16 ms dearer at Low and phone size.
+- **The whole frame does not settle it.** It moved by several ms between two runs of the same code: in the first High run even the smudge, which
+  costs next to nothing, took 11.5 ms. Other work may have run beside the last repeats. The Warden was slower in both motions of the first High
+  run, standing in repeat 1 and standing at Low and desktop size, and faster or level in the other eight.
+
+Files: 159 kB (`.glb`) and 72 kB (clips) raw. **Not measured:** a real phone, the Radeon 780M, `pnpm perf:bench`, the cost of the marks on the ground.
+
 ### Lighter creature bakes, and the M4 (2026-12-03)
 
 Today's shapes baked again within a triangle budget ([decisions](decisions.md#lighter-bakes-for-the-creatures-over-their-triangle-budget-issue-338-2026-12-03)),

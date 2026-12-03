@@ -66,13 +66,12 @@ const VARIETY = [
   'lantern_mother',
   'gall',
   'pourer',
-  'colossus',
   'pumice_gutter',
   'study_road',
   'study_pumice',
   'draftbow',
 ];
-const BOSSES = new Set(['colossus', 'old_hog']);
+const BOSSES = new Set(['old_hog']);
 const specs = [];
 const add = (id, c, i, d) =>
   specs.push({

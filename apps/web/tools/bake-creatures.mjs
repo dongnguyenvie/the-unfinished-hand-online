@@ -83,12 +83,12 @@ const ORDINARY = new Set(
 );
 /**
  * The triangles a whole figure may have at level 0 and level 1.
- * The colossus has none: a new model replaces it (issue 338). The drops and the arrow are small as they are.
+ * The drops and the arrow are small as they are.
  */
 function budgetOf({ name, family }) {
   if (args.budget) return args.budget.split(',').map(Number);
   if (ORDINARY.has(name)) return [3000, 800];
-  return family === 'variety' && name !== 'colossus' ? [6000, 2000] : [Infinity, Infinity];
+  return family === 'variety' ? [6000, 2000] : [Infinity, Infinity];
 }
 
 const VERTEX_FLOATS = 12;

@@ -564,7 +564,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const infoAskedAt = new Float64Array(N);
   const impact = new ZoneImpact(view, plates, slots, slotKind);
   const moves = new MonsterMoves(view.fx, view.world, N);
-  moves.colossus.onKiln = (x, z, seconds) => sound.hazard(x, z, seconds);
+  moves.hornedWarden.onInkBurn = (x, z, seconds) => sound.hazard(x, z, seconds);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** Bodies the sim has let go of before their end was over (strike-moves.ts): nobody's slot, drawn and nothing else. */
@@ -704,16 +704,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** Slot `slot` goes to somebody else or out of view: the figure in it, if it is in the middle of its end, is kept. */
   const keepBody = (slot: number): void => {
     const e = slots[slot];
-    if (!e || !moves.strikes.dying(slot)) return;
+    const since = moves.deadFor(slot);
+    if (!e || since < 0) return;
     const free = bodies.indexOf(null);
     if (free >= 0) {
       bodies[free] = e;
-      bodyDead[free] = moves.strikes.deadFor(slot);
+      bodyDead[free] = since;
       entityToSlot.delete(e);
       slots[slot] = null;
       slotEntity[slot] = null;
     }
-    moves.strikes.forget(slot);
+    moves.forget(slot);
   };
 
   const applyLookAndColors = (

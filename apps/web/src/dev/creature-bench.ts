@@ -61,7 +61,7 @@ const ALL: { id: string; rank: number }[] = [
   { id: 'hatchbeetle', rank: 0 },
   { id: 'shellsnap', rank: 0 },
   { id: 'gall', rank: 0 },
-  { id: 'colossus', rank: 2 },
+  { id: 'last_frame', rank: 2 },
   { id: 'wisp', rank: 0 },
   { id: 'smudgemoth', rank: 0 },
   { id: 'wickmoth', rank: 0 },
@@ -73,6 +73,7 @@ const DRAWN: { id: string; rank: number }[] = [
   { id: 'charcoal_hound', rank: 0 },
   { id: 'lock_box', rank: 0 },
   { id: 'blot_ogre', rank: 0 },
+  { id: 'colossus', rank: 2 },
 ];
 /** `?only=<archetype>&scale=<n>` (cost): nothing but that creature, no hero, at its scale in the game. */
 const only = params.get('only');
@@ -541,7 +542,7 @@ async function look(view: any, ids: string[]): Promise<unknown> {
     { id: 'humanoid', rank: 0 },
     { id: 'bristlehog', rank: 0 },
     { id: 'blotmastiff', rank: 0 },
-    { id: 'colossus', rank: 2 },
+    { id: 'last_frame', rank: 2 },
   ];
   const entities = cast.map((c, i) => {
     const e = c.id === 'humanoid' ? mod.makeEntity('player', 'humanoid') : mod.makeEntity('monster', c.id);

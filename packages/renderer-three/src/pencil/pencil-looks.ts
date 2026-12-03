@@ -1,6 +1,7 @@
 // Colours and sizes of the figures, from procedural-rpg src/game/content/{looks,monsters}.ts, classes/*.ts and
 // src/game/systems/spawner.ts (MIT, THIRD_PARTY_NOTICES.md). Only the look lives here; stats belong to the game.
 import type { Pencils, Vec3 } from './pencil-types';
+import { ARCHETYPES } from './vendor/gfx/passes/entities.js';
 
 type Rgb = readonly [number, number, number];
 const pen = (c: Rgb): Vec3 => [c[0] / 255, c[1] / 255, c[2] / 255];
@@ -249,7 +250,7 @@ export const CREATURES: Record<string, CreatureLook> = {
 /** One generated `MONSTER_LOOK` row (content-ids.ts): archetype, scale, radius, height, stride, glow (1), three pencils. */
 export type MonsterLookRow = readonly [string, number, number, number, number, number, Rgb, Rgb, Rgb];
 
-/** The look of a monster from its generated row. Built once per content table, never per frame. */
+/** The look of a monster from its generated row; an archetype's own pencils (baked/horned-warden.ts) go before the row's. Built once per content table, never per frame. */
 export const creatureFromRow = (id: string, r: MonsterLookRow): CreatureLook => ({
   id,
   name: id,
@@ -259,7 +260,7 @@ export const creatureFromRow = (id: string, r: MonsterLookRow): CreatureLook => 
   height: r[3],
   stride: r[4],
   glow: r[5] === 1,
-  pencils: pens(r[6], r[7], r[8]),
+  pencils: (ARCHETYPES.get(r[0]) as { pencils?: Pencils } | undefined)?.pencils ?? pens(r[6], r[7], r[8]),
 });
 
 /** Archetypes that hover: their shadow caster and their contact light ride higher (bosses.md). */

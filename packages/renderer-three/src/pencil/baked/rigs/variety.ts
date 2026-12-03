@@ -45,7 +45,6 @@ const FIGURES: readonly { id: string; legs?: Legs }[] = [
   { id: 'pourer', legs: legs2(0.22, 0.28, 0.0, 0.28, 0.09) },
   { id: 'gilt_kite' },
   { id: 'blot_grandmother' },
-  { id: 'colossus', legs: legs2(0.3, 0.95, 0.0, 0.95, 0.2) },
   { id: 'rasp_mother' },
   { id: 'pumice_gutter', legs: legs2(0.3, 0.3, 0.0, 0.3, 0.14) },
   { id: 'study_flood' },
@@ -95,13 +94,6 @@ const ARMS: Record<string, Arm> = {
     hand: 'vec3(0.98, 1.05 + LUNGE * 1.3, 0.3 + LUNGE * 1.3 * 0.4)',
     arm: 'sdCapsule(M, A, B, 0.09)',
     piece: 'length(M - B - vec3(0.0, -0.13, 0.04)) - 0.15',
-  },
-  colossus: {
-    sides: 'both',
-    a: [0.58, 1.75, 0],
-    hand: 'vec3(0.76, 1.0 + LUNGE * 2.0, 0.18 + LUNGE * 2.0 * 0.5)',
-    arm: 'sdCapsule(M, A, B, 0.17)',
-    piece: 'length(M - B - vec3(0.02, -0.22, 0.12)) - 0.27',
   },
   inkwell: {
     sides: 'both',

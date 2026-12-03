@@ -362,7 +362,7 @@ the bell rings (a `plates`-like answer, format gap E4: a `quiz` table of questio
 
 **Weekly, Saturday 13:00 UTC, 30 minutes.** The overdraw throws a horde at Sepia's **Cinder Wall** (`ow:-2:-1`). Every
 Studio defends (the one event where the Studios' banners fly together), on three gates and the wall-walk. Ends with
-the **Overdrawn Colossus** at the main gate.
+the **Ink-Horned Warden** at the main gate.
 
 - **Levels:** 40+ (scaled to 45–70 for rewards; Dog-Ears players get Dog-Ears materials). **Entry:** open world.
 - **Rewards:** tiers by score: xp_pct 0.10/0.15/0.20 (a weekly; inside the band's sum), a rare roll, a legendary

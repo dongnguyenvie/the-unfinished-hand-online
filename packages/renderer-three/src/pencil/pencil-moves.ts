@@ -1,9 +1,9 @@
 // The Bristlehog's moves as they are drawn (docs/content/skill-effects.md §4.6): its charge is a quill roll, its slam a
 // quill burst. The wire says when a special begins, how long it winds up and when a charge ended winded;
 // the rest is read from the figure itself, so everything starts at its body, follows its speed and stops where it stops.
-// The Colossus' moves are in colossus-moves.ts and those of the four clip monsters in strike-moves.ts; this hands them on.
+// The Ink-Horned Warden's moves are in horned-warden-moves.ts and those of the four clip monsters in strike-moves.ts; this hands them on.
 // It only draws: nothing here reaches the sim. Every record is made in the constructor, so a frame allocates nothing.
-import { ColossusMoves, isColossus } from './colossus-moves';
+import { HornedWardenMoves, isHornedWarden } from './horned-warden-moves';
 import {
   ACTION_SPECIAL,
   GRACE,
@@ -82,7 +82,7 @@ export interface MoveGround {
 const isHog = (e: PencilEntity): boolean => e.archetype === 'bristlehog';
 
 export class MonsterMoves {
-  readonly colossus: ColossusMoves;
+  readonly hornedWarden: HornedWardenMoves;
   readonly strikes: StrikeMoves;
   private readonly moves: Move[] = [];
   // The latest Telegraph: a Special event follows its own in the same tick.
@@ -99,7 +99,7 @@ export class MonsterMoves {
     private readonly ground: MoveGround,
     slots: number,
   ) {
-    this.colossus = new ColossusMoves(fx);
+    this.hornedWarden = new HornedWardenMoves(fx);
     this.strikes = new StrikeMoves(fx, slots);
     for (let i = 0; i < slots; i++) {
       this.moves.push({
@@ -137,8 +137,8 @@ export class MonsterMoves {
   special(slot: number, e: PencilEntity | null, kind: number): void {
     const m = this.moves[slot];
     if (!m || !e || this.warnOf !== slot) return;
-    if (isColossus(e)) {
-      this.colossus.special(slot, e, kind, this.warnX, this.warnZ, this.warnReach, this.warnS, this.warnLength);
+    if (isHornedWarden(e)) {
+      this.hornedWarden.special(slot, e, kind, this.warnX, this.warnZ, this.warnReach, this.warnS, this.warnLength);
       return;
     }
     if (isStriker(e)) {
@@ -168,7 +168,7 @@ export class MonsterMoves {
   /** A charge of monster `slot` ended winded (a Miss event). */
   winded(slot: number, e: PencilEntity | null): void {
     const m = this.moves[slot];
-    if (e && isColossus(e)) this.colossus.winded(slot);
+    if (e && isHornedWarden(e)) this.hornedWarden.winded(slot);
     if (!m || !e || !isHog(e)) return;
     m.winded = true;
     // Its run is over on the picture already, or was never seen.
@@ -179,14 +179,19 @@ export class MonsterMoves {
   forget(slot: number): void {
     const m = this.moves[slot];
     if (m) m.stage = REST;
-    this.colossus.forget(slot);
+    this.hornedWarden.forget(slot);
     this.strikes.forget(slot);
+  }
+
+  /** Seconds since the end of the monster of `slot` began, while it is in it: the figure is still wanted. Else -1. */
+  deadFor(slot: number): number {
+    return this.strikes.dying(slot) ? this.strikes.deadFor(slot) : this.hornedWarden.deadFor(slot);
   }
 
   /** Monster `slot` this frame, placed and with the wire's action and its health (0 to 1): draws its move, poses it. */
   frame(slot: number, e: PencilEntity, dt: number, hp: number): void {
-    if (isColossus(e)) {
-      this.colossus.frame(slot, e, dt, hp);
+    if (isHornedWarden(e)) {
+      this.hornedWarden.frame(slot, e, dt, hp);
       return;
     }
     if (isStriker(e)) {

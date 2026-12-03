@@ -4,7 +4,7 @@
 //   <out>/<name>.glb         the model in P3's form: a node a part and level, quantized, EXT_meshopt_compression
 //   <out>/<name>.clips.bin   its motion, ready to fill a texture (below)
 //   <stats>/<name>.blend     the same for people, and <stats>/monsters.json, the numbers
-// Both shipped files are the same bytes on every run. No network, no downloads: extract.py and extract_golem.py made the sources once.
+// Both shipped files are the same bytes on every run. No network, no downloads: extract.py and extract_warden.py made the sources once.
 //
 // <name>.clips.bin, little-endian: u32 magic "BWC1" (0x31435742), u32 header bytes, the header (JSON, UTF-8, padded with spaces to 4), then
 // `width * height` RGBA half floats (Uint16), the rows of an RGBA16F texture from the top: texImage2D(TEXTURE_2D, 0, RGBA16F, width, height, 0,
@@ -33,7 +33,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const names = args.only
   ? args.only.split(',')
-  : ['overdrawn_colossus', 'plumb_knight', 'charcoal_hound', 'lock_box', 'blot_ogre'];
+  : ['ink_horned_warden', 'plumb_knight', 'charcoal_hound', 'lock_box', 'blot_ogre'];
 const out = resolve(args.out ?? join(here, '../../src/assets/models'));
 const stats = resolve(args.stats ?? join(here, '../../../../.local/bake-monsters'));
 const blender =
@@ -42,6 +42,8 @@ const blender =
 /** Level 0's error (metres, P3's), and how far a skin may go to reach its part's triangle count (level 1's, and level 0's where the builder gives one). */
 const ERROR0 = 0.0015;
 const ERROR1 = 0.05;
+/** By model, where it may go another way: level 0's (for a part whose builder gives it a triangle count there too) and level 1's. */
+const ERRORS = { ink_horned_warden: [0.035, 0.07] };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (u, w) => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
@@ -87,8 +89,8 @@ function vertices(points, tris) {
   return { vertices: v, indices: Uint16Array.from(order) };
 }
 
-/** A part's two levels. */
-function levels(p) {
+/** A part's two levels; `error0` and `error1` are the metres its skin may go to reach its triangle counts. */
+function levels(p, [error0, error1]) {
   const ids = new Map();
   const points = [];
   const weld = [];
@@ -115,7 +117,7 @@ function levels(p) {
       Uint32Array.from(tris.flatMap((t) => t.slice(0, 3))),
       P,
       3,
-      target * 3,
+      Math.min(target, tris.length) * 3,
       error,
       ['ErrorAbsolute', ...(target ? ['Prune'] : [])],
     );
@@ -148,8 +150,8 @@ function levels(p) {
     return made;
   };
   return [
-    vertices(points, [...simplify([...sets[2], ...sets[3]], p.level0, p.level0 ? ERROR1 : ERROR0), ...sets[0]]),
-    vertices(points, [...simplify(sets[2], p.level1, ERROR1), ...sets[1]]),
+    vertices(points, [...simplify([...sets[2], ...sets[3]], p.level0, p.level0 ? error0 : ERROR0), ...sets[0]]),
+    vertices(points, [...simplify(sets[2], p.level1, error1), ...sets[1]]),
   ];
 }
 
@@ -207,7 +209,7 @@ try {
     const model = { archetype: name, look: '', shapeHash, parts: [] };
     const n = { parts: m.parts.length, triangles: [0, 0], vertices: [0, 0] };
     for (const p of m.parts)
-      levels(p).forEach((l, lod) => {
+      levels(p, ERRORS[name] ?? [ERROR1, ERROR1]).forEach((l, lod) => {
         if (!l.indices.length) return;
         n.triangles[lod] += l.indices.length / 3;
         n.vertices[lod] += l.vertices.length / F;
