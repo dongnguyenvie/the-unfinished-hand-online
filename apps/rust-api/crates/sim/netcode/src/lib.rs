@@ -41,7 +41,7 @@ pub use timeline::TickTimeline;
 pub const NET_PROTO_VERSION: u16 = 1;
 
 /// Hand-maintained: changes with every layout change of §4 (checked by golden vectors in T1).
-pub const WIRE_FINGERPRINT: u64 = 0x7262_6e65_7401_0004;
+pub const WIRE_FINGERPRINT: u64 = 0x7262_6e65_7401_0003;
 
 /// The `Hello.fingerprint`: render contract, wire layout and gameplay rules. Two builds that
 /// differ in any of them never share a room.

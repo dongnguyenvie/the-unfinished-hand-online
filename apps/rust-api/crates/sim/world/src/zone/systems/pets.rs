@@ -182,6 +182,10 @@ pub struct Soldier {
     pub burst: f32,
     /// Kept past its fade timer by `StatId::SoldiersHold`.
     pub held: bool,
+    /// Drafted by `eraseSketch` (Drawn Over): counts against `eraseSketchCap` and yields no ink
+    /// if erased.
+    pub drawn_over: bool,
+    pub no_erase_ink: bool,
 }
 
 impl Soldier {
@@ -198,6 +202,8 @@ impl Soldier {
             slow_dur: 0.0,
             burst: 0.0,
             held: false,
+            drawn_over: false,
+            no_erase_ink: false,
         }
     }
 }
@@ -364,10 +370,21 @@ pub struct PetOwner {
     pub formation: formations::Formation,
     /// Extra life share for melee soldiers in Wall formation.
     pub wall_tough: f32,
+    /// Anchored Wall center `(cx, cz, ux, uz)` when `wallAnchor > 0`.
+    pub wall_anchor: Option<(f32, f32, f32, f32)>,
+    /// Break distance for an anchored Wall (`0`: never).
+    pub wall_break: f32,
+    /// Cooldown left until Wall formation can taunt again.
+    pub wall_taunt_cd: f32,
     /// Shared fire interval (seconds) for ranged soldiers in Volley formation.
     pub volley_every: f32,
     /// Countdown to the next Volley shot.
     pub volley_t: f32,
+    /// Volley targets the owner's last struck foe (`focus`).
+    pub volley_focus: bool,
+    /// Life share each Volley shot costs an archer, floored at `volley_min`.
+    pub volley_cost: f32,
+    pub volley_min: f32,
 }
 
 impl PetOwner {
@@ -407,8 +424,14 @@ impl PetOwner {
         wanted: None,
         formation: formations::Formation::None,
         wall_tough: 0.0,
+        wall_anchor: None,
+        wall_break: 0.0,
+        wall_taunt_cd: 0.0,
         volley_every: 0.0,
         volley_t: 0.0,
+        volley_focus: false,
+        volley_cost: 0.0,
+        volley_min: 0.0,
     };
 }
 
