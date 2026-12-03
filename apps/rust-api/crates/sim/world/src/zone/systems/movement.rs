@@ -6,9 +6,7 @@
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
-use crate::zone::systems::{
-    behaviors, combat, monster_ref_live, mounts, run_cast, skills, status,
-};
+use crate::zone::systems::{behaviors, combat, monster_ref_live, mounts, run_cast, skills, status};
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
 

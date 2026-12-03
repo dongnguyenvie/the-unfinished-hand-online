@@ -308,6 +308,11 @@ The stats `barrierAdds` (Barriers add up to this share of max life and do not ti
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
 do not lapse) and `tallyMove` (the entry of a foe that dies moves to the nearest within this) are for key passives.
 
+**Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
+just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),
+and faces its aim. On a skill it is a number: `"cast_run": 0.85`. On a status it is `"cast_run": { "share": 1, "tag": "ranged" }`: whoever
+holds it casts every skill with `tag` (any skill without one) at that share. The highest share counts, read when the cast starts.
+
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
 attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk?, pool?, fade?, weapon_share? }` (text

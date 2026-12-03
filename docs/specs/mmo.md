@@ -1084,6 +1084,11 @@ which the encoder already is.
   for the next local step, so the same tick's `OwnerState` (sent after the delta) is in. Not predicted: the tick a
   pursuit starts (the server applies the click when it arrives) and the death of its target. Each costs one
   smoothed correction at most.
+- **Casting while running** (`run_cast`, §15.14): `OwnerState` names the share and the last tick of the slow once, when the
+  cast starts, and the replay walks exactly those ticks at it (`RunCast::slow_at`), so the end is on time on both sides. The start
+  is learned a round trip late. What that can cost (10 ticks of the missing share, 0.5 units at most) is added to the error the
+  prediction lives with, from the cast to 10 ticks after it, and closes a tenth a reconcile. The own hero also takes the
+  server's facing then. `SLOWED` is only the 20 % of every other cast.
 - The client never predicts damage, loot, inventory or quests.
 
 ### 9.4 Wasm and engine
@@ -2651,12 +2656,19 @@ are not blows), stops monster missiles and drains the resource. It ends in its s
 tap once its free time is over or used, and on another cast or an evade. A stun or death ends it without one. Basic attacks wait
 while it holds. Walking is free, and turning turns the front. Players get the shove's own damage, never what was soaked.
 
+**Casting while running** (`systems/run_cast.rs`, P5): a skill's `cast_run`, or that of a status the caster holds, is the share of the run
+speed the stick walk keeps during the wind-up, in place of 20 %. The share and the number of slowed ticks are fixed when the cast
+starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
+any way.
+
 **The wire** (`ZONE_WIRE_FINGERPRINT` …0020, no new message):
 
 | What | To whom | Bytes |
 |---|---|---|
 | Tally | its writer, and the highest 4 entries on a player to that player: at the end of the `PURSUIT` section of `OwnerState` | 1 when nothing is written, and 3 an entry (wire id 13 bits, kinds 3, count 7, fading 1), so 29 more at most. Sent when one changes. The time is not sent: `fading` is set under 2 s |
 | Mark | every client within 64 m of its start, whoever the owner is: event 50 `Placed` | 22 (28 when it is the tick's only event) when laid or taken up, and again every 2 s while it lies (11 B/s), for who comes near and for a lost frame |
+
+| Running cast | its caster: after the tally in `PURSUIT` | 1 when none runs, 2 while one does (`percent u8 · ticks left u8`). The section is sent when a cast starts whose share or end is new, 15 bytes with the header (`ZONE_WIRE_FINGERPRINT` …0021) |
 
 A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
