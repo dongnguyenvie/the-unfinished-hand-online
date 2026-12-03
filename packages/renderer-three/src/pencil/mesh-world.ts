@@ -36,6 +36,7 @@ interface Host {
   /** True once the mesh world's programs are linked, with the low pencil or without. */
   linkedWorld(meshProps: unknown, low: boolean): boolean;
   low: boolean;
+  wantsLow(): boolean;
   useMeshProps(on: boolean): void;
   worldPass: { program(q: string): unknown; ready(p: unknown): boolean };
   warmWorld(alt: unknown, meshProps: unknown): void;
@@ -154,14 +155,14 @@ export class MeshWorldSwitch {
     const h = this.host,
       was = h.worldAlt;
     h.worldAlt = this.terrain;
-    const linked = h.linkedWorld(this.props, h.quality === 'low');
+    const linked = h.linkedWorld(this.props, h.wantsLow());
     h.worldAlt = was;
     return linked;
   }
 
   private anyFailed(): boolean {
     const q = this.host.quality,
-      low = q === 'low';
+      low = this.host.wantsLow();
     return this.terrain!.failed(low) || this.props!.warm(q, true, low).failed !== null;
   }
 
@@ -187,7 +188,9 @@ export class MeshWorldSwitch {
     this.set(t, p);
     this.state = t && p ? 'on' : 'off';
     const q = this.host.quality;
-    while (t ? !this.host.linkedWorld(p ? this.props : null, p && q === 'low') : p && !this.props!.warm(q).poll()) {
+    while (
+      t ? !this.host.linkedWorld(p ? this.props : null, p && this.host.wantsLow()) : p && !this.props!.warm(q).poll()
+    ) {
       if (this.anyFailed()) throw new Error('a program of the mesh world failed');
       await pause(25);
     }

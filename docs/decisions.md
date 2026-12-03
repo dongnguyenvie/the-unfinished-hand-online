@@ -1,5 +1,37 @@
 # Decisions
 
+## Graphics Low on the mesh world: the low pencil, and no vertex uploads (issue 338, 2026-12-03)
+
+With the mesh world on, Graphics Low was slower than the raymarched Low standing still, and at a phone's size in every one
+of 14 places, standing and running. It is now faster in all of them. Numbers:
+[performance](performance.md#graphics-low-on-the-mesh-world-issue-338-2026-12-03). The switch stays off.
+
+- **Measured first.** The mesh path's fixed cost was neither triangles nor shading: filling a vertex buffer in the frame
+  that draws from it costs about 0.35 ms on ANGLE D3D11, whatever is in it, and a dungeon with one prop in view paid it in
+  full. Of the shading, the strokes of the final pass were the largest part (0.6 to 0.8 ms of 1.0 to 1.3).
+- **No vertex uploads, at every quality.** Every loaded prop is a row of a texture (`uProps`), filled when its chunk comes; a
+  frame sends only the numbers of the instances to draw, as uniforms, and the ground's patches are uniforms too.
+  Instanced vertex attributes are gone from both passes. High and Medium gain from it as well, with the same picture.
+- **The low pencil** (`pencil/low-pencil.js`, the define `LOW_PENCIL`) is a second form of the five programs that shade the
+  world: the ground, the sky, the props and the two final passes. It is compiled only for the Graphics setting Low, instead of
+  the others, so the cold start gets shorter. What it changes:
+  - *Noise from a texture.* `vnoise` and `vnoise3` read a 256 x 256 grid of random values (128 kB, made at load from the
+    shader's own hash), and the texture's filter does the mix: one fetch for four hashes. The strokes, their
+    pressure, the paper's tooth and grain are the same code as before on that noise, at the same place on the paper, so
+    they cannot swim or tile in another way than today's. No mipmaps: the strokes already choose their size by distance (`pencilLod`).
+  - *The two shade lays in one* (`pencilShade`): they shared all but their last lines.
+  - *Smaller targets*: 24 bytes a pixel for the world's four outputs and 4 for the ink's, where it was 48 and 8. The strokes'
+    place (`sheet`) stays in 32 bits: with halves, dotted bands ran across sand and sea. They are told not to be read back before a whole frame, for a tile-based GPU.
+  - *Less for each pixel*: 6 taps of the shadow map of 12, 3 halvings of the ground's last step of 5, the figures' two shadow loops in one,
+    and the props in one pass without the depth pass before it.
+- **Only for the setting Low, not for Auto** at its low quality (`Renderer.wantsLow`). Auto may reach that in play, and the change builds programs
+  and moves the patches on the foliage. Changing the setting keeps the form that was drawing until all of the other's programs are
+  linked.
+- **A rebuild of the shadow map draws only what its quarter holds**, patches and props, not everything four times.
+- **Tried and dropped**, as they did not pay: coarser prop levels, even 9 times the error (0 to 5 %); one shade lay (2 %, and the shade looked
+  flat); a discard of the depth on this GPU (none; the base has it for tiled ones); filling the instance buffer ahead of the passes or with a new store (none).
+- **Precision:** only the noise texture is `mediump`. A PC does not show what 16 bits do to the rest, and positions, time and noise coordinates need 32.
+
 ## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
 
 The mesh figures' visible differences left by the outline from the silhouette (below), behind the same debug flag; the

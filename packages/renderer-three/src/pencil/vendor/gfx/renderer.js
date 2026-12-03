@@ -156,7 +156,7 @@ export class Renderer {
     if (!opts.noWorld) this.worldPass.program(this.quality);
     // brushwild-online (issue 338): the mesh world's Graphics Low draws its strokes from a noise texture (low-pencil.js).
     this.noise = noiseTexture(gl);
-    this.post.start(!!opts.noWorld && this.quality === 'low');
+    this.post.start(!!opts.noWorld && this.wantsLow());
     /** True while the world is drawn with the low pencil (useLow). */
     this.low = false;
     this.specs = { scene: this.targets.scene.spec, edge: this.targets.edge.spec };
@@ -484,7 +484,7 @@ export class Renderer {
   warmWorld(alt, props) {
     const f = this.frame, gl = this.gl;
     if (!f || this.lost) return;
-    const low = this.quality === 'low', was = f.meshProps, wasLow = this.low;
+    const low = this.wantsLow(), was = f.meshProps, wasLow = this.low;
     const t = new Target(gl, low ? LOW_SCENE : this.specs.scene, true);
     t.resize(64, 36);
     this.low = low;
@@ -733,7 +733,7 @@ export class Renderer {
     // no frame.
     // (issue 338) Graphics Low draws it with the low pencil once all of its programs are linked, the others without; until
     // then the form drawn before goes on.
-    const W = this.worldAlt, mp = frame.meshProps, wantLow = !!W && !!mp && this.quality === 'low';
+    const W = this.worldAlt, mp = frame.meshProps, wantLow = !!W && !!mp && this.wantsLow();
     if (wantLow !== this.low && (!W || this.linkedWorld(mp, wantLow))) this.useLow(wantLow);
     const alt = W && this.linkedWorld(mp, this.low) ? W : null;
     const mesh = frame.meshProps && (alt || !this.worldAlt) ? frame.meshProps : null, H = this.held;
@@ -779,6 +779,14 @@ export class Renderer {
     } else this.endTiming();
     if (probe) this.probeEnd(probeAt);
     this.framesDrawn++;
+  }
+
+  /**
+   * brushwild-online (issue 338): the mesh world is to be drawn with the low pencil: the Graphics setting Low. Not 'auto' at
+   * its low quality, which it may reach in play: the change builds programs and moves the patches on the foliage.
+   */
+  wantsLow() {
+    return this.graphics === 'low';
   }
 
   /**
