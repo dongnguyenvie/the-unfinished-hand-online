@@ -349,6 +349,7 @@ skill_keys! {
     wall_taunt_every => "wallTauntEvery", wall_break => "wallBreak",
     volley_every => "volleyEvery", volley_focus => "volleyFocus", volley_cost => "volleyCost",
     volley_min => "volleyMin",
+    formation_haste => "formationHaste",
     erase => "erase", erase_gen => "eraseGen", erase_sketch => "eraseSketch",
     erase_sketch_cap => "eraseSketchCap", erase_heal => "eraseHeal",
     // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier

@@ -935,5 +935,56 @@
   },
   {
     "id": "crossStay"
+  },
+  {
+    "id": "formation"
+  },
+  {
+    "id": "formationHaste"
+  },
+  {
+    "id": "wallTough"
+  },
+  {
+    "id": "wallAnchor"
+  },
+  {
+    "id": "wallBreak"
+  },
+  {
+    "id": "wallTaunt"
+  },
+  {
+    "id": "wallTauntDur"
+  },
+  {
+    "id": "wallTauntEvery"
+  },
+  {
+    "id": "volleyEvery"
+  },
+  {
+    "id": "volleyFocus"
+  },
+  {
+    "id": "volleyCost"
+  },
+  {
+    "id": "volleyMin"
+  },
+  {
+    "id": "erase"
+  },
+  {
+    "id": "eraseGen"
+  },
+  {
+    "id": "eraseHeal"
+  },
+  {
+    "id": "eraseSketch"
+  },
+  {
+    "id": "eraseSketchCap"
   }
 ]

@@ -388,9 +388,20 @@ fn pets(cx: &mut Ctx) {
         }
     }
     for (i, s) in db.skills.rows().iter().enumerate() {
+        // A command with `eraseSketch` names the soldier it draws over a kill.
+        let draws = s.behavior == Behavior::Command
+            && db
+                .params
+                .find("eraseSketch")
+                .is_some_and(|k| s.params.get(ParamId(k as u16)).is_some());
         match (s.behavior == Behavior::Summon, s.pet) {
             (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
-            (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
+            (false, Some(pet)) if !(draws && sketch(db, pet)) => cx.err(
+                Kind::Skill,
+                i,
+                &s.key,
+                "only a `summon` skill, or a `command` that draws a sketch soldier, has a `pet`",
+            ),
             _ => {}
         }
         if let Some(escort) = s.escort {
