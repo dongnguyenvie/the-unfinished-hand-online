@@ -401,8 +401,10 @@ fn end(w: &mut ZoneWorld, r: usize, success: bool) {
             } else {
                 100
             };
+            // World events come back: their xp falls by level band like every repeatable's.
+            let xp_mul = w.db.progression.repeat_xp_mul(w.avatars.sheet[a].level);
             for rw in &t.rewards {
-                act::reward_scaled(w, a, rw, level, 0, mul_pct);
+                act::reward_scaled(w, a, rw, level, 0, mul_pct, xp_mul);
             }
         }
         // An event counts as done (`quests_done`) for a member who earned a tier or saw it

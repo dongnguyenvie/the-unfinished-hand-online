@@ -199,6 +199,9 @@ pub struct ChatLogBatch {
 pub struct CharacterSocial {
     pub party_id: Option<String>,
     pub guild_id: Option<String>,
+    /// The character's academy house (§11.4), if sorted. `rb_mod_social` owns it.
+    #[serde(default)]
+    pub house: Option<u8>,
     #[serde(default)]
     pub reputation: i32,
     #[serde(default)]

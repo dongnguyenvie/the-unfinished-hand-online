@@ -52,12 +52,46 @@ fn need(n: &Need, level: u8, slot: usize) -> u16 {
         .saturating_add(by_level)
 }
 
-/// `round((base + per_need·n + per_far·far + per_level·L + def_need·def·n) · (1 + level_mul·L))`.
+/// The gold: `round(base + per_need·n + per_far·far + per_level·L + def_need·def·n)`.
 fn pay(f: &Formula, n: u16, far: f32, level: u8, def: f32) -> u32 {
     let (n, l) = (f32::from(n), f32::from(level));
-    let v = (f.base + f.per_need * n + f.per_far * far + f.per_level * l + f.def_need * def * n)
-        * (1.0 + f.level_mul * l);
+    let v = f.base + f.per_need * n + f.per_far * far + f.per_level * l + f.def_need * def * n;
     v.round().max(0.0) as u32
+}
+
+/// The xp template `b` pays a character of `level`: its share of the level times the band
+/// multiplier of repeatable xp.
+fn share(w: &ZoneWorld, b: &BountyDef, level: u8) -> u32 {
+    let p = &w.db.progression;
+    let xp = f64::from(p.xp_to_next(level)) * f64::from(b.xp_pct);
+    (xp * f64::from(p.repeat_xp_mul(level))).round().max(0.0) as u32
+}
+
+/// The xp bounty `b`, filled with `xp`, pays avatar `a` if it is handed in now: nothing once the
+/// day's paid bounties are done, and never more than the rule gives at the avatar's level (a
+/// save can hold a fill of the old, larger formula).
+pub(crate) fn xp_now(w: &ZoneWorld, a: usize, b: &BountyDef, xp: u32) -> u32 {
+    if let Some(d) = &w.db.progression.repeat_xp.board
+        && super::cond::counter(w, a, d.counter.index()) >= d.per_day
+    {
+        return 0;
+    }
+    xp.min(share(w, b, w.avatars.sheet[a].level))
+}
+
+/// `o` with the xp it pays now ([`xp_now`]), for the journal.
+pub(crate) fn shown(w: &ZoneWorld, a: usize, mut o: Offer) -> Offer {
+    if let Some(b) = w.db.bounties.get(usize::from(o.bounty)) {
+        o.fill.xp = xp_now(w, a, b, o.fill.xp);
+    }
+    o
+}
+
+/// Counts a finished bounty of avatar `a` toward the day's limit.
+pub(crate) fn count_paid(w: &mut ZoneWorld, a: usize) {
+    if let Some(d) = w.db.progression.repeat_xp.board {
+        super::act::counter_add(w, a as u16, d.counter.index(), 1);
+    }
 }
 
 /// Terrain sites matching `pick`, the `k`-th nearest to Hearthmere within its radius
@@ -127,13 +161,14 @@ fn fill(w: &ZoneWorld, a: usize, b: &BountyDef, slot: usize) -> Option<Fill> {
         target,
         site,
         need: n,
-        xp: pay(&b.xp, n, far, level, def),
+        xp: share(w, b, level),
         gold: pay(&b.gold, n, far, level, def),
     })
 }
 
 /// The board's offers for avatar `a`: slot `i` rotates `rotate[done mod len]`, else the first
-/// fallback with a target. A quest already active leaves its slot empty.
+/// fallback with a target. A quest already active leaves its slot empty. The xp is the fill's:
+/// [`shown`] applies the day's limit.
 pub(crate) fn offers(w: &ZoneWorld, a: usize) -> [Option<Offer>; BOARD_SLOTS] {
     let mut out = [None; BOARD_SLOTS];
     if a >= w.avatars.used.len() || !w.avatars.used[a] {
@@ -192,7 +227,7 @@ pub(crate) fn offers_here(w: &ZoneWorld, a: usize) -> [Option<Offer>; BOARD_SLOT
     {
         return none;
     }
-    offers(w, a).map(|o| o.filter(|o| at_board(o.quest)))
+    offers(w, a).map(|o| o.filter(|o| at_board(o.quest)).map(|o| shown(w, a, o)))
 }
 
 /// Takes the board's offer `slot`.

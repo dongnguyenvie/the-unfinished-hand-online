@@ -13,12 +13,17 @@
     "check-types": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
     "test:targets": "node --test test/target-pick.test.ts",
+    "test:npc": "node --test test/npc-pick.test.ts",
     "test:i18n": "node --test test/i18n.test.ts",
     "test:gear": "node --test test/gear-art.test.ts",
     "test:drops": "node --test test/drop-groups.test.ts test/drop-labels.test.ts",
     "test:words": "node --test test/word-page.test.ts",
     "test:share": "node --test test/chat-share.test.ts",
+    "test:chat": "node --test test/chat-send.test.ts",
     "test:settings": "node --test test/mmo-settings.test.ts",
+    "test:audio": "node --test test/audio-engine.test.ts",
+    "test:walk": "node --test test/zone-route.test.ts",
+    "test:quests": "node --test test/quest-text.test.ts",
     "test:site": "node --test test/site-rates.test.ts test/site-pages.test.ts"
   },
   "devDependencies": {

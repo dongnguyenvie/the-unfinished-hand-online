@@ -121,6 +121,18 @@
         "winded": 1.4
       }
     },
+    "near_special": {
+      "kind": "slam",
+      "every": 7,
+      "min": 0,
+      "max": 2.2,
+      "windup": 0.85,
+      "mult": 0.75,
+      "params": {
+        "r": 2.4,
+        "recover": 1.2
+      }
+    },
     "colors": [
       [74, 77, 94],
       [226, 176, 52],

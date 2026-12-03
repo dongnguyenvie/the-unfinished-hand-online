@@ -15,6 +15,7 @@ import '../vendor/gfx/glsl/lighting.js';
 import '../vendor/gfx/glsl/terrain.js';
 import '../vendor/world/props.js';
 import { glsl, registerChunk } from '../vendor/gfx/shaderlib.js';
+import '../mesh-props/pass';
 import './shadow-chunk';
 
 /** Quads along a patch's side, and its grid's vertices (17 × 17) before the skirt's (4 × 17). */
@@ -127,10 +128,11 @@ uniform int uCasterCount;
 uniform float uPen;
 uniform sampler2D uShadowMap;
 uniform vec4 uShO, uShX, uShY, uShZ;
-uniform sampler2D uDynMap;
-uniform vec4 uDyO, uDyX, uDyY, uDyZ;
-uniform vec2 uShTexel;
+uniform float uShTexel;
 uniform float uFar, uWetDepth;
+// A held frame's dirty tiles (held-frame.js): a bit a column for each row, and tiles a pixel. All set for a whole frame.
+uniform int uTiles[12];
+uniform vec2 uTileOf;
 
 #include <common>
 #include <frame>
@@ -141,6 +143,14 @@ uniform float uFar, uWetDepth;
 #include <mesh-shadow>
 #include <mesh-sea>
 
+float casterShadow(vec3 p) {
+  float s = 1.0;
+  for (int i = 0; i < MAX_CASTERS; i++) {
+    if (i >= uCasterCount) break;
+    s = min(s, sphereShadow(p, uSunDir, uCasters[i], 4.0));
+  }
+  return s;
+}
 float casterContact(vec3 p) {
   float o = 0.0;
   for (int i = 0; i < MAX_CASTERS; i++) {
@@ -164,6 +174,9 @@ void lightSurf(inout Surf s, vec3 p, vec3 N, float shadow, float ao, out float s
 }
 
 void main() {
+  // A little past the pixel's centre: a centre right on a tile's edge is the next tile's, as edge() in pass.ts has it.
+  ivec2 tile = ivec2((gl_FragCoord.xy + 0.01) * uTileOf);
+  if (((uTiles[tile.y] >> tile.x) & 1) == 0) discard;
   vec3 ro = uCamPos;
   vec3 v = vWorld - ro;
   float t = length(v);
@@ -183,8 +196,13 @@ void main() {
     a = t; fa = f;
     t += max((f + eps) * 0.5, 0.02);
   }
-  if (!below) discard;
-  if (a == t) {
+  // On a flat bed seen at a slant the steps run out before the ground: where the sea lies over it, its colour at the water's
+  // surface will do (without it the sky pass drew its stand-in for the bed, in patches along the shore).
+  float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
+  bool bed = !below && tw < 420.0 && hAt(ro.xz + rd.xz * tw) < SEA;
+  if (bed) t = max(t, tw + 0.01);
+  if (!below && !bed) discard;
+  if (a == t && !bed) {
     // Under the ground already (a skirt): back along the ray.
     a = max(t - 2.0, 0.05);
     vec3 q = ro + rd * a;
@@ -192,17 +210,17 @@ void main() {
   }
   float b = t, fb = f;
   for (int k = 0; k < 5; k++) {
+    if (bed) break;
     float m = 0.5 * (a + b);
     vec3 q = ro + rd * m;
     float fm = q.y - hAt(q.xz) - (0.0016 * m + 0.003);
     if (fm < 0.0) { b = m; fb = fm; } else { a = m; fa = fm; }
   }
-  t = clamp(a + (b - a) * fa / max(fa - fb, 1e-6), a, b);
+  if (!bed) t = clamp(a + (b - a) * fa / max(fa - fb, 1e-6), a, b);
   if (t < 0.05) discard;
   vec3 p = ro + rd * t;
   if (t > 420.0 || length(p.xz - uFocus.xz) > VIEW_DIST) discard;
 
-  float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
   bool wet = tw < t;
   // The distance over the frame's far: to the ground for the prop march (PROPS_FS), to the water's surface under it
   // too (uWetDepth) for the props' meshes, whose depth test this is (the world pass' PROP_MESH depth).
@@ -220,9 +238,9 @@ void main() {
   vec2 sheet = vec2(dot(rd, uPaperFwd), dot(rd, uPaperFwdB)) * t;
   float sh = 1.0;
   if (!faded) {
-    if (!wet) sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + N * 0.05, N, uShTexel.x, vec2(0.15, 0.45), 14.0, false);
+    if (!wet) sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + N * 0.05, N, uShTexel, vec2(0.15, 0.45), 14.0);
     gSun = cloudShadow(p.xz);
-    sh = min(sh, mapShadow(uDynMap, uDyO, uDyX, uDyY, uDyZ, p + N * 0.03, N, uShTexel.y, vec2(0.12, 0.3), 4.0, true));
+    sh = min(sh, casterShadow(p + N * 0.03));
     ao *= 1.0 - 0.55 * casterContact(p);
   }
   lightSurf(s, p, Nd, sh, ao, shade);
@@ -263,7 +281,7 @@ uniform highp sampler2D uGroundDepth;
 uniform float uFar;
 uniform sampler2D uShadowMap;
 uniform vec4 uShO, uShX, uShY, uShZ;
-uniform vec2 uShTexel;
+uniform float uShTexel;
 uniform int uZero;
 float gSnow = 0.0;
 
@@ -440,7 +458,7 @@ void main() {
       sheet = max(vec2(dot(stand, uPaperFwd), dot(stand, uPaperFwdB)), vec2(1.0));
       float sh = 1.0;
       if (!faded) {
-        sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + Ng * 0.08, Ng, uShTexel.x, vec2(0.15, 0.45), 11.0, false);
+        sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + Ng * 0.08, Ng, uShTexel, vec2(0.15, 0.45), 11.0);
         gSun = cloudShadow(p.xz);
       }
       lightSurf(s, p, N, sh, ao, shade);
@@ -467,9 +485,20 @@ void main() {
 }
 `;
 
+/** The whole picture at the far end of the depth, so that the depth test leaves only where nothing was drawn (SKY_FS). */
+export const SKY_VS = glsl`
+out vec2 vUv;
+void main() {
+  int id = int(gl_VertexID);
+  vUv = vec2(float((id << 1) & 2), float(id & 2));
+  gl_Position = vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+}
+`;
+
 /**
- * Sky and sea with the props as meshes (P4b): PROPS_FS without its march, drawn where the depth test finds no ground.
- * Writes its depth (the sky's at the far end, the water's at its surface) for the props' draw after it.
+ * Sky and sea with the props as meshes (P4b): PROPS_FS without its march, where no ground is (the ground pass draws the
+ * sea over its bed itself). It writes no depth, so the GPU skips what the ground hides before it is shaded; no prop
+ * stands past the ground's edge, where this sea lies.
  */
 export const SKY_FS = glsl`
 in vec2 vUv;
@@ -477,8 +506,6 @@ layout(location = 0) out vec4 oSheet;
 layout(location = 1) out vec4 oGbuf;
 layout(location = 2) out vec4 oMark;
 layout(location = 3) out vec4 oLay;
-
-uniform float uFar;
 
 #include <common>
 #include <frame>
@@ -523,30 +550,27 @@ void main() {
   oGbuf = vec4(octEncode(vec3(0.0, 1.0, 0.0)), depth, id);
   oMark = vec4(shade, s.ink, 0.0, kind);
   oSheet = vec4(sheet, 0.0, 1.0);
-  gl_FragDepth = min(depth / uFar, 0.9999);
 }
 `;
 
 /**
- * The static layer's props as meshes (P4b): the baked props' instances (mesh-props/pass.ts drawCasters, its attribute
- * locations) seen along the sun, at rest. Depth only, in place of SHADOW_PROPS_FS.
+ * The shadow layer's props as meshes (P4b): the baked props' instances (mesh-props/pass.ts drawCasters) seen along the
+ * sun, at rest, thickened by `uGrow` m so that a thin one (a frond, a rail) still covers a texel. Depth only, in place of
+ * SHADOW_PROPS_FS.
  */
 export const SHADOW_PROP_MESH_VS = glsl`
-layout(location = 0) in vec3 aPos;
-layout(location = 3) in vec4 iPosScale;
-layout(location = 4) in vec4 iMisc;
 uniform vec4 uBO, uBX, uBY, uBZ;
+uniform float uGrow;
 #include <common>
 #include <mesh-shadow>
+#include <prop-vertex>
 void main() {
-  float c = cos(iMisc.x), s = sin(iMisc.x);
-  mat2 back = transpose(mat2(c, -s, s, c));
-  vec3 w = iPosScale.xyz + vec3(back * (aPos.xz * iPosScale.w), aPos.y * iPosScale.w).xzy;
-  gl_Position = lightClip(w, uBO, uBX, uBY, uBZ);
+  vec3 q = propAt() + octDecode(aPush) * uGrow / iPosScale.w;
+  gl_Position = lightClip(iPosScale.xyz + propTurn(q) * iPosScale.w, uBO, uBX, uBY, uBZ);
 }
 `;
 
-/** The static layer's terrain: patches (unlifted) seen along the sun. Depth only. */
+/** The shadow layer's terrain: patches (unlifted) seen along the sun. Depth only. */
 export const SHADOW_TERRAIN_VS = glsl`
 #include <common>
 #include <frame>
@@ -565,7 +589,7 @@ export const DEPTH_ONLY_FS = glsl`
 void main() {}
 `;
 
-/** The static layer's props: from the top of the world down along the sun to the first prop; its depth, or nothing. */
+/** The shadow layer's props: from the top of the world down along the sun to the first prop; its depth, or nothing. */
 export const SHADOW_PROPS_FS = glsl`
 in vec2 vUv;
 uniform vec3 uRockCol;
@@ -618,17 +642,5 @@ void main() {
   }
   if (!hit) discard;
   gl_FragDepth = (uBO.w - hitC) / uBZ.w;
-}
-`;
-
-/** The dynamic layer: the figures' shadow spheres (frame.casters), each a low sphere around its caster. */
-export const SHADOW_CASTERS_VS = glsl`
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec4 aSphere;
-uniform vec4 uBO, uBX, uBY, uBZ;
-#include <common>
-#include <mesh-shadow>
-void main() {
-  gl_Position = lightClip(aSphere.xyz + aPos * aSphere.w, uBO, uBX, uBY, uBZ);
 }
 `;

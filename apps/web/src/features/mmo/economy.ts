@@ -17,6 +17,7 @@ import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
 import { COMPANION_GEAR } from './companion';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
+import { repeatXp, type XpRule } from './story-text';
 
 export const BAG_SLOTS = 33;
 export const WORN_SLOTS = 11;
@@ -402,6 +403,11 @@ export class Economy {
   /** What the next level costs; the server's number, or the curve until it came. */
   xpToNext(): number {
     return this.sheet.value[SHEET.xpToNext] || Math.round(36 * this.level.value ** 1.55);
+  }
+
+  /** How a quest's xp reward counts for this hero. */
+  xpRule(): XpRule {
+    return { next: this.xpToNext(), repeat: repeatXp(this.level.value) };
   }
 
   /** Level, xp and bar come with the owner state; a signal changes only when they do. */

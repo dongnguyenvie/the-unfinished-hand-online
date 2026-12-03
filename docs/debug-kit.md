@@ -49,6 +49,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `GET /debug/ping`                           | `{debug:true, ops:[...], presets:[...]}`; the way to know the kit is on                                |
 | `GET /debug/otp?email=`                     | the latest e-mail sign-in code of an address (read from the cached challenge), so no inbox is needed   |
+| `POST /debug/otp/cooldown` `{email}`        | lifts the one-code-a-minute resend cooldown of an address (a flow that asks one address twice does not wait a minute) |
 | `GET /debug/characters?email=`              | characters of an account with level, xp, gold, quests (state per quest) and the bag item count (DB)   |
 | `POST /debug/characters/{id}/op/{name}`     | one op, the body holds its fields                                                                      |
 | `POST /debug/characters/{id}/ops`           | `{ops:[{op:"setLevel", level:30}, ...]}`, run in order                                                 |
@@ -99,8 +100,9 @@ All calls are cheap and safe to repeat; none runs per frame.
 
 | Call                            | Returns / does                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId`, `interpMs` `snapJitterMs` `lateSamples` `heldSamples` (remote entities' draw delay, snapshot jitter, samples past the newest snapshot and past the extrapolation cap; also on the F9 overlay), `mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state, `walk` (auto-walk, [client.md §9.6](specs/client.md#96-auto-walk): mode, label, via, points, next, toGate, pin, `ended` `arrived`/`failed`, `follow` `going`/`following`, `followDist`, `resume`, `hops` gates left, `nextZone` behind the gate walked to, `goalZone` the target's, `carried`) |
+| `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId`, `interpMs` `snapJitterMs` `corrections` `rttMs` `leadMs` `moveSpeed` (the own hero's prediction), `lateSamples` `heldSamples` (remote entities' draw delay, snapshot jitter, samples past the newest snapshot and past the extrapolation cap; also on the F9 overlay), `mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state, `walk` (auto-walk, [client.md §9.6](specs/client.md#96-auto-walk): mode, label, via, points, next, toGate, pin, `ended` `arrived`/`failed`, `follow` `going`/`following`, `followDist`, `resume`, `hops` gates left, `nextZone` behind the gate walked to, `goalZone` the target's, `carried`) |
 | `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint, offers, bounties, cutscene, props: the story objects standing) |
+| `pose(out)`                     | writes six numbers into a `Float64Array`: the drawn hero's `x`, `z`, the camera's `x`, `z`, the corrections and the tick; allocates nothing, for a script that reads every frame |
 | `moveTo(x, z)`                  | walks the hero (the same steering as a canvas click); poll `probe()` for the arrival                              |
 | `target(slot or name or key or 'nearest')` | targets an entity in view; returns it or null                                                         |
 | `cast(index or title)`          | uses a hotbar slot                                                                                                 |
@@ -116,7 +118,8 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `heldFrames(on)`                 | turns held frames (a still camera redraws only the tiles that changed, [performance.md](performance.md) "Held frames") off or on, to compare the look and the cost |
 | `heldCheck(n?)`                  | compares held frames with whole ones: the seventh frame in a row drawn held is drawn again whole and the two canvases compared, up to `n` (30) frames; resolves with `frames`, `tried`, `mean` (a channel's mean difference, 0 to 255), `over8` (the share of pixels more than 8 apart) and `max` |
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
-| `meshTerrain(on)`               | draws the terrain as chunked meshes with a sun shadow map (issue 338 P4a) instead of the raymarched world pass, or back; resolves with the setting |
+| `meshTerrain(on)`               | the terrain alone as chunked meshes with a sun shadow map (issue 338 P4a), the props as they are, or back; resolves with the setting. Slower than either path with the props raymarched: use `meshWorld` |
+| `meshWorld(on?)` | the world as meshes, terrain and props together (the production path behind `?meshworld=1`), or raymarched, at once; without an argument only its state: `off`, `loading`, `late`, `on` or `failed` |
 | `meshTerrainInfo()`             | the mesh terrain's state: `linked` (its programs ready; until then the world pass draws), `patches` (ground patches last frame), `shadowBuilds` (static shadow layer builds); `null` when off |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
@@ -125,7 +128,7 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `camera(pitch, distance, yaw?)` | puts the camera at that pitch (0.2 to 1.35 rad, low looks across the land), distance (7 to 42) and turn, for pictures |
 | `sprites(on)`                   | turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and the cost      |
 | `meshFigures(archetypes)`       | issue 338 P1 to P3: draws the figures of these archetypes as baked part meshes; `null` goes back to raymarching all. `'humanoid'` (every kit, face, hair style, cloak, helm, gear flag and rank, worn gear by the gear pass as on a raymarched figure; the rig is `packages/renderer-three/src/pencil/baked/humanoid-rig.ts`, the models `humanoid-{body,hair,kits,cloaks}.glb`, `pnpm bake:humanoid`), any baked creature, pet, drop or arrow by archetype (`'blotmastiff'`; `'drop'` is all nine kinds) or model name (`'drop-coin'`), or `'creatures'` for every baked model the posed error lets the mesh path draw (`RAYMARCHED_ONLY` in `baked/creatures.ts` lists the rest, which stay raymarched unless asked for by name); a monster in a guard or burrow state, and every other figure, stays raymarched. Resolves to the archetypes drawn as meshes. The models are `apps/web/src/assets/models/*.glb` |
-| `net(op, ms)`                    | fakes a network fault on the zone socket ([mmo.md §9.5](specs/mmo.md)): `stall` (silent both ways for `ms`, then what was held arrives), `drop` (the socket dies now, a wifi switch), `offline` (`drop`, and every socket and `fetch` fails for `ms`), `refuse` (`drop`, and sockets fail for `ms` while `fetch` works: the API up, the game server down); `hold` is not a fault but the time a hidden tab keeps its socket from now on (`ms`, 0 = the default 15 min). `probe().reconnects` counts the times the zone came back, `probe().link` is the reconnect's state (`kind`: `up`, `trying` with `tries` of `max`, `lost` when the modal is up; `gaveUp` counts the modals) |
+| `net(op, ms)`                    | fakes a network fault on the zone socket ([mmo.md §9.5](specs/mmo.md)): `stall` (silent both ways for `ms`, then what was held arrives), `drop` (the socket dies now, a wifi switch), `offline` (`drop`, and every socket and `fetch` fails for `ms`), `refuse` (`drop`, and sockets fail for `ms` while `fetch` works: the API up, the game server down); `lag` (from now on each message takes `ms / 2` more each way and up to a quarter of `ms` of jitter, in order; 0 ends it); `hold` is not a fault but the time a hidden tab keeps its socket from now on (`ms`, 0 = the default 15 min). `probe().reconnects` counts the times the zone came back, `probe().link` is the reconnect's state (`kind`: `up`, `trying` with `tries` of `max`, `lost` when the modal is up; `gaveUp` counts the modals) |
 | `hide(on)`                       | makes the page report itself hidden (`visibilityState`, `hidden`) or shown and fires `visibilitychange`, the way a tab in the background does: the engine pauses its tick loop and keeps the zone socket with keepalives (Chrome's timer throttling is not faked) |
 | `frameRate(fps)`                 | sets the Frame rate setting (`30`, `60`, `0` for unlimited; another number only reads) and returns the cap the page draws at now (30 on the title, behind the menu, map, Settings or Account, and without focus) |
 | `darkNights(on)`                 | sets the Dark nights setting without saving it; returns true when the night is drawn light (outdoors with the setting off) |
@@ -138,13 +141,17 @@ All calls are cheap and safe to repeat; none runs per frame.
 pnpm e2e list                  # flows
 pnpm e2e story-ch1             # one flow
 pnpm e2e all                   # every flow, each on its own fresh stack (one build)
+pnpm e2e click-talk market     # several flows: those marked independent share one stack (below); --isolated: one each
+pnpm e2e mobile --part pc      # one part of a flow that has parts (`E2E_PARTS=a,b` too); default: all of them
+E2E_SLEEP_TRACE=1 pnpm e2e auth  # at the end: the fixed sleeps by line, how long each line slept in all
 pnpm e2e market --headed       # show the browsers
 pnpm e2e market --keep         # leave the stack up (ports are printed; remove the rbe2e-* containers yourself)
 pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are already built with the feature
 E2E_LOCALE=vi pnpm e2e story-ch1  # players in Vietnamese (default en) unless the flow names a language
-E2E_ONLY='Rotated mode' pnpm e2e mobile  # only the steps whose title matches (flows whose steps stand alone)
+E2E_ONLY='Turning the phone' pnpm e2e mobile  # only the steps whose title matches (flows whose steps stand alone)
 E2E_WEB=build pnpm e2e market   # the production web bundle under vite preview (default dev; a flow may ask: mobile does)
 E2E_WEB=build E2E_MINIFY=0 ...  # the same bundle unminified: function names in a profile (perf-bench PERF_PROFILE=1)
+E2E_MESHWORLD=1 pnpm e2e zone-change  # the world as meshes in every page (0: raymarched), as `?meshworld=1`
 E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that times what waits on them)
 ```
 
@@ -153,15 +160,56 @@ flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 
 and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
 Redis of your own, both throwaway: the kit writes test data into them. One run:
 
+0. checks that what `pnpm generate` writes (the contract layout, the content tables, the sim as wasm) is made from the
+   sources as they are, and runs `pnpm generate` when it is not (`scripts/e2e/lib/generate.mjs`: by modification time,
+   and by content for a file only touched; a few milliseconds when nothing changed). A run never tests a stale bundle;
 1. starts a **throwaway** Postgres 16 and Redis 7 in Docker (names `rbe2e-<pid>-<id>-pg|redis`, free ports), migrates
    and seeds;
 2. builds and starts `rb_bin_api` and `rb_bin_game` with `debug-tools` and `DEBUG_TOOLS=1` (`GAME_ZONES=1`, own
    ports, own keys), then vite with `VITE_DEBUG_TOOLS=1`. No Mailpit and no worker: the sign-in code comes from
-   `/debug/otp`;
+   `/debug/otp`. The containers, the Rust build, vite and the browser start side by side; the migration waits for the
+   first two, the API and the game server (started together) for the migration;
 3. per player: signs in through the real e-mail OTP flow, creates a character, opens a headless Chrome context,
    enters the zone through the real UI (realm card, hero card), and applies a preset;
 4. runs the flow's steps, taking JPEGs;
-5. writes `docs/playtest/runs/<flow>/report.md` and the screenshots, then stops everything (also on Ctrl-C).
+5. writes `docs/playtest/runs/<flow>/report.md` and the screenshots, then stops everything (also on Ctrl-C). A service
+   (API, game server, vite) that exits during the flow ends it at once, with its log tail in the report, not at the
+   next step's timeout.
+
+### Run timing
+
+The console and the report (`## Run timing`) say where a run's time went: the check of the generated files, the stack's
+start-up with the containers, the Rust build, the web (vite, or its build), the migration, the API and the game server
+side by side, the browser; then the flow, with the time of every step (the report's Time column) and the players' sign-in
+and set-up summed, then the teardown. A phase listed with a dash ran inside the one above it or beside its neighbours, so
+the phases do not add up to the total, which is the wall clock. Reading it: a slow start-up is a build (`cargo build`,
+`check generated files`) or a container; a slow flow is its steps. `E2E_SLEEP_TRACE=1` adds the fixed sleeps by line.
+On an Apple M4 (10 cores, Docker, other work on the machine), a start-up with nothing to build takes about 3 to 5 s; a
+cold one (nothing built) adds the Rust build, about a minute.
+
+### Several flows, one stack
+
+`pnpm e2e a b c` starts one stack for the flows that may share it (the `SHARE_OK` list in `scripts/e2e/run.mjs`: flows
+that make their own accounts and heroes and leave nothing a later flow reads, with the same `env` and `web`) and runs them
+one after the other, each with its own report: the start-up and the teardown are paid once. Any other flow gets its own
+stack, as before; `all` is one stack each; `--isolated` turns sharing off, `--share` turns it on for every flow (the
+world's state is then shared: monsters left behind, heroes that linger, the room clock).
+
+### Parts of a long flow
+
+A flow may name `parts` and mark them with `c.part('name')` (the steps after it belong to the part). `--part a,b` (or
+`E2E_PARTS`) runs only those parts and reports the others as skipped; without it every part runs, in order. `mobile` has
+`visitors` (pages of their own: the upright first screen, turning the phone in the game, an old rotated-mode key, install guide, the site's phone section), `phone` (Aria's HUD, sheets,
+camera, stick, taps, map, banners, death), `pc` (Bo's desktop HUD, key 1 and Tab, the phone's player menu, target ✕,
+party frame; Aria is made for it when `phone` does not run) and `pets` (the tamer pet strip).
+
+### Waiting in a flow
+
+A fixed `sleep` stands for something the flow waits for: wait for that. `settled(p)` (`lib/page.mjs`) resolves when the
+page's layout has stopped moving (after a resize, a panel, a view change), `untilTrue`, `p.waitFor`, `Story.within`
+poll for a condition. Keep the sleeps that are the measurement (perf, power, soak, smoothness, video) and the ones that prove
+that something does **not** happen. A position in a debug op is whole world units: `Debug.op` rounds `x` and `z` (the game
+server refuses a fraction, silently for the flow).
 
 `all` gives every flow a fresh stack: the sign-in endpoint allows only a few codes per address, so one stack cannot
 sign in the accounts of all flows. Click-to-move is client-side and walks in a straight line, so `Player.walkTo`
@@ -181,7 +229,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
 | `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, then all 22 chapter 1 quests through the dialogue window (`lib/story.mjs`; the kit does travel, quest monsters, a level 20 hero in god mode and the night clock), journal, skill tree and character sheet, and the save in the database |
 | `auth`       | sign up and sign in both ways, on a phone and a desktop: a username account (bad and reserved names refused, the no-recovery warning, a case-insensitive sign-in, a wrong password), an e-mail account verified with a code, an e-mail added in Settings → Account, a password added to a code account, a forgotten password reset by code (the old one refused) |
-| `auth-phone` | the sign-in card and the hero cards on the **production web build**, held sideways at 844x390 and 667x375 (touch), upright at 390x844 (the rotate hint covers the card) and on a 1280x720 desktop: Sign in, Create account (username, email), the code steps, Forgot password, the realm, create and hero cards; each card measured (fits or scrolls, inputs 16 px, taps 40 px) in a table in the report |
+| `auth-phone` | the sign-in card and the hero cards on the **production web build**, held sideways at 844x390 and 667x375 (touch), upright at 390x844 (the phone's own layout, no tap before the card) and on a 1280x720 desktop: Sign in, Create account (username, email), the code steps, Forgot password, the realm, create and hero cards; each card measured (fits or scrolls, inputs 16 px, taps 40 px) in a table in the report |
 | `sage-panel` | the Sage's panel (a click on Alder): the three rows, a skill refund through the tree and back, an attribute reset with its confirm, desktop and 390x844, Show the way from the skill tree (a pin on Alder), and from another zone (the guide walk to the nearest sage's zone) |
 | `skill-trees` | one hero per class, all six (Cyborg refused, then unlocked by the kit): K, a point spent by clicks, the class’s mastery boards |
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
@@ -205,13 +253,15 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `transfer-loop` | zone changes in a loop (Hearthmere, Larkmeadow, Kitefield, the smooth-play route) with level 30 fights between, god mode only in the first room so the hero falls now and then; any change over 30 s fails (`LOOP_ROUNDS`, default 8; `LOOP_FIGHT_MS`, default 8000) |
 | `night-look` | the night look (issue 106) in Vietnamese: Hearthmere and a Larkmeadow field at noon, dusk, midnight and dawn (`pinHour`) with Dark nights off (the night drawn light) and on (the full night), the Settings panel with the toggle, a hoarwood dungeon at midnight and noon |
+| `monster-moves` | a monster's moves frame by frame, pictures only: `E2E_MOVES=monster[:rank][:take+take],...` with takes `hit` and `miss` (from 6 m), `near` and `dodge` (beside it); per take a folder of frames with `frames.json` and a 4x4 strip. `E2E_PHONE=1` is 844x390, `E2E_HUD=1` keeps the HUD |
 | `hp-bars` | health bars over heroes (issue 110) in Vietnamese: own hero and another player at full and partial health with Settings > Health bars over heroes On and Off, and the Settings panel |
 | `drop-labels` | drop labels (issues 238 and 303), pictures and rules: a pack of tonics, gold and a material out of reach with one counted label each and two items with a label each, labelled at the drop; 8 s later every label has faded; while Alt is held (the mouse on a drop; Settings > Drop labels: Always on; Only when held shows a new drop's label only while Alt is held) they are back; no label for the auto-picked kinds inside the magnet with labels asked for; on a phone the menu's Drop labels row shows and hides them; the hero's own rare and legendary items with a minute left (`ageDrops`) show their label, blinking, once the others have hidden; a 1280x720 page and a phone held upright (390x844) |
 | `drop-beams` | great drops and upgrade glow (issue 192), pictures only: a rare, a legendary and a unique sword dropped beside a hero (beams, minimap marks) and the hero holding a +5 and a +7 sword, at Graphics Low and High, on a 1280x720 page and a phone held upright (390x844); the bag with a glowing +7 sword |
 | `wanderers` | wanderers (issue 116, mmo.md §11.7) in Vietnamese with the service on short periods: the switch off and nobody comes; on, one or two come near a new player with a login line and an online list row, kill monsters, walk and say a line; a whisper gets a short answer or none; off again and they log off; then a reset on a 90 s period deletes the old characters and new names come |
 | `mobile` | touch mode (issue 122, client.md §9.5) in Vietnamese with touch emulation, on the **production web build** (`web: 'build'`: CSS order and chunks as deployed): the title's touch layout and the portrait hint; upright play after Chơi luôn (Threads on an iPhone: the view full height, no plate over a control or another plate, no round button over another, no banner under the controls at 390x844, 375x667 and 430x932, the first-steps card, the talk prompt, the bag, map, chat and dialogue as bottom sheets, then 844x390 again); the HUD at 667x290 to 1180x820 with no hotbar button under a plate and its coverage (at most 13 % at 667x290); the touch settings (compact HUD, hide the frame; four modes measured, kept in `mmo.touch.v1`); the camera view (client.md §9.7: 'Mặc định', 'Trên cao', 'Tự do', each with and without 'Khóa xoay', pitch and yaw from `__debug.probe`, a drag turning only when unlocked, the tilt and zoom kept after a reload); the stick walks; a tap on Bram from 10 units talks; a tap on the quest board walks up and uses it; Attack picks a monster and hurts it; a skill button casts; the bag as a sheet and the chat opened; a tap on the tracker opens the quest sheet and 'Đi tới' walks; every panel and dialog (character, bag, skills, journal, menu, settings, social, house, PK, shop, market, tiers, rifts, ladders, craft, mail, an NPC talk, the board, a confirm) as a sheet that fits 667x290 and 844x390, scrolls, has no HUD over it and no button under 36 px; the map sheet; banners (target, invite, auto-walk) clear of the controls and the tracker at five sizes; the respawn card; then a desktop page at 1280x720 with no touch HUD or settings (character and journal shots), key 1 with no target picks the nearest monster (never the player beside) and hurts it, and Tab, Tab, Shift+Tab cycle monsters; the desktop camera is today's by default and keeps its own `mmo.camera.v1` |
+| `touch-use` | touch (client.md §9.5), in Vietnamese and English: beside Bram with a monster near, Attack tapped again and again hurts the monster and opens no dialogue (also with a finger held on the stick), the Talk / Use button opens the talk, is dimmed but live in the fight and gone away from the person; at 667 × 375, 667 × 290, 844 × 390 and 932 × 430, and held upright at 390 × 844, 375 × 667 and 430 × 932 (vi and en), it is 44 px or more and clear of every control, with the full HUD (compact off) too, and no hotbar button is under 44 px |
 | `first-visit` | a first visit with a cold shader cache (issue 119): Chrome and Edge (`FIRST_VISIT_CHANNELS`), headed on the real GPU with new profiles; times the loading screen, the first world frame and entering the zone, 20 s in the zone for hitches, then a lost WebGL context and its notice |
-| `loader` | the first-load screen (client.md §12.3) on the production build: a cold first visit over slow 4G (on the first paint within 500 ms of the first byte, the % only rising to 100, then sign-in; a GIF of the bar), the screen at 1280x720, 1920x1080, 844x390 and 390x844 in vi and en, rotated mode's host and frame (one screen at a time), a return visit, a boot file that fails, no WebGL2, a 20 s stall, reduced motion, Windows Chrome and Edge user agents |
+| `loader` | the first-load screen (client.md §12.3) on the production build: a cold first visit over slow 4G (on the first paint within 500 ms of the first byte, the % only rising to 100, then sign-in; a GIF of the bar), the screen at 1280x720, 1920x1080, 844x390 and 390x844 in vi and en, an old rotated-mode key (cleared, the plain screen), a return visit, a boot file that fails, no WebGL2, a 20 s stall, reduced motion, Windows Chrome and Edge user agents |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
 | `audio`      | sound ([audio.md](audio.md)) through `__debug.audio()`: locked until a click, title music, footsteps and sheets, a fight, skills, a tonic and a level up, night and day, death, travel and the dungeon’s scape, the settings (mute, a hidden tab, kept across a reload, Vietnamese), an Emberwright’s bolt, then the six classes’ skills, blows, channels and resource, and a Tamer’s companion; then the monster families and bosses, drops, a rift, cutscenes, dialogue and a quest, a duel and PK, the market and its mail, and the world boss |
 | `render-perf` | client render cost (docs/performance.md "Pencil renderer frame", "Held frames"): a quiet field, the town still and walking, the market with 40 extra figures (plain and geared), a boss fight as a Glossator and as a Tamer; GPU ms per pass at a pinned scale 1.0 and what Auto reaches, with the GPU's busy share, watts and clock and Chrome's CPU and energy; then each Graphics setting standing still at noon with a PNG and `heldCheck`; to `perf.json`. `PERF_GRAPHICS=high\|medium\|low` measures a preset, `PERF_ONLY=field,tiers,...` some scenes only, `--out` keeps a before and an after |
@@ -223,6 +273,8 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `reconnect` | the network drops and comes back (mmo.md §9.5): a 3 s dip, a wifi switch, a 15 s silence past the server timeout, 45 s offline past the ticket (with the reconnecting badge), a frozen tab, a hidden tab whose game server refuses for 12 s, and the tries running out to the connection-lost modal and its Reconnect; after each the hero sees the other hero, the monsters and every NPC again within 10 s, by `probe()` counts. Hero A plays in Vietnamese |
 | `site-shots` | the site's pictures (`apps/web/public/site`, [README](../README.md#the-site)): twelve scenes with the HUD hidden at a pinned hour, the HUD and nine panels the guide shows, and one geared hero per class close up, as WebP (1200 px and a 720 px `-sm` copy) with their sizes in `shots.json`. `SITE_SHOTS=scenes,hud,classes` takes only those groups. Commit the pictures |
 | `zone-change` | the stall on entering a zone (docs/performance.md "Zone changes"): in one new browser profile, a new hero's entry from the hero list, then a level 30 hero through `ZC_ROUTE` (default three overworld zones, two of them again, Hoarwood and its dungeon) by the real transfer, `ZC_DWELL` seconds (default 30) in each; per change, from outside the game: when the new zone was on the screen, the client's `zone-change:*` marks, the long frames, WebGL call time, first draws and the entering overlay (which must be gone at the end), and the slow frames of each stay; to `zone-change.json`. `ZC_CAST=1` keeps the picture held through each change's longest freeze, `ZC_NO_PRELOAD=1` turns the compiles ahead off, `ZC_PROFILE=1` and `ZC_TRACE=1` add a CPU profile and a trace. Headed on the real GPU (`--headed`) with `E2E_RELEASE=1`. The production bundle (`web: 'build'`) |
+| `own-hero` | does the own hero rubber-band (docs/performance.md "The own hero"): a level 30 hero runs back and forth and in a circle and mashes Space standing and running, `OWN_MS` (default 15 s) each, on the local link and with `__debug.net('lag')` at each of `OWN_LAGS` (default `0,20,100` ms); per scene the prediction's corrections and how far the hero, read where it is drawn each frame, went against its run or roll, and the share of the frames of a straight run whose step is a third off; to `own-hero.json`. Fails past 5 corrections or 2 units backwards in 10 s (`OWN_STRICT=0` only measures) |
+| `straight-run` | does a long straight run stop (docs/performance.md "A long straight run"): a level 30 hero runs across a zone without letting go (W held, or a finger on the touch stick), on a way that nothing blocks (`lib/long-path.mjs`), 75 s a scene (`RUN_MS`): Hearthmere, Larkmeadow and Kitefield, on foot and on a mount, Graphics Low and Auto, the page 4x and 6x slower, a phone upright and sideways, and with the link quiet (`__debug.net('stall')`) or the game server stopped (SIGSTOP, not on Windows) for a moment. Per scene the long frames and, apart from them, the time in which the drawn hero came no farther, its steps back and the camera's, each with time, place and distance; to `straight-run.json`. Fails past a frame of 50 ms (100 with the page slowed) or a stand of 100 ms (`RUN_STRICT=0` only measures). `RUN_SCENES=<regex>`, `RUN_PROFILE=1`, `RUN_TRACE=1`; `--headed` with `E2E_RELEASE=1` |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 | `intro-video` | the site's intro video (`apps/web/public/site/intro-vi.*`): a Vietnamese visitor at 1280x720 signs in and makes an Emberwright, then title and end cards, a quest at Bram, a walk, the map, a fight with four skills, the camera turned, zoomed and tilted with the real mouse (with drawn hints), a party and say bubbles with a second account, the market and the world boss. Each part is a clip (CDP screencast, the game's own sound tapped from WebAudio); the cut is described in [Re-recording the intro video](#re-recording-the-intro-video). Commit the media; the raw source stays in `.local/intro-video-source/` |
 
@@ -356,8 +408,7 @@ pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terr
   cameras, the clock frozen at noon.
 - **Props (issue 338, P4b):** `prop-<kind>-s<seed>-a<angle>` cases (group `props`, view `prop`: one prop stamped in the
   middle of an empty 5 x 5 cells, a camera sized to it) for the 34 prop kinds, and the `props` pair: the same view drawn
-  with the SDF props (old) and the baked meshes (new, `PencilView.setMeshProps`), reported, never failed. Needs
-  `pnpm bake:props` first (the driver serves `.local/bake/` at `/bake/`). `--only=props,view-town,view-field,view-boss`.
+  with the SDF props (old) and the baked meshes (new, `PencilView.setMeshProps`), reported, never failed. `--only=props,view-town,view-field,view-boss`.
 - **Pairs per case:** `self` (the renderer drawn again, must pass), `perturbed` (a 2 px shift and a tint, one case per group,
   must FAIL: it proves the metrics bite), `baseline` (against the stored picture of this content hash) and `mesh`
   (`mesh-path.ts`: each mesh renderer registers a named path, `--path=` picks one, default the first; with none the

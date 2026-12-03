@@ -560,6 +560,44 @@ fn broken_quest_graphs_are_refused() {
 }
 
 #[test]
+fn broken_repeatable_xp_rules_are_refused() {
+    let s = Sources::new("repeat_xp");
+    let one = |file: &str, edit: fn(&mut Value), why: &str| {
+        let mut v = s.json(file);
+        edit(&mut v);
+        s.put(file, &v);
+        let errs = s.compile().expect_err(why);
+        s.restore(file);
+        assert!(errs.iter().any(|e| e.contains(why)), "{why}: {errs:?}");
+    };
+    let p = "progression.json";
+    let bands = "repeat_xp.bands cover";
+    one(
+        p,
+        |v| v["repeat_xp"]["bands"][1]["levels"] = json!([21, 44]),
+        bands,
+    );
+    one(
+        p,
+        |v| v["repeat_xp"]["bands"][4]["levels"] = json!([85, 98]),
+        bands,
+    );
+    one(p, |v| v["repeat_xp"]["bands"][0]["mul"] = json!(1.5), bands);
+    let board = "repeat_xp.board names a daily character counter";
+    one(
+        p,
+        |v| v["repeat_xp"]["board"]["counter"] = json!("errand_week"),
+        board,
+    );
+    one(p, |v| v["repeat_xp"]["board"]["per_day"] = json!(6), board);
+    one(
+        "bounties.json",
+        |v| v[0]["xp_pct"] = json!(0.7),
+        "is not in 0..=quest_xp_k",
+    );
+}
+
+#[test]
 fn broken_dialogue_graphs_are_refused() {
     let s = Sources::new("dialogue");
     let one = |edit: fn(&mut Value), why: &str| refused(&s, &[BLOT], |_, d| edit(d), why);

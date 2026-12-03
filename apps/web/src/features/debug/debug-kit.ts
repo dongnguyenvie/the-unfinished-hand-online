@@ -4,7 +4,7 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type { MeshWorldState, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
@@ -93,6 +93,11 @@ export interface DebugApi {
   probe(): Snapshot;
   /** The HUD, the panels and the stores in one object. */
   snapshot(): Snapshot;
+  /**
+   * Writes six numbers into `out`, for a script that reads every frame (it allocates nothing, `probe()` does): the drawn
+   * hero's x and z, the camera's x and z (what it looks at), the prediction's corrections and the tick.
+   */
+  pose(out: Float64Array): boolean;
   /** Walks to a point (the click-to-move action). */
   moveTo(x: number, z: number): boolean;
   /** Where a world point (`y`, default 1, above the ground) is on the page in client pixels, -1 off screen: a flow taps there. */
@@ -153,6 +158,11 @@ export interface DebugApi {
    * Resolves with the setting.
    */
   meshTerrain(on: boolean): Promise<boolean>;
+  /**
+   * The world as meshes (terrain and props, the production path behind `?meshworld=1`) or raymarched, at once; without an
+   * argument only its state: `off`, `loading`, `late`, `on` or `failed`.
+   */
+  meshWorld(on?: boolean): Promise<MeshWorldState>;
   /** The mesh terrain's state: its programs linked, the ground patches drawn last frame, static shadow builds; null when off. */
   meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null;
   /**
@@ -252,7 +262,8 @@ function listenToAudio(): (reset?: boolean) => DebugAudio {
   window.setInterval(() => {
     const out = gameAudio.output();
     if (!out) return;
-    if (!meter) {
+    // The engine may have replaced its context (a repair on iOS).
+    if (meter?.context !== out.context) {
       meter = out.context.createAnalyser();
       meter.fftSize = samples.length;
       out.connect(meter);
@@ -423,6 +434,11 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return p ? { ...p, reconnects: ctx.reconnects(), link: ctx.link() } : {};
     },
     snapshot,
+    pose: (out) => {
+      const h = hooks();
+      h?.pose(out);
+      return !!h;
+    },
     moveTo: (x, z) => {
       const h = hooks();
       if (!h) return false;
@@ -592,6 +608,10 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return ctx.view().graphics;
     },
     meshTerrain: (on) => ctx.view().meshTerrain(on),
+    meshWorld: async (on) => {
+      if (on !== undefined) await ctx.view().useMeshWorld(on, (await import('../mmo/mesh-world')).loadProps);
+      return ctx.view().meshWorldState;
+    },
     meshTerrainInfo: () => ctx.view().meshTerrainInfo(),
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {

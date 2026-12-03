@@ -31,6 +31,7 @@ use uuid::Uuid;
 pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
 pub use self::ladder::LadderCache;
+pub use self::lease::Leased;
 pub use self::market::{BrowseCache, ExpiryRun};
 pub use self::ports::{
     Audit, CharacterRow, CharacterStore, EconomyStore, Expired, FlagRow, FlaggedRow, GmBus,

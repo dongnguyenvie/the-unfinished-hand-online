@@ -10,7 +10,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { serveBake } from '../src/dev/serve-bake.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(root, '../..');
@@ -106,7 +105,6 @@ const list = specs.filter((s) => !only || only.some((o) => s.id.startsWith(o)));
 process.env.VITE_DEBUG_TOOLS = '1';
 const server = await createServer({
   root,
-  plugins: [serveBake(repo)],
   logLevel: 'error',
   server: { port: 0 },
   optimizeDeps: { entries: ['compare-harness.html'] },

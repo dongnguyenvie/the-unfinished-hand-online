@@ -12,14 +12,15 @@ import './story-props.js';
 import { World } from './vendor/world/world.js';
 import type { MeshFigureSet } from './baked/figure-set';
 import type { DungeonGen } from './dungeon-ground';
-import type { MeshWorld } from './terrain-mesh/pass';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
-import { MeshPropsPass } from './mesh-props/pass';
+import type { MeshPropsPass } from './mesh-props/pass';
+import { MeshWorldSwitch, type MeshWorldState } from './mesh-world';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
+import { POSE_ROLL } from './pencil-moves';
 import { putRankRings } from './rank-rings';
 import { SPRITE_LIVE, SPRITE_MARCH, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
@@ -123,6 +124,12 @@ export interface PencilViewOptions {
    * 'none' (elsewhere). For the shader bench.
    */
   entLoop?: 'all' | 'large' | 'none';
+  /**
+   * Draws the world as meshes (issue 338 P4: the mesh terrain with the baked props, mesh-world.ts) instead of raymarching
+   * it: gives the baked props' file (`props.bin`). The world is raymarched as without it when the file or a program of
+   * the meshes does not come.
+   */
+  meshWorld?: () => Promise<ArrayBuffer>;
 }
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
@@ -247,8 +254,8 @@ export class PencilView {
   private nightCap = 1;
   private px = 0;
   private pz = 0;
-  /** The mesh terrain (meshTerrain), made on first use. */
-  private meshWorld: MeshWorld | null = null;
+  /** The world as meshes: the production switch (`PencilViewOptions.meshWorld`) and its debug flags. */
+  private readonly meshes: MeshWorldSwitch;
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = this.overworld = new World(opts.seed ?? GAME.SEED);
@@ -257,6 +264,7 @@ export class PencilView {
       compact: opts.compact === true,
       worldSplit: opts.worldSplit,
       entLoop: opts.entLoop,
+      noWorld: opts.meshWorld !== undefined,
     });
     // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
     // Firefox do not, and nothing changes there.
@@ -321,40 +329,44 @@ export class PencilView {
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
+    this.meshes = new MeshWorldSwitch(this.renderer, this.frame);
+    if (opts.meshWorld) this.meshes.start(opts.meshWorld);
+  }
+
+  /** How the world is drawn: 'on' as meshes, the rest raymarched (mesh-world.ts). */
+  get meshWorldState(): MeshWorldState {
+    return this.meshes.state;
   }
 
   /**
-   * Debug only (issue 338, P4b): draws the world's props as baked, instanced meshes (mesh-props/pass.ts) instead of
-   * marching their SDFs. `base` is where `pnpm bake:props` wrote its files (the dev server's `/bake/props/`); off by
-   * default, so the SDF props stay what the game draws.
+   * The mesh world came too late for the first frame (a slow download): draws its programs once, off screen, and turns it
+   * on from the next frame. Each first draw may hold the page for seconds (D3D11), so only where that does not show: a
+   * zone's loading screen. False when there is nothing to do (it is on already, off, or not there yet).
    */
-  async setMeshProps(on: boolean, base = '/bake/props/'): Promise<MeshPropsPass | null> {
-    if (!on) {
-      this.frame.meshProps = null;
-      return null;
-    }
-    const pass = (this.meshProps ??= new MeshPropsPass(this.renderer.gl));
-    await pass.load(base);
-    // The world pass' mesh-props program and the props program link in the background: wait, so that the first frame
-    // drawn with mesh props is whole (the debug kit's scenes and the compare harness read it right after).
-    // With the mesh terrain (P4a) on, its programs for mesh props are the ones to wait for (the world pass' are not made).
-    const r = this.renderer;
-    const props = pass.warm(r.quality);
-    const alt = (r as { worldAlt: { ready(q: string, meshProps: boolean): boolean } | null }).worldAlt;
-    let linked: () => boolean;
-    if (alt) {
-      const map = pass.warm(r.quality, true);
-      linked = () => alt.ready(r.quality, true) && props.poll() && map.poll();
-    } else {
-      r.useMeshProps(true);
-      const world = r.worldPass.program(r.quality);
-      linked = () => r.worldPass.ready(world) && props.poll();
-    }
-    while (!linked()) await new Promise((done) => setTimeout(done, 25));
-    this.frame.meshProps = pass;
-    return pass;
+  warmMeshWorld(): boolean {
+    return this.meshes.warmLate();
   }
-  private meshProps: MeshPropsPass | null = null;
+
+  /**
+   * Debug only: the mesh world off and on again at once, for an A/B in one page (the benches, `__debug`). `file` as
+   * `PencilViewOptions.meshWorld`, when the view was made without it. Resolves once the next frame draws that way.
+   */
+  useMeshWorld(on: boolean, file: () => Promise<ArrayBuffer>): Promise<void> {
+    return this.meshes.use(on, on, file);
+  }
+
+  /**
+   * Debug only (issue 338, P4b): the world's props alone as baked, instanced meshes (mesh-props/pass.ts), on whichever
+   * ground is drawn.
+   */
+  async setMeshProps(on: boolean, file: () => Promise<ArrayBuffer>): Promise<void> {
+    await this.meshes.use(null, on, file);
+  }
+
+  /** The props as meshes: what the last frame drew, or null. */
+  get meshPropStats(): MeshPropsPass['stats'] | null {
+    return this.frame.meshProps?.stats ?? null;
+  }
 
   /** `world.surface` as a bound function, built once for the guide's per-frame dashes. */
   private readonly surfaceOf = (x: number, z: number): number => this.world.surface(x, z) as number;
@@ -474,7 +486,7 @@ export class PencilView {
    * compile or link error; false on a lost context.
    */
   ready(): boolean {
-    return this.renderer.ready();
+    return this.meshes.settled() && this.renderer.ready();
   }
 
   /**
@@ -615,33 +627,23 @@ export class PencilView {
     return this.pauseLeft > 0;
   }
 
-  /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
   /**
-   * Draws the terrain as meshes with a shadow map instead of the raymarched world (issue 338 P4a, terrain-mesh/):
-   * a debug-only flag, off by default. Its code loads on the first call. Resolves true once it is set, false when
-   * turned off. Until its programs are linked the world pass still draws.
+   * Debug only (issue 338 P4a): the terrain alone as meshes with a shadow map, on or off; the props stay as they are.
+   * Slower than both paths with the props raymarched (docs/performance.md): the game only ever turns on both.
    */
   async meshTerrain(on: boolean): Promise<boolean> {
-    const r = this.renderer as { worldAlt: unknown; held: { drop(): void } };
-    if (on && !this.meshWorld) {
-      const { MeshWorld } = await import('./terrain-mesh/pass');
-      this.meshWorld ??= new MeshWorld(this.renderer.gl as WebGL2RenderingContext);
-    }
-    r.worldAlt = on ? this.meshWorld : null;
-    r.held.drop();
+    await this.meshes.use(on, null);
     return on;
   }
 
   /** The mesh terrain's state for the debug kit: null when off. */
   meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null {
-    const m = this.meshWorld,
-      r = this.renderer as { worldAlt: unknown; quality: string };
-    if (!m || r.worldAlt !== m) return null;
-    return { linked: m.ready(r.quality, !!this.frame.meshProps), patches: m.patches, shadowBuilds: m.shadows.builds };
+    return this.meshes.info();
   }
 
+  /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
-    if (!this.renderer.ready()) return;
+    if (!this.ready()) return;
     const t0 = this.profiling ? performance.now() : 0;
     const p = scene.player;
     const r = this.renderer;
@@ -864,7 +866,8 @@ export class PencilView {
       ] as number;
       e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
       const pose = e.pose;
-      if (newDrawing || pose[3]! < 0) {
+      // A rolling ball turns too far between held drawings to read as a turn.
+      if (newDrawing || pose[3]! < 0 || e.action === POSE_ROLL) {
         pose[0] = e.yaw;
         pose[1] = e.walk;
         pose[2] = e.action;

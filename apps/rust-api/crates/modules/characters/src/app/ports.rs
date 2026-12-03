@@ -575,6 +575,7 @@ pub trait SocialMembership: Send + Sync {
         &self,
         _tx: &mut Tx<'_>,
         _character_id: Uuid,
+        _house: u8,
         _reputation: i32,
         _now: DateTime<Utc>,
     ) -> Result<(), AppError> {

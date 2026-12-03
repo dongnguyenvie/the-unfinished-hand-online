@@ -66,17 +66,6 @@ const FINISH_RATE = 4;
   document.documentElement.lang = lang;
   const line = (key: string): string => data.text[lang]?.[key] ?? data.text['en']?.[key] ?? '';
 
-  // Rotated mode's host (app/rotated-mode.ts `rotatedHost`, the same test): it boots no game but holds a turned frame
-  // of this page, whose own loader takes over as soon as it runs. Until then this one is turned like the frame.
-  let rotWanted = window.name === 'mmo-rotated-wanted';
-  try {
-    rotWanted ||= localStorage.getItem('mmo.rotated') === '1';
-  } catch {
-    // Storage refused: the tab's name only.
-  }
-  if (window.parent === window && rotWanted && matchMedia('(orientation: portrait) and (pointer: coarse)').matches)
-    root.classList.add('boot-rot');
-
   const fill = $<HTMLElement>('.boot-fill');
   const ink = $<HTMLElement>('.boot-ink');
   const head = $<HTMLElement>('.boot-head');
@@ -276,7 +265,7 @@ const FINISH_RATE = 4;
     }
   }, 1000);
 
-  const api: BootLoader & { handoff(): number } = {
+  const api: BootLoader = {
     progress(phase, s) {
       set(indexOf(phase), s);
     },
@@ -309,7 +298,6 @@ const FINISH_RATE = 4;
     get up() {
       return !gone;
     },
-    // Rotated mode's frame takes over from its host's loader, from where the host's bar was.
     hint(key) {
       if (gone) return;
       const text = line(`boot.${key}`);
@@ -317,23 +305,8 @@ const FINISH_RATE = 4;
       hint.textContent = text;
       hint.hidden = false;
     },
-    handoff() {
-      const at = shown;
-      remove();
-      return at;
-    },
   };
   (window as { __boot?: BootLoader }).__boot = api;
-
-  // Inside rotated mode's frame: the host's loader goes and this one goes on from its bar.
-  if (window.name === 'mmo-rotated' && window.parent !== window) {
-    try {
-      const host = (window.parent as { __boot?: { handoff?: () => number } }).__boot;
-      if (host?.handoff) shown = creep = host.handoff();
-    } catch {
-      // Not the same origin: nothing to take over.
-    }
-  }
 
   // A boot file that fails to load (the script or a stylesheet: offline, a broken deploy).
   window.addEventListener(

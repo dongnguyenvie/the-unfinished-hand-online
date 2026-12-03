@@ -26,6 +26,7 @@ export {
   type FxType,
   type Particle,
 } from './pencil-fx';
+export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';
 export { telegraphHolds, type Telegraph } from './pencil-telegraphs';
 export {
   castSkillFx,
@@ -71,7 +72,7 @@ export {
 } from './pencil-types';
 export * from './gear';
 export { GearPass } from './gear/pass';
-export { MeshPropsPass, type MeshPropStats } from './mesh-props/pass';
+export type { MeshWorldState } from './mesh-world';
 export { PROPS } from './vendor/world/props.js';
 export { GAME as PENCIL_GAME, VIEWS as PENCIL_VIEWS } from './vendor/config.js';
 export { VARIETY_ARCHETYPES } from './variety-archetypes.js';

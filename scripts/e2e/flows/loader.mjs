@@ -1,8 +1,8 @@
 // The first-load screen (client.md §12.3) on the production build: a cold first visit over slow 4G (the screen on the
 // first paint within 500 ms of the page's first byte, the % only rising, to 100, then the sign-in card), the frames of
 // its bar as a GIF, the screen at 1280x720, 1920x1080, 844x390 and 390x844 in Vietnamese and English (upright on a
-// phone: the rotate hint after it), rotated mode's host and frame (one screen at a time, turned), a return visit (gone
-// before it shows), the failures (a boot file that does not load, no WebGL2, a stall) with Tải lại, reduced motion,
+// phone: the sign-in card after it, no hint), a device that had chosen the removed rotated mode (the plain screen), a
+// return visit (gone before it shows), the failures (a boot file that does not load, no WebGL2, a stall) with Tải lại, reduced motion,
 // and Windows Chrome and Edge user agents at 1920x1080.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -29,7 +29,7 @@ const UA = {
 /** In every frame: when the screen came and went, the first paint, and each % with its time and step. */
 function recorder() {
   const w = /** @type {any} */ (window);
-  const r = (w.__ld = { vals: [], bootAt: 0, goneAt: 0, paintAt: 0, rot: false, calm: false });
+  const r = (w.__ld = { vals: [], bootAt: 0, goneAt: 0, paintAt: 0, calm: false });
   try {
     new PerformanceObserver((l) => {
       for (const e of l.getEntries()) if (e.name === 'first-paint' && !r.paintAt) r.paintAt = e.startTime;
@@ -43,7 +43,6 @@ function recorder() {
       r.bootAt = performance.now();
       // Its script runs after the markup is in: the classes it adds come as changes.
       const look = () => {
-        r.rot ||= boot.classList.contains('boot-rot');
         r.calm ||= boot.classList.contains('boot-calm');
       };
       look();
@@ -79,7 +78,8 @@ function monotonic(vals) {
 }
 
 export default {
-  title: 'The first-load screen: slow 4G cold, every size and language, rotated mode, a return visit, failures.',
+  title:
+    'The first-load screen: slow 4G cold, every size and language, an old rotated-mode key, a return visit, failures.',
   web: 'build',
   async run(c) {
     const shotsDir = c.report.dir;
@@ -206,89 +206,48 @@ export default {
     for (const lang of ['vi', 'en'])
       for (const size of SIZES) {
         const tag = `${size.width}x${size.height}`;
-        await c.step(
-          `${lang} ${tag}${size.touch ? ' (touch)' : ''}: the screen, then ${size.height > size.width ? 'the rotate hint' : 'sign-in'}`,
-          async ({ shot }) => {
-            const p = await open({ lang, ...size });
-            await hold(p.page, 2500);
-            await p.page.goto(c.stack.pageUrl(), { waitUntil: 'commit' });
-            await loader(p.page).waitFor({ state: 'visible', timeout: 10_000 });
-            await sleep(1600);
-            await shot(p, `${lang}-${tag}-loading`);
-            const pct = await p.page.locator('.boot-pct').textContent();
-            const step = await p.page.locator('.boot-step').textContent();
-            await loader(p.page).waitFor({ state: 'detached', timeout: 60_000 });
-            const after = size.height > size.width ? p.page.locator('[data-testid=rotate-hint]') : signIn(p.page);
-            await after.waitFor({ state: 'visible', timeout: 30_000 });
-            await shot(p, `${lang}-${tag}-after`);
-            const s = await stats(p.page);
-            const errs = p.errors.slice();
-            await p.close();
-            c.assert(monotonic(s.vals), `the % went back or stopped short: ${s.vals.map((v) => v[1]).join(',')}`);
-            c.assert(errs.length === 0, `page errors: ${errs.join(' | ')}`);
-            return `"${step}" ${pct} while the boot chunk was held; 100 % at ${s.vals.at(-1)[0]} ms`;
-          },
-        );
+        await c.step(`${lang} ${tag}${size.touch ? ' (touch)' : ''}: the screen, then sign-in`, async ({ shot }) => {
+          const p = await open({ lang, ...size });
+          await hold(p.page, 2500);
+          await p.page.goto(c.stack.pageUrl(), { waitUntil: 'commit' });
+          await loader(p.page).waitFor({ state: 'visible', timeout: 10_000 });
+          await sleep(1600);
+          await shot(p, `${lang}-${tag}-loading`);
+          const pct = await p.page.locator('.boot-pct').textContent();
+          const step = await p.page.locator('.boot-step').textContent();
+          await loader(p.page).waitFor({ state: 'detached', timeout: 60_000 });
+          await signIn(p.page).waitFor({ state: 'visible', timeout: 30_000 });
+          await shot(p, `${lang}-${tag}-after`);
+          const s = await stats(p.page);
+          const errs = p.errors.slice();
+          await p.close();
+          c.assert(monotonic(s.vals), `the % went back or stopped short: ${s.vals.map((v) => v[1]).join(',')}`);
+          c.assert(errs.length === 0, `page errors: ${errs.join(' | ')}`);
+          return `"${step}" ${pct} while the boot chunk was held; 100 % at ${s.vals.at(-1)[0]} ms`;
+        });
       }
 
-    // 3. Rotated mode: the host's screen, turned, until the frame's own takes over from its bar; never two.
+    // 3. A device that had chosen the removed rotated mode: the plain screen (never turned, never in a frame), then sign-in.
     await c.step(
-      'Rotated mode (390x844, vi): the host screen turned, then the frame’s, one at a time',
+      'An old rotated-mode key (390x844, vi): the plain screen, not turned, no frame, then sign-in; the key is gone',
       async ({ shot }) => {
         const p = await open({ lang: 'vi', width: 390, height: 844, touch: true, storage: { 'mmo.rotated': '1' } });
         await hold(p.page, 2500);
         await p.page.goto(c.stack.pageUrl(), { waitUntil: 'commit' });
-        await loader(p.page).waitFor({ state: 'attached', timeout: 10_000 });
-        let most = 0;
-        let hostRot = false;
-        let sawFrame = false;
-        let shotTaken = false;
-        const t0 = Date.now();
-        for (;;) {
-          // Both counted in one task of the host (the frame is same-origin): two reads could straddle the handoff.
-          const now = await p.page.evaluate(() => {
-            const f = /** @type {HTMLIFrameElement | null} */ (document.querySelector('iframe[name=mmo-rotated]'));
-            let doc = null;
-            try {
-              doc = f?.contentDocument ?? null;
-            } catch {
-              doc = null;
-            }
-            return {
-              host: document.querySelector('#boot') ? 1 : 0,
-              inFrame: doc?.querySelector('#boot') ? 1 : 0,
-              rot: !!document.querySelector('#boot.boot-rot') || !!(/** @type {any} */ (window).__ld.rot),
-            };
-          });
-          const { host, inFrame } = now;
-          hostRot ||= now.rot;
-          const frame = p.page.frames().find((f) => f.name() === 'mmo-rotated');
-          sawFrame ||= inFrame > 0;
-          most = Math.max(most, host + inFrame);
-          if (!shotTaken && Date.now() - t0 > 1500) {
-            await shot(p, 'rotated-vi-loading');
-            shotTaken = true;
-          }
-          if (
-            frame &&
-            (await frame
-              .locator('[data-testid=auth-card]')
-              .count()
-              .catch(() => 0)) > 0 &&
-            !inFrame &&
-            !host
-          )
-            break;
-          if (Date.now() - t0 > 60_000) throw new Error('rotated mode never reached sign-in');
-          await sleep(100);
-        }
-        await sleep(400);
-        await shot(p, 'rotated-vi-signin');
+        await loader(p.page).waitFor({ state: 'visible', timeout: 10_000 });
+        await sleep(1200);
+        await shot(p, 'old-rotated-vi-loading');
+        const turned = await p.page.evaluate(() => ({
+          rot: !!document.querySelector('#boot.boot-rot'),
+          frame: !!document.querySelector('iframe[name=mmo-rotated]'),
+        }));
+        await signIn(p.page).waitFor({ state: 'visible', timeout: 60_000 });
+        const kept = await p.page.evaluate(() => localStorage.getItem('mmo.rotated'));
+        await shot(p, 'old-rotated-vi-signin');
         await p.close();
-        c.assert(hostRot, 'the host’s screen was not turned');
-        c.assert(sawFrame, 'the frame never showed its own screen');
-        c.assert(most <= 1, `${most} screens at once`);
-        return 'the host’s screen turned like the frame, then the frame’s; never two at once';
+        c.assert(!turned.rot && !turned.frame, `the old key turned the screen or framed it: ${JSON.stringify(turned)}`);
+        c.assert(kept === null, `the old key is still kept: ${kept}`);
+        return 'the plain loading screen, then the sign-in card; mmo.rotated cleared';
       },
     );
 

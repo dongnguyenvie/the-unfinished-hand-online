@@ -69,6 +69,8 @@ export class Program {
     this.linked = false;
     /** brushwild-online: true once used for a draw (or a warm-up draw: Renderer.warmProgram). */
     this.drawn = false;
+    /** brushwild-online: true for a program the game can do without (the mesh world's: Renderer.ready). */
+    this.optional = false;
     /** The compile or link error, once known (then the program is never drawn). */
     this.failed = null;
     this.uniforms = {};

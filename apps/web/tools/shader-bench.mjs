@@ -11,7 +11,7 @@
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
 //   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
 //   --json=<file>             also writes the result as JSON
-//   --meshprops=1             the props drawn as baked meshes (issue 338, P4b; `pnpm bake:props` first, served at /bake/)
+//   --meshprops=1             the props drawn as baked meshes (issue 338, P4b)
 //   --shot=<file>             draws a still scene (--hour=12) and writes <file>.png and <file>.rgba (raw pixels)
 //   --mesh=1                  the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a)
 //   --ab=<rounds>             with --mesh=1: then the frame time with the mesh terrain off and on in turn, 120 whole

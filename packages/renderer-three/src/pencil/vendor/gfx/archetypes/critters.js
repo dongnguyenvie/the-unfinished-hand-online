@@ -142,15 +142,90 @@ registerArchetype({
   id: 'bristlehog', boundY: 0.4, boundR: 0.95, steps: 48,
   glsl: glsl`
 float bBob, bCharge, bNod;
+// brushwild-online: the poses of its two moves, named by the client alone (pencil-moves.ts): 7 stamps and tucks in,
+// 8 the rolling ball (ePose.z its turn), 9 dizzy on its back, 10 quills up and shaking, 11 quills shot and growing back.
+float bBall, bTurn, bSide, bRaise, bQuill, bKick;
+void hogMove() {
+  float k = saturate(ePose.z), id = ePose.y;
+  if (id < 7.5) {
+    float lean = smoothstep(0.0, 0.3, k);
+    float stamp = abs(sin(k * 3.0 * PI));
+    bCharge = -0.13 * lean; bNod = 0.5 * lean; bRaise = 0.7 * smoothstep(0.1, 0.6, k);
+    bBob = 0.02 - 0.09 * smoothstep(0.55, 1.0, k); bKick = stamp * 0.9;
+  } else if (id < 8.5) {
+    bBall = 1.0; bTurn = ePose.z * TAU;
+  } else if (id < 9.5) {
+    float down = smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.8, 1.0, k));
+    bSide = down * (2.45 + 0.16 * sin(uTime * 5.0));
+    bKick = down * sin(uTime * 11.0) * 0.8; bNod = down * 0.3 * sin(uTime * 4.0);
+    bQuill = 1.0 - 0.35 * down; bBob = 0.0;
+  } else if (id < 10.5) {
+    float up = smoothstep(0.0, 0.45, k);
+    bRaise = up * 1.25; bQuill = 1.0 + 0.15 * up;
+    bBob = -0.1 * up; bNod = 0.35 * up; bSide = 0.1 * up * sin(uTime * 60.0);
+  } else {
+    float back = smoothstep(0.35, 1.0, k);
+    bQuill = mix(0.2, 1.0, back); bBob = 0.08 * (1.0 - smoothstep(0.0, 0.25, k)); bNod = -0.2 * (1.0 - back);
+  }
+}
+// The body's own space: tipped over, its feet in the air.
+vec3 hogLocal(vec3 p) {
+  if (bSide == 0.0) return p;
+  p.y -= mix(0.38, 0.3, min(abs(bSide), 1.0));
+  p.xy = rot2(bSide) * p.xy;
+  p.y += 0.38;
+  return p;
+}
+vec3 ballLocal(vec3 p) {
+  p.y -= 0.43;
+  p.zy = rot2(bTurn) * p.zy;
+  return p;
+}
+// Tucked in: a ball with three rings of quills, cheaper to march than the animal.
+float hogBall(vec3 p, out float mat) {
+  vec3 q = ballLocal(p);
+  float d = sdEllipsoid(q, vec3(0.3, 0.33, 0.33));
+  mat = 0.0;
+  float ring = clamp(floor(atan(q.x, length(q.yz)) / 0.62 + 0.5), -1.0, 1.0);
+  float gap = TAU / 10.0;
+  float at = atan(q.z, q.y) + (abs(ring) + 1.0) * 0.5 * gap;
+  float da = mod(at, gap) - 0.5 * gap;
+  // Uneven quills: even ones would seem to stand still, or to turn backwards, at the speed of a roll.
+  float uneven = 0.2 + 0.1 * sin(mod(floor(at / gap), 10.0) * 2.513 + ring * 2.0);
+  float ra = length(q.yz);
+  vec3 sp = vec3(q.x, ra * cos(da), ra * sin(da));
+  sp.xy = rot2(ring * 0.62) * sp.xy;
+  sp.y -= 0.28;
+  sp.zy = rot2(-0.35) * sp.zy;
+  float spike = sdConeUp(sp, 0.055, uneven) * 0.75;
+  if (spike < d) { d = spike; mat = 1.0; }
+  return d * 0.9;
+}
+// One row of the crest, leaning 'row' steps to the side.
+float hogQuills(vec3 p, float row) {
+  vec3 q = p;
+  if (row != 0.0) { q.y -= 0.38; q.xy = rot2(row * 0.55 * min(bRaise, 1.0)) * q.xy; q.y += 0.38; }
+  q -= vec3(0.0, 0.57, -0.03);
+  if (abs(q.z) >= 0.34) return 1e3;
+  float qz = mod(q.z + 0.055, 0.11) - 0.055;
+  float lift = 0.03 * (1.0 - abs(q.z) / 0.34) - q.z * q.z * 0.5;
+  vec3 sp = vec3(q.x, q.y - lift + 0.03, qz);
+  sp.zy = rot2(-0.5 + 0.4 * bRaise) * sp.zy;
+  return sdConeUp(sp, 0.05, 0.17 * bQuill * (1.0 + 0.75 * bRaise)) * 0.8;
+}
 void entPose() {
+  bBall = 0.0; bTurn = 0.0; bSide = 0.0; bRaise = 0.0; bQuill = 1.0; bKick = 0.0;
   float mv = ePose.w;
   bBob = abs(cos(ePose.x)) * 0.06 * mv + 0.01 * sin(uTime * 2.2 + eLook.x * 6.0);
   bCharge = 0.0; bNod = 0.06 * sin(uTime * 1.3 + eLook.x * 9.0) * (1.0 - mv) + 0.09 * sin(ePose.x * 2.0) * mv;
   if (ePose.y > 0.5 && ePose.y < 1.5) { float k = sin(saturate(ePose.z) * PI); bCharge = k * 0.3; bNod = -k * 0.25; }
-  if (ePose.y > 2.5) bCharge = -0.1 * (1.0 - ePose.z);
+  if (ePose.y > 6.5) hogMove();
+  else if (ePose.y > 2.5) bCharge = -0.1 * (1.0 - ePose.z);
 }
 float entMap(vec3 p, out float mat) {
-  float s = sin(ePose.x) * ePose.w;
+  if (bBall > 0.5) return hogBall(p, mat);
+  p = hogLocal(p);
+  float s = sin(ePose.x) * ePose.w + bKick;
   vec3 lp = p; lp.z -= bCharge * 0.4;
   float sx = sign(lp.x), sz = sign(lp.z);
   float ph = s * sx * sz;
@@ -172,21 +247,32 @@ float entMap(vec3 p, out float mat) {
   if (legs < d) { d = legs; mat = 0.0; }
   float tusk = sdTaper(vec3(abs(h.x), h.y, h.z), vec3(0.09, -0.1, 0.22), vec3(0.14, 0.0, 0.3), 0.03, 0.01);
   if (tusk < d) { d = tusk; mat = 2.0; }
-  vec3 q = p - vec3(0.0, 0.57, -0.03);
-  if (abs(q.z) < 0.34) {
-    float qz = mod(q.z + 0.055, 0.11) - 0.055;
-    float lift = 0.03 * (1.0 - abs(q.z) / 0.34) - q.z * q.z * 0.5;
-    vec3 sp = vec3(q.x, q.y - lift + 0.03, qz);
-    sp.zy = rot2(-0.5) * sp.zy;
-    float spike = sdConeUp(sp, 0.05, 0.17) * 0.8;
-    if (spike < d) { d = spike; mat = 1.0; }
-  }
+  float spike;
+  if (bRaise > 0.0) {
+    // Raised, the crest fans out in three rows. The next row over is measured too: a ray would step past it.
+    float at = atan(p.x, p.y - 0.38) / 0.55;
+    float row = clamp(floor(at + 0.5), -1.0, 1.0);
+    float next = row == 0.0 ? (at < 0.0 ? -1.0 : 1.0) : 0.0;
+    spike = min(hogQuills(p, row), hogQuills(p, next));
+  } else spike = hogQuills(p, 0.0);
+  if (spike < d) { d = spike; mat = 1.0; }
   float tail = sdCapsule(p, vec3(0.0, 0.42, -0.38), vec3(0.0, 0.52 + 0.03 * sin(uTime * 6.0), -0.47), 0.025);
   if (tail < d) { d = tail; mat = 1.0; }
   return d * 0.9;
 }
 void entSurf(vec3 p, float mat, inout Surf s) {
   if (mat > 0.5) { s.albedo = eColB; s.cover = 0.9; return; }
+  if (bBall > 0.5) {
+    // The tucked belly and snout go round with it; the pencil lines lie along the turn.
+    vec3 q = ballLocal(p);
+    float belly = smoothstep(0.1, 0.2, q.z);
+    s.albedo = mix(eColA, eColC, belly * step(length(vec2(q.x, q.y)), 0.13));
+    s.cover = mix(0.95, 0.35, belly);
+    s.ink = penLine(mod(q.x + 0.045, 0.09) - 0.045) * 0.8;
+    s.wrap = 0.25;
+    return;
+  }
+  p = hogLocal(p);
   p.z -= bCharge; p.y -= bBob;
   float belly = smoothstep(0.34, 0.2, p.y);
   float stripe = smoothstep(0.1, 0.04, abs(p.x)) * smoothstep(0.4, 0.5, p.y);

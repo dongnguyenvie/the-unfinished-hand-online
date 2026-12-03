@@ -4,8 +4,7 @@
 // The page compiles the world's own prop SDFs (vendor/world/props.js, endgame-props.js: `propSdf`, not a copy) at rest
 // and offers the Node side two calls on `window.__bake`:
 //   - voxelize(kind, seed, pal, ...): the prop's distance on a grid in its own space (scale 1, no turn), read back once;
-//   - probe(kind, seed, pal, points): the distance, material, "open" (the ao term of the world pass's prop branch)
-//     and normal at points (the vertices of the mesh).
+//   - probe(kind, seed, pal, points): the distance, material, the gradient's length and the normal at points.
 // At rest: every `sin` and `floor` that holds the clock is a constant 0 (the sway of a crown, a flame's flicker, the
 // windmill's sails), so a prop is its still shape. The runtime sway is a vertex shader's job (mesh-props/pass.ts).
 
@@ -101,8 +100,8 @@ void main() {
 }
 `;
 
-// A point per texel of uPoints: oHit = (distance, material, open, 0), oNormal = the gradient (the four taps of the
-// world pass's propNormal). `open` is the world pass's `saturate(propSdf(q + n * 0.4) / 0.4)`.
+// A point per texel of uPoints: oHit = (distance, material, the gradient's length, 0), oNormal = its direction (the
+// four taps of the world pass's propNormal). Most SDFs are scaled down, so their gradient is shorter than 1.
 const PROBE_FS = (): string => `
 ${PRELUDE()}
 uniform sampler2D uPoints;
@@ -115,10 +114,11 @@ void main() {
   float mat, m;
   float d = propSdf(p, pr, mat);
   const vec2 e = vec2(1.0, -1.0) * 0.012;
-  vec3 n = normalize(e.xyy * propSdf(p + e.xyy, pr, m) + e.yyx * propSdf(p + e.yyx, pr, m) +
-                     e.yxy * propSdf(p + e.yxy, pr, m) + e.xxx * propSdf(p + e.xxx, pr, m));
-  float open = clamp(propSdf(p + n * 0.4, pr, m) / 0.4, 0.0, 1.0);
-  oHit = vec4(d, mat, open, 0.0);
+  vec3 g = e.xyy * propSdf(p + e.xyy, pr, m) + e.yyx * propSdf(p + e.yyx, pr, m) +
+           e.yxy * propSdf(p + e.yxy, pr, m) + e.xxx * propSdf(p + e.xxx, pr, m);
+  float len = length(g);
+  vec3 n = len > 0.0 ? g / len : vec3(0.0, 1.0, 0.0);
+  oHit = vec4(d, mat, len / (4.0 * 0.012 * 0.012), 0.0);
   oNormal = vec4(n, 0.0);
 }
 `;

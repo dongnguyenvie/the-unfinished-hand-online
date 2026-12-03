@@ -1,84 +1,130 @@
-// Draws the world's props as instanced meshes (issue 338, P4b), after the raymarched ground and into the same target, so
-// the post passes (the ink above all) cannot tell them from marched props: a mesh writes what the world pass writes for
-// a prop (its sheet, normal, distance and id, the shade, ink and kind marks, the paper's albedo and cover), painted by
-// the same `mat_*` functions (shade.ts) and lit by the same `lightSurf`. Debug-only today: `PencilView.setMeshProps`.
+// Draws the world's props as instanced meshes (issue 338, P4b), after the ground and into the same target, so the post
+// passes (the ink above all) cannot tell them from marched props: a mesh writes what the world pass writes for a prop
+// (its sheet, normal, distance and id, the shade, ink and kind marks, the paper's albedo and cover), painted by the same
+// `mat_*` functions (shade.ts) and lit by the same `lightSurf`. With the mesh terrain (terrain-mesh/pass.ts) the sun's
+// shadow comes from its shadow map, into which the props cast (drawCasters); on the raymarched ground (a debug flag
+// only) from the terrain alone.
 //
-// Where the pictures differ from the marched props (docs/performance.md, P4b): the sun's shadow on a prop comes from the
-// terrain only (no prop, no self shadow), unless the mesh terrain (P4a) is on too: then from its shadow map (`shadowMap`,
-// the props casting into it as meshes: drawCasters), as the ground's does. The ink is the post pass' (no hull), a vertex
-// carries one material (the SDF's, at the vertex), and the animated props (flames, sails, orbs) stand at rest.
+// What moved inside an SDF moves in the vertex shader (the sway of the crowns, the reeds, the windmill's sails, the
+// flames, the floating orbs and shards: `propMove`). A prop is as thick as the march drew it: the march stopped at a
+// distance that grows along the ray (0.0016 t + 0.003), which is most of what a far reed or a fence rail is.
 //
-// A frame allocates nothing: instances go into arrays that only grow, one batch for each kind, variant and level of
-// detail; the batches' meshes are made when a file is added.
+// A frame allocates nothing: the props of a chunk are listed once, when it comes (`lists`), instances go into arrays
+// that only grow, one batch for each kind, variant and level of detail; the batches' meshes are made when a file is added.
 import { WORLD } from '../vendor/config.js';
 import { Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
 import '../vendor/gfx/glsl/pencil.js';
 import { QUALITY } from '../vendor/gfx/passes/world.js';
-import { glsl } from '../vendor/gfx/shaderlib.js';
+import { glsl, registerChunk } from '../vendor/gfx/shaderlib.js';
 import '../terrain-mesh/shadow-chunk';
-import { pickVariant, PROP_VERTEX_FLOATS, readBakedProp, type BakedProp } from '../baked/props';
+import { pickVariant, PROP_VERTEX_BYTES, readPropPack, type PackedProp } from './pack';
 import './shade';
 
-/** [amplitude, frequency, from y, kind (0 linear above, 1 smooth step, 2 hanging below), x, z] of the SDFs' sway. */
+/**
+ * The SDFs' sway: [amplitude, frequency, from y, kind (0 linear above, 1 smooth step, 2 hanging below), x, z, and the
+ * least material that sways (a palm's and a willow's trunk stands still)].
+ */
 const SWAY: Record<string, readonly number[]> = {
-  tree: [0.035, 1.2, 1.2, 0, 0.8, 0.5],
-  pine: [0.02, 1.1, 1.0, 0, 0.7, 0.4],
-  bush: [0.02, 1.6, 0.0, 0, 1, 1],
-  palm: [0.04, 1.3, 2.5, 1, -1, -1],
-  birch: [0.03, 1.3, 1.5, 0, 0.8, 0.5],
-  willow: [0.04, 1.1, 2.3, 2, 1, 1],
+  tree: [0.035, 1.2, 1.2, 0, 0.8, 0.5, 0],
+  pine: [0.02, 1.1, 1.0, 0, 0.7, 0.4, 0],
+  bush: [0.02, 1.6, 0.0, 0, 1, 1, 0],
+  palm: [0.04, 1.3, 2.5, 1, -1, -1, 0.5],
+  birch: [0.03, 1.3, 1.5, 0, 0.8, 0.5, 0],
+  willow: [0.04, 1.1, 2.3, 2, 1, 1, 0.5],
 };
+/** The kinds that move in another way: `propMove`'s branches. */
+const MOVES: Record<string, number> = { reeds: 1, windmill: 2, campfire: 3, torch: 4, waystone: 5, rift_obelisk: 6 };
 
-/** Instance floats: base (3) and scale, then turn, seed, palette and a spare. */
+/** Instance floats: base (3) and scale, then turn, seed, palette and the variant. */
 const INSTANCE_FLOATS = 8;
 const CN = WORLD.CHUNK / WORLD.CELL;
-const SLOTS = WORLD.TEX / WORLD.CHUNK;
+const SLOTS = (WORLD.TEX / WORLD.CHUNK) ** 2;
 const TAU = Math.PI * 2;
-/** How far a level of detail may stray from the surface, as a share of the prop's size (bake-props.mjs SETTINGS.lod). */
-const LOD_ERROR = [0, 0.008, 0.022];
 /** Pixels of error a level may show. */
 const LOD_PIXELS = 1.2;
 
-const VS = glsl`
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aInfo;
+// The vertex as it is stored (pack.ts) and the prop's own motion: what its SDF did with the clock, at `q` (prop space)
+// of material `mat`, on an instance of seed `seed`. The bake took each at rest: the clock 0, the seed 0.5.
+registerChunk(
+  'prop-vertex',
+  glsl`
+layout(location = 0) in vec4 aPos;
+layout(location = 1) in vec2 aNormal;
+layout(location = 2) in vec2 aPush;
 layout(location = 3) in vec4 iPosScale;
 layout(location = 4) in vec4 iMisc;
+uniform vec4 uQuant;
+vec3 propAt() { return uQuant.xyz + aPos.xyz * uQuant.w; }
+float propMatAt() { return mod(aPos.w, 256.0); }
+float propOpenAt() { return floor(aPos.w / 256.0) / 255.0; }
+// Prop space to the world's axes (the transpose of the turn the SDF applied).
+vec3 propTurn(vec3 q) {
+  float c = cos(iMisc.x), s = sin(iMisc.x);
+  return vec3(c * q.x - s * q.z, q.y, s * q.x + c * q.z);
+}
+`,
+);
+
+const VS = glsl`
+#include <common>
+#include <frame>
+#include <prop-vertex>
 uniform mat4 uViewProj;
-uniform float uFar;
+uniform float uFar, uSlope;
 uniform vec4 uSwayA;
-uniform vec2 uSwayB;
+uniform vec3 uSwayB;
+uniform int uMove;
 out vec3 vWorld, vLocal, vNormal;
 out float vOpen;
 flat out float vMat;
 flat out vec4 vPosScale, vMisc;
 
-#include <common>
-#include <frame>
-
 invariant gl_Position;
 
+void propMove(inout vec3 q, inout vec3 n, float mat, float seed) {
+  if (uMove == 1) {
+    float k = floor(atan(q.z, q.x) / (TAU / 5.0) + 0.5);
+    q.x += 0.05 * sin(uTime * 1.8 + seed * 30.0 + k) * min(q.y / 1.35, 1.2);
+  } else if (uMove == 2 && mat > 1.5) {
+    mat2 r = rot2(3.0 - floor(uTime * 12.0) / 12.0 * 0.55 - seed * 6.0);
+    q.y -= 3.9; q.xy = r * q.xy; q.y += 3.9;
+    n.xy = r * n.xy;
+  } else if (uMove == 3 && mat > 1.5) {
+    float tk = floor(uTime * 12.0);
+    q.y = 0.2 + (q.y - 0.2) * (0.5 + 0.12 * sin(tk * 2.1 + seed * 9.0)) / 0.3827;
+    q.x += 0.03 * sin(tk * 1.7);
+  } else if (uMove == 4 && mat > 0.5) q.y += 0.03 * sin(uTime * 9.0 + seed * 20.0);
+  else if (uMove == 5 && mat > 0.5) q.y += 0.08 * sin(uTime * 1.4);
+  else if (uMove == 6 && mat > 0.5 && q.y > 3.0) {
+    mat2 r = rot2(-uTime * 0.6);
+    q.y += 0.1 * sin(uTime * 1.2 + seed * 9.0);
+    q.xz = r * q.xz;
+    n.xz = r * n.xz;
+  }
+}
+
 void main() {
-  vec3 q = aPos;
-  if (uSwayA.x > 0.0) {
+  vec3 q = propAt(), n = octDecode(aNormal), push = octDecode(aPush);
+  float mat = propMatAt();
+  if (uSwayA.x > 0.0 && mat >= uSwayB.z) {
     // The SDF samples at q + offset, so the shape moves by minus that.
-    float w = uSwayA.x * sin(uTime * uSwayA.y + iMisc.y * 30.0);
+    float w = uSwayA.x * sin(uTime * uSwayA.y + iMisc.y * 30.0 + (uSwayA.w > 1.5 ? q.y * 1.5 : 0.0));
     float k = uSwayA.w < 0.5 ? max(q.y - uSwayA.z, 0.0)
             : uSwayA.w < 1.5 ? smoothstep(uSwayA.z - 0.4, uSwayA.z + 0.4, q.y)
             : max(uSwayA.z - q.y, 0.0);
-    if (uSwayA.w > 1.5) w = uSwayA.x * sin(uTime * uSwayA.y + iMisc.y * 30.0 + q.y * 1.5);
-    q.xz -= w * k * uSwayB;
+    q.xz -= w * k * uSwayB.xy;
   }
-  float c = cos(iMisc.x), s = sin(iMisc.x);
-  mat2 back = transpose(mat2(c, -s, s, c));
-  vec3 world = iPosScale.xyz + vec3(back * (q.xz * iPosScale.w), q.y * iPosScale.w).xzy;
+  if (uMove > 0) propMove(q, n, mat, iMisc.y);
+  // The march stopped where the SDF fell under this, which is this over the SDF's slope from the surface.
+  float t = length(iPosScale.xyz + propTurn(q) * iPosScale.w - uCamPos);
+  q += push * ((0.0016 * t + 0.003) / (uSlope * iPosScale.w));
+  vec3 world = iPosScale.xyz + propTurn(q) * iPosScale.w;
   vWorld = world;
-  vLocal = aPos;
-  vNormal = aNormal;
-  vOpen = aInfo.y;
-  vMat = aInfo.x;
+  vLocal = q;
+  vNormal = n;
+  vOpen = propOpenAt();
+  vMat = mat;
   vPosScale = iPosScale;
   vMisc = iMisc;
   gl_Position = uViewProj * vec4(world, 1.0);
@@ -112,7 +158,7 @@ float gSnow = 0.0;
 #include <props-shade>
 #include <mesh-shadow>
 
-// SHADOW_MAP: the mesh terrain's static shadow layer (terrain-mesh/shadow-map.ts), in place of groundShadow's march.
+// SHADOW_MAP: the mesh terrain's shadow layer (terrain-mesh/shadow-map.ts), in place of groundShadow's march.
 uniform sampler2D uShadowMap;
 uniform vec4 uShO, uShX, uShY, uShZ;
 uniform float uShTexel;
@@ -199,7 +245,13 @@ void main() {
   float sh = 1.0;
   if (!faded) {
 #if SHADOW_MAP
-    sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + N * 0.08, N, uShTexel, vec2(0.15, 0.45), 11.0, false);
+    // Out from the surface by more than the casters are thickened (shadow-map.ts GROW) and their coarser level strays.
+    vec3 ng = normalize(vNormal);
+    vec3 Ng = vec3(back * ng.xz, ng.y).xzy;
+    sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + Ng * (0.1 + uShTexel), Ng, uShTexel, vec2(0.15, 0.45), 11.0);
+    // A side turned from the sun is dark whatever the map's texels make of it. Not from side-on: the march set out 8 cm
+    // off the surface, which kept a round crown lit to about 15 degrees past it.
+    sh = min(sh, saturate(8.0 * dot(Ng, uSunDir) + 2.4));
 #else
     sh = groundShadow(p + N * 0.08, uSunDir);
 #endif
@@ -231,19 +283,34 @@ interface Batch {
   count: number;
   indices: number;
   triangles: number;
-  /** The world's prop type, and the element type of the indices. */
+  /** The world's prop type. */
   type: number;
-  indexType: number;
 }
 
 interface Kind {
-  prop: BakedProp;
+  prop: PackedProp;
+  quant: Float32Array;
+  slope: Float32Array;
   sway: Float32Array;
   swayDir: Float32Array;
+  move: number;
+  /** How far an instance reaches from its middle (scale 1). */
+  radius: number;
   /** `batches[variant][level]`. */
   batches: Batch[][];
   /** `casters[variant]`: the sun's shadow map's (drawCasters), at level 1, with instances of their own. */
   casters: Batch[];
+}
+
+/** A loaded chunk's props: INSTANCE_FLOATS each and their types, listed when the chunk came to its slot. */
+interface ChunkProps {
+  /** The slot's record this was listed from (world-textures.js makes a new one each upload). */
+  of: object | null;
+  cx: number;
+  cz: number;
+  count: number;
+  data: Float32Array;
+  type: Uint8Array;
 }
 
 type Frame = {
@@ -288,6 +355,7 @@ export class MeshPropsPass {
   private readonly programs = new Map<string, Program>();
   /** By the world's prop type. */
   private readonly kinds: (Kind | undefined)[] = [];
+  private readonly lists: ChunkProps[] = [];
   private readonly active: Batch[] = [];
   private activeCount = 0;
   private readonly casting: Batch[] = [];
@@ -295,55 +363,59 @@ export class MeshPropsPass {
   private readonly far = new Float32Array(1);
   private readonly pen = new Float32Array(1);
   private readonly size = new Float32Array(2);
-  private readonly kindsList: Kind[] = [];
   readonly stats: MeshPropStats = { kinds: 0, instances: 0, draws: 0, triangles: 0 };
   /** The sun's shadow layer to read in this frame's draw (set by the mesh terrain's pass before it, then cleared). */
   shadowMap: PropShadowMap | null = null;
+  /** The part of the picture to draw (left, right, bottom, top, -1 to 1), set with it: a held frame's. */
+  readonly rect = new Float32Array([-1, 1, -1, 1]);
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
+    for (let i = 0; i < SLOTS; i++)
+      this.lists.push({
+        of: null,
+        cx: 0,
+        cz: 0,
+        count: 0,
+        data: new Float32Array(CN * CN * INSTANCE_FLOATS),
+        type: new Uint8Array(CN * CN),
+      });
   }
 
   /**
-   * Starts compiling the program of a graphics quality (it links in the background, issue 119); `map`: the one that reads
-   * the mesh terrain's shadow map.
+   * Starts compiling the program (it links in the background, issue 119). `map`: the one that reads the mesh terrain's
+   * shadow map, the same for every graphics quality; without it, a quality's own (the sun's march has its steps).
    */
   warm(quality: string, map = false): Program {
-    const key = map ? quality + ':map' : quality;
+    const key = map ? 'map' : quality;
     let p = this.programs.get(key);
     if (!p) {
       const defines = { SHADOW_STEPS: QUALITY[quality as keyof typeof QUALITY].SHADOW_STEPS, SHADOW_MAP: map ? 1 : 0 };
       p = new Program(this.gl, `props:${key}`, VS, FS, defines) as Program;
+      p.optional = true;
       this.programs.set(key, p);
     }
     return p;
   }
 
-  /** True once the program of `quality` is linked and a prop file is loaded. */
-  ready(quality: string): boolean {
-    return this.kindsList.length > 0 && this.warm(quality).poll();
+  /** Makes the GPU meshes of a pack (`pnpm bake:props`); once. */
+  async load(file: ArrayBuffer): Promise<void> {
+    for (const prop of await readPropPack(file)) this.add(prop);
   }
 
-  /** Reads the files of a bake (`pnpm bake:props`) from `base` and makes their meshes. */
-  async load(base: string): Promise<void> {
-    const manifest = (await (await fetch(`${base}manifest.json`)).json()) as { kinds: { id: string }[] };
-    await Promise.all(
-      manifest.kinds.map(async (k) => {
-        const data = await (await fetch(`${base}${k.id}.glb`)).arrayBuffer();
-        this.add(await readBakedProp(data));
-      }),
-    );
-  }
-
-  /** Makes the GPU meshes of a baked prop. */
-  add(prop: BakedProp): void {
+  private add(prop: PackedProp): void {
+    if (this.kinds[prop.type]) return;
     const gl = this.gl;
     gl.bindVertexArray(null);
-    const sway = SWAY[prop.id];
+    const sway = SWAY[prop.id] ?? [0, 0, 0, 0, 0, 0, 0];
     const kind: Kind = {
       prop,
-      sway: new Float32Array(sway ? [sway[0]!, sway[1]!, sway[2]!, sway[3]!] : [0, 0, 0, 0]),
-      swayDir: new Float32Array(sway ? [sway[4]!, sway[5]!] : [0, 0]),
+      quant: new Float32Array([...prop.origin, prop.scale]),
+      slope: new Float32Array([prop.slope]),
+      sway: new Float32Array(sway.slice(0, 4)),
+      swayDir: new Float32Array(sway.slice(4)),
+      move: MOVES[prop.id] ?? 0,
+      radius: Math.hypot(prop.height * 0.5, prop.reach) * 1.05,
       batches: [],
       casters: [],
     };
@@ -355,30 +427,29 @@ export class MeshPropsPass {
         const elements = gl.createBuffer()!;
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-        return this.batch(vertices, elements, mesh.indices, prop.type);
+        return this.batch(vertices, elements, mesh.indices.length, prop.type);
       });
       kind.batches.push(row);
       const at = Math.min(CASTER_LEVEL, row.length - 1);
-      kind.casters.push(this.batch(row[at]!.vertices, row[at]!.elements, levels[at]!.indices, prop.type));
+      kind.casters.push(this.batch(row[at]!.vertices, row[at]!.elements, levels[at]!.indices.length, prop.type));
     }
     this.kinds[prop.type] = kind;
-    this.kindsList.push(kind);
-    this.stats.kinds = this.kindsList.length;
+    this.stats.kinds++;
+    for (const l of this.lists) l.of = null;
   }
 
   /** A batch on a mesh's buffers, with an instance buffer of its own. */
-  private batch(vertices: WebGLBuffer, elements: WebGLBuffer, indices: Uint16Array | Uint32Array, type: number): Batch {
+  private batch(vertices: WebGLBuffer, elements: WebGLBuffer, indices: number, type: number): Batch {
     const gl = this.gl;
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-    const stride = PROP_VERTEX_FLOATS * 4;
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, false, PROP_VERTEX_BYTES, 0);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+    gl.vertexAttribPointer(1, 2, gl.BYTE, true, PROP_VERTEX_BYTES, 8);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+    gl.vertexAttribPointer(2, 2, gl.BYTE, true, PROP_VERTEX_BYTES, 10);
     const buffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     for (let i = 0; i < 2; i++) {
@@ -396,94 +467,88 @@ export class MeshPropsPass {
       capacity: 0,
       data: new Float32Array(INSTANCE_FLOATS * 16),
       count: 0,
-      indices: indices.length,
-      triangles: indices.length / 3,
+      indices,
+      triangles: indices / 3,
       type,
-      indexType: indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
     };
   }
 
+  /** Lists the props of the chunks that came since (nothing to do in most frames). */
+  private listChunks(worldTex: WorldTex): void {
+    const slots = worldTex.slots;
+    for (let s = 0; s < SLOTS; s++) {
+      const slot = slots[s] ?? null;
+      const l = this.lists[s]!;
+      if (l.of === slot) continue;
+      l.of = slot;
+      l.count = 0;
+      if (!slot) continue;
+      l.cx = slot.cx * WORLD.CHUNK;
+      l.cz = slot.cz * WORLD.CHUNK;
+      const { propsA: A, propsB: B } = worldTex.world.chunk(slot.cx, slot.cz);
+      for (let k = 0; k < CN * CN; k++) {
+        const o = k * 4;
+        const type = Math.round(A[o + 3]!);
+        const kind = type === 0 ? undefined : this.kinds[type];
+        if (!kind) continue;
+        const d = l.data;
+        const at = l.count * INSTANCE_FLOATS;
+        d[at] = l.cx + ((k % CN) + 0.5) * WORLD.CELL + A[o]!;
+        d[at + 1] = A[o + 2]!;
+        d[at + 2] = l.cz + (Math.floor(k / CN) + 0.5) * WORLD.CELL + A[o + 1]!;
+        d[at + 3] = (B[o + 1]! / 255) * 2;
+        d[at + 4] = (B[o]! / 255) * TAU;
+        d[at + 5] = B[o + 2]! / 255;
+        d[at + 6] = B[o + 3]!;
+        d[at + 7] = pickVariant(kind.prop, d[at + 5]!, d[at + 6]!);
+        l.type[l.count++] = type;
+      }
+    }
+  }
+
   /**
-   * The sun's shadow map's casters (terrain-mesh/shadow-map.ts, its static layer): the loaded chunks' props within
-   * `half` m of (x, z) on a square, at rest, drawn with the program in use (SHADOW_PROP_MESH_VS). `fill` gathers and
-   * uploads them (a layer's first strip); the other strips draw the same set.
+   * The sun's shadow map's casters (terrain-mesh/shadow-map.ts): the loaded chunks' props within `half` m of (x, z) on a
+   * square, at rest, drawn with the program in use (SHADOW_PROP_MESH_VS). `fill` gathers and uploads them (a layer's
+   * first strip); the other strips draw the same set.
    */
-  drawCasters(gl: WebGL2RenderingContext, worldTex: WorldTex, x: number, z: number, half: number, fill: boolean): void {
+  drawCasters(
+    gl: WebGL2RenderingContext,
+    worldTex: WorldTex,
+    p: Program,
+    x: number,
+    z: number,
+    half: number,
+    fill: boolean,
+  ): void {
     if (fill) {
+      this.listChunks(worldTex);
       for (let i = 0; i < this.castingCount; i++) this.casting[i]!.count = 0;
       this.castingCount = 0;
-      const slots = worldTex.slots;
-      for (let s = 0; s < SLOTS * SLOTS; s++) {
-        const slot = slots[s];
-        if (!slot) continue;
-        const cx0 = slot.cx * WORLD.CHUNK,
-          cz0 = slot.cz * WORLD.CHUNK;
-        if (cx0 > x + half + 8 || cx0 + WORLD.CHUNK < x - half - 8) continue;
-        if (cz0 > z + half + 8 || cz0 + WORLD.CHUNK < z - half - 8) continue;
-        const chunk = worldTex.world.chunk(slot.cx, slot.cz);
-        const A = chunk.propsA,
-          B = chunk.propsB;
-        for (let j = 0; j < CN; j++) {
-          for (let i = 0; i < CN; i++) {
-            const o = (j * CN + i) * 4;
-            const type = Math.round(A[o + 3]!);
-            if (type === 0) continue;
-            const kind = this.kinds[type];
-            if (!kind) continue;
-            const px = (slot.cx * CN + i + 0.5) * WORLD.CELL + A[o]!;
-            const pz = (slot.cz * CN + j + 0.5) * WORLD.CELL + A[o + 1]!;
-            const scale = (B[o + 1]! / 255) * 2;
-            const reach = half + kind.prop.reach * scale;
-            if (Math.abs(px - x) > reach || Math.abs(pz - z) > reach) continue;
-            const seed = B[o + 2]! / 255;
-            const pal = B[o + 3]!;
-            const batch = kind.casters[pickVariant(kind.prop, seed, pal)]!;
-            this.push(batch, this.casting, true, px, A[o + 2]!, pz, scale, (B[o]! / 255) * TAU, seed, pal);
-          }
+      for (let s = 0; s < SLOTS; s++) {
+        const l = this.lists[s]!;
+        if (!l.count) continue;
+        if (l.cx > x + half + 8 || l.cx + WORLD.CHUNK < x - half - 8) continue;
+        if (l.cz > z + half + 8 || l.cz + WORLD.CHUNK < z - half - 8) continue;
+        const d = l.data;
+        for (let k = 0; k < l.count; k++) {
+          const at = k * INSTANCE_FLOATS;
+          const kind = this.kinds[l.type[k]!]!;
+          const reach = half + kind.prop.reach * d[at + 3]!;
+          if (Math.abs(d[at]! - x) > reach || Math.abs(d[at + 2]! - z) > reach) continue;
+          const batch = kind.casters[d[at + 7]!]!;
+          if (batch.count === 0) this.casting[this.castingCount++] = batch;
+          push(batch, d, at);
         }
       }
       for (let i = 0; i < this.castingCount; i++) this.upload(this.casting[i]!);
     }
     for (let i = 0; i < this.castingCount; i++) {
       const b = this.casting[i]!;
+      p.set('uQuant', this.kinds[b.type]!.quant);
       gl.bindVertexArray(b.vao);
-      gl.drawElementsInstanced(gl.TRIANGLES, b.indices, b.indexType, 0, b.count);
+      gl.drawElementsInstanced(gl.TRIANGLES, b.indices, gl.UNSIGNED_SHORT, 0, b.count);
     }
     gl.bindVertexArray(null);
-  }
-
-  /** Adds an instance to a batch (listing the batch in `list` on its first). */
-  private push(
-    batch: Batch,
-    list: Batch[],
-    casting: boolean,
-    x: number,
-    y: number,
-    z: number,
-    scale: number,
-    rot: number,
-    seed: number,
-    pal: number,
-  ): void {
-    if (batch.count === 0) {
-      if (casting) list[this.castingCount++] = batch;
-      else list[this.activeCount++] = batch;
-    }
-    if ((batch.count + 1) * INSTANCE_FLOATS > batch.data.length) {
-      const bigger = new Float32Array(batch.data.length * 2);
-      bigger.set(batch.data);
-      batch.data = bigger;
-    }
-    const d = batch.data;
-    const at = batch.count++ * INSTANCE_FLOATS;
-    d[at] = x;
-    d[at + 1] = y;
-    d[at + 2] = z;
-    d[at + 3] = scale;
-    d[at + 4] = rot;
-    d[at + 5] = seed;
-    d[at + 6] = pal;
-    d[at + 7] = 0;
   }
 
   /** Sends a batch's instances to its buffer (which only grows). */
@@ -499,8 +564,8 @@ export class MeshPropsPass {
   }
 
   /**
-   * Draws the props of the loaded chunks into `target` (the world target, its depth holding the world's), as the world
-   * pass left it: `PencilView` has set `frame.meshProps` to this.
+   * Draws the props of the loaded chunks into `target` (the world target, its depth holding the world's, and 0 where a
+   * held frame keeps its picture), as the world pass left it: `PencilView` has set `frame.meshProps` to this.
    */
   draw(
     gl: WebGL2RenderingContext,
@@ -514,12 +579,10 @@ export class MeshPropsPass {
     stats.instances = stats.draws = stats.triangles = 0;
     const map = this.shadowMap;
     this.shadowMap = null;
-    if (!this.kindsList.length) return;
-    // The shadow map's program, or until it is linked the march's.
-    const withMap = map ? this.warm(quality, true) : null;
-    const p = withMap && withMap.poll() ? withMap : this.warm(quality);
-    if (!p.poll()) return;
-    this.collect(frame, worldTex, target.height);
+    const p = this.warm(quality, !!map);
+    if (!stats.kinds || !p.poll()) return;
+    this.listChunks(worldTex);
+    this.collect(frame, target.height);
     if (!this.activeCount) return;
     p.use();
     applyFrame(p);
@@ -529,10 +592,10 @@ export class MeshPropsPass {
     this.size[0] = target.width;
     this.size[1] = target.height;
     p.set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPen', this.pen).set('uSize', this.size);
-    if (p === withMap) {
-      const f = map!.frame;
-      p.tex('uShadowMap', map!.tex).set('uShO', f.o).set('uShX', f.x).set('uShY', f.y).set('uShZ', f.z);
-      p.set('uShTexel', map!.texel);
+    if (map) {
+      const f = map.frame;
+      p.tex('uShadowMap', map.tex).set('uShO', f.o).set('uShX', f.x).set('uShY', f.y).set('uShZ', f.z);
+      p.set('uShTexel', map.texel);
     }
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
@@ -566,12 +629,13 @@ export class MeshPropsPass {
       this.stats.triangles += batch.count * batch.triangles;
       this.stats.draws++;
     }
-    p.set('uType', batch.type).set('uSwayA', kind.sway).set('uSwayB', kind.swayDir);
-    gl.drawElementsInstanced(gl.TRIANGLES, batch.indices, batch.indexType, 0, batch.count);
+    p.set('uType', batch.type).set('uQuant', kind.quant).set('uSlope', kind.slope).set('uMove', kind.move);
+    p.set('uSwayA', kind.sway).set('uSwayB', kind.swayDir);
+    gl.drawElementsInstanced(gl.TRIANGLES, batch.indices, gl.UNSIGNED_SHORT, 0, batch.count);
   }
 
-  /** The instances of this frame: the loaded chunks' props that the view reaches, in the batch of their look and level. */
-  private collect(frame: Frame, worldTex: WorldTex, targetHeight: number): void {
+  /** The instances of this frame: the listed props that the view reaches, in the batch of their look and level. */
+  private collect(frame: Frame, targetHeight: number): void {
     for (let i = 0; i < this.activeCount; i++) this.active[i]!.count = 0;
     this.activeCount = 0;
     const cam = frame.camera;
@@ -589,62 +653,70 @@ export class MeshPropsPass {
       uz = cam.up[2]!;
     const tx = cam.tan[0]!,
       ty = cam.tan[1]!;
-    const hx = Math.sqrt(1 + tx * tx),
-      hy = Math.sqrt(1 + ty * ty);
-    const pixel = (2 * ty) / targetHeight;
+    // The four sides of the part drawn, as slopes (across over along the view), and the lengths of their normals.
+    const left = tx * this.rect[0]!,
+      right = tx * this.rect[1]!,
+      bottom = ty * this.rect[2]!,
+      top = ty * this.rect[3]!;
+    const hl = Math.sqrt(1 + left * left),
+      hr = Math.sqrt(1 + right * right),
+      hb = Math.sqrt(1 + bottom * bottom),
+      ht = Math.sqrt(1 + top * top);
+    const pixel = ((2 * ty) / targetHeight) * LOD_PIXELS;
     const focusX = frame.focus[0]!,
       focusZ = frame.focus[2]!;
     const limit = WORLD.VIEW * 0.97;
-    const slots = worldTex.slots;
-    for (let s = 0; s < SLOTS * SLOTS; s++) {
-      const slot = slots[s];
-      if (!slot) continue;
+    for (let s = 0; s < SLOTS; s++) {
+      const l = this.lists[s]!;
+      if (!l.count) continue;
       // The chunk's own square, against the view circle.
-      const cx0 = slot.cx * WORLD.CHUNK,
-        cz0 = slot.cz * WORLD.CHUNK;
-      const nx = Math.max(cx0, Math.min(focusX, cx0 + WORLD.CHUNK)) - focusX;
-      const nz = Math.max(cz0, Math.min(focusZ, cz0 + WORLD.CHUNK)) - focusZ;
+      const nx = Math.max(l.cx, Math.min(focusX, l.cx + WORLD.CHUNK)) - focusX;
+      const nz = Math.max(l.cz, Math.min(focusZ, l.cz + WORLD.CHUNK)) - focusZ;
       if (nx * nx + nz * nz > (limit + 8) * (limit + 8)) continue;
-      const chunk = worldTex.world.chunk(slot.cx, slot.cz);
-      const A = chunk.propsA,
-        B = chunk.propsB;
-      for (let j = 0; j < CN; j++) {
-        for (let i = 0; i < CN; i++) {
-          const o = (j * CN + i) * 4;
-          const type = Math.round(A[o + 3]!);
-          if (type === 0) continue;
-          const kind = this.kinds[type];
-          if (!kind) continue;
-          const x = (slot.cx * CN + i + 0.5) * WORLD.CELL + A[o]!;
-          const z = (slot.cz * CN + j + 0.5) * WORLD.CELL + A[o + 1]!;
-          const y = A[o + 2]!;
-          const scale = (B[o + 1]! / 255) * 2;
-          const prop = kind.prop;
-          const radius = Math.hypot(prop.height * 0.5, prop.reach) * scale * 1.05 + 0.3;
-          const dx = x - focusX,
-            dz = z - focusZ;
-          const fade = limit + radius;
-          if (dx * dx + dz * dz > fade * fade) continue;
-          // The view's four sides (the sphere of the prop against each).
-          const cy = y + prop.height * 0.5 * scale;
-          const ox = x - px,
-            oy = cy - py,
-            oz = z - pz;
-          const depth = ox * fx + oy * fy + oz * fz;
-          if (depth + radius < 0) continue;
-          if (Math.abs(ox * rx + oy * ry + oz * rz) > tx * depth + radius * hx) continue;
-          if (Math.abs(ox * ux + oy * uy + oz * uz) > ty * depth + radius * hy) continue;
-          const dist = Math.max(Math.hypot(ox, oy, oz), 0.5);
-          const seed = B[o + 2]! / 255;
-          const pal = B[o + 3]!;
-          const variant = pickVariant(prop, seed, pal);
-          const levels = kind.batches[variant]!;
-          const err = pixel * dist * LOD_PIXELS;
-          let lod = 0;
-          while (lod + 1 < levels.length && LOD_ERROR[lod + 1]! * prop.size * scale < err) lod++;
-          this.push(levels[lod]!, this.active, false, x, y, z, scale, (B[o]! / 255) * TAU, seed, pal);
-        }
+      const d = l.data;
+      for (let k = 0; k < l.count; k++) {
+        const at = k * INSTANCE_FLOATS;
+        const x = d[at]!,
+          z = d[at + 2]!,
+          scale = d[at + 3]!;
+        const kind = this.kinds[l.type[k]!]!;
+        const radius = kind.radius * scale + 0.3;
+        const dx = x - focusX,
+          dz = z - focusZ;
+        const fade = limit + radius;
+        if (dx * dx + dz * dz > fade * fade) continue;
+        // The view's four sides (the sphere of the prop against each).
+        const ox = x - px,
+          oy = d[at + 1]! + kind.prop.height * 0.5 * scale - py,
+          oz = z - pz;
+        const depth = ox * fx + oy * fy + oz * fz;
+        if (depth + radius < 0) continue;
+        const across = ox * rx + oy * ry + oz * rz;
+        if (across > right * depth + radius * hr || across < left * depth - radius * hl) continue;
+        const along = ox * ux + oy * uy + oz * uz;
+        if (along > top * depth + radius * ht || along < bottom * depth - radius * hb) continue;
+        // The coarsest level whose error stays under a pixel or so at the prop's nearest point.
+        const near = Math.max(Math.sqrt(ox * ox + oy * oy + oz * oz) - radius, 0.5);
+        const err = (pixel * near) / scale;
+        const levels = kind.batches[d[at + 7]!]!,
+          errors = kind.prop.errors;
+        let lod = 0;
+        while (lod + 1 < levels.length && errors[lod + 1]! < err) lod++;
+        const batch = levels[lod]!;
+        if (batch.count === 0) this.active[this.activeCount++] = batch;
+        push(batch, d, at);
       }
     }
   }
+}
+
+/** Copies an instance (INSTANCE_FLOATS at `at` of `d`) to a batch, whose array only grows. */
+function push(batch: Batch, d: Float32Array, at: number): void {
+  if ((batch.count + 1) * INSTANCE_FLOATS > batch.data.length) {
+    const bigger = new Float32Array(batch.data.length * 2);
+    bigger.set(batch.data);
+    batch.data = bigger;
+  }
+  const o = batch.count++ * INSTANCE_FLOATS;
+  for (let i = 0; i < INSTANCE_FLOATS; i++) batch.data[o + i] = d[at + i]!;
 }

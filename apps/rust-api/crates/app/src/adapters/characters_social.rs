@@ -41,11 +41,12 @@ impl SocialMembership for CharactersSocial {
         &self,
         tx: &mut Tx<'_>,
         character_id: Uuid,
+        house: u8,
         reputation: i32,
         now: DateTime<Utc>,
     ) -> Result<(), AppError> {
         self.provider
-            .set_reputation(tx, character_id, reputation, now)
+            .set_reputation(tx, character_id, house, reputation, now)
             .await
     }
 

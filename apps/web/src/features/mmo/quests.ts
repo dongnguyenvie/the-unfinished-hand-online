@@ -21,6 +21,7 @@ import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { showToast } from '../world/hud-store';
 import { Cutscene } from './cutscene';
+import { pickNpc } from './npc-pick';
 import { cueKey, HINTS, SeenHints } from './quest-hints';
 import type { Mending, StorySeen } from './story-props';
 import {
@@ -29,6 +30,7 @@ import {
   npcName,
   questTitle,
   rewardLines,
+  type XpRule,
   text,
   type Objective,
   type Quest,
@@ -88,6 +90,9 @@ export const NPC_MARK = { none: 0, offer: 1, waiting: 2 } as const;
 /** Folk this close stand on one spot: a click or E reaches the one with a quest, the window lists the rest. */
 const STACKED = 0.8;
 
+/** A companion is no one to talk to by the prompt (a click on them still talks, when they have a dialogue). */
+const isAlly = (def: number): boolean => !!story.NPCS[def]?.ally;
+
 /** A dialogue window: who is speaking, the server's node, and a quest held out for the player's yes. */
 export interface Talk {
   /** The NPC's content id. */
@@ -141,6 +146,8 @@ export interface QuestUse {
 export interface Prompt {
   key: string;
   line: string;
+  /** True for a thing to use (an object, an element), false for a person to talk to: the touch button's picture. */
+  use: boolean;
 }
 
 export interface Hint {
@@ -392,7 +399,7 @@ export class Quests {
   }
 
   /** A `Quest` zone event of this avatar: `a` the stage or step, `b` a detail, `flags` a refusal. */
-  onEvent(code: number, quest: number, a: number, b: number, flags: number, xpToNext: number): void {
+  onEvent(code: number, quest: number, a: number, b: number, flags: number, xp: XpRule): void {
     const q = questAt(quest);
     const title = q ? questTitle(this.content, quest) : '';
     switch (code) {
@@ -412,7 +419,7 @@ export class Quests {
       case CODE.done: {
         const bounty = this.bounties.peek().get(quest);
         const lines =
-          q?.bounty && bounty ? bountyReward(bounty) : q ? rewardLines(this.content, q, xpToNext).join(' · ') : '';
+          q?.bounty && bounty ? bountyReward(bounty) : q ? rewardLines(this.content, q, xp).join(' · ') : '';
         showToast(t('quest.toast.done', { title }), lines, 5);
         if (this.picked.peek() === quest) this.picked.value = -1;
         break;
@@ -926,25 +933,9 @@ export class Quests {
         useAt = i;
       }
     }
-    let npc: NpcSeen | null = null;
-    let near = (TALK_RANGE - 0.25) * (TALK_RANGE - 0.25);
-    let weight = -1;
-    for (let i = 0; i < count; i++) {
-      const n = npcs[i] as NpcSeen;
-      const d = (n.x - hx) * (n.x - hx) + (n.z - hz) * (n.z - hz);
-      const w = n.def >= 0 ? (this.npcMarks[n.def] ?? 0) : 0;
-      // The nearer one; on the same spot, the one with a quest.
-      // A companion at the hero's side must not take E from the thing they came to use.
-      if (
-        n.def >= 0 &&
-        !story.NPCS[n.def]?.ally &&
-        (d < near - 0.5 || (d <= near + 0.5 && w > weight && d <= (TALK_RANGE - 0.25) ** 2))
-      ) {
-        near = d;
-        npc = n;
-        weight = w;
-      }
-    }
+    // Who E and the touch Talk button name (npc-pick.ts): the one with a quest first, the one right beside next.
+    const pick = pickNpc(hx, hz, npcs, count, this.npcMarks, isAlly, this.nearNpc?.slot ?? -1);
+    const npc: NpcSeen | null = pick >= 0 ? (npcs[pick] as NpcSeen) : null;
     this.nearUse = use;
     this.nearNpc = npc;
 
@@ -964,9 +955,9 @@ export class Quests {
     // Only when what is near changes: the line may allocate.
     this.prompt.value =
       kind === 1 && use
-        ? { key: 'E', line: use.label }
+        ? { key: 'E', line: use.label, use: true }
         : kind === 2 && npc
-          ? { key: 'E', line: t('quest.prompt.talk', { name: npcName(this.content, npc.def) }) }
+          ? { key: 'E', line: t('quest.prompt.talk', { name: npcName(this.content, npc.def) }), use: false }
           : null;
   }
 

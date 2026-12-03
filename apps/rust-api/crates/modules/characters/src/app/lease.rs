@@ -75,6 +75,12 @@ impl UseCases {
             .await?
             .ok_or(CharactersError::NotFound)?;
         let character = self.character_dto(tx.conn(), &row, epoch).await?;
+        // The row's copy of the house may have been erased (a save of a server that still wrote
+        // it, during a release): the one `rb_mod_social` owns wins.
+        if character.state.faction != row.state.faction {
+            let house = character.state.faction.map(i16::from);
+            self.store.set_faction(tx, id, house).await?;
+        }
         Ok(Leased { character, handoff })
     }
 
@@ -123,6 +129,8 @@ impl UseCases {
             .store
             .open_listings(reborrow(&mut conn), row.id)
             .await?;
+        let mut state = row.state.clone();
+        state.faction = social.house.or(state.faction);
         Ok(CharacterDto {
             character_id: row.id.hyphenated().to_string(),
             user_id: row.user_id.hyphenated().to_string(),
@@ -132,7 +140,7 @@ impl UseCases {
             realm: row.realm,
             account_max_level,
             lease_epoch: epoch,
-            state: row.state.clone(),
+            state,
             items,
             stash,
             quests,

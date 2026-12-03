@@ -3,7 +3,8 @@
 //! gate must step out first; a level gate and a waystone jump that cannot happen turn the avatar
 //! back with a `TransferRefused` reason; an attuned waystone jumps to the other zone, free from a
 //! waystone and, from anywhere else, for a gold fare after a channel that moving breaks (a fight
-//! breaking or refusing it is in `zones.rs`, which can deal damage).
+//! breaking or refusing it is in `zones.rs`, which can deal damage); a dungeon door takes an
+//! avatar only after it stands still in it, so walking through one leaves nobody in a dungeon.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -15,10 +16,10 @@ use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::movement::ATTUNE_RANGE;
+use rb_sim_world::zone::systems::zones::{DOOR_STILL_S, door_wait, recall, waystone_fare};
 use rb_sim_world::zone::systems::zones::{
     entry_point, min_level, refused, walkable_near, zone_bit,
 };
-use rb_sim_world::zone::systems::zones::{recall, waystone_fare};
 use rb_sim_world::zone::terrain::{
     DEFAULT_WORLD_SEED, DungeonTheme, GateSide, ZONE_HALF, ZONE_SIZE, ZoneGate, ZoneTerrain,
 };
@@ -434,4 +435,137 @@ fn no_jump_out_of_an_instance() {
     travel(&mut w, a, 0, 0);
     assert_eq!(refusals(&w, a), vec![(refused::INSTANCE, 0)]);
     assert_eq!(recalls(&w, a), vec![]);
+}
+
+/// A dungeon door of `(0, 0)` with open ground 10 units along a road on both sides: its door
+/// point and that direction.
+fn door_crossing(t: &ZoneTerrain) -> ([f32; 2], (f32, f32)) {
+    for s in t.sites() {
+        if s.delve.is_none() {
+            continue;
+        }
+        let [dx, dz] = s.door;
+        for dir in [(1.0, 0.0), (0.0, 1.0)] {
+            let open = (-10..=10).all(|k| {
+                let k = k as f32;
+                t.is_walkable(dx + dir.0 * k, dz + dir.1 * k)
+            });
+            if open {
+                return (s.door, dir);
+            }
+        }
+    }
+    panic!("no dungeon door on open ground in (0, 0)");
+}
+
+fn walk(w: &mut ZoneWorld, a: u16, (x, z): (f32, f32)) {
+    w.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Input(InputFrame {
+            move_x: x,
+            move_z: z,
+            flags: 0,
+        }),
+    }]);
+}
+
+fn door_waits(w: &ZoneWorld, a: u16) -> Vec<u8> {
+    w.events()
+        .iter()
+        .filter(|e| e.kind == ZoneEventKind::DoorWait && e.actor == a)
+        .map(|e| e.flags)
+        .collect()
+}
+
+/// A world with one avatar 9 units before the door, every chapter done (the door opens for it).
+fn before_door() -> (ZoneWorld, u16, [f32; 2], (f32, f32)) {
+    let t = &*OW_0_0;
+    let ([dx, dz], dir) = door_crossing(t);
+    let mut w = world(t);
+    let a = w
+        .join_avatar(&sheet(60), dx - dir.0 * 9.0, dz - dir.1 * 9.0)
+        .unwrap();
+    let mut log = *w.quests(a).unwrap();
+    for ch in db().chapters.rows() {
+        log.flags.set(ch.done_flag.index());
+    }
+    w.set_quests(a, &log);
+    (w, a, [dx, dz], dir)
+}
+
+/// Walks the avatar to the door's middle and stops it.
+fn stop_in_door(w: &mut ZoneWorld, a: u16, [dx, dz]: [f32; 2], dir: (f32, f32)) {
+    for _ in 0..400 {
+        let at = w.avatars().mv[usize::from(a)];
+        if (dx - at.x) * dir.0 + (dz - at.z) * dir.1 < 0.5 {
+            break;
+        }
+        walk(w, a, dir);
+        w.tick();
+    }
+    walk(w, a, (0.0, 0.0));
+}
+
+fn still_ticks() -> u32 {
+    (DOOR_STILL_S * f32::from(ZoneConfig::overworld(7).tick_hz)).ceil() as u32
+}
+
+#[test]
+fn walking_through_a_dungeon_door_does_not_go_in() {
+    let (mut w, a, [dx, dz], dir) = before_door();
+    for _ in 0..still_ticks() * 2 {
+        walk(&mut w, a, dir);
+        w.tick();
+        assert!(w.transfers().is_empty(), "walked through, stayed outside");
+        assert!(door_waits(&w, a).is_empty(), "no notice while walking");
+    }
+    let at = w.avatars().mv[usize::from(a)];
+    let past = (at.x - dx) * dir.0 + (at.z - dz) * dir.1;
+    assert!(past > 4.0, "past the door: {past}");
+}
+
+#[test]
+fn standing_still_in_a_dungeon_door_goes_in() {
+    let (mut w, a, door, dir) = before_door();
+    stop_in_door(&mut w, a, door, dir);
+    let mut waits = Vec::new();
+    let mut went = None;
+    for i in 0..still_ticks() + 4 {
+        w.tick();
+        assert!(refusals(&w, a).is_empty(), "{:?}", refusals(&w, a));
+        waits.extend(door_waits(&w, a));
+        if let Some(out) = w.transfers().first() {
+            went = Some((i, *out));
+            break;
+        }
+    }
+    assert_eq!(waits, vec![door_wait::STARTED], "one notice first");
+    let (i, out) = went.expect("went in after standing still");
+    assert!(
+        i + 2 >= still_ticks(),
+        "not before {DOOR_STILL_S} s: tick {i}"
+    );
+    assert_eq!(out.avatar, a);
+    assert!(
+        matches!(out.target, ZoneTarget::Dungeon { .. }),
+        "{:?}",
+        out.target
+    );
+}
+
+#[test]
+fn stepping_out_of_a_dungeon_door_cancels_the_wait() {
+    let (mut w, a, door, dir) = before_door();
+    stop_in_door(&mut w, a, door, dir);
+    for _ in 0..still_ticks() / 2 {
+        w.tick();
+    }
+    walk(&mut w, a, dir);
+    w.tick();
+    assert_eq!(door_waits(&w, a), vec![door_wait::CANCELLED]);
+    for _ in 0..still_ticks() * 2 {
+        walk(&mut w, a, dir);
+        w.tick();
+        assert!(w.transfers().is_empty());
+    }
 }

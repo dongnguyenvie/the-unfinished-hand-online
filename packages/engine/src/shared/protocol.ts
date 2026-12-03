@@ -60,8 +60,8 @@ export type ZoneAction =
   | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] }
   /** Auto-walk (client spec §9.6): an A* route over the zone's collision grid, answered by `onPath` with `id`. */
   | { kind: 'path'; id: number; fx: number; fz: number; tx: number; tz: number }
-  /** The zone's gates, answered by `onGates`. */
-  | { kind: 'gates' };
+  /** The zone's gates, and which of them and of `(tx, tz)` the ground from `(fx, fz)` reaches; `onGates` answers with `id`. */
+  | { kind: 'gates'; id: number; fx: number; fz: number; tx: number; tz: number };
 
 export type ToWorker =
   | {
@@ -101,5 +101,5 @@ export type FromWorker =
   | { t: 'zone-info'; id: number; words: Uint32Array }
   | { t: 'zone-chat'; line: ZoneChatLine }
   | { t: 'zone-path'; id: number; points: Float32Array; count: number; reached: boolean }
-  | { t: 'zone-gates'; gates: Float32Array; count: number }
+  | { t: 'zone-gates'; id: number; gates: Float32Array; count: number; goal: boolean }
   | { t: 'fatal'; message: string; stack: string };

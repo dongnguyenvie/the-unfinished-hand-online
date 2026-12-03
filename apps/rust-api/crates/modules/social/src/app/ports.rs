@@ -495,10 +495,13 @@ pub trait SocialStore: Send + Sync {
         points_delta: i64,
         now: DateTime<Utc>,
     ) -> Result<Option<CharacterHouseRow>, DbError>;
+    /// The zone's reputation of `house`: nothing when the character is in another one (a late
+    /// save of a session from before `change_house`) or in none.
     async fn set_house_reputation(
         &self,
         tx: &mut Tx<'_>,
         character_id: Uuid,
+        house: i16,
         reputation: i32,
         now: DateTime<Utc>,
     ) -> Result<(), DbError>;

@@ -23,7 +23,7 @@ const creatures = params.get('creatures') === '1';
 const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
-/** Draws the props as baked meshes (issue 338, P4b): `pnpm bake:props` first, the dev server serves them at /bake/. */
+/** Draws the props as baked meshes (issue 338, P4b). */
 const meshProps = params.get('meshprops') === '1';
 const hour = Number(params.get('hour') ?? 12);
 /** `?mesh=1`: the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a). */
@@ -204,6 +204,7 @@ async function main(): Promise<unknown> {
   }
   const t0 = now();
   const mod: any = await import('@repo/renderer-three/pencil');
+  const { loadProps } = await import('../features/mmo/mesh-world');
   const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, pencilOf } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   let lost = 0;
@@ -306,7 +307,7 @@ async function main(): Promise<unknown> {
   view.snap(player.x, player.y, player.z);
   const scene = { entities, player, target: null, hour, time: 0, hurt: 0, fade: 1, paused: false };
   if (still) {
-    if (meshProps) await view.setMeshProps(true);
+    if (meshProps) await view.setMeshProps(true, loadProps);
     scene.time = 10;
     const rgba = new Uint8Array(canvas.width * canvas.height * 4);
     for (let i = 0; i < 40; i++) {
@@ -338,7 +339,8 @@ async function main(): Promise<unknown> {
     // The props files and the two programs (the world's, or the mesh terrain's, and the props'), linked, as a first frame
     // would need them.
     const m0 = now();
-    propsPass = await view.setMeshProps(true);
+    await view.setMeshProps(true, loadProps);
+    propsPass = (view as any).frame.meshProps;
     meshPropsMs = now() - m0;
     named();
   }
@@ -470,7 +472,7 @@ async function main(): Promise<unknown> {
     firstFrameMs: firstFrame,
     frame: { p50: sorted[Math.floor(sorted.length / 2)], worst: sorted[sorted.length - 1] },
     firstDraws: draws,
-    meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshProps?.stats } } : null,
+    meshProps: meshProps ? { setupMs: +meshPropsMs.toFixed(0), stats: { ...view.meshPropStats } } : null,
     meshFigures: meshes
       ? {
           count: meshes.count,

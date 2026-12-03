@@ -1,19 +1,21 @@
-// The world pass with the terrain as meshes (issue 338 P4a, debug only: PencilView.meshTerrain). It fills the world
-// target with what the raymarched world pass (vendor/gfx/passes/world.js) writes, in three steps:
-//   1. the sun's shadow layers (shadow-map.ts), before the held frame decides (a new static layer redraws it all);
-//   2. the ground: grid patches (lod.ts) shaded where they meet the height field, with their depth in a depth texture;
-//   3. props, sky and sea: the prop march, ended at the ground's depth.
-// With the props as meshes too (P4b, `frame.meshProps`), steps 2 and 3 change: the ground goes into the world target and
-// its depth buffer, then sky and sea (SKY_FS) where no ground is, and the renderer draws the props' meshes after; the
-// props cast into the static shadow layer as meshes (shadow-map.ts), and no program marches a prop SDF.
+// The world pass with the terrain as meshes (issue 338 P4a). It fills the world target with what the raymarched world
+// pass (vendor/gfx/passes/world.js) writes. With the props as meshes too (P4b, `frame.meshProps`), which is how the game
+// draws it (PencilView.meshWorld):
+//   1. the sun's shadow layer (shadow-map.ts), before the held frame decides (a new layer redraws it all), the props
+//      casting into it as meshes;
+//   2. the ground into the world target and its depth buffer: grid patches (lod.ts) shaded where they meet the height field;
+//   3. sky and sea (SKY_FS) where no ground is; the renderer then draws the props' meshes. No program marches a prop SDF.
+// With the props raymarched (a debug flag only: slower, and its prop march takes D3D11 seconds to build) the ground's depth
+// goes to a texture, and step 3 is a march of the props that ends at it, sky and sea.
 // Water and the sky are the world pass' own code. Until its programs are linked the renderer draws the world pass.
+// A held frame (held-frame.js) redraws only its dirty tiles here too: the depth is 0 elsewhere, which nothing passes.
 // A frame allocates nothing.
 import { WORLD } from '../vendor/config.js';
 import { Program, drawFullscreen } from '../vendor/gfx/gl.js';
 import { FULLSCREEN_VS } from '../vendor/gfx/glsl/common.js';
 import { QUALITY } from '../vendor/gfx/passes/world.js';
-import { PatchSelection, RANGES } from './lod';
-import { GROUND_FS, GROUND_VS, PATCH_QUADS, PROPS_FS, SKY_FS } from './shaders';
+import { GroundBounds, PatchSelection, RANGES, type ViewRect } from './lod';
+import { GROUND_FS, GROUND_VS, PATCH_QUADS, PROPS_FS, SKY_FS, SKY_VS } from './shaders';
 import type { PropShadowMap } from '../mesh-props/pass';
 import { ShadowMaps, type PropCasters } from './shadow-map';
 
@@ -31,7 +33,8 @@ interface Host {
 interface WorldTex {
   maxY: number;
   gen: number;
-  world: unknown;
+  world: { chunk(cx: number, cz: number): { height: Float32Array } };
+  slots: ({ cx: number; cz: number } | null)[];
   bind(p: Prog): void;
 }
 interface Target {
@@ -47,18 +50,20 @@ interface Cuts {
 }
 interface Frame {
   focus: ArrayLike<number>;
-  camera: { pos: ArrayLike<number>; tan: ArrayLike<number> };
+  camera: ViewRect;
   casters: Float32Array;
   casterCount: number;
   /** The depth's far end (the world pass' and the props meshes' depth: distance over far). */
   far: number;
   /** The props as meshes (mesh-props/pass.ts), or null: they cast into the static layer and read it. */
-  meshProps?: (PropCasters & { shadowMap: PropShadowMap | null }) | null;
+  meshProps?: (PropCasters & { shadowMap: PropShadowMap | null; readonly rect: Float32Array }) | null;
 }
 
 /** held-frame.js COLS and ROWS: the tiles a run counts in. */
 const COLS = 16;
 const ROWS = 12;
+/** Every tile of a row (uTiles). */
+const WHOLE_ROW = (1 << COLS) - 1;
 /** The patches' index buffer: the grid's quads, then the skirt's. */
 const GRID_INDICES = PATCH_QUADS * PATCH_QUADS * 6;
 const ALL_INDICES = GRID_INDICES + 4 * PATCH_QUADS * 6;
@@ -88,6 +93,9 @@ function patchIndices(): Uint16Array {
   return idx;
 }
 
+/** The first pixel of tile `c` of `n` across `size`: the shader's `floor(pixel centre * n / size)`, exactly. */
+const edge = (c: number, size: number, n: number): number => Math.ceil((c * size) / n - 0.5);
+
 export class MeshWorld {
   private readonly gl: Gl;
   private readonly ground: Prog;
@@ -95,6 +103,9 @@ export class MeshWorld {
   private sky: Prog | null = null;
   readonly shadows: ShadowMaps;
   private readonly sel = new PatchSelection();
+  private readonly bounds = new GroundBounds();
+  /** The part of the picture this frame draws (a held frame's dirty tiles lie in it): left, right, bottom, top, -1 to 1. */
+  private readonly rect = new Float32Array(4);
   private readonly vao: WebGLVertexArrayObject;
   private readonly inst: WebGLBuffer;
   private fbo: WebGLFramebuffer | null = null;
@@ -106,6 +117,8 @@ export class MeshWorld {
   private readonly pen = new Float32Array(1);
   private readonly far = new Float32Array(1);
   private readonly wetDepth = new Float32Array(1);
+  private readonly tiles = new Int32Array(ROWS);
+  private readonly tileOf = new Float32Array(2);
   private propShadow: PropShadowMap | null = null;
   private readonly lift = new Float32Array([1]);
   private readonly sunIn = { focusX: 0, focusZ: 0, sun: new Float32Array(3), maxY: 0, gen: 0 };
@@ -115,6 +128,7 @@ export class MeshWorld {
   constructor(gl: Gl) {
     this.gl = gl;
     this.ground = new Program(gl, 'mesh:ground', GROUND_VS, GROUND_FS, {});
+    this.ground.optional = true;
     const ib = gl.createBuffer()!;
     this.inst = gl.createBuffer()!;
     this.vao = gl.createVertexArray()!;
@@ -135,12 +149,17 @@ export class MeshWorld {
     if (!p) {
       const d = (QUALITY as Record<string, object>)[quality] ?? QUALITY.high;
       p = this.props[quality] = new Program(this.gl, 'mesh:props:' + quality, FULLSCREEN_VS, PROPS_FS, d);
+      p.optional = true;
     }
     return p;
   }
 
   private skyProgram(): Prog {
-    return (this.sky ??= new Program(this.gl, 'mesh:sky', FULLSCREEN_VS, SKY_FS, {}));
+    if (!this.sky) {
+      this.sky = new Program(this.gl, 'mesh:sky', SKY_VS, SKY_FS, {});
+      this.sky.optional = true;
+    }
+    return this.sky;
   }
 
   /**
@@ -154,7 +173,17 @@ export class MeshWorld {
     return a && b && c;
   }
 
-  /** Before the held frame decides: the shadow layers. A new static layer drops the held frame. */
+  /** True once a program that the mesh world (with mesh props) needs failed to compile or link. */
+  failed(): boolean {
+    return this.ground.failed !== null || this.skyProgram().failed !== null || this.shadows.failed();
+  }
+
+  /** Makes the shadow map's textures ahead of the first frame. Throws when the GPU cannot. */
+  allocate(quality: string): void {
+    this.shadows.allocate(quality);
+  }
+
+  /** Before the held frame decides: the shadow layer. A new one drops the held frame. */
   prepare(host: Host, frame: Frame, worldTex: WorldTex, applyFrame: (p: Prog) => void): void {
     const gl = this.gl;
     if (worldTex.world !== this.world) {
@@ -168,15 +197,14 @@ export class MeshWorld {
     s.maxY = worldTex.maxY;
     s.gen = worldTex.gen;
     this.shadows.propCasters = frame.meshProps ?? null;
-    this.shadows.update(s, host.quality, worldTex, applyFrame, frame.casters, frame.casterCount);
+    this.shadows.update(s, host.quality, worldTex, applyFrame);
     if (this.shadows.swapped) host.held.drop();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(host.vao);
   }
 
   /**
-   * The world pass' render (passes/world.js), with `cuts` the held frame's dirty tiles or null (always null with the
-   * props as meshes: the renderer holds no frame then).
+   * The world pass' render (passes/world.js), with `cuts` the held frame's dirty tiles or null.
    */
   render(
     host: Host,
@@ -194,13 +222,12 @@ export class MeshWorld {
     this.pen[0] = ((2 * frame.camera.tan[1]!) / h) * 1.3;
     this.far[0] = frame.far;
     const mesh = !!frame.meshProps;
-    const st = this.shadows.staticLayer!,
-      dy = this.shadows.dynamic;
+    const st = this.shadows.layer!;
     if (frame.meshProps) {
-      const ps = (this.propShadow ??= { tex: st.tex, frame: st.frame, texel: new Float32Array(1) });
+      const ps = (this.propShadow ??= { tex: st.tex, frame: st.frame, texel: st.texel });
       ps.tex = st.tex;
       ps.frame = st.frame;
-      ps.texel[0] = this.shadows.texelSizes()[0]!;
+      ps.texel = st.texel;
       frame.meshProps.shadowMap = ps;
     }
     this.wetDepth[0] = mesh ? 1 : 0;
@@ -208,27 +235,54 @@ export class MeshWorld {
     if (mesh) target.bind();
     else this.bindGround(target);
     // The ground.
-    const c = frame.camera.pos,
-      maxY = worldTex.maxY;
-    this.patches = this.sel.select(c[0]!, c[1]!, c[2]!, frame.focus[0]!, frame.focus[2]!, WORLD.VIEW, maxY - 120, maxY);
+    const maxY = worldTex.maxY,
+      f = frame.focus;
+    this.frameRect(cuts);
+    frame.meshProps?.rect.set(this.rect);
+    this.bounds.update(worldTex);
+    this.patches = this.sel.select(frame.camera, this.rect, this.bounds, f[0]!, f[2]!, WORLD.VIEW, maxY - 120, maxY);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sel.data, 0, this.patches * 4);
     const g = this.ground.use();
     applyFrame(g);
     worldTex.bind(g);
     g.set('uCasters', frame.casters).set('uCasterCount', frame.casterCount).set('uPen', this.pen);
-    g.set('uRanges', RANGES).set('uLift', this.lift).set('uShTexel', this.shadows.texelSizes());
+    g.set('uRanges', RANGES).set('uLift', this.lift).set('uShTexel', st.texel);
     g.set('uFar', this.far).set('uWetDepth', this.wetDepth);
+    this.tileOf[0] = COLS / w;
+    this.tileOf[1] = ROWS / h;
+    this.maskTiles(mesh ? cuts : null);
+    g.set('uTiles', this.tiles).set('uTileOf', this.tileOf);
     g.tex('uShadowMap', st.tex).set('uShO', st.frame.o).set('uShX', st.frame.x).set('uShY', st.frame.y);
     g.set('uShZ', st.frame.z);
-    g.tex('uDynMap', dy.tex).set('uDyO', dy.frame.o).set('uDyX', dy.frame.x).set('uDyY', dy.frame.y);
-    g.set('uDyZ', dy.frame.z);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
     gl.clearDepth(1);
-    if (cuts) {
+    if (mesh && cuts) {
+      // The dirty tiles' depth cleared, the rest 0: the ground (masked by uTiles, its depth comes from the fragment), the
+      // sky and the props draw in the dirty tiles alone.
+      const R = cuts.runs;
+      gl.clearDepth(0);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.clearDepth(1);
+      gl.enable(gl.SCISSOR_TEST);
+      let top = 0,
+        bottom = h;
+      for (let i = 0; i < cuts.runCount; i++) {
+        const o = i * 4;
+        const x0 = edge(R[o]!, w, COLS),
+          y0 = edge(R[o + 1]!, h, ROWS),
+          y1 = edge(R[o + 3]!, h, ROWS);
+        gl.scissor(x0, y0, edge(R[o + 2]!, w, COLS) - x0, y1 - y0);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        bottom = Math.min(bottom, y0);
+        top = Math.max(top, y1);
+      }
+      gl.scissor(0, bottom, w, Math.max(0, top - bottom));
+      this.drawPatches();
+    } else if (cuts) {
       const R = cuts.runs;
       gl.enable(gl.SCISSOR_TEST);
       for (let i = 0; i < cuts.runCount; i++) {
@@ -248,12 +302,16 @@ export class MeshWorld {
     }
     gl.bindVertexArray(host.vao);
     if (mesh) {
-      // Sky and sea where the depth test finds no ground (cleared to 1, the sky writes 0.9999).
+      // Sky and sea where no ground is: the depth is still 1 there (0 in the tiles a held frame keeps).
       const k = this.skyProgram().use();
       applyFrame(k);
       worldTex.bind(k);
-      k.set('uFar', this.far);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
       drawFullscreen(gl);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
+      if (cuts) gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.DEPTH_TEST);
       return;
     }
@@ -263,12 +321,48 @@ export class MeshWorld {
     const p = this.propsProgram(quality).use();
     applyFrame(p);
     worldTex.bind(p);
-    p.set('uPen', this.pen).tex('uGroundDepth', this.depth!).set('uShTexel', this.shadows.texelSizes());
+    p.set('uPen', this.pen).tex('uGroundDepth', this.depth!).set('uShTexel', st.texel);
     p.set('uFar', this.far);
     p.tex('uShadowMap', st.tex).set('uShO', st.frame.o).set('uShX', st.frame.x).set('uShY', st.frame.y);
     p.set('uShZ', st.frame.z);
     if (cuts) cuts.draw(gl, w, h, 0);
     else drawFullscreen(gl);
+  }
+
+  /** The box round a held frame's dirty tiles, a little wider (a tile's edge is a pixel's), or the whole picture. */
+  private frameRect(cuts: Cuts | null): void {
+    const r = this.rect;
+    if (!cuts) {
+      r[0] = r[2] = -1;
+      r[1] = r[3] = 1;
+      return;
+    }
+    r[0] = r[2] = 1;
+    r[1] = r[3] = -1;
+    const R = cuts.runs;
+    for (let i = 0; i < cuts.runCount; i++) {
+      const o = i * 4;
+      r[0] = Math.min(r[0], (2 * R[o]!) / COLS - 1.01);
+      r[1] = Math.max(r[1], (2 * R[o + 2]!) / COLS - 0.99);
+      r[2] = Math.min(r[2], (2 * R[o + 1]!) / ROWS - 1.01);
+      r[3] = Math.max(r[3], (2 * R[o + 3]!) / ROWS - 0.99);
+    }
+  }
+
+  /** The tiles the ground is drawn in: a held frame's dirty ones, or all. */
+  private maskTiles(cuts: Cuts | null): void {
+    const t = this.tiles;
+    if (!cuts) {
+      t.fill(WHOLE_ROW);
+      return;
+    }
+    t.fill(0);
+    const R = cuts.runs;
+    for (let i = 0; i < cuts.runCount; i++) {
+      const o = i * 4;
+      const bits = (1 << R[o + 2]!) - (1 << R[o]!);
+      for (let row = R[o + 1]!; row < R[o + 3]!; row++) t[row]! |= bits;
+    }
   }
 
   /**

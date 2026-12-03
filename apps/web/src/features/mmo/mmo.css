@@ -1184,6 +1184,103 @@ body.touch #target .who > .dim {
   grid-row: auto;
   grid-column: auto;
 }
+/* The bag's doll and grid, one above the other; side by side on a touch screen held sideways (below). */
+.mmo-doll-bag,
+.mmo-doll-bag > div {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.mmo-sheet-x {
+  margin-left: auto;
+}
+/* Touch: a picked item's detail is a sheet held to the bottom of the bag's body, the buttons and what changes first,
+   the two cards side by side under them, so a tap shows the verdict and Equip with no scroll. */
+body.touch .mmo-detail.mmo-sheet {
+  position: sticky;
+  bottom: -12px;
+  z-index: 2;
+  /* A scroll box counts as 0 tall in the body's grid, which has no room to spare: ask for its full height. */
+  height: max-content;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh; /* no svh (before Chrome 108 and iOS 15.4: in-app browsers of older phones) */
+  max-height: 55svh;
+  margin: 0 -6px -12px;
+  padding: 8px 12px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border: 1.4px solid var(--pen);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -6px 14px rgba(98, 60, 30, 0.18);
+  align-items: stretch;
+}
+body.touch .mmo-sheet > .mmo-actions {
+  order: -2;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+body.touch .mmo-sheet > .mmo-diff {
+  order: -1;
+  padding: 0 0 6px;
+  border-top: 0;
+  border-bottom: 1.2px dashed var(--faint);
+}
+body.touch .mmo-sheet .mmo-compare {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+body.touch .mmo-sheet .mmo-item small,
+body.touch .mmo-sheet .mmo-diff small {
+  font-size: 14px;
+}
+@media (orientation: landscape) {
+  body.touch .mmo-doll-bag {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll {
+    width: 260px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll-figure {
+    height: 84px;
+  }
+  body.touch .mmo-doll-bag .mmo-doll-totals {
+    font-size: 13px;
+  }
+  /* Sideways the sheet stays low, so the picked item's row of the bag shows above it: the buttons and what changes
+     on the left, the two cards on the right. */
+  body.touch .mmo-detail.mmo-sheet {
+    display: grid;
+    /* The left column is never narrower than its row of buttons, and the buttons' row never taller than they are: the
+       cards span both rows, and their height belongs to the second. */
+    grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    gap: 4px 16px;
+    max-height: 48vh;
+    max-height: 48svh;
+  }
+  body.touch .mmo-sheet > .mmo-actions {
+    grid-area: 1 / 1;
+  }
+  body.touch .mmo-sheet > .mmo-actions .btn {
+    white-space: nowrap;
+  }
+  body.touch .mmo-sheet > .mmo-diff {
+    grid-area: 2 / 1;
+    align-content: start;
+    border-bottom: 0;
+  }
+  body.touch .mmo-sheet > .mmo-compare {
+    grid-area: 1 / 2 / span 2;
+  }
+  body.touch .mmo-sheet > .mmo-item {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+}
 /* The forge and the jeweller (mmo.md §13.6): one ruled box per kind of work, its price under its title. */
 .mmo-forge-box {
   display: grid;
@@ -2386,6 +2483,10 @@ body.cutscene #floaters {
 .mmo-auth-links .link {
   min-height: 36px;
 }
+/* A finger: the links under the form are 40 px tall, like the other title-card links. */
+body.touch .mmo-auth-links .link {
+  min-height: 40px;
+}
 
 .mmo-auth-warn {
   margin: 0;
@@ -2418,6 +2519,11 @@ body.cutscene #floaters {
 @media (max-width: 520px) {
   .title-card.mmo-auth {
     padding: 18px 16px;
+  }
+
+  /* Upright, the vendored title (13vw, 51px at 390) wrapped to three lines and pushed the form down: two lines fit. */
+  .title-card.mmo-auth h1 {
+    font-size: clamp(32px, 9.6vw, 46px);
   }
 
   .mmo-account .setting {
@@ -2749,7 +2855,7 @@ body.touch .title-card .swatch {
 
 /*
  * The title cards on a phone (client.md §9.5 "Title cards"), upright (up to 760 px wide) or held sideways (up to 500 px
- * tall, rotated mode too): the header is one short line, the title one line with the actions in a compact row beside
+ * tall): the header is one short line, the title one line with the actions in a compact row beside
  * it or under it, never a stack; a hero row is one line, name and class beside Vào game and Xóa; the create card's
  * classes are short two-line cards (the name, then one clamped line and the skills). The hero list and the create
  * card's choices scroll inside the card, so "Nhân vật mới" and the name row with the create button stay in view.
@@ -2985,6 +3091,161 @@ body.touch .title-card .swatch {
   }
 }
 
+/*
+ * The hero card (client.md §9.5 "Title cards"): the picked hero's row is inked, Delete is a quiet text button set off
+ * by a dashed rule so it is never the thumb's next stop after Enter, and the players' Facebook group is one paper
+ * banner under "New hero" (second to Enter, never a popup).
+ */
+#title .hero-list .hero.picked .hero-play {
+  background: #fbf1cf;
+  box-shadow: 0 0 0 1.5px var(--pen);
+}
+#title .hero-actions .mmo-hero-del {
+  min-height: 44px;
+  min-width: 44px;
+  margin-left: 6px;
+  padding: 4px 4px 6px 14px;
+  background: none;
+  border: 0;
+  border-left: 1.4px dashed var(--faint);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--red-ink);
+  font-size: 14px;
+}
+#title .hero-actions .mmo-hero-del:hover:not(:disabled) {
+  background: rgba(179, 52, 31, 0.1);
+}
+
+.heroes-foot {
+  display: grid;
+  gap: 10px;
+}
+.hero-community {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 10px 6px 8px;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(94, 156, 78, 0.12);
+  border: 1.4px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.hero-community:hover {
+  background: rgba(94, 156, 78, 0.2);
+}
+.hero-community:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hc-art {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--pen);
+}
+.hc-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.hc-text strong {
+  font: 400 17px/1.2 var(--hand);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-text small {
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.25;
+}
+.hc-join {
+  flex: none;
+  padding: 4px 14px 6px;
+  font: 400 17px/1.1 var(--hand);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.18);
+}
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .heroes-foot {
+    gap: 8px;
+  }
+  .hero-community {
+    min-height: 46px;
+    padding: 3px 8px 3px 6px;
+    gap: 8px;
+  }
+  .hc-art {
+    width: 28px;
+    height: 28px;
+  }
+  .hc-text strong {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .hc-text small {
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hc-join {
+    padding: 3px 10px 5px;
+    font-size: 15px;
+  }
+  /* The header is one row: the title gives way (an ellipsis), the actions stay whole at 44px. */
+  .title-card.heroes > .row {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .title-card.heroes > .row .head-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 4px 10px;
+  }
+  #title .title-card.heroes .head-actions .btn,
+  body.touch #title .title-card.heroes .head-actions .link {
+    min-height: 44px;
+  }
+  #title .title-card.heroes .head-actions .link {
+    font-size: 14px;
+  }
+  #title .hero-actions .btn:not(.mmo-hero-del) {
+    min-height: 44px;
+  }
+  #title .hero-list .hero {
+    flex-wrap: nowrap;
+  }
+  #title .hero-list .hero-play {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+  #title .hero-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 0;
+  }
+  #title .hero-actions .btn:not(.mmo-hero-del) {
+    margin-right: 6px;
+  }
+  .title-card.heroes .heroes-foot .title-actions button {
+    width: 100%;
+  }
+  .title-card.heroes > .hero-list {
+    padding: 2px;
+    margin: -2px;
+  }
+}
+
 /* The release notice (client.md §9.8): a plate at the top with no scrim, so Back and Sign out keep working. */
 .mmo-release {
   position: fixed;
@@ -3214,7 +3475,7 @@ body.touch .mmo-walk {
 }
 /* Touch mode (client.md §9.6): the choice sits inside the map away from the pin, in the top corner on the side away
    from it (the zoom buttons are in the bottom-right corner held sideways). It holds in every orientation; upright
-   lays it out as a bar (below). Rotated mode's frame is a landscape viewport and gets this too. */
+   lays it out as a bar (below). */
 body.touch .mmo-pin-choice.at-left,
 body.touch .mmo-pin-choice.at-right {
   top: 6px;
@@ -3257,26 +3518,27 @@ body.touch .mmo-pin-choice .pin-close {
    `body.touch` (touch-mode.ts). The vendored sheets place the stick, the Attack cluster, the hero plate, the minimap
    and the menu row; this lays out what the reference has no screen for (chat, the tracker fold, the social and
    ladder buttons, party and pet frames, the potions and evade by the skills) and turns the panels into full-screen
-   sheets. Held sideways; a phone held upright gets the "turn your phone" hint over everything until the player
-   chooses to play upright (the upright layout, at the end of this file). */
+   sheets. Held sideways; held upright it is the upright layout at the end of this
+   file (the same page: turning the phone swaps the two with no reload). */
+/* No touch button is under 44 px (the thumb's floor), whatever the screen's height makes of --u. */
 body.touch #hotbar .slot {
-  width: calc(12.5 * var(--u));
-  height: calc(12.5 * var(--u));
+  width: max(44px, calc(12.5 * var(--u)));
+  height: max(44px, calc(12.5 * var(--u)));
 }
 body.touch #hotbar .slot.act {
   width: calc(18.5 * var(--u));
   height: calc(18.5 * var(--u));
 }
 body.touch #hotbar .slot.next {
-  width: calc(11 * var(--u));
-  height: calc(11 * var(--u));
+  width: max(44px, calc(11 * var(--u)));
+  height: max(44px, calc(11 * var(--u)));
 }
 /* The tonics (R, F) sit low left of the cluster where the reference has its two dodge buttons; evade above them. */
 body.touch #hotbar .slot.s4,
 body.touch #hotbar .slot.s5,
 body.touch #hotbar .slot.evade {
-  width: calc(11.5 * var(--u));
-  height: calc(11.5 * var(--u));
+  width: max(44px, calc(11.5 * var(--u)));
+  height: max(44px, calc(11.5 * var(--u)));
 }
 body.touch #hotbar .slot.s4 {
   right: calc(60.5 * var(--u));
@@ -3289,6 +3551,12 @@ body.touch #hotbar .slot.s5 {
 body.touch #hotbar .slot.evade {
   right: calc(40 * var(--u));
   bottom: calc(32 * var(--u));
+}
+/* Under about 330 px tall --u stops shrinking (3.3 px) while the 44 px floor does not: evade rises a little off next target. */
+@media (orientation: landscape) and (max-height: 330px) {
+  body.touch #hotbar .slot.evade {
+    bottom: calc(34 * var(--u));
+  }
 }
 .slot.next,
 .slot.evade,
@@ -3305,6 +3573,35 @@ body.touch #hotbar .slot.next svg {
   inset: 18%;
   width: 64%;
   height: 64%;
+}
+
+/* The Talk / Use button (client.md §9.5): its own place above skill 4, in the empty column under the minimap, so it
+   comes up without moving or covering a control and nothing else sits there while it is hidden. It is as big as a skill
+   button and never under 44 px; dimmed (still live) while the hero is in a fight. */
+body.touch #hotbar .slot.use {
+  right: calc(2.05 * var(--u));
+  bottom: calc(44 * var(--u));
+  width: max(44px, calc(12.5 * var(--u)));
+  height: max(44px, calc(12.5 * var(--u)));
+  box-shadow:
+    inset 0 0 0 2.5px var(--paper),
+    inset 0 0 0 3.8px rgba(98, 60, 30, 0.45),
+    0 0 0 2.5px rgba(241, 235, 220, 0.85),
+    2px 3px 0 rgba(98, 60, 30, 0.2);
+}
+body.touch #hotbar .slot.use.fight {
+  opacity: 0.6;
+}
+/* The full HUD (compact off) on the shortest landscape screens has a minimap and a place name that reach down to the
+   column: the button sits a little lower, clear of skill 3, and the place name gives way (hidden, not removed: nothing
+   moves) while it shows. */
+@media (orientation: landscape) and (max-height: 330px) {
+  body.touch:not(.hud-compact) #hotbar .slot.use {
+    bottom: calc(43 * var(--u));
+  }
+  body.touch:not(.hud-compact):has(#hotbar .slot.use) #place {
+    visibility: hidden;
+  }
 }
 
 /* The tracker (client.md §9.5): a summary that opens the quest sheet, the quest and what to do next. It wraps rather
@@ -4291,7 +4588,7 @@ body.touch #chat .chat-head {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 40px;
+  min-height: 44px;
 }
 body.touch #chat .chat-head h2 {
   min-width: 0;
@@ -4304,10 +4601,10 @@ body.touch #chat .chat-head h2 {
 }
 body.touch #chat.open .chat-toggle {
   flex: none;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 0 2px;
   font-size: 20px;
 }
@@ -4356,7 +4653,7 @@ body.touch #chat.open .mmo-tabs::-webkit-scrollbar {
 }
 body.touch #chat.open .mmo-tabs .btn {
   flex: none;
-  min-height: 36px;
+  min-height: 44px;
   padding: 3px 9px 5px;
   font-size: 15px;
   white-space: nowrap;
@@ -4370,25 +4667,29 @@ body.touch #chat.open .mmo-say {
 }
 body.touch #chat.open .mmo-say input {
   flex: 1 1 auto;
-  min-height: 40px;
+  min-height: 44px;
   font-size: 16px;
 }
 /* The 'all' tab's channel picker: as tall as the field, in 16 px so iOS does not zoom on it. */
 body.touch #chat.open .chat-send-on {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 16px;
 }
 /* The Send button beside the field: as tall as the field, wide enough to tap, pale while the field is empty. */
 body.touch #chat.open .chat-share-pin {
   min-width: 44px;
-  min-height: 40px;
+  min-height: 44px;
 }
 body.touch #chat.open .chat-send {
   flex: none;
   min-width: 64px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 3px 14px 5px;
   font-size: 16px;
+}
+/* Nothing to send: pale, and a tap does nothing (it is never `disabled`: that would stop the Return key's submit). */
+body.touch #chat.open .chat-send.idle {
+  opacity: 0.55;
 }
 
 /* The chat preview (chat-preview.tsx, client.md §9.5): with the sheet closed, the last 3 lines of 'Tất cả' as
@@ -4894,428 +5195,8 @@ body.touch .confirm .btn {
   }
 }
 
-/* "Turn your phone": only in touch mode, only upright, dressed as the game's title screen (touch-ui.tsx RotateHint).
-   Behind it a scene of the game (the site's Hearthmere picture, 52 KB, already cached for a visitor from the site),
-   faded into the paper: a CSS background, so it is fetched only once the hint shows and never moves the layout. The
-   page scrolls when it is taller than the screen (a 320x568 phone with large print), its body centred by auto margins,
-   which never cut off the top as centring a grid does. */
-#rotate-hint {
-  display: none;
-}
-@media (orientation: portrait) {
-  body.touch #rotate-hint {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: flex;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    padding: calc(16px + var(--st, 0px)) calc(16px + var(--sr, 0px)) calc(16px + var(--sb, 0px))
-      calc(16px + var(--sl, 0px));
-    background:
-      radial-gradient(120% 70% at 50% 0%, transparent 0 30%, color-mix(in srgb, var(--page) 55%, transparent) 75%),
-      linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--page) 28%, transparent) 0,
-        color-mix(in srgb, var(--page) 50%, transparent) 38%,
-        color-mix(in srgb, var(--page) 82%, transparent) 72%,
-        var(--page) 100%
-      ),
-      url('/site/scene-hearthmere-sm.webp') 50% 0 / cover no-repeat,
-      var(--page);
-    text-align: center;
-    pointer-events: auto;
-  }
-  body.touch.contrast #rotate-hint {
-    background: var(--page);
-  }
-}
-#rotate-hint .rotate-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  max-width: 24em;
-  margin: auto;
-}
-/* The game's name as on the title card (ui.css .title-card h1: Alegreya hatched in green, a pen outline) under the
-   app icon, on a haze of paper so it reads over the scene. */
-#rotate-hint .rotate-brand {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 10px 22px 12px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--paper) 88%, transparent) 55%, transparent);
-}
-#rotate-hint .rotate-mark {
-  width: 56px;
-  height: 56px;
-  margin-bottom: 4px;
-  background: url('/icons/icon.svg') center / contain no-repeat;
-  filter: drop-shadow(2px 3px 0 rgba(98, 60, 30, 0.18));
-}
-#rotate-hint .rotate-title {
-  margin: 0;
-  font: 700 clamp(30px, 9.4vw, 42px) / 1.05 var(--display);
-  letter-spacing: 0.02em;
-  color: transparent;
-  -webkit-text-stroke: 1.6px var(--pen);
-  paint-order: stroke fill;
-  background: repeating-linear-gradient(118deg, #3f7a45 0 2.6px, rgba(63, 122, 69, 0.55) 2.6px 3.8px);
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-#rotate-hint .rotate-tag {
-  margin: 0;
-  font: 400 17px/1.2 var(--hand);
-  color: var(--ink);
-}
-body.contrast #rotate-hint .rotate-title {
-  color: var(--ink);
-  background: none;
-}
-/* The card: paper with a double pen rule and a drop shadow, as the title cards (ui.css .title-card). */
-#rotate-hint .rotate-card {
-  display: grid;
-  gap: 12px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 14px 14px 16px;
-  background: var(--paper);
-  border: 1.8px solid var(--pen);
-  border-radius: 8px 5px 9px 6px / 5px 9px 6px 8px;
-  box-shadow:
-    inset 0 0 0 4px var(--paper),
-    inset 0 0 0 5.2px rgba(98, 60, 30, 0.3),
-    3px 4px 0 rgba(98, 60, 30, 0.18);
-  text-align: left;
-}
-#rotate-hint .rotate-turn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-#rotate-hint .rotate-card p.rotate-main {
-  margin: 0;
-  font: 400 22px/1.2 var(--hand);
-  color: var(--ink);
-}
-#rotate-hint .rotate-phone {
-  flex: none;
-}
-#rotate-hint .rotate-phone svg {
-  display: block;
-  width: 52px;
-  height: 52px;
-  fill: none;
-  stroke: var(--pen);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  animation: rotate-phone 2.4s ease-in-out infinite;
-}
-@keyframes rotate-phone {
-  0%,
-  30% {
-    transform: rotate(0deg);
-  }
-  60%,
-  100% {
-    transform: rotate(-90deg);
-  }
-}
-#rotate-hint .rotate-lock,
-#rotate-hint .rotate-in-app {
-  display: grid;
-  gap: 12px;
-}
-#rotate-hint .rotate-card h2 {
-  margin: 0;
-  font: 400 19px/1.2 var(--hand);
-  color: var(--ink);
-}
-#rotate-hint .rotate-card p {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.35;
-}
-/* "Turned it and nothing changed?" and the in-app note: a calm note ruled off in a dashed faint pen inside the card,
-   its text a step smaller than the choices below. */
-#rotate-hint .rotate-lock-help,
-#rotate-hint .rotate-in-app-help {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px 12px;
-  border: 1.3px dashed var(--faint);
-  border-radius: var(--wobble, 10px);
-  background: color-mix(in srgb, var(--page) 55%, var(--paper));
-}
-/* Four seconds after the hint comes up (display none stops a CSS animation, so the delay counts from when the phone
-   stood upright) the lock note's rim turns red ink and its icon nods twice: no timer in script. */
-#rotate-hint .rotate-lock-help {
-  animation: rotate-lock-mark 0.6s ease-out 4s both;
-}
-#rotate-hint .rotate-lock-step {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-#rotate-hint .rotate-lock-note {
-  color: var(--dim);
-}
-#rotate-hint .rotate-lock-icon {
-  flex: none;
-}
-#rotate-hint .rotate-lock-icon svg {
-  display: block;
-  width: 46px;
-  height: 46px;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  animation: rotate-lock-nod 0.7s ease-in-out 4.2s 2;
-}
-#rotate-hint .rotate-lock-icon .bg {
-  fill: var(--paper);
-  stroke: var(--pen);
-  stroke-width: 2;
-}
-#rotate-hint .rotate-lock-icon .rim {
-  stroke: var(--pen);
-  stroke-width: 0.9;
-  opacity: 0.35;
-}
-#rotate-hint .rotate-lock-icon .pen {
-  stroke: var(--pen);
-  stroke-width: 2.2;
-}
-#rotate-hint .rotate-lock-icon .on {
-  stroke-width: 2.4;
-}
-#rotate-hint[data-platform='ios'] .rotate-lock-icon .on {
-  stroke: var(--red-ink);
-}
-#rotate-hint[data-platform='android'] .rotate-lock-icon .on {
-  stroke: var(--blue-ink);
-}
-@keyframes rotate-lock-mark {
-  to {
-    border-style: solid;
-    border-color: var(--red-ink);
-  }
-}
-@keyframes rotate-lock-nod {
-  50% {
-    transform: scale(1.14) rotate(-8deg);
-  }
-}
-/* Inside another app's browser (shared/in-app-browser.ts): the note in blue ink (a hint, not an error) with an "i"
-   in a ring, the menu step, two small buttons (open in the browser, copy the link) and the address to copy by hand. */
-#rotate-hint .rotate-in-app h2 {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--blue-ink);
-}
-#rotate-hint .rotate-in-app h2::before {
-  content: '';
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2348608f' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M10 1.8a8.2 8.2 0 1 1-.1 0'/%3E%3Cpath d='M10 9v5.4'/%3E%3Ccircle cx='10' cy='5.9' r='.5' fill='%2348608f'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-}
-#rotate-hint .rotate-in-app-help p {
-  color: var(--ink);
-}
-#rotate-hint .rotate-in-app-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 4px;
-}
-#rotate-hint .rotate-card .btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  text-decoration: none;
-  color: var(--ink);
-}
-/* The secondary buttons (open in the browser, copy the link): smaller, a faint rim, no shadow. */
-#rotate-hint .rotate-in-app-actions .btn,
-#rotate-hint .rotate-escape > .btn {
-  min-height: 40px;
-  padding: 4px 8px 6px;
-  font-size: 15px;
-  border-color: var(--faint);
-  box-shadow: none;
-}
-#rotate-hint p.rotate-copied {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 15px;
-  color: var(--green-ink);
-}
-#rotate-hint p.rotate-copied[data-ok='0'] {
-  color: var(--red-ink);
-}
-#rotate-hint .rotate-card p.rotate-in-app-url {
-  overflow-wrap: anywhere;
-  color: var(--dim);
-  font-size: 12px;
-  line-height: 1.3;
-  user-select: all;
-  -webkit-user-select: all;
-}
-/* The way out under the rotation-lock note (touch-ui.tsx): the two ways to play anyway, then copy the link. Shown at
-   once, so an app's browser the user agent did not give away never traps a player. */
-#rotate-hint .rotate-escape {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-#rotate-hint .rotate-escape > .btn {
-  grid-column: 1 / -1;
-}
-/* The two ways to play anyway (touch-ui.tsx PlayChoices), side by side on either card and the biggest thing on it:
-   Xoay ngang (rotated mode, the sun hatch of a primary button) and Chơi dọc (upright), each with a phone held that
-   way, how to hold the phone for the first below. */
-#rotate-hint .rotate-choices {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-#rotate-hint .rotate-card .rotate-play {
-  gap: 8px;
-  width: 100%;
-  min-height: 60px;
-  padding: 6px 8px 8px;
-  border: 1.8px solid var(--pen);
-  box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.22);
-  font: 400 21px/1.1 var(--hand);
-}
-#rotate-hint .rotate-play-icon {
-  flex: none;
-  display: block;
-}
-#rotate-hint .rotate-play-icon svg {
-  display: block;
-  width: 30px;
-  height: 30px;
-  fill: none;
-  stroke: var(--pen);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-/* How to hold the phone for rotated mode (app/rotated-mode.ts), under the two choices. */
-#rotate-hint .rotate-card p.rotate-play-note {
-  grid-column: 1 / -1;
-  color: var(--dim);
-  font-size: 14px;
-  line-height: 1.3;
-  text-align: center;
-}
-/* A short screen (375x667, 320x568): the name in one smaller block and tighter spacing, so the lock card stays in
-   view without a scroll. */
-@media (orientation: portrait) and (max-height: 700px) {
-  body.touch #rotate-hint {
-    padding-top: calc(10px + var(--st, 0px));
-    padding-bottom: calc(10px + var(--sb, 0px));
-  }
-  #rotate-hint .rotate-body {
-    gap: 8px;
-  }
-  #rotate-hint .rotate-brand {
-    padding: 4px 18px 6px;
-  }
-  #rotate-hint .rotate-mark {
-    width: 40px;
-    height: 40px;
-    margin-bottom: 2px;
-  }
-  #rotate-hint .rotate-title {
-    font-size: clamp(26px, 8.4vw, 32px);
-  }
-  #rotate-hint .rotate-tag {
-    font-size: 15px;
-  }
-  #rotate-hint .rotate-card {
-    gap: 10px;
-    padding: 12px 12px 14px;
-  }
-  #rotate-hint .rotate-lock,
-  #rotate-hint .rotate-in-app {
-    gap: 10px;
-  }
-  #rotate-hint .rotate-phone svg {
-    width: 40px;
-    height: 40px;
-  }
-  #rotate-hint .rotate-card p.rotate-main {
-    font-size: 20px;
-  }
-  #rotate-hint .rotate-card .rotate-play {
-    min-height: 52px;
-    font-size: 19px;
-  }
-}
-/* A narrow phone (320 px): the main line and the phone on each choice a step smaller, so each keeps to one line. */
-@media (max-width: 360px) {
-  #rotate-hint .rotate-card p.rotate-main {
-    font-size: 18px;
-  }
-  #rotate-hint .rotate-card .rotate-play {
-    gap: 6px;
-    padding-inline: 6px;
-  }
-  #rotate-hint .rotate-play-icon svg {
-    width: 24px;
-    height: 24px;
-  }
-}
-/* The smallest phones (320x568): the app icon and the tagline make way for the card. */
-@media (orientation: portrait) and (max-height: 600px) {
-  #rotate-hint .rotate-mark,
-  #rotate-hint .rotate-tag {
-    display: none;
-  }
-  #rotate-hint .rotate-brand {
-    padding: 0 16px;
-  }
-  #rotate-hint .rotate-lock-help {
-    padding: 8px 10px 10px;
-    gap: 4px;
-  }
-  #rotate-hint .rotate-lock-icon svg {
-    width: 40px;
-    height: 40px;
-  }
-  #rotate-hint .rotate-card p {
-    font-size: 14px;
-  }
-  #rotate-hint .rotate-card p.rotate-play-note {
-    font-size: 13px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #rotate-hint .rotate-phone svg {
-    animation: none;
-    transform: rotate(-90deg);
-  }
-  #rotate-hint .rotate-lock-icon svg {
-    animation: none;
-  }
-}
-
 /* The install guide (install-guide.tsx, client.md §9.5): a sheet like the other phone sheets, over everything
-   including the rotate hint (it is read held either way), with big print, numbered steps and one picture each. The
+   including the title (it is read held either way), with big print, numbered steps and one picture each. The
    pictures draw in the pen's colour and mark what to tap in red ink (shared/install-art.ts). */
 .scrim.mmo-install-scrim {
   z-index: 110;
@@ -5450,8 +5331,7 @@ body.touch .scrim > .panel .mmo-install-done {
   background: rgba(232, 226, 212, 0.92);
 }
 
-/* Upright play (client.md §9.5 "Upright"; upright-mode.ts sets `body.upright` once "Chơi luôn" is pressed on the rotate
-   screen). The canvas fills the screen and the HUD floats over it, top and bottom, nothing in the middle:
+/* Upright play (client.md §9.5 "Upright"; touch-mode.ts sets `body.upright` with `body.touch`). The canvas fills the screen and the HUD floats over it, top and bottom, nothing in the middle:
    - top: the slim hero strip top-left (level, HP, MP, gold; 'Ẩn khung nhân vật' hides it), the minimap top-right with
      the zone's name in its foot, the bag and ☰ between them (all the menu buttons in a row under the strip when
      'Giao diện gọn' is off), then the tracker chip and the party pill on the left;
@@ -5756,6 +5636,11 @@ body.touch .scrim > .panel .mmo-install-done {
   body.touch.upright #hotbar .slot.next {
     right: calc(2.5 * var(--u));
     bottom: calc(43 * var(--u));
+  }
+  /* The Talk / Use button above skill 3, beside the next-target button over skill 4. */
+  body.touch.upright #hotbar .slot.use {
+    right: calc(16.5 * var(--u));
+    bottom: calc(44 * var(--u));
   }
 
   /* Chat: only its button, over the stick (the last line is in the sheet). Open, a bottom sheet over the lower part. */
@@ -6342,4 +6227,79 @@ body.touch .scrim > .panel .mmo-install-done {
   #status .bar.res.over {
     animation: none;
   }
+}
+
+/* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers
+   the page's bottom, `body.kb-up` sets --vv-top, --vv-h and --kb-b (the visible area's top and height and the
+   keyboard's height, px). The sheet sits right on the keyboard, the last lines of the log above the composer using the
+   height that is left; a short visible area (`kb-compact`, landscape) folds the title and the tabs into one row of
+   channel, field, pin and Send under two or three lines. The keyboard covers the home-indicator strip: no safe-area
+   padding under the composer. */
+body.touch.kb-up #chat.open {
+  bottom: calc(var(--kb-b, 0px) + var(--gap-b, 0px));
+  top: calc(var(--vv-top, 0px) + 4px);
+  padding-bottom: 6px;
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: 0 -2px 0 rgba(98, 60, 30, 0.2);
+}
+/* An upright-size screen keeps more log: the sheet takes the lower three quarters of what is visible. */
+body.touch.upright.kb-up #chat.open {
+  left: var(--sl);
+  right: var(--sr);
+  width: auto;
+  top: calc(var(--vv-top, 0px) + var(--vv-h, 0px) * 0.26);
+  border-radius: 14px 14px 0 0;
+}
+/* The keyboard's close button is only in the compact row: the title row's ✕ closes the keyboard first (chat-toggle). */
+.chat-kb-close,
+.chat-to {
+  display: none;
+}
+body.touch.kb-up.kb-compact #chat.open {
+  top: auto;
+  left: var(--sl);
+  right: var(--sr);
+  width: auto;
+  height: auto;
+  max-height: calc(var(--vv-h, 100px) - 4px);
+  gap: 4px;
+  padding: 4px 8px 6px;
+  border-radius: 12px 12px 0 0;
+}
+body.touch.kb-up.kb-compact #chat.open .chat-head,
+body.touch.kb-up.kb-compact #chat.open .mmo-tabs {
+  display: none;
+}
+/* Two or three lines: whatever the visible height leaves over a 44 px row. */
+body.touch.kb-up.kb-compact #chat.open #log {
+  flex: 0 1 auto;
+  max-height: max(0px, min(80px, calc(var(--vv-h, 100px) - 70px)));
+}
+body.touch.kb-up.kb-compact #chat.open .chat-kb-close,
+body.touch.kb-up.kb-compact #chat.open .chat-to {
+  display: inline-flex;
+}
+body.touch.kb-up.kb-compact #chat.open .chat-to {
+  flex: none;
+  align-items: center;
+  max-width: 7em;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  background: var(--paper);
+}
+body.touch.kb-up.kb-compact #chat.open .chat-kb-close {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0 2px;
+  font-size: 20px;
 }

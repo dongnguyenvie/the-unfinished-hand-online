@@ -102,6 +102,23 @@ opt-level = 3
 [profile.dev.package.rsa]
 opt-level = 3
 
+# `/debug/otp` (the e2e kit, crates/app/src/debug.rs) finds a sign-in code by hashing up to a million candidates: with
+# these optimised it takes a fraction of a second instead of one to three, on every sign-in of every e2e flow.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
+
+[profile.dev.package.block-buffer]
+opt-level = 3
+
+[profile.dev.package.rb_infra_security]
+opt-level = 3
+
 # Spec §9.1. [profile.release] stays the API's.
 [profile.wasm-release]
 inherits = "release"

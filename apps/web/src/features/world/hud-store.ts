@@ -49,6 +49,8 @@ export const hud = {
   /** 0..1, two decimals. */
   xp: signal(0),
   low: signal(false),
+  /** The hero is in a fight: a live monster targeted near, or a hit given or taken a moment ago (the touch Talk button dims). */
+  fight: signal(false),
   /** Empty when there is no target. */
   targetName: signal(''),
   targetLevel: signal(0),

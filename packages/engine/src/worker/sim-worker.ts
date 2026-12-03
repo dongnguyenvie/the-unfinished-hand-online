@@ -102,7 +102,7 @@ async function init(msg: Extract<ToWorker, { t: 'init' }>): Promise<void> {
     onChat: (line) => scope.postMessage({ t: 'zone-chat', line }),
     onPath: (id, points, count, reached) =>
       scope.postMessage({ t: 'zone-path', id, points, count, reached }, [points.buffer]),
-    onGates: (gates, count) => scope.postMessage({ t: 'zone-gates', gates, count }, [gates.buffer]),
+    onGates: (id, gates, count, goal) => scope.postMessage({ t: 'zone-gates', id, gates, count, goal }, [gates.buffer]),
   });
   simRunner = runner;
   const m = runner.module;

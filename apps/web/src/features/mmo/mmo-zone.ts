@@ -33,6 +33,7 @@ import {
   skillFxHit,
   skillFxIndex,
   GEAR_PIECES,
+  MonsterMoves,
   creatureFromRow,
   hourName,
   makeEntity,
@@ -102,6 +103,10 @@ const CLICK_SLOP = 4;
 /** How long a slot's ready flash and proc highlight last, seconds (their CSS animations). */
 const READY_FLASH_S = 0.5;
 const PROC_S = 1.6;
+/** The hero counts as fighting this long (s) after a hit given or taken, and while a live monster near is targeted. */
+const FIGHT_S = 4;
+/** A targeted monster farther than this (u) is no fight at hand. */
+const FIGHT_NEAR = 16;
 const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 10;
 /** A click on a player this close swings without walking up first. */
@@ -148,11 +153,14 @@ const FOCUS_RANGE = 30;
 const ZEV_TELEGRAPH = 0;
 const ZEV_DAMAGE = 1;
 const ZEV_MISS = 2;
+/** A Miss event's `value` with `EFLAG_TO_MONSTER`: `other`, a charger, ended its run winded. */
+const MISS_WINDED = 2;
 const ZEV_MONSTER_DIED = 3;
 const ZEV_XP = 5;
 const ZEV_LEVEL_UP = 6;
 const ZEV_AVATAR_DIED = 7;
 const ZEV_AVATAR_RESPAWNED = 8;
+const ZEV_SPECIAL = 11;
 const ZEV_QUEST = 29;
 const ZEV_TRANSFER_REFUSED = 30;
 const ZEV_SKILL_CAST = 32;
@@ -170,6 +178,8 @@ const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
 /** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
 const ZEV_RECALL = 48;
+/** Our hero stands still in a dungeon door (`zones::door_wait`): `flags` 1 it goes in after `value` ms, 0 cancelled. */
+const ZEV_DOOR_WAIT = 49;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -377,7 +387,7 @@ export interface MmoZoneHandle {
   /** Points at bar slot `i` for a moment: the hook for a combo or upgrade proc. The server sends no proc event yet,
    *  so nothing calls it. */
   procSlot(i: number): void;
-  /** The touch Attack button: the prompt's use or talk, else the target or the nearest foe (client.md §9.5). */
+  /** The touch Attack button: the target or the nearest foe, never a talk (client.md §9.5). */
   attack(): boolean;
   /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next foe on the screen. */
   cycleTarget(dir: 1 | -1): boolean;
@@ -428,6 +438,9 @@ export interface DebugEntity {
   role: number;
   /** The figure it is drawn as (a monster row's `archetype`: `inkwell` is the world boss of the spill basin). */
   archetype: string;
+  /** Its action (`zaction`, or a pose the client gave it) and how far along it is (0 to 1). */
+  action: number;
+  actionT: number;
   x: number;
   z: number;
   /** Where the figure is drawn, in CSS pixels (-1 behind the camera): a headless run clicks it there. */
@@ -448,6 +461,8 @@ export interface ZoneDebugHooks {
   quests(): object;
   moveTo(x: number, z: number): void;
   where(): { x: number; z: number };
+  /** Writes the drawn hero's x and z, the camera's x and z (what it looks at), the corrections and the tick (`__debug.pose`). */
+  pose(out: Float64Array): void;
   /** A world point `y` above the ground at (x, z) in client pixels; -1 when it is off screen (flows tap with it). */
   screenAt(x: number, z: number, y: number): { sx: number; sy: number };
   /** Targets the entity in `slot`; false when it is not in view. */
@@ -542,6 +557,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
   const impact = new ZoneImpact(view, plates, slots, slotKind);
+  const moves = new MonsterMoves(view.fx, view.world, N);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
@@ -579,6 +595,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const castFx = newSkillCastFx();
   let ownId = 0;
   let targetSlot = -1;
+  /** The scene time until which a hit given or taken keeps the hero in a fight (`FIGHT_S`). */
+  let fightUntil = 0;
   let targetGen = 0;
   let dead = false;
   let currentTick = 0;
@@ -598,6 +616,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let snapJitterUs = 0;
   let lateSamples = 0;
   let heldSamples = 0;
+  /** The own hero's prediction, for the debug probe. */
+  let corrections = 0;
+  let rttUs = 0;
+  let leadUs = 0;
+  let moveSpeed = 0;
   let transferHandled = false;
   // The reconnect (mmo.md §9.5): `lostTold` once `onLost` went out for this socket; `fresh` from a
   // `reconnect` until the first word of the new socket (the old one's last words still arrive); `backDue` until the
@@ -769,6 +792,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     endgame.onOwner(w, serverTickHz);
     opts.pets.onOwner(w, currentTick, serverTickHz);
     opts.companion.onOwner(w, currentTick, serverTickHz);
+    moveSpeed = bitsToF32(w[ZONE_OWNER.MOVE_SPEED_F] ?? 0);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -832,6 +856,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
         impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
+        if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
         const ent = slots[other];
         if (ent) ent.flash = 1;
         // A skill's mark on each monster it strikes: a hit from an avatar itself, not damage over time.
@@ -844,9 +869,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_TELEGRAPH) {
         // Telegraph `flags`: a lane's half-width in decimetres.
         impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
+        moves.telegraph(actor, x, z, value === 1 ? flags / 10 : a, b);
+      } else if (kind === ZEV_SPECIAL) {
+        moves.special(actor, slots[actor] ?? null, value);
       } else if (kind === ZEV_MONSTER_DIED) {
         impact.monsterDied(actor, other, x, y - 1.1, z);
       } else if (kind === ZEV_MISS) {
+        if (value === MISS_WINDED && (flags & EFLAG_TO_MONSTER) !== 0) moves.winded(other, slots[other] ?? null);
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
       } else if (kind === ZEV_XP && actor === ownId) {
         plates.float(null, x, y + 0.3, z, t('demo.float.xp', { xp: value }), 'xp');
@@ -876,7 +905,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (value === QUEST_CODE.ink) endgame.flood.onNote(other, actor === ownId, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
         else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
-        else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
+        else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpRule());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
       } else if (kind === ZEV_RECALL && actor === ownId) {
@@ -890,6 +919,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           showToast(t('zone.recall.done', { gold: value }), '', 2.5);
         } else {
           showToast(t('zone.recall.cancelled'), '', 2.5);
+        }
+      } else if (kind === ZEV_DOOR_WAIT && actor === ownId) {
+        // A dungeon door takes an avatar in only after it stands still in it (`zones::DOOR_STILL_S`).
+        if (flags === 1) {
+          const seconds = Math.max(1, Math.round(value / 1000));
+          showToast(t('zone.door.enter', { seconds }), '', value / 1000);
+        } else {
+          showToast(t('zone.door.cancelled'), '', 1.5);
         }
       } else if (kind === ZEV_MEDITATION && actor === ownId) {
         showToast(t(value === 1 ? 'toast.meditation.start' : 'toast.meditation.stop'), '', 2.5);
@@ -1406,15 +1443,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   /**
-   * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the targeted player
-   * while the hero may hurt them, else in PK a hostile player (the duel opponent before any monster, and before a
-   * monster other than the one that holds), else the monster `keepOrPick` gives: the current one or a nearer one;
-   * then the hero walks up and attacks (a click on it). False when there was nothing to do.
+   * The touch Attack button (client.md §9.5), which only ever fights and never talks or uses, near a person or a quest
+   * object too (that is the Talk button, `interact`): the targeted player while the hero may hurt them, else in PK a
+   * hostile player (the duel opponent before any monster, and before a monster other than the one that holds), else the
+   * monster `keepOrPick` gives: the current one or a nearer one; then the hero walks up and attacks (a click on it).
+   * False when there was nothing to do.
    */
   const attack = (): boolean => {
-    if (dead) return false;
+    // An open dialogue is the player's to close: Attack neither closes it nor starts a fight behind it.
+    if (dead || quests.talk.peek()) return false;
     walk.interrupt();
-    if (quests.prompt.peek() && quests.interact(scene.player.x, scene.player.z)) return true;
     const duel = social.duelFoe() >= 0;
     if (hurtableTarget() && (!duel || targetSlot === social.duelFoe())) {
       strike(targetSlot);
@@ -1901,6 +1939,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
+        moves.forget(slot);
         if (hoverDrop === slot) hoverDrop = -1;
         slotEntity[slot] = null;
         bubbles.forget(slot);
@@ -1968,6 +2007,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.nemesis = endgame.nemesisAt(slot) >= 0;
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
+        moves.frame(slot, e, dt);
         // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0) foes.add(slot, e.x, e.z);
       }
@@ -2086,6 +2126,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     endgame.flood.nearAt(ownEntity.x, ownEntity.z);
     mapFrame.frame++;
     quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
+    const foe = targetSlot >= 0 ? slots[targetSlot] : null;
+    // A signal, written only when it flips: nothing allocates here.
+    const fighting =
+      scene.time < fightUntil ||
+      (foe != null &&
+        foe.kind === 'monster' &&
+        (foe.x - ownEntity.x) ** 2 + (foe.z - ownEntity.z) ** 2 < FIGHT_NEAR * FIGHT_NEAR);
+    if (fighting !== hud.fight.peek()) hud.fight.value = fighting;
     questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
     questGlow.end();
     if (targetSlot < 0) {
@@ -2236,6 +2284,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         snapJitterUs = info.zone.snapJitterUs;
         lateSamples = info.zone.extrapolated;
         heldSamples = info.zone.held;
+        corrections = info.zone.corrections;
+        rttUs = info.zone.rttUs;
+        leadUs = info.zone.leadUs;
         serverTickHz = info.zone.tickHz || tickHz;
         // The server's clock rules the night; the device's only stands in until the welcome.
         if (info.zone.worldDayMs !== welcomeDayMs) {
@@ -2275,7 +2326,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
       onChat: (line: ZoneChatLine) => social.onChat(line),
       onPath: (id, points, count, reached) => walk.onPath(id, points, count, reached),
-      onGates: (gates, count) => walk.onGates(gates, count),
+      onGates: (id, gates, count, goal) => walk.onGates(id, gates, count, goal),
     },
   });
 
@@ -2361,6 +2412,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 : '',
           role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
           archetype: e.archetype,
+          action: e.action,
+          actionT: e.actionT,
           x: e.x,
           z: e.z,
           ...screen(e),
@@ -2373,6 +2426,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       quests: () => ({ ...quests.state(), props: storyIds() }),
       moveTo: (x, z) => walkTo(x, z),
       where: () => ({ x: scene.player.x, z: scene.player.z }),
+      pose: (out) => {
+        out[0] = scene.player.x;
+        out[1] = scene.player.z;
+        out[2] = view.camera.target[0] ?? 0;
+        out[3] = view.camera.target[2] ?? 0;
+        out[4] = corrections;
+        out[5] = currentTick;
+      },
       screenAt: (x, z, y) => {
         const r = canvas.getBoundingClientRect();
         const seen = view.project(x, ground(x, z) + y, z, at);
@@ -2429,6 +2490,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         snapJitterMs: snapJitterUs / 1000,
         lateSamples,
         heldSamples,
+        corrections,
+        rttMs: rttUs / 1000,
+        leadMs: leadUs / 1000,
+        moveSpeed,
         tick: currentTick,
         x: scene.player.x,
         y: scene.player.y,
@@ -2486,7 +2551,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       handleClick(false);
     },
     layout,
-    interact: () => quests.interact(scene.player.x, scene.player.z),
+    interact: () => !dead && quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     inView,
     onScreen: () => inView() && view.groundPending === 0,

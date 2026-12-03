@@ -442,9 +442,10 @@ impl UseCases {
             .append_ledger(&mut sp, id, save.epoch, save.seq, &save.ledger)
             .await?;
         self.store.insert_pk_kills(&mut sp, &save.pk_kills).await?;
-        if let Some(rep) = save.reputation {
+        // The reputation of the house the session loaded (a session without one sends none).
+        if let (Some(rep), Some(house)) = (save.reputation, save.state.faction) {
             self.social
-                .set_reputation(&mut sp, id, rep, self.clock.now())
+                .set_reputation(&mut sp, id, house, rep, self.clock.now())
                 .await?;
         }
         // After the reputation: both add to the character's cup points.

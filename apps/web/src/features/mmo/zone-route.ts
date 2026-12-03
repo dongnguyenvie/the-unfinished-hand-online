@@ -1,13 +1,21 @@
-// The overworld's zone graph for auto-walk across zones (docs/specs/client.md §9.6). The zones are the content's
-// (`story.ZONE_CELLS`); each is joined to the four beside it, since every zone side has road gates (mmo.md §5.1), and
-// each has its level gate (`story.ZONE_MIN_LEVELS`, §13.9). A side the zone's own gate list turns out to lack is closed
-// (`closeSide`). `plan` fills, in one breadth-first pass over tables sized once, how many gates every zone is from the
-// goal zone; the walk asks it once per zone it enters, never per frame.
+// The overworld's gates as a graph, for auto-walk across zones (docs/specs/client.md §9.6). A zone's walkable ground can
+// be in pieces ("lands": an islet, two halves with a river between), and a gate joins the land it stands on to the land it
+// leads to, so a node is one land of one zone, not a zone: a way that enters a zone on the wrong side of its water is no
+// way. The zones are the content's (`story.ZONE_CELLS`), each with its level gate (`story.ZONE_MIN_LEVELS`, §13.9); the
+// gates' lands are the generated table `zone-land.ts`, which the `world_walk` test of `rb_sim_world` keeps in step with
+// the terrain. `plan` fills, in one breadth-first pass over tables sized once, how many gates every land is from the goal;
+// the walk asks it once per zone it enters, never per frame.
 import { story } from '@repo/contract';
+
+import { GATE_LAND, OFF_MAIN } from './zone-land';
 
 /** Neighbour offsets in cells: north (-z), south, west (-x), east. */
 const DX = [0, 0, -1, 1] as const;
 const DZ = [-1, 1, 0, 0] as const;
+const SIDES = 'nswe';
+/** Most lands of one zone with a gate or a fixed area on them, and most gates of one zone (`ZONE_GATES_KEPT`). */
+const LANDS = 4;
+const GATES = 16;
 
 // The content's cells, on a grid over their bounds.
 let minX = 0;
@@ -39,13 +47,33 @@ story.ZONE_CELLS.forEach((at, id) => {
   LEVELS[i] = Math.max(1, story.ZONE_MIN_LEVELS[id] ?? 1);
 });
 
+// Per cell and gate (`i * GATES + g`), from `zone-land.ts`: the side it is on (-1: it leads nowhere), the land it stands on
+// and the land it leads to.
+const SIDE = new Int8Array(N * GATES).fill(-1);
+const FROM = new Uint8Array(N * GATES);
+const TO = new Uint8Array(N * GATES);
+/** Per cell: its gates stand on more than one land. */
+const SPLIT = new Uint8Array(N);
+for (let i = 0; i < N; i++) {
+  const row = GATE_LAND[`${(i % W) + minX}:${Math.floor(i / W) + minZ}`];
+  if (!row) continue;
+  let first = -1;
+  row.split(' ').forEach((gate, g) => {
+    if (gate === '-' || g >= GATES) return;
+    const k = i * GATES + g;
+    const land = Number(gate[1]);
+    SIDE[k] = SIDES.indexOf(gate.charAt(0));
+    FROM[k] = land;
+    TO[k] = Number(gate[2]);
+    if (first < 0) first = land;
+    else if (land !== first) SPLIT[i] = 1;
+  });
+}
+
 export class ZoneRoute {
-  /** Gates from each cell to the goal's cell; -1 where there is no way (with the level `plan` was given). */
-  private readonly dist = new Int16Array(N);
-  private readonly queue = new Int16Array(N);
-  /** Per cell, a bit per side (DX/DZ order) that leads nowhere: its zone has no gate there. */
-  private readonly closed = new Uint8Array(N);
-  private goal = -1;
+  /** Gates from each land (`cell * LANDS + land`) to the goal's; -1 where there is no way (with `plan`'s level). */
+  private readonly dist = new Int16Array(N * LANDS);
+  private readonly queue = new Int16Array(N * LANDS);
 
   /** The grid index of the zone cell (x, z), or -1 when the content has no zone there. */
   index(x: number, z: number): number {
@@ -73,75 +101,112 @@ export class ZoneRoute {
     return need > 0 && (level < 0 || need <= level);
   }
 
-  /** Gates from the zone at `i` to the goal zone, -1 for no way. */
-  steps(i: number): number {
-    return i >= 0 ? (this.dist[i] ?? -1) : -1;
+  /** Whether the gates of the zone at `i` stand on more than one land: not all of it can be walked to inside it. */
+  split(i: number): boolean {
+    return i >= 0 && SPLIT[i] === 1;
+  }
+
+  /** The land of the zone at `i` a goal at (x, z) is on: a fixed area's is known, anything else is taken to be on 0. */
+  landAt(i: number, x: number, z: number): number {
+    if (i < 0) return 0;
+    const key = `${this.cellX(i)}:${this.cellZ(i)}`;
+    for (const a of OFF_MAIN) {
+      if (a.zone === key && Math.hypot(a.x - x, a.z - z) <= a.r) return a.land;
+    }
+    return 0;
+  }
+
+  /** The land gate `g` (`zone_gates`'s order) of the zone at `i` stands on. */
+  gateLand(i: number, g: number): number {
+    return FROM[i * GATES + g] ?? 0;
+  }
+
+  /** The zone gate `g` of the zone at `i` leads to, or -1. */
+  private gateZone(i: number, g: number): number {
+    const s = SIDE[i * GATES + g] as number;
+    return s < 0 ? -1 : this.index(this.cellX(i) + (DX[s] as number), this.cellZ(i) + (DZ[s] as number));
+  }
+
+  /** Gates from a land of the zone at `i` to the goal (-1 for `land`: from its nearest one), -1 for no way. */
+  steps(i: number, land = -1): number {
+    if (i < 0) return -1;
+    if (land >= 0) return this.dist[i * LANDS + land] ?? -1;
+    let best = -1;
+    for (let p = 0; p < LANDS; p++) {
+      const d = this.dist[i * LANDS + p] as number;
+      if (d >= 0 && (best < 0 || d < best)) best = d;
+    }
+    return best;
+  }
+
+  /** Gates left to the goal once through gate `g` of the zone at `i`; -1 for no way, or into a zone closed to `level`. */
+  stepsThrough(i: number, g: number, level: number): number {
+    const to = this.gateZone(i, g);
+    return to >= 0 && this.enterable(to, level) ? this.steps(to, TO[i * GATES + g]) : -1;
   }
 
   /**
-   * Counts the gates from every zone to the goal zone (gx, gz) for a hero of `level` (negative: ignore level gates).
-   * Only zones the hero may enter are passed through; the zone the hero stands in need not be one.
+   * Counts the gates from every land to land `land` of the goal zone (gx, gz) for a hero of `level` (negative: ignore
+   * level gates). Only zones the hero may enter are passed through; the zone the hero stands in need not be one.
    */
-  plan(gx: number, gz: number, level: number): void {
+  plan(gx: number, gz: number, land: number, level: number): void {
     const dist = this.dist;
     dist.fill(-1);
     const goal = this.index(gx, gz);
-    this.goal = goal;
     if (goal < 0 || !this.enterable(goal, level)) return;
     const q = this.queue;
     let head = 0;
     let tail = 0;
-    dist[goal] = 0;
-    q[tail++] = goal;
+    dist[goal * LANDS + land] = 0;
+    q[tail++] = goal * LANDS + land;
     while (head < tail) {
-      const i = q[head++] as number;
-      const x = this.cellX(i);
-      const z = this.cellZ(i);
-      const d = dist[i] as number;
+      const at = q[head++] as number;
+      const i = Math.floor(at / LANDS);
+      const p = at % LANDS;
+      const d = dist[at] as number;
       for (let s = 0; s < 4; s++) {
-        const j = this.index(x + (DX[s] as number), z + (DZ[s] as number));
-        if (j < 0 || (dist[j] as number) >= 0) continue;
-        // The way from j into i: j's side facing i (s flipped) must have gates.
-        if (((this.closed[j] as number) & (1 << (s ^ 1))) !== 0) continue;
-        dist[j] = d + 1;
-        // A zone the hero may not enter is only a start, never a way through.
-        if (this.enterable(j, level)) q[tail++] = j;
+        const j = this.index(this.cellX(i) + (DX[s] as number), this.cellZ(i) + (DZ[s] as number));
+        if (j < 0) continue;
+        // The gates of j that lead to this land: on its side facing i (s flipped).
+        for (let k = j * GATES; k < (j + 1) * GATES; k++) {
+          if (SIDE[k] !== (s ^ 1) || TO[k] !== p) continue;
+          const from = j * LANDS + (FROM[k] as number);
+          if ((dist[from] as number) >= 0) continue;
+          dist[from] = d + 1;
+          // A zone the hero may not enter is only a start, never a way through.
+          if (this.enterable(j, level)) q[tail++] = from;
+        }
       }
     }
   }
 
   /**
-   * After `plan` with a negative level: on a shortest way from `from`, the first zone a hero of `level` may not enter
-   * (the goal's zone itself included), or -1.
+   * After `plan` with a negative level: on a shortest way from `land` (-1: any) of the zone `from`, the first zone a hero
+   * of `level` may not enter (the goal's zone itself included), or -1.
    */
-  blocker(from: number, level: number): number {
+  blocker(from: number, land: number, level: number): number {
+    if (from < 0) return -1;
     let cur = from;
-    for (let n = 0; n < N && cur >= 0 && cur !== this.goal; n++) {
-      const d = this.steps(cur);
-      if (d <= 0) return -1;
-      const x = this.cellX(cur);
-      const z = this.cellZ(cur);
+    let p = land;
+    for (let d = this.steps(from, land); d > 0; d--) {
       let next = -1;
-      for (let s = 0; s < 4; s++) {
-        const j = this.index(x + (DX[s] as number), z + (DZ[s] as number));
-        if (j < 0 || this.steps(j) !== d - 1 || ((this.closed[cur] as number) & (1 << s)) !== 0) continue;
+      let nextLand = 0;
+      for (let g = 0; g < GATES; g++) {
+        const to = this.gateZone(cur, g);
+        if (to < 0 || (p >= 0 && this.gateLand(cur, g) !== p)) continue;
+        const through = TO[cur * GATES + g] as number;
+        if (this.steps(to, through) !== d - 1) continue;
         // An open zone first: the first closed one on the way is the one that stops the hero.
-        if (next < 0 || (this.enterable(j, level) && !this.enterable(next, level))) next = j;
+        if (next < 0 || (this.enterable(to, level) && !this.enterable(next, level))) {
+          next = to;
+          nextLand = through;
+        }
       }
       if (next < 0) return -1;
       if (!this.enterable(next, level)) return next;
       cur = next;
+      p = nextLand;
     }
     return -1;
-  }
-
-  /** The zone at `i` has no gate towards cell (x + dx, z + dz): that side leads nowhere, both ways. */
-  closeSide(i: number, dx: number, dz: number): void {
-    for (let s = 0; s < 4; s++) {
-      if (DX[s] !== dx || DZ[s] !== dz) continue;
-      this.closed[i] = (this.closed[i] as number) | (1 << s);
-      const j = this.index(this.cellX(i) + dx, this.cellZ(i) + dz);
-      if (j >= 0) this.closed[j] = (this.closed[j] as number) | (1 << (s ^ 1));
-    }
   }
 }

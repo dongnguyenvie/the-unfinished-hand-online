@@ -810,6 +810,7 @@ impl SocialStore for PgStore {
         &self,
         tx: &mut Tx<'_>,
         character_id: Uuid,
+        house: i16,
         reputation: i32,
         now: DateTime<Utc>,
     ) -> Result<(), DbError> {
@@ -818,11 +819,12 @@ impl SocialStore for PgStore {
              SET points = GREATEST(0, points + GREATEST(0, $2 - reputation)::bigint), \
                  reputation = GREATEST(0, $2), \
                  updated_at = $3 \
-             WHERE character_id = $1",
+             WHERE character_id = $1 AND house = $4",
         )
         .bind(character_id)
         .bind(reputation)
         .bind(now)
+        .bind(house)
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
