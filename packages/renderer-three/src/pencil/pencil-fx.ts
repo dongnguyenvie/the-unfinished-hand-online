@@ -4,6 +4,7 @@
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAST_FX } from './beast-fx';
 import { BRANCH_FX } from './branch-glyphs';
+import { GLOSS_FX } from './gloss-glyphs';
 import { HORNED_WARDEN_FX } from './horned-warden-fx';
 import { BEAM_FX } from './drop-beams';
 import { TETHER_FX } from './tether-lines';
@@ -82,7 +83,8 @@ export type FxType =
   | (typeof QUILL_FX)[number]
   | (typeof HORNED_WARDEN_FX)[number]
   | (typeof BEAST_FX)[number]
-  | (typeof BRANCH_FX)[number];
+  | (typeof BRANCH_FX)[number]
+  | (typeof GLOSS_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -118,6 +120,7 @@ const FX_IDS: readonly FxType[] = [
   ...HORNED_WARDEN_FX,
   ...BEAST_FX,
   ...BRANCH_FX,
+  ...GLOSS_FX,
 ];
 
 export interface FxOpts {

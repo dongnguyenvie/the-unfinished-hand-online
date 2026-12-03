@@ -164,7 +164,7 @@ const HEARTBEAT = 1.6;
 /** Seconds between two breaths of a meditating hero. */
 const BREATH = 6;
 /** `zaction::ATTACK`, a companion's attack in the frame. */
-const ZACTION_ATTACK = 1;
+export const ZACTION_ATTACK = 1;
 /** Roster entries of the owner message (`pets::PET_SLOTS`). */
 const PET_ENTRIES = 3;
 /** Milliseconds between two "not enough" sounds of a held key, and between two level up fanfares. */
