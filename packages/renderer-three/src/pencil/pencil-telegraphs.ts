@@ -305,7 +305,9 @@ export class TelegraphBook {
 
   /** The countdown is over and the runner sets off: its lane, half hatched, until it is run. */
   private start(fx: PencilFx, w: Telegraph): void {
-    const color = w.mark && w.mark.seed === w.seed ? w.mark.color : FX_COLORS.RED;
+    // A friendly charge keeps its own pencil: its countdown's mark may be gone by now.
+    const color =
+      w.stroke === 'allylane' ? FX_COLORS.SKY : w.mark && w.mark.seed === w.seed ? w.mark.color : FX_COLORS.RED;
     if (w.mark && w.mark.seed === w.seed) w.mark.life = 1;
     const o = this.opts;
     o.color = color;

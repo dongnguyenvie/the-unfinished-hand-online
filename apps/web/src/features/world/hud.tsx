@@ -254,7 +254,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
       <span class="key">{s.key}</span>
       {cost > 0 && <span class="cost">{cost}</span>}
       {count >= 0 && <span class="count">{count}</span>}
-      {tag?.text && <span class={`tag ${tag.tone}`}>{tag.text}</span>}
+      {tag?.text && <span class={`order-tag is-${tag.tone}`}>{tag.text}</span>}
     </button>
   );
 }

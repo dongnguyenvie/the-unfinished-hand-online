@@ -544,6 +544,7 @@ function Tree(props: TreeProps) {
   return (
     <div class="tree-layout">
       <div class="branches">
+        <SketchRoster e={e} c={c} tree={props.tree} />
         <Flow e={e} c={c} />
         {branchesOf(BRANCHES, e.classRow).length > 0 ? (
           <Grouped {...props} sel={sel} onSel={setSel} />
@@ -654,7 +655,6 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           </Btn>
         </p>
       )}
-      {tab === 'tree' && <SketchRoster e={e} c={c} tree={tree} />}
       {tab === 'tree' && <Tree e={e} c={c} tree={tree} left={left} />}
       {tab === 'branch' && <BranchScreen e={e} c={c} tree={tree} />}
       {tab === 'mastery' && <Mastery e={e} c={c} />}

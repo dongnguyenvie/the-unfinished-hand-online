@@ -2796,6 +2796,20 @@ second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen
 A ram needs nothing: the companion's entity moves with the `DASH` action. A companion down for `gone` shows the time in its
 roster entry as any fallen one.
 
+**The HUD** (`ZONE_WIRE_FINGERPRINT` …0025, no layout change): bits 4-6 of the order byte tell the owner that the roster
+shares one life bar, is a great beast, and may not be drawn (`pet_bits`).
+
+- *Stance:* a badge on the Fan Out button (out, in) and a line over the companion frames; closed in, about how many seconds
+  the resource still pays for (resource over the skill's `drain`, with its learned nodes; regeneration is not counted).
+- *One life:* the frames become one with one bar and the companions' names; fallen, the seconds until they are back.
+- *Great beast:* drawn `1 + greatSize` as large (the `GREAT` flag), with its name and life over it for everyone near; its
+  frame alone, and after it took a blow for its owner it says so beside the wait.
+- *Ram:* from the cast, a lane from the actor's first companion toward the target, `length` long, until the hit point, then
+  run with it. Friendly lanes are drawn dashed with chevrons (`allylane`); one of a rival who may hurt the viewer is a
+  telegraph.
+- *Sketch button:* one name and icon for its skills on the bar and in the bar's pickers, and a badge of how many of the
+  roster are out.
+
 ---
 
 ## 16. Saves and anti-cheat

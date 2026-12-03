@@ -1925,7 +1925,7 @@ body.touch #hotbar .slot .cost {
   border: 1.2px solid var(--pen);
 }
 /* A companion order's badge (the pack out or in, the roster drawn): across the slot's lower edge, above the cost. */
-.slot .tag {
+.slot .order-tag {
   position: absolute;
   left: 50%;
   top: -6px;
@@ -1939,14 +1939,14 @@ body.touch #hotbar .slot .cost {
   white-space: nowrap;
   pointer-events: none;
 }
-.slot .tag.out {
+.slot .order-tag.is-out {
   background: #d3e6f2;
 }
-.slot .tag.in {
+.slot .order-tag.is-in {
   background: #ffe08f;
   font-weight: 700;
 }
-body:not(.touch) #hotbar .slot .tag {
+body:not(.touch) #hotbar .slot .order-tag {
   top: auto;
   bottom: -7px;
 }
@@ -2114,7 +2114,33 @@ body:not(.touch) #hotbar .slot .tag {
 }
 .sketch-roster {
   flex: none;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 4px;
+  padding: 4px 8px 6px;
+  background: var(--paper);
+  border: 1.2px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.sketch-roster .picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.sketch-roster select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  padding: 2px 4px 3px;
+  text-overflow: ellipsis;
+}
+body.touch .sketch-roster select {
+  min-height: 44px;
 }
 .mmo-signs {
   position: fixed;
@@ -2448,6 +2474,17 @@ body:not(.touch) #hotbar .slot .tag {
 }
 .mmo-pet.pack .bar {
   height: 10px;
+}
+/* The wait of a fallen pack, or of a beast that took the blow, is the news: only the rest of its frame fades. */
+.mmo-member.mmo-pet.pack.away {
+  opacity: 1;
+}
+.mmo-pet.pack.away .who > :first-child,
+.mmo-pet.pack.away .bar {
+  opacity: 0.55;
+}
+.mmo-pet.pack.away .who > .dim {
+  color: var(--ink);
 }
 /* The story companion's frame (companion-ui.tsx) is one button that opens its sheet. */
 #companion {
@@ -3927,22 +3964,26 @@ body.touch .mmo-pet-stance {
 body.touch #pets .mmo-pet.pack {
   flex: 1 0 100%;
 }
-/* The one frame keeps its second line: the names, or the wait. */
+/* The one frame keeps its second line, the names or the wait, on a line of its own that wraps. */
+body.touch #pets .mmo-pet.pack .who {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 body.touch #pets .mmo-pet.pack .who > .dim,
 body.touch #pets .mmo-pet.pack.away .who > .dim {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
 }
 body.touch #pets .mmo-pet.pack.away > .bar {
   opacity: 1;
 }
-body.touch #pets .mmo-pet.took .who {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
 body.touch #pets .mmo-pet.away > * {
   opacity: 0.55;
+}
+body.touch #pets .mmo-pet.pack.away > .who {
+  opacity: 1;
 }
 /* A free slot says so only while no companion is out, and once. */
 body.touch #pets:has(.mmo-pet:not(.empty)) .mmo-pet.empty,
