@@ -109,7 +109,12 @@ export class TickLoop {
     const snap = this.snap;
     this.jumped = false;
     this.snap = false;
-    // The tick that just ran was due at `dueMs`; re-anchor when the grid drifted off it (rate
+    // A wakeup that was late ran several due ticks: `dueMs` was the first one's time, and the epoch is the newest one's.
+    // With the first one's time the picture ran that many ticks ahead, stood at the newest one and went back.
+    const ahead = (this.pipeline.netWakeMs?.() ?? 0) - dueMs;
+    const due = Math.round(ahead / this.step.stepMs);
+    if (due > 1) dueMs += (ahead * (due - 1)) / due;
+    // The newest tick that ran was due at `dueMs`; re-anchor when the grid drifted off it (rate
     // changes), the tick jumped, or a rollback/resync moved it backwards.
     // A wakeup that ran no tick (the clock holds one) leaves the epoch: moved to it, the page drew the last step over
     // and over.

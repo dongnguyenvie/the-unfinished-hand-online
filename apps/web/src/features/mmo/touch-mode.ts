@@ -56,6 +56,12 @@ export function startTouchMode(search: URLSearchParams): void {
   window.addEventListener('keydown', onKey, { capture: true, passive: true });
 }
 
+/**
+ * The touch stick: forward and right, -1 to 1 each, camera relative like W A S D (0, 0: let go). The page's, not a
+ * zone's: a finger that keeps still through a gate sends no event, and the hero runs on in the new zone.
+ */
+export const stick = { f: 0, r: 0 };
+
 /** Touch mode's chat: one line and a button until opened (client.md §9.5). */
 export const chatOpen = signal(false);
 /** Touch mode's quest sheet (quest-ui.tsx `QuestSheet`): a tap on the tracker opens it instead of unfolding it. */

@@ -25,6 +25,9 @@ export class World {
     return (this.last = c);
   }
 
+  // brushwild-online: whether the chunk is made already (world-textures.js spreads the making over frames).
+  has(cx, cz) { return this.chunks.has(keyOf(cx, cz)); }
+
   openFind(find) {
     this.gen.opened.add(find.key);
     find.built = null;

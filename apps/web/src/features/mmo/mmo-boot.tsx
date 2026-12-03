@@ -69,6 +69,7 @@ import { SettingsPanel } from './mmo-settings-panel';
 import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
+import { HitchCauses } from './hitch-causes';
 import { PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { chatOpen, startTouchMode, touchMode, touchSettings } from './touch-mode';
@@ -282,6 +283,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   });
   // Anonymous performance reports (issue 172, client.md §12.4): the frames of play only, never a quiet screen's.
   let gpuName: string | null = null;
+  const hitches = new HitchCauses();
   const perf = new PerfReporter(`${base}/perf/reports`, {
     graphics: () => (forceLow ? 'low' : settings.peek().graphics),
     frameCap: () => settings.peek().frameRate,
@@ -291,10 +293,16 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     zone: () => zoneKey,
     firstLoadMs: () => firstLoadMs,
     signInMs: () => signInMs,
+    hitches,
   });
   const recordFrame = (ms: number): void => {
-    if (quietScreen.peek()) perf.skipNext();
-    else perf.record(ms);
+    if (quietScreen.peek()) {
+      perf.skipNext();
+      hitches.skipNext();
+    } else {
+      perf.record(ms);
+      hitches.frame(ms, view.groundDrawn, view.firstDraws, view.renderScale);
+    }
   };
   const titlePacer = new FramePacer();
 
@@ -756,6 +764,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const plates = new Plates(view, plateRoot, floatRoot);
     outdoors.value = zonePrefix(ticket.zone.key) === 'ow';
     perf.skipNext();
+    hitches.skipNext();
+    hitches.zoneStarts();
     zoneHandle = await startMmoZone({
       canvas,
       view,
@@ -822,6 +832,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       },
       onFatal: showFatal,
       onFrameTime: recordFrame,
+      hitches,
     });
     performance.mark('zone-change:engine');
     zoneLoading.progress(LOAD_ENGINE);
@@ -1084,7 +1095,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     </>
                   ),
                   bar: touchMode.value && <TouchButtons zone={() => zoneHandle} q={log ?? null} />,
-                  under: touchMode.value && hud.screen.value === 'game' && <TouchStick zone={() => zoneHandle} />,
+                  under: touchMode.value && hud.screen.value === 'game' && (
+                    <TouchStick zone={() => zoneHandle} hitches={hitches} />
+                  ),
                 }
               : undefined
           }

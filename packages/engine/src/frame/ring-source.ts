@@ -7,6 +7,8 @@ import { SLOT_COUNT, controlView, type SabLayout } from '../shared/sab-layout';
 import { SlotRingReader } from '../shared/slot-ring';
 import {
   applyResync,
+  newestTick,
+  oldestTick,
   selectPair,
   type FramePair,
   type FrameSource,
@@ -54,7 +56,10 @@ export class RingSource implements FrameSource {
     const idx = this.idx;
     // The epoch moves on start, backlog drops and resume after a hidden tab (seqlock, one load if not).
     this.clock.syncFrom(this.ctrl, this.ctrlF64);
-    if (valid !== 0) selectPair(this.ticks, valid, this.clock.renderTick(nowMs), idx);
+    if (valid !== 0) {
+      const at = this.clock.drawTick(nowMs, oldestTick(this.ticks, valid), newestTick(this.ticks, valid));
+      selectPair(this.ticks, valid, at, idx);
+    }
 
     let ok = valid !== 0;
     if (ok) {

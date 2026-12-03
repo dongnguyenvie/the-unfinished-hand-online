@@ -10,6 +10,153 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## A long run on a phone (2026-12-03)
+
+The owner, on a phone, after the fix below was live: a long run still hitches, a little less than before. Causes and fix:
+[decisions.md](decisions.md) "Long runs on a phone". Every cell is **before → after**: the client of `3797f6f5` → the
+branch. The server, the flow and the test link are the same in both.
+
+**In the browser.** `E2E_RELEASE=1 pnpm e2e straight-run --headed` with `RUN_SCENES=far-` (`RUN_STRICT=0` for the numbers):
+Mac mini M4, 60 Hz, the real GPU, the production bundle, a 390x844 screen at DPR 3, Graphics Low (Auto in `far-gate`), a
+level 30 hero on a mount, a finger on the touch stick that never lets go, **180 s a scene**, there and back in Kitefield.
+
+- **link**: a TCP proxy on the game's socket (`scripts/e2e/lib/link.mjs`), both ways apart: 60 to 120 ms round trip, up to
+  20 ms of jitter, 1.5 % of the packets lost; a loss stops its way for 200 to 600 ms and then everything comes in one burst.
+  `far-bad-link`: 1 % and 400 to 1500 ms.
+- **worker**: the client's worker does everything 4 or 6 times slower, beside the page's CPU throttle. `late`: one of its
+  timers in 20 is also 20 to 150 ms late.
+- **busy**: after every drawn frame the page is busy for 6 to 24 ms more (4 to 30 at a cap of 60), so that it misses
+  refreshes as a weak GPU's does. **30**: the Frame rate setting.
+- **webkit**: Playwright's WebKit. **ios**: Safari 26.3 in the iOS Simulator (`scripts/e2e/lib/simulator.mjs`), with the
+  touches made in the page and the scene's targets in half floats (the Simulator's GPU takes 32 bytes of colour a pixel,
+  the game uses 48).
+
+A **stand** is the time in which the drawn hero came no farther while the direction was held. A long frame is a stand too.
+The **leap** is how far one drawn step went past what its time gives. Units differ with the mount's rolled speed and the water.
+
+| scene | units run | longest frame ms | frames over 50 ms | longest stand ms | stands over 60 ms | biggest leap (units) | steps back | corrections |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `far-link` | 1371 → 1131 | 19 → 100 | 0 → 3 | 0 → 100 | 0 → 3 | 0.03 → 0.02 | 0 → 0 | 9 → 4 |
+| `far-link`, again | 1132 → 1259 | 100 → 100 | 2 → 2 | 100 → 100 | 2 → 1 | 1.12 → 0.03 | 0 → 0 | 3 → 5 |
+| `far-bad-link` | 1442 → 1451 | 19 → 117 | 0 → 1 | 67 → 117 | 1 → 1 | 0.07 → 0.06 | 0 → 0 | 22 → 35 |
+| `far-bad-link`, again | 1129 → 1379 | 19 → 199 | 0 → 2 | 200 → 199 | 1 → 2 | 0.04 → 0.03 | 2 → 0 | 33 → 21 |
+| `far-late-worker-4x` | 1418 → 1423 | 19 → 19 | 0 → 0 | 185 → 84 | 195 → 27 | 1.65 → 0.29 | 29 → 0 | 0 → 0 |
+| `far-slow-worker-6x` | 1241 → 1298 | 51 → 19 | 1 → 0 | 0 → 0 | 0 → 0 | 0.02 → 0.01 | 0 → 0 | 0 → 0 |
+| `far-30-busy` | 1205 → 1250 | 132 → 35 | 3 → 0 | 132 → 0 | 2 → 0 | 0.04 → 0.06 | 0 → 0 | 0 → 0 |
+| `far-60-busy` | 1128 → 1485 | 35 → 50 | 0 → 0 | 0 → 0 | 0 → 0 | 0.01 → 0.11 | 0 → 0 | 0 → 0 |
+| `far-30-busy-link-4x` | 1212 → 1218 | 50 → 52 | 1 → 1 | 200 → 133 | 225 → 42 | 1.3 → 0.29 | 12 → 1 | 9 → 8 |
+| `far-gate` | 94 → 1251 | 19 → 19 | 0 → 0 | 0 → 0 | 0 → 0 | 0.02 → 0.02 | 1 → 0 | 0 → 3 |
+| `far-webkit` | 1130 → 1129 | 38 → 37 | 0 → 0 | 66 → 65 | 1 → 1 | 0.03 → 0.03 | 0 → 0 | 0 → 0 |
+| `far-webkit-30-busy-link` | 1301 → 1132 | 105 → 51 | 7 → 4 | 105 → 0 | 2 → 0 | 0.11 → 0.04 | 0 → 0 | 8 → 1 |
+| `far-ios` | 1247 → 1130 | 139 → 358 | 15 → 12 | 139 → 358 | 10 → 8 | 0.02 → 0.02 | 0 → 0 | 15 → 10 |
+| `far-ios-30-busy` | 1549 → 1212 | 92 → 379 | 27 → 10 | 92 → 379 | 17 → 6 | 0.13 → 0.07 | 0 → 0 | 5 → 1 |
+
+- **The worker's late timer is the worst** (`far-late-worker-4x`, `far-30-busy-link-4x`): about 200 stands in 3 minutes, one
+  a second, with every frame on time. That is what a run that hitches looks like. Left: 27 and 42 stands, nearly all of 65
+  to 69 ms, where the timer was later than the picture can go on by itself.
+- **`far-gate` before**: the hero came through one gate and stood for the rest of the run, for the finger that had not moved
+  gave no direction in the new zone. After: seven gates, the hero runs on 17 to 232 ms after it arrives.
+- **The link by itself hardly shows.** With 50 to 64 silences over 250 ms in a run, the prediction carries the hero. A
+  correction (more than half a tick's walk) is blended, and the biggest leap stays at 0.06 units. No resync in any branch run.
+- **A burst of inputs fits the server's limits** (read from the code, not counted in the runs): the client sends 20 packets a
+  second, the socket takes 30 at once and 120 a second, and the room takes inputs up to 60 ticks early. The late ones of a
+  burst are not replayed, and the room goes on with the newest direction: on a straight run that is the same one.
+- **A zone's first seconds**: the input clock is set forward by some ticks once the room has told how early the inputs come.
+  The picture leapt there (1.12 units in `far-link`, again, before); it is caught up over several frames now.
+- **iOS at 30**: p95 41 → 34 ms, p99 50 → 44 ms. The iPhone reports say p95 45 and p99 51.
+
+**Misses, and what is the machine**
+
+- **Frames of 100 to 200 ms in `far-link` and `far-bad-link`**, up to 3 in a run, with at most 22 ms of the page's own work
+  in them. Other browsers and a simulator ran on this Mac then: an earlier run of the branch had none (33 and 19 ms). The
+  client before had them too in `far-link` when it was run again beside them, but not in `far-bad-link` (19 ms). The machine
+  is the likely cause, not a proven one.
+- **The Simulator's long frames** (12 to 15 over 50 ms in 3 minutes, up to 379 ms) are on both builds with nothing on the main
+  thread, at no fixed time or place. They are not a phone's. Only the comparison at 30 fps says something.
+- `far-60-busy`: the longest frame is 50 ms, was 35. A frame that takes 34 ms or more misses two refreshes.
+- `far-30-busy-link-4x`: one frame of 52 ms, as before.
+- **Not tested**: a real phone, its GPU and its heat, and a browser's own gestures on a real finger. Four cores instead of ten
+  cannot be forced here; the late timers stand for them.
+
+**Work by distance, at a sixth of this Mac's speed.** The page's own time in a drawn frame (everything that runs there:
+ground, props, minimap, sprite cache, HUD), p50 / p99 / max ms: `far-slow-worker-6x` 0.1 / 8.9 / 13.1 → 0.1 / 5.3 / 15.3,
+`far-late-worker-4x` 0.2 / 6 / 18.6 → 0.1 / 3.3 / 9.3, `far-30-busy-link-4x` 0.3 / 7.3 / 14.5 → 0.3 / 3.9 / 7.8. The GPU's
+time is not in it.
+
+- **Ground chunks** are the one burst found. In Node, one chunk takes 1.12 ms at p50, 1.65 at p99, 2.55 at most. Two came in
+  one frame 68 to 95 times in 60 s of running, about 13 ms at 6x. Now never two, and the next row is made ahead: the p99
+  of the textures' update went from 2.3 to 2.6 ms to about 1.25 ms, and the longest wait for a row is as it was (3 frames, 7
+  on a diagonal).
+- **The rest of a phone's frame is likely its GPU.** At 6x the median frame has 0.1 ms of page work, and the phones in the
+  reports are at the floor of the Auto scale. This Mac cannot show more than that.
+
+### Frame pacing on phones
+
+**The 30 cap, simulated** (`FramePacer` with callbacks at the first refresh after the page is free, rAF times rounded to
+1 ms, ±1 ms of jitter, 3 minutes), frames of 50 ms or more a minute, before → after:
+
+| a frame's cost | 60 Hz display | 120 Hz display |
+| --- | --- | --- |
+| 12 ± 6 ms | 29.7 → 0 | 66.7 → 0 |
+| 14 ± 8 ms | 17.0 → 0 | 104.0 → 0 |
+
+The iPhones at a cap of 30 report 30 a minute. With a cost of 24 ± 10 ms about 40 a minute are left at 60 Hz: such a frame
+does not fit into 33 ms.
+
+**WebKit's callbacks** carry their own time, not the refresh's: 25 ms, then 8, and after a while the browser calls at 30 Hz
+instead of 60. The recorded times of one WebKit run (3 minutes), played to the pacers: 4 frames over 50 ms with the old one, 1
+with the new one, and 772 with the first version of the new one, which took two close callbacks for a 500 Hz display.
+
+**Late wakeups, simulated** (the real `TickLoop`, `SimClock` and `selectPair`, a hero at 9 units/s, drawn at 60 fps,
+3 minutes), before → after:
+
+| the worker's timer is late | uneven frames a minute | steps back a minute | longest stand ms | biggest leap (units) |
+| --- | --- | --- | --- | --- |
+| 10 % by 10 to 40 ms | 148 → 0 | 0 → 0 | 17 → 0 | 0.26 → 0 |
+| 5 % by 50 to 100 ms | 312 → 0 | 36 → 0 | 117 → 0 | 0.75 → 0.03 |
+| 5 % by 20 to 150 ms | 319 → 38 | 28 → 0 | 150 → 50 | 1.20 → 0.04 |
+| 2 % by 150 to 250 ms | 309 → 159 | 18 → 0 | 250 → 150 | 2.10 → 0.76 |
+| 1 % by 300 to 400 ms | 256 → 262 | 10 → 0 | 367 → 300 | 3.45 → 0.72 |
+
+A stall of 300 ms still stands: no frame exists to draw. What follows it is spread over more frames, so it counts more uneven
+ones.
+
+### Perf bench against main
+
+`pnpm perf:bench`, `10de656a` → this branch on top of it, one run each, one after the other (Mac mini M4, Chrome 158, 1440 × 900
+at ratio 2, 60 s a scene):
+
+| Graphics | Scene | fps avg | fps p5 | ft p95 | ft p99 | >50 ms | >100 ms | long tasks | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 (+0) | 60 → 60 (+0) | 18.44 → 18.07 (-0.37) | 18.65 → 18.64 (-0.01) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 68.3 → 69.5 (+1.2) | 1.81 → 1.72 (-0.09) | 17.7 → 20.9 (+3.2) |
+| low | field | 60 → 60 (+0) | 60 → 60 (+0) | 18.5 → 18.04 (-0.46) | 18.64 → 18.58 (-0.06) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 76.3 → 76.9 (+0.6) | 1.85 → 1.85 (+0) | 16.3 → 16.8 (+0.5) |
+| low | boss | 60 → 60 (+0) | 60 → 60 (+0) | 18.52 → 18.31 (-0.21) | 18.74 → 18.64 (-0.1) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 83.5 → 84 (+0.5) | 2.72 → 2.87 (+0.15) | 36.3 → 33.2 (-3.1) |
+| auto | town | 60 → 60 (+0) | 60 → 60 (+0) | 18.31 → 17.49 (-0.82) | 18.66 → 18.51 (-0.15) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 84.5 → 86 (+1.5) | 3.03 → 2.95 (-0.08) | 15.5 → 16.3 (+0.8) |
+| auto | field | 60 → 60 (+0) | 60 → 60 (+0) | 17.86 → 18.56 (+0.7) | 18.62 → 18.75 (+0.13) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 85.1 → 83.8 (-1.3) | 4.54 → 5.02 (+0.48) | 16.8 → 16.2 (-0.6) |
+| auto | boss | 60 → 60 (+0) | 60 → 60 (+0) | 18.43 → 18.01 (-0.42) | 18.73 → 18.53 (-0.2) | 0 → 0 (+0) | 0 → 0 (+0) | 0 → 0 (+0) | 83.8 → 91.7 (+7.9) | **4.49 → 12.14 (+7.65) ✗** | 36.8 → 34.2 (-2.6) |
+
+**`perf:compare` flags one cell**, the GPU's watts in `auto` / `boss`. That scene alone, four more runs of each build in
+alternating order, base → branch:
+
+| pair | GPU W | Chrome CPU % | frame p95 ms | frames over 50 ms |
+| --- | --- | --- | --- | --- |
+| 1 | 7.31 → 8.18 | 34.8 → 41.2 | 18.51 → 17.99 | 0 → 0 |
+| 2 | 15.39 → 14.64 | 37.8 → 45.6 | 18.29 → 18.06 | 0 → 0 |
+| 3 | 7.64 → 8.24 | 34.5 → 36.0 | 18.11 → 18.05 | 0 → 0 |
+| 4 | 8.18 → 9.36 | 41.2 → 47.3 | 18.2 → 18.37 | 1 → 0 |
+
+- **Watts:** the base alone goes from 4.5 to 15.4 W in this scene, so 12.1 W says nothing. The 4.49 W of the flagged pair is a run
+  in which Auto had settled lower (scale 0.65 at ratio 1.25; the others 0.7 at 1.5). The branch is 0.6 to 1.2 W higher in three
+  of the four pairs, which is inside the limit of 1.57 W; a difference that small cannot be ruled out here.
+- **CPU:** higher in all four pairs, by 1.5 to 7.8 points, and lower in this scene in the flagged run (36.8 → 34.2). A main-thread
+  profile of it, two runs of each build: all scripts 22.1 and 23.4 → 24.4 and 24.8 ms a second, the new code about 0.3 ms of
+  it, Chrome's CPU 34.5 and 38.2 → 36.8 and 37.2 %. The page's scripts do not explain the points; the worker and
+  the GPU process were not profiled.
+
+**On `10de656a`**, with the flow's limits on (`RUN_STRICT` not 0), three of the scenes above ran again and passed: `far-late-worker-4x`
+(longest stand 85 ms, 27 over 60 ms, leap 0.17), `far-30-busy` (longest frame 35 ms, no stand) and `far-gate` (eight
+gates, the hero runs on after 48 to 216 ms, leap 0.14). The table above is from before the rebase, on `3797f6f5`; the other scenes did not run again.
+
 ## Figures as meshes: cost (issue 338, 2026-12-03)
 
 The figures' production switch ([decisions](decisions.md#the-figures-as-meshes-are-one-production-switch-off-by-default-issue-338-2026-12-03)),
@@ -153,7 +300,6 @@ pixels body red in both pictures the means are (214, 72, 54) and (213, 72, 54). 
 colour bin, and about 330 of its 4460 pixels are spike, line or background in the mesh's: the bake's spikes are jagged
 and a little off. These numbers are from before #375 (since merged into this base with main), which changes the bristlehog;
 its re-bake goes with that.
-
 
 ## A long straight run (2026-12-03)
 
