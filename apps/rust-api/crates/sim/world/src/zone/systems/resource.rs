@@ -19,7 +19,7 @@ use rb_sim_content::ids::{ParamId, StatusId};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{behaviors, combat, soak, status};
+use crate::zone::systems::{behaviors, combat, footwork, soak, status};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
@@ -317,24 +317,63 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
             } if of == element => {
                 out.crit += (per_point + more_crit) * l.resource;
             }
+            // An avatar that loads its shots by running (`loadRun`) has no Steady from the line.
             ResourceRule::Steady {
                 above,
                 crit,
                 pierce,
                 status,
             } if l.resource >= max * steady_line(w, a, above) - 1.0e-3
+                && footwork::load_run(w, a) <= 0.0
                 || w.avatars.statuses[a].has(status) =>
             {
-                out.steady = true;
-                out.crit += crit;
-                if skill.behavior == Behavior::Projectile && skill.category == SkillCategory::Core {
-                    out.pierce = pierce;
-                }
+                steadied(&mut out, skill, crit, pierce);
             }
             _ => {}
         }
     }
     out
+}
+
+/// What Steady gives a cast of `skill`.
+fn steadied(out: &mut Before, skill: &SkillDef, crit: f32, pierce: u8) {
+    out.steady = true;
+    out.crit += crit;
+    if skill.behavior == Behavior::Projectile && skill.category == SkillCategory::Core {
+        out.pierce = pierce;
+    }
+}
+
+/// The cast of `skill` is Steady whatever the resource says: it fires a loaded shot.
+pub(crate) fn steady_anyway(w: &ZoneWorld, a: usize, skill: &SkillDef, before: &mut Before) {
+    if before.steady {
+        return;
+    }
+    before.steady = true;
+    if let Some((crit, pierce)) = def(w, a).rule(|r| match *r {
+        ResourceRule::Steady { crit, pierce, .. } => Some((crit, pierce)),
+        _ => None,
+    }) {
+        steadied(before, skill, crit, pierce);
+    }
+}
+
+/// The `run` rule of avatar `a`: `(per_m, max_per_s)`.
+pub(crate) fn run_rule(w: &ZoneWorld, a: usize) -> Option<(f32, f32)> {
+    def(w, a).rule(|r| match *r {
+        ResourceRule::Run { per_m, max_per_s } => Some((per_m, max_per_s)),
+        _ => None,
+    })
+}
+
+/// What the `on_opening` rule of avatar `a` gives for an opening it takes, 0 without one.
+pub(crate) fn opening_rule(w: &ZoneWorld, a: usize) -> f32 {
+    def(w, a)
+        .rule(|r| match *r {
+            ResourceRule::OnOpening { amount } => Some(amount),
+            _ => None,
+        })
+        .unwrap_or(0.0)
 }
 
 /// The share of the max from which a cast is Steady: the rule's `above`, lowered by

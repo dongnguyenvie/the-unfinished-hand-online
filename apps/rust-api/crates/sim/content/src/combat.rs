@@ -329,6 +329,10 @@ pub enum ResourceRule {
     },
     /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
     OnSoak { per_pct: f32 },
+    /// Each metre run on foot (not dashed or ridden) gives `per_m`, at most `max_per_s` a second.
+    Run { per_m: f32, max_per_s: f32 },
+    /// Each opening taken (`zone::systems::openings`) gives `amount`.
+    OnOpening { amount: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).

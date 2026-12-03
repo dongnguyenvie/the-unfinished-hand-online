@@ -2664,6 +2664,17 @@ event, and a row may name a status that holds with it.
 
 ---
 
+**Footwork and openings** (the Needle, the Wind-Bow, the Storm-Nib; parameters in
+[content/README.md](../../content/README.md#footwork-and-openings)). The server alone decides them:
+
+- Only walked metres feed the `run` rule and a `loadRun` shot. A cast reads stillness when it is made.
+- Openings are one record a monster slot and one an avatar, stamped with ticks; nothing runs per tick for them. Smoke
+  (`veilDur`) and the fork timers are walked once a tick, one fixed record an avatar.
+- A returning missile stays in the missile pool while it waits.
+- **Wire:** bit 3 of the tally's counts byte (§15.14) says an openings block follows: `u8` (bit 7 a loaded shot, bits
+  0–3 a count) and a wire id `u16` for each foe the owner could take an opening on, the nearest 8 within 24 m. 0 bytes
+  without either, at most 17.
+
 ## 16. Saves and anti-cheat
 
 ### 16.1 When the server saves

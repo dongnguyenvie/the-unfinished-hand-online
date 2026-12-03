@@ -29,6 +29,9 @@ use crate::msg::MsgTag;
 use crate::zone::entity::{monster_wire, pet_wire};
 use crate::zone::{OWNER_STATE_MAX, avatar_wire};
 
+mod openings;
+pub use openings::OwnerOpenings;
+
 pub mod owner_sections {
     pub const VITALS: u8 = 1 << 0;
     pub const BAR: u8 = 1 << 1;
@@ -88,8 +91,8 @@ pub mod companion_flags {
 }
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
-/// `target u16 · stop f32`, then the tally: `counts u8` (bits 0–3 the avatar's own entries, 4–7 those
-/// on it) and that many entries.
+/// `target u16 · stop f32`, then the tally: `counts u8` (bits 0–2 the avatar's own entries, 3 that
+/// the openings follow, 4–7 the entries on it) and that many entries.
 const PURSUIT_BYTES: usize = 7;
 /// `wire id | kinds << 13 (u16) · count | fading << 7 (u8)`.
 const TALLY_BYTES: usize = 3;
@@ -184,18 +187,20 @@ impl OwnerTallies {
         usize::from(self.mine_len) + usize::from(self.on_me_len)
     }
 
-    fn write(&self, c: &mut Cursor<'_>) {
-        c.u8(self.mine_len | self.on_me_len << 4);
+    /// `more`: [`openings::FOLLOWS`] or nothing.
+    fn write(&self, c: &mut Cursor<'_>, more: u8) {
+        c.u8(self.mine_len | more | self.on_me_len << 4);
         for e in self.mine().iter().chain(self.on_me()) {
             c.u16(e.id | u16::from(e.kinds) << 13);
             c.u8(e.count | u8::from(e.fading) << 7);
         }
     }
 
-    fn read(r: &mut Reader<'_>) -> Result<Self, DecodeError> {
+    /// The tally, and whether the openings follow it.
+    fn read(r: &mut Reader<'_>) -> Result<(Self, bool), DecodeError> {
         let counts = r.u8()?;
         let mut s = Self {
-            mine_len: counts & 15,
+            mine_len: counts & 7,
             on_me_len: counts >> 4,
             ..Self::default()
         };
@@ -212,7 +217,7 @@ impl OwnerTallies {
                 fading: count & 0x80 != 0,
             };
         }
-        Ok(s)
+        Ok((s, counts & openings::FOLLOWS != 0))
     }
 }
 
@@ -695,6 +700,7 @@ pub struct OwnerState {
     pub pets: OwnerPets,
     pub pursuit: OwnerPursuit,
     pub tallies: OwnerTallies,
+    pub openings: OwnerOpenings,
 }
 
 impl Default for OwnerState {
@@ -726,6 +732,7 @@ impl Default for OwnerState {
             pets: OwnerPets::default(),
             pursuit: OwnerPursuit::default(),
             tallies: OwnerTallies::default(),
+            openings: OwnerOpenings::default(),
         }
     }
 }
@@ -792,6 +799,7 @@ impl OwnerState {
         self.pets = OwnerPets::fill(w, slot, tick);
         self.pursuit = OwnerPursuit::fill(w, slot);
         self.tallies = OwnerTallies::fill(w, slot);
+        self.openings = OwnerOpenings::fill(w, slot);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -868,6 +876,7 @@ impl OwnerState {
         if (self.pursuit.target, self.pursuit.stop.to_bits())
             != (old.pursuit.target, old.pursuit.stop.to_bits())
             || self.tallies != old.tallies
+            || self.openings != old.openings
         {
             m |= owner_sections::PURSUIT;
         }
@@ -900,7 +909,7 @@ impl OwnerState {
             need += PETS_BYTES;
         }
         if sections & owner_sections::PURSUIT != 0 {
-            need += PURSUIT_BYTES + self.tallies.len() * TALLY_BYTES;
+            need += PURSUIT_BYTES + self.tallies.len() * TALLY_BYTES + self.openings.bytes();
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -1022,7 +1031,13 @@ impl OwnerState {
         if sections & owner_sections::PURSUIT != 0 {
             c.u16(self.pursuit.target);
             c.u32(self.pursuit.stop.to_bits());
-            self.tallies.write(&mut c);
+            let more = if self.openings.any() {
+                openings::FOLLOWS
+            } else {
+                0
+            };
+            self.tallies.write(&mut c, more);
+            self.openings.write(&mut c);
         }
         Ok(c.at)
     }
@@ -1190,7 +1205,13 @@ impl OwnerState {
                 target: r.u16()?,
                 stop: r.f32()?,
             };
-            s.tallies = OwnerTallies::read(&mut r)?;
+            let (tallies, more) = OwnerTallies::read(&mut r)?;
+            s.tallies = tallies;
+            s.openings = if more {
+                OwnerOpenings::read(&mut r)?
+            } else {
+                OwnerOpenings::default()
+            };
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

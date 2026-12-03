@@ -1,5 +1,21 @@
 # Decisions
 
+## Class branches, footwork and openings (2026-12-04)
+
+Part of issue 403, the server half of mechanic P5 without casting on the run ([mmo.md §15.14](specs/mmo.md)). Nothing shipped
+uses it. Where the design left room:
+
+- **Behind is the rear 120°.** A monster turns to whom it fights, so alone it is seen after a dash through it and in a party.
+- **Players are open only after an evade or a blow that missed a slip,** never from behind or while held: turning on someone
+  is free in PvP. And only to skills with `players`, so the 40 % cap holds what an opening adds.
+- **An opening is taken by a cast, not by a blow.** Both cuts of Twin Cut crit on it. The next cast on that foe waits 1.5 s.
+- **"All its cuts go to one foe" is the swing's `targets`.** A row that spreads three cuts over three foes puts three on the
+  open one.
+- **A loaded shot is no status.** A status runs out and the shot must wait; it is a flag with a bit on the wire.
+- **`openOnly` rules the blows of casts,** not companions or a trigger's explosion.
+- **"Comes back after 1.5 s"** is counted from the shot leaving, and it flies to where the caster is at that moment, in a
+  straight line.
+
 ## Class branches, the Warden as content (2026-12-04)
 
 Part of issue 403: the first class with branches in the game ([class-branches.md](content/class-branches.md#the-warden-as-built) has

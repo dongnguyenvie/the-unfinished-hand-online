@@ -6,7 +6,7 @@
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
-use crate::zone::systems::{behaviors, combat, monster_ref_live, mounts, skills, status};
+use crate::zone::systems::{behaviors, combat, footwork, monster_ref_live, mounts, skills, status};
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
 
@@ -200,6 +200,7 @@ pub fn run(p: &mut ZoneWorld) {
         // A mount out of combat (§13.3): `1 + bonus` on the derived move speed.
         let ride = 1.0 + mounts::update(p, a);
         if behaviors::run_dash(p, a) {
+            footwork::moved(p, a, 0.0);
             let mv = p.avatars.mv[a];
             visit_sites(p, a, mv.x, mv.z);
             continue;
@@ -222,12 +223,13 @@ pub fn run(p: &mut ZoneWorld) {
         mv.slow = if casting { 0.2 } else { 1.0 };
         mv.held = pinned;
         mv.lock_yaw = act.cast.is_some();
-        if pursuing {
-            step_pursuit(&p.terrain, mv, &input, dt);
+        let walked = if pursuing {
+            step_pursuit(&p.terrain, mv, &input, dt)
         } else {
-            step_avatar(&p.terrain, mv, &input, dt);
-        }
+            step_avatar(&p.terrain, mv, &input, dt)
+        };
         let (x, z) = (mv.x, mv.z);
+        footwork::moved(p, a, if ride > 1.0 { 0.0 } else { walked });
         // Face the target while in reach (`dampAngle(.., 18, dt)`).
         if let Some(t) = act.target
             && act.cast.is_none()

@@ -9,7 +9,7 @@ use rb_sim_math::{TAU, cos, exp, len2, sin, sqrt};
 use crate::rpg::rng_chance;
 use crate::zone::state::{AiState, NONE, THREAT_SLOTS};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, combat, pets, spawner, specials, status};
+use crate::zone::systems::{avatar_fair, combat, openings, pets, spawner, specials, status};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, telegraph_shape};
 
 /// When the basic attack lands, as a fraction of its action (`HIT_AT`).
@@ -553,6 +553,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     combat::maul(w, m);
                 }
                 if end {
+                    openings::blow_over(w, m);
                     let roll = 0.8 + w.rng_ai.next_f32() * 0.4;
                     let ai = &mut w.monsters.ai[m];
                     ai.action = false;
@@ -572,6 +573,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                 dx = sx;
                 dz = sz;
                 if done {
+                    openings::blow_over(w, m);
                     let mul = if info.boss() {
                         0.45
                     } else if info.elite() {

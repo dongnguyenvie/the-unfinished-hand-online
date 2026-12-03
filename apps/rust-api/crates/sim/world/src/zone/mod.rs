@@ -16,6 +16,9 @@ mod cyborg_tests;
 mod emberwright_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod footwork_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod glossator_tests;
 #[cfg(test)]
 mod resource_tests;

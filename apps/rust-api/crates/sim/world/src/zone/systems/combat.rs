@@ -19,8 +19,9 @@ use crate::rpg::stats::{
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
-    ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
-    quarry, quests, resource, rift, skills, soak, specials, stakes, status, tally, vendors,
+    ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, openings, pets,
+    progression, pvp, quarry, quests, resource, rift, skills, soak, specials, stakes, status,
+    tally, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -621,7 +622,11 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
         return;
     }
     let a = ai.target as usize;
-    if !avatar_fair(w, a) || w.avatars.life[a].invuln > 0.0 {
+    if !avatar_fair(w, a) {
+        return;
+    }
+    if w.avatars.life[a].invuln > 0.0 {
+        openings::missed_by_monster(w, a, m);
         return;
     }
     let mp = w.monsters.pos[m];
@@ -732,6 +737,9 @@ fn strike_avatar(
     if w.avatars.life[a].invuln > 0.0 {
         if !quiet {
             miss_avatar(w, a, miss::UNTOUCHED);
+        }
+        if !over_time {
+            openings::missed_by_monster(w, a, usize::from(s.slot));
         }
         return false;
     }
@@ -848,6 +856,9 @@ fn land_damage(
     }
     let k = w.keys;
     soak::before_player_blow(w, a, flags);
+    if !over_time {
+        footwork::struck(w, a);
+    }
     let l = &mut w.avatars.life[a];
     let mut amount = amount as f32;
     let mut barrier_gone = false;
