@@ -33,6 +33,9 @@ interface Host {
   framesDrawn: number;
   held: { drop(): void };
   raymarch(): void;
+  /** True once the mesh world's programs are linked, with the low pencil or without. */
+  linkedWorld(meshProps: unknown, low: boolean): boolean;
+  low: boolean;
   useMeshProps(on: boolean): void;
   worldPass: { program(q: string): unknown; ready(p: unknown): boolean };
   warmWorld(alt: unknown, meshProps: unknown): void;
@@ -148,14 +151,18 @@ export class MeshWorldSwitch {
 
   /** True once every program of the mesh world is linked; asks for the ones not made yet. Never waits. */
   private linked(): boolean {
-    const q = this.host.quality;
-    const a = this.terrain!.ready(q, true),
-      b = this.props!.warm(q, true).poll();
-    return a && b;
+    const h = this.host,
+      was = h.worldAlt;
+    h.worldAlt = this.terrain;
+    const linked = h.linkedWorld(this.props, h.quality === 'low');
+    h.worldAlt = was;
+    return linked;
   }
 
   private anyFailed(): boolean {
-    return this.terrain!.failed() || this.props!.warm(this.host.quality, true).failed !== null;
+    const q = this.host.quality,
+      low = q === 'low';
+    return this.terrain!.failed(low) || this.props!.warm(q, true, low).failed !== null;
   }
 
   private set(terrain: boolean, props: boolean): void {
@@ -180,7 +187,7 @@ export class MeshWorldSwitch {
     this.set(t, p);
     this.state = t && p ? 'on' : 'off';
     const q = this.host.quality;
-    while ((t && !this.terrain!.ready(q, p)) || (p && !this.props!.warm(q, t).poll())) {
+    while (t ? !this.host.linkedWorld(p ? this.props : null, p && q === 'low') : p && !this.props!.warm(q).poll()) {
       if (this.anyFailed()) throw new Error('a program of the mesh world failed');
       await pause(25);
     }
@@ -196,7 +203,7 @@ export class MeshWorldSwitch {
   info(): { linked: boolean; patches: number; shadowBuilds: number } | null {
     const m = this.terrain;
     if (!m || this.host.worldAlt !== m) return null;
-    const linked = m.ready(this.host.quality, this.frame.meshProps !== null);
+    const linked = m.ready(this.host.quality, this.frame.meshProps !== null, this.host.low);
     return { linked, patches: m.patches, shadowBuilds: m.shadows.builds };
   }
 }

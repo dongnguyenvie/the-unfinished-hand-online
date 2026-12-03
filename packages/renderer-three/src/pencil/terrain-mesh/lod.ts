@@ -5,7 +5,7 @@
 // ever meets a neighbour one level coarser along a fully morphed edge. Patches come out front to back (early depth).
 // A frame allocates nothing: the instance data and the order live in arrays made once.
 import { WORLD } from '../vendor/config.js';
-import { PATCH_QUADS } from './shaders';
+import { DRAW_PATCHES, PATCH_QUADS } from './shaders';
 
 export const LEVELS = 3;
 /** Each level's range (m from the camera, 3D): the uniform uRanges. */
@@ -152,17 +152,38 @@ export class PatchSelection {
     return this.count;
   }
 
-  /** Every level-0 patch of the square [x0, x0 + span)² (the shadow layer's terrain). */
-  grid(x0: number, z0: number, span: number): number {
+  /**
+   * The level-0 patches of the square [x0, x0 + span)² (the shadow layer's terrain) that reach into the slab
+   * lo < dot(point - o, axis) < hi (a strip of the layer, along its axis up the sun's plane).
+   */
+  grid(
+    x0: number,
+    z0: number,
+    span: number,
+    bounds: GroundBounds,
+    o: Float32Array,
+    axis: Float32Array,
+    lo: number,
+    hi: number,
+  ): number {
+    const h = PATCH_QUADS / 2,
+      ax = axis[0]!,
+      ay = axis[1]!,
+      az = axis[2]!;
     this.count = 0;
     for (let z = z0; z < z0 + span; z += PATCH_QUADS)
       for (let x = x0; x < x0 + span; x += PATCH_QUADS) {
         if (this.count >= MAX_PATCHES) return this.count;
-        const o = this.count++ * 4;
-        this.data[o] = x;
-        this.data[o + 1] = z;
-        this.data[o + 2] = 1;
-        this.data[o + 3] = 0;
+        bounds.range(x, z, PATCH_QUADS);
+        const hy = (bounds.max - bounds.min) / 2;
+        const at = (x + h - o[0]!) * ax + ((bounds.max + bounds.min) / 2 - o[1]!) * ay + (z + h - o[2]!) * az;
+        const reach = (Math.abs(ax) + Math.abs(az)) * h + Math.abs(ay) * hy;
+        if (at + reach < lo || at - reach > hi) continue;
+        const k = this.count++ * 4;
+        this.data[k] = x;
+        this.data[k + 1] = z;
+        this.data[k + 2] = 1;
+        this.data[k + 3] = 0;
       }
     return this.count;
   }
@@ -252,5 +273,26 @@ export class PatchSelection {
       dst[o + 2] = src[s + 2]!;
       dst[o + 3] = src[s + 3]!;
     }
+  }
+}
+
+/**
+ * Draws `count` patches of a selection's `data` with `p` (its patchVertex): `indices` of the patch's index buffer from
+ * `first`, in the vertex array bound.
+ */
+export function drawPatches(
+  gl: WebGL2RenderingContext,
+  p: { uniforms: object },
+  data: Float32Array,
+  count: number,
+  indices: number,
+  first: number,
+): void {
+  const at = (p.uniforms as Record<string, { loc: WebGLUniformLocation } | undefined>).uPatch;
+  if (!at) return;
+  for (let from = 0; from < count; from += DRAW_PATCHES) {
+    const n = Math.min(count - from, DRAW_PATCHES);
+    gl.uniform4fv(at.loc, data, from * 4, n * 4);
+    gl.drawElementsInstanced(gl.TRIANGLES, indices, gl.UNSIGNED_SHORT, first * 2, n);
   }
 }

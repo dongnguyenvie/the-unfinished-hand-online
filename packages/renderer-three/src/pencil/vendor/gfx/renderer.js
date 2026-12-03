@@ -37,6 +37,7 @@ import { PostChain } from './passes/post.js';
 import { Minimap } from './passes/minimap.js';
 import { PassTimer } from '../../pass-timer.js';
 import { HeldFrame } from '../../held-frame.js';
+import { LOW_EDGE, LOW_SCENE, noiseTexture } from '../../low-pencil.js';
 import './archetypes/humanoid.js';
 import './archetypes/critters.js';
 import './archetypes/missiles.js';
@@ -151,6 +152,12 @@ export class Renderer {
     // brushwild-online (issue 338): not with the mesh world (`opts.noWorld`), which does not need it: PencilView asks for
     // it (raymarch) when the meshes do not come.
     if (!opts.noWorld) this.worldPass.program(this.quality);
+    // brushwild-online (issue 338): the mesh world's Graphics Low draws its strokes from a noise texture (low-pencil.js).
+    this.noise = noiseTexture(gl);
+    this.post.start(!!opts.noWorld && this.quality === 'low');
+    /** True while the world is drawn with the low pencil (useLow). */
+    this.low = false;
+    this.specs = { scene: this.targets.scene.spec, edge: this.targets.edge.spec };
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
     // others once these are linked, so that they do not hold these up.
@@ -464,6 +471,7 @@ export class Renderer {
   /** brushwild-online (issue 338): the raymarched world's program after all; ready() waits for it. */
   raymarch() {
     this.worldPass.program(this.quality);
+    this.post.start(false);
     this.allReady = false;
   }
 
@@ -474,17 +482,20 @@ export class Renderer {
   warmWorld(alt, props) {
     const f = this.frame, gl = this.gl;
     if (!f || this.lost) return;
-    const t = new Target(gl, this.targets.scene.spec, true), was = f.meshProps;
+    const low = this.quality === 'low', was = f.meshProps, wasLow = this.low;
+    const t = new Target(gl, low ? LOW_SCENE : this.specs.scene, true);
     t.resize(64, 36);
+    this.low = low;
     f.meshProps = props;
     gl.bindVertexArray(this.vao);
     alt.prepare(this, f, this.worldTex, this.frameFn);
     alt.render(this, t, f, this.worldTex, this.frameFn, this.quality, null);
-    props.draw(gl, f, this.worldTex, this.frameFn, t, this.quality);
+    props.draw(gl, f, this.worldTex, this.frameFn, t, this.quality, low);
     // A view without a prop drew none.
-    const p = props.warm(this.quality, true);
+    const p = props.warm(this.quality, true, low);
     if (!p.drawn) { gl.bindVertexArray(this.vao); p.use(); t.bind(); drawFullscreen(gl); }
     f.meshProps = was;
+    this.low = wasLow;
     t.dispose();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.held.drop();
@@ -635,6 +646,7 @@ export class Renderer {
     p.set('uLightPos', f.lightPos).set('uLightCol', f.lightCol).set('uLightCount', f.lightCount);
     p.set('uPencil', this.pencil).set('uPaperAnchor', this.paperAnchor);
     p.set('uPaperRight', u.paperRight).set('uPaperUp', u.paperUp).set('uPaperFwd', u.paperFwd);
+    p.tex('uNoise', this.noise);
     p.set('uPaperRightB', u.paperRightB).set('uPaperUpB', u.paperUpB).set('uPaperFwdB', u.paperFwdB).set('uPaperMix', u.paperMix);
   }
 
@@ -717,7 +729,11 @@ export class Renderer {
     // the mesh terrain too, its pass draws the ground under them; until it is linked the world pass draws with its own
     // props (SDFs), so that its mesh-props program is never made. On the raymarched ground mesh props (a debug flag) hold
     // no frame.
-    const alt = this.worldAlt && this.worldAlt.ready(this.quality, !!frame.meshProps) ? this.worldAlt : null;
+    // (issue 338) Graphics Low draws it with the low pencil once all of its programs are linked, the others without; until
+    // then the form drawn before goes on.
+    const W = this.worldAlt, mp = frame.meshProps, wantLow = !!W && !!mp && this.quality === 'low';
+    if (wantLow !== this.low && (!W || this.linkedWorld(mp, wantLow))) this.useLow(wantLow);
+    const alt = W && this.linkedWorld(mp, this.low) ? W : null;
     const mesh = frame.meshProps && (alt || !this.worldAlt) ? frame.meshProps : null, H = this.held;
     if (!!mesh !== this.worldPass.meshProps) this.useMeshProps(!!mesh);
     if (alt) alt.prepare(this, frame, this.worldTex, this.frameFn);
@@ -728,7 +744,7 @@ export class Renderer {
     // On D3D11 (AMD 780M) the props' draws right behind a ground of few patches took 10 ms more than the two apart: a flush
     // between them keeps them apart. Elsewhere it would cut a render pass in two, which a phone's GPU pays for.
     if (mesh && alt && this.heavyFirstDraws) gl.flush();
-    if (mesh) { mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality); gl.bindVertexArray(this.vao); }
+    if (mesh) { mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality, this.low); gl.bindVertexArray(this.vao); }
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn, cuts);
     pt.end(); pt.begin(2);
@@ -745,10 +761,10 @@ export class Renderer {
       // the final pass reads the world targets up to about 8 device pixels and a texel away (post.js drawLays).
       if (t.paper.width !== s.width || t.paper.height !== s.height) { t.paper.resize(s.width, s.height); H.paperValid = false; }
       const pad = Math.ceil(8 * s.dpr + (2 * s.width) / t.scene.width) + 2;
-      this.post.runPaper(t, frame, H.paperValid ? H : null, pad, this.frameFn);
+      this.post.runPaper(t, frame, H.paperValid ? H : null, pad, this.frameFn, this.low);
       H.paperValid = true;
       this.post.runComposite(t, frame, s.width, s.height, this.minimap, this.frameFn);
-    } else this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn);
+    } else this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn, this.low);
     pt.end();
     if (pt.on) {
       pt.frameEnd();
@@ -756,6 +772,30 @@ export class Renderer {
     } else this.endTiming();
     if (probe) this.probeEnd(probeAt);
     this.framesDrawn++;
+  }
+
+  /**
+   * brushwild-online (issue 338): true once the mesh world's programs are linked in the form asked for (`low`: the low
+   * pencil), the strokes' of the final pass too; asks for those not made yet.
+   */
+  linkedWorld(meshProps, low) {
+    const a = this.worldAlt.ready(this.quality, !!meshProps, low), b = !meshProps || meshProps.warm(this.quality, true, low).poll();
+    const c = this.post.start(low);
+    return a && b && c;
+  }
+
+  /** brushwild-online (issue 338): the world's targets for the low pencil (low-pencil.js), or as they were. */
+  useLow(on) {
+    const t = this.targets;
+    this.low = on;
+    for (const [target, spec] of [[t.scene, on ? LOW_SCENE : this.specs.scene], [t.edge, on ? LOW_EDGE : this.specs.edge]]) {
+      const w = target.width, h = target.height;
+      target.dispose();
+      target.spec = spec;
+      target.width = target.height = 0;
+      if (w) target.resize(w, h);
+    }
+    this.held.drop();
   }
 
   /** brushwild-online (issue 338, P4b): the world target with or without a depth buffer, the world pass for the props. */

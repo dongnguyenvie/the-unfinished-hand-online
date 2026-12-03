@@ -110,7 +110,7 @@ async function boot() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const { loadProps } = await import('../features/mmo/mesh-world');
   const view = new PencilView(canvas, { graphics });
-  view.resize(canvas.clientWidth, canvas.clientHeight, 1);
+  view.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio);
   const r = view.renderer;
   const gl = r.gl as WebGL2RenderingContext;
   while (!view.ready()) await nextFrame();
@@ -189,6 +189,56 @@ async function boot() {
 
   return {
     scenes: Object.keys(SCENES),
+    /**
+     * A run at 5.4 m/s: the middle of the picture (a third of it each way) at `shots` moments 4 frames apart, and how much
+     * a pixel changes from one frame to the next, of 255, over the whole run: strokes that swim or shimmer add to it.
+     */
+    async strip(name: string, path: string, shots: number): Promise<{ urls: string[]; flicker: number }> {
+      await usePath(path);
+      const { s, scene } = await setUp(name, 12);
+      const hero = scene.player;
+      hero.move = 1;
+      const w = canvas.width,
+        h = canvas.height;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const x = c.getContext('2d', { willReadFrequently: true })!;
+      const cut = document.createElement('canvas');
+      cut.width = Math.round(w / 3);
+      cut.height = Math.round(h / 3);
+      const y = cut.getContext('2d')!;
+      const urls: string[] = [];
+      let last: Uint8ClampedArray | null = null;
+      let sum = 0;
+      const frames = shots * 4;
+      for (let i = -40; i < frames; i++) {
+        scene.time += 1 / 60;
+        hero.x += Math.cos(s.run ?? 0) * 0.09;
+        hero.z += Math.sin(s.run ?? 0) * 0.09;
+        hero.y = view.world.surface(hero.x, hero.z);
+        hero.walk += 0.12;
+        view.render(scene, 1 / 60);
+        if (i < 0) {
+          await nextFrame();
+          continue;
+        }
+        x.drawImage(canvas, 0, 0);
+        const d = x.getImageData(0, 0, w, h).data;
+        if (last) {
+          let e = 0;
+          for (let k = 0; k < d.length; k += 4) e += Math.abs(d[k + 1]! - last[k + 1]!);
+          sum += e / (d.length / 4);
+        }
+        last = d;
+        if (i % 4 === 0) {
+          y.drawImage(canvas, w / 3, h / 3, w / 3, h / 3, 0, 0, cut.width, cut.height);
+          urls.push(cut.toDataURL('image/png'));
+        }
+        await nextFrame();
+      }
+      return { urls, flicker: +(sum / (frames - 1)).toFixed(2) };
+    },
     /** A PNG data URL: 30 frames to settle (the clock held at `time`), then the picture. */
     async shot(name: string, hour: number, path: string, time = 10): Promise<string> {
       await usePath(path);
