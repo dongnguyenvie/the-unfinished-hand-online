@@ -26,6 +26,7 @@ use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::soak::{self, Brace};
 use crate::zone::systems::tally::{self, Tally};
+use crate::zone::systems::tether::{self, Tethers};
 use crate::zone::systems::wave::Waves;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
@@ -329,6 +330,22 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // The tethers (`tether`).
+    tether => "tether", tether_break => "tetherBreak", tether_pvp_break => "tetherPvpBreak",
+    tether_slack => "tetherSlack", tether_pull => "tetherPull", tether_count => "tetherCount",
+    tether_less => "tetherLess", tether_slow => "tetherSlow", tether_near => "tetherNear",
+    tether_share => "tetherShare", tether_leap => "tetherLeap", on_tether => "onTether",
+    set_on => "setOn", set_on_every => "setOnEvery", set_on_blow => "setOnBlow",
+    tether_ally => "tetherAlly", tether_splash => "tetherSplash",
+    tether_splash_range => "tetherSplashRange", tether_splash_foes => "tetherSplashFoes",
+    // What upgrade forks change of the tethers.
+    tether_reach => "tetherReach", tether_one_way => "tetherOneWay", tether_hit => "tetherHit",
+    tether_hit_max => "tetherHitMax", tether_tangle => "tetherTangle",
+    tether_turn => "tetherTurn", tether_over => "tetherOver", tether_pass => "tetherPass",
+    tether_gather => "tetherGather", tether_gather_max => "tetherGatherMax",
+    tether_keep_turn => "tetherKeepTurn", set_on_pack => "setOnPack",
+    set_on_pack_range => "setOnPackRange", set_on_snap => "setOnSnap",
+    set_on_blow_mul => "setOnBlowMul",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -570,6 +587,8 @@ pub struct Skills {
     pub(crate) owing: u128,
     /// Segments and points laid on the ground.
     pub(crate) marks: Marks,
+    /// Lines from avatars to foes and companions.
+    pub(crate) tethers: Tethers,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -626,6 +645,7 @@ impl Skills {
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
+            tethers: Tethers::new(max_avatars),
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -718,6 +738,7 @@ impl Skills {
             t.hash(h);
         }
         self.marks.hash(h);
+        self.tethers.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -909,6 +930,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.soaked[a as usize] = Rewind::EMPTY;
     tally::leave(w, a);
     placed::leave(w, a as usize);
+    tether::leave(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -937,6 +959,7 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.soaked[a] = Rewind::EMPTY;
     tally::on_fall(w, a);
     placed::put(w, a);
+    tether::interrupt(w, a);
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -1059,8 +1082,11 @@ pub(crate) fn engage_range(w: &ZoneWorld, a: usize) -> f32 {
             .get(usize::from(slot))
             .copied()
             .flatten()
-            .and_then(|id| w.db.skills.get(id.index()))
-            .map(|d| d.range)
+            .and_then(|id| {
+                let more = w.avatars.build[a].skill(id);
+                let more = more.map_or(0.0, |s| tether::longer(w, &s.params));
+                w.db.skills.get(id.index()).map(|d| d.range + more)
+            })
     };
     range
         .or_else(|| combat::basic_skill(w, a).map(|(_, d)| d.range))
@@ -1070,9 +1096,10 @@ pub(crate) fn engage_range(w: &ZoneWorld, a: usize) -> f32 {
 /// A cast command (`controls.useSlot`): an enemy skill out of range walks in first, a cast
 /// during a wind-up waits in the buffer.
 fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
-    let Some((_, def, _)) = skill_in_slot(w, a, req.slot) else {
+    let Some((_, def, params)) = skill_in_slot(w, a, req.slot) else {
         return;
     };
+    let range = def.range + tether::longer(w, &params);
     let target = req
         .target
         .filter(|&t| valid_target(w, a, t))
@@ -1080,7 +1107,7 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
     if def.targeting == rb_sim_content::combat::Targeting::Enemy
         && let Some(t) = target
         && distance_to(w, a, t.slot as usize)
-            > def.range + w.monsters.info[t.slot as usize].radius + 0.3
+            > range + w.monsters.info[t.slot as usize].radius + 0.3
     {
         let act = &mut w.avatars.act[a];
         act.target = Some(t);
@@ -1365,6 +1392,11 @@ fn cast(
     if pets::pounce_needs_target(w, a, def, &params, &aim) {
         return false;
     }
+    // Nor is a tether with nobody to hold, or a leap along no line; some casts aim along one.
+    let Some(along) = tether::ready(w, a, def, &mut params, aim) else {
+        return false;
+    };
+    aim = along;
     // A reading with nothing written is not cast either.
     if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
         return false;

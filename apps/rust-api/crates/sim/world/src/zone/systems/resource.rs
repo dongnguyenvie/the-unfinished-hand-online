@@ -127,6 +127,15 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize, lost: f32, max_hp: f32, dot: boo
     }
 }
 
+/// `on_tether_hit` of avatar `a`: what a basic blow on a foe it holds gives, and the seconds before
+/// it gives again.
+pub(crate) fn on_tether_hit(w: &ZoneWorld, a: usize) -> Option<(f32, f32)> {
+    def(w, a).rule(|r| match *r {
+        ResourceRule::OnTetherHit { amount, icd } => Some((amount, icd)),
+        _ => None,
+    })
+}
+
 /// A Barrier of avatar `a` soaked `amount` of a hit: `on_soak` (not for damage over time).
 pub(crate) fn soaked(w: &mut ZoneWorld, a: usize, amount: f32, dot: bool) {
     let max = w.avatars.life[a].max_hp;

@@ -307,6 +307,12 @@ pub enum ZoneEventKind {
     /// owner's marks it is (16–17), its element (18–20) and half its width in decimetres (21–28).
     /// One with the number of another takes its place, and one with no time left is gone.
     Placed = 50,
+    /// A line of avatar `actor` (at `x, z`) to `other` (`tether`): `value` the ticks it has left (bits
+    /// 0–15; `tether::NO_END` without an end, 0: it is gone), its number (16–18), its rule
+    /// (`tether::rule`, 19–20) and what `other` is (`tether::end_kind`, 21–22: a monster slot, an
+    /// avatar or a companion's pool slot); `a` the stretch at which it breaks, `b` the skill. One with
+    /// the number of another takes its place.
+    Tether = 51,
 }
 
 pub mod event_flags {

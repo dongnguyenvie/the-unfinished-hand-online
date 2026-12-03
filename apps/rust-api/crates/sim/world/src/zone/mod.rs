@@ -32,6 +32,8 @@ pub mod systems;
 mod tamer_tests;
 pub mod terrain;
 #[cfg(test)]
+mod tether_tests;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod treasure_tests;
 #[cfg(test)]

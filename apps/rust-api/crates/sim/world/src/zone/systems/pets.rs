@@ -31,7 +31,7 @@ use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::specials::Sector;
 use crate::zone::systems::{
     behaviors, combat, companion, minions, monster_ref_live, pvp, resource, skills, status,
-    vendors, zones,
+    tether, vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
@@ -1630,7 +1630,7 @@ pub(crate) fn tandem_mark(w: &mut ZoneWorld, a: usize, m: usize, by_pet: bool) -
 // Damage
 
 /// `PetHurt` from a monster (`src` its slot) or an avatar (`FROM_AVATAR`).
-fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Element) {
+pub(super) fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Element) {
     let pet = w.pets.list[p];
     if !pet.live() {
         return;
@@ -1714,14 +1714,9 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize, p: usize) {
         let spec = HitSpec::new(s.atk * night * roll, Element::Physical, &[], false);
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
-    hurt(
-        w,
-        p,
-        res.amount,
-        m as u16,
-        event_flags::FROM_MONSTER,
-        Element::Physical,
-    );
+    let (el, flags) = (Element::Physical, event_flags::FROM_MONSTER);
+    let amount = tether::share_pet(w, p, res.amount, m as u16, el, flags);
+    hurt(w, p, amount, m as u16, flags, el);
 }
 
 /// A companion monsters may hit: alive, its owner outside a safe area, and the monster (when it
@@ -1774,7 +1769,13 @@ pub(crate) fn hurt_by_monster(
     if quiet {
         flags |= event_flags::QUIET;
     }
-    hurt(w, p, res.amount, s.slot, flags, el);
+    // A cloud tick (`quiet`) is no blow to share.
+    let amount = if quiet {
+        res.amount
+    } else {
+        tether::share_pet(w, p, res.amount, s.slot, el, flags)
+    };
+    hurt(w, p, amount, s.slot, flags, el);
     true
 }
 
@@ -1842,7 +1843,9 @@ pub(crate) fn hit_by_avatar(w: &mut ZoneWorld, a: usize, p: usize, base: f32, el
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
     note_foe(w, pet.owner as usize, a as u16);
-    hurt(w, p, res.amount, a as u16, event_flags::FROM_AVATAR, el);
+    let flags = event_flags::FROM_AVATAR;
+    let amount = tether::share_pet(w, p, res.amount, a as u16, el, flags);
+    hurt(w, p, amount, a as u16, flags, el);
 }
 
 /// Avatars `a` and `b` traded blows: each one's companions may answer the other.
