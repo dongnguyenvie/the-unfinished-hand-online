@@ -345,7 +345,7 @@ impl OwnerCompanion {
 /// The own companions (`pets`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwnerPets {
-    /// `PetOrder` as a number.
+    /// `PetOrder` as a number in bits 0-1, the pack's `Stance` in bits 2-3.
     pub order: u8,
     /// Entries the build opens (0 for a class without companions).
     pub slots: u8,
@@ -361,7 +361,7 @@ impl OwnerPets {
             return Self::default();
         };
         let mut s = Self {
-            order: o.order as u8,
+            order: o.order as u8 | w.pet_squad(slot).map_or(0, |s| (s.stance as u8) << 2),
             slots: w.pet_slots(slot) as u8,
             formation: o.formation as u8,
             companion: OwnerCompanion::fill(w, slot, tick),

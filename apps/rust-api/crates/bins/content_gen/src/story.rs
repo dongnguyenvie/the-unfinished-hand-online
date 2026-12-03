@@ -182,6 +182,8 @@ export interface StorySkill {
   element: string;
   icon: string;
   params: Readonly<Record<string, number>>;
+  /** The companion a `summon` skill sketches (`PET_KEYS` row), -1: none. */
+  pet: number;
 }
 ";
 
@@ -789,6 +791,7 @@ fn skills(db: &ContentDb) -> Value {
                 "element": name(&s.element),
                 "icon": s.icon,
                 "params": params,
+                "pet": s.pet.map_or(-1, |p| i64::from(p.0)),
             })
         })
         .collect()

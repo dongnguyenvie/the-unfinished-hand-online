@@ -69,6 +69,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     // The first compile has no max yet: nothing is full then.
     let full = max_res > 0.0 && life.resource >= max_res - 1.0e-3;
     when.set(When::ResourceFull, full);
+    when.set(When::PetsGone, pets::orders::gone(w, a));
     if !force && !w.avatars.dirty[a] && !conds_changed(&w.avatars.build[a], when) {
         return;
     }
@@ -194,10 +195,11 @@ pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
         return;
     }
     let amount = land_hit(w, a, m, h);
-    let t = &w.avatars.build[a].totals;
-    let share = t.add_of(StatId::Tandem) * t.more_of(StatId::Tandem);
-    if share > 0.0 && amount > 0 && !w.monsters.life[m].dead && pets::tandem_mark(w, a, m, false) {
-        tandem_strike(w, a, m, share);
+    if amount > 0 && !w.monsters.life[m].dead {
+        let share = pets::orders::tandem(w, a, m, false);
+        if share > 0.0 {
+            tandem_strike(w, a, m, share);
+        }
     }
 }
 
@@ -899,6 +901,11 @@ fn land_damage(
             amount = room;
         }
     }
+    // `beastInstead`: a blow that would kill fells the first companion instead.
+    if !over_time && amount >= w.avatars.life[a].hp && pets::orders::takes_blow(w, a) {
+        amount = 0.0;
+    }
+    let l = &mut w.avatars.life[a];
     let lost = amount.min(l.hp);
     l.hp = (l.hp - amount).max(0.0);
     l.calm = 0.0;
@@ -1039,7 +1046,8 @@ pub(crate) fn break_barrier(w: &mut ZoneWorld, a: usize) {
 /// `gain`: resource, scaled by `gen_mul` unless `scaled` is false.
 /// Nothing is gained while the resource overflows; reaching the max may start an overflow.
 pub(crate) fn gain(w: &mut ZoneWorld, a: usize, amount: f32, scaled: bool) {
-    if amount > 0.0 && resource::sealed(w, a) {
+    // What casts, hits and companions generate (`scaled`) is shut for some (`pets::orders`).
+    if amount > 0.0 && (resource::sealed(w, a) || (scaled && !pets::orders::generates(w, a))) {
         return;
     }
     let d = &w.avatars.build[a].derived;

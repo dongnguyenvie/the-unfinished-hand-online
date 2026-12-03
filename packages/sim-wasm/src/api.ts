@@ -78,7 +78,8 @@ export const ZONE_LOADOUT_WORDS = 8;
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
  *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits),
  *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap), then the codex,
- *  then the main and the second branch (rows, 0xFF none). */
+ *  then the main and the second branch (rows, 0xFF none), then the Sketch button's roster (`PET_KEYS`
+ *  rows, a byte each, 0xFF none). */
 export const ZONE_GEAR_WORDS =
   5 +
   GEAR_COUNTS +
@@ -90,7 +91,8 @@ export const ZONE_GEAR_WORDS =
   GEAR_LOADOUTS * ZONE_LOADOUT_WORDS +
   3 +
   GEAR_CODEX_WORDS +
-  2;
+  2 +
+  1;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -131,7 +133,7 @@ export const ZONE_OWNER = {
   RIFT: 36,
   /** The tick the rift's time limit ends on, or (once cleared) the tick the rift closes on. */
   RIFT_END_TICK: 37,
-  /** Tamer companions: `order (0 attack, 1 guard, 2 heel) | slots open << 8`. */
+  /** Tamer companions: `order (0 attack, 1 guard, 2 heel) | stance << 2 | slots open << 8`. */
   PETS: 38,
   /** Per roster entry `i` (0..3) at `PET + i * 3`: `[wire id | pet row << 16, hp 0..255 | bond << 8,
    *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */

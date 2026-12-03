@@ -138,6 +138,7 @@ rows there works without any of this; the Warden has them, the other classes do 
 - `resource_rules` (optional): the whole rule list of the class's resource while this is the main branch, in the form of
   `classes.json` `resource.rules`. Without it the class's own rules hold.
 - `"branch": "<id>"` on a row of `skills`, `passives` or `key_passives` puts it in a branch. Without it the row is trunk.
+- `effects` (optional, format 46): effects that hold for a character of this main branch, as a key passive's do.
 - Text: `branch.<id>.name`, `branch.<id>.line` (the choice screen), and `branch.<id>.rule` when it has `resource_rules`.
 - `progression.json` `branches`: `choose_level`, `ultimate_level`, `key_level` and `second_slots`.
 - Raise the class's own number in `tree_version` (`crates/game/ticket/src/mmo.rs`) in the same change, so its characters get
@@ -253,7 +254,7 @@ foe that has the status keeps the stronger of the two.
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
 `taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
-`pvp.json` is `{ dot, payout, halve_healing }`: the share of damage over time and of payouts a player takes (above 0, at
+`pvp.json` is `{ dot, payout, halve_healing, pet }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
 **Class branch mechanics** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
@@ -473,6 +474,48 @@ A monster is **open** for 1.3 s after an attack or special of it ends, while stu
 within 60° of its back; a player for 1.3 s after an evade. Only a cast that reads openings (`openGen`, `openFocus`,
 `openOnly`, `coefOpen`, or the `on_opening` rule) uses one; its blows on that foe share it, and the attacker's next on that
 foe is 1.5 s away (16 foes at once). On players only for skills with `players`.
+
+**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). No shipped row uses them. New names are in
+`params.json` and `stats.json`; `order`, `radius`, `taunt`, `drain`, `length`, `width`, `speed`, `petStrike` and `stun`
+are the old ones.
+
+| On                                                                                          | Parameter                                      | Meaning                                                                                                                                            |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a `command`, `order` 4 (fan out / close in; the skill stays on the bar)                     | `radius` (13), `taunt`                         | fanned out, each companion takes a different foe this near the caster and Taunts it that long                                                      |
+|                                                                                             | `closeMore`, `drain`                           | closed in, all go on the Pointed foe, hit this much harder and the resource drains this much a second; casts, hits and companions generate nothing |
+|                                                                                             | `fanFoes`, `fanRadius`, `fanLess`              | taking a foe Taunts that many in all, those within that of it; fanned out they hit this share less                                                 |
+|                                                                                             | `chaseRadius`, `chaseFree`                     | the death of the foe they closed in on Points the nearest other within that, and nothing drains that long                                          |
+| a `melee` with `point`                                                                      | `callIn`                                       | 1: its Point closes a fanned-out pack in                                                                                                           |
+| a `command`, `order` 3 (ram; `targeting: enemy`, or `direction` to charge without a target) | `length` (10), `width` (1, half), `speed` (20) | the first companion charges this lane from where it stands                                                                                         |
+|                                                                                             | `petStrike` (1), `stun`                        | each foe in it takes that share of its hit once and is knocked down this long, if it can be knocked back                                           |
+|                                                                                             | `stopFirst`                                    | 1: it stops at the first foe, the caster leaps to its side, and the hit is a Tandem blow                                                           |
+|                                                                                             | `readySwap`                                    | 1: if it hit anything the caster's `swap` skills are ready, once a ram                                                                             |
+| a `summon` of a `pet` kind                                                                  | `sketchButton`                                 | 1: the skill shares the one Sketch slot of the bar, and its cast draws the chosen roster (none chosen: its own kind)                               |
+|                                                                                             | `greatSize`                                    | the kind may be a great beast, and is this share wider as one                                                                                      |
+
+The stats: `sharedLife` (above 0 the roster shares one life bar, and at zero all fall for that many seconds), `greatBeast`
+(above 0 the roster is one companion, of a kind with `greatSize`) and `beastInstead` (a blow that would kill the avatar
+fells the first companion instead, gone that many seconds). A stat's `when` may be `pets_gone` (the pack is down, or the
+beast fell that way). A resource rule `on_tandem { amount }` gives `amount` a Tandem blow, and with it casts, hits and
+companions generate nothing else. A branch row may carry `effects`, held by its main-branch characters. `pvp.json` `pet`
+(0.17) is the share of a companion's or soldier's hit a player takes.
+
+One row of each:
+
+```jsonc
+// skills.json: the toggle (forks: fanFoes 3 + fanRadius 2.5 + fanLess 0.3 · chaseRadius 10 + chaseFree 3 + drain set 8)
+"behavior": "command", "targeting": "self", "params": { "order": 4, "castTime": 0.3, "cooldown": 1, "radius": 10, "taunt": 2, "closeMore": 0.25, "drain": 6 }
+// skills.json: the ram (forks: stopFirst 1 · stun set 0 + readySwap 1)
+"behavior": "command", "targeting": "enemy", "range": 13, "params": { "order": 3, "cooldown": 8, "castTime": 0.35, "length": 10, "width": 1, "petStrike": 1.5, "stun": 1.5 }
+// skills.json: sketch_mastiff (the other three take `sketchButton` alone)
+"params": { "cooldown": 2, "castTime": 0.6, "count": 1, "pounceStun": 1, "sketchButton": 1, "greatSize": 0.5 }
+// branches.json: the Great Beast, and the Pack's Lash
+{ "id": "great_beast", "resource_rules": [{ "on_tandem": { "amount": 30 } }], "effects": [{ "stat": { "stat": "greatBeast", "value": 1 } }] }
+{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 1 } }] }
+// key_passives.json
+{ "id": "pack_leader", "effects": [{ "stat": { "stat": "petSlots", "value": 1 } }, { "stat": { "stat": "sharedLife", "value": 12 } }] }
+{ "id": "great_beast", "effects": [{ "stat": { "stat": "beastInstead", "value": 45 } }, { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }] }
+```
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

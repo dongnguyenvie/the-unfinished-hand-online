@@ -24,7 +24,10 @@ closed!(When {
     Injured,
     Barrier,
     // At its max: a fill that overflows is held there (Overheated, #261).
-    ResourceFull
+    ResourceFull,
+    // The companions may not be drawn yet: the pack is down, or the beast fell in its owner's
+    // place (mmo.md §15.17).
+    PetsGone
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.
@@ -376,6 +379,9 @@ pub enum ResourceRule {
     /// The basic attacks are cast keeping `share` of the run speed (as a skill's `cast_run`) and
     /// give nothing: the resource comes from elsewhere (`run`).
     BasicRun { share: f32 },
+    /// A Tandem blow (the owner and a companion on one foe close together) gives `amount`.
+    /// With this rule casts, hits and companions generate nothing else.
+    OnTandem { amount: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).
@@ -443,6 +449,10 @@ pub struct BranchDef {
     /// main branch. The maximum, the kind and the colour stay the class's.
     #[serde(default)]
     pub resource_rules: Option<Vec<ResourceRule>>,
+    /// Effects that hold for a character of this main branch from the choice on, gathered
+    /// into the build like a key passive's.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
 }
 
 /// A passive-tree cluster and the points it needs (text `cluster.<id>.name`).
@@ -562,6 +572,13 @@ pub struct PvpRules {
     pub payout: f32,
     /// Healing a player in a fight with players receives is halved.
     pub halve_healing: bool,
+    /// The share of a companion's or soldier's hit a player takes.
+    #[serde(default = "pet_pvp")]
+    pub pet: f32,
+}
+
+const fn pet_pvp() -> f32 {
+    0.17
 }
 
 impl Default for PvpRules {
@@ -570,6 +587,7 @@ impl Default for PvpRules {
             dot: 0.5,
             payout: 0.5,
             halve_healing: false,
+            pet: pet_pvp(),
         }
     }
 }

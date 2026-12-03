@@ -326,6 +326,11 @@ skill_keys! {
     share => "share",
     // The Cyborg kit (#265).
     rollback => "rollback",
+    // Companion orders (#403, `pets::orders`).
+    call_in => "callIn", close_more => "closeMore", fan_less => "fanLess",
+    fan_foes => "fanFoes", fan_radius => "fanRadius", chase_radius => "chaseRadius",
+    chase_free => "chaseFree", stop_first => "stopFirst", ready_swap => "readySwap",
+    sketch_button => "sketchButton", great_size => "greatSize",
     // Class branches (#403): the owned tally (`tally`).
     tally => "tally", tally_kind => "tallyKind", tally_max => "tallyMax",
     tally_life => "tallyLife", tally_grow => "tallyGrow", tally_every => "tallyEvery",
@@ -1408,6 +1413,15 @@ pub(crate) fn give_back(w: &mut ZoneWorld, ctx: &CastCtx, share: f32) {
     *c = c.saturating_sub(by);
 }
 
+/// Avatar `a`'s `skill` is ready at once, with `params` as its build has them: one cast of a
+/// skill with charges.
+pub(crate) fn ready(w: &mut ZoneWorld, a: usize, skill: SkillId, params: &CompiledParams) {
+    let spare = spare_ticks(w, params);
+    let ord = usize::from(w.skills.ordinal[skill.index()]);
+    let c = &mut w.skills.avatars[a].cooldowns[ord];
+    *c = (*c).min(spare);
+}
+
 /// `seconds` come off the cooldowns of the skills on avatar `a`'s bar that `which` picks.
 pub(crate) fn cut_cooldowns(
     w: &mut ZoneWorld,
@@ -1552,8 +1566,10 @@ fn cast(
         (partner, aim) = found;
     }
     openings::through(w, a, def, &mut params, &mut aim);
-    // A pounce with no foe or no companion to leap is not cast.
-    if pets::pounce_needs_target(w, a, def, &params, &aim) {
+    // A pounce with no foe or no companion to leap is not cast, nor an order with nothing to do.
+    if pets::pounce_needs_target(w, a, def, &params, &aim)
+        || pets::orders::refused(w, a, def, &params, &aim)
+    {
         return false;
     }
     // Nor is a tether with nobody to hold, or a leap along no line; some casts aim along one.
@@ -1816,6 +1832,7 @@ fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
         When::ResourceFull => l.resource >= max_res - 1.0e-3,
         When::ResourceHigh => l.resource >= max_res * 0.5,
         When::ResourceLow => l.resource < max_res * 0.25,
+        When::PetsGone => pets::orders::gone(w, a),
     }
 }
 

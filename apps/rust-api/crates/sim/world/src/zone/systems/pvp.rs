@@ -810,7 +810,7 @@ pub(crate) fn land(
 /// One hit of a companion of avatar `a` on avatar `b` (`pets`): the same gate as every PvP hit
 /// ([`can_damage`]: area policy, safe spots, level floor, duel, PK modes), the owner takes the
 /// aggressor flag and the kill, and a duel stops at 1 hp. `base` is already scaled for PvP; the hit
-/// is the shared minion hit ([`minions::attacker`]).
+/// is the shared minion hit ([`minions::attacker`]), and takes `cap` at most. True when it landed.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pet_hit_avatar(
     w: &mut ZoneWorld,
@@ -821,13 +821,14 @@ pub(crate) fn pet_hit_avatar(
     x: f32,
     z: f32,
     hp_frac: f32,
-) {
+    cap: u32,
+) -> bool {
     if base <= 0.0 || !can_damage(w, a, b) {
-        return;
+        return false;
     }
     if w.avatars.life[b].invuln > 0.0 {
         combat::miss_avatar(w, b, miss::UNTOUCHED);
-        return;
+        return false;
     }
     let mb = w.avatars.mv[b];
     let distance = sqrt(len2(mb.x - x, mb.z - z));
@@ -853,15 +854,16 @@ pub(crate) fn pet_hit_avatar(
     };
     if res.dodged {
         combat::miss_avatar(w, b, miss::DODGED);
-        return;
+        return false;
     }
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
-    let amount = soak::guard(w, b, (x, z), res.amount, false);
+    let amount = soak::guard(w, b, (x, z), res.amount.min(cap), false);
     land(w, a, b, amount, element, flags);
+    true
 }
 
 #[inline]

@@ -428,6 +428,9 @@ fn effect_lists(db: &ContentDb) -> Vec<(Kind, usize, &str, &[Effect])> {
     for (i, p) in db.key_passives.rows().iter().enumerate() {
         out.push((Kind::KeyPassive, i, p.key.as_str(), &p.effects[..]));
     }
+    for (i, b) in db.branches.rows().iter().enumerate() {
+        out.push((Kind::Branch, i, b.key.as_str(), &b.effects[..]));
+    }
     for (i, a) in db.aspects.rows().iter().enumerate() {
         out.push((Kind::Aspect, i, a.key.as_str(), &a.effects[..]));
     }
@@ -2066,9 +2069,13 @@ fn player_riders(cx: &mut Ctx) {
     let db = cx.db;
     let r = &db.pvp;
     // NaN is refused too.
-    if !(r.dot > 0.0 && r.dot <= 1.0 && r.payout > 0.0 && r.payout <= 1.0) {
-        cx.errs
-            .push("content/pvp.json: `dot` and `payout` are above 0 and at most 1".to_owned());
+    if ![r.dot, r.payout, r.pet]
+        .iter()
+        .all(|&v| v > 0.0 && v <= 1.0)
+    {
+        cx.errs.push(
+            "content/pvp.json: `dot`, `payout` and `pet` are above 0 and at most 1".to_owned(),
+        );
     }
     let lines = db.params.find("lineDur").map(|i| ParamId(i as u16));
     for (i, s) in db.skills.rows().iter().enumerate() {
@@ -2227,6 +2234,12 @@ fn branch_mechanics(cx: &mut Ctx) {
         }
         if get("wave").is_some() && s.behavior != Behavior::Melee {
             wrong.push("a `wave` is thrown by a `melee`");
+        }
+        let roster = s.pet.is_some_and(|p| !sketch(db, p));
+        if (get("sketchButton").is_some() || get("greatSize").is_some())
+            && !(s.behavior == Behavior::Summon && roster)
+        {
+            wrong.push("`sketchButton` and `greatSize` are for a `summon` of a `pet` companion");
         }
         for msg in wrong {
             cx.err(Kind::Skill, i, &s.key, msg);
