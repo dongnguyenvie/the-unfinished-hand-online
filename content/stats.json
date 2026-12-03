@@ -319,5 +319,20 @@
   },
   {
     "id": "wordCycle"
+  },
+  {
+    "id": "neverOverheat"
+  },
+  {
+    "id": "alternateWindow"
+  },
+  {
+    "id": "alternateTarget"
+  },
+  {
+    "id": "alternateFreeze"
+  },
+  {
+    "id": "alternateIcd"
   }
 ]

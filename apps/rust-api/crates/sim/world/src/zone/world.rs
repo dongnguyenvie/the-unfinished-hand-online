@@ -1714,6 +1714,12 @@ impl ZoneWorld {
         &self.terrain
     }
 
+    /// Effective maximum resource of avatar `slot` after subtracting any active reserve.
+    #[inline]
+    pub fn effective_max_resource(&self, slot: u16) -> f32 {
+        crate::zone::systems::switches::max_resource(self, usize::from(slot))
+    }
+
     #[inline]
     pub fn avatars(&self) -> &Avatars {
         &self.avatars
