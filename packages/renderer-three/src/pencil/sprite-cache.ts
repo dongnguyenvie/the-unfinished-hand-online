@@ -80,6 +80,13 @@ interface Slot {
   uh: number;
 }
 
+interface Bounds {
+  boundY: number;
+  boundR: number;
+  lodR?: number;
+  boxes?: Float32Array;
+}
+
 interface Batch {
   data: Float32Array;
   tiles: Float32Array;
@@ -435,10 +442,15 @@ export class SpriteCache {
     st.marchPx += spent;
   }
 
+  /** The bounds figure `i` is drawn with: its archetype's, or its stand-in's where it is marched for want of meshes. */
+  private figure(i: number, e: PencilEntity): Bounds | undefined {
+    const def = ARCHETYPES.get(e.archetype) as (Bounds & { stand?: Bounds }) | undefined;
+    return def?.stand && !this.meshOf[i] ? def.stand : def;
+  }
+
   /** The figure's box on the entity target (the octagon the entity pass draws) and its centre; false: draw it live. */
   private measure(i: number, e: PencilEntity): boolean {
-    const def = ARCHETYPES.get(e.archetype) as
-      { boundY: number; boundR: number; lodR?: number; boxes?: Float32Array } | undefined;
+    const def = this.figure(i, e);
     if (!def) return false;
     // A figure that plays clips fills much less than the sphere round all of them.
     const boxes = this.meshOf[i] ? def.boxes : undefined;
@@ -513,7 +525,7 @@ export class SpriteCache {
     const D = this.cen[b + 3] as number;
     const pos = cam.pos as number[];
     const ox = st[o] as number;
-    const def = ARCHETYPES.get(e.archetype) as { boundY: number };
+    const def = this.figure(i, e) as Bounds;
     const vx = (ox - (pos[0] as number)) / D;
     const vy = ((st[o + 1] as number) + def.boundY * (st[o + 3] as number) - (pos[1] as number)) / D;
     const vz = ((st[o + 2] as number) - (pos[2] as number)) / D;
@@ -585,7 +597,7 @@ export class SpriteCache {
     const D = this.cen[b + 3] as number;
     const cam = this.cam as Camera;
     const pos = cam.pos as number[];
-    const def = ARCHETYPES.get((this.figs[i] as PencilEntity).archetype) as { boundY: number };
+    const def = this.figure(i, this.figs[i] as PencilEntity) as Bounds;
     slot.dx = ((st[o] as number) - (pos[0] as number)) / D;
     slot.dy = ((st[o + 1] as number) + def.boundY * (st[o + 3] as number) - (pos[1] as number)) / D;
     slot.dz = ((st[o + 2] as number) - (pos[2] as number)) / D;

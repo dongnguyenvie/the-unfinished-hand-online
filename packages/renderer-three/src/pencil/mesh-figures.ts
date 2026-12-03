@@ -2,8 +2,7 @@
 // it on (`PencilViewOptions.meshFigures.all`) the baked models of the humanoid, the creatures, pets, drops and missiles
 // load in the background and each archetype is drawn as meshes once its own are ready (baked/figure-set.ts); until then,
 // or for good when a file or a program fails, it is raymarched. A figure drawn only as meshes (an archetype with
-// `meshOnly`, no SDF of its own) loads whatever the switch says, but only where it is shown; until then the entity pass
-// marches a plain stand-in for it (passes/entities.js standInOf).
+// `meshOnly`, no SDF of its own) is marched as a common body then (stand-ins.js). With the switch off nothing loads.
 //
 // - What loads first: the archetypes a zone asks for (`want`, PencilView.wantMeshFigures), then any other seen in play.
 //   Two at a time; the code is a chunk of its own (baked/figure-load.ts), fetched with the first.
@@ -72,7 +71,7 @@ interface Cells {
 }
 
 export class MeshFigureSwitch {
-  /** The production switch: every baked archetype. Off, only the figures drawn only as meshes load. */
+  /** The production switch: every baked archetype. Off, none loads. */
   readonly all: boolean;
   /** Debug: a set the debug kit put in place (PencilView.useMeshFigures); the switch leaves `frame.meshFigures` alone. */
   private overridden = false;
@@ -192,7 +191,7 @@ export class MeshFigureSwitch {
     if (this.entries.has(archetype)) return false;
     const def = ARCHETYPES.get(archetype) as { meshOnly?: boolean } | undefined;
     if (archetype !== 'humanoid' && !def) return false;
-    if (!this.all && !def?.meshOnly) return false;
+    if (!this.all) return false;
     const e: Entry = {
       archetype,
       meshOnly: !!def?.meshOnly,

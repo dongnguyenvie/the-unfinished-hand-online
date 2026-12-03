@@ -1,8 +1,8 @@
 // The switch between the raymarched figures and the figures as meshes (issue 338; docs/decisions.md "The figures as
 // meshes are on for everybody"). On since 2026-12-03, but not on iPhones and iPads for now ("iPhones and iPads draw the
 // figures raymarched for now"). `?meshfigs=0` or `1` sets one device, `MESH_FIGURES` and `MESH_FIGURES_IOS` the rest.
-// Whatever they say, a figure drawn only as meshes loads its model where it is shown
-// (packages/renderer-three/src/pencil/mesh-figures.ts).
+// Off, no model is fetched: a figure drawn only as meshes is drawn by its stand-in
+// (packages/renderer-three/src/pencil/stand-ins.js).
 //
 // The baked models are files of the build (`pnpm bake:humanoid`, `pnpm bake:creatures`), fetched only when a figure asks
 // for its own: 2.7 MB brotli for every one (4.5 MB raw), 0.80 to 1.11 MB for a zone, the hero alone 0.42 MB of it

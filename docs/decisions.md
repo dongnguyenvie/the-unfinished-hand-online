@@ -1,5 +1,17 @@
 # Decisions
 
+## Common stand-ins for the monsters that are only meshes (2026-12-03)
+
+Part of issue 400. With the figures as meshes off (iPhones and iPads, `?meshfigs=0`) the ten `def.meshOnly` monsters were still meshes. Now a
+raymarched **stand-in** draws them there, and their models and clips are not fetched.
+
+- **Four bodies** (`pencil/stand-ins.js`): two legs, four legs, winged, a lump. An archetype names its body and its numbers in
+  `def.standIn`; its pencils, size, rank rim, flash and hover are its own. They play the clips' poses: a blow lands at the middle.
+- **One program for all of them.** The numbers are a uniform set for each archetype's batch, so one more monster adds no program (it
+  was one each). The sprite cache takes the stand-in's own, smaller sphere.
+- **With the meshes on** the stand-in is what is seen before a model is ready, or after it failed, in place of the smudge.
+- **Not copies:** a wing, a mane or a robe tells the kind; the Ink-Drake has four legs. Frame cost was not measured. Better shapes are in the issue.
+
 ## Flat varyings take the first vertex (2026-12-03)
 
 For the figures that lost their bodies, turned black and lagged on an iPhone 13 (iOS 17.7, next entry). **That this is their cause is likely,
@@ -27,7 +39,7 @@ Sprout almost black, and lagged. With `?meshfigs=0` its owner found the same bui
   and desktops stay on meshes.
 - **A device's choice still wins:** `?meshfigs=1` or `0`, kept for the next visits. An iPhone that was once opened with `?meshfigs=1` stays on
   meshes until it is opened with `?meshfigs=0`.
-- **Not covered:** the ten monsters drawn only as meshes (`def.meshOnly`) are meshes there too.
+- **The ten monsters drawn only as meshes** (`def.meshOnly`) are drawn by their stand-ins there (entry at the top).
 
 ## Phones make only the figures they show (2026-12-03)
 
@@ -70,7 +82,7 @@ Made as the four before them: meshes only, the kinds of special that were there,
 The owner found the Colossus too much like a robot. It is now a horned, winged beast with a new name. In the game it is the same
 monster: id, quests, places, numbers, skills and drops. The content hash and the wire stay, so a **web-only deploy** is enough.
 
-- **Drawn only as meshes** (`def.meshOnly`, `pencil/baked/horned-warden.ts`), also with `?meshfigs=0`. Nobody sees the raymarched Colossus
+- **Drawn only as meshes** (`def.meshOnly`, `pencil/baked/horned-warden.ts`), also with `?meshfigs=0` (until the stand-ins, above). Nobody sees the raymarched Colossus
   again, so its SDF and rig are gone, and `baked/mesh-def.ts` with them: no archetype has two figures now. While the files come, a smudge
   stands in. If they fail, it stays.
 - **Ids stay** (`overdrawn_colossus`, `colossus_hand`, archetype `colossus`): saves, quests and the hash name them. Files and code are
@@ -86,7 +98,7 @@ monster: id, quests, places, numbers, skills and drops. The content hash and the
 The owner wants more kinds of monsters, soon. So they use the kinds of special, the spots and the figure path that were there
 ([where they stand](content/bosses.md), [how they are drawn](content/skill-effects.md), [their cost](performance.md#four-monsters-that-are-only-meshes-2026-12-03)).
 
-- **No raymarched figure** (`def.meshOnly`): `?meshfigs=0` draws them as meshes too. Until their files have come a smudge stands in, and they
+- **No raymarched figure** (`def.meshOnly`): `?meshfigs=0` drew them as meshes too (changed: stand-ins, above). Until their files have come a smudge stands in, and they
   take its place in view, where a raymarched figure would first have to be out of view.
 - **A `slam` can open ahead only** (`arc`) **and stun** (`stun`), instead of a new kind. Its mark is a new value of the Telegraph event's
   shape with the angle in `flags`, which was a lane's width: no new message and no new field. `CONTENT_FORMAT_VERSION` is 39, so the server and
@@ -362,7 +374,7 @@ world's was (below) and apart from it: either, both or neither may be on. Number
   were debug only; it now drops only a model no chunk names, the unused sword).
 
 **Figures drawn only as meshes.** An archetype may have no SDF (`def.meshOnly`): four monsters come next, made as
-meshes with baked clips. It loads whatever the switch says, only in a zone that shows it. Until its model and program
+meshes with baked clips. It loaded whatever the switch said (changed: the stand-ins, above). Until its model and program
 are ready the entity pass marches a plain stand-in (`standInOf` in entities.js): a smudge of the figure's size,
 breathing a little, under its shadow. Its motion is a clip file, `<model>.clips.bin` (BWC1, the monster research's
 format: `baked/clips.ts`), read by the creature pass as a texture: two half-float texels a part and key (rotation,

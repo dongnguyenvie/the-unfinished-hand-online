@@ -15,7 +15,7 @@ registerArchetype({
   boundY: 0.75,
   boundR: 1.99,
   lodR: 1.15,
-  standIn: { height: 1.6, radius: 0.6 },
+  standIn: { body: 'winged', height: 1.5, radius: 0.55, stride: 2.45, horns: 0.6, tail: -0.9 },
   // Lilac graphite, wing paper and sanguine: the surface's own and not the row's, which would change the content's hash.
   pencils: [
     [0.371, 0.314, 0.468],

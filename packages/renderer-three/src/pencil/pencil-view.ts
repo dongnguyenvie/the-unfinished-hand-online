@@ -136,7 +136,7 @@ export interface PencilViewOptions {
   /**
    * The figures' baked models (issue 338, mesh-figures.ts), by file name (`humanoid-body.glb`, `<rig>.glb`,
    * `<model>.clips.bin`). `all`: the production switch, every baked archetype drawn as meshes once its own are ready.
-   * Without `all` only a figure drawn only as meshes loads (where it is shown); without this option it keeps its stand-in.
+   * Without `all`, or without this option, nothing loads: a figure drawn only as meshes keeps its stand-in (stand-ins.js).
    */
   meshFigures?: { all: boolean; files: Readonly<Record<string, () => Promise<ArrayBuffer>>> };
   /** Gets the baked props' file (`props.bin`), again after a try that failed (prop-file.ts). */
@@ -361,8 +361,7 @@ export class PencilView {
   }
 
   /**
-   * The archetypes a zone shows load their meshes first (with the switch on, and a figure drawn only as meshes either
-   * way). Ids without a baked model are skipped.
+   * The archetypes a zone shows load their meshes first (with the switch on). Ids without a baked model are skipped.
    */
   wantMeshFigures(ids: Iterable<string> | null): void {
     if (ids) this.figs?.want(ids);

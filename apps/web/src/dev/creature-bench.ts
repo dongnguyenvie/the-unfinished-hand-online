@@ -97,8 +97,7 @@ async function main(): Promise<unknown> {
   const { loadProps } = await import('../features/mmo/world-props');
   const { PencilView, makeEntity, TUNICS, HAIRS, pencilOf } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  // The production switch's path (cost, cold, meshonly): every baked figure (or, `?all=0`, only the test figure drawn
-  // only as meshes) loads through PencilViewOptions.meshFigures, as in play.
+  // The production switch's path (cost, cold, meshonly): every baked figure (none with `?all=0`) loads through PencilViewOptions.meshFigures, as in play.
   const switched = phase === 'cost' || phase === 'cold' || phase === 'meshonly' || phase === 'look';
   let files: Record<string, () => Promise<ArrayBuffer>> = {};
   if (switched) {
@@ -109,7 +108,7 @@ async function main(): Promise<unknown> {
   const view = new PencilView(canvas, {
     graphics,
     props: loadProps,
-    ...(switched ? { meshFigures: { all: phase !== 'meshonly' && params.get('all') !== '0', files } } : {}),
+    ...(switched ? { meshFigures: { all: params.get('all') !== '0', files } } : {}),
   });
   const gl = view.renderer.gl as WebGL2RenderingContext;
   // `?phone=1`: the page is 844 x 390 at a pixel ratio of 3 (the tool's viewport), the internal scale pinned at 0.55
