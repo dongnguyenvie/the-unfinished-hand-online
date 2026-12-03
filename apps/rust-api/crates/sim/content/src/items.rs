@@ -551,6 +551,9 @@ pub struct MonsterDef {
     pub stride: f32,
     #[serde(default)]
     pub glow: bool,
+    /// It stands where it spawned until it notices someone (a Lock-Box passes for a chest).
+    #[serde(default)]
+    pub still: bool,
     #[serde(default)]
     pub keep: Option<[f32; 2]>,
     pub special: SpecialDef,

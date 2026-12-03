@@ -1,7 +1,7 @@
 // The Bristlehog's moves as they are drawn (docs/content/skill-effects.md §4.6): its charge is a quill roll, its slam a
 // quill burst. The wire says when a special begins, how long it winds up and when a charge ended winded;
 // the rest is read from the figure itself, so everything starts at its body, follows its speed and stops where it stops.
-// The Colossus' moves are in colossus-moves.ts, and this hands them on.
+// The Colossus' moves are in colossus-moves.ts and those of the four clip monsters in strike-moves.ts; this hands them on.
 // It only draws: nothing here reaches the sim. Every record is made in the constructor, so a frame allocates nothing.
 import { ColossusMoves, isColossus } from './colossus-moves';
 import {
@@ -19,6 +19,7 @@ import {
 import { FX_COLORS, FX_DECOR, FX_NORMAL, type FxOpts, type PencilFx } from './pencil-fx';
 import { WARN_QUIET, WARN_RUN } from './pencil-telegraphs';
 import type { PencilEntity } from './pencil-types';
+import { isStriker, StrikeMoves } from './strike-moves';
 
 export { SPECIAL_CHARGE, SPECIAL_SLAM } from './move-util';
 
@@ -82,6 +83,7 @@ const isHog = (e: PencilEntity): boolean => e.archetype === 'bristlehog';
 
 export class MonsterMoves {
   readonly colossus: ColossusMoves;
+  readonly strikes: StrikeMoves;
   private readonly moves: Move[] = [];
   // The latest Telegraph: a Special event follows its own in the same tick.
   private warnOf = -1;
@@ -98,6 +100,7 @@ export class MonsterMoves {
     slots: number,
   ) {
     this.colossus = new ColossusMoves(fx);
+    this.strikes = new StrikeMoves(fx, slots);
     for (let i = 0; i < slots; i++) {
       this.moves.push({
         stage: REST,
@@ -138,6 +141,10 @@ export class MonsterMoves {
       this.colossus.special(slot, e, kind, this.warnX, this.warnZ, this.warnReach, this.warnS, this.warnLength);
       return;
     }
+    if (isStriker(e)) {
+      this.strikes.special(slot, e, kind, this.warnX, this.warnZ, this.warnReach, this.warnS, this.warnLength);
+      return;
+    }
     if (!isHog(e)) return;
     const run = kind === SPECIAL_CHARGE;
     if (!run && kind !== SPECIAL_SLAM) return;
@@ -173,12 +180,17 @@ export class MonsterMoves {
     const m = this.moves[slot];
     if (m) m.stage = REST;
     this.colossus.forget(slot);
+    this.strikes.forget(slot);
   }
 
   /** Monster `slot` this frame, placed and with the wire's action and its health (0 to 1): draws its move, poses it. */
   frame(slot: number, e: PencilEntity, dt: number, hp: number): void {
     if (isColossus(e)) {
       this.colossus.frame(slot, e, dt, hp);
+      return;
+    }
+    if (isStriker(e)) {
+      this.strikes.frame(slot, e, dt, hp);
       return;
     }
     const m = this.moves[slot];

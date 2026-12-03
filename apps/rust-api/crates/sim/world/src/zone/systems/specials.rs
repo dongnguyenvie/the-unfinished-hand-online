@@ -5,12 +5,12 @@
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::ParamId;
 use rb_sim_content::items::{SpecialDef, SpecialKind};
-use rb_sim_math::{PI, cos, len2, sin, sqrt, tan};
+use rb_sim_math::{PI, TAU, cos, len2, sin, sqrt, tan};
 
 use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
 use crate::zone::systems::combat::{self, Striker};
 use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, monster_ref_live, pets, spawner};
+use crate::zone::systems::{avatar_fair, monster_ref_live, pets, spawner, status};
 use crate::zone::world::{
     MAX_HAZARDS, ParamKeys, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape,
 };
@@ -37,6 +37,23 @@ fn reach_mul(w: &ZoneWorld, m: usize) -> f32 {
     }
 }
 
+/// The part of a circle ahead of its middle: the way it faces (a unit vector) and the cosine of
+/// the angle it opens to each side.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sector {
+    x: f32,
+    z: f32,
+    cos: f32,
+}
+
+impl Sector {
+    /// Whether the point `(dx, dz)` from the middle lies in the angle.
+    #[inline]
+    pub(crate) fn holds(self, dx: f32, dz: f32) -> bool {
+        dx * self.x + dz * self.z >= self.cos * sqrt(len2(dx, dz))
+    }
+}
+
 /// How far past its own and an avatar's radius a charge reaches (`update`): its lane is as wide.
 const CHARGE_REACH: f32 = 0.3;
 /// A shot's radius when its special names none (`shot`), and how long a shot's lane is drawn: it
@@ -50,32 +67,34 @@ const VOLLEY_LEN: f32 = 9.0;
 
 /// A circle of radius `r` at `(x, z)` that lands `t` seconds from now.
 fn telegraph(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, t: f32) {
-    wind_up(w, m, (x, z), r, t, None);
+    wind_up(w, m, (x, z), r, t, telegraph_shape::CIRCLE, 0);
 }
 
 /// A lane `len` long from `(x, z)` that lands `t` seconds from now. `half` is how far it reaches
-/// to each side of its centre line: the lane is drawn as wide as the hit.
+/// to each side of its centre line: the lane is drawn as wide as the hit. It rides in `flags`, in
+/// decimetres rounded up, so the lane drawn is never narrower than the hit.
 fn lane(w: &mut ZoneWorld, m: usize, x: f32, z: f32, len: f32, t: f32, half: f32) {
-    wind_up(w, m, (x, z), len, t, Some(half));
+    let width = ((half * 10.0).ceil() as i32).clamp(1, 255) as u8;
+    wind_up(w, m, (x, z), len, t, telegraph_shape::LANE, width);
 }
 
-/// The Telegraph event: a lane when it has a `half`-width. That rides in `flags`, in decimetres
-/// rounded up, so the lane drawn is never narrower than the hit. A circle carries 0.
-fn wind_up(w: &mut ZoneWorld, m: usize, at: (f32, f32), a: f32, t: f32, half: Option<f32>) {
+/// The Telegraph event. `flags` is what the shape needs beside its size (`telegraph_shape`).
+fn wind_up(w: &mut ZoneWorld, m: usize, at: (f32, f32), a: f32, t: f32, shape: u32, flags: u8) {
     let target = w.monsters.ai[m].target;
-    let shape = if half.is_some() {
-        telegraph_shape::LANE
-    } else {
-        telegraph_shape::CIRCLE
-    };
-    let width = half.map_or(0, |h| ((h * 10.0).ceil() as i32).clamp(1, 255) as u8);
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Telegraph, m as u16, target)
             .at(at.0, at.1)
             .ab(a, t)
             .value(shape)
-            .flags(width),
+            .flags(flags),
     );
+}
+
+/// The whole degrees a slam reaches to each side of the way it faces: half its `arc`. `None`: it
+/// hits all round. Whole, because that is how the mark is told: the sector hit is the one drawn.
+fn slam_half(sp_def: &SpecialDef, k: ParamKeys) -> Option<u8> {
+    let half = (param(sp_def, k.arc, 360.0) * 0.5).round();
+    (half < 180.0).then(|| half.max(1.0) as u8)
 }
 
 /// How far a shot reaches to each side of its flight: its radius and an avatar's.
@@ -151,7 +170,10 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
             sp.r = param(sp_def, k.r, 3.5) * rm;
             sp.lx = p.x;
             sp.lz = p.z;
-            telegraph(w, m, p.x, p.z, sp.r, wind);
+            match slam_half(sp_def, k) {
+                Some(half) => wind_up(w, m, (p.x, p.z), sp.r, wind, telegraph_shape::SECTOR, half),
+                None => telegraph(w, m, p.x, p.z, sp.r, wind),
+            }
         }
         SpecialKind::Guard => {
             sp.r = param(sp_def, k.r, 3.0) * rm;
@@ -209,6 +231,23 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
 
 /// Hits every fair avatar within `r` of `(x, z)`; returns whether `target` was hit.
 fn area_hit(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, mult: f32, el: Element) -> bool {
+    area_hit_in(w, m, x, z, r, mult, el, None, 0.0)
+}
+
+/// [`area_hit`] in a `sector` of the circle alone, when there is one. Each avatar hurt is stunned
+/// for `stun` seconds (0: not at all).
+#[allow(clippy::too_many_arguments)]
+fn area_hit_in(
+    w: &mut ZoneWorld,
+    m: usize,
+    x: f32,
+    z: f32,
+    r: f32,
+    mult: f32,
+    el: Element,
+    sector: Option<Sector>,
+    stun: f32,
+) -> bool {
     let s = combat::striker(w, m);
     let target = w.monsters.ai[m].target;
     let mut hit_target = false;
@@ -217,13 +256,18 @@ fn area_hit(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, mult: f32, el: 
             continue;
         }
         let v = &w.avatars.mv[a];
-        if len2(v.x - x, v.z - z) < r * r {
+        let (dx, dz) = (v.x - x, v.z - z);
+        if len2(dx, dz) < r * r && sector.is_none_or(|c| c.holds(dx, dz)) {
             let landed = combat::hurt_avatar(w, s, a, mult, false, el);
             hit_target |= a as u16 == target && landed;
+            if landed && stun > 0.0 {
+                let id = w.keys.s.stun;
+                status::apply_avatar(w, a, id, stun, 0.0, 1);
+            }
         }
     }
     // Tamer companions in the area are hit too.
-    pets::area_hit(w, s, x, z, r, mult, false, el);
+    pets::area_hit(w, s, x, z, r, mult, false, el, sector);
     hit_target
 }
 
@@ -386,8 +430,14 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
         }
         SpecialKind::Slam => {
             if sp.t >= sp.wind {
-                // In the circle it was drawn, wherever a blow has pushed the body since.
-                if !area_hit(w, m, sp.lx, sp.lz, sp.r, mult, el) {
+                // Where it was drawn, wherever a blow has pushed the body since.
+                let sector = slam_half(sp_def, k).map(|half| Sector {
+                    x: sp.vx,
+                    z: sp.vz,
+                    cos: cos(f32::from(half) / 360.0 * TAU),
+                });
+                let stun = param(sp_def, k.stun, 0.0);
+                if !area_hit_in(w, m, sp.lx, sp.lz, sp.r, mult, el, sector, stun) {
                     let t = w.monsters.ai[m].target;
                     if t != NONE {
                         let v = &w.avatars.mv[t as usize];
@@ -696,7 +746,7 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                             }
                         }
                     }
-                    pets::area_hit(w, s, h.x, h.z, h.r, h.mult, true, h.element);
+                    pets::area_hit(w, s, h.x, h.z, h.r, h.mult, true, h.element, None);
                 }
                 h.left > 0.0
             }

@@ -109,6 +109,22 @@ All in `crates/sim/world/src/zone/systems/specials.rs`, no allocation, no new wi
 The render flags that exist already carry the state: `GUARD` is set while a shield or guard is up and `INVULN` while
 burrowed, so the pencil client draws the shield plate or the mound with no wire change.
 
+## The four drawn monsters (2026-12-03)
+
+`content/monsters/p27_drawn.json`: ordinary monsters, drawn only as meshes made from CC0 models (`THIRD_PARTY_NOTICES.md`,
+`pencil/baked/drawn-monsters.ts`). They use the kinds of special that were there; a `slam` gained `arc` and `stun` for them
+([how they are drawn](skill-effects.md#48-the-four-monsters-with-one-attack-clip)).
+
+| Monster | Special | Where (levels) |
+| --- | --- | --- |
+| Plumb-Knight | `slam` in 150° ahead, 3.0 m | Kitefield (12–14), the Withy Fens (20–21), Redfield (51–52) |
+| Charcoal Hound | `charge`, 6 m | Larkmeadow (12–13), Kitefield (13–14), Hoarwood (31–32), Stubble (72–73) |
+| Lock-Box | `slam` in 70° ahead, 2.6 m, stuns for 0.6 s; `still` | the Strand (22–23), the Overdraw (38–40), Old Court (48–50) |
+| Blot-Ogre | `slam` all round, 4.0 m, 1.5 s wind-up | Kilnside (41–42), the Clinker (44–45), Sanguine Keep (56–58) |
+
+They stand in spots that were there, in place of a share of each one's pack: no spot has more monsters than before, and each monster that gave up
+room is still in its pack.
+
 ## Pencil look
 
 `packages/renderer-three/src/pencil/variety-archetypes.js` registers 28 ray-marched SDF archetypes (the same
@@ -123,9 +139,9 @@ burrowed) for the shield plate, the sink and mound, and the usual action ids for
 - Telegraphs of boss phases are the same ground circles and lanes the renderer already draws; the pencil look shows
   them as hatched rings.
 
-`?bestiary` params: `set=families|new|older|all`, `cols`, `sp` (spacing), `dist`, `pitch`, `yaw`, `act` (action id),
+`?bestiary` params: `set=families|new|older|drawn|all`, `cols`, `sp` (spacing), `dist`, `pitch`, `yaw`, `act` (action id),
 `rank` (1 elite or 2 boss ink, rim and ring; default 0),
-`guard=1`, `under=1`, `x`, `z`, `look`, `face`, `hour`, `lite`. The sheet was shot with
+`guard=1`, `under=1`, `t` (0 to 1: the action held there), `walk` (how fast they go on the spot), `x`, `z`, `look`, `face`, `hour`, `lite`. The sheet was shot with
 `?bestiary&set=families&cols=6&sp=3.8&dist=11&pitch=0.55&look=0&x=0&z=2&face=0`, then `set=new` and `set=older`
 (see the sheet's three bands).
 

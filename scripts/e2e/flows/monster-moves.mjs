@@ -5,7 +5,7 @@
 //
 // E2E_MOVES: `monster[:rank][:take+take]`, comma-separated (default: the Bristlehog, then its elite). Takes: `hit` (the
 // hero stands still, 7 m off), `miss` (it steps out of the lane), `near` (it stands in reach, 1.8 m off), `dodge` (near,
-// then it walks out). E2E_PHONE=1: 844x390 with touch. E2E_HUD=1 keeps the HUD, which is hidden otherwise.
+// then it walks out), `still` (5 m off from a monster that has noticed nobody), `end` (near, and the hero kills it). E2E_PHONE=1: 844x390 with touch. E2E_HUD=1 keeps the HUD, which is hidden otherwise.
 // A take is a folder of JPEG frames and `<take>.jpg`, a strip of them over the move (needs ffmpeg), each frame cut
 // around the fight. `frames.json` has the times and the monster's state.
 import { execFileSync } from 'node:child_process';
@@ -26,6 +26,7 @@ const MOVES = (process.env.E2E_MOVES ?? 'bristlehog:0:hit+miss+near+dodge,bristl
 const HUD = process.env.E2E_HUD === '1';
 const AT = { x: -36, z: -64 };
 const SPECIAL = 3;
+const DEATH = 5;
 const CROP = PHONE ? [640, 360] : [960, 540];
 
 /** In the page: logs the monster nearest the hero at every frame until `__moves.stop()`. */
@@ -97,14 +98,27 @@ export default {
       for (const take of takes) {
         const name = `${monster}${rank ? `-r${rank}` : ''}-${take}`;
         await c.step(`${monster}, rank ${rank}: ${take}`, async ({ shot }) => {
-          const near = take === 'near' || take === 'dodge';
-          const off = near ? 1.8 : 7;
+          const near = take === 'near' || take === 'dodge' || take === 'end';
+          const off = near ? 1.8 : take === 'still' ? 5 : 7;
           await c.debug.op(p.id, 'teleport', AT);
           await sleep(1200);
           await p.dbg((d, a) => d.camera(0.62, a, 0), near ? 9 : 14);
           const mob = await spawn(c, p, { monster, rank, level: 6, x: AT.x + off, z: AT.z });
           const now = async () => (await p.probe()).mobs.find((m) => m.slot === mob.slot);
+          const kill = async (i) => {
+            await c.debug.op(p.id, 'clearCooldowns');
+            await p.target(mob.slot);
+            await p.cast(i % 2);
+          };
           const { frames, log } = await record(join(root, name), async () => {
+            if (take === 'still') return sleep(3800);
+            if (take === 'end') {
+              for (let i = 0; i < 40 && (await now()); i++) {
+                await kill(i);
+                await sleep(200);
+              }
+              return sleep(1800);
+            }
             // The monster walks up between its moves: the hero is put back at the distance the move needs.
             const until = Date.now() + 45_000;
             let m = await now();
@@ -132,7 +146,9 @@ export default {
           });
           await shot(p, name);
           // The first frame of the move that was filmed: the last time a special began.
-          const i0 = log.findIndex((s) => s.action >= SPECIAL);
+          const i0 =
+            take === 'still' ? 0 : log.findIndex((s) => (take === 'end' ? s.action === DEATH : s.action >= SPECIAL));
+          if (i0 < 0) throw new Error(`${monster}: the move was not seen`);
           const t0 = log[i0].t;
           const kept = frames.filter((f) => f.t >= t0 - 250 && f.t <= t0 + 3600);
           kept.forEach((f, i) => {
@@ -145,9 +161,7 @@ export default {
           strip(root, name, rows);
           // Out of the way of the next take.
           for (let i = 0; i < 40 && (await now()); i++) {
-            await c.debug.op(p.id, 'clearCooldowns');
-            await p.target(mob.slot);
-            await p.cast(i % 2);
+            await kill(i);
             await sleep(400);
           }
           const speed = log

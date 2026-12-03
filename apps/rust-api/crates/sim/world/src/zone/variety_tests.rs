@@ -385,6 +385,84 @@ fn a_circle_carries_no_lane_width() {
 }
 
 #[test]
+fn a_sector_is_sent_with_its_half_angle() {
+    for (key, want) in [("plumb_knight", 75), ("lock_box", 35)] {
+        let (shape, half, _) = wind_up_of(key);
+        assert_eq!((shape, half), (telegraph_shape::SECTOR, want), "{key}");
+    }
+    // The Blot-Ogre slams all round it.
+    let (shape, half, _) = wind_up_of("blot_ogre");
+    assert_eq!((shape, half), (telegraph_shape::CIRCLE, 0));
+}
+
+/// Whether the slam of `key`, aimed down +x, hurts an avatar `d` metres from it and `deg` degrees
+/// off its aim, and whether that avatar is stunned by it.
+fn slam_hits(key: &str, d: f32, deg: f32) -> (bool, bool) {
+    let mut s = Arena::new();
+    let m = s.spawn(key, MonsterRank::Normal, 0.0, 0.0);
+    s.start_special(m);
+    let a = usize::from(s.a);
+    let t = deg.to_radians();
+    let (mut hurt, mut stunned) = (false, false);
+    for _ in 0..60 {
+        let mv = &mut s.w.avatars.mv[a];
+        (mv.x, mv.z) = (
+            AT.0 + d * rb_sim_math::cos(t),
+            AT.1 + d * rb_sim_math::sin(t),
+        );
+        s.tick(1);
+        hurt |=
+            s.w.events()
+                .iter()
+                .any(|e| e.kind == ZoneEventKind::Damage && e.other == s.a);
+        stunned |= s.w.avatars.statuses[a].has(s.w.keys.s.stun);
+        if s.w.monsters.ai[m].state != AiState::Special || hurt {
+            break;
+        }
+    }
+    (hurt, stunned)
+}
+
+#[test]
+fn a_slam_hits_the_sector_it_was_drawn_and_nothing_else() {
+    // (reach, degrees to each side, stuns)
+    for (key, r, half, stuns) in [
+        ("plumb_knight", 3.0, 75.0, false),
+        ("lock_box", 2.6, 35.0, true),
+    ] {
+        for (d, deg, want) in [
+            (r - 0.1, 0.0, true),
+            (r + 0.1, 0.0, false),
+            (r - 0.5, half - 2.0, true),
+            (r - 0.5, 2.0 - half, true),
+            (r - 0.5, half + 2.0, false),
+            (r - 0.5, 180.0, false),
+        ] {
+            assert_eq!(
+                slam_hits(key, d, deg),
+                (want, want && stuns),
+                "{key}: {d} m away, {deg} degrees aside"
+            );
+        }
+    }
+    assert_eq!(slam_hits("blot_ogre", 3.9, 180.0), (true, false));
+}
+
+#[test]
+fn a_lock_box_stays_where_it_stands_until_somebody_comes() {
+    let mut s = Arena::new();
+    let m = s.spawn("lock_box", MonsterRank::Normal, -20.0, 0.0);
+    let (x, z) = (s.w.monsters.pos[m].x, s.w.monsters.pos[m].z);
+    s.tick(20 * 30);
+    assert!(dist(&s.w, m, x, z) < 0.05, "it did not wander");
+    assert_eq!(s.w.monsters.ai[m].state, AiState::Idle);
+    let mv = &mut s.w.avatars.mv[usize::from(s.a)];
+    (mv.x, mv.z) = (x + 3.0, z);
+    s.tick(2);
+    assert_ne!(s.w.monsters.ai[m].state, AiState::Idle, "now it has");
+}
+
+#[test]
 fn phase_bursts_mark_the_floor_before_they_hit() {
     let mut s = Arena::new();
     // The Undermarker: three circles from 33%... the phase below it brings four.

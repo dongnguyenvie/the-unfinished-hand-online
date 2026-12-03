@@ -97,7 +97,8 @@ const _: () = assert!(
 /// no layout change; skill effect follow-ups: the half-width of a Telegraph lane in its `flags`
 /// and the Word bit of a Blast's `flags`, no layout change; mount looks: the mount as the 8th
 /// piece of an avatar's `GearLook`; drop lifetimes: `zflags::EXPIRING` on a drop, no layout change; own-hero smoothing: the input
-/// tick in `ActionOp::Evade`; door dwell: event kind 49, no layout change).
+/// tick in `ActionOp::Evade`; door dwell: event kind 49, no layout change; four new
+/// monsters: the sector shape of a Telegraph, no layout change).
 pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_001e;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.

@@ -178,8 +178,8 @@ impl std::error::Error for ZoneError {}
 #[repr(u8)]
 pub enum ZoneEventKind {
     /// A monster wind-up: `x, z` centre, `a` radius (lane: length), `b` seconds, `value` shape
-    /// ([`telegraph_shape`]), `other` the avatar slot aimed at (`NONE` for none), and `flags` a
-    /// lane's half-width in decimetres, rounded up (0 for a circle).
+    /// ([`telegraph_shape`]), `other` the avatar slot aimed at (`NONE` for none), and `flags`
+    /// what the shape needs beside its size.
     Telegraph = 0,
     /// `actor` hit `other` for `value`; `a` is the element index, `b` what a barrier soaked of
     /// the hit: a `value` of 0 with `b` above 0 is a hit the barrier took whole. See
@@ -332,9 +332,14 @@ pub mod miss {
     pub const SNAPPED: u32 = 4;
 }
 
+/// The `value` of a Telegraph event.
 pub mod telegraph_shape {
+    /// All round its point. `flags` is 0.
     pub const CIRCLE: u32 = 0;
+    /// From its point toward the target. `flags` is its half-width in decimetres.
     pub const LANE: u32 = 1;
+    /// The part of a circle toward the target. `flags` is the degrees it opens to each side.
+    pub const SECTOR: u32 = 2;
 }
 
 /// The `flags` of a Blast event.
@@ -571,6 +576,7 @@ pub(crate) struct ParamKeys {
     pub taunt: ParamId,
     pub root: ParamId,
     pub mirage: ParamId,
+    pub arc: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -675,6 +681,7 @@ impl Keys {
             taunt: param_key(db, "taunt"),
             root: param_key(db, "root"),
             mirage: param_key(db, "mirage"),
+            arc: param_key(db, "arc"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),

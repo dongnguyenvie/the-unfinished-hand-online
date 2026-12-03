@@ -1,5 +1,24 @@
 # Decisions
 
+## Four monsters that are only meshes: Plumb-Knight, Charcoal Hound, Lock-Box, Blot-Ogre (issue 338, 2026-12-03)
+
+The owner wants more kinds of monsters, soon. So they use the kinds of special, the spots and the figure path that were there
+([where they stand](content/bosses.md), [how they are drawn](content/skill-effects.md), [their cost](performance.md#four-monsters-that-are-only-meshes-2026-12-03)).
+
+- **No raymarched figure** (`def.meshOnly`): `?meshfigs=0` draws them as meshes too. Until their files have come a smudge stands in, and they
+  take its place in view, where a raymarched figure would first have to be out of view.
+- **A `slam` can open ahead only** (`arc`) **and stun** (`stun`), instead of a new kind. Its mark is a new value of the Telegraph event's
+  shape with the angle in `flags`, which was a lane's width: no new message and no new field. `CONTENT_FORMAT_VERSION` is 39, so the server and
+  the web go out together.
+- **The Lock-Box passes for a chest on the client alone.** It is a monster on the wire, so a changed client can see through it. That is
+  accepted for an ordinary monster. `still` keeps it at its spot in the sim.
+- **The Blot-Ogre's level 1 is 1,382 triangles**, over the 800 of an ordinary monster, as the task allows for it.
+- **Ten Blot-Ogres near the camera cost about 1 ms a frame more than ten mantlets** (M4). Accepted for now: a pack has one or two. A
+  sprite cell for the standing body, with the arms' sphere only in a slam, would be the fix.
+- **No spot has more monsters.** They took a share of the packs of 13 spots no quest, bounty or event names, and nobody lost all of theirs.
+- **Left out:** the materials they would drop, the hound's smudges on the ground, the knight's lasting scratches and the ogre's
+  knockback. Each needs a system of its own.
+
 ## The figures as meshes are on for everybody (issue 338, 2026-12-03)
 
 `MESH_FIGURES` is true. The owner's rule was: better than the raymarched figures is enough. On the M4 the whole frame is

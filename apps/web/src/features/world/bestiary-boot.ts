@@ -1,8 +1,8 @@
 // `?bestiary`: every monster and boss figure of docs/content/bosses.md in a grid on the town ground, named, for the
 // screenshot sheet (docs/content/bosses-sheet.png) and for a look at a silhouette while it is being drawn.
-// URL options: `set=families|new|older|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
-// `pitch=r`, `yaw=r`, `act=0..5` plays that action in a loop, `guard=1` raises shields, `under=1` buries them,
-// `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`. Dev tool: it allocates per frame where it likes.
+// URL options: `set=families|new|older|drawn|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
+// `pitch=r`, `yaw=r`, `act=0..7` plays that action in a loop, `t=0..1` holds it there, `guard=1` raises shields, `under=1` buries them,
+// `walk=n` how fast they go on the spot, `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`. Dev tool: it allocates per frame where it likes.
 import '@fontsource/patrick-hand/400.css';
 
 import { content } from '@repo/contract';
@@ -17,6 +17,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { lang } from '../../shared/i18n';
+import { figureFiles, meshFiguresOn } from '../mmo/mesh-figures';
 import { loadSettings } from '../mmo/mmo-settings';
 import { loadProps } from '../mmo/world-props';
 import { loadContentText } from '../../shared/i18n/content-text';
@@ -24,6 +25,9 @@ import { loadContentText } from '../../shared/i18n/content-text';
 /** The first six archetypes of `VARIETY_ARCHETYPES` are the new monster families, the next eight the new bosses. */
 const FAMILIES = 6;
 const NEW_BOSSES = 8;
+/** The monsters drawn only as meshes (docs/content/bosses.md), after the others. */
+const DRAWN = ['plumb_knight', 'charcoal_hound', 'lock_box', 'blot_ogre'];
+const ORDER = [...VARIETY_ARCHETYPES, ...DRAWN];
 const MAX_DT = 0.1;
 
 export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLElement): Promise<void> {
@@ -40,16 +44,22 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     return q.has(k) && Number.isFinite(v) ? v : d;
   };
   // The stored Graphics setting, as in the game (Low by default); `?lite` forces Low.
-  const view = new PencilView(canvas, { graphics: loadSettings().graphics, lite: q.has('lite'), props: loadProps });
+  const view = new PencilView(canvas, {
+    graphics: loadSettings().graphics,
+    lite: q.has('lite'),
+    props: loadProps,
+    meshFigures: { all: meshFiguresOn(q), files: figureFiles() },
+  });
   const set = q.get('set') ?? 'all';
   const only = q.get('only')?.split(',');
   const wanted = (id: string): boolean => {
-    const i = VARIETY_ARCHETYPES.indexOf(id);
+    const i = ORDER.indexOf(id);
     if (i < 0) return false;
     if (only) return only.includes(id);
     if (set === 'families') return i < FAMILIES;
     if (set === 'new') return i >= FAMILIES && i < FAMILIES + NEW_BOSSES;
-    if (set === 'older') return i >= FAMILIES + NEW_BOSSES;
+    if (set === 'drawn') return DRAWN.includes(id);
+    if (set === 'older') return i >= FAMILIES + NEW_BOSSES && !DRAWN.includes(id);
     return true;
   };
 
@@ -70,7 +80,7 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     const pencil = (at: number): [number, number, number] => [rgb[at] ?? 0, rgb[at + 1] ?? 0, rgb[at + 2] ?? 0];
     picked.push({ key, name: `pet.${key}.name`, row: [key, scale, 0.4, 1.5, 1, 0, pencil(0), pencil(3), pencil(6)] });
   });
-  picked.sort((a, b) => VARIETY_ARCHETYPES.indexOf(a.row[0]) - VARIETY_ARCHETYPES.indexOf(b.row[0]));
+  picked.sort((a, b) => ORDER.indexOf(a.row[0]) - ORDER.indexOf(b.row[0]));
 
   const cols = Math.max(1, Math.round(num('cols', Math.min(7, picked.length))));
   const rows = Math.ceil(picked.length / cols);
@@ -78,6 +88,8 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
   const cx = num('x', 3.5);
   const cz = num('z', 12.5);
   const act = Math.round(num('act', 0));
+  const held = num('t', -1);
+  const walk = num('walk', 0.35);
   const ents: PencilEntity[] = [];
   const labels: HTMLDivElement[] = [];
   hudRoot.style.cssText =
@@ -125,6 +137,8 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     paused: true,
   };
   view.fill(cx, cz);
+  view.wantMeshFigures(new Set(ents.map((e) => e.archetype)));
+  let meshes = false;
   view.camera.goal.pitch = num('pitch', 0.42);
   view.camera.goal.distance = num('dist', 12 + cols * sp * 0.72);
   view.camera.goal.yaw = num('yaw', 0);
@@ -142,14 +156,19 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
       e.action = act;
-      e.actionT = (scene.time * 0.5 + i * 0.13) % 1;
-      e.move = act === 0 ? 0.35 : 0;
+      e.actionT = held >= 0 ? held : (scene.time * 0.5 + i * 0.13) % 1;
+      e.move = act === 0 ? walk : 0;
       e.walk = scene.time * 3;
       e.flash = 0;
       if (view.project(e.x, e.y - 0.15, e.z, pt)) {
         const l = labels[i] as HTMLDivElement;
         l.style.transform = `translate(${pt.x * canvas.clientWidth}px,${pt.y * canvas.clientHeight}px) translate(-50%,0)`;
       }
+    }
+    // Every figure is always in view, so they go over to meshes here, as at a zone's loading screen.
+    if (!meshes && view.meshFiguresSettled()) {
+      view.warmMeshFigures();
+      meshes = true;
     }
     view.render(scene, dt);
     requestAnimationFrame(frame);

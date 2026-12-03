@@ -33,6 +33,7 @@ import {
   skillFxHit,
   skillFxIndex,
   GEAR_PIECES,
+  DISGUISED,
   MonsterMoves,
   creatureFromRow,
   hourName,
@@ -116,6 +117,8 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** Bodies kept past the sim's time at once; one more is gone as soon as the sim says. */
+const BODIES = 8;
 /** An NPC info's rank when it is a content NPC (`NpcSlot.role`); a generated site's NPC carries its role there. */
 const NO_SITE_ROLE = 0xff;
 /** A story companion's `EntityInfo` def is this plus its role (`companion::COMPANION_KIND`): a person, not a pet. */
@@ -564,6 +567,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   moves.colossus.onKiln = (x, z, seconds) => sound.hazard(x, z, seconds);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
+  /** Bodies the sim has let go of before their end was over (strike-moves.ts): nobody's slot, drawn and nothing else. */
+  const bodies: (PencilEntity | null)[] = new Array(BODIES).fill(null);
+  const bodyDead = new Float32Array(BODIES);
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
   const foes = new Foes(N);
   /** The other live players in view this frame and not in the party, with their zone flags (`hostile` reads them). */
@@ -693,6 +699,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       entityToSlot.set(e, slot);
     }
     return e;
+  };
+
+  /** Slot `slot` goes to somebody else or out of view: the figure in it, if it is in the middle of its end, is kept. */
+  const keepBody = (slot: number): void => {
+    const e = slots[slot];
+    if (!e || !moves.strikes.dying(slot)) return;
+    const free = bodies.indexOf(null);
+    if (free >= 0) {
+      bodies[free] = e;
+      bodyDead[free] = moves.strikes.deadFor(slot);
+      entityToSlot.delete(e);
+      slots[slot] = null;
+      slotEntity[slot] = null;
+    }
+    moves.strikes.forget(slot);
   };
 
   const applyLookAndColors = (
@@ -871,7 +892,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           skillFxHit(view.fx, actor, ent, (flags & EFLAG_CRIT) !== 0);
         }
       } else if (kind === ZEV_TELEGRAPH) {
-        // Telegraph `flags`: a lane's half-width in decimetres.
+        // Telegraph `flags`: a lane's half-width in decimetres, a sector's half-angle in degrees.
         impact.telegraph(actor, other, x, y - 1.1, z, a, b, value, flags);
         moves.telegraph(actor, x, z, value === 1 ? flags / 10 : a, b, a);
       } else if (kind === ZEV_SPECIAL) {
@@ -1884,7 +1905,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     for (let slot = 0; slot < cap; slot++) {
       const mAt = slot * Meta.WORDS;
       const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
-      if ((flagsCurr & C.META_VISIBLE) === 0 && slot !== ownId) continue;
+      if ((flagsCurr & C.META_VISIBLE) === 0 && slot !== ownId) {
+        keepBody(slot);
+        continue;
+      }
       const flagsPrev = prev.meta[mAt + Meta.FLAGS] as number;
       const gen = flagsCurr >>> C.META_GEN_SHIFT;
       const same = flagsPrev >>> C.META_GEN_SHIFT === gen && (flagsCurr & C.META_TELEPORT) === 0;
@@ -1940,6 +1964,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
+        keepBody(slot);
         moves.forget(slot);
         if (hoverDrop === slot) hoverDrop = -1;
         slotEntity[slot] = null;
@@ -2009,8 +2034,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
         moves.frame(slot, e, dt, hpFrac);
-        // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
-        if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0) foes.add(slot, e.x, e.z);
+        // A burrowed, disguised or dying one is no pick for a skill key, Tab or the touch Attack.
+        if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0 && (e.extra & DISGUISED) === 0) foes.add(slot, e.x, e.z);
       }
       if (slot === ownId) {
         ownEntity = e;
@@ -2022,7 +2047,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
       }
       if (slot === targetSlot) {
-        if (e.dead) {
+        if (e.dead || (kind === 7 && (e.extra & DISGUISED) !== 0)) {
           targetSlot = -1;
           scene.target = null;
         } else {
@@ -2072,7 +2097,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
         questMarks.show(slot, e, def, scene.player.x, scene.player.z);
       } else if (kind === 7 || kind === 9) {
-        questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
+        if (kind === 9 || (e.extra & DISGUISED) === 0)
+          questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
         // A drop's action word is its payload kind.
         if (kind === 9) {
           dropLabels.show(
@@ -2087,6 +2113,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
       }
       activeEntities.push(e);
+    }
+    for (let i = 0; i < BODIES; i++) {
+      const e = bodies[i];
+      if (!e) continue;
+      bodyDead[i] = (bodyDead[i] as number) + dt;
+      if (moves.strikes.linger(e, bodyDead[i] as number)) activeEntities.push(e);
+      else bodies[i] = null;
     }
     if (import.meta.env.VITE_DEBUG_TOOLS === '1' && debugCrowd.length) {
       // Each figure walks its own circle; a pet follows the avatar before it.

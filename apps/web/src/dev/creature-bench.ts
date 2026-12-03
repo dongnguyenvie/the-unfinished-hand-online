@@ -67,10 +67,17 @@ const ALL: { id: string; rank: number }[] = [
   { id: 'wickmoth', rank: 0 },
   { id: 'old_hog', rank: 0 },
 ];
+/** Drawn only as meshes: not in the mix, whose raymarched half would draw their stand-in. `?only=` names them. */
+const DRAWN: { id: string; rank: number }[] = [
+  { id: 'plumb_knight', rank: 0 },
+  { id: 'charcoal_hound', rank: 0 },
+  { id: 'lock_box', rank: 0 },
+  { id: 'blot_ogre', rank: 0 },
+];
 /** `?only=<archetype>&scale=<n>` (cost): nothing but that creature, no hero, at its scale in the game. */
 const only = params.get('only');
 const onlyScale = Number(params.get('scale') ?? 1);
-const MIX = only ? ALL.filter((m) => m.id === only) : ALL;
+const MIX = only ? [...ALL, ...DRAWN].filter((m) => m.id === only) : ALL;
 
 const now = (): number => performance.now();
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));

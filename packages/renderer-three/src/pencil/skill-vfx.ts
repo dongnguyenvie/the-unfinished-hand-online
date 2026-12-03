@@ -1667,7 +1667,7 @@ const FLIGHT_MIN = 0.08;
 /** Left out for other heroes at Graphics Low. */
 const OWN_AT_LOW: readonly FxType[] = ['dashring', 'dots', 'sheet'];
 /** Marks the player has to read: never held back by a crowd's effects. */
-const MUST_READ: readonly FxType[] = ['word', 'warnring', 'warnlane'];
+const MUST_READ: readonly FxType[] = ['word', 'warnring', 'warnlane', 'warnfan'];
 
 /** Companions one cast draws around (a Tamer's roster, `pets::PET_SLOTS`). */
 const PACK_MAX = 3;
