@@ -699,8 +699,8 @@ fn a_class_with_three_branches_compiles_and_broken_ones_are_refused() {
     };
     let content = rb_sim_content::Content::decode(&compile(&good).unwrap()).unwrap();
     let db = &content.db;
-    // The Warden's three and the Glossator's.
-    assert_eq!(db.branches.len(), 6);
+    // Three each of the Warden, the Emberwright and the Glossator.
+    assert_eq!(db.branches.len(), 9);
     let bash = db.skills.get(db.skills.find("bash").unwrap()).unwrap();
     assert_eq!(bash.branch.map(|b| b.index()), db.branches.find("wall"));
 

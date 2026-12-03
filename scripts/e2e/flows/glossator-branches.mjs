@@ -1,16 +1,13 @@
-// The Glossator's three branches, played: `lib/class-branches.mjs` with what the Glossator plays.
-import { classBranchesFlow } from '../lib/class-branches.mjs';
+// The Glossator's three branches, played: lib/class-branches.mjs with the Glossator's rows.
+import { classBranches } from '../lib/class-branches.mjs';
 
-/**
- * `learn`: the points a level 15 hero puts in, in an order the tree's gates allow. `cast`: content keys, by name on the
- * bar, in the order they are used (a reading needs a Word on the ground). Flick of the Nib is the trunk's basic, so its
- * ranks stay through every change.
- */
-export default classBranchesFlow({
+/** Flick of the Nib is the trunk's basic, so its ranks stay through every change of branch. */
+export default classBranches({
   cls: 'glossator',
-  name: 'Glossator',
-  branches: {
-    sketch_guard: {
+  title: "The Glossator's branches: chosen, played, changed, borrowed from and kept over a reload.",
+  branches: [
+    {
+      key: 'sketch_guard',
       name: 'Sketch-Guard',
       basic: 'Flick of the Nib',
       learn: [
@@ -28,7 +25,8 @@ export default classBranchesFlow({
         rub_out: 'Rub Out',
       },
     },
-    red_pen: {
+    {
+      key: 'red_pen',
       name: 'Red-Pen',
       basic: 'Two Strokes',
       learn: [
@@ -47,7 +45,8 @@ export default classBranchesFlow({
         strikethrough: 'Strikethrough',
       },
     },
-    blank_page: {
+    {
+      key: 'blank_page',
       name: 'Blank Page',
       basic: 'Flick of the Nib',
       learn: [
@@ -63,40 +62,41 @@ export default classBranchesFlow({
         read_aloud: 'Read Aloud',
       },
     },
-  },
+  ],
+  // Rub Out erases a soldier, and a reading needs a Word on the ground.
+  prep: { rub_out: 'Draft: Swordsman', read_aloud: 'Write a Word' },
+  showcase: 'Form Up',
   ultimate: {
-    branch: 'blank_page',
-    key: 'palimpsest',
-    name: 'Palimpsest',
     learn: [
       ['Write a Word', 2],
       ['Palimpsest', 1],
     ],
+    name: 'Palimpsest',
+    key: 'palimpsest',
   },
-  back: {
-    branch: 'sketch_guard',
-    key: 'first_draft',
-    name: 'The First Draft',
+  repick: {
     learn: [
-      ['Draft: Swordsman', 5],
-      ['Draft: Archer', 5],
-      ['Rub Out', 3],
-      ['Form Up', 1],
-      ['The First Draft', 1],
+      ['Two Strokes', 3],
+      ['Rubric', 4],
+      ['Hand It Back', 3],
+      ['Circle It', 2],
+      ['The Red Pen', 1],
     ],
+    name: 'The Red Pen',
+    key: 'redpen',
+    slot: 5,
   },
   borrow: {
-    branch: 'red_pen',
-    two: [
-      ['rubric', 'Rubric'],
-      ['circle', 'Circle It'],
+    take: [
+      ['Draft: Swordsman', 'draft_sword', 1],
+      ['Rub Out', 'rub_out', 3],
     ],
-    third: 'Redline',
+    third: 'Blot',
+    thirdSlot: 4,
   },
-  // The main index is the row in content/branches.json.
   presets: [
-    ['glossator-guard', 'sketch_guard', 3],
-    ['glossator-red', 'red_pen', 4],
-    ['glossator-blank', 'blank_page', 5],
+    ['glossator-guard', 0],
+    ['glossator-red', 1],
+    ['glossator-blank', 2],
   ],
 });

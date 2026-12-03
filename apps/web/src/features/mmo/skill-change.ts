@@ -42,6 +42,18 @@ function learnedChanges(
   return tree.flatMap((n, i) => (n.id === skill && (ranks[i] ?? 0) > 0 && keep(n) ? nodeChanges(n) : []));
 }
 
+/** `skill`'s params with its learned enhancement and upgrade. */
+export function learnedParams(
+  tree: readonly TreeNode[],
+  ranks: readonly number[],
+  skill: number,
+): Record<string, number> {
+  return applyChanges(
+    story.SKILLS[skill]?.params ?? {},
+    learnedChanges(tree, ranks, skill, () => true),
+  );
+}
+
 /** What a cast of `skill` asks of the resource, with its learned nodes: the `cost` it pays and the least that must be
  *  there (`minUnit`, a fill's spender); the server checks both (`resource::affordable`). */
 export function learnedNeeds(
@@ -49,8 +61,7 @@ export function learnedNeeds(
   ranks: readonly number[],
   skill: number,
 ): { cost: number; min: number } {
-  const changes = learnedChanges(tree, ranks, skill, () => true);
-  const params = applyChanges(story.SKILLS[skill]?.params ?? {}, changes);
+  const params = learnedParams(tree, ranks, skill);
   const whole = (key: string): number => Math.max(0, Math.round(params[key] ?? 0));
   return { cost: whole('cost'), min: whole('minUnit') };
 }
@@ -83,6 +94,14 @@ export function paramsAround(
 export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'radians' | 'flag' | 'count';
 
 const MORE_PCT = new Set([
+  'bounceMult',
+  'forkMult',
+  'stillMore',
+  'stillLess',
+  'rodCrit',
+  'heatMore',
+  'sameElementLess',
+  'moreVsSlowed',
   'more',
   'moreVsCC',
   'moreVsChilled',
@@ -124,6 +143,10 @@ const MORE_PCT = new Set([
   'volleyMin',
 ]);
 const SECONDS = new Set([
+  'castTime',
+  'snapFreeze',
+  'altCd',
+  'thawReady',
   'keepBarrier',
   'gap',
   'lastStun',
@@ -169,6 +192,17 @@ const SECONDS = new Set([
   'volleyEvery',
 ]);
 const METRES = new Set([
+  'rodLink',
+  'rodBounce',
+  'rodSnap',
+  'eachRod',
+  'eachRadius',
+  'rodFork',
+  'stillRod',
+  'rodCritReach',
+  'snapRadius',
+  'strikeLines',
+  'strikeReach',
   'allies',
   'column',
   'eye',
@@ -202,6 +236,15 @@ const METRES = new Set([
   'wallTaunt',
 ]);
 const FLAGS = new Set([
+  'rodRestrike',
+  'asTrap',
+  'toRod',
+  'rodSwap',
+  'rodBring',
+  'asBeam',
+  'ownCross',
+  'crossbar',
+  'frozenSplit',
   'follow',
   'zoneFire',
   'implode',

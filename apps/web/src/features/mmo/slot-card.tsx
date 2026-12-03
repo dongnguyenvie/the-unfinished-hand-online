@@ -8,8 +8,8 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import { fillSkillParams } from '../../shared/skill-params';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
+import { barIcon, barName, isSketchSkill } from './companion-orders';
 import { learnedNeeds } from './skill-change';
-import { skillIcon } from './skill-icons';
 import { paramsAtRank } from './skill-rules';
 import { text } from './story-text';
 
@@ -27,7 +27,10 @@ export function SlotCard({ e, c }: { e: Economy; c: ContentText }) {
   const params = on < 0 ? {} : paramsAtRank(story.SKILLS[on]?.params ?? {}, rank);
   const { cost, min } = on < 0 ? { cost: 0, min: 0 } : learnedNeeds(tree, ranks, on);
   const learned = tree.filter((n, i) => n.kind === 'skill' && (ranks[i] ?? 0) > 0);
-  const title = on < 0 ? t('skills.card.empty') : nameOf(on);
+  const title = on < 0 ? t('skills.card.empty') : barName(on, nameOf(on));
+  // The Sketch button's skills share one bar slot: one of them is offered, the one on this slot if it is theirs.
+  const button = learned.find((n) => n.id === on && isSketchSkill(n.id)) ?? learned.find((n) => isSketchSkill(n.id));
+  const choices = learned.filter((n) => !isSketchSkill(n.id) || n === button);
   const close = (): void => {
     heldSlot.value = -1;
   };
@@ -66,7 +69,7 @@ export function SlotCard({ e, c }: { e: Economy; c: ContentText }) {
       )}
       <div class="label">{t(learned.length > 0 ? 'skills.card.putHere' : 'skills.card.none')}</div>
       <div class="choices">
-        {learned.map((n) => (
+        {choices.map((n) => (
           <Btn
             key={n.id}
             class={`btn ${n.id === on ? 'on' : ''}`}
@@ -77,8 +80,8 @@ export function SlotCard({ e, c }: { e: Economy; c: ContentText }) {
               close();
             }}
           >
-            <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: skillIcon(n.id) }} />
-            <span>{nameOf(n.id)}</span>
+            <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: barIcon(n.id) }} />
+            <span>{barName(n.id, nameOf(n.id))}</span>
           </Btn>
         ))}
       </div>

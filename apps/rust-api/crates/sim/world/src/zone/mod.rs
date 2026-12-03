@@ -27,7 +27,13 @@ mod footwork_tests;
 mod formation_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod frost_ink_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod glossator_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod kiln_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod order_tests;
@@ -49,6 +55,9 @@ mod sketch_guard_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod skill_rule_tests;
 pub mod state;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod storm_nib_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod stride_tests;

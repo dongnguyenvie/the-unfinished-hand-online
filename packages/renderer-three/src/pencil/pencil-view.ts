@@ -27,6 +27,7 @@ import { FLYING_ARCHETYPES } from './pencil-looks';
 import { POSE_ROLL } from './pencil-moves';
 import { DISGUISED } from './strike-moves';
 import { putRankRings } from './rank-rings';
+import { TetherLines } from './tether-lines';
 import { SPRITE_LIVE, SPRITE_MARCH, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
@@ -225,6 +226,8 @@ export class PencilView {
   /** The auto-walk trail and the map pin (pencil-guide.ts). */
   readonly guide = new PencilGuide();
   /** The game's own held quads, put again every frame after the particles (the class resource on the hero). */
+  /** The lines of tethers, as the page says them each frame (tether-lines.ts). */
+  readonly tethers = new TetherLines();
   heldMarks: { draw(fx: PencilFx, player: PencilEntity, time: number): void } | null = null;
   /** Follows the scene's target with a ground ring. */
   private mark: Particle | null = null;
@@ -1088,6 +1091,7 @@ export class PencilView {
     const focus = cam.target as V3;
     putDropBeams(this.fx, ents, focus[0], focus[2], this.renderer.quality === 'low');
     putRankRings(this.fx, ents, focus[0], focus[2]);
+    this.tethers.draw(this.fx, this.surfaceOf, focus[0], focus[2], time, this.renderer.quality === 'low');
     this.heldMarks?.draw(this.fx, p, time);
     this.minimap(scene);
     return f;

@@ -1,12 +1,12 @@
-// The Warden's three branches, played: `lib/class-branches.mjs` with what the Warden plays.
-import { classBranchesFlow } from '../lib/class-branches.mjs';
+// The Warden's three branches, played: lib/class-branches.mjs with the Warden's rows.
+import { classBranches } from '../lib/class-branches.mjs';
 
-/** `learn`: the points a level 15 hero puts in, in an order the tree's gates allow. `cast`: content keys, by name on the bar. */
-export default classBranchesFlow({
+export default classBranches({
   cls: 'warden',
-  name: 'Warden',
-  branches: {
-    wall: {
+  title: "The Warden's branches: chosen, played, changed, borrowed from and kept over a reload.",
+  branches: [
+    {
+      key: 'wall',
       name: 'The Wall',
       basic: 'Shield Bash',
       learn: [
@@ -24,7 +24,8 @@ export default classBranchesFlow({
         keep_door: 'Keep the Door',
       },
     },
-    debt_ledger: {
+    {
+      key: 'debt_ledger',
       name: 'Debt Ledger',
       basic: 'Write It Down',
       learn: [
@@ -36,7 +37,8 @@ export default classBranchesFlow({
       ],
       cast: { debt_cut: 'Write It Down', reaping: 'Reaping', call_in: 'Call It In', leap: 'Leap', whirl: 'Whirl' },
     },
-    cinder_oath: {
+    {
+      key: 'cinder_oath',
       name: 'Cinder Oath',
       basic: 'Cinder Stroke',
       learn: [
@@ -54,20 +56,17 @@ export default classBranchesFlow({
         brand: 'Hearthfire Brand',
       },
     },
-  },
+  ],
+  showcase: 'Keep the Door',
   ultimate: {
-    branch: 'cinder_oath',
-    key: 'avalanche',
-    name: 'Avalanche',
     learn: [
       ['Pyre Line', 3],
       ['Avalanche', 1],
     ],
+    name: 'Avalanche',
+    key: 'avalanche',
   },
-  back: {
-    branch: 'debt_ledger',
-    key: 'page_ripper',
-    name: 'Page-Ripper',
+  repick: {
     learn: [
       ['Write It Down', 4],
       ['Reaping', 3],
@@ -75,18 +74,20 @@ export default classBranchesFlow({
       ['Call It In', 3],
       ['Page-Ripper', 1],
     ],
+    name: 'Page-Ripper',
+    key: 'page_ripper',
   },
   borrow: {
-    branch: 'wall',
-    two: [
-      ['shieldwall', 'Shield Wall'],
-      ['earthsplitter', 'Earthsplitter'],
+    take: [
+      ['Shield Wall', 'shieldwall', 1],
+      ['Earthsplitter', 'earthsplitter', 3],
     ],
     third: 'Keep the Door',
+    thirdSlot: 4,
   },
   presets: [
-    ['warden-wall', 'wall', 0],
-    ['warden-ledger', 'debt_ledger', 1],
-    ['warden-cinder', 'cinder_oath', 2],
+    ['warden-wall', 0],
+    ['warden-ledger', 1],
+    ['warden-cinder', 2],
   ],
 });

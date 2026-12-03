@@ -962,7 +962,8 @@ own: `other` 1 in time, `value` the keystone it holds now, then the clear time i
 `ZONE_WIRE_FINGERPRINT` …0019), `EntityInfo` `def` its `pets.json` row,
 `level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
 companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
-`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
+`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 33 bytes): `order u8 (bits 2-6: §15.17) · slots u8 ·
+formation u8 · 3 × (wire id u16
 (0xFFFF while down) · pet u16 (0xFFFF empty) · hp u8 · bond u8 · ready tick u32)`. Event kinds 42..=46: `PetSummoned`,
 `PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
 mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).
@@ -1791,7 +1792,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   at most 2 on the bar. The server checks every learn, bar slot and loadout against it. Filling an empty place is free and
   needs no sage; replacing a branch needs one and costs the respec price. Points in what a choice shuts come back. The
   choice is `journey.branches` in the save and the last 2 bytes of the `OwnerGear` progress block (0xFF: none). The
-  Warden and the Glossator have branches; a class without them plays as described above.
+  Warden, the Emberwright and the Glossator have branches; a class without them plays as described above.
 - **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
   mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
   respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage
@@ -2590,7 +2591,7 @@ zone, lawful, reason) through the save job (§4.4).
 ### 15.13 Player riders (issue 403)
 
 A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
-the shipped skills the Warden's and the Glossator's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+the shipped skills the Warden's, the Emberwright's and the Glossator's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|
@@ -2763,7 +2764,15 @@ For the Needle, the Wind-Bow and the Storm-Nib; parameters in
 - A returning missile stays in the missile pool while it waits.
 - **Wire:** bit 3 of the tally's counts byte (§15.14) says an openings block ends the section: `u8` (bit 7 a loaded shot, bits
   0–3 a count) and a wire id `u16` for each foe the owner could take an opening on, the nearest 8 within 24 m. 0 bytes
-  without either, at most 17.
+  without either, at most 17. Event kind 52 (`TurnedBack`, 22 bytes to whoever holds the caster) tells a returning
+  missile turning: `x, z` where, `a, b` where to, `value` the flight in ms, `other` the skill, `flags` the element.
+
+**What the player sees.** The block reaches the page as nine owner words (`ZONE_OWNER.OPENINGS`). Each foe in it wears a
+mustard seam held by three stitches at its middle, facing the camera, put again every frame like a rank ring. The plate
+shows their number beside the resource bar (on the bar itself on a touch page) and an arrow on the string while a shot
+is loaded; an avatar that reads no opening is sent none and sees nothing. A missile on its way back is drawn from the
+event as an arrow with its head first, which needs none of the skill's own art. Other players see a dash through a foe
+as any dash (interpolated) and a loaded shot as the shot it is.
 
 ### 15.17 Companion orders (issue 403)
 
@@ -2811,6 +2820,20 @@ second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen
 
 A ram needs nothing: the companion's entity moves with the `DASH` action. A companion down for `gone` shows the time in its
 roster entry as any fallen one.
+
+**The HUD** (`ZONE_WIRE_FINGERPRINT` …0026, no layout change): bits 4-6 of the order byte tell the owner that the roster
+shares one life bar, is a great beast, and may not be drawn (`pet_bits`).
+
+- *Stance:* a badge on the Fan Out button (out, in) and a line over the companion frames; closed in, about how many seconds
+  the resource still pays for (resource over the skill's `drain`, with its learned nodes; regeneration is not counted).
+- *One life:* the frames become one with one bar and the companions' names; fallen, the seconds until they are back.
+- *Great beast:* drawn `1 + greatSize` as large (the `GREAT` flag), with its name and life over it for everyone near; its
+  frame alone, and after it took a blow for its owner it says so beside the wait.
+- *Ram:* from the cast, a lane from the actor's first companion toward the target, `length` long, until the hit point, then
+  run with it. Friendly lanes are drawn dashed with chevrons (`allylane`); one of a rival who may hurt the viewer is a
+  telegraph.
+- *Sketch button:* one name and icon for its skills on the bar and in the bar's pickers, and a badge of how many of the
+  roster are out.
 
 ---
 

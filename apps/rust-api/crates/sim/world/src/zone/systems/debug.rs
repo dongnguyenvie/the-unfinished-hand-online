@@ -610,7 +610,7 @@ pub struct Build {
     pub bar: [&'static str; BAR_SIZE],
 }
 
-/// The level 60 Wardens and Glossators, one for each branch.
+/// The level 60 Wardens, Emberwrights and Glossators, one for each branch.
 pub const BUILDS: &[Build] = &[
     Build {
         name: "warden-wall",
@@ -736,6 +736,130 @@ pub const BUILDS: &[Build] = &[
             "take_fire",
             "brand",
             "avalanche",
+        ],
+    },
+    Build {
+        name: "emberwright-kiln",
+        class: "emberwright",
+        level: 60,
+        branches: ["kiln", "frost_ink"],
+        learn: &[
+            ("cinderling", 5),
+            ("cinderling+", 1),
+            ("cinderling:b", 1),
+            ("kindling", 3),
+            ("emberbolt", 5),
+            ("emberbolt+", 1),
+            ("flamewreath", 5),
+            ("flamewreath+", 1),
+            ("innerfire", 3),
+            ("kiln_ash", 1),
+            ("kiln_draft", 1),
+            ("inkfall", 5),
+            ("inkfall+", 1),
+            ("inkfall:a", 1),
+            ("vent", 5),
+            ("vent+", 1),
+            ("vent:a", 1),
+            ("crackle_glaze", 5),
+            ("crackle_glaze+", 1),
+            ("firestorm", 5),
+            ("firestorm+", 1),
+            ("firestorm:a", 1),
+            ("ashfall", 3),
+            ("elementalist", 3),
+            ("conflagration", 1),
+        ],
+        bar: [
+            "cinderling",
+            "flamewreath",
+            "crackle_glaze",
+            "inkfall",
+            "vent",
+            "firestorm",
+        ],
+    },
+    Build {
+        name: "emberwright-frost",
+        class: "emberwright",
+        level: 60,
+        branches: ["frost_ink", "storm_nib"],
+        learn: &[
+            ("frostshard", 5),
+            ("frostshard+", 1),
+            ("frostshard:a", 1),
+            ("rimecraft", 3),
+            ("emberbolt", 5),
+            ("emberbolt+", 1),
+            ("icelance", 5),
+            ("icelance+", 1),
+            ("icelance:b", 1),
+            ("frost_pendulum", 1),
+            ("frost_shard_edge", 1),
+            ("hammer_tap", 5),
+            ("hammer_tap+", 1),
+            ("hammer_tap:a", 1),
+            ("deepwell", 3),
+            ("warding", 3),
+            ("galestep", 5),
+            ("galestep+", 1),
+            ("quickening", 3),
+            ("rimereader", 3),
+            ("deepfreeze", 5),
+            ("deepfreeze+", 1),
+            ("deepfreeze:a", 1),
+            ("elementalist", 3),
+            ("shatter", 1),
+        ],
+        bar: [
+            "frostshard",
+            "emberbolt",
+            "icelance",
+            "galestep",
+            "hammer_tap",
+            "deepfreeze",
+        ],
+    },
+    Build {
+        name: "emberwright-storm",
+        class: "emberwright",
+        level: 60,
+        branches: ["storm_nib", "kiln"],
+        learn: &[
+            ("spark", 5),
+            ("spark+", 1),
+            ("spark:a", 1),
+            ("livewire", 3),
+            ("emberbolt", 3),
+            ("chainlightning", 5),
+            ("chainlightning+", 1),
+            ("chainlightning:a", 1),
+            ("set_nib", 5),
+            ("set_nib+", 1),
+            ("set_nib:a", 1),
+            ("stormcraft", 3),
+            ("storm_ink", 1),
+            ("storm_circuit", 1),
+            ("back_to_nib", 5),
+            ("back_to_nib+", 1),
+            ("stormring", 5),
+            ("stormring+", 1),
+            ("stormring:a", 1),
+            ("conduit", 3),
+            ("glassmind", 3),
+            ("stormcall", 5),
+            ("stormcall+", 1),
+            ("stormcall:a", 1),
+            ("elementalist", 3),
+            ("livingstorm", 1),
+        ],
+        bar: [
+            "spark",
+            "set_nib",
+            "back_to_nib",
+            "chainlightning",
+            "stormring",
+            "stormcall",
         ],
     },
     Build {
@@ -955,11 +1079,14 @@ mod tests {
     }
 
     fn one_hero() -> (ZoneWorld, u16) {
-        hero_of(ClassId(0))
+        hero_of("warden")
     }
 
-    fn hero_of(class: ClassId) -> (ZoneWorld, u16) {
+    fn hero_of(class: &str) -> (ZoneWorld, u16) {
         let db = &content().db;
+        let Some(class) = db.classes.find(class) else {
+            panic!("no class {class}");
+        };
         let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, -1);
         let (x, z) = zones::walkable_near(&t, 0.0, 0.0);
         let config = ZoneConfig {
@@ -970,6 +1097,7 @@ mod tests {
             panic!("a world");
         };
         let mut uid = 1;
+        let class = ClassId(class as u16);
         let sheet = CharacterSheet::new_starter(db, class, &mut Pcg32::new(3, 1), &mut uid);
         let Some(a) = w.join_avatar(&sheet, x, z) else {
             panic!("room for one");
@@ -1010,10 +1138,7 @@ mod tests {
     #[test]
     fn every_build_is_legal_and_spends_all_its_points() {
         for b in BUILDS {
-            let Some(class) = content().db.classes.find(b.class) else {
-                panic!("no class {}", b.class);
-            };
-            let (mut w, a) = hero_of(ClassId(class as u16));
+            let (mut w, a) = hero_of(b.class);
             let i = usize::from(a);
             let Some(build) = DebugName::new(b.name) else {
                 panic!("{} is too long a name", b.name);

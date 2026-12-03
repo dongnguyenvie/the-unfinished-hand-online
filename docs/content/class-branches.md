@@ -4,8 +4,8 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built") and the **Warden** and the **Glossator** have their
-three branches in the game ("The Warden as built", "The Glossator as built"). The other classes have none yet:
+**State:** the branch layer is built (below, "The branch layer as built") and the **Warden**, the **Emberwright** and the
+**Glossator** have their three branches in the game (each class's "as built" section). The other classes have none yet:
 [classes.md](classes.md) is how they play today. Every number in their sections is a first guess, until `class_dps` has a
 rotation for each branch; the built classes' are in [balance.md](balance.md).
 
@@ -264,6 +264,37 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 
 **Skills:** 17 old, none cut, 6 new = 23. **Keys:** `overflow` merges into Living Storm.
 
+### The Emberwright as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Flame Wreath, Ice Lance and Chain Lightning.
+- **Spark** is in the trunk and is the Storm-Nib's basic, so its 5 Heat is for the whole class, not that branch alone.
+- **Beats:** Frost Shard and Gale Step never count as a beat for Permafrost. A fire Gale Step across an own Frost Rule counts
+  one change of element, and stops one short of the Freeze.
+- **Permafrost:** the third change Freezes what that cast hits for 2 s (bosses 0.7 s); players are not Frozen.
+- **Vent:** the Frost-Ink's bonus for vented Heat goes to the next cast of another element.
+- **Cinderling:** each ember passes through one foe. Wide Spark is six embers in a half circle; Single Coal does not pass
+  through.
+- **Hammer-Tap** is a wide sweep for up to 6 foes, not a narrow blow on 5: with a narrow arc the branch fell under the band
+  against packs. Line-Break strikes beside Frost Rules up to 12 m away. A Frozen foe it eats (Clean Break) readies every fire
+  core skill on the bar.
+- **Quench** (Ice Lance) takes 1.5 s off every fire skill that is not an ultimate, and a lance after frost deals 30 % less.
+  **Rime Beam** slows by 30 % along its cold line.
+- **Frost Rule:** Snap Frost Stuns players for at most 0.6 s. **Rime Edge** (Frost Shard's passive line) counts a Slowed foe
+  as well as a Chilled one.
+- **Storm-Nib:** Living Storm took in the old key `overflow`. Anchor Pin makes Ruled Bolt count as standing still within
+  3 m of a nib.
+- **Players:** the skills of the branches and of the trunk reach players, beams and bursting barriers included, except Chain
+  Lightning (a chain jumps between monsters only) and Cauterize. One blow of such a skill takes at most 40 % of a player's
+  life ([mmo.md §15.13](../specs/mmo.md)).
+- **Passives:** two small new ones a branch. Kiln: Kiln Draft, Thick Ash. Frost-Ink: Pendulum, Rime Edge. Storm-Nib: Rod
+  Resonance, Grounded Nib.
+- **Balance** moved several first guesses, Flame Wreath's coefficient most (1.1 to 0.4): see [balance.md](balance.md).
+- **Old saves:** the Emberwright's tree version is 7, as the Warden's.
+- **Not drawn yet:** nibs and Frost Rules are drawn as the fire lines of the branch layer; the new skills use existing icons,
+  effects and sounds.
+
 ## Strider — Du Hiệp (Breath / Hơi Sức)
 
 **Trunk:** `quickshot` Bắn Nhanh / Quick Shot, `arrowfan` Quạt Tên / Arrow Fan, `tumble` Lộn Nhào / Tumble, `huntersmark` Dấu Thợ Săn / Hunter's Mark (kept).
@@ -507,7 +538,8 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Redline** is a strike on one foe (a `blast` with `targets` 1) in place of the chain, so that it can reach players.
 - **Circle It** no longer Marks. The Proofreader adds to its damage, and Close Reading and the mastery node Circled Twice are
   for injured foes.
-- **Hand It Back:** Final Grade is twice the dash's own damage (2.4 weapon damage at rank 1 before the number pass).
+- **Hand It Back:** Final Grade is 2.4 times the dash's own damage (240 % weapon damage at rank 1). **Circle It's** ring is
+  3.8 paces, Double Circle's two are 2.5.
 - **Words** turn Night, Fire, Iron on their own ink: a basic attack does not turn them back. Write a Word's Gentle Ink mends at
   0.46 of its own damage, about half a Word of Mending.
 - **Drawn Over's** swordsman and The First Draft's army stay temporary under Pentimento, and the army reserves no ink: else
@@ -523,9 +555,10 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 
 P1 to P4 and P6 are built, and the Warden uses them ([mmo.md §15.14](../specs/mmo.md)); the relay of P4 and the burst on break
 of P6 came after ([§15.15](../specs/mmo.md)). Of P5 the server has the run resource, standing still, the loaded shot, the
-returning missile, openings and the dash through ([§15.16](../specs/mmo.md)) and casting on the run; what the eyes see is not
-in it. P7 is built too, and no skill uses it yet. Of P8 the companion modes and the Sketch button are built
-([§15.17](../specs/mmo.md)); the soldier formations came separately. The others come with the first class that uses them.
+returning missile, openings and the dash through ([§15.16](../specs/mmo.md)) and casting on the run, and the client marks the
+openings, signs the loaded shot and draws the missile's way back; the skills' own effects and icons are not in it. P7 is
+built too, with its lines drawn, and no skill uses it yet. Of P8 the companion modes and the Sketch button are built ([§15.17](../specs/mmo.md));
+the soldier formations came separately. The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |
 | --- | --- | --- | --- |

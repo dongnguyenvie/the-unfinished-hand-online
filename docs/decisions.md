@@ -18,6 +18,77 @@ built").
   ([balance.md](content/balance.md)): Blot, the Red-Pen's cuts and splashes, the Words and the soldiers' weapon share (also
   the Rough Sketch aspect's soldiers).
 
+## Class branches, the Emberwright (2026-12-04)
+
+Part of issue 403: the Emberwright's three branches as content
+([class-branches.md](content/class-branches.md#the-emberwright-as-built) has what differs from the design).
+
+- **Ruled Bolt "counts as standing still beside a nib" is one parameter** (`stillRod`, with `stillFor`), read where the
+  standing is read, in place of a changed fork.
+- **A fire dash across an own Frost Rule is one change of element** for Permafrost and stops one short of the Freeze: the
+  third change must be a cast, or the Freeze would have nothing to land on.
+- **Spark's Heat is a trunk number.** A basic that is both in the trunk and a branch's first has one set of parameters.
+- **Hammer-Tap sweeps wide.** As a narrow blow on 5 the branch could not reach the pack band without a coefficient that
+  broke the fight with one foe.
+- **Flame Wreath hits far less** (1.1 to 0.4): with a rotation that casts it beside the pack it ended packs at once. The
+  other numbers moved are in [balance.md](content/balance.md).
+- **The class plans of the balance tests max the trunk skills off their bar,** or the tree's gates would drop skills of the
+  plan when the branch is joined; both tests now fail if the bar lost one.
+- **The Warden's end-to-end flow is shared** (`scripts/e2e/lib/class-branches.mjs`); each class's flow is its rows.
+
+## Tether lines in the client (2026-12-04)
+
+Part of issue 403, the client half of P7 ([client.md §10.5](specs/client.md)). No shipped skill raises a line yet.
+
+- **The lines are quads of the effect pass**, as drop beams are. The fire lines and cords of placed marks are decals on the
+  ground of the same pass; a tether runs at chest height, so its pieces are axis quads. No program and no draw call of its own.
+- **The client guesses that a line snapped**: event 51 gives no reason for a cut. One cut before its time with both ends alive
+  flicks, so a line given up (a recast, an empty bar) flicks too. One that ran out, or whose end died, just goes.
+- **Two more shapes in the effect shader cost some link time on Windows.** Linked alone on an AMD 780M under Direct3D 11, five
+  fresh browsers each: median 4.5 s without them and 5.4 s with them, the ranges overlapping (3.7 to 7.2 s, 4.9 to 9.1 s). It
+  is part of the cold start there; measured before the Warden's and the openings' shapes joined, and not on Metal or a phone.
+- **The sag shows the distance, not the dragged length**, which the wire does not carry: slack under 0.66 of the breaking length,
+  taut past it. On a shared line that is about where it stops splitting (4 of 6 m).
+
+## Class branches, companion orders on screen (2026-12-04)
+
+Part of issue 403 ([mmo.md §15.17](specs/mmo.md)).
+
+- **The ram's lane is drawn from the cast event**, not from a new event: the beast, the target and the hit delay are on the
+  client already, and the lane's length and width are the skill's. A fork that changed them would not show.
+- **Three spare bits tell the owner what its build does** (one life, great beast, nothing may be drawn). The client could
+  guess them from equal life fractions and timers, and would guess wrong.
+- **The time left closed in is the resource over the drain.** It counts no regeneration, so it errs on the short side.
+- **The great beast is drawn at its base `greatSize`**, from the content, as the flag says only that it is one.
+
+## Openings on the screen (2026-12-04)
+
+Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).
+
+- **A returning missile needed one event.** Avatar missiles are drawn from the cast alone, and a client cannot work out
+  when one turns, where it is then or where the caster stood: forks and a caster's own standing decide that. The server
+  says it once a turn, 22 bytes.
+- **The way back is a plain arrow.** The Bristlehog's quill, flown backwards, read at a glance as pointing the wrong way.
+- **The mark stands on the foe, not on the ground,** where the target ring, the rank rings and the telegraphs already lie.
+- **The signs hang beside the plate on a desktop and sit on the bar on a touch page:** upright there is no room beside
+  it, and under it is the quest tracker.
+- **Where a waiting missile lies is not drawn.** The server tells only the turn.
+
+## Class branches, the Warden's mechanics as drawn (2026-12-04)
+
+Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.
+
+- **One effect program still.** Seven shapes join its switch, as every effect does: a program of its own for each would cost older iPhones the GPU
+  memory issue 398 was about.
+- **A tally stands beside the head, not over it.** Damage numbers rise over it, and a player has a name plate there.
+- **The writer of Debt on you is marked in the world, the count is also in the HUD.** The mark says whom to run from; the list works when the writer is
+  off the screen. On a phone the list has no strokes: with them a name did not fit beside the target's plate.
+- **Whose line it is, is the client's guess.** The wire names the owner, not whether they can hurt the hero. Duel, PK state, the colour of the name and
+  who struck the hero lately decide it. Wrong at worst for the first blow.
+- **What a blow or a payout was worth is read from the events and the owner message**, so the wire has nothing new.
+- **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
+  yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
+
 ## Class branches, companion orders (2026-12-04)
 
 Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.

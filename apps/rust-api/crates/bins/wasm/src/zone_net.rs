@@ -26,6 +26,7 @@ use rb_sim_netcode::{
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
 use rb_sim_world::zone::systems::flood::INK_CHESTS_MAX;
+use rb_sim_world::zone::systems::openings::SEEN as OPENINGS_SEEN;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
 use rb_sim_world::zone::systems::tally::TALLY_SLOTS;
@@ -95,8 +96,10 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// is away), then the ink flood here (§14.11): `[end tick (0: none), ink | opened << 16 |
 /// chests << 24]` and per chest `[x | z << 16]` (half metres, signed), then the tally (§15.14): its own
 /// entries and those on the avatar, `[own | on it << 8]` how many, then a word each, `[wire id | count
-/// << 16 | kinds << 24 | fading << 31]`.
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
+/// << 16 | kinds << 24 | fading << 31]`, then the openings (§15.16): `[foes | loaded shot << 8]` and a
+/// word a foe, its wire id.
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_OPENINGS + 1 + OPENINGS_SEEN as u32;
+const ZONE_OWNER_OPENINGS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
 const ZONE_OWNER_TALLY: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
 const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
 const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
@@ -383,6 +386,12 @@ impl ZoneSim {
                 | (u32::from(e.count) << 16)
                 | (u32::from(e.kinds) << 24)
                 | (u32::from(e.fading) << 31);
+        }
+        let n = &o.openings;
+        let w = &mut self.owner[ZONE_OWNER_OPENINGS as usize..];
+        w[0] = u32::from(n.len) | (u32::from(n.loaded) << 8);
+        for (out, &id) in w[1..].iter_mut().zip(&n.foes) {
+            *out = u32::from(id);
         }
     }
 

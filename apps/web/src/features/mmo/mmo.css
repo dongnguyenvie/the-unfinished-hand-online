@@ -334,6 +334,51 @@ body.contrast .chat-bubble::after {
   border-width: 2px;
 }
 
+/* Who wrote Debt on the player (debt-ui.tsx). */
+#debts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  justify-self: start;
+  width: fit-content;
+  padding: 4px 12px 5px 8px;
+  border-color: var(--red-ink);
+  pointer-events: none;
+}
+#debts > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  line-height: 1.1;
+}
+#debts svg {
+  height: 18px;
+  fill: none;
+  stroke: var(--red-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+#debts b {
+  min-width: 18px;
+  font-size: 17px;
+  color: var(--red-ink);
+  text-align: center;
+}
+#debts .five svg {
+  stroke-width: 3;
+}
+#debts .ten b {
+  border: 2px solid var(--red-ink);
+  border-radius: 50%;
+}
+#debts .fading {
+  opacity: 0.75;
+}
+#debts .fading svg {
+  stroke-dasharray: 4 3;
+}
+
 /* The party frame (social-ui.tsx PartyFrame, client.md §11.1): on screen whenever the hero is in a party, a party of
    one too. A header (the count, a leader star, an invite badge, the ⋯ of the player's own actions), a row per other
    member, and the hint with Invite while alone. */
@@ -1924,6 +1969,32 @@ body.touch #hotbar .slot .cost {
   transform: translateX(-50%);
   border: 1.2px solid var(--pen);
 }
+/* A companion order's badge (the pack out or in, the roster drawn): across the slot's lower edge, above the cost. */
+.slot .order-tag {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: var(--paper);
+  border: 1.2px solid var(--pen);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.slot .order-tag.is-out {
+  background: #d3e6f2;
+}
+.slot .order-tag.is-in {
+  background: #ffe08f;
+  font-weight: 700;
+}
+body:not(.touch) #hotbar .slot .order-tag {
+  top: auto;
+  bottom: -7px;
+}
 .slot.ready {
   animation: slot-ready 0.5s ease-out;
 }
@@ -2088,7 +2159,33 @@ body.touch #hotbar .slot .cost {
 }
 .sketch-roster {
   flex: none;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 4px;
+  padding: 4px 8px 6px;
+  background: var(--paper);
+  border: 1.2px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.sketch-roster .picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.sketch-roster select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  padding: 2px 4px 3px;
+  text-overflow: ellipsis;
+}
+body.touch .sketch-roster select {
+  min-height: 44px;
 }
 .mmo-signs {
   position: fixed;
@@ -2399,6 +2496,40 @@ body.touch #hotbar .slot .cost {
 }
 .mmo-pet .bar.hp i {
   background: #8cb44e;
+}
+/* A great beast's plate: a companion's green life under its name, a little wider than a hero's. */
+.np.beast .mini {
+  width: 72px;
+}
+.np.beast .mini i {
+  background: #8cb44e;
+}
+/* The pack's stance over the frames, and the one bar of a pack that shares its life. */
+.mmo-pet-stance {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+.mmo-pet-stance.in {
+  font-weight: 700;
+}
+.mmo-pet.pack .who {
+  flex-wrap: wrap;
+}
+.mmo-pet.pack .bar {
+  height: 10px;
+}
+/* The wait of a fallen pack, or of a beast that took the blow, is the news: only the rest of its frame fades. */
+.mmo-member.mmo-pet.pack.away {
+  opacity: 1;
+}
+.mmo-pet.pack.away .who > :first-child,
+.mmo-pet.pack.away .bar {
+  opacity: 0.55;
+}
+.mmo-pet.pack.away .who > .dim {
+  color: var(--ink);
 }
 /* The story companion's frame (companion-ui.tsx) is one button that opens its sheet. */
 #companion {
@@ -3792,6 +3923,30 @@ body.touch #tracker .mmo-tracker-line {
   }
 }
 
+body.touch #debts {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 8px;
+  max-width: 118px;
+  padding: 2px 8px 3px 6px;
+}
+/* The strokes stand over the writer's head; here the number and the name have the room. */
+body.touch #debts svg {
+  display: none;
+}
+body.touch #debts > div {
+  min-width: 0;
+  gap: 5px;
+  font-size: 13px;
+}
+body.touch #debts span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch #debts .fading b {
+  border-bottom: 2px dashed var(--red-ink);
+}
 /* Party and pet frames: under the menu row, the tracker after them. */
 body.touch #party,
 body.touch #pets,
@@ -3870,8 +4025,34 @@ body.touch #pets:has(.mmo-pet:not(.empty) ~ .mmo-pet:not(.empty)) .mmo-pet.away 
 body.touch #pets .mmo-pet .bar {
   height: 5px;
 }
+body.touch .mmo-pet-stance {
+  flex: 0 0 100%;
+  font-size: 12px;
+  line-height: 14px;
+}
+body.touch #pets .mmo-pet.pack {
+  flex: 1 0 100%;
+}
+/* The one frame keeps its second line, the names or the wait, on a line of its own that wraps. */
+body.touch #pets .mmo-pet.pack .who {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+body.touch #pets .mmo-pet.pack .who > .dim,
+body.touch #pets .mmo-pet.pack.away .who > .dim {
+  display: block;
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+}
+body.touch #pets .mmo-pet.pack.away > .bar {
+  opacity: 1;
+}
 body.touch #pets .mmo-pet.away > * {
   opacity: 0.55;
+}
+body.touch #pets .mmo-pet.pack.away > .who {
+  opacity: 1;
 }
 /* A free slot says so only while no companion is out, and once. */
 body.touch #pets:has(.mmo-pet:not(.empty)) .mmo-pet.empty,
@@ -4426,7 +4607,7 @@ body.touch .overlay.menu .btn {
     display: contents;
   }
   body.touch.hud-compact #status #pname,
-  body.touch.hud-compact #status .meter > :not(.bar, b) {
+  body.touch.hud-compact #status .meter > :not(.bar, b, .res-signs) {
     display: none;
   }
   body.touch.hud-compact #status .meter {
@@ -5495,7 +5676,7 @@ body.touch .scrim > .panel .mmo-install-done {
     display: contents;
   }
   body.touch.upright #status #pname,
-  body.touch.upright #status .meter > :not(.bar, b) {
+  body.touch.upright #status .meter > :not(.bar, b, .res-signs) {
     display: none;
   }
   body.touch.upright #status .meter {
@@ -6337,6 +6518,54 @@ body.touch .scrim > .panel .mmo-install-done {
   #status .bar.res.over {
     animation: none;
   }
+}
+
+/* The signs of a branch's states by the resource bar (mmo.md §15.16): the openings the hero could take now, with their
+   number, and a shot loaded and waiting. On a desktop they hang off the plate's side at the bar's height; on a touch
+   page, where the plate has no room beside it, they sit small on the bar's right end. Nothing else moves for them. */
+#status .meter:has(> .res-signs) {
+  position: relative;
+}
+#status .res-signs {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  display: flex;
+  gap: 4px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+#status .res-signs .sign {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px;
+  border: 1.6px solid var(--pen);
+  border-radius: 7px 9px 6px 10px;
+  background: var(--paper);
+  color: var(--pen);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+#status .res-signs .sign .ico {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+body.touch #status .res-signs {
+  left: auto;
+  right: -3px;
+  gap: 2px;
+}
+body.touch #status .res-signs .sign {
+  padding: 0 3px;
+  font-size: 12px;
+}
+body.touch #status .res-signs .sign .ico {
+  width: 15px;
+  height: 15px;
 }
 
 /* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers

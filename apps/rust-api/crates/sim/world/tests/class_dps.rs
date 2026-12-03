@@ -27,7 +27,7 @@ use std::fmt::Write as _;
 mod class_plans;
 
 use class_plans::{
-    Foe, Mind, PLANS, Plan, class_id, db, hero, open_ground, pick, room_for, seat, skill_id,
+    Foe, Mind, PLANS, Plan, check_bar, class_id, db, hero, open_ground, pick, room_for, skill_id,
     terrain,
 };
 use rb_sim_content::combat::PetPool;
@@ -137,8 +137,9 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
     let sheet = hero(plan, level, 1000 + u64::from(level) + roll * 7919);
     let (x, z) = open_ground();
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
-    let a = seat(&mut w, plan, &sheet, x, z);
+    let a = w.join_avatar(&sheet, x, z).unwrap();
     let ai = usize::from(a);
+    check_bar(&w, a, plan);
     sketch_companions(&mut w, plan, a);
     let cragling = MonsterId(db().monsters.find("cragling").unwrap() as u16);
 

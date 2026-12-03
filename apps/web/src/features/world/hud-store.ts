@@ -24,6 +24,16 @@ export interface SlotDef {
 
 export const SLOT_COUNT = 8;
 
+/** A short badge on a skill slot (companion orders, mmo.md §15.17): the pack fanned out or closed in, or how many of
+ *  a roster are drawn. Built once by whoever writes it. */
+export interface SlotTag {
+  text: string;
+  tone: 'out' | 'in' | 'count';
+}
+
+/** No badge. */
+export const SLOT_TAG_NONE: SlotTag = { text: '', tone: 'count' };
+
 export const hud = {
   screen: signal<Screen>('title'),
   name: signal(''),
@@ -46,6 +56,10 @@ export const hud = {
   resTitles: signal<readonly [string, string, string]>(['', '', '']),
   /** The overflow status's name, shown in place of the numbers while it lasts. */
   resHotName: signal(''),
+  /** Signs beside the resource bar (`features/mmo/opening-signs.ts`): the openings the hero could take now, and
+   *  whether a shot loaded by running waits to be fired. */
+  resOpenings: signal(0),
+  resLoaded: signal(false),
   /** 0..1, two decimals. */
   xp: signal(0),
   low: signal(false),
@@ -75,6 +89,8 @@ export const hud = {
   ready: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   /** Per slot: a combo or upgrade proc to point at. */
   proc: Array.from({ length: SLOT_COUNT }, () => signal(false)),
+  /** Per slot its badge. */
+  tag: Array.from({ length: SLOT_COUNT }, () => signal<SlotTag>(SLOT_TAG_NONE)),
   /** Briefly pressed (key or click), for the pressed look. */
   fired: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   toast: signal<Toast | null>(null),

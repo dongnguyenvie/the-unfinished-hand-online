@@ -13,6 +13,7 @@ use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::damage::StatusInstance;
 use crate::zone::state::{AiState, MonsterRef, NONE};
+use crate::zone::systems::ember;
 use crate::zone::systems::glyphs::{self, Pen, Word, Wording};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
@@ -51,6 +52,8 @@ const SHOT_CHAIN_RANGE: f32 = 6.0;
 const CHAIN_SEEK: f32 = 4.0;
 /// Most foes `pctPerFoe` counts.
 const TAUNT_BARRIER_FOES: usize = 5;
+/// How far to each side of a split missile its two new ones leave, in radians.
+const SPLIT_TURN: f32 = 0.5;
 /// Most frozen foes `barrierPerFoe` counts.
 const FROZEN_BARRIER_FOES: usize = 5;
 /// Most foes an `onFoes` blast spreads its strikes over: the nearest.
@@ -420,6 +423,13 @@ pub(crate) enum PendingKind {
     Triangle,
     /// A Barrier that broke bursts ([`shell::burst`]).
     Burst,
+    /// A missile that passed through a Frozen foe splits (`frozenSplit`).
+    Split {
+        at: (f32, f32),
+        dir: (f32, f32),
+        foe: u16,
+        mult: f32,
+    },
     /// A mark laid again under a foe is armed ([`placed::catch`]).
     Catch {
         mark: u16,
@@ -661,6 +671,12 @@ pub(crate) fn hit(
     }
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
+    };
+    // `consumeChill`: what the blow eats goes first.
+    let mult = if plain {
+        mult
+    } else {
+        mult * ember::eat_monster(w, ctx, m)
     };
     // `heldCut` reads the foe before the blow.
     if !plain {
@@ -967,9 +983,14 @@ pub(crate) fn hit_player(
     } else {
         tally::Finish::NONE
     };
+    let eaten = if plain {
+        1.0
+    } else {
+        ember::eat_avatar(w, ctx, b)
+    };
     let struck_in = openings::blow(w, ctx, tally::Debtor::Avatar(b as u16));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult * finish.mul;
+    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult * finish.mul * eaten;
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
     let tags = cast_tags(def, ctx.element, &mut tags);
     let most = riders::blow_max(w, b, def);
@@ -2050,6 +2071,32 @@ fn launch(
     push(&mut s.shots, MAX_SHOTS, &mut s.dropped, shot);
 }
 
+/// The two missiles of a `frozenSplit`, to the sides of the one that went on. They split no
+/// more and pass the foe they came out of.
+fn split_shot(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    at: (f32, f32),
+    dir: (f32, f32),
+    foe: u16,
+    mult: f32,
+) {
+    let mut side = *ctx;
+    side.params.set(w.skills.keys.frozen_split, 0.0);
+    let len = sqrt(len2(dir.0, dir.1)).max(1.0e-3);
+    let (x, z) = (dir.0 / len, dir.1 / len);
+    for turn in [-SPLIT_TURN, SPLIT_TURN] {
+        let (s, c) = sin_cos(turn);
+        let had = w.skills.shots.len();
+        launch(w, &side, at, (x * c - z * s, z * c + x * s), mult, None);
+        if w.skills.shots.len() > had
+            && let Some(shot) = w.skills.shots.last_mut()
+        {
+            shot.hit.insert(usize::from(foe));
+        }
+    }
+}
+
 fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
@@ -2197,12 +2244,29 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let on_self = def.targeting == Targeting::Own;
     // `line`: the circles fall one `line` apart from the caster toward the aim.
     let line = ctx.val(k.line);
-    // `onFoes`: the circles fall on the foes within `scatter`, in turn from the nearest.
+    // `onFoes`: the circles fall on the foes within `scatter`, in turn from the nearest. With
+    // `onAim`, from the aim and not the caster.
     let seeks = ctx.val(k.on_foes) > 0.0;
+    let on_aim = ctx.val(k.on_aim) > 0.0;
     let (foes, n) = if seeks {
-        nearest_foes(w, ctx.owner, mv.x, mv.z, scatter)
+        let (x, z) = if on_aim {
+            (ctx.aim.x, ctx.aim.z)
+        } else {
+            (mv.x, mv.z)
+        };
+        nearest_foes(w, ctx.owner, x, z, scatter)
     } else {
         ([0; STRUCK_FOES], 0)
+    };
+    // `repeatMult`: a circle with no foe of its own, on one that has a circle, is this share.
+    let repeat = ctx.val(k.repeat_mult);
+    // `atFeet`: under the caster. `hotAround`: while Overheated, around the caster.
+    let at_feet = ctx.val(k.at_feet) > 0.0;
+    let around = ctx.val(k.hot_around);
+    let around = if w.avatars.life[ctx.owner as usize].overflow > 0.0 && !on_aim {
+        around
+    } else {
+        0.0
     };
     // `rodStrikes`: the first circles fall on the caster's rods.
     let (pins, pinned) = rods::strikes(w, ctx);
@@ -2216,7 +2280,14 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         let (mut x, mut z) = if line > 0.0 {
             let d = line * (i + 1) as f32;
             (mv.x + ctx.aim.dir_x * d, mv.z + ctx.aim.dir_z * d)
-        } else if on_self {
+        } else if around > 0.0 {
+            let (s, c) = sin_cos(TAU * i as f32 / count as f32);
+            let (dx, dz) = (ctx.aim.dir_x, ctx.aim.dir_z);
+            (
+                mv.x + (dx * c - dz * s) * around,
+                mv.z + (dz * c + dx * s) * around,
+            )
+        } else if on_self || at_feet {
             (mv.x, mv.z)
         } else {
             (ctx.aim.x, ctx.aim.z)
@@ -2247,7 +2318,11 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
                 r,
                 t: 0.0,
                 delay: ctx.or(k.delay, 0.5) + ctx.val(k.stagger) * i as f32,
-                mult: 1.0,
+                mult: if repeat > 0.0 && n > 0 && i as usize >= n {
+                    repeat
+                } else {
+                    1.0
+                },
                 echo: ctx.val(k.echo) != 0.0,
                 seeks: seeks && pin.is_none(),
                 prey,
@@ -2268,8 +2343,13 @@ fn retarget(w: &ZoneWorld, b: &mut Blast) {
         .map(|t| t.slot as usize)
         .or_else(|| {
             let mv = w.avatars.mv[usize::from(a)];
+            let (x, z) = if b.ctx.val(w.skills.keys.on_aim) > 0.0 {
+                (b.ctx.aim.x, b.ctx.aim.z)
+            } else {
+                (mv.x, mv.z)
+            };
             let reach = b.ctx.val(w.skills.keys.scatter);
-            closest(w, a, mv.x, mv.z, |w, m, _| near(w, a, m, mv.x, mv.z, reach))
+            closest(w, a, x, z, |w, m, _| near(w, a, m, x, z, reach))
         });
     if let Some(m) = prey {
         b.x = w.monsters.pos[m].x;
@@ -3261,6 +3341,13 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
             .count();
         pct += per_foe * taunted.min(TAUNT_BARRIER_FOES) as f32;
     }
+    // `barrierPerHeld`: more for each point of resource held; `barrierAtMore` at `barrierAt`.
+    let held = w.avatars.life[a].resource;
+    pct += ctx.val(k.barrier_per_held) * held;
+    let at = ctx.val(k.barrier_at);
+    if at > 0.0 && held >= at {
+        pct *= 1.0 + ctx.val(k.barrier_at_more);
+    }
     let duration = ctx.or(k.duration, 5.0);
     if pct > 0.0 {
         combat::barrier_avatar(w, target, pct, duration);
@@ -3914,25 +4001,22 @@ fn burn_beam(w: &mut ZoneWorld, ctx: &CastCtx) {
             }
             hit(w, ctx, m, k.coef, 1.0, Some(from), false);
         }
-        // Only a beam with `players` reaches them.
-        if !riders::on(w, ctx) {
+        // A beam whose row has `players` strikes them too. A `beam` that only lays lines
+        // reaches them by its lines.
+        if !def.players || (def.behavior == Behavior::Beam && ctx.val(k.line_dur) > 0.0) {
             continue;
         }
         for b in 0..w.avatars.used.len() {
-            if b == a || !w.avatars.used[b] || w.avatars.life[b].dead {
-                continue;
-            }
             let p = w.avatars.mv[b];
             let (rx, rz) = (p.x - from.0, p.z - from.1);
             let along = rx * dx + rz * dz;
-            if along < -AVATAR_RADIUS
-                || along > length + AVATAR_RADIUS
-                || (rx * dz - rz * dx).abs() > width + AVATAR_RADIUS
-                || !pvp::can_damage(w, a, b)
+            if along >= -AVATAR_RADIUS
+                && along <= length + AVATAR_RADIUS
+                && (rx * dz - rz * dx).abs() <= width + AVATAR_RADIUS
+                && avatar_near(w, a, b, p.x, p.z, 1.0)
             {
-                continue;
+                hit_player(w, ctx, b, k.coef, 1.0, false);
             }
-            hit_player(w, ctx, b, k.coef, 1.0, false);
         }
     }
     // `rodFork`: a beam that touches a rod forks to the other.
@@ -4000,6 +4084,7 @@ fn run_pending(w: &mut ZoneWorld) {
             PendingKind::Rime { left } => rime(w, &p.ctx, left),
             PendingKind::Triangle => rods::triangle(w, &p.ctx),
             PendingKind::Burst => shell::burst(w, &p.ctx),
+            PendingKind::Split { at, dir, foe, mult } => split_shot(w, &p.ctx, at, dir, foe, mult),
             PendingKind::Catch { mark, seq, foe } => placed::catch(w, mark, seq, foe),
         }
     }
@@ -4026,7 +4111,17 @@ fn shot_hit(w: &mut ZoneWorld, shot: &Shot, m: usize) {
     let from = (shot.x - shot.vx * 0.05, shot.z - shot.vz * 0.05);
     // What the foe held before this blow decides a burst that has a condition.
     let armed = burst_armed(w, &ctx, m);
+    let splits = !shot.plain && ember::splits(w, &ctx, m);
     hit(w, &ctx, m, k.coef, shot.mult, Some(from), shot.plain);
+    if splits {
+        let kind = PendingKind::Split {
+            at: (shot.x, shot.z),
+            dir: (shot.vx, shot.vz),
+            foe: m as u16,
+            mult: shot.mult,
+        };
+        later(w, 0.0, &ctx, kind);
+    }
     if shot.plain {
         return;
     }
