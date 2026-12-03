@@ -349,6 +349,16 @@ async function cost(view: any, ids: string[], _crowd: unknown, sync: () => void)
     return { entities, player, target: null, hour: 12, time: 0, hurt: 0, fade: 1, paused: false };
   };
   const set = await switchOn(view, all, scene(base));
+  // `?budget=1`: a model over its budget is drawn at level 1 always, the stand-in for the lighter one to come.
+  const standIns: string[] = [];
+  if (params.get('budget') === '1')
+    for (const p of set.passes) {
+      const archetype = p.rig.archetype as string;
+      const boss = MIX.some((m) => m.id === archetype && m.rank === 2);
+      if (archetype === 'humanoid' || p.stats.triangles <= (boss ? 6000 : 3000)) continue;
+      p.level1Across = Infinity;
+      standIns.push(`${archetype} ${p.stats.triangles} -> ${p.stats.triangles1}`);
+    }
   type Path = 'ray' | 'mesh';
   const use = (p: Path): void => {
     view.frame.meshFigures = p === 'mesh' ? set : null;
@@ -436,6 +446,7 @@ async function cost(view: any, ids: string[], _crowd: unknown, sync: () => void)
       ent: [t.ent.width, t.ent.height],
     },
     rounds,
+    standIns,
     summary: out,
   };
 }

@@ -10,6 +10,8 @@
 //   --phase=cost    raymarched against meshes through the production switch (sprite cache on, as in play): a crowd of
 //                   --n=1,10,40 figures (every fourth a hero) --motion=run,stand, --rounds each: ms a whole frame, the
 //                   entity pass's GPU ms and the JS of a frame (render, CPU ms)
+//                   --budget: a creature whose level 0 is over its budget (a boss 6,000 triangles, others 3,000) is
+//                   drawn at level 1, the stand-in for a lighter model
 //   --phase=cold --path=ray|mesh   that path's cold start for the mix and the hero (with --salt): to linked, the first
 //                   draws, the longest frame while it loads (the mesh path is the switch's, files to first draw)
 //   --phase=meshonly   the figure drawn only as meshes (src/dev/mesh-only.ts): its states and screenshots (--shots=<dir>)
@@ -32,6 +34,7 @@ process.env.VITE_DEBUG_TOOLS = '1';
 const query = new URLSearchParams({ phase: args.phase ?? 'ab', graphics: args.graphics ?? 'high' });
 for (const k of ['path', 'n', 'rounds', 'salt', 'lod', 'motion', 'all']) if (args[k]) query.set(k, args[k]);
 if ('phone' in args) query.set('phone', '1');
+if ('budget' in args) query.set('budget', '1');
 
 const server = await createServer({
   root,
