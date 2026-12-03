@@ -92,6 +92,7 @@ import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
+import { EmberFx } from './ember-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -693,6 +694,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const barCd = new SlotCooldowns();
   let costsOf: readonly number[] | null = null;
   let costsBar = '';
+  const costly = new Uint8Array(6);
   const firedUntil = new Float32Array(SLOT_COUNT);
   const readyUntil = new Float32Array(SLOT_COUNT);
   const procUntil = new Float32Array(SLOT_COUNT);
@@ -704,25 +706,39 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
   const resourceBar = new ResourceBar(opts.heroClass, contentText);
   const resourceFx = new ResourceFx(opts.heroClass);
+  /** A player the hero may be hurt by, as far as the client can tell. */
+  const rivalFoe = (slot: number): boolean => {
+    const at = rivals.indexOf(slot);
+    if (at < 0) return false;
+    // Orange and red names hurt whoever is in the open, in Peace too.
+    const named = ((rivals.flags[at] as number) & (ZFLAG_AGGRESSOR | ZFLAG_RED_NAME)) !== 0;
+    return (named && ((rivals.flags[at] as number) & ZFLAG_SAFE) === 0) || (inPk() && hostile(at));
+  };
   const branchFx = new BranchFx({
     view,
     slots,
-    enemy: (slot) => {
-      const at = rivals.indexOf(slot);
-      if (at < 0) return false;
-      // Orange and red names hurt whoever is in the open, in Peace too.
-      const named = ((rivals.flags[at] as number) & (ZFLAG_AGGRESSOR | ZFLAG_RED_NAME)) !== 0;
-      return (named && ((rivals.flags[at] as number) & ZFLAG_SAFE) === 0) || (inPk() && hostile(at));
-    },
+    enemy: rivalFoe,
     name: (slot) => slotNames[slot] ?? '',
     collected: (x, y, z, n) =>
       plates.float(null, x, y, z, t('zone.float.collected', { n }), n >= 5 ? 'crit debt' : 'debt'),
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
+  const emberFx = new EmberFx(
+    {
+      view,
+      slots,
+      foes,
+      bar: barSkills,
+      enemy: rivalFoe,
+      cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+    },
+    opts.heroClass,
+  );
   const openings = new OpeningSigns(view, slots, {
     draw: (fx, hero, time) => {
       resourceFx.draw(fx, hero, time);
       branchFx.draw(hero, time);
+      emberFx.draw(hero, time);
     },
   });
   view.heldMarks = openings;
@@ -929,8 +945,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     for (let i = 0; i < 6; i++) {
       // The shown resource is rounded: within half a point the server decides.
-      (hud.dry[i] as (typeof hud.dry)[number]).value = (hud.cost[i]?.peek() ?? 0) > res + 0.5;
+      costly[i] = (hud.cost[i]?.peek() ?? 0) > res + 0.5 ? 1 : 0;
+      dim(i);
     }
+  };
+
+  /** A slot is dimmed when its skill costs more than there is, or would do nothing now. */
+  const dim = (i: number): void => {
+    (hud.dry[i] as (typeof hud.dry)[number]).value = costly[i] === 1 || emberFx.blocked(barSkills[i] ?? -1);
   };
 
   const onZoneOwner = (w: Uint32Array): void => {
@@ -1006,6 +1028,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
     openings.owner(w);
+    emberFx.own(ownId, economy.branches.peek().main, economy.tree.peek(), economy.worn.peek());
+    emberFx.owner(
+      words,
+      bitsToF32(w[ZONE_OWNER.HP_F] ?? 0),
+      maxHp,
+      bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+      currentTick,
+      serverTickHz,
+    );
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
@@ -1039,6 +1071,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           (flags & EFLAG_DOT) !== 0,
           value,
           b,
+        );
+        emberFx.struck(
+          (flags & EFLAG_FROM_MONSTER) !== 0 ? NO_AVATAR : actor,
+          other,
+          a,
+          (flags & EFLAG_DOT) !== 0,
+          value,
         );
         if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
         const ent = slots[other];
@@ -1121,6 +1160,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         economy.onOpDone(value, b);
       } else if (kind === ZEV_EVADE) {
         if (actor === ownId) resourceFx.cutShort();
+        emberFx.evade(actor);
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
         const info = content.SKILL_INFO[value];
@@ -1144,13 +1184,19 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
+          emberFx.cast(castFx, value, fork);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
       } else if (kind === ZEV_PLACED) {
-        branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
-      } else if (kind === ZEV_BLAST && branchFx.blast(actor, x, z, a, value)) {
-        // A shove or a wave: drawn whole by branch-fx.ts.
+        // Nibs and cold lines are the Emberwright's; every other mark is a fire line.
+        if (!emberFx.placed(actor, other, x, z, a, b, value, serverTickHz))
+          branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
+      } else if (
+        kind === ZEV_BLAST &&
+        (branchFx.blast(actor, x, z, a, value) || emberFx.blast(actor, x, z, a, value))
+      ) {
+        // A shove, a wave or a branch's own burst: drawn whole by branch-fx.ts or ember-fx.ts.
       } else if (kind === ZEV_BLAST) {
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
@@ -1161,7 +1207,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const to = view.world.surface(a, b) + BACK_UP;
         view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
       } else if (kind === ZEV_CHAIN) {
-        impact.chain(actor, x, z, a, b);
+        if (!emberFx.chain(actor, x, z, a, b)) impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_PET_SUMMONED) {
@@ -2359,7 +2405,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
     // Update HUD clock and cooldowns (zero allocation).
     // The large waves the next swings throw, on the Attack slot.
-    (hud.count[0] as (typeof hud.count)[number]).value = branchFx.loaded();
+    const loaded = branchFx.loaded();
+    (hud.count[0] as (typeof hud.count)[number]).value = loaded >= 0 ? loaded : emberFx.badge(barSkills[0] ?? -1);
+    for (let i = 1; i < 6; i++) (hud.count[i] as (typeof hud.count)[number]).value = emberFx.badge(barSkills[i] ?? -1);
     const hName = hourName(scene.hour);
     hud.clock.value = HOUR_TEXT[hName] ?? hName;
     for (let i = 0; i < SLOT_COUNT; i++) {
@@ -2369,7 +2417,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A sweep never reads as ready while a tick is left.
       (hud.cool[i] as (typeof hud.cool)[number]).value = left > 0 ? Math.max(0.02, quant(left, 0.02)) : 0;
       (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
-      (hud.proc[i] as (typeof hud.proc)[number]).value = scene.time < (procUntil[i] ?? 0);
+      (hud.proc[i] as (typeof hud.proc)[number]).value =
+        scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1));
+      if (i < 6) dim(i);
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }
 
@@ -2792,6 +2842,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       ownId = 0;
       resourceFx.reset();
       branchFx.reset();
+      emberFx.reset();
       openings.reset();
       tethers.clear();
       targetSlot = -1;

@@ -3,11 +3,10 @@
 import { content } from '@repo/contract';
 
 import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
-
-const PEN = '#623c1e';
-const PAPER = '#f1ebdc';
-const RED = '#d64634';
-const INK = '#4a4d94';
+import { FROST_ICONS } from './frost-icons';
+import { INK, PAPER, PEN, RED, type IconSet } from './icon-ink';
+import { KILN_ICONS } from './kiln-icons';
+import { NIB_ICONS } from './nib-icons';
 
 const ELEMENTS = [
   ELEMENT_PENCIL.physical,
@@ -18,7 +17,11 @@ const ELEMENTS = [
   ELEMENT_PENCIL.shadow,
 ] as const;
 
-const OWN: Record<string, (c: string) => string> = {
+const OWN: IconSet = {
+  // The Emberwright's branches.
+  ...KILN_ICONS,
+  ...FROST_ICONS,
+  ...NIB_ICONS,
   // Warden
   brandblade: (c) =>
     `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
@@ -187,8 +190,16 @@ export function skillIcon(skill: number): string {
   return rowIcon(content.SKILL_KEYS[skill], info?.[0] ?? 'slash', skillColor(skill));
 }
 
+/** The pencil a branch's own icon is filled with, for those that are of an element. */
+const BRANCH_PENCIL: Readonly<Record<string, string>> = {
+  branch_cinder: ELEMENT_PENCIL.fire,
+  branch_kiln: ELEMENT_PENCIL.fire,
+  branch_frost: ELEMENT_PENCIL.frost,
+  branch_nib: ELEMENT_PENCIL.storm,
+};
+
 /** The icon of a class branch by its content key, or '' for one without. */
 export function branchIcon(key: string): string {
   const name = Object.keys(OWN).find((n) => n.startsWith('branch_') && key.includes(n.slice('branch_'.length)));
-  return name ? namedIcon(name, name === 'branch_cinder' ? ELEMENT_PENCIL.fire : ELEMENT_PENCIL.physical) : '';
+  return name ? namedIcon(name, BRANCH_PENCIL[name] ?? ELEMENT_PENCIL.physical) : '';
 }

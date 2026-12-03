@@ -379,6 +379,150 @@ body.contrast .chat-bubble::after {
   stroke-dasharray: 4 3;
 }
 
+/* The Emberwright's plate (ember-ui.tsx): what its branch has to be read in a fight. */
+#ember {
+  display: grid;
+  gap: 3px;
+  justify-self: start;
+  width: fit-content;
+  max-width: 226px;
+  padding: 4px 12px 5px 9px;
+  border-color: var(--pen);
+  pointer-events: none;
+}
+#ember h4 {
+  margin: 0;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.1;
+  color: var(--dim);
+}
+#ember p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.15;
+}
+#ember .gain {
+  color: var(--ink);
+}
+#ember .cost {
+  color: var(--dim);
+}
+#ember .kiln,
+#ember .temper,
+#ember .nibs {
+  display: grid;
+  gap: 2px;
+}
+/* The Kiln: a brick of fired clay for each cast that burned. */
+#ember .bricks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+#ember .bricks i {
+  width: 9px;
+  height: 12px;
+  border: 1.4px solid var(--pen);
+  border-radius: 2px 1px 2px 1px;
+  background: #d9753a;
+}
+#ember .bricks b {
+  margin-left: 4px;
+  font-size: 17px;
+  color: #a8481c;
+}
+#ember .kiln.full .gain {
+  color: var(--red-ink);
+  text-decoration: underline;
+}
+#ember .kiln.low .cost {
+  color: var(--red-ink);
+  animation: low 1.9s ease-in-out infinite;
+}
+/* Frost-Ink: a chalk ring for each change of element it takes. */
+#ember .pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#ember .pips i {
+  width: 13px;
+  height: 13px;
+  border: 1.8px solid #3f6f8f;
+  border-radius: 50%;
+}
+#ember .pips i.on {
+  background: #a9d3e6;
+}
+#ember .temper.ready .pips i:not(.on) {
+  border-style: dashed;
+  animation: low 0.9s ease-in-out infinite;
+}
+#ember .element {
+  margin-left: 4px;
+  font-size: 13px;
+  line-height: 1;
+  border-bottom: 3px solid;
+}
+#ember .element.fire {
+  border-color: #d9753a;
+}
+#ember .element.frost {
+  border-color: #7fbcd8;
+}
+#ember .element.storm {
+  border-color: #8b6cc4;
+}
+#ember .temper .left,
+#ember .nib {
+  height: 4px;
+  overflow: hidden;
+}
+#ember .temper .left i,
+#ember .nib i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: #7fbcd8;
+}
+#ember .vent {
+  border-bottom: 2px dashed #7fbcd8;
+}
+/* Storm-Nib: the two nibs, their time under them, and whether the line stands between them. */
+#ember .pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#ember .nib {
+  width: 34px;
+  height: 7px;
+  border: 1.4px dashed var(--faint);
+  border-radius: 1px 4px 4px 1px;
+}
+#ember .nib.on {
+  border: 1.4px solid var(--pen);
+}
+#ember .nib i {
+  background: #5b5568;
+}
+#ember .pair.p1 .nib {
+  box-shadow: 0 0 0 1.5px #8b6cc4;
+}
+#ember .pair em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--dim);
+}
+#ember .pair.p1 em {
+  color: #5f3fa0;
+}
+#ember .nibs.steady .gain {
+  color: #5f3fa0;
+}
+
 /* The party frame (social-ui.tsx PartyFrame, client.md §11.1): on screen whenever the hero is in a party, a party of
    one too. A header (the count, a leader star, an invite badge, the ⋯ of the player's own actions), a row per other
    member, and the hint with Invite while alone. */
@@ -3929,6 +4073,26 @@ body.touch #debts {
   top: 8px;
   max-width: 118px;
   padding: 2px 8px 3px 6px;
+}
+body.touch #ember {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 8px;
+  max-width: 150px;
+  gap: 1px;
+  padding: 2px 8px 3px 6px;
+}
+body.touch #ember h4 {
+  display: none;
+}
+body.touch #ember p,
+body.touch #ember .pair em,
+body.touch #ember .element {
+  font-size: 12px;
+}
+/* An Emberwright who also owes: the Debt under the own plate. */
+body.touch #ember ~ #debts {
+  top: 84px;
 }
 /* The strokes stand over the writer's head; here the number and the name have the room. */
 body.touch #debts svg {
