@@ -121,7 +121,7 @@ A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`
 ### Class branches
 
 `branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
-rows there works without any of this; the Warden has them, the other classes do not.
+rows there works without any of this; the Warden and the Tamer have them, the other classes do not.
 
 ```json
 {
@@ -347,8 +347,7 @@ and riding are no metres, and the status applied again starts a new count. A `ca
 
 **Tethers** (format 45, [mmo.md §15.14](../docs/specs/mmo.md)): the `tether` behaviour ties a line from the caster, and other
 skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when stretched past this), and `duration` or `drain`
-(resource a **second**), or both. Shares are 0 to 1, times seconds. No shipped row uses them, and their names are not in
-`params.json` yet: declare each there with the first row that uses it.
+(resource a **second**), or both. Shares are 0 to 1, times seconds. The Tamer's rows use them.
 
 | On                               | Parameter                                               | Meaning                                                                                                                                                                                                      |
 | -------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -372,7 +371,8 @@ skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when str
 |                                  | `tetherTangle`                                          | when its `duration` ends the held monsters are thrown together and each foe takes this, times the number held                                                                                                |
 |                                  | `tetherTurn`                                            | the held monsters fight each other this long from the start, which counts as their `setOn` (a lone boss: `setOnBlow`)                                                                                        |
 
-The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster. No rule
+The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster, and
+that skill's `tetherGen` adds to it. `heldMore` on any skill: that share more damage on a held monster. No rule
 here moves or turns a player.
 
 **Rods, cords, laid again, waiting doses, the bursting Barrier** (format 44, [mmo.md §15.15](../docs/specs/mmo.md)). No shipped
@@ -475,7 +475,7 @@ within 60° of its back; a player for 1.3 s after an evade. Only a cast that rea
 `openOnly`, `coefOpen`, or the `on_opening` rule) uses one; its blows on that foe share it, and the attacker's next on that
 foe is 1.5 s away (16 foes at once). On players only for skills with `players`.
 
-**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). No shipped row uses them. New names are in
+**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). The Tamer's rows use them. Names are in
 `params.json` and `stats.json`; `order`, `radius`, `taunt`, `drain`, `length`, `width`, `speed`, `petStrike` and `stun`
 are the old ones.
 
@@ -495,7 +495,8 @@ are the old ones.
 
 The stats: `sharedLife` (above 0 the roster shares one life bar, and at zero all fall for that many seconds), `greatBeast`
 (above 0 the roster is one companion, of a kind with `greatSize`) and `beastInstead` (a blow that would kill the avatar
-fells the first companion instead, gone that many seconds). A stat's `when` may be `pets_gone` (the pack is down, or the
+fells the first companion instead, gone that many seconds) and `petMost` (above 0 the roster holds at most that many; the
+rest wait on the bench). A stat's `when` may be `pets_gone` (the pack is down, or the
 beast fell that way). A resource rule `on_tandem { amount }` gives `amount` a Tandem blow, and with it casts, hits and
 companions generate nothing else. A branch row may carry `effects`, held by its main-branch characters. `pvp.json` `pet`
 (0.17) is the share of a companion's or soldier's hit a player takes.

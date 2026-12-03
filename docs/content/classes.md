@@ -403,6 +403,10 @@ Forks that are generic today (`oncast:status`, `oncast:resource`) become play-ch
 
 ## 7. Tamer — Thuần Thú Sư
 
+**Replaced** (#403): the Tamer plays three branches now, [class-branches.md](class-branches.md#tamer--thuần-thú-sư-rapport--gắn-kết).
+This section is the kit of #263 they grew from: the fantasy, Rapport, Call and Answer and the trunk (Lash, Blot Mastiff, Sic,
+Heel) still hold, the builds, forks and key passives below do not.
+
 Depends on #199 (companion growth), #200 (2 slots at level 1), #202 (companions use the owner's damage, crit,
 weapon and Marked) and #203 (companion items). Without #202 no Tamer build here works.
 
