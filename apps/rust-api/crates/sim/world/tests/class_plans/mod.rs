@@ -90,7 +90,7 @@ pub const PLANS: [Plan; 10] = [
             "crackle_glaze",
             "inkfall",
             "vent",
-            "firestorm",
+            "flamewreath",
         ],
         rotation: &[4, 5, 3, 2, 1, 0],
         passive: "",
@@ -105,9 +105,9 @@ pub const PLANS: [Plan; 10] = [
             "icelance",
             "frost_rule",
             "hammer_tap",
-            "deepfreeze",
+            "frostward",
         ],
-        rotation: &[5, 4, 2, 1, 3, 0],
+        rotation: &[4, 2, 1, 5, 3, 0],
         passive: "",
     },
     Plan {
@@ -120,9 +120,9 @@ pub const PLANS: [Plan; 10] = [
             "ruled_bolt",
             "chainlightning",
             "stormring",
-            "stormcall",
+            "emberbolt",
         ],
-        rotation: &[5, 1, 4, 2, 3, 0],
+        rotation: &[3, 4, 2, 5, 1, 0],
         passive: "",
     },
     Plan {
@@ -359,26 +359,19 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
             s.key
         );
     }
-    // The groups of a class with branches are opened for real when it joins: points in the trunk's
-    // basic, which no branch has on its bar, open them without making anything stronger.
+    // The groups of a class with branches are opened for real when it joins: ranks in the trunk
+    // skills no plan slot holds open them without making anything stronger.
     if !plan.branch.is_empty() {
-        // The class's basic, or another trunk skill where that one is the branch's basic too.
-        let start = db().classes.get(class.index()).unwrap().start[0];
-        let trunk = std::iter::once(start).chain(
-            (0..db().skills.rows().len())
-                .map(|i| SkillId(i as u16))
-                .filter(|s| {
-                    db().skills
-                        .get(s.index())
-                        .is_some_and(|d| d.class == class && d.branch.is_none())
-                }),
-        );
-        let (basic, key) = trunk
-            .map(|s| (s, &db().skills.get(s.index()).unwrap().key))
-            .find(|(_, key)| !plan.bar.contains(&key.as_str()))
-            .unwrap();
-        let max = tree.nodes()[tree.find_skill_node(basic).unwrap().index()].max;
-        assert!(sheet.tree.set_by_key(db(), &tree, key, max));
+        let trunk = db()
+            .skills
+            .rows()
+            .iter()
+            .filter(|d| d.class == class && d.branch.is_none());
+        for d in trunk.filter(|d| !plan.bar.contains(&d.key.as_str())) {
+            let node = tree.nodes().iter().find(|n| n.matches_key(db(), &d.key));
+            let max = node.unwrap().max;
+            assert!(sheet.tree.set_by_key(db(), &tree, &d.key, max));
+        }
     }
     if !plan.passive.is_empty() {
         assert!(sheet.tree.set_by_key(db(), &tree, plan.passive, 1));
@@ -392,6 +385,20 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
         sheet.bar[i] = Some(skill_id(key));
     }
     sheet
+}
+
+/// Joining settles a tree and its bar: a plan whose gates the standard hero does not meet would
+/// fight without some of its skills.
+pub fn check_bar(w: &ZoneWorld, a: u16, plan: &Plan) {
+    let bar = w.avatars().sheet[usize::from(a)].bar;
+    for (slot, key) in plan.bar.iter().enumerate() {
+        assert_eq!(
+            bar[slot],
+            Some(skill_id(key)),
+            "{}: {key} fell off the bar",
+            plan.name
+        );
+    }
 }
 
 /// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
@@ -559,7 +566,9 @@ pub fn pick(
                 let l = &w.avatars().life[ai];
                 l.overflow > 0.0 && l.hp < l.max_hp * 0.6
             }
-            "deepfreeze" => far <= 7.0,
+            // The rings are cast with the foe inside them, or about to be.
+            "frostward" => far <= 3.5,
+            "flamewreath" => far <= 3.6,
             // A line lies until it burns down: the Resolve left goes elsewhere.
             "pyreline" => w.placed(a).count() < if foes >= 2 { 2 } else { 1 } || resource >= 70.0,
             // It answers a blow on its way, and the small ones only from several at once.

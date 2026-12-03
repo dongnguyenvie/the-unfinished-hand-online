@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 
 mod class_plans;
 
-use class_plans::{Foe, Mind, PLANS, Plan, db, hero, pick};
+use class_plans::{Foe, Mind, PLANS, Plan, check_bar, db, hero, pick};
 use rb_sim_math::{len2, sqrt};
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpRestore};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZONE_SIZE, ZoneTerrain};
@@ -103,6 +103,8 @@ fn bout(one: &Plan, two: &Plan, level: u8, roll: u64) -> Bout {
         w.join_avatar(&hero(two, level, seed + 1), x + APART, *z)
             .unwrap(),
     ];
+    check_bar(&w, slots[0], one);
+    check_bar(&w, slots[1], two);
     for (slot, key) in [(slots[0], 100), (slots[1], 101)] {
         w.set_pvp(
             slot,

@@ -902,7 +902,7 @@
     "targeting": "direction",
     "range": 14,
     "params": {
-      "coef": 1,
+      "coef": 1.22,
       "castTime": 0.6,
       "speed": 24,
       "radius": 0.35,
@@ -1080,7 +1080,7 @@
     "params": {
       "cooldown": 3,
       "fill": 15,
-      "coef": 1.8,
+      "coef": 2.0,
       "castTime": 0.72,
       "speed": 17,
       "radius": 0.5,
@@ -1173,7 +1173,7 @@
       "minUnit": 10,
       "vent": 30,
       "perUnit": 0.015,
-      "coef": 1.55,
+      "coef": 2.15,
       "castTime": 0.74,
       "speed": 26,
       "radius": 0.45,
@@ -1302,11 +1302,11 @@
     "range": 11,
     "params": {
       "cooldown": 3,
-      "coef": 1.45,
+      "coef": 2.3,
       "castTime": 0.7,
       "jumps": 4,
       "jumpRange": 6,
-      "falloff": 0.9,
+      "falloff": 0.5,
       "rodJump": 1
     },
     "enhance": {
@@ -1478,8 +1478,8 @@
       "vent": 999,
       "cooldown": 14,
       "castTime": 0.4,
-      "radius": 3.6,
-      "coef": 0.45,
+      "radius": 4.2,
+      "coef": 0.665,
       "freeze": 1.5,
       "barrierPct": 0,
       "barrierDur": 5,
@@ -1622,16 +1622,16 @@
       "cooldown": 5,
       "fill": 20,
       "castTime": 0.45,
-      "radius": 3,
-      "delay": 0.9,
-      "coef": 1.6,
+      "radius": 3.2,
+      "delay": 0.85,
+      "coef": 1.7,
       "burn": 0.5,
       "burnDur": 3,
       "zoneDur": 3,
       "zoneCoef": 0.25,
       "heavy": 1,
       "count": 2,
-      "scatter": 1.2,
+      "scatter": 2.2,
       "stagger": 0.2,
       "hotAround": 1.8
     },
@@ -1860,7 +1860,7 @@
       "pct": 0.1,
       "barrierPerHeld": 0.002,
       "duration": 6,
-      "coefBreak": 2,
+      "coefBreak": 1.5,
       "breakRadius": 4
     },
     "enhance": {
@@ -2219,12 +2219,12 @@
     "targeting": "direction",
     "range": 3,
     "params": {
-      "coef": 1.1,
+      "coef": 1.2,
       "consumeChill": 0.8,
       "consumeFreeze": 1.8,
-      "reach": 3.5,
-      "arc": -0.2,
-      "targets": 5,
+      "reach": 4.5,
+      "arc": -0.85,
+      "targets": 6,
       "hits": 1,
       "cooldown": 4,
       "castTime": 0.45,
@@ -2295,7 +2295,7 @@
               "skill": "hammer_tap",
               "key": "targets",
               "op": "set",
-              "value": 5
+              "value": 6
             }
           }
         ]
@@ -5638,15 +5638,16 @@
     "range": 5,
     "params": {
       "fill": 8,
-      "coef": 0.5,
+      "coef": 0.42,
       "castTime": 0.6,
       "speed": 18,
       "radius": 0.35,
       "life": 0.28,
       "count": 3,
-      "spread": 0.3,
+      "spread": 0.42,
       "burn": 0.25,
-      "burnDur": 3
+      "burnDur": 3,
+      "pierce": 1
     },
     "enhance": {
       "effects": [
@@ -5714,6 +5715,14 @@
               "op": "mul",
               "value": 1.8
             }
+          },
+          {
+            "param": {
+              "skill": "cinderling",
+              "key": "pierce",
+              "op": "set",
+              "value": 0
+            }
           }
         ]
       }
@@ -5737,7 +5746,7 @@
       "cooldown": 20,
       "castTime": 0.35,
       "radius": 3,
-      "coef": 1.1,
+      "coef": 0.4,
       "burn": 0.9,
       "burnDur": 4,
       "knock": 3,
@@ -5932,10 +5941,10 @@
     "params": {
       "cooldown": 4,
       "castTime": 0.4,
-      "radius": 3.5,
+      "radius": 2.8,
       "duration": 5,
       "tick": 0.4,
-      "coef": 0.35,
+      "coef": 0.17,
       "follow": 1,
       "rodSnap": 3
     },
@@ -6123,7 +6132,7 @@
       "length": 16,
       "width": 0.7,
       "ticks": 1,
-      "coef": 3.2,
+      "coef": 5.4,
       "stillFor": 1,
       "stillMore": 0.35
     },
