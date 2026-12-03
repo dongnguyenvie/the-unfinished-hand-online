@@ -134,7 +134,7 @@ function hotbar(content: ContentText): readonly SlotDef[] {
     },
     { key: '3', title: locked('bash'), icon: glyph('shield', ELEMENT_PENCIL.physical), locked: true },
     { key: '4', title: locked('charge'), icon: glyph('charge', ELEMENT_PENCIL.physical), locked: true },
-    { key: '5', title: locked('dash'), icon: glyph('slash', ELEMENT_PENCIL.physical), locked: true },
+    { key: '5', title: locked('ironhide'), icon: glyph('chest', ELEMENT_PENCIL.physical), locked: true },
     { key: '6', title: locked('rally'), icon: glyph('shield', ELEMENT_PENCIL.physical), locked: true },
     { key: 'R', title: msg('demo.slot.healTonic'), icon: glyph('flask', '#c63e3a'), locked: false },
     { key: 'F', title: msg('demo.slot.manaTonic'), icon: glyph('flask', '#4f86b4'), locked: false },
