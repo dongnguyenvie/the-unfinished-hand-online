@@ -1,6 +1,7 @@
 //! Resource switches (`docs/specs/mmo.md` §15.14, issue #403, P9):
-//! - **Reserve**: laid traps (`ReserveTrap`) and standing sketch soldiers (`ReserveSoldier`)
-//!   lower the avatar's effective maximum resource; springing a trap gives resource back.
+//! - **Reserve**: laid traps, cords and `laid` zones (`ReserveTrap`) and standing sketch soldiers
+//!   (`ReserveSoldier`) lower the avatar's effective maximum resource; springing a trap or
+//!   spending a cord gives resource back.
 //! - **Overheat hold**: Overheat (`OverheatHold`) stays active until a skill opens it or life
 //!   falls to `end_at_hp`, burning a growing share per cast, halving healing meanwhile, and
 //!   counting casts made while overheated for skills to spend (`perHotCast`, `hotCastMax`).
@@ -20,7 +21,7 @@ use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::systems::skills::{self, SkillKeys};
-use crate::zone::systems::{combat, pets, resource};
+use crate::zone::systems::{combat, pets, placed, resource};
 use crate::zone::world::ZoneWorld;
 
 /// Long status duration used while Overheat holds until opened or life drops.
@@ -89,7 +90,7 @@ pub(crate) fn reserved(w: &ZoneWorld, a: usize) -> f32 {
     for rule in rules(w, a) {
         match *rule {
             ResourceRule::ReserveTrap { reserve, .. } if reserve > 0.0 => {
-                total += count_laid_traps(w, a) as f32 * reserve;
+                total += count_laid(w, a, true) as f32 * reserve;
             }
             ResourceRule::ReserveSoldier { reserve, .. } if reserve > 0.0 => {
                 total += count_live_soldiers(w, a) as f32 * reserve;
@@ -128,7 +129,9 @@ pub(crate) fn hold_decay(w: &ZoneWorld, a: usize) -> bool {
     }) && count_live_soldiers(w, a) > 0
 }
 
-fn count_laid_traps(w: &ZoneWorld, a: usize) -> usize {
+/// What avatar `a` has down: traps, `laid` zones and cords; with `holding` not the cords that
+/// gave back already.
+fn count_laid(w: &ZoneWorld, a: usize, holding: bool) -> usize {
     let owner = a as u16;
     let laid = w.skills.keys.laid;
     let traps = w
@@ -143,7 +146,7 @@ fn count_laid_traps(w: &ZoneWorld, a: usize) -> usize {
         .iter()
         .filter(|z| z.ctx.owner == owner && !z.trail && z.ctx.val(laid) > 0.0)
         .count();
-    traps + zones
+    traps + zones + placed::cords(w, a, holding)
 }
 
 fn count_live_soldiers(w: &ZoneWorld, a: usize) -> usize {
@@ -165,7 +168,7 @@ pub(crate) fn before_lay_trap(w: &mut ZoneWorld, a: usize) {
     };
     let owner = a as u16;
     let laid = w.skills.keys.laid;
-    while count_laid_traps(w, a) >= max {
+    while count_laid(w, a, false) >= max {
         if let Some(idx) = w.skills.traps.iter().position(|t| t.ctx.owner == owner) {
             w.skills.traps.remove(idx);
         } else if let Some(idx) = w
@@ -175,9 +178,31 @@ pub(crate) fn before_lay_trap(w: &mut ZoneWorld, a: usize) {
             .position(|z| z.ctx.owner == owner && !z.trail && z.ctx.val(laid) > 0.0)
         {
             w.skills.areas.remove(idx);
+        } else if placed::cords(w, a, false) > 0 {
+            let cord = w.skills.keys.cord;
+            placed::take_where(w, a, |m| m.ctx.val(cord) > 0.0);
         } else {
             break;
         }
+    }
+}
+
+/// Something of avatar `a` that held resource back sprang: with `held` (a blast with `springHeld`
+/// sprang it) it gives back only that, else what a sprung trap gives.
+pub(crate) fn on_sprung(w: &mut ZoneWorld, a: usize, held: bool) {
+    if !held {
+        on_trap_sprung(w, a);
+        return;
+    }
+    let amount = rules(w, a)
+        .iter()
+        .find_map(|r| match *r {
+            ResourceRule::ReserveTrap { reserve, .. } if reserve > 0.0 => Some(reserve),
+            _ => None,
+        })
+        .unwrap_or(0.0);
+    if amount > 0.0 {
+        combat::gain(w, a, amount, true);
     }
 }
 

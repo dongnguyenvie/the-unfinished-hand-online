@@ -348,6 +348,7 @@
   {
     "id": "toxicology",
     "class": "strider",
+    "branch": "bramble",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1030,6 +1031,7 @@
   {
     "id": "umbral",
     "class": "strider",
+    "branch": "needle",
     "cluster": "core",
     "max": 3,
     "effects": [

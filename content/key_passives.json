@@ -176,6 +176,7 @@
   {
     "id": "precision",
     "class": "strider",
+    "branch": "wind_bow",
     "icon": "eye",
     "effects": [
       {
@@ -195,6 +196,7 @@
   {
     "id": "venomous",
     "class": "strider",
+    "branch": "bramble",
     "icon": "drop",
     "effects": [
       {
@@ -397,6 +399,7 @@
   {
     "id": "nightwalker",
     "class": "strider",
+    "branch": "needle",
     "icon": "nightfall",
     "effects": [
       {

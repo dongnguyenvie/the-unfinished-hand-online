@@ -1909,6 +1909,7 @@
   {
     "id": "twincut",
     "class": "strider",
+    "branch": "needle",
     "category": "basic",
     "tags": ["basic", "melee", "physical"],
     "element": "physical",
@@ -2045,6 +2046,7 @@
   {
     "id": "piercingshot",
     "class": "strider",
+    "branch": "wind_bow",
     "category": "core",
     "tags": ["core", "ranged", "projectile", "physical"],
     "element": "physical",
@@ -2106,6 +2108,7 @@
   {
     "id": "smokepouch",
     "class": "strider",
+    "branch": "needle",
     "category": "defensive",
     "tags": ["defensive", "area", "shadow"],
     "element": "shadow",
@@ -2168,6 +2171,7 @@
   {
     "id": "snaretrap",
     "class": "strider",
+    "branch": "bramble",
     "category": "defensive",
     "tags": ["defensive", "trap", "area", "physical"],
     "element": "physical",
@@ -2331,6 +2335,7 @@
   {
     "id": "rainofarrows",
     "class": "strider",
+    "branch": "bramble",
     "category": "mastery",
     "tags": ["mastery", "ranged", "area", "physical"],
     "element": "physical",
@@ -2478,6 +2483,7 @@
   {
     "id": "longdraw",
     "class": "strider",
+    "branch": "wind_bow",
     "category": "mastery",
     "tags": ["mastery", "ranged", "projectile", "physical"],
     "element": "physical",
@@ -2544,6 +2550,7 @@
   {
     "id": "hundredarrows",
     "class": "strider",
+    "branch": "wind_bow",
     "category": "ultimate",
     "tags": ["ultimate", "ranged", "projectile", "physical"],
     "element": "physical",
@@ -2604,6 +2611,7 @@
   {
     "id": "hawkseye",
     "class": "strider",
+    "branch": "wind_bow",
     "category": "ultimate",
     "tags": ["ultimate", "buff"],
     "element": "physical",
@@ -5505,6 +5513,7 @@
   {
     "id": "thornshot",
     "class": "strider",
+    "branch": "bramble",
     "category": "basic",
     "tags": ["basic", "ranged", "projectile", "poison"],
     "element": "poison",
@@ -5591,6 +5600,7 @@
   {
     "id": "venomburst",
     "class": "strider",
+    "branch": "bramble",
     "category": "core",
     "tags": ["core", "ranged", "area", "poison"],
     "element": "poison",
@@ -5685,6 +5695,7 @@
   {
     "id": "shadowfang",
     "class": "strider",
+    "branch": "needle",
     "category": "core",
     "tags": ["core", "melee", "shadow"],
     "element": "shadow",
@@ -5769,6 +5780,7 @@
   {
     "id": "grapple",
     "class": "strider",
+    "branch": "needle",
     "category": "mobility",
     "tags": ["mobility", "movement", "area", "physical"],
     "element": "physical",
@@ -5828,6 +5840,7 @@
   {
     "id": "caltrops",
     "class": "strider",
+    "branch": "bramble",
     "category": "defensive",
     "tags": ["defensive", "trap", "area", "physical"],
     "element": "physical",
@@ -5898,6 +5911,7 @@
   {
     "id": "nightfall",
     "class": "strider",
+    "branch": "needle",
     "category": "ultimate",
     "tags": ["ultimate", "area", "shadow"],
     "element": "shadow",

@@ -3201,16 +3201,20 @@ fn sprang(w: &mut ZoneWorld, mut t: Trap) -> Option<Trap> {
     Some(t)
 }
 
-/// Springs the trap at `i` now. False when nothing is laid in its place.
-fn spring_at(w: &mut ZoneWorld, i: usize) -> bool {
+/// Springs the trap at `i` now. False when nothing is laid in its place. It gives back resource as
+/// one a foe sprang, with `held` only what it held back.
+fn spring_at(w: &mut ZoneWorld, i: usize, held: bool) -> bool {
     let t = w.skills.traps[i];
-    if let Some(t) = sprang(w, t) {
+    let a = usize::from(t.ctx.owner);
+    let again = if let Some(t) = sprang(w, t) {
         w.skills.traps[i] = t;
         true
     } else {
         w.skills.traps.remove(i);
         false
-    }
+    };
+    switches::on_sprung(w, a, held);
+    again
 }
 
 /// `springs`: a blast springs at once the traps and cords of its caster that its circle
@@ -3220,6 +3224,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
     if most == 0 {
         return;
     }
+    let held = ctx.val(w.skills.keys.spring_held) > 0.0;
     let mut n = 0;
     let (mut i, mut end) = (0, w.skills.traps.len());
     while i < end && n < most {
@@ -3227,7 +3232,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
         let reach = r + spring_reach(w, &t);
         if t.ctx.owner == ctx.owner && len2(t.x - x, t.z - z) <= reach * reach {
             n += 1;
-            if spring_at(w, i) {
+            if spring_at(w, i, held) {
                 i += 1;
             } else {
                 end -= 1;
@@ -3236,7 +3241,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
             i += 1;
         }
     }
-    placed::spring_cords(w, usize::from(ctx.owner), (x, z, r), most - n);
+    placed::spring_cords(w, usize::from(ctx.owner), (x, z, r), most - n, held);
 }
 
 /// `snagPull`: every monster within that range of `(x, z)` is dragged there, as far as it can be
@@ -3269,7 +3274,7 @@ pub(crate) fn snag(w: &mut ZoneWorld, ctx: &CastCtx, (x, z): (f32, f32)) {
         if let Some(i) = over {
             // It passes over the trap, and is there when that springs.
             (w.monsters.pos[m].x, w.monsters.pos[m].z) = (w.skills.traps[i].x, w.skills.traps[i].z);
-            spring_at(w, i);
+            spring_at(w, i, false);
             if !w.monsters.life[m].dead {
                 (w.monsters.pos[m].x, w.monsters.pos[m].z) = to;
             }

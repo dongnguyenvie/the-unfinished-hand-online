@@ -26,7 +26,7 @@ use crate::zone::systems::behaviors::{self, MonsterSet, PendingKind, segment_dis
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::skills::{CastCtx, Rewind, foe, ticks};
 use crate::zone::systems::tally::Debtor;
-use crate::zone::systems::{combat, laid, monster_ref_live, pvp, riders, rods, status};
+use crate::zone::systems::{combat, laid, monster_ref_live, pvp, riders, rods, status, switches};
 use crate::zone::world::{MAX_AVATARS, MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Marks one avatar can have on the ground, whatever its `lineMax` says.
@@ -84,6 +84,8 @@ pub struct Placed {
     seen_at: u8,
     /// The foes it burst, counted for `crossMax`.
     crossed: u8,
+    /// A cord that stays and gave back what it held already (`crossBack`).
+    paid: bool,
     pub(crate) ctx: CastCtx,
 }
 
@@ -163,6 +165,9 @@ impl Marks {
             }
             if m.rule != m.seq {
                 h.u32(m.rule);
+            }
+            if m.paid {
+                h.u32(u32::from(m.paid));
             }
         }
     }
@@ -252,6 +257,7 @@ fn lay_rule(w: &mut ZoneWorld, ctx: &CastCtx, ways: &[Way]) {
             seen: [(NONE, 0); SEEN],
             seen_at: 0,
             crossed: 0,
+            paid: false,
             ctx: *ctx,
         });
         marks.live += 1;
@@ -430,7 +436,15 @@ pub(crate) fn place(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     } else {
         ((mv.x, mv.z), (mv.x + dx * length, mv.z + dz * length))
     };
+    // A cord is a laid trap to the `reserve_trap` rule.
+    let held = ctx.val(k.cord) > 0.0;
+    if held {
+        switches::before_lay_trap(w, usize::from(ctx.owner));
+    }
     lay(w, ctx, from, to);
+    if held {
+        switches::clamp_resource(w, usize::from(ctx.owner));
+    }
     if ctx.val(k.rod) > 0.0 {
         rods::link(w, ctx, from);
     }
@@ -621,6 +635,7 @@ fn burst(w: &mut ZoneWorld, i: usize, seq: u32, who: u16) {
         tick + ticks(w, ctx.or(k.cross_every, 1.0))
     };
     let mut spent = false;
+    let mut back = false;
     if let Some(m) = &mut w.skills.marks.list[a][slot] {
         m.seen[usize::from(m.seen_at)] = (who, ready);
         m.seen_at = (m.seen_at + 1) % SEEN as u8;
@@ -628,6 +643,13 @@ fn burst(w: &mut ZoneWorld, i: usize, seq: u32, who: u16) {
             m.crossed = m.crossed.saturating_add(1);
             spent = m.crossed >= most && !stays;
         }
+        // `crossBack`: a cord that stays gives back what it held at its first crossing, as one
+        // that sprang.
+        back = stays && !m.paid && ctx.val(k.cross_back) > 0.0;
+        m.paid |= back;
+    }
+    if back {
+        switches::on_trap_sprung(w, a);
     }
     // The doses waiting on the foe land before the mark's own blow, which may write more.
     if who & AVATAR != 0 {
@@ -650,7 +672,7 @@ fn burst(w: &mut ZoneWorld, i: usize, seq: u32, who: u16) {
         combat::gain(w, a, gives, false);
     }
     if spent {
-        sprung(w, a, slot, seq);
+        sprung(w, a, slot, seq, false);
     }
     // `snagPull`: what is near is pulled to who it caught.
     if ctx.val(k.snag_pull) > 0.0 && !w.skills.marks.snagging {
@@ -667,15 +689,20 @@ fn burst(w: &mut ZoneWorld, i: usize, seq: u32, who: u16) {
 }
 
 /// Mark `slot` of avatar `a` (the one numbered `seq`) spent its `crossMax`: it goes out, or with
-/// `layAgain` is laid again where it was, with `layUnder` under a foe it did not catch.
-fn sprung(w: &mut ZoneWorld, a: usize, slot: usize, seq: u32) {
+/// `layAgain` is laid again where it was, with `layUnder` under a foe it did not catch. A cord that
+/// held something back gives it back here: with `held` only that, else what a sprung trap gives.
+fn sprung(w: &mut ZoneWorld, a: usize, slot: usize, seq: u32, held: bool) {
     let Some(m) = w.skills.marks.list[a][slot].filter(|m| m.seq == seq) else {
         return;
     };
     let middle = ((m.from.0 + m.to.0) * 0.5, (m.from.1 + m.to.1) * 0.5);
+    let gives = m.ctx.val(w.skills.keys.cord) > 0.0 && !m.paid;
     laid::sprang(w, a, middle);
     if !laid::again(w, a) {
         take(w, a, slot);
+        if gives {
+            switches::on_sprung(w, a, held);
+        }
         return;
     }
     let under = laid::under(w, a, middle, |o| m.seen.iter().any(|&(f, _)| f == o as u16));
@@ -684,6 +711,7 @@ fn sprung(w: &mut ZoneWorld, a: usize, slot: usize, seq: u32) {
     if let Some(m) = &mut w.skills.marks.list[a][slot] {
         m.until = until;
         m.crossed = 0;
+        m.paid = false;
         m.seen = [(NONE, 0); SEEN];
         m.seen_at = 0;
         if let Some((_, p)) = prey {
@@ -694,6 +722,9 @@ fn sprung(w: &mut ZoneWorld, a: usize, slot: usize, seq: u32) {
         }
     }
     tell(w, a, slot);
+    if gives {
+        switches::on_sprung(w, a, held);
+    }
     // It lies under the foe, which steps nowhere into it: it catches it once armed.
     if let Some((foe, _)) = prey {
         let mark = (a * PLACED_SLOTS + slot) as u16;
@@ -879,6 +910,7 @@ pub(crate) fn spring_cords(
     a: usize,
     (x, z, r): (f32, f32, f32),
     most: u32,
+    held: bool,
 ) -> u32 {
     let k = w.skills.keys;
     let mut n = 0;
@@ -925,9 +957,21 @@ pub(crate) fn spring_cords(
                 behaviors::hit_player(w, &ctx, b, k.coef_cross, 1.0, false);
             }
         }
-        sprung(w, a, slot, m.seq);
+        sprung(w, a, slot, m.seq, held);
     }
     n
+}
+
+/// The cords avatar `a` has down; with `holding` only those that still hold something back.
+pub(crate) fn cords(w: &ZoneWorld, a: usize, holding: bool) -> usize {
+    let cord = w.skills.keys.cord;
+    w.skills.marks.list.get(a).map_or(0, |slots| {
+        slots
+            .iter()
+            .flatten()
+            .filter(|m| m.ctx.val(cord) > 0.0 && !(holding && m.paid))
+            .count()
+    })
 }
 
 /// Monster `m` was moved `from → to` at once (a drag): every mark on that way counts now.
