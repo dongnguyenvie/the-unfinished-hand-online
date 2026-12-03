@@ -24,7 +24,7 @@ registerArchetype({
   boundY: 0.4,
   boundR: 1.54,
   lodR: 1.22,
-  standIn: { height: 1.75, radius: 0.42 },
+  standIn: { body: 'two', height: 1.75, radius: 0.42, stride: 1.4 },
   glsl:
     LIB +
     glsl`
@@ -66,7 +66,7 @@ registerArchetype({
   boundY: 0.75,
   boundR: 1.72,
   lodR: 1.22,
-  standIn: { height: 1.2, radius: 0.5 },
+  standIn: { body: 'four', height: 1.2, radius: 0.5, stride: 0.94, horns: 0.2, tail: 0.5 },
   glsl:
     LIB +
     glsl`
@@ -98,7 +98,7 @@ registerArchetype({
   boundY: 0.6,
   boundR: 1.37,
   lodR: 1,
-  standIn: { height: 0.85, radius: 0.5 },
+  standIn: { body: 'lump', height: 0.85, radius: 0.5, stride: 1.1, bulk: 1 },
   glsl:
     LIB +
     glsl`
@@ -137,7 +137,7 @@ registerArchetype({
   boundY: 1.25,
   boundR: 2.16,
   lodR: 1,
-  standIn: { height: 1.9, radius: 0.8 },
+  standIn: { body: 'two', height: 1.9, radius: 0.8, stride: 1 },
   glsl:
     LIB +
     glsl`

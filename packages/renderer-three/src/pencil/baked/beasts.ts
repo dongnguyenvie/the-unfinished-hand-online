@@ -11,7 +11,7 @@ registerArchetype({
   boundY: 0.75,
   boundR: 2.3,
   lodR: 1.05,
-  standIn: { height: 1.5, radius: 0.55 },
+  standIn: { body: 'winged', height: 1.5, radius: 0.5, stride: 1.05, tail: -1 },
   glsl: beastSurface({
     body: 's.albedo = mix(eColA, eColA * 0.45, max(lay(u, 13.0, turn + 0.6), lay(u, 10.0, turn - 0.7) * step(0.55, vnoise(u * 3.0))) * 0.8); s.cover = 0.75;',
     second: 's.albedo = mix(eColB, eColA * 0.7, lay(u, 11.0, 0.9) * 0.7); s.cover = 0.5;',
@@ -25,7 +25,7 @@ registerArchetype({
   boundY: 0.85,
   boundR: 2.45,
   lodR: 0.95,
-  standIn: { height: 1.8, radius: 0.55 },
+  standIn: { body: 'two', height: 1.65, radius: 0.55, stride: 1.32, horns: 0.5 },
   glsl: beastSurface({ body: crossed(9, 7, 0.25, 0.95), second: laid(11), accent: pressed(0.5) }),
 });
 
@@ -35,7 +35,7 @@ registerArchetype({
   boundY: 0.45,
   boundR: 2.3,
   lodR: 0.95,
-  standIn: { height: 1.15, radius: 0.5 },
+  standIn: { body: 'four', height: 1.15, radius: 0.6, stride: 1.21, tail: 1, bulk: 1 },
   glsl: beastSurface({
     // Charcoal rubbed along the body with the side of the stick, darkest on the back; the grain of the page shows where
     // it skipped.
@@ -52,7 +52,7 @@ registerArchetype({
   boundY: 0.45,
   boundR: 2.98,
   lodR: 1.05,
-  standIn: { height: 1, radius: 0.5 },
+  standIn: { body: 'four', height: 0.95, radius: 0.5, stride: 2.29, horns: 0.25, tail: -1.5 },
   glsl: beastSurface({
     body: crossed(11, 9, 0.3, 0.85),
     second: laid(11),
@@ -67,6 +67,6 @@ registerArchetype({
   boundY: 1.2,
   boundR: 1.74,
   lodR: 0.95,
-  standIn: { height: 2.1, radius: 0.42 },
+  standIn: { body: 'two', height: 2.1, radius: 0.42, stride: 1.98, bulk: 1 },
   glsl: beastSurface({ body: crossed(10, 8, 0.4, 0.8), second: laid(11), accent: pressed(0.5) }),
 });

@@ -2,6 +2,7 @@
 import { Program } from '../gl.js';
 import '../glsl/lighting.js';
 import { glsl } from '../shaderlib.js';
+import { STAND_IN, standInOf } from '../../../stand-ins.js';
 
 export const ARCHETYPES = new Map();
 export const INSTANCE_FLOATS = 24;
@@ -18,43 +19,13 @@ export const RANK_FLAG = 4;
 const vec3Of = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
 export function registerArchetype(def) {
+  // brushwild-online: a figure drawn only as meshes (issue 338: `def.meshOnly`, its model and clips loaded by
+  // ../../../mesh-figures.ts) has no SDF of its own: without its meshes it is marched as a common body
+  // (../../../stand-ins.js), of its own size, in its own pencils, by the one program they all share.
+  if (def.meshOnly) def.stand = standInOf(def);
   ARCHETYPES.set(def.id, def);
   return def;
 }
-
-// brushwild-online: a figure drawn only as meshes (issue 338: `def.meshOnly`, its model and clips loaded by
-// ../../../mesh-figures.ts) has no SDF of its own. Until its model is ready the entity pass marches this stand-in in its
-// place: a soft graphite smudge of the figure's size (`def.standIn`: { height, radius } in figure units, else from its
-// sphere), breathing a little, under the shadow every figure casts. A plain few steps: it is only seen for a moment.
-const standInOf = (def) => {
-  const lodR = def.lodR || def.boundR;
-  const h = def.standIn?.height ?? Math.min(def.boundY * 2, def.boundY + def.boundR);
-  const r = def.standIn?.radius ?? Math.min(lodR * 0.55, h * 0.6);
-  const f = (x) => x.toFixed(3);
-  return {
-    id: def.id,
-    boundY: def.boundY,
-    boundR: def.boundR,
-    steps: 24,
-    outline: 0.6,
-    again: 0,
-    glsl: glsl`
-void entPose() {}
-float entMap(vec3 p, out float mat) {
-  mat = 0.0;
-  float k = 1.0 + 0.03 * sin(uTime * 1.7 + eLook.x * 6.28);
-  vec3 q = p - vec3(0.0, ${f(h * 0.5)} * k, 0.0);
-  return sdEllipsoid(q, vec3(${f(r)}, ${f(h * 0.5)} * k, ${f(r * 0.85)})) * 0.9;
-}
-void entSurf(vec3 p, float mat, inout Surf s) {
-  s.albedo = mix(P_CHARCOAL, eColA, 0.35);
-  s.cover = 0.32 + 0.2 * vnoise(p.xy * 9.0 + eLook.x * 17.0);
-  s.soft = 1.0;
-  s.wrap = 0.6;
-}
-`,
-  };
-};
 
 // brushwild-online: the billboard is an octagon round the cone from the camera to the bounding sphere the fragment
 // shader marches (radius 1.1 boundR), in the plane square to that cone, instead of a camera-aligned square of half
@@ -319,6 +290,8 @@ export class EntityPass {
   constructor(gl) {
     this.gl = gl;
     this.programs = new Map();
+    /** brushwild-online: the program of every archetype drawn only as meshes (registerArchetype). */
+    this.standIn = null;
     /**
      * brushwild-online: ENT_ONE_LOOP above, set by the renderer before the first program: false (the reference's loops),
      * true (every figure) or 'large' (ANGLE D3D11: only a figure whose SDF is over ONE_LOOP_GLSL, issue 170).
@@ -363,12 +336,17 @@ export class EntityPass {
     if (!p) {
       const own = ARCHETYPES.get(id);
       if (!own) throw new Error(`Unknown archetype "${id}"`);
-      const def = own.meshOnly ? standInOf(own) : own;
-      p = new Program(this.gl, 'entity:' + id, ENTITY_VS, entityFS(def),
-        { OUTLINE_PX: '1.6', ENT_ONE_LOOP: oneLoopFor(this.oneLoop, def) ? 1 : 0 });
-      p.def = def;
-      p.bound = new Float32Array([def.boundY, def.boundR]);
-      def.init?.(this.gl);
+      // brushwild-online: the stand-ins' program is made with the first of them, and listed under each one's id.
+      if (own.stand && this.standIn) p = this.standIn;
+      else {
+        const def = own.stand ? STAND_IN : own;
+        p = new Program(this.gl, 'entity:' + (own.stand ? 'stand-in' : id), ENTITY_VS, entityFS(def),
+          { OUTLINE_PX: '1.6', ENT_ONE_LOOP: oneLoopFor(this.oneLoop, def) ? 1 : 0 });
+        p.def = def;
+        if (own.stand) this.standIn = p;
+        else p.bound = new Float32Array([def.boundY, def.boundR]);
+        def.init?.(this.gl);
+      }
       this.programs.set(id, p);
     }
     return p;
@@ -420,7 +398,9 @@ export class EntityPass {
     this.uFar[0] = frame.far;
     this.uPixel[0] = (2 * frame.camera.tan[1]) / height;
     p.set('uTime', this.uTime);
-    p.set('uViewProj', frame.camera.viewProj).set('uBound', p.bound);
+    const stand = ARCHETYPES.get(id).stand;
+    if (stand) p.set('uStand', stand.shape);
+    p.set('uViewProj', frame.camera.viewProj).set('uBound', stand ? stand.bound : p.bound);
     p.set('uFar', this.uFar).set('uPixel', this.uPixel);
     p.set('uSprite', tiles ? this.uSprite : this.liveSprite).set('uScreen', this.uScreen);
     p.def.bind?.(p, gl);
