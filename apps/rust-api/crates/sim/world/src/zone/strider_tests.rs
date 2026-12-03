@@ -885,6 +885,8 @@ fn the_striders_forks_and_keys_do_not_allocate() {
                 give(&mut h, m, "poison", 4.0, 50.0);
                 give(&mut h, m, "marked", 4.0, 0.3);
                 h.w.monsters.life[usize::from(m.slot)].hp = 40.0 + 400.0 * (k % 2) as f32;
+                // The packs add up over the loads: their blows of one tick would fell the hero.
+                h.w.monsters.info[usize::from(m.slot)].atk = 0.0;
                 first.get_or_insert(m);
             }
             h.set(100.0);
