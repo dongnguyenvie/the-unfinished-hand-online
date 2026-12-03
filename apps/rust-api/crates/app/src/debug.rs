@@ -75,6 +75,9 @@ const PRESETS: &[&str] = &[
     "glossator-guard",
     "glossator-red",
     "glossator-blank",
+    "strider-needle",
+    "strider-wind",
+    "strider-bramble",
 ];
 
 /// Every quest of chapter 1 (`content/quests/main.json`, `m1_*` and `m2_*`).
@@ -421,8 +424,8 @@ fn preset_ops(name: &str) -> Option<Vec<Value>> {
         }
         // The others are the same hero with a finished build on it (`BUILDS` in the sim's debug kit).
         "lvl60-tier3" | "warden-wall" | "warden-ledger" | "warden-cinder" | "emberwright-kiln"
-        | "emberwright-frost" | "emberwright-storm" | "glossator-guard" | "glossator-red"
-        | "glossator-blank" => {
+        | "emberwright-frost" | "emberwright-storm" | "strider-needle" | "strider-wind"
+        | "strider-bramble" | "glossator-guard" | "glossator-red" | "glossator-blank" => {
             v.push(json!({"op": "setLevel", "level": 60}));
             ch1(&mut v);
             for f in ["chapter_2", "chapter_3"] {

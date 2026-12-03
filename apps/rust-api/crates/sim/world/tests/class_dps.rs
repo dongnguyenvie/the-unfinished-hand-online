@@ -27,16 +27,16 @@ use std::fmt::Write as _;
 mod class_plans;
 
 use class_plans::{
-    Foe, Mind, PLANS, Plan, check_bar, class_id, db, hero, open_ground, pick, room_for, skill_id,
-    terrain,
+    Foe, Mind, PLANS, Plan, check_bar, circle, class_id, db, hero, open_ground, pick, room_for,
+    skill_id, terrain,
 };
 use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::MonsterRank;
 use rb_sim_content::ids::{MonsterId, PetId};
 use rb_sim_math::{len2, sin_cos};
 use rb_sim_world::zone::{
-    CastRequest, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
-    event_flags,
+    CastRequest, InputFrame, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind,
+    ZoneWorld, event_flags,
 };
 
 /// Seconds a run lasts at most (it ends early when everything is dead).
@@ -218,6 +218,17 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
                 left[i] > 0.0 && len2(p.x - mv.x, p.z - mv.z) < NEAR * NEAR
             })
             .count();
+        if plan.runs {
+            let (move_x, move_z) = circle(&w, a, Foe::Monster(target));
+            w.apply(&[ZoneCommand {
+                avatar: a,
+                kind: ZoneCommandKind::Input(InputFrame {
+                    move_x,
+                    move_z,
+                    flags: 0,
+                }),
+            }]);
+        }
         if let Some(slot) = pick(&w, plan, a, Foe::Monster(target), near, &mut mind) {
             w.apply(&[ZoneCommand {
                 avatar: a,

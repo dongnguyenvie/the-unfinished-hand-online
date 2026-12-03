@@ -1252,5 +1252,149 @@
   },
   {
     "id": "eraseSketchCap"
+  },
+  {
+    "id": "tallyHeld"
+  },
+  {
+    "id": "heldCut"
+  },
+  {
+    "id": "tallySplit"
+  },
+  {
+    "id": "tallySplitMax"
+  },
+  {
+    "id": "crossBack"
+  },
+  {
+    "id": "snagPull"
+  },
+  {
+    "id": "cord"
+  },
+  {
+    "id": "splash"
+  },
+  {
+    "id": "splashAt"
+  },
+  {
+    "id": "splashTo"
+  },
+  {
+    "id": "splashRange"
+  },
+  {
+    "id": "splashMax"
+  },
+  {
+    "id": "springs"
+  },
+  {
+    "id": "springHeld"
+  },
+  {
+    "id": "eachLaid"
+  },
+  {
+    "id": "layAgain"
+  },
+  {
+    "id": "layAgainMax"
+  },
+  {
+    "id": "layUnder"
+  },
+  {
+    "id": "layDoses"
+  },
+  {
+    "id": "layDoseRange"
+  },
+  {
+    "id": "coefStep"
+  },
+  {
+    "id": "openMore"
+  },
+  {
+    "id": "openFocus"
+  },
+  {
+    "id": "focusCuts"
+  },
+  {
+    "id": "focusNext"
+  },
+  {
+    "id": "coefOpen"
+  },
+  {
+    "id": "veilDur"
+  },
+  {
+    "id": "openNext"
+  },
+  {
+    "id": "through"
+  },
+  {
+    "id": "slip"
+  },
+  {
+    "id": "slipFoes"
+  },
+  {
+    "id": "slipReady"
+  },
+  {
+    "id": "slipOpen"
+  },
+  {
+    "id": "slipIdle"
+  },
+  {
+    "id": "openReady"
+  },
+  {
+    "id": "openReadyEvery"
+  },
+  {
+    "id": "openReadyMax"
+  },
+  {
+    "id": "openBack"
+  },
+  {
+    "id": "openBackSafe"
+  },
+  {
+    "id": "openOnly"
+  },
+  {
+    "id": "openCritDamage"
+  },
+  {
+    "id": "openLeave"
+  },
+  {
+    "id": "loadRun"
+  },
+  {
+    "id": "returnAfter"
+  },
+  {
+    "id": "returns"
+  },
+  {
+    "id": "returnStill"
+  },
+  {
+    "id": "returnPerS"
+  },
+  {
+    "id": "returnMax"
   }
 ]

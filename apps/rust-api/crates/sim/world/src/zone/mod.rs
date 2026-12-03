@@ -10,6 +10,9 @@ mod ally_effect_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod blank_page_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod bramble_tests;
+#[cfg(test)]
 mod branch_mechanic_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -34,6 +37,8 @@ mod glossator_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod kiln_tests;
+#[cfg(test)]
+mod needle_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod order_tests;
@@ -83,6 +88,9 @@ mod variety_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod warden_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod wind_tests;
 pub mod world;
 
 pub use state::{AiState, HazardKind, MonsterRef, NONE};

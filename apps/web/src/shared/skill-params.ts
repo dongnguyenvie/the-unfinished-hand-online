@@ -4,6 +4,8 @@
 /** Params shown as a percent besides every `*coef`. */
 export const PCT_PARAMS = new Set([
   'healPerEat',
+  'returnPerS',
+  'returnMax',
   'stunChance',
   'potency',
   'pct',
@@ -50,6 +52,10 @@ export const PCT_PARAMS = new Set([
   'stillMore',
   'consumeChill',
   'consumeFreeze',
+  'coefStep',
+  'coefOpen',
+  'openMore',
+  'openCritDamage',
   'less',
   'soakMax',
   'wordMend',
