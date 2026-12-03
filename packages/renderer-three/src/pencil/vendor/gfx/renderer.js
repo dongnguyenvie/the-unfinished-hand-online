@@ -162,10 +162,21 @@ export class Renderer {
     // the GPU (issue 170). `opts.entLoop` ('all', 'large' or 'none') overrides it.
     this.entityPass.oneLoop = ENT_LOOPS[opts.entLoop] ?? (this.heavyFirstDraws ? 'large' : false);
     this.linkWorld(this.wantsLow());
+    // brushwild-online: a phone's or a tablet's browser gives its GPU process a small share of the memory and kills it past
+    // that, which loses the context (docs/decisions.md "Phones make only the figures they show"): a figure's raymarched
+    // program is made only for what a zone shows, one at a time, and not at all where its meshes are drawn.
+    this.sparing = !!opts.sparing && !this.heavyFirstDraws;
+    /**
+     * brushwild-online: whether an archetype is drawn as meshes instead (PencilView sets it); null when not known yet.
+     * @type {((id: string) => boolean | null) | null}
+     */
+    this.drawnAsMeshes = null;
+    this.compiling = null;
+    this.wantedDone = false;
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
     // others once these are linked, so that they do not hold these up.
-    this.entityPass.program('humanoid');
+    if (!this.sparing) this.entityPass.program('humanoid');
     this.minimap.program();
     this.later = false;
     this.laterDone = false;
@@ -466,9 +477,10 @@ export class Renderer {
       // With a wanted list (want(), issue 168) only those figures compile now, the rest when asked for.
       if (!this.later && this.framesDrawn > 0) {
         this.later = true;
-        for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
+        if (!this.sparing) for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
         this.fxPass.program();
       }
+      if (this.sparing && this.later && !this.wantedDone) this.compileNext();
       if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
       return true;
     }
@@ -549,6 +561,28 @@ export class Renderer {
     this.onDrop?.();
   }
 
+  /**
+   * brushwild-online: `sparing`: starts the next wanted figure's compile once the one before is linked, leaving out those
+   * drawn as meshes. Each frame until none is left; allocates nothing but the programs.
+   */
+  compileNext() {
+    const c = this.compiling, list = this.wanted;
+    if (c && !c.failed && !c.poll()) return;
+    this.compiling = null;
+    let done = true;
+    for (let i = 0; list && i < list.length; i++) {
+      if (this.entityPass.programs.has(list[i])) continue;
+      const meshes = this.drawnAsMeshes ? this.drawnAsMeshes(list[i]) : false;
+      if (meshes) continue;
+      done = false;
+      if (meshes === null) continue;
+      this.compiling = this.entityPass.program(list[i]);
+      this.laterDone = false;
+      return;
+    }
+    this.wantedDone = done;
+  }
+
   /** brushwild-online: polls the programs ready() started last, until all are linked (each frame, allocation-free). */
   pollLater() {
     const list = this.gl.programList;
@@ -570,6 +604,7 @@ export class Renderer {
     if (!this.allReady || this.lost || this.framesDrawn === 0) return false;
     const order = this.warmIds();
     for (let i = 0; i < order.length; i++) {
+      if (this.sparing && !this.entityPass.programs.has(order[i])) continue;
       if (this.entityPass.warm(order[i], this.targets.ent)) return true;
     }
     // Then the other programs drawn into the entity target's two outputs (PencilView: the gear, the sprite composite).
@@ -594,12 +629,15 @@ export class Renderer {
    */
   want(ids) {
     const list = (this.wanted ??= []);
+    this.wantedDone = false;
+    // `sparing`: what the zone shows is not known, so each figure is made when it is first seen.
+    if (!ids && this.sparing) return;
     for (const id of ids ?? ARCHETYPES.keys()) {
       if (!ARCHETYPES.has(id) || list.includes(id)) continue;
       list.push(id);
       // After the first frame, as ready() does: started beside it they made it 1.5 s later and the loading screen no
       // shorter on D3D11 (docs/performance.md, issue 168).
-      if (this.later) this.entityPass.program(id);
+      if (this.later && !this.sparing) this.entityPass.program(id);
     }
     this.laterDone = false;
   }
@@ -614,6 +652,12 @@ export class Renderer {
     if (!ARCHETYPES.has(id) || !this.later || this.lost) return true;
     const p = this.entityPass.program(id);
     return p.poll() || !!p.failed;
+  }
+
+  /** brushwild-online: true when a figure's raymarched program is made and linked; makes none. */
+  figureLinked(id) {
+    const p = this.entityPass.programs.get(id);
+    return p !== undefined && p.poll();
   }
 
   /** brushwild-online: true when preload(id) has started this figure's compile, or something else did. */

@@ -9,7 +9,8 @@ import { ROOT, sleep } from './stack.mjs';
 const require = createRequire(join(ROOT, 'apps/web/package.json'));
 
 export async function launchBrowser({ headed = false } = {}) {
-  const { chromium, webkit } = require('@playwright/test');
+  // E2E_PLAYWRIGHT: another Playwright's folder, for the older WebKit it ships (1.45 has Safari 17.4's).
+  const { chromium, webkit } = require(process.env.E2E_PLAYWRIGHT || '@playwright/test');
   // E2E_BROWSER=webkit: Playwright's WebKit (`npx playwright install webkit`), for a flow that needs nothing of Chrome's.
   if (process.env.E2E_BROWSER === 'webkit') return webkit.launch({ headless: !headed });
   // The installed Chrome on the real GPU; E2E_SOFTWARE_GL=1 for a machine without one.

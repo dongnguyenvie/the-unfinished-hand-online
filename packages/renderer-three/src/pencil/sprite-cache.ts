@@ -32,6 +32,9 @@ export function copyFloats(dst: Float32Array, d: number, src: Float32Array, so: 
 const MAX_SLOTS = 1024;
 /** The atlas is this wide, and 2048 or 4096 high by the entity target's size (atlasFor). */
 const ATLAS_W = 4096;
+/** On a phone (`sparing`) it is this wide while the entity target has no more pixels than SMALL_PX (half the memory). */
+const ATLAS_W_SMALL = 2048;
+const SMALL_PX = 1_400_000;
 /** Cell sides, px (about 15% apart). A figure whose box is larger than the last is drawn live. */
 const CLASSES = [48, 56, 64, 76, 88, 104, 120, 140, 160, 184, 212, 244, 280, 320, 368, 424, 488, 560];
 const MAX_ROWS = 128;
@@ -141,7 +144,7 @@ export class SpriteCache {
   /** False once the GPU failed to make the atlas: every figure is drawn live. */
   supported = true;
   /** The atlas size, px (the entity pass maps the entity target onto it); 0 until it is first needed. */
-  readonly atlasW = ATLAS_W;
+  atlasW = ATLAS_W;
   atlasH = 0;
 
   // Per frame: the staged figures and what each gets.
@@ -224,8 +227,11 @@ export class SpriteCache {
     return { marched: s.marched / n, cached: s.cached / n, live: s.live / n, marchShare: s.marchPx / n / pixels };
   }
 
-  constructor(gl: WebGL2RenderingContext) {
+  private readonly sparing: boolean;
+
+  constructor(gl: WebGL2RenderingContext, sparing = false) {
     this.gl = gl;
+    this.sparing = sparing;
     for (let i = 0; i < MAX_STAGED; i++) this.figs.push(null);
     for (let i = 0; i < MAX_SLOTS; i++) {
       this.slots.push({
@@ -267,7 +273,7 @@ export class SpriteCache {
    * Makes (or remakes) the atlas `h` px high. Colour is sRGB in bytes (the GPU encodes the linear colour on write and
    * decodes it on read, so the darks keep their steps), the aux two half floats: 8 bytes a pixel, 64 MB at 4096 x 2048.
    */
-  private makeAtlas(h: number): boolean {
+  private makeAtlas(w: number, h: number): boolean {
     const gl = this.gl;
     if (this.fbo) {
       gl.deleteFramebuffer(this.fbo);
@@ -275,12 +281,13 @@ export class SpriteCache {
       gl.deleteTexture(this.aux);
       this.fbo = this.color = this.aux = null;
     }
+    this.atlasW = w;
     this.atlasH = h;
     this.resetCells();
     const tex = (internal: number): WebGLTexture => {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, internal, ATLAS_W, h);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, internal, w, h);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -341,7 +348,8 @@ export class SpriteCache {
     this.batches.forEach(resetBatch);
     if (this.enabled && this.supported) {
       const h = this.atlasFor(entW, entH);
-      if (h !== this.atlasH) this.supported = this.makeAtlas(h);
+      const w = this.sparing && entW * entH <= SMALL_PX ? ATLAS_W_SMALL : ATLAS_W;
+      if (h !== this.atlasH || w !== this.atlasW) this.supported = this.makeAtlas(w, h);
     }
   }
 
@@ -695,7 +703,7 @@ export class SpriteCache {
     for (let r = 0; r < this.rows; r++) {
       const k = this.rowClass[r] as number;
       if (k < lo || k > hi) continue;
-      const count = Math.min(ROW_CELLS, Math.floor(ATLAS_W / (CLASSES[k] as number)));
+      const count = Math.min(ROW_CELLS, Math.floor(this.atlasW / (CLASSES[k] as number)));
       for (let j = 0; j < count; j++) {
         const c = r * ROW_CELLS + j;
         const owner = this.cellOwner[c] as number;
@@ -741,7 +749,7 @@ export class SpriteCache {
     if (!this.marchN || !this.fbo) return;
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, ATLAS_W, this.atlasH);
+    gl.viewport(0, 0, this.atlasW, this.atlasH);
     gl.drawBuffers(this.drawBuffers);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);

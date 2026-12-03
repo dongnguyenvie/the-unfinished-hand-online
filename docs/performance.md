@@ -14,6 +14,35 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## Phone memory (2026-12-03)
+
+What the game weighs in WebKit on a phone's screen, for [decisions.md](decisions.md) "Phones make only the figures they show".
+`E2E_BROWSER=webkit pnpm e2e phone-memory` (dev bundle, 390x844 at 3, touch, Graphics Low): the load, 45 s of title, sign-up, the hero card, 60 s
+in Hearthmere. Mac mini M4, one run each, MB of `footprint`. **WebKit 17.4** is Playwright 1.45.3's, the nearest to iOS 17.7 that runs
+here. A Mac is not a phone: compare the columns, do not read them as an iPhone's numbers.
+
+| GPU process, WebKit 17.4 | `f0d89556` before the mesh world | `c35f0e0f` figure meshes on | `522e2a9b` ten monsters | this change |
+| ------------------------ | -------------------------------- | --------------------------- | ----------------------- | ----------- |
+| programs                 | 55                               | 76                          | 85                      | **35**      |
+| GL textures + depth      | 82                               | 105                         | 105                     | **63**      |
+| title, 45 s              | 521                              | 630                         | 649                     | **338**     |
+| hero card                | 581                              | 700                         | 722                     | **414**     |
+| first zone, 60 s         | 507                              | 630                         | 650                     | **339**     |
+| **peak**                 | 648                              | 760                         | 784                     | **471**     |
+| page process, peak       | 153                              | 204                         | 189                     | 192         |
+
+| GPU process, current WebKit | `f0d89556` | `c35f0e0f` | `522e2a9b` | this change |
+| --------------------------- | ---------- | ---------- | ---------- | ----------- |
+| first zone, 60 s            | 318        | 358        | 361        | **273**     |
+| **peak**                    | 410        | 442        | 443        | **357**     |
+
+- The seven commits from the mesh world to the figures as meshes added the most (peak +112 MB on 17.4), the ten monsters +24 MB.
+- The same page weighs almost twice as much on 17.4 as on the current WebKit, with the same textures. The gap shrinks with the programs (289 MB
+  with 85 of them, 66 MB with 35, first zone), so a program costs several MB more on the older one.
+- `?meshfigs=0` with this change: 27 programs, 321 MB in the zone, peak 445 MB (17.4).
+- Nothing grows over the minute in the zone. No context was lost in any run, old builds too: **the failure itself was not reproduced**.
+- Not measured: a real iPhone, a long session over many zones, a crowd in the smaller atlas.
+
 ## The raymarched world removed (2026-12-03)
 
 The mesh world with the raymarched one and the switch still there (`f5843624`, "base") against the branch without them

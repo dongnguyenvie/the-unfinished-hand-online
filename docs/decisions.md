@@ -1,5 +1,21 @@
 # Decisions
 
+## Phones make only the figures they show (2026-12-03)
+
+After the meshes went live, iPhones (an iPhone 13 on iOS 17.7) lost the WebGL context a few seconds after the load or in the first zone,
+then Safari gave up on the page. The likely cause is memory: WebKit ends a GPU process that takes more than its share. Nothing was measured
+on a real iPhone; what was is in [performance.md](performance.md#phone-memory-2026-12-03).
+
+- **`PencilView`'s `sparing`**, on for touch devices and iPadOS: a raymarched figure's program is made only for what the zone shows
+  (`wantFigures`), one at a time, and not where its meshes are drawn. Before, all of them were made behind the title, also those that the
+  meshes replace. Off there: desktops, and ANGLE D3D11, which has its own list and wait. The first-load screen does not wait for them.
+- **A figure in view waits 2 s at most** for its meshes; then its raymarched program is made and drawn until they can go on out of view.
+- **The sprite cache's atlas is 2048 wide** there while the entity target is small (it is at Graphics Low): half the memory of the atlas
+  and its depth. A cell's size is the same; a crowd that does not fit is drawn live, as before.
+- **A linked program's shaders are detached** (every device), so the driver may drop them.
+- **No reload after a lost context:** a page that runs out of memory would loop. The notice with its button stays.
+- **Not done:** programs are still kept for the page's life, so a phone that visits many zones collects their figures' programs.
+
 ## Five beasts: Sketch-Wyvern, Charcoal Manticore, Ink-Drake, Crosshatch Fiend, Tatter-Cloak (issue 338, 2026-12-03)
 
 Made as the four before them: meshes only, the kinds of special that were there, a share of packs that were there

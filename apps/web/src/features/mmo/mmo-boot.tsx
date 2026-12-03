@@ -69,7 +69,7 @@ import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
 import { HitchCauses } from './hitch-causes';
-import { PerfReporter } from './perf-report';
+import { osOf, PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { chatOpen, startTouchMode, touchMode, touchSettings } from './touch-mode';
 import { TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
@@ -137,6 +137,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const view = new PencilView(canvas, {
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
+    // Every touch device, and an iPad with a mouse or on its desktop site.
+    sparing: touchMode.peek() || osOf(navigator.userAgent, navigator.maxTouchPoints || 0) === 'ios',
     props: loadProps,
     // The figures as meshes or raymarched (issue 338), apart from the world's switch.
     meshFigures: { all: meshFiguresOn(q), files: figureFiles() },
@@ -167,6 +169,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   };
   // The start zone's figure meshes load first (when the switch takes them), behind the title.
   view.wantMeshFigures(zoneFigures(START_ZONE, ''));
+  // A phone makes only the figures a zone shows, a few at a time behind the title (its browser kills a page that takes
+  // much GPU memory); the loading screen does not wait for them.
+  if (view.sparing) view.wantFigures(zoneFigures(START_ZONE, ''));
   if (warmFirst) {
     // Only the start zone's figures under the loading screen; each zone's own as it loads (zone-figures.ts).
     view.wantFigures(zoneFigures(START_ZONE, ''));
@@ -688,8 +693,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     view.wantMeshFigures(zoneFigures(ticket.zone.key, c.class));
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
     else {
+      if (view.sparing) view.wantFigures(zoneFigures(ticket.zone.key, c.class));
       await settleMeshFigures();
-      while (view.warmNext());
+      // On a phone one a frame: each first draw builds a pipeline.
+      while (view.warmNext()) if (view.sparing) await nextFrame();
       view.warmMeshFigures();
     }
     performance.mark('zone-change:warmed');
@@ -790,7 +797,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         preload.stop();
         zoneLoading.begin(enteringLine(tr.zoneKey));
         // The next zone's figures start compiling while the zone fades out and the ticket comes (D3D11).
-        if (warmFirst) view.wantFigures(zoneFigures(tr.zoneKey, c.class));
+        if (warmFirst || view.sparing) view.wantFigures(zoneFigures(tr.zoneKey, c.class));
         view.wantMeshFigures(zoneFigures(tr.zoneKey, c.class));
         reconnect.cancel();
         link.value = { kind: 'up' };

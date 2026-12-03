@@ -123,6 +123,12 @@ export interface PencilViewOptions {
   /** A phone or tablet (touch mode): 'auto' starts at a lower scale and climbs no higher than the usual start. */
   compact?: boolean;
   /**
+   * A phone or tablet, whose browser kills a page that takes much GPU memory: a figure's raymarched program is made only
+   * for what a zone shows (`wantFigures`), one at a time, and only where its meshes are not drawn; the sprite cache's atlas
+   * is smaller. Ignored where a first draw is dear (`heavyFirstDraws`).
+   */
+  sparing?: boolean;
+  /**
    * Which figures march in one loop (passes/entities.js ENT_ONE_LOOP): 'all', 'large' (the default on ANGLE D3D11) or
    * 'none' (elsewhere). For the shader bench.
    */
@@ -273,6 +279,7 @@ export class PencilView {
     this.renderer = new Renderer(canvas, this.world, {
       graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
+      sparing: opts.sparing === true,
       entLoop: opts.entLoop,
     });
     // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
@@ -288,7 +295,7 @@ export class PencilView {
       () => {},
     );
     this.gear = new GearPass(this.renderer.gl);
-    this.sprites = new SpriteCache(this.renderer.gl);
+    this.sprites = new SpriteCache(this.renderer.gl, this.sparing);
     // Every program compiles from the start, in the background where the browser can (issue 119); both draw into the
     // entity target, so warmNext() warms them after the figures (issue 168).
     this.renderer.warmExtra.push(this.gear.warm(), this.sprites.prepare());
@@ -344,6 +351,8 @@ export class PencilView {
     this.figs = opts.meshFigures
       ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, opts.meshFigures)
       : null;
+    const figs = this.figs;
+    if (figs) this.renderer.drawnAsMeshes = (id: string) => figs.drawn(id);
   }
 
   /** Where the figures as meshes are, by archetype (mesh-figures.ts); null without `PencilViewOptions.meshFigures`. */
@@ -552,7 +561,8 @@ export class PencilView {
   /**
    * From now on only these figure archetypes (and those asked for later) compile after the first frame, and
    * `warmNext()` warms them in this order (renderer.js want, issue 168). Without a call every figure does; null adds
-   * every figure to the list.
+   * every figure to the list. On a phone (`sparing`) they compile one at a time, without a call or with null none does
+   * until it is seen, and none whose meshes are drawn.
    */
   wantFigures(ids: Iterable<string> | null): void {
     this.renderer.want(ids);
@@ -617,6 +627,11 @@ export class PencilView {
     };
     gl.onFirstDraw = firstDraw;
     gl.onNote = note;
+  }
+
+  /** True on a phone or tablet (`PencilViewOptions.sparing`): only the figures asked for or seen are made. */
+  get sparing(): boolean {
+    return this.renderer.sparing === true;
   }
 
   /**
@@ -951,6 +966,8 @@ export class PencilView {
       const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
       if (!item && !meshed) {
+        // On a phone it waits a moment for its meshes rather than have a raymarched program made that they replace.
+        if (this.sparing && figs && !this.renderer.figureLinked(e.archetype) && figs.holds(e.archetype)) continue;
         // Drawn raymarched (or its stand-in): the switch keeps it so while it is in view, and loads it if it takes it.
         figs?.seen(e.archetype);
         if (!this.renderer.entityPass.ready(e.archetype)) continue;

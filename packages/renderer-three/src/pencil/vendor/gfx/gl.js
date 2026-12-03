@@ -114,6 +114,8 @@ export class Program {
         new Error(`Program "${this.name}" failed to link: ${gl.getProgramInfoLog(p)}`);
       throw this.failed;
     }
+    // brushwild-online: detached too, or the driver keeps them (the source, its translation) as long as the program.
+    gl.detachShader(p, this.vs); gl.detachShader(p, this.fs);
     gl.deleteShader(this.vs); gl.deleteShader(this.fs);
     this.vs = this.fs = this.vsSource = this.fsSource = null;
     const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
