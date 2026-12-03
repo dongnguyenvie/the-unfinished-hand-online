@@ -1,5 +1,15 @@
 # Decisions
 
+## The figures as meshes are on for everybody (issue 338, 2026-12-03)
+
+`MESH_FIGURES` is true. The owner's rule was: better than the raymarched figures is enough. On the M4 the whole frame is
+1 to 15 % lighter with 10 and 40 figures and level with one; on the Radeon 780M, measured before the lighter bakes, 10
+figures were 1 to 12 % lighter and 40 were within -8 and +4 % ([performance](performance.md)). No phone was measured.
+
+- **Going back:** `?meshfigs=0` on one device (kept for the next visits), `MESH_FIGURES` for all. The raymarched figures
+  stay in the build: they also draw what `RAYMARCHED_ONLY` names, a figure whose files have not come, and one whose file or
+  program failed.
+
 ## Lighter bakes for the creatures over their triangle budget (issue 338, 2026-12-03)
 
 The owner wants the meshes live soon, with no deep check: better than today is enough. So today's shapes are baked
