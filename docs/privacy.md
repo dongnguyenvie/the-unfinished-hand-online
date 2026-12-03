@@ -31,7 +31,6 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.chat.send`            | `features/mmo/social.ts`        | the chat channel last written in, this device        | never                    |
 | `mmo.chat.fold`            | `features/mmo/chat-preview.tsx` | the phone chat preview folded, this device           | never                    |
 | `mmo.perfReports.v1`       | `features/mmo/perf-report.ts`   | anonymous performance reports turned on or off on this device, never synced | never |
-| `mmo.mesh_world`           | `features/mmo/mesh-world.ts`    | the world drawn as meshes or raymarched on this device, only after a visit with `?meshworld=1` or `0` | never |
 | `mmo.gfxWarmed`            | `features/mmo/mmo-boot.tsx`     | ANGLE D3D11 (Windows): the figures were prepared once, so the loading screen's first-time line is not shown again | never |
 
 `mmo.versionReload` is the one `sessionStorage` key (`features/mmo/version-watch.ts`): the build id this tab
@@ -71,7 +70,8 @@ analytics or any other non-essential storage needs a real consent choice first.
 
 Performance reports (issue 172, server.md §5.12, client.md §12.4) are on by default and turned off per device in
 Settings. After 3 minutes of play and again when the tab hides or closes, the client posts frame-time numbers, how often
-the picture, the hero, the touch stick, the link or the client's clock hitched (counts by cause, no times or places), the
+the picture, the hero, the touch stick, the link or the client's clock hitched and whether the page had to fall back to
+Graphics Low (counts by cause, no times or places), the
 Graphics and Frame rate settings, the WebGL renderer string, browser and OS family, touch mode, window size and DPR,
 load times and the zone key, with a random id made per page load. The server stores no account, character, e-mail, IP
 or user agent with them; the IP is used only hashed, as a rate-limit key in Redis. Rows are kept 30 days (`perf.prune`).

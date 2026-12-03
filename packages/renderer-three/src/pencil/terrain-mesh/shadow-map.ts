@@ -1,16 +1,14 @@
 // The sun's shadow for the mesh terrain (pass.ts): one shadow map around the player, seen along the sun (keyDir), a
 // 32-bit float depth texture that shaders.ts mapShadow reads. It holds the terrain (level-0 patches over the loaded
-// window) and the props over the view circle and a margin: their instances drawn along the sun (`propCasters`, P4b), or
-// with the props raymarched a march down along the sun to the first prop SDF. It is rebuilt into a second texture a
+// window) and the props over the view circle and a margin, their instances drawn along the sun (P4b). It is rebuilt into a second texture a
 // quarter at a time (four frames) once the player has moved MOVE m, the sun turned or new chunks came, then the two swap
 // (and the held frame is dropped: its shadows changed). A jump or the first frame builds it whole.
-// The figures' shadows are not in it: they are spheres, shaded exactly by a loop over them as in the world pass
+// The figures' shadows are not in it: they are spheres, shaded exactly by a loop over them
 // (GROUND_FS casterShadow). A frame allocates nothing.
 import { WORLD } from '../vendor/config.js';
-import { Program } from '../vendor/gfx/gl.js';
-import { FULLSCREEN_VS } from '../vendor/gfx/glsl/common.js';
+import { Program, targetError } from '../vendor/gfx/gl.js';
 import { drawPatches, PatchSelection, type GroundBounds } from './lod';
-import { DEPTH_ONLY_FS, PATCH_QUADS, SHADOW_PROP_MESH_VS, SHADOW_PROPS_FS, SHADOW_TERRAIN_VS } from './shaders';
+import { DEPTH_ONLY_FS, PATCH_QUADS, SHADOW_PROP_MESH_VS, SHADOW_TERRAIN_VS } from './shaders';
 
 type Gl = WebGL2RenderingContext;
 type Prog = InstanceType<typeof Program>;
@@ -121,9 +119,13 @@ function depthTexture(gl: Gl, size: number): { tex: WebGLTexture; fbo: WebGLFram
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
   gl.drawBuffers([gl.NONE]);
   gl.readBuffer(gl.NONE);
-  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  const error = targetError(gl) as string | null;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Shadow map incomplete: 0x' + status.toString(16));
+  if (error) {
+    gl.deleteTexture(tex);
+    gl.deleteFramebuffer(fbo);
+    throw new Error('Shadow map ' + error);
+  }
   return { tex, fbo };
 }
 
@@ -141,7 +143,7 @@ interface Layer {
 }
 
 /**
- * The props as meshes (mesh-props/pass.ts): draws the instances within `half` m of (x, z), on a square, that reach into
+ * The props (mesh-props/pass.ts): draws the instances within `half` m of (x, z), on a square, that reach into
  * the slab lo < dot(point - o, axis) < hi, with the program in use (SHADOW_PROP_MESH_VS).
  */
 export interface PropCasters {
@@ -173,14 +175,9 @@ export interface ShadowInputs {
 
 export class ShadowMaps {
   private readonly gl: Gl;
-  readonly terrain: Prog;
-  /** The props' programs, made when first needed: the SDF march, or the meshes' (with `propCasters`). */
-  private props: Prog | null = null;
-  private propMesh: Prog | null = null;
-  /** The props as meshes, set for each frame by the pass (pass.ts prepare); null: the SDF march. */
-  propCasters: PropCasters | null = null;
-  /** What the static layer was built with: a change rebuilds it whole. */
-  private castersFor: PropCasters | null = null;
+  private readonly terrain: Prog;
+  private readonly props: Prog;
+  private readonly casters: PropCasters;
   private front: Layer | null = null;
   private back: Layer | null = null;
   /** The next strip of `back` to draw, -1 when no build is under way. */
@@ -200,42 +197,28 @@ export class ShadowMaps {
   private readonly noLift = new Float32Array([0]);
   private readonly grow = new Float32Array(1);
 
-  constructor(gl: Gl, gridIndex: WebGLBuffer) {
+  constructor(gl: Gl, gridIndex: WebGLBuffer, casters: PropCasters) {
     this.gl = gl;
+    this.casters = casters;
     this.terrain = new Program(gl, 'mesh:shadow:terrain', SHADOW_TERRAIN_VS, DEPTH_ONLY_FS, {});
-    this.terrain.optional = true;
+    this.props = new Program(gl, 'mesh:shadow:propmesh', SHADOW_PROP_MESH_VS, DEPTH_ONLY_FS, {});
+    this.terrain.optional = this.props.optional = true;
     this.patchVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.patchVao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gridIndex);
     gl.bindVertexArray(null);
   }
 
-  /** True once the programs for props drawn as meshes (or not) are linked (never waits: KHR_parallel_shader_compile). */
-  ready(meshProps: boolean): boolean {
+  /** True once the programs are linked (never waits: KHR_parallel_shader_compile). */
+  ready(): boolean {
     const a = this.terrain.poll(),
-      b = this.propsProgram(meshProps).poll();
+      b = this.props.poll();
     return a && b;
   }
 
-  private propsProgram(meshProps: boolean): Prog {
-    const gl = this.gl;
-    if (meshProps) {
-      if (!this.propMesh) {
-        this.propMesh = new Program(gl, 'mesh:shadow:propmesh', SHADOW_PROP_MESH_VS, DEPTH_ONLY_FS, {});
-        this.propMesh.optional = true;
-      }
-      return this.propMesh;
-    }
-    if (!this.props) {
-      this.props = new Program(gl, 'mesh:shadow:props', FULLSCREEN_VS, SHADOW_PROPS_FS, {});
-      this.props.optional = true;
-    }
-    return this.props;
-  }
-
-  /** True once a program that the mesh props need failed to compile or link. */
-  failed(): boolean {
-    return this.terrain.failed !== null || this.propsProgram(true).failed !== null;
+  /** The compile or link error of one of them, or null. */
+  failed(): Error | null {
+    return this.terrain.failed ?? this.props.failed;
   }
 
   /** Makes both layers' textures for a graphics quality (nothing when they are there). Throws when the GPU cannot. */
@@ -244,6 +227,8 @@ export class ShadowMaps {
     if (size === this.size) return;
     this.free(this.front);
     this.free(this.back);
+    this.front = this.back = null;
+    this.size = 0;
     this.front = this.newLayer(size);
     this.back = this.newLayer(size);
     this.front.gen = -1;
@@ -263,13 +248,12 @@ export class ShadowMaps {
   }
 
   /**
-   * Brings the layer up to date for this frame. `worldTex` is the renderer's (bound to the programs), `applyFrame`
+   * Brings the layer up to date for this frame, in the textures `allocate` made. `worldTex` is the renderer's (bound to the programs), `applyFrame`
    * its uniform setter. Leaves the framebuffer, viewport, VAO and depth state for the caller to set.
    */
-  update(inp: ShadowInputs, quality: string, worldTex: { bind(p: Prog): void }, applyFrame: (p: Prog) => void): void {
+  update(inp: ShadowInputs, worldTex: { bind(p: Prog): void }, applyFrame: (p: Prog) => void): void {
     this.swapped = false;
     this.sinceBuild++;
-    this.allocate(quality);
     const f = this.front!;
     const dx = inp.focusX - f.focusX,
       dz = inp.focusZ - f.focusZ,
@@ -277,7 +261,7 @@ export class ShadowMaps {
     const sunDot =
       (inp.sun[0]! * f.sun[0]! + inp.sun[1]! * f.sun[1]! + inp.sun[2]! * f.sun[2]!) /
       (Math.hypot(inp.sun[0]!, inp.sun[1]!, inp.sun[2]!) || 1);
-    const whole = f.gen < 0 || moved > JUMP || sunDot < SUN_JUMP || this.propCasters !== this.castersFor;
+    const whole = f.gen < 0 || moved > JUMP || sunDot < SUN_JUMP;
     if (whole) {
       this.start(inp);
       while (this.strip >= 0) this.drawStrip(inp.bounds, worldTex, applyFrame);
@@ -316,7 +300,6 @@ export class ShadowMaps {
     b.sun[1] = inp.sun[1]!;
     b.sun[2] = inp.sun[2]!;
     b.gen = inp.gen;
-    this.castersFor = this.propCasters;
     lightFrame(b.frame, inp.sun, inp.focusX, inp.maxY - DROP / 2, inp.focusZ, STATIC_REACH, DROP / 2, 50);
     snap(b.frame, b.size);
     // The terrain's patches come from the loaded window (world-textures.js update).
@@ -359,19 +342,11 @@ export class ShadowMaps {
     t.set('uBO', fr.o).set('uBX', fr.x).set('uBY', fr.y).set('uBZ', fr.z);
     gl.bindVertexArray(this.patchVao);
     drawPatches(gl, t, this.sel.data, this.sel.count, PATCH_QUADS * PATCH_QUADS * 6, 0);
-    const mesh = this.castersFor;
-    const p = this.propsProgram(!!mesh).use();
+    const p = this.props.use();
     p.set('uBO', fr.o).set('uBX', fr.x).set('uBY', fr.y).set('uBZ', fr.z);
-    if (mesh) {
-      this.grow[0] = b.texel[0]! * GROW;
-      p.set('uGrow', this.grow);
-      mesh.drawCasters(gl, worldTex, p, b.focusX, b.focusZ, STATIC_REACH + SHADE_REACH, fr.o, fr.y, lo, hi);
-    } else {
-      applyFrame(p);
-      worldTex.bind(p);
-      gl.bindVertexArray(null);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
+    this.grow[0] = b.texel[0]! * GROW;
+    p.set('uGrow', this.grow);
+    this.casters.drawCasters(gl, worldTex, p, b.focusX, b.focusZ, STATIC_REACH + SHADE_REACH, fr.o, fr.y, lo, hi);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
     if (++this.strip >= STRIPS) {

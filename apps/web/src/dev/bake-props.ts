@@ -1,7 +1,7 @@
 // The GPU half of the prop bake (issue 338, phase P4b). Not part of the game's build: `pnpm bake:props`
 // (apps/web/tools/bake-props.mjs) serves bake-props.html and drives it in headless Chrome.
 //
-// The page compiles the world's own prop SDFs (vendor/world/props.js, endgame-props.js: `propSdf`, not a copy) at rest
+// The page compiles the props' SDFs (vendor/world/prop-shapes.js, the only user of it: `propSdf`, not a copy) at rest
 // and offers the Node side two calls on `window.__bake`:
 //   - voxelize(kind, seed, pal, ...): the prop's distance on a grid in its own space (scale 1, no turn), read back once;
 //   - probe(kind, seed, pal, points): the distance, material, the gradient's length and the normal at points.
@@ -12,7 +12,7 @@
 import '../../../../packages/renderer-three/src/pencil/vendor/gfx/glsl/common.js';
 import '../../../../packages/renderer-three/src/pencil/vendor/gfx/glsl/lighting.js';
 import { PROPS } from '../../../../packages/renderer-three/src/pencil/vendor/world/props.js';
-import '../../../../packages/renderer-three/src/pencil/endgame-props.js';
+import { SHAPES } from '../../../../packages/renderer-three/src/pencil/vendor/world/prop-shapes.js';
 import { assemble } from '../../../../packages/renderer-three/src/pencil/vendor/gfx/shaderlib.js';
 import { createBakeGl } from './bake-gl';
 
@@ -57,6 +57,7 @@ const KINDS = (PROPS as any[]).map((p) => ({
   height: p.height as number,
 }));
 for (const p of PROPS as any[]) p.glsl = REST(p.glsl);
+for (const id of Object.keys(SHAPES)) (SHAPES as Record<string, string>)[id] = REST((SHAPES as any)[id]);
 
 const PRELUDE = (): string => `
 #include <common>

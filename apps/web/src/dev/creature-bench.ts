@@ -77,6 +77,7 @@ async function main(): Promise<unknown> {
   let seed = 12345;
   Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const mod: any = await import('@repo/renderer-three/pencil');
+  const { loadProps } = await import('../features/mmo/world-props');
   const { PencilView, makeEntity, TUNICS, HAIRS, pencilOf } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // The production switch's path (cost, cold, meshonly): every baked figure (or, `?all=0`, only the test figure drawn
@@ -90,6 +91,7 @@ async function main(): Promise<unknown> {
   }
   const view = new PencilView(canvas, {
     graphics,
+    props: loadProps,
     ...(switched ? { meshFigures: { all: phase !== 'meshonly' && params.get('all') !== '0', files } } : {}),
   });
   const gl = view.renderer.gl as WebGL2RenderingContext;
@@ -105,7 +107,7 @@ async function main(): Promise<unknown> {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
   };
   // The first frame's programs (world, sky, post) linked and drawn once before anything is timed.
-  while (!r.ready()) await nextFrame();
+  while (!view.ready()) await nextFrame();
 
   const crowd = (n: number): any[] => {
     const list: any[] = [];

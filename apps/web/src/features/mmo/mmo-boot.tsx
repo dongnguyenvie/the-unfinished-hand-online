@@ -35,7 +35,6 @@ import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { CharacterSheetPanel } from './character-ui';
 import { figureFiles, meshFiguresOn } from './mesh-figures';
-import { loadProps, meshWorldOn } from './mesh-world';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
@@ -81,12 +80,13 @@ import { TRAVEL_MS, ZoneApi, travelLines, type ZoneTicket } from './zone-travel'
 import { LoadingOverlay } from '../overlay/loading-overlay';
 import { nextFrame, ZoneLoading } from './zone-loading';
 import { ZonePreload } from './zone-preload';
+import { loadProps, propsLoad } from './world-props';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 import { VersionBanner } from './version-ui';
 import { debugSeen } from './version-debug';
-import { fetchServerVersion, fetchWebVersion, VersionWatch, type WatchState } from './version-watch';
-import { GraphicsLost } from './graphics-ui';
+import { fetchServerVersion, fetchWebVersion, tabStorage, VersionWatch, type WatchState } from './version-watch';
+import { GraphicsLost, type GraphicsEnd } from './graphics-ui';
 import { neighbourFigures, START_ZONE, zoneFigures } from './zone-figures';
 
 /** Set once the loading screen warmed the figures on ANGLE D3D11: its first-visit line is not shown again. */
@@ -137,14 +137,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const view = new PencilView(canvas, {
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
-    // The world as meshes or raymarched (issue 338 P4).
-    meshWorld: meshWorldOn(q) ? loadProps : undefined,
+    props: loadProps,
     // The figures as meshes or raymarched (issue 338), apart from the world's switch.
     meshFigures: { all: meshFiguresOn(q), files: figureFiles() },
   });
   view.fill(3.5, 6.5);
-  // Debug only (issue 338, P4b): `?meshProps` draws the props alone as baked meshes, on the raymarched ground.
-  if (import.meta.env.VITE_DEBUG_TOOLS === '1' && q.has('meshProps')) void view.setMeshProps(true, loadProps);
   // The first-load screen (app/boot-loader, client.md §12.3) covers the page until the first world frames are drawn
   // (the programs compile in the background: a first visit on Windows takes seconds), the saved session is checked
   // and the fonts are in; a notice with Reload comes up if the WebGL context is lost (graphics-ui.tsx).
@@ -178,12 +175,19 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   }
   // After the loading screen: the guide opens by itself once, over the title.
   startInstallGuide(() => hud.screen.value === 'title' && loaded.value);
-  const gfxLost = signal(false);
+  // The end of drawing on this page. Before the title the loader says so (and the notice is under it); after it, the notice.
+  const gfxEnd = signal<GraphicsEnd | null>(null);
   view.onContextLost(() => {
-    gfxLost.value = true;
-    // Before the title: the loader says so (and the notice is under it); after it, the notice.
+    gfxEnd.value = 'lost';
     bootLoader.fail('gpu', 'WebGL context lost');
   });
+  view.onFailed((why) => {
+    // The props' file is waited for under the loader only.
+    if (why === 'draw') gfxEnd.value ??= 'draw';
+    bootLoader.fail(why);
+  });
+  /** A program or a target of the Graphics settings over Low failed: Low is drawn for this visit, the setting stays. */
+  const onlyLow = signal(false);
   effect(() => {
     if (!gfxReady.value || !sessionChecked.value || loaded.peek()) return;
     loaded.value = true;
@@ -242,13 +246,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     onState: (s) => {
       releaseState.value = s;
     },
-    storage: (() => {
-      try {
-        return sessionStorage;
-      } catch {
-        return null;
-      }
-    })(),
+    storage: tabStorage(),
     now: () => Date.now(),
     setInterval: (fn, ms) => window.setInterval(fn, ms),
     clearInterval: (id) => window.clearInterval(id),
@@ -284,8 +282,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   // Anonymous performance reports (issue 172, client.md §12.4): the frames of play only, never a quiet screen's.
   let gpuName: string | null = null;
   const hitches = new HitchCauses();
+  view.onDroppedToLow(() => {
+    onlyLow.value = true;
+    hitches.lowFallback();
+  });
   const perf = new PerfReporter(`${base}/perf/reports`, {
-    graphics: () => (forceLow ? 'low' : settings.peek().graphics),
+    graphics: () => (forceLow || onlyLow.peek() ? 'low' : settings.peek().graphics),
     frameCap: () => settings.peek().frameRate,
     autoScale: () => view.renderScale,
     gpu: () => (gpuName ??= view.gpuName()),
@@ -491,7 +493,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const heroPreview = heroStage(view, titleFigures, (f) => {
     titleScene.focus = f;
   });
-  // The world is ready at its second frame. The programs linked are 40 % of the loader's step, the first frame the rest:
+  // The world is ready at its second frame. The programs linked are 30 % of the loader's step and the props' file 10 %, the
+  // first frame the rest:
   // on ANGLE D3D11 it builds the world and figure programs for their outputs, the longer wait (docs/performance.md,
   // issue 119). There the step also holds every program's first draw (warmFirst): the links 10 %, the first frame 15 %
   // and the warm-up 75 %, about their shares of a cold first visit's wait (docs/performance.md, issue 168).
@@ -513,7 +516,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           : linked * 0.1
         : view.framesDrawn >= 1
           ? 0.9
-          : linked * 0.4,
+          : linked * 0.3 + propsLoad.share * 0.1,
     );
     requestAnimationFrame(watchGfx);
   };
@@ -540,7 +543,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     try {
       view.render(titleScene, dt);
     } catch (err) {
-      // A program that failed to compile: the game cannot draw.
       cancelAnimationFrame(titleRaf);
       const e = err instanceof Error ? err : new Error(String(err));
       showFatal({ kind: 'renderer', message: e.message, stack: e.stack });
@@ -625,16 +627,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       await settleMeshFigures();
     }
     const from = view.warmProgress();
-    const late = view.meshWorldState === 'late';
-    if (from < 1 || late) await zoneLoading.show();
-    // The mesh world's programs, when they came after the loading screen.
-    if (late) {
-      view.warmMeshWorld();
-      await gpuDone();
-    }
+    if (from < 1) await zoneLoading.show();
     let burst = 1;
     let last = performance.now();
-    while (view.warmProgress() < 1 && !gfxLost.peek()) {
+    while (view.warmProgress() < 1 && gfxEnd.peek() === null) {
       await nextFrame();
       const now = performance.now();
       burst = now - last > 60 ? 1 : Math.min(8, burst * 2);
@@ -653,7 +649,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   /** Waits a moment (FIGURE_WAIT_MS at most) for the figure meshes a zone asked for, while nothing is in view. */
   const settleMeshFigures = async (): Promise<void> => {
     const t0 = performance.now();
-    while (!view.meshFiguresSettled() && performance.now() - t0 < FIGURE_WAIT_MS && !gfxLost.peek()) await nextFrame();
+    while (!view.meshFiguresSettled() && performance.now() - t0 < FIGURE_WAIT_MS && gfxEnd.peek() === null)
+      await nextFrame();
   };
 
   /**
@@ -691,7 +688,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     view.wantMeshFigures(zoneFigures(ticket.zone.key, c.class));
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
     else {
-      view.warmMeshWorld();
       await settleMeshFigures();
       while (view.warmNext());
       view.warmMeshFigures();
@@ -1343,6 +1339,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {settingsOpen.value && (
           <SettingsPanel
             settings={settings.value}
+            onlyLow={onlyLow.value}
             onChange={(next) => {
               settings.value = next;
               saveSettings(next, auth.currentUserId || undefined);
@@ -1378,7 +1375,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />
         )}
         <InstallGuide />
-        {gfxLost.value && <GraphicsLost />}
+        {gfxEnd.value && <GraphicsLost why={gfxEnd.value} />}
       </>
     );
   }

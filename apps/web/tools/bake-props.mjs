@@ -1,5 +1,5 @@
-// `pnpm bake:props [options]`: bakes the world's props (issue 338, phase P4b) from their SDFs (vendor/world/props.js
-// and endgame-props.js: the shapes the world pass marches) into one .glb per kind, with the numbers for the PR.
+// `pnpm bake:props [options]`: bakes the world's props (issue 338, phase P4b) from their SDFs
+// (vendor/world/prop-shapes.js, which nothing else imports) into one .glb per kind, with the numbers for the PR.
 //
 // It serves bake-props.html (apps/web/src/dev/bake-props.ts, the GPU half) and drives it in headless Chrome on the
 // machine's GPU. For each kind, and for each of its variants (seeds where the SDF's shape depends on the seed; the

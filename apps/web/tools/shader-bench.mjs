@@ -3,7 +3,6 @@
 // cache) on the machine's GPU, then prints each program's compile-and-link time. Needs `pnpm generate`.
 //   --browser=chrome|msedge   (default chrome)        --angle=d3d11|gl|metal|...  (default: the browser's own)
 //   --graphics=high|medium|low (default high)          --frames=240
-//   --split=0|1               the world pass in one or two stages (default: two on ANGLE D3D11 only)
 //   --entloop=all|large|none  which figures march in one loop (ENT_ONE_LOOP; default: 'large' on ANGLE D3D11 only)
 //   --creatures=1             half the scene's figures are creatures (the inkwell, a wisp, a drop, ...)
 //   --warm=1                  after every program links, each figure's warm-up (its first draw into the figure
@@ -11,12 +10,7 @@
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
 //   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
 //   --json=<file>             also writes the result as JSON
-//   --meshprops=1             the props drawn as baked meshes (issue 338, P4b)
 //   --shot=<file>             draws a still scene (--hour=12) and writes <file>.png and <file>.rgba (raw pixels)
-//   --mesh=1                  the terrain as meshes with a shadow map (PencilView.meshTerrain, issue 338 P4a)
-//   --ab=<rounds>             with --mesh=1: then the frame time with the mesh terrain off and on in turn, 120 whole
-//                             frames back to back each, in the same page (two runs' GPU clocks differ too much);
-//                             with --meshprops=1 both flags together. --abwalk=1: each round walks the same 18 m
 //   --meshfigs=1              the baked humanoid meshes draw the figures they cover (issue 338 P1, debug kit)
 //   --abfigs=<rounds>         with --meshfigs=1: then the mesh figures off and on in turn, in the same page: 120 whole
 //                             frames back to back (ms a frame), then 60 with GPU timers (the entity pass's ms)
@@ -56,16 +50,11 @@ if (args.diff) {
 const channel = args.browser ?? 'chrome';
 const query = new URLSearchParams({ graphics: args.graphics ?? 'high', frames: args.frames ?? '240' });
 if (args.dump) query.set('dump', '1');
-if (args.split) query.set('split', args.split);
 if (args.entloop) query.set('entloop', args.entloop);
 if (args.warm) query.set('warm', args.warm);
 if (args.creatures) query.set('creatures', args.creatures);
 if (args.shot) query.set('shot', '1');
-if (args.meshprops) query.set('meshprops', args.meshprops);
 if (args.hour) query.set('hour', args.hour);
-if (args.mesh) query.set('mesh', args.mesh);
-if (args.ab) query.set('ab', args.ab);
-if (args.abwalk) query.set('abwalk', args.abwalk);
 if (args.meshfigs) query.set('meshfigs', args.meshfigs);
 if (args.abfigs) query.set('abfigs', args.abfigs);
 if (args.wardens) query.set('wardens', args.wardens);
@@ -131,13 +120,6 @@ try {
     if (result.firstDraws?.length)
       console.log('first frame draws (program ms):', result.firstDraws.map((d) => `${d.program} ${d.ms}`).join(', '));
     if (result.gpu) console.log('GPU ms per pass (120 walking frames):', JSON.stringify(result.gpu));
-    if (result.ab) {
-      const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
-      const { base: b, mesh: m } = result.ab;
-      console.log(
-        `ms a whole frame (GPU busy), raymarched ${b.join(' ')} (median ${median(b)}), mesh ${m.join(' ')} (median ${median(m)})`,
-      );
-    }
     if (result.abFigs) {
       const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
       const { base: b, mesh: m } = result.abFigs;

@@ -1,7 +1,7 @@
-// Reads the baked props' file (issue 338 P4): `pnpm bake:props` turns the world's prop SDFs (`vendor/world/props.js`,
-// `endgame-props.js`) into one deflated file of every kind, variant and level of detail; its layout is described where it
-// is written (apps/web/tools/bake/prop-mesh.mjs `pack`). The browser inflates it off the main thread; what is left is
-// putting the planes of bytes back together, a few milliseconds.
+// Reads the baked props' file (issue 338 P4): `pnpm bake:props` turns the world's prop SDFs
+// (`vendor/world/prop-shapes.js`) into one deflated file of every kind, variant and level of detail; its layout is
+// described where it is written (apps/web/tools/bake/prop-mesh.mjs `pack`). Inflated, what is left is putting the planes
+// of bytes back together, a few milliseconds.
 //
 // A variant is a look of the SDF at one seed (or palette): an instance picks the one nearest its own seed
 // (`select: 'seed'`) or palette (`'pal'`), and every other difference between instances (scale, turn, tint, the sway) is
@@ -37,10 +37,24 @@ type Header = {
   kinds: (Omit<PackedProp, 'meshes'> & { meshes: [number, number][][] })[];
 };
 
-/** The kinds of a pack (`props.bin`). Throws on a file that is not one, or a browser without DecompressionStream. */
+/**
+ * `file` inflated: off the main thread, or by a small library (a chunk of its own) where the browser cannot: Safari and
+ * iOS before 16.4 have no DecompressionStream, Chrome before 103 none for a raw stream.
+ */
+async function inflate(file: ArrayBuffer): Promise<Uint8Array> {
+  let stream: DecompressionStream;
+  try {
+    stream = new DecompressionStream('deflate-raw');
+  } catch {
+    const { inflateSync } = await import('fflate');
+    return inflateSync(new Uint8Array(file));
+  }
+  return new Uint8Array(await new Response(new Blob([file]).stream().pipeThrough(stream)).arrayBuffer());
+}
+
+/** The kinds of a pack (`props.bin`). Throws on a file that is not one. */
 export async function readPropPack(file: ArrayBuffer): Promise<PackedProp[]> {
-  const inflated = new Blob([file]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  const bytes = new Uint8Array(await new Response(inflated).arrayBuffer());
+  const bytes = await inflate(file);
   const textEnd = 4 + new DataView(bytes.buffer).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, textEnd))) as Header;
   const V = head.vertices,

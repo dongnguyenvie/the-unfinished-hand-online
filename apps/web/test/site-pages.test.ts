@@ -184,6 +184,8 @@ test('the privacy page lists every storage key the web client uses', () => {
   used.delete('mmo.cyborg_unlocked');
   // Removed, never written: the old rotated mode's key, cleared at start (app/legacy-rotated.ts).
   used.delete('mmo.rotated');
+  // The same: the switch to the raymarched world (app/legacy-mesh-switch.ts).
+  used.delete('mmo.mesh_world');
   for (const key of used) {
     assert.ok(
       listed.some((l) => key === l || (l.endsWith('.') && key.startsWith(l))),

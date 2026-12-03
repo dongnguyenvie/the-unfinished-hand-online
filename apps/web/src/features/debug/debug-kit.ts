@@ -4,13 +4,7 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type {
-  MeshFiguresInfo,
-  MeshWorldState,
-  PencilGraphics,
-  PencilView,
-  RenderProfile,
-} from '@repo/renderer-three/pencil';
+import type { MeshFiguresInfo, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
@@ -160,22 +154,12 @@ export interface DebugApi {
   /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
   graphics(mode: PencilGraphics): PencilGraphics;
   /**
-   * Draws the terrain as meshes with a shadow map (issue 338 P4a) instead of the raymarched world pass, or back.
-   * Resolves with the setting.
-   */
-  meshTerrain(on: boolean): Promise<boolean>;
-  /**
-   * The world as meshes (terrain and props, the production path behind `?meshworld=1`) or raymarched, at once; without an
-   * argument only its state: `off`, `loading`, `late`, `on` or `failed`.
-   */
-  meshWorld(on?: boolean): Promise<MeshWorldState>;
-  /**
    * The figures' production switch (`?meshfigs=1`, mesh-figures.ts): whether it is on, and each archetype it took and
    * where that is (`queued`, `loading`, `linking`, `late`, `on`, `failed`, `none`); null when the view has no switch.
    */
   meshFiguresInfo(): MeshFiguresInfo | null;
-  /** The mesh terrain's state: its programs linked, the ground patches drawn last frame, static shadow builds; null when off. */
-  meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null;
+  /** What of the world the last frame drew: ground patches, props (instances, draws, triangles), shadow map builds so far. */
+  world(): PencilView['groundStats'] & PencilView['propStats'];
   /**
    * Draws `n` client-only figures (avatars and tamer pets) walking around the hero; `geared` dresses the avatars
    * in the hero's worn gear. 0 removes them.
@@ -618,13 +602,8 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       ctx.view().setGraphics(mode);
       return ctx.view().graphics;
     },
-    meshTerrain: (on) => ctx.view().meshTerrain(on),
-    meshWorld: async (on) => {
-      if (on !== undefined) await ctx.view().useMeshWorld(on, (await import('../mmo/mesh-world')).loadProps);
-      return ctx.view().meshWorldState;
-    },
-    meshTerrainInfo: () => ctx.view().meshTerrainInfo(),
     meshFiguresInfo: () => ctx.view().meshFiguresInfo,
+    world: () => ({ ...ctx.view().groundStats, ...ctx.view().propStats }),
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {
       const h = hooks();

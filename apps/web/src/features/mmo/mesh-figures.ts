@@ -1,5 +1,5 @@
 // The switch between the raymarched figures and the figures as meshes (issue 338; docs/decisions.md "The figures as
-// meshes are one production switch"), apart from the world's (mesh-world.ts): either, both or neither may be on. Off
+// meshes are one production switch"). Off
 // until the owner turns it on: then `MESH_FIGURES` is the one line to change. Whatever it says, a figure drawn only as
 // meshes loads its model where it is shown (packages/renderer-three/src/pencil/mesh-figures.ts).
 //

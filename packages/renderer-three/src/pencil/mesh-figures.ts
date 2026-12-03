@@ -1,4 +1,4 @@
-// The figures as meshes: the production switch (issue 338), beside the world's (mesh-world.ts) and apart from it. With
+// The figures as meshes: the production switch (issue 338). With
 // it on (`PencilViewOptions.meshFigures.all`) the baked models of the humanoid, the creatures, pets, drops and missiles
 // load in the background and each archetype is drawn as meshes once its own are ready (baked/figure-set.ts); until then,
 // or for good when a file or a program fails, it is raymarched. A figure drawn only as meshes (an archetype with

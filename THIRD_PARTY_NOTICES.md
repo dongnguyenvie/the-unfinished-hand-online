@@ -18,6 +18,7 @@ reference file to its copy.
 | Ported file in this repository                                                             | Source file                                                                                                         |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `packages/renderer-three/src/pencil/vendor/**` (small changes)                             | `src/gfx`, `src/world`, `src/core`, `src/config.js`                                                                 |
+| `packages/renderer-three/src/pencil/terrain-mesh/shaders.ts`                               | `src/gfx/passes/world.js`                                                                                           |
 | `packages/renderer-three/src/pencil/*.ts`                                                  | `src/gfx` (renderer, camera, fx, looks)                                                                             |
 | `apps/web/src/features/world/styles/ui.css`, `game.css` (as-is)                            | `src/ui/ui.css`, `src/ui/game.css`                                                                                  |
 | `apps/web/src/features/world/hud.tsx`, `hud-store.ts`, `title.tsx`                         | `src/ui/hud.tsx`, `src/ui/store.ts`, `src/ui/screens.tsx`                                                           |
@@ -76,3 +77,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## fflate
+
+- Source: <https://github.com/101arrowz/fflate>, the npm package `fflate` 0.8.3, unchanged
+- Licence: MIT, Copyright (c) 2026 Arjun Barrett (the text above, with that line)
+- Used for: inflating the props' file in a browser without `DecompressionStream`
+  (`packages/renderer-three/src/pencil/mesh-props/pack.ts`), a chunk of its own that other browsers do not load.

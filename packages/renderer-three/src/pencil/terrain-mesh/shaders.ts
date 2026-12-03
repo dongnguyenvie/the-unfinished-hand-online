@@ -1,19 +1,15 @@
 // Ported from procedural-rpg src/gfx/passes/world.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md):
-// the ground and prop branches of its main(), lightSurf, casterContact and the one-loop march (traceScene) are its
-// code, split here between a rasterised ground and a prop march that stops at the ground's depth (issue 338 P4a).
+// the ground branch of its main(), its sky and sea, lightSurf and casterContact are its code; what it raymarched is
+// rasterised here (issue 338 P4a).
 //
-// The shaders of the mesh terrain (pass.ts). The world target gets the same four outputs as the world pass:
+// The shaders of the mesh terrain (pass.ts). They write the world target's four outputs:
 //   - GROUND: the terrain as chunked grid patches (lod.ts). The fragment walks the ray on from the raster hit to the
-//     contour the world pass' march stops at (a few steps, then bisection), so the pixel is the raymarched one, then
-//     shades it with the same groundSurf. Its depth (the distance along the ray, linear) goes to a depth texture.
-//   - PROPS: the world pass' march of the props, ended at that depth. Where it hits a prop before the ground the pixel
-//     is the prop's; with no ground under the pixel it draws the sky or the sea; otherwise it keeps the ground.
-//   - SKY: with the props drawn as meshes (P4b, mesh-props/pass.ts) the march is gone: the sky and the sea where no
-//     ground was drawn (the depth test finds them), with their depth for the props' draw after it.
-//   - The sun's shadow is read from shadow-map.ts instead of a march towards it (shadowMarch, 28 steps a pixel).
+//     contour a march would stop at (a few steps, then bisection), then shades it with groundSurf. Its depth is the
+//     distance along the ray, linear: the props' meshes (mesh-props/pass.ts) are tested against it.
+//   - SKY: the sky and the sea where no ground was drawn (the depth test finds them).
+//   - The sun's shadow is read from shadow-map.ts.
 import '../vendor/gfx/glsl/lighting.js';
 import '../vendor/gfx/glsl/terrain.js';
-import '../vendor/world/props.js';
 import { glsl, registerChunk } from '../vendor/gfx/shaderlib.js';
 import '../mesh-props/pass';
 import './shadow-chunk';
@@ -26,9 +22,6 @@ export const DRAW_PATCHES = 64;
 export const SKIRT_VERTS = 4 * (PATCH_QUADS + 1);
 /** The ground's projection reaches this far (the fragment writes its depth: the distance over the frame's far). */
 export const DEPTH_FAR = 1000;
-/** The march that draws the props into the static shadow layer, in steps. */
-export const SHADOW_PROP_STEPS = 64;
-
 // A patch's vertex: uPatch[] = (origin x, origin z, spacing, level) an instance, a uniform and not a vertex buffer
 // (mesh-props/pass.ts says why). gl_VertexID picks the grid vertex, or a skirt one
 // (the patch's edge again, dropped) that hides any crack between levels. CDLOD morph: past 75 % of its level's range a
@@ -76,7 +69,7 @@ vec3 patchVertex(vec3 eye, out float skirt) {
 `,
 );
 
-// The sea's surface at wp, tw along the ray rd: the world pass' water over s (the colour under it, as it was). Needs
+// The sea's surface at wp, tw along the ray rd, over s (the colour under it, as it was). Needs
 // terrain-tex (hAt, cloudShadow), pencil and frame.
 registerChunk(
   'mesh-sea',
@@ -118,7 +111,7 @@ void main() {
 }
 `;
 
-/** Ground fragment: the world pass' ground branch at the refined hit (see the file's header). */
+/** Ground fragment: the ground's paint and light at the refined hit (see the file's header). */
 export const GROUND_FS = glsl`
 in vec3 vWorld;
 layout(location = 0) out vec4 oSheet;
@@ -133,7 +126,7 @@ uniform float uPen;
 uniform sampler2D uShadowMap;
 uniform vec4 uShO, uShX, uShY, uShZ;
 uniform float uShTexel;
-uniform float uFar, uWetDepth;
+uniform float uFar;
 // A held frame's dirty tiles (held-frame.js): a bit a column for each row, and tiles a pixel. All set for a whole frame.
 uniform int uTiles[12];
 uniform vec2 uTileOf;
@@ -201,9 +194,9 @@ void main() {
   vec3 v = vWorld - ro;
   float t = length(v);
   vec3 rd = v / t;
-  // The raster hit is on the lifted mesh, over the ground (or on a skirt, under it). From there marchScene's own steps
+  // The raster hit is on the lifted mesh, over the ground (or on a skirt, under it). From there a march's steps
   // (half the height over the ground) and bisection find where it stops: the height field raised by its eps
-  // (0.0016 t + 0.003). That contour, not the surface, is what the world pass shades (the paper's grain and the
+  // (0.0016 t + 0.003). That contour, not the surface, is what is shaded (the paper's grain and the
   // pavers' joints follow the hit point, and the eps is centimetres at the view's middle); a last secant step lands on
   // it. The march's steps also take a crypt's walls, where the height jumps a few metres within a texel.
   float f = 1.0, a = t, fa = 0.0;
@@ -247,9 +240,8 @@ void main() {
   if (t > 420.0 || length(p.xz - uFocus.xz) > VIEW_DIST) discard;
 
   bool wet = tw < t;
-  // The distance over the frame's far: to the ground for the prop march (PROPS_FS), to the water's surface under it
-  // too (uWetDepth) for the props' meshes, whose depth test this is (the world pass' PROP_MESH depth).
-  gl_FragDepth = min((wet && uWetDepth > 0.5 ? tw : t) / uFar, 0.9999);
+  // The distance over the frame's far, to the water's surface where there is any: the props' meshes are tested against it.
+  gl_FragDepth = min((wet ? tw : t) / uFar, 0.9999);
   Surf s;
   float depth = t, shade = 0.0;
   gPen = max(t * uPen, 0.004);
@@ -286,230 +278,10 @@ void main() {
   s.ink *= mix(1.0, 0.55, smoothstep(26.0, 100.0, depth)) * edge;
   grass *= edge;
   id = edge < 0.03 ? -1.0 : id;
-  // The world pass writes the terrain normal (N) for the ground, not the one groundSurf bent (Nd); under water, up.
+  // The terrain's normal (N) for the ground, not the one groundSurf bent (Nd); under water, up.
   oLay = vec4(s.albedo, s.cover);
   oGbuf = vec4(octEncode(wet ? Nd : N), depth, id);
   oMark = vec4(shade, s.ink, grass, kind * KIND_OUT);
-  oSheet = vec4(sheet, 0.0, 1.0);
-}
-`;
-
-/** Props, sky and sea: a full-screen march of the props that ends at the ground's depth (uGroundDepth). */
-export const PROPS_FS = glsl`
-in vec2 vUv;
-layout(location = 0) out vec4 oSheet;
-layout(location = 1) out vec4 oGbuf;
-layout(location = 2) out vec4 oMark;
-layout(location = 3) out vec4 oLay;
-
-uniform vec3 uRockCol;
-uniform vec3 uLeafPal[12];
-uniform vec4 uReveal;
-uniform float uPen;
-uniform highp sampler2D uGroundDepth;
-uniform float uFar;
-uniform sampler2D uShadowMap;
-uniform vec4 uShO, uShX, uShY, uShZ;
-uniform float uShTexel;
-uniform int uZero;
-float gSnow = 0.0;
-
-#include <common>
-#include <frame>
-#include <pencil>
-#include <lighting>
-#include <props>
-#include <terrain-tex>
-#include <terrain-cells>
-#include <sky>
-#include <mesh-shadow>
-#include <mesh-sea>
-
-// traceScene's march and taps phases (passes/world.js), with one call of propSdf; the ground stops it (kind 1), as
-// does the end of the ray (the ground's depth). n: the prop's normal in its own space, open: main()'s open tap.
-const int PHASE_MARCH = 0, PHASE_TAPS = 1, PHASE_DONE = 2;
-void propTrace(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit, out vec3 n, out float open) {
-  hit.kind = 0; hit.t = tMax; hit.mat = 0.0; hit.cell = ivec2(0);
-  n = vec3(0.0, 1.0, 0.0); open = 0.0;
-  int phase = tMin < tMax ? PHASE_MARCH : PHASE_DONE, k = 0;
-  float t = tMin;
-  ivec2 last = ivec2(-99999);
-  bool has = false;
-  Prop pr; mat2 pm;
-  vec3 q = vec3(0.0), sum = vec3(0.0);
-  for (int it = uZero; it < MARCH_STEPS + 5; it++) {
-    if (phase == PHASE_DONE) break;
-    bool ask = false, ended = false;
-    vec3 x = vec3(0.0), e = vec3(0.0);
-    float above = 0.0, eps = 0.0, d = 0.0;
-    ivec2 cell = ivec2(0);
-    if (phase == PHASE_MARCH) {
-      x = ro + rd * t;
-      above = x.y - hAt(x.xz);
-      eps = 0.0016 * t + 0.003;
-      if (above < eps) {
-        hit.t = t; hit.kind = 1;
-        ended = true;
-      } else if (above < PROP_HMAX) {
-        // The ground's depth ends the ray (tMax), so no step is held to half the height over it: a cell without a
-        // prop is crossed in one, one with a prop at its distance. The march's steps near the ground were most of
-        // its cost.
-        d = 1e9;
-        cell = ivec2(floor(x.xz / CELL));
-        if (cell != last) { last = cell; has = cellProp(cell, pr); if (has) pm = propRot(pr); }
-        ask = has;
-      } else {
-        d = (above - PROP_HMAX) * 0.5 + 0.35;
-      }
-    } else {
-      e = (vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) * 2.0 - 1.0) * 0.012;
-      x = k < 4 ? q + e : q + normalize(sum) * 0.4;
-      ask = true;
-    }
-    float dp = 0.0, m = 0.0;
-    if (ask) dp = propSdf(phase == PHASE_TAPS ? x : toProp(x, pr, pm), pr, m) * (phase == PHASE_TAPS ? 1.0 : pr.scale);
-    if (phase == PHASE_MARCH) {
-      if (!ended) {
-        if (above < PROP_HMAX) {
-          if (ask) {
-            if (dp < eps) {
-              if (!(gReveal && t < gRevealT && propSeeThrough(pr.type, m))) {
-                hit.t = t; hit.kind = 2; hit.mat = m; hit.pr = pr; hit.cell = cell;
-                ended = true;
-              }
-              dp = 0.3;
-            }
-            d = min(d, dp);
-          }
-          d = min(d, cellExit(x.xz, rd.xz));
-        }
-        t += max(d, 0.02);
-        if (t > tMax) ended = true;
-      }
-      if (++k >= MARCH_STEPS) ended = true;
-      if (ended) {
-        k = 0;
-        phase = PHASE_DONE;
-        if (hit.kind == 2) { q = toProp(ro + rd * hit.t, pr, pm); phase = PHASE_TAPS; }
-      }
-    } else {
-      if (k < 4) sum += e * dp;
-      else { open = saturate(dp / 0.4); n = normalize(sum); phase = PHASE_DONE; }
-      k++;
-    }
-  }
-}
-
-void lightSurf(inout Surf s, vec3 p, vec3 N, float shadow, float ao, out float shade) {
-  shade = shadeAmount(s, N, shadow, ao * s.occ);
-  float facing = smoothstep(0.55, 0.95, dot(N, uSunDir)) * (1.0 - shade);
-  s.cover *= 1.0 - 0.28 * facing;
-  float pool = lightPool(p, N);
-  s.cover *= (1.0 - 0.88 * max(pool, s.glow));
-  shade *= (1.0 - max(pool, s.glow));
-  s.albedo = mix(s.albedo, nightPencil(s.albedo), uNight * (1.0 - pool));
-  s.cover = mix(s.cover, min(1.0, s.cover * 1.22 + 0.08 * step(0.02, s.cover)), uNight * (1.0 - pool) * (1.0 - s.glow));
-}
-
-void main() {
-  vec2 ndc = vUv * 2.0 - 1.0;
-  vec3 ro = uCamPos;
-  vec3 rd = normalize(uCamFwd + uCamRight * (ndc.x * uTanFov.x) + uCamUp * (ndc.y * uTanFov.y));
-
-  vec2 oc = ro.xz - uFocus.xz;
-  float qa = dot(rd.xz, rd.xz), qb = dot(oc, rd.xz), qc = dot(oc, oc) - VIEW_DIST * VIEW_DIST;
-  float disc = qb * qb - qa * qc;
-  float tMax = (qa > 1e-6 && disc > 0.0) ? min((-qb + sqrt(disc)) / qa, 420.0) : 420.0;
-  float gd = texelFetch(uGroundDepth, ivec2(gl_FragCoord.xy), 0).r;
-  bool ground = gd < 1.0;
-  if (ground) tMax = min(tMax, gd * uFar);
-  float tMin = 0.05;
-  if (ro.y > uMaxY) tMin = rd.y < 0.0 ? (uMaxY - ro.y) / rd.y : tMax;
-  else if (rd.y > 1e-5) tMax = min(tMax, (uMaxY - ro.y) / rd.y);
-  // Nothing between the camera and the ground (the camera is under the props' ceiling or the ray leaves it first).
-  if (ground && tMin >= tMax) discard;
-
-  vec2 fromHero = (ndc - uReveal.xy) * vec2(uTanFov.x / uTanFov.y, 1.0);
-  gReveal = length(fromHero) < uReveal.z * (0.86 + 0.28 * vnoise(vUv * 26.0));
-  gRevealT = uReveal.w - 0.7;
-
-  Hit hit;
-  vec3 pn;
-  float open;
-  propTrace(ro, rd, tMin, tMax, hit, pn, open);
-  // The ground was drawn (GROUND_FS) and no prop stands before it.
-  if (ground && hit.kind != 2) discard;
-  // A ground the mesh missed (a crest's last pixel): the sky behind it, as a ray that passed over.
-  if (hit.kind == 1) { hit.kind = 0; hit.t = tMax; }
-
-  float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
-  bool wet = tw < hit.t;
-
-  Surf s = newSurf();
-  vec3 N = vec3(0.0, 1.0, 0.0);
-  float depth = hit.t, id = 0.0, shade = 0.0, kind = 0.0;
-  vec2 sheet = vec2(8.0);
-
-  if (hit.kind == 0 && !wet) {
-    float skyInk;
-    s.albedo = skyLay(rd, s.cover, skyInk);
-    s.ink = skyInk;
-    kind = 1.0;
-    depth = 9000.0;
-    id = -1.0;
-  } else {
-    vec3 p = ro + rd * hit.t;
-    gPen = max(hit.t * uPen, 0.004);
-    bool faded = length(p.xz - uFocus.xz) >= VIEW_DIST * 0.97;
-    if (hit.kind == 2) {
-      mat2 pm = propRot(hit.pr);
-      vec3 q = toProp(p, hit.pr, pm);
-      vec3 n = pn, ng = pn;
-      vec2 buv = (hit.pr.base.xz + 0.5) * INV_T;
-      vec4 bm = textureLod(uMatTex, buv, 0.0);
-      gSnow = bm.b;
-      propMat(q, hit.mat, hit.pr, s);
-      if (s.leafy > 0.5) {
-        vec3 j = vec3(vnoise3(q * 2.6 + 1.7), vnoise3(q * 2.6 + 5.3), vnoise3(q * 2.6 + 9.1)) - 0.5;
-        n = normalize(n + j * 1.1 + vec3(0.0, 0.22, 0.0));
-      }
-      if (s.moss > 0.0) {
-        float mossy = smoothstep(0.55, 0.8, n.y) * s.moss * max(bm.r, bm.b);
-        s.albedo = mix(s.albedo, mix(textureLod(uColorTex, buv, 0.0).rgb, P_SAGE, 0.3), mossy);
-      }
-      mat2 back = transpose(pm);
-      N = vec3(back * n.xz, n.y).xzy;
-      vec3 Ng = vec3(back * ng.xz, ng.y).xzy;
-      float ao = (0.6 + 0.4 * saturate(q.y * 0.5)) * mix(0.5, 1.0, open);
-      kind = s.soft;
-      id = 0.1 + 0.9 * hash12(floor(hit.pr.base.xz * 2.0 + 0.5));
-      vec3 stand = hit.pr.base + vec3(0.0, 1.5 * hit.pr.scale, 0.0) - ro;
-      sheet = max(vec2(dot(stand, uPaperFwd), dot(stand, uPaperFwdB)), vec2(1.0));
-      float sh = 1.0;
-      if (!faded) {
-        sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + Ng * 0.08, Ng, uShTexel, vec2(0.15, 0.45), 11.0);
-        gSun = cloudShadow(p.xz);
-      }
-      lightSurf(s, p, N, sh, ao, shade);
-    } else {
-      s.albedo = P_SLATE; s.cover = 0.7;
-    }
-    if (wet) {
-      vec3 wp = ro + rd * tw;
-      seaSurf(rd, tw, wp, s, shade, sheet, kind);
-      N = vec3(0.0, 1.0, 0.0);
-      depth = tw; p = wp; id = 0.05;
-    }
-    float thin = 1.0 - 0.42 * smoothstep(26.0, 100.0, depth);
-    float edge = 1.0 - smoothstep(VIEW_DIST * 0.66, VIEW_DIST * 0.97, length(p.xz - uFocus.xz));
-    s.cover *= thin * edge;
-    shade *= thin * edge;
-    s.ink *= mix(1.0, 0.55, smoothstep(26.0, 100.0, depth)) * edge;
-    id = edge < 0.03 ? -1.0 : id;
-  }
-  oLay = vec4(s.albedo, s.cover);
-  oGbuf = vec4(octEncode(N), depth, id);
-  oMark = vec4(shade, s.ink, 0.0, kind * KIND_OUT);
   oSheet = vec4(sheet, 0.0, 1.0);
 }
 `;
@@ -525,8 +297,7 @@ void main() {
 `;
 
 /**
- * Sky and sea with the props as meshes (P4b): PROPS_FS without its march, where no ground is (the ground pass draws the
- * sea over its bed itself). It writes no depth, so the GPU skips what the ground hides before it is shaded; no prop
+ * Sky and sea, where no ground is (the ground pass draws the sea over its bed itself). It writes no depth, so the GPU skips what the ground hides before it is shaded; no prop
  * stands past the ground's edge, where this sea lies.
  */
 export const SKY_FS = glsl`
@@ -584,8 +355,7 @@ void main() {
 
 /**
  * The shadow layer's props as meshes (P4b): the baked props' instances (mesh-props/pass.ts drawCasters) seen along the
- * sun, at rest, thickened by `uGrow` m so that a thin one (a frond, a rail) still covers a texel. Depth only, in place of
- * SHADOW_PROPS_FS.
+ * sun, at rest, thickened by `uGrow` m so that a thin one (a frond, a rail) still covers a texel. Depth only.
  */
 export const SHADOW_PROP_MESH_VS = glsl`
 uniform vec4 uBO, uBX, uBY, uBZ;
@@ -617,60 +387,4 @@ void main() {
 
 export const DEPTH_ONLY_FS = glsl`
 void main() {}
-`;
-
-/** The shadow layer's props: from the top of the world down along the sun to the first prop; its depth, or nothing. */
-export const SHADOW_PROPS_FS = glsl`
-in vec2 vUv;
-uniform vec3 uRockCol;
-uniform vec3 uLeafPal[12];
-uniform vec4 uBO, uBX, uBY, uBZ;
-uniform int uZero;
-float gSnow = 0.0;
-
-#include <common>
-#include <frame>
-#include <pencil>
-#include <lighting>
-#include <props>
-#include <terrain-tex>
-#include <terrain-cells>
-
-void main() {
-  vec2 ab = (vUv * 2.0 - 1.0) / vec2(uBX.w, uBY.w);
-  vec3 L = uBZ.xyz;
-  vec3 base = uBO.xyz + ab.x * uBX.xyz + ab.y * uBY.xyz;
-  float ly = max(L.y, 0.05);
-  float c0 = min((uMaxY - base.y) / ly, uBO.w);
-  float cEnd = uBO.w - uBZ.w;
-  float t = 0.0, hitC = 0.0;
-  bool hit = false, has = false;
-  ivec2 last = ivec2(-99999);
-  Prop pr; mat2 pm;
-  vec2 back = -L.xz;
-  for (int i = uZero; i < ${SHADOW_PROP_STEPS}; i++) {
-    float c = c0 - t;
-    if (c < cEnd) break;
-    vec3 x = base + L * c;
-    float above = x.y - hAt(x.xz);
-    if (above < 0.0) break;
-    float d;
-    if (above < PROP_HMAX) {
-      ivec2 cell = ivec2(floor(x.xz / CELL));
-      if (cell != last) { last = cell; has = cellProp(cell, pr); if (has) pm = propRot(pr); }
-      d = cellExit(x.xz, back);
-      if (has) {
-        float m;
-        float dp = propSdf(toProp(x, pr, pm), pr, m) * pr.scale;
-        if (dp < 0.01) { hit = true; hitC = c; break; }
-        d = min(d, dp);
-      }
-    } else {
-      d = (above - PROP_HMAX) * 0.4 / max(ly, 0.25) + 0.35;
-    }
-    t += max(d, 0.02);
-  }
-  if (!hit) discard;
-  gl_FragDepth = (uBO.w - hitC) / uBZ.w;
-}
 `;

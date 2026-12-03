@@ -27,7 +27,8 @@ They should look the same: the same shaders, colours, world generator and HUD.
 ## 2. Why the shaders are vendored, not rewritten in three
 
 The reference draws everything with raw WebGL2: SDF raymarched figures, a full-screen terrain pass and post passes
-sharing a G-buffer. Rebuilding that on three materials would change the picture, and a pixel-faithful copy was asked
+sharing a G-buffer. (The terrain pass is gone since 2026-12-03: the world is meshes that fill the same G-buffer,
+[decisions.md](../decisions.md) "The raymarched world is gone". The figures are still raymarched.) Rebuilding that on three materials would change the picture, and a pixel-faithful copy was asked
 for. So the reference `gfx`, `world` and `core` JS is copied as-is into `packages/renderer-three/src/pencil/vendor`
 and typed TS glue is written around it (`docs/decisions.md`). The package keeps one renderer per dimension: `./pencil`
 is an export of `@repo/renderer-three` (it was beside the arena renderer, removed with the arena shooter).
@@ -40,11 +41,12 @@ is an export of `@repo/renderer-three` (it was beside the arena renderer, remove
 | `core/math.js`, `core/rng.js`                              | `…/vendor/core/`                                                             |
 | `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/` (`renderer.js`: a marked `compact` start for touch pages, client.md §9.5) |
 | `gfx/glsl/{common,lighting,pencil,terrain}.js`             | `…/vendor/gfx/glsl/` (hatching, paper grain, ink outline, light)             |
-| `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place, the disc cached) |
+| `gfx/passes/{entities,fx,post,minimap}.js`                 | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place, the disc cached) |
+| `gfx/passes/world.js` (raymarched the world)               | `…/pencil/terrain-mesh/shaders.ts` and `mesh-props/`: its paint, light, water and sky on meshes |
 | `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |
 | (none: brushwild-online's own)                             | `…/pencil/pet-archetypes.js`: the Tamer's four companions (`docs/content/variety.md`), drawn with the vendored shader library |
 | `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
-| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped: `pencil/dungeon-ground.ts` wraps the wasm one) |
+| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (the props' shapes apart from their paint, in `prop-shapes.js`, for `pnpm bake:props` alone; dungeon generator dropped: `pencil/dungeon-ground.ts` wraps the wasm one) |
 | `game/environment.ts`                                      | `packages/renderer-three/src/pencil/pencil-env.ts` (allocation-free)         |
 | `game/systems/fx.ts`                                       | `…/pencil/pencil-fx.ts` (pooled, allocation-free)                            |
 | `game/content/{looks,monsters}.ts`, `classes/*`, `spawner` | `…/pencil/pencil-looks.ts` (colours and sizes only)                          |
@@ -75,12 +77,12 @@ flat), drawn from `PencilScene.props`: no shadow blob, never picked, no collisio
 
 Render cost changes (marked `brushwild-online:`, [decisions.md](../decisions.md) "Pencil renderer: the output pixel
 ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`: Auto, High, Medium, Low) sets the
-render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the
+render scale, the canvas pixel ratio, the shadow map's size and the share of thin fx particles; Auto runs the
 reference's `adapt()` to a GPU budget (65 % of a 60 Hz frame) while it settles after a zone loads, then holds the scale
 in play; the pixel ratio follows the scale at settle points only (a zone load, a menu; issue 170). Past 240 thin
 particles their share shrinks too (`pencil-fx.ts` `THIN_MAX`). Low is the default (`PencilView` without a setting, and
 the Settings default). Figures and particles outside the view are not drawn,
-the entity billboard is an octagon, and the world march stops at the sky.
+and the entity billboard is an octagon.
 
 Round 2 ([decisions.md](../decisions.md) "Pencil renderer round 2"): figures that are not too near or too large are
 marched into cells of a sprite cache (`pencil/sprite-cache.ts`) and composited from them, marched again when out of
@@ -89,11 +91,8 @@ date within a per-frame budget; small figures are marched with fewer steps and o
 texture and redrawn on movement or at 4 Hz (`passes/minimap.js`, read back in `post.js`). Scalar uniforms go in
 through preallocated `Float32Array`s.
 
-Compile time on Windows ([decisions.md](../decisions.md) "Windows: the world shader in two stages", issue 119): on
-ANGLE D3D11 only, the world pass is two programs (`WORLD_STAGE` 1, the trace into an RGBA32UI target, and 2, the
-shading); the trace runs the reference's `marchScene`, `propNormal` and `shadowMarch` as the phases of one loop
-(`traceScene` in `passes/world.js`) with one call of the SDF, so that FXC does not inline it eight times. Elsewhere it
-is the reference's one pass with those functions. The entity shader's march and `entNormal` are likewise one loop on
+Compile time on Windows ([decisions.md](../decisions.md) "Windows: the world shader in two stages", issue 119; the
+world's two stages went with the pass): the entity shader's march and `entNormal` are one loop on
 ANGLE D3D11 only, and there only for a figure whose GLSL is over `ONE_LOOP_GLSL` (6000 characters: the humanoid and the
 story's two; `ENT_ONE_LOOP` in `passes/entities.js`, issue 170), the reference's elsewhere and for every creature. The world target is ordered sheet, gbuf, mark, lay (the reference: lay first).
 `gl.js` `Program` compiles in the background (`poll()`, `KHR_parallel_shader_compile`) instead of reading its status at

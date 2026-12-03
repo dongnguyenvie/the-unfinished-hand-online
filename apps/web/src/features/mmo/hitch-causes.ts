@@ -1,7 +1,7 @@
 // What a player can feel as a hitch, counted by its cause for the anonymous performance report (`hitchCauses`,
 // perf-report.ts, server.md §5.12): long frames by what came with them, and what a frame time cannot show, such as a
-// hero that stops for a moment while frames go on. Counts only, since the page loaded: no places, no times. It runs
-// every frame and allocates nothing.
+// hero that stops for a moment while frames go on. One more says that the page had to fall back to Graphics Low. Counts
+// only, since the page loaded: no places, no times. It runs every frame and allocates nothing.
 //
 // The API takes at most 16 causes, each name 1 to 32 characters of `a-z 0-9 _ . -`, and refuses the whole report
 // otherwise.
@@ -29,6 +29,8 @@ export const CAUSES = [
   /** The sim's tick ran over 25 ms late, and over 100 ms (counted in both). */
   'tick-late-25',
   'tick-late-100',
+  /** Graphics Low had to be drawn, whatever the setting says: a program or a target of the other settings failed (at most 1). */
+  'low-fallback',
 ] as const;
 export type Cause = (typeof CAUSES)[number];
 
@@ -173,6 +175,10 @@ export class HitchCauses {
 
   stickMiddle(): void {
     this.add('stick-middle');
+  }
+
+  lowFallback(): void {
+    this.add('low-fallback');
   }
 
   /** The sim's own counters, 4 times a second. */

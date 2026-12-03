@@ -123,6 +123,9 @@ importers:
       '@repo/contract':
         specifier: workspace:*
         version: link:../contract
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       three:
         specifier: 0.187.0
         version: 0.187.0(patch_hash=a63cf6e92c2df9908ccca69b57ab3d8d61720ad9fce289973b4b04110fb0a830)
