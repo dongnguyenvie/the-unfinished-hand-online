@@ -1,5 +1,22 @@
 # Decisions
 
+## Class branches, the Strider as content (2026-12-04)
+
+Part of issue 403: the second class with branches in the game ([class-branches.md](content/class-branches.md#the-strider-as-built)
+has what differs from its design).
+
+- **A missile of a running cast is aimed again when it leaves** (`run_cast::aim_again`): from where the caster is now to the
+  point the cast aimed at. The aim of a cast is taken at its start, so an archer who circles its foe shot past it every time.
+  Only casts that run (`cast_run`, `basic_run`) and had a foe or point aimed at; a moving target is not led.
+- **A cast may leave Openings** (`openLeave`, Thread Through): otherwise the cast that opens a foe takes that Opening itself.
+- **A branch's basic may run and give nothing** (the rule `basic_run`). A skill's `cast_run` is a field of its row, and Quick
+  Shot is every Strider's.
+- **Cords are laid things to `reserve_trap`**, and what springs by a blast or a drag gives Breath back as what a foe sprang,
+  unless the blast has `springHeld`.
+- **Openings may stay longer for one avatar** (`openLonger`) and hit harder (`openMore`).
+- **Folded Arrow has a cooldown of 1.5 s**, against a loop of Breath on kill.
+- **The balance plans cast no ultimate.** Nightfall alone empties the pack, which says nothing about the branch.
+
 ## Openings on the screen (2026-12-04)
 
 Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).

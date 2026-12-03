@@ -121,7 +121,7 @@ or `resource_full` (format 33: the resource at its max, which a fill with `overf
 ### Class branches
 
 `branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
-rows there works without any of this; the Warden has them, the other classes do not.
+rows there works without any of this; the Warden and the Strider have them, the other classes do not.
 
 ```json
 {
@@ -165,7 +165,8 @@ is `{ max, kind: pool | fill, start_full, rules: [...], color }`. A `pool` is sp
 starts at 0, casts add to it and some skills empty it. `rules` is a closed list, each one object with its data
 parameters: `regen { per_s }`, `on_hurt { per_pct }` (per % of life a hit takes), `decay { after, per_s, idle: calm |
 cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `cast`: seconds since the last cast),
-`unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
+`unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `basic_run { share }` (the basic attacks are cast keeping
+`share` of the run speed and give no resource), `hurt_loss { amount }` (per hit taken, not per DoT
 tick), `on_soak { per_pct }` (format 42: per % of max life a Barrier soaks of a blow), `run { per_m, max_per_s }` and
 `on_opening { amount }` (format 45, [openings](#footwork-and-openings)), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
 `overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
@@ -326,7 +327,7 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `erase`, `eraseGen`, `eraseHeal`              | 1: erases the weakest soldier, grants `eraseGen` resource scaled by its remaining life, bursts (`radius`, `coef`), or with `eraseHeal` shares its life within that reach |
 |                                                               | `eraseSketch`, `eraseSketchCap`               | max soldiers drafted per cast from burst kills (1), at most `eraseSketchCap` (2) at once, yielding no ink if erased                                                      |
 
-The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
+The stat `openLonger` keeps timed openings open that many seconds longer to its holder. The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
 do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
 full value), `readReach` (reading Words reaches only within this many metres), `wordCycle` (`inscribe` Words cycle Night, Fire and
@@ -397,6 +398,7 @@ parameters at most. A value in brackets is the one without the parameter.
 |                               | `laid`                                                                       | 1: stepping into it lands the caster's waiting doses                                                                                                         |
 | a `blast`                     | `rodStrikes`                                                                 | that many of its circles fall on the rods                                                                                                                    |
 |                               | `springs`                                                                    | it springs at once up to that many own traps and cords it touches                                                                                            |
+|                               | `springHeld`                                                                 | with `springs`: what it springs gives back only what it held, not what a sprung trap gives                                                                   |
 |                               | `splash`, `splashAt` (3), `splashTo` (2), `splashRange` (4), `splashMax` (6) | a foe it popped `splashAt` or more from passes `splash` points to `splashTo` foes within range that its circle does not reach; needs `tallyMax`, `tallyLife` |
 | a `beam`                      | `rodFork`, `forkMult` (0.8)                                                  | touching a rod, each tick forks once from it to the other rod within that                                                                                    |
 | a `projectile`                | `asBeam`                                                                     | 1: it is a beam (`length`, `width`), and with `lineDur` leaves a line                                                                                        |
@@ -407,6 +409,7 @@ parameters at most. A value in brackets is the one without the parameter.
 | a cord (`place`)              | `cord`                                                                       | 1: from the foe or point aimed at to the caster's feet                                                                                                       |
 |                               | `crossMax`                                                                   | it is spent after that many foes, each of which it bursts once                                                                                               |
 |                               | `crossStay`                                                                  | 1: after `crossMax` it stays and bursts nobody more                                                                                                          |
+|                               | `crossBack`                                                                  | with `crossStay`: at its first crossing the cord gives back what it held, as one that sprang (`reserve_trap`)                                                |
 |                               | `snagPull`                                                                   | monsters within that of who it caught are pulled to them, springing armed own traps on the way; players are never moved                                      |
 | a `buff`                      | `layAgain`, `layAgainMax` (6)                                                | for that long, a trap that springs and a cord that is spent are laid again, that many times in all                                                           |
 |                               | `layUnder`                                                                   | under the nearest monster within that which it did not catch, armed after 0.6 s                                                                              |
@@ -458,10 +461,12 @@ metre walked (not dashed, leapt or ridden), at most `max_per_s` a second; `on_op
 | Reading openings  | `openGen`                                     | resource for an opening taken                                                                                                                |
 |                   | `openOnly`, `openCritDamage`                  | 1: crits in an opening and never outside one; that share of the crit chance becomes crit damage                                              |
 |                   | `coefOpen`                                    | weapon damage in `coef`'s place on an opening (ranks raise it)                                                                               |
+|                   | `openMore`                                    | this share more damage on a blow struck in an opening                                                                                        |
 |                   | `openFocus`                                   | 1 on a `melee`: all cuts of a swing go to a foe open to it                                                                                   |
 |                   | `focusCuts`, `focusNext`                      | beside it: that many cuts there, the rest on the nearest other foe within `focusNext`                                                        |
 | Making openings   | `veilDur`                                     | ground of `radius` for that long that holds foes in it open                                                                                  |
 |                   | `openNext`                                    | for that long, the next opening needs nothing from the foe                                                                                   |
+|                   | `openLeave`                                   | 1: the cast takes no opening; it leaves them to the next                                                                                     |
 | The way in        | `through`                                     | a `dash` or `leap` at a monster in range ends that many metres past it                                                                       |
 |                   | `slip`                                        | seconds untouchable; the target's swing on the way misses, and a foe whose blow misses then is open                                          |
 |                   | `slipFoes`                                    | swings of up to that many on the way miss, and a `dash` strikes no more                                                                      |

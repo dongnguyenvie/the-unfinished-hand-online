@@ -2590,7 +2590,7 @@ zone, lawful, reason) through the save job (§4.4).
 ### 15.13 Player riders (issue 403)
 
 A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
-the shipped skills the Warden's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+the shipped skills the Warden's and the Strider's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|
@@ -2659,6 +2659,8 @@ while it holds. Walking is free, and turning turns the front. Players get the sh
 speed the stick walk keeps during the wind-up, in place of 20 %. The share and the number of slowed ticks are fixed when the cast
 starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
 any way.
+A missile of such a cast leaves from where the caster is then, toward the point the cast aimed at (`aim_again`). A
+branch rule `basic_run` does the same for the main branch's basics, which then give no resource.
 
 **Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another
 status. Two such statuses run at once at most. A free shot is no cast: no resource, cooldown or triggers of one. Nothing is sent for it.
@@ -2696,6 +2698,10 @@ replaced needs no message. Nobody predicts a mark: the client draws it from the 
 event, and a row may name a status that holds with it.
 
 ### 15.15 Rods, cords, what is laid again, waiting doses and the bursting Barrier (issue 403)
+
+The Bramble's rows use the cords, laying again and waiting doses. Cords count against `reserve_trap`: a spent cord gives
+back what a sprung trap does, a cord that stays with `crossBack` at its first crossing, and what a blast with `springHeld`
+springs gives back only what it held.
 
 The rest of P4 and P6 ([class-branches.md](../content/class-branches.md)), for the Frost-Ink, Storm-Nib, Kiln and Bramble, with the
 upgrade forks of their skills that a parameter covers. Parameters: [content/README.md](../../content/README.md) (format 44). No
