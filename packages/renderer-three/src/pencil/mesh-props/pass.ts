@@ -9,8 +9,10 @@
 // flames, the floating orbs and shards: `propMove`). A prop is as thick as the march drew it: the march stopped at a
 // distance that grows along the ray (0.0016 t + 0.003), which is most of what a far reed or a fence rail is.
 //
-// A frame allocates nothing: the props of a chunk are listed once, when it comes (`lists`), instances go into arrays
-// that only grow, one batch for each kind, variant and level of detail; the batches' meshes are made when a file is added.
+// A frame allocates nothing: the props of a chunk are listed once, when it comes (`lists`), and go into a texture of every
+// loaded instance (`uProps`). A frame sends no vertex data, only the numbers of the instances to draw, as uniforms, one
+// batch for each kind, variant and level of detail: on ANGLE D3D11 a buffer filled in the frame that draws it costs
+// 0.35 ms whatever is in it (docs/performance.md, "Graphics Low on the mesh world").
 import { WORLD } from '../vendor/config.js';
 import { Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
@@ -36,8 +38,10 @@ const SWAY: Record<string, readonly number[]> = {
 /** The kinds that move in another way: `propMove`'s branches. */
 const MOVES: Record<string, number> = { reeds: 1, windmill: 2, campfire: 3, torch: 4, waystone: 5, rift_obelisk: 6 };
 
-/** Instance floats: base (3) and scale, then turn, seed, palette and the variant. */
+/** Instance floats, two texels of `uProps`: base (3) and scale, then turn, seed, palette and the variant. */
 const INSTANCE_FLOATS = 8;
+/** Instances a draw may have: `uInst` holds two a number, four numbers a vector. */
+const DRAW_MAX = 256;
 const CN = WORLD.CHUNK / WORLD.CELL;
 const SLOTS = (WORLD.TEX / WORLD.CHUNK) ** 2;
 const TAU = Math.PI * 2;
@@ -52,9 +56,21 @@ registerChunk(
 layout(location = 0) in vec4 aPos;
 layout(location = 1) in vec2 aNormal;
 layout(location = 2) in vec2 aPush;
-layout(location = 3) in vec4 iPosScale;
-layout(location = 4) in vec4 iMisc;
+// Every loaded prop, a row a chunk: (its number in the chunk * 2, slot) the base and scale, the next texel the turn, seed
+// and palette. uInst: the instances of this draw, slot * CELLS_A_CHUNK + number, 16 bits each.
+uniform highp sampler2D uProps;
+uniform ivec4 uInst[${DRAW_MAX / 8}];
 uniform vec4 uQuant;
+vec4 iPosScale, iMisc;
+void propInstance() {
+  int i = int(gl_InstanceID);
+  ivec4 v = uInst[i >> 3];
+  int w = (i & 4) == 0 ? ((i & 2) == 0 ? v.x : v.y) : ((i & 2) == 0 ? v.z : v.w);
+  int id = (i & 1) == 0 ? w & 65535 : (w >> 16) & 65535;
+  ivec2 at = ivec2((id % ${CN * CN}) * 2, id / ${CN * CN});
+  iPosScale = texelFetch(uProps, at, 0);
+  iMisc = texelFetch(uProps, at + ivec2(1, 0), 0);
+}
 vec3 propAt() { return uQuant.xyz + aPos.xyz * uQuant.w; }
 float propMatAt() { return mod(aPos.w, 256.0); }
 float propOpenAt() { return floor(aPos.w / 256.0) / 255.0; }
@@ -105,6 +121,7 @@ void propMove(inout vec3 q, inout vec3 n, float mat, float seed) {
 }
 
 void main() {
+  propInstance();
   vec3 q = propAt(), n = octDecode(aNormal), push = octDecode(aPush);
   float mat = propMatAt();
   if (uSwayA.x > 0.0 && mat >= uSwayB.z) {
@@ -266,20 +283,17 @@ void main() {
   id = edge < 0.03 ? -1.0 : id;
   oLay = vec4(s.albedo, s.cover);
   oGbuf = vec4(octEncode(N), dist, id);
-  oMark = vec4(shade, s.ink, 0.0, kind);
+  oMark = vec4(shade, s.ink, 0.0, kind * KIND_OUT);
   oSheet = vec4(sheet, 0.0, 1.0);
 }
 `;
 
-/** One kind's meshes for one variant and level, and the instances of this frame. */
+/** One kind's mesh for one variant and level, and the instances of this frame. */
 interface Batch {
   vao: WebGLVertexArrayObject;
-  vertices: WebGLBuffer;
-  elements: WebGLBuffer;
-  buffer: WebGLBuffer;
-  /** Bytes of `buffer`'s store. */
-  capacity: number;
-  data: Float32Array;
+  /** The instances' numbers as `uInst` takes them, room for a whole number of draws. */
+  data: Uint16Array;
+  words: Int32Array;
   count: number;
   indices: number;
   triangles: number;
@@ -363,6 +377,8 @@ export class MeshPropsPass {
   private readonly far = new Float32Array(1);
   private readonly pen = new Float32Array(1);
   private readonly size = new Float32Array(2);
+  /** Every loaded instance (`uProps`). */
+  private readonly table: WebGLTexture;
   readonly stats: MeshPropStats = { kinds: 0, instances: 0, draws: 0, triangles: 0 };
   /** The sun's shadow layer to read in this frame's draw (set by the mesh terrain's pass before it, then cleared). */
   shadowMap: PropShadowMap | null = null;
@@ -371,6 +387,11 @@ export class MeshPropsPass {
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
+    this.table = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.table);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, CN * CN * 2, SLOTS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     for (let i = 0; i < SLOTS; i++)
       this.lists.push({
         of: null,
@@ -384,13 +405,18 @@ export class MeshPropsPass {
 
   /**
    * Starts compiling the program (it links in the background, issue 119). `map`: the one that reads the mesh terrain's
-   * shadow map, the same for every graphics quality; without it, a quality's own (the sun's march has its steps).
+   * shadow map, the same for every quality, or with the low pencil (`low`, low-pencil.js); without it, a quality's own
+   * (the sun's march has its steps).
    */
-  warm(quality: string, map = false): Program {
-    const key = map ? 'map' : quality;
+  warm(quality: string, map = false, low = false): Program {
+    const key = map ? (low ? 'map:low' : 'map') : quality;
     let p = this.programs.get(key);
     if (!p) {
-      const defines = { SHADOW_STEPS: QUALITY[quality as keyof typeof QUALITY].SHADOW_STEPS, SHADOW_MAP: map ? 1 : 0 };
+      const defines = {
+        SHADOW_STEPS: QUALITY[quality as keyof typeof QUALITY].SHADOW_STEPS,
+        SHADOW_MAP: map ? 1 : 0,
+        ...(low ? { LOW_PENCIL: 1 } : {}),
+      };
       p = new Program(this.gl, `props:${key}`, VS, FS, defines) as Program;
       p.optional = true;
       this.programs.set(key, p);
@@ -427,19 +453,18 @@ export class MeshPropsPass {
         const elements = gl.createBuffer()!;
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-        return this.batch(vertices, elements, mesh.indices.length, prop.type);
+        return newBatch(this.vertexArray(vertices, elements), mesh.indices.length, prop.type);
       });
       kind.batches.push(row);
       const at = Math.min(CASTER_LEVEL, row.length - 1);
-      kind.casters.push(this.batch(row[at]!.vertices, row[at]!.elements, levels[at]!.indices.length, prop.type));
+      kind.casters.push(newBatch(row[at]!.vao, levels[at]!.indices.length, prop.type));
     }
     this.kinds[prop.type] = kind;
     this.stats.kinds++;
     for (const l of this.lists) l.of = null;
   }
 
-  /** A batch on a mesh's buffers, with an instance buffer of its own. */
-  private batch(vertices: WebGLBuffer, elements: WebGLBuffer, indices: number, type: number): Batch {
+  private vertexArray(vertices: WebGLBuffer, elements: WebGLBuffer): WebGLVertexArrayObject {
     const gl = this.gl;
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -450,27 +475,9 @@ export class MeshPropsPass {
     gl.vertexAttribPointer(1, 2, gl.BYTE, true, PROP_VERTEX_BYTES, 8);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 2, gl.BYTE, true, PROP_VERTEX_BYTES, 10);
-    const buffer = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    for (let i = 0; i < 2; i++) {
-      gl.enableVertexAttribArray(3 + i);
-      gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, INSTANCE_FLOATS * 4, i * 16);
-      gl.vertexAttribDivisor(3 + i, 1);
-    }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
     gl.bindVertexArray(null);
-    return {
-      vao,
-      vertices,
-      elements,
-      buffer,
-      capacity: 0,
-      data: new Float32Array(INSTANCE_FLOATS * 16),
-      count: 0,
-      indices,
-      triangles: indices / 3,
-      type,
-    };
+    return vao;
   }
 
   /** Lists the props of the chunks that came since (nothing to do in most frames). */
@@ -503,13 +510,17 @@ export class MeshPropsPass {
         d[at + 7] = pickVariant(kind.prop, d[at + 5]!, d[at + 6]!);
         l.type[l.count++] = type;
       }
+      if (!l.count) continue;
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, this.table);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, s, l.count * 2, 1, gl.RGBA, gl.FLOAT, l.data);
     }
   }
 
   /**
    * The sun's shadow map's casters (terrain-mesh/shadow-map.ts): the loaded chunks' props within `half` m of (x, z) on a
-   * square, at rest, drawn with the program in use (SHADOW_PROP_MESH_VS). `fill` gathers and uploads them (a layer's
-   * first strip); the other strips draw the same set.
+   * square that reach into the slab lo < dot(point - o, axis) < hi, at rest, drawn with the program in use
+   * (SHADOW_PROP_MESH_VS).
    */
   drawCasters(
     gl: WebGL2RenderingContext,
@@ -518,49 +529,60 @@ export class MeshPropsPass {
     x: number,
     z: number,
     half: number,
-    fill: boolean,
+    o: Float32Array,
+    axis: Float32Array,
+    lo: number,
+    hi: number,
   ): void {
-    if (fill) {
-      this.listChunks(worldTex);
-      for (let i = 0; i < this.castingCount; i++) this.casting[i]!.count = 0;
-      this.castingCount = 0;
-      for (let s = 0; s < SLOTS; s++) {
-        const l = this.lists[s]!;
-        if (!l.count) continue;
-        if (l.cx > x + half + 8 || l.cx + WORLD.CHUNK < x - half - 8) continue;
-        if (l.cz > z + half + 8 || l.cz + WORLD.CHUNK < z - half - 8) continue;
-        const d = l.data;
-        for (let k = 0; k < l.count; k++) {
-          const at = k * INSTANCE_FLOATS;
-          const kind = this.kinds[l.type[k]!]!;
-          const reach = half + kind.prop.reach * d[at + 3]!;
-          if (Math.abs(d[at]! - x) > reach || Math.abs(d[at + 2]! - z) > reach) continue;
-          const batch = kind.casters[d[at + 7]!]!;
-          if (batch.count === 0) this.casting[this.castingCount++] = batch;
-          push(batch, d, at);
-        }
+    this.listChunks(worldTex);
+    for (let i = 0; i < this.castingCount; i++) this.casting[i]!.count = 0;
+    this.castingCount = 0;
+    const ax = axis[0]!,
+      ay = axis[1]!,
+      az = axis[2]!;
+    for (let s = 0; s < SLOTS; s++) {
+      const l = this.lists[s]!;
+      if (!l.count) continue;
+      if (l.cx > x + half + 8 || l.cx + WORLD.CHUNK < x - half - 8) continue;
+      if (l.cz > z + half + 8 || l.cz + WORLD.CHUNK < z - half - 8) continue;
+      const d = l.data;
+      for (let k = 0; k < l.count; k++) {
+        const at = k * INSTANCE_FLOATS,
+          scale = d[at + 3]!;
+        const kind = this.kinds[l.type[k]!]!;
+        const reach = half + kind.prop.reach * scale;
+        if (Math.abs(d[at]! - x) > reach || Math.abs(d[at + 2]! - z) > reach) continue;
+        const middle = d[at + 1]! + kind.prop.height * 0.5 * scale;
+        const y = (d[at]! - o[0]!) * ax + (middle - o[1]!) * ay + (d[at + 2]! - o[2]!) * az;
+        // A mesh goes half a metre under its base, and a chest's lid or a sail out of its registry's numbers.
+        const r = (kind.radius + 0.6) * scale;
+        if (y + r < lo || y - r > hi) continue;
+        const batch = kind.casters[d[at + 7]!]!;
+        if (batch.count === 0) this.casting[this.castingCount++] = batch;
+        push(batch, s * CN * CN + k);
       }
-      for (let i = 0; i < this.castingCount; i++) this.upload(this.casting[i]!);
     }
+    p.tex('uProps', this.table);
     for (let i = 0; i < this.castingCount; i++) {
       const b = this.casting[i]!;
       p.set('uQuant', this.kinds[b.type]!.quant);
-      gl.bindVertexArray(b.vao);
-      gl.drawElementsInstanced(gl.TRIANGLES, b.indices, gl.UNSIGNED_SHORT, 0, b.count);
+      this.drawInstances(p, b);
     }
     gl.bindVertexArray(null);
   }
 
-  /** Sends a batch's instances to its buffer (which only grows). */
-  private upload(batch: Batch): void {
+  /** Draws a batch's mesh for each of its instances, DRAW_MAX at a time. */
+  private drawInstances(p: Program, b: Batch): void {
     const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, batch.buffer);
-    const used = batch.count * INSTANCE_FLOATS;
-    if (used * 4 > batch.capacity) {
-      batch.capacity = batch.data.length * 4;
-      gl.bufferData(gl.ARRAY_BUFFER, batch.capacity, gl.DYNAMIC_DRAW);
+    const at = (p.uniforms as Record<string, { loc: WebGLUniformLocation } | undefined>).uInst;
+    if (!at) return;
+    gl.bindVertexArray(b.vao);
+    for (let from = 0; from < b.count; from += DRAW_MAX) {
+      const n = Math.min(b.count - from, DRAW_MAX);
+      // Whole vectors: 8 instances each.
+      gl.uniform4iv(at.loc, b.words, from / 2, ((n + 7) >> 3) * 4);
+      gl.drawElementsInstanced(gl.TRIANGLES, b.indices, gl.UNSIGNED_SHORT, 0, n);
     }
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, used);
   }
 
   /**
@@ -574,12 +596,13 @@ export class MeshPropsPass {
     applyFrame: (p: Program) => void,
     target: Target,
     quality: string,
+    low = false,
   ): void {
     const stats = this.stats;
     stats.instances = stats.draws = stats.triangles = 0;
     const map = this.shadowMap;
     this.shadowMap = null;
-    const p = this.warm(quality, !!map);
+    const p = this.warm(quality, !!map, low);
     if (!stats.kinds || !p.poll()) return;
     this.listChunks(worldTex);
     this.collect(frame, target.height);
@@ -587,6 +610,7 @@ export class MeshPropsPass {
     p.use();
     applyFrame(p);
     worldTex.bind(p);
+    p.tex('uProps', this.table);
     this.far[0] = frame.far;
     this.pen[0] = ((2 * (frame.camera.tan[1] as number)) / target.height) * 1.3;
     this.size[0] = target.width;
@@ -601,37 +625,40 @@ export class MeshPropsPass {
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
-    // Depth first, so that the pencil shading below runs once for each pixel, not once for each layer of leaves.
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
-    gl.colorMask(false, false, false, false);
-    p.set('uDepthOnly', 1);
-    for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, true);
-    gl.colorMask(true, true, true, true);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(false);
-    p.set('uDepthOnly', 0);
-    for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, false);
-    gl.depthMask(true);
-    gl.depthFunc(gl.LESS);
+    if (low) {
+      // One pass: the low pencil shades a hidden layer of leaves for less than a second pass over the vertices costs.
+      p.set('uDepthOnly', 0);
+      for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, true);
+    } else {
+      // Depth first, so that the pencil shading below runs once for each pixel, not once for each layer of leaves.
+      gl.colorMask(false, false, false, false);
+      p.set('uDepthOnly', 1);
+      for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, true);
+      gl.colorMask(true, true, true, true);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
+      p.set('uDepthOnly', 0);
+      for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, false);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
+    }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);
   }
 
   private drawBatch(p: Program, batch: Batch, first: boolean): void {
-    const gl = this.gl;
     const kind = this.kinds[batch.type]!;
-    gl.bindVertexArray(batch.vao);
     if (first) {
-      this.upload(batch);
       this.stats.instances += batch.count;
       this.stats.triangles += batch.count * batch.triangles;
       this.stats.draws++;
     }
     p.set('uType', batch.type).set('uQuant', kind.quant).set('uSlope', kind.slope).set('uMove', kind.move);
     p.set('uSwayA', kind.sway).set('uSwayB', kind.swayDir);
-    gl.drawElementsInstanced(gl.TRIANGLES, batch.indices, gl.UNSIGNED_SHORT, 0, batch.count);
+    this.drawInstances(p, batch);
   }
 
   /** The instances of this frame: the listed props that the view reaches, in the batch of their look and level. */
@@ -704,19 +731,24 @@ export class MeshPropsPass {
         while (lod + 1 < levels.length && errors[lod + 1]! < err) lod++;
         const batch = levels[lod]!;
         if (batch.count === 0) this.active[this.activeCount++] = batch;
-        push(batch, d, at);
+        push(batch, s * CN * CN + k);
       }
     }
   }
 }
 
-/** Copies an instance (INSTANCE_FLOATS at `at` of `d`) to a batch, whose array only grows. */
-function push(batch: Batch, d: Float32Array, at: number): void {
-  if ((batch.count + 1) * INSTANCE_FLOATS > batch.data.length) {
-    const bigger = new Float32Array(batch.data.length * 2);
+const newBatch = (vao: WebGLVertexArrayObject, indices: number, type: number): Batch => {
+  const data = new Uint16Array(DRAW_MAX);
+  return { vao, data, words: new Int32Array(data.buffer), count: 0, indices, triangles: indices / 3, type };
+};
+
+/** Adds an instance to a batch, whose array only grows. */
+function push(batch: Batch, id: number): void {
+  if (batch.count === batch.data.length) {
+    const bigger = new Uint16Array(batch.data.length * 2);
     bigger.set(batch.data);
     batch.data = bigger;
+    batch.words = new Int32Array(bigger.buffer);
   }
-  const o = batch.count++ * INSTANCE_FLOATS;
-  for (let i = 0; i < INSTANCE_FLOATS; i++) batch.data[o + i] = d[at + i]!;
+  batch.data[batch.count++] = id;
 }

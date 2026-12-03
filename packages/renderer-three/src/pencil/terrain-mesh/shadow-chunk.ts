@@ -32,10 +32,17 @@ float mapShadow(sampler2D m, vec4 O, vec4 X, vec4 Y, vec4 Z, vec3 p, vec3 N, flo
   float up = O.w - textureLod(m, uv, 0.0).r * Z.w - c;
   if (up > bias && up < 46.0) return 0.0;
   float res = 1.0;
+#ifdef LOW_PENCIL
+  // Six taps of the twelve, near and far in turn.
+  for (int i = 0; i < 6; i++) {
+    float r = (i & 1) == 0 ? radii.x : radii.y;
+    vec2 o = HEX[i] * r;
+#else
   for (int i = 0; i < 12; i++) {
     vec2 h = HEX[i < 6 ? i : i - 6];
     float r = i < 6 ? radii.x : radii.y;
     vec2 o = (i < 6 ? h : vec2(h.x * 0.866 - h.y * 0.5, h.x * 0.5 + h.y * 0.866)) * r;
+#endif
     float u = O.w - textureLod(m, (ab + o) * sc + 0.5, 0.0).r * Z.w - (c + dot(g, o));
     if (u > bias + 0.05 && u < 46.0) res = min(res, k * r / u);
   }

@@ -44,6 +44,7 @@ const SETTERS = {
   0x8b50: (gl, l, v) => gl.uniform2fv(l, v),
   0x8b51: (gl, l, v) => gl.uniform3fv(l, v),
   0x8b52: (gl, l, v) => gl.uniform4fv(l, v),
+  0x8b55: (gl, l, v) => gl.uniform4iv(l, v),
   0x1404: (gl, l, v, n) => (n > 1 || v.length ? gl.uniform1iv(l, v) : gl.uniform1i(l, v)),
   0x8b5c: (gl, l, v) => gl.uniformMatrix4fv(l, false, v),
   0x8b5b: (gl, l, v) => gl.uniformMatrix3fv(l, false, v),
@@ -184,7 +185,9 @@ export class Target {
       const tex = a.uint
         ? createTexture(gl, { width, height, internal: gl.RGBA32UI, format: gl.RGBA_INTEGER, type: gl.UNSIGNED_INT })
         : createTexture(gl, {
-          width, height, internal: a.byte ? gl.RGBA8 : precise ? gl.RGBA32F : gl.RGBA16F, format: gl.RGBA,
+          // brushwild-online: `rg` has two channels (low-pencil.js).
+          width, height, internal: a.byte ? gl.RGBA8 : a.rg ? (precise ? gl.RG32F : gl.RG16F) : precise ? gl.RGBA32F : gl.RGBA16F,
+          format: a.rg ? gl.RG : gl.RGBA,
           type: a.byte ? gl.UNSIGNED_BYTE : precise ? gl.FLOAT : gl.HALF_FLOAT,
           filter: a.filter === 'nearest' || precise ? gl.NEAREST : gl.LINEAR,
         });

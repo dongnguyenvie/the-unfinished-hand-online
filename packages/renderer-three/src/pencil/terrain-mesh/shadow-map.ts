@@ -9,7 +9,7 @@
 import { WORLD } from '../vendor/config.js';
 import { Program } from '../vendor/gfx/gl.js';
 import { FULLSCREEN_VS } from '../vendor/gfx/glsl/common.js';
-import { PatchSelection } from './lod';
+import { drawPatches, PatchSelection, type GroundBounds } from './lod';
 import { DEPTH_ONLY_FS, PATCH_QUADS, SHADOW_PROP_MESH_VS, SHADOW_PROPS_FS, SHADOW_TERRAIN_VS } from './shaders';
 
 type Gl = WebGL2RenderingContext;
@@ -141,11 +141,22 @@ interface Layer {
 }
 
 /**
- * The props as meshes (mesh-props/pass.ts): draws the instances within `half` m of (x, z), on a square, with the
- * program in use (SHADOW_PROP_MESH_VS's attributes); `fill` gathers them anew (a build's first strip).
+ * The props as meshes (mesh-props/pass.ts): draws the instances within `half` m of (x, z), on a square, that reach into
+ * the slab lo < dot(point - o, axis) < hi, with the program in use (SHADOW_PROP_MESH_VS).
  */
 export interface PropCasters {
-  drawCasters(gl: Gl, worldTex: unknown, p: Prog, x: number, z: number, half: number, fill: boolean): void;
+  drawCasters(
+    gl: Gl,
+    worldTex: unknown,
+    p: Prog,
+    x: number,
+    z: number,
+    half: number,
+    o: Float32Array,
+    axis: Float32Array,
+    lo: number,
+    hi: number,
+  ): void;
 }
 
 /** Inputs of a frame the layer needs, besides the renderer's frame. */
@@ -156,6 +167,8 @@ export interface ShadowInputs {
   sun: Float32Array;
   maxY: number;
   gen: number;
+  /** The loaded ground's heights, up to date. */
+  bounds: GroundBounds;
 }
 
 export class ShadowMaps {
@@ -172,6 +185,9 @@ export class ShadowMaps {
   private back: Layer | null = null;
   /** The next strip of `back` to draw, -1 when no build is under way. */
   private strip = -1;
+  /** The corner of the loaded window when the build began. */
+  private windowX = 0;
+  private windowZ = 0;
   private sinceBuild = 0;
   private size = 0;
   /** Set when a new layer took over this frame (the caller drops its held frame). */
@@ -180,7 +196,6 @@ export class ShadowMaps {
   builds = 0;
   private readonly sel = new PatchSelection();
   private readonly patchVao: WebGLVertexArrayObject;
-  private readonly patchBuf: WebGLBuffer;
   private readonly noRanges = new Float32Array([1e6, 1e6, 1e6, 1e6]);
   private readonly noLift = new Float32Array([0]);
   private readonly grow = new Float32Array(1);
@@ -189,14 +204,8 @@ export class ShadowMaps {
     this.gl = gl;
     this.terrain = new Program(gl, 'mesh:shadow:terrain', SHADOW_TERRAIN_VS, DEPTH_ONLY_FS, {});
     this.terrain.optional = true;
-    this.patchBuf = gl.createBuffer()!;
     this.patchVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.patchVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.patchBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.sel.data.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
-    gl.vertexAttribDivisor(0, 1);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gridIndex);
     gl.bindVertexArray(null);
   }
@@ -271,11 +280,11 @@ export class ShadowMaps {
     const whole = f.gen < 0 || moved > JUMP || sunDot < SUN_JUMP || this.propCasters !== this.castersFor;
     if (whole) {
       this.start(inp);
-      while (this.strip >= 0) this.drawStrip(worldTex, applyFrame);
-    } else if (this.strip >= 0) this.drawStrip(worldTex, applyFrame);
+      while (this.strip >= 0) this.drawStrip(inp.bounds, worldTex, applyFrame);
+    } else if (this.strip >= 0) this.drawStrip(inp.bounds, worldTex, applyFrame);
     else if (moved > MOVE || sunDot < SUN_STEP || (inp.gen !== f.gen && this.sinceBuild >= GEN_FRAMES)) {
       this.start(inp);
-      this.drawStrip(worldTex, applyFrame);
+      this.drawStrip(inp.bounds, worldTex, applyFrame);
     }
   }
 
@@ -310,22 +319,18 @@ export class ShadowMaps {
     this.castersFor = this.propCasters;
     lightFrame(b.frame, inp.sun, inp.focusX, inp.maxY - DROP / 2, inp.focusZ, STATIC_REACH, DROP / 2, 50);
     snap(b.frame, b.size);
-    // The terrain's patches: the loaded window (world-textures.js update), level 0.
+    // The terrain's patches come from the loaded window (world-textures.js update).
     const N = WORLD.CHUNK,
       T = WORLD.TEX;
-    const wx = Math.floor(inp.focusX / N + 0.5) * N - T / 2,
-      wz = Math.floor(inp.focusZ / N + 0.5) * N - T / 2;
-    this.sel.grid(wx, wz, T);
-    const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.patchBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sel.data, 0, this.sel.count * 4);
+    this.windowX = Math.floor(inp.focusX / N + 0.5) * N - T / 2;
+    this.windowZ = Math.floor(inp.focusZ / N + 0.5) * N - T / 2;
     this.strip = 0;
     this.sinceBuild = 0;
     this.builds++;
   }
 
   /** Draws the back layer's next quarter (terrain, then props over it); swaps the layers after the last. */
-  private drawStrip(worldTex: { bind(p: Prog): void }, applyFrame: (p: Prog) => void): void {
+  private drawStrip(bounds: GroundBounds, worldTex: { bind(p: Prog): void }, applyFrame: (p: Prog) => void): void {
     const gl = this.gl,
       b = this.back!,
       s = b.size,
@@ -341,20 +346,26 @@ export class ShadowMaps {
     gl.clearDepth(1);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     const fr = b.frame;
+    // The strip's slab along the layer's second axis, and a little more: only what reaches into it is drawn.
+    const across = 2 / (STRIPS * fr.y[3]!),
+      over = 2 * b.texel[0]!,
+      lo = this.strip * across - 1 / fr.y[3]! - over,
+      hi = lo + across + 2 * over;
+    this.sel.grid(this.windowX, this.windowZ, WORLD.TEX, bounds, fr.o, fr.y, lo, hi);
     const t = this.terrain.use();
     applyFrame(t);
     worldTex.bind(t);
     t.set('uRanges', this.noRanges).set('uLift', this.noLift);
     t.set('uBO', fr.o).set('uBX', fr.x).set('uBY', fr.y).set('uBZ', fr.z);
     gl.bindVertexArray(this.patchVao);
-    gl.drawElementsInstanced(gl.TRIANGLES, PATCH_QUADS * PATCH_QUADS * 6, gl.UNSIGNED_SHORT, 0, this.sel.count);
+    drawPatches(gl, t, this.sel.data, this.sel.count, PATCH_QUADS * PATCH_QUADS * 6, 0);
     const mesh = this.castersFor;
     const p = this.propsProgram(!!mesh).use();
     p.set('uBO', fr.o).set('uBX', fr.x).set('uBY', fr.y).set('uBZ', fr.z);
     if (mesh) {
       this.grow[0] = b.texel[0]! * GROW;
       p.set('uGrow', this.grow);
-      mesh.drawCasters(gl, worldTex, p, b.focusX, b.focusZ, STATIC_REACH + SHADE_REACH, this.strip === 0);
+      mesh.drawCasters(gl, worldTex, p, b.focusX, b.focusZ, STATIC_REACH + SHADE_REACH, fr.o, fr.y, lo, hi);
     } else {
       applyFrame(p);
       worldTex.bind(p);

@@ -3,6 +3,7 @@ import { Program, drawFullscreen, bindScreen } from '../gl.js';
 import { FULLSCREEN_VS } from '../glsl/common.js';
 import '../glsl/lighting.js';
 import { glsl } from '../shaderlib.js';
+import { PencilPair } from '../../../low-pencil.js';
 
 const INK_FS = glsl`
 in vec2 vUv;
@@ -114,12 +115,13 @@ vec3 drawLays(vec3 page, vec3 rd, float sheet, vec3 right, vec3 up, vec3 fwd, bo
   vec2 lod = pencilLod(sheet);
   float pen = uPencil.x * sheet * 1.5 * dpr;
 
-  float kind0 = texture(uMark, vUv).a;
+  float kind0 = texture(uMark, vUv).a * KIND_IN;
   float row = floor((dot(uv, vec2(-sin(SLANT), cos(SLANT)))) / (PITCH0 * exp2(lod.x)) + 0.5);
   float ends = (hash11(row * exp2(lod.x) * 0.913 + 4.2) - 0.42) * mix(2.6, 6.5, saturate(kind0)) * dpr;
   vec2 at = vUv + vec2(cos(SLANT), sin(SLANT)) * ends / uRes;
   vec4 lay = texture(uLay, at);
   vec4 mark = texture(uMark, at);
+  mark.a *= KIND_IN;
   float soft = step(0.5, mark.a);
 
   vec3 col = page;
@@ -127,7 +129,11 @@ vec3 drawLays(vec3 page, vec3 rd, float sheet, vec3 right, vec3 up, vec3 fwd, bo
   col = layOn(col, lay.rgb, base);
   float chroma = max(lay.r, max(lay.g, lay.b)) - min(lay.r, min(lay.g, lay.b));
   float shadeCover = mark.r * mix(0.56, 0.82, smoothstep(0.12, 0.4, chroma)) * uFade;
+#ifdef LOW_PENCIL
+  float shade = pencilShade(uv, lod, shadeCover, SLANT - 0.105, 5.0);
+#else
   float shade = mix(pencilLay(uv, lod, shadeCover, 0.0, SLANT - 0.105, 5.0), pencilLay(uv, lod, shadeCover, 1.0, SLANT - 0.105, 5.0), 0.5);
+#endif
   col = shadeOn(col, shadowPencil(lay.rgb), shade);
 
   vec3 inkLeaf = mix(INK_LEAF, INK_DARK, uNight * 0.6);
@@ -259,9 +265,13 @@ export class PostChain {
   constructor(gl) {
     this.gl = gl;
     this.ink = new Program(gl, 'ink', FULLSCREEN_VS, INK_FS);
-    this.final = new Program(gl, 'final', FULLSCREEN_VS, FINAL_FS);
+    // brushwild-online: each with the low pencil too (issue 338, ../../../low-pencil.js), made when asked for (start).
+    this.final = new PencilPair((low) =>
+      new Program(gl, low ? 'final:low' : 'final', FULLSCREEN_VS, FINAL_FS, low ? { LOW_PENCIL: 1 } : {}));
     // brushwild-online: the held frame's two programs (renderer.js).
-    this.paper = new Program(gl, 'final:paper', FULLSCREEN_VS, FINAL_FS, { PAPER_ONLY: 1 });
+    this.paper = new PencilPair((low) =>
+      new Program(gl, low ? 'final:paper:low' : 'final:paper', FULLSCREEN_VS, FINAL_FS,
+        low ? { PAPER_ONLY: 1, LOW_PENCIL: 1 } : { PAPER_ONLY: 1 }));
     this.composite = new Program(gl, 'composite', FULLSCREEN_VS, COMPOSITE_FS);
     // brushwild-online: uniform vectors kept, not made each frame.
     this.texel = new Float32Array(2);
@@ -269,6 +279,12 @@ export class PostChain {
     this.inner = new Float32Array(2);
     this.hurt = new Float32Array(1);
     this.fade = new Float32Array(1);
+  }
+
+  /** brushwild-online (issue 338): compiles the programs that draw the strokes, for the low pencil or not; true once linked. */
+  start(low) {
+    const a = this.final.form(low).poll(), b = this.paper.form(low).poll();
+    return a && b;
   }
 
   /** brushwild-online: `cuts` (held-frame.js), when given, draws only the held frame's dirty tiles. */
@@ -285,8 +301,8 @@ export class PostChain {
 
   // brushwild-online: the world target is sheet, gbuf, mark, lay (renderer.js; the reference had lay first, sheet last).
   /** brushwild-online: the world's colour (FINAL_FS's PAPER_ONLY) into `targets.paper`, over `cuts` or all of it. */
-  runPaper(targets, frame, cuts, pad, applyFrame) {
-    const gl = this.gl, p = this.paper.use(), t = targets.paper;
+  runPaper(targets, frame, cuts, pad, applyFrame, low = false) {
+    const gl = this.gl, p = this.paper.form(low).use(), t = targets.paper;
     t.bind();
     applyFrame(p);
     p.tex('uLay', targets.scene.textures[3]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
@@ -315,10 +331,10 @@ export class PostChain {
     drawFullscreen(gl);
   }
 
-  runFinal(targets, frame, width, height, minimap, applyFrame) {
+  runFinal(targets, frame, width, height, minimap, applyFrame, low = false) {
     // brushwild-online: the minimap's cache is brought up to date first (most frames it is not drawn).
     minimap.refresh(frame, height, applyFrame);
-    const gl = this.gl, p = this.final.use();
+    const gl = this.gl, p = this.final.form(low).use();
     bindScreen(gl, width, height);
     applyFrame(p);
     p.tex('uLay', targets.scene.textures[3]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
