@@ -28,7 +28,9 @@ export {
   type FxType,
   type Particle,
 } from './pencil-fx';
+export { LINE_FOE, LINE_OTHER, LINE_OWN, TALLY_FADING, TALLY_ON_ME, TALLY_TALL } from './branch-glyphs';
 export { DISGUISED } from './strike-moves';
+export { putOpeningMark } from './opening-marks';
 export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';
 export { telegraphHolds, WARN_LANE, WARN_SECTOR, type Telegraph } from './pencil-telegraphs';
 export {

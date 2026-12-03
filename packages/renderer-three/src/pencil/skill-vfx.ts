@@ -71,6 +71,8 @@ interface Stamp {
   spin?: number;
   /** Milliseconds after its phase starts. */
   t?: number;
+  /** A fan on the ground: half its angle in radians (`tornpage`). */
+  fan?: number;
   /** Growth of the half size, metres a second. */
   grow?: number;
   alpha?: number;
@@ -347,7 +349,6 @@ const whirlDust: Omit<Pulse, 'to'> = {
 };
 const pyreWind: Phase = { stamps: [line('dots', 7, 0.3, UNTIL_RELEASE, FLAME)] };
 const scorchLine = (len: number, size: number): Stamp => more(line('inkblot', len, size, 1.5, CHAR), { alpha: 0.5 });
-const pyreFlames = [0, 1, 2, 3].map((i) => more(out('flames', 0.9 + 1.7 * i, 0.6, 0.6, FLAME), { t: 80 * i }));
 const ironWind: Phase = { stamps: [worn('hex', 1, UNTIL_RELEASE, 0.9, ASH)] };
 const ironHex = worn('hex', 1.25, 0.9, 0.9, WHITE);
 const leapWind: Phase = { stamps: [line('dots', 0, 0.2, 0.5, WHITE), aimRing(0.5, WHITE)] };
@@ -386,15 +387,6 @@ const lastStand = (ms: number): SkillFxRecipe => ({
     // The end: the life the stand held back.
     scatter: { ...scatter('heal', 'self', 6, LEAFY, 0.6, 1.1, 0, 0, 0.16, 0.9), t: ms, follow: true },
   },
-});
-/** Avalanche's five circles: one every 2.2 m, the first 600 ms after the release and one every 220 ms. */
-const boulders = (shape: FxType, size: number, life: number, color: Vec3, at: number, step: number): Stamp[] =>
-  [0, 1, 2, 3, 4].map((i) => more(out(shape, 2.2 * (i + 1), size, life, color), { t: at + step * i }));
-const hauling = (end: Stamp[]): SkillFxRecipe => ({
-  wind: { stamps: [aimRing(UNTIL_RELEASE, WHITE)] },
-  release: { stamps: [held(more(flat('ring', 'aim', radii(1.3), 2, WHITE), { grow: -0.6 }))] },
-  impact: { stamps: end },
-  pulse: { stamps: [line('streak', 1, 0.12, 0.25, WHITE)], to: 2000, atAim: true },
 });
 
 // Emberwright: crayon for fire, hatching for frost, graphite and sky blue for storm.
@@ -855,6 +847,17 @@ const benchmark = (size: number, extra: Stamp[]): SkillFxRecipe => ({
 });
 
 /** Skills with their own drawing, by content id. */
+// The Debt Ledger: ruled lines and red pencil.
+/** The entry struck through over a foe another hero collects from; the player's own collecting is branch-fx.ts's. */
+const redRule = more(upright('strike', 'self', 0.75, 0.4, 1.2, RED), { tall: 0.15, rot: Math.PI / 2, others: true });
+const ledgerCuts = (size: number): Stamp[] => [
+  more(line('strike', size, 0.11, 0.3, RED), { turn: -0.35 }),
+  more(line('strike', size, 0.11, 0.3, RED), { turn: 0.35, t: 90 }),
+];
+/** Page-Ripper's cone: its reach, and half its angle. */
+const PAGE_REACH = 9;
+const PAGE_HALF = 0.6;
+
 export const SKILL_FX: Record<string, SkillFxRecipe> = {
   // Warden
   strike: {
@@ -863,10 +866,14 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     impact: { stamps: [flat('mark', 'aim', 0.6, 0.5, ASH)] },
     onHit: chalkDust(4),
   },
+  // Pommel Check: the blunt end.
   'strike:a': {
     wind: strikeWind,
-    release: { stamps: [chalkArc(2), line('strike', 2.2, 0.1, 0.3, RED)] },
-    onHit: { stamps: [], scatter: scatter('mote', 'self', 4, RED, 0.3, 2, 1.4, 9, 0.1, 0.4) },
+    release: { stamps: [chalkArc(1.6), line('strike', 2, 0.16, 0.3, ASH)] },
+    onHit: {
+      stamps: [flat('ripple', 'self', 0.9, 0.35, ASH)],
+      scatter: scatter('puff', 'self', 3, WHITE, 0.4, 1.2, 1.2, 3, 0.12, 0.35),
+    },
   },
   'strike:b': { wind: strikeWind, release: { stamps: [chalkArc(2.8)] }, onHit: chalkDust(3) },
   bash: { wind: bashWind, release: bashRelease, onHit: { stamps: [BANG] } },
@@ -912,34 +919,57 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     release: {
       stamps: [flat('slash', 'self', 2.8, 0.32, RED), more(flat('slash', 'self', 2.5, 0.28, WHITE), { t: 40 })],
     },
-    onHit: { stamps: [], scatter: scatter('mote', 'self', 4, RED, 0.4, 1.4, 1.2, 6, 0.1, 0.6) },
+    onHit: { stamps: [redRule], scatter: scatter('mote', 'self', 4, RED, 0.4, 1.4, 1.2, 6, 0.1, 0.6) },
   },
-  pyreline: {
-    wind: pyreWind,
-    release: { stamps: [line('lane', 7, 0.5, 0.7, FLAME), ...pyreFlames] },
-    impact: { stamps: [scorchLine(7, 0.4)] },
+  // Broad Scythe: all the way round.
+  'reaping:b': {
+    wind: { stamps: [flat('arc', 'self', 1.6, UNTIL_RELEASE, RED)] },
+    release: { stamps: [flat('shock', 'self', 2.8, 0.36, RED), flat('slash', 'self', 2.8, 0.3, WHITE)] },
+    onHit: { stamps: [redRule], scatter: scatter('mote', 'self', 3, RED, 0.4, 1.4, 1.2, 6, 0.1, 0.6) },
   },
+  // The Debt Ledger. The tally, what is collected and what it is worth are branch-fx.ts's.
+  debt_cut: {
+    wind: { stamps: [line('dots', 1.8, 0.07, UNTIL_RELEASE, RED)] },
+    release: { stamps: ledgerCuts(1.9) },
+    onHit: { stamps: [more(upright('strike', 'self', 0.08, 0.3, 1.2, RED), { tall: 4 })] },
+  },
+  call_in: {
+    wind: { stamps: [line('underline', 3, 0.5, 0.3, RED)] },
+    release: {
+      stamps: [line('lane', 8, 0.75, 0.4, RED), more(line('strike', 8, 0.13, 0.55, RED), { t: 60 })],
+      scatter: scatter('bit', 'line', 6, WHITE, 0.4, 1.8, 0.8, 4, 0.12, 0.6),
+    },
+    onHit: { stamps: [redRule] },
+  },
+  page_ripper: {
+    wind: { stamps: [more(flat('tornpage', 'self', 3, 0.5, RED), { fan: PAGE_HALF, alpha: 0.5 })] },
+    release: {
+      stamps: [
+        more(flat('tornpage', 'self', PAGE_REACH, 1, RED), { fan: PAGE_HALF, light: true }),
+        ...[2.4, 4.4, 6.4].map((ahead, i) =>
+          more(out('sheet', ahead, 0.55, 0.9, WHITE), { up: 1.1, side: i % 2 ? 1.3 : -1.1, t: 120 * i }),
+        ),
+      ],
+      scatter: { ...scatter('bit', 'line', 8, WHITE, 1.2, 2.6, 1, 4, 0.14, 0.9), t: 100 },
+    },
+    onHit: { stamps: [redRule] },
+    shake: 0.18,
+  },
+  // Cinder Oath. The lines, the waves and what is taken up are branch-fx.ts's, from the sim's own events.
+  pyreline: { wind: pyreWind, release: { stamps: [line('lane', 7, 0.5, 0.4, FLAME)] } },
+  // Three Pyres: a fan of short ones.
   'pyreline:a': {
-    wind: { stamps: spread(line('dots', 7, 0.25, UNTIL_RELEASE, FLAME), [-20, 0, 20]) },
-    release: {
-      stamps: [
-        ...spread(line('lane', 7, 0.4, 0.6, FLAME), [-20, 0, 20]),
-        ...spread(out('flames', 4, 0.6, 0.6, FLAME), [-20, 0, 20]),
-      ],
-    },
-    impact: { stamps: [scorchLine(7, 0.4)] },
+    wind: { stamps: spread(line('dots', 5, 0.25, UNTIL_RELEASE, FLAME), [-15, 0, 15]) },
+    release: { stamps: spread(line('lane', 5, 0.4, 0.4, FLAME), [-15, 0, 15]) },
   },
-  // Firebreak: the flames stand for the wall's three seconds.
-  'pyreline:b': {
-    wind: pyreWind,
+  take_fire: {
     release: {
-      stamps: [
-        line('lane', 7, 0.5, 0.7, FLAME),
-        ...[0, 1, 2, 3].map((i) => held(more(out('flames', 0.9 + 1.7 * i, 0.7, 3, FLAME), { up: 0.7 }))),
-      ],
+      stamps: [line('lane', 8, 0.6, 0.45, FLAME), more(under('ring', 1.6, 0.45, FLAME), { grow: -1.6 })],
+      scatter: flakes('self', 5, ASH),
     },
-    impact: { stamps: [scorchLine(7, 0.4)] },
   },
+  // Its boards and its shove are branch-fx.ts's.
+  keep_door: { release: { stamps: [], scatter: dustUp('self', 5) } },
   rally: {
     wind: { stamps: [worn('caret', 0.5, UNTIL_RELEASE, 1.4, WHITE)] },
     release: {
@@ -977,10 +1007,10 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     onHit: { stamps: [BANG, line('streak', 0.8, 0.15, 0.3, ASH)] },
   },
   earthsplitter: split(faultLine, []),
-  // Fault Line: the crack stays for the zone's four seconds.
-  'earthsplitter:a': split(held({ ...faultLine, life: 4, color: ASH }), []),
-  // Aftershock.
-  'earthsplitter:b': split(faultLine, [more(flat('shock', 'aim', radii(0.7), 0.38, WHITE), { t: 850 })]),
+  // Fault Line: a lane ahead, from the feet.
+  'earthsplitter:a': split(line('crack', 6, 0.8, 1.3, WHITE), []),
+  // Chalk Counter: the Barrier it breaks goes with the blow.
+  'earthsplitter:b': split(faultLine, [more(flat('doorfoot', 'aim', radii(0.9), 0.5, WHITE), { t: 450 })]),
   brand: {
     wind: { stamps: [worn('sigil', 0.3, UNTIL_RELEASE, 1, FLAME)] },
     release: { stamps: [held(worn('flames', 0.6, 8, 1, FLAME))] },
@@ -989,18 +1019,31 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   laststand: lastStand(10000),
   // Lasting.
   'laststand:a': lastStand(15000),
+  // The boulders fall along the lines, where the sim says: each Blast is one.
   avalanche: {
-    wind: { stamps: boulders('dashring', 0.9, 0.7, ASH, 0, 0) },
+    wind: { stamps: [worn('spikes', 1.1, UNTIL_RELEASE, 1.6, FLAME)] },
     release: { stamps: [flat('slash', 'self', 1.8, 0.25, WHITE)] },
-    impact: {
-      stamps: [...boulders('shock', 1.6, 0.38, ASH, 600, 220), ...boulders('crack', 0.8, 0.9, ASH, 600, 220)],
-      scatter: { ...flakes('line', 6, ASH), t: 900 },
+    falls: {
+      stamps: [
+        flat('shock', 'aim', radii(0.9), 0.38, ASH),
+        flat('crack', 'aim', 1.2, 0.9, CHAR),
+        more(upright('flames', 'aim', 1.1, 0.6, 0.9, FLAME), { light: true }),
+      ],
+      scatter: flakes('aim', 4, ASH),
+      from: 200,
+      to: 3200,
     },
     shake: 0.15,
   },
-  hauling: hauling([]),
-  // Close Ranks: the end draws shut.
-  'hauling:a': hauling([more(flat('shock', 'aim', radii(0.6), 0.35, WHITE), { t: 2000, grow: -1 })]),
+  // One hard drag: a chain out and back.
+  hauling: {
+    wind: { stamps: [aimRing(UNTIL_RELEASE, WHITE)] },
+    release: { stamps: [line('links', 0, 0.16, 0.35, WHITE)] },
+    impact: {
+      stamps: [flat('ring', 'aim', radii(1), 0.35, WHITE), more(line('streak', 0, 0.3, 0.3, WHITE), { t: 60 })],
+    },
+    onHit: { stamps: [line('links', 2.2, 0.12, 0.4, WHITE)] },
+  },
   // Emberwright
   spark: { wind: sparkWind, release: { stamps: [bolt] }, impact: { stamps: [boltBurst] } },
   // Forked Spark.
@@ -1822,6 +1865,7 @@ function paintMark(fx: PencilFx, c: SkillCastFx, s: Stamp, wind: boolean): void 
     // The rotation that turns a mark's own +y toward the aim.
     o.rot = s.shape === 'word' ? (s.rot ?? 0) : Math.atan2(dirX, dirZ);
     if (half > 0) o.aspect = half / size;
+    if (s.fan !== undefined) o.aspect = 1 + s.fan / 10;
   } else {
     py += s.up;
     if (s.tall !== undefined) o.aspect = s.tall;

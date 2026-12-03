@@ -4,15 +4,73 @@
 
 Part of issue 403, the client half of P7 ([client.md §10.5](specs/client.md)). No shipped skill raises a line yet.
 
-- **The lines are quads of the effect pass**, as drop beams are. Nothing draws placed marks yet, so there was no line drawing of
-  theirs to share; this one adds no program and no draw call.
+- **The lines are quads of the effect pass**, as drop beams are. The fire lines and cords of placed marks are decals on the
+  ground of the same pass; a tether runs at chest height, so its pieces are axis quads. No program and no draw call of its own.
 - **The client guesses that a line snapped**: event 51 gives no reason for a cut. One cut before its time with both ends alive
   flicks, so a line given up (a recast, an empty bar) flicks too. One that ran out, or whose end died, just goes.
 - **Two more shapes in the effect shader cost some link time on Windows.** Linked alone on an AMD 780M under Direct3D 11, five
   fresh browsers each: median 4.5 s without them and 5.4 s with them, the ranges overlapping (3.7 to 7.2 s, 4.9 to 9.1 s). It
-  is part of the cold start there; not measured on Metal or a phone.
+  is part of the cold start there; measured before the Warden's and the openings' shapes joined, and not on Metal or a phone.
 - **The sag shows the distance, not the dragged length**, which the wire does not carry: slack under 0.66 of the breaking length,
   taut past it. On a shared line that is about where it stops splitting (4 of 6 m).
+
+## Class branches, companion orders on screen (2026-12-04)
+
+Part of issue 403 ([mmo.md §15.17](specs/mmo.md)).
+
+- **The ram's lane is drawn from the cast event**, not from a new event: the beast, the target and the hit delay are on the
+  client already, and the lane's length and width are the skill's. A fork that changed them would not show.
+- **Three spare bits tell the owner what its build does** (one life, great beast, nothing may be drawn). The client could
+  guess them from equal life fractions and timers, and would guess wrong.
+- **The time left closed in is the resource over the drain.** It counts no regeneration, so it errs on the short side.
+- **The great beast is drawn at its base `greatSize`**, from the content, as the flag says only that it is one.
+
+## Openings on the screen (2026-12-04)
+
+Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).
+
+- **A returning missile needed one event.** Avatar missiles are drawn from the cast alone, and a client cannot work out
+  when one turns, where it is then or where the caster stood: forks and a caster's own standing decide that. The server
+  says it once a turn, 22 bytes.
+- **The way back is a plain arrow.** The Bristlehog's quill, flown backwards, read at a glance as pointing the wrong way.
+- **The mark stands on the foe, not on the ground,** where the target ring, the rank rings and the telegraphs already lie.
+- **The signs hang beside the plate on a desktop and sit on the bar on a touch page:** upright there is no room beside
+  it, and under it is the quest tracker.
+- **Where a waiting missile lies is not drawn.** The server tells only the turn.
+
+## Class branches, the Warden's mechanics as drawn (2026-12-04)
+
+Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.
+
+- **One effect program still.** Seven shapes join its switch, as every effect does: a program of its own for each would cost older iPhones the GPU
+  memory issue 398 was about.
+- **A tally stands beside the head, not over it.** Damage numbers rise over it, and a player has a name plate there.
+- **The writer of Debt on you is marked in the world, the count is also in the HUD.** The mark says whom to run from; the list works when the writer is
+  off the screen. On a phone the list has no strokes: with them a name did not fit beside the target's plate.
+- **Whose line it is, is the client's guess.** The wire names the owner, not whether they can hurt the hero. Duel, PK state, the colour of the name and
+  who struck the hero lately decide it. Wrong at worst for the first blow.
+- **What a blow or a payout was worth is read from the events and the owner message**, so the wire has nothing new.
+- **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
+  yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
+
+## Class branches, companion orders (2026-12-04)
+
+Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.
+
+- **"Closed in, build none" covers everything a cast or a hit generates**, the Lash's own included. Else a Lash every 0.5 s fills
+  more than the drain takes and the pack never has to go out. Regeneration, triggers and tonics still work.
+- **The one life bar is the sum of the companions' lives.** A sweep is as bad as before and a single blow three times less so,
+  which is the design's weakness read plainly.
+- **Nothing shortens the wait** of a fallen pack or of the beast that took a blow, not Redraw nor Crowded Margin's revive: else the
+  key passive would cost nothing.
+- **Only a blow is taken by the beast.** A burn or a bleed that kills still kills.
+- **"Only Tandem blows give Rapport" is the rule itself** (`on_tandem`), not parameters set to 0 on every generating skill.
+- **A branch may carry effects.** "The Mastiff is the only companion" holds from level 15, and no skill or passive of the branch
+  is sure to be learned then.
+- **The Wide Net is cast around the foe a companion takes**, not around the companion, which may still be on its way.
+- **The great beast is as wide as its row says** and counts as one companion: filling the slots is that nothing else fits.
+- **Left out:** a Lash that is shorter and faster beside the beast; Tandem against players (there is
+  none, so a Great Beast fighting players gets no Rapport).
 
 ## Tethers (2026-12-04)
 

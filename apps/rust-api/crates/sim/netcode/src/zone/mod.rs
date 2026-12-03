@@ -57,7 +57,8 @@ pub use owner::{
     BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
     NO_SKILL, OWNER_STATUSES, OwnerCompanion, OwnerEndgame, OwnerFlood, OwnerNemesis,
     OwnerOpenings, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState,
-    OwnerStatus, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags, owner_sections, rift_state,
+    OwnerStatus, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags, owner_sections, pet_bits,
+    rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{EXTRAP_MAX_S, ZReplica, ZView};
@@ -102,8 +103,12 @@ const _: () = assert!(
 /// monsters: the sector shape of a Telegraph, no layout change; class branches: the tally at the end
 /// of the `PURSUIT` owner section and event kind 50; casting while running: the running cast after it;
 /// tethers: event kind 51, no layout change; openings: bit 3 of the tally's counts byte and the
-/// openings block at the end of that section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0023;
+/// openings block at the end of that section; soldier formations: a byte after the slots of the
+/// `PETS` owner section; companion orders: the pack's stance in bits 2-3 of that section's order byte,
+/// `zflags::GREAT` on a companion, `ProgressAction::SetRoster` and three bytes at the end of
+/// `OwnerGear`'s progress section; returning missiles: event kind 52; the companions on the HUD:
+/// `pet_bits` in bits 4-6 of the `PETS` order byte, no layout change).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0026;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

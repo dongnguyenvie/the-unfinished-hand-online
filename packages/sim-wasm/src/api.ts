@@ -25,9 +25,11 @@ export const ZONE_QUEST_WORDS = 4;
  *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
  *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
  *  nemeses (`ZONE_OWNER.NEMESES`, two words each), then the ink flood (`ZONE_OWNER.FLOOD*`),
- *  then the tally (`ZONE_OWNER.TALLY`). */
+ *  then the tally (`ZONE_OWNER.TALLY`), then the openings (`ZONE_OWNER.OPENINGS`). */
 export const ZONE_OWNER_WORDS =
-  16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6 + 1 + 10;
+  16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6 + 1 + 10 + 1 + 8;
+/** Open foes the owner is told of at most (`openings::SEEN`, mmo.md §15.16). */
+export const OPENINGS_SEEN = 8;
 /** Entries of the tally (mmo.md §15.14): what we wrote on foes, then what others wrote on us. */
 export const TALLY_SLOTS = 6;
 export const TALLIES_ON = 4;
@@ -78,7 +80,8 @@ export const ZONE_LOADOUT_WORDS = 8;
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
  *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits),
  *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap), then the codex,
- *  then the main and the second branch (rows, 0xFF none). */
+ *  then the main and the second branch (rows, 0xFF none), then the Sketch button's roster (`PET_KEYS`
+ *  rows, a byte each, 0xFF none). */
 export const ZONE_GEAR_WORDS =
   5 +
   GEAR_COUNTS +
@@ -90,7 +93,8 @@ export const ZONE_GEAR_WORDS =
   GEAR_LOADOUTS * ZONE_LOADOUT_WORDS +
   3 +
   GEAR_CODEX_WORDS +
-  2;
+  2 +
+  1;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -131,7 +135,7 @@ export const ZONE_OWNER = {
   RIFT: 36,
   /** The tick the rift's time limit ends on, or (once cleared) the tick the rift closes on. */
   RIFT_END_TICK: 37,
-  /** Tamer companions: `order (0 attack, 1 guard, 2 heel) | slots open << 8`. */
+  /** Tamer companions: `order (0 attack, 1 guard, 2 heel) | stance << 2 | slots open << 8`. */
   PETS: 38,
   /** Per roster entry `i` (0..3) at `PET + i * 3`: `[wire id | pet row << 16, hp 0..255 | bond << 8,
    *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */
@@ -154,6 +158,9 @@ export const ZONE_OWNER = {
    *  1 + i`, one on us at `TALLY + 1 + TALLY_SLOTS + i`: `wire id | count << 16 | kind bits << 24 |
    *  fading << 31`; the id is the foe's, or the writer's of an entry on us. */
   TALLY: 165,
+  /** The openings: `foes | loaded shot << 8`, then at `OPENINGS + 1 + i` the wire id of a foe whose
+   *  opening we could take now. */
+  OPENINGS: 176,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */

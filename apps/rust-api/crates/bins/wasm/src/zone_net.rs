@@ -26,6 +26,7 @@ use rb_sim_netcode::{
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
 use rb_sim_world::zone::systems::flood::INK_CHESTS_MAX;
+use rb_sim_world::zone::systems::openings::SEEN as OPENINGS_SEEN;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
 use rb_sim_world::zone::systems::tally::TALLY_SLOTS;
@@ -48,7 +49,8 @@ pub const ZONE_EVENT_WORDS: u32 = 8;
 /// one word per skill tree node, the sheet numbers (`f32` bits, `GearProgress::sheet`), per
 /// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`,
 /// then the aspect codex as `GEAR_CODEX_WORDS` u64 (low, high u32 halves), then the main and the
-/// second branch (rows, 0xFF none).
+/// second branch (rows, 0xFF none), then the Sketch button's roster (`PET_KEYS` rows, a byte each,
+/// 0xFF none).
 pub const ZONE_GEAR_WORDS: u32 = 5
     + COUNT_SLOTS as u32
     + 6
@@ -59,7 +61,8 @@ pub const ZONE_GEAR_WORDS: u32 = 5
     + LOADOUTS as u32 * ZONE_LOADOUT_WORDS
     + 3
     + GEAR_CODEX_WORDS as u32 * 2
-    + 2;
+    + 2
+    + 1;
 /// Words of one loadout in `zone_gear_words_ptr`.
 pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 /// Words per quest slot of `zone_owner_ptr`: `quest | stage << 16 | state << 24`, the done bits,
@@ -93,8 +96,10 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// is away), then the ink flood here (§14.11): `[end tick (0: none), ink | opened << 16 |
 /// chests << 24]` and per chest `[x | z << 16]` (half metres, signed), then the tally (§15.14): its own
 /// entries and those on the avatar, `[own | on it << 8]` how many, then a word each, `[wire id | count
-/// << 16 | kinds << 24 | fading << 31]`.
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
+/// << 16 | kinds << 24 | fading << 31]`, then the openings (§15.16): `[foes | loaded shot << 8]` and a
+/// word a foe, its wire id.
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_OPENINGS + 1 + OPENINGS_SEEN as u32;
+const ZONE_OWNER_OPENINGS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
 const ZONE_OWNER_TALLY: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
 const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
 const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
@@ -382,6 +387,12 @@ impl ZoneSim {
                 | (u32::from(e.kinds) << 24)
                 | (u32::from(e.fading) << 31);
         }
+        let n = &o.openings;
+        let w = &mut self.owner[ZONE_OWNER_OPENINGS as usize..];
+        w[0] = u32::from(n.len) | (u32::from(n.loaded) << 8);
+        for (out, &id) in w[1..].iter_mut().zip(&n.foes) {
+            *out = u32::from(id);
+        }
     }
 
     /// Copies the journal when one came, and the dialogue view when it moved.
@@ -493,6 +504,8 @@ impl ZoneSim {
         let at = at + GEAR_CODEX_WORDS * 2;
         w[at] = u32::from(p.branches[0]);
         w[at + 1] = u32::from(p.branches[1]);
+        let [x, y, z] = p.roster;
+        w[at + 2] = u32::from_le_bytes([x, y, z, 0]);
         self.client.gear_mut().touched = 0;
     }
 
@@ -1157,7 +1170,8 @@ impl ZoneSim {
     /// 3 spend mastery (`a` node), 4 refund skill (`a` sage wire id, `b` tree node), 5..=7 respec
     /// skills, stats, mastery (`a` sage wire id), 8 save and 9 switch loadout (`a` slot),
     /// 10 meditate (`a` 1 on, 0 off), 11 choose branches (`a` sage wire id or `0xFFFF`, `b` main
-    /// row | second row << 16, `0xFFFF` for no second). Unknown ops return `u32::MAX` (nothing sent).
+    /// row | second row << 16, `0xFFFF` for no second), 12 set the Sketch button's roster (`a`
+    /// three `PET_KEYS` rows, a byte each, 0xFF none). Unknown ops return `u32::MAX` (nothing sent).
     pub fn zone_progress(&mut self, op: u8, a: u32, b: u32) -> u32 {
         let (a8, a16) = (
             u8::try_from(a).unwrap_or(u8::MAX),
@@ -1192,6 +1206,10 @@ impl ZoneSim {
                     main: b as u16,
                     second: (second != u16::MAX).then_some(second),
                 }
+            }
+            12 => {
+                let [x, y, z, _] = a.to_le_bytes();
+                ProgressAction::SetRoster { roster: [x, y, z] }
             }
             _ => return u32::MAX,
         };

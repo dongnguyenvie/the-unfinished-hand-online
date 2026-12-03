@@ -18,6 +18,7 @@ export const SKILL_GLYPH_FX = [
   'warnlane',
   'warnfan',
   'shockfan',
+  'allylane',
 ] as const;
 
 // Three to five faults branching from the centre, by seed; stretched (aspect over 1) it is one fault along uv.y.
@@ -233,6 +234,31 @@ vec4 fx_warnlane(vec2 uv, float life, float seed, vec4 col) {
   float lines = skHatch((p.x - p.y) * 0.7071, spacing, max(gPx2.x, gPx2.y * len)) * filled;
   float fill = inside * (last ? 0.55 : lines * 0.78);
   return over(mark(SK_WARN_INK, drawn * (1.0 - inside)), mark(col.rgb * 0.9, fill)) * min(col.a, 1.0);
+}`,
+);
+
+// A friendly charge's lane (a companion's ram, mmo.md §15.17): a telegraph's rectangle with nothing to fear in it.
+// A dashed rim instead of the thick warning ink, and chevrons that fill from the near end toward where it goes. The
+// size is the half width, the aspect length over width.
+registerFx(
+  'allylane',
+  `
+vec4 fx_allylane(vec2 uv, float life, float seed, vec4 col) {
+  float len = max(vMore.y, 0.05);
+  vec2 p = vec2(uv.x, uv.y * len);
+  float aa = min(length(gPx2 * vec2(1.0, len)) * 0.7, 0.2);
+  float bw = min(max(0.05, 0.16 / vPosSize.w), 0.4);
+  float side = 0.985 - abs(p.x), cap = len - 0.015 - abs(p.y);
+  float rim = min(side, cap);
+  float drawn = smoothstep(-aa, aa, rim);
+  float inside = smoothstep(-aa, aa, rim - bw);
+  float along = (side < cap ? p.y : p.x) * vPosSize.w;
+  float dash = step(fract(along * 1.7 + seed), 0.62);
+  float filled = 1.0 - step(mix(-len, len, saturate(life * 1.25)), p.y);
+  float spacing = 0.7 / vPosSize.w;
+  float chevrons = skHatch(p.y + abs(p.x) * 0.7, spacing, max(gPx2.x, gPx2.y * len)) * filled;
+  float fill = inside * (0.14 + 0.55 * chevrons);
+  return over(mark(col.rgb * 0.5, drawn * (1.0 - inside) * dash), mark(col.rgb * 0.85, fill)) * min(col.a, 1.0);
 }`,
 );
 

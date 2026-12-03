@@ -12,6 +12,8 @@ import { basicNode, branchesOf, choiceWaits, freePoints, lentOnBar } from './bra
 import type { Economy } from './economy';
 import { Loadouts } from './character-ui';
 import { Btn } from './economy-ui';
+import { SketchRoster } from './roster-ui';
+import { barIcon, barName } from './companion-orders';
 import { Tabs } from './pencil-panel';
 import { buildsOf } from './skill-builds';
 import { arcDegrees, nodeChanges, paramsAround, paramUnit } from './skill-change';
@@ -30,7 +32,7 @@ import {
   type TreeNode,
 } from './skill-rules';
 import { text } from './story-text';
-import { namedIcon, skillColor, skillIcon } from './skill-icons';
+import { rowIcon, skillColor, skillIcon } from './skill-icons';
 
 /** Hotbar slots the web casts from (keys 1 to 6). */
 const BAR_KEYS = ['1', '2', '3', '4', '5', '6'] as const;
@@ -292,7 +294,7 @@ function Flow({ e, c }: { e: Economy; c: ContentText }) {
               onClick={() => pick(i)}
             >
               <b>{key}</b>
-              <span>{on >= 0 ? skillName(c, on) : '—'}</span>
+              <span>{on >= 0 ? barName(on, skillName(c, on)) : '—'}</span>
             </Btn>
           );
         })}
@@ -305,8 +307,9 @@ function Flow({ e, c }: { e: Economy; c: ContentText }) {
 }
 
 function nodeIcon(n: TreeNode): string {
-  if (n.kind === 'passive') return namedIcon(story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
-  if (n.kind === 'key') return namedIcon(story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
+  if (n.kind === 'passive') return rowIcon(content.PASSIVE_KEYS[n.id], story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
+  if (n.kind === 'key')
+    return rowIcon(content.KEY_PASSIVE_KEYS[n.id], story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
   return skillIcon(n.id);
 }
 
@@ -437,8 +440,8 @@ function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
                 >
                   <b>{key}</b>
                   {/* The slot's skill as on the hotbar: shown upright only (mmo.css), where the name is small print. */}
-                  {on >= 0 && <i class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: skillIcon(on) }} />}
-                  <span>{on >= 0 ? skillName(c, on) : '—'}</span>
+                  {on >= 0 && <i class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: barIcon(on) }} />}
+                  <span>{on >= 0 ? barName(on, skillName(c, on)) : '—'}</span>
                 </Btn>
               );
             })}
@@ -542,6 +545,7 @@ function Tree(props: TreeProps) {
   return (
     <div class="tree-layout">
       <div class="branches">
+        <SketchRoster e={e} c={c} tree={props.tree} />
         <Flow e={e} c={c} />
         {branchesOf(BRANCHES, e.classRow).length > 0 ? (
           <Grouped {...props} sel={sel} onSel={setSel} />

@@ -327,7 +327,7 @@ of another kind; a kind at its cap re-sketches its weakest.
 - Its hits go through `pvp::pet_hit_avatar`: the owner takes the aggressor flag and the kill, a duel stops at 1 life.
 - Players hurt an enemy companion only when they may hurt its owner (area skills and melee swings).
 - A companion's hit on a player is the owner's hit like on a monster (build, crit, weapon share), scaled by
-  `pets::PVP_SCALE` = **0.17** (0.4 before #202, when it was the companion's own number alone and could not crit).
+  `pet` in `content/pvp.json` = **0.17** (0.4 before #202, when it was the companion's own number alone and could not crit).
 
 Measured (`tests/pets.rs` `a_starter_tamer_does_not_out_duel_a_starter_warden`, debug build, Apple M4): a
 tamer with its hound and lash against a warden with strike, both with starter gear, walking at each other and
@@ -339,7 +339,7 @@ swinging; 4 seeds per level, the duel ends at 1 life.
 | 30 | 1 / 4 | 191–211 | 652–718 / 982–1028 |
 | 40 | 3 / 4 | 211–255 | 840–925 / 1209–1327 |
 
-At `PVP_SCALE` 0.17 the tamer wins 4 of 12 (the table: after the #266 number pass, with Lash at 1.0 and Strike at 1.25).
+At a `pet` scale of 0.17 the tamer wins 4 of 12 (the table: after the #266 number pass, with Lash at 1.0 and Strike at 1.25).
 The scale was chosen on the numbers before it: 3 of 12 at 0.17, 5 of 12 at 0.2, 7 of 12 at 0.25 and 12 of 12 at 0.4 (the
 old value). The tamer's bigger life pool (Vigor primary: 692 life
 against 494 at level 20) is what keeps it in the fight; it deals less. The harness keeps both on starter gear, so the

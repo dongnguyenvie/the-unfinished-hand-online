@@ -11,7 +11,9 @@
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
 use rb_sim_content::events::INK_CHESTS_MAX;
-use rb_sim_content::ids::{AspectId, BranchId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
+use rb_sim_content::ids::{
+    AspectId, BranchId, GemId, MasteryNodeId, PetId, QuestId, RecipeId, SkillId,
+};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
@@ -19,7 +21,7 @@ use rb_sim_world::zone::systems::crafting::CraftOp;
 use rb_sim_world::zone::systems::endgame::{EndgameOp, NO_KEY};
 use rb_sim_world::zone::systems::mail::MailOp;
 use rb_sim_world::zone::systems::market::MarketOp;
-use rb_sim_world::zone::systems::pets::PetOrder;
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, PetOrder};
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::{KEY_SLOTS, QuestOp};
 use rb_sim_world::zone::systems::rift::{OPEN_KEYSTONE, OPEN_NORMAL, OPEN_WEEKLY};
@@ -376,6 +378,9 @@ pub enum TradeAction {
     Cancel,
 }
 
+/// An empty entry of `ProgressAction::SetRoster`.
+pub const NO_KIND: u8 = 0xFF;
+
 /// `ProgressOp` on the wire: `npc` is the sage's wire id, `attr` an `Attr` index, `skill` and
 /// `node` (mastery) content indices, `node` (tree) a `NodeIndex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -421,6 +426,10 @@ pub enum ProgressAction {
         npc: u16,
         main: u16,
         second: Option<u16>,
+    },
+    /// The companions the Sketch button draws: `content/pets.json` rows, `0xFF` none.
+    SetRoster {
+        roster: [u8; PET_SLOTS],
     },
 }
 
@@ -682,6 +691,9 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                     npc: sage(npc)?,
                     main: BranchId(main),
                     second: second.map(BranchId),
+                },
+                ProgressAction::SetRoster { roster } => ProgressOp::SetRoster {
+                    roster: roster.map(|k| (k != NO_KIND).then_some(PetId(u16::from(k)))),
                 },
             })
         }
