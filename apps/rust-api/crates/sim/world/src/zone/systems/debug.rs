@@ -8,12 +8,13 @@
 //! in any state in one call, never a game feature.
 
 use rb_sim_content::common::{Attr, MonsterRank, Rarity};
-use rb_sim_content::ids::{BranchId, ItemBaseId, MaterialId, MonsterId, SkillId};
+use rb_sim_content::ids::{BranchId, ItemBaseId, MaterialId, MonsterId, PetId, SkillId};
 
 use crate::rpg::branch::Branches;
 use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
 use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
 use crate::rpg::tree::{BAR_SIZE, build_tree};
+use crate::zone::systems::pets::PET_SLOTS;
 use crate::zone::systems::progression::ProgressOp;
 use crate::zone::systems::quests::engine;
 use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
@@ -608,9 +609,11 @@ pub struct Build {
     pub learn: &'static [(&'static str, u8)],
     /// The bar, the basic attack first.
     pub bar: [&'static str; BAR_SIZE],
+    /// The companions the Sketch button draws, or none.
+    pub roster: &'static [&'static str],
 }
 
-/// The level 60 Wardens, one for each branch.
+/// The level 60 Wardens and Tamers, one for each branch.
 pub const BUILDS: &[Build] = &[
     Build {
         name: "warden-wall",
@@ -653,6 +656,7 @@ pub const BUILDS: &[Build] = &[
             "rally",
             "laststand",
         ],
+        roster: &[],
     },
     Build {
         name: "warden-ledger",
@@ -695,6 +699,7 @@ pub const BUILDS: &[Build] = &[
             "leap",
             "page_ripper",
         ],
+        roster: &[],
     },
     Build {
         name: "warden-cinder",
@@ -737,6 +742,136 @@ pub const BUILDS: &[Build] = &[
             "brand",
             "avalanche",
         ],
+        roster: &[],
+    },
+    Build {
+        name: "tamer-pack",
+        class: "tamer",
+        level: 60,
+        branches: ["pack", "great_beast"],
+        learn: &[
+            ("lash", 5),
+            ("lash+", 1),
+            ("lash:b", 1),
+            ("kennel_lore", 3),
+            ("sketch_mastiff", 5),
+            ("sketch_mastiff+", 1),
+            ("sketch_mastiff:b", 1),
+            ("sketch_finch", 5),
+            ("sketch_finch+", 1),
+            ("sketch_finch:a", 1),
+            ("full_page", 1),
+            ("pack_scent", 1),
+            ("pounce", 5),
+            ("pounce+", 1),
+            ("fan_out", 5),
+            ("fan_out+", 1),
+            ("fan_out:b", 1),
+            ("bound", 5),
+            ("bound+", 1),
+            ("sic", 5),
+            ("sic+", 1),
+            ("crowded_margin", 5),
+            ("crowded_margin+", 1),
+            ("pack_throat", 1),
+            ("sharp_nibs", 3),
+            ("pack_leader", 1),
+        ],
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "fan_out",
+            "pounce",
+            "bound",
+            "crowded_margin",
+        ],
+        roster: &["blotmastiff", "quillfinch", "quillfinch"],
+    },
+    Build {
+        name: "tamer-beast",
+        class: "tamer",
+        level: 60,
+        branches: ["great_beast", "lead_lash"],
+        learn: &[
+            ("lash", 5),
+            ("lash+", 1),
+            ("lash:b", 1),
+            ("kennel_lore", 3),
+            ("sketch_mastiff", 5),
+            ("sketch_mastiff+", 1),
+            ("sketch_mastiff:b", 1),
+            ("ram", 5),
+            ("ram+", 1),
+            ("ram:a", 1),
+            ("back_to_back", 5),
+            ("back_to_back+", 1),
+            ("back_to_back:a", 1),
+            ("beast_hide", 1),
+            ("bold_strokes", 5),
+            ("bold_strokes+", 1),
+            ("beast_step", 1),
+            ("sic", 5),
+            ("sic+", 1),
+            ("great_sketch", 5),
+            ("great_sketch+", 1),
+            ("one_true_beast", 3),
+            ("sharp_nibs", 3),
+            ("redraw", 3),
+            ("scamper", 1),
+            ("great_beast", 1),
+        ],
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "ram",
+            "back_to_back",
+            "bold_strokes",
+            "great_sketch",
+        ],
+        roster: &["blotmastiff"],
+    },
+    Build {
+        name: "tamer-lash",
+        class: "tamer",
+        level: 60,
+        branches: ["lead_lash", "pack"],
+        learn: &[
+            ("lash", 5),
+            ("lash+", 1),
+            ("lash:b", 1),
+            ("kennel_lore", 3),
+            ("sketch_mastiff", 5),
+            ("sketch_mastiff+", 1),
+            ("sketch_mastiff:b", 1),
+            ("the_lead", 5),
+            ("the_lead+", 1),
+            ("the_lead:a", 1),
+            ("lash_grip", 1),
+            ("lash_reach", 1),
+            ("whipcrack", 5),
+            ("whipcrack+", 1),
+            ("whipcrack:a", 1),
+            ("set_them_on", 5),
+            ("set_them_on+", 1),
+            ("reel_in", 5),
+            ("reel_in+", 1),
+            ("the_string", 5),
+            ("the_string+", 1),
+            ("sharp_nibs", 3),
+            ("sic", 5),
+            ("sic+", 1),
+            ("sic:a", 1),
+            ("bonded_hand", 1),
+        ],
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "the_lead",
+            "whipcrack",
+            "reel_in",
+            "the_string",
+        ],
+        roster: &["blotmastiff"],
     },
 ];
 
@@ -786,6 +921,15 @@ fn apply_build(w: &mut ZoneWorld, a: usize, name: &str) -> DebugOutcome {
             return DebugOutcome::Refused("bar");
         }
     }
+    if !b.roster.is_empty() {
+        let mut roster = [None; PET_SLOTS];
+        for (pick, key) in roster.iter_mut().zip(b.roster) {
+            *pick = db.pets.find(key).map(|i| PetId(i as u16));
+        }
+        if progression::run_op(w, a, ProgressOp::SetRoster { roster }).0 != OpResult::Ok {
+            return DebugOutcome::Refused("roster");
+        }
+    }
     // Two of three stat points on what the class hits with, the rest on life.
     let points = w.avatars.sheet[a].stat_points;
     let primary = db.classes.get(class.index()).map(|c| c.primary);
@@ -824,7 +968,14 @@ mod tests {
     }
 
     fn one_hero() -> (ZoneWorld, u16) {
+        hero_of("warden")
+    }
+
+    fn hero_of(class: &str) -> (ZoneWorld, u16) {
         let db = &content().db;
+        let Some(class) = db.classes.find(class) else {
+            panic!("no class {class}");
+        };
         let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, -1);
         let (x, z) = zones::walkable_near(&t, 0.0, 0.0);
         let config = ZoneConfig {
@@ -835,7 +986,8 @@ mod tests {
             panic!("a world");
         };
         let mut uid = 1;
-        let sheet = CharacterSheet::new_starter(db, ClassId(0), &mut Pcg32::new(3, 1), &mut uid);
+        let sheet =
+            CharacterSheet::new_starter(db, ClassId(class as u16), &mut Pcg32::new(3, 1), &mut uid);
         let Some(a) = w.join_avatar(&sheet, x, z) else {
             panic!("room for one");
         };
@@ -875,7 +1027,7 @@ mod tests {
     #[test]
     fn every_build_is_legal_and_spends_all_its_points() {
         for b in BUILDS {
-            let (mut w, a) = one_hero();
+            let (mut w, a) = hero_of(b.class);
             let i = usize::from(a);
             let Some(build) = DebugName::new(b.name) else {
                 panic!("{} is too long a name", b.name);
@@ -884,6 +1036,8 @@ mod tests {
             assert_eq!(apply(&mut w, i, &op), DebugOutcome::Done, "{}", b.name);
             let sheet = w.avatars.sheet[i];
             assert_eq!(progression::skill_points(&sheet), 0, "{}", b.name);
+            let roster = w.pet_squad(a).map(|s| s.roster.iter().flatten().count());
+            assert_eq!(roster, Some(b.roster.len()), "{}", b.name);
             assert_eq!(sheet.stat_points, 0, "{}", b.name);
             assert!(sheet.bar.iter().all(Option::is_some), "{}", b.name);
             let mut settled = sheet;
