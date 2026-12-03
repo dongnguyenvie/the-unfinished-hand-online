@@ -3313,6 +3313,7 @@
   "stat.alternateTarget.name": "Alternating Changes",
   "stat.alternateFreeze.name": "Alternating Freeze",
   "stat.alternateIcd.name": "Alternating Cooldown",
+  "stat.decayWait.name": "Heat waits longer before it falls",
   "stat.holdDecay.name": "Resolve holds",
   "stat.tauntedLess.name": "Less damage from Taunted foes",
   "stat.overflowSeconds.name": "Overheat lasts longer",

@@ -12,6 +12,7 @@ pub mod crafting;
 pub mod debug;
 pub mod discover;
 pub mod economy;
+pub(crate) mod ember;
 pub mod endgame;
 pub mod flood;
 pub mod glyphs;

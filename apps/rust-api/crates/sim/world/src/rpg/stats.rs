@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 111;
+pub const STAT_COUNT: usize = 112;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -185,6 +185,8 @@ pub enum StatId {
     AlternateFreeze = 109,
     /// Cooldown in seconds between alternating-element payoffs.
     AlternateIcd = 110,
+    /// A `decay` rule waits this many seconds longer (Frost-Ink's Pendulum).
+    DecayWait = 111,
 }
 
 impl StatId {
@@ -300,6 +302,7 @@ impl StatId {
         StatId::AlternateTarget,
         StatId::AlternateFreeze,
         StatId::AlternateIcd,
+        StatId::DecayWait,
     ];
 
     #[inline]
@@ -420,6 +423,7 @@ impl StatId {
             StatId::AlternateTarget => "alternateTarget",
             StatId::AlternateFreeze => "alternateFreeze",
             StatId::AlternateIcd => "alternateIcd",
+            StatId::DecayWait => "decayWait",
         }
     }
 
@@ -536,6 +540,7 @@ impl StatId {
             "alternateTarget" => Some(StatId::AlternateTarget),
             "alternateFreeze" => Some(StatId::AlternateFreeze),
             "alternateIcd" => Some(StatId::AlternateIcd),
+            "decayWait" => Some(StatId::DecayWait),
             _ => None,
         }
     }

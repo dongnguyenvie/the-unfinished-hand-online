@@ -1542,7 +1542,8 @@
       "invuln": 0.35,
       "trail": 1.0,
       "trailDur": 3,
-      "trailCoef": 0.15
+      "trailCoef": 0.15,
+      "noBeat": 1
     },
     "enhance": {
       "effects": [

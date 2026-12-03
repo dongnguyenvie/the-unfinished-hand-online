@@ -70,6 +70,7 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     let held =
         w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0 || switches::hold_decay(w, a);
     let hold_over = switches::overheat_hold(w, a).is_some();
+    let wait = w.avatars.build[a].totals.add_of(StatId::DecayWait);
     let l = &mut w.avatars.life[a];
     l.hurt_t += dt;
     l.cast_t += dt;
@@ -108,6 +109,8 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
                     Idle::Calm => l.calm,
                     Idle::Cast => l.cast_t,
                 };
+                // `decayWait`: it waits that much longer.
+                let after = after + wait;
                 if quiet > after && !held {
                     let before = l.resource;
                     l.resource = (before - per_s * dt).max(0.0);

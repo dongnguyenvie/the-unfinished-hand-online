@@ -23,6 +23,7 @@ use crate::zone::systems::behaviors::{self, MonsterSet, PendingKind, Trap, segme
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::placed::{self, PLACED_SLOTS, Placed, Way};
 use crate::zone::systems::skills::{Aim, CastCtx, MAX_TARGET_RANGE, foe};
+use crate::zone::systems::switches;
 use crate::zone::world::{MAX_AVATARS, ZoneWorld};
 
 /// Half the width of the triangle's sides, and of a link or fork, when the row names none.
@@ -614,6 +615,14 @@ pub(crate) fn dashed(w: &mut ZoneWorld, ctx: &CastCtx, from: (f32, f32), to: (f3
 /// The hook: avatar `a` dashed across its own line laid by `line`, with the dash `with`. A rule
 /// that counts it (the Frost-Ink's beat) is called from here.
 fn own_crossed(w: &mut ZoneWorld, a: usize, line: SkillId, with: &CastCtx) {
+    if with.element == Element::Fire
+        && w.db
+            .skills
+            .get(line.index())
+            .is_some_and(|d| d.element == Element::Frost)
+    {
+        switches::crossing_beat(w, a, with.element);
+    }
     let tick = w.tick;
     if let Some(last) = w.skills.crossings.last.get_mut(a) {
         *last = Some(OwnCross {

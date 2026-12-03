@@ -8,6 +8,7 @@ use rb_sim_content::ids::StatusId;
 use crate::rpg::damage::StatusInstance;
 use crate::rpg::stats::StatId;
 use crate::zone::state::{STATUS_SLOTS, Statuses};
+use crate::zone::systems::shell;
 use crate::zone::systems::{combat, riders, soak};
 use crate::zone::world::{Keys, ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
@@ -420,6 +421,7 @@ fn run_avatar(w: &mut ZoneWorld, a: usize) {
     w.avatars.statuses[a] = list;
     if barrier_off {
         w.avatars.life[a].barrier = 0.0;
+        shell::expired(w, a);
     }
     if mods_off {
         w.avatars.dirty[a] = true;

@@ -988,5 +988,56 @@
   },
   {
     "id": "heatMore"
+  },
+  {
+    "id": "consumeChill"
+  },
+  {
+    "id": "consumeFreeze"
+  },
+  {
+    "id": "moreVsSlowed"
+  },
+  {
+    "id": "healPerEat"
+  },
+  {
+    "id": "thawReady"
+  },
+  {
+    "id": "frozenSplit"
+  },
+  {
+    "id": "hotTick"
+  },
+  {
+    "id": "hotAround"
+  },
+  {
+    "id": "onAim"
+  },
+  {
+    "id": "repeatMult"
+  },
+  {
+    "id": "barrierPerHeld"
+  },
+  {
+    "id": "barrierAt"
+  },
+  {
+    "id": "barrierAtMore"
+  },
+  {
+    "id": "breakExpire"
+  },
+  {
+    "id": "breakRefundAt"
+  },
+  {
+    "id": "breakRefund"
+  },
+  {
+    "id": "spendBarrierMax"
   }
 ]
