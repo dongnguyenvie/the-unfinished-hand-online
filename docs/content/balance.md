@@ -69,17 +69,19 @@ cargo test -p rb_sim_world --test class_dps -- --ignored --nocapture
 Roll 0 is the single-roll table's gear; on that one roll the same ratios reach 0.70x to 1.62x (Strider and Warden packs
 at 60). Judge a class on the 32-roll mean, not on one cell of the single-roll table.
 
-## Today's table (2026-12-04, the Warden's branches, #403)
+## Today's table (2026-12-04, the Emberwright's branches, #403)
 
-Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects. The other classes' skills did not
-change; a few of their rows moved by some percent since #266 with other changes to the sim.
+Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects. The Warden's and the other
+classes' numbers did not change; their ratios in the band moved with the median.
 
 | level | class, branch | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 | 30 | warden: wall | 1781 | 4.1 s | 2705 | 3.8 s | 422 / 0 |
 | 30 | warden: debt_ledger | 2227 | 4.2 s | 2259 | 4.5 s | 782 / 0 |
 | 30 | warden: cinder_oath | 1544 | 4.5 s | 2816 | 3.6 s | 555 / 109 |
-| 30 | emberwright | 2292 | 3.9 s | 2419 | 4.2 s | 1268 / 199 |
+| 30 | emberwright: kiln | 3101 | 3.0 s | 2670 | 3.9 s | 768 / 0 |
+| 30 | emberwright: frost_ink | 1671 | 4.5 s | 3738 | 2.8 s | 1273 / 0 |
+| 30 | emberwright: storm_nib | 2632 | 4.2 s | 2980 | 3.5 s | 1084 / 169 |
 | 30 | strider | 2227 | 2.1 s | 4283 | 2.4 s | 2580 / 0 |
 | 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
 | 30 | tamer | 1949 | 3.2 s | 3738 | 2.8 s | 3722 / 69 |
@@ -87,7 +89,9 @@ change; a few of their rows moved by some percent since #266 with other changes 
 | 60 | warden: wall | 6542 | 1.6 s | 11694 | 1.7 s | 629 / 0 |
 | 60 | warden: debt_ledger | 6954 | 1.8 s | 5934 | 3.4 s | 1177 / 0 |
 | 60 | warden: cinder_oath | 7046 | 2.2 s | 6975 | 2.9 s | 655 / 0 |
-| 60 | emberwright | 7224 | 1.8 s | 6024 | 3.3 s | 1260 / 219 |
+| 60 | emberwright: kiln | 8005 | 1.9 s | 5600 | 3.5 s | 1292 / 0 |
+| 60 | emberwright: frost_ink | 6330 | 2.5 s | 12048 | 1.6 s | 1262 / 0 |
+| 60 | emberwright: storm_nib | 7893 | 2.5 s | 6518 | 3.0 s | 1070 / 339 |
 | 60 | strider | 6143 | 1.7 s | 4275 | 4.7 s | 3673 / 158 |
 | 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
 | 60 | tamer | 6767 | 2.1 s | 7363 | 2.7 s | 10648 / 0 |
@@ -95,7 +99,9 @@ change; a few of their rows moved by some percent since #266 with other changes 
 | 99 | warden: wall | 13916 | 2.0 s | 17492 | 1.9 s | 687 / 0 |
 | 99 | warden: debt_ledger | 16080 | 1.8 s | 12446 | 2.6 s | 2061 / 0 |
 | 99 | warden: cinder_oath | 16652 | 1.4 s | 11985 | 2.7 s | 1399 / 0 |
-| 99 | emberwright | 17278 | 1.1 s | 15785 | 2.0 s | 1088 / 0 |
+| 99 | emberwright: kiln | 17529 | 1.2 s | 10787 | 3.0 s | 198 / 0 |
+| 99 | emberwright: frost_ink | 18617 | 1.1 s | 19612 | 1.6 s | 1405 / 0 |
+| 99 | emberwright: storm_nib | 15776 | 1.8 s | 12944 | 2.5 s | 1333 / 196 |
 | 99 | strider | 15618 | 1.5 s | 13208 | 2.5 s | 868 / 0 |
 | 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
 | 99 | tamer | 13146 | 1.5 s | 17978 | 1.8 s | 18262 / 0 |
@@ -105,75 +111,118 @@ change; a few of their rows moved by some percent since #266 with other changes 
 
 | level | class, branch | DPS single | DPS pack | boss dead in | fastest first kill |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 30 | warden: wall | 0.91x | 1.19x | 1.17x | 2.25 s |
-| 30 | warden: debt_ledger | 1.11x | 0.85x | 1.19x | 1.80 s |
-| 30 | warden: cinder_oath | 0.95x | 1.24x | 1.17x | 2.95 s |
-| 30 | emberwright | 1.11x | 0.86x | 1.09x | 3.00 s |
-| 30 | strider | 0.87x | 0.86x | 0.84x | 2.10 s |
-| 30 | tamer | 0.86x | 0.98x | 1.03x | 2.75 s |
-| 30 | glossator | 1.13x | 1.24x | 0.92x | 2.75 s |
-| 60 | warden: wall | 0.91x | 1.12x | 1.10x | 1.00 s |
-| 60 | warden: debt_ledger | 1.05x | 0.94x | 0.97x | 1.75 s |
-| 60 | warden: cinder_oath | 0.94x | 1.06x | 1.23x | 1.65 s |
-| 60 | emberwright | 1.10x | 0.91x | 0.92x | 1.20 s |
-| 60 | strider | 0.97x | 0.84x | 0.90x | 1.25 s |
-| 60 | tamer | 0.91x | 1.14x | 1.00x | 1.50 s |
-| 60 | glossator | 1.12x | 1.06x | 1.09x | 1.80 s |
-| 99 | warden: wall | 0.87x | 1.14x | 0.89x | 0.90 s |
-| 99 | warden: debt_ledger | 0.93x | 0.83x | 1.17x | 1.20 s |
-| 99 | warden: cinder_oath | 0.93x | 0.89x | 1.13x | 0.85 s |
-| 99 | emberwright | 1.11x | 0.97x | 0.87x | 0.95 s |
-| 99 | strider | 1.19x | 0.91x | 0.94x | 0.85 s |
-| 99 | tamer | 0.81x | 1.12x | 1.09x | 0.75 s |
-| 99 | glossator | 1.04x | 1.03x | 1.13x | 0.75 s |
+| 30 | warden: wall | 0.91x | 1.10x | 1.18x | 2.25 s |
+| 30 | warden: debt_ledger | 1.10x | 0.80x | 1.20x | 1.80 s |
+| 30 | warden: cinder_oath | 0.94x | 1.15x | 1.17x | 2.95 s |
+| 30 | emberwright: kiln | 1.22x | 0.95x | 1.01x | 2.65 s |
+| 30 | emberwright: frost_ink | 1.02x | 1.15x | 1.10x | 2.90 s |
+| 30 | emberwright: storm_nib | 1.13x | 1.06x | 1.16x | 3.20 s |
+| 30 | strider | 0.87x | 0.80x | 0.84x | 2.10 s |
+| 30 | tamer | 0.86x | 0.91x | 1.03x | 2.75 s |
+| 30 | glossator | 1.12x | 1.15x | 0.92x | 2.75 s |
+| 60 | warden: wall | 0.91x | 1.10x | 1.07x | 1.00 s |
+| 60 | warden: debt_ledger | 1.05x | 0.93x | 0.95x | 1.75 s |
+| 60 | warden: cinder_oath | 0.95x | 1.05x | 1.20x | 1.65 s |
+| 60 | emberwright: kiln | 1.17x | 0.86x | 0.90x | 1.25 s |
+| 60 | emberwright: frost_ink | 1.02x | 0.81x | 1.03x | 1.15 s |
+| 60 | emberwright: storm_nib | 1.05x | 1.00x | 1.16x | 1.55 s |
+| 60 | strider | 0.97x | 0.84x | 0.88x | 1.25 s |
+| 60 | tamer | 0.91x | 1.13x | 0.98x | 1.50 s |
+| 60 | glossator | 1.12x | 1.06x | 1.06x | 1.80 s |
+| 99 | warden: wall | 0.90x | 1.13x | 0.85x | 0.90 s |
+| 99 | warden: debt_ledger | 0.96x | 0.83x | 1.12x | 1.20 s |
+| 99 | warden: cinder_oath | 0.96x | 0.89x | 1.08x | 0.85 s |
+| 99 | emberwright: kiln | 1.05x | 0.83x | 0.96x | 1.15 s |
+| 99 | emberwright: frost_ink | 0.98x | 1.21x | 0.84x | 0.70 s |
+| 99 | emberwright: storm_nib | 0.96x | 1.03x | 1.20x | 1.40 s |
+| 99 | strider | 1.24x | 0.91x | 0.89x | 0.85 s |
+| 99 | tamer | 0.84x | 1.11x | 1.04x | 0.75 s |
+| 99 | glossator | 1.08x | 1.02x | 1.08x | 0.75 s |
 
-No miss. The old Warden on the same base: 0.93x / 1.23x / 1.23x at 30, 0.92x / 1.18x / 1.22x at 60, 0.84x / 1.06x / 1.16x at 99
-(single, pack, first boss).
+One miss: **warden: debt_ledger, level 30, pack DPS 0.80x**, on the lower edge. Its skills and rotation are as they were; the
+median of the creatable rows rose with the Emberwright's three rows in place of its one.
 
-- **The Wall** stays near the old Warden. Its brace is cast in packs only with three foes or more beside it: for one weak monster it costs more
-  time than it returns.
-- **The Debt Ledger** is the best of the three on one foe and the weakest in a pack at 30 and 99: most of its Debt is on one debtor
-  when the pack dies.
-- **The Cinder Oath** lives on foes that cross its lines, so its pack number is what Gather the Line drags over them. A boss is not
-  dragged.
+Each branch has a rotation in `tests/class_plans`, without its ultimate, as the Warden's have. The plans max the trunk skills
+that are not on their bar, to open the tree's gates, and the tests fail if a skill of a plan is not on the bar after joining.
+
+- **The Warden's Wall** casts its brace in packs only with three foes or more beside it. **The Debt Ledger** is the weakest in
+  a pack at 30 and 99: most of its Debt is on one debtor when the pack dies. **The Cinder Oath** lives on foes that cross its
+  lines; a boss is not dragged.
+- **The Kiln** is the best of the three on one foe at 30 and 60 and the weakest against packs at 60 and 99. Its pack number
+  moves in steps with whether one cast more kills the pack.
+- **Frost-Ink** is the best of the three against packs at 30 and 99. Its fastest first boss kill at 99 is 0.70 s, on the floor
+  of the band.
+- **Storm-Nib** sits in the middle of the band; its rotation places two nibs and draws the beam through them.
+
+What was moved to get there, from the values the branches were first built with:
+
+| skill | was | is |
+| --- | --- | --- |
+| Spark (trunk) coefficient | 1.0 | 1.22 |
+| Ember Bolt (trunk) coefficient | 1.8 | 2.0 |
+| Cinderling coefficient / spread / pierce | 0.5 / 0.3 / none | 0.42 / 0.42 / 1 (Single Coal: none) |
+| Flame Wreath coefficient | 1.1 | 0.4 |
+| Inkfall radius / delay / coefficient / scatter | 3 / 0.9 s / 1.6 / 1.2 | 3.2 / 0.85 s / 1.7 / 2.2 |
+| Crackle Glaze burst coefficient | 2.0 | 1.5 |
+| Ice Lance coefficient | 1.55 | 2.15 |
+| Frost Ward radius / coefficient | 3.6 / 0.45 | 4.2 / 0.665 |
+| Hammer-Tap coefficient / reach / arc / foes | 1.1 / 3.5 / narrow / 5 | 1.2 / 4.5 / wide sweep / 6 |
+| Chain Lightning coefficient / falloff | 1.45 / 0.9 | 2.3 / 0.5 |
+| Static Margin radius / coefficient | 3.5 / 0.35 | 2.8 / 0.17 |
+| Ruled Bolt coefficient | 3.2 | 5.4 |
 
 ## Fights between players (2026-12-04)
 
-`tests/class_pvp.rs`: two heroes of the same level with the gear and the rotations above walk at each other from 8 m, in PvP both ways. Each
-fight is played with 8 gear rolls, once each way: the one that kills has its life topped up, so the time is what it needs through
-everything the other does. "Biggest blow on A / B" is the largest blow each took, as a share of its full life (over 100 %: more than it
-had); "longest held" is how long each was Stunned at most.
+`tests/class_pvp.rs`: two heroes of the same level with the gear and the rotations above walk at each other from 8 m, in PvP
+both ways. Each fight is played with 8 gear rolls, once each way: the one that kills has its life topped up, so the time is
+what it needs through everything the other does. "Biggest blow on A / B" is the largest blow each took, as a share of its full
+life (over 100 %: more than it had); "longest held" is how long each was Stunned at most. Each branch fights its mirror, the
+Storm-Nib and the Strider.
 
 | level | A | B | A kills B in | B kills A in | biggest blow on (A / B) | longest held (A / B) |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
 | 60 | warden: wall | warden: wall | 2.7 s | 2.7 s | 40 % / 40 % | 0.2 s / 0.2 s |
-| 60 | warden: wall | emberwright | 2.6 s | 2.2 s | 62 % / 40 % | 0.0 s / 0.2 s |
+| 60 | warden: wall | emberwright: storm_nib | 2.0 s | 3.3 s | 40 % / 40 % | 0.0 s / 0.3 s |
 | 60 | warden: wall | strider | 2.7 s | 2.5 s | 100 % / 40 % | 0.0 s / 0.0 s |
 | 60 | warden: debt_ledger | warden: debt_ledger | 2.7 s | 2.7 s | 35 % / 35 % | 0.0 s / 0.0 s |
-| 60 | warden: debt_ledger | emberwright | 1.9 s | 2.3 s | 186 % / 40 % | 0.0 s / 0.0 s |
+| 60 | warden: debt_ledger | emberwright: storm_nib | 1.1 s | 4.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 60 | warden: debt_ledger | strider | 1.2 s | 3.8 s | 66 % / 40 % | 0.0 s / 0.0 s |
 | 60 | warden: cinder_oath | warden: cinder_oath | 2.0 s | 2.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
-| 60 | warden: cinder_oath | emberwright | 3.6 s | 1.3 s | 125 % / 40 % | 0.0 s / 0.0 s |
+| 60 | warden: cinder_oath | emberwright: storm_nib | 2.5 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 60 | warden: cinder_oath | strider | 2.8 s | 1.9 s | 84 % / 40 % | 0.0 s / 0.0 s |
-| 60 | emberwright | strider | 0.9 s | 3.0 s | 91 % / 158 % | 0.0 s / 0.0 s |
+| 60 | emberwright: kiln | emberwright: kiln | 2.2 s | 2.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: kiln | emberwright: storm_nib | 1.5 s | 3.6 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: kiln | strider | 3.3 s | 1.2 s | 128 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: frost_ink | emberwright: frost_ink | 1.8 s | 1.8 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: frost_ink | emberwright: storm_nib | 1.7 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: frost_ink | strider | 2.5 s | 1.1 s | 91 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: storm_nib | emberwright: storm_nib | 3.2 s | 3.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: storm_nib | strider | 4.0 s | 1.2 s | 80 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: wall | warden: wall | 2.4 s | 2.4 s | 40 % / 40 % | 0.2 s / 0.2 s |
-| 99 | warden: wall | emberwright | 2.0 s | 1.7 s | 122 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: wall | emberwright: storm_nib | 2.1 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: wall | strider | 2.2 s | 2.0 s | 88 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: debt_ledger | warden: debt_ledger | 2.2 s | 2.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: debt_ledger | emberwright | 2.8 s | 1.8 s | 289 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: debt_ledger | emberwright: storm_nib | 1.0 s | 3.8 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: debt_ledger | strider | 1.0 s | 3.1 s | 109 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: cinder_oath | warden: cinder_oath | 2.1 s | 2.1 s | 40 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: cinder_oath | emberwright | 4.4 s | 1.3 s | 320 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: cinder_oath | emberwright: storm_nib | 2.4 s | 2.8 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: cinder_oath | strider | 4.1 s | 1.2 s | 106 % / 40 % | 0.0 s / 0.0 s |
-| 99 | emberwright | strider | 1.4 s | 2.3 s | 141 % / 192 % | 0.0 s / 0.0 s |
+| 99 | emberwright: kiln | emberwright: kiln | 2.3 s | 2.3 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: kiln | emberwright: storm_nib | 1.4 s | 3.4 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: kiln | strider | 5.7 s | 1.0 s | 185 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: frost_ink | emberwright: frost_ink | 1.5 s | 1.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: frost_ink | emberwright: storm_nib | 1.7 s | 2.9 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: frost_ink | strider | 5.1 s | 0.9 s | 141 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: storm_nib | emberwright: storm_nib | 3.0 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: storm_nib | strider | 7.3 s | 1.0 s | 115 % / 40 % | 0.0 s / 0.0 s |
 
-- **The test fails** when one blow of a Warden takes more than 40 % of a life, or when a Warden holds somebody for over 2.5 s at once or for half of a
-  fight.
-- **The Warden's blows are capped, the others' are not.** An Emberwright's or Strider's biggest blow can still kill a Warden at once, as
-  it could before the branches. The cap comes to them with their own branches (`players` on their skills).
-- **Fights are short** for all classes: nobody heals, dodges or runs, and no defensive skill is cast but the Wall's. `halve_healing`
-  (`content/pvp.json`) is off, and it would change nothing here.
-- Against the Strider the Ledger is the quickest (1.0 to 1.2 s) and the hardest to stop. Watch it first in play.
+- **The test fails** when one blow of a branch takes more than 40 % of a life, or when a branch holds somebody for over 2.5 s
+  at once or for half of a fight. No branch does.
+- **The branches' blows are capped, the others' are not.** A Strider's biggest blow can still kill a Warden or an Emberwright
+  at once, and it kills an Emberwright in about a second. The cap comes to it with its own branches (`players` on its skills).
+- **Fights are short** for all classes: nobody heals, dodges or runs. `halve_healing` (`content/pvp.json`) is off.
+- The Debt Ledger against the Storm-Nib (1.0 to 1.1 s) and the Kiln against it (1.4 to 1.5 s) are the quickest fights between
+  branches. Watch them first in play.
 
 ## The table after #266 (2026-12-01)
 

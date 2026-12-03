@@ -2,11 +2,15 @@
 // clicks with its six slots filled and every skill of it used on monsters, the change at the sage (free, then paid), two
 // skills borrowed from a second branch and a third refused, a reload, and the debug kit's level 60 heroes. The class is
 // a parameter: flows/<class>-branches.mjs gives its rows.
+import { readFileSync } from 'node:fs';
+
 import { audio, clear, spawn } from './audio.mjs';
 import { stores, untilTrue } from './page.mjs';
 import { sleep } from './stack.mjs';
 
 const T = (id) => `[data-testid=${id}]`;
+/** The branches' keys by row, as the web holds a choice. */
+const ROWS = JSON.parse(readFileSync(new URL('../../../content/branches.json', import.meta.url))).map((r) => r.id);
 
 const state = (p) =>
   stores(p, (s) => ({ bar: [...s.economy.bar.value], ...s.economy.branches.value, gold: s.economy.gold.value }));
@@ -294,7 +298,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
           await c.applyPreset(a, preset);
           await untilTrue(`${preset}`, async () => {
             const s = await state(a);
-            return s.main === main && s.bar.every((id) => id >= 0);
+            return s.main === ROWS.indexOf(branches[main].key) && s.bar.every((id) => id >= 0);
           });
           const bar = await titles(a);
           c.assert(bar[0] === branches[main].basic, `${preset}: ${bar}`);

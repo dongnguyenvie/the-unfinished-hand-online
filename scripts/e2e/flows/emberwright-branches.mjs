@@ -35,18 +35,18 @@ export default classBranches({
         ['Frost Shard', 3],
         ['Ice Lance', 2],
         ['Frost Ward', 3],
-        ['Gale Step', 3],
+        ['Ember Bolt', 3],
         ['Frost Rule', 1],
         ['Hammer-Tap', 1],
       ],
-      bar: ['Frost Shard', 'Hammer-Tap', 'Ice Lance', 'Frost Ward', 'Gale Step', 'Frost Rule'],
+      bar: ['Frost Shard', 'Hammer-Tap', 'Ice Lance', 'Frost Ward', 'Ember Bolt', 'Frost Rule'],
       cast: {
         frostshard: 'Frost Shard',
         frost_rule: 'Frost Rule',
         icelance: 'Ice Lance',
         hammer_tap: 'Hammer-Tap',
         frostward: 'Frost Ward',
-        galestep: 'Gale Step',
+        emberbolt: 'Ember Bolt',
       },
     },
     {
@@ -72,7 +72,8 @@ export default classBranches({
       },
     },
   ],
-  prep: { back_to_nib: 'Set the Nib' },
+  // Ice Lance asks for Heat, which Frost Shard only vents; Back to the Nib asks for a nib.
+  prep: { icelance: 'Ember Bolt', back_to_nib: 'Set the Nib' },
   showcase: 'Crackle Glaze',
   ultimate: {
     learn: [
