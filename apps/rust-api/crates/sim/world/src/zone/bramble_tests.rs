@@ -315,7 +315,7 @@ fn snag_roots_the_first_foe_pulls_those_near_and_the_cord_is_gone() {
     assert_eq!(h.w.placed(h.slot()).count(), 0, "the cord is gone");
     let (fx, fz) = h.foe_at(first);
     let (nx, nz) = h.foe_at(near);
-    let d = ((nx - fx).powi(2) + (nz - fz).powi(2)).sqrt();
+    let d = rb_sim_math::sqrt(rb_sim_math::len2(nx - fx, nz - fz));
     assert!(d < 3.0, "pulled to the first: {d} m apart");
     let late = dummy(&mut h, 4.0, 4.0);
     h.run(0.3);
