@@ -163,3 +163,17 @@ fn small_errors_are_closed_without_a_correction() {
     assert_eq!(r.p.corrections(), 0);
     assert!((r.moved() - 0.12).abs() < 0.02, "{}", r.moved());
 }
+
+/// A cast turns the hero on the server; standing still there is no position to correct with it.
+#[test]
+fn a_hero_standing_still_turns_as_the_server_turned_it() {
+    let mut r = Rig::new(0);
+    for t in 51..=56 {
+        r.step(t, None);
+    }
+    let mut own = r.own(0.0, zflags::LOCK_YAW);
+    own.yaw = r.q.yaw(1.2);
+    r.p.reconcile(&r.t, &r.q, &own, 54, None);
+    assert_eq!(r.p.corrections(), 0);
+    assert!((r.p.drawn().2 - 1.2).abs() < 0.03, "{}", r.p.drawn().2);
+}

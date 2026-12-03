@@ -842,6 +842,8 @@ export const en = {
   'zone.loading.entering': 'Entering {zone}',
   'zone.loading.unnamed': 'Entering a new place…',
   'zone.float.absorbed': 'Absorbed {n}',
+  'zone.float.collected': 'Collected {n}',
+  'zone.debt.onYou': 'Debt written on you',
   'zone.recall.start': 'Teleporting in {seconds} s. Stand still.',
   'zone.recall.cancelled': 'Teleport cancelled. You paid nothing.',
   'zone.recall.done': 'Teleported for {gold} gold.',

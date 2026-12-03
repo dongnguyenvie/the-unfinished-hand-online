@@ -1,5 +1,20 @@
 # Decisions
 
+## Class branches, the Warden's mechanics as drawn (2026-12-04)
+
+Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.
+
+- **One effect program still.** Seven shapes join its switch, as every effect does: a program of its own for each would cost older iPhones the GPU
+  memory issue 398 was about.
+- **A tally stands beside the head, not over it.** Damage numbers rise over it, and a player has a name plate there.
+- **The writer of Debt on you is marked in the world, the count is also in the HUD.** The mark says whom to run from; the list works when the writer is
+  off the screen. On a phone the list has no strokes: with them a name did not fit beside the target's plate.
+- **Whose line it is, is the client's guess.** The wire names the owner, not whether they can hurt the hero. Duel, PK state, the colour of the name and
+  who struck the hero lately decide it. Wrong at worst for the first blow.
+- **What a blow or a payout was worth is read from the events and the owner message**, so the wire has nothing new.
+- **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
+  yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
+
 ## Class branches, companion orders (2026-12-04)
 
 Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.

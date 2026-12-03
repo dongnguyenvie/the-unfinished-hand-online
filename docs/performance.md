@@ -14,6 +14,20 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The Warden's branch effects (issue 403, 2026-12-04)
+
+Seven shapes more in the one effect program (10.3 kB of GLSL before `#define`s), no program, buffer or draw call more. Covers the netcode of
+PR 407 as well. **Machine:** Mac mini M4, Chrome, 1440 × 900 at ratio 2, `pnpm perf:bench`, 60 s a scene, other agents' sessions open.
+
+- **This branch against `class-branches`** (`da37343d` and `31711e51`), three runs each, load average 3 to 5 (the first base run began at 19). Every window is 60 fps;
+  the one frame over 50 ms is in a base run. `pnpm perf:compare` flags nothing in pairs 1 and 3. In pair 2 it flags GPU at the boss (Low 55 → 71 %, Auto 71 → 93 %)
+  and GPU power in the field and at the boss. That is the base's own spread: its three runs have 77, 55 and 54 % at the Low boss and 84, 71 and 93 % at
+  the Auto one, this branch's 73, 71 and 55 %, and 76, 93 and 93 %.
+- **Against `main` before the branch mechanics** (`59a859c8`), two pairs. The first flags nothing. The second flags nine numbers, the worst at the Auto boss:
+  60 → 53 fps and GPU 92 → 100 %. That run began at a load average of 11, and none of the other four runs of that scene on this branch is under 60 fps.
+- **Not measured:** a phone, Windows, the compile of the larger program, and the frame cost of sixty lines in view. The bench plays none of the new
+  effects for long; `pnpm e2e warden-fx` shows them but times nothing.
+
 ## Casting while running: what both sides see (2026-12-04)
 
 An archer runs in a circle and shoots to its left, with the basic attack held or tapped every 1.13 s; a second client watches. A real
