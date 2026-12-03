@@ -1,4 +1,4 @@
-// `node apps/web/tools/creature-gallery.mjs [--out=<dir>] [--only=<id prefixes>] [--cell=<px>]` (issue 338 P3): the raymarched
+// `node apps/web/tools/creature-gallery.mjs [--out=<dir>] [--only=<id prefixes>] [--cell=<px>] [--acts=<move:t,...>]` (issue 338 P3): the raymarched
 // figure beside the same figure drawn as meshes, for every creature, pet, drop and arrow the mesh path covers, at two angles,
 // on the machine's GPU in a headed Chrome (the compare harness' page, its `figures` path): sheets of three old | new pairs
 // a row in <out> (default .local/gallery), sheet-NN.png and the case ids in sheet-NN.txt. A look for what the metrics do not
@@ -100,6 +100,13 @@ if (args.extra)
       CRITTERS.includes(a) || PETS.includes(a) ? 8 : 14,
     );
   }
+// --acts=7:0.3,8:0.3   every figure again in each of these moves (ePose.y and its time), at both angles
+if (args.acts)
+  for (const s of specs.slice())
+    for (const m of args.acts.split(',')) {
+      const [a, t] = m.split(':').map(Number);
+      specs.push({ ...s, id: `${s.id}-m${a}t${t}`, creature: { ...s.creature, act: [a, t] } });
+    }
 const list = specs.filter((s) => !only || only.some((o) => s.id.startsWith(o)));
 
 process.env.VITE_DEBUG_TOOLS = '1';

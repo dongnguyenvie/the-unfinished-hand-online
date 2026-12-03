@@ -4,7 +4,7 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type { MeshFiguresInfo, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
@@ -153,6 +153,11 @@ export interface DebugApi {
   heldCheck(n?: number): Promise<{ frames: number; tried: number; mean: number; over8: number; max: number }>;
   /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
   graphics(mode: PencilGraphics): PencilGraphics;
+  /**
+   * The figures' production switch (`?meshfigs=1`, mesh-figures.ts): whether it is on, and each archetype it took and
+   * where that is (`queued`, `loading`, `linking`, `late`, `on`, `failed`, `none`); null when the view has no switch.
+   */
+  meshFiguresInfo(): MeshFiguresInfo | null;
   /** What of the world the last frame drew: ground patches, props (instances, draws, triangles), shadow map builds so far. */
   world(): PencilView['groundStats'] & PencilView['propStats'];
   /**
@@ -597,6 +602,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       ctx.view().setGraphics(mode);
       return ctx.view().graphics;
     },
+    meshFiguresInfo: () => ctx.view().meshFiguresInfo,
     world: () => ({ ...ctx.view().groundStats, ...ctx.view().propStats }),
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {

@@ -1,5 +1,121 @@
 # Decisions
 
+## The figures as meshes are on for everybody (issue 338, 2026-12-03)
+
+`MESH_FIGURES` is true. The owner's rule was: better than the raymarched figures is enough. On the M4 the whole frame is
+1 to 15 % lighter with 10 and 40 figures and level with one; on the Radeon 780M, measured before the lighter bakes, 10
+figures were 1 to 12 % lighter and 40 were within -8 and +4 % ([performance](performance.md)). No phone was measured.
+
+- **Going back:** `?meshfigs=0` on one device (kept for the next visits), `MESH_FIGURES` for all. The raymarched figures
+  stay in the build: they also draw what `RAYMARCHED_ONLY` names, a figure whose files have not come, and one whose file or
+  program failed.
+
+## Lighter bakes for the creatures over their triangle budget (issue 338, 2026-12-03)
+
+The owner wants the meshes live soon, with no deep check: better than today is enough. So today's shapes are baked
+again with fewer triangles, and no replacement models were looked for. `MESH_FIGURES` stays off and the drawing is
+unchanged. Numbers: [performance](performance.md#lighter-creature-bakes-and-the-m4-2026-12-03).
+
+- **Budget** (`budgetOf` in `apps/web/tools/bake-creatures.mjs`): a boss 6,000 triangles at level 0 and 2,000 at level 1;
+  an ordinary monster, a pet and a companion 3,000 and 800. 30 figures were over and are baked again. The drops, the arrow
+  and the figures already under keep their files, byte for byte.
+- **How:** the same grid and surface, then the smallest simplifier error, one for the whole figure, that brings a level
+  under its budget (a search, at most 120 mm). Level 1 goes on from level 0. One error for all parts spends the triangles
+  where the shape needs them, and no part gets its own number by hand.
+- **Colour borders hold:** a vertex carries its pencil into the simplifier (`materialWeight`), so an eye or a spine does
+  not smear. It is why a few bosses that were under the level 1 budget have some more triangles there than before.
+- **Left out:** `colossus`, whose meshes are a model of their own (next entry), and the hero.
+- **No shape needed more than its budget** at play distance. The weakest, if a model is replaced later: `draftbow` and
+  `draftsword` (the bow and the stick on the back are thin or gone; mostly so before), `bristlehog` (ragged spines and
+  ear at level 1) and `last_frame` (its picture is shaded wrong as a mesh, also before).
+- **A lighter bake does not take a rig off `RAYMARCHED_ONLY`** (`pencil/baked/creatures.ts`). Those are raymarched for how
+  they move, not for what they weigh.
+
+## The Overdrawn Colossus as a model of its own, with its moves (issue 338, 2026-12-03)
+
+The colossus baked from its raymarched figure is 29,020 triangles at level 0 and 4,620 at level 1, against a boss' budget of 6,000 and
+2,000. Its meshes are now a model made from a CC0 one (the Golem Knight, `THIRD_PARTY_NOTICES.md`): 3,374 and 1,082 triangles, its own proportions, inked edges and clips
+([performance](performance.md#the-overdrawn-colossus-as-meshes-2026-12-03)).
+
+- **Two figures, one archetype.** `MESH_FIGURES` stays off, so `colossus` keeps its raymarched figure. `baked/mesh-def.ts`
+  attaches a second definition (surface GLSL, bounds, model) that the mesh path takes when the switch is on. An archetype that is
+  drawn only as meshes (`def.meshOnly`) has no such fallback.
+- **Motion is clips, not the SDF's pose.** `pnpm bake:monsters` (Blender, by hand, not in `pnpm check`) writes the `.glb` and
+  `.clips.bin`. The rig's GLSL picks a clip from the wire's action, and from the poses `colossus-moves.ts` sets for the moves the wire only
+  names as a special. The game's size, reach, timings and damage are the old ones.
+- **Every player sees the new marks**, with the switch on or off ([skill effects §4.7](content/skill-effects.md)). The raymarched figure has no
+  poses for the moves and stands through them.
+- **No level 2.** Level 1 is 1,082 triangles and the hulls always use it, so its parts are closed.
+- **Left out:** a mark for the enrage that the wire confirms (the client counts its 50 s from 25 % health), a flinch when it is hit (the
+  clip is in the file, nothing asks for it), sounds of its own.
+
+## The figures' data are uniforms, the hulls coarse (issue 338, 2026-12-03)
+
+On a Radeon 780M (ANGLE D3D11) the figures as meshes cost up to 92 % more a frame than raymarched. They now cost no more, but
+for 2 to 4 % with 40 figures at Low on a phone's size, which lighter models remove. The switch `MESH_FIGURES` stays off.
+Numbers and pictures: [performance](performance.md#radeon-780m-after-the-fix-no-uploads-coarse-hulls-2026-12-03).
+
+- **No upload in a frame.** The creatures' instance buffer and the humanoid's two textures are gone. A draw takes up to 8
+  figures (`FIG_BATCH`), their 32 floats each as uniforms (`uFig`, 64 vectors) and which of them it draws as 4 bits an instance in one
+  integer (`uWho`), so nothing is sorted or copied twice. Both stages read `uFig`: a vertex passes on
+  one number for its figure in place of seven flat vectors. More than 8 figures of a model in one round are several draws; the sprite cache
+  refreshes two or three cells a frame. This was the largest part of the gain, with the same picture.
+- **The hulls always at level 1**, whatever the body's level: a line needs only the outline. Close up at High the contour
+  is a little angular; the owner accepts a look that differs from raymarched if it stays clean.
+- **No depth prepass.** The body writes its depth with its colour. The meshes are closed and cull their back faces, so little is
+  shaded twice, and a live boss is 29,020 triangles. An older form with the multisampled outline was slower without it on an M4 (P2, below);
+  with the hulls the M4 saw no difference. If a close figure turns out dear there, the prepass is the thing to try again.
+- **No level between.** Every model over its budget (a boss 6,000 triangles at level 0 and 2,000 at level 1, others about 3,000 and 800)
+  is being replaced. `creature-bench --phase=cost --budget` draws those at level 1 as a stand-in.
+- **Not needed, not tried:** a ring of buffers, a pose computed once a part in place of once a vertex, levels by triangle size.
+
+## The figures' lines are hulls in their own draw (issue 338, 2026-12-03)
+
+The owner's rule for #338: meshes are worth it only if they cost no more than raymarched. The figures as meshes
+(below) cost 26 to 79 % more in the entity pass with 10 and 40 figures, and the cause was the outline
+(`baked/outline.ts`): six passes a round (a 4x multisampled draw, two resolves, seeds, rows and ink), each costing
+about the same on a tiled GPU whatever its area. The four mesh-only monsters have no other path, so that cost would
+reach every player once they ship. Numbers: [performance](performance.md#figures-as-meshes-lines-as-hulls-issue-338-2026-12-03).
+
+**Chosen: no screen-space pass.** `baked/direct.ts` draws each figure straight into its sprite cache cell or onto the
+entity target, in the render pass already open there, three times with the same mesh and pose:
+
+1. **The body** (depth first then, no longer: above), its colour and aux, half a pixel fatter than the SDF's hit.
+2. **The contour**: the mesh's back faces pushed out along the smooth normals the bake keeps (`aOut`) by the line width,
+   or by the second stroke's reach (1.85 widths) where the stroke noise lets that stroke show, per vertex. A fragment
+   knows how far it is from the hull's own outline from how fast the hull turns from the eye there, so it gives
+   entities.js's `minD` and the same pressure and faint second stroke as the raymarched line, from the same noise.
+   One flat depth behind the figure: hidden by its own body, drawn once where its layers overlap.
+3. **The inner lines**: the same at 0.6 widths at its own depth plus `INNER_STEP` (1.5 widths), drawn only over what is
+   already drawn, so a limb in front of the body puts its line on the body beside it.
+
+The atlas has a 16-bit depth buffer. Each cell is cleared (colour and depth, scissored) as it is drawn, and its depth is
+discarded after. `baked/outline.ts` is deleted, with its programs and warm-up. The switch (`MESH_FIGURES`) stays off.
+
+**Directions not taken** (not prototyped: the first one met the goal by the whole frame, and these keep a pass or
+more). One pass with a fixed number of taps round each pixel (direction 2) still needs the figure's
+own resolved target, so two of the six passes remain; the world's ink pass drawing the figures' lines (direction 3)
+needs their depth and ids in the scene's targets, which the sprite cache's cells are not. Fewer rounds (direction 4)
+matter only while rounds are dear: with no pass of its own a round is just its draws. Low and High use the same form.
+
+**What is left.** On the M4 the whole frame is no heavier with meshes in any case, Low or High, desktop or phone size.
+The entity pass's fence time at phone size and Graphics Low is still 10 to 28 % more with 10 and 40 figures. With no
+hulls at all it is still 5 to 20 % more, so the rest is the mesh draws themselves (three programs a pass, a draw for each
+level of detail and part set), not the lines. A real phone GPU must say which of the two numbers is the nearer one before
+the switch goes on.
+
+**The look**, against raymarched, at play distance on a phone and a desktop and over 8 frames of a run: the same weight,
+pressure and inner lines, no gaps at corners, no shimmer. Close up:
+
+- **The colossus (boss):** its contour is thinner and patchier at the block edges, with some pale fringes, and it has
+  no soft halo (the outline's meshes had none either).
+- **The hero:** fewer faint second strokes.
+- **Flat faces** keep the mesh's facets at their edges, where the SDF is round.
+
+**The bench drew no heroes.** `creature-bench.ts`'s cost crowd made its heroes with `grow` 0, which the entity pass
+skips, so #383's crowd was creatures only. They are drawn now; the numbers before and after are not comparable cell for
+cell.
+
 ## The raymarched world is gone (issue 338, 2026-12-03)
 
 The owner, after the mesh world on a phone: make the new one the default and "remove the old one". The ground, the sky, the
@@ -120,6 +236,64 @@ the long frames by little (237 → 215 and 191 → 143 frames over 50 ms a minut
 - **A pointer the browser takes** (`pointercancel`) stops the hero, for nothing more comes from that finger. It is counted
   (`stick-taken`).
 
+## The figures as meshes are one production switch, off by default (issue 338, 2026-12-03)
+
+The baked figures (the humanoid, the creatures, pets, drops and missiles) as a graphics path the game can ship, made as the
+world's was (below) and apart from it: either, both or neither may be on. Numbers:
+[performance](performance.md#figures-as-meshes-cost-issue-338-2026-12-03).
+
+- **One switch.** `MESH_FIGURES` in `apps/web/src/features/mmo/mesh-figures.ts` (false) is the default; `?meshfigs=1` or
+  `0` sets it for a device and is kept there (`mmo.mesh_figures`). The renderer's side is `pencil/mesh-figures.ts`
+  (`PencilViewOptions.meshFigures`); `__debug.meshFiguresInfo()` shows each archetype's state.
+- **Files load in the background, a figure is raymarched until its own are ready.** A zone asks for its own figures
+  first (`PencilView.wantMeshFigures` with `zoneFigures`, the list the D3D11 warm-up already used: the figures every zone
+  shows and the zone's own monsters), then any other seen in play, two archetypes at a time. The loading screen waits up to 3 s (`FIGURE_WAIT_MS`) for them.
+- **No pop, no first draw in play.** An archetype goes over to meshes at a frame's start only when none of its figures
+  was drawn in the last 30 frames, so its first figure is drawn that way from its first frame, or at a zone's loading
+  screen (the hero, always in view). Its programs join the renderer's warm-up list (`warmExtra`), which the loading
+  screens draw, so both paths are warmed; on ANGLE D3D11, where a first draw is dear, a late archetype waits for a
+  loading screen.
+- **A missing file or a failed program leaves that archetype raymarched** for the page (`failed`), the others go on.
+- **The download** is only with the switch on, and only an archetype's own files: 2736 kB brotli for every figure
+  (4491 kB raw, 55 files), 802 to 1111 kB for a zone, the hero alone 417 kB of it. A zone's are fetched behind its
+  loading screen. The production build now ships the 55 files (`vite.config.ts` dropped every `.glb` while the meshes
+  were debug only; it now drops only a model no chunk names, the unused sword).
+
+**Figures drawn only as meshes.** An archetype may have no SDF (`def.meshOnly`): four monsters come next, made as
+meshes with baked clips. It loads whatever the switch says, only in a zone that shows it. Until its model and program
+are ready the entity pass marches a plain stand-in (`standInOf` in entities.js): a smudge of the figure's size,
+breathing a little, under its shadow. Its motion is a clip file, `<model>.clips.bin` (BWC1, the monster research's
+format: `baked/clips.ts`), read by the creature pass as a texture: two half-float texels a part and key (rotation,
+place), the parts named in the header in the texture's order. The idle is offset by the figure's seed, so a pack does
+not breathe as one. The level of detail goes by its own radius (`lodR`) when a lunge makes the true sphere (`boundR`,
+which culls and clips) much larger. No monster is added: `apps/web/src/dev/mesh-only.ts` (`dev_blot`, debug only) is
+the test, its states `loading`, `linking`, `late`, `on`, and its stand-in, idle, walk, attack, hurt and death drawn.
+
+**Bristlehog re-baked for #375.** Each quill is a part of its own (34 parts: the body, the head, the ball, six crests
+and the quills), so the raised quills, the roll and the burst move as raymarched. A part that shows nothing at rest (a quill
+of a side row, inside the body until raised) is baked as an empty part, so the part ids stay the rig's. Checking every pose against the raymarched hog found its two side rows of
+quills missing from the SDF: `hogQuills` turned a side row the wrong way, into the body. They are drawn now, on both
+paths, **so the live raymarched hog changes**: a row of quills on each flank. Raised, the raymarched quills' tips are cut
+at the march's cell; the mesh quills are whole. The other baked archetypes' SDFs are unchanged since their bakes.
+
+**Cost (replaced: the outline below is gone, see "The figures' lines are hulls in their own draw" above): on the M4 the meshes were heavier with a crowd, so the switch stays off.** The owner's rule is that meshes are
+only worth it when they are not heavier. With 1 figure the two paths cost the same. With 10 and 40 figures the entity
+pass costs 0.4 to 1.4 ms more with meshes (+26 to +79 %), at High and Low, at a desktop size and at a phone's,
+running and standing. The JS of a frame is the same within 0.1 ms. The cold start of every figure is about 1 s
+sooner with meshes.
+
+The extra cost is the outline (baked/outline.ts), not the meshes. Each frame that refreshes a cell or draws a live
+figure runs six passes: the 4x multisampled draw, two resolves, seeds, rows and ink. On ANGLE Metal each pass costs
+about the same whatever area it covers. That is about 0.4 ms a frame when only one or two cells change, against the
+few small marches it replaces. The live figures (near, large) add the rest.
+
+- **Taken out:** the three clears of the multisampled target are one `gl.clear`, about 0.3 ms less at 40.
+- **Tried and dropped:** discarding the targets after use (`invalidateFramebuffer`) was 1.3 to 1.5 ms slower. Clearing
+  the whole target was slower than the scissored clear. Two samples a pixel gave no steady gain and coarser edges. A
+  smaller scratch target took more rounds and was slower.
+- **Left:** an outline with fewer passes is the change that would make the meshes pay on this GPU. The Radeon 780M is
+  measured later. A figure drawn only as meshes pays this cost whatever the switch says, because it has no other path.
+
 ## Graphics Low on the mesh world: the low pencil, and no vertex uploads (issue 338, 2026-12-03)
 
 With the mesh world on, Graphics Low was slower than the raymarched Low standing still, and at a phone's size in every one
@@ -153,6 +327,43 @@ of 14 places, standing and running. It is now faster in all of them. Numbers:
 - **A low program that fails ends in the raymarched world** (until that went: now in a message, "The raymarched world is gone"), the two final passes included: their low forms are optional programs, and `MeshWorldSwitch` looks at them too. The noise texture is
   made when the low form is first asked for, never with the switch off.
 - **Precision:** only the noise texture is `mediump`. A PC does not show what 16 bits do to the rest, and positions, time and noise coordinates need 32.
+
+## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
+
+The mesh figures' visible differences left by the outline from the silhouette (below), behind the same debug flag; the
+raymarched path stays the default. Numbers:
+[performance.md](performance.md#baked-figure-meshes-far-lines-the-drawn-bow-grazing-steps-issue-338-2026-12-03).
+
+- **No half pixel on the distance.** The vertex shader already pushes the mesh out by half a px (entities.js takes a
+  ray within half a px of the surface as a hit), and the outline added another half px to every distance to the
+  silhouette. At 24 m and beyond, where the line is a few px wide, that pushed the line's dark middle out: the figure
+  read a pixel smaller and the line lighter (turn-k6-a2-d24 ΔE 12.0). Without it, 3.6 to 3.9; at 8 m the compare sees
+  no change.
+- **The bow bends as it is drawn.** humanoid.js's bow is an arc of radius 0.55 m at rest and 0.47 at full draw, cut
+  0.3 m behind the hand. The mesh kept the rest shape; now each vertex keeps its share of the arc's angle up to that
+  cut and its offset from the arc, so the tips come in and the limbs curl. **The arrow** between the hands while
+  drawing is the string's mesh again (a rig `alias`: a part drawn from another's baked mesh, placed its own way), laid
+  from the pulling hand to 18 cm past the bow hand and fattened to the SDF's 11 mm; at rest it collapses to a point.
+  The string's level 1 is a sliver of 4 vertices, so a figure under 300 px across (all play from about 10 m) drew the
+  string and the arrow as a dark hairline; the string now keeps its level 0 (22 vertices) at level 1 (a rig's
+  `keepLevel0`), and at 24 m the arrow is a light shaft with its line, as raymarched. The bake is unchanged. The compare's `attack` is a melee swing (action 1), which never draws the bow, so a `draw`
+  pose (action 5, the shot, near full pull) is added for kit 3.
+- **No inner line where the eye grazes the surface behind.** The 2 px mark on the blotmastiff was an inner line at
+  the step from its ear to its neck. entities.js draws an inner line only where its ray, once past the near edge, is
+  more than half a line width from the surface behind (`d > minD + 0.5 w`); a ray that grazes the neck is not, and
+  draws nothing. A step now seeds an inner line only when, after the ray has gone the step's own depth past the edge,
+  the gap across the ray (the rest of the step times the cosine of the surface behind, from its slope two px on) is at
+  least half a line width in the SDF's units. It also removes a line under kit 0's chin that raymarched never had.
+- **The bristlehog's tint is not a tint.** Its body region's ΔE (5.75) stays. With the ink off, or the shading off on
+  both paths, it does not move, and over the pixels that are body red in both pictures the mean colours are the same
+  ((214, 72, 54) raymarched, (213, 72, 54) meshes). The compare's regions are bins of the raymarched picture's colour,
+  so the about 330 of its 4460 body pixels where the mesh has a spike, a line or the background instead count as
+  tint: the bake's spikes are jagged and a little off. A re-bake would fix it. #375 (now in this base with main)
+  changes the bristlehog's parts and motion, so it is left for the re-bake that goes with that.
+- **Left:** walking at 15.5 m kits 0, 1 and 6 are ΔE 6.1 to 6.8 (the scarf's and sleeves' sway are the rig's
+  approximations). At 24 and 42 m (figures 30 to 70 px high) most cases miss the IoU bar of 0.97 (0.93 to 0.97): the
+  mask takes the shadow too, and on a figure that small a fraction of a pixel along the edge is a few per cent of its
+  area; side by side they look alike. The bars were not changed.
 
 ## The mesh world is one production switch, off by default (issue 338, P4, 2026-12-03)
 

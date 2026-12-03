@@ -201,10 +201,10 @@ float hogBall(vec3 p, out float mat) {
   if (spike < d) { d = spike; mat = 1.0; }
   return d * 0.9;
 }
-// One row of the crest, leaning 'row' steps to the side.
+// One row of the crest, leaning 'row' steps to the side (+x for row 1, where entMap's angle looks for it).
 float hogQuills(vec3 p, float row) {
   vec3 q = p;
-  if (row != 0.0) { q.y -= 0.38; q.xy = rot2(row * 0.55 * min(bRaise, 1.0)) * q.xy; q.y += 0.38; }
+  if (row != 0.0) { q.y -= 0.38; q.xy = rot2(-row * 0.55 * min(bRaise, 1.0)) * q.xy; q.y += 0.38; }
   q -= vec3(0.0, 0.57, -0.03);
   if (abs(q.z) >= 0.34) return 1e3;
   float qz = mod(q.z + 0.055, 0.11) - 0.055;

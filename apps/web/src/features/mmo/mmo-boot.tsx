@@ -34,6 +34,7 @@ import { KeyList } from './key-list';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { CharacterSheetPanel } from './character-ui';
+import { figureFiles, meshFiguresOn } from './mesh-figures';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
@@ -102,6 +103,8 @@ const GROUND_BUDGET = 2;
 const GROUND_BUDGET_LOADING = 6;
 /** A warm-up's draws are waited for no longer than this. */
 const GPU_WAIT_MS = 10_000;
+/** How long a zone's start waits for its figure meshes (cached files: a few frames); past it they come in later. */
+const FIGURE_WAIT_MS = 3_000;
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -135,6 +138,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
     props: loadProps,
+    // The figures as meshes or raymarched (issue 338), apart from the world's switch.
+    meshFigures: { all: meshFiguresOn(q), files: figureFiles() },
   });
   view.fill(3.5, 6.5);
   // The first-load screen (app/boot-loader, client.md §12.3) covers the page until the first world frames are drawn
@@ -160,6 +165,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const name = zoneLabel(content, key, '');
     return name ? t('zone.loading.entering', { zone: name }) : t('zone.loading.unnamed');
   };
+  // The start zone's figure meshes load first (when the switch takes them), behind the title.
+  view.wantMeshFigures(zoneFigures(START_ZONE, ''));
   if (warmFirst) {
     // Only the start zone's figures under the loading screen; each zone's own as it loads (zone-figures.ts).
     view.wantFigures(zoneFigures(START_ZONE, ''));
@@ -614,6 +621,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const warmZone = async (zoneKey: string, heroClass: string): Promise<void> => {
     view.wantFigures(zoneFigures(zoneKey, heroClass));
     zoneWarming = true;
+    // The zone's figure meshes on their way: behind the overlay, they get a moment to come and join the warm-up.
+    if (!view.meshFiguresSettled()) {
+      await zoneLoading.show();
+      await settleMeshFigures();
+    }
     const from = view.warmProgress();
     if (from < 1) await zoneLoading.show();
     let burst = 1;
@@ -629,7 +641,16 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       const done = (view.warmProgress() - from) / Math.max(1e-6, 1 - from);
       zoneLoading.progress(LOAD_TICKET + (LOAD_WARMED - LOAD_TICKET) * done);
     }
+    // Their programs drawn above: the zone's figure meshes go on now, the hero's too, before the zone is in view.
+    view.warmMeshFigures();
     zoneWarming = false;
+  };
+
+  /** Waits a moment (FIGURE_WAIT_MS at most) for the figure meshes a zone asked for, while nothing is in view. */
+  const settleMeshFigures = async (): Promise<void> => {
+    const t0 = performance.now();
+    while (!view.meshFiguresSettled() && performance.now() - t0 < FIGURE_WAIT_MS && gfxEnd.peek() === null)
+      await nextFrame();
   };
 
   /**
@@ -664,8 +685,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     // A program not drawn yet gets its first draw now, as the zone loads, never once it runs (issue 168): on D3D11 the
     // zone's own figures, behind the paper the last zone faded to (or the hero list); elsewhere whatever the title
     // has not warmed yet (a quick player can be here first).
+    view.wantMeshFigures(zoneFigures(ticket.zone.key, c.class));
     if (warmFirst) await warmZone(ticket.zone.key, c.class);
-    else while (view.warmNext());
+    else {
+      await settleMeshFigures();
+      while (view.warmNext());
+      view.warmMeshFigures();
+    }
     performance.mark('zone-change:warmed');
     zoneLoading.progress(LOAD_WARMED);
     // Graphics 'auto' settles again for the new zone (issue 170): its scale may move in the zone's first seconds, then
@@ -765,6 +791,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         zoneLoading.begin(enteringLine(tr.zoneKey));
         // The next zone's figures start compiling while the zone fades out and the ticket comes (D3D11).
         if (warmFirst) view.wantFigures(zoneFigures(tr.zoneKey, c.class));
+        view.wantMeshFigures(zoneFigures(tr.zoneKey, c.class));
         reconnect.cancel();
         link.value = { kind: 'up' };
         void handleTransfer(tr);

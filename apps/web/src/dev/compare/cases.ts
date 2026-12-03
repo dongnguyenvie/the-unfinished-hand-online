@@ -1,7 +1,16 @@
 // The case list of the mesh compare harness (issue #338, P0a). Data only: the page (`runner.ts`) turns a case into
 // entities and a camera, the tool (`tools/compare-mesh.mjs`) walks the list. Add a row or an axis value to grow it.
 
-export type Pose = 'idle' | 'walk' | 'attack' | 'cast';
+export type Pose = 'idle' | 'walk' | 'attack' | 'cast' | 'draw';
+
+/** A pose's action and its time: `draw` is the bow's shot (action 5) near full pull, for the bow kit (3). */
+export function poseAction(pose: Pose): { action: number; actionT: number } {
+  if (pose === 'draw') return { action: 5, actionT: 0.45 };
+  return {
+    action: pose === 'attack' ? 1 : pose === 'cast' ? 2 : 0,
+    actionT: pose === 'attack' || pose === 'cast' ? 0.5 : 0,
+  };
+}
 export type ViewName = 'town' | 'field' | 'boss' | 'crowd' | 'dungeon';
 
 /** What the one figure of a figure case wears and does. */
@@ -28,6 +37,8 @@ export interface CreatureSpec {
   /** Monster rank: 0 common, 1 elite, 2 boss. */
   rank: number;
   pose: Pose;
+  /** An archetype's own move instead of the pose's: `ePose.y` and its time (the bristlehog's 7 to 11, issue 375). */
+  act?: readonly [number, number];
 }
 
 export interface CaseSpec {
@@ -53,6 +64,8 @@ export const KITS = [0, 2, 3, 5, 6] as const;
 export const OTHER_KITS = [1, 4] as const;
 export const ANGLES = 8;
 export const DISTANCES = [8, 14, 24] as const;
+/** The play range's distances: the default camera, the far turntable's and the zoom's far end. */
+export const RANGE = [15.5, 24, 42] as const;
 export const POSES: readonly Pose[] = ['idle', 'walk', 'attack', 'cast'];
 export const HAIR_STYLES = 8;
 export const CLOAKS = 5;
@@ -151,6 +164,9 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
   for (const pose of POSES)
     for (const kit of full ? KITS : [0, 5])
       for (const i of [1, 5]) figure(`pose-${pose}-k${kit}-a${i}`, 'pose', baseFigure({ kit, pose }), i, DISTANCES[0]);
+  // The bow drawn (its bend and the arrow), near and at the play range.
+  for (const d of full ? [DISTANCES[0], ...RANGE] : [DISTANCES[0]])
+    for (const i of [1, 5]) figure(`pose-draw-k3-a${i}-d${d}`, 'pose', baseFigure({ kit: 3, pose: 'draw' }), i, d);
   // The look axes again at every distance in the full list.
   if (full)
     for (const d of [DISTANCES[0], DISTANCES[2]]) {
@@ -203,6 +219,15 @@ export function buildCases(subset: Subset = 'smoke'): CaseSpec[] {
       ? [...CRITTERS, ...PETS, ...VARIETY]
       : (['sproutling', 'bristlehog', 'shellsnap', 'blotmastiff', 'colossus'] as const))
       creature(`pose-${pose}-${a}`, 'pose', { archetype: a, pose, rank: BOSSES.has(a) ? 2 : 0 }, 1, DISTANCES[0]);
+  // The play range (full): the default camera (15.5 m), 24 m and the zoom's far end (42 m), standing, walking and
+  // attacking, kits 0, 1, 4 and 6 and two creatures.
+  if (full)
+    for (const d of RANGE)
+      for (const pose of ['idle', 'walk', 'attack'] as const) {
+        for (const kit of [0, 1, 4, 6]) figure(`range-${pose}-k${kit}-d${d}`, 'range', baseFigure({ kit, pose }), 1, d);
+        for (const a of ['sproutling', 'blotmastiff'] as const)
+          creature(`range-${pose}-${a}-d${d}`, 'range', { archetype: a, pose }, 1, d);
+      }
   // Views: whole frames.
   for (const view of VIEWS)
     out.push({

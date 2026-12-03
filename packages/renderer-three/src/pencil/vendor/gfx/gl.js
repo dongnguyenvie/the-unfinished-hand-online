@@ -72,6 +72,12 @@ export class Program {
     this.drawn = false;
     /** brushwild-online: true for a program that has another form to fall back on (Renderer.worldReady asks for it). */
     this.optional = false;
+    /**
+     * brushwild-online: binds the target the program draws into, for its first draw ahead of time when that is not the
+     * entity target (Renderer.warmProgram: the mesh figures' outline, whose targets have other formats). Null: that one.
+     * @type {(() => void) | null}
+     */
+    this.warmInto = null;
     /** The compile or link error, once known (then the program is never drawn). */
     this.failed = null;
     this.uniforms = {};

@@ -7,7 +7,8 @@
 // machine's GPU. For each rig, and each of its parts (the rig's table: a hop, a leg, a wing, ...) it:
 //   1. evaluates the part's field on a voxel grid in the part's joint-local space (one draw per slice, one read back);
 //   2. extracts the surface with Surface Nets (tools/bake/surface-nets.mjs);
-//   3. simplifies it with meshoptimizer into level 0 and level 1, each within an absolute error in figure units;
+//   3. simplifies it with meshoptimizer into level 0 and level 1, each within an absolute error in figure units; a figure
+//      over its triangle budget (`budgetOf`) is done again at the smallest errors that bring it under;
 //   4. probes the SDF at the vertices (normal, material), at points on the triangles (the surface error) and, under each
 //      of the rig's check poses, at the points where the part's frame puts the level 0 vertices (the posed error: how far
 //      a rigid mesh strays from the SDF when the creature moves; a vertex on a cap must stay inside the figure);
@@ -17,6 +18,7 @@
 //   --out (default .local/bake-creatures): <name>.plain.glb (float, no compression, for tools without meshopt),
 //     bake.json and bake.md, the numbers.
 //   --only=<a,b>     bake only these rigs (names; a family: critters, pets, missiles, variety)
+//   --budget=<a,b>   the triangle budget of level 0 and level 1 for every rig baked, instead of its own
 //   --reps=<n>       bake each part n times and keep the median time (default 1; a warm-up part is baked first)
 //   --blender=<path> also opens every plain .glb in Blender (headless, tools/bake/check-glb.py) and compares its triangles
 //   --no-ship        do not write the shipped .glb files
@@ -65,6 +67,29 @@ const SETTINGS = {
   // Level 0 and level 1: the simplifier's absolute error (figure units, 1 = 1 world unit).
   lod: [{ error: 0.0015 }, { error: 0.006 }],
 };
+/**
+ * A figure over its budget: the largest error the search tries, and what a vertex of another material costs the
+ * simplifier (figure units), so the border between two pencils (an eye, a spine) keeps its place. Part of the shape
+ * hash of those figures only: the others stay the same files.
+ */
+const FIT = { errorMax: 0.12, materialWeight: 0.1 };
+
+/** The figures of ordinary size (monsters, pets, companions). The others in the 'variety' family are bosses. */
+const ORDINARY = new Set(
+  (
+    'sproutling puffcap bristlehog wisp shellsnap cragling scrawlhorn wickmoth midge mantlet needlewife rubworm ' +
+    'gilt_kite blot_thief blotmastiff quillfinch hatchbeetle smudgemoth draftsword draftbow'
+  ).split(' '),
+);
+/**
+ * The triangles a whole figure may have at level 0 and level 1.
+ * The colossus has none: a new model replaces it (issue 338). The drops and the arrow are small as they are.
+ */
+function budgetOf({ name, family }) {
+  if (args.budget) return args.budget.split(',').map(Number);
+  if (ORDINARY.has(name)) return [3000, 800];
+  return family === 'variety' && name !== 'colossus' ? [6000, 2000] : [Infinity, Infinity];
+}
 
 const VERTEX_FLOATS = 12;
 /** Floats a probe returns per point: distance, material, owner, normal (3), slope of the field. */
@@ -147,9 +172,9 @@ try {
   );
   if (!rigs.length) throw new Error('no rig matches --only');
 
-  const voxelize = async (part, min, step, dim, sentinel) => {
+  const voxelize = async (part, min, step, dim, sentinel, restPart = -1) => {
     const t = now();
-    const r = await page.evaluate((a) => window.__bake.voxelize(...a), [part, min, step, dim, sentinel]);
+    const r = await page.evaluate((a) => window.__bake.voxelize(...a), [part, min, step, dim, sentinel, restPart]);
     return { field: f32(r.data), gpuMs: r.gpuMs, unpackMs: r.unpackMs, wallMs: now() - t };
   };
   const probe = async (part, points, pose = -1) => {
@@ -173,12 +198,10 @@ try {
   let warmed = false;
   for (const rigInfo of rigs) {
     const loaded = await page.evaluate((n) => window.__bake.load(n), rigInfo.name);
+    const poses = rigInfo.poses;
     const PARTS = loaded.parts;
-    const shapeHash = createHash('sha256')
-      .update(loaded.source)
-      .update(JSON.stringify({ PARTS, SETTINGS }))
-      .digest('hex')
-      .slice(0, 12);
+    const hashOf = (settings) =>
+      createHash('sha256').update(loaded.source).update(JSON.stringify(settings)).digest('hex').slice(0, 12);
 
     // Frames: origin and basis columns of each part at rest, from the GPU (the same GLSL the drawing will use).
     const fr = await page.evaluate(() => window.__bake.frames());
@@ -210,24 +233,27 @@ try {
     const cmin = [-reach, Math.max(-0.5, boundY - reach), -reach];
     const cmax = [reach, boundY + reach, reach];
     const cdim = [0, 1, 2].map((a) => Math.ceil((cmax[a] - cmin[a]) / cs) + 1);
-    const coarse = await voxelize(-1, cmin, cs, cdim, 0);
     const lo = PARTS.map(() => [Infinity, Infinity, Infinity]);
     const hi = PARTS.map(() => [-Infinity, -Infinity, -Infinity]);
     let coarseBorder = 0;
-    for (let z = 0, i = 0; z < cdim[2]; z++)
-      for (let y = 0; y < cdim[1]; y++)
-        for (let x = 0; x < cdim[0]; x++, i++) {
-          const k = coarse.field[i];
-          if (k < 0) continue;
-          if (!x || (!y && cmin[1] > -0.5) || !z || x === cdim[0] - 1 || y === cdim[1] - 1 || z === cdim[2] - 1)
-            coarseBorder++;
-          if (k >= PARTS.length) throw new Error(`${rigInfo.name}: ownerOf gave part ${k}`);
-          const l = toLocal(k, [cmin[0] + x * cs, cmin[1] + y * cs, cmin[2] + z * cs]);
-          for (let a = 0; a < 3; a++) {
-            lo[k][a] = Math.min(lo[k][a], l[a]);
-            hi[k][a] = Math.max(hi[k][a], l[a]);
+    // The rest pose's owners, then each part the rest pose does not show (`rest`) under its own bake pose.
+    for (const only of [-1, ...PARTS.flatMap((p, k) => (p.rest ? [k] : []))]) {
+      const coarse = await voxelize(-1, cmin, cs, cdim, 0, only);
+      for (let z = 0, i = 0; z < cdim[2]; z++)
+        for (let y = 0; y < cdim[1]; y++)
+          for (let x = 0; x < cdim[0]; x++, i++) {
+            const k = coarse.field[i];
+            if (k < 0 || (only < 0 ? PARTS[k]?.rest : k !== only)) continue;
+            if (!x || (!y && cmin[1] > -0.5) || !z || x === cdim[0] - 1 || y === cdim[1] - 1 || z === cdim[2] - 1)
+              coarseBorder++;
+            if (k >= PARTS.length) throw new Error(`${rigInfo.name}: ownerOf gave part ${k}`);
+            const l = toLocal(k, [cmin[0] + x * cs, cmin[1] + y * cs, cmin[2] + z * cs]);
+            for (let a = 0; a < 3; a++) {
+              lo[k][a] = Math.min(lo[k][a], l[a]);
+              hi[k][a] = Math.max(hi[k][a], l[a]);
+            }
           }
-        }
+    }
     if (coarseBorder)
       console.warn(`warning: ${rigInfo.name} reaches the edge of the coarse box (${coarseBorder} voxels)`);
 
@@ -235,17 +261,66 @@ try {
       archetype: rigInfo.archetype,
       name: rigInfo.name,
       extra: rigInfo.extra,
-      shapeHash,
+      shapeHash: hashOf({ PARTS, SETTINGS }),
       moves: rigInfo.moves,
       still: rigInfo.still,
       parts: [],
     };
     const partReports = [];
 
+    // A part the figure hides at rest wherever it owns a voxel (a quill of a raised side row inside the body): one
+    // empty triangle a level at `at`, so the part ids stay those of the rig.
+    const emptyPart = (k, at) => {
+      const part = PARTS[k];
+      console.warn(`warning: ${rigInfo.name}.${part.name} shows nothing at rest: an empty part`);
+      const vertices = new Float32Array(3 * VERTEX_FLOATS);
+      for (let i = 0; i < 3; i++) {
+        const o = i * VERTEX_FLOATS;
+        vertices.set(at, o);
+        vertices[o + 4] = vertices[o + 7] = 1;
+        vertices[o + 9] = part.mats?.[0] ?? 0;
+      }
+      const entries = SETTINGS.lod.map((_, li) => ({
+        name: part.name,
+        lod: li,
+        limb: 0,
+        joint: part.name,
+        aim: '',
+        origin: new Float32Array(frames[k].origin),
+        basis: new Float32Array(frames[k].basis),
+        vertices,
+        indices: Uint16Array.from([0, 1, 2]),
+      }));
+      const zero = { max: 0, p99: 0, buried: 0, poke: 0 };
+      return {
+        entries,
+        report: {
+          part: part.name,
+          empty: true,
+          ms: { bake: 0 },
+          lods: SETTINGS.lod.map(() => ({ tris: 0, vertices: 0, maxErr: 0, p99Err: 0, meanErr: 0, samples: 0 })),
+          posed: poses.map((p) => ({ pose: p.name, ...zero })),
+        },
+      };
+    };
+    // The levels' errors, and by part its surface and its vertices' materials (`fitBudget` changes the errors and sets
+    // the materials: a figure within its budget is simplified on its shape alone).
+    let lodNow = SETTINGS.lod;
+    const surfaces = new Map();
+    const materials = new Map();
+    const simplify = (k, from, positions, levelError) => {
+      const error = levelError * (PARTS[k].error ?? 1);
+      const m = materials.get(k);
+      if (!m) return MeshoptSimplifier.simplify(from, positions, 3, 0, error, ['ErrorAbsolute']);
+      const weights = new Array(m.kinds).fill(FIT.materialWeight);
+      return MeshoptSimplifier.simplifyWithAttributes(from, positions, 3, m.oneHot, m.kinds, weights, null, 0, error, [
+        'ErrorAbsolute',
+      ]);
+    };
     // One part's bake: its level 0 and level 1 entries for the model, and its numbers.
     const bakePart = async (k) => {
       const part = PARTS[k];
-      if (!Number.isFinite(lo[k][0])) throw new Error(`${rigInfo.name}.${part.name} owns nothing`);
+      if (!Number.isFinite(lo[k][0])) return emptyPart(k, [0, 0, 0]);
       const extent = Math.max(...[0, 1, 2].map((a) => hi[k][a] - lo[k][a]));
       const step =
         part.voxel ?? Math.min(SETTINGS.voxelBounds[1], Math.max(SETTINGS.voxelBounds[0], extent / SETTINGS.voxelDiv));
@@ -316,14 +391,18 @@ try {
           );
         }
       }
+      if (!sn.positions.length)
+        return emptyPart(
+          k,
+          [0, 1, 2].map((a) => (lo[k][a] + hi[k][a]) / 2),
+        );
+      surfaces.set(k, sn);
       t = now();
       // Each level from the one before (the error is measured against the SDF below, not against that level).
       const lods = [];
-      for (const { error } of SETTINGS.lod) {
+      for (const { error } of lodNow) {
         const from = lods.length ? lods[lods.length - 1].indices : sn.indices;
-        const [indices, got] = MeshoptSimplifier.simplify(from, sn.positions, 3, 0, error * (part.error ?? 1), [
-          'ErrorAbsolute',
-        ]);
+        const [indices, got] = simplify(k, from, sn.positions, error);
         lods.push({ indices, error: got });
       }
       const simplifyMs = now() - t;
@@ -475,7 +554,7 @@ try {
         l0Positions.set(l0.vertices.subarray(i * VERTEX_FLOATS, i * VERTEX_FLOATS + 3), i * 3);
       const posed = [];
       let posedMs = 0;
-      for (let pi = 0; pi < info.poses.length; pi++) {
+      for (let pi = 0; pi < poses.length; pi++) {
         const pp = await probe(k, l0Positions, pi);
         posedMs += pp.gpuMs;
         const errs = [];
@@ -489,7 +568,7 @@ try {
         }
         errs.sort((x, y) => x[0] - y[0]);
         posed.push({
-          pose: info.poses[pi].name,
+          pose: poses[pi].name,
           max: errs[errs.length - 1]?.[0] ?? 0,
           p99: errs[Math.min(errs.length - 1, Math.floor(0.99 * errs.length))]?.[0] ?? 0,
           buried: Math.max(0, ...errs.map((e) => e[2])),
@@ -498,7 +577,7 @@ try {
         if (args.why === `${rigInfo.name}.${part.name}`)
           for (const [e, i] of errs.slice(-4))
             console.log(
-              `  why ${info.poses[pi].name}: out ${(e * 1000).toFixed(1)} mm at local ${[0, 1, 2].map((a) => l0Positions[i * 3 + a].toFixed(3))} (mat ${l0.vertices[i * VERTEX_FLOATS + 9]})`,
+              `  why ${poses[pi].name}: out ${(e * 1000).toFixed(1)} mm at local ${[0, 1, 2].map((a) => l0Positions[i * 3 + a].toFixed(3))} (mat ${l0.vertices[i * VERTEX_FLOATS + 9]})`,
             );
       }
       const bakeMs = v.gpuMs + v.unpackMs + surfaceMs + simplifyMs + pr.gpuMs + buildMs;
@@ -525,19 +604,70 @@ try {
         },
       };
     };
+    // Sets `lodNow` to the smallest errors (one for the whole figure a level) that bring the figure under `budget`.
+    const fitBudget = async (budget) => {
+      for (const [k, sn] of surfaces) {
+        const { hits } = await probe(k, sn.positions);
+        const nv = sn.positions.length / 3;
+        const at = (i) => Math.round(hits[i * H + 1]);
+        const kinds = [...new Set(Array.from({ length: nv }, (_, i) => at(i)))];
+        if (kinds.length < 2) continue;
+        // A seam's vertex shows its neighbour's material: it weighs nothing.
+        const oneHot = new Float32Array(nv * kinds.length);
+        for (let i = 0; i < nv; i++) if (!sn.seam[i]) oneHot[i * kinds.length + kinds.indexOf(at(i))] = 1;
+        materials.set(k, { kinds: kinds.length, oneHot });
+      }
+      let from = new Map([...surfaces].map(([k, sn]) => [k, sn.indices]));
+      const level = (error) => {
+        const indices = new Map();
+        let tris = 0;
+        for (const [k, sn] of surfaces) {
+          const got = simplify(k, from.get(k), sn.positions, error)[0];
+          indices.set(k, got);
+          tris += dropDoubles(got).length / 3;
+        }
+        return { indices, tris };
+      };
+      lodNow = SETTINGS.lod.map(({ error }, li) => {
+        if (level(error).tris > budget[li]) {
+          let low = error;
+          let high = FIT.errorMax;
+          for (let i = 0; i < 14; i++) {
+            const mid = Math.sqrt(low * high);
+            if (level(mid).tris > budget[li]) low = mid;
+            else high = mid;
+          }
+          error = high;
+        }
+        from = level(error).indices;
+        return { error };
+      });
+    };
     // The first part of the first rig once more before the timed run: JIT warm-up of the JS steps and the GPU's first draws.
     if (!warmed) {
       await bakePart(0);
       warmed = true;
     }
-    for (let k = 0; k < PARTS.length; k++) {
-      // The bake is deterministic: the median of the runs' times, the (identical) mesh of the last.
-      const runs = [];
-      for (let r = 0; r < reps; r++) runs.push(await bakePart(k));
-      const r = runs[runs.length - 1];
-      r.report.ms.bake = median(runs.map((x) => x.report.ms.bake));
-      model.parts.push(...r.entries);
-      partReports.push(r.report);
+    const budget = budgetOf(rigInfo);
+    const over = (li) => partReports.reduce((s, p) => s + p.lods[li].tris, 0) > budget[li];
+    const bakeAll = async () => {
+      for (let k = 0; k < PARTS.length; k++) {
+        // The bake is deterministic: the median of the runs' times, the (identical) mesh of the last.
+        const runs = [];
+        for (let r = 0; r < reps; r++) runs.push(await bakePart(k));
+        const r = runs[runs.length - 1];
+        r.report.ms.bake = median(runs.map((x) => x.report.ms.bake));
+        model.parts.push(...r.entries);
+        partReports.push(r.report);
+      }
+    };
+    await bakeAll();
+    if (over(0) || over(1)) {
+      await fitBudget(budget);
+      model.shapeHash = hashOf({ PARTS, SETTINGS, FIT, budget });
+      model.parts.length = 0;
+      partReports.length = 0;
+      await bakeAll();
     }
 
     // ---- files ----
@@ -579,7 +709,7 @@ try {
     }
 
     const level = (li) => partReports.reduce((s, p) => s + p.lods[li].tris, 0);
-    const posedAll = info.poses.map((pose, pi) => ({
+    const posedAll = poses.map((pose, pi) => ({
       pose: pose.name,
       max: Math.max(...partReports.map((p) => p.posed[pi].max)),
       poke: Math.max(...partReports.map((p) => p.posed[pi].poke)),
@@ -588,11 +718,12 @@ try {
       name: rigInfo.name,
       archetype: rigInfo.archetype,
       family: rigInfo.family,
-      shapeHash,
+      shapeHash: model.shapeHash,
       moves: rigInfo.moves,
       still: rigInfo.still,
       parts: partReports,
       tris: [level(0), level(1)],
+      errors: lodNow.map((l) => l.error),
       vertices: partReports.reduce((s, p) => s + p.lods[0].vertices, 0),
       bakeMs: partReports.reduce((s, p) => s + p.ms.bake, 0),
       maxMs: Math.max(...partReports.map((p) => p.ms.bake)),

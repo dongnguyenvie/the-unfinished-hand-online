@@ -15,6 +15,7 @@ import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import type { MeshPropStats } from './mesh-props/pass';
+import { MeshFigureSwitch, type MeshFiguresInfo } from './mesh-figures';
 import { loadPropFile, type PropFile } from './prop-file';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
@@ -122,6 +123,12 @@ export interface PencilViewOptions {
    * 'none' (elsewhere). For the shader bench.
    */
   entLoop?: 'all' | 'large' | 'none';
+  /**
+   * The figures' baked models (issue 338, mesh-figures.ts), by file name (`humanoid-body.glb`, `<rig>.glb`,
+   * `<model>.clips.bin`). `all`: the production switch, every baked archetype drawn as meshes once its own are ready.
+   * Without `all` only a figure drawn only as meshes loads (where it is shown); without this option it keeps its stand-in.
+   */
+  meshFigures?: { all: boolean; files: Readonly<Record<string, () => Promise<ArrayBuffer>>> };
   /** Gets the baked props' file (`props.bin`), again after a try that failed (prop-file.ts). */
   props: PropFile;
 }
@@ -251,6 +258,8 @@ export class PencilView {
   private nightCap = 1;
   private px = 0;
   private pz = 0;
+  /** The figures as meshes: the production switch (`PencilViewOptions.meshFigures`); null without the option. */
+  private readonly figs: MeshFigureSwitch | null;
   private propsLoaded = false;
   private failure: { why: ViewFailure; error: Error } | null = null;
   private failed: ((why: ViewFailure, error: Error) => void) | null = null;
@@ -328,6 +337,35 @@ export class PencilView {
       () => (this.propsLoaded = true),
       (e: unknown) => this.fail('files', e),
     );
+    this.figs = opts.meshFigures
+      ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, opts.meshFigures)
+      : null;
+  }
+
+  /** Where the figures as meshes are, by archetype (mesh-figures.ts); null without `PencilViewOptions.meshFigures`. */
+  get meshFiguresInfo(): MeshFiguresInfo | null {
+    return this.figs?.info() ?? null;
+  }
+
+  /**
+   * The archetypes a zone shows load their meshes first (with the switch on, and a figure drawn only as meshes either
+   * way). Ids without a baked model are skipped.
+   */
+  wantMeshFigures(ids: Iterable<string> | null): void {
+    if (ids) this.figs?.want(ids);
+  }
+
+  /**
+   * At a zone's loading screen: the figure meshes that are ready draw their programs once, off screen, and are drawn from
+   * the next frame, in view or not (each first draw may hold the page for seconds on D3D11). False when none was.
+   */
+  warmMeshFigures(): boolean {
+    return this.figs?.warmLate() ?? false;
+  }
+
+  /** True when no figure mesh a zone asked for is still loading or linking (a loading screen may wait for it). */
+  meshFiguresSettled(): boolean {
+    return this.figs?.settled() ?? true;
   }
 
   /** What of the props the last frame drew. */
@@ -522,6 +560,7 @@ export class PencilView {
    */
   useMeshFigures(pass: MeshFigureSet | null): void {
     this.frame.meshFigures = pass;
+    if (this.figs) this.figs.override(pass !== null);
     if (!pass) return;
     // One program, or a set's (baked/figure-set.ts).
     for (const w of [pass.warm()].flat()) if (!this.renderer.warmExtra.includes(w)) this.renderer.warmExtra.push(w);
@@ -839,6 +878,8 @@ export class PencilView {
     this.batches.forEach(resetBatch);
     this.gear.begin();
     this.gear.still = this.renderer.quality === 'low';
+    const figs = this.figs;
+    figs?.tick();
     const meshes = f.meshFigures;
     meshes?.begin();
     const sprites = this.sprites;
@@ -898,12 +939,17 @@ export class PencilView {
       const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
       const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       const rank = e.kind === 'monster' ? e.rank : 0;
-      // Debug only: a figure the mesh pass covers is drawn by it (baked/figure-pass.ts), its worn gear by the gear pass
-      // as a live figure's. One drawn through the outline (baked/outline.ts) goes to the sprite cache as a raymarched
-      // one does; the cache says below whether it is drawn into its cell or live.
+      // A figure the mesh passes cover (the switch's, mesh-figures.ts, or the debug kit's) is drawn by them
+      // (baked/figure-set.ts), its worn gear by the gear pass as a live figure's. One drawn as meshes
+      // (baked/direct.ts) goes to the sprite cache as a raymarched one does; the cache says below whether it is drawn
+      // into its cell or live.
       const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
-      if (!item && !meshed && !this.renderer.entityPass.ready(e.archetype)) continue;
+      if (!item && !meshed) {
+        // Drawn raymarched (or its stand-in): the switch keeps it so while it is in view, and loads it if it takes it.
+        figs?.seen(e.archetype);
+        if (!this.renderer.entityPass.ready(e.archetype)) continue;
+      }
       // A figure goes to the sprite cache, which decides below how it is drawn (live past its last slot). A flat mark
       // on the ground (story-props.js) is always marched: a moved picture's depth would sink it into the ground.
       const onGround = e.archetype === 'story_mark';

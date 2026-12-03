@@ -18,17 +18,20 @@ const VENDOR_CHUNKS: Record<string, string> = {
 };
 
 /**
- * The baked figure models (`src/assets/models/*.glb`, issue 338) are loaded by the debug-only mesh path
- * (features/debug/mesh-figures.ts). Vite copies a file a `?url` import or a glob names whether or not the importing
- * code survives, so a production build (no VITE_DEBUG_TOOLS) drops them from its output, about 4 MB.
+ * Vite copies every file a `?url` glob names whether or not the code that names it survives, so the debug kit's glob
+ * of the baked models (features/debug/mesh-figures.ts) would ship a model nothing loads. A `.glb` no chunk names is
+ * dropped; the ones the figures switch fetches (features/mmo/mesh-figures.ts, issue 338) are named and stay.
  */
-function dropDebugModels(debug: boolean): Plugin {
+function dropUnusedModels(): Plugin {
   return {
-    name: 'drop-debug-models',
+    name: 'drop-unused-models',
     apply: 'build',
     generateBundle(_, bundle) {
-      if (debug) return;
-      for (const name of Object.keys(bundle)) if (name.endsWith('.glb')) delete bundle[name];
+      const code = Object.values(bundle)
+        .map((f) => (f.type === 'chunk' ? f.code : ''))
+        .join('\n');
+      for (const name of Object.keys(bundle))
+        if (name.endsWith('.glb') && !code.includes(name.slice(name.lastIndexOf('/') + 1))) delete bundle[name];
     },
   };
 }
@@ -39,12 +42,11 @@ export default defineConfig(({ mode }) => {
   const headers = mode === 'noisolation' ? {} : isolation;
   // The site's own address, for absolute canonical and og:image URLs (docs/deploy.md). Empty keeps them relative.
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const debug = env.VITE_DEBUG_TOOLS === '1';
   const origin = (env.VITE_SITE_URL ?? '').replace(/\/+$/, '');
   return {
     // The site's pages (`/`, `/about/`, `/vi/`, ...) are written by this plugin; the game is `/play/`.
     // `/play/` paints its first-load screen before any bundle (src/app/boot-loader).
-    plugins: [sitePages(origin), bootLoader(), versionJson(), dropDebugModels(debug)],
+    plugins: [sitePages(origin), bootLoader(), versionJson(), dropUnusedModels()],
     server: { headers },
     preview: { headers },
     worker: { format: 'es' },

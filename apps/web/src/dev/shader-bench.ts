@@ -405,7 +405,7 @@ async function main(): Promise<unknown> {
           count: meshes.count,
           setupMs: +meshFigsMs.toFixed(0),
           stats: meshes.passes ? meshes.passes[0].stats : meshes.stats,
-          outline: meshes.outlineStats ? { ...meshes.outlineStats } : null,
+          lines: meshes.lineStats ? { ...meshes.lineStats } : null,
         }
       : null,
     warms,

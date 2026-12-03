@@ -745,8 +745,8 @@ The audio cue in `zone-audio.ts` stays as it is.
 ### 4.6 The Bristlehog's moves
 
 `pencil-moves.ts` (`MonsterMoves`) draws them from the Telegraph, Special and winded Miss events and from the figure as it
-is placed each frame, so every stroke starts at its body. Any figure of the archetype `bristlehog` has them. No other
-monster does.
+is placed each frame, so every stroke starts at its body. Any figure of the archetype `bristlehog` has them. The only other
+monster with moves of its own is the Overdrawn Colossus (§4.7).
 
 | Move | Wind-up | Move | End |
 | --- | --- | --- | --- |
@@ -757,6 +757,26 @@ monster does.
   by the sim's rule, and the number of quills follows the radius.
 - Nothing is made in a frame. `scrap` and `puff` are thinned by the Graphics setting; quills and tracks are not.
 - A rolling hog is redrawn every frame, not on held drawings: it turns too far between two of them.
+
+### 4.7 The Overdrawn Colossus' moves
+
+`colossus-moves.ts` (`ColossusMoves`) does the same for the archetype `colossus`, with marks of its own
+(`colossus-fx.ts`: `hook`, `stamp`, `kiln`, `chevrons`, `scroll`). The poses are clips of its meshes (poses 12 to 17 in
+`baked/clips.ts`). Its raymarched figure (`MESH_FIGURES` off) only stands through them, with the same marks. Rules, areas and times are the sim's.
+
+| Move | Wind-up | Move | End |
+| --- | --- | --- | --- |
+| Blow | – | `hook`, a flat crescent of its full reach, as its fist passes the middle of the swing | fades in 1.5 s |
+| Slam | both arms overhead (pose 12), the usual circle | `stamp` to the circle's edge, 8 puffs | slumped for 1.2 s; the stamp fades in 3 s |
+| Charge (from 55 % health) | a shoulder low, its heel scrapes (13); `chevrons` along the lane, which turn with it | pose 14 by the metres it moves; two skid tracks, speed lines, dust | a smudge across its way; missed: hands on its knees for 1.3 s (15) |
+| 55 % health | – | it tears the margin (16), three `crack` | its helpers come as before |
+| 25 % health | – | it stomps (17); `kiln`, the 5 m hazard for its 6 s, two drawings in turn every 0.4 s | a pale smudge. 50 s later a red ring at its feet and a `scrawl` over its head |
+| Death | – | it folds down (pose 5, on a clock of its own) | `scroll`, a rolled sheet, fades in 4 s |
+
+- A phase is read from its health, and the 50 s are counted on the client: the wire tells of neither. A boss first seen
+  after a phase began shows no mark for it.
+- The hazard has the sound of a poison cloud (`hazard:cloud`). The other sounds are those every monster has.
+- `kiln` and `chevrons` say where not to stand: they are in the reserved band and never thinned.
 
 ## 5. Resource on screen
 

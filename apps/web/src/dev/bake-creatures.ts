@@ -9,7 +9,7 @@
 //   - voxelize(part, ...): the part's field on a grid in its joint-local space (one draw per slice, one read back);
 //   - probe(part, points): distance, material, owner and normal at joint-local points at rest;
 //   - probePosed(part, points, pose): the figure's distance at the points *as the part's frame places them under a
-//     pose* (`POSES`): how far the rigid mesh strays from the posed SDF.
+//     pose* (the rig's `posesOf`): how far the rigid mesh strays from the posed SDF.
 // A part owns the points of the figure the rig's `ownerOf` gives it; its field is the figure's distance outside the
 // figure, the distance inside what it owns, and a small positive sentinel inside what another part owns, so a part's
 // surface is closed, with a cap where it meets its neighbour inside the figure.
@@ -23,7 +23,7 @@ import '../../../../packages/renderer-three/src/pencil/vendor/gfx/archetypes/mis
 import '../../../../packages/renderer-three/src/pencil/variety-archetypes.js';
 import '../../../../packages/renderer-three/src/pencil/pet-archetypes.js';
 import { assemble } from '../../../../packages/renderer-three/src/pencil/vendor/gfx/shaderlib.js';
-import { POSES, rigSource, type Rig } from '../../../../packages/renderer-three/src/pencil/baked/rig';
+import { posesOf, rigSource, type Rig, type RigPose } from '../../../../packages/renderer-three/src/pencil/baked/rig';
 import { RIGS } from '../../../../packages/renderer-three/src/pencil/baked/rigs/index';
 
 export {};
@@ -58,12 +58,14 @@ vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
 ${def.glsl}
 ${rigSource(rig)}
-// The rest pose: standing, no action, time 0 (no idle bob, no sway), seed 0 (uTime is 0 at rest).
-void restPose() {
+// The rest pose: standing, no action, time 0 (no idle bob, no sway), seed 0 (uTime is 0 at rest). A part the rest pose
+// does not show (\`rest\` in the rig's table) is baked as the rig's \`partRest(part)\` sets it up (part -1: none).
+void restPose(int part) {
   ePose = vec4(0.0); eLook = vec4(0.0, 0.0, 1.0, 0.0);
   eColA = eColB = eColC = vec3(0.5);
   eMove = 0.0; eExtra = uExtra; eSpare = 0.0;
   entPose();
+  ${/void\s+partRest\s*\(/.test(rig.glsl) ? 'if (part >= 0) partRest(part);' : ''}
 }
 // A posed figure: ePose and uTime as the entity pass would give them.
 void posedPose() {
@@ -87,7 +89,7 @@ void main() {
 // uMode 1: part uPart's field in its joint-local space. uMode 2: the frames, a texel per (part, row).
 const FIELD_FS = (rig: Rig): string => `
 ${PRELUDE(rig)}
-uniform int uMode, uPart;
+uniform int uMode, uPart, uRestPart;
 uniform vec3 uMin;
 uniform float uStep, uSentinel;
 uniform ivec3 uDim;
@@ -96,8 +98,8 @@ uniform ivec2 uTile;
 layout(location = 0) out vec4 oOut;
 
 void main() {
-  restPose();
   ivec2 px = ivec2(gl_FragCoord.xy) - uTile;
+  restPose(uMode == 2 ? px.x : uMode == 1 ? uPart : uRestPart);
   if (uMode == 2) {
     vec3 o; mat3 b;
     partFrame(px.x, o, b);
@@ -133,7 +135,7 @@ layout(location = 0) out vec4 oHit;
 layout(location = 1) out vec4 oNormal;
 
 void main() {
-  if (uPosed == 1) posedPose(); else restPose();
+  if (uPosed == 1) posedPose(); else restPose(uPart);
   vec3 o; mat3 b;
   partFrame(uPart, o, b);
   vec3 p = o + b * texelFetch(uPoints, ivec2(gl_FragCoord.xy), 0).xyz;
@@ -209,7 +211,7 @@ function release(t: { fb: WebGLFramebuffer; tex: WebGLTexture[] }): void {
 }
 
 /** The uniforms every draw sets: the archetype's bound, the look's `eExtra` and (posed) the pose and the clock. */
-function setLook(p: WebGLProgram, pose: (typeof POSES)[number] | null = null): void {
+function setLook(p: WebGLProgram, pose: RigPose | null = null): void {
   const def = ARCHETYPES.get(current!.rig.archetype) as Def;
   gl.uniform2f(loc(p, 'uBound'), def.boundY, def.boundR);
   gl.uniform1f(loc(p, 'uExtra'), current!.rig.extra);
@@ -276,11 +278,11 @@ function frames(): number[] {
 }
 
 /**
- * Evaluates the field of `part` (-1: the whole figure's owners) on a grid of `dim` voxels from `min` by `step`, one
+ * Evaluates the field of `part` (-1: the whole figure's owners, posed as `restPart`'s bake asks) on a grid of `dim` voxels from `min` by `step`, one
  * draw per z slice into a tile of one RGBA32F texture (four x voxels a texel), read back once. Returns the voxels
  * x-fastest, and the GPU time (draws and the read back) in ms.
  */
-function voxelize(part: number, min: number[], step: number, dim: number[], sentinel: number): object {
+function voxelize(part: number, min: number[], step: number, dim: number[], sentinel: number, restPart = -1): object {
   const { field } = current!;
   const [nx, ny, nz] = dim as [number, number, number];
   const tw = Math.ceil(nx / 4);
@@ -296,6 +298,7 @@ function voxelize(part: number, min: number[], step: number, dim: number[], sent
   setLook(field);
   gl.uniform1i(loc(field, 'uMode'), part < 0 ? 0 : 1);
   gl.uniform1i(loc(field, 'uPart'), part);
+  gl.uniform1i(loc(field, 'uRestPart'), restPart);
   gl.uniform3f(loc(field, 'uMin'), min[0]!, min[1]!, min[2]!);
   gl.uniform1f(loc(field, 'uStep'), step);
   gl.uniform1f(loc(field, 'uSentinel'), sentinel);
@@ -328,7 +331,7 @@ function voxelize(part: number, min: number[], step: number, dim: number[], sent
 
 /**
  * `points` (base64 Float32, xyz each) in part space: [d, mat, owner, nx, ny, nz, slope] each, and the GPU time. With `pose`
- * (an index of POSES) the points are placed by the part's frame under that pose; only d is meaningful then.
+ * (an index of the rig's `posesOf`) the points are placed by the part's frame under that pose; only d is meaningful then.
  */
 function probe(part: number, points: string, pose = -1): object {
   const { probe: prog } = current!;
@@ -349,7 +352,7 @@ function probe(part: number, points: string, pose = -1): object {
   const t = target(w, h, 2);
   gl.useProgram(prog);
   gl.bindVertexArray(vao);
-  setLook(prog, pose >= 0 ? POSES[pose]! : null);
+  setLook(prog, pose >= 0 ? posesOf(current!.rig)[pose]! : null);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, src);
   gl.uniform1i(loc(prog, 'uPoints'), 0);
@@ -386,8 +389,9 @@ window.__bake = {
     parts: r.parts,
     moves: r.moves,
     still: r.still,
+    poses: posesOf(r),
   })),
-  poses: POSES,
+  poses: posesOf(null),
   renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
   maxTexture: MAX_SIZE,
   load,

@@ -213,6 +213,475 @@ alternating order, base → branch:
 (longest stand 85 ms, 27 over 60 ms, leap 0.17), `far-30-busy` (longest frame 35 ms, no stand) and `far-gate` (eight
 gates, the hero runs on after 48 to 216 ms, leap 0.14). The table above is from before the rebase, on `3797f6f5`; the other scenes did not run again.
 
+## Figures as meshes: lines as hulls (issue 338, 2026-12-03)
+
+The figures' lines drawn as hulls in the figure's own render pass (`baked/direct.ts`,
+[decisions](decisions.md#the-figures-lines-are-hulls-in-their-own-draw-issue-338-2026-12-03)) instead of the outline's
+six screen-space passes (section below). The owner's goal: at Graphics Low the meshes no heavier than raymarched
+anywhere, at High no more than about 5 % heavier.
+
+**Machine:** Apple M4 (Mac mini), Chrome 158 headed, ANGLE Metal, no other bench running. **Method:** `node
+apps/web/tools/creature-bench.mjs --phase=cost --graphics=low|high --n=1,10,40 --motion=run,stand --rounds=3 [--phone]`,
+the same crowd, sizes and switch as below, the median of 3 rounds. Two numbers a case:
+
+- **entity:** the entity pass's GPU ms from fence timers, 60 paced frames (what the section below gives).
+- **frame:** ms a whole frame, 120 frames back to back, synced: the GPU's throughput for everything in the frame.
+
+At phone size the entity pass's fence time is larger than the whole frame's, so there it also counts what a paced,
+idle GPU pays to start (a lower clock, each draw's setup). Both are given; neither is a phone.
+
+**The crowd now has its heroes.** In the section below every fourth figure of the crowd was meant to be a hero, but they
+were made with `grow` 0 and the entity pass skips a figure under 0.01: no hero was drawn on either path. They are drawn
+now (`grow` 1), so the numbers here are not comparable with those below cell for cell.
+
+### Entity pass, GPU ms (raymarched → meshes)
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run              | 10 stand            | 40 run              | 40 stand            |
+| -------- | ------- | ----------- | ----------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| Low      | desktop | 0.94 → 0.82 | 0.84 → 0.81 | 1.64 → 1.47 (−11 %) | 1.57 → 1.46 (−7 %)  | 1.80 → 1.82 (+1 %)  | 1.78 → 1.83 (+3 %)  |
+| Low      | phone   | 0.78 → 0.82 | 0.71 → 0.72 | 1.20 → 1.54 (+28 %) | 1.27 → 1.40 (+10 %) | 1.37 → 1.69 (+23 %) | 1.35 → 1.70 (+26 %) |
+| High     | desktop | 0.84 → 0.78 | 0.73 → 0.68 | 1.43 → 1.23 (−14 %) | 1.34 → 1.26 (−5 %)  | 1.59 → 1.60 (+1 %)  | 1.61 → 1.57 (−2 %)  |
+| High     | phone   | 1.00 → 1.01 | 0.82 → 0.85 | 1.69 → 1.65 (−2 %)  | 1.71 → 1.59 (−7 %)  | 1.86 → 1.98 (+6 %)  | 1.76 → 1.86 (+6 %)  |
+
+### Whole frame, ms (raymarched → meshes)
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run             | 10 stand           | 40 run              | 40 stand            |
+| -------- | ------- | ----------- | ----------- | ------------------ | ------------------ | ------------------- | ------------------- |
+| Low      | desktop | 3.29 → 3.29 | 3.29 → 3.27 | 3.78 → 3.56 (−6 %) | 3.81 → 3.53 (−7 %) | 4.09 → 3.69 (−10 %) | 4.07 → 3.71 (−9 %)  |
+| Low      | phone   | 1.02 → 0.99 | 0.99 → 0.98 | 1.20 → 1.10 (−8 %) | 1.21 → 1.12 (−7 %) | 1.29 → 1.26 (−3 %)  | 1.30 → 1.25 (−4 %)  |
+| High     | desktop | 7.11 → 6.99 | 6.99 → 7.03 | 7.75 → 7.42 (−4 %) | 7.76 → 7.48 (−4 %) | 8.17 → 7.91 (−3 %)  | 8.23 → 7.94 (−3 %)  |
+| High     | phone   | 2.02 → 1.91 | 1.92 → 1.91 | 2.36 → 2.07 (−12 %) | 2.40 → 2.14 (−11 %) | 2.61 → 2.29 (−12 %) | 2.53 → 2.22 (−12 %) |
+
+**Against the goal.** By the whole frame, the meshes are no heavier than raymarched in any case, at Low and at High. By
+the entity pass's fence time: Low desktop is within 3 % (the 40 cases are 0.02 and 0.05 ms, inside a round's spread),
+High desktop within 1 %, High phone within 6 %, and **Low phone misses: +10 to +28 % with 10 and 40 figures** (0.13 to
+0.34 ms). A run before the clean-up gave the same picture (Low phone +10 to +30 % by the fence, −3 to −7 % by the frame;
+one High desktop case at +16 % that this run, repeated, puts at +1 %).
+
+The old outline in the run before the clean-up (same crowd, with heroes), for scale (entity, raymarched → outline): Low desktop +17 % at 10, +62 % at 40; Low
+phone +45 to +56 %; High desktop +18 to +88 %; High phone +28 to +69 %. Whole frame: up to +16 % at 40.
+
+**Where Low phone's extra goes** (fence ms, 10 and 40 figures, by turning parts off with bench knobs since removed):
+
+- **No hulls at all** (the bodies only): still +5 to +20 % over raymarched. The rest of the gap is the mesh draws
+  themselves in a paced frame (three programs a pass, a draw a level of detail and a part set), not the lines.
+- **No depth prepass:** no gain.
+- **One unscissored depth clear of the whole atlas** in place of a scissored clear a cell: slower (phone frame 1.38
+  against 1.21 ms). Dropped.
+
+### Not measured
+
+- **A real phone.** The phone size here is this Mac's GPU on a phone's pixels. The fence number and the
+  frame number disagree at that size; only a real tiled phone GPU can say which is nearer.
+- **The JS of a frame and the cold start** were not run again: the change only moves GL calls within the same passes
+  (no new uploads, no allocation a frame), and the outline's programs are gone from the warm-up.
+
+### Radeon 780M (2026-12-03)
+
+**Machine:** Windows 11, Ryzen 9 8945HS with its Radeon 780M (driver 32.0.21030.2001), Chrome 158 headed, ANGLE
+Direct3D11 (the WebGL renderer string checked on every run), balanced power plan, no other bench running (CPU 2 to 5 %
+between runs). **Method:** the same commands and cases as above on `050e385c`; the tables are the first run, the median
+of 3 rounds. Every 10 and 40 figure case was run a second time. Not comparable cell for cell with the M4.
+
+Entity pass, GPU ms from fence timers (raymarched → meshes):
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run      | 10 stand    | 40 run      | 40 stand    |
+| -------- | ------- | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| Low      | desktop | 0.24 → 0.03 | 0.08 → 0.01 | 0.75 → 0.18 | 0.66 → 0.15 | 0.91 → 2.72 | 0.86 → 2.65 |
+| Low      | phone   | 0.09 → 0.08 | 0.03 → 0.02 | 0.39 → 0.31 | 0.37 → 0.26 | 0.38 → 3.39 | 0.37 → 3.40 |
+| High     | desktop | 0.05 → 0.01 | 0.02 → 0.00 | 0.21 → 0.04 | 0.17 → 0.03 | 0.24 → 1.35 | 0.25 → 1.39 |
+| High     | phone   | 0.24 → 0.05 | 0.07 → 0.01 | 1.15 → 0.41 | 1.07 → 0.31 | 1.29 → 3.72 | 1.27 → 3.64 |
+
+Whole frame, ms (raymarched → meshes):
+
+| Graphics | Size    | 1 run               | 1 stand            | 10 run              | 10 stand            | 40 run              | 40 stand              |
+| -------- | ------- | ------------------- | ------------------ | ------------------- | ------------------- | ------------------- | --------------------- |
+| Low      | desktop | 4.22 → 4.00 (−5 %)  | 4.00 → 4.02 (0 %)  | 4.33 → 4.64 (+7 %)  | 4.25 → 4.57 (+7 %)  | 4.45 → 6.03 (+36 %) | 4.43 → 5.88 (+33 %)   |
+| Low      | phone   | 1.68 → 1.43 (−15 %) | 1.41 → 1.41 (0 %)  | 1.61 → 1.95 (+21 %) | 1.61 → 1.99 (+24 %) | 1.65 → 3.17 (+92 %) | 1.64 → 3.13 (+91 %)   |
+| High     | desktop | 9.10 → 8.89 (−2 %)  | 8.78 → 8.80 (0 %)  | 9.20 → 9.64 (+5 %)  | 9.23 → 9.48 (+3 %)  | 9.74 → 11.81 (+21 %) | 9.81 → 11.77 (+20 %) |
+| High     | phone   | 2.30 → 2.01 (−13 %) | 2.02 → 2.01 (−1 %) | 2.39 → 2.59 (+9 %)  | 2.38 → 2.51 (+6 %)  | 2.49 → 3.89 (+56 %) | 2.47 → 3.81 (+54 %)   |
+
+The second run of the whole frame (10 run, 10 stand, 40 run, 40 stand): Low desktop +7, +8, +34, +34 %; Low phone +18,
++16, +89, +90 %; High desktop +4, +4, +19, +18 %; High phone +6, +6, +54, +54 %.
+
+JS inside `render()`, CPU ms, median (raymarched → meshes):
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run      | 10 stand    | 40 run      | 40 stand    |
+| -------- | ------- | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| Low      | desktop | 0.31 → 0.31 | 0.31 → 0.33 | 0.23 → 0.26 | 0.22 → 0.25 | 0.25 → 0.43 | 0.25 → 0.42 |
+| Low      | phone   | 0.21 → 0.23 | 0.19 → 0.20 | 0.24 → 0.28 | 0.23 → 0.26 | 0.26 → 0.30 | 0.26 → 0.30 |
+| High     | desktop | 0.31 → 0.34 | 0.31 → 0.30 | 0.23 → 0.26 | 0.23 → 0.25 | 0.25 → 0.37 | 0.27 → 0.36 |
+| High     | phone   | 0.22 → 0.25 | 0.20 → 0.20 | 0.26 → 0.31 | 0.23 → 0.28 | 0.27 → 0.29 | 0.26 → 0.29 |
+
+**Against the goal: missed.** One figure meets it. With 10 figures the entity pass's fence time is lighter, but the whole
+frame is 3 to 9 % heavier on High (over the 5 % only at phone size) and 7 to 24 % heavier on Low. With 40 figures the
+meshes are much heavier by both numbers: +18 to +21 % a frame on High desktop, +33 to +36 % on Low desktop, +54 to +56 %
+on High phone, +89 to +92 % on Low phone. JS is 0 to 0.2 ms higher.
+
+**Where the time goes**, by turning parts off with temporary knobs that are not committed (3 or 5 rounds, standing):
+
+- **40 figures: the figures drawn live.** Without their draws the frame is level with raymarched on High desktop (9.74 →
+  9.71 ms) and +9 % on Low phone. They are the crowd's two bosses (and at desktop size a `gall`), too big for a sprite
+  cell, drawn every frame at level 0: 29 020 triangles a boss, three times (body and two hulls). With the draws kept but
+  scissored to no pixels the cost stays, so it is not fill; without their hulls about half of it goes. **At level 1**
+  (4620 triangles) High desktop goes from +20 % to +6 % a frame (entity 1.37 → 0.31 ms) and Low phone from +88 % to
+  +41 %.
+- **The upload of the figures' data in the frame that draws from it** (the creatures' instance buffers, the humanoid's
+  two textures). With those uploads skipped (the draws then read stale data, so take it as a bound) 10 figures at Low
+  phone go from +23 % to −5 %, 40 at High desktop from +20 % to +10 %, 40 at Low phone from +88 % to +55 %. Without the
+  cells' draws altogether 10 figures at Low phone are −9 %. The scissored clears and the depth invalidate are not it.
+
+The fix built from this is the next subsection.
+
+**Cold start** (`--phase=cold --path=ray|mesh --salt=<n>`, High desktop, 5 alternating runs of each with a new salt, then
+the same salt again; ms, median and range):
+
+| Run                    | Linked              | First draws (warm-up) | First frame of 40 | Longest frame while loading |
+| ---------------------- | ------------------- | --------------------- | ----------------- | --------------------------- |
+| raymarched, new salt   | 10716 (10315–10916) | 14854 (14422–15140)   | 87 (82–94)        | 249 (232–371)               |
+| meshes, new salt       | 13814 (13482–14068) | 8377 (7934–8467)      | 530 (507–542)     | 338 (154–490)               |
+| raymarched, same salt  | 9916 (9733–10149)   | 14217 (14067–14514)   | 98 (85–101)       | 73 (38–228)                 |
+| meshes, same salt      | 12882 (12850–13248) | 7861 (7777–7892)      | 60 (59–63)        | 192 (84–341)                |
+
+Cold, from the first ask to the first frame of 40, the meshes take 22.6 s and raymarched 25.6 s (medians), against about
+3 and 4 s on the M4. The warm-up is one blocking call in this bench (8 s with meshes, 15 s raymarched), not counted in
+the longest frame. The same salt again is barely faster: the tool opens a fresh profile each run, so this is not a warm
+start as a returning player has it.
+
+**Look** (`--phase=look`, Low phone and High desktop): no hole, missing line, depth fighting or flicker over the 8 run
+frames that the M4's pictures ([mesh-figs-lines](playtest/runs/mesh-figs-lines/)) do not also have. The slivers at the
+boss's edge and the ragged contour at the blotmastiff's chin are in both. No picture added.
+
+### Radeon 780M after the fix: no uploads, coarse hulls (2026-12-03)
+
+The figures' floats as uniforms, the hulls at level 1 and no depth prepass
+([decisions](decisions.md#the-figures-data-are-uniforms-the-hulls-coarse-issue-338-2026-12-03)). Same machine, commands and
+cases as above, the median of 3 rounds (the High desktop rounds of one case differ by up to 3 %). "Before" is the
+table of the subsection above.
+
+Whole frame, ms (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 4.13 → 3.85 (−7 %) | 3.88 → 3.91 (+1 %) | 4.25 → 4.00 (−6 %) | 4.19 → 3.89 (−7 %) | 4.40 → 4.24 (−4 %) | 4.37 → 4.24 (−3 %) |
+| Low | phone | 1.68 → 1.42 (−16 %) | 1.42 → 1.41 (−1 %) | 1.61 → 1.52 (−6 %) | 1.60 → 1.49 (−7 %) | 1.64 → 1.70 (+4 %) | 1.64 → 1.68 (+2 %) |
+| High | desktop | 8.92 → 8.60 (−4 %) | 8.58 → 8.74 (+2 %) | 9.27 → 8.92 (−4 %) | 9.05 → 8.95 (−1 %) | 9.73 → 9.53 (−2 %) | 9.62 → 9.57 (−1 %) |
+| High | phone | 2.35 → 2.05 (−13 %) | 2.02 → 2.10 (+4 %) | 2.43 → 2.14 (−12 %) | 2.38 → 2.21 (−7 %) | 2.56 → 2.35 (−8 %) | 2.57 → 2.36 (−8 %) |
+
+Entity pass, GPU ms from fence timers (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 0.24 → 0.01 | 0.07 → 0.00 | 0.75 → 0.08 | 0.69 → 0.06 | 0.95 → 0.71 | 0.91 → 0.63 |
+| Low | phone | 0.06 → 0.01 | 0.02 → 0.01 | 0.33 → 0.06 | 0.27 → 0.07 | 0.29 → 0.46 | 0.26 → 0.50 |
+| High | desktop | 0.05 → 0.01 | 0.02 → 0.00 | 0.20 → 0.02 | 0.17 → 0.01 | 0.24 → 0.21 | 0.22 → 0.18 |
+| High | phone | 0.20 → 0.01 | 0.06 → 0.01 | 1.04 → 0.15 | 0.91 → 0.13 | 1.20 → 0.80 | 1.20 → 0.76 |
+
+JS inside `render()`, CPU ms, median (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 0.21 → 0.34 | 0.30 → 0.31 | 0.22 → 0.24 | 0.21 → 0.23 | 0.26 → 0.28 | 0.26 → 0.28 |
+| Low | phone | 0.20 → 0.23 | 0.19 → 0.19 | 0.23 → 0.26 | 0.23 → 0.24 | 0.27 → 0.28 | 0.24 → 0.27 |
+| High | desktop | 0.29 → 0.34 | 0.29 → 0.28 | 0.21 → 0.28 | 0.22 → 0.23 | 0.24 → 0.28 | 0.24 → 0.26 |
+| High | phone | 0.25 → 0.23 | 0.20 → 0.20 | 0.24 → 0.27 | 0.28 → 0.24 | 0.27 → 0.34 | 0.26 → 0.28 |
+
+**40 figures with lighter models** (`--budget`): every creature over its budget at level 0 (a boss 6,000 triangles,
+others 3,000; 12 of the crowd's 16) is drawn at level 1 always, as a stand-in for the lighter models to come. Whole
+frame, ms:
+
+| Graphics | Size | 40 run | 40 stand |
+| --- | --- | --- | --- |
+| Low | desktop | 4.35 → 4.13 (−5 %) | 4.33 → 4.11 (−5 %) |
+| Low | phone | 1.65 → 1.61 (−2 %) | 1.64 → 1.57 (−4 %) |
+| High | desktop | 9.65 → 9.41 (−3 %) | 9.63 → 9.39 (−3 %) |
+| High | phone | 2.56 → 2.35 (−8 %) | 2.56 → 2.23 (−13 %) |
+
+**Against the goal:** met in every case but one. **40 figures at Low phone with today's models are 2 to 4 % heavier**
+(0.04 to 0.06 ms, about the spread of a round; +91 % before); with the stand-ins they are 2 to 4 % lighter. The +4 % of 1
+standing figure at High phone is 0.08 ms, and one of its rounds was lighter than raymarched. By the fence timer the same Low phone case is
+0.46 to 0.50 ms against 0.26 to 0.29.
+
+**What each part gave** (40 standing, whole frame against raymarched, one run each):
+
+| | Low phone | Low desktop | High desktop |
+| --- | --- | --- | --- |
+| before | +92 % | +33 % (above) | +18 % |
+| uniforms for the uploads | +24 % | – | +2 % |
+| and no depth prepass | +15 % | +3 % | – |
+| or hulls at level 1 | +13 % | +2 % | – |
+| **and both** | +4 % | −2 % | – |
+
+**Look** ([High desktop](playtest/runs/mesh-figs-780m/high-desktop.jpg),
+[Low phone](playtest/runs/mesh-figs-780m/low-phone.jpg): raymarched, the meshes before, the meshes now; play distance, then
+the boss, a blotmastiff and the hero close up). The uniforms alone change no pixel of the three smaller figures close up. The coarse hulls show
+only close up at High: the contour turns in short straight pieces and is thinner in places (the blotmastiff's back and nose).
+At play distance it reads the same.
+
+**Not measured:** a phone with this form. The M4, and one large figure filling the screen, are in the next subsection.
+
+## The Overdrawn Colossus as meshes (2026-12-03)
+
+The boss' new model (3,374 triangles at level 0, 1,082 at level 1) against its raymarched figure, one figure at the content's scale of 2.8
+(the game draws a boss another 1.55 times larger). Apple M4, headed Chrome 158 (ANGLE Metal), 1600 × 900, the form with the figures' data as
+uniforms and the hulls at level 1, the median of 6 rounds:
+`node apps/web/tools/creature-bench.mjs --phase=cost --n=1 --only=colossus --scale=2.8 --rounds=6 --graphics=high` (and `low`).
+
+| Graphics | Motion | Whole frame, ms | Entity pass, GPU ms | JS in `render()`, ms |
+| --- | --- | --- | --- | --- |
+| High | run | 10.88 → 8.72 (−20 %) | 4.66 → 2.16 | 0.21 → 0.23 |
+| High | stand | 11.50 → 9.21 (−20 %) | 4.70 → 2.23 | 0.24 → 0.24 |
+| Low | run | 6.93 → 4.91 (−29 %) | 4.30 → 2.35 | 0.27 → 0.31 |
+| Low | stand | 7.02 → 4.70 (−33 %) | 4.35 → 2.30 | 0.25 → 0.26 |
+
+Raymarched → meshes. The meshes were lighter in the whole frame and in the entity pass in every round. The machine ran other work beside it. Files: 133 kB
+(`.glb`) and 48 kB (clips) raw. **Not measured:** a phone, the Radeon 780M, phone size, the cost of the new marks.
+
+### Lighter creature bakes, and the M4 (2026-12-03)
+
+Today's shapes baked again within a triangle budget ([decisions](decisions.md#lighter-bakes-for-the-creatures-over-their-triangle-budget-issue-338-2026-12-03)),
+and the form of the subsection above measured on an M4 with them and with the new colossus.
+
+**Triangles and files.** 30 creatures were over their budget (the first 15 are bosses: 6,000 / 2,000; the others 3,000 / 800);
+all are within it now. Their `.glb` files together: 2,991 KB → 1,950 KB.
+
+| Creature | Triangles L0 / L1 before | after | .glb KB |
+| --- | --- | --- | --- |
+| old_hog | 19046 / 2794 | 5994 / 2000 | 173 → 85 |
+| pumice_gutter | 18340 / 2834 | 6000 / 1998 | 166 → 81 |
+| inkwell | 16978 / 2806 | 5967 / 1987 | 157 → 81 |
+| undermarker | 15262 / 2746 | 5962 / 2000 | 123 → 59 |
+| thread_widow | 14300 / 2082 | 5960 / 1994 | 113 → 60 |
+| blot_grandmother | 13358 / 2144 | 5987 / 2000 | 119 → 71 |
+| gall | 12828 / 2010 | 5984 / 1998 | 124 → 80 |
+| amber_matron | 11776 / 2042 | 5982 / 1969 | 97 → 60 |
+| study_pumice | 11656 / 1918 | 5996 / 1968 | 116 → 80 |
+| study_flood | 9472 / 1976 | 5928 / 1966 | 82 → 59 |
+| last_frame | 9462 / 1568 | 5998 / 1820 | 110 → 89 |
+| study_fire | 8585 / 1290 | 6000 / 1414 | 81 → 66 |
+| pourer | 8189 / 1556 | 5977 / 1725 | 81 → 68 |
+| rasp_mother | 7526 / 1020 | 5876 / 1160 | 62 → 52 |
+| varnam_shroud | 6714 / 1419 | 5994 / 1510 | 72 → 68 |
+| bristlehog | 13155 / 2288 | 2996 / 798 | 264 → 171 |
+| blotmastiff | 12906 / 1700 | 2988 / 800 | 132 → 60 |
+| cragling | 10258 / 1350 | 2966 / 798 | 102 → 50 |
+| shellsnap | 7856 / 1422 | 3000 / 800 | 119 → 82 |
+| scrawlhorn | 7683 / 1320 | 2998 / 798 | 90 → 55 |
+| wisp | 7536 / 942 | 2996 / 800 | 97 → 66 |
+| draftbow | 6006 / 1094 | 2984 / 800 | 63 → 41 |
+| draftsword | 5556 / 1016 | 2998 / 800 | 59 → 41 |
+| hatchbeetle | 5240 / 1068 | 2976 / 800 | 92 → 73 |
+| puffcap | 4938 / 956 | 2996 / 800 | 66 → 51 |
+| wickmoth | 4668 / 814 | 2996 / 786 | 53 → 42 |
+| sproutling | 4464 / 872 | 3000 / 798 | 67 → 57 |
+| blot_thief | 4022 / 832 | 2998 / 798 | 49 → 42 |
+| needlewife | 3384 / 854 | 2962 / 800 | 33 → 30 |
+| gilt_kite | 3136 / 576 | 2998 / 592 | 30 → 30 |
+
+The largest simplifier errors are the bristlehog's (6.2 mm at level 0, 19.5 mm at level 1); the others are 1.6 to 4.6 mm and 6 to 11.4 mm.
+Closed edges at level 1, which the hulls always draw: 25 of the 30 are closed at it. `amber_matron`, `inkwell` and `pourer`
+have 3 open edges there and `rasp_mother` 6 (all four had none), and `varnam_shroud` has 124 (129 before: its body reaches the
+edge of its grid). No hole shows at play distance.
+
+**Look** ([before and after](playtest/runs/lighter-creatures/before-after.jpg), 1600 x 900, High, play distance: raymarched, the meshes
+before, the meshes now, then both in an attack; taken on #391, before the raymarched world went). No figure looks broken. Close up the
+contour is angular, and a boss that fills the screen shows a thin pale seam where two parts meet.
+
+**Machine:** Apple M4 (Mac mini), Chrome 158 headed, ANGLE Metal, commit `8ccd8d48` of the branch `lighter-creatures`. No other bench ran.
+**Method:** `creature-bench --phase=cost --graphics=low|high --n=1,10,40 --motion=run,stand --rounds=3 [--phone]`, the median of 3 rounds.
+The one figure is the hero. Figures on `RAYMARCHED_ONLY` (the crowd's cragling) are raymarched on both sides.
+
+Whole frame, ms (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 2.07 → 1.95 (−6 %) | 1.92 → 1.94 (+1 %) | 2.58 → 2.21 (−14 %) | 2.50 → 2.24 (−10 %) | 2.87 → 2.53 (−12 %) | 2.84 → 2.49 (−12 %) |
+| Low | phone | 0.76 → 0.87 (+15 %) | 0.85 → 0.85 (+0 %) | 1.02 → 0.96 (−6 %) | 1.04 → 0.96 (−8 %) | 1.14 → 1.02 (−10 %) | 1.14 → 1.03 (−9 %) |
+| High | desktop | 4.99 → 5.09 (+2 %) | 4.86 → 4.90 (+1 %) | 6.02 → 5.71 (−5 %) | 5.92 → 5.65 (−5 %) | 6.91 → 6.41 (−7 %) | 6.75 → 6.62 (−2 %) |
+| High | phone | 1.83 → 1.79 (−2 %) | 1.78 → 1.83 (+3 %) | 2.27 → 2.24 (−1 %) | 2.32 → 2.05 (−12 %) | 2.55 → 2.17 (−15 %) | 2.54 → 2.19 (−14 %) |
+
+Entity pass, GPU ms from fence timers (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 1.34 → 1.33 | 1.30 → 1.25 | 2.05 → 1.86 | 2.11 → 1.81 | 2.25 → 1.97 | 2.40 → 1.90 |
+| Low | phone | 1.12 → 1.08 | 0.99 → 1.01 | 1.68 → 1.58 | 1.74 → 1.65 | 1.74 → 1.72 | 1.75 → 1.73 |
+| High | desktop | 1.04 → 0.98 | 0.90 → 0.85 | 1.62 → 1.31 | 1.58 → 1.32 | 1.77 → 1.38 | 1.76 → 1.45 |
+| High | phone | 1.18 → 1.10 | 1.06 → 1.07 | 1.76 → 1.57 | 1.84 → 1.48 | 1.98 → 1.68 | 1.94 → 1.55 |
+
+JS inside `render()`, CPU ms, median (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 0.62 → 0.65 | 0.60 → 0.58 | 0.65 → 0.68 | 0.66 → 0.69 | 0.65 → 0.78 | 0.73 → 0.78 |
+| Low | phone | 0.61 → 0.66 | 0.62 → 0.61 | 0.69 → 0.75 | 0.68 → 0.81 | 0.74 → 0.77 | 0.67 → 0.81 |
+| High | desktop | 0.69 → 0.53 | 0.62 → 0.69 | 0.78 → 0.81 | 0.68 → 0.77 | 0.81 → 0.85 | 0.69 → 0.76 |
+| High | phone | 0.77 → 0.72 | 0.66 → 0.59 | 0.64 → 0.76 | 0.70 → 0.72 | 0.74 → 0.76 | 0.77 → 0.81 |
+
+**Meshes are cheaper with 10 and 40 figures in every case** (1 to 15 % of a frame). With one figure they are level. The +15 % of 1
+running hero at Low phone is noise: its raymarched rounds were 0.91, 0.75 and 0.76 ms, and 11 more rounds gave 0.85 → 0.86 ms
+(standing 0.85 → 0.85). JS is up to 0.14 ms higher in a case, and lower in some.
+
+**One large figure close up is not dearer on the M4: it is 24 to 51 % cheaper a frame.** One running boss, its scale 1.55, the camera at
+3.2 times that (it fills most of the height, drawn live and not from the sprite cache), 3 rounds. So the dropped depth prepass does
+not need to come back for this. It was not measured with the prepass, and the camera distance was a local change to the bench, not an option of it.
+
+| Graphics | Size | old_hog, frame | old_hog, entity | colossus, frame | colossus, entity |
+| --- | --- | --- | --- | --- | --- |
+| Low | desktop | 5.05 → 2.45 (−51 %) | 4.18 → 1.70 (−59 %) | 5.76 → 3.52 (−39 %) | 4.76 → 2.81 (−41 %) |
+| Low | phone | 1.42 → 0.83 (−41 %) | 2.08 → 1.22 (−42 %) | 1.56 → 1.04 (−33 %) | 2.14 → 1.54 (−28 %) |
+| High | desktop | 8.06 → 5.51 (−32 %) | 3.92 → 1.36 (−65 %) | 8.62 → 6.52 (−24 %) | 4.46 → 2.42 (−46 %) |
+| High | phone | 4.12 → 2.03 (−51 %) | 3.45 → 1.42 (−59 %) | 4.56 → 2.89 (−37 %) | 3.98 → 2.33 (−41 %) |
+
+**Not measured:** the old bakes against the new ones in the same run (the gain of the lighter bakes alone), a real phone, the Radeon 780M with these bakes.
+
+## Figures as meshes: cost (issue 338, 2026-12-03)
+
+> **Replaced** by the lines as hulls (section above). This is the outline of #383, measured on a crowd without its
+> heroes (see above).
+
+The figures' production switch ([decisions](decisions.md#the-figures-as-meshes-are-one-production-switch-off-by-default-issue-338-2026-12-03)),
+raymarched against meshes. **Machine:** Apple M4, Chrome 158 headed, ANGLE Metal. Another worker's game server
+ran on the machine for part of the day; these runs were taken when no other bench ran. A round's spread was up to 0.5 ms,
+so read only differences larger than that. The Radeon 780M is not measured yet.
+
+**Method:** `node apps/web/tools/creature-bench.mjs --phase=cost --graphics=high|low --rounds=4 [--phone]`. A crowd
+of 1, 10 or 40 figures (every fourth a hero, the rest the creature mix), running on the spot or standing, with the
+sprite cache on as in play. Each round runs each path in turn: 60 frames with fence timers for the entity pass's GPU ms
+(for the meshes, with their outline), then 60 frames for the JS of `render`. The table gives the median of 4 rounds.
+Desktop is 1600 x 900 at ratio 1. Phone is 844 x 390 at ratio 3 with the internal scale pinned at 0.55.
+
+### Entity pass, GPU ms (raymarched → meshes)
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run             | 10 stand           | 40 run             | 40 stand           |
+| -------- | ------- | ----------- | ----------- | ------------------ | ------------------ | ------------------ | ------------------ |
+| High     | desktop | 0.61 → 0.57 | 0.71 → 0.93 | 1.38 → 1.74 (+26 %) | 1.57 → 2.00 (+27 %) | 2.09 → 3.18 (+52 %) | 2.04 → 3.22 (+57 %) |
+| Low      | desktop | 0.68 → 0.70 | 0.69 → 0.67 | 1.35 → 1.76 (+30 %) | 1.29 → 1.84 (+42 %) | 1.78 → 2.94 (+66 %) | 1.71 → 2.96 (+73 %) |
+| High     | phone   | 0.69 → 0.75 | 0.70 → 0.70 | 1.49 → 1.95 (+31 %) | 1.53 → 1.97 (+29 %) | 1.78 → 3.13 (+76 %) | 1.72 → 3.08 (+79 %) |
+| Low      | phone   | 0.53 → 0.53 | 0.55 → 0.50 | 1.06 → 1.56 (+48 %) | 1.02 → 1.39 (+36 %) | 1.16 → 1.81 (+56 %) | 1.16 → 1.77 (+53 %) |
+
+One figure (the hero) is equal. The 1-stand High desktop case spread from 0.57 to 1.04 ms on both paths. **With 10 and 40
+figures the meshes are heavier in every case.** Each frame, the sprite cache refreshed 1.5 to 2 cells and drew 2 or 3
+figures live at 40. That is the same on both paths.
+
+**Where the time goes** (40 standing, High desktop, by turning parts off in an earlier run, before the one clear):
+
+| Part | ms |
+| --- | --: |
+| The sprite cache's composites | 0.8 |
+| Clearing the 4x target (three clears) | 0.73 |
+| Resolving it | 0.6 |
+| Seeds, rows and ink | 0.7 |
+| The mesh draws themselves | 0.18 |
+| The marches the meshes replace | about 0.75 |
+
+The composites are on both paths. At 10 figures, with only one or two cells to refresh a frame, the outline's six
+passes still cost about 0.4 ms. A smaller scratch target needed more rounds and was slower. That cost goes with the
+number of passes, not with the area they cover.
+
+- One `gl.clear` in place of three `clearBufferfv`: 2.94 against 3.26 ms and 2.84 against 3.26 ms at 40 standing. This
+  change is kept.
+- `invalidateFramebuffer` after the resolve and the rows: +1.3 to 1.5 ms. Dropped.
+- A clear without the scissor: slower. Dropped.
+- 2 samples instead of 4: 2.50 against 2.94 ms in one run, 3.22 against 2.84 ms in the next. No steady gain, so dropped.
+
+### JS time
+
+CPU ms inside `render()`, median: the same on both paths within 0.1 ms in every case above. The range is 0.18 to 0.47 ms
+raymarched and 0.18 to 0.56 ms with meshes. The switch allocates nothing per frame.
+
+### Cold start
+
+`--phase=cold --path=ray|mesh --salt=<n>` covers every creature in the mix and the hero. A new salt gives a cold shader
+source; the same salt again gives a warm one. Two cold runs were taken for each path. The table shows ms from the first
+ask.
+
+| Path       | Linked (files, parse, link) | First draws (warm-up) | First frame of 40 | Longest frame while loading |
+| ---------- | --------------------------: | --------------------: | ----------------: | --------------------------: |
+| raymarched |              1101, 1067 |            1390, 1335 |        1127, 1166 |                    23, 19 |
+| meshes     |              1930, 1833 |              291, 285 |          582, 488 |                  374, 180 |
+| warm: raymarched | 17, 17 | 4, 5 | 23, 20 | 17, 17 |
+| warm: meshes | 167, 133 | 4, 2 | 180, 47 | 31, 22 |
+
+Cold, the meshes are ready about 1 s sooner: 2.6 to 2.8 s against 3.6 s in all. Their longest frame while loading
+(0.2 to 0.4 s, parsing and uploading files) falls behind a loading screen. A page with the switch on still compiles a
+raymarched program for any figure drawn before its meshes are ready.
+
+### Download
+
+The files are fetched only with the switch on, and only an archetype's own. The sizes are the files in `apps/web/src/assets/models`, compressed with brotli at quality 11:
+
+- **Every figure:** 55 files, 4491 kB raw, 2736 kB brotli.
+- **A zone:** 802 to 1111 kB brotli. That is its own monsters with the figures every zone shows, through `zoneFigures`.
+- **The hero alone** (body, hair, kits, cloaks): 417 kB.
+- **The largest files:** `humanoid-hair.glb` 165 kB, `colossus.glb` 161 kB, `humanoid-kits.glb` 149 kB and
+  `bristlehog.glb` 99 kB (270 kB raw, 34 parts).
+
+The code is a chunk of its own, loaded with the first file.
+
+## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
+
+The outline's distance without the extra half px, the bow's bend and arrow, the string's level 0 at level 1, and no
+inner line on a grazed step
+([decisions.md](decisions.md#baked-figure-meshes-far-lines-the-drawn-bow-grazing-steps-issue-338-2026-12-03)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158, ANGLE Metal, on mains power; other agents' sessions were open
+(load average 5 to 12 during the bench).
+
+### A crowd
+
+**Method:** as for the outline (below): `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>`,
+medians of 8 rounds of the mesh figures off and on in one page, one run each, run one after another.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------: |
+|         1 |                          0.854 |  0.883 |                      8.892 |  8.655 |          6 |
+|        10 |                          1.842 |  1.892 |                      9.212 |  8.615 |         10 |
+|        40 |                          2.238 |  2.250 |                      9.740 |  8.992 |         12 |
+
+The machine was busier than for the outline's section (both paths are slower). The meshes' entity pass is within 0.01 to
+0.05 ms of raymarched (the outline's section: 0.04 to 0.32 ms more) and the whole frame 0.24 to 0.75 ms less. The string
+at level 0 adds 18 vertices to level 1 (6569 vertices in all); the grazing test is one more fetch on a seed's step.
+
+### The compare
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --subset=full --only=<cases>` (SwiftShader, no bars changed). New
+cases: `range-<idle|walk|attack>-<k0|k1|k4|k6|sproutling|blotmastiff>-d<15.5|24|42>` (the default camera is 15.5 m,
+the zoom 7 to 42) and `pose-draw-k3-a<1|5>-d<8|15.5|24|42>` (the bow's shot, action 5, near full pull; the `attack`
+pose is a melee swing). Pictures (raymarched | before | after): `docs/playtest/runs/mesh-look/`.
+
+| Case                           | Before: IoU, ΔE | After: IoU, ΔE | Note                                              |
+| ------------------------------ | --------------: | -------------: | ------------------------------------------------- |
+| turn-k6-a2-d24                 |     0.959, 12.0 |     0.966, 3.91 | the line as dark as raymarched (`far-24m.jpg`)    |
+| range-idle-k0-d42              |     0.964, 12.0 |     0.954, 3.62 | (`far-42m.jpg`)                                   |
+| pose-draw-k3-a1-d8             |     0.970, 1.22 |     0.984, 3.56 | the bend and the arrow; the arrow's ink is the ΔE |
+| pose-draw-k3-a5-d8             |     0.974, 1.31 |     0.988, 1.33 | (`bow-8m.jpg`)                                    |
+| pose-draw-k3-a1-d15.5          |     0.972, 9.17 |     0.983, 5.53 |                                                   |
+| pose-draw-k3-a5-d15.5          |               – |     0.987, 1.44 | with the string's level 0                         |
+| pose-draw-k3-a5-d24            |               – |     0.966, 3.52 | 7.24 with level 1's sliver, 5.83 in a run before |
+| pose-walk-blotmastiff          |     0.990, 1.38 |     0.988, 1.09 | the 2 px mark is gone (`blotmastiff.jpg`)         |
+| turn-k0-a0-d8                  |     0.988, 1.31 |     0.986, 1.47 | no line under the chin (`k0-chin.jpg`)            |
+| pose-walk-k6-a1                |               – |     0.976, 1.12 |                                                   |
+| creature-bristlehog-a0-d8      |     0.984, 5.75 |     0.980, 5.51 | **no** (ΔE): shape, not tint (below)              |
+
+**The range** (54 cases, before the grazing test and the string's level 0; IoU, SSIM, ΔE):
+
+| Distance | Standing                        | Walking                                     | Attacking                          | Pass  |
+| -------- | ------------------------------- | ------------------------------------------- | ---------------------------------- | ----- |
+| 15.5 m   | ΔE 0.6 to 3.1, IoU 0.986 up     | ΔE 2.4 to 3.5; kits 0, 1, 6 6.1 to 6.8      | ΔE 0.7 to 2.4; blotmastiff 5.7     | 14/18 |
+| 24 m     | ΔE 2.1 to 6.2, IoU 0.966 to 0.979 | ΔE 2.0 to 6.0, IoU 0.949 to 0.983         | ΔE 2.4 to 6.0, IoU 0.942 to 0.979  | 7/18  |
+| 42 m     | ΔE 2.8 to 6.0, IoU 0.942 to 0.970 | ΔE 3.1 to 8.2, IoU 0.937 to 0.968         | ΔE 3.5 to 4.9, IoU 0.932 to 0.975  | 1/18  |
+
+At 24 and 42 m the misses are mostly IoU: the mask takes the shadow too, and on a figure 30 to 70 px high a fraction
+of a pixel along the edge is a few per cent of the area. Side by side (`far-24m.jpg`, `far-42m.jpg`) they look alike.
+Walking at 15.5 m, kits 0, 1 and 6 differ in the scarf's and sleeves' sway (the rig's approximations). A rerun of 13 of
+them with the grazing test and the string's level 0 moved ΔE by −1.0 to +0.6.
+
+**The bristlehog's body** (region ΔE 5.75): ink off on the mesh path, ΔE 4.65; shading off on both, 5.27. Over the
+pixels body red in both pictures the means are (214, 72, 54) and (213, 72, 54). The region is the raymarched picture's
+colour bin, and about 330 of its 4460 pixels are spike, line or background in the mesh's: the bake's spikes are jagged
+and a little off. These numbers are from before #375 (since merged into this base with main), which changes the bristlehog;
+its re-bake goes with that.
+
 ## A long straight run (2026-12-03)
 
 The owner, on a phone: running straight for about 30 s, the hero stops for a moment and runs on. Causes and fix:

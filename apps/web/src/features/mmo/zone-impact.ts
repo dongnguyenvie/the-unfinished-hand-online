@@ -239,7 +239,8 @@ export class ZoneImpact {
       size,
       halfDm / 10,
       seconds,
-      rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
+      // The Colossus warns in its own chalk.
+      from?.archetype === 'colossus' ? from.colors[0] : rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
       dirX,
       dirZ,
       from,
