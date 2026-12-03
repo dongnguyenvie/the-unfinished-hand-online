@@ -43,7 +43,7 @@ function Confirm(props: {
   const now = e.branches.value;
   const level = e.level.value;
   const cost = needsSage(now, to) ? respecCost(level, RESPEC) : 0;
-  const back = pointsBack(BRANCHES, tree, e.tree.value, to, level);
+  const back = pointsBack(BRANCHES, tree, e.tree.value, now, to, level);
   const poor = e.gold.value < cost;
   const name = branchName(c, row);
   const swap = to.main === row && to.second >= 0 && to.second !== now.second;

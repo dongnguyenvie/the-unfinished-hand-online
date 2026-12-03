@@ -10,6 +10,7 @@
 //! on reuse.
 
 use rb_sim_world::zone::systems::allies;
+use rb_sim_world::zone::systems::movement::CAST_SLOW;
 use rb_sim_world::zone::systems::pets::PetState;
 use rb_sim_world::zone::systems::pets::{PET_SLOTS, POOL_PER_AVATAR, Pets};
 use rb_sim_world::zone::systems::pvp::NameColour;
@@ -136,7 +137,7 @@ pub mod zflags {
     pub const EXPIRING: u16 = GUARD;
     /// Stunned or frozen: the stick does nothing.
     pub const HELD: u16 = 1 << 13;
-    /// Walking slowed (casting).
+    /// Walking slowed to [`CAST_SLOW`] (casting). A cast made running is in `OwnerState` instead.
     pub const SLOWED: u16 = 1 << 14;
     /// Facing is locked (casting).
     pub const LOCK_YAW: u16 = 1 << 15;
@@ -675,7 +676,7 @@ impl ZoneFrame {
             if mv.held {
                 flags |= zflags::HELD;
             }
-            if mv.slow < 1.0 {
+            if mv.slow <= CAST_SLOW {
                 flags |= zflags::SLOWED;
             }
             if mv.lock_yaw {

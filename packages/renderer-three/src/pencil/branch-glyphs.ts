@@ -89,19 +89,22 @@ registerFx(
   `
 vec4 fx_fireline(vec2 uv, float life, float seed, vec4 col) {
   float kind = floor(vParams.y + 0.001), burns = fract(vParams.y + 0.001);
-  float len = max(vMore.y, 0.05);
-  vec2 p = vec2(uv.x, uv.y * len);
-  float aa = min(length(gPx2 * vec2(1.0, len)) * 0.8, 0.4);
+  // In half metres, so that a wide line has the same strokes farther apart.
+  float wide = max(vPosSize.w * 2.0, 0.05);
+  float len = max(vMore.y, 0.05) * wide;
+  vec2 p = vec2(uv.x * wide, uv.y * len);
+  float aa = min(length(gPx2 * vec2(wide, len)) * 0.8, 0.4);
   float flick = floor(uTime * 8.0);
   float ends = smoothstep(0.0, 0.3, len - abs(p.y));
   // What has burned down: cells of it go out one by one.
   float cell = floor(p.y * 1.4 + seed * 7.0);
   float alight = step(hash12(vec2(cell, seed * 31.0)), burns * 1.15);
   float wob = 0.08 * sin(p.y * 2.3 + seed * 20.0) + 0.04 * sin(p.y * 6.1 + flick);
-  float x = abs(p.x + wob);
+  // 1 at the border of the quad, whatever its width.
+  float x = abs(p.x + wob) + 1.0 - wide;
   // Charcoal laid on in long strokes, thinner to the sides.
   float strokes = 0.5 + 0.5 * sin(p.x * 23.0 + 2.2 * sin(p.y * 1.3 + seed * 9.0));
-  float soot = (1.0 - smoothstep(0.34, 0.68, x)) * (kind > 0.5 && kind < 1.5 ? 0.5 : 0.8);
+  float soot = (1.0 - smoothstep(0.34, 0.68, x)) * (kind > 0.5 && kind < 1.5 ? 0.5 : 0.8) / max(wide, 1.0);
   vec4 c = mark(vec3(0.17, 0.12, 0.11), soot * mix(0.55, 1.0, strokes) * ends);
   // The glowing seam down the middle, broken where it has burned out; a stranger's is cold to the eye.
   float seam = 1.0 - smoothstep(0.10, 0.10 + aa, abs(p.x + wob * 2.2) - 0.05 * sin(p.y * 4.0 + flick * 1.7));
@@ -112,8 +115,8 @@ vec4 fx_fireline(vec2 uv, float life, float seed, vec4 col) {
   if (kind > 1.5) {
     ink = vec3(0.42, 0.06, 0.05);
     edge = 1.0 - smoothstep(0.1 - aa, 0.1 + aa, abs(x - 0.84));
-    vec2 q = vec2(p.x, (fract(p.y * 0.42) - 0.5) / 0.42);
-    float cross_ = min(abs(q.x - q.y), abs(q.x + q.y)) * 0.7071;
+    vec2 q = vec2(p.x / wide, (fract(p.y * 0.42 / wide) - 0.5) / 0.42);
+    float cross_ = min(abs(q.x - q.y), abs(q.x + q.y)) * 0.7071 * wide;
     edge = max(edge, (1.0 - smoothstep(0.09 - aa, 0.09 + aa, cross_)) * step(max(abs(q.x), abs(q.y)), 0.66));
   } else if (kind > 0.5) {
     edge = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(x - 0.82))) * step(0.5, fract(p.y * 0.45 + seed)) * 0.75;

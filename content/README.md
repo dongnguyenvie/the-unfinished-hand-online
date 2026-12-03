@@ -121,7 +121,7 @@ or `resource_full` (format 33: the resource at its max, which a fill with `overf
 ### Class branches
 
 `branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
-rows there works without any of this, and all shipped classes are such.
+rows there works without any of this; the Warden has them, the other classes do not.
 
 ```json
 {
@@ -251,11 +251,11 @@ foe that has the status keeps the stronger of the two.
 **On players** (format 40, [mmo.md §15.13](../docs/specs/mmo.md)): a skill is damage only on another player, until its
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
-`taunt` and `freeze` never do. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
+`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
 `pvp.json` is `{ dot, payout, halve_healing }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
-**Class branch mechanics** (format 42, [mmo.md §15.14](../docs/specs/mmo.md)). No shipped row uses them. A share is 0 to 1,
+**Class branch mechanics** (format 42, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
 times are seconds, and every `coef…` is raised by ranks. Any of them may be changed by a `param` effect of a fork, passive or key.
 
 | Mechanic                                                      | Parameter                                    | Meaning                                                                                                                                                              |
@@ -303,10 +303,26 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `barrierLeft`                                | beside `spendBarrier`: the share of the Barrier that stays                                                                                                           |
 |                                                               | `slowEvery`                                  | only every that many casts slow                                                                                                                                      |
 |                                                               | `zoneDur`, `zoneSlow`                        | now also on a `melee`: the ground it reached slows                                                                                                                   |
+| Ally effects (P10, format 43)                                 | `wordMend`, `wordStrike`                     | on an `inscribe`: mends party members on the Word when read (`coefWord * wordMend`, at most 2 Words per reading per person), and strikes foes at `wordStrike` (1)    |
+|                                                               | `wordCycle`                                  | `1` on an `inscribe` without a fixed `word`: writes Night, Fire and Iron in turn                                                                                     |
+|                                                               | `leastLife`                                  | metres on a `self` `barrier`, `heal` or `buff`: targets the living party member within this reach with the least life share, or the caster if alone                  |
 
 The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
-do not lapse) and `tallyMove` (the entry of a foe that dies moves to the nearest within this) are for key passives.
+do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
+full value), `readReach` (reading Words reaches only within this many metres) and `wordCycle` (`inscribe` Words cycle Night, Fire and
+Iron) are for passives and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`.
+
+**Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
+just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),
+and faces its aim. On a skill it is a number: `"cast_run": 0.85`. On a status it is `"cast_run": { "share": 1, "tag": "ranged" }`: whoever
+holds it casts every skill with `tag` (any skill without one) at that share. The highest share counts, read when the cast starts.
+
+A status may also pay by the metre (format 43): `"stride": { "every": 8, "max": 4, "cast": "quickshot" }` looses a free shot of that
+`projectile` skill at the nearest foe within its range each 8 m the holder runs, 4 times at most (a stretch with no foe in range is
+not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "duration": 10 } }` gives a stack of that status. Dashes
+and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
+`more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

@@ -1,12 +1,11 @@
 //! The mechanics of the Warden's branches (`docs/specs/mmo.md` §15.14, issue #403) on a fixture: the
-//! shipped content with the Warden's rows changed as the branches will have them, and their five new
-//! skills. The shipped content itself has none of it, and its Warden plays as before
-//! (`warden_tests`).
+//! shipped content with the rows of the Warden set to numbers of the tests' own, so a balance change
+//! does not move them. `warden_tests` has the shipped rows.
 
 use std::sync::OnceLock;
 
 use allocation_counter::measure;
-use rb_sim_content::combat::{Behavior, ResourceRule, SkillDef, Targeting};
+use rb_sim_content::combat::{Behavior, SkillDef, Targeting};
 use rb_sim_content::common::{Element, MonsterRank, SkillCategory};
 use rb_sim_content::ids::{ParamId, SkillId};
 use rb_sim_content::{ContentDb, Table};
@@ -39,9 +38,11 @@ fn fixture() -> &'static ContentDb {
         const DEBT: [(&str, f32); 3] = [("tallyMax", 10.0), ("tallyLife", 6.0), ("tallyGrow", 2.0)];
         const CASH: [(&str, f32); 3] = [("coefCash", 0.4), ("cashGen", 3.0), ("cashGenMax", 30.0)];
         let find = |key: &str| old.skills.find(key).expect(key);
+        // The row of a new skill, from that of an old one and with the test's own numbers.
         let like = |from: &str, key: &str| {
             let mut s = old.skills.rows()[find(from)].clone();
             s.key = key.to_owned();
+            s.branch = old.skills.rows()[find(key)].branch;
             s
         };
 
@@ -52,7 +53,7 @@ fn fixture() -> &'static ContentDb {
             &mut cut,
             &[("coef", 0.5), ("hits", 2.0), ("tally", 1.0)],
         );
-        rows.push(cut);
+        rows[find("debt_cut")] = cut;
         let mut call = like("charge", "call_in");
         set(old, &mut call, &DEBT);
         set(old, &mut call, &CASH);
@@ -67,7 +68,7 @@ fn fixture() -> &'static ContentDb {
                 ("taunt", 0.0),
             ],
         );
-        rows.push(call);
+        rows[find("call_in")] = call;
         let mut page = like("reaping", "page_ripper");
         page.category = SkillCategory::Ultimate;
         set(old, &mut page, &CASH);
@@ -85,7 +86,7 @@ fn fixture() -> &'static ContentDb {
                 ("bleed", 0.0),
             ],
         );
-        rows.push(page);
+        rows[find("page_ripper")] = page;
         let mut take = like("charge", "take_fire");
         set(
             old,
@@ -98,7 +99,7 @@ fn fixture() -> &'static ContentDb {
                 ("taunt", 0.0),
             ],
         );
-        rows.push(take);
+        rows[find("take_fire")] = take;
         let mut door = like("ironhide", "keep_door");
         door.behavior = Behavior::Brace;
         door.targeting = Targeting::Direction;
@@ -122,9 +123,10 @@ fn fixture() -> &'static ContentDb {
                 ("soakMax", 0.6),
             ],
         );
-        rows.push(door);
+        rows[find("keep_door")] = door;
         // A cord across the way (Trip Cord, Frost Rule) and a point (a rod): the `place` behaviour.
-        let mut cord = like("earthsplitter", "cord");
+        let mut cord = rows[find("earthsplitter")].clone();
+        cord.key = "cord".to_owned();
         cord.behavior = Behavior::Place;
         cord.params.0.clear();
         set(
@@ -208,13 +210,6 @@ fn fixture() -> &'static ContentDb {
             s.players = s.targeting != Targeting::Own || s.behavior == Behavior::Zone;
         }
         new.skills = Table::new(rows);
-        let warden = new.skills.rows()[whirl].class;
-        let mut classes = new.classes.rows().to_vec();
-        classes[warden.index()]
-            .resource
-            .rules
-            .push(ResourceRule::OnSoak { per_pct: 0.6 });
-        new.classes = Table::new(classes);
         new
     })
 }

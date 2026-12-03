@@ -38,29 +38,39 @@ export default {
       return;
     }
     let p;
-    const learn = async (keys, who = p) => {
-      for (const k of keys) {
+    /** A Ledger who borrows Pyre Line from the Oath. */
+    const ledgerWithFire = async (who) => {
+      await who.dbg((d) => d.stores().economy.chooseBranches({ main: 1, second: 2 }));
+      await sleep(600);
+      for (const k of ['debt_cut', 'debt_cut', 'debt_cut', 'debt_cut', 'reaping', 'whirl', 'call_in', 'pyreline']) {
         await who.dbg((d, n) => d.stores().economy.learnSkill(n), node(k));
-        await sleep(160);
+        await sleep(200);
       }
+    };
+    /** A finished level 60 Warden of `name` (the debug kit's builds), without gear. */
+    const build = async (name, who = p) => {
+      await c.debug.op(who.id, 'build', { build: name });
+      await sleep(900);
     };
     const bar = async (slot, key, who = p) => {
       await who.dbg((d, [s, id]) => d.stores().economy.setBar(s, id), [slot, row(key)]);
       await sleep(220);
     };
-    /** Everything before the ultimates, in the order the tree opens. */
-    const BASE = [
-      'strike',
-      'debt_cut',
-      'cinderstroke',
-      'cleave',
-      'whirl',
-      'reaping',
-      'pyreline',
-      'ironhide',
-      'keep_door',
-    ];
-    BASE.push('charge', 'call_in', 'take_fire', 'leap', 'brand', 'hauling', 'earthsplitter');
+    /** Room on the bar for what comes: builders of slot 0 on the target until the Resolve is there. */
+    const fill = async (least, who = p) => {
+      for (let i = 0; i < 16 && (await who.snap()).hud.mana < least; i++) {
+        if (who === p) {
+          // The last one may have fallen.
+          const at = await p.probe();
+          const far = (e) => (e.x - at.x) ** 2 + (e.z - at.z) ** 2;
+          const near = at.mobs.filter((e) => e.kind === 'monster' && far(e) < 64).sort((a, b) => far(a) - far(b))[0];
+          if (near) await p.target(near.slot);
+        }
+        await who.cast(0);
+        await sleep(620);
+      }
+      await c.debug.op(who.id, 'clearCooldowns');
+    };
     const ready = () => c.debug.op(p.id, 'clearCooldowns');
     const home = async () => {
       await c.debug.op(p.id, 'teleport', AT);
@@ -77,6 +87,20 @@ export default {
       [AT.x, AT.z] = FIELDS[field++ % FIELDS.length];
       await home();
       await sleep(600);
+    };
+    /**
+     * The build `name` with a full bar, on clean ground. The Wall fills it: the key passives of the other two take what
+     * their builders give.
+     */
+    const charged = async (name) => {
+      [AT.x, AT.z] = [60, -160];
+      await home();
+      await sleep(600);
+      await mob(1.6, 0, { rank: 2 });
+      await build('warden-wall');
+      await fill(95);
+      await build(name);
+      await next();
     };
     /** Frames of `act` at `times` (ms after it began), as files of the report. */
     const film = async (name, times, act, who = p) => {
@@ -133,7 +157,7 @@ export default {
     await c.step('A level 60 Warden in god mode on open ground', async () => {
       p = await hero('Aria');
       await c.debug.op(p.id, 'god', { on: true });
-      await learn([...BASE, 'page_ripper']);
+      await build('warden-ledger');
       await next();
       return `${SCREEN.width}x${SCREEN.height}, meshfigs ${MESH ?? 'default'}`;
     });
@@ -155,7 +179,7 @@ export default {
     });
 
     await c.step('Debt: six debtors, then a wide collection', async () => {
-      await next();
+      await charged('warden-ledger');
       await bar(1, 'whirl');
       await bar(2, 'reaping');
       for (let i = 0; i < 5; i++) await mob(1.6 * Math.cos(i * 1.25), 1.6 * Math.sin(i * 1.25));
@@ -165,7 +189,16 @@ export default {
         await sleep(450);
       }
       await cast(1);
-      await sleep(2300);
+      await sleep(1500);
+      // A second tap ends it: it would eat what the strokes give.
+      await cast(1);
+      await sleep(400);
+      for (let i = 0; i < 2; i++) {
+        await ready();
+        await cast(0);
+        await sleep(450);
+      }
+      await ready();
       const a = await film('debtors', [200], () => sleep(50));
       const b = await film('reaping', [250, 400, 550, 750], () => cast(2));
       return `${a}, ${b}`;
@@ -213,7 +246,7 @@ export default {
     });
 
     await c.step('Fire lines: drawn, crossed, dragged over, burning down', async () => {
-      await next();
+      await charged('warden-cinder');
       await bar(0, 'cinderstroke');
       await bar(1, 'pyreline');
       await bar(2, 'hauling');
@@ -233,7 +266,7 @@ export default {
     });
 
     await c.step('Take Up the Fire, and large waves; the brand and small ones', async () => {
-      await next();
+      await charged('warden-cinder');
       await bar(2, 'take_fire');
       const m = await mob(7, 0, { rank: 2 });
       await p.target(m.slot);
@@ -260,10 +293,13 @@ export default {
 
     await c.step('Keep the Door: the free time, held, and its shove', async () => {
       await next();
+      await build('warden-wall');
       await bar(1, 'keep_door');
       await c.debug.op(p.id, 'god', { on: false });
-      for (let i = 0; i < 4; i++) await mob(2.2, i - 1.5, { level: 40 });
-      await ready();
+      const foes = [];
+      for (let i = 0; i < 4; i++) foes.push(await mob(2.2, i - 1.5, { level: 40 }));
+      await p.target(foes[1].slot);
+      await fill(60);
       const a = await film('door', [120, 500, 1100, 1900, 2450, 2600, 2750, 2950], () => cast(1));
       await c.debug.op(p.id, 'god', { on: true });
       return a;
@@ -271,11 +307,10 @@ export default {
 
     await c.step('Keep the Door: a telegraphed blow caught in the free time', async () => {
       await next();
-      await learn(['strike', 'cleave', 'whirl', 'reaping', 'cinderstroke', 'pyreline']);
+      await build('warden-wall');
       await bar(1, 'keep_door');
-      await bar(2, 'pyreline');
       await c.debug.op(p.id, 'god', { on: false });
-      const foe = await mob(1.8, 0, { monster: 'cragling', rank: 1, level: 30 });
+      const foe = await mob(1.8, 0, { monster: 'cragling', rank: 2, level: 30 });
       await p.target(foe.slot);
       await ready();
       const files = [];
@@ -291,8 +326,10 @@ export default {
           if (m && m.action >= 3) break;
           // What a catch gives back shows only on a bar that is not full.
           if (!full && (await p.snap()).hud.mana > 65) {
-            await cast(2);
-            await sleep(300);
+            // Holding the door is what spends it here.
+            await ready();
+            await cast(1);
+            await sleep(2700);
             await ready();
           }
           await sleep(25);
@@ -318,9 +355,8 @@ export default {
 
     await c.step('Two players in a duel: Debt and a fire line as the other one sees them', async ({ shot }) => {
       const q = await hero('Bryn');
-      await learn(['strike', 'debt_cut', 'cinderstroke', 'cleave', 'whirl', 'reaping', 'pyreline'], q);
+      await ledgerWithFire(q);
       await bar(0, 'debt_cut', q);
-      await bar(1, 'pyreline', q);
       await c.debug.op(p.id, 'god', { on: false });
       await c.debug.op(p.id, 'teleport', { x: GROUND.x, z: GROUND.z });
       await c.debug.op(q.id, 'teleport', { x: GROUND.x + 2, z: GROUND.z });
@@ -340,6 +376,9 @@ export default {
       }
       await shot(q, 'writer');
       const a = await film('victim', [100], () => sleep(50));
+      await bar(1, 'pyreline', q);
+      await c.debug.op(q.id, 'clearCooldowns');
+      await fill(45, q);
       const b = await film('enemy-line', [500, 900], () => q.cast(1));
       await q.close();
       return `${a}, ${b}`;
@@ -378,7 +417,7 @@ export default {
 
     await c.step('Avalanche, and the icons of the skill panel', async ({ shot }) => {
       const q = await hero('Corin');
-      await learn([...BASE, 'avalanche'], q);
+      await build('warden-cinder', q);
       await bar(0, 'avalanche', q);
       await c.debug.op(q.id, 'teleport', { x: -100, z: -64 });
       await sleep(1200);
@@ -388,6 +427,9 @@ export default {
       await q.openPanel('skills');
       await sleep(600);
       await shot(q, 'skill-panel');
+      await q.page.locator('[data-testid=panel-skills] [data-tab=branch]').click();
+      await sleep(400);
+      await shot(q, 'branches');
       await q.close();
       return a;
     });

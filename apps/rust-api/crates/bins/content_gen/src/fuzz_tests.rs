@@ -673,45 +673,18 @@ fn a_dialogue_may_start_another_that_does_not_lead_back() {
 // ---------------------------------------------------------------------------------------------
 // Class branches (docs/content/class-branches.md)
 
-/// The shipped content with three made-up Warden branches, as a class release writes them.
+/// The files the branches of a class are written in, as shipped (the Warden's three).
 fn branched(s: &Sources) -> BTreeMap<&'static str, Value> {
-    let of = |key: &str| match key {
-        "bash" | "shieldwall" | "laststand" | "unbroken" | "shieldarm" => "wall",
-        "whirl" | "reaping" | "bloodrage" | "wrath" => "debt",
-        "cinderstroke" | "pyreline" | "avalanche" | "cinderoath" => "cinder",
-        _ => "",
-    };
-    let mut files = BTreeMap::new();
-    for file in ["skills.json", "passives.json", "key_passives.json"] {
-        let mut doc = s.json(file);
-        for row in doc.as_array_mut().unwrap() {
-            let branch = of(row["id"].as_str().unwrap());
-            if !branch.is_empty() {
-                row["branch"] = json!(branch);
-            }
-        }
-        files.insert(file, doc);
-    }
-    let row = |id: &str, basic: &str, first: &str| json!({ "id": id, "class": "warden", "basic": basic, "first": first });
-    let mut cinder = row("cinder", "cinderstroke", "pyreline");
-    cinder["resource_rules"] = json!([{ "on_hurt": { "per_pct": 0.6 } }]);
-    files.insert(
+    [
+        "skills.json",
+        "passives.json",
+        "key_passives.json",
         "branches.json",
-        // A basic of the trunk serves a branch too.
-        json!([
-            row("wall", "bash", "shieldwall"),
-            row("debt", "strike", "whirl"),
-            cinder
-        ]),
-    );
-    let mut text = s.json("text/en.json");
-    for b in ["wall", "debt", "cinder"] {
-        text[format!("branch.{b}.name")] = json!("A branch");
-        text[format!("branch.{b}.line")] = json!("What it plays like.");
-    }
-    text["branch.cinder.rule"] = json!("How its resource fills.");
-    files.insert("text/en.json", text);
-    files
+        "text/en.json",
+    ]
+    .into_iter()
+    .map(|file| (file, s.json(file)))
+    .collect()
 }
 
 #[test]
@@ -763,10 +736,13 @@ fn a_class_with_three_branches_compiles_and_broken_ones_are_refused() {
     );
     let spark = |d: &mut Value| row(d, "spark")["branch"] = json!("wall");
     refused("skills.json", &spark, "is of another class");
-    let cleave = |d: &mut Value| row(d, "cleave")["branch"] = json!("debt");
+    let cleave = |d: &mut Value| row(d, "cleave")["branch"] = json!("debt_ledger");
     refused("skills.json", &cleave, "are of the trunk");
     let trunk = |d: &mut Value| {
-        row(d, "wrath").as_object_mut().unwrap().remove("branch");
+        row(d, "bloodrage")
+            .as_object_mut()
+            .unwrap()
+            .remove("branch");
     };
     refused("key_passives.json", &trunk, "names its `branch`");
     let fourth = |d: &mut Value| {
@@ -776,7 +752,11 @@ fn a_class_with_three_branches_compiles_and_broken_ones_are_refused() {
     };
     refused(b, &fourth, "has 4 branches: none or 3");
     let wordless = |d: &mut Value| {
-        d.as_object_mut().unwrap().remove("branch.cinder.rule");
+        d.as_object_mut().unwrap().remove("branch.cinder_oath.rule");
     };
-    refused("text/en.json", &wordless, "missing `branch.cinder.rule`");
+    refused(
+        "text/en.json",
+        &wordless,
+        "missing `branch.cinder_oath.rule`",
+    );
 }

@@ -4,9 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built"). No class has branches in the shipped content:
-[classes.md](classes.md) is how the six classes play today. Every number in the class sections is a first guess, until the
-class DPS test has one rotation per branch and a table for fights between players exists.
+**State:** the branch layer is built (below, "The branch layer as built") and the **Warden** has its three branches in the
+game ("The Warden as built"). The other classes have none yet: [classes.md](classes.md) is how they play today. Every number
+in their sections is a first guess, until `class_dps` has a rotation for each branch; the Warden's are in
+[balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -166,6 +167,28 @@ named only where a build depends on it. The quoted lines are the ones on the cho
 - **Weakness:** bosses cannot be dragged, so the Warden must move *them* by moving itself; open fields with ranged foes.
 
 **Skills:** 17 old, none cut, 5 new = 22. **Keys:** `wrath` (Hearth's Wrath) is cut.
+
+### The Warden as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Shield Wall, Reaping and Pyre Line. Reaping, not Whirl, so that a Warden below 15
+  can write Debt and collect it.
+- **Reaping** has a cooldown of 4 s. Without one it would be cast whenever it is affordable, and there would be nothing to wait for.
+- **Cinder Stroke** reaches 2.2 paces like the other basics, not 2.6. It walks less with the longer reach, and the branch is at the top of the band for packs without it.
+- **Shield Bash** gives 10 Resolve and no longer stops missiles; Keep the Door does.
+- **Fork figures:** Fault Line is a lane of 9 paces with 20 % more damage in place of the burst. Chalk Counter is 20 % more for each
+  tenth of life soaked, up to 60 % of life. Three Pyres is three lines of 5 paces whose waves deal 30 % less. Close Ranks drags
+  12 paces instead of 6. Undertow pulls everybody in the whirl, Wide Threshold shelters from all sides and Torn Margin is a circle.
+- **Enhancements** use parameters that exist: Taunted foes deal 10 % less to the basher (Bash), cracked ground that slows
+  (Earthsplitter), a shorter cooldown (Keep the Door), one more Debt on a new debtor (Write It Down), haste (Whirl, Call It In),
+  life for each foe struck (Reaping), Resolve for a cast (Page-Ripper, Take Up the Fire), burning ground (Avalanche).
+- **Passives:** two small new ones a branch. Wall: Fresh Mortar, Chalk Dust. Ledger: Long Memory, Swift Collector. Cinder: Long Hearth,
+  Stoked Coals. Bloodletter is for core skills and the Debt they collect, Open Veins is now Slow Embers of the Cinder Oath.
+- **Players:** 17 skills have `players: true`, Shield Wall has not: a `barrier` reaches no player, so its slam hits monsters only.
+  One blow or payout of such a skill takes at most 40 % of a player's life ([mmo.md §15.13](../specs/mmo.md)).
+- **Old saves:** the Warden's tree version is 7. Every skill point comes back once, the bar keeps what is still learned, and
+  from level 15 the skill panel asks for the choice.
 
 ## Emberwright — Hỏa Sư (Heat / Nhiệt Lượng)
 
@@ -472,8 +495,8 @@ named only where a build depends on it. The quoted lines are the ones on the cho
 
 ## Mechanics the skills need
 
-P1 to P4 and P6 are built, the last three for the Warden and without content that uses them ([mmo.md §15.14](../specs/mmo.md)); the relay
-of P4 and the burst on break of P6 are not. The others come with the first class that uses them.
+P1 to P4 and P6 are built, and the Warden uses them ([mmo.md §15.14](../specs/mmo.md)); the relay of P4 and the burst on break
+of P6 are not. The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |
 | --- | --- | --- | --- |
@@ -492,5 +515,6 @@ of P4 and the burst on break of P6 are not. The others come with the first class
 
 **Already there, no new mechanic:** `mirage`, Tandem, `spread`, exclusive ultimates, free casts, element conversion, `charges`, `drag`, `rewind`.
 
-The class DPS test (`class_dps`) plays one rotation per class today. It needs one per branch, and a first table of fights
-between players.
+The class DPS test (`class_dps`) and the table of fights between players (`class_pvp`) play one rotation for each branch of the
+Warden, and one for each other class ([balance.md](balance.md)). A class that gets its branches adds its three to
+`tests/class_plans/mod.rs`.

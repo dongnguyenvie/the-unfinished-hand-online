@@ -14,6 +14,7 @@ use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::Inventory;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
+use rb_sim_world::zone::systems::tally::Debtor;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
     CastRequest, InputFrame, MonsterRef, TONIC_COOLDOWN, TONIC_HEAL, TONIC_MEND,
@@ -107,6 +108,7 @@ fn sheet_for(skill: &str) -> (CharacterSheet, u8) {
         );
     }
     let basic = db().classes.get(class.index()).unwrap().start[0];
+    sheet.branches.main = def.branch;
     sheet.bar = [None; BAR_SIZE];
     sheet.bar[0] = Some(basic);
     if def.tags.contains(&rb_sim_content::common::SkillTag::Basic) {
@@ -159,6 +161,8 @@ impl Arena {
         let (x, z) = open_ground();
         let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
         let a = w.join_avatar(&sheet, x, z).unwrap();
+        // The tree as it is: joining would leave a class with branches only what its choice opens.
+        w.set_sheet(a, &sheet);
         let mut arena = Arena { w, a, slot, x, z };
         arena.top_up();
         arena
@@ -274,6 +278,13 @@ impl Arena {
         let log = self.run(seconds);
         assert!(log.casts >= 1, "the skill was not cast: {log:?}");
         log
+    }
+
+    /// The Debt `m` has with the avatar.
+    fn owed(&self, m: MonsterRef) -> u8 {
+        let mut all = self.w.tally(self.a);
+        all.find(|e| e.who == Debtor::Monster(m))
+            .map_or(0, |e| e.count)
     }
 
     fn me(&self, status: &str) -> bool {
@@ -975,11 +986,14 @@ fn cast_watching(t: &mut Arena, m: MonsterRef, dx: f32, statuses: &[&str]) -> (L
 }
 
 #[test]
-fn warden_strikes_gash_fork_opens_a_bleed() {
+fn warden_strikes_pommel_fork_slows_with_the_third() {
     let mut t = Arena::with("strike", "strike:a");
     let m = t.foe(1.4, 0.0);
-    t.cast(Some(m), 1.4, 0.0);
-    assert!(t.sees(m, "bleed", 1.0));
+    t.send(ZoneCommandKind::Target {
+        target: Some(m),
+        pursue: true,
+    });
+    assert!(t.sees(m, "slow", 4.0));
 }
 
 #[test]
@@ -988,14 +1002,73 @@ fn warden_cinderstroke_burns() {
 }
 
 #[test]
-fn warden_reaping_cuts_all_around_and_bleeds() {
+fn warden_reaping_collects_the_debt_in_its_arc() {
     let mut t = Arena::new("reaping");
-    let ring = [t.foe(2.0, 0.0), t.foe(-2.0, 0.0), t.foe(0.0, 2.0)];
-    let (log, seen) = cast_watching(&mut t, ring[0], 2.0, &["bleed"]);
-    for m in ring {
+    let front = [t.foe(2.0, 0.0), t.foe(2.0, 1.2)];
+    let behind = t.foe(-2.0, 0.0);
+    let log = t.cast_and_run(None, 2.0, 0.0, 0.5);
+    for m in front {
         assert!(log.hits_on(m) >= 1, "{log:?}");
     }
-    assert!(seen[0]);
+    assert_eq!(log.hits_on(behind), 0);
+    assert!(t.cooldown("reaping") > 3.0);
+}
+
+#[test]
+fn warden_debt_cut_writes_two_and_builds_resolve() {
+    let mut t = Arena::new("debt_cut");
+    let m = t.foe(1.4, 0.0);
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    let log = t.cast_and_run(Some(m), 1.4, 0.0, 0.4);
+    assert!(log.hits_on(m) >= 2, "{log:?}");
+    assert!(t.owed(m) >= 2 && t.resource() > 0.0);
+}
+
+#[test]
+fn warden_call_in_dashes_through_a_debtor() {
+    let mut t = Arena::new("call_in");
+    let m = t.foe(3.0, 0.2);
+    let log = t.cast_and_run(None, 8.0, 0.0, 0.6);
+    assert!(t.moved() > 5.0, "moved {}", t.moved());
+    assert_eq!(log.hits_on(m), 1);
+}
+
+#[test]
+fn warden_page_ripper_tears_a_long_cone() {
+    let mut t = Arena::new("page_ripper");
+    let cone = [t.foe(3.0, 0.0), t.foe(8.0, 0.5)];
+    let aside = t.foe(0.0, 4.0);
+    let log = t.cast_and_run(None, 8.0, 0.0, 0.6);
+    for m in cone {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+    assert_eq!(log.hits_on(aside), 0);
+    assert!(t.cooldown("page_ripper") > 40.0);
+}
+
+#[test]
+fn warden_take_fire_puts_out_the_lines_it_touches() {
+    let mut t = Arena::new("pyreline");
+    t.cast_and_run(None, 6.0, 0.0, 0.8);
+    assert_eq!(t.w.placed(t.a).count(), 1);
+    let mut sheet = t.w.avatars().sheet[t.i()];
+    sheet.bar[1] = Some(skill_id("take_fire"));
+    t.w.set_sheet(t.a, &sheet);
+    t.cast_and_run(None, 6.0, 0.0, 0.6);
+    assert_eq!(t.w.placed(t.a).count(), 0);
+    assert!(t.moved() > 5.0, "moved {}", t.moved());
+}
+
+#[test]
+fn warden_keep_door_braces_and_shoves() {
+    let mut t = Arena::new("keep_door");
+    let m = t.foe(1.4, 0.0);
+    t.cast(Some(m), 1.4, 0.0);
+    let early = t.run(1.2);
+    assert_eq!(early.hits_on(m), 0, "it only holds: {early:?}");
+    let late = t.run(2.0);
+    assert!(late.hits_on(m) >= 1, "{late:?}");
+    assert!(t.cooldown("keep_door") > 5.0);
 }
 
 #[test]
@@ -1065,13 +1138,12 @@ fn warden_shieldwall_covers_the_party_and_holds_fast() {
 #[test]
 fn warden_hauling_drags_its_foes_in() {
     let mut t = Arena::new("hauling");
-    let m = t.foe(6.0, 3.0);
-    let log = t.cast_and_run(None, 6.0, 0.0, 2.8);
+    let m = t.foe(7.0, 1.0);
+    let log = t.cast_and_run(None, 6.0, 0.0, 0.9);
     let p = t.w.monsters().pos[m.slot as usize];
-    let off = sqrt(len2(p.x - (t.x + 6.0), p.z - t.z));
-    assert!(off < 2.5, "pulled to {off}");
-    assert!(log.hits_on(m) >= 2, "{log:?}");
-    assert!(t.w.skills().areas().is_empty());
+    let off = sqrt(len2(p.x - t.x, p.z - t.z));
+    assert!(off < 3.5, "dragged to {off}");
+    assert!(log.hits_on(m) >= 1, "{log:?}");
 }
 
 #[test]
@@ -2116,7 +2188,8 @@ fn brawl(seed: u64, loadout: usize) -> ZoneWorld {
             }
         }
         let (s, c) = sin_cos(i as f32 * 0.4);
-        w.join_avatar(&sheet, x + c * 3.0, z + s * 3.0).unwrap();
+        let a = w.join_avatar(&sheet, x + c * 3.0, z + s * 3.0).unwrap();
+        w.set_sheet(a, &sheet);
     }
     spawn_wave(&mut w);
     w
@@ -2195,8 +2268,8 @@ fn the_brawl_is_deterministic() {
 fn casting_every_skill_does_not_allocate() {
     let mut cast = vec![false; db().skills.len()];
     let (mut shots, mut areas, mut blasts, mut pending) = (0, 0, 0, 0);
-    // Four adjoining blocks of `BAR_SIZE - 1` cover the longest skill list.
-    for loadout in 0..4 {
+    // Five adjoining blocks of `BAR_SIZE - 1` cover the longest skill list (the Warden's 22).
+    for loadout in 0..5 {
         let mut w = brawl(9, loadout);
         let info = measure(|| {
             for t in 0..2400 {

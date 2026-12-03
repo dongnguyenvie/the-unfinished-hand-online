@@ -92,6 +92,9 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
         DebugOpDto::ClearCooldowns => DebugOp::ClearCooldowns,
         DebugOpDto::God { on } => DebugOp::God { on: *on },
         DebugOpDto::Reset => DebugOp::Reset,
+        DebugOpDto::Build { build } => DebugOp::Build {
+            build: name(build)?,
+        },
         DebugOpDto::Warp { ms } => DebugOp::Warp { ms: *ms },
         DebugOpDto::Heal => DebugOp::Heal,
         DebugOpDto::ClearDrops => DebugOp::ClearDrops,

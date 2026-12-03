@@ -936,7 +936,7 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   call_in: {
     wind: { stamps: [line('underline', 3, 0.5, 0.3, RED)] },
     release: {
-      stamps: [line('lane', 9, 0.75, 0.4, RED), more(line('strike', 9, 0.13, 0.55, RED), { t: 60 })],
+      stamps: [line('lane', 8, 0.75, 0.4, RED), more(line('strike', 8, 0.13, 0.55, RED), { t: 60 })],
       scatter: scatter('bit', 'line', 6, WHITE, 0.4, 1.8, 0.8, 4, 0.12, 0.6),
     },
     onHit: { stamps: [redRule] },
@@ -964,7 +964,7 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   },
   take_fire: {
     release: {
-      stamps: [line('lane', 9, 0.6, 0.45, FLAME), more(under('ring', 1.6, 0.45, FLAME), { grow: -1.6 })],
+      stamps: [line('lane', 8, 0.6, 0.45, FLAME), more(under('ring', 1.6, 0.45, FLAME), { grow: -1.6 })],
       scatter: flakes('self', 5, ASH),
     },
   },

@@ -24,7 +24,7 @@ export class SlotCooldowns {
       const left = on > tick ? on - tick : 0;
       if (this.skill[i] !== skill) {
         this.skill[i] = skill;
-        const base = i >= 4 ? TONIC_S : (story.SKILLS[skill]?.params['cooldown'] ?? 0);
+        const base = i >= 6 ? TONIC_S : (story.SKILLS[skill]?.params['cooldown'] ?? 0);
         this.total[i] = Math.max(left, base * tickHz);
         this.cooling[i] = 0;
       } else if (left > 0 && on > (this.readyOn[i] as number) + 1) {

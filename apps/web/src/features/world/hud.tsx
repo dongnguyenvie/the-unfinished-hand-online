@@ -265,9 +265,11 @@ function Hotbar({ act, bar }: { act: HudActions; bar?: ComponentChildren }) {
       <Slot i={1} act={act} />
       <Slot i={2} act={act} />
       <Slot i={3} act={act} />
-      <div class="sep" />
       <Slot i={4} act={act} />
       <Slot i={5} act={act} />
+      <div class="sep" />
+      <Slot i={6} act={act} />
+      <Slot i={7} act={act} />
     </section>
   );
 }

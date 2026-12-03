@@ -19,15 +19,17 @@ use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
 use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
+use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::soak::{self, Brace};
+use crate::zone::systems::stride::Strides;
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
-use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -292,6 +294,9 @@ skill_keys! {
     blot_radius => "blotRadius", blot_dur => "blotDur", ditto_at => "dittoAt",
     twice => "twice", leave_ink => "leaveInk", dog_ear => "dogEar",
     coef_read => "coefRead",
+    // P10: Blank Page ally effects (#403).
+    word_mend => "wordMend", word_strike => "wordStrike",
+    word_cycle => "wordCycle", least_life => "leastLife",
     // The Strider kit (#262).
     always_steady => "alwaysSteady", at_feet => "atFeet",
     consume_marked_poison => "consumeMarkedPoison",
@@ -451,16 +456,20 @@ pub(crate) struct AvatarSkills {
     /// The first tick a Barrier is kept through `spendBarrier` again (`keepBarrier`).
     keep_ready: u64,
     /// The ink of the last basic attack: what `inscribe` writes.
-    last_word: Word,
+    pub(crate) last_word: Word,
     pub(crate) pen: Option<Pen>,
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
     pub(crate) brace: Option<Brace>,
+    pub(crate) run: run_cast::Winding,
+    pub(crate) strides: Strides,
     pub(crate) waves: Waves,
     /// The resource the cast in progress got for what it collected (`cashGenMax`).
     pub(crate) cashed: f32,
     /// Casts of a skill with `slowEvery`.
     beats: u32,
+    /// Words that mended this avatar in recent readings (`WORD_MEND_CAP`).
+    pub(crate) mend_reads: ally_effects::MendReads,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -500,6 +509,8 @@ impl AvatarSkills {
             pen: None,
             owed: 0.0,
             brace: None,
+            run: run_cast::Winding::NONE,
+            strides: Strides::NONE,
             waves: Waves {
                 until: 0,
                 loads: 0,
@@ -508,6 +519,7 @@ impl AvatarSkills {
             },
             cashed: 0.0,
             beats: 0,
+            mend_reads: ally_effects::MendReads::EMPTY,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -524,6 +536,8 @@ impl AvatarSkills {
         self.pen = None;
         self.owed = 0.0;
         self.brace = None;
+        self.run = run_cast::Winding::NONE;
+        self.strides = Strides::NONE;
         self.waves = Waves::default();
     }
 
@@ -581,6 +595,8 @@ pub struct Skills {
     pub(crate) traps: Vec<Trap>,
     /// Words written on the ground.
     pub(crate) glyphs: Vec<Glyph>,
+    /// Sequence number for `speak` readings (`WORD_MEND_CAP`).
+    pub(crate) read_seq: u32,
     /// `(owner, x, z)` of kills a soldier may be drawn from next tick (Pentimento).
     pub(crate) shown: Vec<(u16, f32, f32)>,
     /// Actions, missiles and areas lost to a full pool.
@@ -634,6 +650,7 @@ impl Skills {
             areas: Vec::with_capacity(MAX_AREAS),
             traps: Vec::with_capacity(MAX_TRAPS),
             glyphs: Vec::with_capacity(MAX_GLYPHS),
+            read_seq: 0,
             shown: Vec::with_capacity(MAX_SHOWN),
             dropped: 0,
         })
@@ -708,6 +725,8 @@ impl Skills {
             if let Some(b) = &s.brace {
                 b.hash(h);
             }
+            s.run.hash(h);
+            s.strides.hash(h);
             if s.waves != Waves::default() {
                 h.u32(u32::from(s.waves.loads));
                 h.u64(s.waves.until);
@@ -1196,7 +1215,7 @@ fn assist_target(w: &ZoneWorld, a: usize, range: f32) -> Option<MonsterRef> {
 }
 
 /// The `more`, crit and pierce bonus of the statuses this cast consumes (`castBonus`).
-fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
+fn cast_bonus(w: &mut ZoneWorld, a: usize, skill: SkillId, def: &SkillDef) -> (f32, f32, u8) {
     let db = w.db;
     let (mut more, mut crit, mut pierce) = (0.0, 0.0, 0);
     for st in w.avatars.statuses[a].as_mut_slice() {
@@ -1219,14 +1238,19 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
                 )
             }),
         };
-        if !fits || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile) {
+        if !fits
+            || bonus.skill.is_some_and(|s| s != skill)
+            || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile)
+        {
             continue;
         }
-        more += bonus.more.unwrap_or(0.0);
+        // `stacks`: each stack adds, and the cast takes them all.
+        let n = if bonus.stacks { st.stacks } else { 1 };
+        more += bonus.more.unwrap_or(0.0) * f32::from(n);
         crit += bonus.crit.unwrap_or(0.0);
         pierce = pierce.max(bonus.pierce.unwrap_or(0));
         if bonus.consume {
-            st.stacks -= 1;
+            st.stacks -= n;
             if st.stacks == 0 {
                 st.left = 0.0;
             }
@@ -1369,7 +1393,7 @@ fn cast(
     if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
         return false;
     }
-    if cleanse {
+    if cleanse && params.get(k.least_life).unwrap_or(0.0) <= 0.0 {
         status::cleanse_avatar(w, a);
     }
     // Another skill ends a brace, with its shove.
@@ -1409,7 +1433,7 @@ fn cast(
         let c = &mut w.skills.avatars[a].cooldowns[ord];
         *c = c.saturating_add(add);
     }
-    let (more, crit, pierce) = cast_bonus(w, a, def);
+    let (more, crit, pierce) = cast_bonus(w, a, skill, def);
     let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
@@ -1451,6 +1475,7 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
+    run_cast::start(w, a, def, dur, hit_at);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -1525,6 +1550,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     };
     let (dx, dz) = (motion.dir_x, motion.dir_z);
     soak::release(w, a);
+    run_cast::stop(w, a);
     w.avatars.act[a].cast = None;
     let s = &mut w.skills.avatars[a];
     s.winding = None;

@@ -681,6 +681,22 @@ pub(crate) fn hit_avatar(
     more: f32,
     crit_bonus: f32,
 ) -> Option<u32> {
+    hit_avatar_up_to(w, a, b, base, element, tags, more, crit_bonus, u32::MAX)
+}
+
+/// [`hit_avatar`] of a blow that deals `most` at most (`riders::blow_max`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn hit_avatar_up_to(
+    w: &mut ZoneWorld,
+    a: usize,
+    b: usize,
+    base: f32,
+    element: Element,
+    tags: &[SkillTag],
+    more: f32,
+    crit_bonus: f32,
+    most: u32,
+) -> Option<u32> {
     if base <= 0.0 || !can_damage(w, a, b) {
         return None;
     }
@@ -737,7 +753,7 @@ pub(crate) fn hit_avatar(
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
-    let amount = soak::guard(w, b, (ma.x, ma.z), res.amount, false);
+    let amount = soak::guard(w, b, (ma.x, ma.z), res.amount, false).min(most);
     land(w, a, b, amount, element, flags);
     tally::touch(w, a, tally::Debtor::Avatar(b as u16));
     Some(amount)

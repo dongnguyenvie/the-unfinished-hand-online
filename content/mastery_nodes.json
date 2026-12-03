@@ -629,7 +629,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsBleeding",
+          "stat": "dmgVsInjured",
           "value": 0.012
         }
       }
@@ -735,7 +735,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsBleeding",
+          "stat": "dmgVsInjured",
           "value": 0.1
         }
       },

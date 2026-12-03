@@ -15,6 +15,41 @@ Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what i
 - **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
   yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
 
+## Casting while running (2026-12-04)
+
+Part of issue 403, mechanic P5 ([mmo.md §9.3 and §15.14](specs/mmo.md)). Nothing shipped uses it.
+
+- **The server tells the window, not only that a cast slows.** With the `SLOWED` flag alone the client replays the slow up to its own tick
+  and is wrong at both ends of every cast. The share and the last tick, sent once, make the end exact.
+- **The start is not predicted.** The client would need the cooldown, the cost and the attack speed of the cast, and an action
+  stamped with its tick as the evade is, which delays every shot by the input lead. At 85 % a start learned late costs 0.2 units at a
+  round trip of 150 ms. A correction of that size shows in one step; closed a tenth a tick, it does not.
+- **`cast_run` is a field, not a parameter.** The buff needs it on a status, which has no parameters, and a skill has it the same way. The
+  price: a fork or key cannot change it with a `param` effect, only by giving a status that has one.
+- **Other casts stay as they are**, at 20 % and with their corrections. They could be told the same way; that is a change to
+  how every class feels and a task of its own.
+- **The pursuit walk ignores it**, as it ignores the slow of a cast.
+
+## Class branches, the Warden as content (2026-12-04)
+
+Part of issue 403: the first class with branches in the game ([class-branches.md](content/class-branches.md#the-warden-as-built) has
+what differs from its design).
+
+- **A blow on a player is capped at 40 % of full life, for skills with `players`.** A skill's damage to a player is the one to a
+  monster, and Earthsplitter or a full Debt killed a caster of the same level at once. A scale would have made the small blows of
+  the same Warden useless; a cap only takes the peak. It counts for the Warden's skills alone: the other classes get it with their own
+  opt-in. Until then their biggest blows still kill a Warden in one, as before.
+- **A collected Debt is capped by itself**, not together with the blow that collected it, so that writing is worth something in a duel.
+- **The three branches are held to the band each, not to the old Warden.** [balance.md](content/balance.md) has both. The Ledger is the
+  single-target branch and the weakest in packs, Wall and Cinder the other way round.
+- **`dmgVsBleeding` on the Warden's mastery boards became `dmgVsInjured`.** No Warden skill makes foes bleed any more.
+- **The key passive Hearth's Wrath is gone**, with no row left under its id. It belonged to no branch, and a save that had it gets its point
+  back with all others.
+- **The branch count on the choice card left one rank out.** The main branch's basic has a rank that cost nothing, and the card said one
+  point more would come back than did.
+- **Debug builds go through the rules of play** (`BUILDS` in the sim's `systems/debug.rs`). A preset that wrote ranks straight into
+  the sheet would lose them at the next zone load, and nobody would see why.
+
 ## Class branches, the Warden's mechanics (2026-12-04)
 
 Part of issue 403: the tally, the placed marks, the soak memory and the brace ([mmo.md §15.14](specs/mmo.md)). Nothing shipped uses them.

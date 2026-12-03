@@ -23,20 +23,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fmt::Write as _;
-use std::sync::OnceLock;
 
-use rb_sim_content::common::{ItemKind, MonsterRank, Rarity};
-use rb_sim_content::ids::{ClassId, ItemBaseId, MonsterId, SkillId};
-use rb_sim_content::{Content, ContentDb};
+mod class_plans;
+
+use class_plans::{
+    Foe, Mind, PLANS, Plan, class_id, db, hero, open_ground, pick, room_for, skill_id, terrain,
+};
+use rb_sim_content::common::MonsterRank;
+use rb_sim_content::ids::MonsterId;
 use rb_sim_math::{len2, sin_cos};
-use rb_sim_rng::Pcg32;
-use rb_sim_world::rpg::build::CharacterSheet;
-use rb_sim_world::rpg::inventory::{EquipSlot, Inventory, slots_for};
-use rb_sim_world::rpg::items::{RollOptions, generate_item, usable_by};
-use rb_sim_world::rpg::stats::stat_points_earned;
-use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
-use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
-use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
     CastRequest, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -46,8 +41,8 @@ use rb_sim_world::zone::{
 const WINDOW: f32 = 30.0;
 /// Ticks a second (`ZoneConfig::dungeon`).
 const HZ: f32 = 20.0;
-/// Words the Glossator writes before reading them.
-const PAGE: usize = 3;
+/// Foes this near the hero count as a pack to swing at.
+const NEAR: f32 = 4.0;
 /// Monsters in the pack.
 const PACK: usize = 8;
 /// A class's DPS may be this fraction of its level's median, at least.
@@ -63,268 +58,6 @@ const BAND: (f64, f64) = (0.8, 1.25);
 /// No creatable class kills the first boss sooner than this many seconds, on any roll.
 const FIRST_KILL_FLOOR: f64 = 0.7;
 const LEVELS: [u8; 3] = [30, 60, 99];
-
-/// What a class casts, best first: the first skill that is ready, affordable (its `cost` and
-/// `minUnit`) and (for a summon) not yet out is cast each tick. `bar[0]` is the basic attack and the fallback.
-struct Plan {
-    class: &'static str,
-    /// Bar slots 0..: the basic first, then the skills of `rotation`.
-    bar: [&'static str; BAR_SIZE],
-    /// Slots to try each tick, in order; slot 0 (the basic) is the last resort.
-    rotation: &'static [usize],
-    /// A passive the class wants (the Tamer's second companion), or "".
-    passive: &'static str,
-}
-
-const PLANS: [Plan; 6] = [
-    Plan {
-        class: "warden",
-        bar: [
-            "strike",
-            "cleave",
-            "whirl",
-            "earthsplitter",
-            "brand",
-            "rally",
-        ],
-        rotation: &[4, 3, 1, 2, 0],
-        passive: "",
-    },
-    Plan {
-        class: "emberwright",
-        bar: [
-            "spark",
-            "emberbolt",
-            "icelance",
-            "chainlightning",
-            "inkfall",
-            "vent",
-        ],
-        rotation: &[4, 1, 2, 3, 0],
-        passive: "",
-    },
-    Plan {
-        class: "strider",
-        bar: [
-            "quickshot",
-            "piercingshot",
-            "arrowfan",
-            "rainofarrows",
-            "huntersmark",
-            "tumble",
-        ],
-        rotation: &[4, 3, 1, 2, 0],
-        passive: "",
-    },
-    Plan {
-        class: "cyborg",
-        bar: [
-            "pulselaser",
-            "attentionbeam",
-            "gradientdescent",
-            "tokenstorm",
-            "scalinglaw",
-            "firewall",
-        ],
-        rotation: &[4, 1, 2, 3, 0],
-        passive: "",
-    },
-    Plan {
-        class: "tamer",
-        bar: [
-            "lash",
-            "sketch_mastiff",
-            "sketch_finch",
-            "sic",
-            "whipcrack",
-            "pounce",
-        ],
-        rotation: &[1, 2, 5, 4, 3, 0],
-        passive: "full_page",
-    },
-    Plan {
-        class: "glossator",
-        bar: [
-            "inkflick",
-            "strikethrough",
-            "blot",
-            "redline",
-            "write_word",
-            "read_aloud",
-        ],
-        rotation: &[5, 2, 1, 3, 4, 0],
-        passive: "",
-    },
-];
-
-// ---------------------------------------------------------------------------------------------
-// Harness
-
-fn db() -> &'static ContentDb {
-    static CONTENT: OnceLock<Content> = OnceLock::new();
-    &CONTENT
-        .get_or_init(|| {
-            let path = concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../../../content/gen/content.bin"
-            );
-            let bytes = std::fs::read(path)
-                .expect("content/gen/content.bin missing; run `pnpm generate` first");
-            Content::decode(&bytes).expect("valid content.bin")
-        })
-        .db
-}
-
-fn terrain() -> &'static ZoneTerrain {
-    static T: OnceLock<ZoneTerrain> = OnceLock::new();
-    T.get_or_init(|| {
-        ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -128, -128, 256, 256)
-    })
-}
-
-/// A walkable, dry point with walkable ground in a 32-unit box around it.
-fn open_ground() -> (f32, f32) {
-    static SPOT: OnceLock<(f32, f32)> = OnceLock::new();
-    *SPOT.get_or_init(|| {
-        let t = terrain();
-        for half in [16, 12] {
-            for r in 0..100 {
-                for k in 0..(8 * r.max(1)) {
-                    let ang = k as f32 / (8 * r.max(1)) as f32 * std::f32::consts::TAU;
-                    let (s, c) = sin_cos(ang);
-                    let (x, z) = (c * r as f32 * 2.0, s * r as f32 * 2.0);
-                    let ok = (-half..=half)
-                        .all(|i| (-half..=half).all(|j| t.is_walkable(x + i as f32, z + j as f32)));
-                    if ok {
-                        return (x, z);
-                    }
-                }
-            }
-        }
-        panic!("no open ground in the test terrain");
-    })
-}
-
-fn skill_id(key: &str) -> SkillId {
-    SkillId(db().skills.find(key).unwrap() as u16)
-}
-
-fn class_id(key: &str) -> ClassId {
-    ClassId(db().classes.find(key).unwrap() as u16)
-}
-
-/// The best base of `slot` the class can wear at `level`: the one that drops highest, not above
-/// the level, among the plain (not regional) bases; weapons of the class's first weapon type,
-/// offhands of its first offhand type. A class's own special base (the Cyborg's arm cannon, its
-/// only weapon) is kept: without it the class would fight unarmed.
-fn best_base(
-    class: ClassId,
-    level: u8,
-    slot: rb_sim_content::common::BaseSlot,
-) -> Option<ItemBaseId> {
-    let cls = db().classes.get(class.index()).unwrap();
-    let mut best: Option<(u8, ItemBaseId)> = None;
-    for (i, b) in db().item_bases.rows().iter().enumerate() {
-        let id = ItemBaseId(i as u16);
-        let own_gear = cls.gear.contains(&id);
-        if b.slot != slot
-            || !usable_by(cls, id, b)
-            || (b.special && !own_gear)
-            || !b.zones.is_empty()
-        {
-            continue;
-        }
-        match b.kind {
-            ItemKind::Weapon if b.weapon_type.as_ref() != cls.weapons.first() => continue,
-            ItemKind::Offhand if b.weapon_type.as_ref() != cls.offhands.first() => continue,
-            _ => {}
-        }
-        if b.levels[0] > level {
-            continue;
-        }
-        if best.is_none_or(|(l, _)| b.levels[0] > l) {
-            best = Some((b.levels[0], id));
-        }
-    }
-    best.map(|(_, id)| id)
-}
-
-/// A `level` hero of the plan's class: the standard gear (a rare of the level per slot), every
-/// class skill at rank 1, the stat points on the primary attribute and the plan's bar.
-fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
-    let class = class_id(plan.class);
-    let mut rng = Pcg32::new(seed, 1);
-    let mut uid = 1;
-    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
-    sheet.level = level;
-    sheet.inventory = Inventory::new();
-
-    let mut gear_rng = Pcg32::new(seed, 2);
-    let mut two_handed = false;
-    for slot in EquipSlot::ALL {
-        if slot == EquipSlot::Mount {
-            continue; // not part of the standard gear: it deals no damage
-        }
-        let base_slot = [
-            rb_sim_content::common::BaseSlot::Helm,
-            rb_sim_content::common::BaseSlot::Chest,
-            rb_sim_content::common::BaseSlot::Gloves,
-            rb_sim_content::common::BaseSlot::Legs,
-            rb_sim_content::common::BaseSlot::Boots,
-            rb_sim_content::common::BaseSlot::Amulet,
-            rb_sim_content::common::BaseSlot::Ring,
-            rb_sim_content::common::BaseSlot::Ring,
-            rb_sim_content::common::BaseSlot::Weapon,
-            rb_sim_content::common::BaseSlot::Offhand,
-        ][slot.index()];
-        debug_assert!(slots_for(base_slot).contains(&slot));
-        let Some(base) = best_base(class, level, base_slot) else {
-            continue; // the class has no such piece (the Cyborg's offhand)
-        };
-        let hands = db().item_bases.get(base.index()).unwrap().hands;
-        if slot == EquipSlot::Offhand && two_handed {
-            continue;
-        }
-        two_handed |= slot == EquipSlot::Mainhand && hands == Some(2);
-        uid += 1;
-        let mut item = generate_item(
-            db(),
-            &mut gear_rng,
-            uid,
-            &RollOptions {
-                ilvl: u16::from(level),
-                rarity: Some(Rarity::Rare),
-                base: Some(base),
-                class_id: Some(class),
-                ..RollOptions::default()
-            },
-        );
-        item.fresh = false;
-        sheet.inventory.equipment.set(slot, Some(item));
-    }
-
-    sheet.tree = TreeAllocation::new();
-    let tree = build_tree(db(), class);
-    for s in db().skills.rows().iter().filter(|s| s.class == class) {
-        assert!(
-            sheet.tree.set_by_key(db(), &tree, &s.key, 1),
-            "{} has no node",
-            s.key
-        );
-    }
-    if !plan.passive.is_empty() {
-        assert!(sheet.tree.set_by_key(db(), &tree, plan.passive, 1));
-    }
-    let primary = db().classes.get(class.index()).unwrap().primary;
-    sheet.attributes.set(primary, stat_points_earned(level));
-    sheet.stat_points = 0;
-
-    sheet.bar = [None; BAR_SIZE];
-    for (i, key) in plan.bar.iter().enumerate() {
-        sheet.bar[i] = Some(skill_id(key));
-    }
-    sheet
-}
 
 /// What one run measured.
 #[derive(Clone, Copy, Default, Debug)]
@@ -347,20 +80,6 @@ impl Run {
     fn dps(&self) -> f64 {
         self.dealt / self.seconds.max(0.05)
     }
-}
-
-/// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
-/// and fewer of the kind out than its cap. A summon never replaces a companion that is out.
-fn room_for(w: &ZoneWorld, a: usize, pet: rb_sim_content::ids::PetId) -> bool {
-    let (mut kin, mut all) = (0, 0);
-    for i in 0..PET_SLOTS {
-        if let Some(x) = w.pets().get(Pets::slot_of(a, i)).filter(|x| x.live()) {
-            all += 1;
-            kin += usize::from(x.kind == pet);
-        }
-    }
-    let cap = db().pets.get(pet.index()).map_or(1, |d| usize::from(d.cap));
-    kin < cap && all < PET_SLOTS
 }
 
 /// The plan's companions sketched before the clock starts (a Tamer comes to a fight with them
@@ -396,7 +115,7 @@ fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
     }
     panic!(
         "{}: the companions were not all sketched in 10 s",
-        plan.class
+        plan.name
     );
 }
 
@@ -439,17 +158,10 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
         .map(|m| f64::from(w.monsters().life[usize::from(m.slot)].max_hp))
         .collect();
     let mut total: f64 = left.iter().sum();
-    let key = |name: &str| {
-        db().params
-            .find(name)
-            .map(|i| rb_sim_content::ids::ParamId(i as u16))
+    let mut mind = Mind {
+        pack,
+        ..Mind::default()
     };
-    // What a cast needs in hand: its `cost` and its `minUnit` (#205).
-    let (cost_key, min_key) = (key("cost"), key("minUnit"));
-    // A channel (`drain`) is started with enough for its whole length, and not again while it
-    // runs: a player does not restart a spin every swing.
-    let (drain_key, dur_key, tick_key) = (key("drain"), key("duration"), key("tick"));
-
     let mut run = Run::default();
     let mut current: Option<usize> = None;
     let ticks = (WINDOW * HZ) as u32;
@@ -485,66 +197,24 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
         let target = foes[c];
         let p = w.monsters().pos[usize::from(target.slot)];
 
-        // The first skill of the rotation that is ready.
-        let resource = w.avatars().life[ai].resource;
-        let mut slot = 0;
-        for &s in plan.rotation {
-            let id = skill_id(plan.bar[s]);
-            if s == 0 {
-                slot = 0;
-                break;
-            }
-            if w.cooldown_left(a, id) > 0.0 {
-                continue;
-            }
-            let def = db().skills.get(id.index()).unwrap();
-            if def.pet.is_some_and(|pet| !room_for(&w, ai, pet)) {
-                continue;
-            }
-            // A page is read when it is full: `PAGE` Words down.
-            if plan.bar[s] == "read_aloud"
-                && w.skills()
-                    .glyphs()
-                    .iter()
-                    .filter(|g| g.owner() == a)
-                    .count()
-                    < PAGE
-            {
-                continue;
-            }
-            let need = |k: Option<rb_sim_content::ids::ParamId>| {
-                w.avatars().build[ai]
-                    .skill(id)
-                    .and_then(|s| k.and_then(|k| s.params.get(k)))
-                    .unwrap_or(0.0)
-            };
-            let drain = need(drain_key);
-            let whole = if drain > 0.0 {
-                if w.skills()
-                    .areas()
-                    .iter()
-                    .any(|z| z.follow && z.owner() == a)
-                {
-                    continue;
-                }
-                drain * (need(dur_key) / need(tick_key).max(0.05)).ceil()
-            } else {
-                0.0
-            };
-            if need(cost_key).max(need(min_key)).max(whole) > resource {
-                continue;
-            }
-            slot = s;
-            break;
+        // Those still standing in reach of a wide swing.
+        let mv = w.avatars().mv[ai];
+        let near = (0..foes.len())
+            .filter(|&i| {
+                let p = w.monsters().pos[usize::from(foes[i].slot)];
+                left[i] > 0.0 && len2(p.x - mv.x, p.z - mv.z) < NEAR * NEAR
+            })
+            .count();
+        if let Some(slot) = pick(&w, plan, a, Foe::Monster(target), near, &mut mind) {
+            w.apply(&[ZoneCommand {
+                avatar: a,
+                kind: ZoneCommandKind::Cast(CastRequest {
+                    slot: slot as u8,
+                    target: Some(target),
+                    point: Some((p.x, p.z)),
+                }),
+            }]);
         }
-        w.apply(&[ZoneCommand {
-            avatar: a,
-            kind: ZoneCommandKind::Cast(CastRequest {
-                slot: slot as u8,
-                target: Some(target),
-                point: Some((p.x, p.z)),
-            }),
-        }]);
 
         w.tick();
         for e in w.events() {
@@ -585,7 +255,7 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
     assert!(
         run.dealt <= total + 1.0,
         "{} L{level}: dealt more than the monsters had",
-        plan.class
+        plan.name
     );
     run
 }
@@ -601,12 +271,30 @@ fn median(v: &[f64]) -> f64 {
     }
 }
 
+/// The median over the classes: one with branches counts once, as the mean of its plans.
+fn class_median(plans: &[&Plan], v: &[f64]) -> f64 {
+    let mut classes: Vec<(&str, f64, f64)> = Vec::new();
+    for (plan, v) in plans.iter().zip(v) {
+        match classes.iter_mut().find(|(c, ..)| *c == plan.class) {
+            Some((_, sum, n)) => (*sum, *n) = (*sum + v, *n + 1.0),
+            None => classes.push((plan.class, *v, 1.0)),
+        }
+    }
+    median(
+        &classes
+            .iter()
+            .map(|(_, sum, n)| sum / n)
+            .collect::<Vec<_>>(),
+    )
+}
+
 #[test]
 fn class_dps_table_and_sanity_bounds() {
     let mut table = String::new();
+    let mut misses = String::new();
     writeln!(
         table,
-        "| level | class | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |"
+        "| level | class, branch | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |"
     )
     .unwrap();
     writeln!(table, "| ---: | --- | ---: | ---: | ---: | ---: | ---: |").unwrap();
@@ -627,7 +315,7 @@ fn class_dps_table_and_sanity_bounds() {
             writeln!(
                 table,
                 "| {level} | {} | {:.0} | {boss} | {:.0} | {ttk} | {:.0} / {:.0} |",
-                plan.class,
+                plan.name,
                 single.dps(),
                 pack.dps(),
                 single.taken,
@@ -636,22 +324,25 @@ fn class_dps_table_and_sanity_bounds() {
             .unwrap();
             singles.push(single.dps());
             packs.push(pack.dps());
-            names.push(plan.class);
+            names.push(plan.name);
         }
         // Loose sanity bounds, per level and per scenario.
         for (what, dps) in [("single", &singles), ("pack", &packs)] {
-            let med = median(dps);
+            let med = class_median(&PLANS.iter().collect::<Vec<_>>(), dps);
             for (i, &d) in dps.iter().enumerate() {
-                assert!(d > 0.0, "{} L{level} {what}: dealt no damage", names[i]);
-                assert!(
-                    d >= med * LOW && d <= med * HIGH,
-                    "{} L{level} {what}: {d:.0} DPS is outside {LOW}x-{HIGH}x the median {med:.0}",
-                    names[i]
-                );
+                if d <= 0.0 || d < med * LOW || d > med * HIGH {
+                    writeln!(
+                        misses,
+                        "{} L{level} {what}: {d:.0} DPS is outside {LOW}x-{HIGH}x the median {med:.0}",
+                        names[i]
+                    )
+                    .unwrap();
+                }
             }
         }
     }
     println!("\nClass DPS (window {WINDOW} s, standard rare gear, no aspects):\n\n{table}");
+    assert!(misses.is_empty(), "{misses}");
 }
 
 #[test]
@@ -677,7 +368,7 @@ fn class_dps_target_band_over_gear_rolls() {
     assert_eq!(creatable.len(), PLANS.len() - 1);
 
     let mut table = String::from(
-        "| level | class | DPS single | DPS pack | boss dead in | fastest first kill |\n\
+        "| level | class, branch | DPS single | DPS pack | boss dead in | fastest first kill |\n\
          | ---: | --- | ---: | ---: | ---: | ---: |\n",
     );
     let mut misses = String::new();
@@ -696,7 +387,7 @@ fn class_dps_target_band_over_gear_rolls() {
                 })
                 .collect();
             for k in 0..3 {
-                let med = median(&runs.iter().map(|r| r[k]).collect::<Vec<_>>());
+                let med = class_median(&creatable, &runs.iter().map(|r| r[k]).collect::<Vec<_>>());
                 for (i, r) in runs.iter().enumerate() {
                     sums[i][k] += r[k] / med;
                 }
@@ -707,7 +398,7 @@ fn class_dps_target_band_over_gear_rolls() {
         }
         for (i, plan) in creatable.iter().enumerate() {
             let [single, pack, kill] = sums[i].map(|v| v / GEAR_ROLLS as f64);
-            let class = plan.class;
+            let class = plan.name;
             writeln!(
                 table,
                 "| {level} | {class} | {single:.2}x | {pack:.2}x | {kill:.2}x | {:.2} s |",

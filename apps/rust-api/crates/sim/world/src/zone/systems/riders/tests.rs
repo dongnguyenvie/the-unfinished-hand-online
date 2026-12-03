@@ -1,5 +1,5 @@
-//! Player riders on fixtures: the shipped content with `players` set on the skills that can reach
-//! a player. The shipped content itself opts nothing in, and plays as before.
+//! Player riders on fixtures: the shipped content with `players` set on every skill that can
+//! reach a player. Shipped, only the classes with branches opted in.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -181,25 +181,45 @@ const ALL: [(&str, f32); 10] = [
 ];
 
 #[test]
-fn no_shipped_skill_opts_in_and_one_that_does_not_is_damage_only() {
+fn a_skill_that_did_not_opt_in_is_damage_only() {
     let db = &SHIPPED.db;
-    assert!(db.skills.rows().iter().all(|s| !s.players));
+    // Only a class with branches opts in: the others play as they did.
+    for s in db.skills.rows().iter().filter(|s| s.players) {
+        let branched = db.branches.rows().iter().any(|b| b.class == s.class);
+        assert!(branched, "{}", s.key);
+    }
     assert!(!db.pvp.halve_healing);
     let mut w = field(db, 2);
     let at = w.avatars.mv[B];
-    cast(&mut w, A, B, "cleave", &ALL);
+    cast(&mut w, A, B, "twincut", &ALL);
     assert!(w.avatars.life[B].hp < w.avatars.life[B].max_hp, "the blow");
     assert!(list(&w, B).is_empty());
     // A mark, a dash and an armed trap do not see players.
     heal_up(&mut w, B);
     cast(&mut w, A, B, "huntersmark", &[("potency", 0.3)]);
     cast(&mut w, A, B, "snaretrap", &[("coef", 1.0), ("root", 2.0)]);
-    cast(&mut w, A, B, "charge", &[("coef", 1.0), ("distance", 4.0)]);
+    cast(&mut w, A, B, "rollout", &[("coef", 1.0), ("distance", 4.0)]);
     ticks(&mut w, 2.0);
     assert!(list(&w, B).is_empty());
     assert_eq!(w.avatars.life[B].hp, w.avatars.life[B].max_hp);
     assert_eq!(w.skills.traps.len(), 1);
     assert_eq!((w.avatars.mv[B].x, w.avatars.mv[B].z), (at.x, at.z));
+}
+
+#[test]
+fn an_opted_in_blow_takes_two_fifths_of_a_life_at_most() {
+    let hit = |db: &'static ContentDb, coef: f32| {
+        let mut w = field(db, 2);
+        cast(&mut w, A, B, "twincut", &[("coef", coef), ("reach", 4.0)]);
+        1.0 - w.avatars.life[B].hp / w.avatars.life[B].max_hp
+    };
+    assert!((hit(&OPTED, 1.0e4) - BLOW_MAX).abs() < 0.01);
+    assert!(hit(&SHIPPED.db, 1.0e4) > 0.99);
+    // A payout has the same limit.
+    let mut w = field(&OPTED, 2);
+    assert!(payout(&mut w, A, B, 1.0e7, Element::Physical));
+    let left = w.avatars.life[B].hp / w.avatars.life[B].max_hp;
+    assert!((left - 1.0 + BLOW_MAX).abs() < 0.01, "{left}");
 }
 
 #[test]

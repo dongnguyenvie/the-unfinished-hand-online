@@ -77,8 +77,11 @@ test('a choice gives back what it shuts and what stood on that, and pays the bas
   const ranks = [1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1];
   // Branch 0: the three points of branch 1 come back, and the trunk passive whose gate they held.
   assert.deepEqual(settled(T, TREE, ranks, { main: 0, second: -1 }, 15), [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-  assert.equal(pointsBack(T, TREE, ranks, { main: 0, second: -1 }, 15), 4);
-  assert.equal(pointsBack(T, TREE, ranks, { main: 1, second: -1 }, 15), 0);
+  // The rank of branch 1's basic cost nothing while that was the main one, so it is no point that comes back.
+  const now = { main: 1, second: -1 };
+  assert.equal(pointsBack(T, TREE, ranks, now, { main: 0, second: -1 }, 15), 3);
+  assert.equal(pointsBack(T, TREE, ranks, now, now, 15), 0);
+  assert.equal(pointsBack(T, TREE, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], NONE, { main: 0, second: -1 }, 15), 0);
 });
 
 test('an empty place is free to fill, a taken one needs the sage, and main and second trade places', () => {

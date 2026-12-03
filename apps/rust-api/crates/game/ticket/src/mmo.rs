@@ -172,6 +172,10 @@ pub enum DebugOpDto {
         on: bool,
     },
     Reset,
+    /// A finished character by name (`BUILDS` in the sim's debug kit).
+    Build {
+        build: String,
+    },
     Warp {
         ms: i64,
     },
@@ -949,7 +953,9 @@ pub struct TallyDto {
 /// other class is touched. Up to 6 the number was one for all classes: the kits of #260 to #265.
 pub fn tree_version(class: &str) -> u16 {
     match class {
-        "warden" | "emberwright" | "strider" | "tamer" | "glossator" | "cyborg" => 6,
+        "emberwright" | "strider" | "tamer" | "glossator" | "cyborg" => 6,
+        // Its three branches (issue #403).
+        "warden" => 7,
         _ => 0,
     }
 }

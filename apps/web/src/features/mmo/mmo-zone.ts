@@ -51,7 +51,7 @@ import { t } from '../../shared/i18n';
 import { zonePrefix } from '../../shared/audio';
 import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
 import { ticketBytes, ZONE_MODE_HZ } from './zone-ticket';
-import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
+import { hud, quant, showToast, SLOT_COUNT, type SlotDef } from '../world/hud-store';
 import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
@@ -114,7 +114,16 @@ const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 10;
 /** A click on a player this close swings without walking up first. */
 const STRIKE_REACH = 4;
-const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, KeyR: 4, KeyF: 5 };
+const SLOT_KEYS: Record<string, number> = {
+  Digit1: 0,
+  Digit2: 1,
+  Digit3: 2,
+  Digit4: 3,
+  Digit5: 4,
+  Digit6: 5,
+  KeyR: 6,
+  KeyF: 7,
+};
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
@@ -225,7 +234,7 @@ const SPOT_REACH = 1.5;
 const USE_MARGIN = 0.3;
 /** Metres from a click-to-move goal at which the hero counts as arrived. */
 const GOAL_REACHED = 0.5;
-const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
+const SLOT_KEY_LABELS = ['1', '2', '3', '4', '5', '6', 'R', 'F'] as const;
 /** Town folk tracked at once for talking, plates and the guide arrow. */
 const NPCS_SEEN = 64;
 type PanelKey = 'bag' | 'character' | 'skills' | 'journal';
@@ -653,14 +662,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let backDue = true;
   /** The hero has been in a frame of this zone (the mark a trace of a zone change ends at). */
   let heroSeen = false;
-  const barSkills = new Int32Array(6).fill(-1);
-  const barReady = new Uint32Array(6);
+  const barSkills = new Int32Array(SLOT_COUNT).fill(-1);
+  const barReady = new Uint32Array(SLOT_COUNT);
   const barCd = new SlotCooldowns();
   let costsOf: readonly number[] | null = null;
   let costsBar = '';
-  const firedUntil = new Float32Array(6);
-  const readyUntil = new Float32Array(6);
-  const procUntil = new Float32Array(6);
+  const firedUntil = new Float32Array(SLOT_COUNT);
+  const readyUntil = new Float32Array(SLOT_COUNT);
+  const procUntil = new Float32Array(SLOT_COUNT);
   let lastSlotsBuilt = '';
   const decoder = new TextDecoder();
   const nameBytes = new Uint8Array(24);
@@ -785,11 +794,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const buildHotbar = (): void => {
-    const key = `${barSkills[0]},${barSkills[1]},${barSkills[2]},${barSkills[3]}`;
+    const key = `${barSkills[0]},${barSkills[1]},${barSkills[2]},${barSkills[3]},${barSkills[4]},${barSkills[5]}`;
     if (key === lastSlotsBuilt) return;
     lastSlotsBuilt = key;
     const defs: SlotDef[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const sid = barSkills[i] ?? -1;
       if (sid >= 0 && sid < content.SKILL_KEYS.length) {
         const sk = content.SKILL_KEYS[sid]!;
@@ -832,13 +841,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       costsOf = ranks;
       costsBar = lastSlotsBuilt;
       const tree = story.SKILL_TREES[economy.classRow] ?? [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         const skill = barSkills[i] ?? -1;
         const needs = skill < 0 ? null : learnedNeeds(tree, ranks, skill);
         (hud.cost[i] as (typeof hud.cost)[number]).value = needs ? Math.max(needs.cost, needs.min) : 0;
       }
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       // The shown resource is rounded: within half a point the server decides.
       (hud.dry[i] as (typeof hud.dry)[number]).value = (hud.cost[i]?.peek() ?? 0) > res + 0.5;
     }
@@ -890,10 +899,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.gold.value = gold;
     hud.level.value = level;
     hud.low.value = hp > 0 && hp < maxHp * 0.3;
-    (hud.count[4] as (typeof hud.count)[number]).value = potions;
-    (hud.count[5] as (typeof hud.count)[number]).value = potions;
+    (hud.count[6] as (typeof hud.count)[number]).value = potions;
+    (hud.count[7] as (typeof hud.count)[number]).value = potions;
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const sk = w[ZONE_OWNER.BAR + i * 2] ?? 0xffff;
       const readyOn = w[ZONE_OWNER.BAR + i * 2 + 1] ?? 0;
       // A skill that collected enough is back at once (`cashBack`): its slot says so, as for a proc.
@@ -906,8 +915,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       barSkills[i] = sk === 0xffff ? -1 : sk;
       barReady[i] = readyOn;
     }
-    barReady[4] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
-    barReady[5] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
+    barReady[6] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
+    barReady[7] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
     barCd.owner(barSkills, barReady, currentTick, serverTickHz);
     buildHotbar();
     economy.setOwner(level, xp, barSkills);
@@ -1354,8 +1363,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const useSlot = (i: number): void => {
     if (dead || !engine) return;
     firedUntil[i] = scene.time + 0.12;
-    if (i === 4 || i === 5) {
-      sendAction({ kind: 'potion', tonic: i === 4 ? 0 : 1 });
+    if (i === 6 || i === 7) {
+      sendAction({ kind: 'potion', tonic: i === 6 ? 0 : 1 });
       return;
     }
     // A skill takes the hero over from auto-walk; a tonic does not.
@@ -2252,7 +2261,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     (hud.count[0] as (typeof hud.count)[number]).value = branchFx.loaded();
     const hName = hourName(scene.hour);
     hud.clock.value = HOUR_TEXT[hName] ?? hName;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < SLOT_COUNT; i++) {
       const readyTick = barReady[i] ?? 0;
       const left = barCd.share(i, readyTick, currentTick);
       if (barCd.ended(i, left)) readyUntil[i] = scene.time + READY_FLASH_S;

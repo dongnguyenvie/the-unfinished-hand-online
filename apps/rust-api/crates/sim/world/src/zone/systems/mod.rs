@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod allies;
+pub(crate) mod ally_effects;
 pub mod arena;
 pub mod behaviors;
 pub mod combat;
@@ -32,6 +33,7 @@ pub mod resource;
 pub mod respawn;
 pub mod riders;
 pub mod rift;
+pub mod run_cast;
 pub mod skills;
 pub(crate) mod soak;
 pub mod spawner;
@@ -39,6 +41,7 @@ pub mod specials;
 pub mod spots;
 pub mod stakes;
 pub mod status;
+pub(crate) mod stride;
 pub mod tally;
 pub mod trade;
 pub mod typing;
