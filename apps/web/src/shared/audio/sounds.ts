@@ -1,6 +1,7 @@
 // Sounds of our own, added to the vendored table (docs/audio.md, "How to add a sound"). A sound is written with the
 // kit's `tone`, `noise`, `bell` and `piano`; it runs once, when the event happens. The bigger groups have files of their
-// own: class-voices.ts, pet-sounds.ts, creature-sounds.ts, quill-sounds.ts, story-sounds.ts and social-sounds.ts.
+// own: class-voices.ts, branch-sounds.ts, pet-sounds.ts, creature-sounds.ts, quill-sounds.ts, story-sounds.ts and social-sounds.ts.
+import { BRANCH_SOUNDS } from './branch-sounds';
 import { CLASS_SKILLS, CLASS_SOUNDS } from './class-voices';
 import { CREATURE_SOUNDS } from './creature-sounds';
 import { PET_SOUNDS } from './pet-sounds';
@@ -12,6 +13,7 @@ import type { Kit, SoundFn } from './vendor/audio';
 /** New events. A name here replaces the vendored sound of the same name. */
 export const GAME_SOUNDS: Record<string, SoundFn<never>> = {
   ...CLASS_SOUNDS,
+  ...BRANCH_SOUNDS,
   ...PET_SOUNDS,
   ...CREATURE_SOUNDS,
   ...QUILL_SOUNDS,

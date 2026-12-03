@@ -113,6 +113,12 @@ seen twice. Instances go by the zone key's prefix.
 | own `SkillCast` of a builder             | the skill generates and the bar is not full     | `resource:gain:<class>`, higher the fuller                |
 | own resource (owner message)             | full again after under half                     | `resource:full:<class>`                                   |
 | own resource                             | spent to under a tenth, or a bar key that costs more than is left | `resource:empty:<class>`, at most every 0.45 s |
+| own Debt (owner message)                 | a stroke more / at 5 / at 10 / about to lapse   | `debt:write` (higher with the count) / `debt:five` / `debt:ten` / `debt:lapse` |
+| own Debt collected, Call It In back      | by how much was collected                       | `debt:collect`, `debt:back`                               |
+| Debt on the own hero                     | somebody new writes it                          | `debt:onme`                                               |
+| `Placed`                                 | laid / crossed / taken up (others placed)       | `oath:line` / `oath:cross` / `oath:take`                  |
+| a wave of Cinder Oath                    | the large one deeper                            | `oath:wave`                                               |
+| Keep the Door                            | up / a blow on it / a blow in its free time / its end, by what was soaked | `door:up` / `door:knock` / `door:free` / `door:shove` |
 | `PetSummoned` / `PetFell`                | own centred                                     | `pet:summon` / `pet:fell`                                 |
 | a companion's attack animation (frame)   | as it begins                                    | `pet:attack`                                              |
 | `PetHurt` / `PetMend`                    | not a quiet or damage-over-time tick            | `pet:hurt` / `pet:mend`                                   |
@@ -186,6 +192,9 @@ A skill's sound is its behaviour's gesture (`GESTURES`) on its class's instrumen
 a pitch and length set by its place among the class's skills; an ultimate adds a deep blow and the octave below. Every
 skill in `content/skills.json` gets one when the module loads. `emberbolt`, `mend` and `galestep` keep the
 reference's own sounds.
+
+The Warden's branches have a material each (`branch-sounds.ts`): a nib and paper for the Ledger, fire for the Oath, wood and
+chalk for the Wall. [skill-effects.md §4.9](content/skill-effects.md) has what is drawn with them.
 
 The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
 build that changes a cost can be off by that much.

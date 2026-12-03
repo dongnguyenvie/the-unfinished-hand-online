@@ -334,6 +334,51 @@ body.contrast .chat-bubble::after {
   border-width: 2px;
 }
 
+/* Who wrote Debt on the player (debt-ui.tsx). */
+#debts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  justify-self: start;
+  width: fit-content;
+  padding: 4px 12px 5px 8px;
+  border-color: var(--red-ink);
+  pointer-events: none;
+}
+#debts > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  line-height: 1.1;
+}
+#debts svg {
+  height: 18px;
+  fill: none;
+  stroke: var(--red-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+#debts b {
+  min-width: 18px;
+  font-size: 17px;
+  color: var(--red-ink);
+  text-align: center;
+}
+#debts .five svg {
+  stroke-width: 3;
+}
+#debts .ten b {
+  border: 2px solid var(--red-ink);
+  border-radius: 50%;
+}
+#debts .fading {
+  opacity: 0.75;
+}
+#debts .fading svg {
+  stroke-dasharray: 4 3;
+}
+
 /* The party frame (social-ui.tsx PartyFrame, client.md §11.1): on screen whenever the hero is in a party, a party of
    one too. A header (the count, a leader star, an invite badge, the ⋯ of the player's own actions), a row per other
    member, and the hint with Invite while alone. */
@@ -3792,6 +3837,30 @@ body.touch #tracker .mmo-tracker-line {
   }
 }
 
+body.touch #debts {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 8px;
+  max-width: 118px;
+  padding: 2px 8px 3px 6px;
+}
+/* The strokes stand over the writer's head; here the number and the name have the room. */
+body.touch #debts svg {
+  display: none;
+}
+body.touch #debts > div {
+  min-width: 0;
+  gap: 5px;
+  font-size: 13px;
+}
+body.touch #debts span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch #debts .fading b {
+  border-bottom: 2px dashed var(--red-ink);
+}
 /* Party and pet frames: under the menu row, the tracker after them. */
 body.touch #party,
 body.touch #pets,
