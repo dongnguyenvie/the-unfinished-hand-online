@@ -266,12 +266,16 @@ export class PostChain {
     this.gl = gl;
     this.ink = new Program(gl, 'ink', FULLSCREEN_VS, INK_FS);
     // brushwild-online: each with the low pencil too (issue 338, ../../../low-pencil.js), made when asked for (start).
-    this.final = new PencilPair((low) =>
-      new Program(gl, low ? 'final:low' : 'final', FULLSCREEN_VS, FINAL_FS, low ? { LOW_PENCIL: 1 } : {}));
+    // The low ones are optional: without them the raymarched world draws (mesh-world.ts).
+    const pass = (name, defines) =>
+      new PencilPair((low) => {
+        const p = new Program(gl, low ? name + ':low' : name, FULLSCREEN_VS, FINAL_FS, low ? { ...defines, LOW_PENCIL: 1 } : defines);
+        p.optional = low;
+        return p;
+      });
+    this.final = pass('final', {});
     // brushwild-online: the held frame's two programs (renderer.js).
-    this.paper = new PencilPair((low) =>
-      new Program(gl, low ? 'final:paper:low' : 'final:paper', FULLSCREEN_VS, FINAL_FS,
-        low ? { PAPER_ONLY: 1, LOW_PENCIL: 1 } : { PAPER_ONLY: 1 }));
+    this.paper = pass('final:paper', { PAPER_ONLY: 1 });
     this.composite = new Program(gl, 'composite', FULLSCREEN_VS, COMPOSITE_FS);
     // brushwild-online: uniform vectors kept, not made each frame.
     this.texel = new Float32Array(2);
@@ -285,6 +289,11 @@ export class PostChain {
   start(low) {
     const a = this.final.form(low).poll(), b = this.paper.form(low).poll();
     return a && b;
+  }
+
+  /** brushwild-online (issue 338): true once one of them failed to compile or link. */
+  failed(low) {
+    return this.final.form(low).failed !== null || this.paper.form(low).failed !== null;
   }
 
   /** brushwild-online: `cuts` (held-frame.js), when given, draws only the held frame's dirty tiles. */

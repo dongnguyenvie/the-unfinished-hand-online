@@ -37,6 +37,8 @@ interface Host {
   linkedWorld(meshProps: unknown, low: boolean): boolean;
   low: boolean;
   wantsLow(): boolean;
+  /** The programs of the final pass, which have the low pencil's form too. */
+  post: { failed(low: boolean): boolean };
   useMeshProps(on: boolean): void;
   worldPass: { program(q: string): unknown; ready(p: unknown): boolean };
   warmWorld(alt: unknown, meshProps: unknown): void;
@@ -163,7 +165,9 @@ export class MeshWorldSwitch {
   private anyFailed(): boolean {
     const q = this.host.quality,
       low = this.host.wantsLow();
-    return this.terrain!.failed(low) || this.props!.warm(q, true, low).failed !== null;
+    return (
+      this.terrain!.failed(low) || this.props!.warm(q, true, low).failed !== null || (low && this.host.post.failed(true))
+    );
   }
 
   private set(terrain: boolean, props: boolean): void {
