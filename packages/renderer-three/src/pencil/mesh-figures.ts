@@ -15,6 +15,8 @@
 //   (renderer.js warmExtra, drawn into the entity target, as in a frame). Where a first draw is cheap (not ANGLE
 //   D3D11) they are drawn once off screen as the archetype goes over; on D3D11 it waits, 'late', for warmNext or a
 //   loading screen to draw them.
+// - On a phone (PencilViewOptions.sparing) two archetypes at a time also covers their programs' links, and a figure in
+//   view waits HOLD_MS for its meshes (`holds`) before its raymarched program is made.
 // Per frame (`frame`, `seen`) it allocates nothing: map lookups and a loop over the archetypes in flight.
 import type { Program } from './vendor/gfx/gl.js';
 import { ARCHETYPES } from './vendor/gfx/passes/entities.js';
@@ -37,6 +39,8 @@ export interface MeshFiguresInfo {
 const SEEN_FRAMES = 30;
 /** Archetypes loading at once. */
 const AT_ONCE = 2;
+/** On a phone: how long a figure in view is left out while its meshes come; then it is raymarched until they are there. */
+const HOLD_MS = 2000;
 
 type Load = typeof import('./baked/figure-load');
 
@@ -45,6 +49,8 @@ interface Entry {
   meshOnly: boolean;
   state: MeshFigureState;
   seenFrame: number;
+  /** When a figure of it was first held back (`holds`), ms; 0 for never. */
+  heldAt: number;
   passes: AnyPass[];
   programs: Program[];
 }
@@ -56,6 +62,7 @@ interface Frame {
 interface Host {
   gl: unknown;
   heavyFirstDraws: boolean;
+  sparing: boolean;
   framesDrawn: number;
   warmExtra: Program[];
   warmProgram(p: Program): boolean;
@@ -106,13 +113,33 @@ export class MeshFigureSwitch {
     else if (this.request(archetype)) this.entries.get(archetype)!.seenFrame = this.frameNo;
   }
 
+  /** Whether an archetype is (about to be) drawn as meshes; null while its files are on their way. */
+  drawn(archetype: string): boolean | null {
+    const s = this.entries.get(archetype)?.state;
+    if (s === 'queued' || s === 'loading') return null;
+    return s === 'linking' || s === 'late' || s === 'on';
+  }
+
+  /** On a phone: true while a figure in view of `archetype` is left out until its meshes are there (HOLD_MS at most). */
+  holds(archetype: string): boolean {
+    let e = this.entries.get(archetype);
+    if (!e && this.request(archetype)) e = this.entries.get(archetype);
+    if (!e || e.state === 'on' || e.state === 'failed' || e.state === 'none') return false;
+    const now = performance.now();
+    if (!e.heldAt) e.heldAt = now;
+    return now - e.heldAt < HOLD_MS;
+  }
+
   /** At a frame's start: the archetypes ready go over to meshes (unless a figure of theirs is in view, raymarched). */
   tick(): void {
     this.frameNo++;
     const list = this.pending;
     for (let i = 0; i < list.length; i++) {
       const e = list[i] as Entry;
-      if (e.state === 'linking') this.linking(e);
+      if (e.state === 'linking') {
+        this.linking(e);
+        if (this.host.sparing && e.state !== 'linking') this.next();
+      }
       const free = e.meshOnly || this.frameNo - e.seenFrame > SEEN_FRAMES;
       if (e.state === 'late' && free && this.warmed(e, false)) this.turnOn(e);
       // Out of the loop for good (a splice a change of state, not a frame).
@@ -171,6 +198,7 @@ export class MeshFigureSwitch {
       meshOnly: !!def?.meshOnly,
       state: 'queued',
       seenFrame: -SEEN_FRAMES * 2,
+      heldAt: 0,
       passes: [],
       programs: [],
     };
@@ -181,11 +209,14 @@ export class MeshFigureSwitch {
   }
 
   private next(): void {
+    let busy = this.loading;
+    if (this.host.sparing) for (const e of this.pending) if (e.state === 'linking') busy++;
     for (const e of this.pending) {
-      if (this.loading >= AT_ONCE) return;
+      if (busy >= AT_ONCE) return;
       if (e.state !== 'queued') continue;
       e.state = 'loading';
       this.loading++;
+      busy++;
       this.load(e)
         .catch((err: unknown) => {
           console.warn(`${e.archetype} is raymarched: its meshes did not load.`, err);

@@ -2388,7 +2388,9 @@ that paper too, so no blank colour shows before or after it.
   hold: a dungeon or raid its theme's roster, boss and what they summon (`DELVE_MONSTERS`), a rift both themes' (its key
   names none), a lair its boss and summons (`LAIR_MONSTERS`), an arena no monsters; the jail and event instances still
   warm every figure. The zone itself never warms; a figure that no list named (a quest's or an event's own spawns,
-  another player's companion) compiles when it first shows and is drawn once linked, a first draw in play. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
+  another player's companion) compiles when it first shows and is drawn once linked, a first draw in play. On a phone or tablet (`PencilView.sparing`,
+  docs/decisions.md "Phones make only the figures they show") the same lists say which figures are made, one at a time
+  and only those without meshes, and no screen waits for them. Elsewhere a first draw is cheap: every figure compiles after the first frame, the
   screen goes after the two frames and the title warms the rest one at a time, each at least twice the stall the last
   one caused; entering a zone warms whatever is left at once. The bar runs
   to 100 % (at least 4 bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it
