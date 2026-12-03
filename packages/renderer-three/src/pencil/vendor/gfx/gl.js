@@ -17,7 +17,29 @@ export function createContext(canvas) {
   gl.caps = caps;
   // brushwild-online: programs link in the background where the browser can (Program.poll below, issue 119).
   gl.parallel = gl.getExtension('KHR_parallel_shader_compile');
+  // brushwild-online: a `flat` varying takes a triangle's first vertex, not its last, where the browser can. Metal only
+  // knows the first: for the last, ANGLE rewrites the indices of every draw with a `flat` varying in a compute pass, the
+  // likely cause of figures without bodies on iPhones (docs/decisions.md "Flat varyings take the first vertex").
+  const provoking = gl.getExtension('WEBGL_provoking_vertex');
+  if (provoking) provoking.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
+  gl.firstVertex = !!provoking;
   return { gl, caps };
+}
+
+/**
+ * brushwild-online: a triangle list's indices for the context's convention: each triangle turned from (a, b, c) to
+ * (c, a, b) where a `flat` varying takes the first vertex, so that it still takes c's value. The winding is the same.
+ * @template {Uint16Array | Uint32Array} T
+ * @param {T} indices
+ * @returns {T} a turned copy, or `indices` itself where the last vertex counts
+ */
+export function flatIndices(gl, indices) {
+  if (!gl.firstVertex) return indices;
+  const out = indices.slice();
+  for (let i = 0; i + 2 < out.length; i += 3) {
+    out[i] = indices[i + 2]; out[i + 1] = indices[i]; out[i + 2] = indices[i + 1];
+  }
+  return out;
 }
 
 // brushwild-online: a shader's compile error, read once its program is done (Program.finish), or null.

@@ -140,6 +140,8 @@ Every mode is a zone room (mode ids 5 to 11). The arena shooter's modes (ids 1 t
   ([docs/specs/look-port.md](docs/specs/look-port.md)).
 - GLSL must suit ANGLE Metal on older iOS: read `gl_VertexID` as `int(gl_VertexID)` and give min/max/clamp a vector, not
   a bare number, beside a vector argument (`max(q, vec3(0.0))`). `pnpm check` runs `scripts/check-shaders.mjs` for both.
+- A `flat` varying takes a triangle's first vertex where the browser can (`vendor/gfx/gl.js`): an indexed mesh uploads its
+  indices through `flatIndices(gl, ...)`, or the varying has another vertex's value.
 - `pnpm check:strip` is the fork guide's leftover check ([docs/new-project.md](docs/new-project.md)). It fails in
   this repository by design and is not part of `pnpm check`.
 

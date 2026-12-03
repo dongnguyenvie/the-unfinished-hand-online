@@ -14,6 +14,41 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## Flat varyings on Metal (2026-12-03)
+
+For [decisions.md](decisions.md) "Flat varyings take the first vertex". **No iPhone was measured.** Mac mini M4, Playwright's WebKit 17.4 (the
+nearest to iOS 17.7 that runs here), 390x844 at 3, Graphics Low, one scene of the first zone.
+
+What ANGLE has to rewrite in a frame when the last vertex counts, counted at the GL calls (a draw that is not points, by a program with a `flat`
+varying). With the first vertex it is nothing.
+
+| A frame                                | figures as meshes | raymarched |
+| -------------------------------------- | ----------------- | ---------- |
+| draws rewritten                        | about 28          | about 26   |
+| of them from inside their index buffer | about 3           | 0          |
+| index bytes asked                      | about 320 KB      | 50 KB      |
+| largest request                        | 401 KB            | 5 KB       |
+
+Each draw takes a scratch buffer as large as the largest request so far, 64 KB at least (`ProvokingVertexHelper.mm`, `mtl_buffer_pool.mm`
+in WebKitGTK 2.42 and 2.44). By calculation that is about 11 MB a frame with meshes and 1.7 MB raymarched, for each frame in flight.
+
+Frame times, the range of three 6 s rounds a run; every run held 60 fps. CPU is the frame's mean, passes the sum of `gfx fence`, in ms. A debug game
+server left from an earlier run took about half a core during all of them, the same for every row.
+
+| Run                            | first vertex: CPU, passes | last vertex: CPU, passes |
+| ------------------------------ | ------------------------- | ------------------------ |
+| WebKit 17.4, meshes, 2 runs    | 3.4-3.9, 2.0-2.4          | 3.7-4.5, 2.1-3.0         |
+| WebKit 17.4, raymarched, 2     | 3.4-3.7, 2.1-2.5          | 3.6-3.9, 2.4-2.7         |
+| current WebKit, meshes, 1 run  | 3.7-4.0, 2.5-2.6          | 3.2-3.4, 2.0-2.2         |
+| Chrome, meshes, 1 run          | 4.1-4.3, 2.4              | 4.0-4.7, 2.4-2.8         |
+
+**No clear gain on a Mac**: a little less on 17.4, more in the one run of the current WebKit. Raymarched figures and meshes cost the same there, so
+the phone's lag does not show on it.
+
+The picture, Chrome on the same Mac (`creature-bench` meshonly and look, `world-bench` at Low and High): the ten monsters and the world with its
+props, 34 pictures, are the same to the pixel. The 24 of the look phase differ by at most 450 pixels of 1.44 million, most of
+them rounding on a raymarched boss cut by the picture's edge; two runs of the same code differ by up to about 80.
+
 ## Phone memory (2026-12-03)
 
 What the game weighs in WebKit on a phone's screen, for [decisions.md](decisions.md) "Phones make only the figures they show".
