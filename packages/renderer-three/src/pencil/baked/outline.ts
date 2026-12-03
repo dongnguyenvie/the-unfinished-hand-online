@@ -149,7 +149,10 @@ void main() {
   if (a > 0.5) {
     // A step in depth to a neighbour behind, beyond the slope of the surface on this side of the pixel. A pixel in
     // front of all four (a part poking through another at a bent joint, for a frame) draws none: the SDF has no such
-    // speck.
+    // speck. Nor does a step onto a surface the eye grazes (the blotmastiff's ear against its neck): entities.js's ray,
+    // once past the edge by the step's own depth (vFlags.z, where it is clear of the near side), must still be half a
+    // line width w from the surface behind (d > minD + 0.5 w, in the SDF's k times the distance). Across the ray that is
+    // the rest of the step times the cosine of the surface behind, from its slope two pixels on (vFlags.w a pixel).
     float z = zAt(q), best = vFlags.z;
     vec4 zn = vec4(zAt(q + ivec2(1, 0)), zAt(q + ivec2(-1, 0)), zAt(q + ivec2(0, 1)), zAt(q + ivec2(0, -1)));
     vec4 an = vec4(aAt(q + ivec2(1, 0)), aAt(q + ivec2(-1, 0)), aAt(q + ivec2(0, 1)), aAt(q + ivec2(0, -1)));
@@ -161,8 +164,11 @@ void main() {
       float slope = an[o] > 0.5 ? max(z - zn[o], 0.0) : 0.0;
       float step_ = zn[k] - z - slope;
       if (step_ > best) {
-        best = step_;
-        seed.zw = vec2(dir) * 0.5;
+        float far = aAt(q + 2 * dir) > 0.5 ? abs(zAt(q + 2 * dir) - zn[k]) : 0.0;
+        if ((zn[k] - z - vFlags.z) * vFlags.w / length(vec2(vFlags.w, far)) > vFlags.z / (3.0 * vLook.y)) {
+          best = step_;
+          seed.zw = vec2(dir) * 0.5;
+        }
       }
     }
   }
@@ -236,11 +242,12 @@ void main() {
       zSeed = s.x;
       float dist = s.x + D;
       // entities.js measures in pix t = uPixel dist / scale^2 (its w and its hit), a px at the figure is uPixel dist /
-      // scale figure units, and an SDF that returns k times its distance puts its lines 1 / k further out. The mesh is
-      // half a pixel fatter, as the raymarched hit: a ray on the silhouette passed the surface by that much.
+      // scale figure units, and an SDF that returns k times its distance puts its lines 1 / k further out. The distance
+      // is to the silhouette itself, as entities.js's minD is to the surface: a line of a few px (24 m and beyond) is
+      // as dark as the raymarched one only so (half a px added made it lighter, docs/decisions.md).
       float pix = uPixel * dist / (scale * scale);
       float w = max(1.6 * pix, 0.03) * wide;
-      float minD = (a >= 0.5 ? 0.0 : sqrt(best)) * k * uPixel * dist / scale + 0.5 * pix;
+      float minD = (a >= 0.5 ? 0.0 : sqrt(best)) * k * uPixel * dist / scale;
       float press = mix(0.72, 1.0, vnoise(s.zw * 5.0 + seed * 31.0));
       float contour = smoothstep(w, w * 0.5, minD) * vLook.z;
       float again = smoothstep(1.85 * w, 1.65 * w, minD) * smoothstep(1.2 * w, 1.35 * w, minD)
@@ -255,7 +262,7 @@ void main() {
     float dist = x.x + D;
     float pix = uPixel * dist / (scale * scale), px = k * uPixel * dist / scale;
     float w = max(1.6 * pix, 0.03) * wide;
-    int Ri = min(R, int(ceil((0.6 * w - 0.5 * pix) / px)) + 1);
+    int Ri = min(R, int(ceil(0.6 * w / px)) + 1);
     float best = 1e9;
     vec4 s = vec4(0.0);
     for (int y = max(q.y - Ri, y0); y <= min(q.y + Ri, y1); y++) {
@@ -270,7 +277,7 @@ void main() {
       s = f;
     }
     if (best < 1e8) {
-      float minD = sqrt(best) * px + 0.5 * pix;
+      float minD = sqrt(best) * px;
       inner = smoothstep(w * 0.6, w * 0.25, minD) * vLook.z * mix(0.72, 1.0, vnoise(s.zw * 5.0 + seed * 31.0));
     }
   }
@@ -473,7 +480,7 @@ export class MeshOutline {
       const near = Math.max((this.dist[j] as number) - r, 0.3);
       const pix = (pixel * near) / (s * s);
       const w = Math.max(1.6 * pix, 0.03) * (Math.floor((d[o + 11] as number) / RANK_FLAG) > 1.5 ? 1.35 : 1);
-      this.reach[j] = Math.min(Math.ceil((1.85 * w - 0.5 * pix) / ((p.k * pixel * near) / s)) + 2, MAX_R);
+      this.reach[j] = Math.min(Math.ceil((1.85 * w) / ((p.k * pixel * near) / s)) + 2, MAX_R);
       // The order: the live figures first (they must share the last round, which stays for the entity pass), then
       // the tallest first.
       let at = j;
@@ -596,7 +603,8 @@ export class MeshOutline {
             Math.max((1.6 * pixel * (this.dist[j] as number)) / (s * s), 0.03) *
             (Math.floor(flags / RANK_FLAG) > 1.5 ? 1.35 : 1);
           qd[q + 14] = INNER_STEP * w * s;
-          qd[q + 15] = 0;
+          // A px at the figure (world units), for the gap behind a step.
+          qd[q + 15] = pixel * (this.dist[j] as number);
         }
         if (live) this.roundLive[r] = at - from;
         else this.roundCells[r] = at - from;

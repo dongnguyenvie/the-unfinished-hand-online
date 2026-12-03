@@ -11,7 +11,7 @@
 // and returns the figures' depth too: the distance the entity pass writes (its second target, metres), NaN where no
 // figure is; a 'mesh' render with the figures path (P1) says how many figures it drew as meshes.
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
-import type { CaseSpec } from './cases';
+import { poseAction, type CaseSpec } from './cases';
 import { ARCHETYPES } from '../../../../../packages/renderer-three/src/pencil/vendor/gfx/passes/entities.js';
 import { loadProps } from '../../features/mmo/mesh-world';
 import { meshPath } from './mesh-path';
@@ -120,8 +120,7 @@ async function boot(): Promise<{
     e.scale = c.rank === 2 ? 1.55 : c.rank === 1 ? 1.28 : 1;
     e.move = c.pose === 'walk' ? 1 : 0;
     e.walk = c.pose === 'walk' ? (walkAt ?? 1.3) : c.entity === 'missile' ? 0.3 : 0;
-    e.action = c.pose === 'attack' ? 1 : c.pose === 'cast' ? 2 : 0;
-    e.actionT = c.pose === 'attack' || c.pose === 'cast' ? 0.5 : 0;
+    Object.assign(e, poseAction(c.pose));
     e.lift = c.entity === 'missile' ? 0.6 : 0;
     e.grow = mode === 'empty' ? 0 : 1;
     return e;
@@ -159,8 +158,7 @@ async function boot(): Promise<{
         gear: f.gear,
         move: f.pose === 'walk' ? 1 : 0,
         walk: f.pose === 'walk' ? (spec.walk ?? 1.3) : 0,
-        action: f.pose === 'attack' ? 1 : f.pose === 'cast' ? 2 : 0,
-        actionT: f.pose === 'attack' || f.pose === 'cast' ? 0.5 : 0,
+        ...poseAction(f.pose),
         grow: mode === 'empty' ? 0 : 1,
       });
       place(e, SITES.town[0], SITES.town[1]);
