@@ -215,10 +215,89 @@ phone +45 to +56 %; High desktop +18 to +88 %; High phone +28 to +69 %. Whole fr
 
 ### Not measured
 
-- **A real phone or a Radeon 780M.** The phone size here is this Mac's GPU on a phone's pixels. The fence number and the
+- **A real phone.** The phone size here is this Mac's GPU on a phone's pixels. The fence number and the
   frame number disagree at that size; only a real tiled phone GPU can say which is nearer.
 - **The JS of a frame and the cold start** were not run again: the change only moves GL calls within the same passes
   (no new uploads, no allocation a frame), and the outline's programs are gone from the warm-up.
+
+### Radeon 780M (2026-12-03)
+
+**Machine:** Windows 11, Ryzen 9 8945HS with its Radeon 780M (driver 32.0.21030.2001), Chrome 158 headed, ANGLE
+Direct3D11 (the WebGL renderer string checked on every run), balanced power plan, no other bench running (CPU 2 to 5 %
+between runs). **Method:** the same commands and cases as above on `050e385c`; the tables are the first run, the median
+of 3 rounds. Every 10 and 40 figure case was run a second time. Not comparable cell for cell with the M4.
+
+Entity pass, GPU ms from fence timers (raymarched → meshes):
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run      | 10 stand    | 40 run      | 40 stand    |
+| -------- | ------- | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| Low      | desktop | 0.24 → 0.03 | 0.08 → 0.01 | 0.75 → 0.18 | 0.66 → 0.15 | 0.91 → 2.72 | 0.86 → 2.65 |
+| Low      | phone   | 0.09 → 0.08 | 0.03 → 0.02 | 0.39 → 0.31 | 0.37 → 0.26 | 0.38 → 3.39 | 0.37 → 3.40 |
+| High     | desktop | 0.05 → 0.01 | 0.02 → 0.00 | 0.21 → 0.04 | 0.17 → 0.03 | 0.24 → 1.35 | 0.25 → 1.39 |
+| High     | phone   | 0.24 → 0.05 | 0.07 → 0.01 | 1.15 → 0.41 | 1.07 → 0.31 | 1.29 → 3.72 | 1.27 → 3.64 |
+
+Whole frame, ms (raymarched → meshes):
+
+| Graphics | Size    | 1 run               | 1 stand            | 10 run              | 10 stand            | 40 run              | 40 stand              |
+| -------- | ------- | ------------------- | ------------------ | ------------------- | ------------------- | ------------------- | --------------------- |
+| Low      | desktop | 4.22 → 4.00 (−5 %)  | 4.00 → 4.02 (0 %)  | 4.33 → 4.64 (+7 %)  | 4.25 → 4.57 (+7 %)  | 4.45 → 6.03 (+36 %) | 4.43 → 5.88 (+33 %)   |
+| Low      | phone   | 1.68 → 1.43 (−15 %) | 1.41 → 1.41 (0 %)  | 1.61 → 1.95 (+21 %) | 1.61 → 1.99 (+24 %) | 1.65 → 3.17 (+92 %) | 1.64 → 3.13 (+91 %)   |
+| High     | desktop | 9.10 → 8.89 (−2 %)  | 8.78 → 8.80 (0 %)  | 9.20 → 9.64 (+5 %)  | 9.23 → 9.48 (+3 %)  | 9.74 → 11.81 (+21 %) | 9.81 → 11.77 (+20 %) |
+| High     | phone   | 2.30 → 2.01 (−13 %) | 2.02 → 2.01 (−1 %) | 2.39 → 2.59 (+9 %)  | 2.38 → 2.51 (+6 %)  | 2.49 → 3.89 (+56 %) | 2.47 → 3.81 (+54 %)   |
+
+The second run of the whole frame (10 run, 10 stand, 40 run, 40 stand): Low desktop +7, +8, +34, +34 %; Low phone +18,
++16, +89, +90 %; High desktop +4, +4, +19, +18 %; High phone +6, +6, +54, +54 %.
+
+JS inside `render()`, CPU ms, median (raymarched → meshes):
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run      | 10 stand    | 40 run      | 40 stand    |
+| -------- | ------- | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| Low      | desktop | 0.31 → 0.31 | 0.31 → 0.33 | 0.23 → 0.26 | 0.22 → 0.25 | 0.25 → 0.43 | 0.25 → 0.42 |
+| Low      | phone   | 0.21 → 0.23 | 0.19 → 0.20 | 0.24 → 0.28 | 0.23 → 0.26 | 0.26 → 0.30 | 0.26 → 0.30 |
+| High     | desktop | 0.31 → 0.34 | 0.31 → 0.30 | 0.23 → 0.26 | 0.23 → 0.25 | 0.25 → 0.37 | 0.27 → 0.36 |
+| High     | phone   | 0.22 → 0.25 | 0.20 → 0.20 | 0.26 → 0.31 | 0.23 → 0.28 | 0.27 → 0.29 | 0.26 → 0.29 |
+
+**Against the goal: missed.** One figure meets it. With 10 figures the entity pass's fence time is lighter, but the whole
+frame is 3 to 9 % heavier on High (over the 5 % only at phone size) and 7 to 24 % heavier on Low. With 40 figures the
+meshes are much heavier by both numbers: +18 to +21 % a frame on High desktop, +33 to +36 % on Low desktop, +54 to +56 %
+on High phone, +89 to +92 % on Low phone. JS is 0 to 0.2 ms higher.
+
+**Where the time goes**, by turning parts off with temporary knobs that are not committed (3 or 5 rounds, standing):
+
+- **40 figures: the figures drawn live.** Without their draws the frame is level with raymarched on High desktop (9.74 →
+  9.71 ms) and +9 % on Low phone. They are the crowd's two bosses (and at desktop size a `gall`), too big for a sprite
+  cell, drawn every frame at level 0: 29 020 triangles a boss, three times (body and two hulls). With the draws kept but
+  scissored to no pixels the cost stays, so it is not fill; without their hulls about half of it goes. **At level 1**
+  (4620 triangles) High desktop goes from +20 % to +6 % a frame (entity 1.37 → 0.31 ms) and Low phone from +88 % to
+  +41 %.
+- **The upload of the figures' data in the frame that draws from it** (the creatures' instance buffers, the humanoid's
+  two textures). With those uploads skipped (the draws then read stale data, so take it as a bound) 10 figures at Low
+  phone go from +23 % to −5 %, 40 at High desktop from +20 % to +10 %, 40 at Low phone from +88 % to +55 %. Without the
+  cells' draws altogether 10 figures at Low phone are −9 %. The scissored clears and the depth invalidate are not it.
+
+**Proposed fix** (not built): (1) a coarser level for a figure drawn live, a boss above all, after a look at level 1 or a
+level between at that size; (2) get the per-frame figure data to the GPU without ANGLE D3D11's cost for a buffer or
+texture filled and drawn in one frame (orphaned or ringed storage, one upload a frame), to be measured. The two were not
+tried together, and 40 figures at Low phone needs more than either alone.
+
+**Cold start** (`--phase=cold --path=ray|mesh --salt=<n>`, High desktop, 5 alternating runs of each with a new salt, then
+the same salt again; ms, median and range):
+
+| Run                    | Linked              | First draws (warm-up) | First frame of 40 | Longest frame while loading |
+| ---------------------- | ------------------- | --------------------- | ----------------- | --------------------------- |
+| raymarched, new salt   | 10716 (10315–10916) | 14854 (14422–15140)   | 87 (82–94)        | 249 (232–371)               |
+| meshes, new salt       | 13814 (13482–14068) | 8377 (7934–8467)      | 530 (507–542)     | 338 (154–490)               |
+| raymarched, same salt  | 9916 (9733–10149)   | 14217 (14067–14514)   | 98 (85–101)       | 73 (38–228)                 |
+| meshes, same salt      | 12882 (12850–13248) | 7861 (7777–7892)      | 60 (59–63)        | 192 (84–341)                |
+
+Cold, from the first ask to the first frame of 40, the meshes take 22.6 s and raymarched 25.6 s (medians), against about
+3 and 4 s on the M4. The warm-up is one blocking call in this bench (8 s with meshes, 15 s raymarched), not counted in
+the longest frame. The same salt again is barely faster: the tool opens a fresh profile each run, so this is not a warm
+start as a returning player has it.
+
+**Look** (`--phase=look`, Low phone and High desktop): no hole, missing line, depth fighting or flicker over the 8 run
+frames that the M4's pictures ([mesh-figs-lines](playtest/runs/mesh-figs-lines/)) do not also have. The slivers at the
+boss's edge and the ragged contour at the blotmastiff's chin are in both. No picture added.
 
 ## Figures as meshes: cost (issue 338, 2026-12-03)
 
