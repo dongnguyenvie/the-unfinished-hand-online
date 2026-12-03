@@ -321,6 +321,9 @@
     "id": "wordCycle"
   },
   {
+    "id": "soldiersHold"
+  },
+  {
     "id": "neverOverheat"
   },
   {
@@ -336,6 +339,9 @@
     "id": "alternateIcd"
   },
   {
+    "id": "decayWait"
+  },
+  {
     "id": "sharedLife"
   },
   {
@@ -343,5 +349,11 @@
   },
   {
     "id": "beastInstead"
+  },
+  {
+    "id": "drySoak"
+  },
+  {
+    "id": "openLonger"
   }
 ]

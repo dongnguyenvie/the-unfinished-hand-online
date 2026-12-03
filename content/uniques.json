@@ -834,7 +834,7 @@
         {
           "param": {
             "skill": "circle",
-            "key": "potency",
+            "key": "coef",
             "op": "add",
             "value": {
               "x": 1

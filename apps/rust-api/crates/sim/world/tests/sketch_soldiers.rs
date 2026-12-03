@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use allocation_counter::measure;
 use rb_sim_content::common::MonsterRank;
-use rb_sim_content::ids::{AspectId, ClassId, MonsterId, PetId, SkillId};
+use rb_sim_content::ids::{AspectId, BranchId, ClassId, MonsterId, PetId, SkillId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
@@ -144,6 +144,7 @@ fn glossator() -> CharacterSheet {
     let mut uid = 1;
     let mut s = CharacterSheet::new_starter(db(), c, &mut rng, &mut uid);
     s.level = 60;
+    s.branches.main = Some(BranchId(db().branches.find("sketch_guard").unwrap() as u16));
     let tree = build_tree(db(), c);
     s.tree = TreeAllocation::new();
     for k in db().skills.rows().iter().filter(|k| k.class == c) {
@@ -204,7 +205,10 @@ fn wait(w: &mut ZoneWorld, s: f32) {
 fn start(seed: u64) -> (ZoneWorld, u16) {
     let mut w = world_on(&OW_1_0, seed);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&glossator(), x, z).unwrap();
+    // The tree is put on after joining, as a save is: a join would settle the branches' tree.
+    let sheet = glossator();
+    let a = w.join_avatar(&sheet, x, z).unwrap();
+    w.set_sheet(a, &sheet);
     w.tick();
     (w, a)
 }
@@ -227,7 +231,7 @@ fn a_draft_draws_a_soldier_up_to_its_cap() {
 }
 
 #[test]
-fn a_draft_spends_thirty_wet_ink_and_needs_it() {
+fn a_draft_spends_its_wet_ink_and_needs_it() {
     let (mut w, a) = start(8);
     let ink = |w: &ZoneWorld| w.avatars().life[a as usize].resource;
     assert_eq!(ink(&w), 0.0, "a fill starts empty");
@@ -235,15 +239,16 @@ fn a_draft_spends_thirty_wet_ink_and_needs_it() {
     ticks(&mut w, 30);
     assert!(soldiers(&w, a).is_empty(), "no ink, no draft");
     let hp = w.avatars().life[a as usize].max_hp;
-    w.set_vitals(a, hp, 29.0);
+    w.set_vitals(a, hp, 23.0);
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
-    assert!(soldiers(&w, a).is_empty(), "29 is not enough");
+    assert!(soldiers(&w, a).is_empty(), "23 is not enough");
     // Too little time passes for the idle decay to start.
     w.set_vitals(a, hp, 100.0);
     cast(&mut w, a, 1, None, None);
     assert!(until(&mut w, 30, |w| soldiers(w, a).len() == 1));
-    assert!((ink(&w) - 70.0).abs() < 1.0e-3, "{}", ink(&w));
+    // 24 spent.
+    assert!((ink(&w) - 76.0).abs() < 1.0e-3, "{}", ink(&w));
 }
 
 #[test]
@@ -336,6 +341,7 @@ fn soldiers_go_with_their_owner_and_are_never_saved() {
     assert!(soldiers(&w, a).is_empty());
     let (x, z) = open_ground(&OW_1_0);
     let b = w.join_avatar(&sheet, x, z).unwrap();
+    w.set_sheet(b, &sheet);
     w.set_pets(b, &save);
     ticks(&mut w, 5);
     assert!(soldiers(&w, b).is_empty(), "a rejoin brings none back");

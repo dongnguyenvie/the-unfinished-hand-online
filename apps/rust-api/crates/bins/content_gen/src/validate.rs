@@ -389,9 +389,20 @@ fn pets(cx: &mut Ctx) {
         }
     }
     for (i, s) in db.skills.rows().iter().enumerate() {
+        // A command with `eraseSketch` names the soldier it draws over a kill.
+        let draws = s.behavior == Behavior::Command
+            && db
+                .params
+                .find("eraseSketch")
+                .is_some_and(|k| s.params.get(ParamId(k as u16)).is_some());
         match (s.behavior == Behavior::Summon, s.pet) {
             (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
-            (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
+            (false, Some(pet)) if !(draws && sketch(db, pet)) => cx.err(
+                Kind::Skill,
+                i,
+                &s.key,
+                "only a `summon` skill, or a `command` that draws a sketch soldier, has a `pet`",
+            ),
             _ => {}
         }
         if let Some(escort) = s.escort {
@@ -2078,6 +2089,7 @@ fn player_riders(cx: &mut Ctx) {
         );
     }
     let lines = db.params.find("lineDur").map(|i| ParamId(i as u16));
+    let breaks = db.params.find("coefBreak").map(|i| ParamId(i as u16));
     for (i, s) in db.skills.rows().iter().enumerate() {
         let reaches = matches!(
             s.behavior,
@@ -2093,15 +2105,18 @@ fn player_riders(cx: &mut Ctx) {
                 | Behavior::Inscribe
                 | Behavior::Brace
                 | Behavior::Place
+                | Behavior::Beam
                 | Behavior::Tether
         ) || lines.is_some_and(|k| s.params.get(k).is_some());
-        if s.players && !reaches {
+        // A Barrier that bursts when broken reaches them with its burst.
+        let bursts = breaks.is_some_and(|k| s.params.get(k).is_some());
+        if s.players && !reaches && !bursts {
             cx.err(
                 Kind::Skill,
                 i,
                 &s.key,
-                "`players` is for a behaviour that reaches players (not a `chain`, a `beam` without \
-                 `lineDur` or one on allies and companions)",
+                "`players` is for a behaviour that reaches players (not a `chain` or one on allies \
+                 and companions)",
             );
         }
     }
@@ -2150,7 +2165,7 @@ fn branch_mechanics(cx: &mut Ctx) {
         if s.cast_run.is_some_and(|v| !runs(v)) {
             wrong.push(CAST_RUN);
         }
-        let writes = ["tally", "tallyKind", "tallyNew", "tallyBack"];
+        let writes = ["tally", "tallyKind", "tallyNew", "tallyBack", "kindMissing"];
         if writes.iter().any(|k| get(k).is_some())
             && !(get("tallyLife").is_some_and(|v| v > 0.0)
                 && get("tallyMax").is_some_and(|v| (1.0..=127.0).contains(&v)))
@@ -2164,9 +2179,12 @@ fn branch_mechanics(cx: &mut Ctx) {
             wrong.push("`lineMax` is 1 to 4");
         }
         if get("lineDur").is_some()
-            && !(matches!(s.behavior, Behavior::Beam | Behavior::Place) || get("asBeam").is_some())
+            && !(matches!(
+                s.behavior,
+                Behavior::Beam | Behavior::Place | Behavior::Melee
+            ) || get("asBeam").is_some())
         {
-            wrong.push("`lineDur` is for a `beam`, a projectile `asBeam` or a `place`");
+            wrong.push("`lineDur` is for a `beam`, a `melee`, a projectile `asBeam` or a `place`");
         }
         for (key, of, msg) in [
             (
@@ -2188,7 +2206,12 @@ fn branch_mechanics(cx: &mut Ctx) {
             ("rodBring", Behavior::Dash, "`rodBring` is for a `dash`"),
             ("rodLink", Behavior::Place, "`rodLink` is for a `place`"),
             ("crossbar", Behavior::Place, "`crossbar` is for a `place`"),
-            ("crossStay", Behavior::Place, "`crossStay` is for a `place`"),
+            ("crossBack", Behavior::Place, "`crossBack` is for a `place`"),
+            (
+                "springHeld",
+                Behavior::Blast,
+                "`springHeld` is for a `blast`",
+            ),
             ("snagPull", Behavior::Place, "`snagPull` is for a `place`"),
             ("splash", Behavior::Blast, "`splash` is for a `blast`"),
             ("springs", Behavior::Blast, "`springs` is for a `blast`"),
@@ -2197,8 +2220,17 @@ fn branch_mechanics(cx: &mut Ctx) {
                 wrong.push(msg);
             }
         }
+        if get("crossStay").is_some() && !matches!(s.behavior, Behavior::Place | Behavior::Melee) {
+            wrong.push("`crossStay` is for a `place` or a `melee` that lays a mark");
+        }
         if (get("crossStay").is_some() || get("snagPull").is_some()) && get("crossMax").is_none() {
             wrong.push("`crossStay` and `snagPull` go with `crossMax`");
+        }
+        if get("crossBack").is_some() && get("crossStay").is_none() {
+            wrong.push("`crossBack` goes with `crossStay`");
+        }
+        if get("springHeld").is_some() && get("springs").is_none() {
+            wrong.push("`springHeld` goes with `springs`");
         }
         if ["splash", "layDoses"].iter().any(|k| get(k).is_some())
             && !(get("tallyLife").is_some_and(|v| v > 0.0)

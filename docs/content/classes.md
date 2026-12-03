@@ -214,8 +214,10 @@ hold, the builds, forks and key passives below do not.
 
 ## 4. Emberwright — Hỏa Sư
 
-**Built** (#261): every row of this section. Where the build differs or the page leaves something open, see
-[decisions.md](../decisions.md).
+**Replaced** (#403): the Emberwright plays three branches now,
+[class-branches.md](class-branches.md#emberwright--hỏa-sư-heat--nhiệt-lượng). This section is the kit of #261 they grew
+from: the fantasy, the resource and the trunk (Spark, Ember Bolt, Gale Step, Cauterize) still hold, the builds, forks and
+key passives below do not. Where #261 differed from it, see [decisions.md](../decisions.md).
 
 ### Identity
 
@@ -295,8 +297,9 @@ hold, the builds, forks and key passives below do not.
 
 ## 5. Strider — Du Hiệp
 
-**Built** (#262): every row of this section. Where the build differs or the page leaves something open, see
-[decisions.md](../decisions.md).
+**Replaced** (#403): the Strider plays three branches now, [class-branches.md](class-branches.md#strider--du-hiệp-breath--hơi-sức).
+This section is the kit of #262 they grew from: the fantasy, the resource of a Strider before level 15 and the trunk (Quick
+Shot, Arrow Fan, Tumble, Hunter's Mark) still hold, the builds, forks and key passives below do not.
 
 ### Identity
 
@@ -479,6 +482,10 @@ weapon and Marked) and #203 (companion items). Without #202 no Tamer build here 
 | Dust Wings — Cánh Bụi | the Moth's heal also shields         |
 
 ## 8. Glossator — Chú Giải Sư
+
+**Replaced** (#403): the Glossator plays three branches now, [class-branches.md](class-branches.md#glossator--chú-giải-sư-wet-ink--mực-ướt).
+This section is the kit of #264 they grew from: the fantasy, the resource and the trunk (Flick of the Nib, Strikethrough, Stet,
+Turn the Page) still hold, the builds, forks and key passives below do not.
 
 ### Identity
 

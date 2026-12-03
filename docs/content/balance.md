@@ -26,8 +26,10 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
   seed per level (and per roll, for the target band).
 - **Build:** every class skill learned at rank 1, no passives (except the Tamer's `full_page`, the third
   companion), no mastery, no boon, all stat points on the class's primary attribute.
-- **Branches:** a class with branches has a row for each (the Warden: three). The hero has that main branch, no second, and every
-  skill the choice opens at rank 1. Points it needs to open the skill groups are in the trunk's basic, which is not on the bar.
+- **Branches:** a class with branches has a row for each (the Warden, the Emberwright, the Strider and the Glossator: three
+  each). The hero has that main branch, no second, and every skill the choice opens at rank 1. Points it needs to open the
+  skill groups are in the trunk skills that are not on its bar (and, for the Wind-Bow, in Light on Your Feet, which deals no
+  damage). The Wind-Bow circles its foe at 6.5 paces, since its Breath comes from running.
 - **Rotation:** a fixed priority list per class or branch (`PLANS` in `tests/class_plans/mod.rs`). Each tick the first skill that is off cooldown, affordable
   and (a summon) has room is cast at the nearest foe; the basic attack is the fallback. The bars are the
   starting skills plus the core skills the class leans on (the Cyborg's bar is its starting bar). No defensive or
@@ -35,8 +37,8 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
   skill: Whirl) is cast only with the resource for its whole length, and not while one runs. The Tamer comes to the
   fight with its companions out: before the clock starts it sketches a mastiff and two finches (a summon has room
   while a slot is free and its kind is under its cap; the Rapport is refilled for it), then orders them with `pounce`,
-  `whipcrack` and `sic` and lashes; the companions' damage counts. The Glossator writes Words and casts `read_aloud` only with three of
-  them down.
+  `whipcrack` and `sic` and lashes; the companions' damage counts. Sketch soldiers are drawn in the fight, never before it. The
+  Glossator's branches follow a few conditions a player keeps in mind (`pick` in `tests/class_plans/mod.rs`).
 - **Single target:** a `cragling` of the hero's level at **boss rank**, 30 s. When it dies a new one steps up, so the
   number is sustained DPS and "boss dead in" is the first kill.
 - **Pack:** eight normal `cragling` of the hero's level in a ring of radius 5. "DPS pack" is the pack's hp over the
@@ -69,111 +71,263 @@ cargo test -p rb_sim_world --test class_dps -- --ignored --nocapture
 Roll 0 is the single-roll table's gear; on that one roll the same ratios reach 0.70x to 1.62x (Strider and Warden packs
 at 60). Judge a class on the 32-roll mean, not on one cell of the single-roll table.
 
-## Today's table (2026-12-04, the Warden's branches, #403)
+## Today's table (2026-12-04, the Strider's branches, #403)
 
-Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects. The other classes' skills did not
-change; a few of their rows moved by some percent since #266 with other changes to the sim.
+Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects. The numbers of every class but
+the Strider did not change; their ratios in the band moved with the median.
 
 | level | class, branch | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 | 30 | warden: wall | 1781 | 4.1 s | 2705 | 3.8 s | 422 / 0 |
 | 30 | warden: debt_ledger | 2227 | 4.2 s | 2259 | 4.5 s | 782 / 0 |
 | 30 | warden: cinder_oath | 1544 | 4.5 s | 2816 | 3.6 s | 555 / 109 |
-| 30 | emberwright | 2292 | 3.9 s | 2419 | 4.2 s | 1268 / 199 |
-| 30 | strider | 2227 | 2.1 s | 4283 | 2.4 s | 2580 / 0 |
+| 30 | emberwright: kiln | 3101 | 3.0 s | 2670 | 3.9 s | 768 / 0 |
+| 30 | emberwright: frost_ink | 1671 | 4.5 s | 3738 | 2.8 s | 1273 / 0 |
+| 30 | emberwright: storm_nib | 2632 | 4.2 s | 2980 | 3.5 s | 1084 / 169 |
+| 30 | strider: needle | 2401 | 3.1 s | 2980 | 3.5 s | 1751 / 0 |
+| 30 | strider: wind_bow | 2227 | 2.6 s | 3024 | 3.4 s | 0 / 0 |
+| 30 | strider: bramble | 2327 | 3.5 s | 3024 | 3.4 s | 724 / 58 |
 | 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
 | 30 | tamer | 1949 | 3.2 s | 3738 | 2.8 s | 3722 / 69 |
-| 30 | glossator | 2332 | 2.9 s | 3316 | 3.1 s | 630 / 54 |
+| 30 | glossator: sketch_guard | 2268 | 4.1 s | 3069 | 3.4 s | 1332 / 69 |
+| 30 | glossator: red_pen | 2400 | 3.2 s | 2187 | 4.7 s | 1290 / 0 |
+| 30 | glossator: blank_page | 1972 | 4.4 s | 2778 | 3.7 s | 1639 / 0 |
 | 60 | warden: wall | 6542 | 1.6 s | 11694 | 1.7 s | 629 / 0 |
 | 60 | warden: debt_ledger | 6954 | 1.8 s | 5934 | 3.4 s | 1177 / 0 |
 | 60 | warden: cinder_oath | 7046 | 2.2 s | 6975 | 2.9 s | 655 / 0 |
-| 60 | emberwright | 7224 | 1.8 s | 6024 | 3.3 s | 1260 / 219 |
-| 60 | strider | 6143 | 1.7 s | 4275 | 4.7 s | 3673 / 158 |
+| 60 | emberwright: kiln | 8005 | 1.9 s | 5600 | 3.5 s | 1292 / 0 |
+| 60 | emberwright: frost_ink | 6330 | 2.5 s | 12048 | 1.6 s | 1262 / 0 |
+| 60 | emberwright: storm_nib | 7893 | 2.5 s | 6518 | 3.0 s | 1070 / 339 |
+| 60 | strider: needle | 6721 | 1.9 s | 5680 | 3.5 s | 3819 / 0 |
+| 60 | strider: wind_bow | 6461 | 2.1 s | 7100 | 2.8 s | 0 / 0 |
+| 60 | strider: bramble | 6583 | 2.4 s | 7646 | 2.6 s | 697 / 228 |
 | 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
 | 60 | tamer | 6767 | 2.1 s | 7363 | 2.7 s | 10648 / 0 |
-| 60 | glossator | 7460 | 2.1 s | 6117 | 3.2 s | 945 / 252 |
+| 60 | glossator: sketch_guard | 7720 | 2.2 s | 6855 | 2.9 s | 1752 / 128 |
+| 60 | glossator: red_pen | 6762 | 1.6 s | 7363 | 2.7 s | 1355 / 0 |
+| 60 | glossator: blank_page | 6592 | 1.8 s | 8836 | 2.2 s | 3514 / 128 |
 | 99 | warden: wall | 13916 | 2.0 s | 17492 | 1.9 s | 687 / 0 |
 | 99 | warden: debt_ledger | 16080 | 1.8 s | 12446 | 2.6 s | 2061 / 0 |
 | 99 | warden: cinder_oath | 16652 | 1.4 s | 11985 | 2.7 s | 1399 / 0 |
-| 99 | emberwright | 17278 | 1.1 s | 15785 | 2.0 s | 1088 / 0 |
-| 99 | strider | 15618 | 1.5 s | 13208 | 2.5 s | 868 / 0 |
+| 99 | emberwright: kiln | 17529 | 1.2 s | 10787 | 3.0 s | 198 / 0 |
+| 99 | emberwright: frost_ink | 18617 | 1.1 s | 19612 | 1.6 s | 1405 / 0 |
+| 99 | emberwright: storm_nib | 15776 | 1.8 s | 12944 | 2.5 s | 1333 / 196 |
+| 99 | strider: needle | 13951 | 1.4 s | 10112 | 3.2 s | 3506 / 0 |
+| 99 | strider: wind_bow | 11308 | 1.4 s | 11354 | 2.9 s | 0 / 0 |
+| 99 | strider: bramble | 15831 | 1.9 s | 14709 | 2.2 s | 380 / 0 |
 | 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
 | 99 | tamer | 13146 | 1.5 s | 17978 | 1.8 s | 18262 / 0 |
-| 99 | glossator | 18405 | 1.8 s | 12944 | 2.5 s | 1010 / 165 |
+| 99 | glossator: sketch_guard | 18272 | 1.6 s | 12211 | 2.6 s | 1203 / 180 |
+| 99 | glossator: red_pen | 17218 | 1.1 s | 12944 | 2.5 s | 3246 / 0 |
+| 99 | glossator: blank_page | 15741 | 1.2 s | 13208 | 2.5 s | 3532 / 0 |
 
 ### The band over 32 gear rolls
 
 | level | class, branch | DPS single | DPS pack | boss dead in | fastest first kill |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 30 | warden: wall | 0.91x | 1.19x | 1.17x | 2.25 s |
-| 30 | warden: debt_ledger | 1.11x | 0.85x | 1.19x | 1.80 s |
-| 30 | warden: cinder_oath | 0.95x | 1.24x | 1.17x | 2.95 s |
-| 30 | emberwright | 1.11x | 0.86x | 1.09x | 3.00 s |
-| 30 | strider | 0.87x | 0.86x | 0.84x | 2.10 s |
-| 30 | tamer | 0.86x | 0.98x | 1.03x | 2.75 s |
-| 30 | glossator | 1.13x | 1.24x | 0.92x | 2.75 s |
-| 60 | warden: wall | 0.91x | 1.12x | 1.10x | 1.00 s |
-| 60 | warden: debt_ledger | 1.05x | 0.94x | 0.97x | 1.75 s |
-| 60 | warden: cinder_oath | 0.94x | 1.06x | 1.23x | 1.65 s |
-| 60 | emberwright | 1.10x | 0.91x | 0.92x | 1.20 s |
-| 60 | strider | 0.97x | 0.84x | 0.90x | 1.25 s |
-| 60 | tamer | 0.91x | 1.14x | 1.00x | 1.50 s |
-| 60 | glossator | 1.12x | 1.06x | 1.09x | 1.80 s |
-| 99 | warden: wall | 0.87x | 1.14x | 0.89x | 0.90 s |
-| 99 | warden: debt_ledger | 0.93x | 0.83x | 1.17x | 1.20 s |
-| 99 | warden: cinder_oath | 0.93x | 0.89x | 1.13x | 0.85 s |
-| 99 | emberwright | 1.11x | 0.97x | 0.87x | 0.95 s |
-| 99 | strider | 1.19x | 0.91x | 0.94x | 0.85 s |
-| 99 | tamer | 0.81x | 1.12x | 1.09x | 0.75 s |
-| 99 | glossator | 1.04x | 1.03x | 1.13x | 0.75 s |
+| 30 | warden: wall | 0.91x | 1.09x | 1.08x | 2.25 s |
+| 30 | warden: debt_ledger | 1.09x | 0.79x | 1.10x | 1.80 s |
+| 30 | warden: cinder_oath | 0.94x | 1.13x | 1.08x | 2.95 s |
+| 30 | emberwright: kiln | 1.22x | 0.94x | 0.93x | 2.65 s |
+| 30 | emberwright: frost_ink | 1.01x | 1.14x | 1.01x | 2.90 s |
+| 30 | emberwright: storm_nib | 1.12x | 1.05x | 1.06x | 3.20 s |
+| 30 | strider: needle | 1.01x | 0.93x | 1.01x | 2.90 s |
+| 30 | strider: wind_bow | 0.81x | 1.14x | 1.00x | 2.60 s |
+| 30 | strider: bramble | 0.98x | 0.93x | 1.02x | 2.95 s |
+| 30 | tamer | 0.85x | 0.90x | 0.95x | 2.75 s |
+| 30 | glossator: sketch_guard | 1.14x | 1.12x | 0.97x | 2.50 s |
+| 30 | glossator: red_pen | 1.19x | 0.99x | 0.87x | 2.50 s |
+| 30 | glossator: blank_page | 0.95x | 1.11x | 1.15x | 3.30 s |
+| 60 | warden: wall | 0.90x | 1.10x | 1.06x | 1.00 s |
+| 60 | warden: debt_ledger | 1.05x | 0.93x | 0.94x | 1.75 s |
+| 60 | warden: cinder_oath | 0.94x | 1.04x | 1.19x | 1.65 s |
+| 60 | emberwright: kiln | 1.17x | 0.86x | 0.89x | 1.25 s |
+| 60 | emberwright: frost_ink | 1.02x | 0.81x | 1.02x | 1.15 s |
+| 60 | emberwright: storm_nib | 1.05x | 0.99x | 1.15x | 1.55 s |
+| 60 | strider: needle | 1.04x | 0.90x | 0.99x | 1.05 s |
+| 60 | strider: wind_bow | 0.93x | 1.01x | 0.88x | 1.00 s |
+| 60 | strider: bramble | 1.04x | 1.11x | 1.05x | 1.70 s |
+| 60 | tamer | 0.91x | 1.13x | 0.96x | 1.50 s |
+| 60 | glossator: sketch_guard | 1.17x | 0.99x | 1.12x | 1.60 s |
+| 60 | glossator: red_pen | 1.11x | 0.99x | 0.78x | 1.05 s |
+| 60 | glossator: blank_page | 0.95x | 1.16x | 1.01x | 1.20 s |
+| 99 | warden: wall | 0.92x | 1.21x | 0.85x | 0.90 s |
+| 99 | warden: debt_ledger | 0.98x | 0.88x | 1.12x | 1.20 s |
+| 99 | warden: cinder_oath | 0.98x | 0.94x | 1.08x | 0.85 s |
+| 99 | emberwright: kiln | 1.07x | 0.89x | 0.95x | 1.15 s |
+| 99 | emberwright: frost_ink | 1.01x | 1.30x | 0.84x | 0.70 s |
+| 99 | emberwright: storm_nib | 0.99x | 1.10x | 1.20x | 1.40 s |
+| 99 | strider: needle | 1.01x | 0.83x | 0.99x | 1.05 s |
+| 99 | strider: wind_bow | 1.20x | 0.91x | 0.86x | 0.95 s |
+| 99 | strider: bramble | 1.08x | 1.03x | 1.25x | 1.10 s |
+| 99 | tamer | 0.86x | 1.18x | 1.04x | 0.75 s |
+| 99 | glossator: sketch_guard | 1.12x | 0.96x | 0.87x | 0.80 s |
+| 99 | glossator: red_pen | 1.03x | 0.97x | 0.77x | 0.70 s |
+| 99 | glossator: blank_page | 0.91x | 1.04x | 0.83x | 0.90 s |
 
-No miss. The old Warden on the same base: 0.93x / 1.23x / 1.23x at 30, 0.92x / 1.18x / 1.22x at 60, 0.84x / 1.06x / 1.16x at 99
-(single, pack, first boss).
+Every Strider cell is inside the band. Four cells are 0.01 to 0.05 outside it, all of classes whose numbers did not change:
+the Debt Ledger's pack at 30 (0.79x), the Red-Pen's first boss at 60 and 99 (0.78x, 0.77x) and Frost-Ink's pack at 99
+(1.30x). They are the median's doing: it counts the Strider as the mean of its three plans now.
 
-- **The Wall** stays near the old Warden. Its brace is cast in packs only with three foes or more beside it: for one weak monster it costs more
-  time than it returns.
-- **The Debt Ledger** is the best of the three on one foe and the weakest in a pack at 30 and 99: most of its Debt is on one debtor
-  when the pack dies.
-- **The Cinder Oath** lives on foes that cross its lines, so its pack number is what Gather the Line drags over them. A boss is not
-  dragged.
+Each branch has a rotation in `tests/class_plans`, without its ultimate, as the Warden's have. The plans max the trunk skills
+that are not on their bar, to open the tree's gates, and the tests fail if a skill of a plan is not on the bar after joining.
+
+- **The Warden's Wall** casts its brace in packs only with three foes or more beside it. **The Debt Ledger** is the weakest in
+  a pack at 30 and 99: most of its Debt is on one debtor when the pack dies. **The Cinder Oath** lives on foes that cross its
+  lines; a boss is not dragged.
+- **The Kiln** is the best of the three on one foe at 30 and 60 and the weakest against packs at 60 and 99. Its pack number
+  moves in steps with whether one cast more kills the pack.
+- **Frost-Ink** is the best of the three against packs at 30 and 99. Its fastest first boss kill at 99 is 0.70 s, on the floor
+  of the band.
+- **Storm-Nib** sits in the middle of the band; its rotation places two nibs and draws the beam through them.
+
+- **Sketch-Guard** opens a boss fight with one Strikethrough and then keeps its ink for the army. In a pack it also erases a
+  sound soldier, for the burst and the ink back. Form Up is on its bar and not cast.
+- **Red-Pen** strikes through a full set, or two corrections in a pack.
+- **Blank Page** reads three Words, two in a pack, and writes at a pack only where it has come together. It heals nobody
+  here: a lone hero stands on few of its own Words.
+- **The Needle** casts Shadow Fang on an Opening (in a pack whenever it can) and Thread Through into a swing. Its pack
+  number is the lowest of the three at 99.
+- **The Wind-Bow** is the one that grows most with gear (0.81x to 1.20x on one foe from 30 to 99). Without a cooldown on
+  Folded Arrow, one gear roll with Breath on a kill ran away to six times the median.
+- **The Bramble** is the slowest of the three to its first kill at 99 (1.25x): doses and snares need a moment.
+
+What was moved for the Emberwright, from the values its branches were first built with:
+
+| skill | was | is |
+| --- | --- | --- |
+| Spark (trunk) coefficient | 1.0 | 1.22 |
+| Ember Bolt (trunk) coefficient | 1.8 | 2.0 |
+| Cinderling coefficient / spread / pierce | 0.5 / 0.3 / none | 0.42 / 0.42 / 1 (Single Coal: none) |
+| Flame Wreath coefficient | 1.1 | 0.4 |
+| Inkfall radius / delay / coefficient / scatter | 3 / 0.9 s / 1.6 / 1.2 | 3.2 / 0.85 s / 1.7 / 2.2 |
+| Crackle Glaze burst coefficient | 2.0 | 1.5 |
+| Ice Lance coefficient | 1.55 | 2.15 |
+| Frost Ward radius / coefficient | 3.6 / 0.45 | 4.2 / 0.665 |
+| Hammer-Tap coefficient / reach / arc / foes | 1.1 / 3.5 / narrow / 5 | 1.2 / 4.5 / wide sweep / 6 |
+| Chain Lightning coefficient / falloff | 1.45 / 0.9 | 2.3 / 0.5 |
+| Static Margin radius / coefficient | 3.5 / 0.35 | 2.8 / 0.17 |
+| Ruled Bolt coefficient | 3.2 | 5.4 |
+
+The Glossator, from the values before its branches or the first guesses of the new rows:
+
+| skill | was | is |
+| --- | --- | --- |
+| Flick of the Nib (trunk) coefficient | 0.98 | 1.12 |
+| Strikethrough (trunk) coefficient / half width | 1.9 / 0.6 | 1.8 / 0.8 |
+| Blot coefficient / cooldown | 2.2 / 2.4 s | 4.0 / 1.8 s |
+| Drafts: Wet Ink / cast time | 30 / 0.5 s | 24 / 0.28 s |
+| Soldiers' weapon share (the Rough Sketch aspect's too) | 0.4 | 0.35 |
+| Rub Out coefficient | 1.4 (guess) | 2.8 |
+| Two Strokes coefficient / cast time | 0.55 / 0.45 s | 0.7 / 0.43 s |
+| Rubric / Circle It / Redline coefficient | 1.5 / 1.1 / 1.6 (guesses) | 2.6 / 2.3 / 2.2 |
+| Hand It Back coefficient | 1.2 (guess) | 1.0 |
+| Write a Word damage / radius | 1.6 / 2.2 | 2.6 / 2.4 |
+| Word of Mending damage | 1.4 (guess) | 2.4 |
+| Read Aloud damage per point of Wet Ink | 1 % | 1.05 % |
+
+The Strider, from the values its branches were first built with:
+
+| skill | was | is |
+| --- | --- | --- |
+| Shadow Fang coefficient, a cut | 0.9 | 0.68 |
+| Hook and Line coefficient / radius / time in the air | 1.0 / 2.2 / 0.35 s | 2.4 / 3.2 / 0.45 s |
+| Piercing Shot coefficient / cost | 2.0 / 26 | 3.05 / 22 |
+| Folded Arrow coefficient / cost / cooldown / half width | 1.6 / 24 / none / 0.5 | 2.95 / 16 / 1.8 s / 0.9 |
+| Longdraw coefficient | 2.4 | 2.8 |
+| Thorn Shot coefficient / Poison | 0.75 / 0.35 | 0.57 / 0.24 |
+| Snare Trap coefficient | 0.8 | 2.2 |
 
 ## Fights between players (2026-12-04)
 
-`tests/class_pvp.rs`: two heroes of the same level with the gear and the rotations above walk at each other from 8 m, in PvP both ways. Each
-fight is played with 8 gear rolls, once each way: the one that kills has its life topped up, so the time is what it needs through
-everything the other does. "Biggest blow on A / B" is the largest blow each took, as a share of its full life (over 100 %: more than it
-had); "longest held" is how long each was Stunned at most.
+`tests/class_pvp.rs`: two heroes of the same level with the gear and the rotations above walk at each other from 8 m (the
+Wind-Bow circles), in PvP both ways. Each fight is played with 8 gear rolls, once each way: the one that kills has its
+life topped up, so the time is what it needs through everything the other does. "Biggest blow on A / B" is the largest
+blow each took, as a share of its full life; "longest held" is how long each was Stunned at most. Every branch is played
+against itself, the Storm-Nib and the Bramble.
 
 | level | A | B | A kills B in | B kills A in | biggest blow on (A / B) | longest held (A / B) |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
 | 60 | warden: wall | warden: wall | 2.7 s | 2.7 s | 40 % / 40 % | 0.2 s / 0.2 s |
-| 60 | warden: wall | emberwright | 2.6 s | 2.2 s | 62 % / 40 % | 0.0 s / 0.2 s |
-| 60 | warden: wall | strider | 2.7 s | 2.5 s | 100 % / 40 % | 0.0 s / 0.0 s |
+| 60 | warden: wall | emberwright: storm_nib | 2.0 s | 3.3 s | 40 % / 40 % | 0.0 s / 0.3 s |
+| 60 | warden: wall | strider: bramble | 2.8 s | 2.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 60 | warden: debt_ledger | warden: debt_ledger | 2.7 s | 2.7 s | 35 % / 35 % | 0.0 s / 0.0 s |
-| 60 | warden: debt_ledger | emberwright | 1.9 s | 2.3 s | 186 % / 40 % | 0.0 s / 0.0 s |
-| 60 | warden: debt_ledger | strider | 1.2 s | 3.8 s | 66 % / 40 % | 0.0 s / 0.0 s |
+| 60 | warden: debt_ledger | emberwright: storm_nib | 1.1 s | 3.6 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | warden: debt_ledger | strider: bramble | 1.1 s | 2.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 60 | warden: cinder_oath | warden: cinder_oath | 2.0 s | 2.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
-| 60 | warden: cinder_oath | emberwright | 3.6 s | 1.3 s | 125 % / 40 % | 0.0 s / 0.0 s |
-| 60 | warden: cinder_oath | strider | 2.8 s | 1.9 s | 84 % / 40 % | 0.0 s / 0.0 s |
-| 60 | emberwright | strider | 0.9 s | 3.0 s | 91 % / 158 % | 0.0 s / 0.0 s |
+| 60 | warden: cinder_oath | emberwright: storm_nib | 2.5 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | warden: cinder_oath | strider: bramble | 2.3 s | 1.9 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: kiln | emberwright: kiln | 2.2 s | 2.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: kiln | emberwright: storm_nib | 1.5 s | 3.6 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: kiln | strider: bramble | 1.8 s | 1.6 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: frost_ink | emberwright: frost_ink | 1.8 s | 1.8 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: frost_ink | emberwright: storm_nib | 1.7 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: frost_ink | strider: bramble | 1.8 s | 1.7 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: storm_nib | emberwright: storm_nib | 3.2 s | 3.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | emberwright: storm_nib | strider: bramble | 3.2 s | 1.6 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | strider: needle | strider: needle | 2.3 s | 2.3 s | 40 % / 40 % | 0.6 s / 0.6 s |
+| 60 | strider: needle | emberwright: storm_nib | 1.8 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.6 s |
+| 60 | strider: needle | strider: bramble | 1.6 s | 2.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | strider: wind_bow | strider: wind_bow | > 55.9 s | > 55.9 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | strider: wind_bow | emberwright: storm_nib | 2.6 s | > 60.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | strider: wind_bow | strider: bramble | 2.1 s | 11.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | strider: bramble | strider: bramble | 1.7 s | 1.7 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | strider: bramble | emberwright: storm_nib | 1.6 s | 3.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: sketch_guard | glossator: sketch_guard | 1.4 s | 1.4 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: sketch_guard | emberwright: storm_nib | 1.3 s | 3.4 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: sketch_guard | strider: bramble | 1.1 s | 1.7 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: red_pen | glossator: red_pen | 2.1 s | 2.1 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: red_pen | emberwright: storm_nib | 1.4 s | 3.3 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: red_pen | strider: bramble | 1.5 s | 2.5 s | 33 % / 40 % | 0.0 s / 0.0 s |
+| 60 | glossator: blank_page | glossator: blank_page | 1.6 s | 1.6 s | 40 % / 40 % | 0.3 s / 0.3 s |
+| 60 | glossator: blank_page | emberwright: storm_nib | 1.6 s | 3.4 s | 40 % / 40 % | 0.0 s / 0.6 s |
+| 60 | glossator: blank_page | strider: bramble | 1.3 s | 2.2 s | 40 % / 40 % | 0.0 s / 0.2 s |
 | 99 | warden: wall | warden: wall | 2.4 s | 2.4 s | 40 % / 40 % | 0.2 s / 0.2 s |
-| 99 | warden: wall | emberwright | 2.0 s | 1.7 s | 122 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: wall | strider | 2.2 s | 2.0 s | 88 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: wall | emberwright: storm_nib | 2.1 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: wall | strider: bramble | 2.6 s | 2.3 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: debt_ledger | warden: debt_ledger | 2.2 s | 2.2 s | 40 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: debt_ledger | emberwright | 2.8 s | 1.8 s | 289 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: debt_ledger | strider | 1.0 s | 3.1 s | 109 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: debt_ledger | emberwright: storm_nib | 1.0 s | 3.7 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: debt_ledger | strider: bramble | 1.0 s | 2.4 s | 40 % / 40 % | 0.0 s / 0.0 s |
 | 99 | warden: cinder_oath | warden: cinder_oath | 2.1 s | 2.1 s | 40 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: cinder_oath | emberwright | 4.4 s | 1.3 s | 320 % / 40 % | 0.0 s / 0.0 s |
-| 99 | warden: cinder_oath | strider | 4.1 s | 1.2 s | 106 % / 40 % | 0.0 s / 0.0 s |
-| 99 | emberwright | strider | 1.4 s | 2.3 s | 141 % / 192 % | 0.0 s / 0.0 s |
+| 99 | warden: cinder_oath | emberwright: storm_nib | 2.4 s | 2.8 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | warden: cinder_oath | strider: bramble | 2.8 s | 1.9 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: kiln | emberwright: kiln | 2.3 s | 2.3 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: kiln | emberwright: storm_nib | 1.4 s | 3.4 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: kiln | strider: bramble | 1.6 s | 1.4 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: frost_ink | emberwright: frost_ink | 1.5 s | 1.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: frost_ink | emberwright: storm_nib | 1.7 s | 2.9 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: frost_ink | strider: bramble | 2.1 s | 1.6 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: storm_nib | emberwright: storm_nib | 3.0 s | 3.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | emberwright: storm_nib | strider: bramble | 3.5 s | 1.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | strider: needle | strider: needle | 2.0 s | 2.0 s | 40 % / 40 % | 0.6 s / 0.6 s |
+| 99 | strider: needle | emberwright: storm_nib | 1.8 s | 3.2 s | 40 % / 40 % | 0.0 s / 0.6 s |
+| 99 | strider: needle | strider: bramble | 1.6 s | 2.5 s | 40 % / 40 % | 0.0 s / 0.5 s |
+| 99 | strider: wind_bow | strider: wind_bow | > 55.1 s | > 55.1 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | strider: wind_bow | emberwright: storm_nib | 2.5 s | > 60.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | strider: wind_bow | strider: bramble | 1.9 s | 7.7 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | strider: bramble | strider: bramble | 1.5 s | 1.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | strider: bramble | emberwright: storm_nib | 1.5 s | 3.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: sketch_guard | glossator: sketch_guard | 1.1 s | 1.1 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: sketch_guard | emberwright: storm_nib | 1.2 s | 3.3 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: sketch_guard | strider: bramble | 1.2 s | 1.5 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: red_pen | glossator: red_pen | 2.0 s | 2.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: red_pen | emberwright: storm_nib | 1.3 s | 3.3 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: red_pen | strider: bramble | 1.2 s | 2.0 s | 40 % / 40 % | 0.0 s / 0.0 s |
+| 99 | glossator: blank_page | glossator: blank_page | 1.7 s | 1.7 s | 40 % / 40 % | 0.6 s / 0.6 s |
+| 99 | glossator: blank_page | emberwright: storm_nib | 1.4 s | 3.2 s | 40 % / 40 % | 0.0 s / 0.6 s |
+| 99 | glossator: blank_page | strider: bramble | 1.3 s | 1.9 s | 40 % / 40 % | 0.0 s / 0.5 s |
 
-- **The test fails** when one blow of a Warden takes more than 40 % of a life, or when a Warden holds somebody for over 2.5 s at once or for half of a
-  fight.
-- **The Warden's blows are capped, the others' are not.** An Emberwright's or Strider's biggest blow can still kill a Warden at once, as
-  it could before the branches. The cap comes to them with their own branches (`players` on their skills).
-- **Fights are short** for all classes: nobody heals, dodges or runs, and no defensive skill is cast but the Wall's. `halve_healing`
-  (`content/pvp.json`) is off, and it would change nothing here.
-- Against the Strider the Ledger is the quickest (1.0 to 1.2 s) and the hardest to stop. Watch it first in play.
+- **The test fails** when one blow of a branch takes more than 40 % of a life, or when a branch holds somebody for over 2.5 s
+  at once or for half of a fight. No branch does.
+- **The Strider takes 1.5 s or more to kill**, over every pair with the twelve branches, but one: the Bramble kills the Kiln
+  in 1.4 s at 99, the Kiln's own burn helping. The cuts a focused Shadow Fang puts on one player count as one blow:
+  counted one by one, one cast took 120 % of a life.
+- **Two Wind-Bows seldom finish** (no kill in 55 s): both circle, and a missile aims where its foe stood when the cast
+  began. A slow, a shorter cast or leading a moving player would change it.
+- A Blank Page's holds are its Iron Words' Stun and Footnote's Root, at the 0.6 s cap.
+- **Fights are short** for most classes: nobody heals, dodges or runs. `halve_healing` (`content/pvp.json`) is off.
+- A bow's missile starts ahead of its archer, and its first step now looks back to the archer's own spot, so a foe on it is
+  no longer missed (Hand It Back could leave two heroes so).
 
 ## The table after #266 (2026-12-01)
 

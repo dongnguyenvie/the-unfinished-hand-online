@@ -348,6 +348,7 @@
   {
     "id": "toxicology",
     "class": "strider",
+    "branch": "bramble",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1028,8 +1029,61 @@
     "icon": "snow"
   },
   {
+    "id": "storm_circuit",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "set_nib",
+          "key": "rodCrit",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "set_nib",
+          "key": "rodCritReach",
+          "op": "set",
+          "value": 6
+        }
+      }
+    ],
+    "icon": "spark"
+  },
+  {
+    "id": "storm_ink",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "ruled_bolt",
+          "key": "heatAt",
+          "op": "set",
+          "value": 60
+        }
+      },
+      {
+        "param": {
+          "skill": "ruled_bolt",
+          "key": "heatMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "penknife"
+  },
+  {
     "id": "umbral",
     "class": "strider",
+    "branch": "needle",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1105,6 +1159,7 @@
   {
     "id": "redink",
     "class": "glossator",
+    "branch": "red_pen",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1116,6 +1171,148 @@
       }
     ],
     "icon": "redline"
+  },
+  {
+    "id": "red_strict",
+    "class": "glossator",
+    "branch": "red_pen",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "kindMul3",
+          "op": "mul",
+          "value": 1.1
+        }
+      }
+    ],
+    "icon": "asterisk"
+  },
+  {
+    "id": "red_inkwell",
+    "class": "glossator",
+    "branch": "red_pen",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "nibstroke",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "nibstroke",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "rubric",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "rubric",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "circle",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "circle",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "hand_back",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "hand_back",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "redline",
+          "key": "setHaste",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "redline",
+          "key": "setHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      }
+    ],
+    "icon": "flask"
+  },
+  {
+    "id": "blank_soak",
+    "class": "glossator",
+    "branch": "blank_page",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "drySoak",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "page"
+  },
+  {
+    "id": "blank_calm",
+    "class": "glossator",
+    "branch": "blank_page",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "stet_other",
+          "key": "cooldown",
+          "op": "add",
+          "value": -1.5
+        }
+      }
+    ],
+    "icon": "stet"
   },
   {
     "id": "hardnib",
@@ -1135,6 +1332,7 @@
   {
     "id": "draftsmanship",
     "class": "glossator",
+    "branch": "sketch_guard",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1146,6 +1344,40 @@
       }
     ],
     "icon": "draftsword"
+  },
+  {
+    "id": "guard_thick_ink",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "draftsword"
+  },
+  {
+    "id": "guard_fast_erase",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "rub_out",
+          "key": "eraseGen",
+          "op": "mul",
+          "value": 1.1
+        }
+      }
+    ],
+    "icon": "page"
   },
   {
     "id": "blotter",
@@ -1200,7 +1432,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsMarked",
+          "stat": "dmgVsInjured",
           "value": 0.1
         }
       }
@@ -1236,5 +1468,187 @@
       }
     ],
     "icon": "asterisk"
+  },
+  {
+    "id": "bramble_coat",
+    "class": "strider",
+    "branch": "bramble",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "snaretrap",
+          "key": "arm",
+          "op": "add",
+          "value": -0.3
+        }
+      }
+    ],
+    "icon": "trap"
+  },
+  {
+    "id": "bramble_dose",
+    "class": "strider",
+    "branch": "bramble",
+    "cluster": "mastery",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "venomburst",
+          "key": "coefCash",
+          "op": "add",
+          "value": 0.075
+        }
+      }
+    ],
+    "icon": "drop"
+  },
+  {
+    "id": "needle_patience",
+    "class": "strider",
+    "branch": "needle",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "openLonger",
+          "value": 0.2
+        }
+      }
+    ],
+    "icon": "eye"
+  },
+  {
+    "id": "needle_seam",
+    "class": "strider",
+    "branch": "needle",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "twincut",
+          "key": "openMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "daggers"
+  },
+  {
+    "id": "wind_stride",
+    "class": "strider",
+    "branch": "wind_bow",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.06,
+          "when": "resource_high"
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "wind_draw",
+    "class": "strider",
+    "branch": "wind_bow",
+    "cluster": "mastery",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "longdraw",
+          "key": "castTime",
+          "op": "mul",
+          "value": 0.87
+        }
+      }
+    ],
+    "icon": "longdraw"
+  },
+  {
+    "id": "kiln_draft",
+    "class": "emberwright",
+    "branch": "kiln",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.08,
+          "when": "resource_full"
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "kiln_ash",
+    "class": "emberwright",
+    "branch": "kiln",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "barrierAt",
+          "op": "set",
+          "value": 80
+        }
+      },
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "barrierAtMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "frost_pendulum",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "decayWait",
+          "value": 2
+        }
+      }
+    ],
+    "icon": "hourglass"
+  },
+  {
+    "id": "frost_shard_edge",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "hammer_tap",
+          "key": "moreVsSlowed",
+          "op": "set",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "snow"
   }
 ]

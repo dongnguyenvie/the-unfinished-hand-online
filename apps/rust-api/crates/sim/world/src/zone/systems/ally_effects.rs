@@ -220,6 +220,7 @@ pub(crate) fn soak_dried_ink(w: &mut ZoneWorld, a: usize, dried: f32, rules: &[R
     if per_point <= 0.0 || max <= 0.0 {
         return;
     }
+    let per_point = per_point * (1.0 + w.avatars.build[a].totals.add_of(StatId::DrySoak));
     if let Some(g) = w
         .skills
         .glyphs

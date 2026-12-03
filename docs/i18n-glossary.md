@@ -47,7 +47,7 @@ Names of places that are ordinary words are translated (see the world table).
 
 Throttle (the Compute rule): Hạ Xung.
 
-Branch (class branch): nhánh. Trunk: thân. The Warden's: Bức Tường (The Wall), Sổ Nợ (Debt Ledger), Lời Thề Lửa Tàn (Cinder Oath).
+Branch (class branch): nhánh. Trunk: thân. The Warden's: Bức Tường (The Wall), Sổ Nợ (Debt Ledger), Lời Thề Lửa Tàn (Cinder Oath). The Glossator's: Lính Phác Thảo (Sketch-Guard), Bút Đỏ (Red-Pen), Trang Trắng (Blank Page). A correction: lỗi sửa (Cut: Cắt, Red: Đỏ, Ring: Khoanh).
 
 Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
 a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class
@@ -102,6 +102,10 @@ Capitalize a status name where a line means the status.
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
 | Debt (the Warden's count) | Nợ, viết hoa: "ghi 1 Nợ", "thu hết Nợ" |
 | debtor                  | con nợ, kẻ đang mang Nợ             |
+| Dose (the Strider's Poison count) | liều Độc, viết thường: "ghi 1 liều Độc", "kích nổ mọi liều" |
+| cord (Trip Cord)        | dây, viết thường (Dây Vấp là tên kỹ năng) |
+| Bramble (the Strider's branch) | Bụi Gai                        |
+| Opening (a foe open to the Strider, Needle) | Lộ Điểm Yếu (not Sơ Hở, which is Vulnerable) |
 | brace (Keep the Door)   | thủ thế                             |
 | fire line               | đường lửa                           |
 | wave (of a fire swing)  | sóng lửa                            |

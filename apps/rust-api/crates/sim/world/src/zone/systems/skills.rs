@@ -22,6 +22,7 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
+use crate::zone::systems::ember;
 use crate::zone::systems::footwork::{self, Foot};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::laid::Laid;
@@ -359,12 +360,23 @@ skill_keys! {
     wall_taunt_every => "wallTauntEvery", wall_break => "wallBreak",
     volley_every => "volleyEvery", volley_focus => "volleyFocus", volley_cost => "volleyCost",
     volley_min => "volleyMin",
+    formation_haste => "formationHaste",
     erase => "erase", erase_gen => "eraseGen", erase_sketch => "eraseSketch",
     erase_sketch_cap => "eraseSketchCap", erase_heal => "eraseHeal",
     // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier
     // (`shell`).
     rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
     rod_snap => "rodSnap", rod_strikes => "rodStrikes", coef_triangle => "coefTriangle",
+    rod_crit => "rodCrit", rod_crit_reach => "rodCritReach", heat_at => "heatAt",
+    heat_more => "heatMore", still_rod => "stillRod",
+    // The Kiln and Frost-Ink (`ember`, `shell`, a blast, a Barrier).
+    consume_chill => "consumeChill", consume_freeze => "consumeFreeze",
+    more_vs_slowed => "moreVsSlowed", heal_per_eat => "healPerEat", thaw_ready => "thawReady",
+    frozen_split => "frozenSplit", hot_tick => "hotTick", hot_around => "hotAround",
+    on_aim => "onAim", repeat_mult => "repeatMult", barrier_per_held => "barrierPerHeld",
+    barrier_at => "barrierAt", barrier_at_more => "barrierAtMore", break_expire => "breakExpire",
+    break_refund_at => "breakRefundAt", break_refund => "breakRefund",
+    spend_barrier_max => "spendBarrierMax",
     triangle_width => "triangleWidth", own_cross => "ownCross", cord => "cord",
     cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
     coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
@@ -387,10 +399,24 @@ skill_keys! {
     splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
     splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
     lay_doses => "layDoses", lay_dose_range => "layDoseRange",
+    // The Breath a laid thing holds back (`switches`, `reserve_trap`).
+    cross_back => "crossBack", spring_held => "springHeld",
+    // The Red-Pen's corrections: the tally's kind bits (`tally`).
+    kind_gen => "kindGen", kind_gen_max => "kindGenMax", kind_missing => "kindMissing",
+    kind_first_less => "kindFirstLess", kind_ready => "kindReady", kind_trim => "kindTrim",
+    kind_stay => "kindStay", kind_stays => "kindStays", kind_at => "kindAt",
+    kind_mul1 => "kindMul1", kind_mul2 => "kindMul2", kind_mul3 => "kindMul3",
+    kind_clear => "kindClear", kind_twice => "kindTwice", kind_keep => "kindKeep",
+    set_haste => "setHaste", set_haste_dur => "setHasteDur", tally_pull => "tallyPull",
+    pull_none => "pullNone", tally_shed => "tallyShed", stroke_jump => "strokeJump",
+    self_ring => "selfRing", finals => "finals", final_reach => "finalReach",
+    coef_final => "coefFinal", final_one => "finalOne", final_heal => "finalHeal",
+    line_stand => "lineStand",
     // Footwork (`footwork`), the returning missile and openings (`openings`).
     still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
     return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
     open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
+    open_more => "openMore", open_leave => "openLeave",
     slip => "slip",
     // What forks hang on them (`returning`, `openings::forks`).
     still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",
@@ -539,6 +565,8 @@ pub(crate) struct AvatarSkills {
     keep_ready: u64,
     /// The ink of the last basic attack: what `inscribe` writes.
     pub(crate) last_word: Word,
+    /// The ink the next Word of a cycle takes (`wordCycle`): basics do not turn it back.
+    pub(crate) cycle_word: Word,
     pub(crate) pen: Option<Pen>,
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
@@ -548,6 +576,8 @@ pub(crate) struct AvatarSkills {
     pub(crate) waves: Waves,
     /// The resource the cast in progress got for what it collected (`cashGenMax`).
     pub(crate) cashed: f32,
+    /// What the cast in progress got for the corrections it wrote.
+    pub(crate) corrected: tally::KindCast,
     /// Casts of a skill with `slowEvery`.
     beats: u32,
     /// Words that mended this avatar in recent readings (`WORD_MEND_CAP`).
@@ -588,6 +618,7 @@ impl AvatarSkills {
             },
             keep_ready: 0,
             last_word: Word::Night,
+            cycle_word: Word::Night,
             pen: None,
             owed: 0.0,
             brace: None,
@@ -600,6 +631,7 @@ impl AvatarSkills {
                 keep: 0,
             },
             cashed: 0.0,
+            corrected: tally::KindCast::NONE,
             beats: 0,
             mend_reads: ally_effects::MendReads::EMPTY,
             icd: [0; MAX_TRIGGER_RULES],
@@ -1461,7 +1493,11 @@ fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
     if per_tenth <= 0.0 || l.barrier <= 0.0 || l.max_hp <= 0.0 {
         return 0.0;
     }
-    let more = per_tenth * l.barrier / (l.max_hp * 0.1);
+    let mut more = per_tenth * l.barrier / (l.max_hp * 0.1);
+    let most = params.get(k.spend_barrier_max).unwrap_or(0.0);
+    if most > 0.0 {
+        more = more.min(most);
+    }
     let keep = params.get(k.keep_barrier).unwrap_or(0.0);
     if keep > 0.0 && w.tick >= w.skills.avatars[a].keep_ready {
         w.skills.avatars[a].keep_ready = w.tick + ticks(w, keep);
@@ -1586,6 +1622,7 @@ fn cast(
     // Another skill ends a brace, with its shove.
     soak::release(w, a);
     w.skills.avatars[a].cashed = 0.0;
+    w.skills.avatars[a].corrected = tally::KindCast::NONE;
     slow_beat(w, a, &mut params);
     // A fork may convert the skill; its element tag goes with it.
     let element = w.avatars.build[a]
@@ -1610,6 +1647,10 @@ fn cast(
     if reaches(&params, k.ditto_at) {
         params.set(k.twice, 1.0);
     }
+    // A `basic_run` branch feeds on its legs: its basics give nothing.
+    if def.category == SkillCategory::Basic && resource::basic_run(w, a).is_some() {
+        params.set(k.generate, 0.0);
+    }
     let (per_unit, units) = resource::pay_cast(w, a, &params, element, &k);
     let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);
     if units > 0.0 && leave > w.avatars.life[a].resource {
@@ -1629,6 +1670,7 @@ fn cast(
         + switches::vent_boost(w, a, element)
         + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
         - switches::same_element_less(w, a, element, &params, &k);
+    let more = more + resource::heat_more(&params, before.held, &k);
     let more = more + footwork::still_more(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
@@ -1672,7 +1714,8 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
-    run_cast::start(w, a, def, dur, hit_at);
+    let aimed = target.is_some() || point.is_some() || aim.target.is_some();
+    run_cast::start(w, a, def, dur, hit_at, aimed);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -2043,9 +2086,10 @@ fn advance_cast(w: &mut ZoneWorld, a: usize) {
     }
     w.avatars.act[a].cast = if c.t >= c.dur { None } else { Some(c) };
     if due
-        && let Some(ctx) = w.skills.avatars[a].winding.take()
+        && let Some(mut ctx) = w.skills.avatars[a].winding.take()
         && let Some(def) = w.db.skills.get(ctx.skill.index())
     {
+        run_cast::aim_again(w, a, def, &mut ctx);
         fire(w, &ctx, def);
     }
 }
@@ -2081,6 +2125,7 @@ pub fn run(w: &mut ZoneWorld) {
         if w.avatars.life[a].dead {
             continue;
         }
+        ember::hot_cooldowns(w, a);
         engage(w, a);
         advance_cast(w, a);
         run_buffer(w, a);

@@ -4,10 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built") and the **Warden** has its three branches in the
-game ("The Warden as built"). The other classes have none yet: [classes.md](classes.md) is how they play today. Every number
-in their sections is a first guess, until `class_dps` has a rotation for each branch; the Warden's are in
-[balance.md](balance.md).
+**State:** the branch layer is built (below, "The branch layer as built"), and the **Warden**, the **Emberwright**, the
+**Strider** and the **Glossator** have their three branches in the game (each class's "as built" section). The Tamer has
+none yet: [classes.md](classes.md) is how it plays today. Every number in its section is a first guess, until
+`class_dps` has a rotation for each branch; the built classes' are in [balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -264,6 +264,37 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 
 **Skills:** 17 old, none cut, 6 new = 23. **Keys:** `overflow` merges into Living Storm.
 
+### The Emberwright as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Flame Wreath, Ice Lance and Chain Lightning.
+- **Spark** is in the trunk and is the Storm-Nib's basic, so its 5 Heat is for the whole class, not that branch alone.
+- **Beats:** Frost Shard and Gale Step never count as a beat for Permafrost. A fire Gale Step across an own Frost Rule counts
+  one change of element, and stops one short of the Freeze.
+- **Permafrost:** the third change Freezes what that cast hits for 2 s (bosses 0.7 s); players are not Frozen.
+- **Vent:** the Frost-Ink's bonus for vented Heat goes to the next cast of another element.
+- **Cinderling:** each ember passes through one foe. Wide Spark is six embers in a half circle; Single Coal does not pass
+  through.
+- **Hammer-Tap** is a wide sweep for up to 6 foes, not a narrow blow on 5: with a narrow arc the branch fell under the band
+  against packs. Line-Break strikes beside Frost Rules up to 12 m away. A Frozen foe it eats (Clean Break) readies every fire
+  core skill on the bar.
+- **Quench** (Ice Lance) takes 1.5 s off every fire skill that is not an ultimate, and a lance after frost deals 30 % less.
+  **Rime Beam** slows by 30 % along its cold line.
+- **Frost Rule:** Snap Frost Stuns players for at most 0.6 s. **Rime Edge** (Frost Shard's passive line) counts a Slowed foe
+  as well as a Chilled one.
+- **Storm-Nib:** Living Storm took in the old key `overflow`. Anchor Pin makes Ruled Bolt count as standing still within
+  3 m of a nib.
+- **Players:** the skills of the branches and of the trunk reach players, beams and bursting barriers included, except Chain
+  Lightning (a chain jumps between monsters only) and Cauterize. One blow of such a skill takes at most 40 % of a player's
+  life ([mmo.md §15.13](../specs/mmo.md)).
+- **Passives:** two small new ones a branch. Kiln: Kiln Draft, Thick Ash. Frost-Ink: Pendulum, Rime Edge. Storm-Nib: Rod
+  Resonance, Grounded Nib.
+- **Balance** moved several first guesses, Flame Wreath's coefficient most (1.1 to 0.4): see [balance.md](balance.md).
+- **Old saves:** the Emberwright's tree version is 7, as the Warden's.
+- **Not drawn yet:** nibs and Frost Rules are drawn as the fire lines of the branch layer; the new skills use existing icons,
+  effects and sounds.
+
 ## Strider — Du Hiệp (Breath / Hơi Sức)
 
 **Trunk:** `quickshot` Bắn Nhanh / Quick Shot, `arrowfan` Quạt Tên / Arrow Fan, `tumble` Lộn Nhào / Tumble, `huntersmark` Dấu Thợ Săn / Hunter's Mark (kept).
@@ -338,6 +369,58 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Weakness:** being attacked first; bosses that do not walk.
 
 **Skills:** 18 old, none cut, 5 new = 23. **Keys:** three old, three used.
+
+### The Strider as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Shadow Fang, Piercing Shot and Venom Burst. The trunk skills all put their
+  statuses on players now.
+- **Shadow Fang** makes 3 cuts spread over up to 3 foes, one each; on an Opening all 3 land on that foe. So against one foe
+  that is not open it is a single cut: the Needle waits.
+- **Thread Through** leaves Openings for the next strike (`openLeave`). Its own blow used up the Opening its slip made, and
+  the 1.5 s between two Openings on a foe outlasts the 1.3 s one stays: Thread then Shadow Fang could never work. It earns no
+  Breath for itself.
+- **Hook and Line** gets 2 s less cooldown as its enhancement, not 2 m more reach: a hook aimed at a foe takes its reach
+  from the skill, which no parameter changes. Smoke Pouch's haste is now its enhancement alone.
+- **Wind-Bow:** Quick Shot is cast at 85 % run speed and builds no Breath (the branch rule `basic_run`), or standing still
+  would fill the quiver faster than running. A missile of a cast made on the run flies at what it was aimed at from where
+  the archer then stands; along the first direction an archer circling its foe missed it every time. Without Precision a
+  Wind-Bow is still Steady from 80 Breath. Precision loads Arrow Fan, Piercing Shot, Folded Arrow and Longdraw, not Quick
+  Shot, which would fire every load at once.
+- **Folded Arrow** has a cooldown of 1.8 s: without one, gear that gives Breath on a kill chained it without end. Its
+  enhancement is a 20 % faster arrow, out and back. Held Fold waits 5 s at the far end.
+- **Thorn Shot** still Poisons (a status that ticks) and writes a dose; **Venom Burst** no longer poisons or leaves a pool,
+  it pops doses. **Venomous** takes the tick off Thorn Shot only (the Snare Trap fork Venom Snare still ticks): each dose then
+  also waits for 32 % weapon damage when its foe steps into a trap, cord or caltrops, and Venom Burst pops at 1.6 times.
+- **Rain of Arrows** adds a dose a second to a foe already dosed. Its enhancement stays 1 s longer (the rain has no
+  cooldown to cut).
+- **Laid things:** traps, cords and caltrops each hold 12 Breath; 4 at most lie. A trap that springs gives 20 back, a cord
+  when it is spent. **Venom Wire** writes on 6 foes at most, not 8 (the tally holds 6), and gives its Breath back at its first
+  crossing only (`crossBack`). **Trigger Flask** springs give back only the 12 held (`springHeld`). Dead End lays cords again
+  too.
+- **Passives:** Patient Eye is the stat `openLonger`, Clean Seam `openMore` on Twin Cut. Bitter Sap adds a quarter to each
+  dose Venom Burst pops, with no cap (the design said 12 % a dose, 60 % at most). Quick Trap shortens Snare Trap's arming; a
+  cord has none. Umbral is now the Needle's, Toxicology the Bramble's.
+- **Balance figures** against the design's guesses: Shadow Fang 0.68 a cut, Hook and Line 2.4 within 3.2 paces, Piercing
+  Shot 3.05, Folded Arrow 2.95 for 16 Breath, Longdraw 2.8, Thorn Shot 0.57 with 0.24 of Poison, Snare Trap 2.2.
+- **Between players** the cuts a focused Shadow Fang puts on one player are one blow under the 40 % cap.
+- **Bows:** a missile reaches a foe that stands on the archer's own spot (an old rule of every missile, fixed here).
+- **Players:** every Strider skill but its buffs has `players: true`.
+- **Old saves:** the Strider's tree version is 7. Every skill point comes back once, the bar keeps what is still learned, and
+  from level 15 the skill panel asks for the choice.
+
+#### Pictures, effects and sounds still to make
+
+The new skills borrow icons and effects. What each should look and sound like:
+
+| Skill | Look | Sound |
+| --- | --- | --- |
+| Thread Through | a needle-thin ink stroke through the foe with a mustard thread trailing behind the Strider | a short taut string pluck over a cloth rustle |
+| Folded Arrow | an arrow creased like folded paper that hangs at the far end, then unfolds back along a dotted line | a paper snap on release, a rising whistle on the way back |
+| Run the Wind | three pencil speed strokes curling off the boots and bow while it lasts | a rush of wind with quickening footfalls |
+| Trip Cord | a taut hatched cord from the foe to the feet with a stake at each end, jerking when crossed | a twine creak when strung, a twang and stumble thud when crossed |
+| Dead End | brambles inking themselves shut round each trap, a fresh trap drawn where one sprang | a dry thorn crackle on cast, a quick scratch of pen for each trap laid again |
 
 ## Tamer — Thuần Thú Sư (Rapport / Gắn Kết)
 
@@ -492,6 +575,33 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Weakness:** a party that scatters; a boss that moves constantly.
 
 **Skills:** 18 old, none cut, 5 new = 23. **Keys:** three old, three used.
+
+### The Glossator as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Draft: Swordsman, Rubric and Write a Word. Sketch-Guard and Blank Page take the
+  trunk's Flick of the Nib as their basic, so its ranks stay through every change of branch.
+- **Corrections** are kind bits of the owned tally, so they sit on at most **6** foes: The Red Pen strikes 6, not 8. They last
+  8 s from the writer's last blow. A new one gives 15 ink, at most 36 a Two Strokes, 45 a Rubric, Circle It or Redline, 60 a
+  Hand It Back; copies and pulls count as new on a foe that lacked them.
+- **Strikethrough** (trunk) is the finisher for whoever holds corrections, a borrower included: ×1, ×1.6, ×2.6. It still needs
+  20 Wet Ink. It now reaches players, as does every `beam` whose row says `players`.
+- **Redline** is a strike on one foe (a `blast` with `targets` 1) in place of the chain, so that it can reach players.
+- **Circle It** no longer Marks. The Proofreader adds to its damage, and Close Reading and the mastery node Circled Twice are
+  for injured foes.
+- **Hand It Back:** Final Grade is 2.4 times the dash's own damage (240 % weapon damage at rank 1). **Circle It's** ring is
+  3.8 paces, Double Circle's two are 2.5.
+- **Words** turn Night, Fire, Iron on their own ink: a basic attack does not turn them back. Write a Word's Gentle Ink mends at
+  0.46 of its own damage, about half a Word of Mending.
+- **Drawn Over's** swordsman and The First Draft's army stay temporary under Pentimento, and the army reserves no ink: else
+  the ultimate would empty the inkwell. Form Up's enhancement is a new parameter, `formationHaste`.
+- **Passives:** two small new ones a branch. Sketch-Guard: Heavy Binding, Clean Eraser. Red-Pen: Strict Grader, Red Inkwell.
+  Blank Page: Absorbent Page, Quiet Margin. Draftsmanship moved to the Sketch-Guard, Red Ink to the Red-Pen.
+- **Players:** Flick of the Nib, Strikethrough, Turn the Page, Blot, every Red-Pen skill and every Blank Page Word. Soldiers
+  hit players by the companion scale; Transpose does not reach them.
+- **Old saves:** the Glossator's tree version is 7. Every skill point comes back once, the bar keeps what is still learned and
+  the starting skills take its free slots, and from level 15 the skill panel asks for the choice.
 
 ## Mechanics the skills need
 

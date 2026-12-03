@@ -6,8 +6,9 @@
 
 use std::sync::OnceLock;
 
+use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::{ItemKind, Rarity};
-use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId};
+use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId, StatusId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::{len2, sin_cos, sqrt};
 use rb_sim_rng::Pcg32;
@@ -17,7 +18,7 @@ use rb_sim_world::rpg::inventory::{EquipSlot, Inventory, slots_for};
 use rb_sim_world::rpg::items::{RollOptions, generate_item, usable_by};
 use rb_sim_world::rpg::stats::stat_points_earned;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
-use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets, SKETCH_SLOTS};
 use rb_sim_world::zone::systems::tally::Debtor;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{AiState, MonsterRef, ZoneWorld};
@@ -39,9 +40,11 @@ pub struct Plan {
     pub branch: &'static str,
     /// A passive the class wants (the Tamer's second companion), or "".
     pub passive: &'static str,
+    /// It circles its foe: its resource comes from running (the Wind-Bow).
+    pub runs: bool,
 }
 
-pub const PLANS: [Plan; 8] = [
+pub const PLANS: [Plan; 14] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -56,6 +59,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[5, 3, 2, 4, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "warden: debt_ledger",
@@ -64,6 +68,7 @@ pub const PLANS: [Plan; 8] = [
         bar: ["debt_cut", "cleave", "reaping", "call_in", "whirl", "leap"],
         rotation: &[5, 2, 3, 4, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "warden: cinder_oath",
@@ -79,36 +84,103 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[4, 3, 2, 5, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
-        name: "emberwright",
+        name: "emberwright: kiln",
         class: "emberwright",
-        branch: "",
+        branch: "kiln",
         bar: [
-            "spark",
+            "cinderling",
             "emberbolt",
-            "icelance",
-            "chainlightning",
+            "crackle_glaze",
             "inkfall",
             "vent",
+            "flamewreath",
         ],
-        rotation: &[4, 1, 2, 3, 0],
+        rotation: &[4, 5, 3, 2, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
-        name: "strider",
+        name: "emberwright: frost_ink",
+        class: "emberwright",
+        branch: "frost_ink",
+        bar: [
+            "frostshard",
+            "emberbolt",
+            "icelance",
+            "frost_rule",
+            "hammer_tap",
+            "frostward",
+        ],
+        rotation: &[4, 2, 1, 5, 3, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "emberwright: storm_nib",
+        class: "emberwright",
+        branch: "storm_nib",
+        bar: [
+            "spark",
+            "set_nib",
+            "ruled_bolt",
+            "chainlightning",
+            "stormring",
+            "emberbolt",
+        ],
+        rotation: &[3, 4, 2, 5, 1, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "strider: needle",
         class: "strider",
-        branch: "",
+        branch: "needle",
+        bar: [
+            "twincut",
+            "shadowfang",
+            "thread_through",
+            "smokepouch",
+            "grapple",
+            "huntersmark",
+        ],
+        rotation: &[5, 3, 1, 2, 4, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "strider: wind_bow",
+        class: "strider",
+        branch: "wind_bow",
         bar: [
             "quickshot",
-            "piercingshot",
+            "folded_arrow",
             "arrowfan",
+            "piercingshot",
+            "longdraw",
+            "run_wind",
+        ],
+        rotation: &[1, 4, 5, 2, 3, 0],
+        passive: "",
+        runs: true,
+    },
+    Plan {
+        name: "strider: bramble",
+        class: "strider",
+        branch: "bramble",
+        bar: [
+            "thornshot",
+            "snaretrap",
+            "trip_cord",
+            "venomburst",
             "rainofarrows",
             "huntersmark",
-            "tumble",
         ],
-        rotation: &[4, 3, 1, 2, 0],
+        rotation: &[1, 5, 3, 4, 2, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "cyborg",
@@ -124,6 +196,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[4, 1, 2, 3, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "tamer",
@@ -139,21 +212,55 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[1, 2, 5, 4, 3, 0],
         passive: "full_page",
+        runs: false,
     },
     Plan {
-        name: "glossator",
+        name: "glossator: sketch_guard",
         class: "glossator",
-        branch: "",
+        branch: "sketch_guard",
         bar: [
             "inkflick",
+            "draft_sword",
+            "draft_archer",
+            "rub_out",
             "strikethrough",
             "blot",
+        ],
+        rotation: &[3, 5, 4, 1, 2, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "glossator: red_pen",
+        class: "glossator",
+        branch: "red_pen",
+        bar: [
+            "nibstroke",
+            "rubric",
+            "circle",
+            "strikethrough",
+            "hand_back",
             "redline",
+        ],
+        rotation: &[3, 1, 2, 4, 5, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "glossator: blank_page",
+        class: "glossator",
+        branch: "blank_page",
+        bar: [
+            "inkflick",
             "write_word",
             "read_aloud",
+            "word_mending",
+            "strikethrough",
+            "footnote",
         ],
-        rotation: &[5, 2, 1, 3, 4, 0],
+        rotation: &[2, 5, 1, 3, 4, 0],
         passive: "",
+        runs: false,
     },
 ];
 
@@ -207,6 +314,10 @@ pub fn open_ground() -> (f32, f32) {
 
 pub fn skill_id(key: &str) -> SkillId {
     SkillId(db().skills.find(key).unwrap() as u16)
+}
+
+fn chill() -> StatusId {
+    StatusId(db().statuses.find("chill").unwrap() as u16)
 }
 
 pub fn class_id(key: &str) -> ClassId {
@@ -325,14 +436,26 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
             s.key
         );
     }
-    // The groups of a class with branches are opened for real when it joins: points in the trunk's
-    // basic, which no branch has on its bar, open them without making anything stronger.
+    // The groups of a class with branches are opened for real when it joins: ranks in the trunk
+    // skills no plan slot holds open them without making anything stronger.
     if !plan.branch.is_empty() {
-        let basic = db().classes.get(class.index()).unwrap().start[0];
-        let key = &db().skills.get(basic.index()).unwrap().key;
-        assert!(!plan.bar.contains(&key.as_str()));
-        let max = tree.nodes()[tree.find_skill_node(basic).unwrap().index()].max;
-        assert!(sheet.tree.set_by_key(db(), &tree, key, max));
+        let trunk = db()
+            .skills
+            .rows()
+            .iter()
+            .filter(|d| d.class == class && d.branch.is_none());
+        for d in trunk.filter(|d| !plan.bar.contains(&d.key.as_str())) {
+            let node = tree.nodes().iter().find(|n| n.matches_key(db(), &d.key));
+            let max = node.unwrap().max;
+            assert!(sheet.tree.set_by_key(db(), &tree, &d.key, max));
+        }
+    }
+    // The running archer casts all it has of the low groups: a passive that deals no damage opens
+    // the high ones for it.
+    if plan.runs {
+        let node = tree.find(db(), "lightfeet").unwrap();
+        let max = tree.nodes()[node.index()].max;
+        assert!(sheet.tree.set_by_key(db(), &tree, "lightfeet", max));
     }
     if !plan.passive.is_empty() {
         assert!(sheet.tree.set_by_key(db(), &tree, plan.passive, 1));
@@ -348,9 +471,33 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
     sheet
 }
 
+/// Joining settles a tree and its bar: a plan whose gates the standard hero does not meet would
+/// fight without some of its skills.
+pub fn check_bar(w: &ZoneWorld, a: u16, plan: &Plan) {
+    let bar = w.avatars().sheet[usize::from(a)].bar;
+    for (slot, key) in plan.bar.iter().enumerate() {
+        assert_eq!(
+            bar[slot],
+            Some(skill_id(key)),
+            "{}: {key} fell off the bar",
+            plan.name
+        );
+    }
+}
+
 /// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
 /// and fewer of the kind out than its cap. A summon never replaces a companion that is out.
 pub fn room_for(w: &ZoneWorld, a: usize, pet: PetId) -> bool {
+    let def = db().pets.get(pet.index());
+    let cap = def.map_or(1, |d| usize::from(d.cap));
+    // A sketch soldier counts in its own pool, by kind.
+    if def.is_some_and(|d| d.pool == PetPool::Sketch) {
+        let out = (0..SKETCH_SLOTS)
+            .filter_map(|j| w.pets().get(w.pets().sketch_slot(a, j)))
+            .filter(|x| x.live() && x.kind == pet)
+            .count();
+        return out < cap;
+    }
     let (mut kin, mut all) = (0, 0);
     for i in 0..PET_SLOTS {
         if let Some(x) = w.pets().get(Pets::slot_of(a, i)).filter(|x| x.live()) {
@@ -358,7 +505,6 @@ pub fn room_for(w: &ZoneWorld, a: usize, pet: PetId) -> bool {
             kin += usize::from(x.kind == pet);
         }
     }
-    let cap = db().pets.get(pet.index()).map_or(1, |d| usize::from(d.cap));
     kin < cap && all < PET_SLOTS
 }
 
@@ -400,8 +546,31 @@ pub struct Mind {
     pub brace: Option<u32>,
 }
 
+/// Paces a running archer keeps to its foe.
+const ORBIT: f32 = 6.5;
+
+/// The stick of a hero that circles `foe`: round it, bent in or out toward [`ORBIT`] paces.
+pub fn circle(w: &ZoneWorld, a: u16, foe: Foe) -> (f32, f32) {
+    let (mv, at) = (w.avatars().mv[usize::from(a)], foe.pos(w));
+    let (dx, dz) = (at.0 - mv.x, at.1 - mv.z);
+    let far = sqrt(len2(dx, dz)).max(0.01);
+    let (ux, uz) = (dx / far, dz / far);
+    let bend = ((far - ORBIT) * 0.5).clamp(-1.0, 1.0);
+    let (x, z) = (-uz + ux * bend, ux + uz * bend);
+    let len = sqrt(len2(x, z)).max(0.01);
+    (x / len, z / len)
+}
+
 /// Seconds a player holds a brace that meets no heavy blow.
 const BRACE_HOLD_S: f32 = 1.0;
+
+/// The life share of each sketch soldier of hero `a`.
+fn soldiers(w: &ZoneWorld, a: usize) -> impl Iterator<Item = f32> {
+    (0..SKETCH_SLOTS)
+        .filter_map(move |j| w.pets().get(w.pets().sketch_slot(a, j)))
+        .filter(|x| x.live())
+        .map(|x| x.hp / x.max_hp.max(1.0))
+}
 
 /// The bar slot hero `a` casts this tick at `foe`, one of `foes` near: the first skill of the plan's
 /// rotation that is ready, affordable and worth it, else the basic attack. `None`: it waits.
@@ -422,6 +591,11 @@ pub fn pick(
             .map_or(0, |e| u32::from(e.count))
     };
     let mine = owed(foe.debtor());
+    // The corrections on the foe, a bit each.
+    let marks = w
+        .tally(a)
+        .find(|e| e.who == foe.debtor())
+        .map_or(0, |e| e.kinds);
     let (mv, at) = (w.avatars().mv[ai], foe.pos(w));
     let far = sqrt(len2(at.0 - mv.x, at.1 - mv.z));
     if let Some(since) = &mut mind.brace {
@@ -477,16 +651,66 @@ pub fn pick(
         if need("cost").max(need("minUnit")).max(whole) > resource {
             continue;
         }
+        let open = || w.openings_of(a).as_slice().contains(&foe.debtor());
+        let swinging = match foe {
+            Foe::Monster(m) => w.monsters().ai[usize::from(m.slot)].action,
+            Foe::Avatar(_) => true,
+        };
         let worth = match plan.bar[s] {
+            // The Needle waits for the seam: the cuts go on an opening, or before the Breath spills.
+            "shadowfang" => plan.branch.is_empty() || mind.pack || open() || resource >= 90.0,
+            "thread_through" => swinging,
+            // The fan is for a pack, the long shot for one foe.
+            "arrowfan" if plan.runs => foes >= 2,
+            "longdraw" if plan.runs => !mind.pack,
+            // A cord is for a pack that walks: a boss at arm's length crosses none.
+            "trip_cord" => mind.pack && w.placed(a).count() < 2,
+            // The smoke is for a foe that will not open by itself, and for the Breath.
+            "smokepouch" => !open() && resource <= 60.0,
+            // Doses are popped when there are some on the foe, or a pack carries them.
+            "venomburst" if plan.branch == "bramble" => mind.pack || mine >= 2,
+            "rainofarrows" if plan.branch == "bramble" => mine >= 1,
+            // The Mark is laid on a foe that has none of the hero's, on a boss or the one aimed at.
+            "huntersmark" if !plan.branch.is_empty() => !mind.pack,
+            // What lies still lies: a new one only while fewer than three do.
+            "snaretrap" => {
+                w.skills().traps().iter().filter(|t| t.owner() == a).count() + w.placed(a).count()
+                    < 3
+            }
             // A page is read when it is full: `PAGE` Words down.
+            // At a pack two Words are a page: it does not stand together for long.
             "read_aloud" => {
+                let page = if mind.pack { PAGE - 1 } else { PAGE };
                 w.skills()
                     .glyphs()
                     .iter()
                     .filter(|g| g.owner() == a)
                     .count()
-                    >= PAGE
+                    >= page
             }
+            // Struck through when the set is full; at a pack, two are enough.
+            "strikethrough" if plan.branch == "red_pen" => {
+                marks == 7 || (mind.pack && marks.count_ones() >= 2)
+            }
+            // A correction the foe has is worth writing again only where others stand near.
+            "rubric" => marks & 2 == 0 || foes >= 3,
+            "circle" => marks & 4 == 0 || foes >= 3,
+            "hand_back" => marks != 7,
+            // Words are written where the pack has come together; a binding one goes under it.
+            "write_word" | "word_mending" if mind.pack => foes >= 2,
+            "footnote" => foes >= 3,
+            // A line opens the fight; later the ink goes to the army, and spills over into lines.
+            "strikethrough" if plan.branch == "sketch_guard" => {
+                !mind.pack && (soldiers(w, ai).count() == 0 && resource >= 20.0 || resource >= 70.0)
+            }
+            // A soldier is erased before it falls, or when the inkwell holds too little to draw.
+            // At a pack the burst is worth a sound soldier too: its ink comes back for the next.
+            "rub_out" => {
+                soldiers(w, ai).any(|share| share < 0.35)
+                    || (mind.pack && foes >= 3 && soldiers(w, ai).count() >= 2)
+            }
+            // The words come first: the line takes the ink only when no page is being filled.
+            "strikethrough" if plan.branch == "blank_page" => resource >= 90.0,
             // Debt is collected when it is worth it, and the dash when half of it makes it come back.
             "reaping" => mind.pack || mine >= 8,
             "call_in" => mine >= 9 || far > 3.0,
@@ -497,6 +721,25 @@ pub fn pick(
             "hauling" => foes >= 2 && w.placed(a).count() > 0,
             // The fire goes on the blade when it lies no longer where the fight is.
             "take_fire" => false,
+            // Two nibs make the circuit; a Frost Rule is for a pack, or under a foe.
+            "set_nib" => w.placed(a).count() < 2,
+            "frost_rule" => foes >= 2 && w.placed(a).count() < 2,
+            // The hammer falls where the foe is, on one that holds the cold.
+            "hammer_tap" => {
+                far <= 3.5
+                    && match foe {
+                        Foe::Monster(m) => w.monsters().statuses[usize::from(m.slot)].has(chill()),
+                        Foe::Avatar(b) => w.avatars().statuses[usize::from(b)].has(chill()),
+                    }
+            }
+            // The door is opened before the fire eats too much.
+            "vent" => {
+                let l = &w.avatars().life[ai];
+                l.overflow > 0.0 && l.hp < l.max_hp * 0.6
+            }
+            // The rings are cast with the foe inside them, or about to be.
+            "frostward" => far <= 3.5,
+            "flamewreath" => far <= 3.6,
             // A line lies until it burns down: the Resolve left goes elsewhere.
             "pyreline" => w.placed(a).count() < if foes >= 2 { 2 } else { 1 } || resource >= 70.0,
             // It answers a blow on its way, and the small ones only from several at once.

@@ -37,19 +37,65 @@ export const BUILDS = [
     key: 'cinderoath',
   },
   {
-    id: 'pyre',
-    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'vent', 'firestorm'],
+    id: 'shut_door',
+    skills: ['cinderling', 'flamewreath', 'crackle_glaze', 'inkfall', 'vent', 'firestorm'],
     key: 'conflagration',
   },
-  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'], key: 'shatter' },
-  { id: 'storm', skills: ['spark', 'chainlightning', 'stormring', 'stormcall'], key: 'livingstorm' },
   {
-    id: 'longshot',
-    skills: ['quickshot', 'piercingshot', 'huntersmark', 'longdraw', 'hawkseye'],
+    id: 'coal_thrower',
+    skills: ['cinderling', 'emberstep', 'emberbolt', 'galestep', 'vent', 'firestorm'],
+    key: 'conflagration',
+  },
+  {
+    id: 'temper',
+    skills: ['frostshard', 'emberbolt', 'icelance', 'galestep', 'hammer_tap', 'deepfreeze'],
+    key: 'shatter',
+  },
+  {
+    id: 'rime_ruler',
+    skills: ['frostshard', 'frost_rule', 'frostward', 'emberbolt', 'hammer_tap', 'deepfreeze'],
+    key: 'shatter',
+  },
+  {
+    id: 'closed_circuit',
+    skills: ['spark', 'set_nib', 'back_to_nib', 'chainlightning', 'stormring', 'stormcall'],
+    key: 'livingstorm',
+  },
+  {
+    id: 'iron_pen',
+    skills: ['spark', 'set_nib', 'ruled_bolt', 'galestep', 'emberbolt', 'stormcall'],
+    key: 'livingstorm',
+  },
+  {
+    id: 'circler',
+    skills: ['quickshot', 'folded_arrow', 'run_wind', 'arrowfan', 'piercingshot', 'hundredarrows'],
     key: 'precision',
   },
-  { id: 'venom', skills: ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'rainofarrows'], key: 'venomous' },
-  { id: 'knife', skills: ['twincut', 'shadowfang', 'smokepouch', 'tumble', 'nightfall'], key: 'nightwalker' },
+  {
+    id: 'one_breath',
+    skills: ['quickshot', 'huntersmark', 'tumble', 'run_wind', 'longdraw', 'hawkseye'],
+    key: 'precision',
+  },
+  {
+    id: 'trapper',
+    skills: ['thornshot', 'snaretrap', 'trip_cord', 'caltrops', 'tumble', 'dead_end'],
+    key: 'venomous',
+  },
+  {
+    id: 'poisoner',
+    skills: ['thornshot', 'venomburst', 'rainofarrows', 'snaretrap', 'huntersmark', 'dead_end'],
+    key: 'venomous',
+  },
+  {
+    id: 'single_stitch',
+    skills: ['twincut', 'thread_through', 'shadowfang', 'huntersmark', 'smokepouch', 'nightfall'],
+    key: 'nightwalker',
+  },
+  {
+    id: 'running_stitch',
+    skills: ['twincut', 'grapple', 'thread_through', 'shadowfang', 'nightfall'],
+    key: 'nightwalker',
+  },
   { id: 'beam', skills: ['attentionbeam', 'regularize'] },
   { id: 'swarm', skills: ['droneswarm', 'overclock'] },
   { id: 'collapse', skills: ['singularity', 'gradientdescent'] },
@@ -65,17 +111,28 @@ export const BUILDS = [
     key: 'bonded_hand',
   },
   { id: 'brood', skills: ['sketch_beetle', 'sketch_moth', 'sic', 'redraw', 'heel'], key: 'great_beast' },
+  { id: 'hold_line', skills: ['inkflick', 'draft_sword', 'transpose', 'stet', 'first_draft'], key: 'pentimento' },
+  { id: 'fast_drafts', skills: ['inkflick', 'draft_sword', 'draft_archer', 'blot', 'first_draft'], key: 'pentimento' },
   {
-    id: 'summoner',
-    skills: ['inkflick', 'blot', 'draft_sword', 'draft_archer', 'transpose', 'first_draft'],
-    key: 'pentimento',
+    id: 'one_paper',
+    skills: ['nibstroke', 'rubric', 'circle', 'hand_back', 'strikethrough', 'redpen'],
+    key: 'overwrite',
   },
   {
-    id: 'words',
-    skills: ['inkflick', 'rubric', 'nibstroke', 'write_word', 'footnote', 'read_aloud', 'circle', 'palimpsest'],
+    id: 'whole_class',
+    skills: ['nibstroke', 'circle', 'rubric', 'redline', 'strikethrough', 'redpen'],
+    key: 'overwrite',
+  },
+  {
+    id: 'clean_page',
+    skills: ['inkflick', 'word_mending', 'stet_other', 'read_aloud', 'footnote', 'palimpsest'],
     key: 'scholiast',
   },
-  { id: 'duelist', skills: ['nibstroke', 'rubric', 'strikethrough', 'redline', 'stet', 'redpen'], key: 'overwrite' },
+  {
+    id: 'words_power',
+    skills: ['inkflick', 'write_word', 'footnote', 'read_aloud', 'circle', 'palimpsest'],
+    key: 'scholiast',
+  },
 ] as const satisfies readonly Build[];
 
 export type BuildId = (typeof BUILDS)[number]['id'];

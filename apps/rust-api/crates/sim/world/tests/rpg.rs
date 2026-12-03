@@ -651,18 +651,18 @@ fn rpg_build_applies_conditional_modifiers_only_when_active() {
     let mut rng = Pcg32::new(1, 1);
     let mut next_uid = 1u64;
     let mut sheet = CharacterSheet::new_starter(db(), cid, &mut rng, &mut next_uid);
-    assert!(sheet.tree.set_by_key(db(), &tree, "conflagration", 1));
+    assert!(sheet.tree.set_by_key(db(), &tree, "kiln_draft", 1));
 
-    let more = |b: &rb_sim_world::rpg::build::Build| b.totals.more[StatId::DmgFire.index()];
+    let speed = |b: &rb_sim_world::rpg::build::Build| b.totals.add_of(StatId::MoveSpeed);
     let mut low = sheet.build_input();
     low.when = WhenState::default().with(When::ResourceFull, false);
     let b_low = compile_build(db(), &low);
-    assert_close(more(&b_low), 1.0, 1e-6, "not full");
+    assert_close(speed(&b_low), 0.0, 1e-6, "not full");
 
     let mut high = sheet.build_input();
     high.when = WhenState::default().with(When::ResourceFull, true);
     let b_high = compile_build(db(), &high);
-    assert_close(more(&b_high), 1.25, 1e-6, "full");
+    assert_close(speed(&b_high), 0.08, 1e-6, "full");
     assert!(conds_changed(&b_low, high.when));
     assert!(!conds_changed(&b_low, low.when));
 }
@@ -1112,15 +1112,14 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         assert_eq!(refund_cost(lvl), cost, "refund_cost({lvl})");
     }
 
-    // Skills of four nodes each (18; the Emberwright's 17, the Warden's 22), then the class's
-    // passives and key passives (the Strider's keys are 3 since Ambusher merged into Night
-    // Walker).
+    // Skills of four nodes each (18; the Warden's 22; the Emberwright's, the Strider's and the
+    // Glossator's 23), then the class's passives and key passives.
     for (key, nodes) in [
         ("warden", 110),
-        ("emberwright", 85),
-        ("strider", 87),
+        ("emberwright", 114),
+        ("strider", 113),
         ("cyborg", 86),
-        ("glossator", 86),
+        ("glossator", 112),
     ] {
         assert_eq!(
             build_tree(db(), class_id(key)).len(),
@@ -1156,8 +1155,8 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     assert_eq!(eb.rank, 4);
     assert_close(
         eb.params.get_by_key(db(), "coef").unwrap(),
-        // 2.34 at rank 4, at the Trefoil fork's 60%.
-        1.404,
+        // 2.6 at rank 4, at the Trefoil fork's 60%.
+        1.56,
         1e-5,
         "eb coef",
     );

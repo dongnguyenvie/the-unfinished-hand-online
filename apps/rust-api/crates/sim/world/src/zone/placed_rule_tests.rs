@@ -204,7 +204,13 @@ fn fixture() -> &'static ContentDb {
         );
         let mut end = row("hawkseye", "dead_end", Behavior::Buff, Targeting::Own, 0.0);
         set(&old, &mut end, &[("layAgain", 8.0), ("layAgainMax", 6.0)]);
-        rows.extend([nib, back, rule, cord, end]);
+        // A skill the content has by now takes the test's numbers in its place.
+        for s in [nib, back, rule, cord, end] {
+            match old.skills.find(&s.key) {
+                Some(i) => rows[i] = s,
+                None => rows.push(s),
+            }
+        }
 
         let chain = find("chainlightning");
         set(

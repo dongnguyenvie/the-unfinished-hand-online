@@ -78,5 +78,261 @@
         }
       }
     ]
+  },
+  {
+    "id": "kiln",
+    "class": "emberwright",
+    "basic": "cinderling",
+    "first": "flamewreath",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "overheat_hold": {
+          "end_at_hp": 0.3,
+          "burn_step": 0.01,
+          "heal_less": 0.5
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      }
+    ]
+  },
+  {
+    "id": "frost_ink",
+    "class": "emberwright",
+    "basic": "frostshard",
+    "first": "icelance",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 5,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      },
+      {
+        "vent_boost": {
+          "per_point": 0.01,
+          "max": 0.4
+        }
+      }
+    ]
+  },
+  {
+    "id": "storm_nib",
+    "class": "emberwright",
+    "basic": "spark",
+    "first": "chainlightning",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      }
+    ]
+  },
+  {
+    "id": "sketch_guard",
+    "class": "glossator",
+    "basic": "inkflick",
+    "first": "draft_sword",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      },
+      {
+        "reserve_soldier": {
+          "reserve": 10,
+          "hold_decay": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "red_pen",
+    "class": "glossator",
+    "basic": "nibstroke",
+    "first": "rubric",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      }
+    ]
+  },
+  {
+    "id": "blank_page",
+    "class": "glossator",
+    "basic": "inkflick",
+    "first": "write_word",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      },
+      {
+        "dry_soak": {
+          "per_point": 0.005,
+          "max": 0.5
+        }
+      }
+    ]
+  },
+  {
+    "id": "needle",
+    "class": "strider",
+    "basic": "twincut",
+    "first": "shadowfang",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 12
+        }
+      },
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "on_opening": {
+          "amount": 20
+        }
+      }
+    ]
+  },
+  {
+    "id": "wind_bow",
+    "class": "strider",
+    "basic": "quickshot",
+    "first": "piercingshot",
+    "resource_rules": [
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "run": {
+          "per_m": 1.8,
+          "max_per_s": 14
+        }
+      },
+      {
+        "basic_run": {
+          "share": 0.85
+        }
+      }
+    ]
+  },
+  {
+    "id": "bramble",
+    "class": "strider",
+    "basic": "thornshot",
+    "first": "venomburst",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 12
+        }
+      },
+      {
+        "unhurt": {
+          "after": 2,
+          "mul": 2
+        }
+      },
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "reserve_trap": {
+          "reserve": 12,
+          "spring_gen": 20,
+          "max": 4
+        }
+      }
+    ]
   }
 ]

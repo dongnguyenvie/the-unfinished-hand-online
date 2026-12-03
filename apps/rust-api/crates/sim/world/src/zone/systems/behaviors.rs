@@ -13,6 +13,7 @@ use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::damage::StatusInstance;
 use crate::zone::state::{AiState, MonsterRef, NONE};
+use crate::zone::systems::ember;
 use crate::zone::systems::glyphs::{self, Pen, Word, Wording};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
@@ -37,6 +38,10 @@ const AGAIN: f32 = 0.35;
 const SHOT_STEP: f32 = 1.0;
 /// A missile's radius when the skill names none.
 const SHOT_RADIUS: f32 = 0.45;
+/// How far ahead of its owner a missile leaves, a little more than which still counts as there.
+const MUZZLE_REACH: f32 = 0.65;
+/// A foe this far behind an archer is behind it, not on its spot.
+const BEHIND_BOW: f32 = 0.25;
 /// Monsters one missile can reach in one tick.
 const SHOT_CONTACTS: usize = 48;
 /// Words of a shot's companion bitset: every pet slot of a full zone.
@@ -51,6 +56,8 @@ const SHOT_CHAIN_RANGE: f32 = 6.0;
 const CHAIN_SEEK: f32 = 4.0;
 /// Most foes `pctPerFoe` counts.
 const TAUNT_BARRIER_FOES: usize = 5;
+/// How far to each side of a split missile its two new ones leave, in radians.
+const SPLIT_TURN: f32 = 0.5;
 /// Most frozen foes `barrierPerFoe` counts.
 const FROZEN_BARRIER_FOES: usize = 5;
 /// Most foes an `onFoes` blast spreads its strikes over: the nearest.
@@ -144,6 +151,8 @@ pub(crate) struct Dash {
     hit: MonsterSet,
     /// Avatars it already hit (a skill with `players`), by slot bit.
     hit_av: u128,
+    /// Foes it struck, against its `targets`.
+    count: u8,
     /// Units run since the last patch of the movement trail.
     run: f32,
 }
@@ -161,6 +170,7 @@ impl Dash {
             leap: false,
             hit: MonsterSet::EMPTY,
             hit_av: 0,
+            count: 0,
             run: 0.0,
         }
     }
@@ -184,16 +194,27 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
     {
         let width = ctx.or(w.skills.keys.width, 1.2);
         let coef = w.skills.keys.coef;
+        // `targets`: it strikes that many foes at most, and keeps one for the foe it aimed at.
+        let cap = ctx.val(w.skills.keys.targets).round().max(0.0) as u8;
+        let aimed = ctx.aim.target.filter(|&t| monster_ref_live(w, t));
         // `slipFoes`: such a dash strikes no more than that many.
         let most = ctx.val(w.skills.keys.slip_foes).round() as u32;
         for m in 0..w.monsters.used.len() {
             if !foe(w, a as u16, m) || dash.hit.has(m) || most > 0 && dash.hit.len() >= most {
                 continue;
             }
+            let held = aimed.map_or(0, |t| {
+                let t = usize::from(t.slot);
+                u8::from(t != m && !dash.hit.has(t))
+            });
+            if cap > 0 && dash.count + held >= cap {
+                continue;
+            }
             let p = w.monsters.pos[m];
             let reach = width + w.monsters.info[m].radius;
             if segment_distance2(from, to, (p.x, p.z)) < reach * reach {
                 dash.hit.insert(m);
+                dash.count = dash.count.saturating_add(1);
                 hit(w, &ctx, m, coef, 1.0, None, false);
             }
         }
@@ -205,7 +226,10 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
         && !dash.leap
     {
         if riders::on(w, &ctx) {
-            dash_players(w, &ctx, &mut dash.hit_av, from, to);
+            dash_players(w, &ctx, &mut dash.hit_av, &mut dash.count, from, to);
+        }
+        if ctx.val(w.skills.keys.kind_clear) > 0.0 {
+            tally::wipe(w, &ctx);
         }
         lay_trail(w, &ctx, &mut dash.run, from, to);
         rods::dashed(w, &ctx, from, to);
@@ -239,9 +263,11 @@ fn dash_players(
     w: &mut ZoneWorld,
     ctx: &CastCtx,
     struck: &mut u128,
+    count: &mut u8,
     from: (f32, f32),
     to: (f32, f32),
 ) {
+    let cap = ctx.val(w.skills.keys.targets).round().max(0.0) as u8;
     let a = usize::from(ctx.owner);
     let reach = ctx.or(w.skills.keys.width, 1.2) + AVATAR_RADIUS;
     for b in 0..w.avatars.used.len().min(128) {
@@ -249,8 +275,12 @@ fn dash_players(
             continue;
         }
         let p = w.avatars.mv[b];
-        if segment_distance2(from, to, (p.x, p.z)) < reach * reach && pvp::can_damage(w, a, b) {
+        if (cap == 0 || *count < cap)
+            && segment_distance2(from, to, (p.x, p.z)) < reach * reach
+            && pvp::can_damage(w, a, b)
+        {
             *struck |= 1 << b;
+            *count = count.saturating_add(1);
             hit_player(w, ctx, b, w.skills.keys.coef, 1.0, false);
         }
     }
@@ -366,6 +396,12 @@ fn entry_time(a: (f32, f32), b: (f32, f32), p: (f32, f32), reach: f32) -> Option
 /// What a pending action does when it is due.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum PendingKind {
+    /// The second cut of a swing with `strokeJump`.
+    Flick { first: MonsterRef },
+    /// The last strikes of a `melee` with `finals`.
+    Finals,
+    /// The end of a finisher that took more than one tick (`kindClear`).
+    Wipe,
     /// A further melee swing, at `mult` damage.
     Swing { mult: f32 },
     /// A further volley of missiles.
@@ -391,6 +427,13 @@ pub(crate) enum PendingKind {
     Triangle,
     /// A Barrier that broke bursts ([`shell::burst`]).
     Burst,
+    /// A missile that passed through a Frozen foe splits (`frozenSplit`).
+    Split {
+        at: (f32, f32),
+        dir: (f32, f32),
+        foe: u16,
+        mult: f32,
+    },
     /// A mark laid again under a foe is armed ([`placed::catch`]).
     Catch {
         mark: u16,
@@ -423,6 +466,9 @@ pub struct Shot {
     pub arrow: bool,
     y0: f32,
     life: f32,
+    /// How far behind its start the first step still looks: a missile leaves ahead of its archer, and
+    /// a foe on the archer's own spot is not past it.
+    lead: f32,
     pierce: i32,
     mult: f32,
     /// No statuses, explosion or chain.
@@ -633,6 +679,12 @@ pub(crate) fn hit(
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
     };
+    // `consumeChill`: what the blow eats goes first.
+    let mult = if plain {
+        mult
+    } else {
+        mult * ember::eat_monster(w, ctx, m)
+    };
     // `heldCut` reads the foe before the blow.
     if !plain {
         let held = laid::holds(w, &w.monsters.statuses[m]);
@@ -655,10 +707,20 @@ pub(crate) fn hit(
     let Some(who) = w.monster_ref(m as u16) else {
         return;
     };
+    // The kinds it wrote there decide the blow before it lands.
+    let finish = if plain {
+        tally::Finish::NONE
+    } else {
+        tally::finish(w, ctx, tally::Debtor::Monster(who))
+    };
     // Read before the blow: what it leaves opens nothing for itself.
     let struck_in = openings::blow(w, ctx, tally::Debtor::Monster(who));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
+    let base = combat::weapon_roll(w, a)
+        * ctx.val(coef)
+        * mult
+        * finish.mul
+        * openings::more(w, ctx, &struck_in);
     if base <= 0.0 {
         if !plain {
             touch(w, ctx, m);
@@ -678,25 +740,24 @@ pub(crate) fn hit(
     let refunds = ctx.val(w.skills.keys.mark_refund) > 0.0 && quarry::marked_by(w, m, a);
     let (from_x, from_z) = from.unwrap_or((w.avatars.mv[a].x, w.avatars.mv[a].z));
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
+    let blow = combat::HeroHit {
+        skill: Some(ctx.skill),
+        element: ctx.element,
+        tags: cast_tags(def, ctx.element, &mut tags),
+        base,
+        more: ctx.more,
+        crit_bonus: struck_in.crit,
+        crit_more: struck_in.crit_more,
+        from_x,
+        from_z,
+        params: (!plain).then_some(&ctx.params),
+        triggers: true,
+    };
     openings::take(w, ctx, &struck_in);
-    combat::hero_hit(
-        w,
-        a,
-        m,
-        &combat::HeroHit {
-            skill: Some(ctx.skill),
-            element: ctx.element,
-            tags: cast_tags(def, ctx.element, &mut tags),
-            base,
-            more: ctx.more,
-            crit_bonus: struck_in.crit,
-            crit_more: struck_in.crit_more,
-            from_x,
-            from_z,
-            params: (!plain).then_some(&ctx.params),
-            triggers: true,
-        },
-    );
+    combat::hero_hit(w, a, m, &blow);
+    if finish.twice && !w.monsters.life[m].dead {
+        combat::hero_hit(w, a, m, &blow);
+    }
     if !plain {
         tally::struck(w, ctx, m, had, cashed);
     }
@@ -924,30 +985,56 @@ pub(crate) fn hit_player(
     mult: f32,
     plain: bool,
 ) {
+    hit_player_part(w, ctx, b, coef, mult, plain, 1);
+}
+
+/// [`hit_player`] for a hit that is one of `of` parts of one blow: it takes at most that share of
+/// the most a blow may (`riders::blow_max`).
+fn hit_player_part(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    b: usize,
+    coef: ParamId,
+    mult: f32,
+    plain: bool,
+    of: u32,
+) {
     let a = ctx.owner as usize;
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
     };
+    let finish = if def.players && !plain && pvp::can_damage(w, a, b) {
+        tally::finish(w, ctx, tally::Debtor::Avatar(b as u16))
+    } else {
+        tally::Finish::NONE
+    };
+    let eaten = if plain {
+        1.0
+    } else {
+        ember::eat_avatar(w, ctx, b)
+    };
     let struck_in = openings::blow(w, ctx, tally::Debtor::Avatar(b as u16));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
+    let base = combat::weapon_roll(w, a)
+        * ctx.val(coef)
+        * mult
+        * finish.mul
+        * eaten
+        * openings::more(w, ctx, &struck_in);
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
     let tags = cast_tags(def, ctx.element, &mut tags);
-    let most = riders::blow_max(w, b, def);
+    let most = match riders::blow_max(w, b, def) {
+        u32::MAX => u32::MAX,
+        most => (most / of.max(1)).max(1),
+    };
     let held = laid::holds(w, &w.avatars.statuses[b]);
-    let landed = pvp::hit_avatar_up_to(
-        w,
-        a,
-        b,
-        base,
-        ctx.element,
-        tags,
-        ctx.more,
-        struck_in.crit,
-        // A player takes the crit damage an opening makes, not the cast's own bonus to it.
-        (1.0 + struck_in.crit_more) / (1.0 + ctx.crit_more) - 1.0,
-        most,
-    );
+    // A player takes the crit damage an opening makes, not the cast's own bonus to it.
+    let crit_more = (1.0 + struck_in.crit_more) / (1.0 + ctx.crit_more) - 1.0;
+    let (el, more, crit) = (ctx.element, ctx.more, struck_in.crit);
+    let landed = pvp::hit_avatar_up_to(w, a, b, base, el, tags, more, crit, crit_more, most);
+    if finish.twice && landed.is_some() && !w.avatars.life[b].dead {
+        pvp::hit_avatar_up_to(w, a, b, base, el, tags, more, crit, crit_more, most);
+    }
     if landed.is_some() {
         openings::take(w, ctx, &struck_in);
     }
@@ -1523,6 +1610,11 @@ fn melee(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     w.avatars.mv[a].yaw = yaw_from_dir(ctx.aim.dir_x, ctx.aim.dir_z);
+    // `lineDur`: no swing, it lands as a mark where it was aimed, within its reach (Blotch).
+    if ctx.val(k.line_dur) > 0.0 {
+        puddle(w, ctx);
+        return;
+    }
     let hits = count_of(ctx, k.hits, 1.0);
     // `tallySpill` is the last cut's.
     let mut cut = *ctx;
@@ -1538,14 +1630,147 @@ fn melee(w: &mut ZoneWorld, ctx: &CastCtx) {
     wave::throw(w, ctx);
     torn(w, ctx);
     rebuke(w, ctx);
+    let jumps = first.filter(|_| ctx.val(k.stroke_jump) > 0.0);
     for i in 1..hits {
         let swing = if i + 1 < hits { &cut } else { ctx };
-        later(w, 0.09 * i as f32, swing, PendingKind::Swing { mult: 1.0 });
+        let kind = match jumps.and_then(|m| w.monster_ref(m as u16)) {
+            Some(first) => PendingKind::Flick { first },
+            None => PendingKind::Swing { mult: 1.0 },
+        };
+        later(w, 0.09 * i as f32, swing, kind);
     }
     let echo = ctx.val(k.echo);
     if echo != 0.0 {
         later(w, 0.22, ctx, PendingKind::Swing { mult: echo });
     }
+    if ctx.val(k.finals) > 0.0 {
+        later(w, FINALS_AFTER, ctx, PendingKind::Finals);
+    }
+}
+
+/// `strokeJump`: the second cut leaves the foe `first` for the nearest one within that many metres
+/// of it that lacks the cut's kind. With none it stays.
+fn flick(w: &mut ZoneWorld, ctx: &CastCtx, first: MonsterRef) {
+    let k = w.skills.keys;
+    let a = ctx.owner as usize;
+    if !monster_ref_live(w, first) {
+        strike(w, ctx, 1.0);
+        return;
+    }
+    let from = w.monsters.pos[usize::from(first.slot)];
+    let reach = ctx.val(k.stroke_jump);
+    let bit = 1_u8 << (ctx.val(k.tally_kind).round().clamp(1.0, 3.0) as u8 - 1);
+    let next = closest(w, ctx.owner, from.x, from.z, |w, m, _| {
+        if m == usize::from(first.slot) || !near(w, ctx.owner, m, from.x, from.z, reach) {
+            return false;
+        }
+        w.monster_ref(m as u16)
+            .is_some_and(|who| tally::kinds_on(w, a, tally::Debtor::Monster(who)) & bit == 0)
+    });
+    let m = next.unwrap_or(usize::from(first.slot));
+    if next.is_some() {
+        let to = w.monsters.pos[m];
+        chain_event(w, ctx.owner, m as u16, (from.x, from.z), (to.x, to.z));
+    }
+    hit(w, ctx, m, k.coef, 1.0, None, false);
+}
+
+/// The seconds between a sweep and its last strikes.
+const FINALS_AFTER: f32 = 0.35;
+/// `finalOne`: the strikes on the one foe before what the other corrected ones add, and the most.
+const FINAL_ONE: usize = 3;
+const FINAL_ONE_MAX: usize = 6;
+
+/// `finals`: every foe within `finalReach` that the caster holds a kind on is struck once for
+/// `coefFinal`, that many at most, as a finisher: its kinds multiply the strike and are spent. With
+/// `finalOne` all strikes fall on the foe with the most kinds: 3, and 1 more for each other, 6 at
+/// most. `finalHeal` mends the caster that share of max life for each foe struck.
+fn finals(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let k = w.skills.keys;
+    let a = ctx.owner as usize;
+    let mv = w.avatars.mv[a];
+    let reach = ctx.val(k.final_reach);
+    let most = ctx.val(k.finals).round().max(0.0) as usize;
+    let mut found = [(tally::Debtor::Avatar(0), 0_u8); tally::TALLY_SLOTS];
+    let n = tally::marked(w, a, &mut found);
+    let mut near_by = 0;
+    for i in 0..n {
+        let inside = tally::spot(w, found[i].0)
+            .is_some_and(|(x, z)| len2(x - mv.x, z - mv.z) <= reach * reach);
+        if inside {
+            found[near_by] = found[i];
+            near_by += 1;
+        }
+    }
+    if near_by == 0 {
+        return;
+    }
+    let mut blow = *ctx;
+    blow.params.set(k.coef, ctx.val(k.coef_final));
+    blow.params.set(k.kind_clear, 1.0);
+    blow.params.set(k.tally_kind, 0.0);
+    let struck = if ctx.val(k.final_one) > 0.0 {
+        let mut best = 0;
+        for i in 1..near_by {
+            if found[i].1 > found[best].1 {
+                best = i;
+            }
+        }
+        let strikes = (FINAL_ONE + near_by - 1).min(FINAL_ONE_MAX);
+        for _ in 0..strikes {
+            final_strike(w, &blow, found[best].0);
+        }
+        1
+    } else {
+        let struck = near_by.min(most);
+        for f in &found[..struck] {
+            final_strike(w, &blow, f.0);
+        }
+        struck
+    };
+    tally::wipe(w, &blow);
+    let heal = ctx.val(k.final_heal) * struck as f32;
+    if heal > 0.0 && !w.avatars.life[a].dead {
+        let max = w.avatars.life[a].max_hp;
+        combat::heal_avatar(w, a, max * heal, true);
+    }
+}
+
+fn final_strike(w: &mut ZoneWorld, ctx: &CastCtx, who: tally::Debtor) {
+    let k = w.skills.keys;
+    let a = ctx.owner as usize;
+    let Some((x, z)) = tally::spot(w, who) else {
+        return;
+    };
+    blast_event(w, ctx.owner, x, z, 0.8, ctx.element, 0);
+    match who {
+        tally::Debtor::Monster(m) => hit(w, ctx, usize::from(m.slot), k.coef, 1.0, None, false),
+        tally::Debtor::Avatar(b) => {
+            if pvp::can_damage(w, a, usize::from(b)) {
+                hit_player(w, ctx, usize::from(b), k.coef, 1.0, false);
+            }
+        }
+    }
+}
+
+/// A melee with `lineDur`: a point mark at the aim, no farther than its reach.
+fn puddle(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let mv = w.avatars.mv[ctx.owner as usize];
+    let reach = ctx.or(w.keys.p.reach, 1.9);
+    let aimed = ctx
+        .aim
+        .target
+        .filter(|&t| monster_ref_live(w, t))
+        .map(|t| w.monsters.pos[usize::from(t.slot)])
+        .map_or((ctx.aim.x, ctx.aim.z), |p| (p.x, p.z));
+    let (dx, dz) = (aimed.0 - mv.x, aimed.1 - mv.z);
+    let d = sqrt(len2(dx, dz));
+    let at = if d > reach {
+        (mv.x + dx / d * reach, mv.z + dz / d * reach)
+    } else {
+        aimed
+    };
+    placed::lay(w, ctx, at, at);
 }
 
 /// A melee's `zoneDur`: its arc stays that long as ground that slows by `zoneSlow`, a circle as wide
@@ -1744,7 +1969,9 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
             return;
         };
         struck |= 1 << b;
-        hit_player(w, ctx, b, k.coef, mult, false);
+        // The cuts a focused swing puts on one player are one blow under its cap.
+        let cuts = if focus == Some(b) { targets } else { 1 };
+        hit_player_part(w, ctx, b, k.coef, mult, false, cuts);
     }
 }
 
@@ -1849,6 +2076,15 @@ fn launch(
     };
     let k = w.skills.keys;
     let arrow = def.tags.contains(&SkillTag::Physical) && def.tags.contains(&SkillTag::Ranged);
+    // A missile that leaves just ahead of its owner (a laser, given its height, is a beam's).
+    let mv = &w.avatars.mv[usize::from(ctx.owner)];
+    let (ox, oz) = (from.0 - mv.x, from.1 - mv.z);
+    let ahead = ox * dir.0 + oz * dir.1;
+    let lead = if y.is_none() && ahead > 0.0 && len2(ox, oz) <= MUZZLE_REACH * MUZZLE_REACH {
+        ahead
+    } else {
+        0.0
+    };
     let y =
         y.unwrap_or_else(|| w.terrain.surface_at(from.0, from.1) + if arrow { 1.25 } else { 0.95 });
     let speed = ctx.or(k.speed, 18.0);
@@ -1865,6 +2101,7 @@ fn launch(
         arrow,
         y0: y,
         life,
+        lead,
         pierce: ctx.val(k.pierce).round() as i32 + i32::from(ctx.pierce),
         mult,
         plain: false,
@@ -1877,6 +2114,32 @@ fn launch(
     returning::leaves(w, ctx, &mut shot);
     let s = &mut w.skills;
     push(&mut s.shots, MAX_SHOTS, &mut s.dropped, shot);
+}
+
+/// The two missiles of a `frozenSplit`, to the sides of the one that went on. They split no
+/// more and pass the foe they came out of.
+fn split_shot(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    at: (f32, f32),
+    dir: (f32, f32),
+    foe: u16,
+    mult: f32,
+) {
+    let mut side = *ctx;
+    side.params.set(w.skills.keys.frozen_split, 0.0);
+    let len = sqrt(len2(dir.0, dir.1)).max(1.0e-3);
+    let (x, z) = (dir.0 / len, dir.1 / len);
+    for turn in [-SPLIT_TURN, SPLIT_TURN] {
+        let (s, c) = sin_cos(turn);
+        let had = w.skills.shots.len();
+        launch(w, &side, at, (x * c - z * s, z * c + x * s), mult, None);
+        if w.skills.shots.len() > had
+            && let Some(shot) = w.skills.shots.last_mut()
+        {
+            shot.hit.insert(usize::from(foe));
+        }
+    }
 }
 
 fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
@@ -2026,12 +2289,29 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let on_self = def.targeting == Targeting::Own;
     // `line`: the circles fall one `line` apart from the caster toward the aim.
     let line = ctx.val(k.line);
-    // `onFoes`: the circles fall on the foes within `scatter`, in turn from the nearest.
+    // `onFoes`: the circles fall on the foes within `scatter`, in turn from the nearest. With
+    // `onAim`, from the aim and not the caster.
     let seeks = ctx.val(k.on_foes) > 0.0;
+    let on_aim = ctx.val(k.on_aim) > 0.0;
     let (foes, n) = if seeks {
-        nearest_foes(w, ctx.owner, mv.x, mv.z, scatter)
+        let (x, z) = if on_aim {
+            (ctx.aim.x, ctx.aim.z)
+        } else {
+            (mv.x, mv.z)
+        };
+        nearest_foes(w, ctx.owner, x, z, scatter)
     } else {
         ([0; STRUCK_FOES], 0)
+    };
+    // `repeatMult`: a circle with no foe of its own, on one that has a circle, is this share.
+    let repeat = ctx.val(k.repeat_mult);
+    // `atFeet`: under the caster. `hotAround`: while Overheated, around the caster.
+    let at_feet = ctx.val(k.at_feet) > 0.0;
+    let around = ctx.val(k.hot_around);
+    let around = if w.avatars.life[ctx.owner as usize].overflow > 0.0 && !on_aim {
+        around
+    } else {
+        0.0
     };
     // `rodStrikes`: the first circles fall on the caster's rods.
     let (pins, pinned) = rods::strikes(w, ctx);
@@ -2045,7 +2325,14 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         let (mut x, mut z) = if line > 0.0 {
             let d = line * (i + 1) as f32;
             (mv.x + ctx.aim.dir_x * d, mv.z + ctx.aim.dir_z * d)
-        } else if on_self {
+        } else if around > 0.0 {
+            let (s, c) = sin_cos(TAU * i as f32 / count as f32);
+            let (dx, dz) = (ctx.aim.dir_x, ctx.aim.dir_z);
+            (
+                mv.x + (dx * c - dz * s) * around,
+                mv.z + (dz * c + dx * s) * around,
+            )
+        } else if on_self || at_feet {
             (mv.x, mv.z)
         } else {
             (ctx.aim.x, ctx.aim.z)
@@ -2076,7 +2363,11 @@ fn blast(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
                 r,
                 t: 0.0,
                 delay: ctx.or(k.delay, 0.5) + ctx.val(k.stagger) * i as f32,
-                mult: 1.0,
+                mult: if repeat > 0.0 && n > 0 && i as usize >= n {
+                    repeat
+                } else {
+                    1.0
+                },
                 echo: ctx.val(k.echo) != 0.0,
                 seeks: seeks && pin.is_none(),
                 prey,
@@ -2097,8 +2388,13 @@ fn retarget(w: &ZoneWorld, b: &mut Blast) {
         .map(|t| t.slot as usize)
         .or_else(|| {
             let mv = w.avatars.mv[usize::from(a)];
+            let (x, z) = if b.ctx.val(w.skills.keys.on_aim) > 0.0 {
+                (b.ctx.aim.x, b.ctx.aim.z)
+            } else {
+                (mv.x, mv.z)
+            };
             let reach = b.ctx.val(w.skills.keys.scatter);
-            closest(w, a, mv.x, mv.z, |w, m, _| near(w, a, m, mv.x, mv.z, reach))
+            closest(w, a, x, z, |w, m, _| near(w, a, m, x, z, reach))
         });
     if let Some(m) = prey {
         b.x = w.monsters.pos[m].x;
@@ -2161,8 +2457,14 @@ fn land_blast(w: &mut ZoneWorld, b: &Blast) {
                 }
             }
         }
-        blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element, 0);
-        hit_around(w, &ctx, b.x, b.z, b.r, k.coef, b.mult, Some((b.x, b.z)));
+        if ctx.val(k.targets) > 0.0 {
+            strike_one(w, &b);
+        } else if ctx.val(k.self_ring) > 0.0 {
+            two_rings(w, &b);
+        } else {
+            blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element, 0);
+            hit_around(w, &ctx, b.x, b.z, b.r, k.coef, b.mult, Some((b.x, b.z)));
+        }
         spring_all(w, &ctx, b.x, b.z, b.r);
         if haul > 0.0 {
             haul_in(w, ctx.owner, &caught, haul);
@@ -2203,6 +2505,95 @@ fn land_blast(w: &mut ZoneWorld, b: &Blast) {
                 ..b
             },
         );
+    }
+}
+
+/// A blast with `targets`: only the foe aimed at, or the one nearest the spot within its radius.
+/// `tallyPull` draws kinds onto it first (`pullNone` more damage when there were none to draw),
+/// `tallyCopy` copies what it holds as the blow lands, and `tallyShed` then takes its own.
+fn strike_one(w: &mut ZoneWorld, b: &Blast) {
+    let k = w.skills.keys;
+    let mut ctx = b.ctx;
+    let a = ctx.owner as usize;
+    let aimed = ctx
+        .aim
+        .target
+        .filter(|&t| monster_ref_live(w, t) && foe(w, ctx.owner, usize::from(t.slot)))
+        .map(|t| usize::from(t.slot));
+    let m = aimed.or_else(|| {
+        closest(w, ctx.owner, b.x, b.z, |w, m, _| {
+            near(w, ctx.owner, m, b.x, b.z, b.r)
+        })
+    });
+    let rival = if m.is_none() {
+        (0..w.avatars.used.len()).find(|&o| avatar_near(w, a, o, b.x, b.z, b.r))
+    } else {
+        None
+    };
+    let (who, at) = match (m, rival) {
+        (Some(m), _) => {
+            let Some(who) = w.monster_ref(m as u16) else {
+                return;
+            };
+            let p = w.monsters.pos[m];
+            (tally::Debtor::Monster(who), (p.x, p.z))
+        }
+        (None, Some(o)) => {
+            let p = w.avatars.mv[o];
+            (tally::Debtor::Avatar(o as u16), (p.x, p.z))
+        }
+        (None, None) => return,
+    };
+    blast_event(w, ctx.owner, at.0, at.1, b.r, ctx.element, 0);
+    if ctx.val(k.tally_pull) > 0.0 && !tally::pull(w, &ctx, who) {
+        ctx.more += ctx.val(k.pull_none);
+    }
+    // Read before the blow: a death clears it.
+    let held = tally::entry_on(w, a, who);
+    match who {
+        tally::Debtor::Monster(m) => {
+            hit(
+                w,
+                &ctx,
+                usize::from(m.slot),
+                k.coef,
+                b.mult,
+                Some(at),
+                false,
+            );
+        }
+        tally::Debtor::Avatar(o) => hit_player(w, &ctx, usize::from(o), k.coef, b.mult, false),
+    }
+    if let Some(held) = held {
+        tally::copy_from(w, &ctx, held);
+        if ctx.val(k.tally_shed) > 0.0 {
+            tally::shed(w, a, who);
+        }
+    }
+}
+
+/// `selfRing`: the blast falls at its spot and around the caster. A foe in both is struck once.
+fn two_rings(w: &mut ZoneWorld, b: &Blast) {
+    let k = w.skills.keys;
+    let ctx = b.ctx;
+    let a = ctx.owner as usize;
+    let mv = w.avatars.mv[a];
+    blast_event(w, ctx.owner, b.x, b.z, b.r, ctx.element, 0);
+    blast_event(w, ctx.owner, mv.x, mv.z, b.r, ctx.element, 0);
+    for m in 0..w.monsters.used.len() {
+        if near(w, ctx.owner, m, b.x, b.z, b.r) || near(w, ctx.owner, m, mv.x, mv.z, b.r) {
+            hit(w, &ctx, m, k.coef, b.mult, Some((b.x, b.z)), false);
+        }
+    }
+    for o in 0..w.avatars.used.len() {
+        if avatar_near(w, a, o, b.x, b.z, b.r) || avatar_near(w, a, o, mv.x, mv.z, b.r) {
+            hit_player(w, &ctx, o, k.coef, b.mult, false);
+        }
+    }
+    for p in 0..w.pets.list.len() {
+        if pet_near(w, a, p, b.x, b.z, b.r) || pet_near(w, a, p, mv.x, mv.z, b.r) {
+            hit_pet(w, &ctx, p, k.coef, b.mult);
+        }
     }
 }
 
@@ -2771,6 +3162,7 @@ fn leap(w: &mut ZoneWorld, ctx: &CastCtx) {
         leap: true,
         hit: MonsterSet::EMPTY,
         hit_av: 0,
+        count: 0,
         run: 0.0,
     });
     let life = &mut w.avatars.life[a];
@@ -2994,6 +3386,13 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
             .count();
         pct += per_foe * taunted.min(TAUNT_BARRIER_FOES) as f32;
     }
+    // `barrierPerHeld`: more for each point of resource held; `barrierAtMore` at `barrierAt`.
+    let held = w.avatars.life[a].resource;
+    pct += ctx.val(k.barrier_per_held) * held;
+    let at = ctx.val(k.barrier_at);
+    if at > 0.0 && held >= at {
+        pct *= 1.0 + ctx.val(k.barrier_at_more);
+    }
     let duration = ctx.or(k.duration, 5.0);
     if pct > 0.0 {
         combat::barrier_avatar(w, target, pct, duration);
@@ -3006,7 +3405,8 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     if ctx.val(k.coef_word) > 0.0 {
         let t_mv = w.avatars.mv[target];
-        let word = w.skills.avatars[a].last_word;
+        // A fixed `word` (Margin Note: the plain Word of Mending) wins over the last basic's ink.
+        let word = Word::named(ctx.val(k.word)).unwrap_or(w.skills.avatars[a].last_word);
         glyphs::write(w, ctx, t_mv.x, t_mv.z, word);
     }
     let echo_reach = ctx.val(k.echo_reach);
@@ -3292,16 +3692,20 @@ fn sprang(w: &mut ZoneWorld, mut t: Trap) -> Option<Trap> {
     Some(t)
 }
 
-/// Springs the trap at `i` now. False when nothing is laid in its place.
-fn spring_at(w: &mut ZoneWorld, i: usize) -> bool {
+/// Springs the trap at `i` now. False when nothing is laid in its place. It gives back resource as
+/// one a foe sprang, with `held` only what it held back.
+fn spring_at(w: &mut ZoneWorld, i: usize, held: bool) -> bool {
     let t = w.skills.traps[i];
-    if let Some(t) = sprang(w, t) {
+    let a = usize::from(t.ctx.owner);
+    let again = if let Some(t) = sprang(w, t) {
         w.skills.traps[i] = t;
         true
     } else {
         w.skills.traps.remove(i);
         false
-    }
+    };
+    switches::on_sprung(w, a, held);
+    again
 }
 
 /// `springs`: a blast springs at once the traps and cords of its caster that its circle
@@ -3311,6 +3715,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
     if most == 0 {
         return;
     }
+    let held = ctx.val(w.skills.keys.spring_held) > 0.0;
     let mut n = 0;
     let (mut i, mut end) = (0, w.skills.traps.len());
     while i < end && n < most {
@@ -3318,7 +3723,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
         let reach = r + spring_reach(w, &t);
         if t.ctx.owner == ctx.owner && len2(t.x - x, t.z - z) <= reach * reach {
             n += 1;
-            if spring_at(w, i) {
+            if spring_at(w, i, held) {
                 i += 1;
             } else {
                 end -= 1;
@@ -3327,7 +3732,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
             i += 1;
         }
     }
-    placed::spring_cords(w, usize::from(ctx.owner), (x, z, r), most - n);
+    placed::spring_cords(w, usize::from(ctx.owner), (x, z, r), most - n, held);
 }
 
 /// `snagPull`: every monster within that range of `(x, z)` is dragged there, as far as it can be
@@ -3360,7 +3765,7 @@ pub(crate) fn snag(w: &mut ZoneWorld, ctx: &CastCtx, (x, z): (f32, f32)) {
         if let Some(i) = over {
             // It passes over the trap, and is there when that springs.
             (w.monsters.pos[m].x, w.monsters.pos[m].z) = (w.skills.traps[i].x, w.skills.traps[i].z);
-            spring_at(w, i);
+            spring_at(w, i, false);
             if !w.monsters.life[m].dead {
                 (w.monsters.pos[m].x, w.monsters.pos[m].z) = to;
             }
@@ -3510,10 +3915,20 @@ fn beam(w: &mut ZoneWorld, ctx: &CastCtx) {
         later(w, gap * i as f32, ctx, PendingKind::Beam);
     }
     let last = gap * (count - 1) as f32;
-    // `twice`: the whole line is struck out again (Overwrite).
-    if ctx.val(k.twice) > 0.0 {
+    // `twice`: the whole line is struck out again.
+    let twice = ctx.val(k.twice) > 0.0;
+    if twice {
         for i in 0..count {
             later(w, last + AGAIN + gap * i as f32, ctx, PendingKind::Beam);
+        }
+    }
+    // `kindClear`: what it spent goes when its last tick has struck.
+    if ctx.val(k.kind_clear) > 0.0 {
+        if count == 1 && !twice {
+            tally::wipe(w, ctx);
+        } else {
+            let end = if twice { last * 2.0 + AGAIN } else { last };
+            later(w, end, ctx, PendingKind::Wipe);
         }
     }
     // A finisher's Blot lands where the line was aimed.
@@ -3636,6 +4051,23 @@ fn burn_beam(w: &mut ZoneWorld, ctx: &CastCtx) {
             }
             hit(w, ctx, m, k.coef, 1.0, Some(from), false);
         }
+        // A beam whose row has `players` strikes them too. A `beam` that only lays lines
+        // reaches them by its lines.
+        if !def.players || (def.behavior == Behavior::Beam && ctx.val(k.line_dur) > 0.0) {
+            continue;
+        }
+        for b in 0..w.avatars.used.len() {
+            let p = w.avatars.mv[b];
+            let (rx, rz) = (p.x - from.0, p.z - from.1);
+            let along = rx * dx + rz * dz;
+            if along >= -AVATAR_RADIUS
+                && along <= length + AVATAR_RADIUS
+                && (rx * dz - rz * dx).abs() <= width + AVATAR_RADIUS
+                && avatar_near(w, a, b, p.x, p.z, 1.0)
+            {
+                hit_player(w, ctx, b, k.coef, 1.0, false);
+            }
+        }
     }
     // `rodFork`: a beam that touches a rod forks to the other.
     rods::fork(w, ctx, from, (ctx.aim.dir_x, ctx.aim.dir_z), length, width);
@@ -3696,9 +4128,13 @@ fn run_pending(w: &mut ZoneWorld) {
             PendingKind::Volley { mult } => volley(w, &p.ctx, mult),
             PendingKind::Pulse { mult } => pulse(w, &p.ctx, mult),
             PendingKind::Beam => burn_beam(w, &p.ctx),
+            PendingKind::Flick { first } => flick(w, &p.ctx, first),
+            PendingKind::Finals => finals(w, &p.ctx),
+            PendingKind::Wipe => tally::wipe(w, &p.ctx),
             PendingKind::Rime { left } => rime(w, &p.ctx, left),
             PendingKind::Triangle => rods::triangle(w, &p.ctx),
             PendingKind::Burst => shell::burst(w, &p.ctx),
+            PendingKind::Split { at, dir, foe, mult } => split_shot(w, &p.ctx, at, dir, foe, mult),
             PendingKind::Catch { mark, seq, foe } => placed::catch(w, mark, seq, foe),
         }
     }
@@ -3725,7 +4161,17 @@ fn shot_hit(w: &mut ZoneWorld, shot: &Shot, m: usize) {
     let from = (shot.x - shot.vx * 0.05, shot.z - shot.vz * 0.05);
     // What the foe held before this blow decides a burst that has a condition.
     let armed = burst_armed(w, &ctx, m);
+    let splits = !shot.plain && ember::splits(w, &ctx, m);
     hit(w, &ctx, m, k.coef, shot.mult, Some(from), shot.plain);
+    if splits {
+        let kind = PendingKind::Split {
+            at: (shot.x, shot.z),
+            dir: (shot.vx, shot.vz),
+            foe: m as u16,
+            mult: shot.mult,
+        };
+        later(w, 0.0, &ctx, kind);
+    }
     if shot.plain {
         return;
     }
@@ -3784,6 +4230,44 @@ fn blocked(w: &ZoneWorld, x: f32, z: f32, y: f32) -> bool {
         || (w.cfg.kind == ZoneKind::Dungeon && !w.terrain.is_walkable(x, z))
 }
 
+/// Where a missile's step looks for foes from: its start, and with `lead` also the way from the spot
+/// of the archer it has just left.
+#[derive(Clone, Copy)]
+struct Sweep {
+    start: (f32, f32),
+    spot: (f32, f32),
+    dir: (f32, f32),
+}
+
+impl Sweep {
+    fn of(start: (f32, f32), (vx, vz): (f32, f32), lead: f32) -> Self {
+        let speed = sqrt(len2(vx, vz)).max(1.0e-4);
+        let dir = (vx / speed, vz / speed);
+        Self {
+            start,
+            spot: (start.0 - dir.0 * lead, start.1 - dir.1 * lead),
+            dir,
+        }
+    }
+
+    /// Where along `start → to` the missile first comes within `reach` of `p`. A foe it would pass
+    /// by only because it started ahead of its archer comes before its start: below 0. One behind
+    /// the archer is not such a foe.
+    fn entry(&self, to: (f32, f32), p: (f32, f32), reach: f32) -> Option<f32> {
+        if let Some(t) = entry_time(self.start, to, p, reach) {
+            return Some(t);
+        }
+        let behind = (p.0 - self.spot.0) * self.dir.0 + (p.1 - self.spot.1) * self.dir.1;
+        if behind < -BEHIND_BOW {
+            return None;
+        }
+        let u = entry_time(self.spot, self.start, p, reach)?;
+        let lead = sqrt(len2(self.start.0 - self.spot.0, self.start.1 - self.spot.1));
+        let way = sqrt(len2(to.0 - self.start.0, to.1 - self.start.1));
+        Some((u - 1.0) * lead / way.max(1.0e-4))
+    }
+}
+
 /// Flies a missile for one tick, sweeping its path so a fast one cannot skip a monster. False
 /// when it is spent.
 fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
@@ -3808,6 +4292,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         }
     }
 
+    let reach_from = Sweep::of(from, (shot.vx, shot.vz), core::mem::take(&mut shot.lead));
     // What the path reaches, in the order it gets there; those it reaches at once stay in slot
     // order, as the reference takes the monsters of one frame in list order.
     let mut contacts = [(0.0_f32, 0_u16); SHOT_CONTACTS];
@@ -3818,7 +4303,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         }
         let p = w.monsters.pos[m];
         let reach = w.monsters.info[m].radius + shot.radius;
-        let Some(t) = entry_time(from, to, (p.x, p.z), reach) else {
+        let Some(t) = reach_from.entry(to, (p.x, p.z), reach) else {
             continue;
         };
         let mut i = n.min(SHOT_CONTACTS - 1);
@@ -3840,7 +4325,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
             continue;
         }
         let p = w.avatars.mv[b];
-        let Some(t) = entry_time(from, to, (p.x, p.z), AVATAR_RADIUS + shot.radius) else {
+        let Some(t) = reach_from.entry(to, (p.x, p.z), AVATAR_RADIUS + shot.radius) else {
             continue;
         };
         if !pvp::can_damage(w, owner, b) {
@@ -3866,7 +4351,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         {
             continue;
         }
-        let Some(t) = entry_time(from, to, (pet.x, pet.z), pet.radius + shot.radius) else {
+        let Some(t) = reach_from.entry(to, (pet.x, pet.z), pet.radius + shot.radius) else {
             continue;
         };
         if !pvp::can_damage(w, owner, usize::from(pet.owner)) {
@@ -3890,8 +4375,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
                 continue;
             }
             shot.hit_pet[q / 64] |= 1 << (q % 64);
-            shot.x = from.0 + (to.0 - from.0) * t;
-            shot.z = from.1 + (to.1 - from.1) * t;
+            (shot.x, shot.z) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
             hit_pet(w, &shot.ctx, q, w.skills.keys.coef, shot.mult);
             let through = shot.pierce > 0;
             shot.pierce -= 1;
@@ -3906,8 +4390,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
                 continue;
             }
             shot.hit_av |= 1 << b;
-            shot.x = from.0 + (to.0 - from.0) * t;
-            shot.z = from.1 + (to.1 - from.1) * t;
+            (shot.x, shot.z) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
             hit_player(w, &shot.ctx, b, w.skills.keys.coef, shot.mult, shot.plain);
             let through = shot.pierce > 0;
             shot.pierce -= 1;
@@ -3921,8 +4404,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
             continue;
         }
         shot.hit.insert(m);
-        shot.x = from.0 + (to.0 - from.0) * t;
-        shot.z = from.1 + (to.1 - from.1) * t;
+        (shot.x, shot.z) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
         shot_hit(w, shot, m);
         let through = shot.pierce > 0;
         shot.pierce -= 1;

@@ -1,6 +1,7 @@
 //! Resource switches (`docs/specs/mmo.md` §15.14, issue #403, P9):
-//! - **Reserve**: laid traps (`ReserveTrap`) and standing sketch soldiers (`ReserveSoldier`)
-//!   lower the avatar's effective maximum resource; springing a trap gives resource back.
+//! - **Reserve**: laid traps, cords and `laid` zones (`ReserveTrap`) and standing sketch soldiers
+//!   (`ReserveSoldier`) lower the avatar's effective maximum resource; springing a trap or
+//!   spending a cord gives resource back.
 //! - **Overheat hold**: Overheat (`OverheatHold`) stays active until a skill opens it or life
 //!   falls to `end_at_hp`, burning a growing share per cast, halving healing meanwhile, and
 //!   counting casts made while overheated for skills to spend (`perHotCast`, `hotCastMax`).
@@ -20,7 +21,7 @@ use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::systems::skills::{self, SkillKeys};
-use crate::zone::systems::{combat, formations, resource};
+use crate::zone::systems::{combat, formations, placed, resource};
 use crate::zone::world::ZoneWorld;
 
 /// Long status duration used while Overheat holds until opened or life drops.
@@ -43,6 +44,8 @@ pub(crate) struct SwitchState {
     pub alt_left: f32,
     /// Seconds left before the alternating-element payoff can fire again.
     pub alt_icd: f32,
+    /// Tick from which an eaten Freeze readies the fire core skills again (`thawReady`).
+    pub thaw_ready: u64,
 }
 
 impl SwitchState {
@@ -54,6 +57,7 @@ impl SwitchState {
         h.u32(u32::from(self.alt_count));
         h.f32(self.alt_left);
         h.f32(self.alt_icd);
+        h.u64(self.thaw_ready);
     }
 }
 
@@ -89,7 +93,7 @@ pub(crate) fn reserved(w: &ZoneWorld, a: usize) -> f32 {
     for rule in rules(w, a) {
         match *rule {
             ResourceRule::ReserveTrap { reserve, .. } if reserve > 0.0 => {
-                total += count_laid_traps(w, a) as f32 * reserve;
+                total += count_laid(w, a, true) as f32 * reserve;
             }
             ResourceRule::ReserveSoldier { reserve, .. } if reserve > 0.0 => {
                 total += formations::standing_soldiers(w, a) as f32 * reserve;
@@ -128,7 +132,9 @@ pub(crate) fn hold_decay(w: &ZoneWorld, a: usize) -> bool {
     }) && formations::standing_soldiers(w, a) > 0
 }
 
-fn count_laid_traps(w: &ZoneWorld, a: usize) -> usize {
+/// What avatar `a` has down: traps, `laid` zones and cords; with `holding` not the cords that
+/// gave back already.
+fn count_laid(w: &ZoneWorld, a: usize, holding: bool) -> usize {
     let owner = a as u16;
     let laid = w.skills.keys.laid;
     let traps = w
@@ -143,7 +149,7 @@ fn count_laid_traps(w: &ZoneWorld, a: usize) -> usize {
         .iter()
         .filter(|z| z.ctx.owner == owner && !z.trail && z.ctx.val(laid) > 0.0)
         .count();
-    traps + zones
+    traps + zones + placed::cords(w, a, holding)
 }
 
 /// Enforces `ReserveTrap::max` before laying a new trap or `laid` zone: removes the oldest.
@@ -156,7 +162,7 @@ pub(crate) fn before_lay_trap(w: &mut ZoneWorld, a: usize) {
     };
     let owner = a as u16;
     let laid = w.skills.keys.laid;
-    while count_laid_traps(w, a) >= max {
+    while count_laid(w, a, false) >= max {
         if let Some(idx) = w.skills.traps.iter().position(|t| t.ctx.owner == owner) {
             w.skills.traps.remove(idx);
         } else if let Some(idx) = w
@@ -166,9 +172,31 @@ pub(crate) fn before_lay_trap(w: &mut ZoneWorld, a: usize) {
             .position(|z| z.ctx.owner == owner && !z.trail && z.ctx.val(laid) > 0.0)
         {
             w.skills.areas.remove(idx);
+        } else if placed::cords(w, a, false) > 0 {
+            let cord = w.skills.keys.cord;
+            placed::take_where(w, a, |m| m.ctx.val(cord) > 0.0);
         } else {
             break;
         }
+    }
+}
+
+/// Something of avatar `a` that held resource back sprang: with `held` (a blast with `springHeld`
+/// sprang it) it gives back only that, else what a sprung trap gives.
+pub(crate) fn on_sprung(w: &mut ZoneWorld, a: usize, held: bool) {
+    if !held {
+        on_trap_sprung(w, a);
+        return;
+    }
+    let amount = rules(w, a)
+        .iter()
+        .find_map(|r| match *r {
+            ResourceRule::ReserveTrap { reserve, .. } if reserve > 0.0 => Some(reserve),
+            _ => None,
+        })
+        .unwrap_or(0.0);
+    if amount > 0.0 {
+        combat::gain(w, a, amount, true);
     }
 }
 
@@ -363,6 +391,25 @@ pub(crate) fn on_cast_element(
             }
         }
     }
+}
+
+/// A beat that strikes nobody (a dash with fire across an own Frost Rule): the element changes
+/// and counts, but the count stops one short, so that the Freeze falls on a cast.
+pub(crate) fn crossing_beat(w: &mut ZoneWorld, a: usize, element: Element) {
+    let totals = &w.avatars.build[a].totals;
+    let window = totals.add_of(StatId::AlternateWindow);
+    let target = totals.add_of(StatId::AlternateTarget).round().max(0.0) as u8;
+    if window <= 0.0 || target == 0 {
+        return;
+    }
+    let s = &mut w.skills.switches[a];
+    match s.alt_element {
+        Some(last) if last == element => return,
+        Some(_) => s.alt_count = s.alt_count.saturating_add(1).min(target - 1),
+        None => s.alt_count = 0,
+    }
+    s.alt_element = Some(element);
+    s.alt_left = window;
 }
 
 fn reduce_element_cooldowns(w: &mut ZoneWorld, a: usize, element: Element, seconds: f32) {

@@ -5,12 +5,12 @@
 use allocation_counter::measure;
 use rb_sim_content::common::{Element, MonsterRank, SkillTag};
 
-use super::skill_rule_tests::{AT, Hero, close, near, skill_id, status_id};
-use super::warden_tests::{POST, blows, give, hurt, life, post, with_aspect, with_key};
+use super::skill_rule_tests::{AT, Hero, close, skill_id, status_id};
+use super::warden_tests::{POST, give, hurt, life, post, with_aspect, with_key};
 use crate::rpg::damage::StatusInstance;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::{combat, status};
-use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
+use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind};
 
 /// Casts bar slot 1 toward `dx, dz` and runs `seconds`.
 fn cast_run(h: &mut Hero, dx: f32, dz: f32, seconds: f32) {
@@ -111,12 +111,6 @@ fn crit_hit(h: &mut Hero, m: MonsterRef) {
     );
 }
 
-fn stacks(h: &Hero, key: &str) -> u8 {
-    h.w.avatars.statuses[h.i()]
-        .get(status_id(key))
-        .map_or(0, |s| s.stacks)
-}
-
 /// Where the roll ends, from the start point.
 fn rolled(h: &Hero) -> (f32, f32) {
     (h.at().0 - AT.0, h.at().1 - AT.1)
@@ -136,107 +130,6 @@ fn ricochet_bounces_a_quick_shot_to_one_more() {
     };
     assert_eq!(hits(&[]), (true, false));
     assert_eq!(hits(&["quickshot:b"]), (true, true));
-}
-
-#[test]
-fn burst_pod_bursts_only_on_a_poisoned_foe() {
-    let mut h = Hero::with("thornshot", &["thornshot:b"]);
-    let m = dummy(&mut h, 5.0, 0.0);
-    let beside = dummy(&mut h, 5.0, 1.6);
-    cast_run(&mut h, 5.0, 0.0, 1.0);
-    assert!(
-        h.foe_has(m, "poison") && !hurt(&h, beside),
-        "the first only poisons"
-    );
-    ready(&mut h, "thornshot");
-    cast_run(&mut h, 5.0, 0.0, 1.0);
-    assert!(hurt(&h, beside), "the poisoned foe burst");
-}
-
-/// The damage-over-time events on `m` of at least `at` over `seconds`.
-fn cashed(h: &mut Hero, m: MonsterRef, at: u32, seconds: f32) -> usize {
-    let mut n = 0;
-    for _ in 0..(seconds * 20.0).ceil() as u32 {
-        h.run(0.05);
-        n +=
-            h.w.events()
-                .iter()
-                .filter(|e| {
-                    e.kind == ZoneEventKind::Damage
-                        && e.other == m.slot
-                        && e.flags & event_flags::DOT != 0
-                        && e.value >= at
-                })
-                .count();
-    }
-    n
-}
-
-#[test]
-fn venom_burst_pays_out_the_poison_of_the_marked() {
-    let run = |quarry: bool| {
-        let mut h = Hero::new("venomburst");
-        let m = dummy(&mut h, 5.0, 0.0);
-        give(&mut h, m, "poison", 5.0, 1000.0);
-        if quarry {
-            mark(&mut h, m);
-        }
-        // A Bleed is not part of it.
-        give(&mut h, m, "bleed", 5.0, 3.0);
-        assert!(h.cast_at(1, 5.0, 0.0));
-        let paid = cashed(&mut h, m, 2000, 1.2);
-        (
-            paid,
-            h.foe_has(m, "bleed"),
-            potency(&h, m, "poison") < 1000.0,
-        )
-    };
-    assert_eq!(run(true), (1, true, true));
-    assert_eq!(run(false), (0, true, false));
-}
-
-#[test]
-fn only_lingering_leaves_a_pool_that_slows_for_six_seconds() {
-    let pool = |nodes: &[&str]| {
-        let mut h = Hero::with("venomburst", nodes);
-        cast_run(&mut h, 5.0, 0.0, 1.0);
-        let a = h.w.skills().areas()[0];
-        let m = dummy(&mut h, 5.0, 0.0);
-        h.run(0.6);
-        (a.left > 4.0, h.foe_has(m, "slow"))
-    };
-    assert_eq!(pool(&[]), (false, false));
-    assert_eq!(pool(&["venomburst:b"]), (true, true));
-}
-
-#[test]
-fn flurry_is_six_bleeding_cuts_and_fang_of_night_loves_the_held() {
-    let cuts = |nodes: &[&str], held: bool| {
-        let mut h = Hero::with("shadowfang", nodes);
-        // No crits, so two runs compare blow for blow.
-        let i = h.i();
-        h.w.avatars.build[i].derived.crit_chance = -1.0;
-        let m = dummy(&mut h, 1.4, 0.0);
-        if held {
-            give(&mut h, m, "stun", 5.0, 0.0);
-        }
-        assert!(h.cast_at(1, 1.4, 0.0));
-        let v = blows(&mut h, m, 1.2);
-        (v.len(), v.iter().sum::<u32>() as f32, h.foe_has(m, "bleed"))
-    };
-    let (plain, flurry) = (cuts(&[], false), cuts(&["shadowfang:a"], false));
-    assert_eq!((plain.0, plain.2), (3, false));
-    assert_eq!((flurry.0, flurry.2), (6, true));
-    // Six at half are three whole.
-    assert!(
-        (flurry.1 - plain.1).abs() < plain.1 * 0.2,
-        "{plain:?} {flurry:?}"
-    );
-    let (free, held) = (
-        cuts(&["shadowfang:b"], false),
-        cuts(&["shadowfang:b"], true),
-    );
-    assert!(held.1 > free.1 * 1.3, "{free:?} {held:?}");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -366,53 +259,8 @@ fn caltrop_roll_leaves_a_trail_that_slows() {
     assert_eq!(trail(&["tumble:b"]), (true, true, true));
 }
 
-#[test]
-fn reel_in_drags_the_hooked_foe_over_but_swings_to_a_boss() {
-    let mut h = Hero::with("grapple", &["grapple:a"]);
-    let m = post(&mut h, 6.0, 0.0);
-    h.set(0.0);
-    assert!(h.cast_at(1, 6.0, 0.0));
-    assert!(h.res() >= 25.0, "it refills as it lands: {}", h.res());
-    assert!(near(h.at(), AT, 0.1), "the hero stays");
-    assert!(near(h.foe_at(m), AT, 1.6), "{:?}", h.foe_at(m));
-    assert!(hurt(&h, m) && h.foe_has(m, "vulnerable"));
-
-    let mut h = Hero::with("grapple", &["grapple:a"]);
-    let boss = h.spawn(MonsterRank::Boss, 6.0, 0.0);
-    cast_run(&mut h, 6.0, 0.0, 0.6);
-    assert!(near(h.at(), h.foe_at(boss), 2.5), "{:?}", h.at());
-}
-
 // ---------------------------------------------------------------------------------------------
 // Mastery
-
-#[test]
-fn fire_arrows_are_fire_and_burn() {
-    let rain = |nodes: &[&str]| {
-        let mut h = Hero::with("rainofarrows", nodes);
-        let m = dummy(&mut h, 6.0, 0.0);
-        assert!(h.cast_at(1, 6.0, 0.0));
-        let mut elements = Vec::new();
-        for _ in 0..30 {
-            h.run(0.05);
-            elements.extend(
-                h.w.events()
-                    .iter()
-                    .filter(|e| {
-                        e.kind == ZoneEventKind::Damage
-                            && e.other == m.slot
-                            && e.flags & event_flags::DOT == 0
-                    })
-                    .map(|e| e.a),
-            );
-        }
-        let fire = Element::Fire as u32 as f32;
-        assert!(!elements.is_empty());
-        (elements.iter().all(|&e| e == fire), h.foe_has(m, "burn"))
-    };
-    assert_eq!(rain(&[]), (false, false));
-    assert_eq!(rain(&["rainofarrows:b"]), (true, true));
-}
 
 #[test]
 fn a_new_hunters_mark_lifts_the_old() {
@@ -553,7 +401,8 @@ fn quarrys_end_pays_the_breath_back_when_longdraw_kills_the_mark() {
         assert!(h.w.monsters.life[usize::from(m.slot)].dead);
         h.res()
     };
-    assert!(left(true, true) > 99.0, "{}", left(true, true));
+    // The cast takes all the Breath and the refund gives it back: 90 again, with no regeneration.
+    assert!(close(left(true, true), 90.0), "{}", left(true, true));
     assert!(left(true, false) < 40.0, "{}", left(true, false));
     assert!(left(false, true) < 40.0, "{}", left(false, true));
 }
@@ -638,7 +487,7 @@ fn steady_at(h: &mut Hero, breath: f32) -> bool {
 }
 
 #[test]
-fn precision_and_fletchers_patience_lower_the_steady_line() {
+fn precision_turns_the_steady_line_off_and_fletchers_patience_lowers_it() {
     let line = |key: bool, aspect: bool| {
         let mut h = Hero::new("quickshot");
         if key {
@@ -653,9 +502,10 @@ fn precision_and_fletchers_patience_lower_the_steady_line() {
             .unwrap_or(0)
     };
     assert_eq!(line(false, false), 80);
-    assert_eq!(line(true, false), 70);
     assert_eq!(line(false, true), 60);
-    assert_eq!(line(true, true), 60, "the lower of the two, not their sum");
+    // A Precision hero's shots are loaded by running, so Breath gives no Steady at all.
+    assert_eq!(line(true, false), 0);
+    assert_eq!(line(true, true), 0);
 }
 
 #[test]
@@ -669,8 +519,8 @@ fn precision_makes_steady_crits_hit_forty_percent_harder() {
         assert!(h.cast_at(1, 8.0, 0.0));
         h.w.skills.avatars[h.i()].winding.unwrap().crit_more
     };
-    assert!(close(cast(true, 70.0), 0.4));
-    assert!(close(cast(true, 69.0), 0.0));
+    // Breath gives no Steady to a Precision hero; the loaded shot does (wind_tests).
+    assert!(close(cast(true, 70.0), 0.0));
     assert!(close(cast(false, 100.0), 0.0));
 
     // And it reaches the blow: the same sure crit, 40% harder.
@@ -709,61 +559,6 @@ fn precision_makes_steady_crits_hit_forty_percent_harder() {
     );
 }
 
-#[test]
-fn venomous_stacks_to_ten() {
-    let top = |key: bool| {
-        let mut h = Hero::new("thornshot");
-        if key {
-            with_key(&mut h, "venomous");
-        }
-        let m = dummy(&mut h, 6.0, 0.0);
-        for _ in 0..14 {
-            give(&mut h, m, "poison", 5.0, 1.0);
-        }
-        status_of(&h, m, "poison").unwrap().stacks
-    };
-    assert_eq!((top(false), top(true)), (5, 10));
-}
-
-#[test]
-fn venomous_spreads_every_stack_without_growing_them() {
-    let mut h = Hero::new("thornshot");
-    with_key(&mut h, "venomous");
-    let first = dummy(&mut h, 6.0, 0.0);
-    let pack = [
-        dummy(&mut h, 8.0, 0.0),
-        dummy(&mut h, 6.0, 2.0),
-        dummy(&mut h, 4.0, 0.0),
-    ];
-    let far = dummy(&mut h, 16.0, 0.0);
-    for _ in 0..7 {
-        give(&mut h, first, "poison", 5.0, 10.0);
-    }
-    // One of them is poisoned already, and weaker.
-    give(&mut h, pack[0], "poison", 5.0, 10.0);
-    kill(&mut h, first);
-    for m in pack {
-        let s = status_of(&h, m, "poison").unwrap();
-        assert!(s.stacks == 7 && close(s.potency, 70.0), "{s:?}");
-    }
-    assert!(!h.foe_has(far, "poison"));
-    // Passing it round a pack does not feed it.
-    kill(&mut h, pack[0]);
-    kill(&mut h, pack[1]);
-    let s = status_of(&h, pack[2], "poison").unwrap();
-    assert!(s.stacks == 7 && close(s.potency, 70.0), "{s:?}");
-}
-
-#[test]
-fn night_walker_took_ambusher() {
-    for skill in ["tumble", "smokepouch"] {
-        let mut h = Hero::new(skill);
-        with_key(&mut h, "nightwalker");
-        assert!(h.cast());
-        assert_eq!(stacks(&h, "ambush"), 3, "{skill}");
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Synergies
 
@@ -792,27 +587,10 @@ fn snare_tumble_longdraw_ends_the_quarry_and_the_mark_jumps() {
 }
 
 #[test]
-fn three_thorn_shots_are_paid_out_by_a_venom_burst_on_the_quarry() {
-    let mut h = Hero::new("thornshot");
-    let prey = dummy(&mut h, 5.0, 0.0);
-    for _ in 0..3 {
-        ready(&mut h, "thornshot");
-        cast_run(&mut h, 5.0, 0.0, 0.7);
-    }
-    assert_eq!(status_of(&h, prey, "poison").unwrap().stacks, 3);
-    mark(&mut h, prey);
-    let held = status_of(&h, prey, "poison").unwrap();
-    let rest = (held.potency * held.left * 0.5) as u32;
-    ready(&mut h, "venomburst");
-    assert!(h.cast_at(1, 5.0, 0.0));
-    assert_eq!(cashed(&mut h, prey, rest.max(2), 0.9), 1);
-}
-
-#[test]
 fn smoke_fang_tumble_cuts_while_steady_and_rolls_out() {
     let mut h = Hero::new("smokepouch");
     let m = dummy(&mut h, 1.4, 0.0);
-    h.set(5.0);
+    h.set(70.0);
     assert!(h.cast());
     h.run(0.4);
     assert!(h.res() > 99.0 && h.before("shadowfang").steady);

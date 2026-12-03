@@ -7,6 +7,12 @@ mod alloc_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod ally_effect_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod blank_page_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod bramble_tests;
+#[cfg(test)]
 mod branch_mechanic_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -24,7 +30,15 @@ mod footwork_tests;
 mod formation_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod frost_ink_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod glossator_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod kiln_tests;
+#[cfg(test)]
+mod needle_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod order_tests;
@@ -32,14 +46,23 @@ mod order_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod placed_rule_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod red_pen_tests;
+#[cfg(test)]
 mod resource_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod run_cast_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod sketch_guard_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod skill_rule_tests;
 pub mod state;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod storm_nib_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod stride_tests;
@@ -65,6 +88,9 @@ mod variety_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod warden_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod wind_tests;
 pub mod world;
 
 pub use state::{AiState, HazardKind, MonsterRef, NONE};
