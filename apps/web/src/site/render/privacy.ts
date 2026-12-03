@@ -30,6 +30,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   chat: ['mmo.chat.send', 'mmo.chat.fold'],
   perfReports: ['mmo.perfReports.v1'],
   gfxWarmed: ['mmo.gfxWarmed'],
+  meshFigures: ['mmo.mesh_figures'],
   versionReload: ['mmo.versionReload'],
 };
 
