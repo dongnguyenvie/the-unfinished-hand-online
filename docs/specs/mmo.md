@@ -2770,15 +2770,15 @@ in arrays made with the pool: nothing allocates in the tick.
 **Fan out, close in** is a stance of the owner: free (as before), fanned or closed. It ends when its skill leaves the bar, and
 with the owner's death; it is not saved. A Point with `callIn` closes a fanned-out pack once that much resource is held.
 
-**Places.** A roster has 2 entries and `petSlots` opens the third; `petMost` caps them. An entry past the places is not
-let go: it **waits on the bench**, kept in the save, and comes back with the place (a refund, a branch with fewer). The
-great beast is the one exception, below. `When::BesideBeast` holds within 4 m of the great beast.
-
 - *Fanned:* a companion keeps its foe while none ahead of it in the pool holds it, else takes the nearest foe of the owner
   within reach that nobody holds, and Taunts it. With fewer foes than companions they double up. Under Guard the reach is 6 m
   at most. Companion hits generate as the resource rules say.
 - *Closed:* the Pointed foe comes first, companion hits are `closeMore` harder, nothing from a cast, a hit or a companion fills
   the resource, and it drains. Without enough for a tick they go out again; nor can they be closed in then.
+
+**Places.** A roster has 2 entries and `petSlots` opens the third; `petMost` caps them. An entry past the places is not
+let go: it **waits on the bench**, kept in the save, and comes back with the place (a refund, a branch with fewer). The
+great beast is the one exception, below. `When::BesideBeast` holds within 4 m of the great beast.
 
 **One life bar** (`sharedLife`): the live companions of the roster stand at one fraction of the sum of their lives. A blow comes
 off the sum once for each companion it reached (three at most; a companion's own Barrier first), heals are spread, and a
