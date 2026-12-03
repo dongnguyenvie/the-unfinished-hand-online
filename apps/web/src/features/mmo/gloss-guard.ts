@@ -313,9 +313,9 @@ export class SketchGuard {
     this.kit.host.view.fx.put(
       'erasetag',
       s.x,
-      s.head + 0.85 + bob,
+      s.head + 0.95 + bob,
       s.z,
-      0.3,
+      0.46,
       0,
       1,
       BLUE,

@@ -4,6 +4,7 @@
 //   pnpm e2e glossator-fx --out .local/glossator-fx
 //   E2E_PHONE=1 pnpm e2e glossator-fx --out .local/glossator-fx-phone      844x390 with touch
 import { PLACED, classFx } from '../lib/class-fx.mjs';
+import { seeOther, stores } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 export default classFx({
@@ -184,13 +185,12 @@ export default classFx({
         // Three monsters at the soldiers' feet: they are hurt, and the weakest is tagged for Rub Out.
         for (const [dx, dz] of [
           [4, -2],
-          [5, 1],
-          [4, 3],
+          [4, 2],
         ]) {
-          await k.mob(dx, dz, { rank: 2 });
+          await k.mob(dx, dz, { rank: 1, level: 66, monster: 'cragling' });
         }
-        await sleep(4000);
-        const tag = await k.film('hurt', [100], () => sleep(50));
+        // Rub Out marks the weakest soldier once one is under half its life.
+        const tag = await k.film('hurt', [1200, 2200], () => sleep(50));
         await k.ready();
         const erase = await k.film('rub-out', [100, 300, 500, 800, 1200], () => k.cast(3));
         return `${wall}, ${volley}, ${tag}, ${erase}`;
@@ -250,15 +250,48 @@ export default classFx({
       return `${mend}, ${stand}, ${read}, ${pal}, ${drying}, ${others}`;
     });
 
-    await c.step('The skill panel and the branch tab of the Red-Pen', async ({ shot }) => {
-      const q = await hero('Corin');
+    await c.step('A duel: a Red-Pen writes on the hero, and each sees the other', async ({ shot }) => {
+      const q = await hero('Bryn');
       await build('glossator-red', q);
-      // The Red-Pen is the first of the Glossator's branches.
-      await q.dbg((d) => d.stores().economy.chooseBranches({ main: 1, second: 2 }));
-      await sleep(600);
+      for (const [slot, key] of ['nibstroke', 'rubric', 'circle'].entries()) await bar(slot, key, q);
+      await build('glossator-red');
+      await c.debug.op(p.id, 'god', { on: false });
+      await c.debug.op(p.id, 'teleport', { x: k.ground.x, z: k.ground.z });
+      await c.debug.op(q.id, 'teleport', { x: k.ground.x + 2, z: k.ground.z });
+      await sleep(1200);
+      const them = await seeOther(p, q.character.name);
+      await p.send({ kind: 'pvp', op: 1, a: them.slot });
+      await q.waitFor('s.social.duelOffer', 15_000);
+      await stores(q, (d) => d.social.answerDuel(true));
+      await Promise.all([p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
+      const me = await seeOther(q, p.character.name);
+      await q.target(me.slot);
+      for (const slot of [0, 1]) {
+        await c.debug.op(q.id, 'clearCooldowns');
+        await q.cast(slot);
+        await sleep(750);
+        await c.debug.op(p.id, 'heal');
+      }
+      await shot(q, 'writer');
+      const a = await film('on-me-two', [100], () => sleep(50));
+      await c.debug.op(q.id, 'clearCooldowns');
+      const b = await film('on-me-three', [300, 900], () => q.cast(2));
+      await c.debug.op(p.id, 'god', { on: true });
+      await q.close();
+      return `${a}, ${b}`;
+    });
+
+    await c.step('The skill panel of each branch, and the branch tab', async ({ shot }) => {
+      const q = await hero('Corin');
+      for (const name of ['glossator-guard', 'glossator-red', 'glossator-blank']) {
+        await build(name, q);
+        await q.openPanel('skills');
+        await sleep(600);
+        await shot(q, `skills-${name}`);
+        await q.openPanel(false);
+        await sleep(300);
+      }
       await q.openPanel('skills');
-      await sleep(600);
-      await shot(q, 'skill-panel');
       await q.page.locator('[data-testid=panel-skills] [data-tab=branch]').click();
       await sleep(400);
       await shot(q, 'branches');

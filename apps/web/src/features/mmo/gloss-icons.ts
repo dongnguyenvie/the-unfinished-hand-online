@@ -41,9 +41,9 @@ export const GLOSS_ICONS: Record<string, (c: string) => string> = {
   // A soldier drawn twice: the old lines under the new, faint and dashed.
   pentimento: (c) =>
     `<g stroke="${SK_GRAPHITE}" stroke-width="1.3" fill="none" opacity="0.55" stroke-dasharray="3 2"><circle cx="17" cy="13" r="3.4"/><path d="M17 16.5v10M17 19l-4 4M17 19l4 4M17 26.5l-3 6M17 26.5l3 6"/></g><circle cx="23" cy="12" r="3.4" fill="${c}"/><path d="M23 15.5v10M23 18l-4 4M23 18l4 4M23 25.5l-3 6M23 25.5l3 6" stroke="${c}" stroke-width="2.2"/>`,
-  // A thick stroke of graphite with a blue core: the soldiers hold more ink.
+  // Heavy Binding: the soldier bound into a thick spine.
   guard_thick_ink: () =>
-    `<path d="M7 33L33 7" stroke="${SK_GRAPHITE}" stroke-width="9" stroke-linecap="round"/><path d="M7 33L33 7" stroke="${SK_BLUE}" stroke-width="2.4"/><path d="M5 37h6M29 3h6" stroke="${SK_INK}" stroke-width="1.2"/>`,
+    `<path d="M7 5h9v30H7z" fill="${SK_BLUE}"/><path d="M5 10h13M5 17h13M5 24h13M5 31h13" stroke="${SK_INK}" stroke-width="1.8"/><circle cx="28" cy="11" r="4" fill="${SK_GRAPHITE}"/><path d="M28 15v11M28 19l-6 3M28 19l6 3M28 26l-4 8M28 26l4 8" stroke="${SK_GRAPHITE}" stroke-width="3.6"/>`,
   // An eraser in motion: the block with three speed lines behind it.
   guard_fast_erase: () =>
     `<path d="M14 14l12 9-6 7-12-9z" fill="${SK_PINK}" stroke="${SK_INK}" stroke-width="1.1"/><path d="M20 20l6 5-4 4-6-5z" fill="${SK_BLUE}"/><path d="M4 15h7M3 22h6M5 29h7" stroke="${SK_BLUE}" stroke-width="2.2"/>`,
@@ -53,7 +53,7 @@ export const GLOSS_ICONS: Record<string, (c: string) => string> = {
     `<circle cx="20" cy="20" r="16" stroke="${PG_OCHRE}" stroke-width="1.5" fill="none" opacity="0.75"/><path d="M11 9h18l-1 22H12z" fill="${PG_PAPER}" stroke="${SK_INK}" stroke-width="1"/><path d="M14 15h12M14 20h11M14 25h8" stroke="${PG_OCHRE}" stroke-width="1.3"/>`,
   // Stet dots under a small figure, with a ring round its feet: the figure shielded.
   stet_other: (c) =>
-    `<circle cx="20" cy="12" r="3.6" fill="${c}"/><path d="M20 16v12M20 19l-5 4M20 19l5 4M20 28l-4 6M20 28l4 6" stroke="${c}" stroke-width="2.4"/><circle cx="20" cy="34" r="8.5" stroke="${PG_OCHRE}" stroke-width="1.8" fill="none"/><path d="M5 35h2M33 35h2M7 26h1.5M31.5 26h1.5" stroke="${PG_OCHRE}" stroke-width="2"/>`,
+    `<circle cx="20" cy="9" r="3.4" fill="${c}"/><path d="M20 13v11M20 16l-5 4M20 16l5 4M20 24l-4 6M20 24l4 6" stroke="${c}" stroke-width="2.4"/><ellipse cx="20" cy="29" rx="14" ry="7" stroke="${PG_OCHRE}" stroke-width="2" fill="none"/><path d="M9 37h2.5M19 38.5h2.5M29 37h2.5" stroke="${PG_OCHRE}" stroke-width="2.6"/>`,
   // An open page with writing on both sides: the Scholiast, every Word mends.
   scholiast: () =>
     `<path d="M6 8c5-2 9-2 14 1 5-3 9-3 14-1v24c-5-2-9-2-14 1-5-3-9-3-14-1z" fill="${PG_PAPER}" stroke="${SK_INK}" stroke-width="1"/><path d="M20 9v24" stroke="${SK_INK}" stroke-width="0.9"/><path d="M10 15h7M10 20h7M10 25h5M24 15h7M24 20h7M24 25h5" stroke="${PG_OCHRE}" stroke-width="1.3"/>`,
