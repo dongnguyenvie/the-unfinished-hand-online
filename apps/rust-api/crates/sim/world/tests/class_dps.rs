@@ -96,14 +96,17 @@ fn roster(pet: PetId) -> bool {
 fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
     let ai = usize::from(a);
     for _ in 0..(10.0 * HZ) as u32 {
-        let next = plan.rotation.iter().copied().find(|&s| {
+        let comes = |s: usize| {
             let id = skill_id(plan.bar[s]);
-            wants_summon(w, plan, a, id) && w.cooldown_left(a, id) <= 0.0
-        });
-        let pending = plan
+            let def = db().skills.get(id.index()).unwrap();
+            def.pet.is_some_and(roster) && wants_summon(w, plan, a, id)
+        };
+        let next = plan
             .rotation
             .iter()
-            .any(|&s| wants_summon(w, plan, a, skill_id(plan.bar[s])));
+            .copied()
+            .find(|&s| comes(s) && w.cooldown_left(a, skill_id(plan.bar[s])) <= 0.0);
+        let pending = plan.rotation.iter().any(|&s| comes(s));
         if !pending {
             return;
         }
