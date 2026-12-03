@@ -8,6 +8,7 @@
 //     clips.ts), played by a rig made from the clip file's header.
 // A file the build does not have leaves its rig out; an archetype with none stays raymarched.
 import { ARCHETYPES } from '../vendor/gfx/passes/entities.js';
+import { clipBoxes } from './clip-boxes';
 import { clipRig, readClips, uploadClips } from './clips';
 import { CreatureFigurePass } from './creature-pass';
 import { RAYMARCHED_ONLY } from './creatures';
@@ -29,6 +30,8 @@ interface MeshOnlyDef {
   meshOnly?: boolean;
   /** The model's name (`<model>.glb`, `<model>.clips.bin`); the archetype's id when not given. */
   model?: string;
+  /** What its clips fill, for the sprite cache (clip-boxes.ts). */
+  boxes?: Float32Array;
 }
 
 /** The model whose clips an archetype's meshes play, or null when they are baked from its raymarched figure. */
@@ -64,6 +67,7 @@ export async function makePasses(
     const model = await readModel(bytes[0]!);
     const pass = new CreatureFigurePass(gl, model, clipRig(clips, archetype));
     pass.clips = uploadClips(gl, clips);
+    (ARCHETYPES.get(archetype) as MeshOnlyDef).boxes = clipBoxes(model, clips);
     return [pass];
   }
   const out: AnyPass[] = [];

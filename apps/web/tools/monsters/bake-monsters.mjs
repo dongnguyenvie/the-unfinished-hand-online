@@ -4,7 +4,7 @@
 //   <out>/<name>.glb         the model in P3's form: a node a part and level, quantized, EXT_meshopt_compression
 //   <out>/<name>.clips.bin   its motion, ready to fill a texture (below)
 //   <stats>/<name>.blend     the same for people, and <stats>/monsters.json, the numbers
-// Both shipped files are the same bytes on every run. No network, no downloads: extract.py and extract_warden.py made the sources once.
+// Both shipped files are the same bytes on every run. No network, no downloads: extract.py and extract_beasts.py made the sources once.
 //
 // <name>.clips.bin, little-endian: u32 magic "BWC1" (0x31435742), u32 header bytes, the header (JSON, UTF-8, padded with spaces to 4), then
 // `width * height` RGBA half floats (Uint16), the rows of an RGBA16F texture from the top: texImage2D(TEXTURE_2D, 0, RGBA16F, width, height, 0,
@@ -33,7 +33,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const names = args.only
   ? args.only.split(',')
-  : ['ink_horned_warden', 'plumb_knight', 'charcoal_hound', 'lock_box', 'blot_ogre'];
+  : [
+      'ink_horned_warden',
+      'plumb_knight',
+      'charcoal_hound',
+      'lock_box',
+      'blot_ogre',
+      'sketch_wyvern',
+      'charcoal_manticore',
+      'ink_drake',
+      'crosshatch_fiend',
+      'tatter_cloak',
+    ];
 const out = resolve(args.out ?? join(here, '../../src/assets/models'));
 const stats = resolve(args.stats ?? join(here, '../../../../.local/bake-monsters'));
 const blender =
@@ -43,7 +54,15 @@ const blender =
 const ERROR0 = 0.0015;
 const ERROR1 = 0.05;
 /** By model, where it may go another way: level 0's (for a part whose builder gives it a triangle count there too) and level 1's. */
-const ERRORS = { ink_horned_warden: [0.035, 0.07] };
+const BEAST = [0.035, 0.07];
+const ERRORS = {
+  ink_horned_warden: BEAST,
+  sketch_wyvern: BEAST,
+  charcoal_manticore: BEAST,
+  ink_drake: BEAST,
+  crosshatch_fiend: BEAST,
+  tatter_cloak: BEAST,
+};
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (u, w) => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];

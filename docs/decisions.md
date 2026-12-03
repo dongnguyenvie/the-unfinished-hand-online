@@ -1,5 +1,25 @@
 # Decisions
 
+## Five beasts: Sketch-Wyvern, Charcoal Manticore, Ink-Drake, Crosshatch Fiend, Tatter-Cloak (issue 338, 2026-12-03)
+
+Made as the four before them: meshes only, the kinds of special that were there, a share of packs that were there
+([where they stand](content/bosses.md#the-five-beasts-2026-12-03), [how they are drawn](content/skill-effects.md), [their cost](performance.md)).
+
+- **A `cloud` can hit as it lands** (`burst`, a share of a blow), the one addition to the sim. It serves the Drake's spit and the Cloak's seal:
+  a marked circle that hurts, then a hazard in the same circle. `burst` is one more name in the open list of a special's parameters, so the
+  tables' shape, the wire and the render contract stay. The content hash changes: the server and the web go out together.
+- **The Drake's drop is drawn, not simulated.** It leaves the mouth 0.3 s before the sim hits. Nothing can stop it on its way.
+- **The Cloak's two attacks share one timer** (`near_special`): the seal from afar, the dart from near. It keeps its distance, and its blow in
+  reach plays the dart's clip.
+- **The puddle and the stain are drawn by the client's moves**, from the telegraph. Who did not see that sees the hazard as any other.
+- **The Fiend and the Cloak are always elites**, with the rank a pack's entry can ask for, one in five. Their rows are an ordinary
+  monster's, which the rank makes stronger.
+- **A figure's sprite cell fits its pose** (`baked/clip-boxes.ts`), no longer one sphere round every clip. The arms over the head in a
+  slam, or a body lying dead, do not make the standing figure's cell larger. Ten Blot-Ogres cost
+  0.2 to 0.35 ms more than ten mantlets now, not 1 ms. Ten Fiends cost 0.3 to 0.45 ms more: accepted, for an elite. Larger cells would
+  have made the atlas larger for 0.2 ms.
+- **Left out:** anything that needs a system of its own (materials, an opening jaw for the Manticore, the quill leaving the Cloak's hand).
+
 ## The Ink-Horned Warden: a new figure and new words for the Overdrawn Colossus (issue 338, 2026-12-03)
 
 The owner found the Colossus too much like a robot. It is now a horned, winged beast with a new name. In the game it is the same
@@ -29,8 +49,8 @@ The owner wants more kinds of monsters, soon. So they use the kinds of special, 
 - **The Lock-Box passes for a chest on the client alone.** It is a monster on the wire, so a changed client can see through it. That is
   accepted for an ordinary monster. `still` keeps it at its spot in the sim.
 - **The Blot-Ogre's level 1 is 1,382 triangles**, over the 800 of an ordinary monster, as the task allows for it.
-- **Ten Blot-Ogres near the camera cost about 1 ms a frame more than ten mantlets** (M4). Accepted for now: a pack has one or two. A
-  sprite cell for the standing body, with the arms' sphere only in a slam, would be the fix.
+- **Ten Blot-Ogres near the camera cost about 1 ms a frame more than ten mantlets** (M4). It was accepted: a pack has one or two. The
+  entry above mends most of it.
 - **No spot has more monsters.** They took a share of the packs of 13 spots no quest, bounty or event names, and nobody lost all of theirs.
 - **Left out:** the materials they would drop, the hound's smudges on the ground, the knight's lasting scratches and the ogre's
   knockback. Each needs a system of its own.

@@ -1,7 +1,7 @@
 // The Bristlehog's moves as they are drawn (docs/content/skill-effects.md §4.6): its charge is a quill roll, its slam a
 // quill burst. The wire says when a special begins, how long it winds up and when a charge ended winded;
 // the rest is read from the figure itself, so everything starts at its body, follows its speed and stops where it stops.
-// The Ink-Horned Warden's moves are in horned-warden-moves.ts and those of the four clip monsters in strike-moves.ts; this hands them on.
+// The Ink-Horned Warden's moves are in horned-warden-moves.ts and those of the clip monsters in strike-moves.ts; this hands them on.
 // It only draws: nothing here reaches the sim. Every record is made in the constructor, so a frame allocates nothing.
 import { HornedWardenMoves, isHornedWarden } from './horned-warden-moves';
 import {
@@ -100,7 +100,7 @@ export class MonsterMoves {
     slots: number,
   ) {
     this.hornedWarden = new HornedWardenMoves(fx);
-    this.strikes = new StrikeMoves(fx, slots);
+    this.strikes = new StrikeMoves(fx, ground, slots);
     for (let i = 0; i < slots; i++) {
       this.moves.push({
         stage: REST,
@@ -169,6 +169,7 @@ export class MonsterMoves {
   winded(slot: number, e: PencilEntity | null): void {
     const m = this.moves[slot];
     if (e && isHornedWarden(e)) this.hornedWarden.winded(slot);
+    if (e && isStriker(e)) this.strikes.winded(slot);
     if (!m || !e || !isHog(e)) return;
     m.winded = true;
     // Its run is over on the picture already, or was never seen.

@@ -158,6 +158,7 @@ Existing colours: `GOLD`, `WHITE` (chalk), `DUST`, `SKY` (storm), `LEAFY` (heal)
 
 The 9 new shapes are `crack`, `dashring`, `word`, `bang`, `dots`, `paw`, `grid`, `warnring` and `warnlane`. Two came later, both the
 part of a circle ahead of a monster: `warnfan` (its countdown, never thinned) and `shockfan` (its end). `aspect` carries the angle.
+`beast-fx.ts` has the Ink-Drake's `inkdrop` and `inkpool` (§4.8).
 
 Only `word` has a variant: it reads `rot` (already sent per quad, `FX_FLOATS` 16) as the hand, and turns the letter
 back upright for the camera's starting yaw. That works because a `word` never spins. `bang` has one form and stays
@@ -750,7 +751,7 @@ The audio cue in `zone-audio.ts` stays as it is.
 
 `pencil-moves.ts` (`MonsterMoves`) draws them from the Telegraph, Special and winded Miss events and from the figure as it
 is placed each frame, so every stroke starts at its body. Any figure of the archetype `bristlehog` has them. The other
-monsters with moves of their own are the Ink-Horned Warden (§4.7) and the four of §4.8.
+monsters with moves of their own are the Ink-Horned Warden (§4.7) and those of §4.8.
 
 | Move | Wind-up | Move | End |
 | --- | --- | --- | --- |
@@ -785,10 +786,10 @@ clips of them (poses 12 to 17 in `baked/clips.ts`). Rules, areas and times are t
 - The hazard has the sound of a poison cloud (`hazard:cloud`). The other sounds are those every monster has.
 - `inkburn` and `hornlane` say where not to stand: they are in the reserved band and never thinned.
 
-### 4.8 The four monsters with one attack clip
+### 4.8 The monsters with one or two attack clips
 
-`strike-moves.ts` (`StrikeMoves`) times the clips of the Plumb-Knight, the Charcoal Hound, the Lock-Box and the Blot-Ogre. Each has one attack
-clip whose blow is at its middle: the wind-up plays up to there, however long the content makes it, and the rest follows the blow.
+`strike-moves.ts` (`StrikeMoves`) times the clips of nine monsters: the four of `baked/drawn-monsters.ts` and the five of `baked/beasts.ts`.
+The blow of a clip is at its middle: the wind-up plays up to there, however long the content makes it, and the rest follows the blow.
 
 | Monster | Special | Mark | Moves |
 | --- | --- | --- | --- |
@@ -796,10 +797,18 @@ clip whose blow is at its middle: the wind-up plays up to there, however long th
 | Charcoal Hound | `charge` | lane, 6 m | it crouches to 36 % of the clip, is in the air by the metres it moves, and its teeth shut at the end; `puff` where it springs and lands |
 | Lock-Box | `slam`, `arc` 70, `stun` 0.6 s | sector, 2.6 m | the lid's snap; `shockfan` |
 | Blot-Ogre | `slam` | circle, 4.0 m, 1.5 s | both fists; `shock` and 8 `puff` |
+| Sketch-Wyvern | `slam`, `arc` 150 | sector, 3.4 m | a sweep of the wing (pose 18); `shockfan`, `puff` and `streak` in `CHAR` over the sector |
+| Charcoal Manticore | `charge` | lane, 10.5 m | `brace`, then leaps by the metres it moves, a `puff` at each landing; after a miss it stands `winded` for 1.2 s, after a hit its claws come down |
+| Ink-Drake | `cloud`, `burst` | circle, 2.5 m, 1.2 s | the neck goes back and forth (pose 20). 0.3 s before the end an `inkdrop` leaves its mouth and lands as the sim hits; `inkpool` for the 4 s |
+| Crosshatch Fiend | `slam` | circle, 3.2 m | both fists; `shock`, `puff` and 6 `crack` in its red, out to the edge |
+| Tatter-Cloak | `cloud`, `burst` | circle, 2.4 m, 1.2 s as an elite | it draws the seal (pose 19); `inkburn` in `RED` for the 3 s |
+| Tatter-Cloak, near | `shot` | the short lane of a shot | it throws the quill (its attack clip); the sim's arrow flies |
 
 - **The Lock-Box is a chest** until it stirs: it moves, winds up, bites or is hurt. Until then it has no plate, bar, ring, outline, map dot or quest glow,
   and no skill key, Tab or touch Attack picks it. At full health and still for 5 s it is a chest again. Only the client hides it: the wire tells of it
   as of any monster.
+- **`inkpool` and `inkburn` are as wide as the hazard hurts** and in the reserved band. The sim's own mark of that hazard is then not drawn
+  (`StrikeMoves.drawsCloud`). A player who comes in view after the telegraph sees the sim's mark instead.
 - **Their deaths take 0.8 s.** The sim frees a body after 0.4 s, so `mmo-zone.ts` keeps up to 8 of them for the rest, as figures in no slot.
 
 ## 5. Resource on screen

@@ -599,5 +599,8 @@
   },
   {
     "id": "rollback"
+  },
+  {
+    "id": "burst"
   }
 ]

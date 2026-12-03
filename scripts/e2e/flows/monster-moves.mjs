@@ -68,7 +68,10 @@ export default {
       p = await c.newPlayer({ name: 'Aria', preset: 'lvl60-tier3', screen: SCREEN });
       await c.debug.op(p.id, 'god', { on: true });
       await p.dbg((d) => d.pinHour(12));
-      if (!HUD) await p.page.addStyleTag({ content: '#app,#plates,#floaters{visibility:hidden!important}' });
+      if (!HUD) {
+        await p.page.addStyleTag({ content: '#app,#plates,#floaters{visibility:hidden!important}' });
+        await p.dbg((d) => d.minimap(false));
+      }
       return `${SCREEN.width}x${SCREEN.height}`;
     });
 

@@ -113,7 +113,7 @@ burrowed, so the pencil client draws the shield plate or the mound with no wire 
 
 `content/monsters/p27_drawn.json`: ordinary monsters, drawn only as meshes made from CC0 models (`THIRD_PARTY_NOTICES.md`,
 `pencil/baked/drawn-monsters.ts`). They use the kinds of special that were there; a `slam` gained `arc` and `stun` for them
-([how they are drawn](skill-effects.md#48-the-four-monsters-with-one-attack-clip)).
+([how they are drawn](skill-effects.md#48-the-monsters-with-one-or-two-attack-clips)).
 
 | Monster | Special | Where (levels) |
 | --- | --- | --- |
@@ -124,6 +124,22 @@ burrowed, so the pencil client draws the shield plate or the mound with no wire 
 
 They stand in spots that were there, in place of a share of each one's pack: no spot has more monsters than before, and each monster that gave up
 room is still in its pack.
+
+## The five beasts (2026-12-03)
+
+`content/monsters/p28_beasts.json`: five more, made the same way (`pencil/baked/beasts.ts`,
+[how they are drawn](skill-effects.md#48-the-monsters-with-one-or-two-attack-clips)). Their one addition to the sim is a `cloud`'s `burst`:
+a hit as it lands, on everyone in its circle.
+
+| Monster | Special | Where (levels) |
+| --- | --- | --- |
+| Sketch-Wyvern | Charcoal Gust: `slam` in 150° ahead, 3.4 m | the Scree (63–65), the Margin (68–70) |
+| Charcoal Manticore | Nib Pounce: `charge`, 10.5 m, winded after a miss | Rimeholt (30–32), Kilnside (40–42) |
+| Ink-Drake | Wet Ink Spit: `cloud` with a `burst`, 2.5 m, 4 s | the Shallows (17–19), the Tidestones (22–24) |
+| Crosshatch Fiend, always an elite | Ink-Crack Slam: `slam` all round, 3.2 m | the Cinder Wall (42–44), Sanguine Keep (55–57) |
+| Tatter-Cloak, always an elite | Redline Seal: `cloud` with a `burst`, 2.4 m, 3 s. Quill-Dart: `shot`, its `near_special` | the Overdraw (38–40), the Studies (60–62) |
+
+Radii and lanes are those of an ordinary monster; an elite's are larger, as everywhere. They too took a share of packs that were there. The two elites stand in the packs with `rank: elite`, one in five, and nowhere else.
 
 ## Pencil look
 

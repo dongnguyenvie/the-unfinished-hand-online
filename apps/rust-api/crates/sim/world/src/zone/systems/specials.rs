@@ -398,6 +398,11 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                 let el = sp_def.element.unwrap_or(Element::Poison);
                 let tick = param(sp_def, k.tick, 0.55);
                 let life = param(sp_def, k.life, 4.0);
+                // It lands with a blow of its own, where it was drawn, and leaves the cloud.
+                let burst = param(sp_def, k.burst, 0.0);
+                if burst > 0.0 && !area_hit(w, m, sp.lx, sp.lz, sp.r, burst, el) {
+                    miss_target(w, m, miss::DODGED);
+                }
                 cloud(w, m, sp.lx, sp.lz, sp.r, life, tick, mult, el);
                 sp.phase = 2;
                 sp.t = 0.0;

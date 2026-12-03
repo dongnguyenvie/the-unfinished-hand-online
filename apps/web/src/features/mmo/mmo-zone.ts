@@ -1979,7 +1979,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.y = y;
         e.z = z;
         e.yaw = yaw;
-        e.grow = 1;
+        // A cloud drawn on the ground by its monster's move needs no mark in the air.
+        e.grow = kind === 11 && moves.strikes.drawsCloud(x, z) ? 0 : 1;
         e.flash = 0;
       }
       // The info can arrive after the entity does: a player still without a name, or anyone else still without a

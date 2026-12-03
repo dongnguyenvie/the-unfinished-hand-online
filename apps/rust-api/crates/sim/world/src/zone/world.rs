@@ -577,6 +577,7 @@ pub(crate) struct ParamKeys {
     pub root: ParamId,
     pub mirage: ParamId,
     pub arc: ParamId,
+    pub burst: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -682,6 +683,7 @@ impl Keys {
             root: param_key(db, "root"),
             mirage: param_key(db, "mirage"),
             arc: param_key(db, "arc"),
+            burst: param_key(db, "burst"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),

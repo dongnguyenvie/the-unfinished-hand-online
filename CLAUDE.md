@@ -4,31 +4,31 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 
 ## Project map
 
-| Task                                           | Where                                                                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Game rules, state, physics, bots               | `apps/rust-api/crates/sim/world`                                                                             |
-| Render data layout                             | `apps/rust-api/crates/sim/contract` → `packages/contract`                                                    |
-| Wire protocol, prediction, state sync          | `apps/rust-api/crates/sim/netcode`                                                                           |
-| WASM exports, culling, snapshot writing        | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                                        |
-| Rooms, shards, sockets, tickets                | `apps/rust-api/crates/game`                                                                                  |
-| REST API, matchmaking, auth                    | `apps/rust-api/crates/modules`                                                                               |
-| Characters, saves, epoch fencing               | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`                           |
-| Zone entry, placement, zone rooms              | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`                |
-| Worker, tiers, clock, input, net client        | `packages/engine`                                                                                            |
-| 3D drawing (the only renderer)                 | `packages/renderer-three`                                                                                    |
-| Boot (`/play/`), camera, HUD, sign-in          | `apps/web/src`                                                                                               |
-| Site pages (`/`, `/vi/`; the game is `/play/`) | `apps/web/src/site` (text in `site/text`), pictures `apps/web/public/site` (`pnpm e2e site-shots`)           |
-| Pencil look and HUD (`?world`)                 | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                                          |
-| Sound: synth, events, music, settings          | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))                      |
-| Monster and boss silhouettes (`?bestiary`)     | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`                         |
-| Item meshes, icons, worn gear                  | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`)             |
-| Baked figure meshes (prototype, not drawn yet) | `apps/web/tools/bake-models.mjs` (`pnpm bake:models`), `packages/renderer-three/src/pencil/baked`            |
-| The world: terrain, props, sun's shadow map    | `pencil/{terrain-mesh,mesh-props,prop-file.ts}`, `features/mmo/world-props.ts`, `pnpm bake:props`            |
-| Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`                         |
-| Baked creature meshes, drawn (debug)           | `bake-creatures.mjs`, `baked/{rigs,creature-pass.ts}`, `.glb` in `src/assets/models`                         |
-| Monsters from outside models (Warden, four)    | `pnpm bake:monsters` (Blender), `baked/{horned-warden,drawn-monsters}.ts`, `{horned-warden,strike}-moves.ts` |
-| Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)                 |
-| Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`             |
+| Task                                           | Where                                                                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Game rules, state, physics, bots               | `apps/rust-api/crates/sim/world`                                                                                    |
+| Render data layout                             | `apps/rust-api/crates/sim/contract` → `packages/contract`                                                           |
+| Wire protocol, prediction, state sync          | `apps/rust-api/crates/sim/netcode`                                                                                  |
+| WASM exports, culling, snapshot writing        | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                                               |
+| Rooms, shards, sockets, tickets                | `apps/rust-api/crates/game`                                                                                         |
+| REST API, matchmaking, auth                    | `apps/rust-api/crates/modules`                                                                                      |
+| Characters, saves, epoch fencing               | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`                                  |
+| Zone entry, placement, zone rooms              | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`                       |
+| Worker, tiers, clock, input, net client        | `packages/engine`                                                                                                   |
+| 3D drawing (the only renderer)                 | `packages/renderer-three`                                                                                           |
+| Boot (`/play/`), camera, HUD, sign-in          | `apps/web/src`                                                                                                      |
+| Site pages (`/`, `/vi/`; the game is `/play/`) | `apps/web/src/site` (text in `site/text`), pictures `apps/web/public/site` (`pnpm e2e site-shots`)                  |
+| Pencil look and HUD (`?world`)                 | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                                                 |
+| Sound: synth, events, music, settings          | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))                             |
+| Monster and boss silhouettes (`?bestiary`)     | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`                                |
+| Item meshes, icons, worn gear                  | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`)                    |
+| Baked figure meshes (prototype, not drawn yet) | `apps/web/tools/bake-models.mjs` (`pnpm bake:models`), `packages/renderer-three/src/pencil/baked`                   |
+| The world: terrain, props, sun's shadow map    | `pencil/{terrain-mesh,mesh-props,prop-file.ts}`, `features/mmo/world-props.ts`, `pnpm bake:props`                   |
+| Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`                                |
+| Baked creature meshes, drawn (debug)           | `bake-creatures.mjs`, `baked/{rigs,creature-pass.ts}`, `.glb` in `src/assets/models`                                |
+| Monsters from outside models (Warden, nine)    | `pnpm bake:monsters` (Blender), `baked/{horned-warden,drawn-monsters,beasts}.ts`, `{horned-warden,strike}-moves.ts` |
+| Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)                        |
+| Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`                    |
 
 More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine/CLAUDE.md](packages/engine/CLAUDE.md).
 

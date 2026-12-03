@@ -382,10 +382,8 @@
     "at": [-96, 992],
     "r": 16,
     "pack": [
-      {
-        "monster": "shellsnap",
-        "weight": 3
-      }
+      { "monster": "ink_drake", "weight": 1 },
+      { "monster": "shellsnap", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -398,10 +396,8 @@
     "at": [64, 832],
     "r": 16,
     "pack": [
-      {
-        "monster": "shellsnap",
-        "weight": 3
-      }
+      { "monster": "ink_drake", "weight": 1 },
+      { "monster": "shellsnap", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -574,10 +570,8 @@
     "at": [-1120, -1056],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "ink_drake", "weight": 2 },
+      { "monster": "cragling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -590,10 +584,8 @@
     "at": [-992, -1216],
     "r": 16,
     "pack": [
-      {
-        "monster": "shellsnap",
-        "weight": 3
-      }
+      { "monster": "ink_drake", "weight": 1 },
+      { "monster": "shellsnap", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -908,10 +900,8 @@
     "at": [1952, -1056],
     "r": 16,
     "pack": [
-      {
-        "monster": "sproutling",
-        "weight": 3
-      }
+      { "monster": "charcoal_manticore", "weight": 1 },
+      { "monster": "sproutling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -940,10 +930,8 @@
     "at": [1760, -992],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "charcoal_manticore", "weight": 2 },
+      { "monster": "cragling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -1380,14 +1368,9 @@
     "at": [-2144, 2016],
     "r": 16,
     "pack": [
-      {
-        "monster": "inkblot",
-        "weight": 3
-      },
-      {
-        "monster": "cragling",
-        "weight": 1
-      }
+      { "monster": "inkblot", "weight": 3 },
+      { "monster": "cragling", "weight": 1 },
+      { "monster": "tatter_cloak", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -1434,10 +1417,8 @@
     "at": [-2048, 1696],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "cragling", "weight": 4 },
+      { "monster": "tatter_cloak", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -1450,10 +1431,8 @@
     "at": [-2144, 992],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "charcoal_manticore", "weight": 2 },
+      { "monster": "cragling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -1496,10 +1475,8 @@
     "at": [-1952, 1408],
     "r": 16,
     "pack": [
-      {
-        "monster": "bristlehog",
-        "weight": 3
-      }
+      { "monster": "charcoal_manticore", "weight": 1 },
+      { "monster": "bristlehog", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -1585,14 +1562,9 @@
     "at": [-2240, -992],
     "r": 16,
     "pack": [
-      {
-        "monster": "inkblot",
-        "weight": 3
-      },
-      {
-        "monster": "cragling",
-        "weight": 1
-      }
+      { "monster": "inkblot", "weight": 3 },
+      { "monster": "cragling", "weight": 1 },
+      { "monster": "crosshatch_fiend", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -1621,10 +1593,8 @@
     "at": [-2400, -1120],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "cragling", "weight": 4 },
+      { "monster": "crosshatch_fiend", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2063,14 +2033,9 @@
     "at": [-1120, 3104],
     "r": 16,
     "pack": [
-      {
-        "monster": "inkblot",
-        "weight": 3
-      },
-      {
-        "monster": "cragling",
-        "weight": 1
-      }
+      { "monster": "inkblot", "weight": 3 },
+      { "monster": "cragling", "weight": 1 },
+      { "monster": "crosshatch_fiend", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2083,10 +2048,8 @@
     "at": [-928, 3200],
     "r": 16,
     "pack": [
-      {
-        "monster": "shellsnap",
-        "weight": 3
-      }
+      { "monster": "shellsnap", "weight": 4 },
+      { "monster": "crosshatch_fiend", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2215,14 +2178,9 @@
     "at": [-3296, 128],
     "r": 16,
     "pack": [
-      {
-        "monster": "inkblot",
-        "weight": 3
-      },
-      {
-        "monster": "cragling",
-        "weight": 1
-      }
+      { "monster": "inkblot", "weight": 3 },
+      { "monster": "cragling", "weight": 1 },
+      { "monster": "tatter_cloak", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2235,14 +2193,9 @@
     "at": [-2752, 96],
     "r": 16,
     "pack": [
-      {
-        "monster": "inkblot",
-        "weight": 3
-      },
-      {
-        "monster": "sproutling",
-        "weight": 1
-      }
+      { "monster": "inkblot", "weight": 3 },
+      { "monster": "sproutling", "weight": 1 },
+      { "monster": "tatter_cloak", "rank": "elite", "weight": 1 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2340,10 +2293,8 @@
     "at": [-1056, -3168],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "sketch_wyvern", "weight": 2 },
+      { "monster": "cragling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2356,10 +2307,8 @@
     "at": [-832, -3104],
     "r": 16,
     "pack": [
-      {
-        "monster": "bristlehog",
-        "weight": 3
-      }
+      { "monster": "sketch_wyvern", "weight": 1 },
+      { "monster": "bristlehog", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2517,10 +2466,8 @@
     "at": [1024, -2912],
     "r": 16,
     "pack": [
-      {
-        "monster": "sproutling",
-        "weight": 3
-      }
+      { "monster": "sketch_wyvern", "weight": 1 },
+      { "monster": "sproutling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,
@@ -2549,10 +2496,8 @@
     "at": [1312, -3200],
     "r": 16,
     "pack": [
-      {
-        "monster": "cragling",
-        "weight": 3
-      }
+      { "monster": "sketch_wyvern", "weight": 2 },
+      { "monster": "cragling", "weight": 2 }
     ],
     "pack_size": [3, 5],
     "packs": 5,

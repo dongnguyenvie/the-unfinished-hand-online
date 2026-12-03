@@ -6,6 +6,7 @@ import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
 import { ARCHETYPES, INSTANCE_FLOATS, RANK_FLAG } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
+import './baked/beasts';
 import './baked/drawn-monsters';
 import './baked/horned-warden';
 import './variety-archetypes.js';
