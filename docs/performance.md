@@ -229,6 +229,205 @@ Headless it stays at 60. The numbers above are headless for WebKit.
   does not have) is worked through for each; the ground writes its own depth, so no GPU can skip hidden ground; the props' depth draw and colour draw must give the same depth
   (`invariant gl_Position` asks for it), or props flicker; a second depth buffer and shadow maps take 8 MB more at Low, 32 MB at High.
 
+## Graphics Low of the mesh world on main: a Mac and WebKit (issue 338, 2026-12-03)
+
+The low pencil (the section below) brought to `main` with the mesh world's switch off, measured as the section above was.
+**Machine:** Mac mini (Apple M4, 16 GB, macOS 15.5), Chrome (ANGLE Metal) headed, Playwright's WebKit headless; load average 2 from other
+agents' sessions. **No phone was measured, nor Safari itself.**
+
+### Switch off: the same as main
+
+`main` at `d80fe9a4` against the branch:
+
+- **Production builds at the title:** the same 17 requests, 55 programs and textures; no noise texture and no low program is made. JS always
+  loaded: 514.5 → 515.9 kB gzip (**+1.4 kB**, at the title; the language and other later chunks are not in it).
+- **Shaders:** of 60 different sources after the preprocessor, 58 are the same text. The two final passes multiply one channel by 1.0 (twice), which changes nothing.
+- **Pictures** (dev server, Chrome): 72 raymarched views at High and Low, day and night (14 places, 64 humanoids, every creature and pet): **0 pixels differ**.
+- **Frame times:** the raymarched frames of the tables below are those of the section above within 5 % (town, High 2.67 and 8.10 ms then and now; Low 2.04 and 4.20 → 2.00 and 4.19).
+- **`pnpm perf:bench`**, production web builds, 60 s a scene, run as main, branch, branch, main. Every window of all four is 60 fps with no frame over 50 ms. The first pair
+  **flagged auto/field** (GPU busy 72.3 → 91.8 %, 2.1 → 3.8 W); the second flagged nothing (84.9 → 85.9 %, 3.06 → 3.12 W). `main`'s own two runs are flagged against each
+  other by the same limits (72.3 and 84.9 %), at the same render scale (0.70), so the first run of `main` is the odd one.
+
+| Second pair | Scene | frame p99 ms | GPU busy % | Chrome CPU % of a core |
+| --- | --- | ---: | ---: | ---: |
+| low | town | 18.63 → 18.71 | 46.6 → 44.6 | 22.0 → 22.7 |
+| low | field | 18.44 → 18.84 | 51.5 → 51.2 | 19.6 → 24.6 |
+| low | boss | 18.50 → 18.49 | 74.4 → 73.4 | 40.8 → 38.4 |
+| auto | town | 18.31 → 18.58 | 93.7 → 93.6 | 18.1 → 23.4 |
+| auto | field | 18.53 → 18.67 | 84.9 → 85.9 | 19.6 → 23.9 |
+| auto | boss | 18.52 → 18.58 | 86.7 → 87.8 | 39.6 → 37.9 |
+
+Chrome's CPU moved by up to 5 points either way between runs (low/field: 20.6 → 16.8 in the first pair, 19.6 → 24.6 in the second).
+
+### Switch on: frame time on the M4
+
+ms a whole frame, raymarched → meshes, median of 6 rounds (High at 1600 x 900: 8). **Low is faster than the raymarched Low in every place, at every size, in both browsers.**
+
+Low, Chrome:
+
+| Place | 1600 x 900, standing | 1600 x 900, running | 390 x 797 at 3, standing | 390 x 797 at 3, running | 844 x 390 at 3, standing | 844 x 390 at 3, running |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 2.00 → 1.73 (-14 %) | 4.19 → 2.91 (-31 %) | 0.77 → 0.70 (-9 %) | 1.25 → 0.95 (-24 %) | 0.83 → 0.69 (-17 %) | 1.38 → 1.05 (-24 %) |
+| houses | 2.04 → 1.70 (-17 %) | 4.55 → 2.95 (-35 %) | 0.96 → 0.86 (-10 %) | 1.35 → 0.98 (-27 %) | 0.76 → 0.66 (-13 %) | 1.55 → 1.14 (-26 %) |
+| field | 1.85 → 1.63 (-12 %) | 3.91 → 3.00 (-23 %) | 0.88 → 0.80 (-9 %) | 1.07 → 0.93 (-13 %) | 0.83 → 0.73 (-11 %) | 1.34 → 1.14 (-15 %) |
+| forest | 2.40 → 1.74 (-27 %) | 5.70 → 3.06 (-46 %) | 0.87 → 0.70 (-20 %) | 1.70 → 1.08 (-37 %) | 1.01 → 0.76 (-25 %) | 1.85 → 1.11 (-40 %) |
+| pines | 2.32 → 1.78 (-23 %) | 5.78 → 3.40 (-41 %) | 1.01 → 0.83 (-18 %) | 1.62 → 1.05 (-36 %) | 0.92 → 0.72 (-21 %) | 1.91 → 1.32 (-31 %) |
+| birches | 2.50 → 2.02 (-19 %) | 6.01 → 3.64 (-39 %) | 1.25 → 1.08 (-14 %) | 1.71 → 1.24 (-27 %) | 0.89 → 0.72 (-19 %) | 1.99 → 1.41 (-29 %) |
+| marsh | 2.44 → 1.74 (-29 %) | 6.21 → 3.41 (-45 %) | 1.16 → 0.93 (-20 %) | 1.71 → 1.08 (-37 %) | 0.93 → 0.67 (-28 %) | 2.06 → 1.34 (-35 %) |
+| shore | 2.22 → 1.81 (-18 %) | 4.95 → 3.44 (-31 %) | 0.80 → 0.69 (-14 %) | 1.39 → 1.17 (-16 %) | 1.02 → 0.90 (-12 %) | 1.69 → 1.28 (-24 %) |
+| farm | 2.31 → 1.92 (-17 %) | 5.01 → 3.30 (-34 %) | 0.85 → 0.74 (-13 %) | 1.29 → 0.93 (-27 %) | 0.88 → 0.73 (-18 %) | 1.69 → 1.21 (-28 %) |
+| camp | 2.21 → 1.82 (-18 %) | 4.29 → 2.98 (-31 %) | 1.11 → 0.99 (-11 %) | 1.28 → 0.98 (-23 %) | 0.79 → 0.66 (-16 %) | 1.47 → 1.08 (-26 %) |
+| delve | 2.03 → 1.58 (-22 %) | 5.26 → 3.29 (-38 %) | 0.96 → 0.86 (-10 %) | 1.39 → 0.94 (-32 %) | 0.89 → 0.77 (-14 %) | 1.67 → 1.21 (-28 %) |
+| beacon | 2.16 → 1.92 (-11 %) | 4.33 → 3.32 (-23 %) | 0.89 → 0.81 (-9 %) | 1.13 → 0.97 (-14 %) | 0.82 → 0.74 (-10 %) | 1.50 → 1.25 (-16 %) |
+| boss | 3.99 → 3.59 (-10 %) | 5.68 → 4.08 (-28 %) | 1.22 → 1.09 (-10 %) | 1.76 → 1.42 (-19 %) | 1.16 → 1.02 (-12 %) | 1.61 → 1.21 (-25 %) |
+| dungeon | 2.07 → 1.80 (-13 %) | 3.99 → 3.00 (-25 %) | 0.76 → 0.69 (-9 %) | 1.13 → 0.91 (-19 %) | 0.81 → 0.69 (-15 %) | 1.31 → 1.05 (-20 %) |
+
+Low, WebKit:
+
+| Place | 1280 x 720, standing | 1280 x 720, running | 390 x 797 at 3, standing | 390 x 797 at 3, running | 844 x 390 at 3, standing | 844 x 390 at 3, running |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 1.42 → 1.20 (-15 %) | 2.79 → 1.94 (-31 %) | 0.73 → 0.67 (-9 %) | 1.21 → 0.86 (-29 %) | 0.79 → 0.67 (-16 %) | 1.33 → 0.96 (-28 %) |
+| forest | 1.67 → 1.25 (-25 %) | 3.86 → 2.07 (-46 %) | 0.83 → 0.67 (-20 %) | 1.59 → 1.01 (-37 %) | 0.94 → 0.68 (-28 %) | 1.80 → 1.05 (-42 %) |
+| birches | 1.68 → 1.40 (-17 %) | 4.07 → 2.64 (-35 %) | 1.21 → 1.04 (-14 %) | 1.63 → 1.12 (-31 %) | 0.86 → 0.70 (-19 %) | 1.93 → 1.31 (-32 %) |
+| dungeon | 1.42 → 1.24 (-13 %) | 2.69 → 2.00 (-26 %) | 0.74 → 0.67 (-10 %) | 1.09 → 0.83 (-24 %) | 0.76 → 0.64 (-16 %) | 1.26 → 0.96 (-24 %) |
+
+High, Chrome, is what it was in the section above, within 3 %: its small losses (a dungeon, standing in the birches) are still there:
+
+| Place | 1600 x 900, standing | 1600 x 900, running | 390 x 797 at 3, standing | 390 x 797 at 3, running | 844 x 390 at 3, standing | 844 x 390 at 3, running |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 2.67 → 2.31 (-13 %) | 8.10 → 6.08 (-25 %) | 1.89 → 1.91 (+1 %) | 3.39 → 2.94 (-13 %) | 1.91 → 1.84 (-4 %) | 3.70 → 3.26 (-12 %) |
+| forest | 3.33 → 2.63 (-21 %) | 11.22 → 6.85 (-39 %) | 2.19 → 2.00 (-9 %) | 4.59 → 3.62 (-21 %) | 2.30 → 2.13 (-7 %) | 5.08 → 3.95 (-22 %) |
+| birches | 3.43 → 3.64 (+6 %) | 12.52 → 9.63 (-23 %) | 7.82 → 7.66 (-2 %) | 6.04 → 5.42 (-10 %) | 2.17 → 2.18 (+0 %) | 5.33 → 4.67 (-12 %) |
+| dungeon | 2.48 → 2.41 (-3 %) | 6.12 → 6.34 (+4 %) | 1.95 → 1.99 (+2 %) | 3.18 → 3.25 (+2 %) | 1.89 → 1.93 (+2 %) | 3.53 → 3.62 (+3 %) |
+
+High in WebKit at 1280 x 720: -21 to +3 % standing, -37 to +4 % running, as before.
+
+### WebKit and the game
+
+- Every program compiles, no GL error. 144 pictures (both worlds, High and Low, day and night, figures too) equal Chrome's: 25 pixels differ, by 1 of 255.
+- `pnpm e2e mesh-world`, 12 zone changes at Low: the GL objects and their bytes are level from lap 1 to 4 in WebKit (390x797 and 844x390 at 3) and Chrome (1280 x 720). At
+  844x390 the mesh world holds 85.0 MB, the raymarched one 78.2 MB. (The flow now counts `texStorage2D` too, so its totals are higher than in the section above.)
+- `pnpm e2e zone-change` on a production web build, switch off and on: enters, 6 zone changes, no frame over 50 ms in either.
+- A missing, broken or 12 s late `props.bin`, no `DecompressionStream`, and each of the five low programs failing to compile end in the raymarched world, in both browsers. A lost context shows the notice.
+  **This was broken for the two final programs:** one that did not compile left the loading screen up for good. Fixed here.
+- `world-bench --seams=1`: 0 rows, but 2 in the birches at 390x797, the same on `main`; not looked into.
+
+### What the low form asks of a phone (read and counted, not run)
+
+| | Used at most | WebGL2 guarantees |
+| --- | ---: | ---: |
+| Uniform vectors, vertex: the ground (`uPatch` is 64 of them) | 71 active, 82 declared | 256 |
+| the same, the shadow map's ground | 71 active, 86 declared | 256 |
+| the same, the props (`uInst` is 32) | 44 active, 55 declared | 256 |
+| Uniform vectors, a whole program (both stages) | 143 | 224 in a fragment shader alone |
+| Texture units, fragment / vertex | 9 / 1 | 16 / 16 |
+
+- **`RGBA32F` read in the vertex shader** (`uProps`, 128 x 64): `texelFetch` with NEAREST is plain WebGL2, no extension; its 4096 numbers fit the 16 bits an instance has. The ground's heights are a filtered `RGBA16F` texture, also plain WebGL2, as before.
+- **Targets:** `RG32F` needs `EXT_color_buffer_float`, as the raymarched world's two `RGBA32F` targets do. Where it is missing both fall back to 16-bit floats (`RG16F`, `RGBA16F`, with
+  `EXT_color_buffer_half_float`); with neither, the game refuses to start, with either world. With the extension hidden, the mesh Low draws without a GL error in both browsers, but the strokes' place is then in
+  16 bits, which draws dotted bands on sand and sea.
+- **16 bits:** only the noise texture's fetch is `mediump`. Its values are 8-bit, and a filtered one is rounded by at most 1/2048; what is worked out from them goes into `highp` variables. The coordinates are `highp`.
+
+## Graphics Low on the mesh world (issue 338, 2026-12-03)
+
+The mesh world at Graphics Low, before and after the low pencil
+([decisions](decisions.md#graphics-low-on-the-mesh-world-the-low-pencil-and-no-vertex-uploads-issue-338-2026-12-03)), against the raymarched Low.
+**Machine:** GEEKOM, Ryzen 9 8945HS, Radeon 780M, Windows 11, Chrome 158 headed, ANGLE D3D11. **No phone was measured**, nor a Mac or WebKit with this change.
+**Method:** `apps/web/tools/world-bench.mjs --time=4 --modes=stand,run --graphics=low`: ms a whole frame, back to back, median of 4 rounds of 120 frames, the
+paths in turn in one page. "Before" is `mesh-338-base` at #379 with the same tool, "now" is this change on the base with #381. The percentages are against the raymarched
+frames of the same run.
+
+### A desktop: 1600 x 900, the world at 880 x 495
+
+| Place | Standing: raymarched | meshes before | meshes now | Running: raymarched | meshes before | meshes now |
+|---|---:|---:|---:|---:|---:|---:|
+| town | 2.37 | 2.60 (+6 %) | 1.89 (-20 %) | 4.87 | 4.37 (-11 %) | 2.92 (-40 %) |
+| houses | 2.36 | 2.44 (+6 %) | 1.78 (-24 %) | 5.17 | 4.67 (-13 %) | 2.92 (-44 %) |
+| field | 2.13 | 2.39 (+8 %) | 1.76 (-17 %) | 4.68 | 4.31 (-9 %) | 2.90 (-38 %) |
+| forest | 2.51 | 2.80 (+9 %) | 1.98 (-21 %) | 5.46 | 4.63 (-16 %) | 2.94 (-46 %) |
+| pines | 2.36 | 2.73 (+12 %) | 1.88 (-20 %) | 5.62 | 5.13 (-10 %) | 3.31 (-41 %) |
+| birches | 2.73 | 3.36 (+22 %) | 2.20 (-19 %) | 6.22 | 5.62 (-10 %) | 3.59 (-42 %) |
+| marsh | 2.66 | 2.78 (-0 %) | 1.90 (-29 %) | 6.46 | 5.20 (-21 %) | 3.39 (-48 %) |
+| shore | 2.44 | 2.52 (+1 %) | 1.96 (-20 %) | 5.41 | 4.71 (-12 %) | 3.34 (-38 %) |
+| farm | 2.60 | 2.73 (+5 %) | 2.07 (-20 %) | 5.54 | 4.70 (-14 %) | 3.19 (-42 %) |
+| camp | 2.66 | 2.71 (+5 %) | 2.01 (-24 %) | 4.96 | 4.39 (-11 %) | 2.89 (-42 %) |
+| delve | 2.24 | 2.48 (+8 %) | 1.74 (-22 %) | 5.68 | 5.12 (-9 %) | 3.26 (-43 %) |
+| beacon | 2.41 | 2.66 (+10 %) | 1.98 (-18 %) | 5.34 | 5.25 (-1 %) | 3.31 (-38 %) |
+| boss | 3.97 | 4.36 (+10 %) | 3.57 (-10 %) | 5.71 | 5.11 (-10 %) | 3.78 (-34 %) |
+| dungeon | 2.29 | 2.58 (+13 %) | 1.96 (-15 %) | 4.22 | 4.26 (+4 %) | 3.01 (-29 %) |
+
+### A phone's size: 844 x 390 at ratio 3, the world at 464 x 215 (`--size=844x390 --dpr=3`)
+
+| Place | Standing: raymarched | meshes before | meshes now | Running: raymarched | meshes before | meshes now |
+|---|---:|---:|---:|---:|---:|---:|
+| town | 1.29 | 1.63 (+30 %) | 1.02 (-20 %) | 1.79 | 2.08 (+15 %) | 1.26 (-29 %) |
+| houses | 1.12 | 1.41 (+25 %) | 0.91 (-19 %) | 1.99 | 2.27 (+14 %) | 1.31 (-34 %) |
+| field | 1.19 | 1.50 (+22 %) | 1.04 (-12 %) | 1.79 | 2.16 (+20 %) | 1.28 (-28 %) |
+| forest | 1.28 | 1.76 (+37 %) | 1.03 (-20 %) | 2.04 | 2.15 (+5 %) | 1.27 (-38 %) |
+| pines | 1.27 | 1.77 (+35 %) | 1.03 (-19 %) | 2.15 | 2.54 (+17 %) | 1.41 (-34 %) |
+| birches | 1.27 | 2.10 (+66 %) | 1.06 (-16 %) | 2.34 | 3.20 (+36 %) | 1.52 (-35 %) |
+| marsh | 1.39 | 1.79 (+40 %) | 0.95 (-31 %) | 2.37 | 2.74 (+15 %) | 1.45 (-39 %) |
+| shore | 1.33 | 1.49 (+16 %) | 1.09 (-17 %) | 1.95 | 2.16 (+12 %) | 1.35 (-31 %) |
+| farm | 1.21 | 1.52 (+20 %) | 1.00 (-17 %) | 2.04 | 2.35 (+13 %) | 1.36 (-33 %) |
+| camp | 1.22 | 1.55 (+26 %) | 0.99 (-19 %) | 1.91 | 2.34 (+16 %) | 1.29 (-32 %) |
+| delve | 1.27 | 1.76 (+38 %) | 1.07 (-16 %) | 2.10 | 2.73 (+29 %) | 1.40 (-33 %) |
+| beacon | 1.23 | 1.58 (+28 %) | 1.05 (-15 %) | 2.01 | 2.85 (+42 %) | 1.41 (-30 %) |
+| boss | 1.25 | 1.60 (+29 %) | 1.08 (-14 %) | 1.80 | 2.14 (+18 %) | 1.21 (-33 %) |
+| dungeon | 1.16 | 1.65 (+39 %) | 1.03 (-11 %) | 1.59 | 1.97 (+23 %) | 1.25 (-21 %) |
+
+The goal was never slower than raymarched Low in any place. The smallest gain is 10 % standing and 21 % running. A
+phone's GPU does not scale like this one: its frames are tens of times longer, and its memory is slower, so read the small size
+as "the fixed costs are gone", not as a phone's time.
+
+### Where Low's time goes
+
+GPU timer queries round each program (they cost a little themselves), ms a frame, 1600 x 900:
+
+| Pass (ms) | town, running: before | now | birches, running: before | now | dungeon, running: before | now | dungeon, standing: before | now |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the strokes and paper (`final`, `final:paper`) | 1.05 | 0.63 | 1.34 | 0.72 | 1.25 | 0.73 | 0.23 | 0.11 |
+| ground | 0.75 | 0.51 | 1.49 | 0.99 | 0.78 | 0.52 | 0.17 | 0.12 |
+| sky and sea | 0.33 | 0.06 | 0.39 | 0.05 | 0.33 | 0.05 | 0.24 | 0.04 |
+| props, depth and colour | 0.27 | 0.15 | 0.60 | 0.36 | under 0.02 | under 0.02 | under 0.02 | under 0.02 |
+| ink lines | 0.12 | 0.07 | 0.15 | 0.08 | 0.13 | 0.06 | 0.03 | 0.02 |
+| figures (not touched) | 0.73 | 0.71 | 1.00 | 0.97 | 1.05 | 1.03 | 0.89 | 0.87 |
+| composite of a held frame | – | – | – | – | – | – | 0.33 | 0.26 |
+| all passes | 3.29 | 2.13 | 4.98 | 3.20 | 3.58 | 2.43 | 1.94 | 1.45 |
+
+Parts taken out of the shaders, running, before this change (birches, of 1.46 ms in the final pass and 1.63 in the ground):
+
+| Part | ms |
+|---|---:|
+| the strokes: three lays of pencil noise a pixel | 0.83 |
+| the paper's grain, the tufts, the ink's wobble | 0.2 or less each |
+| the ground's own drawing (patches, pavers, flowers) | 0.5 |
+| the walk from the mesh to the ground's surface | 0.4 |
+| the figures' shadow loops | 0.4 |
+| the shadow map's 13 taps | 0.3 |
+| the clouds' shadow | 0.3 |
+
+The parts overlap and a run moves by about 0.1 ms, so they do not add up. Filling the vertex buffers was the one part no pass showed: it
+was paid in the first draw after it, whichever that was (0.35 ms, and 0.8 ms in the birches at the phone's size).
+
+### The rest
+
+| | Raymarched Low | Mesh Low now |
+|---|---:|---:|
+| cold start to the first frame on the screen (`--cold=5`, median) | 9.6 s | 7.7 s |
+| JS inside `render()` at 60 frames a second, median, town / birches / dungeon, standing | 0.40 / 0.42 / 0.38 ms | 0.52 / 0.54 / 0.45 ms |
+| the same, running | 0.40 / 0.32 / 0.34 ms | 0.39 / 0.63 / 0.44 ms |
+| a pixel's change from frame to frame, running, of 255 (`--strip`), town / forest / birches / dungeon | 22.7 / 26.0 / 26.9 / 29.5 | 22.7 / 26.3 / 27.4 / 29.6 |
+
+The last row is the shimmer: strokes that swim would raise it. A frame in which a quarter of the shadow map is rebuilt costs 0.2 to 0.6 ms more than its neighbours.
+
+**High** gains from the uploads alone: standing 15 to 29 % under the raymarched frame (before: 15 % under to 1 % over), running 19 to 51 % (before: 11 to 46 %). Its
+pictures are byte for byte the same in all 14 places, by day and by night.
+
+### Picture
+
+`docs/playtest/runs/mesh-low/`: raymarched | meshes before | meshes now, by day and night, at 1600 x 900 and at the phone's size as its screen shows it, and a strip of a run. What changed at
+Low: the patches, curls and berries on leaves, and the streaks on bark and stone, are in other places, as their 3D noise is another one. The strokes, their angle, the paper and the outlines are the same.
+
 ## The mesh world as a production path (issue 338, 2026-12-03)
 
 The mesh terrain with the mesh props behind one switch, off by default

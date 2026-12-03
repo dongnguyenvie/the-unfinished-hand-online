@@ -21,13 +21,16 @@ import './shadow-chunk';
 /** Quads along a patch's side, and its grid's vertices (17 × 17) before the skirt's (4 × 17). */
 export const PATCH_QUADS = 16;
 export const GRID_VERTS = (PATCH_QUADS + 1) * (PATCH_QUADS + 1);
+/** Patches a draw may have (a draw with more is split). */
+export const DRAW_PATCHES = 64;
 export const SKIRT_VERTS = 4 * (PATCH_QUADS + 1);
 /** The ground's projection reaches this far (the fragment writes its depth: the distance over the frame's far). */
 export const DEPTH_FAR = 1000;
 /** The march that draws the props into the static shadow layer, in steps. */
 export const SHADOW_PROP_STEPS = 64;
 
-// A patch's vertex: aPatch = (origin x, origin z, spacing, level). gl_VertexID picks the grid vertex, or a skirt one
+// A patch's vertex: uPatch[] = (origin x, origin z, spacing, level) an instance, a uniform and not a vertex buffer
+// (mesh-props/pass.ts says why). gl_VertexID picks the grid vertex, or a skirt one
 // (the patch's edge again, dropped) that hides any crack between levels. CDLOD morph: past 75 % of its level's range a
 // vertex slides onto the next level's grid, all the way at the range, so a patch meets its coarser neighbour exactly.
 // `lift` 1 raises each vertex to the highest of the height field around it, so the mesh is over the ground and a ray
@@ -35,10 +38,11 @@ export const SHADOW_PROP_STEPS = 64;
 registerChunk(
   'mesh-patch',
   glsl`
-layout(location = 0) in vec4 aPatch;
+uniform vec4 uPatch[${DRAW_PATCHES}];
 uniform vec4 uRanges;
 uniform float uLift;
 vec3 patchVertex(vec3 eye, out float skirt) {
+  vec4 aPatch = uPatch[int(gl_InstanceID)];
   int id = int(gl_VertexID);
   ivec2 gi;
   skirt = 0.0;
@@ -143,6 +147,22 @@ uniform vec2 uTileOf;
 #include <mesh-shadow>
 #include <mesh-sea>
 
+#ifdef LOW_PENCIL
+// casterShadow and casterContact in one loop, from the same point.
+void casters(vec3 p, inout float sh, inout float ao) {
+  float o = 0.0;
+  for (int i = 0; i < MAX_CASTERS; i++) {
+    if (i >= uCasterCount) break;
+    vec4 c = uCasters[i];
+    vec3 oc = p - c.xyz;
+    float b = dot(oc, uSunDir), r2 = c.w * c.w;
+    if (b < 0.0) sh = min(sh, smoothstep(0.0, 1.0, (r2 + b * b - dot(oc, oc)) * 4.0 / b));
+    float flat_ = 1.0 - smoothstep(0.35 * c.w, 1.15 * c.w, length(oc.xz));
+    o = max(o, flat_ * (1.0 - smoothstep(0.0, 1.3 * c.w, abs(oc.y + c.w))));
+  }
+  ao *= 1.0 - 0.55 * o;
+}
+#endif
 float casterShadow(vec3 p) {
   float s = 1.0;
   for (int i = 0; i < MAX_CASTERS; i++) {
@@ -209,7 +229,12 @@ void main() {
     fa = q.y - hAt(q.xz) - (0.0016 * a + 0.003);
   }
   float b = t, fb = f;
-  for (int k = 0; k < 5; k++) {
+#ifdef LOW_PENCIL
+  const int HALVES = 3;
+#else
+  const int HALVES = 5;
+#endif
+  for (int k = 0; k < HALVES; k++) {
     if (bed) break;
     float m = 0.5 * (a + b);
     vec3 q = ro + rd * m;
@@ -240,8 +265,12 @@ void main() {
   if (!faded) {
     if (!wet) sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + N * 0.05, N, uShTexel, vec2(0.15, 0.45), 14.0);
     gSun = cloudShadow(p.xz);
+#ifdef LOW_PENCIL
+    casters(p, sh, ao);
+#else
     sh = min(sh, casterShadow(p + N * 0.03));
     ao *= 1.0 - 0.55 * casterContact(p);
+#endif
   }
   lightSurf(s, p, Nd, sh, ao, shade);
   if (wet) {
@@ -260,7 +289,7 @@ void main() {
   // The world pass writes the terrain normal (N) for the ground, not the one groundSurf bent (Nd); under water, up.
   oLay = vec4(s.albedo, s.cover);
   oGbuf = vec4(octEncode(wet ? Nd : N), depth, id);
-  oMark = vec4(shade, s.ink, grass, kind);
+  oMark = vec4(shade, s.ink, grass, kind * KIND_OUT);
   oSheet = vec4(sheet, 0.0, 1.0);
 }
 `;
@@ -480,7 +509,7 @@ void main() {
   }
   oLay = vec4(s.albedo, s.cover);
   oGbuf = vec4(octEncode(N), depth, id);
-  oMark = vec4(shade, s.ink, 0.0, kind);
+  oMark = vec4(shade, s.ink, 0.0, kind * KIND_OUT);
   oSheet = vec4(sheet, 0.0, 1.0);
 }
 `;
@@ -548,7 +577,7 @@ void main() {
   }
   oLay = vec4(s.albedo, s.cover);
   oGbuf = vec4(octEncode(vec3(0.0, 1.0, 0.0)), depth, id);
-  oMark = vec4(shade, s.ink, 0.0, kind);
+  oMark = vec4(shade, s.ink, 0.0, kind * KIND_OUT);
   oSheet = vec4(sheet, 0.0, 1.0);
 }
 `;
@@ -565,6 +594,7 @@ uniform float uGrow;
 #include <mesh-shadow>
 #include <prop-vertex>
 void main() {
+  propInstance();
   vec3 q = propAt() + octDecode(aPush) * uGrow / iPosScale.w;
   gl_Position = lightClip(iPosScale.xyz + propTurn(q) * iPosScale.w, uBO, uBX, uBY, uBZ);
 }

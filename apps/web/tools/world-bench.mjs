@@ -5,9 +5,14 @@
 //   --modes=stand,run         for --time: stand (held frames, as in play), whole (none held), run (5.4 m/s)
 //   --scenes=town,forest      (default: all for pictures; town,forest,dungeon for times)
 //   --graphics=high,low       --hours=12,23 and --clock=10 (pictures: the scene's clock, s)    --size=1600x900
+//   --dpr=3                   the screen's pixel ratio (default 1); the pictures are then what the screen shows: a canvas of the
+//                             Graphics setting's ratio scaled up. --size=844x390 --dpr=3 --graphics=low is a phone
+//   --strip=<n>               a run: the middle of the picture at n moments 4 frames apart, in --out, and how much a pixel
+//                             changes from frame to frame (strokes that swim or shimmer raise it)
 //   --seams=1                 rows of the picture that a held frame of the mesh world leaves wrong (must be 0)
 //   --cold=<runs>             a cold start of each path in turn, a fresh browser profile each: ms until the programs are
 //                             linked and for the first frame. Every shader's PI gets a salt, so nothing below Chrome has it
+//   --browser=webkit          Playwright's WebKit, headless (default: the installed Chrome, headed)
 //   --json=<file>             the times as JSON
 /* global document, window, WebGL2RenderingContext -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { chromium } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 import { createServer } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,6 +30,17 @@ const list = (v, d) => (v ?? d).split(',').filter(Boolean);
 const [width, height] = (args.size ?? '1600x900').split('x').map(Number);
 const out = resolve(repo, args.out ?? '.local/world/shots');
 const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
+
+/** A browser on a profile folder. WebKit headless: macOS halves a headed window's frame rate after a while. */
+const launch = (dir, options) =>
+  args.browser === 'webkit'
+    ? webkit.launchPersistentContext(dir, options)
+    : chromium.launchPersistentContext(dir, {
+        channel: 'chrome',
+        headless: false,
+        args: ['--disable-background-timer-throttling'],
+        ...options,
+      });
 
 process.env.VITE_DEBUG_TOOLS = '1';
 const server = await createServer({
@@ -36,21 +52,12 @@ const server = await createServer({
 await server.listen();
 const base = server.resolvedUrls.local[0];
 const profile = mkdtempSync(join(tmpdir(), 'world-bench-'));
-const context = await chromium.launchPersistentContext(profile, {
-  channel: 'chrome',
-  headless: false,
-  args: ['--disable-background-timer-throttling'],
-  viewport: { width, height },
-});
+const context = await launch(profile, { viewport: { width, height }, deviceScaleFactor: Number(args.dpr ?? 1) });
 const results = [];
 /** One cold start: its own browser and profile. */
 const coldStart = async (graphics, path, salt) => {
   const dir = mkdtempSync(join(tmpdir(), 'world-cold-'));
-  const c = await chromium.launchPersistentContext(dir, {
-    channel: 'chrome',
-    headless: false,
-    viewport: { width, height },
-  });
+  const c = await launch(dir, { viewport: { width, height } });
   try {
     const page = c.pages()[0] ?? (await c.newPage());
     await page.addInitScript((n) => {
@@ -96,10 +103,11 @@ try {
       for (const scene of args.scenes ? list(args.scenes) : all)
         for (const hour of list(args.hours, '12,23')) {
           for (const path of ['ray', 'mesh']) {
-            const url = await page.evaluate(
+            let url = await page.evaluate(
               (a) => window.__world.shot(...a),
               [scene, Number(hour), path, Number(args.clock ?? 10)],
             );
+            if (args.dpr) url = `,${(await page.screenshot()).toString('base64')}`;
             const name = `${scene}-${hour === '12' ? 'day' : `h${hour}`}-${graphics}-${path === 'ray' ? 'old' : 'new'}`;
             writeFileSync(join(out, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
           }
@@ -109,6 +117,18 @@ try {
           );
         }
     }
+    if (args.strip)
+      for (const scene of list(args.scenes, 'town,forest')) {
+        mkdirSync(out, { recursive: true });
+        for (const path of ['ray', 'mesh']) {
+          const r = await page.evaluate((a) => window.__world.strip(...a), [scene, path, Number(args.strip)]);
+          const name = `run-${scene}-${graphics}-${path === 'ray' ? 'old' : 'new'}`;
+          r.urls.forEach((u, i) =>
+            writeFileSync(join(out, `${name}-${i}.png`), Buffer.from(u.split(',')[1], 'base64')),
+          );
+          console.log(`${scene} run ${graphics} ${path}: a pixel changes by ${r.flicker} of 255 from frame to frame`);
+        }
+      }
     if (args.seams)
       for (const scene of list(args.scenes, 'town,dungeon'))
         console.log(
