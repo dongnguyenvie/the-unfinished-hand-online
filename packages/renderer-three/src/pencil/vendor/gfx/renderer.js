@@ -571,7 +571,8 @@ export class Renderer {
     const gl = this.gl;
     gl.bindVertexArray((this.warmVao ??= gl.createVertexArray()));
     p.use();
-    this.targets.ent.bind();
+    if (p.warmInto) p.warmInto();
+    else this.targets.ent.bind();
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

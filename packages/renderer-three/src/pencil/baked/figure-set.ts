@@ -11,7 +11,7 @@ import type { MeshFigures } from './figure-pass';
 import { MeshOutline, type OutlinedPass, type OutlineFrame } from './outline';
 
 type ApplyFrame = (program: Program) => void;
-type AnyPass = MeshFigures & OutlinedPass & { warm(): Program | Program[]; ready(): boolean };
+export type AnyPass = MeshFigures & OutlinedPass & { warm(): Program | Program[]; ready(): boolean };
 
 /** The sprite cache, as the set reads it (sprite-cache.ts). */
 interface Cells {
@@ -36,17 +36,39 @@ export class MeshFigureSet implements MeshFigures {
   private lastFig = 0;
   private covered = 0;
 
-  constructor(
-    gl: WebGL2RenderingContext,
-    readonly passes: readonly AnyPass[],
-  ) {
+  /** The passes, in the order `stage` numbers them; the outline holds this same array. */
+  readonly passes: AnyPass[] = [];
+
+  constructor(gl: WebGL2RenderingContext, passes: readonly AnyPass[] = []) {
+    this.outline = new MeshOutline(gl, this.passes);
+    for (const p of passes) this.addPass(p);
     this.current = passes[0] as AnyPass;
-    passes.forEach((p, i) => {
-      const archetype = (p as unknown as { rig?: { archetype: string } }).rig?.archetype;
-      if (!archetype) this.others.push(i);
-      else this.byArchetype.set(archetype, [...(this.byArchetype.get(archetype) ?? []), i]);
-    });
-    this.outline = new MeshOutline(gl, passes);
+  }
+
+  /** One more pass, drawn from the next frame (the production switch adds an archetype's as it comes: mesh-figures.ts). */
+  addPass(p: AnyPass): void {
+    if (this.passes.includes(p)) return;
+    // The outline keeps a pass index a figure in an Int8Array, the sprite cache pass + 1 in a Uint8Array.
+    if (this.passes.length >= 127) throw new Error('too many mesh figure passes');
+    const i = this.passes.push(p) - 1;
+    const archetype = (p as unknown as { rig?: { archetype: string } }).rig?.archetype;
+    if (!archetype) this.others.push(i);
+    else this.byArchetype.set(archetype, [...(this.byArchetype.get(archetype) ?? []), i]);
+  }
+
+  /** Whether a pass of this set draws `archetype`'s figures (any of them: a drop's kinds have a pass each). */
+  has(archetype: string): boolean {
+    return this.byArchetype.has(archetype);
+  }
+
+  /** The outline's programs, with `warmInto` set (the production switch's warm-up). */
+  outlineWarm(): Program[] {
+    return this.outline.warm();
+  }
+
+  /** Binds the target a pass's program draws into, for its first draw ahead of time (renderer.js warmProgram). */
+  bindScratch(): void {
+    this.outline.bindScratch();
   }
 
   get data(): Float32Array {

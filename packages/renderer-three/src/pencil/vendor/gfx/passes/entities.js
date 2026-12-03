@@ -22,6 +22,40 @@ export function registerArchetype(def) {
   return def;
 }
 
+// brushwild-online: a figure drawn only as meshes (issue 338: `def.meshOnly`, its model and clips loaded by
+// ../../../mesh-figures.ts) has no SDF of its own. Until its model is ready the entity pass marches this stand-in in its
+// place: a soft graphite smudge of the figure's size (`def.standIn`: { height, radius } in figure units, else from its
+// sphere), breathing a little, under the shadow every figure casts. A plain few steps: it is only seen for a moment.
+const standInOf = (def) => {
+  const lodR = def.lodR || def.boundR;
+  const h = def.standIn?.height ?? Math.min(def.boundY * 2, def.boundY + def.boundR);
+  const r = def.standIn?.radius ?? Math.min(lodR * 0.55, h * 0.6);
+  const f = (x) => x.toFixed(3);
+  return {
+    id: def.id,
+    boundY: def.boundY,
+    boundR: def.boundR,
+    steps: 24,
+    outline: 0.6,
+    again: 0,
+    glsl: glsl`
+void entPose() {}
+float entMap(vec3 p, out float mat) {
+  mat = 0.0;
+  float k = 1.0 + 0.03 * sin(uTime * 1.7 + eLook.x * 6.28);
+  vec3 q = p - vec3(0.0, ${f(h * 0.5)} * k, 0.0);
+  return sdEllipsoid(q, vec3(${f(r)}, ${f(h * 0.5)} * k, ${f(r * 0.85)})) * 0.9;
+}
+void entSurf(vec3 p, float mat, inout Surf s) {
+  s.albedo = mix(P_CHARCOAL, eColA, 0.35);
+  s.cover = 0.32 + 0.2 * vnoise(p.xy * 9.0 + eLook.x * 17.0);
+  s.soft = 1.0;
+  s.wrap = 0.6;
+}
+`,
+  };
+};
+
 // brushwild-online: the billboard is an octagon round the cone from the camera to the bounding sphere the fragment
 // shader marches (radius 1.1 boundR), in the plane square to that cone, instead of a camera-aligned square of half
 // size 1.22 boundR + 0.12. Every pixel the sphere covers is still covered, so the picture is the same, with about half
@@ -327,8 +361,9 @@ export class EntityPass {
   program(id) {
     let p = this.programs.get(id);
     if (!p) {
-      const def = ARCHETYPES.get(id);
-      if (!def) throw new Error(`Unknown archetype "${id}"`);
+      const own = ARCHETYPES.get(id);
+      if (!own) throw new Error(`Unknown archetype "${id}"`);
+      const def = own.meshOnly ? standInOf(own) : own;
       p = new Program(this.gl, 'entity:' + id, ENTITY_VS, entityFS(def),
         { OUTLINE_PX: '1.6', ENT_ONE_LOOP: oneLoopFor(this.oneLoop, def) ? 1 : 0 });
       p.def = def;

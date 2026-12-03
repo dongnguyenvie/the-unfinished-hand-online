@@ -393,6 +393,21 @@ export class MeshOutline {
       gl.vertexAttribDivisor(i, 1);
     }
     gl.bindVertexArray(null);
+    // Their first draws ahead of time go to the targets they draw into in a frame (the ink's: the entity target).
+    this.seedProgram.warmInto = () => this.bindFor('seed');
+    this.rowProgram.warmInto = () => this.bindFor('row');
+  }
+
+  private bindFor(which: 'ms' | 'seed' | 'row'): void {
+    if (!this.ms) this.makeScratch(SCRATCH_W, SCRATCH_H);
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, which === 'seed' ? this.seedFbo : which === 'row' ? this.rowFbo : this.ms);
+    gl.viewport(0, 0, this.sw, this.sh);
+  }
+
+  /** Binds the multisampled target the passes draw into, for a pass program's first draw ahead of time. */
+  bindScratch(): void {
+    this.bindFor('ms');
   }
 
   /** The programs, for their first draw ahead of time. */

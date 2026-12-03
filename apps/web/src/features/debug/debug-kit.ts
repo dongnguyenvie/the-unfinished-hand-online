@@ -4,7 +4,7 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type { MeshWorldState, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type { MeshFiguresInfo, MeshWorldState, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';
@@ -163,6 +163,11 @@ export interface DebugApi {
    * argument only its state: `off`, `loading`, `late`, `on` or `failed`.
    */
   meshWorld(on?: boolean): Promise<MeshWorldState>;
+  /**
+   * The figures' production switch (`?meshfigs=1`, mesh-figures.ts): whether it is on, and each archetype it took and
+   * where that is (`queued`, `loading`, `linking`, `late`, `on`, `failed`, `none`); null when the view has no switch.
+   */
+  meshFiguresInfo(): MeshFiguresInfo | null;
   /** The mesh terrain's state: its programs linked, the ground patches drawn last frame, static shadow builds; null when off. */
   meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null;
   /**
@@ -613,6 +618,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return ctx.view().meshWorldState;
     },
     meshTerrainInfo: () => ctx.view().meshTerrainInfo(),
+    meshFiguresInfo: () => ctx.view().meshFiguresInfo,
     screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {
       const h = hooks();

@@ -715,6 +715,17 @@ export class SpriteCache {
     this.pressure = 0;
   }
 
+  /**
+   * Forgets the cells of every figure of `archetype`: drawn another way from now on (raymarched to meshes, mesh-figures.ts),
+   * each is drawn again into a new cell on its next stage, so no figure keeps its old picture.
+   */
+  dropArchetype(archetype: string): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i] as Slot;
+      if (slot.owner && slot.owner.archetype === archetype) slot.cell = -1;
+    }
+  }
+
   /** The atlas's framebuffer (colour and aux), for the mesh outline's cells (baked/outline.ts); null when off. */
   get atlasFbo(): WebGLFramebuffer | null {
     return this.fbo;
