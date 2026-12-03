@@ -1,5 +1,18 @@
 # Decisions
 
+## Openings on the screen (2026-12-04)
+
+Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).
+
+- **A returning missile needed one event.** Avatar missiles are drawn from the cast alone, and a client cannot work out
+  when one turns, where it is then or where the caster stood: forks and a caster's own standing decide that. The server
+  says it once a turn, 22 bytes.
+- **The way back is a plain arrow.** The Bristlehog's quill, flown backwards, read at a glance as pointing the wrong way.
+- **The mark stands on the foe, not on the ground,** where the target ring, the rank rings and the telegraphs already lie.
+- **The signs hang beside the plate on a desktop and sit on the bar on a touch page:** upright there is no room beside
+  it, and under it is the quest tracker.
+- **Where a waiting missile lies is not drawn.** The server tells only the turn.
+
 ## Class branches, the Warden's mechanics as drawn (2026-12-04)
 
 Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.

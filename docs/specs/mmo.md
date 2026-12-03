@@ -2746,7 +2746,15 @@ For the Needle, the Wind-Bow and the Storm-Nib; parameters in
 - A returning missile stays in the missile pool while it waits.
 - **Wire:** bit 3 of the tally's counts byte (§15.14) says an openings block ends the section: `u8` (bit 7 a loaded shot, bits
   0–3 a count) and a wire id `u16` for each foe the owner could take an opening on, the nearest 8 within 24 m. 0 bytes
-  without either, at most 17.
+  without either, at most 17. Event kind 52 (`TurnedBack`, 22 bytes to whoever holds the caster) tells a returning
+  missile turning: `x, z` where, `a, b` where to, `value` the flight in ms, `other` the skill, `flags` the element.
+
+**What the player sees.** The block reaches the page as nine owner words (`ZONE_OWNER.OPENINGS`). Each foe in it wears a
+mustard seam held by three stitches at its middle, facing the camera, put again every frame like a rank ring. The plate
+shows their number beside the resource bar (on the bar itself on a touch page) and an arrow on the string while a shot
+is loaded; an avatar that reads no opening is sent none and sees nothing. A missile on its way back is drawn from the
+event as an arrow with its head first, which needs none of the skill's own art. Other players see a dash through a foe
+as any dash (interpolated) and a loaded shot as the shot it is.
 
 ### 15.17 Companion orders (issue 403)
 
