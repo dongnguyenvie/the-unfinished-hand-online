@@ -11,8 +11,7 @@ use crate::rpg::items::{ItemInstance, ROLL_MAX, RolledAspect};
 use crate::rpg::tree::build_tree;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::glyphs::Word;
-use crate::zone::systems::skills::CastRequest;
-use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, blast_flags, event_flags};
+use crate::zone::world::{ZoneEventKind, blast_flags, event_flags};
 
 /// Casts `key` from bar slot 1, with `others` in the slots after it.
 fn hero(key: &str, nodes: &[&str], others: &[&str]) -> Hero {
@@ -113,17 +112,15 @@ fn read(h: &mut Hero) {
 // Words
 
 #[test]
-fn a_word_takes_the_ink_of_the_last_basic() {
+fn words_cycle_night_fire_iron_past_the_basics() {
     let mut h = hero("write_word", &[], &["rubric", "nibstroke"]);
     cast(&mut h, 1, 5.0, 0.0);
-    // With no basic yet, the ink is Night.
-    assert_eq!(words(&h), [Word::Night]);
-    // Rubric is core now, not a basic, so it sets no ink: the Word takes the last basic's (Iron).
+    // The casts in between (a skill and a basic) do not turn the cycle back.
     cast(&mut h, 2, 5.0, 0.0);
     cast(&mut h, 1, 5.0, 2.0);
     cast(&mut h, 3, 1.5, 0.0);
     cast(&mut h, 1, 5.0, 4.0);
-    assert_eq!(words(&h), [Word::Night, Word::Night, Word::Iron]);
+    assert_eq!(words(&h), [Word::Night, Word::Fire, Word::Iron]);
 }
 
 #[test]
@@ -140,14 +137,15 @@ fn a_fourth_word_takes_the_place_of_the_first() {
 
 #[test]
 fn a_word_waits_to_be_read_and_each_ink_leaves_its_own_mark() {
-    for (basic, status) in [("inkflick", "vulnerable"), ("nibstroke", "stun")] {
-        let mut h = hero("write_word", &[], &["read_aloud", basic]);
-        if basic != "inkflick" {
-            cast(&mut h, 3, 1.5, 0.0);
+    // Words cycle Night, Fire, Iron: the third one written is Iron, so two decoys come first.
+    for (decoys, status) in [(0, "vulnerable"), (2, "stun")] {
+        let mut h = hero("write_word", &[], &["read_aloud"]);
+        for n in 0..decoys {
+            cast(&mut h, 1, 0.0, -6.0 - n as f32);
         }
         let m = post(&mut h, 5.0, 0.0);
         cast(&mut h, 1, 5.0, 0.0);
-        assert_eq!(blows(&mut h, m, 2.0), 0, "{basic}: nobody read it");
+        assert_eq!(blows(&mut h, m, 2.0), 0, "{status}: nobody read it");
         ink(&mut h, 50.0);
         assert!(h.cast_at(2, 0.0, 0.0));
         let mut seen = false;
@@ -156,19 +154,10 @@ fn a_word_waits_to_be_read_and_each_ink_leaves_its_own_mark() {
             hits += blows(&mut h, m, 0.05);
             seen |= h.foe_has(m, status);
         }
-        assert_eq!(hits, 1, "{basic}");
-        assert!(seen, "{basic} left no {status}");
+        assert_eq!(hits, 1, "{status}");
+        assert!(seen, "{status} was not left");
         assert!(words(&h).is_empty());
     }
-}
-
-#[test]
-fn a_fast_word_goes_off_underfoot() {
-    let mut h = hero("write_word", &["write_word:b"], &[]);
-    let m = post(&mut h, 5.0, 0.0);
-    assert!(h.cast_at(1, 5.0, 0.0));
-    assert_eq!(blows(&mut h, m, 1.0), 1);
-    assert!(words(&h).is_empty());
 }
 
 #[test]
@@ -212,9 +201,11 @@ fn blast_flags_seen(h: &mut Hero, seconds: f32) -> Vec<u8> {
 
 #[test]
 fn only_a_word_going_off_says_so_on_its_blast() {
-    let mut h = hero("write_word", &["write_word:b"], &[]);
+    let mut h = hero("write_word", &[], &["read_aloud"]);
     post(&mut h, 5.0, 0.0);
-    assert!(h.cast_at(1, 5.0, 0.0));
+    cast(&mut h, 1, 5.0, 0.0);
+    ink(&mut h, 60.0);
+    assert!(h.cast_at(2, 0.0, 0.0));
     assert_eq!(blast_flags_seen(&mut h, 1.0), [blast_flags::WORD]);
 
     // A finisher's Blot is a blast of the same hero, and not a Word.
@@ -234,30 +225,6 @@ fn dog_ear_leaves_a_night_word_on_the_way() {
     let g = h.w.skills.glyphs()[0];
     assert!(near((g.x, g.z), (94.0, 90.5), 0.3), "{} {}", g.x, g.z);
     assert!(!g.step);
-}
-
-#[test]
-fn a_word_on_an_annotated_foe_goes_off_twice() {
-    for (nodes, want) in [(&[] as &[&str], 1), (&["circle:b"], 2)] {
-        let mut h = hero("write_word", nodes, &["read_aloud", "circle"]);
-        let m = post(&mut h, 5.0, 0.0);
-        // Circle is thrown at a foe.
-        h.w.apply(&[ZoneCommand {
-            avatar: h.slot(),
-            kind: ZoneCommandKind::Cast(CastRequest {
-                slot: 3,
-                target: Some(m),
-                point: None,
-            }),
-        }]);
-        h.run(0.8);
-        assert!(h.foe_has(m, "marked"), "{nodes:?}");
-        assert_eq!(h.foe_has(m, "annotated"), want == 2, "{nodes:?}");
-        cast(&mut h, 1, 5.0, 0.0);
-        ink(&mut h, 50.0);
-        assert!(h.cast_at(2, 0.0, 0.0));
-        assert_eq!(blows(&mut h, m, 2.0), want, "{nodes:?}");
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -337,17 +304,6 @@ fn run_on_reads_the_last_word_once_more() {
 }
 
 #[test]
-fn scholiast_inks_the_marked_deeper() {
-    let mut h = page(&[]);
-    with_key(&mut h, "scholiast");
-    ink(&mut h, 60.0);
-    read(&mut h);
-    let wording = h.w.skills.blasts()[0].word.unwrap();
-    // Half again the 60 % the ink adds.
-    assert!(close(wording.marked_ink, 0.3), "{}", wording.marked_ink);
-}
-
-#[test]
 fn a_finisher_at_80_ink_leaves_a_blot() {
     for (key, slot) in [("strikethrough", 1), ("draft_sword", 1)] {
         for (held, want) in [(79.0, 0), (85.0, 1)] {
@@ -374,22 +330,21 @@ fn a_finisher_at_80_ink_leaves_a_blot() {
 
 #[test]
 fn palimpsest_writes_a_ring_and_reads_it_twice() {
-    for (nodes, want) in [(&[] as &[&str], 6), (&["palimpsest:b"], 10)] {
-        let mut h = hero("palimpsest", nodes, &[]);
-        assert!(h.cast_at(1, 0.0, 0.0));
-        assert_eq!(h.run(3.0), want, "{nodes:?}");
-        assert!(words(&h).is_empty());
-    }
-    // Fixative: its Words freeze.
-    let mut h = hero("palimpsest", &["palimpsest:a"], &[]);
-    let m = post(&mut h, 2.0, 0.0);
+    let mut h = hero("palimpsest", &[], &[]);
     assert!(h.cast_at(1, 0.0, 0.0));
-    let mut froze = false;
-    for _ in 0..60 {
-        h.run(0.05);
-        froze |= h.foe_has(m, "freeze");
-    }
-    assert!(froze);
+    assert_eq!(h.run(3.0), 6);
+    assert!(words(&h).is_empty());
+}
+
+#[test]
+fn layered_text_reads_each_word_three_times_and_needs_one() {
+    let mut h = hero("palimpsest", &["palimpsest:a"], &[]);
+    assert!(!h.cast_at(1, 0.0, 0.0), "no Word in reach");
+    let mut h = hero("write_word", &["palimpsest:a"], &["palimpsest"]);
+    cast(&mut h, 1, 3.0, 0.0);
+    assert!(h.cast_at(2, 0.0, 0.0));
+    assert_eq!(h.run(3.0), 3);
+    assert!(words(&h).is_empty());
 }
 
 // ---------------------------------------------------------------------------------------------

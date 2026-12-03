@@ -218,7 +218,8 @@ the dead foe's `status` to the foes nearest it. The stats `holdDecay` (the resou
 **Written Words** (the Glossator, #264, [classes.md §8](../docs/content/classes.md#8-glossator--chú-giải-sư); format
 34). An `inscribe` skill writes `count` glyphs, one at the aim (under the caster for a `self` skill), the rest on a ring
 of `scatter`. `word` names the ink (1 Night, 2 Fire, 3 Iron, 4 Binding); without it a glyph takes the ink of the
-caster's last basic attack, by its element, and each further one the next ink. A writer keeps `glyphs` of them (at most
+caster's last basic attack, by its element, and each further one the next ink. A `barrier` with `coefWord` writes one
+Word under the person it shields, with the same `word`. A writer keeps `glyphs` of them (at most
 8; past that the oldest goes) for `glyphLife` s; with `step` 1 a foe walking in sets one off once `arm` s have passed.
 A Word that goes off hits for `coefWord` in its element within `radius`, with its ink's numbers: Night `nightSlow`
 (`slowDur`) and `nightVuln`, Fire `fireBurn` (`burnDur`), Iron `ironStun`; Binding keeps the row's `root` and `vuln`.

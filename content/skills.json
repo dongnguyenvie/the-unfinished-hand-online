@@ -6866,16 +6866,18 @@
       "nightVuln": 3,
       "fireBurn": 0.5,
       "burnDur": 3,
-      "ironStun": 1.2
+      "ironStun": 1.2,
+      "wordCycle": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "write_word",
-            "key": "coefWord",
-            "op": "mul",
-            "value": 1.2
+            "key": "glyphLife",
+            "op": "add",
+            "value": 2
           }
         }
       ]
@@ -6886,9 +6888,25 @@
           {
             "param": {
               "skill": "write_word",
-              "key": "radius",
-              "op": "mul",
-              "value": 1.5
+              "key": "deepenReach",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "write_word",
+              "key": "deepenMore",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "write_word",
+              "key": "deepenMax",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -6898,9 +6916,122 @@
           {
             "param": {
               "skill": "write_word",
-              "key": "step",
+              "key": "leastLife",
               "op": "set",
-              "value": 1
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "write_word",
+              "key": "wordMend",
+              "op": "set",
+              "value": 0.44
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "word_mending",
+    "class": "glossator",
+    "branch": "blank_page",
+    "category": "core",
+    "tags": ["core", "area", "shadow"],
+    "element": "shadow",
+    "icon": "page",
+    "behavior": "inscribe",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 9,
+    "params": {
+      "cooldown": 6,
+      "fill": 12,
+      "castTime": 0.3,
+      "radius": 2.4,
+      "coefWord": 1.4,
+      "glyphs": 3,
+      "glyphLife": 20,
+      "arm": 0.3,
+      "word": 4,
+      "wordMend": 1,
+      "wordStrike": 0.6
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "word_mending",
+            "key": "wordMend",
+            "op": "mul",
+            "value": 1.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "warmRead",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "cooldown",
+              "op": "add",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "wordStrike",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "wordMend",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "mendPerFoe",
+              "op": "set",
+              "value": 0.015
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "mendPerFoeMax",
+              "op": "set",
+              "value": 0.06
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "mendReach",
+              "op": "set",
+              "value": 10
             }
           }
         ]
@@ -6989,6 +7120,7 @@
       "root": 2,
       "step": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -7536,6 +7668,7 @@
       "blotRadius": 2.4,
       "blotDur": 3
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -7576,6 +7709,136 @@
     ]
   },
   {
+    "id": "stet_other",
+    "class": "glossator",
+    "branch": "blank_page",
+    "category": "defensive",
+    "tags": ["defensive", "buff", "physical"],
+    "element": "physical",
+    "icon": "stet",
+    "behavior": "barrier",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 14,
+      "castTime": 0.25,
+      "duration": 6,
+      "pct": 0.18,
+      "leastLife": 12
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "stet_other",
+            "key": "pct",
+            "op": "mul",
+            "value": 1.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "coefWord",
+              "op": "set",
+              "value": 0.7
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "wordMend",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "wordStrike",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "glyphs",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "radius",
+              "op": "set",
+              "value": 2.4
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "glyphLife",
+              "op": "set",
+              "value": 20
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "arm",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "word",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "leastLife",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "echoReach",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "echoShare",
+              "op": "set",
+              "value": 0.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "palimpsest",
     "class": "glossator",
     "branch": "blank_page",
@@ -7606,16 +7869,19 @@
       "nightVuln": 3,
       "fireBurn": 0.5,
       "burnDur": 3,
-      "ironStun": 1.2
+      "ironStun": 1.2,
+      "wordMend": 1,
+      "wordCycle": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "palimpsest",
-            "key": "cooldown",
-            "op": "add",
-            "value": -12
+            "key": "fill",
+            "op": "set",
+            "value": 15
           }
         }
       ]
@@ -7626,9 +7892,33 @@
           {
             "param": {
               "skill": "palimpsest",
-              "key": "wordFreeze",
+              "key": "noWrite",
               "op": "set",
-              "value": 1.2
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "reads",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "readReach",
+              "op": "set",
+              "value": 10
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "readStep",
+              "op": "set",
+              "value": -0.2
             }
           }
         ]
@@ -7638,9 +7928,17 @@
           {
             "param": {
               "skill": "palimpsest",
-              "key": "count",
+              "key": "wordCleanse",
               "op": "set",
-              "value": 5
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "wordStrike",
+              "op": "set",
+              "value": 0.7
             }
           }
         ]

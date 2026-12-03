@@ -3198,7 +3198,8 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     if ctx.val(k.coef_word) > 0.0 {
         let t_mv = w.avatars.mv[target];
-        let word = w.skills.avatars[a].last_word;
+        // A fixed `word` (Margin Note: the plain Word of Mending) wins over the last basic's ink.
+        let word = Word::named(ctx.val(k.word)).unwrap_or(w.skills.avatars[a].last_word);
         glyphs::write(w, ctx, t_mv.x, t_mv.z, word);
     }
     let echo_reach = ctx.val(k.echo_reach);

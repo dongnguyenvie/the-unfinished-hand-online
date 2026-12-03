@@ -462,11 +462,15 @@
     "icon": "ring",
     "effects": [
       {
-        "param": {
-          "skill": "read_aloud",
-          "key": "markedInk",
-          "op": "set",
-          "value": 0.5
+        "stat": {
+          "stat": "fullWords",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "readReach",
+          "value": 10
         }
       }
     ]

@@ -39,6 +39,8 @@ export const PCT_PARAMS = new Set([
   'coefWave',
   'less',
   'soakMax',
+  'wordMend',
+  'wordStrike',
 ]);
 
 /** Shares so small that a whole percent would hide them (per point of a resource). */

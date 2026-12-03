@@ -1392,6 +1392,22 @@ fn glossator_write_word_waits_to_be_read() {
 }
 
 #[test]
+fn glossator_word_mending_waits_to_be_read() {
+    let mut t = Arena::new("word_mending");
+    let log = t.cast_and_run(None, 7.0, 0.0, 0.8);
+    assert_eq!(log.blasts, 0);
+    assert_eq!(t.w.skills().glyphs().len(), 1);
+}
+
+#[test]
+fn glossator_stet_other_shields_the_caster_when_alone() {
+    let mut t = Arena::new("stet_other");
+    t.cast_and_run(None, 0.0, 0.0, 0.5);
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+    assert!(t.cooldown("stet_other") > 12.0);
+}
+
+#[test]
 fn glossator_read_aloud_needs_something_written() {
     let mut t = Arena::new("read_aloud");
     t.cast(None, 1.0, 0.0);

@@ -41,7 +41,7 @@ pub struct Plan {
     pub passive: &'static str,
 }
 
-pub const PLANS: [Plan; 8] = [
+pub const PLANS: [Plan; 9] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -141,18 +141,33 @@ pub const PLANS: [Plan; 8] = [
         passive: "full_page",
     },
     Plan {
-        name: "glossator",
+        name: "glossator: red_pen",
         class: "glossator",
-        branch: "",
+        branch: "red_pen",
+        bar: [
+            "nibstroke",
+            "rubric",
+            "circle",
+            "strikethrough",
+            "hand_back",
+            "redline",
+        ],
+        rotation: &[3, 1, 2, 4, 5, 0],
+        passive: "",
+    },
+    Plan {
+        name: "glossator: blank_page",
+        class: "glossator",
+        branch: "blank_page",
         bar: [
             "inkflick",
-            "strikethrough",
-            "blot",
-            "redline",
             "write_word",
             "read_aloud",
+            "word_mending",
+            "strikethrough",
+            "footnote",
         ],
-        rotation: &[5, 2, 1, 3, 4, 0],
+        rotation: &[2, 1, 3, 4, 0],
         passive: "",
     },
 ];
@@ -422,6 +437,11 @@ pub fn pick(
             .map_or(0, |e| u32::from(e.count))
     };
     let mine = owed(foe.debtor());
+    // The corrections on the foe, a bit each.
+    let marks = w
+        .tally(a)
+        .find(|e| e.who == foe.debtor())
+        .map_or(0, |e| e.kinds);
     let (mv, at) = (w.avatars().mv[ai], foe.pos(w));
     let far = sqrt(len2(at.0 - mv.x, at.1 - mv.z));
     if let Some(since) = &mut mind.brace {
@@ -487,6 +507,16 @@ pub fn pick(
                     .count()
                     >= PAGE
             }
+            // Struck through when the set is full; at a pack, two are enough.
+            "strikethrough" if plan.branch == "red_pen" => {
+                marks == 7 || (mind.pack && marks.count_ones() >= 2)
+            }
+            // A correction the foe has is worth writing again only where others stand near.
+            "rubric" => marks & 2 == 0 || foes >= 3,
+            "circle" => marks & 4 == 0 || foes >= 3,
+            "hand_back" => marks != 7,
+            // The words come first: the line takes the ink only when no page is being filled.
+            "strikethrough" if plan.branch == "blank_page" => resource >= 90.0,
             // Debt is collected when it is worth it, and the dash when half of it makes it come back.
             "reaping" => mind.pack || mine >= 8,
             "call_in" => mine >= 9 || far > 3.0,

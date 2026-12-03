@@ -82,7 +82,7 @@ impl Word {
     }
 
     /// The `word` parameter: 1 to 4 name a Word, anything else is the ink of the last basic.
-    fn named(value: f32) -> Option<Self> {
+    pub(crate) fn named(value: f32) -> Option<Self> {
         match value.round() as i32 {
             1 => Some(Self::Night),
             2 => Some(Self::Fire),

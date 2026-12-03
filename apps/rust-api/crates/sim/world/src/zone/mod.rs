@@ -7,6 +7,9 @@ mod alloc_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod ally_effect_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod blank_page_tests;
+#[cfg(test)]
 mod branch_mechanic_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

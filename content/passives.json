@@ -1227,6 +1227,40 @@
     "icon": "flask"
   },
   {
+    "id": "blank_soak",
+    "class": "glossator",
+    "branch": "blank_page",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "drySoak",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "page"
+  },
+  {
+    "id": "blank_calm",
+    "class": "glossator",
+    "branch": "blank_page",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "stet_other",
+          "key": "cooldown",
+          "op": "add",
+          "value": -1.5
+        }
+      }
+    ],
+    "icon": "stet"
+  },
+  {
     "id": "hardnib",
     "class": "glossator",
     "cluster": "core",

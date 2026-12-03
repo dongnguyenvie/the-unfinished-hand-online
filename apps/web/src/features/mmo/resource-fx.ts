@@ -80,8 +80,6 @@ const NIGHT = 0;
 const BINDING = 3;
 const INK_HAND = [0, 1, 2, 0] as const;
 const INK_COLOR = [FX_COLORS.INDIGO, FX_COLORS.RED, FX_COLORS.ASH, FX_COLORS.INDIGO] as const;
-/** The ink each basic primes for the next Word. */
-const PRIMES: Record<string, number> = { inkflick: NIGHT, rubric: 1, nibstroke: 2 };
 /** Seconds a Word that was read waits for its blast. */
 const READ_WAIT = 4;
 /** Seconds after a Palimpsest's release until its first reading (its `delay`). */
@@ -121,7 +119,8 @@ export class ResourceFx {
   /** Wet Ink in `INK_STEPS`, the next drop, and the ink the next Word is written in. */
   private wet = 0;
   private dripAt = 0;
-  private primed = NIGHT;
+  /** The ink the next written Word takes: Night, Fire and Iron in turn. */
+  private turn = NIGHT;
   private readonly inked = new WordPage();
   private readonly words: readonly Word[] = this.inked.words;
   private written = 0;
@@ -141,7 +140,7 @@ export class ResourceFx {
   /** A new place: nothing written or running there is left. */
   reset(): void {
     this.inked.clear();
-    this.primed = NIGHT;
+    this.turn = NIGHT;
     this.steadyTo = 0;
     this.clockedTo = 0;
     this.full = true;
@@ -176,13 +175,14 @@ export class ResourceFx {
   }
 
   private inkCast(skill: string, fork: number, c: SkillCastFx, floor: FxGround): void {
-    const primed = PRIMES[skill];
-    if (primed !== undefined) this.primed = primed;
     const from = this.now + c.delay;
     this.inked.begin(from);
     const facing = Math.atan2(c.az - c.z, c.ax - c.x);
     if (skill === 'write_word') {
-      this.write(floor, c.ax, c.az, this.primed, fork === 1 ? 1.3 : 0.9, fork === 2, from, 20, 3);
+      this.write(floor, c.ax, c.az, this.turn, 0.9, false, from, 20, 3);
+      this.turn = (this.turn + 1) % BINDING;
+    } else if (skill === 'word_mending') {
+      this.write(floor, c.ax, c.az, BINDING, 1, false, from, 20, 3);
     } else if (skill === 'footnote') {
       // Ibid. writes two, on a ring about the writer.
       this.ring(floor, c, facing, fork === 1 ? 2 : 1, fork === 1 ? 1.6 : 0, BINDING, 0.8, true, from, 25, 3);
@@ -192,9 +192,9 @@ export class ResourceFx {
       const z = c.z + Math.sin(facing) * 3.5;
       this.write(floor, x, z, NIGHT, 0.7, false, from, 20, 3);
     } else if (skill === 'palimpsest') {
-      // It writes, then reads the whole page twice.
-      this.ring(floor, c, facing, fork === 2 ? 5 : 3, 2, this.primed, 0.7, false, from, 20, WORDS);
-      this.read(2, from + PALIMPSEST_READ, false);
+      // It writes three, then reads the whole page twice; Layered Text writes none and reads three times.
+      if (fork !== 1) this.ring(floor, c, facing, 3, 2, this.turn, 0.7, false, from, 20, WORDS);
+      this.read(fork === 1 ? 3 : 2, from + PALIMPSEST_READ, false);
     } else if (skill === 'read_aloud') {
       // Echoing Voice: the page stays for one more reading.
       this.read(1, from, fork === 2);
