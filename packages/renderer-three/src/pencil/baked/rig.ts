@@ -26,6 +26,11 @@ export interface RigPart {
   voxel?: number;
   /** A factor on the simplifier's error (default 1): a part whose materials change along thin triangles keeps more of them. */
   error?: number;
+  /**
+   * A shape the rest pose does not show (a ball the figure rolls up into, a raised row of quills): baked with the pose
+   * globals the rig's `void partRest(int part)` sets after the rest pose's `entPose()`; its rest frame is taken there.
+   */
+  rest?: boolean;
 }
 
 export interface Rig {
@@ -43,6 +48,8 @@ export interface Rig {
   moves: string;
   /** What stays at its rest shape (not rigid, or not worth a part), '' when nothing. */
   still: string;
+  /** Check poses of the archetype's own moves, after `POSES`. */
+  poses?: readonly RigPose[];
 }
 
 /** The poses the bake checks a rig against (`ePose` = walk phase, action, action progress, move; and `uTime`). */
@@ -61,6 +68,9 @@ export const POSES: readonly RigPose[] = [
   { name: 'hurt', pose: [0.6, 3, 0.4, 0], time: 0.7 },
   { name: 'lunge', pose: [0.6, 4, 0.5, 0], time: 0.2 },
 ];
+
+/** The poses the bake checks a rig against: `POSES` and the rig's own. */
+export const posesOf = (rig: Rig | null): readonly RigPose[] => (rig?.poses ? [...POSES, ...rig.poses] : POSES);
 
 /**
  * GLSL helpers for rigs. `m*` are the matrices `M` with `M * v` = v with a pair of its components turned by
