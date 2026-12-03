@@ -253,7 +253,7 @@ foe that has the status keeps the stronger of the two.
 **On players** (format 40, [mmo.md §15.13](../docs/specs/mmo.md)): a skill is damage only on another player, until its
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
-`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
+`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions but for a ram).
 `pvp.json` is `{ dot, payout, halve_healing, pet }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
