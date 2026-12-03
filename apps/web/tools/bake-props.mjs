@@ -60,6 +60,9 @@ const SETTINGS = {
   openError: 0.12,
   // A kind whose surface is rich in small ripples gets the levels' error times this (the willow's canopy is 2 to 3 times any other kind's triangles at the same error).
   lodScale: { willow: 2.4 },
+  // Kinds of thin parts: their coarser levels take this share of the error, or the stems and twigs are simplified away.
+  thin: ['reeds', 'deadtree', 'palm', 'lamp', 'torch', 'fence', 'scarecrow', 'signpost'],
+  thinScale: 0.4,
   // Shells smaller than this many voxels across are dropped before the simplifier (specks of the noisy fields).
   minIsland: 2.5,
   // Seeds of the kinds whose shape depends on the seed (two or more uses in the SDF, not in the sway); the others bake one.
@@ -74,7 +77,10 @@ const FLOOR = 0.5;
 
 /** The levels' simplifier errors for a kind (prop units): also what the game picks a level by. */
 const errorsOf = (id, size) =>
-  SETTINGS.lod.map((s, i) => Math.max(s * size * (SETTINGS.lodScale[id] ?? 1), SETTINGS.lodMin[i]));
+  SETTINGS.lod.map((s, i) => {
+    const error = Math.max(s * size * (SETTINGS.lodScale[id] ?? 1), SETTINGS.lodMin[i]);
+    return i > 0 && SETTINGS.thin.includes(id) ? Math.max(error * SETTINGS.thinScale, SETTINGS.lodMin[0]) : error;
+  });
 
 /** The longest side of the box round `positions`. */
 const side = (positions) => {

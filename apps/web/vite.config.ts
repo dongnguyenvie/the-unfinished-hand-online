@@ -44,12 +44,7 @@ export default defineConfig(({ mode }) => {
   return {
     // The site's pages (`/`, `/about/`, `/vi/`, ...) are written by this plugin; the game is `/play/`.
     // `/play/` paints its first-load screen before any bundle (src/app/boot-loader).
-    plugins: [
-      sitePages(origin),
-      bootLoader(),
-      versionJson(),
-      dropDebugModels(debug),
-    ],
+    plugins: [sitePages(origin), bootLoader(), versionJson(), dropDebugModels(debug)],
     server: { headers },
     preview: { headers },
     worker: { format: 'es' },
