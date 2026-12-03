@@ -6,7 +6,7 @@ import type { PencilFx } from './pencil-fx';
 import type { Vec3 } from './pencil-types';
 import { registerFx } from './vendor/gfx/passes/fx.js';
 
-export const QUILL_FX = ['quill', 'scratch', 'scrap', 'dizzy'] as const;
+export const QUILL_FX = ['quill', 'scratch', 'scrap', 'dizzy', 'homing'] as const;
 
 // A needle along uv.y, its point at +1: a pale shaft with an ink outline, banded in the quill's own colour.
 registerFx(
@@ -24,6 +24,24 @@ vec4 fx_quill(vec2 uv, float life, float seed, vec4 col) {
   vec3 c = mix(FX_PAPER, col.rgb, band);
   c = mix(c, FX_INK * 0.6, step(0.8, y));
   return over(mark(FX_INK * 0.7, rim), mark(c, fill)) * (1.0 - life) * min(col.a, 1.0);
+}`,
+);
+
+// An arrow along uv.y with its head at +1 and two pairs of vanes at the tail: a missile on its way back to its caster,
+// which must not be read the wrong way round.
+registerFx(
+  'homing',
+  `
+vec4 fx_homing(vec2 uv, float life, float seed, vec4 col) {
+  float ax = abs(uv.x);
+  float shaft = max(ax - 0.13, max(uv.y - 0.55, -0.9 - uv.y));
+  float head = max(ax - (1.0 - uv.y) * 2.1, 0.45 - uv.y);
+  float vane = min(abs(uv.y + 0.66 + ax * 0.22), abs(uv.y + 0.88 + ax * 0.22)) - 0.045;
+  vane = max(vane, ax - 0.85);
+  float d = min(shaft, min(head, vane));
+  vec4 c = mark(FX_PAPER, body(d - 0.16) * 0.8);
+  c = over(mark(col.rgb * 0.8, body(d)), c);
+  return c * step(abs(uv.y), 0.99) * min(col.a, 1.0);
 }`,
 );
 
@@ -91,8 +109,9 @@ vec4 fx_dizzy(vec2 uv, float life, float seed, vec4 col) {
 
 /** Quills alive at once. One more takes the place of the oldest. */
 export const QUILL_MAX = 192;
-/** A quill's half length over its half width. */
+/** A quill's half length over its half width, and an arrow's on its way back. */
 const SLIM = 9;
+const HOMING_SLIM = 4;
 /** How steeply a stuck quill stands (rad, its point down), and how much of it is in the ground. */
 const STUCK = -0.95;
 const SUNK = 0.6;
@@ -116,6 +135,8 @@ interface Quill {
   size: number;
   color: Vec3;
   seed: number;
+  /** An arrow on its way back, not a quill. */
+  homing: boolean;
 }
 
 const NO_COLOR: Vec3 = [1, 1, 1];
@@ -143,13 +164,14 @@ export class QuillBook {
         size: 0,
         color: NO_COLOR,
         seed: 0,
+        homing: false,
       });
     }
   }
 
   /**
    * Throws a quill of half length `size` from (x0, y0, z0): its point is in the ground at (x1, y1, z1) after `fly`
-   * seconds, over an arc `arc` high, and it stands there for `stay` seconds.
+   * seconds, over an arc `arc` high, and it stands there for `stay` seconds (0: it is gone as it arrives).
    */
   shoot(
     x0: number,
@@ -181,6 +203,27 @@ export class QuillBook {
     q.size = size;
     q.color = color;
     q.seed = Math.random();
+    q.homing = false;
+  }
+
+  /**
+   * A missile on its way back (mmo.md §15.16): an arrow of half length `size` flies level from (x0, y0, z0), its head
+   * first, and is gone as it reaches (x1, y1, z1) `fly` seconds later.
+   */
+  homeward(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    fly: number,
+    size: number,
+    color: Vec3,
+  ): void {
+    const at = this.next;
+    this.shoot(x0, y0, z0, x1, y1, z1, fly, 0, 0, size, color);
+    (this.all[at] as Quill).homing = true;
   }
 
   step(dt: number): void {
@@ -213,14 +256,16 @@ export class QuillBook {
       }
       const c = Math.cos(pitch) * back;
       const tipY = q.y0 + (q.y1 - q.y0) * k + q.arc * 4 * k * (1 - k);
-      const fade = Math.max(0, 1 - (q.life - q.t) / FADE);
+      // One with no stay is caught as it arrives: it never fades on the way.
+      const fade = q.life > q.fly ? Math.max(0, 1 - (q.life - q.t) / FADE) : 0;
+      const slim = q.homing ? HOMING_SLIM : SLIM;
       fx.along(
-        'quill',
+        q.homing ? 'homing' : 'quill',
         q.x0 + dx * k - Math.sin(q.yaw) * c,
         tipY - Math.sin(pitch) * back,
         q.z0 + dz * k - Math.cos(q.yaw) * c,
-        q.size / SLIM,
-        SLIM,
+        q.size / slim,
+        slim,
         q.yaw,
         pitch,
         q.color,

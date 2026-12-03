@@ -26,6 +26,7 @@ export {
   TALLIES_ON,
   TALLY_SLOTS,
   ZONE_OWNER,
+  OPENINGS_SEEN,
   ZONE_QUEST_WORDS,
   createZoneChunkOut,
   loadSimWasm,

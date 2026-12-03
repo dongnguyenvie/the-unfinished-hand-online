@@ -70,6 +70,7 @@ import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
 import { ResourceBar } from './resource-bar';
+import { OpeningSigns } from './opening-signs';
 import { ResourceFx } from './resource-fx';
 import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
@@ -202,6 +203,11 @@ const ZEV_RECALL = 48;
 const ZEV_DOOR_WAIT = 49;
 /** A mark of an avatar lies on the ground, or is gone (`placed`, branch-fx.ts). */
 const ZEV_PLACED = 50;
+/** A returning missile turned (`ZoneEventKind::TurnedBack`): from the event's place to `a, b` in `value` ms. */
+const ZEV_TURNED_BACK = 52;
+/** The half length of the drawn missile on its way back (m), and its height over the ground, an event's own. */
+const BACK_HALF = 0.65;
+const BACK_UP = 1.1;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -693,12 +699,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       plates.float(null, x, y, z, t('zone.float.collected', { n }), n >= 5 ? 'crit debt' : 'debt'),
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
-  view.heldMarks = {
+  const openings = new OpeningSigns(view, slots, {
     draw: (fx, hero, time) => {
       resourceFx.draw(fx, hero, time);
       branchFx.draw(hero, time);
     },
-  };
+  });
+  view.heldMarks = openings;
   const petsSeen = new PetSightings(slots, slotValues);
   view.fx.casts.companions = petsSeen.collect;
   /** Which avatar slots are the player's party: their casts are drawn in full however far (skill-effects.md §6.3). */
@@ -923,6 +930,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     slotCosts(res);
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
+    openings.owner(w);
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
@@ -1068,6 +1076,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
+      } else if (kind === ZEV_TURNED_BACK) {
+        // Drawn as an arrow that points the way it flies and is gone as it arrives.
+        const to = view.world.surface(a, b) + BACK_UP;
+        view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
@@ -2635,6 +2647,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         npcs: entities().filter((e) => e.kind === 'npc'),
         drops: entities().filter((e) => e.kind === 'drop'),
         walk: walk.debugState(),
+        openings: openings.marked(),
+        loadedShot: hud.resLoaded.peek(),
       }),
     };
   };
@@ -2688,6 +2702,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       ownId = 0;
       resourceFx.reset();
       branchFx.reset();
+      openings.reset();
       targetSlot = -1;
       lostTold = false;
       fresh = true;

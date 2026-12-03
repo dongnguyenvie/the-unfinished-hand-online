@@ -64,6 +64,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'hud.gold': 'Vàng',
   'hud.health': 'Máu',
   'hud.mana': 'Năng lượng',
+  'hud.openings': 'Số kẻ đang Lộ Điểm Yếu mà bạn đánh được ngay',
+  'hud.shotLoaded': 'Đã nạp sẵn một phát Vững Tay',
   'hud.resource.pool': '{name}: kỹ năng tiêu hao',
   'hud.resource.fill': '{name}: dùng kỹ năng để tích, vài kỹ năng sẽ tiêu hết',
   'hud.resource.near': '{name} sắp đầy: chạm đỉnh là {status}',

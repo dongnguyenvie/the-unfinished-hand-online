@@ -430,7 +430,27 @@ fn a_returning_missile_flies_back_to_where_the_caster_is_then() {
     assert!(close(life(&h, way_back), 1.0e6));
     assert_eq!(h.w.skills.shots().len(), 1, "it waits");
     teleport(&mut h, 0.0, 8.0);
-    h.run(1.5);
+    // A client is told where it turned, where it flies to and for how long.
+    let mut turned = None;
+    for _ in 0..30 {
+        h.at_full_life();
+        h.w.tick();
+        turned = turned.or(h
+            .w
+            .events()
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::TurnedBack)
+            .copied());
+    }
+    let e = turned.expect("it turned");
+    assert_eq!(e.actor, h.slot());
+    assert!(e.x > AT.0 + 8.0 && close(e.a, AT.0) && close(e.b, AT.1 + 8.0));
+    let way = rb_sim_math::sqrt(rb_sim_math::len2(e.x - e.a, e.z - e.b));
+    assert!(
+        (e.value as f32 / 1000.0 - way / 20.0).abs() < 0.01,
+        "{}",
+        e.value
+    );
     assert!(life(&h, way_back) < 1.0e6, "on the way to the caster");
     assert!(h.w.skills.shots().is_empty(), "it arrived");
 }
