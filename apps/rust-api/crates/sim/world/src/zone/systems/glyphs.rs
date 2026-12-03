@@ -16,7 +16,7 @@ use crate::rpg::items::ResolvedTriggerAction;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::behaviors::{self, Blast, Partner};
 use crate::zone::systems::skills::{self, CastCtx};
-use crate::zone::systems::{combat, pets, pvp};
+use crate::zone::systems::{combat, pets, pvp, riders};
 use crate::zone::world::{ZoneWorld, blast_flags};
 
 /// Glyphs on the ground of one zone.
@@ -379,7 +379,12 @@ pub(crate) fn land(w: &mut ZoneWorld, blast: &Blast, wording: Wording) {
     for b in 0..w.avatars.used.len() {
         if behaviors::avatar_near(w, a, b, blast.x, blast.z, blast.r) {
             let base = combat::weapon_roll(w, a) * coef;
-            pvp::hit_avatar(w, a, b, base, element, &tags, ctx.more, ctx.crit);
+            let landed = pvp::hit_avatar(w, a, b, base, element, &tags, ctx.more, ctx.crit);
+            if let Some(amount) = landed
+                && riders::on(w, &ctx)
+            {
+                riders::struck(w, &ctx, b, amount);
+            }
         }
     }
     for p in 0..w.pets.list.len() {

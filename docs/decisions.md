@@ -1,5 +1,25 @@
 # Decisions
 
+## Player riders: a skill may put capped statuses on players (2026-12-03)
+
+Part of issue 403, for the class branches. The rules are [mmo.md §15.13](specs/mmo.md). Nothing shipped uses them yet.
+
+- **One field, off by default:** `players` on a skill. Without it a hit on a player is damage only, and a dash, trap or mark does not see
+  players.
+- **The caps are code, the scales data.** 30 % slow, 0.6 s hold and 8 s immunity are constants of `riders.rs`, so no row can pass them.
+  The shares of damage over time and payouts and the healing switch are `content/pvp.json` (0.5, 0.5, off). **The two shares are first
+  guesses**; the PvP table of the balance step sets them.
+- **A shut gate ends a status; it does not pause it.** Pausing would let a bleed go on after a visit to town or a death. A direct hit has
+  no such memory either. So a source that dies or logs out does not kill afterwards.
+- **The immunity is a timer, not a status**, so it costs none of the eight slots.
+- **Own entries per source** for marks and damage over time. Merged, a weak burn would have taken the credit for a monster's strong one,
+  and PK points with it.
+- **A debuff with stats of its own is refused on players**: its numbers would go round the caps. A freeze too; a frost branch uses `stun`.
+- **Traps ask for players only when they opted in.** An armed one walks the avatars each tick, distance first, as a missile does. No
+  shipped trap does.
+- **Fixed on the way:** the PvP step cleared the tick's kills after the blows had landed, so the room never saw one and no `pk_kills` row was
+  written. The list is now cleared as the tick starts. PK points, flags and penalties were right before.
+
 ## Common stand-ins for the monsters that are only meshes (2026-12-03)
 
 Part of issue 400. With the figures as meshes off (iPhones and iPads, `?meshfigs=0`) the ten `def.meshOnly` monsters were still meshes. Now a

@@ -29,6 +29,7 @@ pub(crate) mod quarry;
 pub mod quests;
 pub mod resource;
 pub mod respawn;
+pub mod riders;
 pub mod rift;
 pub mod skills;
 pub mod spawner;

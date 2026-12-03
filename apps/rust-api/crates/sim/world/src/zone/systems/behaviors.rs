@@ -20,7 +20,9 @@ use crate::zone::systems::skills::{
     Aim, CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, ROLLBACK_MIN, Reflect,
     SkillKeys, Undying, dir_from_yaw, foe, ticks,
 };
-use crate::zone::systems::{combat, monster_ref_live, pets, pvp, quarry, resource, skills, status};
+use crate::zone::systems::{
+    combat, monster_ref_live, pets, pvp, quarry, resource, riders, skills, status,
+};
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
     MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags,
@@ -125,6 +127,8 @@ pub(crate) struct Dash {
     /// A leap lands with a blow and does not hit on the way.
     leap: bool,
     hit: MonsterSet,
+    /// Avatars it already hit (a skill with `players`), by slot bit.
+    hit_av: u128,
     /// Units run since the last patch of the movement trail.
     run: f32,
 }
@@ -141,6 +145,7 @@ impl Dash {
             ctx: None,
             leap: false,
             hit: MonsterSet::EMPTY,
+            hit_av: 0,
             run: 0.0,
         }
     }
@@ -180,6 +185,9 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
     if let Some(ctx) = dash.ctx
         && !dash.leap
     {
+        if riders::on(w, &ctx) {
+            dash_players(w, &ctx, &mut dash.hit_av, from, to);
+        }
         lay_trail(w, &ctx, &mut dash.run, from, to);
     }
     if over {
@@ -195,6 +203,29 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
         w.skills.avatars[a].dash = Some(dash);
     }
     true
+}
+
+/// The players a dash runs into on `from → to`, each once (a skill with `players`): its blow and
+/// its statuses. They are not carried.
+fn dash_players(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    struck: &mut u128,
+    from: (f32, f32),
+    to: (f32, f32),
+) {
+    let a = usize::from(ctx.owner);
+    let reach = ctx.or(w.skills.keys.width, 1.2) + AVATAR_RADIUS;
+    for b in 0..w.avatars.used.len().min(128) {
+        if b == a || *struck & (1 << b) != 0 || !w.avatars.used[b] || w.avatars.life[b].dead {
+            continue;
+        }
+        let p = w.avatars.mv[b];
+        if segment_distance2(from, to, (p.x, p.z)) < reach * reach && pvp::can_damage(w, a, b) {
+            *struck |= 1 << b;
+            hit_player(w, ctx, b, w.skills.keys.coef, 1.0, false);
+        }
+    }
 }
 
 /// Foes the dash struck move with it by `(dx, dz)` (`carry`). What cannot be knocked back
@@ -742,7 +773,7 @@ fn hit_around(
     }
     for b in 0..w.avatars.used.len() {
         if avatar_near(w, ctx.owner as usize, b, x, z, r) {
-            hit_player(w, ctx, b, coef, mult);
+            hit_player(w, ctx, b, coef, mult, false);
         }
     }
     for p in 0..w.pets.list.len() {
@@ -780,8 +811,9 @@ pub(crate) fn avatar_near(w: &ZoneWorld, a: usize, b: usize, x: f32, z: f32, r: 
     len2(mv.x - x, mv.z - z) < reach * reach && pvp::can_damage(w, a, b)
 }
 
-/// One hit of a cast on avatar `b` (PvP, P27): damage only, no statuses, knock or triggers.
-fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f32) {
+/// One hit of a cast on avatar `b` (PvP, P27): damage only, no knock or triggers. A skill with
+/// `players` leaves its statuses too ([`riders`]), without damage as well; not when `plain`.
+fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f32, plain: bool) {
     let a = ctx.owner as usize;
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
@@ -789,7 +821,15 @@ fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f
     let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
     let tags = cast_tags(def, ctx.element, &mut tags);
-    pvp::hit_avatar(w, a, b, base, ctx.element, tags, ctx.more, ctx.crit);
+    let landed = pvp::hit_avatar(w, a, b, base, ctx.element, tags, ctx.more, ctx.crit);
+    if !def.players || plain {
+        return;
+    }
+    if let Some(amount) = landed {
+        riders::struck(w, ctx, b, amount);
+    } else if base <= 0.0 {
+        riders::leave(w, a, b, &ctx.params, 0.0);
+    }
 }
 
 /// A Blast event with `flags` ([`crate::zone::world::blast_flags`]): a blow of the caster's that
@@ -1476,7 +1516,7 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
             return;
         };
         struck |= 1 << b;
-        hit_player(w, ctx, b, k.coef, mult);
+        hit_player(w, ctx, b, k.coef, mult, false);
     }
 }
 
@@ -1711,7 +1751,7 @@ fn column_strike(w: &mut ZoneWorld, ctx: &CastCtx, length: f32, mult: f32) {
             && in_line(p.x, p.z, AVATAR_RADIUS)
             && pvp::can_damage(w, a, b)
         {
-            hit_player(w, ctx, b, k.coef, mult);
+            hit_player(w, ctx, b, k.coef, mult, false);
         }
     }
     for q in 0..w.pets.companion_base() {
@@ -2063,12 +2103,23 @@ fn area_tick(w: &mut ZoneWorld, area: &mut Area) {
             status::apply_monster(w, m, id, 1.5, potency, 1, Some(ctx.owner));
         }
     }
-    if area.damage {
+    let burns = area.element == Element::Fire && !own;
+    if area.damage || (def.players && (area.slow != 0.0 || burns)) {
         for b in 0..w.avatars.used.len() {
-            if avatar_near(w, a, b, area.x, area.z, area.r) {
+            if !avatar_near(w, a, b, area.x, area.z, area.r) {
+                continue;
+            }
+            if area.damage {
                 let inner = eye > 0.0 && avatar_near(w, a, b, area.x, area.z, eye);
                 let cast = if inner { &centre } else { &ctx };
-                hit_player(w, cast, b, coef, 1.0);
+                hit_player(w, cast, b, coef, 1.0, !own);
+            }
+            if def.players && area.slow != 0.0 {
+                riders::afflict(w, a, b, w.keys.s.slow, 0.6, area.slow, 1);
+            }
+            if def.players && burns {
+                let potency = w.avatars.build[a].derived.weapon.max * 0.3;
+                riders::afflict(w, a, b, w.keys.s.burn, 1.5, potency, 1);
             }
         }
     }
@@ -2320,6 +2371,7 @@ fn leap(w: &mut ZoneWorld, ctx: &CastCtx) {
         ctx: Some(*ctx),
         leap: true,
         hit: MonsterSet::EMPTY,
+        hit_av: 0,
         run: 0.0,
     });
     let life = &mut w.avatars.life[a];
@@ -2576,7 +2628,7 @@ fn taunted_by(w: &ZoneWorld, m: usize, a: u16) -> bool {
 fn rewind_life(w: &mut ZoneWorld, a: usize, seconds: f32) {
     let window = ticks(w, seconds);
     let lost = w.skills.rewind[a].take(w.tick, window);
-    let heal_mul = w.endgame.heal_mul;
+    let heal_mul = w.endgame.heal_mul * pvp::heal_share(w, a);
     let l = &mut w.avatars.life[a];
     l.hp = l.max_hp.min(l.hp + lost * heal_mul);
 }
@@ -2713,6 +2765,22 @@ fn spring_trap(w: &mut ZoneWorld, t: &Trap) {
     let caught = closest(w, ctx.owner, t.x, t.z, |w, m, _| {
         near(w, ctx.owner, m, t.x, t.z, spring_reach(t))
     });
+    let a = usize::from(ctx.owner);
+    if riders::on(w, &ctx)
+        && let Some((b, d2)) = riders::nearest(w, a, t.x, t.z, spring_reach(t))
+        && caught.is_none_or(|m| {
+            let p = &w.monsters.pos[m];
+            d2 < len2(p.x - t.x, p.z - t.z)
+        })
+    {
+        hit_player(w, &ctx, b, k.coef, 1.0, false);
+        let potency = ctx.val(k.mark);
+        if potency > 0.0 {
+            let (id, seconds) = (w.skills.marked, ctx.or(k.mark_dur, 8.0));
+            riders::afflict(w, a, b, id, seconds, potency, 1);
+        }
+        return;
+    }
     if let Some(m) = caught {
         hit(w, &ctx, m, k.coef, 1.0, Some((t.x, t.z)), false);
         let potency = ctx.val(k.mark);
@@ -2725,14 +2793,25 @@ fn spring_trap(w: &mut ZoneWorld, t: &Trap) {
 fn mark(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let a = ctx.owner;
     let k = w.skills.keys;
-    let Some(t) = ctx.aim.target.filter(|&t| monster_ref_live(w, t)) else {
-        return;
+    let target = ctx.aim.target.filter(|&t| monster_ref_live(w, t));
+    // With `players` and no monster aimed at: the player nearest the aim.
+    let rival = if def.players && target.is_none() {
+        riders::nearest(w, usize::from(a), ctx.aim.x, ctx.aim.z, CHAIN_SEEK)
+    } else {
+        None
+    };
+    let (x, z, edge) = match (target, rival) {
+        (Some(t), _) => {
+            let p = w.monsters.pos[t.slot as usize];
+            (p.x, p.z, w.monsters.info[t.slot as usize].radius)
+        }
+        (None, Some((b, _))) => (w.avatars.mv[b].x, w.avatars.mv[b].z, AVATAR_RADIUS),
+        (None, None) => return,
     };
     let mv = w.avatars.mv[a as usize];
-    let at = w.monsters.pos[t.slot as usize];
     // The reference trusts its client's target; the server checks the range (§16.3).
-    let reach = def.range + w.monsters.info[t.slot as usize].radius + 2.0;
-    if len2(at.x - mv.x, at.z - mv.z) > reach * reach {
+    let reach = def.range + edge + 2.0;
+    if len2(x - mv.x, z - mv.z) > reach * reach {
         return;
     }
     let radius = ctx.val(k.radius);
@@ -2743,12 +2822,15 @@ fn mark(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     // A Mark that jumps is the one quarry: the new cast lifts the old.
     if ctx.val(k.mark_jump) > 0.0 {
         quarry::lift(w, a as usize);
+        if def.players {
+            riders::lift_marks(w, usize::from(a));
+        }
     }
     for m in 0..w.monsters.used.len() {
         let chosen = if radius != 0.0 {
-            near(w, a, m, at.x, at.z, radius)
+            near(w, a, m, x, z, radius)
         } else {
-            m == t.slot as usize
+            target.is_some_and(|t| m == t.slot as usize)
         };
         if chosen {
             status::apply_monster(w, m, marked, duration, potency, 1, Some(a));
@@ -2757,7 +2839,25 @@ fn mark(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
             }
         }
     }
-    chain_event(w, a, t.slot, (mv.x, mv.z), (at.x, at.z));
+    if def.players {
+        for b in 0..w.avatars.used.len() {
+            let chosen = if radius != 0.0 {
+                avatar_near(w, usize::from(a), b, x, z, radius)
+            } else {
+                rival.is_some_and(|(r, _)| r == b)
+            };
+            if chosen {
+                let a = usize::from(a);
+                riders::afflict(w, a, b, marked, duration, potency, 1);
+                if let Some(id) = annotated {
+                    riders::afflict(w, a, b, id, duration, 0.0, 1);
+                }
+            }
+        }
+    }
+    // The line to a player has no monster at its end.
+    let end = target.map_or(crate::zone::state::NONE, |t| t.slot);
+    chain_event(w, a, end, (mv.x, mv.z), (x, z));
 }
 
 fn beam(w: &mut ZoneWorld, ctx: &CastCtx) {
@@ -3144,7 +3244,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
             shot.hit_av |= 1 << b;
             shot.x = from.0 + (to.0 - from.0) * t;
             shot.z = from.1 + (to.1 - from.1) * t;
-            hit_player(w, &shot.ctx, b, w.skills.keys.coef, shot.mult);
+            hit_player(w, &shot.ctx, b, w.skills.keys.coef, shot.mult, shot.plain);
             let through = shot.pierce > 0;
             shot.pierce -= 1;
             if !through {
@@ -3246,8 +3346,13 @@ fn run_traps(w: &mut ZoneWorld) {
         t.left -= dt;
         t.arm -= dt;
         let sprung = t.arm <= EPSILON
-            && (0..w.monsters.used.len())
-                .any(|m| near(w, t.ctx.owner, m, t.x, t.z, spring_reach(&t)));
+            && ((0..w.monsters.used.len())
+                .any(|m| near(w, t.ctx.owner, m, t.x, t.z, spring_reach(&t)))
+                || riders::on(w, &t.ctx) && {
+                    let a = usize::from(t.ctx.owner);
+                    (0..w.avatars.used.len())
+                        .any(|b| avatar_near(w, a, b, t.x, t.z, spring_reach(&t)))
+                });
         if sprung {
             spring_trap(w, &t);
             continue;

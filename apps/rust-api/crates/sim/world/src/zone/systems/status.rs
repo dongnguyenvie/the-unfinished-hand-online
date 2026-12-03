@@ -7,8 +7,8 @@ use rb_sim_content::ids::StatusId;
 
 use crate::rpg::damage::StatusInstance;
 use crate::rpg::stats::StatId;
-use crate::zone::state::Statuses;
-use crate::zone::systems::combat;
+use crate::zone::state::{STATUS_SLOTS, Statuses};
+use crate::zone::systems::{combat, riders};
 use crate::zone::world::{Keys, ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
 /// DoT tick interval (`TICK`).
@@ -22,6 +22,12 @@ const MAX_STACKS: u8 = 99;
 #[inline]
 pub(crate) fn stopped(s: &Statuses, k: &Keys) -> bool {
     s.has(k.s.stun) || s.has(k.s.freeze)
+}
+
+/// Cannot walk or evade: [`stopped`], or rooted (which leaves casting free).
+#[inline]
+pub(crate) fn pinned(s: &Statuses, k: &Keys) -> bool {
+    stopped(s, k) || s.has(k.s.rooted)
 }
 
 /// Walking speed factor from chill, slow and root (`speedMul`).
@@ -50,10 +56,12 @@ fn changes_build(def: &StatusDef) -> bool {
     !def.mods.is_empty() || !def.effects.is_empty()
 }
 
-/// Adds or merges `id` into `list` (the shared part of `apply`).
+/// Adds `id` to `list` or merges it into the entry `same` picks (the shared part of `apply`).
+#[allow(clippy::too_many_arguments)]
 fn merge(
     w: &ZoneWorld,
     list: &mut Statuses,
+    same: impl Fn(&StatusInstance) -> bool,
     id: StatusId,
     dur: f32,
     potency: f32,
@@ -71,7 +79,7 @@ fn merge(
         let more = build.totals.add_of(StatId::PoisonStacks).max(0.0) as u8;
         max = max.saturating_add(more);
     }
-    if let Some(s) = list.find_mut(id) {
+    if let Some(s) = list.as_mut_slice().iter_mut().find(|s| same(s)) {
         match def.stacking {
             Stacking::Stack => {
                 if s.stacks < max {
@@ -131,11 +139,74 @@ pub(crate) fn apply_avatar(
             w.avatars.dirty[a] = true;
         }
     }
-    merge(w, &mut list, id, dur, potency, stacks, None);
+    // What players put on it (`riders`) keeps its own entry, so nobody is credited with the
+    // damage of a monster's status; a slow or a hold is one entry whoever it is from.
+    let same = |s: &StatusInstance| s.id == id && (s.src.is_none() || is_cc(&k, id));
+    if list.len() == STATUS_SLOTS && !list.as_slice().iter().any(same) && give_way(&mut list) {
+        w.avatars.dirty[a] = true;
+    }
+    merge(w, &mut list, same, id, dur, potency, stacks, None);
     w.avatars.statuses[a] = list;
     if w.db.statuses.get(id.index()).is_some_and(changes_build) {
         w.avatars.dirty[a] = true;
     }
+}
+
+/// In a full list the player-put status with the least time left makes room; false without one.
+fn give_way(list: &mut Statuses) -> bool {
+    let least = list
+        .as_slice()
+        .iter()
+        .filter(|s| s.src.is_some())
+        .min_by(|x, y| x.left.total_cmp(&y.left))
+        .map(|s| (s.id, s.src));
+    let Some(gone) = least else {
+        return false;
+    };
+    list.retain(|s| (s.id, s.src) != gone);
+    true
+}
+
+/// The slot part of [`riders::afflict`], which has the gate and the caps: avatar `src` puts `id`
+/// on avatar `b`. Each source has its own entry of a mark or damage over time. Slows and holds are
+/// one entry: the stronger slow holds and an equal one renews it, so slows never add up. A full
+/// list takes nothing new. False when nothing changed.
+pub(crate) fn apply_from_player(
+    w: &mut ZoneWorld,
+    b: usize,
+    id: StatusId,
+    dur: f32,
+    potency: f32,
+    stacks: u8,
+    src: u16,
+) -> bool {
+    let k = w.keys;
+    let mut list = w.avatars.statuses[b];
+    if dur <= 0.0 || is_cc(&k, id) && list.has(k.s.unstoppable) {
+        return false;
+    }
+    let by = Some(src);
+    let same = |s: &StatusInstance| s.id == id && (s.src == by || is_cc(&k, id));
+    let held = list.as_slice().iter().find(|s| same(s)).copied();
+    match held {
+        None if list.len() == STATUS_SLOTS => return false,
+        Some(s) if is_cc(&k, id) => {
+            if s.potency > potency || s.potency == potency && s.left >= dur {
+                return false;
+            }
+            if let Some(s) = list.find_mut(id) {
+                (s.left, s.dur, s.potency, s.src) = (dur, dur, potency, by);
+            }
+        }
+        _ => merge(w, &mut list, same, id, dur, potency, stacks, by),
+    }
+    w.avatars.statuses[b] = list;
+    if held.is_none_or(|s| s.potency != potency)
+        && w.db.statuses.get(id.index()).is_some_and(changes_build)
+    {
+        w.avatars.dirty[b] = true;
+    }
+    true
 }
 
 /// Ends the stun, freeze, chill, slow and root on avatar `a` (`cleanse`).
@@ -186,7 +257,7 @@ pub(crate) fn apply_monster(
         }
     }
     let mut list = w.monsters.statuses[m];
-    merge(w, &mut list, id, dur, potency, stacks, src);
+    merge(w, &mut list, |s| s.id == id, id, dur, potency, stacks, src);
     let freeze = id == k.s.chill && list.get(id).is_some_and(|s| s.potency >= FREEZE_AT);
     w.monsters.statuses[m] = list;
     if freeze {
@@ -215,6 +286,20 @@ pub(crate) fn apply_dot_monster(
     if fraction <= 0.0 || dur <= 0.0 {
         return;
     }
+    let potency = dot_potency(w, a, id, hit, fraction, dur);
+    apply_monster(w, m, id, dur, potency, 1, Some(a as u16));
+}
+
+/// Damage per second of a status that deals `fraction` of `hit` over `dur` seconds, with the
+/// damage-over-time stats of avatar `a`.
+pub(crate) fn dot_potency(
+    w: &ZoneWorld,
+    a: usize,
+    id: StatusId,
+    hit: f32,
+    fraction: f32,
+    dur: f32,
+) -> f32 {
     let k = w.keys;
     let totals = &w.avatars.build[a].totals;
     let bonus = 1.0 + totals.add_of(StatId::DmgDot);
@@ -226,8 +311,7 @@ pub(crate) fn apply_dot_monster(
         Element::Physical
     };
     let elem_more = totals.more_of(StatId::element_damage(el));
-    let potency = hit * fraction / dur * bonus * elem_more;
-    apply_monster(w, m, id, dur, potency, 1, Some(a as u16));
+    hit * fraction / dur * bonus * elem_more
 }
 
 /// Monster resist to `el` (`def.resist`, capped at 0.7 for DoTs).
@@ -267,7 +351,19 @@ fn run_avatar(w: &mut ZoneWorld, a: usize) {
         let id = s.id;
         let potency = s.potency;
         let dot = db.statuses.get(id.index()).and_then(|d| d.dot);
-        if let Some(el) = dot
+        if let Some(by) = s.src {
+            s.tick -= dt;
+            while list.as_slice()[i].tick <= 0.0 && !w.avatars.life[a].dead {
+                list.as_mut_slice()[i].tick += TICK;
+                let blow = dot.filter(|_| potency > 0.0).map(|el| (el, potency * TICK));
+                if !riders::tick(w, usize::from(by), a, blow) {
+                    // The gate is shut: all that source put on ends with this tick.
+                    for s in list.as_mut_slice().iter_mut().filter(|s| s.src == Some(by)) {
+                        (s.left, s.tick) = (0.0, TICK);
+                    }
+                }
+            }
+        } else if let Some(el) = dot
             && potency > 0.0
         {
             s.tick -= dt;
@@ -351,7 +447,7 @@ fn run_monster(w: &mut ZoneWorld, m: usize) {
 }
 
 #[inline]
-fn dot_amount(v: f32) -> u32 {
+pub(crate) fn dot_amount(v: f32) -> u32 {
     let r = v.round();
     if r >= 1.0 { r as u32 } else { 1 }
 }
