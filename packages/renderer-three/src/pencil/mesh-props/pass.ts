@@ -12,7 +12,7 @@
 // batch for each kind, variant and level of detail: on ANGLE D3D11 a buffer filled in the frame that draws it costs
 // 0.35 ms whatever is in it (docs/performance.md, "Graphics Low on the mesh world").
 import { WORLD } from '../vendor/config.js';
-import { Program } from '../vendor/gfx/gl.js';
+import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
 import '../vendor/gfx/glsl/pencil.js';
 import { PencilPair } from '../low-pencil.js';
@@ -415,7 +415,7 @@ export class MeshPropsPass {
         gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
         const elements = gl.createBuffer()!;
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, flatIndices(gl, mesh.indices), gl.STATIC_DRAW);
         return newBatch(this.vertexArray(vertices, elements), mesh.indices.length, prop.type);
       });
       kind.batches.push(row);

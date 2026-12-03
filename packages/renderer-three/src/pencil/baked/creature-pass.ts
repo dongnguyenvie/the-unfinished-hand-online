@@ -15,7 +15,7 @@
 //   pixel / k fatter, `k` for the lines' minD. Level of detail and depth: figure-pass.ts's.
 //
 // A frame allocates nothing: the instances go into an array that only grows, and up as uniforms (direct.ts FigureBatch).
-import { Program } from '../vendor/gfx/gl.js';
+import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
 import { ARCHETYPES, BOSS_PENCIL, ELITE_PENCIL, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
@@ -424,7 +424,7 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     }
     this.elements = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.elements);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, flatIndices(gl, indices), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     this.vao = vao;
     const { vs, fs } = sources(rig, def);

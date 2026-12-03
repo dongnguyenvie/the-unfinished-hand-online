@@ -3,7 +3,7 @@
 // pencil functions as the figure, and is outlined by an inked hull. A frame allocates nothing: meshes are built the
 // first time a look is seen, instance data goes into arrays that only grow.
 import { SKELETON } from '../vendor/gfx/archetypes/humanoid.js';
-import { Program } from '../vendor/gfx/gl.js';
+import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
 import { INSTANCE_FLOATS } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
@@ -333,7 +333,7 @@ export class GearPass {
     gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
     const elements = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, flatIndices(gl, mesh.indices), gl.STATIC_DRAW);
     const [x0, y0, x1, y1, depth] = art.bounds;
     const id = this.looks.length;
     this.looks.push({

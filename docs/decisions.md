@@ -1,9 +1,27 @@
 # Decisions
 
+## Flat varyings take the first vertex (2026-12-03)
+
+For the figures that lost their bodies, turned black and lagged on an iPhone 13 (iOS 17.7, next entry). **That this is their cause is likely,
+not proven:** WebKit 17.4, the current WebKit and Chrome on a Mac draw the same figures whole, before and after this change, and no iPhone
+has run it yet. The numbers are in [performance.md](performance.md#flat-varyings-on-metal-2026-12-03).
+
+- **What happens on Metal.** In WebGL a `flat` varying takes the value of a triangle's last vertex, in Metal of its first. So ANGLE rewrites
+  the indices of every draw whose program has one, in a compute pass before the draw, into a scratch buffer as large as the largest such
+  request so far. The figure meshes are by far the largest requests, and the only ones that start inside their index buffer (a level of detail).
+- **Why it fits.** Without the meshes' body draws a Mac shows what the iPhone showed: a black Sprout, and a hero of gear pieces only.
+  `?meshfigs=0` is good on the phone. Gear and props go through the same rewrite with small requests from the start of their buffers, and
+  are drawn right. WebKit has had faults in this rewrite before (bugs 230107, 246335, 286297, 286648).
+- **The change.** `createContext` (`vendor/gfx/gl.js`) asks for the first vertex with `WEBGL_provoking_vertex`, and ANGLE then rewrites nothing.
+  An indexed mesh turns its triangles as it uploads them (`flatIndices`), so a `flat` varying keeps the vertex it had. The strips need nothing:
+  their `flat` values are the same at every vertex of an instance. Without the extension all is as before.
+- **It covers the ten monsters drawn only as meshes**, the gear and the props, on every device.
+- **iPhones stay on raymarched figures** (`MESH_FIGURES_IOS`) until one shows the meshes whole, and without lag, with `?meshfigs=1`.
+
 ## iPhones and iPads draw the figures raymarched for now (2026-12-03)
 
 **Temporary**, until the meshes are drawn right there. On an iPhone 13 (iOS 17.7) the figures as meshes lost the hero's body, drew a
-Sprout almost black, and lagged. With `?meshfigs=0` its owner found the same build good and without lag. The cause is not known yet.
+Sprout almost black, and lagged. With `?meshfigs=0` its owner found the same build good and without lag. The likely cause is in the entry above.
 
 - **`MESH_FIGURES_IOS`** (`apps/web/src/features/mmo/mesh-figures.ts`) is false: the default on iOS and iPadOS, whatever the browser. Android
   and desktops stay on meshes.
