@@ -845,5 +845,92 @@
   },
   {
     "id": "altCd"
+  },
+  {
+    "id": "kindGen"
+  },
+  {
+    "id": "kindGenMax"
+  },
+  {
+    "id": "kindMissing"
+  },
+  {
+    "id": "kindFirstLess"
+  },
+  {
+    "id": "kindReady"
+  },
+  {
+    "id": "kindTrim"
+  },
+  {
+    "id": "kindStay"
+  },
+  {
+    "id": "kindStays"
+  },
+  {
+    "id": "kindAt"
+  },
+  {
+    "id": "kindMul1"
+  },
+  {
+    "id": "kindMul2"
+  },
+  {
+    "id": "kindMul3"
+  },
+  {
+    "id": "kindClear"
+  },
+  {
+    "id": "kindTwice"
+  },
+  {
+    "id": "kindKeep"
+  },
+  {
+    "id": "setHaste"
+  },
+  {
+    "id": "setHasteDur"
+  },
+  {
+    "id": "tallyPull"
+  },
+  {
+    "id": "pullNone"
+  },
+  {
+    "id": "tallyShed"
+  },
+  {
+    "id": "strokeJump"
+  },
+  {
+    "id": "selfRing"
+  },
+  {
+    "id": "finals"
+  },
+  {
+    "id": "finalReach"
+  },
+  {
+    "id": "coefFinal"
+  },
+  {
+    "id": "finalOne"
+  },
+  {
+    "id": "finalHeal"
+  },
+  {
+    "id": "lineStand"
+  },
+  {
+    "id": "crossMax"
   }
 ]

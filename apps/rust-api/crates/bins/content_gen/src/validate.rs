@@ -2085,14 +2085,15 @@ fn player_riders(cx: &mut Ctx) {
                 | Behavior::Inscribe
                 | Behavior::Brace
                 | Behavior::Place
+                | Behavior::Beam
         ) || lines.is_some_and(|k| s.params.get(k).is_some());
         if s.players && !reaches {
             cx.err(
                 Kind::Skill,
                 i,
                 &s.key,
-                "`players` is for a behaviour that reaches players (not a `chain`, a `beam` without \
-                 `lineDur` or one on allies and companions)",
+                "`players` is for a behaviour that reaches players (not a `chain` or one on allies and \
+                 companions)",
             );
         }
     }
@@ -2141,7 +2142,7 @@ fn branch_mechanics(cx: &mut Ctx) {
         if s.cast_run.is_some_and(|v| !runs(v)) {
             wrong.push(CAST_RUN);
         }
-        let writes = ["tally", "tallyKind", "tallyNew", "tallyBack"];
+        let writes = ["tally", "tallyKind", "tallyNew", "tallyBack", "kindMissing"];
         if writes.iter().any(|k| get(k).is_some())
             && !(get("tallyLife").is_some_and(|v| v > 0.0)
                 && get("tallyMax").is_some_and(|v| (1.0..=127.0).contains(&v)))
@@ -2155,9 +2156,12 @@ fn branch_mechanics(cx: &mut Ctx) {
             wrong.push("`lineMax` is 1 to 4");
         }
         if get("lineDur").is_some()
-            && !(matches!(s.behavior, Behavior::Beam | Behavior::Place) || get("asBeam").is_some())
+            && !(matches!(
+                s.behavior,
+                Behavior::Beam | Behavior::Place | Behavior::Melee
+            ) || get("asBeam").is_some())
         {
-            wrong.push("`lineDur` is for a `beam`, a projectile `asBeam` or a `place`");
+            wrong.push("`lineDur` is for a `beam`, a `melee`, a projectile `asBeam` or a `place`");
         }
         for (key, of, msg) in [
             (
@@ -2179,7 +2183,6 @@ fn branch_mechanics(cx: &mut Ctx) {
             ("rodBring", Behavior::Dash, "`rodBring` is for a `dash`"),
             ("rodLink", Behavior::Place, "`rodLink` is for a `place`"),
             ("crossbar", Behavior::Place, "`crossbar` is for a `place`"),
-            ("crossStay", Behavior::Place, "`crossStay` is for a `place`"),
             ("snagPull", Behavior::Place, "`snagPull` is for a `place`"),
             ("splash", Behavior::Blast, "`splash` is for a `blast`"),
             ("springs", Behavior::Blast, "`springs` is for a `blast`"),
@@ -2187,6 +2190,9 @@ fn branch_mechanics(cx: &mut Ctx) {
             if get(key).is_some() && s.behavior != of {
                 wrong.push(msg);
             }
+        }
+        if get("crossStay").is_some() && !matches!(s.behavior, Behavior::Place | Behavior::Melee) {
+            wrong.push("`crossStay` is for a `place` or a `melee` that lays a mark");
         }
         if (get("crossStay").is_some() || get("snagPull").is_some()) && get("crossMax").is_none() {
             wrong.push("`crossStay` and `snagPull` go with `crossMax`");

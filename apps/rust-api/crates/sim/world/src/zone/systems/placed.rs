@@ -258,9 +258,44 @@ fn lay_rule(w: &mut ZoneWorld, ctx: &CastCtx, ways: &[Way]) {
         marks.stale = true;
         tell(w, a, at);
     }
+    // `lineStand`: who stands on it as it is laid crossed it too.
+    if ctx.val(k.line_stand) > 0.0 {
+        for i in 0..PLACED_SLOTS {
+            if w.skills.marks.list[a][i].is_some_and(|m| m.rule == rule) {
+                stood_on(w, a * PLACED_SLOTS + i);
+            }
+        }
+    }
     for (i, m) in gone.iter().enumerate() {
         if let Some(m) = m {
             event(w, a, i, m, 0);
+        }
+    }
+}
+
+/// Mark `i` bursts every foe that stands on it now.
+fn stood_on(w: &mut ZoneWorld, i: usize) {
+    let Some(m) = w.skills.marks.list[i / PLACED_SLOTS][i % PLACED_SLOTS] else {
+        return;
+    };
+    for o in 0..w.monsters.used.len() {
+        if !w.monsters.used[o] || w.monsters.life[o].dead {
+            continue;
+        }
+        let p = w.monsters.pos[o];
+        let r = m.r + w.monsters.info[o].radius;
+        if segment_distance2(m.from, m.to, (p.x, p.z)) <= r * r {
+            burst(w, i, m.seq, o as u16);
+        }
+    }
+    for b in 0..w.avatars.used.len() {
+        if !w.avatars.used[b] || w.avatars.life[b].dead {
+            continue;
+        }
+        let p = w.avatars.mv[b];
+        let r = m.r + AVATAR_RADIUS;
+        if segment_distance2(m.from, m.to, (p.x, p.z)) <= r * r {
+            burst(w, i, m.seq, b as u16 | AVATAR);
         }
     }
 }

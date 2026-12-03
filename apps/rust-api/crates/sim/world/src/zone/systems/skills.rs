@@ -377,6 +377,17 @@ skill_keys! {
     splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
     splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
     lay_doses => "layDoses", lay_dose_range => "layDoseRange",
+    // The Red-Pen's corrections: the tally's kind bits (`tally`).
+    kind_gen => "kindGen", kind_gen_max => "kindGenMax", kind_missing => "kindMissing",
+    kind_first_less => "kindFirstLess", kind_ready => "kindReady", kind_trim => "kindTrim",
+    kind_stay => "kindStay", kind_stays => "kindStays", kind_at => "kindAt",
+    kind_mul1 => "kindMul1", kind_mul2 => "kindMul2", kind_mul3 => "kindMul3",
+    kind_clear => "kindClear", kind_twice => "kindTwice", kind_keep => "kindKeep",
+    set_haste => "setHaste", set_haste_dur => "setHasteDur", tally_pull => "tallyPull",
+    pull_none => "pullNone", tally_shed => "tallyShed", stroke_jump => "strokeJump",
+    self_ring => "selfRing", finals => "finals", final_reach => "finalReach",
+    coef_final => "coefFinal", final_one => "finalOne", final_heal => "finalHeal",
+    line_stand => "lineStand",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -500,6 +511,8 @@ pub(crate) struct AvatarSkills {
     keep_ready: u64,
     /// The ink of the last basic attack: what `inscribe` writes.
     pub(crate) last_word: Word,
+    /// The ink the next Word of a cycle takes (`wordCycle`): basics do not turn it back.
+    pub(crate) cycle_word: Word,
     pub(crate) pen: Option<Pen>,
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
@@ -509,6 +522,8 @@ pub(crate) struct AvatarSkills {
     pub(crate) waves: Waves,
     /// The resource the cast in progress got for what it collected (`cashGenMax`).
     pub(crate) cashed: f32,
+    /// What the cast in progress got for the corrections it wrote.
+    pub(crate) corrected: tally::KindCast,
     /// Casts of a skill with `slowEvery`.
     beats: u32,
     /// Words that mended this avatar in recent readings (`WORD_MEND_CAP`).
@@ -549,6 +564,7 @@ impl AvatarSkills {
             },
             keep_ready: 0,
             last_word: Word::Night,
+            cycle_word: Word::Night,
             pen: None,
             owed: 0.0,
             brace: None,
@@ -561,6 +577,7 @@ impl AvatarSkills {
                 keep: 0,
             },
             cashed: 0.0,
+            corrected: tally::KindCast::NONE,
             beats: 0,
             mend_reads: ally_effects::MendReads::EMPTY,
             icd: [0; MAX_TRIGGER_RULES],
@@ -1503,6 +1520,7 @@ fn cast(
     // Another skill ends a brace, with its shove.
     soak::release(w, a);
     w.skills.avatars[a].cashed = 0.0;
+    w.skills.avatars[a].corrected = tally::KindCast::NONE;
     slow_beat(w, a, &mut params);
     // A fork may convert the skill; its element tag goes with it.
     let element = w.avatars.build[a]

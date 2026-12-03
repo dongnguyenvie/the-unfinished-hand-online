@@ -200,7 +200,12 @@ pub(crate) fn inscribe(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     if ctx.val(k.no_write) <= 0.0 {
         let count = (ctx.or(k.count, 1.0).round() as i32).clamp(1, GLYPH_SLOTS as i32) as usize;
         let named = Word::named(ctx.val(k.word));
-        let mut ink = w.skills.avatars[a].last_word();
+        let cycles = named.is_none() && ally_effects::cycles_words(w, a, ctx);
+        let mut ink = if cycles {
+            w.skills.avatars[a].cycle_word
+        } else {
+            w.skills.avatars[a].last_word()
+        };
         let scatter = ctx.val(k.scatter);
         let facing = rb_sim_math::atan2(ctx.aim.dir_z, ctx.aim.dir_x);
         for i in 0..count {
@@ -220,8 +225,8 @@ pub(crate) fn inscribe(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
             }
             ink = ink.next();
         }
-        if named.is_none() && ally_effects::cycles_words(w, a, ctx) {
-            w.skills.avatars[a].last_word = ink;
+        if cycles {
+            w.skills.avatars[a].cycle_word = ink;
         }
     }
     let warm_read = ctx.val(k.warm_read);

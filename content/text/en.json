@@ -3315,6 +3315,7 @@
   "stat.alternateTarget.name": "Alternating Changes",
   "stat.alternateFreeze.name": "Alternating Freeze",
   "stat.alternateIcd.name": "Alternating Cooldown",
+  "stat.drySoak.name": "Soaking Page",
   "stat.holdDecay.name": "Resolve holds",
   "stat.tauntedLess.name": "Less damage from Taunted foes",
   "stat.overflowSeconds.name": "Overheat lasts longer",
