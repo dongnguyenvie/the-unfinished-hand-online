@@ -1,5 +1,64 @@
 # Decisions
 
+## Long runs on a phone: late wakeups, uneven frames, two ground chunks at once (2026-12-03)
+
+The owner, on a phone, after "A run stopped when the clock corrected itself": a long run hitches less but still does. That
+work never ran a late client thread, a frame rate under 60, a mobile link, WebKit, or a gate. Those are the runs here
+([performance.md](performance.md#a-long-run-on-a-phone-2026-12-03)).
+
+**What was wrong, biggest first**
+
+- **The sim's timer woke late, and the picture believed it.** A busy phone wakes a `setTimeout` 20 to 150 ms late.
+  A late wakeup runs several due ticks, and the tick loop gave the newest of them the first one's time, so the frame clock
+  was that many ticks off; the page also had no more than 10 ms of picture after the newest tick. The hero stood, leapt and
+  went back a step, while the frames went on at 60.
+- **The frame cap turned a missed refresh into a 50 ms frame.** The pacer counted the browser's callbacks: a drawn frame that
+  overran one refresh got no callback for it, and the cap still waited for the next. At a cap of 30 that is the 50 ms frame
+  about every other second which the iPhone reports show.
+- **The camera's follow depended on the frame time.** It eased by a share of the way per frame, so with uneven frames the
+  hero shook on the screen even where its own steps were even.
+- **A gate dropped the stick.** The touch stick lived in the zone's HUD, which a zone change makes again: a finger that had
+  not moved gave no direction any more.
+- **Two ground chunks could be made in one frame** when the hero crossed a chunk's edge: about 13 ms at a sixth of this
+  Mac's speed.
+- **The picture leapt in a zone's first seconds** (1.12 units in one run), when the input clock was set forward by some ticks
+  at once.
+
+**What it does now**
+
+- **The frame clock is set by the newest tick's own due time** (`tick-loop.ts`).
+- **The picture goes on past the newest tick**, along its last step, for at most 1.5 ticks (`selectPair`, `alpha` over 1).
+  A clock that jumps is drawn back into step at 15 % (ahead) or 25 % (behind, more when it is far behind) of time instead of
+  at once (`SimClock.drawTick`), and leaps only to the oldest frame left. The player sees a hero that runs on; a late tick that turned is corrected over a few frames.
+- **The pacer asks only how long ago the last frame was drawn**, in whole refreshes (`frame-pacer.ts`). The length of a
+  refresh is measured over late callbacks too: in WebKit they carry their own time, not the refresh's, and the browser
+  halves their rate now and then. A first version took one callback 2 ms after a late one for a fast display.
+- **The camera follows as a first-order hold**: the distance it lags is the same at every frame time (`camera.js`).
+- **The stick belongs to the page** and goes on through a zone change (`touch-mode.ts`).
+- **The next row of ground is made ahead**, one chunk every third frame once its edge is near, and never two in a frame of
+  play (`world-textures.js`).
+- **The performance report names hitches** (`hitchCauses`, client.md §12.4): 15 counts, filled without allocating in a
+  frame, under the same switch in Settings. The API and its table are as they were.
+
+**Judged, not done: a cap that falls by itself.** Modelled on the two Android devices in the reports, a cap of 30 shortened
+the long frames by little (237 → 215 and 191 → 143 frames over 50 ms a minute, p95 84 ms in both) and cost frame rate
+(24.2 → 22.3 and 31.2 → 23.9 fps): those devices are late because single frames take 80 ms, which no cap shortens. A stored
+60 also cannot be told from a 60 the player chose.
+
+**Not changed:** the wire, the rules, the content and the server. **Only the web ships.**
+
+**Known and left**
+
+- **The last message before a gate can be lost.** The game server closes the socket right after `ZoneTransfer`, while inputs
+  are still on their way, so its system resets the connection and would not send that message again if the link dropped it.
+  The client then reconnects into the zone it came from, at the gate, and the gate takes it only after a step out of it.
+  Seen once, through a fault of the test link that has been fixed; not shown on a real one. The cure is on the server: wait
+  for the client's close before dropping the socket.
+- **Shallow water slows the hero to 0.62 at once** (`WET_SLOW`), several times along some ways. It is a rule, and it may feel
+  like a hitch.
+- **A pointer the browser takes** (`pointercancel`) stops the hero, for nothing more comes from that finger. It is counted
+  (`stick-taken`).
+
 ## Graphics Low on the mesh world: the low pencil, and no vertex uploads (issue 338, 2026-12-03)
 
 With the mesh world on, Graphics Low was slower than the raymarched Low standing still, and at a phone's size in every one
