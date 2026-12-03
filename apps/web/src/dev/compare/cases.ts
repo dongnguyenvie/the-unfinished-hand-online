@@ -24,6 +24,8 @@ export interface FigureSpec {
   gear: number;
   helm: boolean;
   pose: Pose;
+  /** A walk's way against the facing, radians (gait.ts); 0 ahead. */
+  way?: number;
 }
 
 /** The one creature, pet, missile or ground item of a creature case (issue #338, P3). */

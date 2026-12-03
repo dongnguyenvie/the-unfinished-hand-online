@@ -148,6 +148,7 @@ async function boot(): Promise<{
         gear: f.gear,
         move: f.pose === 'walk' ? 1 : 0,
         walk: f.pose === 'walk' ? (spec.walk ?? 1.3) : 0,
+        way: f.way ?? 0,
         ...poseAction(f.pose),
         grow: mode === 'empty' ? 0 : 1,
       });

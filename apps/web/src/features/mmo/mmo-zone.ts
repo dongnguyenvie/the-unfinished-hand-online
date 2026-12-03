@@ -20,6 +20,8 @@ import {
   type ZoneTransferInfo,
 } from '@repo/engine';
 import {
+  strideCadence,
+  turnBetween,
   CREATURES,
   FX_COLORS,
   ELEMENT_FX,
@@ -113,6 +115,10 @@ import { versionClose } from './version-watch';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
+/** The speeds (m/s) that are steps a figure's legs follow (gait.ts), and how fast they turn towards a new way. */
+const WAY_FROM = 0.6;
+const WAY_TO = 20;
+const WAY_TURN = 14;
 const HOLD_EVERY = 0.14;
 /** A right click moves at most this many px, or it is a camera drag. */
 const CLICK_SLOP = 4;
@@ -2147,6 +2153,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.y = y;
         e.z = z;
         e.yaw = yaw;
+        e.way = 0;
         // A cloud drawn on the ground by its monster's move needs no mark in the air.
         e.grow = kind === 11 && moves.strikes.drawsCloud(x, z) ? 0 : 1;
         e.flash = 0;
@@ -2170,7 +2177,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         infoReqGen[slot] = -1;
       }
 
-      const distMoved = Math.hypot(x - e.x, z - e.z);
+      const stepX = x - e.x;
+      const stepZ = z - e.z;
+      const distMoved = Math.hypot(stepX, stepZ);
       e.x = x;
       e.y = y;
       e.z = z;
@@ -2190,7 +2199,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         walkedFrom = e.walk;
         ownMoved = distMoved;
       }
-      e.walk += distMoved * 2.2;
+      // A person's legs follow the way they move, whatever they face (a cast on the run, a step back): turned towards
+      // it over a few frames, and left alone by a jump (a blink, a new place), which is no step.
+      if (e.archetype === 'humanoid' && speed > WAY_FROM && speed < WAY_TO)
+        e.way += turnBetween(e.way, Math.atan2(stepX, stepZ) - yaw) * Math.min(1, dt * WAY_TURN);
+      e.walk += distMoved * 2.2 * (e.archetype === 'humanoid' ? strideCadence(e.way) : 1);
       e.action = actionId;
       e.actionT = actionT;
       if (kind === KIND_PET) sound.pet(slot, e, actionId, actionT);

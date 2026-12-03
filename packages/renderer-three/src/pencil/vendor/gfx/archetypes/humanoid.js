@@ -1,6 +1,6 @@
 // Vendored from procedural-rpg src/gfx/archetypes/humanoid.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
-// brushwild-online adds (marked "brushwild-online:"): hair styles, cloaks, the Glossator kit (5) and townsfolk
-// dress flags. A figure wearing gear (../../../gear/pass.ts draws it) puts away its kit's weapons and, under a
+// brushwild-online adds (marked "brushwild-online:"): hair styles, cloaks, a gait that follows the way it moves, the
+// Glossator kit (5) and townsfolk dress flags. A figure wearing gear (../../../gear/pass.ts draws it) puts away its kit's weapons and, under a
 // helm, its hood or cap. `eSpare` = gear + 8*face + 64 (geared) + 128 (helm) + 16384*hair style + 131072*cloak
 // (pencil-view.ts).
 import { registerArchetype } from '../passes/entities.js';
@@ -21,6 +21,10 @@ bool glossator() { return eExtra > 4.5 && eExtra < 5.5; }
 bool robed() { return (eExtra > 1.5 && eExtra < 2.5) || glossator(); }
 float hemY() { return robed() ? hHip.y - 0.3 : hHip.y - 0.11; }
 vec3 kneeOf(float side) { return hHip + vec3(0.09 * side, -0.04, 0.0); }
+// brushwild-online: the way it moves from where it faces (x aside, y ahead; ../../../gait.ts, bits 256 to 8192 of
+// eSpare), and how far its loose cloth and hair stream back: not at all running backward.
+vec2 wayOf() { float a = mod(spareField(256.0), 64.0) * (TAU / 64.0); return vec2(sin(a), cos(a)); }
+float hStream;
 
 float sdFrustum(vec3 p, float h, float r1, float r2) {
   vec2 q = vec2(length(p.xz), p.y);
@@ -48,16 +52,30 @@ void basePose() {
   float apart = s * s;
   float bob = mix(abs(c) * 0.05, apart * 0.15 - 0.04, run) * mv + 0.01 * idle * (1.0 - mv);
   float lean = mv * mix(0.05, 0.14, run);
+  // brushwild-online: the legs follow the way it moves. Aside it is a gallop with a wider stand; backward the weight
+  // stays nearly upright and the steps are short.
+  vec2 way = wayOf();
+  float side = abs(way.x), back = max(-way.y, 0.0);
+  float ahead = way.y > 0.0 ? way.y : 0.35 * way.y;
+  vec3 lent = vec3(0.7 * way.x, 0.0, ahead) * lean;
+  hStream = mv * clamp(way.y + 0.3 * side, 0.0, 1.0);
   hHip = vec3(0.0, 0.47 + bob, 0.0);
-  hChest = hHip + vec3(0.0, 0.27 - 0.015 * run, lean);
-  hHead = hChest + vec3(0.0, 0.43 - 0.01 * run, lean * 0.6 - 0.02 * run * apart);
-  float reach = 0.4 * mv;
-  float lift = mix(0.1, 0.25, run) * min(1.0, mv * 1.5);
-  float air = run * mv * apart * 0.11;
+  hChest = hHip + vec3(lent.x, 0.27 - 0.015 * run, lent.z);
+  hHead = hChest + vec3(0.6 * lent.x, 0.43 - 0.01 * run, lent.z * 0.6 - 0.02 * run * apart * way.y);
+  // The step's length shrinks as the cadence rises (gait.ts, strideCadence).
+  float reach = 0.4 * mv / (1.0 + 0.4 * side + 0.25 * back);
+  float lift = mix(0.1, 0.25, run) * min(1.0, mv * 1.5) * (1.0 - 0.3 * side);
+  float air = run * mv * apart * 0.11 * (1.0 - 0.5 * side);
   float early = 0.6 * run;
-  hFootL = vec3(-0.12, 0.07 + max(cos(w - early), 0.0) * lift + air, s * reach - 0.05 * run);
-  hFootR = vec3(0.12, 0.07 + max(-cos(w - early), 0.0) * lift + air, -s * reach - 0.05 * run);
-  float pump = mix(0.2, 0.32, run) * mv;
+  // Running ahead the feet are half a turn apart. Aside they gallop: the foot on that side goes first and the other
+  // follows a third of a turn behind, so they neither cross nor fall into a split.
+  float apartBy = (way.x < 0.0 ? -1.0 : 1.0) * PI * (1.0 - 0.667 * side * side);
+  float wR = w + apartBy;
+  float wide = 0.12 + 0.085 * side * mv, stagger = 0.04 * side * mv;
+  vec3 along = vec3(way.x, 0.0, way.y) * reach;
+  hFootL = vec3(-wide, 0.07 + max(cos(w - early), 0.0) * lift + air, stagger - 0.05 * run * way.y) + along * s;
+  hFootR = vec3(wide, 0.07 + max(cos(wR - early), 0.0) * lift + air, -stagger - 0.05 * run * way.y) + along * sin(wR);
+  float pump = mix(0.2, 0.32, run) * mv * (1.0 - 0.55 * side);
   float rise = 0.09 * run * mv;
   hHandL = hChest + vec3(-0.3 + 0.04 * run, -0.24 + 0.01 * idle + rise * max(-s, 0.0), -s * pump + 0.02);
   hHandR = hChest + vec3(0.3 - 0.03 * run, -0.24 + 0.01 * idle + rise * max(s, 0.0), s * pump * 0.7 + 0.02);
@@ -138,9 +156,9 @@ void entPose() {
 // brushwild-online: where a cloak's hem hangs (also read by the surface for its stripe).
 vec3 cloakHem(float cut) {
   float sway = 0.025 * sin(uTime * 2.6 + eLook.x * 7.0);
-  float back = (robed() ? 0.29 : 0.23) + 0.16 * ePose.w;
-  if (cut < 1.5) return hChest + vec3(sway, -0.18 + 0.06 * ePose.w, -0.22 - 0.07 * ePose.w);
-  return vec3(hHip.x + sway, hHip.y - (cut > 2.5 && cut < 3.5 ? 0.2 : 0.3) + 0.12 * ePose.w, hHip.z - back);
+  float back = (robed() ? 0.29 : 0.23) + 0.16 * hStream;
+  if (cut < 1.5) return hChest + vec3(sway, -0.18 + 0.06 * hStream, -0.22 - 0.07 * hStream);
+  return vec3(hHip.x + sway, hHip.y - (cut > 2.5 && cut < 3.5 ? 0.2 : 0.3) + 0.12 * hStream, hHip.z - back);
 }
 `;
 
@@ -311,7 +329,7 @@ float sdHair(vec3 hp) {
   } else if (style < 1.5) {
     return hair;
   } else if (style < 2.5) {
-    hair = smin(hair, sdTaper(hp, vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.24 - 0.07 * ePose.w), 0.21, 0.11), 0.08);
+    hair = smin(hair, sdTaper(hp, vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.24 - 0.07 * hStream), 0.21, 0.11), 0.08);
   } else if (style < 3.5) {
     // The knot is tucked away under worn head gear, which it would poke through.
     if (!gHelm) hair = smin(hair, length(hp - vec3(0.0, 0.41, -0.09)) - 0.12, 0.045);
@@ -338,12 +356,12 @@ float entMap(vec3 p, out float mat) {
   float hair = sdHair(hp);
   float accent = 1e3, wood = 1e3, metal = 1e3, glow = 1e3, shield = 1e3, inky = 1e3;
   if (eExtra < 0.5) {
-    if (gHair < 0.5) hair = smin(hair, sdCapsule(hp, vec3(0.0, 0.05, -0.3), vec3(0.0, -0.2, -0.42 - 0.05 * ePose.w), 0.07), 0.08);
+    if (gHair < 0.5) hair = smin(hair, sdCapsule(hp, vec3(0.0, 0.05, -0.3), vec3(0.0, -0.2, -0.42 - 0.05 * hStream), 0.07), 0.08);
     vec3 neck = hChest + vec3(0.0, 0.15, 0.0);
     accent = sdTorusY(p - neck, 0.13, 0.06);
     float sway = sin(uTime * 3.0 + eLook.x * 9.0);
     vec3 ta = neck + vec3(0.06, 0.0, -0.13);
-    vec3 tb = ta + vec3(0.05 + 0.05 * sway, -0.14 + 0.1 * ePose.w, -0.26 - 0.14 * ePose.w);
+    vec3 tb = ta + vec3(0.05 + 0.05 * sway, -0.14 + 0.1 * hStream, -0.26 - 0.14 * hStream);
     accent = smin(accent, sdTaper(p, ta, tb, 0.055, 0.035), 0.05);
     if (!gGeared) {
       float big = gearBit(2.0);
