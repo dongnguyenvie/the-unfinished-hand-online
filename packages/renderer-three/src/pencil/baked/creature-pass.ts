@@ -24,6 +24,7 @@ import { pruneGlsl } from './glsl-prune';
 import type { MeshFigures } from './figure-pass';
 import { FIG_FLOATS, type OutlinedPass, type OutlineFrame } from './outline';
 import type { BakedModel, BakedPart } from './model';
+import { partDefines } from './clips';
 import { rigSource, type Rig } from './rig';
 
 /** How far a seam vertex sits behind its neighbour's surface, in figure units (its depth only). */
@@ -37,6 +38,8 @@ interface Def {
   boundR: number;
   outline?: number;
   again?: number;
+  /** The radius the level of detail goes by, when a lunge makes the true sphere (`boundR`) much larger. */
+  lodR?: number;
 }
 
 /**
@@ -54,7 +57,10 @@ function sources(rig: Rig): { vs: string; fs: string } {
   if (!def) throw new Error(`no archetype ${rig.archetype}`);
   const k = sdfScale(def.glsl);
   const vsBody = pruneGlsl(`${def.glsl}\n${rigSource(rig)}`, ['entPose', 'partFrame']);
-  const fsBody = pruneGlsl(def.glsl, ['entPose', 'entSurf']);
+  // A surface in part space (a figure drawn only as meshes: clips.ts) reads the vertex's place in its part and the part
+  // (`eLocal`, `ePart`, declared by the archetype), with the parts' macros.
+  const local = /\beLocal\b/.test(def.glsl);
+  const fsBody = (local ? partDefines(rig.parts) + '\n' : '') + pruneGlsl(def.glsl, ['entPose', 'entSurf']);
   const vs = glsl`
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
@@ -75,6 +81,7 @@ uniform vec4 uView;
 uniform float uPixel, uFar;
 uniform vec2 uBound;
 out vec3 vWorld, vFig, vNormal;
+${local ? 'out vec3 vLocal;\nflat out int vPart;' : ''}
 out float vSeam;
 flat out float vMat;
 flat out vec4 vPosScale, vPose, vLook, vColA, vColB, vColC, vRect;
@@ -100,6 +107,7 @@ void main() {
   vec3 o;
   mat3 b;
   partFrame(part, o, b);
+  ${local ? 'vLocal = aPos;\n  vPart = part;' : ''}
   vec3 p = o + b * aPos;
   // The rest normal to the pose: the cofactor matrix (the inverse transpose up to a positive factor).
   mat3 cof = mat3(cross(b[1], b[2]), cross(b[2], b[0]), cross(b[0], b[1]));
@@ -138,6 +146,7 @@ void main() {
 `;
   const fs = glsl`
 in vec3 vWorld, vFig, vNormal;
+${local ? 'in vec3 vLocal;\nflat in int vPart;' : ''}
 in float vSeam;
 flat in float vMat;
 flat in vec4 vPosScale, vPose, vLook, vColA, vColB, vColC, vRect;
@@ -182,6 +191,7 @@ void main() {
   eMove = vColA.w; eExtra = vColB.w; eSpare = vColC.w;
   entPose();
   float scale = vPosScale.w;
+  ${local ? 'eLocal = vLocal;\n  ePart = vPart;' : ''}
   Surf s = newSurf();
   gPen = max(uPixel * dist / (scale * scale) * 1.5 * uPencil.w, 0.006);
   entSurf(vFig, vMat, s);
@@ -303,6 +313,10 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
   private readonly time = new Float32Array(1);
   private readonly bound = new Float32Array(2);
   private linked = false;
+  /** The model's motion (clips.ts: RGBA16F, a row a key), for a rig that reads `uClips`. */
+  clips: WebGLTexture | null = null;
+  /** The radius the level of detail goes by (the archetype's `lodR`), 0: `boundR`. */
+  readonly lodR: number;
   data = new Float32Array(FIG_FLOATS * 16);
   count = 0;
   readonly stride = FIG_FLOATS;
@@ -341,6 +355,7 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     this.k = sdfScale(def.glsl);
     this.edge = def.outline ?? 1;
     this.again = def.again ?? 0.3;
+    this.lodR = def.lodR ?? 0;
     const levels = [0, 1].map((level) => model.parts.filter((p) => p.lod === level).map(uniformMaterials));
     if (!levels[1]!.length) levels[1] = levels[0]!;
     let vertexCount = 0;
@@ -461,7 +476,7 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     const data = this.data;
     const limit = this.level1Across;
     const boundY = this.boundY;
-    const boundR = this.boundR;
+    const boundR = this.lodR || this.boundR;
     let ones = 0;
     for (let f = 0; f < this.count; f++) {
       const o = f * FIG_FLOATS;
@@ -557,6 +572,7 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     this.time[0] = frame.timeTwos;
     p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
     p.set('uBound', this.bound).set('uView', view);
+    if (this.clips) p.tex('uClips', this.clips);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
     const used = total * FIG_FLOATS;

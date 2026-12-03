@@ -147,9 +147,9 @@ try {
   );
   if (!rigs.length) throw new Error('no rig matches --only');
 
-  const voxelize = async (part, min, step, dim, sentinel) => {
+  const voxelize = async (part, min, step, dim, sentinel, restPart = -1) => {
     const t = now();
-    const r = await page.evaluate((a) => window.__bake.voxelize(...a), [part, min, step, dim, sentinel]);
+    const r = await page.evaluate((a) => window.__bake.voxelize(...a), [part, min, step, dim, sentinel, restPart]);
     return { field: f32(r.data), gpuMs: r.gpuMs, unpackMs: r.unpackMs, wallMs: now() - t };
   };
   const probe = async (part, points, pose = -1) => {
@@ -173,6 +173,7 @@ try {
   let warmed = false;
   for (const rigInfo of rigs) {
     const loaded = await page.evaluate((n) => window.__bake.load(n), rigInfo.name);
+    const poses = rigInfo.poses;
     const PARTS = loaded.parts;
     const shapeHash = createHash('sha256')
       .update(loaded.source)
@@ -210,24 +211,27 @@ try {
     const cmin = [-reach, Math.max(-0.5, boundY - reach), -reach];
     const cmax = [reach, boundY + reach, reach];
     const cdim = [0, 1, 2].map((a) => Math.ceil((cmax[a] - cmin[a]) / cs) + 1);
-    const coarse = await voxelize(-1, cmin, cs, cdim, 0);
     const lo = PARTS.map(() => [Infinity, Infinity, Infinity]);
     const hi = PARTS.map(() => [-Infinity, -Infinity, -Infinity]);
     let coarseBorder = 0;
-    for (let z = 0, i = 0; z < cdim[2]; z++)
-      for (let y = 0; y < cdim[1]; y++)
-        for (let x = 0; x < cdim[0]; x++, i++) {
-          const k = coarse.field[i];
-          if (k < 0) continue;
-          if (!x || (!y && cmin[1] > -0.5) || !z || x === cdim[0] - 1 || y === cdim[1] - 1 || z === cdim[2] - 1)
-            coarseBorder++;
-          if (k >= PARTS.length) throw new Error(`${rigInfo.name}: ownerOf gave part ${k}`);
-          const l = toLocal(k, [cmin[0] + x * cs, cmin[1] + y * cs, cmin[2] + z * cs]);
-          for (let a = 0; a < 3; a++) {
-            lo[k][a] = Math.min(lo[k][a], l[a]);
-            hi[k][a] = Math.max(hi[k][a], l[a]);
+    // The rest pose's owners, then each part the rest pose does not show (`rest`) under its own bake pose.
+    for (const only of [-1, ...PARTS.flatMap((p, k) => (p.rest ? [k] : []))]) {
+      const coarse = await voxelize(-1, cmin, cs, cdim, 0, only);
+      for (let z = 0, i = 0; z < cdim[2]; z++)
+        for (let y = 0; y < cdim[1]; y++)
+          for (let x = 0; x < cdim[0]; x++, i++) {
+            const k = coarse.field[i];
+            if (k < 0 || (only < 0 ? PARTS[k]?.rest : k !== only)) continue;
+            if (!x || (!y && cmin[1] > -0.5) || !z || x === cdim[0] - 1 || y === cdim[1] - 1 || z === cdim[2] - 1)
+              coarseBorder++;
+            if (k >= PARTS.length) throw new Error(`${rigInfo.name}: ownerOf gave part ${k}`);
+            const l = toLocal(k, [cmin[0] + x * cs, cmin[1] + y * cs, cmin[2] + z * cs]);
+            for (let a = 0; a < 3; a++) {
+              lo[k][a] = Math.min(lo[k][a], l[a]);
+              hi[k][a] = Math.max(hi[k][a], l[a]);
+            }
           }
-        }
+    }
     if (coarseBorder)
       console.warn(`warning: ${rigInfo.name} reaches the edge of the coarse box (${coarseBorder} voxels)`);
 
@@ -242,10 +246,45 @@ try {
     };
     const partReports = [];
 
+    // A part the figure hides at rest wherever it owns a voxel (a quill of a raised side row inside the body): one
+    // empty triangle a level at `at`, so the part ids stay those of the rig.
+    const emptyPart = (k, at) => {
+      const part = PARTS[k];
+      console.warn(`warning: ${rigInfo.name}.${part.name} shows nothing at rest: an empty part`);
+      const vertices = new Float32Array(3 * VERTEX_FLOATS);
+      for (let i = 0; i < 3; i++) {
+        const o = i * VERTEX_FLOATS;
+        vertices.set(at, o);
+        vertices[o + 4] = vertices[o + 7] = 1;
+        vertices[o + 9] = part.mats?.[0] ?? 0;
+      }
+      const entries = SETTINGS.lod.map((_, li) => ({
+        name: part.name,
+        lod: li,
+        limb: 0,
+        joint: part.name,
+        aim: '',
+        origin: new Float32Array(frames[k].origin),
+        basis: new Float32Array(frames[k].basis),
+        vertices,
+        indices: Uint16Array.from([0, 1, 2]),
+      }));
+      const zero = { max: 0, p99: 0, buried: 0, poke: 0 };
+      return {
+        entries,
+        report: {
+          part: part.name,
+          empty: true,
+          ms: { bake: 0 },
+          lods: SETTINGS.lod.map(() => ({ tris: 0, vertices: 0, maxErr: 0, p99Err: 0, meanErr: 0, samples: 0 })),
+          posed: poses.map((p) => ({ pose: p.name, ...zero })),
+        },
+      };
+    };
     // One part's bake: its level 0 and level 1 entries for the model, and its numbers.
     const bakePart = async (k) => {
       const part = PARTS[k];
-      if (!Number.isFinite(lo[k][0])) throw new Error(`${rigInfo.name}.${part.name} owns nothing`);
+      if (!Number.isFinite(lo[k][0])) return emptyPart(k, [0, 0, 0]);
       const extent = Math.max(...[0, 1, 2].map((a) => hi[k][a] - lo[k][a]));
       const step =
         part.voxel ?? Math.min(SETTINGS.voxelBounds[1], Math.max(SETTINGS.voxelBounds[0], extent / SETTINGS.voxelDiv));
@@ -316,6 +355,11 @@ try {
           );
         }
       }
+      if (!sn.positions.length)
+        return emptyPart(
+          k,
+          [0, 1, 2].map((a) => (lo[k][a] + hi[k][a]) / 2),
+        );
       t = now();
       // Each level from the one before (the error is measured against the SDF below, not against that level).
       const lods = [];
@@ -475,7 +519,7 @@ try {
         l0Positions.set(l0.vertices.subarray(i * VERTEX_FLOATS, i * VERTEX_FLOATS + 3), i * 3);
       const posed = [];
       let posedMs = 0;
-      for (let pi = 0; pi < info.poses.length; pi++) {
+      for (let pi = 0; pi < poses.length; pi++) {
         const pp = await probe(k, l0Positions, pi);
         posedMs += pp.gpuMs;
         const errs = [];
@@ -489,7 +533,7 @@ try {
         }
         errs.sort((x, y) => x[0] - y[0]);
         posed.push({
-          pose: info.poses[pi].name,
+          pose: poses[pi].name,
           max: errs[errs.length - 1]?.[0] ?? 0,
           p99: errs[Math.min(errs.length - 1, Math.floor(0.99 * errs.length))]?.[0] ?? 0,
           buried: Math.max(0, ...errs.map((e) => e[2])),
@@ -498,7 +542,7 @@ try {
         if (args.why === `${rigInfo.name}.${part.name}`)
           for (const [e, i] of errs.slice(-4))
             console.log(
-              `  why ${info.poses[pi].name}: out ${(e * 1000).toFixed(1)} mm at local ${[0, 1, 2].map((a) => l0Positions[i * 3 + a].toFixed(3))} (mat ${l0.vertices[i * VERTEX_FLOATS + 9]})`,
+              `  why ${poses[pi].name}: out ${(e * 1000).toFixed(1)} mm at local ${[0, 1, 2].map((a) => l0Positions[i * 3 + a].toFixed(3))} (mat ${l0.vertices[i * VERTEX_FLOATS + 9]})`,
             );
       }
       const bakeMs = v.gpuMs + v.unpackMs + surfaceMs + simplifyMs + pr.gpuMs + buildMs;
@@ -579,7 +623,7 @@ try {
     }
 
     const level = (li) => partReports.reduce((s, p) => s + p.lods[li].tris, 0);
-    const posedAll = info.poses.map((pose, pi) => ({
+    const posedAll = poses.map((pose, pi) => ({
       pose: pose.name,
       max: Math.max(...partReports.map((p) => p.posed[pi].max)),
       poke: Math.max(...partReports.map((p) => p.posed[pi].poke)),

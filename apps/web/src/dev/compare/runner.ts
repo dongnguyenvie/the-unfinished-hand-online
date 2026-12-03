@@ -120,7 +120,7 @@ async function boot(): Promise<{
     e.scale = c.rank === 2 ? 1.55 : c.rank === 1 ? 1.28 : 1;
     e.move = c.pose === 'walk' ? 1 : 0;
     e.walk = c.pose === 'walk' ? (walkAt ?? 1.3) : c.entity === 'missile' ? 0.3 : 0;
-    Object.assign(e, poseAction(c.pose));
+    Object.assign(e, c.act ? { action: c.act[0], actionT: c.act[1] } : poseAction(c.pose));
     e.lift = c.entity === 'missile' ? 0.6 : 0;
     e.grow = mode === 'empty' ? 0 : 1;
     return e;

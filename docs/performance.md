@@ -10,6 +10,87 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Figures as meshes: cost (issue 338, 2026-12-03)
+
+The figures' production switch ([decisions](decisions.md#the-figures-as-meshes-are-one-production-switch-off-by-default-issue-338-2026-12-03)),
+raymarched against meshes. **Machine:** Apple M4, Chrome 158 headed, ANGLE Metal. Another worker's game server
+ran on the machine for part of the day; these runs were taken when no other bench ran. A round's spread was up to 0.5 ms,
+so read only differences larger than that. The Radeon 780M is not measured yet.
+
+**Method:** `node apps/web/tools/creature-bench.mjs --phase=cost --graphics=high|low --rounds=4 [--phone]`. A crowd
+of 1, 10 or 40 figures (every fourth a hero, the rest the creature mix), running on the spot or standing, with the
+sprite cache on as in play. Each round runs each path in turn: 60 frames with fence timers for the entity pass's GPU ms
+(for the meshes, with their outline), then 60 frames for the JS of `render`. The table gives the median of 4 rounds.
+Desktop is 1600 x 900 at ratio 1. Phone is 844 x 390 at ratio 3 with the internal scale pinned at 0.55.
+
+### Entity pass, GPU ms (raymarched → meshes)
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run             | 10 stand           | 40 run             | 40 stand           |
+| -------- | ------- | ----------- | ----------- | ------------------ | ------------------ | ------------------ | ------------------ |
+| High     | desktop | 0.61 → 0.57 | 0.71 → 0.93 | 1.38 → 1.74 (+26 %) | 1.57 → 2.00 (+27 %) | 2.09 → 3.18 (+52 %) | 2.04 → 3.22 (+57 %) |
+| Low      | desktop | 0.68 → 0.70 | 0.69 → 0.67 | 1.35 → 1.76 (+30 %) | 1.29 → 1.84 (+42 %) | 1.78 → 2.94 (+66 %) | 1.71 → 2.96 (+73 %) |
+| High     | phone   | 0.69 → 0.75 | 0.70 → 0.70 | 1.49 → 1.95 (+31 %) | 1.53 → 1.97 (+29 %) | 1.78 → 3.13 (+76 %) | 1.72 → 3.08 (+79 %) |
+| Low      | phone   | 0.53 → 0.53 | 0.55 → 0.50 | 1.06 → 1.56 (+48 %) | 1.02 → 1.39 (+36 %) | 1.16 → 1.81 (+56 %) | 1.16 → 1.77 (+53 %) |
+
+One figure (the hero) is equal. The 1-stand High desktop case spread from 0.57 to 1.04 ms on both paths. **With 10 and 40
+figures the meshes are heavier in every case.** Each frame, the sprite cache refreshed 1.5 to 2 cells and drew 2 or 3
+figures live at 40. That is the same on both paths.
+
+**Where the time goes** (40 standing, High desktop, by turning parts off in an earlier run, before the one clear):
+
+| Part | ms |
+| --- | --: |
+| The sprite cache's composites | 0.8 |
+| Clearing the 4x target (three clears) | 0.73 |
+| Resolving it | 0.6 |
+| Seeds, rows and ink | 0.7 |
+| The mesh draws themselves | 0.18 |
+| The marches the meshes replace | about 0.75 |
+
+The composites are on both paths. At 10 figures, with only one or two cells to refresh a frame, the outline's six
+passes still cost about 0.4 ms. A smaller scratch target needed more rounds and was slower. That cost goes with the
+number of passes, not with the area they cover.
+
+- One `gl.clear` in place of three `clearBufferfv`: 2.94 against 3.26 ms and 2.84 against 3.26 ms at 40 standing. This
+  change is kept.
+- `invalidateFramebuffer` after the resolve and the rows: +1.3 to 1.5 ms. Dropped.
+- A clear without the scissor: slower. Dropped.
+- 2 samples instead of 4: 2.50 against 2.94 ms in one run, 3.22 against 2.84 ms in the next. No steady gain, so dropped.
+
+### JS time
+
+CPU ms inside `render()`, median: the same on both paths within 0.1 ms in every case above. The range is 0.18 to 0.47 ms
+raymarched and 0.18 to 0.56 ms with meshes. The switch allocates nothing per frame.
+
+### Cold start
+
+`--phase=cold --path=ray|mesh --salt=<n>` covers every creature in the mix and the hero. A new salt gives a cold shader
+source; the same salt again gives a warm one. Two cold runs were taken for each path. The table shows ms from the first
+ask.
+
+| Path       | Linked (files, parse, link) | First draws (warm-up) | First frame of 40 | Longest frame while loading |
+| ---------- | --------------------------: | --------------------: | ----------------: | --------------------------: |
+| raymarched |              1101, 1067 |            1390, 1335 |        1127, 1166 |                    23, 19 |
+| meshes     |              1930, 1833 |              291, 285 |          582, 488 |                  374, 180 |
+| warm: raymarched | 17, 17 | 4, 5 | 23, 20 | 17, 17 |
+| warm: meshes | 167, 133 | 4, 2 | 180, 47 | 31, 22 |
+
+Cold, the meshes are ready about 1 s sooner: 2.6 to 2.8 s against 3.6 s in all. Their longest frame while loading
+(0.2 to 0.4 s, parsing and uploading files) falls behind a loading screen. A page with the switch on still compiles a
+raymarched program for any figure drawn before its meshes are ready.
+
+### Download
+
+The files are fetched only with the switch on, and only an archetype's own. The sizes are the files in `apps/web/src/assets/models`, compressed with brotli at quality 11:
+
+- **Every figure:** 55 files, 4491 kB raw, 2736 kB brotli.
+- **A zone:** 802 to 1111 kB brotli. That is its own monsters with the figures every zone shows, through `zoneFigures`.
+- **The hero alone** (body, hair, kits, cloaks): 417 kB.
+- **The largest files:** `humanoid-hair.glb` 165 kB, `colossus.glb` 161 kB, `humanoid-kits.glb` 149 kB and
+  `bristlehog.glb` 99 kB (270 kB raw, 34 parts).
+
+The code is a chunk of its own, loaded with the first file.
+
 ## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
 
 The outline's distance without the extra half px, the bow's bend and arrow, the string's level 0 at level 1, and no
