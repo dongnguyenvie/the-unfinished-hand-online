@@ -6,10 +6,11 @@ import { useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
+import { basicNode } from './branch-rules';
 import type { Economy } from './economy';
 import { Btn, EPanel } from './economy-ui';
 import { respecCost, resetRow, skillsBack, type ResetKind, type RespecRules } from './sage-rules';
-import { pointsSpent, START_POINTS } from './skill-rules';
+import { BRANCHES, pointsSpent, START_POINTS } from './skill-rules';
 
 const [FREE_BELOW, LEVEL_SQ_DIV] = content.RESPEC_RULES;
 export const RESPEC: RespecRules = { freeBelow: FREE_BELOW, levelSqDiv: LEVEL_SQ_DIV };
@@ -23,9 +24,13 @@ export function SagePanel({ e }: { e: Economy; c: ContentText }) {
   const gold = e.gold.value;
   const cost = respecCost(level, RESPEC);
   const classId = (content.CLASS_KEYS as readonly string[]).indexOf(e.classKey);
+  const tree = story.SKILL_TREES[classId] ?? [];
+  // The main branch's own basic attack stays learned, like the starting skills.
+  const basic = tree[basicNode(BRANCHES, tree, e.branches.value)];
+  const kept = START_POINTS + (basic && basic.owner >= 0 ? 1 : 0);
   const back: Record<ResetKind, number> = {
     stats: sum(e.attrs.value),
-    skills: skillsBack(pointsSpent(story.SKILL_TREES[classId] ?? [], e.tree.value), START_POINTS),
+    skills: skillsBack(pointsSpent(tree, e.tree.value), kept),
     mastery: sum(e.ranks.value),
   };
   return (

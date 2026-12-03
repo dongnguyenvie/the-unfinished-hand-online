@@ -1750,6 +1750,96 @@ body:not(.touch) .hud-left {
   border: 1.2px dashed var(--red-ink);
   border-radius: var(--wobble);
 }
+/* A class with branches (docs/content/class-branches.md): the tree's foldable groups, and the choice's three cards. */
+.tree-group > summary {
+  min-height: 32px;
+  font: 400 22px/1.3 var(--hand);
+  color: var(--red-ink);
+  cursor: pointer;
+}
+.tree-group > summary small {
+  font-size: 15px;
+  color: var(--dim);
+}
+.branch-screen > p {
+  margin: 0;
+  font-size: 17px;
+}
+.branch-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.branch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  background: var(--paper);
+  border: 1.4px solid var(--faint);
+  border-radius: var(--wobble);
+}
+.branch-card.main {
+  border: 2px solid var(--pen);
+  background: #fff6dc;
+}
+.branch-card.second {
+  border: 1.6px dashed var(--pen);
+}
+.branch-card h3,
+.branch-card p {
+  margin: 0;
+}
+.branch-card p {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.branch-card small {
+  font-size: 14px;
+  color: var(--dim);
+}
+.branch-card ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.branch-card li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.branch-card li small {
+  display: block;
+}
+.branch-card .ico {
+  width: 36px;
+  height: 36px;
+}
+.branch-confirm {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1.2px dashed var(--faint);
+}
+body.touch .tree-group > summary {
+  min-height: 44px;
+  line-height: 44px;
+}
+body.touch .branch-card .btn {
+  min-height: 44px;
+}
+/* One card under the other where three would be too narrow to read. */
+@media (max-width: 700px) {
+  .branch-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .skill-flow {
   flex: none;
   padding: 4px 8px 6px;

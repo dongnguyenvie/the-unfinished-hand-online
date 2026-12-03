@@ -40,6 +40,8 @@ const REJECT: readonly MessageKey[] = [
   'zone.op.tooManyListings',
   'zone.op.busy',
   'zone.op.noMail',
+  'zone.op.secondFull',
+  'zone.op.tooLow',
 ];
 
 // Index 0 of the enum is Ok, so `REJECT[code - 1]`; the first entry is code 1.
