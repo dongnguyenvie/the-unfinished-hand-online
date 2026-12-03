@@ -610,7 +610,7 @@ pub struct Build {
     pub bar: [&'static str; BAR_SIZE],
 }
 
-/// The level 60 Wardens, one for each branch.
+/// The level 60 Wardens and Glossators, one for each branch.
 pub const BUILDS: &[Build] = &[
     Build {
         name: "warden-wall",
@@ -738,6 +738,137 @@ pub const BUILDS: &[Build] = &[
             "avalanche",
         ],
     },
+    Build {
+        name: "glossator-guard",
+        class: "glossator",
+        level: 60,
+        branches: ["sketch_guard", "red_pen"],
+        learn: &[
+            ("inkflick", 5),
+            ("inkflick+", 1),
+            ("inkflick:b", 1),
+            ("steadyquill", 3),
+            ("stet", 1),
+            ("draft_sword", 5),
+            ("draft_sword+", 1),
+            ("draft_sword:a", 1),
+            ("rub_out", 5),
+            ("rub_out+", 1),
+            ("draftsmanship", 3),
+            ("guard_thick_ink", 1),
+            ("draft_archer", 5),
+            ("draft_archer+", 1),
+            ("blot", 1),
+            ("form_up", 1),
+            ("form_up+", 1),
+            ("form_up:a", 1),
+            ("guard_fast_erase", 1),
+            ("first_draft", 5),
+            ("first_draft+", 1),
+            ("first_draft:a", 1),
+            ("rub_out:a", 1),
+            ("draft_archer:a", 1),
+            ("closereading", 3),
+            ("deepinkwell", 3),
+            ("lightpage", 3),
+            ("lastword", 3),
+            ("pentimento", 1),
+        ],
+        bar: [
+            "inkflick",
+            "draft_sword",
+            "draft_archer",
+            "rub_out",
+            "form_up",
+            "first_draft",
+        ],
+    },
+    Build {
+        name: "glossator-red",
+        class: "glossator",
+        level: 60,
+        branches: ["red_pen", "blank_page"],
+        learn: &[
+            ("nibstroke", 5),
+            ("nibstroke+", 1),
+            ("nibstroke:a", 1),
+            ("steadyquill", 3),
+            ("strikethrough", 5),
+            ("strikethrough+", 1),
+            ("strikethrough:a", 1),
+            ("rubric", 5),
+            ("rubric+", 1),
+            ("rubric:a", 1),
+            ("redink", 3),
+            ("red_strict", 1),
+            ("circle", 5),
+            ("circle+", 1),
+            ("circle:a", 1),
+            ("hand_back", 5),
+            ("hand_back+", 1),
+            ("red_inkwell", 1),
+            ("redline", 1),
+            ("redpen", 5),
+            ("redpen+", 1),
+            ("redpen:b", 1),
+            ("hand_back:a", 1),
+            ("hardnib", 3),
+            ("closereading", 3),
+            ("lastword", 3),
+            ("overwrite", 1),
+        ],
+        bar: [
+            "nibstroke",
+            "rubric",
+            "circle",
+            "hand_back",
+            "strikethrough",
+            "redpen",
+        ],
+    },
+    Build {
+        name: "glossator-blank",
+        class: "glossator",
+        level: 60,
+        branches: ["blank_page", "red_pen"],
+        learn: &[
+            ("inkflick", 5),
+            ("inkflick+", 1),
+            ("inkflick:a", 1),
+            ("darkwash", 3),
+            ("stet", 1),
+            ("write_word", 5),
+            ("write_word+", 1),
+            ("write_word:a", 1),
+            ("blank_soak", 1),
+            ("word_mending", 5),
+            ("word_mending+", 1),
+            ("stet_other", 5),
+            ("stet_other+", 1),
+            ("stet_other:a", 1),
+            ("blank_calm", 1),
+            ("read_aloud", 5),
+            ("read_aloud+", 1),
+            ("read_aloud:b", 1),
+            ("palimpsest", 5),
+            ("palimpsest+", 1),
+            ("palimpsest:b", 1),
+            ("word_mending:a", 1),
+            ("blotter", 3),
+            ("deepinkwell", 3),
+            ("wideborder", 3),
+            ("lastword", 3),
+            ("scholiast", 1),
+        ],
+        bar: [
+            "inkflick",
+            "write_word",
+            "word_mending",
+            "stet_other",
+            "read_aloud",
+            "palimpsest",
+        ],
+    },
 ];
 
 fn apply_build(w: &mut ZoneWorld, a: usize, name: &str) -> DebugOutcome {
@@ -824,6 +955,10 @@ mod tests {
     }
 
     fn one_hero() -> (ZoneWorld, u16) {
+        hero_of(ClassId(0))
+    }
+
+    fn hero_of(class: ClassId) -> (ZoneWorld, u16) {
         let db = &content().db;
         let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, -1);
         let (x, z) = zones::walkable_near(&t, 0.0, 0.0);
@@ -835,7 +970,7 @@ mod tests {
             panic!("a world");
         };
         let mut uid = 1;
-        let sheet = CharacterSheet::new_starter(db, ClassId(0), &mut Pcg32::new(3, 1), &mut uid);
+        let sheet = CharacterSheet::new_starter(db, class, &mut Pcg32::new(3, 1), &mut uid);
         let Some(a) = w.join_avatar(&sheet, x, z) else {
             panic!("room for one");
         };
@@ -875,7 +1010,10 @@ mod tests {
     #[test]
     fn every_build_is_legal_and_spends_all_its_points() {
         for b in BUILDS {
-            let (mut w, a) = one_hero();
+            let Some(class) = content().db.classes.find(b.class) else {
+                panic!("no class {}", b.class);
+            };
+            let (mut w, a) = hero_of(ClassId(class as u16));
             let i = usize::from(a);
             let Some(build) = DebugName::new(b.name) else {
                 panic!("{} is too long a name", b.name);

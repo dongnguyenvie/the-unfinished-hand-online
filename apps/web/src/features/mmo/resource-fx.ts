@@ -116,7 +116,7 @@ export class ResourceFx {
   private steadyTo = 0;
   private treeSeen: readonly number[] | null = null;
   private wornSeen: readonly (GearItem | null)[] | null = null;
-  /** Wet Ink in `INK_STEPS`, the next drop, and the ink the next Word is written in. */
+  /** Wet Ink in `INK_STEPS`, and the next drop. */
   private wet = 0;
   private dripAt = 0;
   /** The ink the next written Word takes: Night, Fire and Iron in turn. */

@@ -240,8 +240,8 @@ fn read_aloud_reads_the_words_in_order_and_spends_the_ink() {
     let xs: Vec<f32> = blasts.iter().map(|b| b.x).collect();
     assert!(xs.is_sorted(), "{xs:?}");
     assert!(blasts.is_sorted_by(|a, b| a.delay < b.delay));
-    // 60 ink at 1 % each.
-    assert!(blasts.iter().all(|b| close(b.ctx.more, 0.6)));
+    // 60 ink at 1.05 % each.
+    assert!(blasts.iter().all(|b| close(b.ctx.more, 0.63)));
     assert!(words(&h).is_empty());
 }
 

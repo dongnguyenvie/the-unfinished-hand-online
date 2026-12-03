@@ -231,7 +231,7 @@ fn a_draft_draws_a_soldier_up_to_its_cap() {
 }
 
 #[test]
-fn a_draft_spends_thirty_wet_ink_and_needs_it() {
+fn a_draft_spends_its_wet_ink_and_needs_it() {
     let (mut w, a) = start(8);
     let ink = |w: &ZoneWorld| w.avatars().life[a as usize].resource;
     assert_eq!(ink(&w), 0.0, "a fill starts empty");
@@ -239,15 +239,16 @@ fn a_draft_spends_thirty_wet_ink_and_needs_it() {
     ticks(&mut w, 30);
     assert!(soldiers(&w, a).is_empty(), "no ink, no draft");
     let hp = w.avatars().life[a as usize].max_hp;
-    w.set_vitals(a, hp, 29.0);
+    w.set_vitals(a, hp, 23.0);
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 30);
-    assert!(soldiers(&w, a).is_empty(), "29 is not enough");
+    assert!(soldiers(&w, a).is_empty(), "23 is not enough");
     // Too little time passes for the idle decay to start.
     w.set_vitals(a, hp, 100.0);
     cast(&mut w, a, 1, None, None);
     assert!(until(&mut w, 30, |w| soldiers(w, a).len() == 1));
-    assert!((ink(&w) - 70.0).abs() < 1.0e-3, "{}", ink(&w));
+    // 24 spent.
+    assert!((ink(&w) - 76.0).abs() < 1.0e-3, "{}", ink(&w));
 }
 
 #[test]

@@ -27,10 +27,12 @@ use std::fmt::Write as _;
 mod class_plans;
 
 use class_plans::{
-    Foe, Mind, PLANS, Plan, class_id, db, hero, open_ground, pick, room_for, skill_id, terrain,
+    Foe, Mind, PLANS, Plan, class_id, db, hero, open_ground, pick, room_for, seat, skill_id,
+    terrain,
 };
+use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::MonsterRank;
-use rb_sim_content::ids::MonsterId;
+use rb_sim_content::ids::{MonsterId, PetId};
 use rb_sim_math::{len2, sin_cos};
 use rb_sim_world::zone::{
     CastRequest, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
@@ -82,6 +84,13 @@ impl Run {
     }
 }
 
+/// A companion of the roster, which stays out between fights: a sketch soldier is drawn in them.
+fn roster(pet: PetId) -> bool {
+    db().pets
+        .get(pet.index())
+        .is_some_and(|d| d.pool != PetPool::Sketch)
+}
+
 /// The plan's companions sketched before the clock starts (a Tamer comes to a fight with them
 /// out): each tick the first summon of the rotation with room is cast, the resource refilled.
 fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
@@ -90,11 +99,14 @@ fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
         let next = plan.rotation.iter().copied().find(|&s| {
             let id = skill_id(plan.bar[s]);
             let def = db().skills.get(id.index()).unwrap();
-            def.pet.is_some_and(|pet| room_for(w, ai, pet)) && w.cooldown_left(a, id) <= 0.0
+            def.pet
+                .is_some_and(|pet| roster(pet) && room_for(w, ai, pet))
+                && w.cooldown_left(a, id) <= 0.0
         });
         let pending = plan.rotation.iter().any(|&s| {
             let def = db().skills.get(skill_id(plan.bar[s]).index()).unwrap();
-            def.pet.is_some_and(|pet| room_for(w, ai, pet))
+            def.pet
+                .is_some_and(|pet| roster(pet) && room_for(w, ai, pet))
         });
         if !pending {
             return;
@@ -125,7 +137,7 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
     let sheet = hero(plan, level, 1000 + u64::from(level) + roll * 7919);
     let (x, z) = open_ground();
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
-    let a = w.join_avatar(&sheet, x, z).unwrap();
+    let a = seat(&mut w, plan, &sheet, x, z);
     let ai = usize::from(a);
     sketch_companions(&mut w, plan, a);
     let cragling = MonsterId(db().monsters.find("cragling").unwrap() as u16);

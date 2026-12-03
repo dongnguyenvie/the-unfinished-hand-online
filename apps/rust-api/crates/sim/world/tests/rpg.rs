@@ -1112,7 +1112,7 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         assert_eq!(refund_cost(lvl), cost, "refund_cost({lvl})");
     }
 
-    // Skills of four nodes each (18; the Emberwright's 17, the Warden's 22), then the class's
+    // Skills of four nodes each (18; the Emberwright's 17, the Warden's 22, the Glossator's 23), then the class's
     // passives and key passives (the Strider's keys are 3 since Ambusher merged into Night
     // Walker).
     for (key, nodes) in [
@@ -1120,7 +1120,7 @@ fn rpg_golden_items_affix_aspect_sell_salvage_and_refund_costs() {
         ("emberwright", 85),
         ("strider", 87),
         ("cyborg", 86),
-        ("glossator", 86),
+        ("glossator", 112),
     ] {
         assert_eq!(
             build_tree(db(), class_id(key)).len(),

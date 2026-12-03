@@ -235,6 +235,8 @@ const FLAGS = new Set([
   'erase',
   'wallAnchor',
   'volleyFocus',
+  'word',
+  'kindMissing',
 ]);
 
 export function paramUnit(key: string): ParamUnit {

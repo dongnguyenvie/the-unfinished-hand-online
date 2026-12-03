@@ -429,10 +429,9 @@ passive and the class's own board. The shared boards are open to all.
 | Strider     | Longshot              | the older bow skills; True Fletching, Far Mark                                |
 | Strider     | Venom and traps       | Thorn Shot, Venom Burst, Caltrops; Snarecraft; Nettle Sap                     |
 | Strider     | Knife and shadow      | Shadow Fang, Nightfall; Umbral; key passive Night Walker                      |
-| Glossator   | Blot and shadow       | Flick of the Nib, Blot, Footnote, Circle It, Palimpsest; Dark Wash, Scholiast |
-| Glossator   | The Red Pen (fire)    | Rubric, Redline, Underline, The Red Pen; Red Ink; aspect Long Correction      |
-| Glossator   | Strikethrough duelist | Two Strokes, Strikethrough, Ditto, Stet; Hard Nib; Overwrite, Second Pass     |
-| Glossator   | Whiteout (control)    | Whiteout, Correction, Blank Page; Chalkcraft; White Space                     |
+| Glossator   | Sketch-Guard (branch) | Draft: Swordsman, Draft: Archer, Form Up, Rub Out; Draftsmanship; key passive Pentimento |
+| Glossator   | Red-Pen (branch)      | Two Strokes, Rubric, Circle It, Strikethrough; Red Ink; key passive Overwrite |
+| Glossator   | Blank Page (branch)   | Write a Word, Word of Mending, Read Aloud, Stand By You; key passive Scholiast |
 
 The Cyborg stays overpowered on purpose and is not creatable by a new account. Its six skills give it a beam,
 swarm, collapse or brawler loadout.
@@ -493,6 +492,9 @@ the other five. Call the Storm's numbers are today's in `content/skills.json`.
 | State of the Art (`benchmark`) | ultimate | zone, fire | 3 × 24 | 0.5 | 108.00 | cd 40 s |
 
 #### Glossator (18 new)
+
+The numbers when they were added. The branches (#403) changed most of them: `content/skills.json` has today's
+([class-branches.md](class-branches.md#the-glossator-as-built)).
 
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|

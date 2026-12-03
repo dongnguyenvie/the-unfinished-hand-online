@@ -254,7 +254,7 @@ foe that has the status keeps the stronger of the two.
 **On players** (format 40, [mmo.md §15.13](../docs/specs/mmo.md)): a skill is damage only on another player, until its
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
-`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, a `beam` without `lineDur`, buffs, companions).
+`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, buffs, companions); a `beam` reaches those on its line.
 `pvp.json` is `{ dot, payout, halve_healing, pet }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
@@ -278,6 +278,20 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `cashGen`, `cashGenMax`                       | resource a point, the most a cast gives                                                                                                                                  |
 |                                                               | `cashBack`, `cashBackShare`, `cashBackEvery`  | collecting that many from one foe gives this share (1) of the skill's `cooldown` back, once in that long a foe                                                           |
 |                                                               | `cashHaste`, `cashHasteDur`                   | the `haste` status for collecting                                                                                                                                        |
+| Corrections: kind bits (`tally`)                              | `kindGen`, `kindGenMax`                       | resource for each kind new on a foe, the most a cast gives                                                                                                               |
+|                                                               | `kindMissing`                                 | 1: writes the first kind the foe lacks (needs `tallyMax`, `tallyLife`)                                                                                                   |
+|                                                               | `kindClear`, `kindAt`, `kindMul1`…`3`         | 1: a finisher, on a foe with `kindAt` kinds (1) or more: times the blow by how many, then they are spent                                                                 |
+|                                                               | `kindTwice`, `kindKeep`                       | 1: a full set is struck twice; the kind written last stays                                                                                                               |
+|                                                               | `kindStay`, `kindStays`                       | on a writer, seconds its kind outlasts one wipe; 1 on a finisher that honours it                                                                                         |
+|                                                               | `tallyCopy`, `tallyPull`, `tallyShed`         | also on a `blast` with `targets` 1: copy to that many, draw from that many onto the foe, take its own                                                                    |
+|                                                               | `pullNone`                                    | more damage when there was nothing to draw                                                                                                                               |
+|                                                               | `kindReady`, `kindTrim`                       | seconds a foe between a full set giving the cooldown back; taken off the other writers on a foe with two                                                                 |
+|                                                               | `setHaste`, `setHasteDur`                     | haste for completing a set                                                                                                                                               |
+|                                                               | `kindFirstLess`, `strokeJump`                 | less damage on a foe without kinds; metres the second cut of a `melee` jumps to a foe without its kind                                                                   |
+|                                                               | `finals`, `finalReach`, `coefFinal`           | on a `melee`: after the sweep that many marked foes within reach are each struck as a finisher                                                                           |
+|                                                               | `finalOne`, `finalHeal`                       | 1: all the last strikes on the most marked foe; share of max life healed a foe struck                                                                                    |
+| Other                                                         | `targets`, `selfRing`                         | on a `dash` the most it strikes, on a `blast` 1 strikes one foe; 1: a `blast` rings the caster too                                                                       |
+|                                                               | `lineStand`                                   | 1 on a mark: who stands on it as it is laid is burst too. A `melee` with `lineDur` lays a point mark                                                                     |
 | Marks, on a `beam` (one for each of its `heads`) or a `place` | `lineDur`                                     | the time it lies; needed on a `place`                                                                                                                                    |
 |                                                               | `lineMax`                                     | how many the caster has down (1 to 4); the oldest goes                                                                                                                   |
 |                                                               | `lineWidth`                                   | **half** its width (0.5), in metres                                                                                                                                      |
@@ -326,12 +340,13 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `volleyCost`, `volleyMin`                     | share of max life each Volley shot costs an archer (0.08), never below `volleyMin` (0.1)                                                                                 |
 |                                                               | `erase`, `eraseGen`, `eraseHeal`              | 1: erases the weakest soldier, grants `eraseGen` resource scaled by its remaining life, bursts (`radius`, `coef`), or with `eraseHeal` shares its life within that reach |
 |                                                               | `eraseSketch`, `eraseSketchCap`               | max soldiers drafted per cast from burst kills (1), at most `eraseSketchCap` (2) at once, yielding no ink if erased                                                      |
+|                                                               | `formationHaste`                              | soldiers walk this share faster to their place in the Wall                                                                                                               |
 
 The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
 do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
 full value), `readReach` (reading Words reaches only within this many metres), `wordCycle` (`inscribe` Words cycle Night, Fire and
-Iron), `soldiersHold` (sketch soldiers do not fade with time while above 0), `neverOverheat`, `alternateWindow`, `alternateTarget`, `alternateFreeze` and `alternateIcd` are for passives
+Iron), `drySoak` (drying ink grows the oldest Word that share faster), `soldiersHold` (sketch soldiers do not fade with time while above 0), `neverOverheat`, `alternateWindow`, `alternateTarget`, `alternateFreeze` and `alternateIcd` are for passives
 and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`; branch `rules` also
 accept `reserve_trap`, `reserve_soldier`, `overheat_hold`, `never_overheat` and `vent_boost`.
 
@@ -527,7 +542,8 @@ positive `resummon` and no `fade`) or `sketch` (a **sketch soldier**: a positive
 `perk`, not `mend`; its `cap` counts apart from the roster). `weapon_share` (default 1) is the share its hits take of the
 minion weapon share.
 
-A `summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A summon of a `sketch`
+A `summon` skill names its `pet` (and only a `summon` skill, or a `command` with `eraseSketch`, has one: the soldier
+it draws over a kill); `count` sketches that many. A summon of a `sketch`
 pet may also name an `escort` (a second `sketch` pet; `escorts` is how many) and read `duration` (instead of the kind's
 `fade`), `outside` (outside the caps), `toughness` (more life), `threat`, `petRange` (reach multiplier), `slow` and
 `slowDur` (its hits slow) and `inkBurst` (it bursts as it fades or falls, for this share of its damage). A `command`
