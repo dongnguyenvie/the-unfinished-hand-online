@@ -962,7 +962,8 @@ own: `other` 1 in time, `value` the keystone it holds now, then the clear time i
 `ZONE_WIRE_FINGERPRINT` …0019), `EntityInfo` `def` its `pets.json` row,
 `level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
 companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
-`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
+`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 33 bytes): `order u8 (bits 2-6: §15.17) · slots u8 ·
+formation u8 · 3 × (wire id u16
 (0xFFFF while down) · pet u16 (0xFFFF empty) · hp u8 · bond u8 · ready tick u32)`. Event kinds 42..=46: `PetSummoned`,
 `PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
 mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).

@@ -57,7 +57,8 @@ pub use owner::{
     BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
     NO_SKILL, OWNER_STATUSES, OwnerCompanion, OwnerEndgame, OwnerFlood, OwnerNemesis,
     OwnerOpenings, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState,
-    OwnerStatus, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags, owner_sections, rift_state,
+    OwnerStatus, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags, owner_sections, pet_bits,
+    rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{EXTRAP_MAX_S, ZReplica, ZView};
@@ -105,8 +106,9 @@ const _: () = assert!(
 /// openings block at the end of that section; soldier formations: a byte after the slots of the
 /// `PETS` owner section; companion orders: the pack's stance in bits 2-3 of that section's order byte,
 /// `zflags::GREAT` on a companion, `ProgressAction::SetRoster` and three bytes at the end of
-/// `OwnerGear`'s progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0024;
+/// `OwnerGear`'s progress section; the companions on the HUD: `pet_bits` in bits 4-6 of the `PETS`
+/// order byte, no layout change).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0025;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

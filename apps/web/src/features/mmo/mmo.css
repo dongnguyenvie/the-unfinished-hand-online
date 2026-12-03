@@ -1924,6 +1924,32 @@ body.touch #hotbar .slot .cost {
   transform: translateX(-50%);
   border: 1.2px solid var(--pen);
 }
+/* A companion order's badge (the pack out or in, the roster drawn): across the slot's lower edge, above the cost. */
+.slot .tag {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: var(--paper);
+  border: 1.2px solid var(--pen);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.slot .tag.out {
+  background: #d3e6f2;
+}
+.slot .tag.in {
+  background: #ffe08f;
+  font-weight: 700;
+}
+body:not(.touch) #hotbar .slot .tag {
+  top: auto;
+  bottom: -7px;
+}
 .slot.ready {
   animation: slot-ready 0.5s ease-out;
 }
@@ -2399,6 +2425,29 @@ body.touch #hotbar .slot .cost {
 }
 .mmo-pet .bar.hp i {
   background: #8cb44e;
+}
+/* A great beast's plate: a companion's green life under its name, a little wider than a hero's. */
+.np.beast .mini {
+  width: 72px;
+}
+.np.beast .mini i {
+  background: #8cb44e;
+}
+/* The pack's stance over the frames, and the one bar of a pack that shares its life. */
+.mmo-pet-stance {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+.mmo-pet-stance.in {
+  font-weight: 700;
+}
+.mmo-pet.pack .who {
+  flex-wrap: wrap;
+}
+.mmo-pet.pack .bar {
+  height: 10px;
 }
 /* The story companion's frame (companion-ui.tsx) is one button that opens its sheet. */
 #companion {
@@ -3869,6 +3918,28 @@ body.touch #pets:has(.mmo-pet:not(.empty) ~ .mmo-pet:not(.empty)) .mmo-pet.away 
 }
 body.touch #pets .mmo-pet .bar {
   height: 5px;
+}
+body.touch .mmo-pet-stance {
+  flex: 0 0 100%;
+  font-size: 12px;
+  line-height: 14px;
+}
+body.touch #pets .mmo-pet.pack {
+  flex: 1 0 100%;
+}
+/* The one frame keeps its second line: the names, or the wait. */
+body.touch #pets .mmo-pet.pack .who > .dim,
+body.touch #pets .mmo-pet.pack.away .who > .dim {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.touch #pets .mmo-pet.pack.away > .bar {
+  opacity: 1;
+}
+body.touch #pets .mmo-pet.took .who {
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 body.touch #pets .mmo-pet.away > * {
   opacity: 0.55;

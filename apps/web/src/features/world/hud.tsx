@@ -203,6 +203,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
   const cool = hud.cool[i]?.value ?? 0;
   const count = hud.count[i]?.value ?? -1;
   const cost = hud.cost[i]?.value ?? 0;
+  const tag = hud.tag[i]?.value;
   // The long press: its timer, and whether it fired, so the click that follows the lift casts nothing.
   const press = useRef({ timer: 0, held: false });
   const quick = useRef(quickTap());
@@ -215,8 +216,8 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
     <button
       type="button"
       class={`slot s${i} ${state} ${look}`}
-      title={s.title}
-      aria-label={`${s.title}, ${s.key}`}
+      title={tag?.text ? `${s.title} · ${tag.text}` : s.title}
+      aria-label={tag?.text ? `${s.title}, ${tag.text}, ${s.key}` : `${s.title}, ${s.key}`}
       onPointerDown={(e) => {
         lift();
         press.current.held = false;
@@ -253,6 +254,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
       <span class="key">{s.key}</span>
       {cost > 0 && <span class="cost">{cost}</span>}
       {count >= 0 && <span class="count">{count}</span>}
+      {tag?.text && <span class={`tag ${tag.tone}`}>{tag.text}</span>}
     </button>
   );
 }
