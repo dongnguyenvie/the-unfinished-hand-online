@@ -16,7 +16,7 @@ export default classFx({
   // The Wall fills a bar: the key passives of the other two take what their builders give.
   filler: 'warden-wall',
   async steps(c, k) {
-    const { row, params, node, build, bar, fill, ready, cast, home, next, charged, film, hero, mob } = k;
+    const { row, params, node, build, bar, fill, ready, cast, next, charged, film, hero, mob } = k;
     /** A Ledger who borrows Pyre Line from the Oath. */
     const ledgerWithFire = async (who) => {
       await who.dbg((d) => d.stores().economy.chooseBranches({ main: 1, second: 2 }));

@@ -89,6 +89,14 @@ export interface MarkOnMe {
 }
 export const marksOnMe = signal<readonly MarkOnMe[]>([]);
 
+/**
+ * The corrections of a tally entry: its kind bits when it holds no points. A kind beside points is another class's (the
+ * Bramble's doses), and nothing of ours.
+ */
+function corrections(e: number): number {
+  return ((e >>> 16) & 0x7f) === 0 ? (e >>> 24) & 7 : 0;
+}
+
 /** The lowest set bit's place: 0 the cut, 1 the red, 2 the ring. */
 function signOf(bits: number): number {
   return bits & 1 ? 0 : bits & 2 ? 1 : 2;
@@ -171,8 +179,8 @@ export class RedPen {
     let n = 0;
     for (let i = 0; i < mine; i++) {
       const e = w[ZONE_OWNER.TALLY + 1 + i] ?? 0;
-      const k = (e >>> 24) & 7;
-      // An entry with no bits is Debt, which branch-fx.ts draws.
+      const k = corrections(e);
+      // An entry without a correction is Debt or a dose.
       if (k === 0) continue;
       this.nIds[n] = e & 0xffff;
       this.nKinds[n] = k;
@@ -383,7 +391,8 @@ export class RedPen {
     hz: number,
   ): boolean {
     const p = story.SKILLS[skill]?.params;
-    if (!p || (p['tallyKind'] ?? 0) <= 0) return false;
+    // A mark that writes a kind and no points: the Strider's cords write doses, which have both.
+    if (!p || (p['tallyKind'] ?? 0) <= 0 || (p['tally'] ?? 0) > 0) return false;
     const left = (value & 0xffff) / hz;
     const no = (value >>> 16) & 3;
     let q = this.puddleOf(actor, no);
@@ -425,7 +434,7 @@ export class RedPen {
   }
 
   /** The last strikes of The Red Pen (`finals`): a red cross in a circle over the spot, one for each blast. */
-  blast(actor: number, x: number, z: number, r: number, _element: number): boolean {
+  blast(actor: number, x: number, z: number, r: number): boolean {
     const p = this.kit.recent(actor, 1.5);
     if (!p || (p['finals'] ?? 0) <= 0 || r >= 1) return false;
     const own = actor === this.kit.ownId;
@@ -468,7 +477,7 @@ export class RedPen {
     for (let i = 0; i < len; i++) {
       const e = this.on[i] as number;
       const id = e & 0xffff;
-      const k = (e >>> 24) & 7;
+      const k = corrections(e);
       if (k === 0 || id >= AVATARS) continue;
       if ((k & ~(this.onKinds[id] as number)) !== 0) fresh = true;
       list.push({ name: this.kit.host.name(id), kinds: k, fading: e >>> 31 === 1 });
@@ -477,7 +486,7 @@ export class RedPen {
     this.onKinds.fill(0);
     for (let i = 0; i < len; i++) {
       const e = this.on[i] as number;
-      if ((e & 0xffff) < AVATARS) this.onKinds[e & 0xffff] = (e >>> 24) & 7;
+      if ((e & 0xffff) < AVATARS) this.onKinds[e & 0xffff] = corrections(e);
     }
     if (list.length > 0 || marksOnMe.peek().length > 0) marksOnMe.value = list;
     const hero = this.kit.host.slots[this.kit.ownId];
@@ -535,7 +544,7 @@ export class RedPen {
     for (let i = 0; i < this.onLen; i++) {
       const w = this.on[i] as number;
       const e = kit.host.slots[w & 0xffff];
-      const k = (w >>> 24) & 7;
+      const k = corrections(w);
       if (!e || e.dead || k === 0) continue;
       const code = k + CORRECTION_ON_ME + (w >>> 31 ? CORRECTION_FADING : 0);
       const size = this.place(e, hero, TALLY_SLOTS + i, 1, this.metres(e));

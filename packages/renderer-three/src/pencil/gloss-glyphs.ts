@@ -1,10 +1,9 @@
-// The Glossator's Red-Pen marks (docs/content/skill-effects.md §4.10): the corrections over a foe's head (three signs in
-// a row, cut, red and ring), the stamp of one sign landing on its body, and the wet red puddle of the Blotch. Below them
-// are the Sketch-Guard's shapes (gloss-guard.ts): the ruled line, the soldier's foot, the volley's bracket, the erase tag
-// and the eraser's sweep. Each is a held
-// quad put again every frame, so no state is kept here: `vParams.y` carries what the shape needs (its bits, a sign, or
-// whose the puddle is and how much of it is still wet). They join the one effect program (vendor/gfx/passes/fx.js).
-//
+// The marks of the Glossator's branches (docs/content/skill-effects.md §4.10), each branch with shapes and a colour
+// family of its own. Red-Pen, bright red: the corrections over a foe (three signs in a row), one sign's stamp, the
+// finisher's verdict and the Blotch's puddle. Sketch-Guard, graphite and blueprint blue: the ruled line, a soldier's
+// foot, the volley's bracket, the erase tag and the eraser's sweep. Blank Page, green-ochre on paper white: a mending
+// Word and the ring of Stand By You. A held quad is put again every frame and carries what its shape needs in
+// `vParams.y`. All of them join the one effect program (vendor/gfx/passes/fx.js); nothing here is a program of its own.
 import { registerFx } from './vendor/gfx/passes/fx.js';
 
 export const GLOSS_FX = [

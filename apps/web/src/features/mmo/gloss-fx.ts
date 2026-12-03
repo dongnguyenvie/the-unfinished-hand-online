@@ -99,8 +99,8 @@ export class GlossFx {
   }
 
   /** A blast of `actor` that is no written Word. True when it is drawn here, in place of the plain ring. */
-  blast(actor: number, x: number, z: number, r: number, element: number): boolean {
-    return this.red.blast(actor, x, z, r, element) || this.guard.blast(actor, x, z, r);
+  blast(actor: number, x: number, z: number, r: number): boolean {
+    return this.red.blast(actor, x, z, r) || this.guard.blast(actor, x, z, r);
   }
 
   /** A written Word of `actor` goes off. */

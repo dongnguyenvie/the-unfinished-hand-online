@@ -1179,7 +1179,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
       } else if (kind === ZEV_BLAST && branchFx.blast(actor, x, z, a, value)) {
         // A shove or a wave: drawn whole by branch-fx.ts.
-      } else if (kind === ZEV_BLAST && (flags & BLAST_WORD) === 0 && glossFx.blast(actor, x, z, a, value)) {
+      } else if (kind === ZEV_BLAST && (flags & BLAST_WORD) === 0 && glossFx.blast(actor, x, z, a)) {
         // A last strike or an erasing: drawn whole by gloss-fx.ts.
       } else if (kind === ZEV_BLAST) {
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
