@@ -1,5 +1,25 @@
 # Decisions
 
+## The figures' data are uniforms, the hulls coarse (issue 338, 2026-12-03)
+
+On a Radeon 780M (ANGLE D3D11) the figures as meshes cost up to 92 % more a frame than raymarched. They now cost no more, but
+for 2 to 4 % with 40 figures at Low on a phone's size, which lighter models remove. The switch `MESH_FIGURES` stays off.
+Numbers and pictures: [performance](performance.md#radeon-780m-after-the-fix-no-uploads-coarse-hulls-2026-12-03).
+
+- **No upload in a frame.** The creatures' instance buffer and the humanoid's two textures are gone. A draw takes up to 8
+  figures (`FIG_BATCH`), their 32 floats each as uniforms (`uFig`, 64 vectors) and which of them it draws as 4 bits an instance in one
+  integer (`uWho`), so nothing is sorted or copied twice. Both stages read `uFig`: a vertex passes on
+  one number for its figure in place of seven flat vectors. More than 8 figures of a model in one round are several draws; the sprite cache
+  refreshes two or three cells a frame. This was the largest part of the gain, with the same picture.
+- **The hulls always at level 1**, whatever the body's level: a line needs only the outline. Close up at High the contour
+  is a little angular; the owner accepts a look that differs from raymarched if it stays clean.
+- **No depth prepass.** The body writes its depth with its colour. The meshes are closed and cull their back faces, so little is
+  shaded twice, and a live boss is 29,020 triangles. An older form with the multisampled outline was slower without it on an M4 (P2, below);
+  with the hulls the M4 saw no difference. If a close figure turns out dear there, the prepass is the thing to try again.
+- **No level between.** Every model over its budget (a boss 6,000 triangles at level 0 and 2,000 at level 1, others about 3,000 and 800)
+  is being replaced. `creature-bench --phase=cost --budget` draws those at level 1 as a stand-in.
+- **Not needed, not tried:** a ring of buffers, a pose computed once a part in place of once a vertex, levels by triangle size.
+
 ## The figures' lines are hulls in their own draw (issue 338, 2026-12-03)
 
 The owner's rule for #338: meshes are worth it only if they cost no more than raymarched. The figures as meshes
@@ -11,7 +31,7 @@ reach every player once they ship. Numbers: [performance](performance.md#figures
 **Chosen: no screen-space pass.** `baked/direct.ts` draws each figure straight into its sprite cache cell or onto the
 entity target, in the render pass already open there, three times with the same mesh and pose:
 
-1. **The body**, depth first, then its colour and aux, half a pixel fatter than the SDF's hit.
+1. **The body** (depth first then, no longer: above), its colour and aux, half a pixel fatter than the SDF's hit.
 2. **The contour**: the mesh's back faces pushed out along the smooth normals the bake keeps (`aOut`) by the line width,
    or by the second stroke's reach (1.85 widths) where the stroke noise lets that stroke show, per vertex. A fragment
    knows how far it is from the hull's own outline from how fast the hull turns from the eye there, so it gives

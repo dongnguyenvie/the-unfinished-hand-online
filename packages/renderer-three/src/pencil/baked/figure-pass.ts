@@ -12,20 +12,31 @@
 //   lighting, pencil lays, rank ink and rank rim, line for line, on plain paper.
 // - Lines: the pass draws each figure straight into its sprite cache cell or onto the entity target, and its contour,
 //   second stroke and inner lines as the same mesh pushed out along its smooth normals, back faces only (direct.ts).
-// - Two draws a run of parts: depth, then colour. The parts every figure wears are one run; a look's own parts are runs
-//   of the figures that wear them.
+// - A draw a run of parts for the body and each hull. The parts every figure wears are one run; a look's own parts are
+//   runs of the figures that wear them.
 // - Two levels of each part: a figure less than `level1Across` px across on the target draws the bake's level 1 (a
 //   fifth of the triangles), and goes back to level 0 past a tenth more.
 //
-// A frame allocates nothing: the instance floats and the part bins go into arrays that only grow, and up to the GPU
-// through two float textures.
+// A frame allocates nothing: the instance floats go into an array that only grows, and up as uniforms (direct.ts
+// FigureBatch).
 import { Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
-import { ARCHETYPES, BOSS_PENCIL, ELITE_PENCIL, INSTANCE_FLOATS, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
+import { ARCHETYPES, BOSS_PENCIL, ELITE_PENCIL, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
 import type { BakedModel } from './model';
-import { DIRECT_FS, DIRECT_VS, FIG_FLOATS, directState, type FigureFrame, type LinedPass } from './direct';
+import {
+  DIRECT_FS,
+  DIRECT_VS,
+  FIG_FLOATS,
+  FIG_FS,
+  FIG_GLSL,
+  FIG_VS,
+  FigureBatch,
+  directState,
+  type FigureFrame,
+  type LinedPass,
+} from './direct';
 
 /**
  * An archetype's parts and how to pose them, for `MeshFigurePass`. Its GLSL comes after the pass's declarations: the
@@ -59,9 +70,6 @@ export interface FigureRig {
 const SEAM_BIAS = 0.004;
 /** The pass's own vertex: position, normal, outline (figure space at rest), material slot, seam, part, cord. */
 const FLOATS = 13;
-/** Texels of a figure in the instance texture, and the width of the bins' texture. */
-const ROW = FIG_FLOATS / 4;
-const WHO_WIDTH = 1024;
 
 const num = (v: number): string => v.toFixed(6);
 const vec3At = (a: readonly number[], at: number): string =>
@@ -74,19 +82,16 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aOut;
 layout(location = 3) in vec4 aInfo;
-uniform highp sampler2D uInst;
-uniform highp sampler2D uWho;
-uniform int uWhoBase;
 uniform mat4 uViewProj;
 uniform vec4 uView;
 uniform float uPixel, uFar;
 ${DIRECT_VS}
+${FIG_GLSL}
+${FIG_VS}
 out vec3 vWorld, vFig, vNormal;
-out float vSeam;
 out vec4 vMatW;
 flat out ivec4 vMats;
-flat out vec4 vPosScale, vPose, vLook, vColA, vColB, vColC, vRect;
-flat out float vLod, vD;
+flat out float vLod;
 
 #include <common>
 #include <frame>
@@ -100,19 +105,11 @@ ${rig.vertexGlsl}
 invariant gl_Position;
 
 void main() {
-  int k = uWhoBase + int(gl_InstanceID);
-  int who = int(texelFetch(uWho, ivec2(k & ${WHO_WIDTH - 1}, k >> ${Math.log2(WHO_WIDTH)}), 0).r);
-  vec4 iPosScale = texelFetch(uInst, ivec2(0, who), 0);
-  vec4 iPose = texelFetch(uInst, ivec2(1, who), 0);
-  vec4 iLook = texelFetch(uInst, ivec2(2, who), 0);
-  vec4 iColA = texelFetch(uInst, ivec2(3, who), 0);
-  vec4 iColB = texelFetch(uInst, ivec2(4, who), 0);
-  vec4 iColC = texelFetch(uInst, ivec2(5, who), 0);
-  // Where the figure is drawn (direct.ts FIG_FLOATS): its offset to the bound target, its distance D, and its rectangle
-  // there.
-  vec4 iPlace = texelFetch(uInst, ivec2(6, who), 0);
-  vRect = texelFetch(uInst, ivec2(7, who), 0);
-  vD = iPlace.z;
+  vAt = figureAt();
+  vec4 iPosScale = uFig[vAt], iPose = uFig[vAt + 1], iLook = uFig[vAt + 2];
+  vec4 iColA = uFig[vAt + 3], iColB = uFig[vAt + 4], iColC = uFig[vAt + 5];
+  // Where the figure is drawn (direct.ts FIG_FLOATS).
+  vec4 iPlace = uFig[vAt + 6];
   ePose = vec4(iPose.yzw, iColA.w);
   eLook = iLook;
   eColA = iColA.rgb; eColB = iColB.rgb; eColC = iColC.rgb;
@@ -143,8 +140,6 @@ void main() {
   vNormal = vec3(back * nOut.xz, nOut.y).xzy;
   vMatW = vec4(equal(ivec4(slot), ivec4(0, 1, 2, 3)));
   vMats = PART_MATS[part];
-  vSeam = seam;
-  vPosScale = iPosScale; vPose = iPose; vLook = iLook; vColA = iColA; vColB = iColB; vColC = iColC;
   // The sprite cache's level of detail (sprite-cache.ts measure): the figure's bound across on the target, in px.
   float bR = ${boundR.toFixed(2)} * scale * 1.1;
   float bD = max(length(iPosScale.xyz + vec3(0.0, ${boundY.toFixed(2)} * scale, 0.0) - uCamPos), bR * 1.01);
@@ -164,20 +159,20 @@ function fragmentShader(rig: FigureRig, boundY: number, boundR: number): string 
   return glsl`
 const vec2 BOUND = vec2(${boundY.toFixed(4)}, ${boundR.toFixed(4)});
 in vec3 vWorld, vFig, vNormal;
-in float vSeam;
 in vec4 vMatW;
 flat in ivec4 vMats;
-flat in vec4 vPosScale, vPose, vLook, vColA, vColB, vColC, vRect;
-flat in float vLod, vD;
+flat in float vLod;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oAux;
-uniform float uPixel, uDepthOnly;
+uniform float uPixel;
 
 #include <common>
 #include <frame>
 #include <pencil>
 #include <lighting>
 ${DIRECT_FS}
+${FIG_GLSL}
+${FIG_FS}
 
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
@@ -187,18 +182,13 @@ ${rig.fragmentGlsl}
 void main() {
   vec2 hullC = hullFacing(vWorld, vNormal);
   // Nothing past the figure's own rectangle (its cell).
-  if (any(lessThan(gl_FragCoord.xy, vRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, vRect.zw))) discard;
+  if (any(lessThan(gl_FragCoord.xy, fRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, fRect.zw))) discard;
   // Nor past the sphere the raymarched figure marches in (entities.js: 1.1 boundR round the bound's centre), which
   // cuts what reaches out of it (the lash on an attack's crack).
   vec3 fromC = vFig - vec3(0.0, BOUND.x, 0.0);
   if (dot(fromC, fromC) > BOUND.y * BOUND.y * 1.21) discard;
-  if (uDepthOnly > 0.5) {
-    oColor = vec4(0.0);
-    oAux = vec4(0.0);
-    return;
-  }
   // entities.js: the rank's pencil and the ink (a ranked monster keeps its own, hovered too).
-  float flags = vLook.w;
+  float flags = fLook.w;
   float rank = floor(flags / ${RANK_FLAG.toFixed(1)});
   bool boss = rank > 1.5;
   vec3 rankPencil = boss ? ${vec3Of(BOSS_PENCIL)} : ${vec3Of(ELITE_PENCIL)};
@@ -206,15 +196,15 @@ void main() {
   vec3 ink = hover ? P_VERMILION * 0.85 : INK_DARK;
   if (rank > 0.5) ink = mix(boss ? rankPencil * 0.8 : rankPencil * 0.62, ink, hover ? 0.5 : 0.0);
   if (uMode > 1.5) {
-    hullInk(hullC, vWorld, vFig, vPosScale.w, vLook, vD, ink, 1.0, oColor, oAux);
+    hullInk(hullC, vWorld, vFig, fPosScale.w, fLook, fD, ink, 1.0, oColor, oAux);
     return;
   }
   float dist = length(vWorld - uCamPos);
   vec3 rdW = (vWorld - uCamPos) / dist;
-  float scale = vPosScale.w;
-  ePose = vec4(vPose.yzw, vColA.w); eLook = vLook;
-  eColA = vColA.rgb; eColB = vColB.rgb; eColC = vColC.rgb;
-  eMove = vColA.w; eExtra = vColB.w; eSpare = vColC.w;
+  float scale = fPosScale.w;
+  ePose = vec4(fPose.yzw, fColA.w); eLook = fLook;
+  eColA = fColA.rgb; eColB = fColB.rgb; eColC = fColC.rgb;
+  eMove = fColA.w; eExtra = fColB.w; eSpare = fColC.w;
   entPose();
   Surf s = newSurf();
   gPen = max(uPixel * dist / (scale * scale) * 1.5 * uPencil.w, 0.006);
@@ -231,8 +221,8 @@ void main() {
   vec3 pig = mix(s.albedo, nightPencil(s.albedo), uNight * (1.0 - max(pool, s.glow)) * 0.8);
   float cover = s.cover * (1.0 - 0.9 * lift);
   shade *= (1.0 - lift) * (1.0 - 0.5 * pool);
-  float sheet = max(dot(vPosScale.xyz - uCamPos, uCamFwd), 0.5);
-  vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - vPosScale.xyz;
+  float sheet = max(dot(fPosScale.xyz - uCamPos, uCamFwd), 0.5);
+  vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - fPosScale.xyz;
   vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
   vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(eLook.x * 7.3, eLook.x * 3.1) + boil;
   vec2 lod = pencilLod(sheet);
@@ -252,7 +242,7 @@ void main() {
   float marks = smoothstep(0.25, 0.5, s.ink) * 0.85;
   col = inkOn(col, ink, marks);
   oColor = vec4(col, 1.0);
-  bodyOut(dist, vD, vLook.w, marks, oColor, oAux);
+  bodyOut(dist, fD, fLook.w, marks, oColor, oAux);
 }
 `;
 }
@@ -288,22 +278,18 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
   /** Each part's first index and index count in the merged mesh. */
   private readonly partFirst: Int32Array;
   private readonly partCount: Int32Array;
-  private readonly instTex: WebGLTexture;
-  private readonly whoTex: WebGLTexture;
-  private instRows = 0;
-  private whoRows = 0;
-  /** The parts each figure of the frame wears; the bins: per part, the figures wearing it (in `who` from `binAt`). */
+  private readonly batch = new FigureBatch();
+  /** The parts each figure of the frame wears; the bins: the batch's figures wearing each part, as `uWho` takes them. */
   private readonly wears: (readonly number[])[] = [];
   /** Each figure of the frame's own record of its level (PencilEntity.meshLevel), for the hysteresis. */
   private readonly owners: { meshLevel: number }[] = [];
   private last: readonly number[] | null = null;
-  private who = new Float32Array(WHO_WIDTH);
-  private readonly binAt: Int32Array;
+  private readonly binWho: Int32Array;
   private readonly binCount: Int32Array;
-  /** The frame's runs of parts: index byte offset, index count, first bin entry, figures. */
+  /** The frame's runs of parts: index byte offset, index count, the figures and how many they are. */
   private readonly runOffset: Int32Array;
   private readonly runCount: Int32Array;
-  private readonly runBase: Int32Array;
+  private readonly runWho: Int32Array;
   private readonly runFigures: Int32Array;
   private runs = 0;
   private readonly far = new Float32Array(1);
@@ -327,7 +313,7 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
   readonly boundY: number;
   /**
    * Level 0's mesh (vertices, triangles, seam vertices, parts) and level 1's, and of the last frame: the draw calls, the
-   * figures at level 1 and the triangles drawn (each of the two draws).
+   * figures at level 1 and the triangles drawn.
    */
   readonly stats: {
     vertices: number;
@@ -441,11 +427,11 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
     };
     this.indexType = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     this.indexBytes = wide ? 4 : 2;
-    this.binAt = new Int32Array(2 * n);
+    this.binWho = new Int32Array(2 * n);
     this.binCount = new Int32Array(2 * n);
     this.runOffset = new Int32Array(2 * n);
     this.runCount = new Int32Array(2 * n);
-    this.runBase = new Int32Array(2 * n);
+    this.runWho = new Int32Array(2 * n);
     this.runFigures = new Int32Array(2 * n);
 
     const vao = gl.createVertexArray();
@@ -460,16 +446,6 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     this.vao = vao;
-    const texture = (): WebGLTexture => {
-      const t = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      return t;
-    };
-    this.instTex = texture();
-    this.whoTex = texture();
-
     const header = [
       ...rig.parts.map((name, i) => `const int P_${name} = ${i};`),
       `const vec3 REST_O[${frames.length}] = vec3[${frames.length}](${frames.map((f) => vec3At(f, 0)).join(', ')});`,
@@ -528,47 +504,27 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
   }
 
   /**
-   * Sorts the figures of `round` (direct.ts: 0 the cells, 1 the live ones) into per-part bins (a part at level 1 is its own bin), and the parts into
-   * runs: adjacent parts worn by the same figures.
+   * Sorts the batch's figures into per-part bins (a part at level 1 is its own bin), and the parts into runs: adjacent
+   * parts worn by the same figures. `hull`: every figure's parts at level 1.
    */
-  private bin(round: number): number {
+  private bin(hull: boolean): void {
     const n = this.rig.parts.length;
     const n2 = 2 * n;
     const counts = this.binCount;
-    const at = this.binAt;
-    const level = this.level;
+    const who = this.binWho;
     counts.fill(0);
-    let total = 0;
-    for (let f = 0; f < this.count; f++) {
-      if (this.data[f * FIG_FLOATS + INSTANCE_FLOATS + 3] !== round) continue;
+    who.fill(0);
+    for (let i = 0; i < this.batch.count; i++) {
+      const f = this.batch.figures[i]!;
       const parts = this.wears[f]!;
-      const off = level[f]! * n;
-      for (let i = 0; i < parts.length; i++) {
-        const q = parts[i]! + off;
+      const off = hull ? n : this.level[f]! * n;
+      for (let k = 0; k < parts.length; k++) {
+        const q = parts[k]! + off;
+        who[q] = who[q]! | (i << (4 * counts[q]!));
         counts[q] = counts[q]! + 1;
       }
-      total += parts.length;
     }
-    if (total > this.who.length) this.who = new Float32Array(Math.ceil((total * 2) / WHO_WIDTH) * WHO_WIDTH);
-    let sum = 0;
-    for (let q = 0; q < n2; q++) {
-      at[q] = sum;
-      sum += counts[q]!;
-    }
-    // Each bin in figure order: binAt walks each bin to its end, then goes back to its start.
-    for (let f = 0; f < this.count; f++) {
-      if (this.data[f * FIG_FLOATS + INSTANCE_FLOATS + 3] !== round) continue;
-      const parts = this.wears[f]!;
-      const off = level[f]! * n;
-      for (let i = 0; i < parts.length; i++) {
-        const q = parts[i]! + off;
-        this.who[at[q]!] = f;
-        at[q] = at[q]! + 1;
-      }
-    }
-    for (let q = 0; q < n2; q++) at[q] = at[q]! - counts[q]!;
     let runs = 0;
-    let drawn = 0;
     for (let q = 0; q < n2;) {
       const c = counts[q]!;
       if (!c) {
@@ -576,46 +532,26 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
         continue;
       }
       let e = q + 1;
-      while (e < n2 && counts[e] === c && this.sameBin(at[q]!, at[e]!, c)) e++;
+      while (e < n2 && counts[e] === c && who[e] === who[q]) e++;
       this.runOffset[runs] = this.partFirst[q]! * this.indexBytes;
       this.runCount[runs] = this.partFirst[e - 1]! + this.partCount[e - 1]! - this.partFirst[q]!;
-      this.runBase[runs] = at[q]!;
+      this.runWho[runs] = who[q]!;
       this.runFigures[runs] = c;
-      drawn += (this.runCount[runs]! / 3) * c;
       runs++;
       q = e;
     }
     this.runs = runs;
-    this.stats.drawn += drawn;
-    return total;
-  }
-
-  private sameBin(a: number, b: number, count: number): boolean {
-    for (let i = 0; i < count; i++) if (this.who[a + i] !== this.who[b + i]) return false;
-    return true;
-  }
-
-  private uploadWho(gl: WebGL2RenderingContext, total: number): void {
-    gl.bindTexture(gl.TEXTURE_2D, this.whoTex);
-    const rows = Math.ceil(total / WHO_WIDTH);
-    if (rows > this.whoRows) {
-      this.whoRows = this.who.length / WHO_WIDTH;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, WHO_WIDTH, this.whoRows, 0, gl.RED, gl.FLOAT, null);
-    }
-    if (rows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WHO_WIDTH, rows, gl.RED, gl.FLOAT, this.who);
   }
 
   private drawRuns(gl: WebGL2RenderingContext, p: Program): void {
     for (let r = 0; r < this.runs; r++) {
-      p.set('uWhoBase', this.runBase[r]!);
-      gl.drawElementsInstanced(
-        gl.TRIANGLES,
-        this.runCount[r]!,
-        this.indexType,
-        this.runOffset[r]!,
-        this.runFigures[r]!,
-      );
+      const n = this.runCount[r]!;
+      const figures = this.runFigures[r]!;
+      p.set('uWho', this.runWho[r]!);
+      gl.drawElementsInstanced(gl.TRIANGLES, n, this.indexType, this.runOffset[r]!, figures);
+      this.stats.drawn += (n / 3) * figures;
     }
+    this.stats.draws += this.runs;
   }
 
   /**
@@ -645,24 +581,18 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
     this.stats.level1 = ones;
   }
 
-  /** The figures' levels, and their floats up to the GPU (direct.ts placed them). */
-  setup(gl: WebGL2RenderingContext, frame: FigureFrame, pixel: number): void {
+  /** The figures' levels (direct.ts placed them). */
+  setup(frame: FigureFrame, pixel: number): void {
     this.stats.draws = 0;
     this.stats.drawn = 0;
     if (!this.count) return;
     this.pixel[0] = pixel;
     this.levels(frame.camera.pos, pixel);
-    gl.bindTexture(gl.TEXTURE_2D, this.instTex);
-    if (this.count > this.instRows) {
-      this.instRows = this.data.length / FIG_FLOATS;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, this.instRows, 0, gl.RGBA, gl.FLOAT, null);
-    }
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, this.count, gl.RGBA, gl.FLOAT, this.data);
   }
 
   /**
-   * The figures of `round` straight into the bound target, lines and all (direct.ts): the body's depth first, so the
-   * pencil shading runs once a pixel (gear/pass.ts), its colour, then the contour and the inner lines.
+   * The figures of `round` straight into the bound target, lines and all (direct.ts): the body, then the contour
+   * and the inner lines.
    */
   drawDirect(
     gl: WebGL2RenderingContext,
@@ -672,11 +602,8 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
     view: Float32Array,
     cell: boolean,
   ): void {
-    if (!this.count) return;
-    const total = this.bin(round);
-    if (!total) return;
-    this.uploadWho(gl, total);
-    this.stats.draws += this.runs * 4;
+    let at = this.batch.take(this.data, this.count, round, 0);
+    if (!this.batch.count) return;
     const p = this.program.use();
     applyFrame(p);
     this.far[0] = frame.far;
@@ -687,23 +614,21 @@ export class MeshFigurePass implements MeshFigures, LinedPass {
       .set('uCell', cell ? 1 : 0)
       .set('uEdge', this.edge)
       .set('uAgain', this.again);
-    p.tex('uInst', this.instTex).tex('uWho', this.whoTex);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.CULL_FACE);
-    directState(gl, 1, cell);
-    p.set('uMode', 1);
-    gl.colorMask(false, false, false, false);
-    p.set('uDepthOnly', 1);
-    this.drawRuns(gl, p);
-    gl.colorMask(true, true, true, true);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(false);
-    p.set('uDepthOnly', 0);
-    this.drawRuns(gl, p);
-    for (let mode = 2; mode <= 3; mode++) {
-      directState(gl, mode, cell);
-      p.set('uMode', mode);
+    while (this.batch.count) {
+      this.batch.send(gl, p);
+      this.bin(false);
+      directState(gl, 1, cell);
+      p.set('uMode', 1);
       this.drawRuns(gl, p);
+      this.bin(true);
+      for (let mode = 2; mode <= 3; mode++) {
+        directState(gl, mode, cell);
+        p.set('uMode', mode);
+        this.drawRuns(gl, p);
+      }
+      at = this.batch.take(this.data, this.count, round, at);
     }
     directState(gl, 0, cell);
     gl.disable(gl.CULL_FACE);

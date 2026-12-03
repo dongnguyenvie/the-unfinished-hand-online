@@ -424,7 +424,7 @@ pnpm compare:mesh --only=view --path=terrain   # the views against the mesh terr
   `node apps/web/tools/creature-bench.mjs` times a mixed creature crowd (1, 10, 40) raymarched against meshes, and the
   programs' cold and warm link (`--phase=link --path=ray|mesh --salt=<digits>`). Through the figures' production switch:
   `--phase=cost` (1, 10, 40 figures running and standing, the sprite cache on, `--graphics`, `--phone` for 844 x 390 at
-  ratio 3 and scale 0.55), `--phase=cold --path=ray|mesh --salt=<n>` (files to first frame), and `--phase=meshonly`
+  ratio 3 and scale 0.55, `--budget` for level 1 in place of every model over its triangle budget), `--phase=cold --path=ray|mesh --salt=<n>` (files to first frame), and `--phase=meshonly`
   (the dev figure drawn only as meshes, `src/dev/mesh-only.ts`: its states and pictures, `--shots=<dir>`).
   `creature-gallery.mjs --acts=<move:t,...>` adds poses (a monster's moves) to its sheet.
 - **Metrics** (`src/dev/compare/metrics.ts`, pure, tests in `apps/web/test/compare-metrics.test.ts`): silhouette IoU (mask =

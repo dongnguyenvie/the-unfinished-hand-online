@@ -275,10 +275,7 @@ on High phone, +89 to +92 % on Low phone. JS is 0 to 0.2 ms higher.
   phone go from +23 % to −5 %, 40 at High desktop from +20 % to +10 %, 40 at Low phone from +88 % to +55 %. Without the
   cells' draws altogether 10 figures at Low phone are −9 %. The scissored clears and the depth invalidate are not it.
 
-**Proposed fix** (not built): (1) a coarser level for a figure drawn live, a boss above all, after a look at level 1 or a
-level between at that size; (2) get the per-frame figure data to the GPU without ANGLE D3D11's cost for a buffer or
-texture filled and drawn in one frame (orphaned or ringed storage, one upload a frame), to be measured. The two were not
-tried together, and 40 figures at Low phone needs more than either alone.
+The fix built from this is the next subsection.
 
 **Cold start** (`--phase=cold --path=ray|mesh --salt=<n>`, High desktop, 5 alternating runs of each with a new salt, then
 the same salt again; ms, median and range):
@@ -298,6 +295,74 @@ start as a returning player has it.
 **Look** (`--phase=look`, Low phone and High desktop): no hole, missing line, depth fighting or flicker over the 8 run
 frames that the M4's pictures ([mesh-figs-lines](playtest/runs/mesh-figs-lines/)) do not also have. The slivers at the
 boss's edge and the ragged contour at the blotmastiff's chin are in both. No picture added.
+
+### Radeon 780M after the fix: no uploads, coarse hulls (2026-12-03)
+
+The figures' floats as uniforms, the hulls at level 1 and no depth prepass
+([decisions](decisions.md#the-figures-data-are-uniforms-the-hulls-coarse-issue-338-2026-12-03)). Same machine, commands and
+cases as above, the median of 3 rounds (the High desktop rounds of one case differ by up to 3 %). "Before" is the
+table of the subsection above.
+
+Whole frame, ms (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 4.13 → 3.85 (−7 %) | 3.88 → 3.91 (+1 %) | 4.25 → 4.00 (−6 %) | 4.19 → 3.89 (−7 %) | 4.40 → 4.24 (−4 %) | 4.37 → 4.24 (−3 %) |
+| Low | phone | 1.68 → 1.42 (−16 %) | 1.42 → 1.41 (−1 %) | 1.61 → 1.52 (−6 %) | 1.60 → 1.49 (−7 %) | 1.64 → 1.70 (+4 %) | 1.64 → 1.68 (+2 %) |
+| High | desktop | 8.92 → 8.60 (−4 %) | 8.58 → 8.74 (+2 %) | 9.27 → 8.92 (−4 %) | 9.05 → 8.95 (−1 %) | 9.73 → 9.53 (−2 %) | 9.62 → 9.57 (−1 %) |
+| High | phone | 2.35 → 2.05 (−13 %) | 2.02 → 2.10 (+4 %) | 2.43 → 2.14 (−12 %) | 2.38 → 2.21 (−7 %) | 2.56 → 2.35 (−8 %) | 2.57 → 2.36 (−8 %) |
+
+Entity pass, GPU ms from fence timers (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 0.24 → 0.01 | 0.07 → 0.00 | 0.75 → 0.08 | 0.69 → 0.06 | 0.95 → 0.71 | 0.91 → 0.63 |
+| Low | phone | 0.06 → 0.01 | 0.02 → 0.01 | 0.33 → 0.06 | 0.27 → 0.07 | 0.29 → 0.46 | 0.26 → 0.50 |
+| High | desktop | 0.05 → 0.01 | 0.02 → 0.00 | 0.20 → 0.02 | 0.17 → 0.01 | 0.24 → 0.21 | 0.22 → 0.18 |
+| High | phone | 0.20 → 0.01 | 0.06 → 0.01 | 1.04 → 0.15 | 0.91 → 0.13 | 1.20 → 0.80 | 1.20 → 0.76 |
+
+JS inside `render()`, CPU ms, median (raymarched → meshes):
+
+| Graphics | Size | 1 run | 1 stand | 10 run | 10 stand | 40 run | 40 stand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | desktop | 0.21 → 0.34 | 0.30 → 0.31 | 0.22 → 0.24 | 0.21 → 0.23 | 0.26 → 0.28 | 0.26 → 0.28 |
+| Low | phone | 0.20 → 0.23 | 0.19 → 0.19 | 0.23 → 0.26 | 0.23 → 0.24 | 0.27 → 0.28 | 0.24 → 0.27 |
+| High | desktop | 0.29 → 0.34 | 0.29 → 0.28 | 0.21 → 0.28 | 0.22 → 0.23 | 0.24 → 0.28 | 0.24 → 0.26 |
+| High | phone | 0.25 → 0.23 | 0.20 → 0.20 | 0.24 → 0.27 | 0.28 → 0.24 | 0.27 → 0.34 | 0.26 → 0.28 |
+
+**40 figures with lighter models** (`--budget`): every creature over its budget at level 0 (a boss 6,000 triangles,
+others 3,000; 12 of the crowd's 16) is drawn at level 1 always, as a stand-in for the lighter models to come. Whole
+frame, ms:
+
+| Graphics | Size | 40 run | 40 stand |
+| --- | --- | --- | --- |
+| Low | desktop | 4.35 → 4.13 (−5 %) | 4.33 → 4.11 (−5 %) |
+| Low | phone | 1.65 → 1.61 (−2 %) | 1.64 → 1.57 (−4 %) |
+| High | desktop | 9.65 → 9.41 (−3 %) | 9.63 → 9.39 (−3 %) |
+| High | phone | 2.56 → 2.35 (−8 %) | 2.56 → 2.23 (−13 %) |
+
+**Against the goal:** met in every case but one. **40 figures at Low phone with today's models are 2 to 4 % heavier**
+(0.04 to 0.06 ms, about the spread of a round; +91 % before); with the stand-ins they are 2 to 4 % lighter. The +4 % of 1
+standing figure at High phone is 0.08 ms, and one of its rounds was lighter than raymarched. By the fence timer the same Low phone case is
+0.46 to 0.50 ms against 0.26 to 0.29.
+
+**What each part gave** (40 standing, whole frame against raymarched, one run each):
+
+| | Low phone | Low desktop | High desktop |
+| --- | --- | --- | --- |
+| before | +92 % | +33 % (above) | +18 % |
+| uniforms for the uploads | +24 % | – | +2 % |
+| and no depth prepass | +15 % | +3 % | – |
+| or hulls at level 1 | +13 % | +2 % | – |
+| **and both** | +4 % | −2 % | – |
+
+**Look** ([High desktop](playtest/runs/mesh-figs-780m/high-desktop.jpg),
+[Low phone](playtest/runs/mesh-figs-780m/low-phone.jpg): raymarched, the meshes before, the meshes now; play distance, then
+the boss, a blotmastiff and the hero close up). The uniforms alone change no pixel of the three smaller figures close up. The coarse hulls show
+only close up at High: the contour turns in short straight pieces and is thinner in places (the blotmastiff's back and nose).
+At play distance it reads the same.
+
+**Not measured:** an M4 and a phone with this form; the cost without a depth prepass with one large figure filling the screen.
 
 ## Figures as meshes: cost (issue 338, 2026-12-03)
 
