@@ -16,7 +16,7 @@ use crate::rpg::items::ResolvedTriggerAction;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::behaviors::{self, Blast, Partner};
 use crate::zone::systems::skills::{self, CastCtx};
-use crate::zone::systems::{combat, pets, pvp, riders};
+use crate::zone::systems::{ally_effects, combat, pets, pvp, riders};
 use crate::zone::world::{ZoneWorld, blast_flags};
 
 /// Glyphs on the ground of one zone.
@@ -108,6 +108,8 @@ pub struct Glyph {
     pub step: bool,
     /// It has been read once and stays for one more reading (Echoing Voice).
     pub spoken: bool,
+    /// Extra power and radius share soaked from drying ink (`DrySoak`).
+    pub soak: f32,
     /// The cast that wrote it.
     pub(crate) ctx: CastCtx,
 }
@@ -128,6 +130,8 @@ pub(crate) struct Wording {
     pub repeat: bool,
     /// More damage on a foe its reader Marked (Scholiast).
     pub marked_ink: f32,
+    /// Reading sequence id (`WORD_MEND_CAP`); 0 for a step-triggered Word.
+    pub read_id: u32,
 }
 
 /// What The Red Pen's forks add while its status holds.
@@ -147,12 +151,12 @@ pub(crate) fn only_reads(def: &SkillDef, params: &CompiledParams, k: &skills::Sk
         && params.get(k.coef).is_none_or(|v| v <= 0.0)
 }
 
-/// Avatar `a` has a glyph on the ground.
+/// Avatar `a` has a glyph on the ground within its reading reach.
 pub(crate) fn has_glyphs(w: &ZoneWorld, a: usize) -> bool {
     w.skills
         .glyphs
         .iter()
-        .any(|g| usize::from(g.ctx.owner) == a)
+        .any(|g| usize::from(g.ctx.owner) == a && ally_effects::in_read_reach(w, a, g))
 }
 
 /// `inscribe`: writes `count` glyphs, one at the aim (under the caster for a self cast), more
@@ -183,6 +187,9 @@ pub(crate) fn inscribe(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         write(w, ctx, x, z, named.unwrap_or(ink));
         ink = ink.next();
     }
+    if named.is_none() && ally_effects::cycles_words(w, a, ctx) {
+        w.skills.avatars[a].last_word = ink;
+    }
     if ctx.val(k.speak) > 0.0 {
         speak(w, ctx);
     }
@@ -210,6 +217,7 @@ pub(crate) fn write(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, word: Word
         left: ctx.or(k.glyph_life, GLYPH_LIFE),
         step: ctx.val(k.step) > 0.0,
         spoken: false,
+        soak: 0.0,
         ctx: *ctx,
     };
     let s = &mut w.skills;
@@ -263,13 +271,14 @@ pub(crate) fn speak(w: &mut ZoneWorld, reader: &CastCtx) {
     // The reading's own rank (Read Aloud).
     let aloud = reader.or(k.coef_read, 1.0);
 
-    // The page as it stands: a reading reads only what was written before it.
+    // The page as it stands: a reading reads only what was written before it (and within reach).
     let mut page = [None::<Glyph>; GLYPH_SLOTS];
     let mut n = 0;
     let mut keep = 0;
     for i in 0..w.skills.glyphs.len() {
         let mut g = w.skills.glyphs[i];
-        if g.ctx.owner == a && n < GLYPH_SLOTS {
+        if g.ctx.owner == a && n < GLYPH_SLOTS && ally_effects::in_read_reach(w, usize::from(a), &g)
+        {
             page[n] = Some(g);
             n += 1;
             if !linger || g.spoken {
@@ -285,6 +294,12 @@ pub(crate) fn speak(w: &mut ZoneWorld, reader: &CastCtx) {
         return;
     }
 
+    w.skills.read_seq = w.skills.read_seq.wrapping_add(1);
+    if w.skills.read_seq == 0 {
+        w.skills.read_seq = 1;
+    }
+    let read_id = w.skills.read_seq;
+
     let total = n + extra;
     let mut last = (0.0, 0.0, 0.0);
     for pass in 0..reads {
@@ -299,17 +314,19 @@ pub(crate) fn speak(w: &mut ZoneWorld, reader: &CastCtx) {
                 ctx.params.set(w.keys.p.freeze, freeze);
             }
             let at = delay + stagger * i as f32 + REREAD * pass as f32;
+            let grow = 1.0 + g.soak;
             last = (g.x, g.z, at);
             behaviors::add_blast(
                 w,
                 Blast::worded(
-                    (g.x, g.z, g.r),
+                    (g.x, g.z, g.r * grow),
                     at,
-                    aloud * (1.0 + run_on * i as f32),
+                    aloud * (1.0 + run_on * i as f32) * grow,
                     Wording {
                         word: g.word,
                         repeat: false,
                         marked_ink,
+                        read_id,
                     },
                     ctx,
                 ),
@@ -338,7 +355,15 @@ pub(crate) fn land(w: &mut ZoneWorld, blast: &Blast, wording: Wording) {
         blast_flags::WORD,
     );
     let tags = [SkillTag::Area, behaviors::element_tag(element)];
-    let coef = ctx.val(k.coef_word) * blast.mult;
+    let raw_coef = ctx.val(k.coef_word) * blast.mult;
+    let (mend_share, strike_share) = ally_effects::word_shares(w, &ctx);
+    if mend_share > 0.0 && wording.read_id != 0 && !wording.repeat {
+        ally_effects::mend_on_word(w, blast, wording.read_id, raw_coef, mend_share);
+    }
+    if strike_share <= 0.0 {
+        return;
+    }
+    let coef = raw_coef * strike_share;
     let (annotated, marked) = (w.skills.annotated, w.skills.marked);
     let mut again = false;
     for m in 0..w.monsters.used.len() {
@@ -567,9 +592,11 @@ pub(crate) fn run(w: &mut ZoneWorld) {
                 word: g.word,
                 repeat: false,
                 marked_ink: 0.0,
+                read_id: 0,
             };
             let ctx = worded(w, &g);
-            let blast = Blast::worded((g.x, g.z, g.r), 0.0, 1.0, wording, ctx);
+            let grow = 1.0 + g.soak;
+            let blast = Blast::worded((g.x, g.z, g.r * grow), 0.0, grow, wording, ctx);
             land(w, &blast, wording);
             continue;
         }

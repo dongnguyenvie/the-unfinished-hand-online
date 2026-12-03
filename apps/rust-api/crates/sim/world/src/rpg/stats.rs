@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 104;
+pub const STAT_COUNT: usize = 107;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -169,8 +169,14 @@ pub enum StatId {
     TallyHold = 101,
     /// When a foe dies, what the avatar wrote on it moves to the nearest foe this near.
     TallyMove = 102,
+    /// Every Word both mends and strikes at full value, whatever its ink.
+    FullWords = 103,
+    /// Above 0: reading Words reaches only those within this many metres.
+    ReadReach = 104,
+    /// Above 0: `inscribe` Words without a fixed ink take Night, Fire and Iron in turn.
+    WordCycle = 105,
     /// Drafted sketch soldiers do not fade with time while this is above 0.
-    SoldiersHold = 103,
+    SoldiersHold = 106,
 }
 
 impl StatId {
@@ -278,6 +284,9 @@ impl StatId {
         StatId::HealLess,
         StatId::TallyHold,
         StatId::TallyMove,
+        StatId::FullWords,
+        StatId::ReadReach,
+        StatId::WordCycle,
         StatId::SoldiersHold,
     ];
 
@@ -391,6 +400,9 @@ impl StatId {
             StatId::HealLess => "healLess",
             StatId::TallyHold => "tallyHold",
             StatId::TallyMove => "tallyMove",
+            StatId::FullWords => "fullWords",
+            StatId::ReadReach => "readReach",
+            StatId::WordCycle => "wordCycle",
             StatId::SoldiersHold => "soldiersHold",
         }
     }
@@ -500,6 +512,9 @@ impl StatId {
             "healLess" => Some(StatId::HealLess),
             "tallyHold" => Some(StatId::TallyHold),
             "tallyMove" => Some(StatId::TallyMove),
+            "fullWords" => Some(StatId::FullWords),
+            "readReach" => Some(StatId::ReadReach),
+            "wordCycle" => Some(StatId::WordCycle),
             "soldiersHold" => Some(StatId::SoldiersHold),
             _ => None,
         }

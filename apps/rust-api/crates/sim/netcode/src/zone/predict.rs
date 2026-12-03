@@ -12,6 +12,9 @@
 //! start of a pursuit (it starts when the server applies the action, which the client learns a
 //! round trip later), the dash of a skill, and knockback.
 //!
+//! A cast made running (`run_cast`) slows the ticks `OwnerState` names, so its end is known ahead. Its start
+//! is learned a round trip late; what that costs is small and closed bit by bit, not corrected.
+//!
 //! An evade is predicted only when the server will take it ([`OwnPredictor::evade_ready`]: the
 //! server's own rule, with the cooldown of `OwnerState` counted on). It is sent stamped with its
 //! tick, and the server rolls on that tick, so the replay meets the same roll. Until the server's
@@ -20,8 +23,10 @@
 
 use rb_sim_world::zone::systems::behaviors::{DashMove, step_dash};
 use rb_sim_world::zone::systems::movement::{
-    AvatarMove, InputFrame as ZInput, input_flags, pursuit_input, step_avatar, step_pursuit,
+    AvatarMove, CAST_SLOW, InputFrame as ZInput, input_flags, pursuit_input, step_avatar,
+    step_pursuit,
 };
+use rb_sim_world::zone::systems::run_cast::RunCast;
 use rb_sim_world::zone::systems::skills::{
     EVADE_DISTANCE, EVADE_SPEED, evade_cooldown, evade_ready, evade_start,
 };
@@ -41,6 +46,12 @@ const DRIFT: f32 = 0.1;
 /// While a roll runs, up to this: one tick of a roll. One that starts a tick apart on the two
 /// sides ends in the same place.
 const DASH_EPSILON: f32 = 1.2;
+/// The start of a running cast is learned up to this many ticks late without a correction (a round trip of
+/// 150 ms with a lost segment), as far as that costs no more than `RUN_EPSILON`.
+const RUN_LATE: f32 = 10.0;
+const RUN_EPSILON: f32 = 0.5;
+/// Ticks after a running cast in which its start's error still closes.
+const RUN_SETTLE: u32 = 10;
 /// Corrections above this snap at once (a teleport, a respawn). More than a roll and the walk of
 /// a slow round trip: a refused roll glides back.
 const SNAP_FAR: f32 = 6.0;
@@ -132,6 +143,8 @@ struct Body {
     dash: Option<DashMove>,
     /// The pursuit the steps walk (the server's, until a moving stick ends it).
     chase: Option<Chase>,
+    /// The running cast, until an evade ends it.
+    run: RunCast,
     /// The last tick of the evade cooldown (`OwnerState::evade_ready_tick`; 0 ready).
     ready: u32,
     /// The server's avatar runs a dash the client did not start (a skill): no roll before its end.
@@ -162,6 +175,8 @@ pub struct OwnPredictor {
     corrections: u32,
     /// The server's pursuit (the newest `OwnerState`): the replay starts from it.
     pursuit: Option<Chase>,
+    /// `OwnerState::run`.
+    server_run: RunCast,
     /// `OwnerState::evade_ready_tick`.
     server_ready: u32,
     roll: Option<Roll>,
@@ -178,6 +193,7 @@ impl OwnPredictor {
             dt,
             corrections: 0,
             pursuit: None,
+            server_run: RunCast::default(),
             server_ready: 0,
             roll: None,
         }
@@ -198,6 +214,7 @@ impl OwnPredictor {
             },
             dash: None,
             chase: self.pursuit,
+            run: self.server_run,
             ready: self.server_ready,
             held_by_dash: false,
         };
@@ -238,6 +255,11 @@ impl OwnPredictor {
     /// The wire id of the server's pursuit target ([`Self::reconcile`]'s track).
     pub fn pursuing(&self) -> Option<u16> {
         self.pursuit.map(|c| c.target)
+    }
+
+    /// `OwnerState::run`: the next reconcile walks its ticks at its share.
+    pub fn set_run_cast(&mut self, run: RunCast) {
+        self.server_run = run;
     }
 
     /// `OwnerState::evade_ready_tick`: the next reconcile counts the cooldown from it.
@@ -354,6 +376,7 @@ impl OwnPredictor {
             && let Some(d) = evade_start(&mut b.mv, dx, dz)
         {
             b.dash = Some(d);
+            b.run = RunCast::default();
             // Its first tick counts.
             b.ready = s.tick - 1 + u32::from(evade_cooldown(0, dt));
             rolled = Some((d.dir_x, d.dir_z));
@@ -374,7 +397,10 @@ impl OwnPredictor {
             step_pursuit(terrain, &mut b.mv, &walk, dt);
             return rolled;
         }
+        let slow = b.mv.slow;
+        b.mv.slow = b.run.slow_at(s.tick, slow);
         step_avatar(terrain, &mut b.mv, &s.input, dt);
+        b.mv.slow = slow;
         rolled
     }
 
@@ -454,12 +480,13 @@ impl OwnPredictor {
         b.mv.yaw = q.world_yaw(own.yaw);
         b.mv.held = own.flags & zflags::HELD != 0;
         b.mv.slow = if own.flags & zflags::SLOWED != 0 {
-            0.2
+            CAST_SLOW
         } else {
             1.0
         };
         b.mv.lock_yaw = own.flags & zflags::LOCK_YAW != 0;
         b.chase = self.pursuit;
+        b.run = self.server_run;
         b.ready = self.server_ready;
         b.dash = None;
         let dashing = own.flags & zflags::DASHING != 0;
@@ -488,7 +515,7 @@ impl OwnPredictor {
         let epsilon = if rolling {
             DASH_EPSILON
         } else {
-            SNAP_EPSILON.max(0.5 * b.mv.speed * self.dt)
+            SNAP_EPSILON.max(0.5 * b.mv.speed * self.dt) + self.unseen(&b, tick)
         };
         if err > epsilon {
             self.corrections += 1;
@@ -506,6 +533,11 @@ impl OwnPredictor {
             own.mv.slow = b.mv.slow;
             own.mv.lock_yaw = b.mv.lock_yaw;
             own.chase = b.chase;
+            own.run = b.run;
+            // The server turned the hero to what it shoots at.
+            if b.mv.lock_yaw && b.run.percent > 0 {
+                own.mv.yaw = b.mv.yaw;
+            }
             own.ready = b.ready;
             own.held_by_dash = b.held_by_dash;
             if !rolling {
@@ -514,6 +546,15 @@ impl OwnPredictor {
             }
         }
         err
+    }
+
+    /// What the start of the running cast may have cost until it was learned.
+    fn unseen(&self, b: &Body, tick: u32) -> f32 {
+        let run = self.server_run;
+        if run.percent == 0 || tick > run.end.saturating_add(RUN_SETTLE) {
+            return 0.0;
+        }
+        ((1.0 - run.share()) * b.mv.speed * self.dt * RUN_LATE).min(RUN_EPSILON)
     }
 
     /// The predicted position plus the decaying visual offset, and the yaw.

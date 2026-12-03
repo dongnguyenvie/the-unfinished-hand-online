@@ -14,6 +14,35 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## Casting while running: what both sides see (2026-12-04)
+
+An archer runs in a circle and shoots to its left, with the basic attack held or tapped every 1.13 s; a second client watches. A real
+`ZoneRoom`, two `ZoneClient`s, 60 s a row, simulated time (Apple M4; the result does not depend on the machine). "2 % lost" holds one
+segment in 50 and all after it for 200 ms, each way. "Backwards" is in units over the minute.
+`cargo test --release -p rb_game_room --test run_cast -- --nocapture`.
+
+| round trip + jitter | play | shots | server's pace | corrections / min | largest error | backwards | drawn step, of a run step | faces its aim | seen: backwards | seen: largest error |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 150 ms + 0-30 | no shot | 0 | 1.00 | 0 | 0.01 | 0.00 | 1.00 to 1.00 | 0 % | 0.00 | 0.01 |
+| 150 ms + 0-30 | held, as every skill today (20 %) | 150 | 0.20 | 1 | 1.08 | 0.54 | 0.09 to 1.13 | 23 % | 0.00 | 0.01 |
+| 150 ms + 0-30 | held, `cast_run` 0.85 | 150 | 0.85 | 0 | 0.21 | 0.00 | 0.77 to 1.00 | 100 % | 0.00 | 0.01 |
+| 150 ms + 0-30 | held, `cast_run` 1 | 150 | 1.00 | 0 | 0.01 | 0.00 | 1.00 to 1.00 | 100 % | 0.00 | 0.01 |
+| 150 ms + 0-30 | tapped, as every skill today (20 %) | 54 | 0.65 | 106 | 1.08 | 20.08 | 0.08 to 2.29 | 64 % | 0.00 | 0.01 |
+| 150 ms + 0-30 | tapped, `cast_run` 0.85 | 54 | 0.93 | 0 | 0.21 | 0.00 | 0.77 to 1.00 | 62 % | 0.00 | 0.01 |
+| 150 ms + 0-30 | tapped, `cast_run` 1 | 54 | 1.00 | 0 | 0.01 | 0.00 | 1.00 to 1.00 | 63 % | 0.00 | 0.01 |
+| 150 ms + 0-30, 2 % lost | no shot | 0 | 1.00 | 4 | 0.17 | 0.00 | 0.90 to 1.00 | 0 % | 0.00 | 0.17 |
+| 150 ms + 0-30, 2 % lost | held, as every skill today (20 %) | 150 | 0.20 | 2 | 0.87 | 0.43 | 0.06 to 0.99 | 23 % | 0.00 | 0.04 |
+| 150 ms + 0-30, 2 % lost | held, `cast_run` 0.85 | 150 | 0.85 | 1 | 0.42 | 0.00 | 0.72 to 1.00 | 89 % | 0.00 | 0.14 |
+| 150 ms + 0-30, 2 % lost | held, `cast_run` 1 | 150 | 1.00 | 4 | 0.17 | 0.00 | 0.90 to 1.00 | 92 % | 0.00 | 0.17 |
+| 150 ms + 0-30, 2 % lost | tapped, as every skill today (20 %) | 53 | 0.65 | 107 | 2.33 | 34.05 | 0.06 to 2.80 | 53 % | 0.13 | 0.57 |
+| 150 ms + 0-30, 2 % lost | tapped, `cast_run` 0.85 | 53 | 0.93 | 1 | 0.40 | 0.00 | 0.72 to 1.01 | 52 % | 0.00 | 0.17 |
+| 150 ms + 0-30, 2 % lost | tapped, `cast_run` 1 | 53 | 1.00 | 4 | 0.17 | 0.00 | 0.90 to 1.00 | 52 % | 0.00 | 0.17 |
+
+- With `cast_run` the hero never goes backwards, and has no more corrections than one that does not shoot on the same link (the lost
+  inputs cause those), within one.
+- The rows at 20 % are the game as it is: every skill cast while running has these corrections today. Not changed here.
+- "Faces its aim" is below 100 % when tapped because the facing is learned, and let go, a round trip late.
+
 ## Placed marks: the tick (2026-12-04)
 
 Mac mini with an Apple M4, native release, load average about 4. 100 avatars and 500 monsters in a square of 40 m, every monster walking

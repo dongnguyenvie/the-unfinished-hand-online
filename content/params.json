@@ -767,5 +767,17 @@
   },
   {
     "id": "slowEvery"
+  },
+  {
+    "id": "wordMend"
+  },
+  {
+    "id": "wordStrike"
+  },
+  {
+    "id": "wordCycle"
+  },
+  {
+    "id": "leastLife"
   }
 ]
