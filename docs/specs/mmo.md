@@ -2686,7 +2686,7 @@ home; a line to a player also when `pvp::can_damage` shuts.
 
 | Running cast | its caster: after the tally in `PURSUIT` | 1 when none runs, 2 while one does (`percent u8 · ticks left u8`). The section is sent when a cast starts whose share or end is new, 15 bytes with the header (`ZONE_WIRE_FINGERPRINT` …0021) |
 
-| Line (P7) | every client within 64 m of its holder: event 51 `Tether` (`ZONE_WIRE_FINGERPRINT` …0022) | 22 when laid or cut, and again every 2 s while it holds (11 B/s a line). Nothing else |
+| Line (P7) | every client within 64 m of its holder: event 51 `Tether` (`ZONE_WIRE_FINGERPRINT` …0023) | 22 when laid or cut, and again every 2 s while it holds (11 B/s a line). Nothing else |
 
 A `Tether` event names both ends, the line's number (0 to 4, 5 the shared one), its rule, the break distance, the skill and the
 ticks left (65535: no end). One not told again for 4 s may be dropped. Nobody predicts a line.

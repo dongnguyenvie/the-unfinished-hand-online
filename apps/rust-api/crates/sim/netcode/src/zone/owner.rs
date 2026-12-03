@@ -344,6 +344,8 @@ pub struct OwnerPets {
     pub order: u8,
     /// Entries the build opens (0 for a class without companions).
     pub slots: u8,
+    /// Active soldier formation (`Formation` as a number: 0 none, 1 wall, 2 volley).
+    pub formation: u8,
     pub entries: [OwnerPet; PET_SLOTS],
     pub companion: OwnerCompanion,
 }
@@ -356,6 +358,7 @@ impl OwnerPets {
         let mut s = Self {
             order: o.order as u8,
             slots: w.pet_slots(slot) as u8,
+            formation: o.formation as u8,
             companion: OwnerCompanion::fill(w, slot, tick),
             ..Self::default()
         };
@@ -757,13 +760,12 @@ impl OwnerState {
         let dt = w.dt();
         let life = &av.life[s];
         let sheet = &av.sheet[s];
-        let derived = &av.build[s].derived;
         let motion = w.avatar_motion(slot);
         self.tick = tick;
         self.hp = life.hp;
         self.max_hp = life.max_hp;
         self.resource = life.resource;
-        self.max_resource = derived.max_resource as f32;
+        self.max_resource = w.effective_max_resource(slot);
         self.barrier = life.barrier;
         self.gold = w.goods(slot).map_or(0, |g| g.gold);
         self.xp = av.progress[s].xp;
@@ -1024,6 +1026,7 @@ impl OwnerState {
             let p = &self.pets;
             c.u8(p.order);
             c.u8(p.slots);
+            c.u8(p.formation);
             for e in &p.entries {
                 c.u16(e.id);
                 c.u16(e.pet);
@@ -1182,6 +1185,7 @@ impl OwnerState {
             let mut p = OwnerPets {
                 order: r.u8()?,
                 slots: r.u8()?,
+                formation: r.u8()?,
                 ..OwnerPets::default()
             };
             if usize::from(p.slots) > PET_SLOTS {
