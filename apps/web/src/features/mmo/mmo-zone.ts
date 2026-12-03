@@ -1010,10 +1010,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         skillFxBlast(view.fx, view.world, actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_TURNED_BACK) {
-        // Drawn as a needle that points the way it flies and is gone as it arrives.
+        // Drawn as an arrow that points the way it flies and is gone as it arrives.
         const to = view.world.surface(a, b) + BACK_UP;
-        const color = FX_COLORS.INK;
-        view.fx.quills.shoot(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, 0, 0, BACK_HALF, color);
+        view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {

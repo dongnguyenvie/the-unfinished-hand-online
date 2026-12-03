@@ -6335,8 +6335,9 @@ body.touch .scrim > .panel .mmo-install-done {
   }
 }
 
-/* The signs of a branch's states beside the resource bar (mmo.md §15.16): the openings the hero could take now, with
-   their number, and a shot loaded and waiting. They hang off the plate's side, so nothing under it moves. */
+/* The signs of a branch's states by the resource bar (mmo.md §15.16): the openings the hero could take now, with their
+   number, and a shot loaded and waiting. On a desktop they hang off the plate's side at the bar's height; on a touch
+   page, where the plate has no room beside it, they sit small on the bar's right end. Nothing else moves for them. */
 #status .meter:has(> .res-signs) {
   position: relative;
 }
@@ -6367,6 +6368,19 @@ body.touch .scrim > .panel .mmo-install-done {
   display: block;
   width: 18px;
   height: 18px;
+}
+body.touch #status .res-signs {
+  left: auto;
+  right: -3px;
+  gap: 2px;
+}
+body.touch #status .res-signs .sign {
+  padding: 0 3px;
+  font-size: 12px;
+}
+body.touch #status .res-signs .sign .ico {
+  width: 15px;
+  height: 15px;
 }
 
 /* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers

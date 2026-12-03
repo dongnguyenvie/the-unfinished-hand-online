@@ -24,8 +24,8 @@ vec4 fx_seam(vec2 uv, float life, float seed, vec4 col) {
   float wide = 0.3 * saturate(1.0 - q.x * q.x * 1.2);
   float slit = max(abs(q.y) - wide, abs(q.x) - 0.92);
   float stitches = min(omStitch(q, -0.42), min(omStitch(q, 0.0), omStitch(q, 0.42)));
-  float patch = max(abs(q.y) - wide - 0.2, abs(q.x) - 1.0);
-  vec4 c = mark(FX_PAPER, body(min(patch, stitches - 0.09)) * 0.92);
+  float under = max(abs(q.y) - wide - 0.12, abs(q.x) - 0.98);
+  vec4 c = mark(FX_PAPER, body(min(under, stitches - 0.06)) * 0.85);
   c = over(mark(col.rgb, body(slit)), c);
   c = over(mark(FX_INK * 0.7, pen(slit) * 0.95), c);
   c = over(mark(FX_INK * 0.55, body(stitches)), c);
@@ -36,8 +36,8 @@ vec4 fx_seam(vec2 uv, float life, float seed, vec4 col) {
 /** The seam's pencil (`FX_COLORS.MUSTARD`; pencil-fx.ts imports this file, so it is not read from there). */
 const MUSTARD: Vec3 = [226 / 255, 176 / 255, 52 / 255];
 /** The mark's half size in metres, by the figure under it. */
-const MIN_HALF = 0.3;
-const MAX_HALF = 0.62;
+const MIN_HALF = 0.23;
+const MAX_HALF = 0.36;
 /** How far up a figure it sits, of its height. */
 const AT_HEIGHT = 0.62;
 
@@ -48,7 +48,7 @@ const AT_HEIGHT = 0.62;
 export function putOpeningMark(fx: PencilFx, cam: Vec3, e: PencilEntity, grow: number): boolean {
   const scale = e.scale * e.grow;
   const body = e.radius * scale;
-  const half = Math.min(MAX_HALF, Math.max(MIN_HALF, body * 0.8));
+  const half = Math.min(MAX_HALF, Math.max(MIN_HALF, body * 0.45));
   const y = e.y + e.lift + e.height * scale * AT_HEIGHT;
   const dx = cam[0] - e.x;
   const dy = cam[1] - y;

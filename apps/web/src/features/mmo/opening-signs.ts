@@ -9,7 +9,7 @@ import { hud } from '../world/hud-store';
 
 /** Seconds a new mark is drawn larger and settles: a window that just opened catches the eye. */
 const POP_S = 0.18;
-const POP = 0.7;
+const POP = 0.6;
 /** `since` of a foe no frame has drawn yet. */
 const UNSEEN = -1;
 
