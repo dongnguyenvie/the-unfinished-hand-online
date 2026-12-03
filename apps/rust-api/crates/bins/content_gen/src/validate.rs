@@ -83,6 +83,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     rifts(&mut cx);
     nemesis(&mut cx);
     ink_flood(&mut cx);
+    player_riders(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -1926,6 +1927,44 @@ fn nemesis(cx: &mut Ctx) {
             "content/nemesis.json: a nemesis value is out of range (or `counter` is not a character counter)"
                 .to_owned(),
         );
+    }
+}
+
+/// Fights between players (mmo.md §15.13): the scales of `pvp.json`, and `players` only on a
+/// skill whose behaviour can reach a player.
+fn player_riders(cx: &mut Ctx) {
+    use rb_sim_content::combat::Behavior;
+
+    let db = cx.db;
+    let r = &db.pvp;
+    // NaN is refused too.
+    if !(r.dot > 0.0 && r.dot <= 1.0 && r.payout > 0.0 && r.payout <= 1.0) {
+        cx.errs
+            .push("content/pvp.json: `dot` and `payout` are above 0 and at most 1".to_owned());
+    }
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        let reaches = matches!(
+            s.behavior,
+            Behavior::Melee
+                | Behavior::Projectile
+                | Behavior::Nova
+                | Behavior::Blast
+                | Behavior::Zone
+                | Behavior::Dash
+                | Behavior::Leap
+                | Behavior::Trap
+                | Behavior::Mark
+                | Behavior::Inscribe
+        );
+        if s.players && !reaches {
+            cx.err(
+                Kind::Skill,
+                i,
+                &s.key,
+                "`players` is for a behaviour that reaches players (not a `chain`, a `beam` or one \
+                 on allies and companions)",
+            );
+        }
     }
 }
 

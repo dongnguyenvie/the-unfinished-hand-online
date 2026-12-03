@@ -924,7 +924,7 @@ pub(crate) fn heal_avatar(w: &mut ZoneWorld, a: usize, amount: f32, threat: bool
     if w.avatars.life[a].dead || amount <= 0.0 {
         return;
     }
-    let healing = w.avatars.build[a].derived.healing * w.endgame.heal_mul;
+    let healing = w.avatars.build[a].derived.healing * w.endgame.heal_mul * pvp::heal_share(w, a);
     let l = &mut w.avatars.life[a];
     let before = l.hp;
     l.hp = l.max_hp.min(l.hp + amount * healing);

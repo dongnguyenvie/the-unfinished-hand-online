@@ -2451,6 +2451,7 @@ zone, lawful, reason) through the save job (§4.4).
   idle, aggressor, protect, decay ticks, save key, guild, vendettas, duel, guard timers, jail flag) sized in
   `ZoneWorld::new`; the step runs after statuses. Points stay in `QuestLog::pk_points` (penance rewards write them).
   Every player hit goes through `pvp::hit_avatar`, which calls `can_damage` first, so area skills and missiles obey it.
+  Statuses on players: §15.13.
 - **Policy where the avatar stands:** a dungeon, raid or the jail is `pve`; `life.safe` (a town site's ring, a
   waystone ring, a `safe` content area) is `safe`; then a running event's area, a content area's `pvp`, the content
   zone's `pvp`; else `normal`. Hearthmere (`ow:0:0`) is `safe`; Hoarwood's `standing_stones` area is `war`.
@@ -2568,6 +2569,40 @@ zone, lawful, reason) through the save job (§4.4).
   | 13 | `VENDETTA_LEVEL` | a vendetta below level 30 (was `LEVEL`) |
 
   `LEVEL` (open PK below level 20) now says where a duel is possible instead. `SAFE` stays for any other safe area.
+
+### 15.13 Player riders (issue 403)
+
+A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). No shipped skill
+has it yet. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+
+| On a player | Rule |
+|---|---|
+| Slow (`slow`, `chill`, a patch's slow) | 30 % at most. A Chill lands as a slow. One entry whoever it is from: the stronger holds, an equal one renews it, so players' slows never add up |
+| Root, stun | 0.6 s at most, after the target's own control reduction, then 8 s in which no player roots or stuns it. A root stops walking and evading, not casting or a movement skill |
+| Damage over time (`burn`, `bleed`, `poison`) | `content/pvp.json` `dot` (0.5) of what it deals to a monster, before resistance. Each source, and a monster, has its own entry |
+| Marks (`vuln`, `marked`, `annotated`: a debuff without stats, effects or control) | as on a monster, one entry per source |
+| Payouts (`consumeDot`, `consumeMarkedPoison`, `riders::payout`) | `pvp.json` `payout` (0.5) of the unscaled rest; only the caster's own. After the blow landed, not before it as on a monster |
+| Freeze, taunt, knock, pull, carry, mirage | never |
+
+- **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a
+  `snare` takes the nearest foe, monster or player) and a `mark` (the player nearest the aim when no monster is aimed
+  at; with a `radius` all within it). `chain` and `beam` still meet monsters only, so the validator refuses `players`
+  there. Of the build's on-hit rules only those that name the skill apply; triggers do not.
+- **Credit.** The status keeps its source. A tick is a blow of the source (`pvp::land`): the aggressor flag, lawful or
+  unlawful by the same table, PK points, vendetta, quest event, death penalties, and a duel that stops at 1 life. Putting
+  a status on is a PvP act too, without damage as well.
+- **When the gate shuts, the status ends.** Every 0.5 s `can_damage(source, target)` is asked for each status a player
+  put on. If it says no, nothing is dealt and all that source put on that target ends: the source died, went to Peace or
+  is on its way to another zone, the target is protected, on safe ground or in the source's party. A source that leaves
+  the zone or logs out takes its statuses along at once, so whoever gets its slot is credited with nothing. The end of a
+  duel (a winner) takes at once what the two put on each other.
+- **Slots.** A player's status takes a free one of the eight and never pushes another out; a full list refuses it. The
+  victim's own status, or a monster's, takes a player's place when the list is full.
+- **Healing switch.** `pvp.json` `halve_healing` (**off**): healing skills, potions, life on hit and Rewind give half
+  to an avatar `pvp::engaged` (a PvP act in the last 60 s, an aggressor flag, a duel). Not regeneration, not Barrier.
+- **Wire:** unchanged. The entity's status bits and the owner's status list carried avatars already; a root sets `HELD`,
+  which the prediction reads. Numbers of a tick show as damage over time to the source. As for monsters, the client
+  draws no status icon.
 
 ---
 

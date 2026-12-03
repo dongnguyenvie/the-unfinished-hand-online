@@ -206,12 +206,13 @@ pub fn run(p: &mut ZoneWorld) {
         }
         let act = p.avatars.act[a];
         let held = status::stopped(&p.avatars.statuses[a], &p.keys);
+        let pinned = status::pinned(&p.avatars.statuses[a], &p.keys);
         let (mut input, pursuing) = effective_input(p, a, &act);
         if act.input.moving() {
             // Walking cancels the pursuit (`p.pursue = false`).
             p.avatars.act[a].pursue = false;
         }
-        if held {
+        if pinned {
             input = InputFrame::default();
         }
         let casting = act.cast.is_some_and(|c| c.t < c.hit_at + 0.08);
@@ -219,7 +220,7 @@ pub fn run(p: &mut ZoneWorld) {
         let mv = &mut p.avatars.mv[a];
         mv.speed = AVATAR_SPEED * derived_speed * ride;
         mv.slow = if casting { 0.2 } else { 1.0 };
-        mv.held = held;
+        mv.held = pinned;
         mv.lock_yaw = act.cast.is_some();
         if pursuing {
             step_pursuit(&p.terrain, mv, &input, dt);

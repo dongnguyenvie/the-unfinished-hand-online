@@ -1641,6 +1641,7 @@ impl ZoneWorld {
         }
         #[cfg(feature = "debug-tools")]
         crate::zone::systems::debug::tick_god(self);
+        pvp::begin(self);
         skills::run_actions(self);
         movement::run(self);
         zones::run(self);

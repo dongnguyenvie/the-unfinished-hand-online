@@ -1401,7 +1401,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
         u32::from(left),
         u32::from(whole_ticks(EVADE_GRACE, w.dt)),
         w.skills.avatars[a].dash.is_some(),
-        status::stopped(&w.avatars.statuses[a], &w.keys),
+        status::pinned(&w.avatars.statuses[a], &w.keys),
     ) {
         return false;
     }

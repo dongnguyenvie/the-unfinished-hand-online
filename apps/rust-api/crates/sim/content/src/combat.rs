@@ -219,6 +219,10 @@ pub struct SkillDef {
     /// parameter says how many).
     #[serde(default)]
     pub escort: Option<PetId>,
+    /// Its statuses land on players it may hurt too, capped ([`PvpRules`], mmo.md §15.13), and a
+    /// `dash`, `trap` or `mark` finds players. Without it a player takes a hit's damage only.
+    #[serde(default)]
+    pub players: bool,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -432,6 +436,29 @@ pub struct StatusDef {
     pub effects: Vec<Effect>,
     #[serde(default)]
     pub tint: Option<Rgb>,
+}
+
+/// What a fight between players does to numbers made for monsters (`content/pvp.json`, mmo.md
+/// §15.13). The caps on slows, roots and stuns are the sim's (`zone::systems::riders`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PvpRules {
+    /// The share of a status's damage over time a player takes from another player.
+    pub dot: f32,
+    /// The share of a payout (what a blow cashes in of statuses the target holds) a player takes.
+    pub payout: f32,
+    /// Healing a player in a fight with players receives is halved.
+    pub halve_healing: bool,
+}
+
+impl Default for PvpRules {
+    fn default() -> Self {
+        Self {
+            dot: 0.5,
+            payout: 0.5,
+            halve_healing: false,
+        }
+    }
 }
 
 /// A timed boon from a shrine or quest (text `boon.<id>.name`, `.desc`).
