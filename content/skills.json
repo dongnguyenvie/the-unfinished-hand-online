@@ -983,7 +983,8 @@
       "spread": 0.15,
       "pierce": 0,
       "chill": 0.22,
-      "perUnit": 0.01
+      "perUnit": 0.01,
+      "noBeat": 1
     },
     "enhance": {
       "effects": [
@@ -1062,7 +1063,8 @@
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "emberbolt",
@@ -1179,16 +1181,17 @@
       "count": 1,
       "spread": 0.2,
       "pierce": 99,
-      "chill": 0.3
+      "chill": 0.3,
+      "frozenSplit": 1
     },
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "icelance",
-            "key": "moreVsChilled",
-            "op": "set",
-            "value": 0.3
+            "key": "speed",
+            "op": "mul",
+            "value": 1.15
           }
         }
       ]
@@ -1199,7 +1202,7 @@
           {
             "param": {
               "skill": "icelance",
-              "key": "rime",
+              "key": "asBeam",
               "op": "set",
               "value": 1
             }
@@ -1215,15 +1218,7 @@
           {
             "param": {
               "skill": "icelance",
-              "key": "width",
-              "op": "set",
-              "value": 0.9
-            }
-          },
-          {
-            "param": {
-              "skill": "icelance",
-              "key": "ticks",
+              "key": "lineDur",
               "op": "set",
               "value": 4
             }
@@ -1231,17 +1226,17 @@
           {
             "param": {
               "skill": "icelance",
-              "key": "gap",
+              "key": "lineMax",
               "op": "set",
-              "value": 0.12
+              "value": 2
             }
           },
           {
             "param": {
               "skill": "icelance",
-              "key": "coef",
+              "key": "ownCross",
               "op": "set",
-              "value": 0.4
+              "value": 1
             }
           },
           {
@@ -1249,7 +1244,23 @@
               "skill": "icelance",
               "key": "chill",
               "op": "set",
-              "value": 0.12
+              "value": 0.22
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "slow",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "frozenSplit",
+              "op": "set",
+              "value": 0
             }
           }
         ]
@@ -1259,14 +1270,23 @@
           {
             "param": {
               "skill": "icelance",
-              "key": "freezeChilled",
+              "key": "altCd",
               "op": "set",
-              "value": 1.2
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "sameElementLess",
+              "op": "set",
+              "value": 0.3
             }
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "chainlightning",
@@ -1519,7 +1539,8 @@
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "galestep",
@@ -2098,6 +2119,183 @@
               "key": "vuln",
               "op": "set",
               "value": 6
+            }
+          }
+        ]
+      }
+    ],
+    "players": true
+  },
+  {
+    "id": "frost_rule",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "category": "core",
+    "tags": ["core", "frost"],
+    "element": "frost",
+    "icon": "strikeline",
+    "behavior": "place",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 12,
+    "params": {
+      "length": 8,
+      "across": 1,
+      "lineDur": 8,
+      "lineMax": 2,
+      "chill": 0.22,
+      "slow": 0.3,
+      "slowDur": 2,
+      "ownCross": 1,
+      "cooldown": 8,
+      "castTime": 0.4
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "frost_rule",
+            "key": "lineDur",
+            "op": "add",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "frost_rule",
+              "key": "snapFreeze",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "frost_rule",
+              "key": "snapRadius",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "frost_rule",
+              "key": "crossbar",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "frost_rule",
+              "key": "length",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hammer_tap",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "category": "core",
+    "tags": ["core", "melee", "frost"],
+    "element": "frost",
+    "icon": "cleave",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "direction",
+    "range": 3,
+    "params": {
+      "coef": 1.1,
+      "consumeChill": 0.8,
+      "consumeFreeze": 1.8,
+      "reach": 3.5,
+      "arc": -0.2,
+      "targets": 5,
+      "hits": 1,
+      "cooldown": 4,
+      "castTime": 0.45,
+      "hitAt": 0.5
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "hammer_tap",
+            "key": "healPerEat",
+            "op": "set",
+            "value": 0.01
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hammer_tap",
+              "key": "targets",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "hammer_tap",
+              "key": "coef",
+              "op": "mul",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "hammer_tap",
+              "key": "thawReady",
+              "op": "set",
+              "value": 6
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hammer_tap",
+              "key": "strikeLines",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "hammer_tap",
+              "key": "strikeReach",
+              "op": "set",
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "hammer_tap",
+              "key": "targets",
+              "op": "set",
+              "value": 5
             }
           }
         ]

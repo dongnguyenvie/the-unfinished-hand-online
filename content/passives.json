@@ -1331,5 +1331,39 @@
       }
     ],
     "icon": "shield"
+  },
+  {
+    "id": "frost_pendulum",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "decayWait",
+          "value": 2
+        }
+      }
+    ],
+    "icon": "hourglass"
+  },
+  {
+    "id": "frost_shard_edge",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "hammer_tap",
+          "key": "moreVsSlowed",
+          "op": "set",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "snow"
   }
 ]

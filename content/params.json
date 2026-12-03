@@ -1057,5 +1057,26 @@
   },
   {
     "id": "stillLess"
+  },
+  {
+    "id": "asBeam"
+  },
+  {
+    "id": "ownCross"
+  },
+  {
+    "id": "snapFreeze"
+  },
+  {
+    "id": "snapRadius"
+  },
+  {
+    "id": "crossbar"
+  },
+  {
+    "id": "strikeLines"
+  },
+  {
+    "id": "strikeReach"
   }
 ]

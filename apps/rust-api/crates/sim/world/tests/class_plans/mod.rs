@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use rb_sim_content::common::{ItemKind, Rarity};
-use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId};
+use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId, StatusId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::{len2, sin_cos, sqrt};
 use rb_sim_rng::Pcg32;
@@ -41,7 +41,7 @@ pub struct Plan {
     pub passive: &'static str,
 }
 
-pub const PLANS: [Plan; 8] = [
+pub const PLANS: [Plan; 10] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -81,18 +81,48 @@ pub const PLANS: [Plan; 8] = [
         passive: "",
     },
     Plan {
-        name: "emberwright",
+        name: "emberwright: kiln",
         class: "emberwright",
-        branch: "",
+        branch: "kiln",
         bar: [
-            "spark",
+            "cinderling",
             "emberbolt",
-            "icelance",
-            "chainlightning",
+            "crackle_glaze",
             "inkfall",
             "vent",
+            "firestorm",
         ],
-        rotation: &[4, 1, 2, 3, 0],
+        rotation: &[4, 5, 3, 2, 1, 0],
+        passive: "",
+    },
+    Plan {
+        name: "emberwright: frost_ink",
+        class: "emberwright",
+        branch: "frost_ink",
+        bar: [
+            "frostshard",
+            "emberbolt",
+            "icelance",
+            "frost_rule",
+            "hammer_tap",
+            "deepfreeze",
+        ],
+        rotation: &[5, 4, 2, 1, 3, 0],
+        passive: "",
+    },
+    Plan {
+        name: "emberwright: storm_nib",
+        class: "emberwright",
+        branch: "storm_nib",
+        bar: [
+            "spark",
+            "set_nib",
+            "ruled_bolt",
+            "chainlightning",
+            "stormring",
+            "stormcall",
+        ],
+        rotation: &[5, 1, 4, 2, 3, 0],
         passive: "",
     },
     Plan {
@@ -207,6 +237,10 @@ pub fn open_ground() -> (f32, f32) {
 
 pub fn skill_id(key: &str) -> SkillId {
     SkillId(db().skills.find(key).unwrap() as u16)
+}
+
+fn chill() -> StatusId {
+    StatusId(db().statuses.find("chill").unwrap() as u16)
 }
 
 pub fn class_id(key: &str) -> ClassId {
@@ -328,9 +362,21 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
     // The groups of a class with branches are opened for real when it joins: points in the trunk's
     // basic, which no branch has on its bar, open them without making anything stronger.
     if !plan.branch.is_empty() {
-        let basic = db().classes.get(class.index()).unwrap().start[0];
-        let key = &db().skills.get(basic.index()).unwrap().key;
-        assert!(!plan.bar.contains(&key.as_str()));
+        // The class's basic, or another trunk skill where that one is the branch's basic too.
+        let start = db().classes.get(class.index()).unwrap().start[0];
+        let trunk = std::iter::once(start).chain(
+            (0..db().skills.rows().len())
+                .map(|i| SkillId(i as u16))
+                .filter(|s| {
+                    db().skills
+                        .get(s.index())
+                        .is_some_and(|d| d.class == class && d.branch.is_none())
+                }),
+        );
+        let (basic, key) = trunk
+            .map(|s| (s, &db().skills.get(s.index()).unwrap().key))
+            .find(|(_, key)| !plan.bar.contains(&key.as_str()))
+            .unwrap();
         let max = tree.nodes()[tree.find_skill_node(basic).unwrap().index()].max;
         assert!(sheet.tree.set_by_key(db(), &tree, key, max));
     }
@@ -497,6 +543,23 @@ pub fn pick(
             "hauling" => foes >= 2 && w.placed(a).count() > 0,
             // The fire goes on the blade when it lies no longer where the fight is.
             "take_fire" => false,
+            // Two nibs make the circuit; a Frost Rule is for a pack, or under a foe.
+            "set_nib" => w.placed(a).count() < 2,
+            "frost_rule" => foes >= 2 && w.placed(a).count() < 2,
+            // The hammer falls where the foe is, on one that holds the cold.
+            "hammer_tap" => {
+                far <= 3.5
+                    && match foe {
+                        Foe::Monster(m) => w.monsters().statuses[usize::from(m.slot)].has(chill()),
+                        Foe::Avatar(b) => w.avatars().statuses[usize::from(b)].has(chill()),
+                    }
+            }
+            // The door is opened before the fire eats too much.
+            "vent" => {
+                let l = &w.avatars().life[ai];
+                l.overflow > 0.0 && l.hp < l.max_hp * 0.6
+            }
+            "deepfreeze" => far <= 7.0,
             // A line lies until it burns down: the Resolve left goes elsewhere.
             "pyreline" => w.placed(a).count() < if foes >= 2 { 2 } else { 1 } || resource >= 70.0,
             // It answers a blow on its way, and the small ones only from several at once.

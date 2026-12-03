@@ -3,6 +3,7 @@
 
 /** Params shown as a percent besides every `*coef`. */
 export const PCT_PARAMS = new Set([
+  'healPerEat',
   'stunChance',
   'potency',
   'pct',

@@ -9,7 +9,6 @@ use super::skill_rule_tests::{AT, Hero, close, db, skill_id};
 use super::warden_tests::{
     barrier, blows, dead, give, hurt, life, post, strike_hero, with_aspect, with_key,
 };
-use crate::rpg::stats::StatId;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::{combat, resource};
 use crate::zone::world::{ZoneEventKind, event_flags};
@@ -36,10 +35,6 @@ fn to_hit_point(h: &mut Hero) {
     while h.w.avatars.act[h.i()].cast.is_some_and(|c| !c.struck) {
         h.run(0.05);
     }
-}
-
-fn total(v: &[u32]) -> f32 {
-    v.iter().sum::<u32>() as f32
 }
 
 fn move_foe(h: &mut Hero, m: MonsterRef, dx: f32, dz: f32) {
@@ -105,38 +100,6 @@ fn three_ember_bolts_feed_one_lance() {
 }
 
 #[test]
-fn rime_is_a_beam_that_vents_over_its_ticks() {
-    let mut h = Hero::with("icelance", &["icelance:a"]);
-    let m = post(&mut h, 6.0, 0.0);
-    pin(&mut h, &[m]);
-    h.set(40.0);
-    assert!(h.cast_at(1, 6.0, 0.0));
-    assert!(close(h.res(), 40.0), "nothing is vented at the cast");
-    let mut held = Vec::new();
-    let mut hits = 0;
-    for _ in 0..20 {
-        hits += blows(&mut h, m, 0.05).len();
-        if held.last() != Some(&h.res()) {
-            held.push(h.res());
-        }
-    }
-    assert!(h.w.skills().shots().is_empty(), "no missile");
-    assert_eq!(hits, 4);
-    assert!(close(h.res(), 10.0), "30 over the four: {held:?}");
-    assert!(held.len() >= 4, "bit by bit: {held:?}");
-}
-
-#[test]
-fn a_rime_beam_stops_venting_when_the_heat_is_gone() {
-    let mut h = Hero::with("icelance", &["icelance:a"]);
-    let m = post(&mut h, 6.0, 0.0);
-    h.set(12.0);
-    assert!(h.cast_at(1, 6.0, 0.0));
-    assert_eq!(blows(&mut h, m, 1.0).len(), 4, "it still strikes");
-    assert!(close(h.res(), 0.0), "{}", h.res());
-}
-
-#[test]
 fn quenching_splits_a_lance_that_vents_thirty() {
     let shots = |heat: f32| {
         let mut h = Hero::new("icelance");
@@ -147,16 +110,6 @@ fn quenching_splits_a_lance_that_vents_thirty() {
         h.w.skills().shots().len()
     };
     assert_eq!((shots(29.0), shots(45.0)), (1, 3));
-
-    // On Rime the beam splits by what it is about to vent.
-    let mut h = Hero::with("icelance", &["icelance:a"]);
-    with_aspect(&mut h, "quenching");
-    let side = post(&mut h, 6.0, 1.9);
-    let ahead = post(&mut h, 6.0, 0.0);
-    pin(&mut h, &[side, ahead]);
-    h.set(45.0);
-    cast_run(&mut h, 6.0, 0.0, 1.0);
-    assert!(hurt(&h, ahead) && hurt(&h, side), "three heads");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -404,38 +357,6 @@ fn static_charge_vents_with_each_bolt() {
 // Key passives
 
 #[test]
-fn permafrost_freezes_on_a_vent_of_forty() {
-    let freezes = |heat: f32| {
-        // Searing: a Cauterize with a blow of its own, venting all it holds.
-        let mut h = Hero::with("mend", &["mend:a"]);
-        with_key(&mut h, "shatter");
-        let m = post(&mut h, 2.0, 0.0);
-        h.set(heat);
-        cast_run(&mut h, 2.0, 0.0, 0.5);
-        let more = h.w.avatars.build[h.i()].totals.more_of(StatId::DmgVsFrozen);
-        assert!(close(more, 1.25));
-        h.foe_has(m, "freeze")
-    };
-    assert!(freezes(40.0));
-    assert!(!freezes(39.0));
-}
-
-#[test]
-fn frozen_damage_counts_only_the_frozen() {
-    let dealt = |status: &str| {
-        let mut h = Hero::new("vent");
-        with_key(&mut h, "shatter");
-        let m = post(&mut h, 2.0, 0.0);
-        give(&mut h, m, status, 10.0, 0.0);
-        h.set(0.0);
-        assert!(h.cast_at(1, 2.0, 0.0));
-        total(&blows(&mut h, m, 0.6))
-    };
-    let ratio = dealt("freeze") / dealt("stun");
-    assert!((ratio - 1.25).abs() < 0.1, "{ratio}");
-}
-
-#[test]
 fn kiln_heart_opens_an_overheat_with_a_nova() {
     let opens = |skill: &str, aspect: bool| {
         let mut h = Hero::new(skill);
@@ -463,7 +384,7 @@ fn rime_lance_and_blizzard_are_gone() {
     }
     let class = db().skills.get(skill_id("vent").index()).unwrap().class;
     let own = db().skills.rows().iter().filter(|s| s.class == class);
-    assert_eq!(own.count(), 21);
+    assert_eq!(own.count(), 23);
     assert!(db().statuses.find("overflow").is_none());
 }
 

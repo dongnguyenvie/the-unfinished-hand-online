@@ -24,6 +24,9 @@ mod footwork_tests;
 mod formation_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod frost_ink_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod glossator_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

@@ -139,6 +139,12 @@
           "element": "storm",
           "per_point": 0.0015
         }
+      },
+      {
+        "vent_boost": {
+          "per_point": 0.01,
+          "max": 0.4
+        }
       }
     ]
   },

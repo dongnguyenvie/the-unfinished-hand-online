@@ -83,6 +83,8 @@ export function paramsAround(
 export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'radians' | 'flag' | 'count';
 
 const MORE_PCT = new Set([
+  'sameElementLess',
+  'moreVsSlowed',
   'more',
   'moreVsCC',
   'moreVsChilled',
@@ -108,6 +110,9 @@ const MORE_PCT = new Set([
   'cash',
 ]);
 const SECONDS = new Set([
+  'snapFreeze',
+  'altCd',
+  'thawReady',
   'keepBarrier',
   'gap',
   'lastStun',
@@ -145,6 +150,9 @@ const SECONDS = new Set([
   'tallyGrow',
 ]);
 const METRES = new Set([
+  'snapRadius',
+  'strikeLines',
+  'strikeReach',
   'allies',
   'column',
   'eye',
@@ -167,6 +175,10 @@ const METRES = new Set([
   'tallySpill',
 ]);
 const FLAGS = new Set([
+  'asBeam',
+  'ownCross',
+  'crossbar',
+  'frozenSplit',
   'follow',
   'zoneFire',
   'implode',

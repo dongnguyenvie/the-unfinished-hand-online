@@ -1223,23 +1223,29 @@ fn emberwright_back_to_nib_dashes_only_to_a_nib() {
 }
 
 #[test]
+fn emberwright_frost_rule_lays_a_line() {
+    let mut t = Arena::new("frost_rule");
+    t.cast(None, 4.0, 0.0);
+    t.run(0.5);
+    assert_eq!(t.w.placed(t.i() as u16).count(), 1);
+}
+
+#[test]
+fn emberwright_hammer_tap_strikes_in_front() {
+    let mut t = Arena::new("hammer_tap");
+    let m = t.foe(1.5, 0.0);
+    t.cast(None, 1.5, 0.0);
+    let log = t.run(1.5);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
 fn emberwright_stormring_follows_and_strikes() {
     let mut t = Arena::new("stormring");
     let m = t.foe(2.0, 0.0);
     let log = t.cast_and_run(None, 1.0, 0.0, 2.0);
     assert!(log.hits_on(m) >= 3, "{log:?}");
     assert_eq!(t.w.skills().areas().len(), 1);
-}
-
-#[test]
-fn emberwright_icelance_rime_fork_chills_a_line_with_a_beam() {
-    let mut t = Arena::with("icelance", "icelance:a");
-    let line = [t.foe(3.0, 0.0), t.foe(6.0, 0.0), t.foe(8.0, 0.0)];
-    let (log, seen) = cast_watching(&mut t, line[0], 3.0, &["chill"]);
-    for m in line {
-        assert!(log.hits_on(m) >= 1, "{log:?}");
-    }
-    assert!(seen[0]);
 }
 
 #[test]
@@ -2214,6 +2220,10 @@ fn brawl(seed: u64, loadout: usize) -> ZoneWorld {
         if sheet.bar.contains(&Some(skill_id("read_aloud"))) {
             sheet.bar[0] = Some(skill_id("write_word"));
         }
+        // Back to the Nib dashes to a rod in reach, so its avatar also sets one (in slot 0).
+        if sheet.bar.contains(&Some(skill_id("back_to_nib"))) {
+            sheet.bar[0] = Some(skill_id("set_nib"));
+        }
         // The second half of the avatars has every enhancement, upgrade and passive.
         if i >= 8 {
             let tree = build_tree(db(), class);
@@ -2305,8 +2315,8 @@ fn the_brawl_is_deterministic() {
 fn casting_every_skill_does_not_allocate() {
     let mut cast = vec![false; db().skills.len()];
     let (mut shots, mut areas, mut blasts, mut pending) = (0, 0, 0, 0);
-    // Five adjoining blocks of `BAR_SIZE - 1` cover the longest skill list (the Warden's 22).
-    for loadout in 0..5 {
+    // Six adjoining blocks of `BAR_SIZE - 1` cover the longest skill list (the Emberwright's 23).
+    for loadout in 0..6 {
         let mut w = brawl(9, loadout);
         let info = measure(|| {
             for t in 0..2400 {

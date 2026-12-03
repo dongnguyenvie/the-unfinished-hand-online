@@ -173,21 +173,32 @@
     "effects": [
       {
         "stat": {
-          "stat": "ventFreezeAt",
-          "value": 40
-        }
-      },
-      {
-        "stat": {
-          "stat": "ventFreeze",
+          "stat": "neverOverheat",
           "value": 1
         }
       },
       {
         "stat": {
-          "stat": "dmgVsFrozen",
-          "value": 0.25,
-          "more": true
+          "stat": "alternateWindow",
+          "value": 4
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateTarget",
+          "value": 3
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateFreeze",
+          "value": 2
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateIcd",
+          "value": 6
         }
       }
     ]

@@ -36,7 +36,7 @@ const LEVELS: [u8; 2] = [60, 99];
 /// Paces between the two when it starts.
 const APART: f32 = 8.0;
 /// The other classes the branches are measured against: one that casts and one that shoots.
-const OTHERS: [&str; 2] = ["emberwright", "strider"];
+const OTHERS: [&str; 2] = ["emberwright: storm_nib", "strider"];
 /// No blow of a branch takes more of a full life than this (`riders::BLOW_MAX`).
 const ONE_BLOW: f64 = 0.401;
 /// Nobody is unable to act for longer than this, in seconds, nor for this share of a fight.
@@ -227,9 +227,13 @@ fn class_pvp_table_no_one_blow_and_no_lock() {
         let mut pairs: Vec<(&Plan, &Plan)> = Vec::new();
         for p in PLANS.iter().filter(|p| !p.branch.is_empty()) {
             pairs.push((p, p));
-            pairs.extend(OTHERS.iter().map(|o| (p, other(o))));
+            pairs.extend(
+                OTHERS
+                    .iter()
+                    .filter(|o| **o != p.name)
+                    .map(|o| (p, other(o))),
+            );
         }
-        pairs.push((other(OTHERS[0]), other(OTHERS[1])));
         for (a, b) in pairs {
             let there = bouts(a, b, level);
             let back = bouts(b, a, level);
