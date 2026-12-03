@@ -1,5 +1,21 @@
 # Decisions
 
+## Class branches, the Glossator as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of Sketch-Guard, Red-Pen and Blank Page; what is drawn is in
+[skill-effects.md §4.10](content/skill-effects.md).
+
+- **The three corrections are three fixed slots**, held ones solid and missing ones dashed, told apart by silhouette
+  (two lines, a solid drop, a hollow ring). They are apart from Debt by shape: round slots against strokes in fives.
+- **A kind with no tally points is a correction.** The Bramble's doses use the same kind bits beside their points, and its
+  trip cord the same `tallyKind` on a placed mark; both stay with their class.
+- **What no message tells is guessed or left out** (skill-effects.md §4.10): Stand By You's ally, the weakest soldier,
+  another hero's Words and formations. No wire, contract or sim change was made.
+- **The held ink is part of the bar's length:** the fill is a share of the maximum plus what the soldiers took, and that
+  end is hatched (`hud.resHeld`).
+- **A mending Word's ring stays at the radius that mends.** A reading thickens it; only drying ink makes it grow.
+- **The branch flows share `scripts/e2e/lib/class-fx.mjs`**; `warden-fx` was moved onto it.
+
 ## Class branches, the Strider as content (2026-12-04)
 
 Part of issue 403: the second class with branches in the game ([class-branches.md](content/class-branches.md#the-strider-as-built)

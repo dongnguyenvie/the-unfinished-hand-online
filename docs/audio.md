@@ -196,6 +196,10 @@ reference's own sounds.
 The Warden's branches have a material each (`branch-sounds.ts`): a nib and paper for the Ledger, fire for the Oath, wood and
 chalk for the Wall. [skill-effects.md §4.9](content/skill-effects.md) has what is drawn with them.
 
+The Glossator's (`gloss-sounds.ts`) too: a teacher's nib and rubber stamp for the Red-Pen (a sound per new correction,
+two bells when a foe holds all three), ruler, string and rubber for the Sketch-Guard, a soft pen and a small bell for the
+Blank Page ([skill-effects.md §4.10](content/skill-effects.md)).
+
 The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
 build that changes a cost can be off by that much.
 
