@@ -7,6 +7,8 @@ import { POOL_HOLD_MAX, POOL_SIZE, POOL_TEL, type PoolLayout } from '../shared/p
 import { CTRL } from '../shared/sab-layout';
 import {
   applyResync,
+  newestTick,
+  oldestTick,
   selectPair,
   type FramePair,
   type FrameSource,
@@ -133,7 +135,8 @@ export class PoolSource implements FrameSource {
   acquire(nowMs: number, out: FramePair): boolean {
     if (this.valid === 0) return false;
     const idx = this.idx;
-    selectPair(this.ticks, this.valid, this.clock.renderTick(nowMs), idx);
+    const at = this.clock.drawTick(nowMs, oldestTick(this.ticks, this.valid), newestTick(this.ticks, this.valid));
+    selectPair(this.ticks, this.valid, at, idx);
     this.usePrev = idx.prev;
     this.useCurr = idx.curr;
     out.prev = this.views[idx.prev] as FrameView;

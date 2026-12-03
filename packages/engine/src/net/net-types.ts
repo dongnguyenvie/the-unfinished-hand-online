@@ -102,6 +102,14 @@ export interface NetInfo {
   wsClose: number;
   /** The zone client's stats. */
   zone: ZoneStats;
+  /**
+   * Since this client began, for the performance report: the times the open link brought nothing for over `SILENCE_MS`
+   * and `LONG_SILENCE_MS`, and the ticks that ran over `LATE_TICK_MS` and `VERY_LATE_TICK_MS` after they were due.
+   */
+  silences: number;
+  longSilences: number;
+  lateTicks: number;
+  veryLateTicks: number;
   /** Set once the zone server sent `ZoneTransfer` (close code 2, `mmo.md` §7.2): the page trades
    *  the token at `/v1/mmo/transfer` and joins the ticket it gets. */
   transfer?: ZoneTransferInfo;

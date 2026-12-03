@@ -1,7 +1,7 @@
 // The touch controls (issue 122, client.md §9.5): the floating stick on the left, the Attack button with the next
 // target and evade buttons by the skills on the right. They show only in touch mode
 // (touch-mode.ts); the vendored sheets place `#stick` and the `.slot.act` / `.slot.next` buttons, mmo.css the rest.
-// The stick writes the zone's stick at input rate and nothing here runs per frame.
+// The stick writes `stick` (touch-mode.ts) at input rate and nothing here runs per frame.
 import { useEffect, useRef } from 'preact/hooks';
 
 import { canFullscreen, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
@@ -10,9 +10,11 @@ import { hud } from '../world/hud-store';
 import { glyph } from '../world/icons';
 import { acted, echo, isTouch, onButton, quickTap } from '../world/quick-tap';
 import { Btn } from './economy-ui';
+import type { HitchCauses } from './hitch-causes';
 import { touchLabels } from './loot-filter';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
+import { stick } from './touch-mode';
 
 /** Below this share of the stick's reach the hero stands. */
 const DEAD_ZONE = 0.2;
@@ -41,7 +43,7 @@ const TEXT = {
 type Zone = () => MmoZoneHandle | null;
 
 /** The floating stick: it comes up where the finger lands in the left part of the screen. */
-export function TouchStick({ zone }: { zone: Zone }) {
+export function TouchStick({ zone, hitches }: { zone: Zone; hitches: HitchCauses }) {
   const root = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLDivElement>(null);
   const nub = useRef<HTMLDivElement>(null);
@@ -57,7 +59,7 @@ export function TouchStick({ zone }: { zone: Zone }) {
       base.current.style.bottom = '';
     }
     if (nub.current) nub.current.style.transform = '';
-    zone()?.setStick(0, 0);
+    stick.f = stick.r = 0;
   };
 
   // Turning the phone (the layout changes under the finger) lets the stick go: the hero stops, never walks on.
@@ -67,7 +69,10 @@ export function TouchStick({ zone }: { zone: Zone }) {
       if (grip.current.id !== -1) release();
     };
     turn.addEventListener('change', onTurn);
-    return () => turn.removeEventListener('change', onTurn);
+    return () => {
+      turn.removeEventListener('change', onTurn);
+      stick.f = stick.r = 0;
+    };
   }, []);
 
   return (
@@ -115,7 +120,10 @@ export function TouchStick({ zone }: { zone: Zone }) {
         }
         if (nub.current) nub.current.style.transform = `translate(${dx}px, ${dy}px)`;
         const k = Math.min(1, len / g.r);
-        zone()?.setStick(k < DEAD_ZONE ? 0 : -dy / g.r, k < DEAD_ZONE ? 0 : dx / g.r);
+        const on = k >= DEAD_ZONE;
+        if (!on && (stick.f !== 0 || stick.r !== 0)) hitches.stickMiddle();
+        stick.f = on ? -dy / g.r : 0;
+        stick.r = on ? dx / g.r : 0;
       }}
       onPointerUp={(e) => {
         const g = grip.current;
@@ -126,7 +134,10 @@ export function TouchStick({ zone }: { zone: Zone }) {
         if (tap) zone()?.tapAt(e.clientX, e.clientY);
       }}
       onPointerCancel={(e) => {
-        if (e.pointerId === grip.current.id) release();
+        if (e.pointerId !== grip.current.id) return;
+        // The finger is still down, and nothing more is heard of it.
+        if (stick.f !== 0 || stick.r !== 0) hitches.stickTaken();
+        release();
       }}
     >
       <div class="base" ref={base}>

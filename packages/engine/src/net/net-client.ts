@@ -22,6 +22,13 @@ import {
 /** Inputs are skipped while this much is still buffered (input redundancy covers the gap). */
 const MAX_BUFFERED = 16 * 1024;
 const INFO_EVERY_MS = 250;
+/** What `NetInfo` counts as a silent link and as a late tick (ms). */
+const SILENCE_MS = 250;
+const LONG_SILENCE_MS = 1000;
+const LATE_TICK_MS = 25;
+const VERY_LATE_TICK_MS = 100;
+/** A silence counts while the loop itself runs: after a longer gap the messages may only be waiting behind it. */
+const AWAKE_MS = 150;
 /**
  * An open zone socket that brings nothing for this long is dead (mmo.md §9.5): the server sends a
  * `ZoneDelta` every tick and a `Pong` four times a second, so silence means a stalled link (a wifi dip,
@@ -174,6 +181,14 @@ export class NetClient {
   private openedMs = 0;
   private heardMs = 0;
   private lastWatchMs = 0;
+  /** The silence going on is counted in `silences` (1) and in `longSilences` too (2). */
+  private silent = 0;
+  private silences = 0;
+  private longSilences = 0;
+  private lateTicks = 0;
+  private veryLateTicks = 0;
+  /** The wakeup the last `advance` asked for; 0 before the first. */
+  private askedMs = 0;
   /** A `reconnect` whose socket has not opened yet. */
   private resuming = false;
   /** `performance.now()` the page was hidden at (0 while shown), and of the last keepalive. */
@@ -235,6 +250,7 @@ export class NetClient {
   connect(): void {
     const ws = (this.ws = openSocket(this.url));
     ws.binaryType = 'arraybuffer';
+    this.silent = 0;
     this.openedMs = this.heardMs = performance.now();
     ws.onopen = (): void => {
       const t = this.ticket;
@@ -258,6 +274,7 @@ export class NetClient {
       this.inbox.set(src);
       const now = performance.now();
       this.heardMs = now;
+      this.silent = 0;
       this.sim.onMessage(src.length, now);
       if (this.opts.onChat) {
         const line = this.sim.chat(this.memory.buffer);
@@ -287,7 +304,14 @@ export class NetClient {
   /** `zone_advance` + flush. Returns the ticks stepped. */
   advance(nowMs: number): number {
     this.watch(nowMs);
+    // Not late: a page that slept (`SLEPT_MS`), and a tick due in the past because a message since then set the clock forward.
+    const dueMs = this.askedMs > 0 ? Math.max(this.askedMs, this.sim.nextWakeupMs()) : 0;
+    if (dueMs > 0 && nowMs - dueMs > LATE_TICK_MS && nowMs - dueMs < SLEPT_MS) {
+      this.lateTicks++;
+      if (nowMs - dueMs > VERY_LATE_TICK_MS) this.veryLateTicks++;
+    }
     const n = this.sim.advance(nowMs);
+    this.askedMs = this.sim.nextWakeupMs();
     this.flush(false);
     this.report(nowMs, false);
     return n;
@@ -310,14 +334,24 @@ export class NetClient {
       this.openedMs = nowMs;
       const grace = nowMs - SILENT_MS + WAKE_GRACE_MS;
       if (this.heardMs < grace) this.heardMs = grace;
+      this.silent = 2;
     }
+    const awake = nowMs - this.lastWatchMs < AWAKE_MS;
     this.lastWatchMs = nowMs;
     const ws = this.ws;
     if (!ws) return;
     if (ws.readyState === WebSocket.CONNECTING) {
       if (nowMs - this.openedMs > CONNECT_MS) this.close(WS_CLOSE_CONNECT_TIMEOUT);
-    } else if (ws.readyState === WebSocket.OPEN && nowMs - this.heardMs > SILENT_MS) {
-      this.close(WS_CLOSE_SILENT);
+    } else if (ws.readyState === WebSocket.OPEN) {
+      const quiet = nowMs - this.heardMs;
+      if (awake && this.silent < 1 && quiet > SILENCE_MS) {
+        this.silent = 1;
+        this.silences++;
+      } else if (awake && this.silent === 1 && quiet > LONG_SILENCE_MS) {
+        this.silent = 2;
+        this.longSilences++;
+      }
+      if (quiet > SILENT_MS) this.close(WS_CLOSE_SILENT);
     }
   }
 
@@ -388,6 +422,10 @@ export class NetClient {
       state: closed,
       wsClose: this.wsClose,
       zone,
+      silences: this.silences,
+      longSilences: this.longSilences,
+      lateTicks: this.lateTicks,
+      veryLateTicks: this.veryLateTicks,
       ...(transfer && { transfer }),
     });
   }

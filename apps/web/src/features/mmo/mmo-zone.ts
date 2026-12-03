@@ -60,6 +60,7 @@ import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
+import type { HitchCauses } from './hitch-causes';
 import { applyHeroLook, applyNpcLook, applyPetLook, CONTENT_NPC } from './mmo-looks';
 import { PetSightings } from './pet-sightings';
 import type { Pets } from './pets';
@@ -87,7 +88,7 @@ import {
   PICK_RANGE_MIN,
   TAB_RANGE,
 } from './target-pick';
-import { touchMode } from './touch-mode';
+import { stick, touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
 import { absorbedText, ZoneImpact } from './zone-impact';
@@ -132,6 +133,8 @@ const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
+const ZFLAG_DASHING = 1 << 11;
+const ZFLAG_HELD = 1 << 13;
 /** On a drop, GUARD's bit: a minute or less left (`zflags::EXPIRING`). */
 const ZFLAG_EXPIRING = ZFLAG_GUARD;
 const ZFLAG_PERSONAL = 1 << 10;
@@ -346,6 +349,8 @@ export interface MmoZoneOptions {
   onFatal(err: EngineFatal): void;
   /** Each frame's time since the last one (ms), for the performance report (`perf-report.ts`). Allocates nothing. */
   onFrameTime?(ms: number): void;
+  /** Counts what a player feels as a hitch, for the same report. */
+  hitches: HitchCauses;
 }
 
 /** Party members the zone map shows (`zone-map.tsx`). */
@@ -395,8 +400,6 @@ export interface MmoZoneHandle {
   clearTarget(): void;
   /** Space and the touch Evade button. */
   evade(): void;
-  /** The touch stick: forward and right, -1 to 1 each (0, 0 lets go). */
-  setStick(forward: number, right: number): void;
   /** A finger's tap at a page point (the stick passes on a quick tap on the ground under it). */
   tapAt(clientX: number, clientY: number): void;
   layout(): void;
@@ -1311,9 +1314,6 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let hoverDrop = -1;
   /** The Alt key, held: every label in view shows (the touch menu's row is `touchLabels`). */
   let altHeld = false;
-  /** The touch stick (client.md §9.5): forward and right, -1 to 1, camera relative like W A S D. */
-  let stickF = 0;
-  let stickR = 0;
   // Fingers on the canvas (two at most): a tap clicks, a drag turns the view, two fingers turn and pinch.
   const fingerId = new Int32Array(2).fill(-1);
   const fingerX = new Float32Array(2);
@@ -1722,10 +1722,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const p = scene.player;
     let dx = -Math.sin(p.yaw);
     let dz = Math.cos(p.yaw);
-    if (stickF !== 0 || stickR !== 0) {
+    if (stick.f !== 0 || stick.r !== 0) {
       const cyaw = view.camera.yaw;
-      const wx = -stickF * Math.sin(cyaw) + stickR * Math.cos(cyaw);
-      const wz = -stickF * Math.cos(cyaw) - stickR * Math.sin(cyaw);
+      const wx = -stick.f * Math.sin(cyaw) + stick.r * Math.cos(cyaw);
+      const wz = -stick.f * Math.cos(cyaw) - stick.r * Math.sin(cyaw);
       const len = Math.hypot(wx, wz) || 1;
       dx = wx / len;
       dz = wz / len;
@@ -2190,12 +2190,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       mapLayout();
     }
     // The touch stick adds to the keys: a direction, as W A S D give one (the server walks at one speed).
-    const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0) + stickF;
-    const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0) + stickR;
+    const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0) + stick.f;
+    const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0) + stick.r;
     if (watching) goalOn = false;
     // A key, a cutscene or a dialogue takes the hero back from auto-walk (a guide only stays drawn).
     if (f !== 0 || r !== 0 || watching || quests.talk.peek() !== null) walk.interrupt();
     const st = engine!.input.state;
+    // Over this frame the hero walked by the direction the last one set.
+    const walks = !dead && ownEntity.action === 0 && (ownZFlags & (ZFLAG_DASHING | ZFLAG_HELD)) === 0;
+    opts.hitches.hero(ctx.frameMs, ownMoved, st.moveX, st.moveY, walks);
     // Every frame, so a guide follows the hero walking by keys too; it steers only an auto-walk.
     const autoSteer = !dead && walk.frame(ownEntity.x, ownEntity.z, dt, st);
     if (!dead && (f !== 0 || r !== 0)) {
@@ -2276,6 +2279,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     onFrame,
     onFatal: opts.onFatal,
     onNet: (info) => {
+      opts.hitches.link(info);
       netState = info.state;
       netClose = info.wsClose;
       if (info.zone) {
@@ -2539,10 +2543,6 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     clearTarget,
     cycleTarget,
     evade,
-    setStick: (forward, right) => {
-      stickF = forward;
-      stickR = right;
-    },
     tapAt: (cx, cy) => {
       const r = canvas.getBoundingClientRect();
       mx = (cx - r.left) / Math.max(1, r.width);

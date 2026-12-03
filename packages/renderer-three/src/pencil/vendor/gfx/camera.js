@@ -7,6 +7,8 @@ const LOOK_AHEAD = 1.5;
 export class Camera {
   constructor() {
     this.target = [0, 0, 0];
+    // brushwild-online: the `target` that the last update was given.
+    this.was = [NaN, NaN, NaN];
     this.yaw = Math.PI * 0.25;
     this.pitch = 0.8;
     this.distance = 15.5;
@@ -39,7 +41,15 @@ export class Camera {
     this.yaw = dampAngle(this.yaw, this.goal.yaw, 12, dt);
     this.pitch = damp(this.pitch, this.goal.pitch, 12, dt);
     this.distance = damp(this.distance, this.goal.distance, 8, dt);
-    for (let i = 0; i < 3; i++) this.target[i] = damp(this.target[i], target[i], 9, dt);
+    // brushwild-online: the target moves evenly from where it was to where it is while the camera follows it, instead of
+    // being there from the frame's start. A hero that runs is then as far ahead of the camera after a long frame as after
+    // a short one; with `damp` uneven frames shook it on the screen (docs/performance.md "Frame pacing on phones").
+    const keep = Math.exp(-9 * dt), part = dt > 0 ? (1 - keep) / (9 * dt) : 1;
+    for (let i = 0; i < 3; i++) {
+      const to = target[i], from = this.was[i] === this.was[i] ? this.was[i] : to;
+      this.target[i] = to - (from - this.target[i]) * keep - (to - from) * part;
+      this.was[i] = to;
+    }
 
     // brushwild-online: written into the camera's own vectors (the same arithmetic as v3.*), so a frame allocates
     // nothing; `pos`, `fwd`, `right`, `up` and `tan` keep their arrays.

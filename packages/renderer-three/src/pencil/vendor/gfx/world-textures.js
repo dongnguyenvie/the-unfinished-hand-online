@@ -5,6 +5,8 @@ import { createTexture } from './gl.js';
 const T = WORLD.TEX, N = WORLD.CHUNK, S = T / N;
 const C = T / WORLD.CELL, CN = N / WORLD.CELL;
 const byDist = (a, b) => a.d - b.d;
+// brushwild-online: the next row is made ahead from this near to where it is needed (chunks), one chunk in so many frames.
+const AHEAD = 0.3, AHEAD_FRAMES = 3;
 
 export class WorldTextures {
   constructor(gl, world) {
@@ -25,6 +27,8 @@ export class WorldTextures {
     this.pending = [];
     // brushwild-online: counts uploads, so a held frame (held-frame.js) knows the world it cached is out of date.
     this.gen = 0;
+    // brushwild-online: frames since a chunk was made.
+    this.sinceMade = 0;
   }
 
   setWorld(world) {
@@ -45,16 +49,42 @@ export class WorldTextures {
     }
     // brushwild-online: a module comparator, not a closure a frame.
     missing.sort(byDist);
-    const n = Math.min(budget, missing.length);
-    for (let i = 0; i < n; i++) {
-      const m = missing[i];
+    // brushwild-online: a frame of play (a small budget) makes one new chunk at most, about 1 ms on a desktop and 6 to 10 on
+    // a phone; those made ahead only have to be uploaded.
+    const most = budget > 2 ? budget : 1;
+    let made = 0, n = 0;
+    for (; n < budget && n < missing.length; n++) {
+      const m = missing[n];
+      if (!this.world.has(m.cx, m.cz) && ++made > most) break;
       const chunk = this.world.chunk(m.cx, m.cz);
       this.upload(chunk, m.si);
       if (chunk.maxH > maxY) maxY = chunk.maxH;
     }
     this.maxY = maxY + 0.5;
     this.maxYv[0] = this.maxY;
+    this.sinceMade = made > 0 ? 0 : this.sinceMade + 1;
+    if (missing.length === 0 && this.sinceMade >= AHEAD_FRAMES) this.ahead(x / N + 0.5, z / N + 0.5, pcx, pcz);
     return missing.length - n;
+  }
+
+  // brushwild-online: makes one chunk of the row or column that comes into the textures next, when its edge is near, so that
+  // a run does not need a whole row made in the frames after it crosses the edge.
+  ahead(fx, fz, pcx, pcz) {
+    const ox = fx - pcx, oz = fz - pcz;
+    const dx = ox < AHEAD ? -1 : ox > 1 - AHEAD ? 1 : 0, dz = oz < AHEAD ? -1 : oz > 1 - AHEAD ? 1 : 0;
+    const cx = dx < 0 ? pcx - S / 2 - 1 : pcx + S / 2, cz = dz < 0 ? pcz - S / 2 - 1 : pcz + S / 2;
+    for (let i = -S / 2; i < S / 2; i++) {
+      if (dx !== 0 && this.make(cx, pcz + i)) return;
+      if (dz !== 0 && this.make(pcx + i, cz)) return;
+    }
+    if (dx !== 0 && dz !== 0) this.make(cx, cz);
+  }
+
+  make(cx, cz) {
+    if (this.world.has(cx, cz)) return false;
+    this.world.chunk(cx, cz);
+    this.sinceMade = 0;
+    return true;
   }
 
   refresh(cx, cz) {
