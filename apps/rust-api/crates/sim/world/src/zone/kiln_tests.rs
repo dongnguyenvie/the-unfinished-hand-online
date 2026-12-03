@@ -136,7 +136,8 @@ fn wide_spark_sweeps_a_ring_of_foes() {
         let ring: Vec<MonsterRef> = (0..6)
             .map(|k| {
                 let a = k as f32 * std::f32::consts::FRAC_PI_3;
-                post(&mut h, 2.2 * a.cos(), 2.2 * a.sin())
+                let (sin, cos) = rb_sim_math::sin_cos(a);
+                post(&mut h, 2.2 * cos, 2.2 * sin)
             })
             .collect();
         pin(&mut h, &ring);
