@@ -67,7 +67,7 @@ const OTHERS: readonly Vec3[] = [
   [136 / 255, 174 / 255, 120 / 255],
 ];
 /** The radius of a slack cord of each look (m): the braid's strands are thinner and swing about it. */
-const RADIUS: readonly number[] = [0.085, 0.095];
+const RADIUS: readonly number[] = [0.075, 0.092];
 /** Another player's line is drawn this much thinner. */
 const OTHERS_THIN = 0.82;
 /** A line is taut from this share of its breaking length, and thins from there to `THIN` of its radius at the break. */
@@ -75,8 +75,10 @@ const TAUT_AT = 0.66;
 const THIN = 0.45;
 /** It trembles past this share. */
 const TREMBLE_AT = 0.86;
-/** The most a slack line hangs under its ends (m). */
+/** The most a slack line hangs under its ends (m), and the share of that it also lies to either side in a lazy S: from
+ * the high camera a hang alone hardly shows on a line that runs up the screen. */
 const SAG = 0.9;
+const SNAKE = 0.42;
 /** Pieces of a hanging line, in full and on Graphics Low. */
 const PIECES = 7;
 const PIECES_LOW = 4;
@@ -217,7 +219,7 @@ export class TetherLines {
         : 0;
     const pieces = sag > 0.04 ? (low ? PIECES_LOW : PIECES) : shake !== 0 ? 2 : 1;
     const length = Math.hypot(bx - ax, bz - az) || 1;
-    // Across the line, flat: the way a taut one trembles.
+    // Across the line, flat: the way a slack one lies in its S and a taut one trembles.
     const sideX = -(bz - az) / length;
     const sideZ = (bx - ax) / length;
     let px = ax;
@@ -227,8 +229,9 @@ export class TetherLines {
     for (let k = 1; k <= pieces; k++) {
       const t = k / pieces;
       const bow = 4 * t * (1 - t);
-      const x = ax + (bx - ax) * t + sideX * shake * bow;
-      const z = az + (bz - az) * t + sideZ * shake * bow;
+      const across = shake * bow + sag * SNAKE * Math.sin(t * 6.2832) * (seed < 0.5 ? 1 : -1);
+      const x = ax + (bx - ax) * t + sideX * across;
+      const z = az + (bz - az) * t + sideZ * across;
       let y = ay + (by - ay) * t - sag * bow;
       if (sag > 0.04 && k < pieces) y = Math.max(y, (this.surface as (x: number, z: number) => number)(x, z) + CLEAR);
       run = piece(fx, look, px, py, pz, x, y, z, radius, color, 1, seed, run);
