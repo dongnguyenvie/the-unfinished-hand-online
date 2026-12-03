@@ -1,7 +1,7 @@
 // The marks of the Warden's branches (docs/content/skill-effects.md §4.9): Debt as tally strokes, the fire lines, the
 // barrier of Keep the Door, the waves and the torn page. Each branch has a shape of its own, so they are told apart without
 // colour: boards and bricks for the Wall, ruled lines and tally strokes for the Ledger, tongues of flame for the Oath.
-// They join the one effect program (vendor/gfx/passes/fx.js); nothing here is a program of its own.
+// They are on the effect page `warden` (vendor/gfx/passes/fx.js, skill-effects.md §6.5).
 //
 // A held quad (`put`, `upright`) has no life to run, so `vParams.y` carries what its shape needs to know. `life` does not:
 // the pass rounds it.

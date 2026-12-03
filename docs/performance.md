@@ -83,6 +83,30 @@ branch in turn. Seconds from the page's start, median (range).
 - **Not measured:** a Mac, a phone, another Windows GPU or a CPU with fewer cores; the GPU memory of five programs
   against one.
 
+## The Glossator's branch effects (issue 403, 2026-12-04)
+
+Eleven shapes more in the one effect program (15.2 kB of GLSL before `#define`s), no program, buffer or draw call more.
+**Machine:** Mac mini M4, Chrome 157, 1440 × 900 at ratio 2, `pnpm perf:bench`, 60 s a scene, other agents' sessions open
+(load average about 3). `class-branches` (`a57361b3`) against this branch (`d69bea71`), **one pair**.
+
+| Graphics | Scene | fps avg | ft p95 | ft p99 | >50 ms | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 | 18.21 → 17.97 | 18.95 → 18.65 | 0 → 0 | 34.9 → 34.3 | 1.24 → 1.27 | 26 → 23 |
+| low | field | 60 → 60 | 17.54 → 17.88 | 18.24 → 18.46 | 0 → 0 | 36.8 → 38.7 | 1.42 → 1.42 | 20.3 → 23.7 |
+| low | boss | 60 → 60 | 17.82 → 17.95 | 18.51 → 18.63 | 0 → 0 | 53.1 → 54.4 | 1.53 → 1.52 | 38.9 → 41.3 |
+| auto | town | 60 → 60 | 17.67 → 17.6 | 18.39 → 18.37 | 0 → 0 | 89.1 → 90.6 | 3.04 → 3.09 | 18.9 → 20.1 |
+| auto | field | 60 → 60 | 17.67 → 17.81 | 18.42 → 18.53 | 0 → 0 | 88.9 → 91.7 | 3.15 → 3.42 | 19.8 → 24.7 |
+| auto | boss | 60 → 60 | 17.85 → 17.99 | 18.57 → 18.64 | 0 → 0 | **83.8 → 91.9 ✗** | **2.53 → 4.72 ✗** | 39.1 → 39.1 |
+
+- **`perf:compare` flags GPU load and watts at the Auto boss.** The two runs did not draw the same picture: the base's
+  window had settled at pixel ratio 1.25, this branch's at 1.5 (both at scale 0.7, neither changing in the window), so
+  about 44 % more pixels; 21 and 25 figures. Frame times and CPU are level. Earlier runs of one build range over 71 to
+  93 % and 2.5 to 15 W in this scene (the sections below). The pair was not run again, so a small GPU cost of the larger
+  program cannot be ruled out.
+- **Not measured:** a phone, Windows, the compile and link time of the larger program, and the frame cost of many marks at
+  once. The bench's Glossator has no branch and draws few of the new shapes; `pnpm e2e glossator-fx` shows them and
+  times nothing.
+
 ## The Warden's branch effects (issue 403, 2026-12-04)
 
 Seven shapes more in the one effect program (10.3 kB of GLSL before `#define`s), no program, buffer or draw call more. Covers the netcode of

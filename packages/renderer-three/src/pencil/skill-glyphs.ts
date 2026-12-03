@@ -1,6 +1,6 @@
 // The strokes the skill recipes add (docs/content/skill-effects.md §2): a ground crack, guide rings and aim dots, the
 // Glossator's letters, the taunt mark, a pawprint, graph paper and the three telegraph shapes. pencil-glyphs.ts takes
-// them into the one effect program, so the loading screen's warm-up compiles them with the rest.
+// them into the effect pass, on its page `signs` (skill-effects.md §6.5).
 //
 // A held quad (`vMore.z` 0: `put()`, or a particle on hold) has no life to run: it is drawn complete and does not fade.
 // The helpers (`sk...`) live in the first shape, so it stays the first one registered here.

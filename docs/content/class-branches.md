@@ -602,6 +602,8 @@ The texts above are the design. `content/` and the skill panel have the numbers;
   hit players by the companion scale; Transpose does not reach them.
 - **Old saves:** the Glossator's tree version is 7. Every skill point comes back once, the bar keeps what is still learned and
   the starting skills take its free slots, and from level 15 the skill panel asks for the choice.
+- **On screen:** corrections, formations, erasing and mending Words, with their icons and sounds:
+  [skill-effects.md §4.10](skill-effects.md).
 
 ## Mechanics the skills need
 

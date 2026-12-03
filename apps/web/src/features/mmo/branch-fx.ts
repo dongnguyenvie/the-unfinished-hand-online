@@ -224,6 +224,11 @@ export class BranchFx {
     this.ownId = slot;
   }
 
+  /** A player the hero may be hurt by, or who struck the hero lately. */
+  isFoe(slot: number): boolean {
+    return this.host.enemy(slot) || this.now < (this.foeTo[slot] as number);
+  }
+
   /** Swings that throw a large wave, for the Attack slot; -1 for none. */
   loaded(): number {
     return this.loads > 0 && this.now < this.loadsTo ? this.loads : NOTHING;

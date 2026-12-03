@@ -3,6 +3,7 @@
 import { content } from '@repo/contract';
 
 import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
+import { GLOSS_BRANCH_COLORS, GLOSS_ICONS } from './gloss-icons';
 
 const PEN = '#623c1e';
 const PAPER = '#f1ebdc';
@@ -159,6 +160,8 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M8 5h24v30H8z" fill="${PAPER}"/><circle cx="14" cy="14" r="3" fill="${c}"/><circle cx="26" cy="14" r="3" fill="${c}"/><circle cx="20" cy="23" r="3.6" fill="${c}"/><path d="M14 17v10M26 17v10M20 27v6" stroke-width="1.8"/><path d="M4 38l32-34" stroke="${RED}" stroke-width="2.2" stroke-dasharray="6 3"/>`,
   redpen: (c) =>
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
+  // The Glossator's branches; a key that is one of those above is theirs.
+  ...GLOSS_ICONS,
 };
 
 /** The one Sketch button (companion orders): a pencil drawing a paw. */
@@ -190,5 +193,7 @@ export function skillIcon(skill: number): string {
 /** The icon of a class branch by its content key, or '' for one without. */
 export function branchIcon(key: string): string {
   const name = Object.keys(OWN).find((n) => n.startsWith('branch_') && key.includes(n.slice('branch_'.length)));
-  return name ? namedIcon(name, name === 'branch_cinder' ? ELEMENT_PENCIL.fire : ELEMENT_PENCIL.physical) : '';
+  if (!name) return '';
+  const color = GLOSS_BRANCH_COLORS[name];
+  return namedIcon(name, color ?? (name === 'branch_cinder' ? ELEMENT_PENCIL.fire : ELEMENT_PENCIL.physical));
 }
