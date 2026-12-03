@@ -48,7 +48,7 @@ pose is a melee swing). Pictures (raymarched | before | after): `docs/playtest/r
 | pose-draw-k3-a5-d8             |     0.974, 1.31 |     0.988, 1.33 | (`bow-8m.jpg`)                                    |
 | pose-draw-k3-a1-d15.5          |     0.972, 9.17 |     0.983, 5.53 |                                                   |
 | pose-draw-k3-a5-d15.5          |               – |     0.987, 1.44 | with the string's level 0                         |
-| pose-draw-k3-a5-d24            |               – |     0.968, 5.83 | 7.24 with level 1's sliver (`bow-24m.jpg`)        |
+| pose-draw-k3-a5-d24            |               – |     0.966, 3.52 | 7.24 with level 1's sliver, 5.83 in a run before |
 | pose-walk-blotmastiff          |     0.990, 1.38 |     0.988, 1.09 | the 2 px mark is gone (`blotmastiff.jpg`)         |
 | turn-k0-a0-d8                  |     0.988, 1.31 |     0.986, 1.47 | no line under the chin (`k0-chin.jpg`)            |
 | pose-walk-k6-a1                |               – |     0.976, 1.12 |                                                   |
