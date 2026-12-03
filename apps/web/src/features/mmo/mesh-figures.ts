@@ -4,7 +4,7 @@
 // meshes loads its model where it is shown (packages/renderer-three/src/pencil/mesh-figures.ts).
 //
 // The baked models are files of the build (`pnpm bake:humanoid`, `pnpm bake:creatures`), fetched only when a figure asks
-// for its own: 2.7 MB brotli for every one (4.3 MB raw), 0.75 to 1.06 MB for a zone, the hero alone 0.42 MB of it
+// for its own: 2.7 MB brotli for every one (4.5 MB raw), 0.80 to 1.11 MB for a zone, the hero alone 0.42 MB of it
 // (docs/performance.md "Figures as meshes: cost").
 
 /** Whether a page draws the figures as meshes when the device has no choice of its own. */

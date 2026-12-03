@@ -347,7 +347,6 @@ export class MeshOutline {
   private readonly vao: WebGLVertexArrayObject;
   private readonly vbo: WebGLBuffer;
   private capacity = 0;
-  private readonly oneDepth = new Float32Array([1]);
   /** Why `pack` failed: a job wider, or taller, than the scratch target. */
   private wide = false;
   private tall = false;
@@ -355,7 +354,6 @@ export class MeshOutline {
   private readonly one: number[];
   private readonly only0: number[];
   private readonly only1: number[];
-  private readonly zero = new Float32Array(4);
   private readonly view = new Float32Array(4);
   private readonly size = new Float32Array(2);
   private readonly shrink = new Float32Array(2);
@@ -734,9 +732,10 @@ export class MeshOutline {
       gl.scissor(0, 0, uw, uh);
       gl.colorMask(true, true, true, true);
       gl.depthMask(true);
-      gl.clearBufferfv(gl.COLOR, 0, this.zero);
-      gl.clearBufferfv(gl.COLOR, 1, this.zero);
-      gl.clearBufferfv(gl.DEPTH, 0, this.oneDepth);
+      // One clear of colour, aux and depth: on ANGLE Metal three `clearBufferfv` are three passes over the samples.
+      gl.clearColor(0, 0, 0, 0);
+      gl.clearDepth(1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.BLEND);
       gl.enable(gl.DEPTH_TEST);

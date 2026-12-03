@@ -371,7 +371,7 @@ async function cost(view: any, ids: string[], _crowd: unknown, sync: () => void)
         step(s, run);
         await nextFrame();
       }
-      const res: Record<Path, { frame: number[]; entities: number[]; cpu: number[]; cells: number[] }> = {
+      const res: Record<Path, { frame: number[]; entities: number[]; cpu: number[]; cells: string[] }> = {
         ray: { frame: [], entities: [], cpu: [], cells: [] },
         mesh: { frame: [], entities: [], cpu: [], cells: [] },
       };
@@ -394,7 +394,9 @@ async function cost(view: any, ids: string[], _crowd: unknown, sync: () => void)
           }
           const prof = view.readProfile() as any;
           res[p].entities.push(+prof.gpu.entities.toFixed(3));
-          res[p].cells.push(+prof.sprites.marched.toFixed(2));
+          // The sprite cache a frame: figures marched (or inked) into a cell / composited from one / drawn live.
+          const sp = prof.sprites;
+          res[p].cells.push(`${sp.marched.toFixed(1)}/${sp.cached.toFixed(1)}/${sp.live.toFixed(1)}`);
           view.profile(true, 'cpu');
           for (let i = 0; i < 60; i++) {
             step(s, run);
@@ -413,6 +415,7 @@ async function cost(view: any, ids: string[], _crowd: unknown, sync: () => void)
             frame: res[p].frame,
             entities: res[p].entities,
             cpu: res[p].cpu,
+            cells: res[p].cells,
           },
         ]),
       );
