@@ -1,4 +1,4 @@
-// The Storm-Nib's lightning that lasts a moment (docs/content/skill-effects.md §4.10): a crackle between two nibs, a
+// The Storm-Nib's lightning that lasts a moment (docs/content/skill-effects.md §4.11): a crackle between two nibs, a
 // jump of a chain through them, a bolt down on one, and the storm ring that stays on a second nib. Held quads put again
 // each frame from records made in the constructor.
 import { type FxOpts, NIB_OVER, type PencilEntity } from '@repo/renderer-three/pencil';

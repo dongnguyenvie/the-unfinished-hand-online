@@ -1,4 +1,4 @@
-// Ruled Bolt (docs/content/skill-effects.md §4.10): the line ruled along the ground while the bolt is charged, then the
+// Ruled Bolt (docs/content/skill-effects.md §4.11): the line ruled along the ground while the bolt is charged, then the
 // thin hard beam. The cast event's delay stops at 0.63 s and the charge is longer, so the wind-up is followed here: by
 // the caster's own cast pose, which also tells a charge cut short.
 //

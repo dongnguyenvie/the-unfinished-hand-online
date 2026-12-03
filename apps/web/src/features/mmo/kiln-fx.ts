@@ -1,4 +1,4 @@
-// The Kiln (docs/content/skill-effects.md §4.10, mmo.md §15.14): the Overheat that holds. While the hero's own door is
+// The Kiln (docs/content/skill-effects.md §4.11, mmo.md §15.14): the Overheat that holds. While the hero's own door is
 // shut: a ring of bricks at the feet, one fired for each cast that burned, with the life left above the floor inside it;
 // the plate (`kilnHud`); a heartbeat near the floor; the Vent slot's number and glow. The moments it shuts, takes a
 // brick, and opens, by a Vent, by the floor or by another cast. Another hero's Overheat is not told to this client.

@@ -53,6 +53,14 @@ export {
   WIRE_SPARK,
   WIRE_STRIKE,
 } from './ember-glyphs';
+export {
+  CORRECTION_ALL,
+  CORRECTION_ASPECT,
+  CORRECTION_FADING,
+  CORRECTION_ON_ME,
+  CORRECTION_POP,
+  GLOSS_FX,
+} from './gloss-glyphs';
 export { DISGUISED } from './strike-moves';
 export { putOpeningMark } from './opening-marks';
 export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';

@@ -1,4 +1,4 @@
-// Frost-Ink (docs/content/skill-effects.md §4.10): pale blue chalk lines ruled over cold ink, thin ice, and the count
+// Frost-Ink (docs/content/skill-effects.md §4.11): pale blue chalk lines ruled over cold ink, thin ice, and the count
 // toward a Freeze. The lines and who crosses them are `frost-lines.ts`, the Temper and vented Heat `frost-temper.ts`,
 // Hammer-Tap's ice `frost-hammer.ts`.
 import type { PencilEntity, SkillCastFx } from '@repo/renderer-three/pencil';

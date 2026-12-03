@@ -93,6 +93,7 @@ import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
 import { EmberFx } from './ember-fx';
+import { GlossFx } from './gloss-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -725,6 +726,22 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       plates.float(null, x, y, z, t('zone.float.collected', { n }), n >= 5 ? 'crit debt' : 'debt'),
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
+  /** Each avatar's life, 0 to 1, as last seen in a frame. */
+  const avatarLife = new Float32Array(N).fill(1);
+  const glossFx = new GlossFx(
+    {
+      view,
+      slots,
+      page: resourceFx,
+      enemy: (slot) => branchFx.isFoe(slot),
+      party: (slot) => partySlots[slot] === true,
+      life: (slot) => avatarLife[slot] ?? 1,
+      name: (slot) => slotNames[slot] ?? '',
+      float: (x, y, z, text, cls) => plates.float(null, x, y, z, text, cls),
+      cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+    },
+    opts.heroClass,
+  );
   const emberFx = new EmberFx(
     {
       view,
@@ -742,6 +759,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       resourceFx.draw(fx, hero, time);
       branchFx.draw(hero, time);
       emberFx.draw(hero, time);
+      glossFx.draw(hero, time);
     },
   });
   view.heldMarks = openings;
@@ -1000,6 +1018,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
       bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
     );
+    glossFx.own(ownId);
+    glossFx.owner(
+      words,
+      bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
+      ((w[ZONE_OWNER.PETS] ?? 0) >>> 16) & 0xff,
+    );
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -1190,22 +1216,30 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
           emberFx.cast(castFx, value, fork);
+          glossFx.cast(castFx, value, fork < 3 ? fork : 0);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
       } else if (kind === ZEV_PLACED) {
-        // Nibs and cold lines are the Emberwright's; every other mark is a fire line.
-        if (!emberFx.placed(actor, other, x, z, a, b, value, serverTickHz))
+        // Nibs and cold lines are the Emberwright's, the written marks the Glossator's; every other mark is a fire line.
+        if (
+          !emberFx.placed(actor, other, x, z, a, b, value, serverTickHz) &&
+          !glossFx.placed(actor, other, x, z, a, b, value, serverTickHz)
+        )
           branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
       } else if (
         kind === ZEV_BLAST &&
         (branchFx.blast(actor, x, z, a, value) || emberFx.blast(actor, x, z, a, value))
       ) {
         // A shove, a wave or a branch's own burst: drawn whole by branch-fx.ts or ember-fx.ts.
+      } else if (kind === ZEV_BLAST && (flags & BLAST_WORD) === 0 && glossFx.blast(actor, x, z, a)) {
+        // A last strike or an erasing: drawn whole by gloss-fx.ts.
       } else if (kind === ZEV_BLAST) {
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
+        // Before the own page lets the Word go.
+        if ((flags & BLAST_WORD) !== 0) glossFx.word(actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_TURNED_BACK) {
         // Drawn as an arrow that points the way it flies and is gone as it arrives.
@@ -2120,6 +2154,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
     petsSeen.reset();
+    glossFx.frame();
     foes.clear();
     rivals.clear();
     for (let slot = 0; slot < cap; slot++) {
@@ -2297,8 +2332,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
       }
       // A story companion is a person, not part of a pack.
-      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) petsSeen.see(slot);
+      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) {
+        petsSeen.see(slot);
+        glossFx.companion(slot, e, archDef, slotValues[slot] as number, hpFrac, actionId);
+      }
       if (kind === 6) {
+        avatarLife[slot] = e.dead ? 0 : hpFrac;
         slotLevels[slot] = level;
         partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
         impact.avatar(slot, archDef, zflags);
@@ -2426,8 +2465,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A sweep never reads as ready while a tick is left.
       (hud.cool[i] as (typeof hud.cool)[number]).value = left > 0 ? Math.max(0.02, quant(left, 0.02)) : 0;
       (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
+      // Asked first: the Sketch-Guard notes each skill of the bar as it is asked.
+      const marked = i < 6 && glossFx.ready(barSkills[i] as number);
       (hud.proc[i] as (typeof hud.proc)[number]).value =
-        scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1, left <= 0));
+        marked || scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1, left <= 0));
       if (i < 6) dim(i);
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }
@@ -2602,6 +2643,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onGear: (words, items) => {
         economy.onGear(words, items);
         resourceBar.setBranch(economy.branches.peek().main);
+        glossFx.setBranch(economy.branches.peek().main);
       },
       onJournal: (words) => quests.onJournal(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
@@ -2852,6 +2894,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       resourceFx.reset();
       branchFx.reset();
       emberFx.reset();
+      glossFx.reset();
       openings.reset();
       tethers.clear();
       targetSlot = -1;

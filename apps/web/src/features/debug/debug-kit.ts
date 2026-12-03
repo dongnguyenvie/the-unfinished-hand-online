@@ -17,6 +17,9 @@ import type { DebugEntity, MmoZoneHandle } from '../mmo/mmo-zone';
 
 /** What the boot shell lends the kit; getters, because the zone and the stores change at every transfer. */
 /** One zone event for `zoneEvents`. */
+/** A tally entry for `__debug.tally`: wire id, count, about to lapse, correction bits. */
+export type DebugTally = [number, number, boolean, number?];
+
 export interface DebugZoneEvent {
   kind: number;
   flags?: number;
@@ -184,8 +187,11 @@ export interface DebugApi {
    * fire line, sixty of them). `kind` is a `ZoneEventKind`, `actor` and `other` wire ids.
    */
   zoneEvents(list: DebugZoneEvent[]): number;
-  /** Draws a tally (mmo.md §15.14) in place of the server's until null: `[wire id, count, fading]` each. */
-  tally(mine: [number, number, boolean][] | null, onMe?: [number, number, boolean][]): void;
+  /**
+   * Draws a tally (mmo.md §15.14) in place of the server's until null: `[wire id, count, fading, kinds]` each, `kinds`
+   * the three correction bits (cut 1, red 2, ring 4).
+   */
+  tally(mine: DebugTally[] | null, onMe?: DebugTally[]): void;
   /** Draws the world at `hour` of the day (0 to 24) for pictures (`pnpm e2e site-shots`); a negative hour unpins. */
   pinHour(hour: number): number;
   /** Sets the camera's pitch (0.2 to 1.35 rad, low is level), distance (7 to 42) and turn (yaw), for pictures. */
@@ -654,8 +660,8 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
         return;
       }
       const words = new Uint32Array(1 + TALLY_SLOTS + TALLIES_ON);
-      const word = ([id, count, fading]: [number, number, boolean]): number =>
-        (id | (count << 16) | (fading ? 1 << 31 : 0)) >>> 0;
+      const word = ([id, count, fading, kinds = 0]: DebugTally): number =>
+        (id | (count << 16) | (kinds << 24) | (fading ? 1 << 31 : 0)) >>> 0;
       words[0] = mine.length | (onMe.length << 8);
       mine.forEach((e, i) => (words[1 + i] = word(e)));
       onMe.forEach((e, i) => (words[1 + TALLY_SLOTS + i] = word(e)));

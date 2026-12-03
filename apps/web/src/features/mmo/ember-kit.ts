@@ -1,4 +1,4 @@
-// What the three parts of the Emberwright's branches share (docs/content/skill-effects.md §4.10): what the zone lends
+// What the three parts of the Emberwright's branches share (docs/content/skill-effects.md §4.11): what the zone lends
 // them, what the own hero's resource and switches say, and the shape of a part. `ember-fx.ts` puts them together.
 import type { FxOpts, PencilEntity, PencilView, SkillCastFx } from '@repo/renderer-three/pencil';
 

@@ -1,4 +1,4 @@
-// Crackle Glaze's shells (docs/content/skill-effects.md §4.10, mmo.md §15.15): a crazed shell of pale orange glaze
+// Crackle Glaze's shells (docs/content/skill-effects.md §4.11, mmo.md §15.15): a crazed shell of pale orange glaze
 // about whoever cast it, until it bursts or its time is over. The own one is as true as the owner words: it is there
 // while the Barrier is, and its seams light as that is eaten. Another's is known from the cast, ended by its Blast or
 // its time: faint for a stranger, red with the reach of its burst for an enemy. All records are made in the constructor.

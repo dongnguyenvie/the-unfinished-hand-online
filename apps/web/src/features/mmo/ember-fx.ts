@@ -1,4 +1,4 @@
-// The Emberwright's branches in a fight (docs/content/skill-effects.md §4.10, mmo.md §15.14): what the Kiln, the
+// The Emberwright's branches in a fight (docs/content/skill-effects.md §4.11, mmo.md §15.14): what the Kiln, the
 // Frost-Ink and the Storm-Nib show that lasts longer than a cast, and what their moments sound like. Marks on the ground
 // (nibs and cold lines, event 50) are anybody's; the resource switches are the own hero's, from the owner words.
 //

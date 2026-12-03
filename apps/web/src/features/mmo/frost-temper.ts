@@ -1,4 +1,4 @@
-// What a Frost-Ink reads of its switches (docs/content/skill-effects.md §4.10, mmo.md §15.14): the changes of element
+// What a Frost-Ink reads of its switches (docs/content/skill-effects.md §4.11, mmo.md §15.14): the changes of element
 // counted toward the Freeze, on the plate (`temperHud`) and as chalk rings round the hero's feet; the moment the next
 // change would freeze, and the moment it does; vented Heat that waits (`ventHud`); and the slots that would use either.
 // A new plate value is built only when something in it changed.

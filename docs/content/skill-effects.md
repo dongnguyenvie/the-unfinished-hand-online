@@ -495,10 +495,10 @@ primed in is not seen.
 | `inkflick`                      | `mote^1.3 0.12/R INDIGO` (bead)      | `mote→^1 0.18/fly INDIGO`                                                | `inkblot@aim 0.6/600 INDIGO` · `×3 mote 0.08/400 INDIGO g8`          |
 | `inkflick:a` (Spatter)          | as `inkflick`                        | ×3 at -10°, 0°, 10°, 0.12                                                | `inkblot@aim 0.6` at -10° and 10°                                    |
 | `inkflick:b` (Wet Spot)         | as `inkflick`                        | as `inkflick`                                                            | `inkblot@aim 0.7/2000 INDIGO alpha 0.6` · `×3 mote`                  |
-| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 ASH` · `+70` the same turned 70°                     | `hit: strike^1.1 0.08/400 ASH`                                       |
+| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 RED` · `+70` the same turned 70° (the two slashes of the cut) | `hit: strike^1.1 0.08/400 ASH`; the correction: §4.10             |
 | `nibstroke:a` (Cross-Hatch)     | as `nibstroke`                       | as `nibstroke`                                                           | `hit: asterisk^1.1 0.3/500 RED`                                      |
-| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 ASH` ×2                                              | as `nibstroke`                                                       |
-| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `burst@aim^1 0.6/180 RED` · `hit: ×3 spark 0.1/300 FLAME`            |
+| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 RED` ×2                                              | as `nibstroke`                                                       |
+| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `inkblot@aim 0.6/600 RED` · `×3 mote RED` · `hit: ×3 spark 0.1/300 FLAME` |
 | `rubric:b` (Red Spill)          | as `rubric`                          | as `rubric`                                                              | `inkblot@aim 0.9/700 RED` · `×4 mote RED`                            |
 | `strikethrough`                 | `strike^1.6~ 0.6 INDIGO` (the pen)   | `strike→ 0.35 L9/700 INDIGO`                                             | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
 | `strikethrough:a` (Second Pass) | as `strikethrough`                   | as `strikethrough` · `+250 strike→ 0.3 L9/600 INDIGO` (0.5 m across)     | as `strikethrough`                                                   |
@@ -517,13 +517,18 @@ primed in is not seen.
 | `transpose`                     | —                                    | `loop→ 0.4 Ld RED` · `streak^1 0.2/250` and `caret^2.2 0.3/700 RED` at both ends | —                                                            |
 | `circle`                        | `caret@aim^2 0.2/R RED`              | `loop@aim R/held 9 s RED`                                                | —                                                                    |
 | `circle:a` (Ring Twice)         | as `circle`                          | as `circle` · `+150 loop@aim 5/held 9 s RED`                             | —                                                                    |
-| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`                                        |
-| `read_aloud`                    | own: the Words swell (×1.2, alpha 1) | `ripple@self 6/450 INDIGO` · own: each Word bursts at its Blast with ×3 `spark` of its ink | —                                                  |
-| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R ASH`              | `×4 bit 0.1/500 ASH` (shavings)                                          | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
-| `first_draft`                   | `scrawl@self 2.2/R ASH`              | `shock@self 2.5/400 ASH` · `×10 bit 0.12/700 ASH`                        | —                                                                    |
+| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`; copies and pulls: §4.10               |
+| `read_aloud`                    | own: the Words swell (alpha 1)       | `ripple@self 6/450 INDIGO` · `sheet@self^1 0.8/500 WHITE` · own: each Word bursts at its Blast with ×3 `spark` of its ink | a Word that mends: §4.10 |
+| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R GRAPHITE`         | `dashring@self 1.6/800 BLUEPRINT` · `×4 bit 0.1/500 GRAPHITE` (shavings) | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
+| `first_draft`                   | `scrawl@self 2.2/R GRAPHITE`         | `dashring@self 2.5/900 BLUEPRINT` · `×10 bit 0.12/700 GRAPHITE`          | —                                                                    |
 | `palimpsest`                    | `word@self 2.0/R ASH alpha 0.3`      | own: the Words, read twice · others: `word` ×3 on a ring of 2 m, 0.7/600 | `+600 shock@self R/400 INDIGO` · light · `+1100 shock@self R/400 RED` |
 | `palimpsest:a` (Overwritten)    | as `palimpsest`                      | as `palimpsest`                                                          | the shocks `FROST` · `hit: hex 0.6/1200 FROST`                       |
 | `redpen`                        | `strike^1.2~ 0.4/R RED` (the pen)    | `ring@self~ 1.0/held 8 s RED alpha 0.6` · `chain:` as `redline`, held 8 s | —                                                                   |
+| `hand_back`                     | `dots→ 0.1 L7/R RED`                 | `strike→ 0.2 L7/600 RED`                                                 | `burst@aim 0.6/200 RED`; the stamp: §4.10                            |
+| `form_up`                       | `dots→ 0.08 L6/R BLUEPRINT`          | `laser→ 0.12 L10/300 BLUEPRINT`                                          | the formation: §4.10                                                 |
+| `rub_out`                       | —                                    | `×5 bit 0.1/600 GRAPHITE`                                                | the eraser: §4.10                                                    |
+| `word_mending`                  | `mark@aim 0.6/R GREEN`               | `ripple@aim 2.4/500 GREEN`                                               | the Word: §4.10                                                      |
+| `stet_other`                    | `dots→ 0.1 L1.4/R GREEN`             | `ring@self~ 1.0/500 GREEN grow -0.4` · `×4 bit 0.1/500 WHITE`            | the shielded: §4.10                                                  |
 
 The sketch soldiers draw `×4 bit ASH` shavings on PetSummoned and `×3 bit ASH` on PetFell.
 
@@ -845,7 +850,53 @@ The icons follow the same rule.
   allocated per frame. The HUD list is a new array only when a number in it changes.
 - `pnpm e2e warden-fx` plays all of it on the real server and films it.
 
-### 4.10 The Emberwright's branches
+### 4.10 The Glossator's branches
+
+`apps/web/src/features/mmo/gloss-fx.ts` hands what the zone knows to one file a branch (`gloss-red.ts`,
+`gloss-guard.ts`, `gloss-blank.ts`, the shared pieces in `gloss-kit.ts`); the shapes are in `gloss-glyphs.ts` and part of
+the one effect program, the HUD list of corrections in `gloss-ui.tsx`, icons in `gloss-icons.ts`, sounds in
+`gloss-sounds.ts`. As §4.9, it keys on the content's params and skill keys.
+
+**Each branch has shapes and a colour family of its own:** round signs and heavy strokes in bright red (Red-Pen), ruled
+lines, drafting brackets and an eraser in graphite and blueprint blue (Sketch-Guard), torn paper with handwriting in
+green-ochre (Blank Page).
+
+| What | Drawn as |
+| --- | --- |
+| Corrections on a foe (own) | `corrections` beside its head, on the side away from the hero: three round slots in a fixed order, **cut** (two slanted slashes), **red** (a solid drop), **ring** (a hollow circle with an overshooting end). Held: a solid red disc, the sign in paper white. Missing: a dashed graphite rim with the sign faint inside. Not Debt: that is strokes in fives on a square slip. |
+| All three | a paper plate behind and a pulsing red loop round the row, a flash on the foe, a two-bell sound, and the Strikethrough slot glows while its ink suffices |
+| A new correction | its slot pops; `corstamp`, the sign alone, lands on the foe, larger after Hand It Back |
+| About to lapse; lapsed | the row shakes and flickers; crumbs and a falling note |
+| A finisher | `redverdict`: as many heavy red strokes as corrections spent, drawn one after another, with three also a grade circle, a ring and a shake; the multiplier rises ("×2.6") |
+| The Red Pen's last strikes | `redverdict`'s cross in a circle at each Blast; several on one foe stand beside each other |
+| Redline's copy and pull | red bars from the foe to the one that gained, or from the one that lost to the target |
+| The Blotch (event 50) | `redpool`: a wet red puddle with the drop in it. Own: a bright edge; a stranger's: pale; an enemy's: heavy and dark with tape. It dries in cells in its last second. |
+| Corrections on you | the mark reversed (a dark plate with a point down) beside the **writer**, and `#marks` under the own frame: the three signs and the writer's name |
+| Own soldiers | `soldierfoot`, four blue drafting corners under each |
+| Wall | `ruleline`, a ruled line with ticks through the swordsmen and past them; it flashes as they snap to |
+| Volley | `volleymark`, a bracket with three arrows over each own archer; all flash as they fire, with one twang |
+| Which soldier Rub Out takes | `erasetag` over the weakest own soldier, once one is under half its life and Rub Out is on the bar |
+| Rub Out | `rubbed`, an eraser sweeping over the spot, graphite crumbs and a pool; with Share the Ink, over the soldier that went, with blue strokes to the others |
+| Ink held by soldiers | the right end of the Wet Ink bar is hatched blue by what the standing soldiers took from the maximum |
+| Wet Ink drying | the bar's fill turns pale and broken; a Blank Page also gets a dotted line to its oldest Word, which grows |
+| A Word that mends | `pageword`: a small torn patch with handwriting, and a double ring **at the radius that mends**. Another of the party: the same, quieter; a stranger's: thin and pale; any Word of an enemy's: a red broken ring with crosses. |
+| It is read | a ring, and green crosses and bars rising from every one of the party standing in it |
+| Stand By You | `stetring` under the shielded one: four stet dots close in, then a ringed barrier for its time |
+
+What the client has to guess:
+
+- **Whom Stand By You shields:** no event says it. The client takes the one with the least life of the caster and its party
+  in reach, as the sim does, from the life it last saw. A stranger's stet marks nobody.
+- **Corrections** are told to their writer and to who wears them. Nobody else sees them.
+- **Formations** are told to their owner only: another hero's Form Up is a ruled line that flashes once through its swordsmen.
+- **Which soldier is weakest** is worked out from the drawn life share, a swordsman counting 1.4 of an archer.
+- **Other heroes' Words** are kept from their casts, without Palimpsest's and without a hidden fork of somebody out of view.
+
+- **Kept:** 8 stamps, 12 verdicts, 32 puddles, 32 Words of others, 4 stet rings, 24 own and 48 other soldiers. All records
+  are made once; a frame or an event allocates nothing but a rising number and the HUD list when it changes.
+- `pnpm e2e glossator-fx` plays it on the real server with the level 60 builds and films it.
+
+### 4.11 The Emberwright's branches
 
 `apps/web/src/features/mmo/ember-fx.ts` (`EmberFx`) draws what lasts or has to be read, from the owner message's resource switches
 ([mmo.md](../specs/mmo.md) §15.14), event 50 `Placed`, casts, blasts, chains and blows. It keys on content (the params of a row, the keys of

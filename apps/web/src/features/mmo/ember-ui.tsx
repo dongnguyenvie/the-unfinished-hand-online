@@ -1,4 +1,4 @@
-// The Emberwright's plate under the own frame (docs/content/skill-effects.md §4.10): the Kiln's shut door, the Frost-Ink's
+// The Emberwright's plate under the own frame (docs/content/skill-effects.md §4.11): the Kiln's shut door, the Frost-Ink's
 // count toward a Freeze and waiting vented Heat, the Storm-Nib's nibs. Nothing for anyone else. It renders when a signal
 // changes, never in a frame.
 import { t } from '../../shared/i18n';

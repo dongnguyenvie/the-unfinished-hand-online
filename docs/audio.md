@@ -200,7 +200,11 @@ So have the Emberwright's (`kiln-sounds.ts`, `frost-sounds.ts`, `nib-sounds.ts`)
 chalk, thin ice and high chimes for Frost-Ink, iron ticks and a crack of lightning for the Storm-Nib. Each file has the cues
 (`kiln:*`, `frost:*`, `nib:*`) the drawing asks for and the cast sounds it replaces. What matters to timing has a cue of its
 own: the heartbeat near the Kiln's floor, the Temper's ready chime, an enemy's Ruled Bolt. [skill-effects.md
-§4.10](content/skill-effects.md) has what is drawn with them.
+§4.11](content/skill-effects.md) has what is drawn with them.
+
+The Glossator's (`gloss-sounds.ts`) too: a teacher's nib and rubber stamp for the Red-Pen (a sound per new correction,
+two bells when a foe holds all three), ruler, string and rubber for the Sketch-Guard, a soft pen and a small bell for the
+Blank Page ([skill-effects.md §4.10](content/skill-effects.md)).
 
 The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
 build that changes a cost can be off by that much.

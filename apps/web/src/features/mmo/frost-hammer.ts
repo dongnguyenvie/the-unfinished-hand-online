@@ -1,4 +1,4 @@
-// Hammer-Tap's ice (docs/content/skill-effects.md §4.10): the ring of its hit, the brittle shatter of a Chill or a
+// Hammer-Tap's ice (docs/content/skill-effects.md §4.11): the ring of its hit, the brittle shatter of a Chill or a
 // Freeze it eats, the foes the Temper's Freeze shuts in ice, and whether the hammer has anything to eat now. No event
 // tells that a status was eaten: it is read from the figure's statuses as they stood just before the blow of a hammer.
 import { C, content } from '@repo/contract';

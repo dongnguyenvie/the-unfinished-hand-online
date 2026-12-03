@@ -1,4 +1,4 @@
-// Frost-Ink's cold lines (docs/content/skill-effects.md §4.10): the marks of frost of event 50 (Frost Rule, Rime Beam),
+// Frost-Ink's cold lines (docs/content/skill-effects.md §4.11): the marks of frost of event 50 (Frost Rule, Rime Beam),
 // drawn as held quads, and who crosses them. A crossing deals nothing and sends no event, so it is found here: every foe
 // near a line keeps its side of it from frame to frame. Whether a line goes off once (Snap Frost) or is an arm of a
 // Crossbar is the own hero's learned fork, a stranger's as their cast said. All records are made in the constructor.

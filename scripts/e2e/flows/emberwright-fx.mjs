@@ -1,4 +1,4 @@
-// The Emberwright's branches as a player sees them (docs/content/skill-effects.md §4.10, issue #403): the Storm-Nib's
+// The Emberwright's branches as a player sees them (docs/content/skill-effects.md §4.11, issue #403): the Storm-Nib's
 // nibs, the line between them and Ruled Bolt; Frost-Ink's Temper, cold lines, Hammer-Tap and vented Heat; the Kiln's
 // glaze and shut door; and a duel, a crowd of strangers' marks and the icons.
 //
@@ -6,7 +6,7 @@
 //   E2E_PHONE=1 pnpm e2e emberwright-fx --out .local/emberwright-fx-phone      844x390 with touch
 //
 // The stage and the other settings: lib/class-fx.mjs.
-import { classFx, GROUND, PLACED } from '../lib/class-fx.mjs';
+import { classFx, PLACED } from '../lib/class-fx.mjs';
 import { seeOther, stores } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
@@ -14,12 +14,12 @@ const STORM = 3;
 
 export default classFx({
   cls: 'emberwright',
-  name: 'Emberwright',
   title: "The Emberwright's branches: nibs and Ruled Bolt, cold lines and the Temper, the Kiln, in pictures.",
-  needs: ['set_nib', 'frost_rule', 'crackle_glaze'],
-  build: 'emberwright-storm',
-  async steps(k) {
-    const { c, p, at, row, params, node, build, bar, fill, ready, cast, next, mob, film, hero } = k;
+  requires: 'set_nib',
+  async steps(c, k) {
+    const { at, row, params, node, build, bar, fill, ready, cast, next, mob, film, hero } = k;
+    await k.start('emberwright-storm');
+    const p = k.p;
     // The pictures are of what is cast: a target that walked up and attacked would cast over it.
     k.pursue = false;
     const aim = (m) => p.target(m.slot, false);
@@ -157,8 +157,10 @@ export default classFx({
       // Open ground: a tree on another field hid the triangle.
       await k.go(-96, -124);
       await ready();
-      // Set the Nib goes onto a foe in reach, a wild one too: each of the two is given its own.
-      const still = (dz) => mob(5, dz, { monster: 'bad_dummy', rank: 1, level: 255 });
+      // A cast pressed during an attack of the hero's own can be lost: no basic attack while the nibs are set.
+      await bar(0, 'none');
+      // Set the Nib goes onto a foe in reach: each of the two is given its own, one to each side ahead.
+      const still = (dx) => mob(dx, -5, { monster: 'bad_dummy', rank: 1, level: 255 });
       const m = await still(-5);
       await shoot(m, 1);
       await sleep(600);
@@ -166,6 +168,8 @@ export default classFx({
       await ready();
       await shoot(n, 1);
       await sleep(600);
+      await bar(0, 'spark');
+      c.assert((await p.page.locator('[data-testid=ember-nibs] .pair.p1').count()) > 0, 'the two nibs are not joined');
       await aim(m);
       await fill(80);
       const a = await film('triangle-armed', [200], () => sleep(50));
@@ -358,8 +362,8 @@ export default classFx({
       const q = await hero('Bryn');
       await storm(0, q);
       await c.debug.op(p.id, 'god', { on: false });
-      await to(GROUND.x, GROUND.z);
-      await to(GROUND.x + 9, GROUND.z, q);
+      await to(k.ground.x, k.ground.z);
+      await to(k.ground.x + 9, k.ground.z, q);
       await sleep(800);
       const them = await seeOther(p, q.character.name);
       await p.send({ kind: 'pvp', op: 1, a: them.slot });

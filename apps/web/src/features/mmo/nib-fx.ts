@@ -1,4 +1,4 @@
-// The Storm-Nib (docs/content/skill-effects.md §4.10): iron pen nibs driven into the ground, the violet lightning
+// The Storm-Nib (docs/content/skill-effects.md §4.11): iron pen nibs driven into the ground, the violet lightning
 // between them, and what the other skills do through them. Nibs are event 50's marks and anybody's: the own one is full,
 // a stranger's thin and quiet, an enemy's red. Ruled Bolt is `nib-bolt.ts`, the plate and the slots `nib-read.ts`,
 // lightning that lasts a moment `nib-zaps.ts`.

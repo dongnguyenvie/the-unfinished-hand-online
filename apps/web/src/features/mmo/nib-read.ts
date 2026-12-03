@@ -1,4 +1,4 @@
-// What a Storm-Nib reads off the screen's edge (docs/content/skill-effects.md §4.10): the plate under the own frame
+// What a Storm-Nib reads off the screen's edge (docs/content/skill-effects.md §4.11): the plate under the own frame
 // (`nibHud`), whether Ruled Bolt gains from standing still, whether Back to the Nib has a nib to go to, and the moment
 // the Living Storm's triangle is about to strike. A new plate value is built only when something in it changed.
 import { content } from '@repo/contract';
