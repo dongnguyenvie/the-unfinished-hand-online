@@ -22,7 +22,8 @@ const points = async (p) => Number(await p.page.locator(T('skill-points')).getAt
  *
  * - `branches`: its three, in the order of content/branches.json. Each: `name`, `basic`, `learn` (the points a level 15
  *   hero puts in, in an order the tree's gates allow), `bar` (the six names to seat; left out when learning fills the bar
- *   as wanted) and `cast` (content keys, by name on the bar).
+ *   as wanted) and `cast` (content keys, by name on the bar). `runs`: its resource comes from the hero's legs, so a
+ *   lap is run before each skill.
  * - `prep`: for a skill key that needs another cast first (a dash to a mark), that skill's name on the bar.
  * - `showcase`: a skill of the first branch whose tree card is shot.
  * - `ultimate`: at level 30 on the third branch: `learn`, `name`, `key`.
@@ -112,10 +113,19 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         await c.debug.ops(a.id, [{ op: 'teleport', x: 90, z: 60 }, { op: 'god', on: true }, { op: 'clearCooldowns' }]);
         await sleep(1500);
       };
+      /** A branch fed by its legs runs a lap before a skill that costs. */
+      const lap = async () => {
+        const at = await a.probe();
+        for (const dx of [9, -9, 9, 0]) {
+          await a.moveTo(at.x + dx, at.z);
+          await sleep(1600);
+        }
+      };
       /** Uses each skill of `cast` on monsters until the game draws it; the foes are elites, so that they live for it. */
-      const fight = async (cast, shot, level) => {
+      const fight = async (cast, shot, level, runs = false) => {
         const done = [];
         for (const [key, name] of Object.entries(cast)) {
+          if (runs) await lap();
           const at = await a.probe();
           const near = at.mobs.filter((m) => m.key === 'bristlehog' && Math.hypot(m.x - at.x, m.z - at.z) < 8);
           if (near.length < 2) await spawn(c, a, { monster: 'bristlehog', level, rank: 1, count: 3 });
@@ -196,7 +206,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
 
       await c.step(`${first.name}: every skill on the bar, used`, async ({ shot }) => {
         await toField();
-        return fight(first.cast, shot, 15);
+        return fight(first.cast, shot, 15, first.runs);
       });
 
       for (const b of [second, third]) {
@@ -212,7 +222,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         });
         await c.step(`${b.name}: every skill on the bar, used`, async ({ shot }) => {
           await toField();
-          return fight(b.cast, shot, 15);
+          return fight(b.cast, shot, 15, b.runs);
         });
       }
 
@@ -224,7 +234,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         await toBar(ultimate.name, 1);
         await untilTrue(`${ultimate.name} on the bar`, async () => (await titles(a))[1] === ultimate.name);
         await closePanels();
-        return fight({ [ultimate.key]: ultimate.name }, shot, 30);
+        return fight({ [ultimate.key]: ultimate.name }, shot, 30, third.runs);
       });
 
       await c.step(`Back to ${second.name} at the sage, now at a price; ${repick.name}`, async ({ shot }) => {
@@ -240,7 +250,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         }
         await closePanels();
         await toField();
-        const used = await fight({ [repick.key]: repick.name }, shot, 30);
+        const used = await fight({ [repick.key]: repick.name }, shot, 30, second.runs);
         return `${text} · ${1000 - gold} gold · ${used}${refusals.size ? ` · asked again after: ${[...refusals]}` : ''}`;
       });
 
@@ -268,7 +278,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         const after = (await state(a)).bar;
         c.assert(JSON.stringify(after) === JSON.stringify(before), `a third borrowed skill got on the bar: ${after}`);
         await closePanels();
-        await fight(Object.fromEntries(borrow.take.map(([name, key]) => [key, name])), shot, 30);
+        await fight(Object.fromEntries(borrow.take.map(([name, key]) => [key, name])), shot, 30, second.runs);
         return `${text} · refused: ${toast.title} ${toast.sub ?? ''} · ${(await titles(a)).join(', ')}`;
       });
 

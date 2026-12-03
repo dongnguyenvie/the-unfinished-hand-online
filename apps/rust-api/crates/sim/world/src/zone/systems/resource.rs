@@ -424,6 +424,14 @@ pub(crate) fn run_rule(w: &ZoneWorld, a: usize) -> Option<(f32, f32)> {
     })
 }
 
+/// The share of the `basic_run` rule of avatar `a`.
+pub(crate) fn basic_run(w: &ZoneWorld, a: usize) -> Option<f32> {
+    def(w, a).rule(|r| match *r {
+        ResourceRule::BasicRun { share } => Some(share),
+        _ => None,
+    })
+}
+
 /// What the `on_opening` rule of avatar `a` gives for an opening it takes, 0 without one.
 pub(crate) fn opening_rule(w: &ZoneWorld, a: usize) -> f32 {
     def(w, a)

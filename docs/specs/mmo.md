@@ -2591,7 +2591,7 @@ zone, lawful, reason) through the save job (§4.4).
 ### 15.13 Player riders (issue 403)
 
 A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
-the shipped skills the Warden's, the Emberwright's and the Glossator's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+the shipped skills the Warden's, the Emberwright's, the Strider's and the Glossator's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|
@@ -2600,7 +2600,7 @@ the shipped skills the Warden's, the Emberwright's and the Glossator's have it. 
 | Damage over time (`burn`, `bleed`, `poison`) | `content/pvp.json` `dot` (0.5) of what it deals to a monster, before resistance. Each source, and a monster, has its own entry |
 | Marks (`vuln`, `marked`, `annotated`: a debuff without stats, effects or control) | as on a monster, one entry per source |
 | Payouts (`consumeDot`, `consumeMarkedPoison`, `riders::payout`) | `pvp.json` `payout` (0.5) of the unscaled rest; only the caster's own. After the blow landed, not before it as on a monster |
-| One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else. Skills without `players` have no such limit yet |
+| One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else; the cuts a focused swing (`openFocus`) puts on one player share it. Skills without `players` have no such limit yet |
 | Freeze, taunt, knock, pull, carry, mirage | never |
 
 - **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a
@@ -2677,6 +2677,9 @@ while it holds. Walking is free, and turning turns the front. Players get the sh
 speed the stick walk keeps during the wind-up, in place of 20 %. The share and the number of slowed ticks are fixed when the cast
 starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
 any way.
+Every missile that leaves just ahead of its owner also reaches, on its first step, what stands between the owner's spot and
+its start. A missile of such a cast leaves from where the caster is then, toward the point the cast aimed at (`aim_again`). A
+branch rule `basic_run` does the same for the main branch's basics, which then give no resource.
 
 **Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another
 status. Two such statuses run at once at most. A free shot is no cast: no resource, cooldown or triggers of one. Nothing is sent for it.
@@ -2722,6 +2725,10 @@ the casts that burned in it and 1. Without any of them: 0 bytes. The section is 
 told.
 
 ### 15.15 Rods, cords, what is laid again, waiting doses and the bursting Barrier (issue 403)
+
+The Bramble's rows use the cords, laying again and waiting doses. Cords count against `reserve_trap`: a spent cord gives
+back what a sprung trap does, a cord that stays with `crossBack` at its first crossing, and what a blast with `springHeld`
+springs gives back only what it held.
 
 The rest of P4 and P6 ([class-branches.md](../content/class-branches.md)), for the Frost-Ink, Storm-Nib, Kiln and Bramble, with the
 upgrade forks of their skills that a parameter covers. Parameters: [content/README.md](../../content/README.md) (format 44). No

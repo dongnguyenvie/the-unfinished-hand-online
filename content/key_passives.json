@@ -206,18 +206,45 @@
   {
     "id": "precision",
     "class": "strider",
+    "branch": "wind_bow",
     "icon": "eye",
     "effects": [
       {
-        "stat": {
-          "stat": "steadyCritMore",
-          "value": 0.4
+        "param": {
+          "skill": "arrowfan",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "piercingshot",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "folded_arrow",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "longdraw",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
         }
       },
       {
         "stat": {
-          "stat": "steadyAt",
-          "value": 0.7
+          "stat": "steadyCritMore",
+          "value": 0.4
         }
       }
     ]
@@ -225,26 +252,47 @@
   {
     "id": "venomous",
     "class": "strider",
+    "branch": "bramble",
     "icon": "drop",
     "effects": [
       {
-        "stat": {
-          "stat": "poisonStacks",
-          "value": 5
+        "param": {
+          "skill": "thornshot",
+          "key": "poison",
+          "op": "set",
+          "value": 0
         }
       },
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "spread": {
-                "status": "poison",
-                "count": 3,
-                "radius": 5
-              }
-            }
-          ]
+        "param": {
+          "skill": "thornshot",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "trip_cord",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "rainofarrows",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "venomburst",
+          "key": "cashMul",
+          "op": "set",
+          "value": 1.6
         }
       }
     ]
@@ -423,60 +471,21 @@
   {
     "id": "nightwalker",
     "class": "strider",
+    "branch": "needle",
     "icon": "nightfall",
     "effects": [
       {
-        "stat": {
-          "stat": "dmgShadow",
-          "value": 0.2,
-          "more": true
+        "param": {
+          "key": "openOnly",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "trigger": {
-          "on": "evade",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 4,
-                "potency": 0.6,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "tumble",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "smokepouch",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
+        "param": {
+          "key": "openCritDamage",
+          "op": "set",
+          "value": 1
         }
       }
     ]

@@ -38,6 +38,10 @@ const AGAIN: f32 = 0.35;
 const SHOT_STEP: f32 = 1.0;
 /// A missile's radius when the skill names none.
 const SHOT_RADIUS: f32 = 0.45;
+/// How far ahead of its owner a missile leaves, a little more than which still counts as there.
+const MUZZLE_REACH: f32 = 0.65;
+/// A foe this far behind an archer is behind it, not on its spot.
+const BEHIND_BOW: f32 = 0.25;
 /// Monsters one missile can reach in one tick.
 const SHOT_CONTACTS: usize = 48;
 /// Words of a shot's companion bitset: every pet slot of a full zone.
@@ -462,6 +466,9 @@ pub struct Shot {
     pub arrow: bool,
     y0: f32,
     life: f32,
+    /// How far behind its start the first step still looks: a missile leaves ahead of its archer, and
+    /// a foe on the archer's own spot is not past it.
+    lead: f32,
     pierce: i32,
     mult: f32,
     /// No statuses, explosion or chain.
@@ -709,7 +716,11 @@ pub(crate) fn hit(
     // Read before the blow: what it leaves opens nothing for itself.
     let struck_in = openings::blow(w, ctx, tally::Debtor::Monster(who));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult * finish.mul;
+    let base = combat::weapon_roll(w, a)
+        * ctx.val(coef)
+        * mult
+        * finish.mul
+        * openings::more(w, ctx, &struck_in);
     if base <= 0.0 {
         if !plain {
             touch(w, ctx, m);
@@ -974,6 +985,20 @@ pub(crate) fn hit_player(
     mult: f32,
     plain: bool,
 ) {
+    hit_player_part(w, ctx, b, coef, mult, plain, 1);
+}
+
+/// [`hit_player`] for a hit that is one of `of` parts of one blow: it takes at most that share of
+/// the most a blow may (`riders::blow_max`).
+fn hit_player_part(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    b: usize,
+    coef: ParamId,
+    mult: f32,
+    plain: bool,
+    of: u32,
+) {
     let a = ctx.owner as usize;
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
@@ -990,10 +1015,18 @@ pub(crate) fn hit_player(
     };
     let struck_in = openings::blow(w, ctx, tally::Debtor::Avatar(b as u16));
     let coef = openings::coef(w, ctx, &struck_in, coef);
-    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult * finish.mul * eaten;
+    let base = combat::weapon_roll(w, a)
+        * ctx.val(coef)
+        * mult
+        * finish.mul
+        * eaten
+        * openings::more(w, ctx, &struck_in);
     let mut tags = [SkillTag::Basic; MAX_CAST_TAGS];
     let tags = cast_tags(def, ctx.element, &mut tags);
-    let most = riders::blow_max(w, b, def);
+    let most = match riders::blow_max(w, b, def) {
+        u32::MAX => u32::MAX,
+        most => (most / of.max(1)).max(1),
+    };
     let held = laid::holds(w, &w.avatars.statuses[b]);
     // A player takes the crit damage an opening makes, not the cast's own bonus to it.
     let crit_more = (1.0 + struck_in.crit_more) / (1.0 + ctx.crit_more) - 1.0;
@@ -1936,7 +1969,9 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
             return;
         };
         struck |= 1 << b;
-        hit_player(w, ctx, b, k.coef, mult, false);
+        // The cuts a focused swing puts on one player are one blow under its cap.
+        let cuts = if focus == Some(b) { targets } else { 1 };
+        hit_player_part(w, ctx, b, k.coef, mult, false, cuts);
     }
 }
 
@@ -2041,6 +2076,15 @@ fn launch(
     };
     let k = w.skills.keys;
     let arrow = def.tags.contains(&SkillTag::Physical) && def.tags.contains(&SkillTag::Ranged);
+    // A missile that leaves just ahead of its owner (a laser, given its height, is a beam's).
+    let mv = &w.avatars.mv[usize::from(ctx.owner)];
+    let (ox, oz) = (from.0 - mv.x, from.1 - mv.z);
+    let ahead = ox * dir.0 + oz * dir.1;
+    let lead = if y.is_none() && ahead > 0.0 && len2(ox, oz) <= MUZZLE_REACH * MUZZLE_REACH {
+        ahead
+    } else {
+        0.0
+    };
     let y =
         y.unwrap_or_else(|| w.terrain.surface_at(from.0, from.1) + if arrow { 1.25 } else { 0.95 });
     let speed = ctx.or(k.speed, 18.0);
@@ -2057,6 +2101,7 @@ fn launch(
         arrow,
         y0: y,
         life,
+        lead,
         pierce: ctx.val(k.pierce).round() as i32 + i32::from(ctx.pierce),
         mult,
         plain: false,
@@ -3647,16 +3692,20 @@ fn sprang(w: &mut ZoneWorld, mut t: Trap) -> Option<Trap> {
     Some(t)
 }
 
-/// Springs the trap at `i` now. False when nothing is laid in its place.
-fn spring_at(w: &mut ZoneWorld, i: usize) -> bool {
+/// Springs the trap at `i` now. False when nothing is laid in its place. It gives back resource as
+/// one a foe sprang, with `held` only what it held back.
+fn spring_at(w: &mut ZoneWorld, i: usize, held: bool) -> bool {
     let t = w.skills.traps[i];
-    if let Some(t) = sprang(w, t) {
+    let a = usize::from(t.ctx.owner);
+    let again = if let Some(t) = sprang(w, t) {
         w.skills.traps[i] = t;
         true
     } else {
         w.skills.traps.remove(i);
         false
-    }
+    };
+    switches::on_sprung(w, a, held);
+    again
 }
 
 /// `springs`: a blast springs at once the traps and cords of its caster that its circle
@@ -3666,6 +3715,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
     if most == 0 {
         return;
     }
+    let held = ctx.val(w.skills.keys.spring_held) > 0.0;
     let mut n = 0;
     let (mut i, mut end) = (0, w.skills.traps.len());
     while i < end && n < most {
@@ -3673,7 +3723,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
         let reach = r + spring_reach(w, &t);
         if t.ctx.owner == ctx.owner && len2(t.x - x, t.z - z) <= reach * reach {
             n += 1;
-            if spring_at(w, i) {
+            if spring_at(w, i, held) {
                 i += 1;
             } else {
                 end -= 1;
@@ -3682,7 +3732,7 @@ fn spring_all(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, r: f32) {
             i += 1;
         }
     }
-    placed::spring_cords(w, usize::from(ctx.owner), (x, z, r), most - n);
+    placed::spring_cords(w, usize::from(ctx.owner), (x, z, r), most - n, held);
 }
 
 /// `snagPull`: every monster within that range of `(x, z)` is dragged there, as far as it can be
@@ -3715,7 +3765,7 @@ pub(crate) fn snag(w: &mut ZoneWorld, ctx: &CastCtx, (x, z): (f32, f32)) {
         if let Some(i) = over {
             // It passes over the trap, and is there when that springs.
             (w.monsters.pos[m].x, w.monsters.pos[m].z) = (w.skills.traps[i].x, w.skills.traps[i].z);
-            spring_at(w, i);
+            spring_at(w, i, false);
             if !w.monsters.life[m].dead {
                 (w.monsters.pos[m].x, w.monsters.pos[m].z) = to;
             }
@@ -4180,6 +4230,44 @@ fn blocked(w: &ZoneWorld, x: f32, z: f32, y: f32) -> bool {
         || (w.cfg.kind == ZoneKind::Dungeon && !w.terrain.is_walkable(x, z))
 }
 
+/// Where a missile's step looks for foes from: its start, and with `lead` also the way from the spot
+/// of the archer it has just left.
+#[derive(Clone, Copy)]
+struct Sweep {
+    start: (f32, f32),
+    spot: (f32, f32),
+    dir: (f32, f32),
+}
+
+impl Sweep {
+    fn of(start: (f32, f32), (vx, vz): (f32, f32), lead: f32) -> Self {
+        let speed = sqrt(len2(vx, vz)).max(1.0e-4);
+        let dir = (vx / speed, vz / speed);
+        Self {
+            start,
+            spot: (start.0 - dir.0 * lead, start.1 - dir.1 * lead),
+            dir,
+        }
+    }
+
+    /// Where along `start → to` the missile first comes within `reach` of `p`. A foe it would pass
+    /// by only because it started ahead of its archer comes before its start: below 0. One behind
+    /// the archer is not such a foe.
+    fn entry(&self, to: (f32, f32), p: (f32, f32), reach: f32) -> Option<f32> {
+        if let Some(t) = entry_time(self.start, to, p, reach) {
+            return Some(t);
+        }
+        let behind = (p.0 - self.spot.0) * self.dir.0 + (p.1 - self.spot.1) * self.dir.1;
+        if behind < -BEHIND_BOW {
+            return None;
+        }
+        let u = entry_time(self.spot, self.start, p, reach)?;
+        let lead = sqrt(len2(self.start.0 - self.spot.0, self.start.1 - self.spot.1));
+        let way = sqrt(len2(to.0 - self.start.0, to.1 - self.start.1));
+        Some((u - 1.0) * lead / way.max(1.0e-4))
+    }
+}
+
 /// Flies a missile for one tick, sweeping its path so a fast one cannot skip a monster. False
 /// when it is spent.
 fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
@@ -4204,6 +4292,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         }
     }
 
+    let reach_from = Sweep::of(from, (shot.vx, shot.vz), core::mem::take(&mut shot.lead));
     // What the path reaches, in the order it gets there; those it reaches at once stay in slot
     // order, as the reference takes the monsters of one frame in list order.
     let mut contacts = [(0.0_f32, 0_u16); SHOT_CONTACTS];
@@ -4214,7 +4303,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         }
         let p = w.monsters.pos[m];
         let reach = w.monsters.info[m].radius + shot.radius;
-        let Some(t) = entry_time(from, to, (p.x, p.z), reach) else {
+        let Some(t) = reach_from.entry(to, (p.x, p.z), reach) else {
             continue;
         };
         let mut i = n.min(SHOT_CONTACTS - 1);
@@ -4236,7 +4325,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
             continue;
         }
         let p = w.avatars.mv[b];
-        let Some(t) = entry_time(from, to, (p.x, p.z), AVATAR_RADIUS + shot.radius) else {
+        let Some(t) = reach_from.entry(to, (p.x, p.z), AVATAR_RADIUS + shot.radius) else {
             continue;
         };
         if !pvp::can_damage(w, owner, b) {
@@ -4262,7 +4351,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         {
             continue;
         }
-        let Some(t) = entry_time(from, to, (pet.x, pet.z), pet.radius + shot.radius) else {
+        let Some(t) = reach_from.entry(to, (pet.x, pet.z), pet.radius + shot.radius) else {
             continue;
         };
         if !pvp::can_damage(w, owner, usize::from(pet.owner)) {
@@ -4286,8 +4375,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
                 continue;
             }
             shot.hit_pet[q / 64] |= 1 << (q % 64);
-            shot.x = from.0 + (to.0 - from.0) * t;
-            shot.z = from.1 + (to.1 - from.1) * t;
+            (shot.x, shot.z) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
             hit_pet(w, &shot.ctx, q, w.skills.keys.coef, shot.mult);
             let through = shot.pierce > 0;
             shot.pierce -= 1;
@@ -4302,8 +4390,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
                 continue;
             }
             shot.hit_av |= 1 << b;
-            shot.x = from.0 + (to.0 - from.0) * t;
-            shot.z = from.1 + (to.1 - from.1) * t;
+            (shot.x, shot.z) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
             hit_player(w, &shot.ctx, b, w.skills.keys.coef, shot.mult, shot.plain);
             let through = shot.pierce > 0;
             shot.pierce -= 1;
@@ -4317,8 +4404,7 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
             continue;
         }
         shot.hit.insert(m);
-        shot.x = from.0 + (to.0 - from.0) * t;
-        shot.z = from.1 + (to.1 - from.1) * t;
+        (shot.x, shot.z) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
         shot_hit(w, shot, m);
         let through = shot.pierce > 0;
         shot.pierce -= 1;

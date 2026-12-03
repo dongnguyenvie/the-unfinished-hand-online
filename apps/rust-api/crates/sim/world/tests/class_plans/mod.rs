@@ -40,9 +40,11 @@ pub struct Plan {
     pub branch: &'static str,
     /// A passive the class wants (the Tamer's second companion), or "".
     pub passive: &'static str,
+    /// It circles its foe: its resource comes from running (the Wind-Bow).
+    pub runs: bool,
 }
 
-pub const PLANS: [Plan; 12] = [
+pub const PLANS: [Plan; 14] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -57,6 +59,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[5, 3, 2, 4, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "warden: debt_ledger",
@@ -65,6 +68,7 @@ pub const PLANS: [Plan; 12] = [
         bar: ["debt_cut", "cleave", "reaping", "call_in", "whirl", "leap"],
         rotation: &[5, 2, 3, 4, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "warden: cinder_oath",
@@ -80,6 +84,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[4, 3, 2, 5, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "emberwright: kiln",
@@ -95,6 +100,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[4, 5, 3, 2, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "emberwright: frost_ink",
@@ -110,6 +116,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[4, 2, 1, 5, 3, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "emberwright: storm_nib",
@@ -125,21 +132,55 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[3, 4, 2, 5, 1, 0],
         passive: "",
+        runs: false,
     },
     Plan {
-        name: "strider",
+        name: "strider: needle",
         class: "strider",
-        branch: "",
+        branch: "needle",
+        bar: [
+            "twincut",
+            "shadowfang",
+            "thread_through",
+            "smokepouch",
+            "grapple",
+            "huntersmark",
+        ],
+        rotation: &[5, 3, 1, 2, 4, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "strider: wind_bow",
+        class: "strider",
+        branch: "wind_bow",
         bar: [
             "quickshot",
-            "piercingshot",
+            "folded_arrow",
             "arrowfan",
+            "piercingshot",
+            "longdraw",
+            "run_wind",
+        ],
+        rotation: &[1, 4, 5, 2, 3, 0],
+        passive: "",
+        runs: true,
+    },
+    Plan {
+        name: "strider: bramble",
+        class: "strider",
+        branch: "bramble",
+        bar: [
+            "thornshot",
+            "snaretrap",
+            "trip_cord",
+            "venomburst",
             "rainofarrows",
             "huntersmark",
-            "tumble",
         ],
-        rotation: &[4, 3, 1, 2, 0],
+        rotation: &[1, 5, 3, 4, 2, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "cyborg",
@@ -155,6 +196,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[4, 1, 2, 3, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "tamer",
@@ -170,6 +212,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[1, 2, 5, 4, 3, 0],
         passive: "full_page",
+        runs: false,
     },
     Plan {
         name: "glossator: sketch_guard",
@@ -185,6 +228,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[3, 5, 4, 1, 2, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "glossator: red_pen",
@@ -200,6 +244,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[3, 1, 2, 4, 5, 0],
         passive: "",
+        runs: false,
     },
     Plan {
         name: "glossator: blank_page",
@@ -215,6 +260,7 @@ pub const PLANS: [Plan; 12] = [
         ],
         rotation: &[2, 5, 1, 3, 4, 0],
         passive: "",
+        runs: false,
     },
 ];
 
@@ -404,6 +450,13 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
             assert!(sheet.tree.set_by_key(db(), &tree, &d.key, max));
         }
     }
+    // The running archer casts all it has of the low groups: a passive that deals no damage opens
+    // the high ones for it.
+    if plan.runs {
+        let node = tree.find(db(), "lightfeet").unwrap();
+        let max = tree.nodes()[node.index()].max;
+        assert!(sheet.tree.set_by_key(db(), &tree, "lightfeet", max));
+    }
     if !plan.passive.is_empty() {
         assert!(sheet.tree.set_by_key(db(), &tree, plan.passive, 1));
     }
@@ -491,6 +544,21 @@ pub struct Mind {
     pub pack: bool,
     /// Ticks since the brace began, while it holds.
     pub brace: Option<u32>,
+}
+
+/// Paces a running archer keeps to its foe.
+const ORBIT: f32 = 6.5;
+
+/// The stick of a hero that circles `foe`: round it, bent in or out toward [`ORBIT`] paces.
+pub fn circle(w: &ZoneWorld, a: u16, foe: Foe) -> (f32, f32) {
+    let (mv, at) = (w.avatars().mv[usize::from(a)], foe.pos(w));
+    let (dx, dz) = (at.0 - mv.x, at.1 - mv.z);
+    let far = sqrt(len2(dx, dz)).max(0.01);
+    let (ux, uz) = (dx / far, dz / far);
+    let bend = ((far - ORBIT) * 0.5).clamp(-1.0, 1.0);
+    let (x, z) = (-uz + ux * bend, ux + uz * bend);
+    let len = sqrt(len2(x, z)).max(0.01);
+    (x / len, z / len)
 }
 
 /// Seconds a player holds a brace that meets no heavy blow.
@@ -583,7 +651,32 @@ pub fn pick(
         if need("cost").max(need("minUnit")).max(whole) > resource {
             continue;
         }
+        let open = || w.openings_of(a).as_slice().contains(&foe.debtor());
+        let swinging = match foe {
+            Foe::Monster(m) => w.monsters().ai[usize::from(m.slot)].action,
+            Foe::Avatar(_) => true,
+        };
         let worth = match plan.bar[s] {
+            // The Needle waits for the seam: the cuts go on an opening, or before the Breath spills.
+            "shadowfang" => plan.branch.is_empty() || mind.pack || open() || resource >= 90.0,
+            "thread_through" => swinging,
+            // The fan is for a pack, the long shot for one foe.
+            "arrowfan" if plan.runs => foes >= 2,
+            "longdraw" if plan.runs => !mind.pack,
+            // A cord is for a pack that walks: a boss at arm's length crosses none.
+            "trip_cord" => mind.pack && w.placed(a).count() < 2,
+            // The smoke is for a foe that will not open by itself, and for the Breath.
+            "smokepouch" => !open() && resource <= 60.0,
+            // Doses are popped when there are some on the foe, or a pack carries them.
+            "venomburst" if plan.branch == "bramble" => mind.pack || mine >= 2,
+            "rainofarrows" if plan.branch == "bramble" => mine >= 1,
+            // The Mark is laid on a foe that has none of the hero's, on a boss or the one aimed at.
+            "huntersmark" if !plan.branch.is_empty() => !mind.pack,
+            // What lies still lies: a new one only while fewer than three do.
+            "snaretrap" => {
+                w.skills().traps().iter().filter(|t| t.owner() == a).count() + w.placed(a).count()
+                    < 3
+            }
             // A page is read when it is full: `PAGE` Words down.
             // At a pack two Words are a page: it does not stand together for long.
             "read_aloud" => {
