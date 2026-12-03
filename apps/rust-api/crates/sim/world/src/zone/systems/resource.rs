@@ -19,7 +19,7 @@ use rb_sim_content::ids::{ParamId, StatusId};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{behaviors, combat, soak, status};
+use crate::zone::systems::{ally_effects, behaviors, combat, rods, soak, status};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
@@ -76,7 +76,9 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
         }
         return;
     }
-    for rule in res.rules {
+    let rules = res.rules;
+    let mut dried = 0.0;
+    for rule in rules {
         match *rule {
             ResourceRule::Regen { .. } => {
                 let mut rate = d.resource_regen * calm;
@@ -95,11 +97,16 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
                     Idle::Cast => l.cast_t,
                 };
                 if quiet > after && !held {
-                    l.resource = (l.resource - per_s * dt).max(0.0);
+                    let before = l.resource;
+                    l.resource = (before - per_s * dt).max(0.0);
+                    dried += (before - l.resource).max(0.0);
                 }
             }
             _ => {}
         }
+    }
+    if dried > 0.0 {
+        ally_effects::soak_dried_ink(w, a, dried, rules);
     }
 }
 
@@ -162,6 +169,9 @@ pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
     if l.overflow > 0.0 || l.resource < max - 1.0e-3 || seconds <= 0.0 {
         return;
     }
+    // Living Storm: lightning along the triangle of two rods (`rods`).
+    rods::full(w, a);
+    let l = &mut w.avatars.life[a];
     // The state moves before the nova, whose kills may give resource back.
     if vented > 0.0 {
         l.resource = (max - vented).max(0.0);

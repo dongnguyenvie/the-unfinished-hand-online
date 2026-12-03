@@ -2105,6 +2105,14 @@ fn player_riders(cx: &mut Ctx) {
     }
 }
 
+/// `cast_run` is a share of the run speed, more than a cast keeps without it. Whole percents, as the
+/// wire has them.
+fn runs(share: f32) -> bool {
+    let percent = share * 100.0;
+    share > 0.2 && share <= 1.0 && (percent - percent.round()).abs() < 1.0e-3
+}
+const CAST_RUN: &str = "`cast_run` is above 0.2 and at most 1, in whole percents";
+
 /// The class branch mechanics (mmo.md §15.14): what a skill needs beside a parameter of theirs. A
 /// skill row alone is read, not what a tree node or an item adds to it.
 fn branch_mechanics(cx: &mut Ctx) {
@@ -2114,9 +2122,32 @@ fn branch_mechanics(cx: &mut Ctx) {
     let param = |p: &rb_sim_content::num::Params, key: &str| {
         db.params.find(key).and_then(|i| p.get(ParamId(i as u16)))
     };
+    for (i, s) in db.statuses.rows().iter().enumerate() {
+        if s.cast_run.is_some_and(|r| !runs(r.share)) {
+            cx.err(Kind::Status, i, &s.key, CAST_RUN);
+        }
+        let strides = |r: rb_sim_content::combat::Stride| {
+            let shoots = |id: rb_sim_content::ids::SkillId| {
+                let def = db.skills.get(id.index());
+                def.is_some_and(|d| d.behavior == Behavior::Projectile)
+            };
+            r.every > 0.0
+                && r.max > 0
+                && (r.cast.is_some() || r.gives.is_some())
+                && r.cast.is_none_or(shoots)
+                && r.gives.is_none_or(|g| g.duration > 0.0)
+        };
+        if s.stride.is_some_and(|r| !strides(r)) {
+            let text = "a `stride` has `every` and `max` above 0, and a `projectile` to `cast` or a status it `gives`";
+            cx.err(Kind::Status, i, &s.key, text);
+        }
+    }
     for (i, s) in db.skills.rows().iter().enumerate() {
         let get = |key: &str| param(&s.params, key);
         let mut wrong: Vec<&str> = Vec::new();
+        if s.cast_run.is_some_and(|v| !runs(v)) {
+            wrong.push(CAST_RUN);
+        }
         let writes = ["tally", "tallyKind", "tallyNew", "tallyBack"];
         if writes.iter().any(|k| get(k).is_some())
             && !(get("tallyLife").is_some_and(|v| v > 0.0)
@@ -2130,8 +2161,50 @@ fn branch_mechanics(cx: &mut Ctx) {
         if get("lineMax").is_some_and(|v| !(1.0..=4.0).contains(&v)) {
             wrong.push("`lineMax` is 1 to 4");
         }
-        if get("lineDur").is_some() && !matches!(s.behavior, Behavior::Beam | Behavior::Place) {
-            wrong.push("`lineDur` is for a `beam` or a `place`");
+        if get("lineDur").is_some()
+            && !(matches!(s.behavior, Behavior::Beam | Behavior::Place) || get("asBeam").is_some())
+        {
+            wrong.push("`lineDur` is for a `beam`, a projectile `asBeam` or a `place`");
+        }
+        for (key, of, msg) in [
+            (
+                "asBeam",
+                Behavior::Projectile,
+                "`asBeam` is for a `projectile`",
+            ),
+            ("asTrap", Behavior::Zone, "`asTrap` is for a `zone`"),
+            ("eachRod", Behavior::Zone, "`eachRod` is for a `zone`"),
+            ("eachLaid", Behavior::Zone, "`eachLaid` is for a `zone`"),
+            (
+                "strikeLines",
+                Behavior::Melee,
+                "`strikeLines` is for a `melee`",
+            ),
+            ("rodUses", Behavior::Chain, "`rodUses` is for a `chain`"),
+            ("rodBounce", Behavior::Chain, "`rodBounce` is for a `chain`"),
+            ("rodSwap", Behavior::Dash, "`rodSwap` is for a `dash`"),
+            ("rodBring", Behavior::Dash, "`rodBring` is for a `dash`"),
+            ("rodLink", Behavior::Place, "`rodLink` is for a `place`"),
+            ("crossbar", Behavior::Place, "`crossbar` is for a `place`"),
+            ("crossStay", Behavior::Place, "`crossStay` is for a `place`"),
+            ("snagPull", Behavior::Place, "`snagPull` is for a `place`"),
+            ("splash", Behavior::Blast, "`splash` is for a `blast`"),
+            ("springs", Behavior::Blast, "`springs` is for a `blast`"),
+        ] {
+            if get(key).is_some() && s.behavior != of {
+                wrong.push(msg);
+            }
+        }
+        if (get("crossStay").is_some() || get("snagPull").is_some()) && get("crossMax").is_none() {
+            wrong.push("`crossStay` and `snagPull` go with `crossMax`");
+        }
+        if ["splash", "layDoses"].iter().any(|k| get(k).is_some())
+            && !(get("tallyLife").is_some_and(|v| v > 0.0)
+                && get("tallyMax").is_some_and(|v| (1.0..=127.0).contains(&v)))
+        {
+            wrong.push(
+                "`splash` and `layDoses` write a tally: `tallyMax` (1 to 127) and `tallyLife`",
+            );
         }
         if s.behavior == Behavior::Place && get("lineDur").is_none() {
             wrong.push("a `place` skill has `lineDur`");

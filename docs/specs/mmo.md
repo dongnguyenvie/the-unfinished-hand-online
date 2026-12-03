@@ -1084,6 +1084,11 @@ which the encoder already is.
   for the next local step, so the same tick's `OwnerState` (sent after the delta) is in. Not predicted: the tick a
   pursuit starts (the server applies the click when it arrives) and the death of its target. Each costs one
   smoothed correction at most.
+- **Casting while running** (`run_cast`, §15.14): `OwnerState` names the share and the last tick of the slow once, when the
+  cast starts, and the replay walks exactly those ticks at it (`RunCast::slow_at`), so the end is on time on both sides. The start
+  is learned a round trip late. What that can cost (10 ticks of the missing share, 0.5 units at most) is added to the error the
+  prediction lives with, from the cast to 10 ticks after it, and closes a tenth a reconcile. The own hero also takes the
+  server's facing then. `SLOWED` is only the 20 % of every other cast.
 - The client never predicts damage, loot, inventory or quests.
 
 ### 9.4 Wasm and engine
@@ -2642,14 +2647,21 @@ another's and the 128 lingering areas stay free. They never block walking.
   comes or goes, a quarter of the foes each tick. A foe that stepped into a mark or passed over it takes the burst; one that stands in
   it does not, until it has left. A mark remembers 32 foes for its `crossEvery`. A way over 30 m is a teleport.
 - A drag (`haul`) tries its own way at once, so every line passed counts. Players cross only with `players`.
-- *Take up* (`pickUp`) puts marks out; laying past the limit takes the oldest. A relay between points (the Storm-Nib) is not built;
-  `Marks::of` gives an owner's marks in order for it.
+- *Take up* (`pickUp`) puts marks out; laying past the limit takes the oldest. The relay between points (the Storm-Nib) is §15.15.
 
 **Soak memory and brace** (`systems/soak.rs`): a ring of 3.2 s of what a Barrier and a brace kept off, read by `soakMore`, and the
 resource rule `on_soak`. A brace takes `less` off blows from the front (the attacker's place decides; damage over time and clouds
 are not blows), stops monster missiles and drains the resource. It ends in its shove when its time or the resource is over, on a second
 tap once its free time is over or used, and on another cast or an evade. A stun or death ends it without one. Basic attacks wait
 while it holds. Walking is free, and turning turns the front. Players get the shove's own damage, never what was soaked.
+
+**Casting while running** (`systems/run_cast.rs`, P5): a skill's `cast_run`, or that of a status the caster holds, is the share of the run
+speed the stick walk keeps during the wind-up, in place of 20 %. The share and the number of slowed ticks are fixed when the cast
+starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
+any way.
+
+**Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another
+status. Two such statuses run at once at most. A free shot is no cast: no resource, cooldown or triggers of one. Nothing is sent for it.
 
 **The wire** (`ZONE_WIRE_FINGERPRINT` …0020, no new message):
 
@@ -2658,9 +2670,98 @@ while it holds. Walking is free, and turning turns the front. Players get the sh
 | Tally | its writer, and the highest 4 entries on a player to that player: at the end of the `PURSUIT` section of `OwnerState` | 1 when nothing is written, and 3 an entry (wire id 13 bits, kinds 3, count 7, fading 1), so 29 more at most. Sent when one changes. The time is not sent: `fading` is set under 2 s |
 | Mark | every client within 64 m of its start, whoever the owner is: event 50 `Placed` | 22 (28 when it is the tick's only event) when laid or taken up, and again every 2 s while it lies (11 B/s), for who comes near and for a lost frame |
 
+| Running cast | its caster: after the tally in `PURSUIT` | 1 when none runs, 2 while one does (`percent u8 · ticks left u8`). The section is sent when a cast starts whose share or end is new, 15 bytes with the header (`ZONE_WIRE_FINGERPRINT` …0021) |
+
 A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
 event, and a row may name a status that holds with it.
+
+### 15.15 Rods, cords, what is laid again, waiting doses and the bursting Barrier (issue 403)
+
+The rest of P4 and P6 ([class-branches.md](../content/class-branches.md)), for the Frost-Ink, Storm-Nib, Kiln and Bramble, with the
+upgrade forks of their skills that a parameter covers. Parameters: [content/README.md](../../content/README.md) (format 44). No
+shipped skill uses them; the tests run on a fixture (`placed_rule_tests.rs`). All of it is in fixed arrays: nothing allocates in the
+tick.
+
+**Rods** (`systems/rods.rs`) are point marks with `rod`, in the owner's 4 slots.
+
+- *Relay:* a chain jumps from its foe through the nearest unused rod that leads on to a foe (by itself, or by one more rod), else
+  straight on. A rod is used once a cast and the falloff starts again after it. No foe is struck twice (but see `rodRestrike`),
+  so no cast loops.
+- A dash flies to the farther rod and pulls it up; a zone cast beside one stays there; a blast's first circles fall on them.
+- *Triangle:* when the resource reaches its max, lightning runs once along the sides between the caster and the two newest rods that
+  carry `coefTriangle`. Each foe on a side is hit once.
+
+**Lines and cords** are marks. A dash of the owner across a line with `ownCross` is noted per avatar (tick, element of the dash,
+skill of the line): the hook for the rules that count it. A cord runs from the aim to the caster's feet, bursts the first `crossMax`
+foes once each, and then springs as a trap does. A `crossbar` is two marks that remember, count and go out as one.
+
+**Laid again** (`systems/laid.rs`): for `layAgain` seconds each trap that springs and each mark that spends its `crossMax` is laid
+again, `layAgainMax` times in all: with the row's arm time, 0.5 s at least, and its full time. The caster's death ends it.
+
+**Waiting doses:** points of the owned tally with `coefStep` never tick. All of a writer's points on a foe land as a payout when the
+foe is caught by a trap of the writer, crosses a mark of theirs, or steps into a zone of theirs with `laid` (from outside: who stood
+there when it was dropped or dosed did not step). They land before the blow of what caught the foe. What a point is worth is set by
+the writer's latest cast with `coefStep` (the weapon's middle, with that cast's damage stats). A cash pops them as any tally.
+On a player the payout goes through `riders::payout` and its caps.
+
+**A Barrier that bursts** (`systems/shell.rs`): a skill with `coefBreak` arms the Barrier it raises. Broken by damage, the caster's own
+burn included (a Barrier takes it before life), it bursts around the caster. A Barrier that is spent, runs out, or is raised again from
+nothing is disarmed.
+
+**Players** are never moved, pulled or turned; a snap line stuns them in place of the freeze (0.6 s at most, then immune). What a
+fork sets off does not set off the same fork again: a fork of lightning does not fork, and what a pull drags over another snag cord
+is caught by it but pulled no further.
+
+**The wire:** nothing new, 0 bytes. Rods and cords are `Placed` events (50); a crossbar is two of them in two slots; a rod that moves
+is the same slot told again; relayed jumps, the triangle, links and forks are `Chain` events (`other` none between rods).
+
+### 15.16 Companion orders (issue 403)
+
+P8 for the Pack and the Great Beast ([class-branches.md](../content/class-branches.md)), with the upgrade forks of Fan Out and
+Ram. Parameters: [content/README.md](../../content/README.md) (format 45). No shipped row uses them; the tests run on a
+fixture (`order_tests.rs`). Code: `systems/pets/orders.rs`, `rpg/sketch.rs`. One order record and at most one ram an avatar,
+in arrays made with the pool: nothing allocates in the tick.
+
+**Fan out, close in** is a stance of the owner: free (as before), fanned or closed. It ends when its skill leaves the bar, and
+with the owner's death; it is not saved.
+
+- *Fanned:* a companion keeps its foe while none ahead of it in the pool holds it, else takes the nearest foe of the owner
+  within reach that nobody holds, and Taunts it. With fewer foes than companions they double up. Under Guard the reach is 6 m
+  at most. Companion hits generate as the resource rules say.
+- *Closed:* the Pointed foe comes first, companion hits are `closeMore` harder, nothing from a cast, a hit or a companion fills
+  the resource, and it drains. Without enough for a tick they go out again; nor can they be closed in then.
+
+**One life bar** (`sharedLife`): the live companions of the roster stand at one fraction of the sum of their lives. A blow comes
+off the sum once for each companion it reached (three at most; a companion's own Barrier first), heals are spread, and a
+companion sketched anew joins at the fraction. At zero all fall together and nothing draws any of them for the stat's seconds:
+not the Sketch button, a revive or a return from town. Sketch soldiers and guests are no part of it.
+
+**The great beast** (`greatBeast`): the roster is one companion, of a kind whose summon skill has `greatSize`; others are let
+go. With `beastInstead` a blow (not damage over time) that would take the owner's last life, after Barrier and undying, fells
+the beast: the owner loses nothing of it, and nothing draws a companion for that long (`When::PetsGone`).
+
+**Ram:** the companion runs the lane over several ticks, stopping at walls. Monsters are knocked down under the rules of
+knockback (not a boss, a guard, Stonehide or one in a special). A player in the lane takes a companion's hit (`pvp.json`
+`pet`); with `players` in the row the blow is capped and the knock-down goes through `riders::afflict`. Nobody but the caster
+is moved. The chase of a fork does not follow from a death its own choice made, until the caster Points again.
+
+**Sketch button:** skills with `sketchButton` share one bar slot (putting a second one there moves the button). A cast keeps the
+companions whose kind is in the roster, lets the others go, sketches those down or missing, and with none missing re-sketches the
+weakest. A pick counts only with its skill learned, within the kind's cap, the open entries, and for a lent skill within the
+second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen pack `journey.pets.gone_s`.
+
+**The wire** (`ZONE_WIRE_FINGERPRINT` …0022):
+
+| What | To whom | Bytes |
+|---|---|---|
+| Stance | the owner: bits 2-3 of the order byte of the `PETS` owner section | 0 more |
+| Great beast | all: `zflags::GREAT` (the `ELITE` bit, which only monsters set) on the pet entity | 0 more |
+| Roster | the owner: 3 bytes at the end of the progress section of `OwnerGear` (`PET_KEYS` rows, 0xFF none) | 3, when that section is sent |
+| Choosing it | `ProgressAction::SetRoster { roster: [u8; 3] }` | a `Progress` action |
+
+A ram needs nothing: the companion's entity moves with the `DASH` action. A companion down for `gone` shows the time in its
+roster entry as any fallen one.
 
 ---
 

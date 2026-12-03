@@ -219,6 +219,24 @@ pub(crate) fn cleanse_avatar(w: &mut ZoneWorld, a: usize) {
     }
 }
 
+/// Removes one harmful effect (slow, chill, root, burn, bleed, or poison) from avatar `a`.
+pub(crate) fn cleanse_one_harmful(w: &mut ZoneWorld, a: usize) -> bool {
+    let s = &w.keys.s;
+    let harmful = [s.slow, s.chill, s.rooted, s.burn, s.bleed, s.poison];
+    let list = &mut w.avatars.statuses[a];
+    if let Some(id) = list
+        .as_slice()
+        .iter()
+        .find(|inst| harmful.contains(&inst.id))
+        .map(|inst| inst.id)
+    {
+        list.remove(id);
+        w.avatars.dirty[a] = true;
+        return true;
+    }
+    false
+}
+
 /// Monster `m` attacks avatar `a` for `dur` seconds, or with `pet` (a pool index) that
 /// companion of `a`. The latest taunt wins. Players are never taunted.
 pub(crate) fn taunt(w: &mut ZoneWorld, m: usize, a: u16, pet: Option<usize>, dur: f32) {

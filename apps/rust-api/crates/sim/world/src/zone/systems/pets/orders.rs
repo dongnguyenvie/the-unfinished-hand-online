@@ -1,4 +1,4 @@
-//! Companion orders (`docs/specs/mmo.md` §15.15, issue #403, P8): the pack fanned out or closed
+//! Companion orders (`docs/specs/mmo.md` §15.16, issue #403, P8): the pack fanned out or closed
 //! in (a `command` of `order` 4), the roster that shares one life bar (`sharedLife`), the great
 //! beast (`greatBeast`), its ram (`order` 3) and the blow it takes in its owner's place
 //! (`beastInstead`), the Tandem resource (`on_tandem`) and the roster the Sketch button draws
@@ -845,9 +845,11 @@ fn ram(w: &mut ZoneWorld, ctx: &CastCtx) {
 /// nowhere.
 pub(super) fn charge(w: &mut ZoneWorld, a: usize, p: usize) -> bool {
     let pet = w.pets.list[p];
-    let Some(mut r) =
-        w.pets.orders.rams[a].filter(|r| usize::from(r.pet) == p && r.generation == pet.generation)
-    else {
+    // Looked at by reference: only the charging companion copies the ram out.
+    let own = w.pets.orders.rams[a]
+        .as_ref()
+        .filter(|r| usize::from(r.pet) == p && r.generation == pet.generation);
+    let Some(mut r) = own.copied() else {
         if pet.state == PetState::Charge {
             w.pets.list[p].state = PetState::Follow;
         }

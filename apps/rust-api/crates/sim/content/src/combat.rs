@@ -26,7 +26,7 @@ closed!(When {
     // At its max: a fill that overflows is held there (Overheated, #261).
     ResourceFull,
     // The companions may not be drawn yet: the pack is down, or the beast fell in its owner's
-    // place (mmo.md §15.15).
+    // place (mmo.md §15.16).
     PetsGone
 });
 closed!(ParamOp { Add, Mul, Set });
@@ -230,6 +230,10 @@ pub struct SkillDef {
     /// `dash`, `trap` or `mark` finds players. Without it a player takes a hit's damage only.
     #[serde(default)]
     pub players: bool,
+    /// The share of the run speed the stick walk keeps while it is cast (Quick Shot of the Wind-Bow). Without
+    /// it a cast slows the walk to a fifth.
+    #[serde(default)]
+    pub cast_run: Option<f32>,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -332,6 +336,9 @@ pub enum ResourceRule {
     },
     /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
     OnSoak { per_pct: f32 },
+    /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
+    /// up to `max` (0.5 = +50 %).
+    DrySoak { per_point: f32, max: f32 },
     /// A Tandem blow (the owner and a companion on one foe close together) gives `amount`.
     /// With this rule casts, hits and companions generate nothing else.
     OnTandem { amount: f32 },
@@ -443,7 +450,43 @@ pub struct CastBonus {
     /// `projectile` cast: no other cast uses it up.
     #[serde(default)]
     pub pierce: Option<u8>,
+    /// Only for this skill (Longdraw).
+    #[serde(default)]
+    pub skill: Option<SkillId>,
+    /// `more` is for each stack, and a cast that consumes takes them all.
+    #[serde(default)]
+    pub stacks: bool,
     pub consume: bool,
+}
+
+/// The share of the run speed kept while casting a skill with `tag`, or any skill without one.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CastRun {
+    #[serde(default)]
+    pub tag: Option<SkillTag>,
+    pub share: f32,
+}
+
+/// Every `every` metres the holder runs, at most `max` times: a free shot of `cast` at the nearest foe in that skill's
+/// range, and a stack of `gives`. One of them at least.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stride {
+    pub every: f32,
+    pub max: u8,
+    /// A `projectile` skill.
+    #[serde(default)]
+    pub cast: Option<SkillId>,
+    #[serde(default)]
+    pub gives: Option<StrideStatus>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StrideStatus {
+    pub status: StatusId,
+    pub duration: f32,
 }
 
 /// A status (text `status.<id>.name`, `.desc`).
@@ -464,6 +507,12 @@ pub struct StatusDef {
     pub mods: Vec<StatMod>,
     #[serde(default)]
     pub cast_bonus: Option<CastBonus>,
+    /// Whoever holds it casts running (Run the Wind). The highest share counts, a skill's own too.
+    #[serde(default)]
+    pub cast_run: Option<CastRun>,
+    /// What running pays while it holds (Wind Step).
+    #[serde(default)]
+    pub stride: Option<Stride>,
     /// Effects that hold while the status does, gathered into the build like a passive's
     /// (The Red Pen). A [`Num`] reads the status's potency (`x`).
     #[serde(default)]

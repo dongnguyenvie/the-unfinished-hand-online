@@ -10,6 +10,7 @@
 //! on reuse.
 
 use rb_sim_world::zone::systems::allies;
+use rb_sim_world::zone::systems::movement::CAST_SLOW;
 use rb_sim_world::zone::systems::pets::PetState;
 use rb_sim_world::zone::systems::pets::{PET_SLOTS, POOL_PER_AVATAR, Pets};
 use rb_sim_world::zone::systems::pvp::NameColour;
@@ -113,7 +114,7 @@ pub mod zflags {
     pub const INVULN: u16 = 1 << 2;
     pub const ELITE: u16 = 1 << 3;
     pub const BOSS: u16 = 1 << 4;
-    /// A companion that is a great beast (mmo.md §15.15). [`ELITE`]'s bit: only a monster sets
+    /// A companion that is a great beast (mmo.md §15.16). [`ELITE`]'s bit: only a monster sets
     /// that, the kind tells them apart.
     pub const GREAT: u16 = ELITE;
     /// The PK name colour (mmo.md §15.3, P27): neither white, `AGGRESSOR` orange (flagged or in
@@ -139,7 +140,7 @@ pub mod zflags {
     pub const EXPIRING: u16 = GUARD;
     /// Stunned or frozen: the stick does nothing.
     pub const HELD: u16 = 1 << 13;
-    /// Walking slowed (casting).
+    /// Walking slowed to [`CAST_SLOW`] (casting). A cast made running is in `OwnerState` instead.
     pub const SLOWED: u16 = 1 << 14;
     /// Facing is locked (casting).
     pub const LOCK_YAW: u16 = 1 << 15;
@@ -678,7 +679,7 @@ impl ZoneFrame {
             if mv.held {
                 flags |= zflags::HELD;
             }
-            if mv.slow < 1.0 {
+            if mv.slow <= CAST_SLOW {
                 flags |= zflags::SLOWED;
             }
             if mv.lock_yaw {

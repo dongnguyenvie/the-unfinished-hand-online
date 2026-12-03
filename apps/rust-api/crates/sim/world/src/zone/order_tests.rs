@@ -1,4 +1,4 @@
-//! Companion orders (`docs/specs/mmo.md` §15.15, issue #403, P8) on a fixture: the shipped
+//! Companion orders (`docs/specs/mmo.md` §15.16, issue #403, P8) on a fixture: the shipped
 //! content with the Pack's and the Great Beast's rows at numbers of the tests' own. No shipped row
 //! uses any of it; `tamer_tests` has the shipped Tamer.
 
@@ -347,7 +347,7 @@ fn park(h: &mut Hero, i: usize, m: MonsterRef) {
 
 /// What the strike of the whole pack takes off `m` with the world's dice as they are.
 fn strikes(h: &mut Hero, m: MonsterRef) -> f32 {
-    let rng = h.w.rng_combat.clone();
+    let rng = h.w.rng_combat;
     let before = life(h, m);
     assert!(pack_hits(h, m, 20.0) > 0);
     h.w.rng_combat = rng;

@@ -312,6 +312,15 @@
     "id": "tallyMove"
   },
   {
+    "id": "fullWords"
+  },
+  {
+    "id": "readReach"
+  },
+  {
+    "id": "wordCycle"
+  },
+  {
     "id": "sharedLife"
   },
   {

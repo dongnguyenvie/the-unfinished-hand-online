@@ -19,15 +19,20 @@ use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
 use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
+use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
+use crate::zone::systems::laid::Laid;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::placed::{self, Marks};
+use crate::zone::systems::rods::{self, Crossings};
+use crate::zone::systems::shell::Shells;
 use crate::zone::systems::soak::{self, Brace};
+use crate::zone::systems::stride::Strides;
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
-use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -292,6 +297,14 @@ skill_keys! {
     blot_radius => "blotRadius", blot_dur => "blotDur", ditto_at => "dittoAt",
     twice => "twice", leave_ink => "leaveInk", dog_ear => "dogEar",
     coef_read => "coefRead",
+    // P10: Blank Page ally effects (#403).
+    word_mend => "wordMend", word_strike => "wordStrike",
+    word_cycle => "wordCycle", least_life => "leastLife",
+    deepen_reach => "deepenReach", deepen_more => "deepenMore", deepen_max => "deepenMax",
+    warm_read => "warmRead", mend_per_foe => "mendPerFoe", mend_per_foe_max => "mendPerFoeMax",
+    mend_reach => "mendReach", echo_reach => "echoReach", echo_share => "echoShare",
+    no_write => "noWrite", read_reach => "readReach", read_step => "readStep",
+    word_cleanse => "wordCleanse",
     // The Strider kit (#262).
     always_steady => "alwaysSteady", at_feet => "atFeet",
     consume_marked_poison => "consumeMarkedPoison",
@@ -334,6 +347,28 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier
+    // (`shell`).
+    rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
+    rod_snap => "rodSnap", rod_strikes => "rodStrikes", coef_triangle => "coefTriangle",
+    triangle_width => "triangleWidth", own_cross => "ownCross", cord => "cord",
+    cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
+    coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
+    coef_break => "coefBreak", break_radius => "breakRadius",
+    // Their upgrade forks.
+    as_beam => "asBeam", snap_freeze => "snapFreeze", snap_radius => "snapRadius",
+    crossbar => "crossbar", strike_lines => "strikeLines", strike_reach => "strikeReach",
+    rod_uses => "rodUses", rod_restrike => "rodRestrike", bare_jumps => "bareJumps",
+    rod_bounce => "rodBounce", bounce_mult => "bounceMult", bounce_max => "bounceMax",
+    each_rod => "eachRod", each_laid => "eachLaid", each_radius => "eachRadius",
+    each_max => "eachMax", as_trap => "asTrap", rod_link => "rodLink",
+    coef_link => "coefLink", rod_fork => "rodFork", fork_mult => "forkMult",
+    rod_swap => "rodSwap", rod_bring => "rodBring", held_cut => "heldCut",
+    tally_split => "tallySplit", tally_split_max => "tallySplitMax",
+    cross_stay => "crossStay", snag_pull => "snagPull", splash => "splash",
+    splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
+    splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
+    lay_doses => "layDoses", lay_dose_range => "layDoseRange",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -456,16 +491,20 @@ pub(crate) struct AvatarSkills {
     /// The first tick a Barrier is kept through `spendBarrier` again (`keepBarrier`).
     keep_ready: u64,
     /// The ink of the last basic attack: what `inscribe` writes.
-    last_word: Word,
+    pub(crate) last_word: Word,
     pub(crate) pen: Option<Pen>,
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
     pub(crate) brace: Option<Brace>,
+    pub(crate) run: run_cast::Winding,
+    pub(crate) strides: Strides,
     pub(crate) waves: Waves,
     /// The resource the cast in progress got for what it collected (`cashGenMax`).
     pub(crate) cashed: f32,
     /// Casts of a skill with `slowEvery`.
     beats: u32,
+    /// Words that mended this avatar in recent readings (`WORD_MEND_CAP`).
+    pub(crate) mend_reads: ally_effects::MendReads,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -505,6 +544,8 @@ impl AvatarSkills {
             pen: None,
             owed: 0.0,
             brace: None,
+            run: run_cast::Winding::NONE,
+            strides: Strides::NONE,
             waves: Waves {
                 until: 0,
                 loads: 0,
@@ -513,6 +554,7 @@ impl AvatarSkills {
             },
             cashed: 0.0,
             beats: 0,
+            mend_reads: ally_effects::MendReads::EMPTY,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -529,6 +571,8 @@ impl AvatarSkills {
         self.pen = None;
         self.owed = 0.0;
         self.brace = None;
+        self.run = run_cast::Winding::NONE;
+        self.strides = Strides::NONE;
         self.waves = Waves::default();
     }
 
@@ -575,6 +619,11 @@ pub struct Skills {
     pub(crate) owing: u128,
     /// Segments and points laid on the ground.
     pub(crate) marks: Marks,
+    pub(crate) crossings: Crossings,
+    /// What is laid again, and the doses that wait for a step.
+    pub(crate) laid: Laid,
+    /// The Barriers that burst.
+    pub(crate) shells: Shells,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -586,6 +635,8 @@ pub struct Skills {
     pub(crate) traps: Vec<Trap>,
     /// Words written on the ground.
     pub(crate) glyphs: Vec<Glyph>,
+    /// Sequence number for `speak` readings (`WORD_MEND_CAP`).
+    pub(crate) read_seq: u32,
     /// `(owner, x, z)` of kills a soldier may be drawn from next tick (Pentimento).
     pub(crate) shown: Vec<(u16, f32, f32)>,
     /// Actions, missiles and areas lost to a full pool.
@@ -631,6 +682,9 @@ impl Skills {
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
+            crossings: Crossings::new(max_avatars),
+            laid: Laid::new(max_avatars),
+            shells: Shells::new(max_avatars),
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -639,6 +693,7 @@ impl Skills {
             areas: Vec::with_capacity(MAX_AREAS),
             traps: Vec::with_capacity(MAX_TRAPS),
             glyphs: Vec::with_capacity(MAX_GLYPHS),
+            read_seq: 0,
             shown: Vec::with_capacity(MAX_SHOWN),
             dropped: 0,
         })
@@ -713,6 +768,8 @@ impl Skills {
             if let Some(b) = &s.brace {
                 b.hash(h);
             }
+            s.run.hash(h);
+            s.strides.hash(h);
             if s.waves != Waves::default() {
                 h.u32(u32::from(s.waves.loads));
                 h.u64(s.waves.until);
@@ -723,6 +780,8 @@ impl Skills {
             t.hash(h);
         }
         self.marks.hash(h);
+        self.laid.hash(h);
+        self.shells.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -903,6 +962,7 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     w.skills.tallies[a] = Tally::EMPTY;
+    branch_reset(w, a);
     placed::put(w, a);
 }
 
@@ -914,6 +974,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.soaked[a as usize] = Rewind::EMPTY;
     tally::leave(w, a);
     placed::leave(w, a as usize);
+    branch_reset(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -941,7 +1002,17 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     tally::on_fall(w, a);
+    branch_reset(w, a);
     placed::put(w, a);
+}
+
+/// What rods, laid things and a bursting Barrier keep of avatar `a` is over.
+fn branch_reset(w: &mut ZoneWorld, a: usize) {
+    w.skills.laid.reset(a);
+    w.skills.shells.disarm(a);
+    if let Some(last) = w.skills.crossings.last.get_mut(a) {
+        *last = None;
+    }
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -1201,7 +1272,7 @@ fn assist_target(w: &ZoneWorld, a: usize, range: f32) -> Option<MonsterRef> {
 }
 
 /// The `more`, crit and pierce bonus of the statuses this cast consumes (`castBonus`).
-fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
+fn cast_bonus(w: &mut ZoneWorld, a: usize, skill: SkillId, def: &SkillDef) -> (f32, f32, u8) {
     let db = w.db;
     let (mut more, mut crit, mut pierce) = (0.0, 0.0, 0);
     for st in w.avatars.statuses[a].as_mut_slice() {
@@ -1224,14 +1295,19 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
                 )
             }),
         };
-        if !fits || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile) {
+        if !fits
+            || bonus.skill.is_some_and(|s| s != skill)
+            || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile)
+        {
             continue;
         }
-        more += bonus.more.unwrap_or(0.0);
+        // `stacks`: each stack adds, and the cast takes them all.
+        let n = if bonus.stacks { st.stacks } else { 1 };
+        more += bonus.more.unwrap_or(0.0) * f32::from(n);
         crit += bonus.crit.unwrap_or(0.0);
         pierce = pierce.max(bonus.pierce.unwrap_or(0));
         if bonus.consume {
-            st.stacks -= 1;
+            st.stacks -= n;
             if st.stacks == 0 {
                 st.left = 0.0;
             }
@@ -1262,6 +1338,26 @@ pub(crate) fn ready(w: &mut ZoneWorld, a: usize, skill: SkillId, params: &Compil
     let ord = usize::from(w.skills.ordinal[skill.index()]);
     let c = &mut w.skills.avatars[a].cooldowns[ord];
     *c = (*c).min(spare);
+}
+
+/// `seconds` come off the cooldowns of the skills on avatar `a`'s bar that `which` picks.
+pub(crate) fn cut_cooldowns(
+    w: &mut ZoneWorld,
+    a: usize,
+    seconds: f32,
+    which: impl Fn(&SkillDef, &CompiledParams) -> bool,
+) {
+    let by = short_ticks(w, seconds);
+    for slot in 1..w.avatars.sheet[a].bar.len() {
+        let Some((skill, def, params)) = skill_in_slot(w, a, slot as u8) else {
+            continue;
+        };
+        if which(def, &params) {
+            let ord = usize::from(w.skills.ordinal[skill.index()]);
+            let c = &mut w.skills.avatars[a].cooldowns[ord];
+            *c = c.saturating_sub(by);
+        }
+    }
 }
 
 /// `slowEvery`: only every that many casts of the skill slow (Pommel Check).
@@ -1367,6 +1463,17 @@ fn cast(
     if def.behavior == Behavior::Dash && params.get(k.rollback).is_some_and(|v| v > 0.0) {
         aim = behaviors::rollback_aim(w, a, &params, &k, aim);
     }
+    // A dash to a rod with none within reach is not cast.
+    if def.behavior == Behavior::Dash && params.get(k.to_rod).is_some_and(|v| v > 0.0) {
+        let Some(to) = rods::dash_aim(w, a, def, &params, aim) else {
+            return false;
+        };
+        aim = to;
+    }
+    // `rodBring`: the dash goes away from the aim.
+    if def.behavior == Behavior::Dash && params.get(k.rod_bring).is_some_and(|v| v > 0.0) {
+        aim = rods::away(w, a, &params, aim);
+    }
     // A swap with nobody to trade with is not cast: it costs and cools down nothing.
     let mut partner = Partner::None;
     if def.behavior == Behavior::Swap {
@@ -1382,10 +1489,12 @@ fn cast(
         return false;
     }
     // A reading with nothing written is not cast either.
-    if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
+    if glyphs::only_reads(def, &params, &k)
+        && !glyphs::has_glyphs_in(w, a, params.get(k.read_reach).unwrap_or(0.0))
+    {
         return false;
     }
-    if cleanse {
+    if cleanse && params.get(k.least_life).unwrap_or(0.0) <= 0.0 {
         status::cleanse_avatar(w, a);
     }
     // Another skill ends a brace, with its shove.
@@ -1425,7 +1534,7 @@ fn cast(
         let c = &mut w.skills.avatars[a].cooldowns[ord];
         *c = c.saturating_add(add);
     }
-    let (more, crit, pierce) = cast_bonus(w, a, def);
+    let (more, crit, pierce) = cast_bonus(w, a, skill, def);
     let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
@@ -1467,6 +1576,7 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
+    run_cast::start(w, a, def, dur, hit_at);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -1541,6 +1651,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     };
     let (dx, dz) = (motion.dir_x, motion.dir_z);
     soak::release(w, a);
+    run_cast::stop(w, a);
     w.avatars.act[a].cast = None;
     let s = &mut w.skills.avatars[a];
     s.winding = None;
