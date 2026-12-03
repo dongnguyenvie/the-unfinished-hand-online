@@ -500,7 +500,8 @@ impl OwnPredictor {
                 self.off[1] += ez;
             }
         } else {
-            // Keep what the server set (held, slowed, the cooldown), not the position or the roll.
+            // Keep what the server set (held, slowed, the cooldown, the facing), not the position or
+            // the roll.
             let own = &mut self.body;
             own.mv.held = b.mv.held;
             own.mv.slow = b.mv.slow;
@@ -509,6 +510,8 @@ impl OwnPredictor {
             own.ready = b.ready;
             own.held_by_dash = b.held_by_dash;
             if !rolling {
+                // A cast or a target in reach turns the hero on the server alone.
+                own.mv.yaw = b.mv.yaw;
                 own.mv.x -= ex * DRIFT;
                 own.mv.z -= ez * DRIFT;
             }
