@@ -673,7 +673,8 @@ fn a_dialogue_may_start_another_that_does_not_lead_back() {
 // ---------------------------------------------------------------------------------------------
 // Class branches (docs/content/class-branches.md)
 
-/// The files the branches of a class are written in, as shipped (the Warden's three).
+/// The files the branches of a class are written in, as shipped (three of the Warden's and three of
+/// the Emberwright's).
 fn branched(s: &Sources) -> BTreeMap<&'static str, Value> {
     [
         "skills.json",
@@ -699,7 +700,7 @@ fn a_class_with_three_branches_compiles_and_broken_ones_are_refused() {
     };
     let content = rb_sim_content::Content::decode(&compile(&good).unwrap()).unwrap();
     let db = &content.db;
-    assert_eq!(db.branches.len(), 3);
+    assert_eq!(db.branches.len(), 6);
     let bash = db.skills.get(db.skills.find("bash").unwrap()).unwrap();
     assert_eq!(bash.branch.map(|b| b.index()), db.branches.find("wall"));
 

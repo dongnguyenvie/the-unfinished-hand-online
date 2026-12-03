@@ -69,6 +69,9 @@ const PRESETS: &[&str] = &[
     "warden-wall",
     "warden-ledger",
     "warden-cinder",
+    "emberwright-kiln",
+    "emberwright-frost",
+    "emberwright-storm",
     "tamer-pack",
     "tamer-beast",
     "tamer-lash",
@@ -416,9 +419,10 @@ fn preset_ops(name: &str) -> Option<Vec<Value>> {
             gear(&mut v, 30, 3);
             v.push(json!({"op": "setGold", "gold": 5000}));
         }
-        // A build is the same hero with a finished tree on it (`BUILDS` in the sim's debug kit).
-        "lvl60-tier3" | "warden-wall" | "warden-ledger" | "warden-cinder" | "tamer-pack"
-        | "tamer-beast" | "tamer-lash" => {
+        // The others are the same hero with a finished build on it (`BUILDS` in the sim's debug kit).
+        "lvl60-tier3" | "warden-wall" | "warden-ledger" | "warden-cinder" | "emberwright-kiln"
+        | "emberwright-frost" | "emberwright-storm" | "tamer-pack" | "tamer-beast"
+        | "tamer-lash" => {
             v.push(json!({"op": "setLevel", "level": 60}));
             ch1(&mut v);
             for f in ["chapter_2", "chapter_3"] {

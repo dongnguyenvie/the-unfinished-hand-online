@@ -2591,7 +2591,7 @@ zone, lawful, reason) through the save job (§4.4).
 ### 15.13 Player riders (issue 403)
 
 A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
-the shipped skills the Warden's and some of the Tamer's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+the shipped skills the Warden's, the Emberwright's and some of the Tamer's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|

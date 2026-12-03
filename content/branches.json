@@ -80,6 +80,103 @@
     ]
   },
   {
+    "id": "kiln",
+    "class": "emberwright",
+    "basic": "cinderling",
+    "first": "flamewreath",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "overheat_hold": {
+          "end_at_hp": 0.3,
+          "burn_step": 0.01,
+          "heal_less": 0.5
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      }
+    ]
+  },
+  {
+    "id": "frost_ink",
+    "class": "emberwright",
+    "basic": "frostshard",
+    "first": "icelance",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 5,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      },
+      {
+        "vent_boost": {
+          "per_point": 0.01,
+          "max": 0.4
+        }
+      }
+    ]
+  },
+  {
+    "id": "storm_nib",
+    "class": "emberwright",
+    "basic": "spark",
+    "first": "chainlightning",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      }
+    ]
+  },
+  {
     "id": "pack",
     "class": "tamer",
     "basic": "lash",

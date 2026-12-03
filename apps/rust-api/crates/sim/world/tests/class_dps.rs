@@ -27,7 +27,8 @@ use std::fmt::Write as _;
 mod class_plans;
 
 use class_plans::{
-    Foe, Mind, PLANS, Plan, class_id, db, join, open_ground, pick, skill_id, terrain, wants_summon,
+    Foe, Mind, PLANS, Plan, check_bar, class_id, db, join, open_ground, pick, skill_id, terrain,
+    wants_summon,
 };
 use rb_sim_content::common::MonsterRank;
 use rb_sim_content::ids::MonsterId;
@@ -126,6 +127,7 @@ fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
     let a = join(&mut w, plan, level, seed, x, z);
     let ai = usize::from(a);
+    check_bar(&w, a, plan);
     sketch_companions(&mut w, plan, a);
     let cragling = MonsterId(db().monsters.find("cragling").unwrap() as u16);
 

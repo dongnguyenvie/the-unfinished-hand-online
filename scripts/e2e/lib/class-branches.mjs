@@ -1,20 +1,17 @@
 // A class's three branches, played (docs/content/class-branches.md): the choice at level 15, each branch chosen by
-// clicks with its six slots filled and its skills used on monsters, the change at the sage (free, then paid), an
-// ultimate at level 30, two skills borrowed from a second branch and a third refused, a reload, and the debug kit's
-// level 60 heroes. The class's own names are the `spec` a flow gives (flows/warden-branches.mjs, tamer-branches.mjs).
+// clicks with its six slots filled and every skill of it used on monsters, the change at the sage (free, then paid), two
+// skills borrowed from a second branch and a third refused, a reload, and the debug kit's level 60 heroes. The class is
+// a parameter: flows/<class>-branches.mjs gives its rows.
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { audio, clear, spawn } from './audio.mjs';
 import { stores, untilTrue } from './page.mjs';
-import { ROOT, sleep } from './stack.mjs';
+import { sleep } from './stack.mjs';
 
 const T = (id) => `[data-testid=${id}]`;
 const PHONE = { width: 844, height: 390, touch: true, dpr: 2 };
-
-/** The row of a branch in `content/branches.json`: what the client's `main` and `second` hold. */
-const row = (key) =>
-  JSON.parse(readFileSync(join(ROOT, 'content/branches.json'), 'utf8')).findIndex((b) => b.id === key);
+/** The branches' keys by row, as the web holds a choice. */
+const ROWS = JSON.parse(readFileSync(new URL('../../../content/branches.json', import.meta.url))).map((r) => r.id);
 
 const state = (p) =>
   stores(p, (s) => ({ bar: [...s.economy.bar.value], ...s.economy.branches.value, gold: s.economy.gold.value }));
@@ -22,20 +19,28 @@ const titles = async (p) => (await p.snap()).hud.slots.slice(0, 6).map((s) => s.
 const points = async (p) => Number(await p.page.locator(T('skill-points')).getAttribute('data-left'));
 
 /**
- * `spec`: `hero` (name), `cls`, `branches` (three, in the order they are chosen: `key`, `name`, `basic`, `learn` and
- * `place` for the bar, `cast` by content key and bar title, `look` a node to picture), `needs` (a bar title: the titles
- * used before it), `late` (level 30, the last branch chosen), `back` (a change that costs gold, `branch` an index),
- * `borrow` (from `from`, an index: `learn`, two to `take`, a `third` refused, `cast`), `presets` ([preset, branch
- * index]) and, optionally, `phone` ([preset, label, bar slots]).
+ * The flow of one class.
+ *
+ * - `branches`: its three, in the order of content/branches.json. Each: `name`, `basic`, `learn` (the points a level 15
+ *   hero puts in, in an order the tree's gates allow), `bar` (the six names to seat; left out when learning fills the bar
+ *   as wanted) or `place` (`[name, slot]` for the ones that need seating), `cast` (content keys, by name on the bar) and,
+ *   optionally, `before` (a step of the class's own, run before its skills are used; it returns what it did).
+ * - `prep`: for a skill key that needs another cast first (a dash to a mark), that skill's name on the bar.
+ * - `showcase`: a skill of the first branch whose tree card is shot.
+ * - `ultimate`: at level 30 on the third branch: `learn`, `name`, `key` (put on `slot`, 1 without one).
+ * - `repick`: at level 30 back to the second branch for gold: `learn`, `name`, `key` (put on `slot`).
+ * - `borrow`: from the first branch, `take` (`[name, key, slot]`, two of them) and the `third` that is refused.
+ * - `presets`: the debug kit's level 60 heroes, `[preset, branch index]`.
+ * - `phone` (optional): each of those on an 844x390 touch screen in Vietnamese, `[preset, label, bar slots used]`.
  */
-export function classBranches(spec) {
+export function classBranches({ cls, title, branches, prep = {}, showcase, ultimate, repick, borrow, presets, phone }) {
+  const [first, second, third] = branches;
   return {
-    title: spec.title,
+    title,
     async run(c) {
       let a;
       let field;
       const refusals = new Set();
-      const [first, ...rest] = spec.branches;
 
       const card = (name) => a.page.locator(T('branch-card')).filter({ has: a.page.locator(`h3:has-text("${name}")`) });
       const tab = async (name) => {
@@ -65,17 +70,10 @@ export function classBranches(spec) {
           await untilTrue(`a point in ${name}`, async () => (await points(a)) === before - 1, { everyMs: 100 });
         }
       };
-      /** `name` on bar slot `slot`; `onBar` is what that slot then reads. */
       const toBar = async (name, slot) => {
         await tab('tree');
         await pick(name);
         await a.page.locator(`${T('node-detail')} [data-act=bar][data-slot="${slot}"]`).click();
-      };
-      const place = async (rows) => {
-        for (const [name, slot, onBar = name] of rows) {
-          await toBar(name, slot);
-          await untilTrue(`${onBar} on the bar`, async () => (await titles(a))[slot] === onBar);
-        }
       };
       /** A choice on its card, asked again while the last fight still counts (burning foes far away keep it going). */
       const choose = async (name, act) => {
@@ -117,12 +115,6 @@ export function classBranches(spec) {
         await c.debug.ops(a.id, [{ op: 'teleport', x: 90, z: 60 }, { op: 'god', on: true }, { op: 'clearCooldowns' }]);
         await sleep(1500);
       };
-      const slotOf = async (name) => {
-        const bar = await titles(a);
-        const slot = bar.indexOf(name);
-        c.assert(slot >= 0, `${name} is not on the bar: ${bar}`);
-        return slot;
-      };
       /** Uses each skill of `cast` on monsters until the game draws it; the foes are elites, so that they live for it. */
       const fight = async (cast, shot, level) => {
         const done = [];
@@ -132,18 +124,20 @@ export function classBranches(spec) {
           if (near.length < 2) await spawn(c, a, { monster: 'bristlehog', level, rank: 1, count: 3 });
           await c.debug.op(a.id, 'clearCooldowns');
           await clear(a);
-          const slot = await slotOf(name);
-          const before = [];
-          for (const other of spec.needs?.[name] ?? []) before.push(await slotOf(other));
+          const slot = (await titles(a)).indexOf(name);
+          c.assert(slot >= 0, `${name} is not on the bar: ${await titles(a)}`);
           let n = 0;
           await untilTrue(
             `${name} (${key}) to be used`,
             async () => {
               await a.target('bristlehog').catch(() => {});
-              // Two basic blows for each try, for the resource it costs; what it needs first, now and then.
-              const turn = n++ % 3;
-              if (turn === 1 && before.length) await a.cast(before[Math.floor(n / 3) % before.length]);
-              else await a.cast(turn === 2 ? slot : 0);
+              if (prep[key]) {
+                await a.cast((await titles(a)).indexOf(prep[key]));
+                await sleep(900);
+                await c.debug.op(a.id, 'clearCooldowns');
+              }
+              // Two basic blows for each try, for the resource it costs or builds.
+              await a.cast(n++ % 3 === 2 ? slot : 0);
               return (await audio(a)).counts[`skill:${key}`] > 0;
             },
             { timeoutMs: 40_000, everyMs: 450 },
@@ -156,7 +150,14 @@ export function classBranches(spec) {
       };
       const fill = async (b) => {
         for (const [name, ranks] of b.learn) await learn(name, ranks);
-        await place(b.place ?? []);
+        for (let slot = 1; slot < (b.bar?.length ?? 0); slot++) {
+          await toBar(b.bar[slot], slot);
+          await untilTrue(`${b.bar[slot]} on the bar`, async () => (await titles(a))[slot] === b.bar[slot]);
+        }
+        for (const [name, slot] of b.place ?? []) {
+          await toBar(name, slot);
+          await untilTrue(`${name} on the bar`, async () => (await titles(a))[slot] === name);
+        }
         const bar = await untilTrue('six slots filled', async () => {
           const s = await state(a);
           return s.bar.every((id) => id >= 0) ? titles(a) : null;
@@ -164,15 +165,9 @@ export function classBranches(spec) {
         c.assert(bar[0] === b.basic, `the attack slot holds ${bar[0]}`);
         return bar.join(', ');
       };
-      const used = async (b, shot, level) => {
-        await toField();
-        const before = b.before ? await b.before({ c, a, openTree, tab, closePanels, shot }) : '';
-        const done = await fight(b.cast, shot, level);
-        return before ? `${before} · ${done}` : done;
-      };
 
       await c.step('Level 14: the branches can be read, not chosen', async ({ shot }) => {
-        a = await c.newPlayer({ name: spec.hero, cls: spec.cls });
+        a = await c.newPlayer({ name: 'Aria', cls });
         await c.debug.op(a.id, 'setLevel', { level: 14 });
         await a.waitFor('s.hud.level === 14', 15_000);
         await openTree();
@@ -200,15 +195,22 @@ export function classBranches(spec) {
         const text = await choose(first.name, 'main');
         const bar = await fill(first);
         await shot(a, `${first.key}-tree`);
-        await pick(first.look);
-        await shot(a, `${first.key}-node`);
+        await pick(showcase);
+        await shot(a, `${first.key}-card`);
         await closePanels();
         return `${text} · ${bar}`;
       });
 
-      await c.step(`${first.name}: the skills on the bar, used`, async ({ shot }) => used(first, shot, 15));
+      /** The branch's own step, then its skills on monsters. */
+      const play = async (b, shot) => {
+        await toField();
+        const own = b.before ? `${await b.before({ c, a, openTree, tab, closePanels, shot })} · ` : '';
+        return own + (await fight(b.cast, shot, 15));
+      };
 
-      for (const b of rest) {
+      await c.step(`${first.name}: every skill on the bar, used`, async ({ shot }) => play(first, shot));
+
+      for (const b of [second, third]) {
         await c.step(`${b.name}: chosen at the sage, free below level 20, six slots filled`, async ({ shot }) => {
           await openAtSage();
           const { gold } = await state(a);
@@ -219,52 +221,49 @@ export function classBranches(spec) {
           await closePanels();
           return `${text} · ${bar}`;
         });
-        await c.step(`${b.name}: the skills on the bar, used`, async ({ shot }) => used(b, shot, 15));
+        await c.step(`${b.name}: every skill on the bar, used`, async ({ shot }) => play(b, shot));
       }
 
-      await c.step(spec.late.title, async ({ shot }) => {
+      await c.step(`Level 30: ${ultimate.name}, the ultimate of ${third.name}`, async ({ shot }) => {
         await c.debug.op(a.id, 'setLevel', { level: 30 });
         await a.waitFor('s.hud.level === 30', 15_000);
         await openTree();
-        for (const [name, ranks] of spec.late.learn) await learn(name, ranks);
-        await place(spec.late.place);
+        for (const [name, ranks] of ultimate.learn) await learn(name, ranks);
+        const seat = ultimate.slot ?? 1;
+        await toBar(ultimate.name, seat);
+        await untilTrue(`${ultimate.name} on the bar`, async () => (await titles(a))[seat] === ultimate.name);
         await closePanels();
-        await toField();
-        return fight(spec.late.cast, shot, 30);
+        return fight({ [ultimate.key]: ultimate.name }, shot, 30);
       });
 
-      await c.step(spec.back.title, async ({ shot }) => {
+      await c.step(`Back to ${second.name} at the sage, now at a price; ${repick.name}`, async ({ shot }) => {
         await c.debug.op(a.id, 'setGold', { gold: 1000 });
         await openAtSage();
-        const text = await choose(spec.branches[spec.back.branch].name, 'main');
+        const text = await choose(second.name, 'main');
         const { gold } = await state(a);
         c.assert(gold < 1000, 'the change was free');
-        for (const [name, ranks] of spec.back.learn) await learn(name, ranks);
-        await place(spec.back.place ?? []);
+        for (const [name, ranks] of repick.learn) await learn(name, ranks);
+        if (repick.slot !== undefined) {
+          await toBar(repick.name, repick.slot);
+          await untilTrue(`${repick.name} on the bar`, async () => (await titles(a))[repick.slot] === repick.name);
+        }
         await closePanels();
         await toField();
-        const done = await fight(spec.back.cast, shot, 30);
-        return `${text} · ${1000 - gold} gold · ${done}${refusals.size ? ` · asked again after: ${[...refusals]}` : ''}`;
+        const used = await fight({ [repick.key]: repick.name }, shot, 30);
+        return `${text} · ${1000 - gold} gold · ${used}${refusals.size ? ` · asked again after: ${[...refusals]}` : ''}`;
       });
 
-      const lender = spec.branches[spec.borrow.from];
-      await c.step(`Two skills borrowed from ${lender.name}; a third is refused`, async ({ shot }) => {
+      await c.step(`Two skills borrowed from ${first.name}; a third is refused`, async ({ shot }) => {
         await openTree();
-        const text = await choose(lender.name, 'second');
-        for (const [name, ranks] of spec.borrow.learn) await learn(name, ranks);
-        const lent = [...spec.borrow.take, spec.borrow.third];
-        /** A slot past the attack that holds none of the lent skills nor one the flow keeps. */
-        const spare = async () => {
-          const bar = await titles(a);
-          const empty = bar.findIndex((t, i) => i > 0 && !t);
-          if (empty > 0) return empty;
-          return bar.findIndex((t, i) => i > 0 && !lent.includes(t) && !(spec.borrow.keep ?? []).includes(t));
-        };
-        for (const name of spec.borrow.take) {
-          if (!(await titles(a)).includes(name)) await place([[name, await spare()]]);
+        const text = await choose(first.name, 'second');
+        for (const [name] of borrow.take) await learn(name, 1);
+        await learn(borrow.third, 1);
+        for (const [name, , slot] of borrow.take) {
+          await toBar(name, slot);
+          await untilTrue(`${name} on the bar`, async () => (await titles(a))[slot] === name);
         }
         const before = (await state(a)).bar;
-        await toBar(spec.borrow.third, await spare());
+        await toBar(borrow.third, borrow.thirdSlot);
         const toast = await untilTrue(
           'the refusal',
           async () => {
@@ -278,7 +277,7 @@ export function classBranches(spec) {
         const after = (await state(a)).bar;
         c.assert(JSON.stringify(after) === JSON.stringify(before), `a third borrowed skill got on the bar: ${after}`);
         await closePanels();
-        await fight(spec.borrow.cast, shot, 30);
+        await fight(Object.fromEntries(borrow.take.map(([name, key]) => [key, name])), shot, 30);
         return `${text} · refused: ${toast.title} ${toast.sub ?? ''} · ${(await titles(a)).join(', ')}`;
       });
 
@@ -304,15 +303,14 @@ export function classBranches(spec) {
 
       await c.step('The debug presets: a level 60 hero of each branch', async ({ shot }) => {
         const out = [];
-        for (const [preset, index] of spec.presets) {
-          const branch = spec.branches[index];
+        for (const [preset, main] of presets) {
           await c.applyPreset(a, preset);
           await untilTrue(`${preset}`, async () => {
             const s = await state(a);
-            return s.main === row(branch.key) && s.bar.every((id) => id >= 0);
+            return s.main === ROWS.indexOf(branches[main].key) && s.bar.every((id) => id >= 0);
           });
           const bar = await titles(a);
-          c.assert(bar[0] === branch.basic, `${preset}: ${bar}`);
+          c.assert(bar[0] === branches[main].basic, `${preset}: ${bar}`);
           await openTree();
           await tab('tree');
           c.assert((await points(a)) === 0, `${preset}: ${await points(a)} points left`);
@@ -323,17 +321,10 @@ export function classBranches(spec) {
         return out.join(' · ');
       });
 
-      if (!spec.phone) return;
+      if (!phone) return;
       await c.step('On a phone held sideways, in Vietnamese: each level 60 hero at work', async ({ shot }) => {
-        const p = await c.newPlayer({
-          name: `${spec.hero}Ph`,
-          cls: spec.cls,
-          locale: 'vi',
-          screen: PHONE,
-          query: '&touch=1',
-        });
-        const out = [];
-        for (const [preset, label, slots] of spec.phone) {
+        const p = await c.newPlayer({ name: 'Phone', cls, locale: 'vi', screen: PHONE, query: '&touch=1' });
+        for (const [preset, label, slots] of phone) {
           await c.applyPreset(p, preset);
           await c.debug.ops(p.id, [
             { op: 'teleport', x: 90, z: 60 },
@@ -351,9 +342,8 @@ export function classBranches(spec) {
             await shot(p, `phone-${label}-${slot}`);
             await sleep(600);
           }
-          out.push(preset);
         }
-        return out.join(', ');
+        return phone.map(([preset]) => preset).join(', ');
       });
     },
   };

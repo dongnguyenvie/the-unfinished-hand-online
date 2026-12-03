@@ -121,7 +121,7 @@ A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`
 ### Class branches
 
 `branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
-rows there works without any of this; the Warden and the Tamer have them, the other classes do not.
+rows there works without any of this; the Warden, the Emberwright and the Tamer have them, the other classes do not.
 
 ```json
 {
@@ -334,6 +334,26 @@ Iron), `soldiersHold` (sketch soldiers do not fade with time while above 0), `ne
 and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`; branch `rules` also
 accept `reserve_trap`, `reserve_soldier`, `overheat_hold`, `never_overheat` and `vent_boost`.
 
+**The Emberwright's hooks** (issue #403, [mmo.md §15.15](../docs/specs/mmo.md)).
+
+| On                    | Parameter                                      | Meaning                                                                                                                      |
+| --------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| any hit               | `consumeChill`, `consumeFreeze`                | it takes the Chill and Freeze off its foe, and is that much harder on a Chilled, or Frozen, one                              |
+|                       | `moreVsSlowed`                                 | damage more on a Slowed or Chilled foe, read before anything is eaten                                                        |
+|                       | `healPerEat`, `thawReady`                      | share of max life healed for a foe eaten; on a Freeze eaten the fire core skills on the bar are ready, once in `thawReady` s |
+| a missile             | `frozenSplit`                                  | 1: passing through a Frozen foe it sends two more to the sides                                                               |
+| a `blast`             | `atFeet`, `hotAround`                          | 1: under the caster; while Overheated the circles stand this far around the caster                                           |
+|                       | `onAim`, `repeatMult`                          | with `onFoes`: the foes nearest the aim, within `scatter` of it; a circle past their number is this share                    |
+| a `barrier`           | `barrierPerHeld`, `barrierAt`, `barrierAtMore` | more share for each point of resource held; holding `barrierAt`, that much more                                              |
+| a bursting Barrier    | `breakExpire`, `breakRefundAt`, `breakRefund`  | 1: it bursts when it runs out too; a burst that finds that many foes gives that share of the cooldown back                   |
+| beside `spendBarrier` | `spendBarrierMax`                              | the most it adds                                                                                                             |
+| a rod's `place`       | `rodCrit`, `rodCritReach`                      | crit chance while the caster stands that near the rod                                                                        |
+| any cast              | `heatAt`, `heatMore`                           | damage more for a cast made holding that much resource                                                                       |
+| a cooldown            | `hotTick`                                      | while Overheated it runs that many ticks more a tick                                                                         |
+
+The stat `decayWait` makes a `decay` rule wait longer. A beam of a `players` row strikes players (a `beam` that only lays
+lines reaches them by its lines). A dash with fire across an own Frost line (`ownCross`) counts as one change of element.
+
 **Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
 just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),
 and faces its aim. On a skill it is a number: `"cast_run": 0.85`. On a status it is `"cast_run": { "share": 1, "tag": "ranged" }`: whoever
@@ -451,6 +471,7 @@ metre walked (not dashed, leapt or ridden), at most `max_per_s` a second; `on_op
 | Mechanic          | Parameter                                     | Meaning                                                                                                                                      |
 | ----------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Standing          | `stillFor`, `stillMore`, `stillLess`          | a cast after that long without moving deals `stillMore` more, any other `stillLess` less                                                     |
+|                   | `stillRod`                                    | with `stillFor`: within that of an own rod the cast counts as standing still                                                                 |
 | Loaded shot       | `loadRun`                                     | metres walked without being hit that load a shot; it waits until a skill with the param fires it, Steady. Steady's resource line is then off |
 | Returning missile | `returnAfter`                                 | a `projectile` goes through all, waits at its far end, and that long after it left flies to where the caster is                              |
 |                   | `returns`                                     | it does so that many times, `returnAfter` apart                                                                                              |

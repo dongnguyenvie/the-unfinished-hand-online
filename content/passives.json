@@ -1102,6 +1102,58 @@
     "icon": "snow"
   },
   {
+    "id": "storm_circuit",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "set_nib",
+          "key": "rodCrit",
+          "op": "set",
+          "value": 0.05
+        }
+      },
+      {
+        "param": {
+          "skill": "set_nib",
+          "key": "rodCritReach",
+          "op": "set",
+          "value": 6
+        }
+      }
+    ],
+    "icon": "spark"
+  },
+  {
+    "id": "storm_ink",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "ruled_bolt",
+          "key": "heatAt",
+          "op": "set",
+          "value": 60
+        }
+      },
+      {
+        "param": {
+          "skill": "ruled_bolt",
+          "key": "heatMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "penknife"
+  },
+  {
     "id": "umbral",
     "class": "strider",
     "cluster": "core",
@@ -1310,5 +1362,82 @@
       }
     ],
     "icon": "asterisk"
+  },
+  {
+    "id": "kiln_draft",
+    "class": "emberwright",
+    "branch": "kiln",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.08,
+          "when": "resource_full"
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "kiln_ash",
+    "class": "emberwright",
+    "branch": "kiln",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "barrierAt",
+          "op": "set",
+          "value": 80
+        }
+      },
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "barrierAtMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "frost_pendulum",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "decayWait",
+          "value": 2
+        }
+      }
+    ],
+    "icon": "hourglass"
+  },
+  {
+    "id": "frost_shard_edge",
+    "class": "emberwright",
+    "branch": "frost_ink",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "hammer_tap",
+          "key": "moreVsSlowed",
+          "op": "set",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "snow"
   }
 ]

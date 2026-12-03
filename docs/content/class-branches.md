@@ -4,10 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built") and the **Warden** and the **Tamer** have their
-three branches in the game ("The Warden as built", "The Tamer as built"). The other classes have none yet:
-[classes.md](classes.md) is how they play today. Every number in their sections is a first guess, until `class_dps` has a
-rotation for each branch; the Warden's and the Tamer's are in [balance.md](balance.md).
+**State:** the branch layer is built (below, "The branch layer as built") and the **Warden**, the **Emberwright** and the
+**Tamer** have their three branches in the game ("The Warden as built", "The Emberwright as built", "The Tamer as built").
+The other classes have none yet: [classes.md](classes.md) is how they play today. Every number in their sections is a first
+guess, until `class_dps` has a rotation for each branch; the built classes' are in [balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -263,6 +263,37 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Weakness:** set-up time; a foe that gets off the line.
 
 **Skills:** 17 old, none cut, 6 new = 23. **Keys:** `overflow` merges into Living Storm.
+
+### The Emberwright as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Flame Wreath, Ice Lance and Chain Lightning.
+- **Spark** is in the trunk and is the Storm-Nib's basic, so its 5 Heat is for the whole class, not that branch alone.
+- **Beats:** Frost Shard and Gale Step never count as a beat for Permafrost. A fire Gale Step across an own Frost Rule counts
+  one change of element, and stops one short of the Freeze.
+- **Permafrost:** the third change Freezes what that cast hits for 2 s (bosses 0.7 s); players are not Frozen.
+- **Vent:** the Frost-Ink's bonus for vented Heat goes to the next cast of another element.
+- **Cinderling:** each ember passes through one foe. Wide Spark is six embers in a half circle; Single Coal does not pass
+  through.
+- **Hammer-Tap** is a wide sweep for up to 6 foes, not a narrow blow on 5: with a narrow arc the branch fell under the band
+  against packs. Line-Break strikes beside Frost Rules up to 12 m away. A Frozen foe it eats (Clean Break) readies every fire
+  core skill on the bar.
+- **Quench** (Ice Lance) takes 1.5 s off every fire skill that is not an ultimate, and a lance after frost deals 30 % less.
+  **Rime Beam** slows by 30 % along its cold line.
+- **Frost Rule:** Snap Frost Stuns players for at most 0.6 s. **Rime Edge** (Frost Shard's passive line) counts a Slowed foe
+  as well as a Chilled one.
+- **Storm-Nib:** Living Storm took in the old key `overflow`. Anchor Pin makes Ruled Bolt count as standing still within
+  3 m of a nib.
+- **Players:** the skills of the branches and of the trunk reach players, beams and bursting barriers included, except Chain
+  Lightning (a chain jumps between monsters only) and Cauterize. One blow of such a skill takes at most 40 % of a player's
+  life ([mmo.md §15.13](../specs/mmo.md)).
+- **Passives:** two small new ones a branch. Kiln: Kiln Draft, Thick Ash. Frost-Ink: Pendulum, Rime Edge. Storm-Nib: Rod
+  Resonance, Grounded Nib.
+- **Balance** moved several first guesses, Flame Wreath's coefficient most (1.1 to 0.4): see [balance.md](balance.md).
+- **Old saves:** the Emberwright's tree version is 7, as the Warden's.
+- **Not drawn yet:** nibs and Frost Rules are drawn as the fire lines of the branch layer; the new skills use existing icons,
+  effects and sounds.
 
 ## Strider — Du Hiệp (Breath / Hơi Sức)
 
@@ -568,5 +599,5 @@ Tamer uses both. The soldier formations came separately. The others come with th
 **Already there, no new mechanic:** `mirage`, Tandem, `spread`, exclusive ultimates, free casts, element conversion, `charges`, `drag`, `rewind`.
 
 The class DPS test (`class_dps`) and the table of fights between players (`class_pvp`) play one rotation for each branch of the
-Warden and the Tamer, and one for each other class ([balance.md](balance.md)). A class that gets its branches adds its three to
+Warden, the Emberwright and the Tamer, and one for each other class ([balance.md](balance.md)). A class that gets its branches adds its three to
 `tests/class_plans/mod.rs`.

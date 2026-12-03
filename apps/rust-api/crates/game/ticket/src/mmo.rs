@@ -963,9 +963,9 @@ pub struct TallyDto {
 /// other class is touched. Up to 6 the number was one for all classes: the kits of #260 to #265.
 pub fn tree_version(class: &str) -> u16 {
     match class {
-        "emberwright" | "strider" | "glossator" | "cyborg" => 6,
+        "strider" | "glossator" | "cyborg" => 6,
         // Their three branches (issue #403).
-        "warden" | "tamer" => 7,
+        "warden" | "emberwright" | "tamer" => 7,
         _ => 0,
     }
 }

@@ -1,17 +1,14 @@
-// The Warden's three branches, played: lib/class-branches.mjs has the steps.
+// The Warden's three branches, played: lib/class-branches.mjs with the Warden's rows.
 import { classBranches } from '../lib/class-branches.mjs';
 
 export default classBranches({
-  title: "The Warden's branches: chosen, played, changed, borrowed from and kept over a reload.",
-  hero: 'Aria',
   cls: 'warden',
+  title: "The Warden's branches: chosen, played, changed, borrowed from and kept over a reload.",
   branches: [
     {
       key: 'wall',
       name: 'The Wall',
       basic: 'Shield Bash',
-      look: 'Keep the Door',
-      /** The points a level 15 hero puts in, in an order the tree's gates allow. */
       learn: [
         ['Shield Bash', 4],
         ['Shield Wall', 1],
@@ -19,7 +16,6 @@ export default classBranches({
         ['Rallying Cry', 1],
         ['Earthsplitter', 1],
       ],
-      /** Content keys, by name on the bar. */
       cast: {
         bash: 'Shield Bash',
         rally: 'Rallying Cry',
@@ -61,18 +57,16 @@ export default classBranches({
       },
     },
   ],
-  late: {
-    title: 'Level 30: Avalanche, the ultimate of the Cinder Oath',
+  showcase: 'Keep the Door',
+  ultimate: {
     learn: [
       ['Pyre Line', 3],
       ['Avalanche', 1],
     ],
-    place: [['Avalanche', 1]],
-    cast: { avalanche: 'Avalanche' },
+    name: 'Avalanche',
+    key: 'avalanche',
   },
-  back: {
-    title: 'Back to the Debt Ledger at the sage, now at a price; Page-Ripper',
-    branch: 1,
+  repick: {
     learn: [
       ['Write It Down', 4],
       ['Reaping', 3],
@@ -80,19 +74,16 @@ export default classBranches({
       ['Call It In', 3],
       ['Page-Ripper', 1],
     ],
-    cast: { page_ripper: 'Page-Ripper' },
+    name: 'Page-Ripper',
+    key: 'page_ripper',
   },
   borrow: {
-    from: 0,
-    learn: [
-      ['Shield Wall', 1],
-      ['Earthsplitter', 1],
-      ['Keep the Door', 1],
+    take: [
+      ['Shield Wall', 'shieldwall', 1],
+      ['Earthsplitter', 'earthsplitter', 3],
     ],
-    take: ['Shield Wall', 'Earthsplitter'],
     third: 'Keep the Door',
-    keep: ['Page-Ripper'],
-    cast: { shieldwall: 'Shield Wall', earthsplitter: 'Earthsplitter' },
+    thirdSlot: 4,
   },
   presets: [
     ['warden-wall', 0],

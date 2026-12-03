@@ -211,7 +211,7 @@ export const en = {
   },
   classes: {
     title: 'The six classes',
-    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 22 skills on its skill tree, of which six go on your keys.',
+    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 23 skills on its skill tree, of which six go on your keys.',
     role: 'Role',
     resource: 'Resource',
     primary: 'Main attribute',
