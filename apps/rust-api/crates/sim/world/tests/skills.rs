@@ -732,13 +732,14 @@ fn strider_longdraw_looses_one_late_arrow() {
 }
 
 #[test]
-fn strider_smokepouch_stuns_and_hastens() {
+fn strider_smokepouch_stuns_and_gives_breath_back() {
     let mut t = Arena::new("smokepouch");
     let m = t.foe(2.0, 0.0);
     t.cast(None, 1.0, 0.0);
     assert!(t.w.skills().traps().is_empty());
     assert!(t.sees(m, "stun", 1.0));
-    assert!(t.me("haste"));
+    // The Haste is the enhancement's now.
+    assert!(!t.me("haste"));
 }
 
 #[test]
@@ -1211,29 +1212,30 @@ fn strider_thornshot_poisons() {
 }
 
 #[test]
-fn strider_venomburst_bursts_into_a_cloud() {
+fn strider_venomburst_bursts_where_aimed_and_leaves_no_cloud() {
     let mut t = Arena::new("venomburst");
     let m = t.foe(8.0, 0.0);
-    t.cast(None, 8.0, 0.0);
-    assert!(t.sees(m, "poison", 1.5));
-    assert_eq!(t.w.skills().areas().len(), 1);
+    let log = t.cast_and_run(None, 8.0, 0.0, 1.0);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert!(t.w.skills().areas().is_empty());
 }
 
 #[test]
-fn strider_shadowfang_lunges_with_three_cuts() {
+fn strider_shadowfang_spreads_its_three_cuts_over_foes_that_are_not_open() {
     let mut t = Arena::new("shadowfang");
-    let m = t.foe(2.0, 0.0);
-    let log = t.cast_and_run(Some(m), 2.0, 0.0, 0.9);
-    assert!(log.hits_on(m) >= 3, "{log:?}");
+    let near = [t.foe(1.6, 0.0), t.foe(1.6, 0.8), t.foe(1.6, -0.8)];
+    let log = t.cast_and_run(Some(near[0]), 1.6, 0.0, 0.5);
+    let cuts: u32 = near.iter().map(|&m| log.hits_on(m)).sum();
+    assert_eq!(cuts, 3, "{log:?}");
 }
 
 #[test]
-fn strider_grapple_swings_in_and_exposes() {
+fn strider_grapple_lands_past_its_foe() {
     let mut t = Arena::new("grapple");
-    let m = t.foe(8.0, 0.0);
-    let (log, seen) = cast_watching(&mut t, m, 8.0, &["vulnerable"]);
-    assert!(log.hits_on(m) >= 1 && seen[0], "{log:?}");
-    assert!(t.moved() > 5.0, "moved {}", t.moved());
+    let m = t.foe(6.0, 0.0);
+    let log = t.cast_and_run(Some(m), 6.0, 0.0, 0.9);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert!(t.moved() > 6.5, "moved {}", t.moved());
 }
 
 #[test]
@@ -1691,6 +1693,45 @@ fn tamer_great_sketch_boosts_the_first_companion_only() {
     let o = t.w.pet_owner(t.a).unwrap();
     assert!(o.solo.more >= 1.0, "{:?}", o.solo);
     assert_eq!(o.boost.more, 0.0);
+}
+
+#[test]
+fn strider_thread_through_dashes_past_its_foe() {
+    let mut t = Arena::new("thread_through");
+    let m = t.foe(2.0, 0.0);
+    let log = t.cast_and_run(Some(m), 2.0, 0.0, 0.5);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert!(t.moved() > 3.0, "moved {}", t.moved());
+}
+
+#[test]
+fn strider_folded_arrow_goes_out_and_comes_back() {
+    let mut t = Arena::new("folded_arrow");
+    let m = t.foe(5.0, 0.0);
+    let log = t.cast_and_run(None, 5.0, 0.0, 2.5);
+    assert_eq!(log.hits_on(m), 2, "{log:?}");
+}
+
+#[test]
+fn strider_run_wind_holds_its_caster() {
+    let mut t = Arena::new("run_wind");
+    t.cast_and_run(None, 0.0, 0.0, 0.4);
+    assert!(t.me("runwind"));
+}
+
+#[test]
+fn strider_trip_cord_runs_from_its_foe_to_the_feet() {
+    let mut t = Arena::new("trip_cord");
+    let m = t.foe(8.0, 0.0);
+    t.cast_and_run(Some(m), 8.0, 0.0, 0.5);
+    assert_eq!(t.w.placed(t.a).count(), 1);
+}
+
+#[test]
+fn strider_dead_end_is_cast_on_its_own_and_cools_down() {
+    let mut t = Arena::new("dead_end");
+    t.cast_and_run(None, 0.0, 0.0, 0.6);
+    assert!(t.cooldown("dead_end") > 40.0);
 }
 
 #[test]

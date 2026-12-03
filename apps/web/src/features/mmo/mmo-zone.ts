@@ -51,11 +51,24 @@ import { t } from '../../shared/i18n';
 import { zonePrefix } from '../../shared/audio';
 import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
 import { ticketBytes, ZONE_MODE_HZ } from './zone-ticket';
-import { hud, quant, showToast, SLOT_COUNT, type SlotDef } from '../world/hud-store';
+import { hud, quant, showToast, SLOT_COUNT, SLOT_TAG_NONE, type SlotDef, type SlotTag } from '../world/hud-store';
 import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import {
+  barIcon,
+  barName,
+  fanDrain,
+  fanTag,
+  GREAT_SCALE,
+  isFanSkill,
+  isRamSkill,
+  isSketchSkill,
+  ramLane,
+  sketchTag,
+} from './companion-orders';
+import { PET_ENTRIES, PET_STANCE } from './pets';
 import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
@@ -79,7 +92,6 @@ import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
-import { skillIcon } from './skill-icons';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -145,6 +157,10 @@ const worldHour = (ms: number): number => ((ms % WORLD_DAY_MS) * 24) / WORLD_DAY
 const ZFLAG_DEAD = 1 << 0;
 const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
+/** `zflags::GREAT`: a companion that is a great beast (bit 3 is `ELITE`, which only monsters set). */
+const ZFLAG_GREAT = ZFLAG_ELITE;
+/** A ram's lane is told at least this long before the charge (s): a quick cast must still be seen. */
+const RAM_TELL_S = 0.15;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
 const ZFLAG_DASHING = 1 << 11;
@@ -563,6 +579,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // Every monster row's name, built once (a new language reloads the page). The wire names no monster, and several
   // rows share one look, so the name goes by row.
   const monsterNames: string[] = content.MONSTER_KEYS.map((key) => contentText[`monster.${key}.name`] ?? key);
+  const petNames: string[] = content.PET_KEYS.map((key) => contentText[`pet.${key}.name`] ?? key);
   endgame.useText(contentText);
   const N = C.ZONE_INSTANCE_CAP;
   const slots: (PencilEntity | null)[] = new Array(N).fill(null);
@@ -708,6 +725,34 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   view.heldMarks = openings;
   const petsSeen = new PetSightings(slots, slotValues);
   view.fx.casts.companions = petsSeen.collect;
+  const rammer: PencilEntity[] = [];
+  /** A ram (mmo.md §15.17): the lane of the first companion of `actor`, told before it charges and run with it. */
+  const ramTell = (
+    actor: number,
+    skill: number,
+    aimAt: PencilEntity | null,
+    x: number,
+    z: number,
+    windup: number,
+  ): void => {
+    rammer.length = 0;
+    if (petsSeen.collect(actor, rammer, 1) === 0) return;
+    const lane = ramLane(skill);
+    view.fx.warns.rush(
+      view.fx,
+      actor,
+      rammer[0] as PencilEntity,
+      aimAt,
+      x,
+      z,
+      lane.length,
+      lane.half,
+      Math.max(windup, RAM_TELL_S),
+      lane.length / lane.speed,
+      // A rival's ram that may hurt is a warning like any other.
+      actor === ownId || !canHurt(actor),
+    );
+  };
   /** Which avatar slots are the player's party: their casts are drawn in full however far (skill-effects.md §6.3). */
   const partySlots: boolean[] = [];
   const adapter = new PencilRendererAdapter(view, scene);
@@ -809,11 +854,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const sid = barSkills[i] ?? -1;
       if (sid >= 0 && sid < content.SKILL_KEYS.length) {
         const sk = content.SKILL_KEYS[sid]!;
-        const title = contentText[`skill.${sk}.name`] ?? sk;
+        const title = barName(sid, contentText[`skill.${sk}.name`] ?? sk);
         defs.push({
           key: SLOT_KEY_LABELS[i] ?? String(i + 1),
           title,
-          icon: skillIcon(sid),
+          icon: barIcon(sid),
           locked: false,
         });
       } else {
@@ -840,6 +885,30 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.slots.value = defs;
   };
 
+  /** What a closed-in pack drains a second, worked out with the costs. */
+  let fanPerSecond = 0;
+  /** Per roster entry the `PET_KEYS` row of its live companion, -1 for none. */
+  const petsOut = new Int32Array(PET_ENTRIES);
+
+  /** The badges of the companion orders on the bar (mmo.md §15.17): read every frame, written when they change. */
+  const slotTags = (): void => {
+    const pets = opts.pets;
+    for (let i = 0; i < PET_ENTRIES; i++) {
+      const f = pets.frames[i];
+      petsOut[i] = f && f.hp.peek() > 0 && f.back.peek() === 0 ? f.pet.peek() : -1;
+    }
+    const roster = economy.roster.peek();
+    for (let i = 0; i < 6; i++) {
+      const skill = barSkills[i] ?? -1;
+      let tag: SlotTag = SLOT_TAG_NONE;
+      if (skill >= 0 && isFanSkill(skill)) tag = fanTag(pets.stance.peek());
+      else if (skill >= 0 && isSketchSkill(skill)) {
+        tag = sketchTag(skill, roster, petsOut, pets.slots.peek(), pets.great.peek());
+      }
+      (hud.tag[i] as (typeof hud.tag)[number]).value = tag;
+    }
+  };
+
   /** What each skill slot asks of the resource (its cost, or a spender's least) and whether it is there. The costs are worked out again only when the bar or
    *  the tree changes; gear that changes a cost is not counted (the server decides). */
   const slotCosts = (res: number): void => {
@@ -853,6 +922,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const needs = skill < 0 ? null : learnedNeeds(tree, ranks, skill);
         (hud.cost[i] as (typeof hud.cost)[number]).value = needs ? Math.max(needs.cost, needs.min) : 0;
       }
+      fanPerSecond = fanDrain(tree, ranks, barSkills);
     }
     for (let i = 0; i < 6; i++) {
       // The shown resource is rounded: within half a point the server decides.
@@ -928,6 +998,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     buildHotbar();
     economy.setOwner(level, xp, barSkills);
     slotCosts(res);
+    opts.pets.hold.value =
+      opts.pets.stance.peek() === PET_STANCE.close && fanPerSecond > 0 ? Math.ceil(res / fanPerSecond) : 0;
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
     openings.owner(w);
@@ -1066,6 +1138,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
+          if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
       } else if (kind === ZEV_PLACED) {
         branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
@@ -2117,6 +2190,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.flash = Math.max(0, e.flash - dt * 5);
       e.dead = (zflags & ZFLAG_DEAD) !== 0;
       e.ghost = slot === ownId;
+      if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) {
+        // A great beast is drawn as large as it stands, with its name and life over it (mmo.md §15.17).
+        const great = (zflags & ZFLAG_GREAT) !== 0;
+        e.scale = (content.PET_LOOK[archDef]?.[0] ?? 1) * (great ? (GREAT_SCALE[archDef] ?? 1) : 1);
+        if (great) avatarPlates.showBeast(slot, e, petNames[archDef] ?? '', hpFrac, scene.player.x, scene.player.z);
+      }
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
         // Only the owner knows its nemesis (§14.10): the owner words name its wire id, the minimap rings it.
@@ -2267,6 +2346,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       hud.targetRank.value = 0;
       if (social.targeted.peek()) social.noteTarget(null, false);
     }
+
+    slotTags();
 
     // Update HUD clock and cooldowns (zero allocation).
     // The large waves the next swings throw, on the Attack slot.

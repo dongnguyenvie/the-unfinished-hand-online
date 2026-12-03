@@ -140,6 +140,11 @@ Capitalize a status name where a line means the status.
 | Pointed                 | Bị Chỉ Điểm                         |
 | Blinded                 | Bị Lóa Mắt                          |
 | Tandem                  | Hợp Kích                            |
+| Sketch (the one button) | Phác Họa                            |
+| Fan Out (the skill)     | Tản Ra                              |
+| fanned out / closed in  | tản ra (đang tản) / dồn mục tiêu (đang dồn) |
+| the pack's one life     | chung một mạng                      |
+| Great Beast             | Đại Thú                             |
 
 Class branches ([design](content/class-branches.md)): Nhánh (branch), Thân chung (trunk), nhánh chính / nhánh phụ (main /
 second branch). A skill group is "nhóm", never "nhánh". The branches' names are in that page.
