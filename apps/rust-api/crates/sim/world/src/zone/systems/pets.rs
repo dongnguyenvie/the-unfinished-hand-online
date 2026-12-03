@@ -30,10 +30,12 @@ use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::specials::Sector;
 use crate::zone::systems::{
-    behaviors, combat, companion, minions, monster_ref_live, pvp, resource, skills, status,
-    vendors, zones,
+    behaviors, combat, companion, formations, minions, monster_ref_live, pvp, resource, skills,
+    status, tether, vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
+
+pub mod orders;
 
 /// Companions one avatar keeps at most ([`BASE_SLOTS`] open, the build's `petSlots` the 3rd).
 pub const PET_SLOTS: usize = 3;
@@ -53,8 +55,6 @@ pub const ASSIST: f32 = 13.0;
 pub const GUARD: f32 = 6.0;
 /// Sees a foe this close to itself on its own (`Attack` order only).
 pub const NOTICE: f32 = 7.0;
-/// Companion damage against players is scaled by this (duel balance, variety.md).
-pub const PVP_SCALE: f32 = 0.17;
 /// Seconds a player who traded blows with the owner stays a companion target.
 pub const FOE_MEMORY: f32 = 8.0;
 /// Seconds a fallen companion stays on the ground before its slot is drawn empty.
@@ -136,6 +136,8 @@ pub enum PetState {
     Attack = 2,
     /// Running back to the owner (heel, too far).
     Return = 3,
+    /// Running down a ram's lane ([`orders`]).
+    Charge = 4,
 }
 
 /// A companion's foe.
@@ -180,6 +182,12 @@ pub struct Soldier {
     pub slow_dur: f32,
     /// It bursts in ink when it fades or falls, for this share of its hit (Rough Edges).
     pub burst: f32,
+    /// Kept past its fade timer by `StatId::SoldiersHold`.
+    pub held: bool,
+    /// Drafted by `eraseSketch` (Drawn Over): counts against `eraseSketchCap` and yields no ink
+    /// if erased.
+    pub drawn_over: bool,
+    pub no_erase_ink: bool,
 }
 
 impl Soldier {
@@ -195,6 +203,9 @@ impl Soldier {
             slow: 0.0,
             slow_dur: 0.0,
             burst: 0.0,
+            held: false,
+            drawn_over: false,
+            no_erase_ink: false,
         }
     }
 }
@@ -357,6 +368,25 @@ pub struct PetOwner {
     pub bonds: [Bond; MAX_PET_KINDS],
     /// An order from the HUD, run at the next tick.
     pub wanted: Option<PetOrder>,
+    /// Active soldier formation (P8).
+    pub formation: formations::Formation,
+    /// Extra life share for melee soldiers in Wall formation.
+    pub wall_tough: f32,
+    /// Anchored Wall center `(cx, cz, ux, uz)` when `wallAnchor > 0`.
+    pub wall_anchor: Option<(f32, f32, f32, f32)>,
+    /// Break distance for an anchored Wall (`0`: never).
+    pub wall_break: f32,
+    /// Cooldown left until Wall formation can taunt again.
+    pub wall_taunt_cd: f32,
+    /// Shared fire interval (seconds) for ranged soldiers in Volley formation.
+    pub volley_every: f32,
+    /// Countdown to the next Volley shot.
+    pub volley_t: f32,
+    /// Volley targets the owner's last struck foe (`focus`).
+    pub volley_focus: bool,
+    /// Life share each Volley shot costs an archer, floored at `volley_min`.
+    pub volley_cost: f32,
+    pub volley_min: f32,
 }
 
 impl PetOwner {
@@ -394,6 +424,16 @@ impl PetOwner {
         }; TANDEM_MARKS],
         bonds: [Bond::START; MAX_PET_KINDS],
         wanted: None,
+        formation: formations::Formation::None,
+        wall_tough: 0.0,
+        wall_anchor: None,
+        wall_break: 0.0,
+        wall_taunt_cd: 0.0,
+        volley_every: 0.0,
+        volley_t: 0.0,
+        volley_focus: false,
+        volley_cost: 0.0,
+        volley_min: 0.0,
     };
 }
 
@@ -406,6 +446,10 @@ pub struct PetSave {
     pub roster: [Option<(PetId, f32, f32)>; PET_SLOTS],
     pub order: PetOrder,
     pub bonds: [Bond; MAX_PET_KINDS],
+    /// The roster chosen for the Sketch button.
+    pub picks: [Option<PetId>; PET_SLOTS],
+    /// Seconds until a companion may be drawn again ([`orders::Squad::gone`]).
+    pub gone_s: f32,
 }
 
 impl Default for PetSave {
@@ -419,6 +463,8 @@ impl PetSave {
         roster: [None; PET_SLOTS],
         order: PetOrder::Attack,
         bonds: [Bond::START; MAX_PET_KINDS],
+        picks: [None; PET_SLOTS],
+        gone_s: 0.0,
     };
 }
 
@@ -430,6 +476,8 @@ pub struct Pets {
     /// one story companion body per avatar ([`Pets::companion_slot`]).
     pub list: Vec<Pet>,
     pub owners: Vec<PetOwner>,
+    /// Per avatar: its companion orders.
+    orders: orders::Orders,
     /// Per avatar: the nearest monster attacking it this tick, or [`NONE`].
     attacker: Vec<u16>,
     /// Per class: whether it keeps companions, that is, has a skill that sketches one.
@@ -480,6 +528,7 @@ impl Pets {
                 .filter(|_| !db.companions.is_empty())
                 .map(|i| i as u16),
             owners: vec![PetOwner::NEW; avatars],
+            orders: orders::Orders::new(avatars),
             attacker: vec![NONE; avatars],
         }
     }
@@ -560,7 +609,7 @@ pub(crate) fn slots(w: &ZoneWorld, a: usize) -> usize {
     (BASE_SLOTS as f32 + extra.max(0.0)).min(PET_SLOTS as f32) as usize
 }
 
-fn def(w: &ZoneWorld, kind: PetId) -> Option<&'static PetDef> {
+pub(super) fn def(w: &ZoneWorld, kind: PetId) -> Option<&'static PetDef> {
     match companion::role_of(kind) {
         Some(role) => w.db.companions.get(role).map(|c| &c.body),
         None => w.db.pets.get(kind.index()),
@@ -617,7 +666,8 @@ pub(crate) fn numbers(w: &ZoneWorld, a: usize, p: usize, kind: PetId) -> Option<
         * (1.0 + vigor * 0.004)
         * power
         * tough
-        * kin_tough;
+        * kin_tough
+        * formations::wall_tough_mul(w, a, d, soldier);
     let (boost, rush) = if companion_like {
         (o.boost, o.rush.haste)
     } else {
@@ -716,6 +766,7 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
         ..Pet::EMPTY
     };
     w.pets.owners[a] = PetOwner::NEW;
+    orders::reset(w, a);
     companion::reset(w, a);
 }
 
@@ -727,6 +778,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: usize) {
     }
     despawn(w, w.pets.companion_slot(a));
     w.pets.owners[a] = PetOwner::NEW;
+    orders::reset(w, a);
     companion::reset(w, a);
     // Nobody keeps fighting what is gone.
     forget_owner(w, a as u16);
@@ -743,6 +795,7 @@ pub(crate) fn owner_fell(w: &mut ZoneWorld, a: usize) {
     }
     // The story companion falls with its avatar too.
     fall(w, w.pets.companion_slot(a), false);
+    orders::owner_fell(w, a);
 }
 
 /// Restores a save onto joined avatar `a` (§4.3): companions are drawn at its side at once
@@ -773,6 +826,7 @@ pub(crate) fn restore(w: &mut ZoneWorld, a: usize, save: &PetSave) {
     for i in 0..PET_SLOTS {
         despawn(w, Pets::slot_of(a, i));
     }
+    orders::restore(w, a, save);
     for i in 0..PET_SLOTS {
         if w.pets.owners[a].roster[i].kind.is_some() && w.pets.owners[a].roster[i].respawn == 0 {
             sketch(w, a, i);
@@ -794,6 +848,7 @@ pub(crate) fn save(w: &ZoneWorld, a: usize) -> PetSave {
         bonds: o.bonds,
         ..PetSave::EMPTY
     };
+    orders::save(w, a, &mut s);
     for (i, e) in o.roster.iter().enumerate() {
         let Some(kind) = e.kind else {
             continue;
@@ -971,7 +1026,7 @@ fn sketch(w: &mut ZoneWorld, a: usize, i: usize) {
     let Some(kind) = w.pets.owners[a].roster[i].kind else {
         return;
     };
-    if def(w, kind).is_none() {
+    if def(w, kind).is_none() || orders::held(w, a, i) {
         return;
     }
     let bond = w.pets.owners[a]
@@ -1018,6 +1073,7 @@ fn appear(
     };
     let (x, z) = at.unwrap_or_else(|| beside(w, a, i, 1.6, d.radius));
     let generation = w.pets.list[p].generation.wrapping_add(1);
+    let radius = d.radius * d.scale.max(0.5) * orders::bulk(w, a, kind);
     w.pets.list[p] = Pet {
         used: true,
         generation,
@@ -1027,7 +1083,7 @@ fn appear(
         x,
         z,
         yaw: w.avatars.mv[a].yaw,
-        radius: d.radius * d.scale.max(0.5),
+        radius,
         hp: 1.0,
         max_hp: 1.0,
         cd: 0.4,
@@ -1039,6 +1095,7 @@ fn appear(
         x.max_hp = n.max_hp;
         x.hp = (n.max_hp * hp_frac).max(1.0);
     }
+    orders::joined(w, p);
     w.events.push(
         ZoneEvent::new(ZoneEventKind::PetSummoned, a as u16, p as u16)
             .at(x, z)
@@ -1134,6 +1191,7 @@ pub(crate) fn draft(
             at,
         );
     }
+    super::switches::clamp_resource(w, a);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1147,6 +1205,7 @@ pub(crate) fn summon(w: &mut ZoneWorld, a: usize, kind: PetId, count: u32) {
     };
     let cap = usize::from(d.cap).min(PET_SLOTS);
     let open = slots(w, a);
+    let count = orders::make_room(w, a, kind, count);
     for _ in 0..count.min(PET_SLOTS as u32) {
         let o = &w.pets.owners[a];
         let same: usize = o.roster.iter().filter(|e| e.kind == Some(kind)).count();
@@ -1402,7 +1461,7 @@ pub(crate) fn pointed(w: &ZoneWorld, a: usize, m: usize) -> bool {
 
 /// The Pointed foe pet `p` of owner `a` goes for: while it may fight at all, and the foe is in
 /// the order's reach of the owner.
-fn pointed_target(w: &ZoneWorld, a: usize, p: usize) -> Option<MonsterRef> {
+pub(super) fn pointed_target(w: &ZoneWorld, a: usize, p: usize) -> Option<MonsterRef> {
     let o = &w.pets.owners[a];
     if w.pets.is_companion(p) || !matches!(o.order, PetOrder::Attack | PetOrder::Guard) {
         return None;
@@ -1446,7 +1505,9 @@ pub(crate) fn pounce_needs_target(
     aim: &skills::Aim,
 ) -> bool {
     let k = w.skills.keys;
-    if def.behavior != Behavior::Command || params.get(k.order).unwrap_or(0.0) < 1.5 {
+    if def.behavior != Behavior::Command
+        || !(1.5..2.5).contains(&params.get(k.order).unwrap_or(0.0))
+    {
         return false;
     }
     let Some(t) = aim.target.filter(|&t| monster_ok(w, a, t)) else {
@@ -1459,7 +1520,7 @@ pub(crate) fn pounce_needs_target(
 }
 
 /// Starts the strike animation of companion `p`, for a blow that has already landed.
-fn show_strike(w: &mut ZoneWorld, p: usize, d: &PetDef, haste: f32) {
+pub(super) fn show_strike(w: &mut ZoneWorld, p: usize, d: &PetDef, haste: f32) {
     let x = &mut w.pets.list[p];
     if !x.action {
         x.action = true;
@@ -1630,7 +1691,7 @@ pub(crate) fn tandem_mark(w: &mut ZoneWorld, a: usize, m: usize, by_pet: bool) -
 // Damage
 
 /// `PetHurt` from a monster (`src` its slot) or an avatar (`FROM_AVATAR`).
-fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Element) {
+pub(super) fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Element) {
     let pet = w.pets.list[p];
     if !pet.live() {
         return;
@@ -1643,8 +1704,6 @@ fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Eleme
         x.barrier -= soak;
         amount -= soak;
     }
-    x.hp = (x.hp - amount).max(0.0);
-    let fell = x.hp <= 0.0;
     w.events.push(
         ZoneEvent::new(ZoneEventKind::PetHurt, src, p as u16)
             .at(pet.x, pet.z)
@@ -1652,7 +1711,12 @@ fn hurt(w: &mut ZoneWorld, p: usize, amount: u32, src: u16, flags: u8, el: Eleme
             .ab(combat::element_index(el), soak)
             .flags(flags),
     );
-    if fell {
+    if orders::shared_hurt(w, p, amount) {
+        return;
+    }
+    let x = &mut w.pets.list[p];
+    x.hp = (x.hp - amount).max(0.0);
+    if x.hp <= 0.0 {
         fall(w, p, true);
     }
 }
@@ -1714,14 +1778,9 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize, p: usize) {
         let spec = HitSpec::new(s.atk * night * roll, Element::Physical, &[], false);
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
-    hurt(
-        w,
-        p,
-        res.amount,
-        m as u16,
-        event_flags::FROM_MONSTER,
-        Element::Physical,
-    );
+    let (el, flags) = (Element::Physical, event_flags::FROM_MONSTER);
+    let amount = tether::share_pet(w, p, res.amount, m as u16, el, flags);
+    hurt(w, p, amount, m as u16, flags, el);
 }
 
 /// A companion monsters may hit: alive, its owner outside a safe area, and the monster (when it
@@ -1774,7 +1833,13 @@ pub(crate) fn hurt_by_monster(
     if quiet {
         flags |= event_flags::QUIET;
     }
-    hurt(w, p, res.amount, s.slot, flags, el);
+    // A cloud tick (`quiet`) is no blow to share.
+    let amount = if quiet {
+        res.amount
+    } else {
+        tether::share_pet(w, p, res.amount, s.slot, el, flags)
+    };
+    hurt(w, p, amount, s.slot, flags, el);
     true
 }
 
@@ -1842,7 +1907,9 @@ pub(crate) fn hit_by_avatar(w: &mut ZoneWorld, a: usize, p: usize, base: f32, el
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
     note_foe(w, pet.owner as usize, a as u16);
-    hurt(w, p, res.amount, a as u16, event_flags::FROM_AVATAR, el);
+    let flags = event_flags::FROM_AVATAR;
+    let amount = tether::share_pet(w, p, res.amount, a as u16, el, flags);
+    hurt(w, p, amount, a as u16, flags, el);
 }
 
 /// Avatars `a` and `b` traded blows: each one's companions may answer the other.
@@ -1892,6 +1959,11 @@ fn hit_monster(
     let on_point = keeper && pointed(w, a, m);
     let base = if on_point {
         base * (1.0 + POINTED_MORE)
+    } else {
+        base
+    };
+    let base = if keeper {
+        base * orders::hit_mul(w, a)
     } else {
         base
     };
@@ -1955,9 +2027,11 @@ fn hit_monster(
         point(w, a, m, POINT_SECONDS);
     }
     // Bonded Hand: the owner and a companion on one foe at once.
-    let share = owner_stat(w, a, StatId::Tandem);
-    if share > 0.0 && res.amount > 0 && !w.monsters.life[m].dead && tandem_mark(w, a, m, true) {
-        combat::tandem_strike(w, a, m, share);
+    if res.amount > 0 && !w.monsters.life[m].dead {
+        let share = orders::tandem(w, a, m, true);
+        if share > 0.0 {
+            combat::tandem_strike(w, a, m, share);
+        }
     }
 }
 
@@ -2043,9 +2117,9 @@ fn strike_avatar(w: &mut ZoneWorld, p: usize, a: usize, b: usize, n: &PetNumbers
     if !pvp::can_damage(w, a, b) {
         return;
     }
-    let base = minions::base(w, a, n.damage, n.weapon) * PVP_SCALE;
+    let base = minions::base(w, a, n.damage, n.weapon) * w.db.pvp.pet * orders::hit_mul(w, a);
     let hp_frac = pet.hp / pet.max_hp.max(1.0);
-    pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z, hp_frac);
+    pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z, hp_frac, u32::MAX);
 }
 
 /// A `mend` companion heals the most hurt of its owner and its kin in reach, if any is hurt.
@@ -2108,7 +2182,7 @@ fn mend(w: &mut ZoneWorld, p: usize, a: usize, n: &PetNumbers, reach: f32) -> bo
 
 /// A monster pet `p` of owner `a` may fight: a live foe of the owner.
 #[inline]
-fn monster_ok(w: &ZoneWorld, a: usize, t: MonsterRef) -> bool {
+pub(super) fn monster_ok(w: &ZoneWorld, a: usize, t: MonsterRef) -> bool {
     monster_ref_live(w, t) && skills::foe(w, a as u16, t.slot as usize)
 }
 
@@ -2118,7 +2192,7 @@ fn near_owner(w: &ZoneWorld, a: usize, x: f32, z: f32, r: f32) -> bool {
 }
 
 /// Where target `t` stands and how wide it is, while it is still a valid target.
-fn target_pos(w: &ZoneWorld, a: usize, t: PetTarget) -> Option<(f32, f32, f32)> {
+pub(super) fn target_pos(w: &ZoneWorld, a: usize, t: PetTarget) -> Option<(f32, f32, f32)> {
     match t {
         PetTarget::None => None,
         PetTarget::Monster(r) => monster_ok(w, a, r).then(|| {
@@ -2137,7 +2211,7 @@ fn target_pos(w: &ZoneWorld, a: usize, t: PetTarget) -> Option<(f32, f32, f32)> 
 
 /// A new target for pet `p` of owner `a`, by the order: the focus, the owner's target, the
 /// owner's attacker, the pet's attacker, a PvP foe, then (attack order) a foe near the pet.
-fn pick(w: &ZoneWorld, a: usize, p: usize) -> PetTarget {
+pub(super) fn pick(w: &ZoneWorld, a: usize, p: usize) -> PetTarget {
     let o = &w.pets.owners[a];
     let range = if o.order == PetOrder::Guard {
         GUARD
@@ -2288,7 +2362,9 @@ pub fn run(w: &mut ZoneWorld) {
             o.point = None;
             o.point_t = 0.0;
         }
+        orders::run(w, a);
         upkeep(w, a);
+        formations::tick_volley(w, a);
         for i in 0..POOL_PER_AVATAR {
             let p = w.pets.owned_slot(a, i);
             if !w.pets.list[p].used {
@@ -2301,12 +2377,18 @@ pub fn run(w: &mut ZoneWorld) {
                 }
                 continue;
             }
-            if let Some(s) = &mut w.pets.list[p].soldier {
-                s.left = s.left.saturating_sub(1);
-                if s.left == 0 {
-                    // Its time is up: it smudges away.
-                    fall(w, p, true);
-                    continue;
+            if w.pets.list[p].soldier.is_some() {
+                match formations::check_soldier_fade(w, a, p) {
+                    formations::FadeOutcome::Keep => {}
+                    formations::FadeOutcome::NormalFade => {
+                        // Its time is up: it smudges away.
+                        fall(w, p, true);
+                        continue;
+                    }
+                    formations::FadeOutcome::RuleLost => {
+                        despawn(w, p);
+                        continue;
+                    }
                 }
             }
             step(w, a, i, p);
@@ -2366,7 +2448,7 @@ pub(crate) fn soldier_near(w: &ZoneWorld, a: usize, x: f32, z: f32, r: f32) -> b
 }
 
 /// A companion's attack reach from its body's edge (Long Bow stretches a soldier's).
-fn range_of(d: &PetDef, pet: &Pet) -> f32 {
+pub(super) fn range_of(d: &PetDef, pet: &Pet) -> f32 {
     d.range * pet.soldier.map_or(1.0, |s| s.reach)
 }
 
@@ -2378,9 +2460,11 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
         despawn(w, p);
         return;
     };
-    // Life follows the owner's build; the fraction is kept.
+    // Life follows the owner's build; the fraction is kept. So does a great beast's size.
     {
+        let radius = d.radius * d.scale.max(0.5) * orders::bulk(w, a, kind);
         let x = &mut w.pets.list[p];
+        x.radius = radius;
         if (x.max_hp - n.max_hp).abs() > 0.01 {
             let f = x.hp / x.max_hp.max(1.0);
             x.max_hp = n.max_hp;
@@ -2391,6 +2475,9 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
             x.barrier = 0.0;
         }
         x.cd -= dt * n.haste;
+    }
+    if orders::charge(w, a, p) {
+        return;
     }
     let mv = w.avatars.mv[a];
     let pet = w.pets.list[p];
@@ -2450,23 +2537,26 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
             if target_pos(w, a, t).is_none() {
                 t = PetTarget::None;
             }
-            // Call and Answer: the Pointed foe comes before the one it fights.
-            if let Some(r) = pointed_target(w, a, p) {
+            // Fanned out it takes its own foe; else, Call and Answer, the Pointed foe comes
+            // before the one it fights.
+            if let Some(r) = orders::fan_target(w, a, p).or_else(|| pointed_target(w, a, p)) {
                 t = PetTarget::Monster(r);
             }
             if t == PetTarget::None && w.pets.owners[a].order != PetOrder::Heel {
                 t = pick(w, a, p);
             }
             w.pets.list[p].target = t;
+            let wall = formations::wall_goal(w, a, p);
             if let Some((tx, tz, tr)) = target_pos(w, a, t) {
                 let reach = range_of(d, &w.pets.list[p]) + tr + w.pets.list[p].radius;
                 let q = w.pets.list[p];
                 let dist = sqrt(len2(tx - q.x, tz - q.z));
                 if dist <= reach {
+                    let volley = formations::is_volley_controlled(w, a, d, &q);
                     let q = &mut w.pets.list[p];
                     q.state = PetState::Attack;
                     q.yaw = damp_angle(q.yaw, yaw_from_dir(tx - q.x, tz - q.z), 12.0, dt);
-                    if q.cd <= 0.0 {
+                    if q.cd <= 0.0 && !volley {
                         q.action = true;
                         q.action_t = 0.0;
                         q.action_dur = (d.attack_time / n.haste).max(0.15);
@@ -2474,7 +2564,12 @@ pub(super) fn step(w: &mut ZoneWorld, a: usize, i: usize, p: usize) {
                     }
                 } else {
                     w.pets.list[p].state = PetState::Chase;
-                    goal = Some((tx, tz, reach * 0.85));
+                    goal = wall.or(Some((tx, tz, reach * 0.85)));
+                }
+            } else if let Some(wg) = wall {
+                w.pets.list[p].state = PetState::Follow;
+                if len2(wg.0 - pet.x, wg.1 - pet.z) > 0.25 * 0.25 {
+                    goal = Some(wg);
                 }
             } else {
                 // Follow: a spot behind the owner, fanned out by entry.
@@ -2699,6 +2794,7 @@ pub(crate) fn hash(h: &mut StateHasher, w: &ZoneWorld) {
             u32::from(r.slot) | u32::from(r.generation) << 16
         }));
         h.f32(o.point_t);
+        orders::hash(h, w, a);
         h.f32(o.rush.haste);
         h.f32(o.rush.slow);
         h.f32(o.rush.slow_dur);

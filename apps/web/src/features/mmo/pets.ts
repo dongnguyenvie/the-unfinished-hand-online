@@ -28,6 +28,8 @@ export class Pets {
   /** Entries the build opens (0: not a tamer). */
   readonly slots = signal(0);
   readonly order = signal<number>(PET_ORDER.attack);
+  /** The pack's stance (`orders::Stance`): 0 free, 1 fanned out, 2 closed in. */
+  readonly stance = signal(0);
   readonly frames: readonly PetFrame[];
   private send: (a: ZoneAction) => void = () => {};
   private readonly text: ContentText;
@@ -54,7 +56,8 @@ export class Pets {
   onOwner(w: Uint32Array, tick: number, tickHz: number): void {
     const head = w[ZONE_OWNER.PETS] ?? 0;
     batch(() => {
-      this.order.value = head & 0xff;
+      this.order.value = head & 3;
+      this.stance.value = (head >>> 2) & 3;
       this.slots.value = (head >>> 8) & 0xff;
       for (let i = 0; i < PET_ENTRIES; i++) {
         const f = this.frames[i] as PetFrame;

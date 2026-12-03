@@ -166,7 +166,7 @@ pub fn prune_bar(
     bar: &mut [Option<SkillId>; BAR_SIZE],
 ) {
     let mut lent = 0;
-    for slot in bar {
+    for slot in &mut *bar {
         let Some(s) = *slot else { continue };
         let learned = tree.find_skill_node(s).is_some_and(|n| alloc.rank(n) > 0);
         lent += u8::from(learned && branches.lends(db, s));
@@ -174,6 +174,7 @@ pub fn prune_bar(
             *slot = None;
         }
     }
+    crate::rpg::sketch::one_button(db, bar);
 }
 
 /// Whether `skill` may take bar slot `slot` (`None`: a free one): the second branch has only so

@@ -19,8 +19,9 @@ use crate::rpg::stats::{
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
-    ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
-    quarry, quests, resource, rift, skills, soak, specials, stakes, status, tally, vendors,
+    ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, openings, pets,
+    progression, pvp, quarry, quests, resource, rift, shell, skills, soak, specials, stakes,
+    status, switches, tally, tether, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -68,6 +69,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     // The first compile has no max yet: nothing is full then.
     let full = max_res > 0.0 && life.resource >= max_res - 1.0e-3;
     when.set(When::ResourceFull, full);
+    when.set(When::PetsGone, pets::orders::gone(w, a));
     if !force && !w.avatars.dirty[a] && !conds_changed(&w.avatars.build[a], when) {
         return;
     }
@@ -86,6 +88,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     w.avatars.dirty[a] = false;
     // P7 (§15.6): in a fight with players a gear swap gives no free life.
     let engaged = pvp::engaged(w, a);
+    let max_res = resource::max_resource(w, a);
     let l = &mut w.avatars.life[a];
     let before = l.max_hp;
     l.max_hp = build.derived.max_life as f32;
@@ -98,7 +101,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     } else {
         l.max_hp.min(l.hp)
     };
-    l.resource = l.resource.min(build.derived.max_resource as f32);
+    l.resource = l.resource.min(max_res);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -152,7 +155,7 @@ pub(crate) fn weapon_roll(w: &mut ZoneWorld, a: usize) -> f32 {
 fn regen(w: &mut ZoneWorld, a: usize) {
     let dt = w.dt;
     let d = w.avatars.build[a].derived;
-    let heal_mul = w.endgame.heal_mul * soak::heal_left(w, a);
+    let heal_mul = w.endgame.heal_mul * soak::heal_left(w, a) * switches::heal_mul(w, a);
     let l = &mut w.avatars.life[a];
     l.calm += dt;
     let calm = l.calm > 5.0;
@@ -192,10 +195,11 @@ pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
         return;
     }
     let amount = land_hit(w, a, m, h);
-    let t = &w.avatars.build[a].totals;
-    let share = t.add_of(StatId::Tandem) * t.more_of(StatId::Tandem);
-    if share > 0.0 && amount > 0 && !w.monsters.life[m].dead && pets::tandem_mark(w, a, m, false) {
-        tandem_strike(w, a, m, share);
+    if amount > 0 && !w.monsters.life[m].dead {
+        let share = pets::orders::tandem(w, a, m, false);
+        if share > 0.0 {
+            tandem_strike(w, a, m, share);
+        }
     }
 }
 
@@ -306,6 +310,7 @@ fn land_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) -> u32 {
     let was_mine = res.crit && quarry::marked_by(w, m, a);
     damage_monster(w, m, res.amount, Some(a as u16), h.element, flags);
     tally::touch_monster(w, a, m);
+    tether::struck(w, a, m, h.skill, res.amount, h.element);
     let amount = res.amount as f32;
     if let Some(params) = h.params {
         leave_statuses(w, a, m, params, amount, was_chilled);
@@ -615,22 +620,26 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
 
 /// `maul`: the basic monster attack on its target.
 pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
+    // A foe a tether set on its neighbours strikes one of them, whoever it was after.
+    if tether::turned(w, m) && mirage(w, m, maul_reach(w, m)) {
+        return;
+    }
     let ai = w.monsters.ai[m];
     if ai.on_pet && ai.pet != 0 {
         pets::maul(w, m, usize::from(ai.pet - 1));
         return;
     }
     let a = ai.target as usize;
-    if !avatar_fair(w, a) || w.avatars.life[a].invuln > 0.0 {
+    if !avatar_fair(w, a) {
+        return;
+    }
+    if w.avatars.life[a].invuln > 0.0 {
+        openings::missed_by_monster(w, a, m);
         return;
     }
     let mp = w.monsters.pos[m];
     let mv = w.avatars.mv[a];
-    let range =
-        w.db.monsters
-            .get(w.monsters.info[m].def.index())
-            .map_or(1.0, |d| d.range);
-    let reach = range + w.monsters.info[m].radius + 0.55;
+    let reach = maul_reach(w, m);
     if len2(mv.x - mp.x, mv.z - mp.z) > reach * reach {
         miss_avatar(w, a, miss::DODGED);
         return;
@@ -646,6 +655,35 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
     hurt_avatar(w, striker(w, m), a, 1.0, false, Element::Physical);
 }
 
+/// How far the basic attack of monster `m` reaches, from its middle.
+pub(crate) fn maul_reach(w: &ZoneWorld, m: usize) -> f32 {
+    let range =
+        w.db.monsters
+            .get(w.monsters.info[m].def.index())
+            .map_or(1.0, |d| d.range);
+    range + w.monsters.info[m].radius + 0.55
+}
+
+/// The other monster nearest `m` within `reach` of it.
+pub(crate) fn neighbour(w: &ZoneWorld, m: usize, reach: f32) -> Option<usize> {
+    let p = w.monsters.pos[m];
+    let mut best = None;
+    let mut best_d = 0.0;
+    for o in 0..w.monsters.used.len() {
+        if o == m || !w.monsters.used[o] || w.monsters.life[o].dead || w.monsters.life[o].under {
+            continue;
+        }
+        let q = w.monsters.pos[o];
+        let to = reach + w.monsters.info[o].radius;
+        let d2 = len2(q.x - p.x, q.z - p.z);
+        if d2 < to * to && (best.is_none() || d2 < best_d) {
+            best = Some(o);
+            best_d = d2;
+        }
+    }
+    best
+}
+
 /// Mirage: monster `m`, Miraged by an avatar, strikes the nearest other monster within `reach`
 /// for its basic attack instead of its target; with none in reach it strikes nothing. True when
 /// it was Miraged. The blow is credited to the avatar that Miraged it.
@@ -656,25 +694,12 @@ fn mirage(w: &mut ZoneWorld, m: usize, reach: f32) -> bool {
     else {
         return false;
     };
-    let p = w.monsters.pos[m];
-    let mut best = usize::MAX;
-    let mut best_d = 0.0;
-    for o in 0..w.monsters.used.len() {
-        if o == m || !w.monsters.used[o] || w.monsters.life[o].dead || w.monsters.life[o].under {
-            continue;
-        }
-        let q = w.monsters.pos[o];
-        let to = reach + w.monsters.info[o].radius;
-        let d2 = len2(q.x - p.x, q.z - p.z);
-        if d2 < to * to && (best == usize::MAX || d2 < best_d) {
-            best = o;
-            best_d = d2;
-        }
-    }
-    if best != usize::MAX {
+    // One a tether set on somebody goes for that one.
+    if let Some(best) = tether::victim(w, m, reach).unwrap_or_else(|| neighbour(w, m, reach)) {
         let roll = 0.85 + w.rng_combat.next_f32() * 0.3;
         let amount = (striker(w, m).atk * roll).round().max(1.0) as u32;
         damage_monster(w, best, amount, Some(by), Element::Physical, 0);
+        tether::ally_struck(w, usize::from(by), m, best);
     }
     true
 }
@@ -733,6 +758,9 @@ fn strike_avatar(
         if !quiet {
             miss_avatar(w, a, miss::UNTOUCHED);
         }
+        if !over_time {
+            openings::missed_by_monster(w, a, usize::from(s.slot));
+        }
         return false;
     }
     let night = 1.0 + 0.2 * w.night;
@@ -774,8 +802,11 @@ fn strike_avatar(
         return false;
     }
     let mut amount = taunted_less(w, a, usize::from(s.slot), res.amount);
+    amount = tether::eased(w, a, s.slot, amount);
     if !over_time {
         amount = soak::guard(w, a, (s.x, s.z), amount, s.heavy);
+        let from = event_flags::FROM_MONSTER;
+        amount = tether::share_avatar(w, a, amount, s.slot, el, from);
     }
     let res = HitResult { amount, ..res };
     let mut flags = if res.blocked { event_flags::BLOCKED } else { 0 };
@@ -848,6 +879,9 @@ fn land_damage(
     }
     let k = w.keys;
     soak::before_player_blow(w, a, flags);
+    if !over_time {
+        footwork::struck(w, a);
+    }
     let l = &mut w.avatars.life[a];
     let mut amount = amount as f32;
     let mut barrier_gone = false;
@@ -867,6 +901,11 @@ fn land_damage(
             amount = room;
         }
     }
+    // `beastInstead`: a blow that would kill fells the first companion instead.
+    if !over_time && amount >= w.avatars.life[a].hp && pets::orders::takes_blow(w, a) {
+        amount = 0.0;
+    }
+    let l = &mut w.avatars.life[a];
     let lost = amount.min(l.hp);
     l.hp = (l.hp - amount).max(0.0);
     l.calm = 0.0;
@@ -874,6 +913,7 @@ fn land_damage(
     let max_hp = l.max_hp;
     if barrier_gone {
         w.avatars.statuses[a].remove(k.s.warded);
+        shell::broken(w, a);
     }
     w.skills.rewind[a].record(w.tick, lost);
     soak::soaked(w, a, soak, over_time);
@@ -896,6 +936,7 @@ fn land_damage(
         reflect(w, a, src, soak);
     }
     pvp::hurt(w, a);
+    switches::check_overheat_hp(w, a);
     // Any hit breaks a war capture (§15.7).
     crate::zone::systems::quests::war_damaged(w, a);
     if fell {
@@ -952,7 +993,10 @@ pub(crate) fn heal_avatar(w: &mut ZoneWorld, a: usize, amount: f32, threat: bool
     if w.avatars.life[a].dead || amount <= 0.0 {
         return;
     }
-    let healing = w.avatars.build[a].derived.healing * w.endgame.heal_mul * pvp::heal_share(w, a);
+    let healing = w.avatars.build[a].derived.healing
+        * w.endgame.heal_mul
+        * pvp::heal_share(w, a)
+        * switches::heal_mul(w, a);
     let l = &mut w.avatars.life[a];
     let before = l.hp;
     l.hp = l.max_hp.min(l.hp + amount * healing);
@@ -976,6 +1020,10 @@ pub(crate) fn barrier_avatar(w: &mut ZoneWorld, a: usize, pct: f32, duration: f3
     let gen_mul = w.avatars.build[a].derived.barrier_gen;
     let cap = soak::barrier_cap(w, a);
     let l = &mut w.avatars.life[a];
+    // A Barrier raised from nothing does not burst as the last one would have (`shell`).
+    if l.barrier <= 0.0 {
+        w.skills.shells.disarm(a);
+    }
     let mut raised = l.max_hp * pct * gen_mul;
     // `barrierAdds`: it goes on top of the one that holds, up to the cap.
     if cap > 0.0 {
@@ -998,12 +1046,13 @@ pub(crate) fn break_barrier(w: &mut ZoneWorld, a: usize) {
 /// `gain`: resource, scaled by `gen_mul` unless `scaled` is false.
 /// Nothing is gained while the resource overflows; reaching the max may start an overflow.
 pub(crate) fn gain(w: &mut ZoneWorld, a: usize, amount: f32, scaled: bool) {
-    if amount > 0.0 && resource::sealed(w, a) {
+    // What casts, hits and companions generate (`scaled`) is shut for some (`pets::orders`).
+    if amount > 0.0 && (resource::sealed(w, a) || (scaled && !pets::orders::generates(w, a))) {
         return;
     }
     let d = &w.avatars.build[a].derived;
     let mul = if scaled { d.gen_mul } else { 1.0 };
-    let max = d.max_resource as f32;
+    let max = resource::max_resource(w, a);
     let l = &mut w.avatars.life[a];
     l.resource = max.min(l.resource + amount * mul).max(0.0);
     if amount > 0.0 {

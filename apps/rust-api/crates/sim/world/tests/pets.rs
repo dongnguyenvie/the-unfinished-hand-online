@@ -973,7 +973,7 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
         }
     }
     eprintln!("duels: {report:#?}");
-    // The numbers in docs/content/variety.md come from this run (4 of 12 at `PVP_SCALE` 0.17):
+    // The numbers in docs/content/variety.md come from this run (4 of 12 at 0.17 of `pvp.json` `pet`):
     // a tamer and its hound are an even match for a warden at most, never the favourite.
     assert!(wins <= 6, "the tamer won {wins} of 12: {report:?}");
 }

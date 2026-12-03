@@ -779,5 +779,104 @@
   },
   {
     "id": "leastLife"
+  },
+  {
+    "id": "deepenReach"
+  },
+  {
+    "id": "deepenMore"
+  },
+  {
+    "id": "deepenMax"
+  },
+  {
+    "id": "warmRead"
+  },
+  {
+    "id": "mendPerFoe"
+  },
+  {
+    "id": "mendPerFoeMax"
+  },
+  {
+    "id": "mendReach"
+  },
+  {
+    "id": "echoReach"
+  },
+  {
+    "id": "echoShare"
+  },
+  {
+    "id": "noWrite"
+  },
+  {
+    "id": "readReach"
+  },
+  {
+    "id": "readStep"
+  },
+  {
+    "id": "wordCleanse"
+  },
+  {
+    "id": "laid"
+  },
+  {
+    "id": "perHotCast"
+  },
+  {
+    "id": "hotCastMax"
+  },
+  {
+    "id": "openHot"
+  },
+  {
+    "id": "noBeat"
+  },
+  {
+    "id": "hotCastMin"
+  },
+  {
+    "id": "openLeft"
+  },
+  {
+    "id": "sameElementLess"
+  },
+  {
+    "id": "altCd"
+  },
+  {
+    "id": "closeMore"
+  },
+  {
+    "id": "callIn"
+  },
+  {
+    "id": "sketchButton"
+  },
+  {
+    "id": "greatSize"
+  },
+  {
+    "id": "fanLess"
+  },
+  {
+    "id": "fanFoes"
+  },
+  {
+    "id": "fanRadius"
+  },
+  {
+    "id": "chaseRadius"
+  },
+  {
+    "id": "chaseFree"
+  },
+  {
+    "id": "stopFirst"
+  },
+  {
+    "id": "readySwap"
   }
 ]

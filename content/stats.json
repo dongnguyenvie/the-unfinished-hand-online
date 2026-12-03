@@ -319,5 +319,29 @@
   },
   {
     "id": "wordCycle"
+  },
+  {
+    "id": "neverOverheat"
+  },
+  {
+    "id": "alternateWindow"
+  },
+  {
+    "id": "alternateTarget"
+  },
+  {
+    "id": "alternateFreeze"
+  },
+  {
+    "id": "alternateIcd"
+  },
+  {
+    "id": "sharedLife"
+  },
+  {
+    "id": "greatBeast"
+  },
+  {
+    "id": "beastInstead"
   }
 ]

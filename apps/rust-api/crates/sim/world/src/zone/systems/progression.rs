@@ -8,7 +8,7 @@
 use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Attr, NpcRole};
-use rb_sim_content::ids::{BranchId, MasteryNodeId, SkillId};
+use rb_sim_content::ids::{BranchId, MasteryNodeId, PetId, SkillId};
 use rb_sim_math::len2;
 
 use crate::rpg::branch::{self, BranchLock, Branches, prune_bar};
@@ -19,12 +19,14 @@ use crate::rpg::inventory::{
 use crate::rpg::mastery::{
     MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid, node_open_to,
 };
+use crate::rpg::sketch;
 use crate::rpg::stats::{Attributes, LEVEL_CAP, stat_points_earned, xp_to_next};
 use crate::rpg::tree::{
     BAR_SIZE, LockedNodes, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund,
     locked_nodes, points_earned, points_spent,
 };
 use crate::zone::state::NONE;
+use crate::zone::systems::pets::{PET_SLOTS, orders};
 use crate::zone::systems::vendors::{self, OP_PROGRESS, OpResult, VENDOR_RANGE};
 use crate::zone::systems::{combat, mounts, skills};
 use crate::zone::terrain::ZoneAreaKind;
@@ -74,6 +76,8 @@ pub enum ProgressOp {
         main: BranchId,
         second: Option<BranchId>,
     },
+    /// The companions the Sketch button draws (`pets::orders`).
+    SetRoster { roster: [Option<PetId>; PET_SLOTS] },
 }
 
 impl ProgressOp {
@@ -93,6 +97,7 @@ impl ProgressOp {
                 Self::SwitchLoadout { .. } => 9,
                 Self::Meditate { .. } => 10,
                 Self::ChooseBranch { .. } => 11,
+                Self::SetRoster { .. } => 12,
             }
     }
 }
@@ -233,6 +238,7 @@ pub fn reset_tree(db: &ContentDb, tree: &Tree, sheet: &mut CharacterSheet) {
     for &s in &cls.start {
         if learned(tree, &after, s)
             && !sheet.bar.contains(&Some(s))
+            && !sketch::taken(db, &sheet.bar, s)
             && let Some(free) = sheet.bar.iter_mut().find(|b| b.is_none())
         {
             *free = Some(s);
@@ -514,6 +520,7 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             sheet.tree.set_rank(node, rank);
             if let Some(s) = new_skill
                 && !sheet.bar.contains(&Some(s))
+                && !sketch::taken(db, &sheet.bar, s)
                 && branch::bar_has_room(db, sheet.branches, &sheet.bar, None, s)
                 && let Some(free) = sheet.bar.iter_mut().find(|b| b.is_none())
             {
@@ -549,10 +556,16 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             }) {
                 return Err(OpResult::SecondFull);
             }
+            let db = w.db;
             let bar = &mut w.avatars.sheet[a].bar;
             match skill.and_then(|s| bar.iter().position(|b| *b == Some(s))) {
                 Some(other) => bar.swap(slot, other),
-                None => bar[slot] = skill,
+                None => {
+                    if let Some(s) = skill {
+                        sketch::make_way(db, bar, slot, s);
+                    }
+                    bar[slot] = skill;
+                }
             }
             skills::clear_queue(w, a);
             Ok(0)
@@ -660,6 +673,10 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
                 second,
             },
         ),
+        ProgressOp::SetRoster { roster } => match orders::set_roster(w, a, roster) {
+            OpResult::Ok => Ok(0),
+            e => Err(e),
+        },
         ProgressOp::Meditate { on } => {
             if !on {
                 stop_meditating(w, a);

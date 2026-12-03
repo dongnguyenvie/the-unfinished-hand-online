@@ -12,6 +12,7 @@ import { basicNode, branchesOf, choiceWaits, freePoints, lentOnBar } from './bra
 import type { Economy } from './economy';
 import { Loadouts } from './character-ui';
 import { Btn } from './economy-ui';
+import { SketchRoster } from './roster-ui';
 import { Tabs } from './pencil-panel';
 import { buildsOf } from './skill-builds';
 import { arcDegrees, nodeChanges, paramsAround, paramUnit } from './skill-change';
@@ -653,6 +654,7 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           </Btn>
         </p>
       )}
+      {tab === 'tree' && <SketchRoster e={e} c={c} tree={tree} />}
       {tab === 'tree' && <Tree e={e} c={c} tree={tree} left={left} />}
       {tab === 'branch' && <BranchScreen e={e} c={c} tree={tree} />}
       {tab === 'mastery' && <Mastery e={e} c={c} />}

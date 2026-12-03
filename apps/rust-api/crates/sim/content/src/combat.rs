@@ -24,7 +24,10 @@ closed!(When {
     Injured,
     Barrier,
     // At its max: a fill that overflows is held there (Overheated, #261).
-    ResourceFull
+    ResourceFull,
+    // The companions may not be drawn yet: the pack is down, or the beast fell in its owner's
+    // place (mmo.md §15.17).
+    PetsGone
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.
@@ -163,12 +166,13 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 21 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// The 22 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
     /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
     /// `swap` trades places with a companion, a soldier or a monster; `inscribe` writes glyphs
     /// on the ground (`classes.md` §2.2); `brace` takes less from the front and shoves at its end;
-    /// `place` lays a mark on the ground (mmo.md §15.14).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe, Brace, Place }
+    /// `place` lays a mark on the ground (mmo.md §15.14); `tether` ties a line from the caster to
+    /// a foe or a companion, or turns a held foe on its neighbours.
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe, Brace, Place, Tether }
 );
 closed!(Anim {
     Swing,
@@ -333,9 +337,48 @@ pub enum ResourceRule {
     },
     /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
     OnSoak { per_pct: f32 },
+    /// A blow of the basic attack on a foe the avatar holds with a tether gives `amount`, at most
+    /// once every `icd` seconds.
+    OnTetherHit {
+        amount: f32,
+        #[serde(default)]
+        icd: f32,
+    },
     /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
     /// up to `max` (0.5 = +50 %).
     DrySoak { per_point: f32, max: f32 },
+    /// Each laid trap (or `laid` zone) reserves `reserve` of max resource, at most `max` at
+    /// once (the oldest goes), and returns `spring_gen` when a trap springs.
+    ReserveTrap {
+        reserve: f32,
+        spring_gen: f32,
+        max: u8,
+    },
+    /// Each standing sketch soldier reserves `reserve` of max resource; `hold_decay` holds decay
+    /// while at least one stands.
+    ReserveSoldier {
+        reserve: f32,
+        #[serde(default)]
+        hold_decay: bool,
+    },
+    /// Overheat holds until a skill opens it or life falls to `end_at_hp` of max life; each cast
+    /// adds `burn_step` to the burn share and healing is reduced by `heal_less`.
+    OverheatHold {
+        end_at_hp: f32,
+        burn_step: f32,
+        heal_less: f32,
+    },
+    /// The branch never enters Overheat.
+    NeverOverheat,
+    /// The next cast of another element gains `per_point` per point just vented, up to `max`.
+    VentBoost { per_point: f32, max: f32 },
+    /// Each metre run on foot (not dashed or ridden) gives `per_m`, at most `max_per_s` a second.
+    Run { per_m: f32, max_per_s: f32 },
+    /// Each opening taken (`zone::systems::openings`) gives `amount`.
+    OnOpening { amount: f32 },
+    /// A Tandem blow (the owner and a companion on one foe close together) gives `amount`.
+    /// With this rule casts, hits and companions generate nothing else.
+    OnTandem { amount: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).
@@ -403,6 +446,10 @@ pub struct BranchDef {
     /// main branch. The maximum, the kind and the colour stay the class's.
     #[serde(default)]
     pub resource_rules: Option<Vec<ResourceRule>>,
+    /// Effects that hold for a character of this main branch from the choice on, gathered
+    /// into the build like a key passive's.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
 }
 
 /// A passive-tree cluster and the points it needs (text `cluster.<id>.name`).
@@ -522,6 +569,13 @@ pub struct PvpRules {
     pub payout: f32,
     /// Healing a player in a fight with players receives is halved.
     pub halve_healing: bool,
+    /// The share of a companion's or soldier's hit a player takes.
+    #[serde(default = "pet_pvp")]
+    pub pet: f32,
+}
+
+const fn pet_pvp() -> f32 {
+    0.17
 }
 
 impl Default for PvpRules {
@@ -530,6 +584,7 @@ impl Default for PvpRules {
             dot: 0.5,
             payout: 0.5,
             halve_healing: false,
+            pet: pet_pvp(),
         }
     }
 }

@@ -2131,6 +2131,10 @@ body.touch #hotbar .slot .cost {
   border-radius: var(--wobble);
   padding: 3px 8px 4px;
 }
+.sketch-roster {
+  flex: none;
+  flex-wrap: wrap;
+}
 .mmo-signs {
   position: fixed;
   z-index: 6;

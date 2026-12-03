@@ -22,12 +22,19 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
+use crate::zone::systems::footwork::{self, Foot};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
+use crate::zone::systems::laid::Laid;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
+use crate::zone::systems::openings::{self, Openings};
 use crate::zone::systems::placed::{self, Marks};
+use crate::zone::systems::rods::{self, Crossings};
+use crate::zone::systems::shell::Shells;
 use crate::zone::systems::soak::{self, Brace};
 use crate::zone::systems::stride::Strides;
+use crate::zone::systems::switches::{self, SwitchState};
 use crate::zone::systems::tally::{self, Tally};
+use crate::zone::systems::tether::{self, Tethers};
 use crate::zone::systems::wave::Waves;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
@@ -210,6 +217,8 @@ pub(crate) struct CastCtx {
     pub partner: Partner,
     /// The part of `more` the resource this cast read bought (Scholiast).
     pub ink: f32,
+    /// The number of the caster's cast, which its blows on one foe share an opening by; 0: none.
+    pub serial: u32,
 }
 
 impl CastCtx {
@@ -297,6 +306,11 @@ skill_keys! {
     // P10: Blank Page ally effects (#403).
     word_mend => "wordMend", word_strike => "wordStrike",
     word_cycle => "wordCycle", least_life => "leastLife",
+    deepen_reach => "deepenReach", deepen_more => "deepenMore", deepen_max => "deepenMax",
+    warm_read => "warmRead", mend_per_foe => "mendPerFoe", mend_per_foe_max => "mendPerFoeMax",
+    mend_reach => "mendReach", echo_reach => "echoReach", echo_share => "echoShare",
+    no_write => "noWrite", read_reach => "readReach", read_step => "readStep",
+    word_cleanse => "wordCleanse",
     // The Strider kit (#262).
     always_steady => "alwaysSteady", at_feet => "atFeet",
     consume_marked_poison => "consumeMarkedPoison",
@@ -312,6 +326,11 @@ skill_keys! {
     share => "share",
     // The Cyborg kit (#265).
     rollback => "rollback",
+    // Companion orders (#403, `pets::orders`).
+    call_in => "callIn", close_more => "closeMore", fan_less => "fanLess",
+    fan_foes => "fanFoes", fan_radius => "fanRadius", chase_radius => "chaseRadius",
+    chase_free => "chaseFree", stop_first => "stopFirst", ready_swap => "readySwap",
+    sketch_button => "sketchButton", great_size => "greatSize",
     // Class branches (#403): the owned tally (`tally`).
     tally => "tally", tally_kind => "tallyKind", tally_max => "tallyMax",
     tally_life => "tallyLife", tally_grow => "tallyGrow", tally_every => "tallyEvery",
@@ -334,6 +353,69 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Soldier formations and erase (`formations`, P8).
+    formation => "formation", wall_tough => "wallTough", wall_anchor => "wallAnchor",
+    wall_taunt => "wallTaunt", wall_taunt_dur => "wallTauntDur",
+    wall_taunt_every => "wallTauntEvery", wall_break => "wallBreak",
+    volley_every => "volleyEvery", volley_focus => "volleyFocus", volley_cost => "volleyCost",
+    volley_min => "volleyMin",
+    erase => "erase", erase_gen => "eraseGen", erase_sketch => "eraseSketch",
+    erase_sketch_cap => "eraseSketchCap", erase_heal => "eraseHeal",
+    // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier
+    // (`shell`).
+    rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
+    rod_snap => "rodSnap", rod_strikes => "rodStrikes", coef_triangle => "coefTriangle",
+    triangle_width => "triangleWidth", own_cross => "ownCross", cord => "cord",
+    cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
+    coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
+    coef_break => "coefBreak", break_radius => "breakRadius",
+    // Resource switches (`switches`, P9).
+    per_hot_cast => "perHotCast", hot_cast_max => "hotCastMax",
+    hot_cast_min => "hotCastMin", open_hot => "openHot", open_left => "openLeft",
+    no_beat => "noBeat", same_element_less => "sameElementLess", alt_cd => "altCd",
+    // Their upgrade forks.
+    as_beam => "asBeam", snap_freeze => "snapFreeze", snap_radius => "snapRadius",
+    crossbar => "crossbar", strike_lines => "strikeLines", strike_reach => "strikeReach",
+    rod_uses => "rodUses", rod_restrike => "rodRestrike", bare_jumps => "bareJumps",
+    rod_bounce => "rodBounce", bounce_mult => "bounceMult", bounce_max => "bounceMax",
+    each_rod => "eachRod", each_laid => "eachLaid", each_radius => "eachRadius",
+    each_max => "eachMax", as_trap => "asTrap", rod_link => "rodLink",
+    coef_link => "coefLink", rod_fork => "rodFork", fork_mult => "forkMult",
+    rod_swap => "rodSwap", rod_bring => "rodBring", held_cut => "heldCut",
+    tally_split => "tallySplit", tally_split_max => "tallySplitMax",
+    cross_stay => "crossStay", snag_pull => "snagPull", splash => "splash",
+    splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
+    splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
+    lay_doses => "layDoses", lay_dose_range => "layDoseRange",
+    // Footwork (`footwork`), the returning missile and openings (`openings`).
+    still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
+    return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
+    open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
+    slip => "slip",
+    // What forks hang on them (`returning`, `openings::forks`).
+    still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",
+    focus_next => "focusNext", veil_dur => "veilDur", open_next => "openNext",
+    open_ready => "openReady", open_ready_every => "openReadyEvery",
+    open_ready_max => "openReadyMax", open_back => "openBack",
+    open_back_safe => "openBackSafe", slip_foes => "slipFoes", slip_ready => "slipReady",
+    slip_open => "slipOpen", slip_idle => "slipIdle", returns => "returns",
+    return_still => "returnStill", return_per_s => "returnPerS", return_max => "returnMax",
+    // The tethers (`tether`).
+    tether => "tether", tether_break => "tetherBreak", tether_pvp_break => "tetherPvpBreak",
+    tether_slack => "tetherSlack", tether_pull => "tetherPull", tether_count => "tetherCount",
+    tether_less => "tetherLess", tether_slow => "tetherSlow", tether_near => "tetherNear",
+    tether_share => "tetherShare", tether_leap => "tetherLeap", on_tether => "onTether",
+    set_on => "setOn", set_on_every => "setOnEvery", set_on_blow => "setOnBlow",
+    tether_ally => "tetherAlly", tether_splash => "tetherSplash",
+    tether_splash_range => "tetherSplashRange", tether_splash_foes => "tetherSplashFoes",
+    // What upgrade forks change of the tethers.
+    tether_reach => "tetherReach", tether_one_way => "tetherOneWay", tether_hit => "tetherHit",
+    tether_hit_max => "tetherHitMax", tether_tangle => "tetherTangle",
+    tether_turn => "tetherTurn", tether_over => "tetherOver", tether_pass => "tetherPass",
+    tether_gather => "tetherGather", tether_gather_max => "tetherGatherMax",
+    tether_keep_turn => "tetherKeepTurn", set_on_pack => "setOnPack",
+    set_on_pack_range => "setOnPackRange", set_on_snap => "setOnSnap",
+    set_on_blow_mul => "setOnBlowMul",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -578,12 +660,23 @@ pub struct Skills {
     pub(crate) paths: Vec<Path>,
     /// What each avatar's Barrier and brace soaked.
     pub(crate) soaked: Vec<Rewind>,
+    pub(crate) footwork: Vec<Foot>,
+    pub(crate) openings: Openings,
     /// What each avatar wrote on its foes.
     pub(crate) tallies: Vec<Tally>,
     /// The avatars somebody wrote on, by slot bit (set by `tally::run`).
     pub(crate) owing: u128,
     /// Segments and points laid on the ground.
     pub(crate) marks: Marks,
+    /// Per-avatar resource switch state (P9).
+    pub(crate) switches: Vec<SwitchState>,
+    pub(crate) crossings: Crossings,
+    /// What is laid again, and the doses that wait for a step.
+    pub(crate) laid: Laid,
+    /// The Barriers that burst.
+    pub(crate) shells: Shells,
+    /// Lines from avatars to foes and companions.
+    pub(crate) tethers: Tethers,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -639,9 +732,16 @@ impl Skills {
             rewind: vec![Rewind::EMPTY; max_avatars],
             paths: vec![Path::EMPTY; max_avatars],
             soaked: vec![Rewind::EMPTY; max_avatars],
+            footwork: vec![Foot::EMPTY; max_avatars],
+            openings: Openings::new(max_avatars),
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
+            switches: vec![SwitchState::default(); max_avatars],
+            crossings: Crossings::new(max_avatars),
+            laid: Laid::new(max_avatars),
+            shells: Shells::new(max_avatars),
+            tethers: Tethers::new(max_avatars),
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -697,10 +797,11 @@ impl Skills {
     }
 
     pub(crate) fn hash(&self, h: &mut StateHasher, used: &[bool]) {
-        for (s, used) in self.avatars.iter().zip(used) {
+        for (i, (s, used)) in self.avatars.iter().zip(used).enumerate() {
             if !used {
                 continue;
             }
+            self.switches[i].hash(h);
             for c in s.cooldowns {
                 h.u32(u32::from(c));
             }
@@ -737,6 +838,15 @@ impl Skills {
             t.hash(h);
         }
         self.marks.hash(h);
+        self.laid.hash(h);
+        self.shells.hash(h);
+        for (f, used) in self.footwork.iter().zip(used) {
+            if *used {
+                f.hash(h);
+            }
+        }
+        self.openings.hash(h);
+        self.tethers.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -745,6 +855,7 @@ impl Skills {
             h.f32(s.x);
             h.f32(s.z);
             h.f32(s.left);
+            h.f32(s.back.turn);
         }
         for b in &self.blasts {
             h.f32(b.x);
@@ -785,7 +896,7 @@ pub fn whole_ticks(seconds: f32, dt: f32) -> u16 {
 }
 
 #[inline]
-fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
+pub(crate) fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
     whole_ticks(seconds, w.dt)
 }
 
@@ -917,6 +1028,10 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     w.skills.tallies[a] = Tally::EMPTY;
+    footwork::reset(w, a);
+    openings::clear(w, a);
+    w.skills.switches[a] = SwitchState::default();
+    branch_reset(w, a);
     placed::put(w, a);
 }
 
@@ -926,8 +1041,12 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.rewind[a as usize] = Rewind::EMPTY;
     w.skills.paths[a as usize] = Path::EMPTY;
     w.skills.soaked[a as usize] = Rewind::EMPTY;
+    w.skills.switches[a as usize] = SwitchState::default();
     tally::leave(w, a);
+    openings::clear(w, usize::from(a));
     placed::leave(w, a as usize);
+    branch_reset(w, a as usize);
+    tether::leave(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -955,7 +1074,20 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     tally::on_fall(w, a);
+    footwork::reset(w, a);
+    openings::fell(w, a);
+    branch_reset(w, a);
     placed::put(w, a);
+    tether::interrupt(w, a);
+}
+
+/// What rods, laid things and a bursting Barrier keep of avatar `a` is over.
+fn branch_reset(w: &mut ZoneWorld, a: usize) {
+    w.skills.laid.reset(a);
+    w.skills.shells.disarm(a);
+    if let Some(last) = w.skills.crossings.last.get_mut(a) {
+        *last = None;
+    }
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -1078,8 +1210,11 @@ pub(crate) fn engage_range(w: &ZoneWorld, a: usize) -> f32 {
             .get(usize::from(slot))
             .copied()
             .flatten()
-            .and_then(|id| w.db.skills.get(id.index()))
-            .map(|d| d.range)
+            .and_then(|id| {
+                let more = w.avatars.build[a].skill(id);
+                let more = more.map_or(0.0, |s| tether::longer(w, &s.params));
+                w.db.skills.get(id.index()).map(|d| d.range + more)
+            })
     };
     range
         .or_else(|| combat::basic_skill(w, a).map(|(_, d)| d.range))
@@ -1089,9 +1224,10 @@ pub(crate) fn engage_range(w: &ZoneWorld, a: usize) -> f32 {
 /// A cast command (`controls.useSlot`): an enemy skill out of range walks in first, a cast
 /// during a wind-up waits in the buffer.
 fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
-    let Some((_, def, _)) = skill_in_slot(w, a, req.slot) else {
+    let Some((_, def, params)) = skill_in_slot(w, a, req.slot) else {
         return;
     };
+    let range = def.range + tether::longer(w, &params);
     let target = req
         .target
         .filter(|&t| valid_target(w, a, t))
@@ -1099,7 +1235,7 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
     if def.targeting == rb_sim_content::combat::Targeting::Enemy
         && let Some(t) = target
         && distance_to(w, a, t.slot as usize)
-            > def.range + w.monsters.info[t.slot as usize].radius + 0.3
+            > range + w.monsters.info[t.slot as usize].radius + 0.3
     {
         let act = &mut w.avatars.act[a];
         act.target = Some(t);
@@ -1274,6 +1410,35 @@ pub(crate) fn give_back(w: &mut ZoneWorld, ctx: &CastCtx, share: f32) {
     *c = c.saturating_sub(by);
 }
 
+/// Avatar `a`'s `skill` is ready at once, with `params` as its build has them: one cast of a
+/// skill with charges.
+pub(crate) fn ready(w: &mut ZoneWorld, a: usize, skill: SkillId, params: &CompiledParams) {
+    let spare = spare_ticks(w, params);
+    let ord = usize::from(w.skills.ordinal[skill.index()]);
+    let c = &mut w.skills.avatars[a].cooldowns[ord];
+    *c = (*c).min(spare);
+}
+
+/// `seconds` come off the cooldowns of the skills on avatar `a`'s bar that `which` picks.
+pub(crate) fn cut_cooldowns(
+    w: &mut ZoneWorld,
+    a: usize,
+    seconds: f32,
+    which: impl Fn(&SkillDef, &CompiledParams) -> bool,
+) {
+    let by = short_ticks(w, seconds);
+    for slot in 1..w.avatars.sheet[a].bar.len() {
+        let Some((skill, def, params)) = skill_in_slot(w, a, slot as u8) else {
+            continue;
+        };
+        if which(def, &params) {
+            let ord = usize::from(w.skills.ordinal[skill.index()]);
+            let c = &mut w.skills.avatars[a].cooldowns[ord];
+            *c = c.saturating_sub(by);
+        }
+    }
+}
+
 /// `slowEvery`: only every that many casts of the skill slow (Pommel Check).
 fn slow_beat(w: &mut ZoneWorld, a: usize, params: &mut CompiledParams) {
     let every = params.get(w.skills.keys.slow_every).unwrap_or(0.0).round() as u32;
@@ -1334,6 +1499,7 @@ pub(crate) fn free_ctx(w: &ZoneWorld, a: u16, skill: SkillId, aim: Aim) -> Optio
         pierce: before.pierce,
         partner: Partner::None,
         ink: 0.0,
+        serial: 0,
     })
 }
 
@@ -1377,6 +1543,17 @@ fn cast(
     if def.behavior == Behavior::Dash && params.get(k.rollback).is_some_and(|v| v > 0.0) {
         aim = behaviors::rollback_aim(w, a, &params, &k, aim);
     }
+    // A dash to a rod with none within reach is not cast.
+    if def.behavior == Behavior::Dash && params.get(k.to_rod).is_some_and(|v| v > 0.0) {
+        let Some(to) = rods::dash_aim(w, a, def, &params, aim) else {
+            return false;
+        };
+        aim = to;
+    }
+    // `rodBring`: the dash goes away from the aim.
+    if def.behavior == Behavior::Dash && params.get(k.rod_bring).is_some_and(|v| v > 0.0) {
+        aim = rods::away(w, a, &params, aim);
+    }
     // A swap with nobody to trade with is not cast: it costs and cools down nothing.
     let mut partner = Partner::None;
     if def.behavior == Behavior::Swap {
@@ -1385,12 +1562,22 @@ fn cast(
         };
         (partner, aim) = found;
     }
-    // A pounce with no foe or no companion to leap is not cast.
-    if pets::pounce_needs_target(w, a, def, &params, &aim) {
+    openings::through(w, a, def, &mut params, &mut aim);
+    // A pounce with no foe or no companion to leap is not cast, nor an order with nothing to do.
+    if pets::pounce_needs_target(w, a, def, &params, &aim)
+        || pets::orders::refused(w, a, def, &params, &aim)
+    {
         return false;
     }
+    // Nor is a tether with nobody to hold, or a leap along no line; some casts aim along one.
+    let Some(along) = tether::ready(w, a, def, &mut params, aim) else {
+        return false;
+    };
+    aim = along;
     // A reading with nothing written is not cast either.
-    if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
+    if glyphs::only_reads(def, &params, &k)
+        && !glyphs::has_glyphs_in(w, a, params.get(k.read_reach).unwrap_or(0.0))
+    {
         return false;
     }
     if cleanse && params.get(k.least_life).unwrap_or(0.0) <= 0.0 {
@@ -1406,7 +1593,8 @@ fn cast(
         .map_or(def.element, |s| s.element);
     // The throttle reads the resource before this cast pays.
     let slow = resource::cast_slow(w, a);
-    let before = resource::before(w, a, def, element);
+    let mut before = resource::before(w, a, def, element);
+    footwork::fire(w, a, def, &params, &mut before);
     // A beam that vents over its ticks splits by what it is about to take.
     let beam_vent = if params.get(k.rime).unwrap_or(0.0) > 0.0 {
         resource::ventable(w, a, &params, &k)
@@ -1422,7 +1610,7 @@ fn cast(
     if reaches(&params, k.ditto_at) {
         params.set(k.twice, 1.0);
     }
-    let (per_unit, units) = resource::pay(w, a, &params, &k);
+    let (per_unit, units) = resource::pay_cast(w, a, &params, element, &k);
     let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);
     if units > 0.0 && leave > w.avatars.life[a].resource {
         w.avatars.life[a].resource = leave;
@@ -1434,13 +1622,21 @@ fn cast(
         *c = c.saturating_add(add);
     }
     let (more, crit, pierce) = cast_bonus(w, a, skill, def);
-    let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
+    let more = more
+        + per_unit
+        + soak::more(w, a, &params)
+        + spend_barrier(w, a, &params)
+        + switches::vent_boost(w, a, element)
+        + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
+        - switches::same_element_less(w, a, element, &params, &k);
+    let more = more + footwork::still_more(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;
     }
     let bought = units + beam_vent;
     resource::scale(w, a, &mut params, def.behavior, element, bought, before, &k);
+    switches::on_cast_element(w, a, element, &mut params, &k);
     let ctx = CastCtx {
         owner: a as u16,
         skill,
@@ -1453,6 +1649,7 @@ fn cast(
         pierce: pierce.max(before.pierce),
         partner,
         ink: per_unit,
+        serial: openings::next_cast(w, a),
     };
     if def.category == SkillCategory::Basic
         && let Some(word) = Word::of_basic(def.element)
@@ -1488,6 +1685,7 @@ fn cast(
     let invuln = ctx.val(k.invuln);
     let l = &mut w.avatars.life[a];
     l.invuln = l.invuln.max(invuln);
+    openings::slip(w, &ctx);
 
     let mv = w.avatars.mv[a];
     w.events.push(
@@ -1559,6 +1757,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     s.evade_cd = evade_cooldown(left, w.dt);
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(EVADE_INVULN);
+    openings::evaded(w, a);
     let mv = w.avatars.mv[a];
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Evade, a as u16, NONE)
@@ -1580,7 +1779,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
     }
     let d = w.avatars.build[a].derived;
     let l = w.avatars.life[a];
-    let max_res = d.max_resource as f32;
+    let max_res = resource::max_resource(w, a);
     let full = match tonic {
         Tonic::Healing => l.hp >= l.max_hp,
         Tonic::Resource => l.resource >= max_res,
@@ -1598,7 +1797,8 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
             let power = power * soak::heal_left(w, a);
             combat::heal_avatar(w, a, l.max_hp * TONIC_HEAL * power, true);
             let mending = w.keys.s.mending;
-            let per_second = l.max_hp * TONIC_MEND * power / TONIC_MEND_SECONDS;
+            let per_second =
+                l.max_hp * TONIC_MEND * power * switches::heal_mul(w, a) / TONIC_MEND_SECONDS;
             status::apply_avatar(w, a, mending, TONIC_MEND_SECONDS, per_second, 1);
         }
         Tonic::Resource => combat::gain(w, a, max_res * TONIC_RESOURCE * power, false),
@@ -1617,7 +1817,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
 
 fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
     let l = &w.avatars.life[a];
-    let max_res = w.avatars.build[a].derived.max_resource as f32;
+    let max_res = resource::max_resource(w, a);
     match when {
         When::Injured => l.hp < l.max_hp * 0.35,
         When::Healthy => l.hp > l.max_hp * 0.8,
@@ -1625,6 +1825,7 @@ fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
         When::ResourceFull => l.resource >= max_res - 1.0e-3,
         When::ResourceHigh => l.resource >= max_res * 0.5,
         When::ResourceLow => l.resource < max_res * 0.25,
+        When::PetsGone => pets::orders::gone(w, a),
     }
 }
 

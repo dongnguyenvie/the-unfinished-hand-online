@@ -17,7 +17,7 @@ use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{
-    arena, combat, minions, pets, progression, quests, riders, soak, tally, zones,
+    arena, combat, minions, openings, pets, progression, quests, riders, soak, tally, tether, zones,
 };
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -681,7 +681,18 @@ pub(crate) fn hit_avatar(
     more: f32,
     crit_bonus: f32,
 ) -> Option<u32> {
-    hit_avatar_up_to(w, a, b, base, element, tags, more, crit_bonus, u32::MAX)
+    hit_avatar_up_to(
+        w,
+        a,
+        b,
+        base,
+        element,
+        tags,
+        more,
+        crit_bonus,
+        0.0,
+        u32::MAX,
+    )
 }
 
 /// [`hit_avatar`] of a blow that deals `most` at most (`riders::blow_max`).
@@ -695,6 +706,7 @@ pub(crate) fn hit_avatar_up_to(
     tags: &[SkillTag],
     more: f32,
     crit_bonus: f32,
+    crit_more: f32,
     most: u32,
 ) -> Option<u32> {
     if base <= 0.0 || !can_damage(w, a, b) {
@@ -702,6 +714,7 @@ pub(crate) fn hit_avatar_up_to(
     }
     if w.avatars.life[b].invuln > 0.0 {
         combat::miss_avatar(w, b, miss::UNTOUCHED);
+        openings::missed_by_avatar(w, b, a);
         return None;
     }
     let (ma, mb) = (w.avatars.mv[a], w.avatars.mv[b]);
@@ -714,7 +727,7 @@ pub(crate) fn hit_avatar_up_to(
             totals: Some(&ba.totals),
             main_mult: ba.derived.main_mult,
             crit_chance: ba.derived.crit_chance,
-            crit_mult: ba.derived.crit_mult,
+            crit_mult: ba.derived.crit_mult * (1.0 + crit_more),
             hp_frac: frac(la.hp, la.max_hp),
             is_player: true,
         };
@@ -770,7 +783,12 @@ pub(crate) fn land(
     flags: u8,
 ) {
     let duel = dueling(w, a, b);
-    let mut amount = amount;
+    // A shared line (`tether`) takes its part of a blow first.
+    let mut amount = if flags & event_flags::DOT == 0 {
+        tether::share_avatar(w, b, amount, a as u16, element, flags)
+    } else {
+        amount
+    };
     // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
     // so `hp <= 1` alone can miss the end).
     let mut finished = false;
@@ -792,7 +810,7 @@ pub(crate) fn land(
 /// One hit of a companion of avatar `a` on avatar `b` (`pets`): the same gate as every PvP hit
 /// ([`can_damage`]: area policy, safe spots, level floor, duel, PK modes), the owner takes the
 /// aggressor flag and the kill, and a duel stops at 1 hp. `base` is already scaled for PvP; the hit
-/// is the shared minion hit ([`minions::attacker`]).
+/// is the shared minion hit ([`minions::attacker`]), and takes `cap` at most. True when it landed.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pet_hit_avatar(
     w: &mut ZoneWorld,
@@ -803,13 +821,14 @@ pub(crate) fn pet_hit_avatar(
     x: f32,
     z: f32,
     hp_frac: f32,
-) {
+    cap: u32,
+) -> bool {
     if base <= 0.0 || !can_damage(w, a, b) {
-        return;
+        return false;
     }
     if w.avatars.life[b].invuln > 0.0 {
         combat::miss_avatar(w, b, miss::UNTOUCHED);
-        return;
+        return false;
     }
     let mb = w.avatars.mv[b];
     let distance = sqrt(len2(mb.x - x, mb.z - z));
@@ -835,15 +854,16 @@ pub(crate) fn pet_hit_avatar(
     };
     if res.dodged {
         combat::miss_avatar(w, b, miss::DODGED);
-        return;
+        return false;
     }
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
-    let amount = soak::guard(w, b, (x, z), res.amount, false);
+    let amount = soak::guard(w, b, (x, z), res.amount.min(cap), false);
     land(w, a, b, amount, element, flags);
+    true
 }
 
 #[inline]
