@@ -3476,7 +3476,7 @@
   "passive.kiln_ash.name": "Thick Ash",
   "passive.kiln_ash.desc": "Crackle Glaze grants 10% more barrier when cast at 80 Heat or more.",
   "skill.frost_rule.name": "Frost Rule",
-  "skill.frost_rule.desc": "Draw a {length} m cold line on the ground, at most {lineMax} at a time, that lasts {lineDur} seconds. Foes that cross it are Chilled, and Slowed for {slowDur} seconds. Your own fire dash across it counts as a change of element for Permafrost, though never as the third.",
+  "skill.frost_rule.desc": "Draw a cold line {length} m long on the ground, at most {lineMax} at a time, that lasts {lineDur} seconds. Foes that cross it are Chilled, and Slowed for {slowDur} seconds. Your own fire dash across it counts as a change of element for Permafrost, though never as the third.",
   "skill.frost_rule.enhance": "Lines last 2 seconds longer.",
   "skill.frost_rule.upgrade.0.name": "Snap Frost",
   "skill.frost_rule.upgrade.0.desc": "The line works once and is then gone: the first foe to cross it, or you dashing across it, Freezes foes within 2 m for 1.2 seconds and Stuns players there for at most 0.6 seconds. Until then it does not Chill or Slow.",
