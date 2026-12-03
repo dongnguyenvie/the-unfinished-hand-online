@@ -9,7 +9,8 @@
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
 //! (§9.3). It also carries the tally (§15.14): what the avatar wrote on its foes, and what others wrote
-//! on it; and the running cast, the share and the last tick of which the prediction replays. Inventory comes with its phase.
+//! on it; and the running cast, the share and the last tick of which the prediction replays; and the
+//! resource switches ([`switches`]). Inventory comes with its phase.
 
 use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
@@ -31,7 +32,9 @@ use crate::zone::entity::{monster_wire, pet_wire};
 use crate::zone::{OWNER_STATE_MAX, avatar_wire};
 
 mod openings;
+mod switches;
 pub use openings::OwnerOpenings;
+pub use switches::OwnerSwitches;
 
 pub mod owner_sections {
     pub const VITALS: u8 = 1 << 0;
@@ -98,7 +101,8 @@ pub const NO_PET: u16 = 0xFFFF;
 const PURSUIT_BYTES: usize = 7;
 /// `wire id | kinds << 13 (u16) · count | fading << 7 (u8)`.
 const TALLY_BYTES: usize = 3;
-/// The running cast, the end of the section: `percent u8`, and unless that is 0 `ticks left u8`.
+/// The running cast after the tally: `percent u8`, and unless that is 0 `ticks left u8`. Bit 7 of
+/// the first says the switches block follows ([`switches`]).
 const fn run_bytes(r: RunCast, tick: u32) -> usize {
     if run_left(r, tick) == 0 { 1 } else { 2 }
 }
@@ -751,6 +755,7 @@ pub struct OwnerState {
     pub tallies: OwnerTallies,
     pub run: RunCast,
     pub openings: OwnerOpenings,
+    pub switches: OwnerSwitches,
 }
 
 impl Default for OwnerState {
@@ -784,6 +789,7 @@ impl Default for OwnerState {
             tallies: OwnerTallies::default(),
             run: RunCast::default(),
             openings: OwnerOpenings::default(),
+            switches: OwnerSwitches::default(),
         }
     }
 }
@@ -851,6 +857,7 @@ impl OwnerState {
         self.tallies = OwnerTallies::fill(w, slot);
         self.run = w.run_cast(slot);
         self.openings = OwnerOpenings::fill(w, slot);
+        self.switches = OwnerSwitches::fill(w, slot, tick);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -929,6 +936,7 @@ impl OwnerState {
             || self.tallies != old.tallies
             || self.openings != old.openings
             || self.run != old.run
+            || self.switches != old.switches
         {
             m |= owner_sections::PURSUIT;
         }
@@ -962,7 +970,7 @@ impl OwnerState {
         }
         if sections & owner_sections::PURSUIT != 0 {
             need += PURSUIT_BYTES + self.tallies.len() * TALLY_BYTES + self.openings.bytes();
-            need += run_bytes(self.run, self.tick);
+            need += run_bytes(self.run, self.tick) + self.switches.bytes();
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -1092,10 +1100,17 @@ impl OwnerState {
             };
             self.tallies.write(&mut c, more);
             let left = run_left(self.run, self.tick).min(255) as u8;
-            c.u8(if left == 0 { 0 } else { self.run.percent });
+            let share = if left == 0 { 0 } else { self.run.percent };
+            c.u8(share
+                | if self.switches.any() {
+                    switches::FOLLOWS
+                } else {
+                    0
+                });
             if left > 0 {
                 c.u8(left);
             }
+            self.switches.write(&mut c, self.tick);
             self.openings.write(&mut c);
         }
         Ok(c.at)
@@ -1267,13 +1282,19 @@ impl OwnerState {
             };
             let (tallies, more) = OwnerTallies::read(&mut r)?;
             s.tallies = tallies;
-            s.run = match r.u8()? {
+            let share = r.u8()?;
+            s.run = match share & !switches::FOLLOWS {
                 0 => RunCast::default(),
                 percent @ 1..=100 => RunCast {
                     percent,
                     end: tick.saturating_add(u32::from(r.u8()?)),
                 },
                 _ => return Err(DecodeError::BadValue),
+            };
+            s.switches = if share & switches::FOLLOWS != 0 {
+                OwnerSwitches::read(&mut r, tick)?
+            } else {
+                OwnerSwitches::default()
             };
             s.openings = if more {
                 OwnerOpenings::read(&mut r)?
