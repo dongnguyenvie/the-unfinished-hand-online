@@ -157,7 +157,7 @@ async function boot() {
       list.push(e);
     }
     if (s.boss) {
-      const b = makeEntity('monster', 'colossus');
+      const b = makeEntity('monster', 'last_frame');
       b.rank = 2;
       b.scale = 2.4;
       b.seed = 0.37;
@@ -165,8 +165,8 @@ async function boot() {
       b.z = z - 1;
       b.y = view.world.surface(b.x, b.z);
       list.push(b);
-      r.entityPass.program('colossus');
-      while (!r.entityPass.ready('colossus')) await nextFrame();
+      r.entityPass.program('last_frame');
+      while (!r.entityPass.ready('last_frame')) await nextFrame();
     }
     const hero = list[0];
     view.fill(x, z);

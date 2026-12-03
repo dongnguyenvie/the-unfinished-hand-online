@@ -343,17 +343,13 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     drawn: number;
   };
 
-  /**
-   * Uploads `model`'s parts at both levels merged into one mesh, and starts compiling the program. `own`: the surface
-   * and bounds, when they are not the archetype's (mesh-def.ts).
-   */
+  /** Uploads `model`'s parts at both levels merged into one mesh, and starts compiling the program. */
   constructor(
     gl: WebGL2RenderingContext,
     model: BakedModel,
     readonly rig: Rig,
-    own?: Def,
   ) {
-    const def = own ?? (ARCHETYPES.get(rig.archetype) as Def | undefined);
+    const def = ARCHETYPES.get(rig.archetype) as Def | undefined;
     if (!def) throw new Error(`no archetype ${rig.archetype}`);
     this.bound[0] = this.boundY = def.boundY;
     this.bound[1] = this.boundR = def.boundR;

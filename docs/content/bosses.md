@@ -127,12 +127,14 @@ room is still in its pack.
 
 ## Pencil look
 
-`packages/renderer-three/src/pencil/variety-archetypes.js` registers 28 ray-marched SDF archetypes (the same
+`packages/renderer-three/src/pencil/variety-archetypes.js` registers 27 ray-marched SDF archetypes (the same
 technique and prelude as the existing ones; no meshes, no bitmaps). They read `entity.extra` (bit 1 shield up, bit 2
 burrowed) for the shield plate, the sink and mound, and the usual action ids for telegraphs of the body itself.
 
-- The six families first, then the eight new bosses, then 14 for the older bosses and the lair bosses (Inkwell, Varnam's
-  Shroud, Pourer, Grandmother Blot, Overdrawn Colossus, Mother Rasp, The Pumice, Gilt Kite and the five Studies).
+- The six families first, then the eight new bosses, then 13 for the older bosses and the lair bosses (Inkwell, Varnam's
+  Shroud, Pourer, Grandmother Blot, Mother Rasp, The Pumice, Gilt Kite and the five Studies).
+- The Ink-Horned Warden (`overdrawn_colossus`, archetype `colossus`) is drawn only as meshes (`pencil/baked/horned-warden.ts`,
+  [its moves](skill-effects.md#47-the-ink-horned-wardens-moves)).
 - Each monster row carries an `archetype` key and `MONSTER_LOOK` (generated, `packages/contract/src/gen/content-ids.ts`)
   gives the client `[archetype, scale, radius, height, stride, glow, colours]`. `mmo-zone.ts` maps it with
   `creatureFromRow`. `wickmoth`, `midge` and `gilt_kite` fly (`FLYING_ARCHETYPES`).

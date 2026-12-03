@@ -1,6 +1,6 @@
 // The monster and boss figures of docs/content/bosses.md, drawn in the pencil style of the vendored critters:
 // ray-marched signed-distance figures, hatched and outlined. Six families (scrawlhorn, wickmoth, needlewife, rubworm,
-// midge, mantlet), eight new bosses, fourteen older ones and the treasure creature (blot_thief). Every shape is
+// midge, mantlet), eight new bosses, thirteen older ones and the treasure creature (blot_thief). Every shape is
 // procedural: no mesh, no bitmap.
 // Plain JavaScript like endgame-props.js: it registers into the vendored archetype table (and so is loaded after it).
 //
@@ -678,41 +678,6 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.ink = max(scribble(q, 8.0, 0.8) * 0.4, penLine(q.y - 0.95 - 0.1 * q.x * q.x * 4.0) * step(abs(q.x), 0.18) * step(0.0, q.z) * 0.8);
   }
   if (mat > 0.5) s.ink = rings(length(q.xz), 10.0) * 0.4;
-}`,
-);
-
-figure(
-  'colossus',
-  1.1,
-  1.7,
-  glsl`
-float body(vec3 p, out float mat) {
-  float d = legs2(p, vec3(0.3, 0.95, 0.0), 0.95, 0.2); mat = 0.0;
-  ADD(sdRoundBox(p - vec3(0.0, 1.45, 0.0), vec3(0.5, 0.5, 0.3), 0.08), 0.0)
-  ADD(sdRoundBox(p - vec3(0.0, 2.08, 0.05), vec3(0.18, 0.2, 0.18), 0.04), 1.0)
-  vec3 m = vec3(abs(p.x), p.yz);
-  float lift = qLunge * 2.0;
-  ADD(sdCapsule(m, vec3(0.58, 1.75, 0.0), vec3(0.76, 1.0 + lift, 0.18 + lift * 0.5), 0.17), 0.0)
-  ADD(length(m - vec3(0.78, 0.78 + lift, 0.3 + lift * 0.5)) - 0.27, 1.0)
-  // Pauldrons, a belt and a collar of the lighter trim, so the torso is not one slab.
-  ADD(sdRoundBox(m - vec3(0.64, 1.93, 0.0), vec3(0.2, 0.13, 0.25), 0.05), 1.0)
-  ADD(sdRoundBox(p - vec3(0.0, 1.0, 0.0), vec3(0.5, 0.07, 0.3), 0.03), 1.0)
-  ADD(sdRoundBox(p - vec3(0.0, 1.9, 0.02), vec3(0.3, 0.05, 0.26), 0.02), 1.0)
-  // The outline drawn a hand's width off the chest: a thin frame, misregistered, floating in front.
-  vec2 fq = abs(p.xy - vec2(0.09, 1.52)) - vec2(0.46, 0.4);
-  float fr = length(max(fq, vec2(0.0))) + min(max(fq.x, fq.y), 0.0);
-  ADD(max(abs(fr) - 0.014, abs(p.z - 0.42) - 0.012), 3.0)
-  ADD(sdCapsule(p, vec3(-0.12, 1.86, 0.385), vec3(0.04, 1.66, 0.39), 0.016), 3.0)
-  ADD(sdCapsule(p, vec3(0.04, 1.66, 0.39), vec3(-0.06, 1.46, 0.39), 0.016), 3.0)
-  ADD(sdCapsule(p, vec3(-0.06, 1.46, 0.39), vec3(0.08, 1.25, 0.39), 0.016), 3.0)
-  ADD(abs(sdCapsule(m, vec3(0.7, 0.4, 0.0), vec3(0.74, 0.04, 0.0), 0.2)) - 0.012, 3.0)
-  ADD(eyes(p, vec3(0.0, 2.1, 0.22), 0.07, 0.025), 3.0)
-  return d;
-}`,
-  glsl`
-void detail(vec3 q, float mat, inout Surf s) {
-  if (mat < 0.5) s.ink = max(scribble(q, 8.0, 0.8) * 0.5, scribble(q, 6.0, -0.5) * 0.35);
-  if (mat > 0.5 && mat < 1.5) s.ink = scribble(q, 14.0, 0.4) * 0.5;
 }`,
 );
 

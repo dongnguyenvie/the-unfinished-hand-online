@@ -238,8 +238,8 @@ export class ZoneImpact {
       size,
       shape === WARN_SECTOR ? (half * Math.PI) / 180 : shape === WARN_LANE ? half / 10 : 0,
       seconds,
-      // The Colossus warns in its own chalk.
-      from?.archetype === 'colossus' ? from.colors[0] : rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
+      // The Ink-Horned Warden warns in its own sanguine.
+      from?.archetype === 'colossus' ? from.colors[2] : rank === 1 ? FX_COLORS.MUSTARD : FX_COLORS.RED,
       dirX,
       dirZ,
       from,

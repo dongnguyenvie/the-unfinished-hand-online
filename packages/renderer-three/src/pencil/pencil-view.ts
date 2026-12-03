@@ -7,6 +7,7 @@ import { Camera } from './vendor/gfx/camera.js';
 import { ARCHETYPES, INSTANCE_FLOATS, RANK_FLAG } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './baked/drawn-monsters';
+import './baked/horned-warden';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';

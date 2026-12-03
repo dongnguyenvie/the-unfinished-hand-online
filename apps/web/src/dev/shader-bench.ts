@@ -19,7 +19,7 @@ const entLoop = params.get('entloop') as 'all' | 'large' | 'none' | null;
 const warmEach = params.get('warm') === '1';
 /** Half the figures are creatures (issue 170: the creatures' march differs between the ENT_ONE_LOOP forms). */
 const creatures = params.get('creatures') === '1';
-const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'colossus'];
+const CREATURES = ['inkwell', 'wisp', 'drop', 'blotmastiff', 'sproutling', 'last_frame'];
 /** `?shot=1`: a still scene drawn 40 times at a fixed time, then its pixels (a before/after picture comparison). */
 const still = params.get('shot') === '1';
 const hour = Number(params.get('hour') ?? 12);

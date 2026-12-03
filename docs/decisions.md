@@ -1,5 +1,21 @@
 # Decisions
 
+## The Ink-Horned Warden: a new figure and new words for the Overdrawn Colossus (issue 338, 2026-12-03)
+
+The owner found the Colossus too much like a robot. It is now a horned, winged beast with a new name. In the game it is the same
+monster: id, quests, places, numbers, skills and drops. The content hash and the wire stay, so a **web-only deploy** is enough.
+
+- **Drawn only as meshes** (`def.meshOnly`, `pencil/baked/horned-warden.ts`), also with `?meshfigs=0`. Nobody sees the raymarched Colossus
+  again, so its SDF and rig are gone, and `baked/mesh-def.ts` with them: no archetype has two figures now. While the files come, a smudge
+  stands in. If they fail, it stays.
+- **Ids stay** (`overdrawn_colossus`, `colossus_hand`, archetype `colossus`): saves, quests and the hash name them. Files and code are
+  `horned-warden`, not `warden`, which is a class.
+- **Its pencils are in the renderer**, not in its row in `content/monsters`, whose colours are part of the content hash. `creatureFromRow` takes
+  an archetype's own `pencils` over the row's. Its marks and warnings are in its sanguine.
+- **What the client knows:** the horn burns from 55 % health, read from the health it has. The wild idle plays in the enrage, whose
+  50 s the client counts from 25 % as its red ring does. Both are bits of `extra` that only the client sets.
+- **The call at 55 % is 1.4 s long**, its clip's length, and only drawn: a move or a step of the sim ends it.
+
 ## Four monsters that are only meshes: Plumb-Knight, Charcoal Hound, Lock-Box, Blot-Ogre (issue 338, 2026-12-03)
 
 The owner wants more kinds of monsters, soon. So they use the kinds of special, the spots and the figure path that were there
@@ -51,6 +67,8 @@ unchanged. Numbers: [performance](performance.md#lighter-creature-bakes-and-the-
   they move, not for what they weigh.
 
 ## The Overdrawn Colossus as a model of its own, with its moves (issue 338, 2026-12-03)
+
+Its figure and its files were replaced by the Ink-Horned Warden (entry above). The path of the clips is as here.
 
 The colossus baked from its raymarched figure is 29,020 triangles at level 0 and 4,620 at level 1, against a boss' budget of 6,000 and
 2,000. Its meshes are now a model made from a CC0 one (the Golem Knight, `THIRD_PARTY_NOTICES.md`): 3,374 and 1,082 triangles, its own proportions, inked edges and clips

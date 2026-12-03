@@ -83,7 +83,7 @@ A unique with `zones` or `monsters` drops only there (weight 3 against a unique 
 | ---------------------- | ----------- | ---- | ----------------------------- | ------------------ |
 | The Kept Promise       | Warden      | 14   | Petalwood, Reedmarsh          |                    |
 | Gall's Unwashed Nib    | Warden      | 40   | Cinderfell                    |                    |
-| The Redline            | Warden      | 52   | Sanguine March                | Overdrawn Colossus   |
+| The Redline            | Warden      | 52   | Sanguine March                | Ink-Horned Warden    |
 | The Eel-Wife's Lantern | Emberwright | 18   | Reedmarsh                     | Grandmother Blot   |
 | The Still-Wet Brush    | Emberwright | 25   | Deepfir                       | Study of a Grief  |
 | The Unfinished Hand    | Emberwright | 64   | Skyfell                       | Study of the Pumice       |

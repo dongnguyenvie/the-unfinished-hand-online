@@ -159,7 +159,7 @@ async function boot(): Promise<{
     place(hero, at[0], at[1]);
     const list: any[] = [hero];
     if (spec.view === 'boss') {
-      const boss = makeEntity('monster', 'colossus');
+      const boss = makeEntity('monster', 'last_frame');
       boss.rank = 2;
       boss.scale = 2.4;
       boss.seed = 0.37;

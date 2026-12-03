@@ -14,13 +14,17 @@
 // not breathe as one; the walk and run by the distance walked (ePose.x / 2.2 m, one cycle a `stride` m), mixed in by
 // ePose.w (above 0 walking, above 1 running); an action by its progress (ePose.z): 1 attack and 3 special play the
 // attack clip, 7 hurt the hurt clip, 5 death the death clip alone. A clip of a boss's move (MOVE_POSES) plays by its own
-// pose, which the client gives the figure (../colossus-moves.ts); one that loops takes the progress as its turns.
+// pose, which the client gives the figure (../horned-warden-moves.ts); one that loops takes the progress as its turns.
+// A figure with a wild clip stands in that one instead of the idle while `WILD_IDLE` is set in its `extra`.
 import type { Rig } from './rig';
 
 export const CLIPS_MAGIC = 0x31435742;
 
 /** The pose (`e.action`) that plays a move's clip, by the clip's name. */
 export const MOVE_POSES = { slam: 12, brace: 13, rush: 14, winded: 15, rip: 16, stomp: 17 } as const;
+
+/** The bit of `PencilEntity.extra` that puts the wild clip in the idle's place (1, 2, 4 and 8 are other states). */
+export const WILD_IDLE = 16;
 
 export interface Clip {
   name: string;
@@ -99,6 +103,7 @@ const num = (x: number): string => (Number.isInteger(x) ? `${x}.0` : String(x));
 export function clipRig(c: ClipFile, archetype: string): Rig {
   const find = (name: string): Clip | undefined => c.clips.find((x) => x.name === name);
   const idle = find('idle')!;
+  const wild = find('wild');
   const walk = find('walk');
   const run = find('run');
   const attack = find('attack');
@@ -106,6 +111,7 @@ export function clipRig(c: ClipFile, archetype: string): Rig {
   const death = find('death');
   const call = (r: Clip, f: string): string => `clipAt(part, ${r.first}, ${r.count}, ${r.loop}, ${f}, q, t);`;
   const gait = (r: Clip): string => call(r, `fract(ePose.x / 2.2 / ${num(r.stride || 1)})`);
+  const stand = (r: Clip): string => call(r, `fract(uTime / ${num(r.seconds || 1)} + eLook.x)`);
   const prog = 'clamp(ePose.z, 0.0, 1.0)';
   // A move follows on from another or from the idle: it blends in and out of what the figure does besides.
   const moves = Object.entries(MOVE_POSES)
@@ -135,7 +141,7 @@ void partFrame(int part, out vec3 o, out mat3 b) {
   vec4 q, Q;
   vec3 t, T;
   int clip = int(ePose.y + 0.5);
-  ${call(idle, `fract(uTime / ${num(idle.seconds || 1)} + eLook.x)`)} Q = q; T = t;
+  ${wild ? `if (mod(eExtra, ${WILD_IDLE * 2}.0) > ${WILD_IDLE - 1}.5) { ${stand(wild)} } else { ${stand(idle)} }` : stand(idle)} Q = q; T = t;
   ${walk ? `if (ePose.w > 0.001) { ${gait(walk)} clipBlend(Q, T, q, t, min(ePose.w, 1.0)); }` : ''}
   ${run && walk ? `if (ePose.w > 1.001) { ${gait(run)} clipBlend(Q, T, q, t, min(ePose.w - 1.0, 1.0)); }` : ''}
   ${attack ? `if (clip == 1 || clip == 3) { ${call(attack, prog)} clipBlend(Q, T, q, t, smoothstep(0.0, 0.08, ${prog}) * smoothstep(1.0, 0.92, ${prog})); }` : ''}
