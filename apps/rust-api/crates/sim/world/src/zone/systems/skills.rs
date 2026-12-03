@@ -347,6 +347,8 @@ skill_keys! {
     // (`shell`).
     rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
     rod_snap => "rodSnap", rod_strikes => "rodStrikes", coef_triangle => "coefTriangle",
+    rod_crit => "rodCrit", rod_crit_reach => "rodCritReach", heat_at => "heatAt",
+    heat_more => "heatMore",
     triangle_width => "triangleWidth", own_cross => "ownCross", cord => "cord",
     cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
     coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
@@ -1537,6 +1539,7 @@ fn cast(
         + switches::vent_boost(w, a, element)
         + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
         - switches::same_element_less(w, a, element, &params, &k);
+    let more = more + resource::heat_more(&params, before.held, &k);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;

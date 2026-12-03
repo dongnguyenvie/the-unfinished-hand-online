@@ -98,6 +98,23 @@ fn nearest(rods: &Rods, p: (f32, f32), r: f32) -> Option<(f32, f32)> {
         .min_by(|x, y| distance2(p, *x).total_cmp(&distance2(p, *y)))
 }
 
+/// `rodCrit`: the crit chance the caster has standing within `rodCritReach` of a rod whose row
+/// gives it. The best of those rods counts, once.
+pub(crate) fn crit(w: &ZoneWorld, a: usize) -> f32 {
+    let k = w.skills.keys;
+    let mv = w.avatars.mv[a];
+    w.skills
+        .marks
+        .of(a)
+        .into_iter()
+        .flatten()
+        .filter(|m| {
+            let reach = m.ctx.val(k.rod_crit_reach);
+            is_rod(w, m) && distance2((mv.x, mv.z), m.from) <= reach * reach
+        })
+        .fold(0.0, |best, m| best.max(m.ctx.val(k.rod_crit)))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Chain
 

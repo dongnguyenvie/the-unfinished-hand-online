@@ -3545,6 +3545,23 @@ fn burn_beam(w: &mut ZoneWorld, ctx: &CastCtx) {
             }
             hit(w, ctx, m, k.coef, 1.0, Some(from), false);
         }
+        // A beam whose row has `players` strikes them too. A `beam` that only lays lines
+        // reaches them by its lines.
+        if !def.players || (def.behavior == Behavior::Beam && ctx.val(k.line_dur) > 0.0) {
+            continue;
+        }
+        for b in 0..w.avatars.used.len() {
+            let p = w.avatars.mv[b];
+            let (rx, rz) = (p.x - from.0, p.z - from.1);
+            let along = rx * dx + rz * dz;
+            if along >= -AVATAR_RADIUS
+                && along <= length + AVATAR_RADIUS
+                && (rx * dz - rz * dx).abs() <= width + AVATAR_RADIUS
+                && avatar_near(w, a, b, p.x, p.z, 1.0)
+            {
+                hit_player(w, ctx, b, k.coef, 1.0, false);
+            }
+        }
     }
     // `rodFork`: a beam that touches a rod forks to the other.
     rods::fork(w, ctx, from, (ctx.aim.dir_x, ctx.aim.dir_z), length, width);

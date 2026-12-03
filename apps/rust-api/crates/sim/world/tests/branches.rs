@@ -516,7 +516,7 @@ fn a_loaded_sheet_is_made_legal() {
 /// A class without branches is not touched, whatever its sheet says.
 #[test]
 fn a_class_without_branches_stays_as_it_is() {
-    for class in ["emberwright", "strider", "tamer", "glossator", "cyborg"] {
+    for class in ["strider", "tamer", "glossator", "cyborg"] {
         let id = ClassId(db().classes.find(class).unwrap() as u16);
         let (mut rng, mut uid) = (Pcg32::new(3, 1), 1);
         let before = CharacterSheet::new_starter(db(), id, &mut rng, &mut uid);

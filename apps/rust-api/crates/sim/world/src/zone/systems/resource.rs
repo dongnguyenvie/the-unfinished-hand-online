@@ -366,7 +366,19 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
             _ => {}
         }
     }
+    // `rodCrit`: crit beside a rod of one's own.
+    out.crit += rods::crit(w, a);
     out
+}
+
+/// `heatMore`: damage more for a cast made holding `heatAt` of the resource or more.
+pub(crate) fn heat_more(params: &CompiledParams, held: f32, k: &SkillKeys) -> f32 {
+    let at = params.get(k.heat_at).unwrap_or(0.0);
+    if at > 0.0 && held >= at {
+        params.get(k.heat_more).unwrap_or(0.0)
+    } else {
+        0.0
+    }
 }
 
 /// The share of the max from which a cast is Steady: the rule's `above`, lowered by

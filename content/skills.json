@@ -909,7 +909,8 @@
       "life": 0.7,
       "count": 1,
       "spread": 0.18,
-      "pierce": 0
+      "pierce": 0,
+      "fill": 5
     },
     "enhance": {
       "effects": [
@@ -956,11 +957,13 @@
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "frostshard",
     "class": "emberwright",
+    "branch": "frost_ink",
     "category": "basic",
     "tags": ["basic", "ranged", "projectile", "frost"],
     "element": "frost",
@@ -1149,11 +1152,13 @@
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "icelance",
     "class": "emberwright",
+    "branch": "frost_ink",
     "category": "core",
     "tags": ["core", "ranged", "projectile", "frost"],
     "element": "frost",
@@ -1266,6 +1271,7 @@
   {
     "id": "chainlightning",
     "class": "emberwright",
+    "branch": "storm_nib",
     "category": "core",
     "tags": ["core", "ranged", "storm"],
     "element": "storm",
@@ -1406,6 +1412,7 @@
   {
     "id": "frostward",
     "class": "emberwright",
+    "branch": "frost_ink",
     "category": "defensive",
     "tags": ["defensive", "area", "frost"],
     "element": "frost",
@@ -1541,11 +1548,13 @@
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "inkfall",
     "class": "emberwright",
+    "branch": "kiln",
     "category": "mastery",
     "tags": ["mastery", "area", "fire"],
     "element": "fire",
@@ -1642,6 +1651,7 @@
   {
     "id": "vent",
     "class": "emberwright",
+    "branch": "kiln",
     "category": "mastery",
     "tags": ["mastery", "area", "fire"],
     "element": "fire",
@@ -1709,6 +1719,7 @@
   {
     "id": "firestorm",
     "class": "emberwright",
+    "branch": "kiln",
     "category": "ultimate",
     "tags": ["ultimate", "area", "fire"],
     "element": "fire",
@@ -1779,6 +1790,7 @@
   {
     "id": "deepfreeze",
     "class": "emberwright",
+    "branch": "frost_ink",
     "category": "ultimate",
     "tags": ["ultimate", "area", "frost"],
     "element": "frost",
@@ -5170,6 +5182,7 @@
   {
     "id": "cinderling",
     "class": "emberwright",
+    "branch": "kiln",
     "category": "basic",
     "tags": ["basic", "ranged", "projectile", "fire"],
     "element": "fire",
@@ -5256,6 +5269,7 @@
   {
     "id": "flamewreath",
     "class": "emberwright",
+    "branch": "kiln",
     "category": "defensive",
     "tags": ["defensive", "area", "fire"],
     "element": "fire",
@@ -5323,6 +5337,7 @@
   {
     "id": "emberstep",
     "class": "emberwright",
+    "branch": "kiln",
     "category": "mobility",
     "tags": ["mobility", "movement", "area", "fire"],
     "element": "fire",
@@ -5383,6 +5398,7 @@
   {
     "id": "stormcall",
     "class": "emberwright",
+    "branch": "storm_nib",
     "category": "ultimate",
     "tags": ["ultimate", "area", "storm"],
     "element": "storm",
@@ -5446,6 +5462,7 @@
   {
     "id": "stormring",
     "class": "emberwright",
+    "branch": "storm_nib",
     "category": "mastery",
     "tags": ["mastery", "area", "storm"],
     "element": "storm",

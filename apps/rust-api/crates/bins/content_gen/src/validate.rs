@@ -2085,14 +2085,15 @@ fn player_riders(cx: &mut Ctx) {
                 | Behavior::Inscribe
                 | Behavior::Brace
                 | Behavior::Place
+                | Behavior::Beam
         ) || lines.is_some_and(|k| s.params.get(k).is_some());
         if s.players && !reaches {
             cx.err(
                 Kind::Skill,
                 i,
                 &s.key,
-                "`players` is for a behaviour that reaches players (not a `chain`, a `beam` without \
-                 `lineDur` or one on allies and companions)",
+                "`players` is for a behaviour that reaches players (not a `chain` or one on allies \
+                 and companions)",
             );
         }
     }

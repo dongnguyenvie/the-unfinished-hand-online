@@ -104,6 +104,7 @@
   {
     "id": "conflagration",
     "class": "emberwright",
+    "branch": "kiln",
     "icon": "flame",
     "effects": [
       {
@@ -129,27 +130,9 @@
     ]
   },
   {
-    "id": "overflow",
-    "class": "emberwright",
-    "icon": "orb",
-    "effects": [
-      {
-        "stat": {
-          "stat": "ventAtFull",
-          "value": 50
-        }
-      },
-      {
-        "stat": {
-          "stat": "ventNova",
-          "value": 2
-        }
-      }
-    ]
-  },
-  {
     "id": "shatter",
     "class": "emberwright",
+    "branch": "frost_ink",
     "icon": "snow",
     "effects": [
       {
@@ -371,6 +354,7 @@
   {
     "id": "livingstorm",
     "class": "emberwright",
+    "branch": "storm_nib",
     "icon": "stormcrown",
     "effects": [
       {
