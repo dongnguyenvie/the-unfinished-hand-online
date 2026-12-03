@@ -3,6 +3,7 @@
 import { content } from '@repo/contract';
 
 import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
+import { GLOSS_BRANCH_COLORS, GLOSS_ICONS } from './gloss-icons';
 
 const PEN = '#623c1e';
 const PAPER = '#f1ebdc';
@@ -19,6 +20,7 @@ const ELEMENTS = [
 ] as const;
 
 const OWN: Record<string, (c: string) => string> = {
+  ...GLOSS_ICONS,
   // Warden
   brandblade: (c) =>
     `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
@@ -190,5 +192,7 @@ export function skillIcon(skill: number): string {
 /** The icon of a class branch by its content key, or '' for one without. */
 export function branchIcon(key: string): string {
   const name = Object.keys(OWN).find((n) => n.startsWith('branch_') && key.includes(n.slice('branch_'.length)));
-  return name ? namedIcon(name, name === 'branch_cinder' ? ELEMENT_PENCIL.fire : ELEMENT_PENCIL.physical) : '';
+  if (!name) return '';
+  const color = GLOSS_BRANCH_COLORS[name];
+  return namedIcon(name, color ?? (name === 'branch_cinder' ? ELEMENT_PENCIL.fire : ELEMENT_PENCIL.physical));
 }

@@ -130,7 +130,7 @@ function Status({ act }: { act: HudActions }) {
         <div class="meter">
           <Icon svg={MANA} />
           <div
-            class={`bar res ${hud.resFill.value ? 'fill' : 'pool'} ${HOT[hot] ?? ''}`}
+            class={`bar res ${hud.resFill.value ? 'fill' : 'pool'} ${HOT[hot] ?? ''} ${hud.resDry.value ? 'dry' : ''}`}
             style={{ '--res': hud.resColor.value } as JSX.CSSProperties}
             role="meter"
             title={hud.resTitles.value[hot] || undefined}

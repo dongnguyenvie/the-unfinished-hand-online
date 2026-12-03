@@ -6486,6 +6486,14 @@ body.touch .scrim > .panel .mmo-install-done {
   );
   box-shadow: inset -2px 0 0 color-mix(in srgb, var(--res, #4f86b4) 70%, var(--pen));
 }
+/* Wet Ink left idle: the fill dries pale and cracked, its edge broken (gloss-fx.ts). */
+#status .bar.res.dry {
+  border-style: dashed;
+}
+#status .bar.res.dry i {
+  opacity: 0.6;
+  background: repeating-linear-gradient(118deg, var(--res, #4f86b4) 0 3px, transparent 3px 5px);
+}
 #status .bar.res .mark {
   position: absolute;
   top: -1px;

@@ -51,6 +51,8 @@ export const hud = {
   resMark: signal(0),
   /** 0 calm, 1 near the overflow, 2 overflowing (Overheat). */
   resHot: signal(0),
+  /** The pool is drying right now: Wet Ink left idle (`features/mmo/gloss-fx.ts`). */
+  resDry: signal(false),
   /** The resource's name (aria label), and the bar's tooltip for each `resHot`, resolved once. */
   resName: signal(''),
   resTitles: signal<readonly [string, string, string]>(['', '', '']),
