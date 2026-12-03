@@ -310,15 +310,18 @@ Beast** (lone companion bonus), Menagerie (companion and own damage).
 
 ### Three builds
 
-| Build | Keys | Bestiary (mastery) | How it plays |
-| ----- | ---- | ------------------ | ------------ |
-| One big pet | **Great Beast** (+60% lone companion damage and life, 30% more companion life) + One True Beast | Heavy Inks, Big Bones, **Titan Sketch** | one Blot Mastiff that holds every fight; The Great Sketch |
-| Swarm | **Pack Leader** (+1 companion, 10% more speed) + Full Page | Flock Feed, Swarm Nibs, **Crowded Page** (+1) | three finches (or two beetles and a moth); Crowded Margin |
-| Hybrid | **Bonded Hand** (25% more own damage, +15% companion damage, life on hit) | Sure Hand, Kin Lines, **Bond of Ink** | hound plus lash; Sic and Bold Strokes |
+The three branches ([class-branches.md](class-branches.md#the-tamer-as-built), #403); the keys are theirs.
 
-Slots: 2 + Full Page + Pack Leader + Crowded Page, at most 3 (#200: a tamer starts with two, so any one of the three
-fills the roster and the others add no slot). A summon on a full roster replaces the oldest companion
-of another kind; a kind at its cap re-sketches its weakest.
+| Branch | Key | Bestiary (mastery) | How it plays |
+| ------ | --- | ------------------ | ------------ |
+| Great Beast | **One Life Between Two** (a blow that would kill fells the beast instead) + One True Beast | Heavy Inks, Big Bones, **Titan Sketch** | one Blot Mastiff drawn large; Ram, Back to Back, The Great Sketch |
+| The Pack | **Pack Leader** (a third companion, one life bar for all) + Full Page | Flock Feed, Swarm Nibs, **Crowded Page** | three small animals; Fan Out, Pounce, Crowded Margin |
+| Lead-Lash | **Bonded Hand** (a held foe counts for Tandem, half of a blow on it splashes) | Sure Hand, Kin Lines, **Bond of Ink** | one companion and a foe on a line; The Lead, Set Them On, The Whole String |
+
+Slots: 2 + Full Page, Pack Leader or Crowded Page, at most 3 (#200: a tamer starts with two). The Great Beast fills the
+roster with one animal, and the Lead-Lash keeps one (`petMost`); an animal past the places waits on the bench until
+there is one again. The sketch skills share one bar button, which draws the roster picked in the skill panel. Without a
+pick, a summon on a full roster replaces the oldest companion of another kind; a kind at its cap re-sketches its weakest.
 
 ### PvP
 

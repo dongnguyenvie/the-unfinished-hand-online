@@ -183,8 +183,9 @@ E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that
 ```
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU; `E2E_CHROME_ARGS` adds
-flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 60 Hz cap away), `nvm use`,
-and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
+flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 60 Hz cap away; `E2E_ENTER_MS`, default
+60000, is how long entering the game may take, raised on a Windows machine where a headless page draws its first frame
+late), `nvm use`, and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
 Redis of your own, both throwaway: the kit writes test data into them. One run:
 
 0. checks that what `pnpm generate` writes (the contract layout, the content tables, the sim as wasm) is made from the
