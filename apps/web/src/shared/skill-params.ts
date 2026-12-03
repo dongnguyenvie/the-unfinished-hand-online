@@ -7,6 +7,7 @@ export const PCT_PARAMS = new Set([
   'stunChance',
   'potency',
   'pct',
+  'wallTough',
   'barrierPct',
   'chill',
   'slow',
@@ -35,6 +36,7 @@ export const PCT_PARAMS = new Set([
   'markedInk',
   'petStrike',
   'coefCash',
+  'coefFinal',
   'coefLink',
   'coefBreak',
   'breakRefund',
@@ -61,6 +63,8 @@ export const PCT_PARAMS = new Set([
   'closeMore',
   'fanLess',
   'heldMore',
+  'wordMend',
+  'wordStrike',
 ]);
 
 /** Shares so small that a whole percent would hide them (per point of a resource). */

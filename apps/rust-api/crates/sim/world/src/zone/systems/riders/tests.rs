@@ -594,7 +594,13 @@ fn a_mark_takes_the_player_at_the_aim_and_moves_with_the_next_cast() {
     cast(&mut w, A, 2, "huntersmark", &p);
     assert!(!list(&w, B).has(marked) && holds(&w, 2, marked, A));
     // With a radius, all it may hurt within it.
-    cast(&mut w, A, B, "circle", &[("radius", 4.0), ("potency", 0.2)]);
+    cast(
+        &mut w,
+        A,
+        B,
+        "huntersmark",
+        &[("radius", 4.0), ("potency", 0.2)],
+    );
     assert!(holds(&w, B, marked, A) && holds(&w, 2, marked, A));
     assert!(!list(&w, A).has(marked));
 }

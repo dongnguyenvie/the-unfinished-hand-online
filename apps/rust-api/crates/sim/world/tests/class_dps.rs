@@ -30,8 +30,9 @@ use class_plans::{
     Foe, Mind, PLANS, Plan, check_bar, class_id, db, join, open_ground, pick, skill_id, terrain,
     wants_summon,
 };
+use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::MonsterRank;
-use rb_sim_content::ids::MonsterId;
+use rb_sim_content::ids::{MonsterId, PetId};
 use rb_sim_math::{len2, sin_cos};
 use rb_sim_world::zone::{
     CastRequest, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
@@ -81,6 +82,13 @@ impl Run {
     fn dps(&self) -> f64 {
         self.dealt / self.seconds.max(0.05)
     }
+}
+
+/// A companion of the roster, which stays out between fights: a sketch soldier is drawn in them.
+fn roster(pet: PetId) -> bool {
+    db().pets
+        .get(pet.index())
+        .is_some_and(|d| d.pool != PetPool::Sketch)
 }
 
 /// The plan's companions sketched before the clock starts (a Tamer comes to a fight with them

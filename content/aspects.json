@@ -535,7 +535,7 @@
       {
         "param": {
           "skill": "redline",
-          "key": "jumps",
+          "key": "tallyCopy",
           "op": "add",
           "value": {
             "x": 1,

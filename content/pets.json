@@ -107,7 +107,7 @@
     "cap": 3,
     "pool": "sketch",
     "fade": 20,
-    "weapon_share": 0.4,
+    "weapon_share": 0.35,
     "pencils": [
       [92, 94, 108],
       [150, 152, 162],
@@ -131,7 +131,7 @@
     "cap": 2,
     "pool": "sketch",
     "fade": 20,
-    "weapon_share": 0.4,
+    "weapon_share": 0.35,
     "pencils": [
       [108, 100, 96],
       [164, 156, 148],

@@ -107,17 +107,28 @@ export const BUILDS = [
     skills: ['lash', 'the_lead', 'set_them_on', 'sketch_moth', 'sic', 'the_string'],
     key: 'bonded_hand',
   },
+  { id: 'hold_line', skills: ['inkflick', 'draft_sword', 'transpose', 'stet', 'first_draft'], key: 'pentimento' },
+  { id: 'fast_drafts', skills: ['inkflick', 'draft_sword', 'draft_archer', 'blot', 'first_draft'], key: 'pentimento' },
   {
-    id: 'summoner',
-    skills: ['inkflick', 'blot', 'draft_sword', 'draft_archer', 'transpose', 'first_draft'],
-    key: 'pentimento',
+    id: 'one_paper',
+    skills: ['nibstroke', 'rubric', 'circle', 'hand_back', 'strikethrough', 'redpen'],
+    key: 'overwrite',
   },
   {
-    id: 'words',
-    skills: ['inkflick', 'rubric', 'nibstroke', 'write_word', 'footnote', 'read_aloud', 'circle', 'palimpsest'],
+    id: 'whole_class',
+    skills: ['nibstroke', 'circle', 'rubric', 'redline', 'strikethrough', 'redpen'],
+    key: 'overwrite',
+  },
+  {
+    id: 'clean_page',
+    skills: ['inkflick', 'word_mending', 'stet_other', 'read_aloud', 'footnote', 'palimpsest'],
     key: 'scholiast',
   },
-  { id: 'duelist', skills: ['nibstroke', 'rubric', 'strikethrough', 'redline', 'stet', 'redpen'], key: 'overwrite' },
+  {
+    id: 'words_power',
+    skills: ['inkflick', 'write_word', 'footnote', 'read_aloud', 'circle', 'palimpsest'],
+    key: 'scholiast',
+  },
 ] as const satisfies readonly Build[];
 
 export type BuildId = (typeof BUILDS)[number]['id'];

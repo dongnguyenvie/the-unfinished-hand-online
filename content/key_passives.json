@@ -527,14 +527,19 @@
   {
     "id": "scholiast",
     "class": "glossator",
+    "branch": "blank_page",
     "icon": "ring",
     "effects": [
       {
-        "param": {
-          "skill": "read_aloud",
-          "key": "markedInk",
-          "op": "set",
-          "value": 0.5
+        "stat": {
+          "stat": "fullWords",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "readReach",
+          "value": 10
         }
       }
     ]
@@ -542,46 +547,31 @@
   {
     "id": "overwrite",
     "class": "glossator",
+    "branch": "red_pen",
     "icon": "secondpass",
     "effects": [
       {
         "param": {
           "skill": "strikethrough",
-          "key": "dittoAt",
+          "key": "kindTwice",
           "op": "set",
-          "value": 100
+          "value": 1
         }
       },
       {
         "param": {
           "skill": "strikethrough",
-          "key": "leaveInk",
+          "key": "kindKeep",
           "op": "set",
-          "value": 20
+          "value": 1
         }
       },
       {
         "param": {
-          "skill": "read_aloud",
-          "key": "leaveInk",
+          "skill": "strikethrough",
+          "key": "kindMul1",
           "op": "set",
-          "value": 20
-        }
-      },
-      {
-        "param": {
-          "skill": "draft_sword",
-          "key": "leaveInk",
-          "op": "set",
-          "value": 20
-        }
-      },
-      {
-        "param": {
-          "skill": "draft_archer",
-          "key": "leaveInk",
-          "op": "set",
-          "value": 20
+          "value": 0.5
         }
       }
     ]
@@ -589,24 +579,13 @@
   {
     "id": "pentimento",
     "class": "glossator",
+    "branch": "sketch_guard",
     "icon": "palimpsest",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "icd": 0.5,
-          "actions": [
-            {
-              "sketch": {
-                "pet": "draftsword",
-                "count": 1,
-                "cap": 2,
-                "power": 1,
-                "duration": 6,
-                "near": 6
-              }
-            }
-          ]
+        "stat": {
+          "stat": "soldiersHold",
+          "value": 1
         }
       }
     ]

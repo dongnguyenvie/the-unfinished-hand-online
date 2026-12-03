@@ -1113,11 +1113,148 @@
     "id": "readySwap"
   },
   {
-    "id": "tetherGen"
+    "id": "kindGen"
   },
   {
-    "id": "heldMore"
+    "id": "kindGenMax"
   },
+  {
+    "id": "kindMissing"
+  },
+  {
+    "id": "kindFirstLess"
+  },
+  {
+    "id": "kindReady"
+  },
+  {
+    "id": "kindTrim"
+  },
+  {
+    "id": "kindStay"
+  },
+  {
+    "id": "kindStays"
+  },
+  {
+    "id": "kindAt"
+  },
+  {
+    "id": "kindMul1"
+  },
+  {
+    "id": "kindMul2"
+  },
+  {
+    "id": "kindMul3"
+  },
+  {
+    "id": "kindClear"
+  },
+  {
+    "id": "kindTwice"
+  },
+  {
+    "id": "kindKeep"
+  },
+  {
+    "id": "setHaste"
+  },
+  {
+    "id": "setHasteDur"
+  },
+  {
+    "id": "tallyPull"
+  },
+  {
+    "id": "pullNone"
+  },
+  {
+    "id": "tallyShed"
+  },
+  {
+    "id": "strokeJump"
+  },
+  {
+    "id": "selfRing"
+  },
+  {
+    "id": "finals"
+  },
+  {
+    "id": "finalReach"
+  },
+  {
+    "id": "coefFinal"
+  },
+  {
+    "id": "finalOne"
+  },
+  {
+    "id": "finalHeal"
+  },
+  {
+    "id": "lineStand"
+  },
+  {
+    "id": "crossMax"
+  },
+  {
+    "id": "crossStay"
+  },
+  {
+    "id": "formation"
+  },
+  {
+    "id": "formationHaste"
+  },
+  {
+    "id": "wallTough"
+  },
+  {
+    "id": "wallAnchor"
+  },
+  {
+    "id": "wallBreak"
+  },
+  {
+    "id": "wallTaunt"
+  },
+  {
+    "id": "wallTauntDur"
+  },
+  {
+    "id": "wallTauntEvery"
+  },
+  {
+    "id": "volleyEvery"
+  },
+  {
+    "id": "volleyFocus"
+  },
+  {
+    "id": "volleyCost"
+  },
+  {
+    "id": "volleyMin"
+  },
+  {
+    "id": "erase"
+  },
+  {
+    "id": "eraseGen"
+  },
+  {
+    "id": "eraseHeal"
+  },
+  {
+    "id": "eraseSketch"
+  },
+  {
+    "id": "eraseSketchCap"
+  },
+  { "id": "tetherGen" },
+  { "id": "heldMore" },
   { "id": "tether" },
   { "id": "tetherBreak" },
   { "id": "tetherPvpBreak" },

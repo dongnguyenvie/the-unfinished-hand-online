@@ -1052,7 +1052,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsMarked",
+          "stat": "dmgVsInjured",
           "value": 0.012
         }
       }

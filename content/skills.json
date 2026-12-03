@@ -7663,14 +7663,15 @@
     "range": 12,
     "params": {
       "fill": 8,
-      "coef": 0.98,
-      "castTime": 0.58,
+      "coef": 1.12,
+      "castTime": 0.57,
       "speed": 22,
       "radius": 0.35,
       "life": 0.75,
       "count": 1,
       "spread": 0.12
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -7729,6 +7730,7 @@
   {
     "id": "nibstroke",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "basic",
     "tags": ["basic", "melee", "physical"],
     "element": "physical",
@@ -7738,47 +7740,32 @@
     "targeting": "enemy",
     "range": 2,
     "params": {
-      "fill": 8,
-      "coef": 0.55,
-      "castTime": 0.45,
+      "coef": 0.7,
+      "castTime": 0.43,
       "reach": 2.2,
       "arc": 0.1,
       "targets": 2,
-      "hits": 2
+      "hits": 2,
+      "tallyKind": 1,
+      "kindGenMax": 36,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "nibstroke",
-            "key": "fill",
+            "key": "kindGen",
             "op": "add",
-            "value": 5
+            "value": 3
           }
         }
       ]
     },
     "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "nibstroke",
-              "key": "bleed",
-              "op": "set",
-              "value": 0.3
-            }
-          },
-          {
-            "param": {
-              "skill": "nibstroke",
-              "key": "bleedDur",
-              "op": "set",
-              "value": 3
-            }
-          }
-        ]
-      },
       {
         "effects": [
           {
@@ -7786,63 +7773,13 @@
               "skill": "nibstroke",
               "key": "targets",
               "op": "set",
-              "value": 5
+              "value": 1
             }
           },
           {
             "param": {
               "skill": "nibstroke",
-              "key": "arc",
-              "op": "set",
-              "value": -0.2
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "id": "rubric",
-    "class": "glossator",
-    "category": "basic",
-    "tags": ["basic", "ranged", "projectile", "fire"],
-    "element": "fire",
-    "icon": "rubric",
-    "behavior": "projectile",
-    "anim": "cast",
-    "targeting": "direction",
-    "range": 12,
-    "params": {
-      "fill": 8,
-      "coef": 0.92,
-      "castTime": 0.62,
-      "speed": 19,
-      "radius": 0.35,
-      "life": 0.75,
-      "count": 1,
-      "spread": 0.12,
-      "burn": 0.3,
-      "burnDur": 3
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "rubric",
-            "key": "burn",
-            "op": "add",
-            "value": 0.15
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "rubric",
-              "key": "moreVsVulnerable",
+              "key": "kindTrim",
               "op": "set",
               "value": 0.4
             }
@@ -7853,18 +7790,140 @@
         "effects": [
           {
             "param": {
-              "skill": "rubric",
-              "key": "explode",
+              "skill": "nibstroke",
+              "key": "strokeJump",
               "op": "set",
-              "value": 1.3
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rubric",
+    "class": "glossator",
+    "branch": "red_pen",
+    "category": "core",
+    "tags": ["core", "melee", "area", "fire"],
+    "element": "fire",
+    "icon": "rubric",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 2.6,
+    "params": {
+      "coef": 2.6,
+      "castTime": 0.45,
+      "reach": 3.0,
+      "arc": -0.2,
+      "targets": 5,
+      "hits": 1,
+      "cooldown": 3,
+      "tallyKind": 2,
+      "kindGenMax": 45,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "rubric",
+            "key": "cooldown",
+            "op": "add",
+            "value": -0.5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "targets",
+              "op": "set",
+              "value": 1
             }
           },
           {
             "param": {
               "skill": "rubric",
-              "key": "explodeCoef",
+              "key": "kindReady",
               "op": "set",
-              "value": 0.35
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "kindFirstLess",
+              "op": "set",
+              "value": 0.25
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "lineDur",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "lineWidth",
+              "op": "set",
+              "value": 2.5
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "lineMax",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "coefCross",
+              "op": "set",
+              "value": 1.56
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "lineStand",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "crossMax",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "rubric",
+              "key": "crossStay",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -7887,16 +7946,22 @@
       "perUnit": 0.012,
       "minUnit": 20,
       "castTime": 0.45,
-      "coef": 1.9,
+      "coef": 1.8,
       "length": 9,
-      "width": 0.6,
+      "width": 0.8,
       "ticks": 1,
       "gap": 0.18,
       "blotAt": 80,
       "coefBlot": 1.2,
       "blotRadius": 2.4,
-      "blotDur": 3
+      "blotDur": 3,
+      "kindClear": 1,
+      "kindStays": 1,
+      "kindMul1": 1,
+      "kindMul2": 1.6,
+      "kindMul3": 2.6
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -7947,6 +8012,7 @@
   {
     "id": "blot",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "core",
     "tags": ["core", "ranged", "area", "shadow"],
     "element": "shadow",
@@ -7956,15 +8022,16 @@
     "targeting": "ground",
     "range": 12,
     "params": {
-      "cooldown": 2.4,
+      "cooldown": 1.8,
       "fill": 15,
       "castTime": 0.45,
-      "coef": 2.2,
+      "coef": 4.0,
       "radius": 2.6,
       "delay": 0.4,
       "zoneDur": 3,
       "zoneSlow": 0.35
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -8039,6 +8106,7 @@
   {
     "id": "write_word",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "core",
     "tags": ["core", "area", "shadow"],
     "element": "shadow",
@@ -8052,8 +8120,8 @@
       "charges": 3,
       "fill": 12,
       "castTime": 0.3,
-      "radius": 2.2,
-      "coefWord": 1.6,
+      "radius": 2.4,
+      "coefWord": 2.6,
       "glyphs": 3,
       "glyphLife": 20,
       "arm": 0.3,
@@ -8062,16 +8130,18 @@
       "nightVuln": 3,
       "fireBurn": 0.5,
       "burnDur": 3,
-      "ironStun": 1.2
+      "ironStun": 1.2,
+      "wordCycle": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "write_word",
-            "key": "coefWord",
-            "op": "mul",
-            "value": 1.2
+            "key": "glyphLife",
+            "op": "add",
+            "value": 2
           }
         }
       ]
@@ -8082,9 +8152,25 @@
           {
             "param": {
               "skill": "write_word",
-              "key": "radius",
-              "op": "mul",
-              "value": 1.5
+              "key": "deepenReach",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "write_word",
+              "key": "deepenMore",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "write_word",
+              "key": "deepenMax",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -8094,9 +8180,122 @@
           {
             "param": {
               "skill": "write_word",
-              "key": "step",
+              "key": "leastLife",
               "op": "set",
-              "value": 1
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "write_word",
+              "key": "wordMend",
+              "op": "set",
+              "value": 0.46
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "word_mending",
+    "class": "glossator",
+    "branch": "blank_page",
+    "category": "core",
+    "tags": ["core", "area", "shadow"],
+    "element": "shadow",
+    "icon": "page",
+    "behavior": "inscribe",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 9,
+    "params": {
+      "cooldown": 6,
+      "fill": 12,
+      "castTime": 0.3,
+      "radius": 2.4,
+      "coefWord": 2.4,
+      "glyphs": 3,
+      "glyphLife": 20,
+      "arm": 0.3,
+      "word": 4,
+      "wordMend": 1,
+      "wordStrike": 0.6
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "word_mending",
+            "key": "wordMend",
+            "op": "mul",
+            "value": 1.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "warmRead",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "cooldown",
+              "op": "add",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "wordStrike",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "wordMend",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "mendPerFoe",
+              "op": "set",
+              "value": 0.015
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "mendPerFoeMax",
+              "op": "set",
+              "value": 0.06
+            }
+          },
+          {
+            "param": {
+              "skill": "word_mending",
+              "key": "mendReach",
+              "op": "set",
+              "value": 10
             }
           }
         ]
@@ -8162,6 +8361,7 @@
   {
     "id": "footnote",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "defensive",
     "tags": ["defensive", "area", "shadow"],
     "element": "shadow",
@@ -8184,6 +8384,7 @@
       "root": 2,
       "step": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -8246,6 +8447,7 @@
       "trailDur": 3,
       "trailSlow": 0.4
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -8352,6 +8554,7 @@
   {
     "id": "transpose",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "mobility",
     "tags": ["mobility", "movement", "physical"],
     "element": "physical",
@@ -8412,30 +8615,36 @@
   {
     "id": "circle",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "mastery",
-    "tags": ["mastery", "shadow"],
+    "tags": ["mastery", "area", "shadow"],
     "element": "shadow",
     "icon": "ring",
-    "behavior": "mark",
+    "behavior": "blast",
     "anim": "cast",
     "targeting": "enemy",
-    "range": 14,
+    "range": 12,
     "params": {
-      "cooldown": 12,
-      "castTime": 0.3,
-      "radius": 3.5,
-      "duration": 9,
-      "potency": 0.25
+      "coef": 2.3,
+      "radius": 3.8,
+      "delay": 0.15,
+      "cooldown": 6,
+      "castTime": 0.4,
+      "tallyKind": 3,
+      "kindGenMax": 45,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
-    "status": "marked",
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "circle",
-            "key": "duration",
+            "key": "radius",
             "op": "add",
-            "value": 4
+            "value": 0.8
           }
         }
       ]
@@ -8446,9 +8655,17 @@
           {
             "param": {
               "skill": "circle",
-              "key": "radius",
-              "op": "add",
-              "value": 1.5
+              "key": "targets",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "circle",
+              "key": "kindStay",
+              "op": "set",
+              "value": 8
             }
           }
         ]
@@ -8458,7 +8675,15 @@
           {
             "param": {
               "skill": "circle",
-              "key": "annotate",
+              "key": "radius",
+              "op": "add",
+              "value": -1.3
+            }
+          },
+          {
+            "param": {
+              "skill": "circle",
+              "key": "selfRing",
               "op": "set",
               "value": 1
             }
@@ -8470,33 +8695,38 @@
   {
     "id": "redline",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "mastery",
     "tags": ["mastery", "ranged", "fire"],
     "element": "fire",
     "icon": "redline",
-    "behavior": "chain",
+    "behavior": "blast",
     "anim": "cast",
     "targeting": "enemy",
     "range": 12,
     "params": {
-      "cooldown": 2.6,
-      "fill": 12,
+      "coef": 2.2,
+      "radius": 1.5,
+      "delay": 0.1,
+      "targets": 1,
+      "cooldown": 6,
       "castTime": 0.45,
-      "coef": 1.7,
-      "jumps": 4,
-      "jumpRange": 6,
-      "falloff": 0.92,
-      "burn": 0.4,
-      "burnDur": 3
+      "tallyCopy": 3,
+      "tallyRange": 6,
+      "kindGenMax": 45,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "redline",
-            "key": "coef",
-            "op": "mul",
-            "value": 1.2
+            "key": "tallyRange",
+            "op": "add",
+            "value": 2
           }
         }
       ]
@@ -8507,7 +8737,137 @@
           {
             "param": {
               "skill": "redline",
-              "key": "jumps",
+              "key": "tallyCopy",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyPull",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyRange",
+              "op": "add",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "pullNone",
+              "op": "set",
+              "value": 0.4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyCopy",
+              "op": "set",
+              "value": 5
+            }
+          },
+          {
+            "param": {
+              "skill": "redline",
+              "key": "tallyShed",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hand_back",
+    "class": "glossator",
+    "branch": "red_pen",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "melee", "physical"],
+    "element": "physical",
+    "icon": "penknife",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 7,
+    "params": {
+      "cooldown": 7,
+      "distance": 7,
+      "speed": 24,
+      "width": 1.3,
+      "coef": 1.0,
+      "invuln": 0.3,
+      "targets": 1,
+      "kindMissing": 1,
+      "kindGenMax": 60,
+      "tallyMax": 1,
+      "tallyLife": 8,
+      "kindGen": 15
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "hand_back",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 2,
+                  "potency": 0.15,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "kindAt",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "kindClear",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "kindMul3",
+              "op": "set",
+              "value": 2.4
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "cooldown",
               "op": "add",
               "value": 2
             }
@@ -8518,10 +8878,26 @@
         "effects": [
           {
             "param": {
-              "skill": "redline",
-              "key": "jumpInk",
+              "skill": "hand_back",
+              "key": "distance",
+              "op": "set",
+              "value": 9
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "targets",
               "op": "set",
               "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "hand_back",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -8531,6 +8907,7 @@
   {
     "id": "read_aloud",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "mastery",
     "tags": ["mastery", "area", "shadow"],
     "element": "shadow",
@@ -8542,7 +8919,7 @@
     "params": {
       "cooldown": 3,
       "consume": 999,
-      "perUnit": 0.01,
+      "perUnit": 0.0105,
       "minUnit": 20,
       "castTime": 0.4,
       "speak": 1,
@@ -8555,6 +8932,7 @@
       "blotRadius": 2.4,
       "blotDur": 3
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -8595,8 +8973,139 @@
     ]
   },
   {
+    "id": "stet_other",
+    "class": "glossator",
+    "branch": "blank_page",
+    "category": "defensive",
+    "tags": ["defensive", "buff", "physical"],
+    "element": "physical",
+    "icon": "stet",
+    "behavior": "barrier",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 14,
+      "castTime": 0.25,
+      "duration": 6,
+      "pct": 0.18,
+      "leastLife": 12
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "stet_other",
+            "key": "pct",
+            "op": "mul",
+            "value": 1.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "coefWord",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "wordMend",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "wordStrike",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "glyphs",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "radius",
+              "op": "set",
+              "value": 2.4
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "glyphLife",
+              "op": "set",
+              "value": 20
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "arm",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "word",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "leastLife",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "echoReach",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "stet_other",
+              "key": "echoShare",
+              "op": "set",
+              "value": 0.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "palimpsest",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "ultimate",
     "tags": ["ultimate", "area", "shadow"],
     "element": "shadow",
@@ -8624,16 +9133,19 @@
       "nightVuln": 3,
       "fireBurn": 0.5,
       "burnDur": 3,
-      "ironStun": 1.2
+      "ironStun": 1.2,
+      "wordMend": 1,
+      "wordCycle": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "palimpsest",
-            "key": "cooldown",
-            "op": "add",
-            "value": -12
+            "key": "fill",
+            "op": "set",
+            "value": 15
           }
         }
       ]
@@ -8644,9 +9156,33 @@
           {
             "param": {
               "skill": "palimpsest",
-              "key": "wordFreeze",
+              "key": "noWrite",
               "op": "set",
-              "value": 1.2
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "reads",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "readReach",
+              "op": "set",
+              "value": 10
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "readStep",
+              "op": "set",
+              "value": -0.2
             }
           }
         ]
@@ -8656,9 +9192,17 @@
           {
             "param": {
               "skill": "palimpsest",
-              "key": "count",
+              "key": "wordCleanse",
               "op": "set",
-              "value": 5
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "palimpsest",
+              "key": "wordStrike",
+              "op": "set",
+              "value": 0.7
             }
           }
         ]
@@ -8668,27 +9212,40 @@
   {
     "id": "redpen",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "ultimate",
-    "tags": ["ultimate", "fire"],
+    "tags": ["ultimate", "melee", "area", "fire"],
     "element": "fire",
     "icon": "redpen",
-    "behavior": "buff",
-    "anim": "cast",
-    "targeting": "self",
-    "range": 0,
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "direction",
+    "range": 4.5,
     "params": {
+      "coef": 2.4,
       "cooldown": 45,
-      "castTime": 0.4,
-      "duration": 8
+      "castTime": 0.55,
+      "hitAt": 0.5,
+      "reach": 4.5,
+      "arc": -0.3,
+      "targets": 24,
+      "hits": 1,
+      "finals": 6,
+      "finalReach": 12,
+      "coefFinal": 1.4,
+      "kindMul1": 1,
+      "kindMul2": 1.6,
+      "kindMul3": 2.6
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "redpen",
-            "key": "cooldown",
-            "op": "add",
-            "value": -14
+            "key": "finalHeal",
+            "op": "set",
+            "value": 0.02
           }
         }
       ]
@@ -8699,9 +9256,17 @@
           {
             "param": {
               "skill": "redpen",
-              "key": "extraJumps",
+              "key": "finalOne",
               "op": "set",
-              "value": 2
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "redpen",
+              "key": "coefFinal",
+              "op": "mul",
+              "value": 0.6
             }
           }
         ]
@@ -8711,19 +9276,27 @@
           {
             "param": {
               "skill": "redpen",
-              "key": "killRefill",
+              "key": "kindKeep",
               "op": "set",
-              "value": 15
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "redpen",
+              "key": "coefFinal",
+              "op": "mul",
+              "value": 0.85
             }
           }
         ]
       }
-    ],
-    "status": "redpen"
+    ]
   },
   {
     "id": "draft_sword",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "core",
     "tags": ["core", "minion", "melee"],
     "element": "physical",
@@ -8733,9 +9306,9 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "consume": 30,
-      "minUnit": 30,
-      "castTime": 0.5,
+      "consume": 24,
+      "minUnit": 24,
+      "castTime": 0.275,
       "count": 1,
       "blotAt": 80,
       "coefBlot": 1.2,
@@ -8809,6 +9382,7 @@
   {
     "id": "draft_archer",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "mastery",
     "tags": ["mastery", "minion", "ranged"],
     "element": "physical",
@@ -8818,9 +9392,9 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "consume": 30,
-      "minUnit": 30,
-      "castTime": 0.5,
+      "consume": 24,
+      "minUnit": 24,
+      "castTime": 0.275,
       "count": 1,
       "blotAt": 80,
       "coefBlot": 1.2,
@@ -8884,8 +9458,225 @@
     ]
   },
   {
+    "id": "form_up",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "category": "mastery",
+    "tags": ["mastery", "minion", "melee"],
+    "element": "physical",
+    "icon": "draftsword",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 1,
+      "castTime": 0.2,
+      "formation": 1,
+      "wallTough": 0.3,
+      "volleyEvery": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "form_up",
+            "key": "formationHaste",
+            "op": "set",
+            "value": 0.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallAnchor",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTough",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTaunt",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTauntDur",
+              "op": "set",
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTauntEvery",
+              "op": "set",
+              "value": 8
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallBreak",
+              "op": "set",
+              "value": 14
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyEvery",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyFocus",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyCost",
+              "op": "set",
+              "value": 0.08
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyMin",
+              "op": "set",
+              "value": 0.1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rub_out",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "category": "core",
+    "tags": ["core", "minion", "area"],
+    "element": "shadow",
+    "icon": "blot",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 4,
+      "castTime": 0.25,
+      "erase": 1,
+      "eraseGen": 30,
+      "coef": 2.8,
+      "radius": 3,
+      "eraseSketch": 0,
+      "duration": 10
+    },
+    "pet": "draftsword",
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "rub_out",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 2,
+                  "potency": 0.1,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseSketch",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseSketchCap",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseHeal",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseGen",
+              "op": "mul",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "coef",
+              "op": "set",
+              "value": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "first_draft",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "ultimate",
     "tags": ["ultimate", "minion"],
     "element": "physical",

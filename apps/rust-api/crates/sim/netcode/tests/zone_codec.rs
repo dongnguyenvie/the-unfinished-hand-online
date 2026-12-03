@@ -1224,6 +1224,8 @@ fn a_story_companion_stays_beside_the_sketch_soldiers() {
     sheet.level = 60;
     let tree = build_tree(db(), class);
     sheet.tree = TreeAllocation::new();
+    // A point in the trunk's basic opens the core group the soldier stands in.
+    assert!(sheet.tree.set_by_key(db(), &tree, "inkflick", 1));
     assert!(sheet.tree.set_by_key(db(), &tree, "draft_sword", 1));
     sheet.bar = [None; BAR_SIZE];
     sheet.bar[1] = Some(rb_sim_content::ids::SkillId(

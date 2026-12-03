@@ -162,8 +162,9 @@ fn word_mends_party_up_to_two_per_reading_and_spares_bystander() {
     h.cast_at(2, 0.0, 0.0);
     h.run(1.5);
     let healed_two = h.w.avatars.life[ally].hp - ally_before;
+    // Each reading rolls the weapon anew: a third Word would add half again.
     assert!(
-        (healed - healed_two).abs() < 1.0,
+        (healed - healed_two).abs() < healed_two * 0.02,
         "3 Words ({healed}) should cap at 2 Words ({healed_two})"
     );
 
