@@ -255,7 +255,7 @@ row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `bur
 `pvp.json` is `{ dot, payout, halve_healing }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
-**Class branch mechanics** (format 42, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
+**Class branch mechanics** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
 times are seconds, and every `coef…` is raised by ranks. Any of them may be changed by a `param` effect of a fork, passive or key.
 
 | Mechanic                                                      | Parameter                                     | Meaning                                                                                                                                                                  |
@@ -303,6 +303,10 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `barrierLeft`                                 | beside `spendBarrier`: the share of the Barrier that stays                                                                                                               |
 |                                                               | `slowEvery`                                   | only every that many casts slow                                                                                                                                          |
 |                                                               | `zoneDur`, `zoneSlow`                         | now also on a `melee`: the ground it reached slows                                                                                                                       |
+| Resource switches (P9, format 43)                             | `laid`                                        | 1 on a `zone`: counts as a laid trap for `reserve_trap`                                                                                                                  |
+|                                                               | `perHotCast`, `hotCastMax`, `hotCastMin`      | damage share gained per cast made while Overheated (at most `hotCastMax`; 0 below `hotCastMin`)                                                                          |
+|                                                               | `openHot`, `openLeft`                         | `openHot` 1 opens Overheat without `vent` or `consume`; `openLeft` leaves that much resource after opening                                                               |
+|                                                               | `noBeat`, `sameElementLess`, `altCd`          | `noBeat` 1 skips alternating-element; `sameElementLess` reduces damage after the same element; `altCd` takes seconds off the previous element's non-ultimate bar skills  |
 | Ally effects (P10, format 43)                                 | `wordMend`, `wordStrike`                      | on an `inscribe`: mends party members on the Word when read (`coefWord * wordMend`, at most 2 Words per reading per person), and strikes foes at `wordStrike` (1)        |
 |                                                               | `wordCycle`                                   | `1` on an `inscribe` without a fixed `word`: writes Night, Fire and Iron in turn                                                                                         |
 |                                                               | `leastLife`                                   | metres on a `self` `barrier`, `heal`, `buff` or `inscribe`: targets the living party member within this reach with the least life share, or the caster if alone          |
@@ -324,7 +328,9 @@ The stats `barrierAdds` (Barriers add up to this share of max life and do not ti
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
 do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
 full value), `readReach` (reading Words reaches only within this many metres), `wordCycle` (`inscribe` Words cycle Night, Fire and
-Iron) and `soldiersHold` (sketch soldiers do not fade with time while above 0) are for passives and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`.
+Iron), `soldiersHold` (sketch soldiers do not fade with time while above 0), `neverOverheat`, `alternateWindow`, `alternateTarget`, `alternateFreeze` and `alternateIcd` are for passives
+and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`; branch `rules` also
+accept `reserve_trap`, `reserve_soldier`, `overheat_hold`, `never_overheat` and `vent_boost`.
 
 **Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
 just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),

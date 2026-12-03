@@ -818,5 +818,32 @@
   },
   {
     "id": "wordCleanse"
+  },
+  {
+    "id": "laid"
+  },
+  {
+    "id": "perHotCast"
+  },
+  {
+    "id": "hotCastMax"
+  },
+  {
+    "id": "openHot"
+  },
+  {
+    "id": "noBeat"
+  },
+  {
+    "id": "hotCastMin"
+  },
+  {
+    "id": "openLeft"
+  },
+  {
+    "id": "sameElementLess"
+  },
+  {
+    "id": "altCd"
   }
 ]

@@ -19,7 +19,7 @@ use rb_sim_content::ids::{ParamId, StatusId};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{ally_effects, behaviors, combat, rods, soak, status};
+use crate::zone::systems::{ally_effects, behaviors, combat, rods, soak, status, switches};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
@@ -53,26 +53,38 @@ fn def(w: &ZoneWorld, a: usize) -> Rules {
     }
 }
 
+/// Effective maximum resource of avatar `a` after subtracting any active reserve.
+#[inline]
+pub(crate) fn max_resource(w: &ZoneWorld, a: usize) -> f32 {
+    switches::max_resource(w, a)
+}
+
 /// One tick of the time rules: `regen` (with `unhurt`), `decay` and the `overflow` timer.
 /// `calm` is the regen multiplier of the quiet out of combat (1.6, or 1).
 pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     let dt = w.dt;
     let res = def(w, a);
     let d = w.avatars.build[a].derived;
-    let max = d.max_resource as f32;
+    let max = max_resource(w, a);
     // Unbroken: nothing decays while the avatar holds what turns `holdDecay` on.
-    let held = w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0;
+    let held =
+        w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0 || switches::hold_decay(w, a);
+    let hold_over = switches::overheat_hold(w, a).is_some();
     let l = &mut w.avatars.life[a];
     l.hurt_t += dt;
     l.cast_t += dt;
     l.pet_icd = (l.pet_icd - dt).max(0.0);
     l.no_burn = (l.no_burn - dt).max(0.0);
     if l.overflow > 0.0 {
+        if hold_over {
+            switches::check_overheat_hp(w, a);
+            return;
+        }
         // Overflowing: nothing regenerates or decays until it ends, then the fill empties.
         l.overflow -= dt;
         if l.overflow <= 0.0 {
-            l.overflow = 0.0;
-            l.resource = 0.0;
+            end_overflow(w, a);
+            w.avatars.life[a].resource = 0.0;
         }
         return;
     }
@@ -158,15 +170,17 @@ pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
     }) else {
         return;
     };
+    let max = max_resource(w, a);
+    let never = switches::never_overheat(w, a);
+    let hold_over = switches::overheat_hold(w, a).is_some();
     let build = &w.avatars.build[a];
-    let max = build.derived.max_resource as f32;
     let stat = |s| build.totals.add_of(s);
     let vented = stat(StatId::VentAtFull);
     let vent_nova = stat(StatId::VentNova);
     let seconds = seconds + stat(StatId::OverflowSeconds);
     let opening = stat(StatId::OverflowNova);
     let l = &mut w.avatars.life[a];
-    if l.overflow > 0.0 || l.resource < max - 1.0e-3 || seconds <= 0.0 {
+    if l.overflow > 0.0 || l.resource < max - 1.0e-3 || seconds <= 0.0 || never {
         return;
     }
     // Living Storm: lightning along the triangle of two rods (`rods`).
@@ -178,9 +192,14 @@ pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
         nova(w, a, vent_nova);
         return;
     }
+    let dur = if hold_over {
+        switches::HOLD_STATUS_S
+    } else {
+        seconds
+    };
     l.resource = max;
-    l.overflow = seconds;
-    status::apply_avatar(w, a, id, seconds, 0.0, 1);
+    l.overflow = dur;
+    status::apply_avatar(w, a, id, dur, 0.0, 1);
     nova(w, a, opening);
 }
 
@@ -261,7 +280,7 @@ pub(crate) fn cast_slow(w: &ZoneWorld, a: usize) -> f32 {
     if w.avatars.statuses[a].has(w.keys.s.liquidcooled) {
         return 1.0;
     }
-    let max = w.avatars.build[a].derived.max_resource as f32;
+    let max = max_resource(w, a);
     if w.avatars.life[a].resource < max * below {
         1.0 + slow.max(0.0)
     } else {
@@ -282,7 +301,7 @@ pub(crate) fn full_free(
     if def.category != SkillCategory::Mastery || throttle(w, a).is_none() {
         return;
     }
-    let max = w.avatars.build[a].derived.max_resource as f32;
+    let max = max_resource(w, a);
     let full = max > 0.0 && w.avatars.life[a].resource >= max - 1.0e-3;
     if full
         && let Some(cost) = params.get(k.cost)
@@ -301,6 +320,8 @@ pub(crate) struct Before {
     pub pierce: u8,
     /// The fill was overflowing (Overheated).
     pub hot: bool,
+    /// Casts made while Overheated before this cast.
+    pub hot_casts: u8,
     /// The resource held.
     pub held: f32,
     /// The `steady` rule applies.
@@ -313,12 +334,13 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
     let l = &w.avatars.life[a];
     let mut out = Before {
         hot: l.overflow > 0.0,
+        hot_casts: w.skills.switches[a].overheat_casts,
         held: l.resource,
         ..Before::default()
     };
     let more_crit = w.avatars.build[a].totals.add_of(StatId::PointCrit);
     let res = def(w, a);
-    let max = w.avatars.build[a].derived.max_resource as f32;
+    let max = max_resource(w, a);
     for rule in res.rules {
         match *rule {
             ResourceRule::PointCrit {
@@ -465,10 +487,21 @@ fn raise(params: &mut CompiledParams, key: ParamId, value: f32) {
 /// and ends the overflow when the cast took resource out. An `overheat` cast then overflows for
 /// its `duration`. A `rime` beam vents over its ticks, not here. Returns the cast's `more`
 /// from `perUnit` and the points vented or consumed.
+#[cfg(test)]
 pub(crate) fn pay(
     w: &mut ZoneWorld,
     a: usize,
     params: &CompiledParams,
+    k: &SkillKeys,
+) -> (f32, f32) {
+    pay_cast(w, a, params, Element::Physical, k)
+}
+
+pub(crate) fn pay_cast(
+    w: &mut ZoneWorld,
+    a: usize,
+    params: &CompiledParams,
+    element: Element,
     k: &SkillKeys,
 ) -> (f32, f32) {
     let get = |key| params.get(key).unwrap_or(0.0);
@@ -479,6 +512,7 @@ pub(crate) fn pay(
         get(k.vent).max(0.0)
     };
     let consume = get(k.consume).max(0.0);
+    let opens_hot = get(k.open_hot) > 0.0;
     let was_over = w.avatars.life[a].overflow > 0.0;
     let overheat = if get(k.overheat) > 0.0 {
         get(k.duration)
@@ -488,11 +522,13 @@ pub(crate) fn pay(
     let no_burn = get(k.no_burn).max(overheat);
     let bank = get(k.bank).max(0.0);
     let (mut units, mut spent) = (0.0, cost);
+    let vented_pts;
     {
         let l = &mut w.avatars.life[a];
         l.resource = (l.resource - cost).max(0.0);
         let vented = vent.min((l.resource - bank).max(0.0));
         l.resource -= vented;
+        vented_pts = vented;
         let consumed = consume.min(l.resource);
         l.resource -= consumed;
         units += vented + consumed;
@@ -505,29 +541,44 @@ pub(crate) fn pay(
         l.cast_t = 0.0;
         l.no_burn = l.no_burn.max(no_burn);
     }
+    switches::on_vent(w, a, element, vented_pts);
     let res = def(w, a);
     if was_over {
-        let burn = res
-            .rule(|x| match *x {
-                ResourceRule::Overflow { burn, .. } => Some(burn),
-                _ => None,
-            })
-            .unwrap_or(0.0);
-        let less = w.avatars.build[a].totals.add_of(StatId::OverflowBurnLess);
-        let burn = burn * (1.0 - less.clamp(0.0, 1.0));
-        if burn > 0.0 && w.avatars.life[a].no_burn <= 0.0 {
-            let hp = w.avatars.life[a].max_hp * burn;
-            combat::damage_avatar(
-                w,
-                a,
-                hp.round() as u32,
-                NONE,
-                Element::Fire,
-                event_flags::DOT,
-            );
-        }
-        if units > 0.0 {
+        if units > 0.0 || opens_hot {
             end_overflow(w, a);
+            let open_left = get(k.open_left).max(0.0);
+            if open_left > 0.0 {
+                let max = max_resource(w, a);
+                let l = &mut w.avatars.life[a];
+                l.resource = l.resource.max(open_left).min(max);
+            }
+        } else {
+            let burn = res
+                .rule(|x| match *x {
+                    ResourceRule::Overflow { burn, .. } => Some(burn),
+                    _ => None,
+                })
+                .unwrap_or(0.0);
+            let hold = switches::overheat_hold(w, a);
+            let step = hold.map_or(0.0, |(_, s, _)| s);
+            let hot_casts = w.skills.switches[a].overheat_casts;
+            let burn = burn + step * f32::from(hot_casts);
+            let less = w.avatars.build[a].totals.add_of(StatId::OverflowBurnLess);
+            let burn = burn * (1.0 - less.clamp(0.0, 1.0));
+            if burn > 0.0 && w.avatars.life[a].no_burn <= 0.0 {
+                let hp = w.avatars.life[a].max_hp * burn;
+                combat::damage_avatar(
+                    w,
+                    a,
+                    hp.round() as u32,
+                    NONE,
+                    Element::Fire,
+                    event_flags::DOT,
+                );
+            }
+            if w.avatars.life[a].overflow > 0.0 {
+                w.skills.switches[a].overheat_casts = hot_casts.saturating_add(1);
+            }
         }
     }
     on_spend(w, a, spent);
@@ -586,18 +637,24 @@ fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
     }) else {
         return;
     };
+    let max = max_resource(w, a);
     let build = &w.avatars.build[a];
-    let max = build.derived.max_resource as f32;
     let opening = build.totals.add_of(StatId::OverflowNova);
-    // `ventAtFull`: an avatar that never overflows is not made to.
-    let never = build.totals.add_of(StatId::VentAtFull) > 0.0;
+    // `ventAtFull` or `NeverOverheat`: an avatar that never overflows is not made to.
+    let never = build.totals.add_of(StatId::VentAtFull) > 0.0 || switches::never_overheat(w, a);
+    let hold_over = switches::overheat_hold(w, a).is_some();
     let l = &mut w.avatars.life[a];
     if l.dead || never {
         return;
     }
+    let dur = if hold_over {
+        switches::HOLD_STATUS_S
+    } else {
+        seconds
+    };
     let opens = l.overflow <= 0.0;
     l.resource = max;
-    l.overflow = l.overflow.max(seconds);
+    l.overflow = l.overflow.max(dur);
     let left = l.overflow;
     status::apply_avatar(w, a, id, left, 0.0, 1);
     if opens {
@@ -606,9 +663,10 @@ fn force_overflow(w: &mut ZoneWorld, a: usize, seconds: f32) {
 }
 
 /// Ends an overflow early (a vent or consume during it): the status goes, the timer stops.
-fn end_overflow(w: &mut ZoneWorld, a: usize) {
+pub(crate) fn end_overflow(w: &mut ZoneWorld, a: usize) {
     let res = def(w, a);
     w.avatars.life[a].overflow = 0.0;
+    switches::on_overheat_end(w, a);
     if let Some(id) = res.rule(|r| match *r {
         ResourceRule::Overflow { status, .. } => Some(status),
         _ => None,

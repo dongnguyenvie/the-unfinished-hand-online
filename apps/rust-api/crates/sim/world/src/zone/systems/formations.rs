@@ -59,7 +59,6 @@ pub(crate) enum FadeOutcome {
 }
 
 /// Number of live sketch soldiers owned by avatar `a`.
-#[allow(dead_code)]
 pub(crate) fn standing_soldiers(w: &ZoneWorld, a: usize) -> usize {
     (0..SKETCH_SLOTS)
         .filter(|&j| {
