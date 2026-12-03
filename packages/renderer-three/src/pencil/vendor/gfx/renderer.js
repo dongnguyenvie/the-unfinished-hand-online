@@ -487,7 +487,8 @@ export class Renderer {
           for (const p of effects) p.warmInto = into;
         }
       }
-      if (this.later && this.heavyFirstDraws) this.warmEffect();
+      // Only where asking whether a program is linked does not wait for it (gl.js Program.poll).
+      if (this.later && this.heavyFirstDraws && this.gl.parallel) this.warmEffect();
       if (this.sparing && this.later && !this.wantedDone) this.compileNext();
       if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
       return true;
