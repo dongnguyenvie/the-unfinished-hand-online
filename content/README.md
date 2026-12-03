@@ -303,10 +303,15 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `barrierLeft`                                | beside `spendBarrier`: the share of the Barrier that stays                                                                                                           |
 |                                                               | `slowEvery`                                  | only every that many casts slow                                                                                                                                      |
 |                                                               | `zoneDur`, `zoneSlow`                        | now also on a `melee`: the ground it reached slows                                                                                                                   |
+| Ally effects (P10, format 43)                                 | `wordMend`, `wordStrike`                     | on an `inscribe`: mends party members on the Word when read (`coefWord * wordMend`, at most 2 Words per reading per person), and strikes foes at `wordStrike` (1)    |
+|                                                               | `wordCycle`                                  | `1` on an `inscribe` without a fixed `word`: writes Night, Fire and Iron in turn                                                                                     |
+|                                                               | `leastLife`                                  | metres on a `self` `barrier`, `heal` or `buff`: targets the living party member within this reach with the least life share, or the caster if alone                  |
 
 The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
-do not lapse) and `tallyMove` (the entry of a foe that dies moves to the nearest within this) are for key passives.
+do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
+full value), `readReach` (reading Words reaches only within this many metres) and `wordCycle` (`inscribe` Words cycle Night, Fire and
+Iron) are for passives and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`.
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

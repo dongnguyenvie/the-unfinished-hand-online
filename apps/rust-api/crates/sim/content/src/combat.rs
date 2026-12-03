@@ -329,6 +329,9 @@ pub enum ResourceRule {
     },
     /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
     OnSoak { per_pct: f32 },
+    /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
+    /// up to `max` (0.5 = +50 %).
+    DrySoak { per_point: f32, max: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).

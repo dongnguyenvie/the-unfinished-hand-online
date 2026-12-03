@@ -19,6 +19,7 @@ use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
 use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
+use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
@@ -292,6 +293,9 @@ skill_keys! {
     blot_radius => "blotRadius", blot_dur => "blotDur", ditto_at => "dittoAt",
     twice => "twice", leave_ink => "leaveInk", dog_ear => "dogEar",
     coef_read => "coefRead",
+    // P10: Blank Page ally effects (#403).
+    word_mend => "wordMend", word_strike => "wordStrike",
+    word_cycle => "wordCycle", least_life => "leastLife",
     // The Strider kit (#262).
     always_steady => "alwaysSteady", at_feet => "atFeet",
     consume_marked_poison => "consumeMarkedPoison",
@@ -451,7 +455,7 @@ pub(crate) struct AvatarSkills {
     /// The first tick a Barrier is kept through `spendBarrier` again (`keepBarrier`).
     keep_ready: u64,
     /// The ink of the last basic attack: what `inscribe` writes.
-    last_word: Word,
+    pub(crate) last_word: Word,
     pub(crate) pen: Option<Pen>,
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
@@ -461,6 +465,8 @@ pub(crate) struct AvatarSkills {
     pub(crate) cashed: f32,
     /// Casts of a skill with `slowEvery`.
     beats: u32,
+    /// Words that mended this avatar in recent readings (`WORD_MEND_CAP`).
+    pub(crate) mend_reads: ally_effects::MendReads,
     /// The tick each trigger rule is ready again.
     icd: [u64; MAX_TRIGGER_RULES],
 }
@@ -508,6 +514,7 @@ impl AvatarSkills {
             },
             cashed: 0.0,
             beats: 0,
+            mend_reads: ally_effects::MendReads::EMPTY,
             icd: [0; MAX_TRIGGER_RULES],
         }
     }
@@ -581,6 +588,8 @@ pub struct Skills {
     pub(crate) traps: Vec<Trap>,
     /// Words written on the ground.
     pub(crate) glyphs: Vec<Glyph>,
+    /// Sequence number for `speak` readings (`WORD_MEND_CAP`).
+    pub(crate) read_seq: u32,
     /// `(owner, x, z)` of kills a soldier may be drawn from next tick (Pentimento).
     pub(crate) shown: Vec<(u16, f32, f32)>,
     /// Actions, missiles and areas lost to a full pool.
@@ -634,6 +643,7 @@ impl Skills {
             areas: Vec::with_capacity(MAX_AREAS),
             traps: Vec::with_capacity(MAX_TRAPS),
             glyphs: Vec::with_capacity(MAX_GLYPHS),
+            read_seq: 0,
             shown: Vec::with_capacity(MAX_SHOWN),
             dropped: 0,
         })
@@ -1369,7 +1379,7 @@ fn cast(
     if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
         return false;
     }
-    if cleanse {
+    if cleanse && params.get(k.least_life).unwrap_or(0.0) <= 0.0 {
         status::cleanse_avatar(w, a);
     }
     // Another skill ends a brace, with its shove.

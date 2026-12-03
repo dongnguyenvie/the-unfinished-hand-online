@@ -21,8 +21,8 @@ use crate::zone::systems::skills::{
     SkillKeys, Undying, dir_from_yaw, foe, ticks,
 };
 use crate::zone::systems::{
-    combat, monster_ref_live, pets, placed, pvp, quarry, resource, riders, skills, soak, status,
-    tally, wave,
+    ally_effects, combat, monster_ref_live, pets, placed, pvp, quarry, resource, riders, skills,
+    soak, status, tally, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -2649,8 +2649,15 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         (def.status, ctx.val(k.potency))
     };
     let (radius, heal) = (ctx.val(k.allies), ctx.val(k.ally_heal));
+    let least_reach = ctx.val(k.least_life);
+    let least_target = (least_reach > 0.0).then(|| ally_effects::least_life(w, a, least_reach));
+    let cleanse = ctx.val(k.cleanse) > 0.0;
     for b in 0..w.avatars.used.len() {
-        if b != a && !ally_near(w, a, b, radius) {
+        let hit = match least_target {
+            Some(t) => b == t,
+            None => b == a || ally_near(w, a, b, radius),
+        };
+        if !hit {
             continue;
         }
         if let Some(id) = status {
@@ -2659,6 +2666,9 @@ fn buff(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
         if heal > 0.0 {
             let max = w.avatars.life[b].max_hp;
             combat::heal_avatar(w, b, max * heal, true);
+        }
+        if cleanse && least_target.is_some() {
+            status::cleanse_avatar(w, b);
         }
     }
     // The Red Pen's forks hold as long as its status does.
@@ -2707,18 +2717,22 @@ pub(crate) fn ally_near(w: &ZoneWorld, a: usize, b: usize, radius: f32) -> bool 
 fn heal(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
+    let target = ally_effects::least_life(w, a, ctx.val(k.least_life));
     let duration = ctx.or(k.duration, 3.0).max(w.dt);
     let pct = ctx.or(k.pct, 0.3);
     // A heal bought with vented Heat heals nothing when there was none.
     if pct > 0.0 {
-        let potency = w.avatars.life[a].max_hp * pct / duration;
+        let potency = w.avatars.life[target].max_hp * pct / duration;
         let mending = w.keys.s.mending;
-        status::apply_avatar(w, a, mending, duration, potency, 1);
+        status::apply_avatar(w, target, mending, duration, potency, 1);
     }
     // Checkpoint Restore: the life lost in the last `rewind` seconds comes back at once.
     let rewind = ctx.val(k.rewind);
     if rewind > 0.0 {
-        rewind_life(w, a, rewind);
+        rewind_life(w, target, rewind);
+    }
+    if ctx.val(k.least_life) > 0.0 && ctx.val(k.cleanse) > 0.0 {
+        status::cleanse_avatar(w, target);
     }
     // A heal with a blow of its own (Searing).
     let r = ctx.val(k.radius);
@@ -2737,9 +2751,10 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     if ctx.val(k.coef) != 0.0 {
         hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
     }
+    let target = ally_effects::least_life(w, a, ctx.val(k.least_life));
     let rewind = ctx.val(k.rewind);
     if rewind > 0.0 {
-        rewind_life(w, a, rewind);
+        rewind_life(w, target, rewind);
     }
     // A rewind raises no barrier of its own unless a `pct` says so.
     let mut pct = ctx.or(k.pct, if rewind > 0.0 { 0.0 } else { 0.25 });
@@ -2752,8 +2767,13 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     let duration = ctx.or(k.duration, 5.0);
     if pct > 0.0 {
-        combat::barrier_avatar(w, a, pct, duration);
-        set_reflect(w, ctx, duration, false);
+        combat::barrier_avatar(w, target, pct, duration);
+        if target == a {
+            set_reflect(w, ctx, duration, false);
+        }
+    }
+    if ctx.val(k.least_life) > 0.0 && ctx.val(k.cleanse) > 0.0 {
+        status::cleanse_avatar(w, target);
     }
     let allies = ctx.val(k.allies);
     if allies > 0.0 {

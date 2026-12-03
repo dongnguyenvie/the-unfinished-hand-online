@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod allies;
+pub(crate) mod ally_effects;
 pub mod arena;
 pub mod behaviors;
 pub mod combat;
