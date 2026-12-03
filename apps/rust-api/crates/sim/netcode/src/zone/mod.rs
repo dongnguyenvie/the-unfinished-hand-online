@@ -100,9 +100,9 @@ const _: () = assert!(
 /// piece of an avatar's `GearLook`; drop lifetimes: `zflags::EXPIRING` on a drop, no layout change; own-hero smoothing: the input
 /// tick in `ActionOp::Evade`; door dwell: event kind 49, no layout change; four new
 /// monsters: the sector shape of a Telegraph, no layout change; class branches: the tally at the end
-/// of the `PURSUIT` owner section and event kind 50; openings: bit 3 of the tally's counts byte and the
-/// openings block after the tally).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0021;
+/// of the `PURSUIT` owner section and event kind 50; casting while running: the running cast after it;
+/// openings: bit 3 of the tally's counts byte and the openings block at the end of that section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0022;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -111,8 +111,8 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions with the story companion, the pursuit, the nemeses, the ink flood, the tally and
-/// the openings fit (683 bytes).
+/// the companions with the story companion, the pursuit, the nemeses, the ink flood, the tally, the
+/// running cast and the openings fit (685 bytes).
 pub const OWNER_STATE_MAX: usize = 688;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;

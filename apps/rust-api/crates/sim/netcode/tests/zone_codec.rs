@@ -322,7 +322,7 @@ fn owner_state_sends_only_changed_sections() {
     assert!(client.apply(&buf[..m - 1]).is_err());
     assert_eq!(client, b);
 
-    // A pursuit starts, then ends: the seven-byte `PURSUIT` section alone, the stop exact.
+    // A pursuit starts, then ends: the eight-byte `PURSUIT` section alone, the stop exact.
     let mut c = b;
     c.pursuit = OwnerPursuit {
         target: 300,
@@ -330,7 +330,7 @@ fn owner_state_sends_only_changed_sections() {
     };
     assert_eq!(c.changed(&b), owner_sections::PURSUIT);
     let m = c.encode(owner_sections::PURSUIT, &mut buf).unwrap();
-    assert_eq!(m, 6 + 7);
+    assert_eq!(m, 6 + 7 + 1);
     client.apply(&buf[..m]).unwrap();
     assert_eq!(client.pursuit.active(), Some((300, 1.6 + 0.45 - 0.2)));
     let mut d = c;
@@ -1678,6 +1678,33 @@ fn the_owner_state_carries_the_ink_flood_and_a_chest_action_round_trips() {
     }
 }
 
+/// So does the running cast (§9.3), after it: a byte without one, two with. Once it is over it is not sent.
+#[test]
+fn the_owner_state_carries_the_running_cast() {
+    use rb_sim_world::zone::systems::run_cast::RunCast;
+
+    let run = |percent, end| RunCast { percent, end };
+    let mut a = OwnerState {
+        tick: 100,
+        run: run(85, 107),
+        ..OwnerState::default()
+    };
+    assert_eq!(a.changed(&OwnerState::default()), owner_sections::PURSUIT);
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(n, 6 + 7 + 2);
+    let mut client = OwnerState::default();
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.run, a.run);
+    buf[n - 2] = 101;
+    assert!(client.apply(&buf[..n]).is_err());
+    a.tick = 107;
+    let n = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(n, 6 + 7 + 1);
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.run, RunCast::default());
+}
+
 /// The tally (mmo.md §15.14) shares the `PURSUIT` section: a byte without one, three more an entry.
 #[test]
 fn the_owner_state_carries_the_tally() {
@@ -1686,7 +1713,7 @@ fn the_owner_state_carries_the_tally() {
     let mut a = OwnerState::default();
     let mut buf = [0u8; OWNER_STATE_MAX];
     let empty = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
-    assert_eq!(empty, 6 + 7);
+    assert_eq!(empty, 6 + 7 + 1);
     for (i, e) in a.tallies.mine.iter_mut().enumerate() {
         *e = OwnerTally {
             id: 1000 + i as u16,

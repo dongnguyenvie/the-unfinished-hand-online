@@ -16,6 +16,21 @@ uses it. Where the design left room:
 - **"Comes back after 1.5 s"** is counted from the shot leaving, and it flies to where the caster is at that moment, in a
   straight line.
 
+## Casting while running (2026-12-04)
+
+Part of issue 403, mechanic P5 ([mmo.md §9.3 and §15.14](specs/mmo.md)). Nothing shipped uses it.
+
+- **The server tells the window, not only that a cast slows.** With the `SLOWED` flag alone the client replays the slow up to its own tick
+  and is wrong at both ends of every cast. The share and the last tick, sent once, make the end exact.
+- **The start is not predicted.** The client would need the cooldown, the cost and the attack speed of the cast, and an action
+  stamped with its tick as the evade is, which delays every shot by the input lead. At 85 % a start learned late costs 0.2 units at a
+  round trip of 150 ms. A correction of that size shows in one step; closed a tenth a tick, it does not.
+- **`cast_run` is a field, not a parameter.** The buff needs it on a status, which has no parameters, and a skill has it the same way. The
+  price: a fork or key cannot change it with a `param` effect, only by giving a status that has one.
+- **Other casts stay as they are**, at 20 % and with their corrections. They could be told the same way; that is a change to
+  how every class feels and a task of its own.
+- **The pursuit walk ignores it**, as it ignores the slow of a cast.
+
 ## Class branches, the Warden as content (2026-12-04)
 
 Part of issue 403: the first class with branches in the game ([class-branches.md](content/class-branches.md#the-warden-as-built) has

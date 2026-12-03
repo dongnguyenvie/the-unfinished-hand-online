@@ -9,7 +9,7 @@ fn the_openings_follow_the_tally_only_when_there_is_something_to_say() {
     let mut a = OwnerState::default();
     let mut buf = [0u8; OWNER_STATE_MAX];
     let bare = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
-    assert_eq!(bare, 6 + 7, "as before the mechanic");
+    assert_eq!(bare, 6 + 7 + 1, "as before the mechanic");
 
     a.openings.loaded = true;
     assert_eq!(a.changed(&OwnerState::default()), owner_sections::PURSUIT);

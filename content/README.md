@@ -166,7 +166,7 @@ parameters: `regen { per_s }`, `on_hurt { per_pct }` (per % of life a hit takes)
 cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `cast`: seconds since the last cast),
 `unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
 tick), `on_soak { per_pct }` (format 42: per % of max life a Barrier soaks of a blow), `run { per_m, max_per_s }` and
-`on_opening { amount }` (format 43, [openings](#footwork-and-openings)), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
+`on_opening { amount }` (format 44, [openings](#footwork-and-openings)), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
 `overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
 burns `burn` of max life, then the fill is 0; a vent or consume ends it early), `throttle { below, slow }` (casts
 take `1 + slow` longer under `below` of the max), `point_crit { element, per_point }` (a cast of that element gets
@@ -304,12 +304,34 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `barrierLeft`                                | beside `spendBarrier`: the share of the Barrier that stays                                                                                                           |
 |                                                               | `slowEvery`                                  | only every that many casts slow                                                                                                                                      |
 |                                                               | `zoneDur`, `zoneSlow`                        | now also on a `melee`: the ground it reached slows                                                                                                                   |
+| Ally effects (P10, format 43)                                 | `wordMend`, `wordStrike`                     | on an `inscribe`: mends party members on the Word when read (`coefWord * wordMend`, at most 2 Words per reading per person), and strikes foes at `wordStrike` (1)    |
+|                                                               | `wordCycle`                                  | `1` on an `inscribe` without a fixed `word`: writes Night, Fire and Iron in turn                                                                                     |
+|                                                               | `leastLife`                                  | metres on a `self` `barrier`, `heal`, `buff` or `inscribe`: targets the living party member within this reach with the least life share, or the caster if alone      |
+|                                                               | `deepenReach`, `deepenMore`, `deepenMax`     | writing within `deepenReach` of an own Word deepens it by `deepenMore` (up to `deepenMax` times) and resets its life instead of adding one                           |
+|                                                               | `warmRead`                                   | on an `inscribe`: immediately reads each newly written Word once at this share, leaving it on the page                                                               |
+|                                                               | `mendPerFoe`, `mendPerFoeMax`, `mendReach`   | heals the caster this share of max life per foe struck by a read Word (capped at `mendPerFoeMax` per reading) while within `mendReach`                               |
+|                                                               | `echoReach`, `echoShare`                     | on a `barrier` or `heal`: immediately fires own Words within `echoReach` at `echoShare` (1), leaving them on the page                                                |
+|                                                               | `noWrite`, `readReach`, `readStep`           | `noWrite` 1 skips writing (`only_reads` requires a Word in reach); `readReach` caps reading reach; `readStep` scales each pass (`1 + readStep * pass`)               |
+|                                                               | `wordCleanse`                                | `1` on a read Word: removes 1 harmful effect (slow, chill, root, burn, bleed, poison) per Word from each party member on it, up to 2 per reading                     |
 
 The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
-do not lapse) and `tallyMove` (the entry of a foe that dies moves to the nearest within this) are for key passives.
+do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
+full value), `readReach` (reading Words reaches only within this many metres) and `wordCycle` (`inscribe` Words cycle Night, Fire and
+Iron) are for passives and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`.
 
-<a id="footwork-and-openings"></a>**Footwork and openings** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). No shipped
+**Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
+just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),
+and faces its aim. On a skill it is a number: `"cast_run": 0.85`. On a status it is `"cast_run": { "share": 1, "tag": "ranged" }`: whoever
+holds it casts every skill with `tag` (any skill without one) at that share. The highest share counts, read when the cast starts.
+
+A status may also pay by the metre (format 43): `"stride": { "every": 8, "max": 4, "cast": "quickshot" }` looses a free shot of that
+`projectile` skill at the nearest foe within its range each 8 m the holder runs, 4 times at most (a stretch with no foe in range is
+not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "duration": 10 } }` gives a stack of that status. Dashes
+and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
+`more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
+
+<a id="footwork-and-openings"></a>**Footwork and openings** (format 44, [mmo.md §15.14](../docs/specs/mmo.md)). No shipped
 row uses them; a name is added to `params.json` with the first row that does. The resource rule `run` gives `per_m` for each
 metre walked (not dashed, leapt or ridden), at most `max_per_s` a second; `on_opening` gives `amount` for each opening taken.
 
