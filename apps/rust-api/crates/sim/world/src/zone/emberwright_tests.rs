@@ -3,7 +3,6 @@
 //! are in `resource_tests` and `skill_rule_tests`.
 
 use allocation_counter::measure;
-use rb_sim_content::combat::TriggerOn;
 use rb_sim_content::common::{Element, SkillTag};
 
 use super::skill_rule_tests::{AT, Hero, close, db, skill_id};
@@ -13,7 +12,6 @@ use super::warden_tests::{
 use crate::rpg::stats::StatId;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::behaviors::{MAX_CAST_TAGS, cast_tags};
-use crate::zone::systems::skills::fire_triggers;
 use crate::zone::systems::{combat, resource};
 use crate::zone::world::{ZoneEventKind, event_flags};
 
@@ -185,22 +183,6 @@ fn quenching_splits_a_lance_that_vents_thirty() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Chain Lightning
-
-#[test]
-fn grounding_stuns_where_the_chain_ends() {
-    let mut h = Hero::with("chainlightning", &["chainlightning:b"]);
-    let line = [
-        post(&mut h, 4.0, 0.0),
-        post(&mut h, 8.0, 0.0),
-        post(&mut h, 12.0, 0.0),
-    ];
-    cast_run(&mut h, 4.0, 0.0, 0.8);
-    assert!(line.iter().all(|&m| hurt(&h, m)));
-    let stunned: Vec<bool> = line.iter().map(|&m| h.foe_has(m, "stun")).collect();
-    assert_eq!(stunned, [false, false, true]);
-}
-
 // ---------------------------------------------------------------------------------------------
 // Frost Ward
 
@@ -575,53 +557,6 @@ fn frozen_damage_counts_only_the_frozen() {
 }
 
 #[test]
-fn living_storm_crits_more_when_hot_and_vents_on_a_storm_crit() {
-    let mut h = Hero::new("spark");
-    h.set(50.0);
-    let plain = h.before("spark").crit;
-    with_key(&mut h, "livingstorm");
-    h.set(50.0);
-    let living = h.before("spark").crit;
-    assert!(
-        close(plain, 0.075) && close(living, 0.175),
-        "{plain} {living}"
-    );
-    assert!(close(h.before("emberbolt").crit, 0.0), "storm only");
-
-    let a = h.i();
-    let crit = |h: &mut Hero, tag| {
-        fire_triggers(&mut h.w, a, TriggerOn::Crit, None, &[tag], None);
-    };
-    crit(&mut h, SkillTag::Fire);
-    assert!(close(h.res(), 50.0));
-    crit(&mut h, SkillTag::Storm);
-    assert!(close(h.res(), 47.0), "{}", h.res());
-
-    overheat(&mut h);
-    crit(&mut h, SkillTag::Storm);
-    assert!(!overheated(&h) && close(h.res(), 97.0), "{}", h.res());
-}
-
-#[test]
-fn overflow_vents_half_the_heat_as_a_nova_and_never_overheats() {
-    let mut h = Hero::new("cinderling");
-    with_key(&mut h, "overflow");
-    // Behind the hero: only a nova reaches it.
-    let m = post(&mut h, -3.0, 0.0);
-    h.set(95.0);
-    cast_run(&mut h, 8.0, 0.0, 0.1);
-    assert!(close(h.res(), 50.0), "{}", h.res());
-    assert!(!overheated(&h) && hurt(&h, m));
-
-    // Firestorm cannot make it Overheat either.
-    let mut h = Hero::new("firestorm");
-    with_key(&mut h, "overflow");
-    h.set(20.0);
-    cast_run(&mut h, 1.0, 0.0, 0.2);
-    assert!(!overheated(&h) && h.res() < 21.0, "{}", h.res());
-}
-
-#[test]
 fn kiln_heart_opens_an_overheat_with_a_nova() {
     let opens = |skill: &str, aspect: bool| {
         let mut h = Hero::new(skill);
@@ -649,7 +584,7 @@ fn rime_lance_and_blizzard_are_gone() {
     }
     let class = db().skills.get(skill_id("vent").index()).unwrap().class;
     let own = db().skills.rows().iter().filter(|s| s.class == class);
-    assert_eq!(own.count(), 17);
+    assert_eq!(own.count(), 20);
     assert!(db().statuses.find("overflow").is_none());
 }
 

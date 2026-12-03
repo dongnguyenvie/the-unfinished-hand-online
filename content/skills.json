@@ -1286,7 +1286,8 @@
       "castTime": 0.7,
       "jumps": 4,
       "jumpRange": 6,
-      "falloff": 0.9
+      "falloff": 0.9,
+      "rodJump": 1
     },
     "enhance": {
       "effects": [
@@ -1295,7 +1296,7 @@
             "skill": "chainlightning",
             "key": "jumps",
             "op": "add",
-            "value": 2
+            "value": 1
           }
         }
       ]
@@ -1306,9 +1307,25 @@
           {
             "param": {
               "skill": "chainlightning",
-              "key": "falloff",
+              "key": "rodUses",
               "op": "set",
-              "value": 1.15
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "chainlightning",
+              "key": "rodRestrike",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "chainlightning",
+              "key": "bareJumps",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -1318,9 +1335,25 @@
           {
             "param": {
               "skill": "chainlightning",
-              "key": "lastStun",
+              "key": "rodBounce",
               "op": "set",
-              "value": 1
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "chainlightning",
+              "key": "bounceMult",
+              "op": "set",
+              "value": 0.8
+            }
+          },
+          {
+            "param": {
+              "skill": "chainlightning",
+              "key": "bounceMax",
+              "op": "set",
+              "value": 3
             }
           }
         ]
@@ -5418,7 +5451,8 @@
       "delay": 0.3,
       "stun": 0.6,
       "onFoes": 1,
-      "unitsPerCount": 20
+      "unitsPerCount": 20,
+      "rodStrikes": 2
     },
     "enhance": {
       "effects": [
@@ -5457,7 +5491,8 @@
           }
         ]
       }
-    ]
+    ],
+    "players": true
   },
   {
     "id": "stormring",
@@ -5478,16 +5513,17 @@
       "duration": 5,
       "tick": 0.4,
       "coef": 0.35,
-      "follow": 1
+      "follow": 1,
+      "rodSnap": 3
     },
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "stormring",
-            "key": "duration",
+            "key": "radius",
             "op": "add",
-            "value": 2
+            "value": 0.8
           }
         }
       ]
@@ -5498,9 +5534,25 @@
           {
             "param": {
               "skill": "stormring",
-              "key": "stun",
+              "key": "eachRod",
               "op": "set",
-              "value": 0.2
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "stormring",
+              "key": "eachRadius",
+              "op": "set",
+              "value": 2.5
+            }
+          },
+          {
+            "param": {
+              "skill": "stormring",
+              "key": "eachMax",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -5510,9 +5562,273 @@
           {
             "param": {
               "skill": "stormring",
-              "key": "pull",
+              "key": "asTrap",
               "op": "set",
-              "value": 2
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "stormring",
+              "key": "rodSnap",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "stormring",
+              "key": "duration",
+              "op": "set",
+              "value": 10
+            }
+          },
+          {
+            "param": {
+              "skill": "stormring",
+              "key": "coef",
+              "op": "set",
+              "value": 2.2
+            }
+          },
+          {
+            "param": {
+              "skill": "stormring",
+              "key": "stun",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      }
+    ],
+    "players": true
+  },
+  {
+    "id": "set_nib",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "category": "core",
+    "tags": ["core", "storm"],
+    "element": "storm",
+    "icon": "nib",
+    "behavior": "place",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 12,
+    "params": {
+      "rod": 1,
+      "atTarget": 1,
+      "lineDur": 14,
+      "lineMax": 2,
+      "charges": 2,
+      "cooldown": 8,
+      "castTime": 0.3
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "set_nib",
+            "key": "cooldown",
+            "op": "add",
+            "value": -1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "set_nib",
+              "key": "rodLink",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "set_nib",
+              "key": "coefLink",
+              "op": "set",
+              "value": 0.9
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "set_nib",
+              "key": "atFeet",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ruled_bolt",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "category": "core",
+    "tags": ["core", "ranged", "storm"],
+    "element": "storm",
+    "icon": "bolt",
+    "behavior": "beam",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 16,
+    "params": {
+      "cooldown": 6,
+      "castTime": 1.1,
+      "hitAt": 1.0,
+      "length": 16,
+      "width": 0.7,
+      "ticks": 1,
+      "coef": 3.2
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "ruled_bolt",
+            "key": "castTime",
+            "op": "add",
+            "value": -0.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "rodFork",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "forkMult",
+              "op": "set",
+              "value": 0.8
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "castTime",
+              "op": "set",
+              "value": 1.8
+            }
+          },
+          {
+            "param": {
+              "skill": "ruled_bolt",
+              "key": "coef",
+              "op": "mul",
+              "value": 1.45
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "back_to_nib",
+    "class": "emberwright",
+    "branch": "storm_nib",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "storm"],
+    "element": "storm",
+    "icon": "step",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 14,
+    "params": {
+      "cooldown": 8,
+      "toRod": 1,
+      "distance": 14,
+      "speed": 30,
+      "width": 1.3,
+      "coef": 1.6,
+      "invuln": 0.3
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "back_to_nib",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 2,
+                  "potency": 0.15,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "back_to_nib",
+              "key": "rodSwap",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "back_to_nib",
+              "key": "toRod",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "back_to_nib",
+              "key": "rodBring",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "back_to_nib",
+              "key": "distance",
+              "op": "set",
+              "value": 7
             }
           }
         ]

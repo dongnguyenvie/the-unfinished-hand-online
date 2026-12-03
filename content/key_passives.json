@@ -359,21 +359,16 @@
     "effects": [
       {
         "stat": {
-          "stat": "pointCrit",
-          "value": 0.002
+          "stat": "ventAtFull",
+          "value": 50
         }
       },
       {
-        "trigger": {
-          "on": "crit",
-          "tag": "storm",
-          "actions": [
-            {
-              "resource": {
-                "amount": -3
-              }
-            }
-          ]
+        "param": {
+          "skill": "set_nib",
+          "key": "coefTriangle",
+          "op": "set",
+          "value": 2.0
         }
       }
     ]

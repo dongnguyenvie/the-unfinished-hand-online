@@ -1569,6 +1569,8 @@ export const en = {
   'skills.param.zoneFire': 'Leaves fire',
   'skills.param.zoneSlow': 'Zone slow',
   'skills.param.coefCash': 'Damage per point of Debt',
+  'skills.param.coefLink': 'Damage along the line between two nibs',
+  'skills.param.coefTriangle': 'Damage along the storm triangle',
   'skills.param.coefCross': 'Damage of a line crossed',
   'skills.param.coefWave': 'Wave damage',
   'skills.param.slowEvery': 'Slows on every Nth blow',

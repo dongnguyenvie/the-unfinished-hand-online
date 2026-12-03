@@ -1570,6 +1570,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.param.zoneFire': 'Để lại lửa',
   'skills.param.zoneSlow': 'Vùng làm chậm',
   'skills.param.coefCash': 'Sát thương mỗi điểm Nợ',
+  'skills.param.coefLink': 'Sát thương dọc đường giữa hai ngòi',
+  'skills.param.coefTriangle': 'Sát thương dọc tam giác bão',
   'skills.param.coefCross': 'Sát thương khi qua đường lửa',
   'skills.param.coefWave': 'Sát thương sóng lửa',
   'skills.param.slowEvery': 'Làm chậm ở đòn thứ',

@@ -1186,6 +1186,35 @@ fn emberwright_stormcall_strikes_ten_times() {
 }
 
 #[test]
+fn emberwright_set_nib_pins_a_nib_that_stays_down() {
+    let mut t = Arena::new("set_nib");
+    t.cast_and_run(None, 3.0, 0.0, 0.5);
+    assert_eq!(t.w.placed(t.a).count(), 1);
+    t.run(3.0);
+    assert_eq!(t.w.placed(t.a).count(), 1, "it lasts 14 s");
+}
+
+#[test]
+fn emberwright_ruled_bolt_hits_a_foe_in_line() {
+    let mut t = Arena::new("ruled_bolt");
+    let m = t.foe(8.0, 0.0);
+    let log = t.cast_and_run(None, 8.0, 0.0, 2.0);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn emberwright_back_to_nib_dashes_only_to_a_nib() {
+    let mut t = Arena::new("back_to_nib");
+    let before = t.w.avatars().mv[t.i()].x;
+    t.cast(None, 4.0, 0.0);
+    t.run(1.0);
+    assert!(
+        (t.w.avatars().mv[t.i()].x - before).abs() < 0.5,
+        "no nib, no dash"
+    );
+}
+
+#[test]
 fn emberwright_stormring_follows_and_strikes() {
     let mut t = Arena::new("stormring");
     let m = t.foe(2.0, 0.0);
