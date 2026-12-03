@@ -480,7 +480,7 @@ export const vi: SiteText = {
       'Dữ liệu chơi: nhân vật, vật phẩm, bạn bè, bang hội, hàng đang rao ở chợ, thư và báo cáo.',
       'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối. Vị trí bạn chia sẻ trong chat là một phần của tin nhắn đó: vùng và chỗ bạn đứng lúc chia sẻ, không bao giờ là nơi bạn đi sau đó.',
       '50 dòng chat công khai gần nhất của mỗi vùng, tổ đội và bang hội, cùng dòng báo một nhân vật vừa vào game, để người vào sau đọc được. Nơi nào 7 ngày không ai nói thì mất các dòng đó. Tin nhắn riêng không bao giờ được lưu theo cách này.',
-      'Số liệu hiệu năng ẩn danh, trong 30 ngày, để chúng tôi làm trò chơi chạy tốt hơn: khung hình được vẽ mượt đến đâu, trò chơi hoặc đường truyền bị khựng bao nhiêu lần, cài đặt đồ họa, tên card đồ họa, loại trình duyệt và hệ điều hành, cỡ màn hình và vùng đang chơi. Số liệu chỉ kèm một số ngẫu nhiên tạo cho mỗi lần chơi, không bao giờ kèm tài khoản, nhân vật, email hay địa chỉ mạng. Tắt trong Cài đặt.',
+      'Số liệu hiệu năng ẩn danh, trong 30 ngày, để chúng tôi làm trò chơi chạy tốt hơn: khung hình được vẽ mượt đến đâu, trò chơi hoặc đường truyền bị khựng bao nhiêu lần, cài đặt đồ họa và việc trò chơi có phải vẽ ở mức thấp nhất hay không, tên card đồ họa, loại trình duyệt và hệ điều hành, cỡ màn hình và vùng đang chơi. Số liệu chỉ kèm một số ngẫu nhiên tạo cho mỗi lần chơi, không bao giờ kèm tài khoản, nhân vật, email hay địa chỉ mạng. Tắt trong Cài đặt.',
     ],
     othersTitle: 'Ai khác thấy được',
     others: [

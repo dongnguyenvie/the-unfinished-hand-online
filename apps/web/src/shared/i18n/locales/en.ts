@@ -17,18 +17,24 @@ export const en = {
   'boot.step.done': 'Ready!',
   'boot.hint': 'The first visit takes a little while; the next ones are quick.',
   'boot.hint.windows': 'The first time on Windows, the graphics need preparing; next time is faster.',
+  'boot.hint.again': 'A part of the world did not arrive. Still loading: trying again…',
   'boot.stall.title': 'This is taking longer than usual',
   'boot.stall.body': 'Still loading. If the bar stops moving, reload the page.',
   'boot.fail.title': 'The game could not load',
   'boot.reason.network': 'The connection dropped or is too slow. Check it, then reload.',
+  'boot.reason.files': 'A part of the world did not arrive. Check the connection, then try again.',
   'boot.reason.webgl':
     'This browser has no WebGL2, which the game draws with. Update the browser or turn on hardware acceleration.',
   'boot.reason.gpu': 'The graphics card could not start the game’s drawing. Reload, or update the graphics driver.',
   'boot.reason.gpuIos':
     'This iPhone or iPad could not start the game’s drawing. Reload, or update iOS (Settings, General, Software Update).',
+  'boot.draw.title': 'The game cannot be drawn here',
+  'boot.reason.draw':
+    'This browser or its graphics driver cannot draw the game. Update the browser or the system, or try Chrome or another device.',
   'boot.reason.isolation':
     'The page was opened without cross-origin isolation (no SharedArrayBuffer). Open the game’s address in the browser itself.',
   'boot.reason.error': 'Something went wrong while starting. Reloading usually fixes it.',
+  'boot.again': 'Try again',
   'boot.reload': 'Reload',
   // Sign-in
   'lobby.email.label': 'Email',
@@ -241,6 +247,7 @@ export const en = {
   'mmo.settings.keys': 'Keys',
   'mmo.settings.quality': 'Graphics quality',
   'mmo.settings.qualityHint': 'Low (the default) is the smoothest. Auto and High draw sharper on a strong machine.',
+  'mmo.settings.qualityOnlyLow': 'Low is in use: this device could not draw the other settings.',
   'mmo.settings.qualityWindows':
     'On Windows: turn on “Use graphics acceleration” in the browser’s settings and pick the high-performance graphics card for it in Windows’ graphics settings. On a weak machine, keep Low.',
   'mmo.settings.qualityAuto': 'Auto',

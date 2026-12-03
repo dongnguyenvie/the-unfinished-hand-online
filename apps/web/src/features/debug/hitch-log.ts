@@ -2,7 +2,7 @@
 // and in `__debug.hitches()`. On ANGLE D3D11 a program's first draw holds the GPU process (and with it the painting of
 // the page) while the main thread stays free, so a hitch is named by what happened in the frames just before it:
 //   - `first draw <program>`: the renderer used a program for the first time (gl.js Program.use);
-//   - `auto scale`, `auto world quality`: Auto changed the render scale (its targets are made again) or the world shader;
+//   - `auto scale`, `auto world quality`: Auto changed the render scale (its targets are made again) or the world's quality;
 //   - `long frame <ms> (<script>)`: a long animation frame on the main thread (or a long task where LoAF is missing);
 //   - `GC -<MB>`: the JS heap shrank that much since the frame before (Chrome's `performance.memory`, a hint only);
 //   - `zone <key>`: the zone changed (an entry or a transfer).

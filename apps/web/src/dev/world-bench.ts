@@ -1,11 +1,10 @@
-// The world's two paths side by side, at fixed places of the real overworld and in a crypt (issue 338, P4: the mesh
-// terrain with the mesh props against the raymarched world pass). Not part of the game's build:
-// `node apps/web/tools/world-bench.mjs` serves world-bench.html and drives it in a headed Chrome.
-//   __world.shot(scene, hour, path)        a still picture, the clock held
+// The world at fixed places of the real overworld and in a crypt: pictures and frame times to set one version of the
+// renderer against another. Not part of the game's build: `node apps/web/tools/world-bench.mjs` serves world-bench.html
+// and drives it in a headed Chrome.
+//   __world.shot(scene, hour)              a still picture, the clock held
 //   __world.time(scene, mode, rounds)      ms a whole frame, GPU busy: standing (held frames as in play) or running
-//   ?cold=ray|mesh                         no scenes: the view made as the game makes it, timed to its first frames (a
-//                                          fresh browser profile each, `tools/world-bench.mjs --cold`)
-// Pictures and times come from one page, so the two paths see the same ground, figures and GPU clock.
+//   ?cold=1                                no scenes: the view made as the game makes it, timed to its first frames (a fresh
+//                                          browser profile each, `tools/world-bench.mjs --cold`)
 /* eslint-disable @typescript-eslint/no-explicit-any -- the vendored renderer is untyped JavaScript */
 export {};
 
@@ -53,17 +52,16 @@ function seedRandom(): void {
 }
 
 /**
- * A cold start as the game's (mmo-boot.tsx): the view made with the raymarched world or the mesh one, its loop polling,
- * the first frames of the title drawn. Times from the view's making, ms, each frame to its end on the GPU.
+ * A cold start as the game's (mmo-boot.tsx): the view made, its loop polling, the first frames of the title drawn. Times from the view's making, ms, each frame to its end on the GPU.
  */
-async function cold(path: string) {
+async function cold() {
   seedRandom();
   const mod: any = await import('@repo/renderer-three/pencil');
-  const { loadProps } = await import('../features/mmo/mesh-world');
+  const { loadProps } = await import('../features/mmo/world-props');
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const t0 = performance.now();
   const now = (): number => +(performance.now() - t0).toFixed(0);
-  const view = new mod.PencilView(canvas, { graphics, meshWorld: path === 'mesh' ? loadProps : undefined });
+  const view = new mod.PencilView(canvas, { graphics, props: loadProps });
   view.fill(3.5, 6.5);
   view.resize(canvas.clientWidth, canvas.clientHeight, 1);
   const gl = view.renderer.gl as WebGL2RenderingContext;
@@ -92,8 +90,6 @@ async function cold(path: string) {
   (window as any).__view = { view, scene };
   const programs = ((gl as any).programList as any[]).map((p) => p.name);
   return {
-    path,
-    state: view.meshWorldState,
     ready,
     firstFrame: frames[0],
     drawnAt: frames[1],
@@ -108,13 +104,12 @@ async function boot() {
   const mod: any = await import('@repo/renderer-three/pencil');
   const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, pencilOf, dungeonGen, READABLE_NIGHT } = mod;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const { loadProps } = await import('../features/mmo/mesh-world');
-  const view = new PencilView(canvas, { graphics });
+  const { loadProps } = await import('../features/mmo/world-props');
+  const view = new PencilView(canvas, { graphics, props: loadProps });
   view.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio);
   const r = view.renderer;
   const gl = r.gl as WebGL2RenderingContext;
   while (!view.ready()) await nextFrame();
-  const usePath = (path: string): Promise<void> => view.useMeshWorld(path === 'mesh', loadProps);
 
   let crypt: { gen: () => unknown; x: number; z: number } | null = null;
   const dungeon = async () => {
@@ -193,8 +188,7 @@ async function boot() {
      * A run at 5.4 m/s: the middle of the picture (a third of it each way) at `shots` moments 4 frames apart, and how much
      * a pixel changes from one frame to the next, of 255, over the whole run: strokes that swim or shimmer add to it.
      */
-    async strip(name: string, path: string, shots: number): Promise<{ urls: string[]; flicker: number }> {
-      await usePath(path);
+    async strip(name: string, shots: number): Promise<{ urls: string[]; flicker: number }> {
       const { s, scene } = await setUp(name, 12);
       const hero = scene.player;
       hero.move = 1;
@@ -240,8 +234,7 @@ async function boot() {
       return { urls, flicker: +(sum / (frames - 1)).toFixed(2) };
     },
     /** A PNG data URL: 30 frames to settle (the clock held at `time`), then the picture. */
-    async shot(name: string, hour: number, path: string, time = 10): Promise<string> {
-      await usePath(path);
+    async shot(name: string, hour: number, time = 10): Promise<string> {
       const { scene } = await setUp(name, hour);
       scene.time = time;
       for (let i = 0; i < 30; i++) {
@@ -253,18 +246,13 @@ async function boot() {
       return canvas.toDataURL('image/png');
     },
     /**
-     * `rounds` of `n` frames back to back for each path in turn (ray, mesh, mesh, ray): ms a whole frame with the GPU
+     * `rounds` of `n` frames back to back: ms a whole frame with the GPU
      * busy (its clock up), and the CPU ms inside `render()`. 'stand': held frames as in play; 'whole': standing, each
      * frame drawn whole; 'run': the hero and the camera run at 5.4 m/s.
      */
     async time(name: string, mode: 'stand' | 'whole' | 'run', rounds: number, n = 120) {
-      const out: Record<string, { frame: number[]; cpu: number[]; cpu95: number[]; held: number[] }> = {
-        ray: { frame: [], cpu: [], cpu95: [], held: [] },
-        mesh: { frame: [], cpu: [], cpu95: [], held: [] },
-      };
-      for (let k = 0; k < rounds * 2; k++) {
-        const path = k % 4 === 1 || k % 4 === 2 ? 'mesh' : 'ray';
-        await usePath(path);
+      const o = { frame: [] as number[], cpu: [] as number[], cpu95: [] as number[], held: [] as number[] };
+      for (let k = 0; k < rounds; k++) {
         const { s, scene } = await setUp(name, 12);
         const hero = scene.player;
         const dx = Math.cos(s.run ?? 0) * 0.09;
@@ -293,21 +281,20 @@ async function boot() {
         const ms = (performance.now() - t0) / n;
         const p: any = view.readProfile();
         view.profile(false);
-        const o = out[path]!;
         o.frame.push(+ms.toFixed(3));
         o.cpu.push(+p.cpuMs.p50.toFixed(3));
         o.cpu95.push(+p.cpuMs.p95.toFixed(3));
         o.held.push(+p.held.share.toFixed(2));
         await nextFrame();
       }
-      return out;
+      return o;
     },
     /**
-     * The mesh world's held frames against a whole one: 70 frames standing with the clock running, then the rows of the
+     * Held frames against a whole one: 70 frames standing with the clock running, then the rows of the
      * world target whose distances a whole frame draws otherwise (0: no seam at the tiles' edges).
      */
     async seams(name: string): Promise<number> {
-      await this.shot(name, 12, 'mesh');
+      await this.shot(name, 12);
       const { scene } = await setUp(name, 12);
       for (let i = 0; i < 70; i++) {
         scene.time += 1 / 60;
@@ -339,13 +326,12 @@ async function boot() {
       }
       return rows;
     },
-    stats: () => ({ ...view.meshPropStats, ...view.meshTerrainInfo() }),
+    stats: () => ({ ...view.propStats, ...view.groundStats }),
     view,
   };
 }
 
-const coldPath = params.get('cold');
-(coldPath ? cold(coldPath) : boot()).then(
+(params.has('cold') ? cold() : boot()).then(
   (api) => {
     (window as any).__world = api;
     document.title = 'ready';

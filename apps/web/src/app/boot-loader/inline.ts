@@ -167,8 +167,7 @@ const FINISH_RATE = 4;
 
   const reasonOf = (detail: string): BootReason => {
     if (/webgl2/i.test(detail)) return 'webgl';
-    // A program that failed to compile or link (gfx/gl.js) is the device's graphics stack too.
-    if (/float textures|context lost|gpu|failed to (link|compile)/i.test(detail)) return 'gpu';
+    if (/float textures|context lost|gpu/i.test(detail)) return 'gpu';
     if (/SharedArrayBuffer|crossOriginIsolated/i.test(detail)) return 'isolation';
     if (
       !navigator.onLine ||
@@ -291,7 +290,8 @@ const FINISH_RATE = 4;
         /iPhone|iPad|iPod/.test(navigator.userAgent) ||
         (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       const body = why === 'gpu' && ios ? 'boot.reason.gpuIos' : `boot.reason.${why}`;
-      showHelp(why, line('boot.fail.title'), line(body), detail);
+      showHelp(why, line(why === 'draw' ? 'boot.draw.title' : 'boot.fail.title'), line(body), detail);
+      if (why === 'draw' || why === 'files') reload.textContent = line('boot.again');
       reload.focus();
       return true;
     },

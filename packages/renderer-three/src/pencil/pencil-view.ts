@@ -14,8 +14,8 @@ import type { MeshFigureSet } from './baked/figure-set';
 import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
-import type { MeshPropsPass } from './mesh-props/pass';
-import { MeshWorldSwitch, type MeshWorldState } from './mesh-world';
+import type { MeshPropStats } from './mesh-props/pass';
+import { loadPropFile, type PropFile } from './prop-file';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { PencilGuide } from './pencil-guide';
@@ -117,20 +117,17 @@ export interface PencilViewOptions {
   lite?: boolean;
   /** A phone or tablet (touch mode): 'auto' starts at a lower scale and climbs no higher than the usual start. */
   compact?: boolean;
-  /** The D3D11 shader forms: the world pass in two stages, a figure's march in one loop (renderer.js). For tests. */
-  worldSplit?: boolean;
   /**
    * Which figures march in one loop (passes/entities.js ENT_ONE_LOOP): 'all', 'large' (the default on ANGLE D3D11) or
    * 'none' (elsewhere). For the shader bench.
    */
   entLoop?: 'all' | 'large' | 'none';
-  /**
-   * Draws the world as meshes (issue 338 P4: the mesh terrain with the baked props, mesh-world.ts) instead of raymarching
-   * it: gives the baked props' file (`props.bin`). The world is raymarched as without it when the file or a program of
-   * the meshes does not come.
-   */
-  meshWorld?: () => Promise<ArrayBuffer>;
+  /** Gets the baked props' file (`props.bin`), again after a try that failed (prop-file.ts). */
+  props: PropFile;
 }
+
+/** Why the game cannot be drawn: the props' file did not come, or the GPU or its driver cannot do it. */
+export type ViewFailure = 'files' | 'draw';
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
 export interface RenderProfile {
@@ -254,17 +251,16 @@ export class PencilView {
   private nightCap = 1;
   private px = 0;
   private pz = 0;
-  /** The world as meshes: the production switch (`PencilViewOptions.meshWorld`) and its debug flags. */
-  private readonly meshes: MeshWorldSwitch;
+  private propsLoaded = false;
+  private failure: { why: ViewFailure; error: Error } | null = null;
+  private failed: ((why: ViewFailure, error: Error) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
+  constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions) {
     this.world = this.overworld = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, {
       graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
-      worldSplit: opts.worldSplit,
       entLoop: opts.entLoop,
-      noWorld: opts.meshWorld !== undefined,
     });
     // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
     // Firefox do not, and nothing changes there.
@@ -323,49 +319,49 @@ export class PencilView {
       lightCount: 0,
       batches: this.batches,
       gear: this.gear,
-      meshProps: null as MeshPropsPass | null,
       sprites: this.sprites,
       meshFigures: null as MeshFigureSet | null,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
-    this.meshes = new MeshWorldSwitch(this.renderer, this.frame);
-    if (opts.meshWorld) this.meshes.start(opts.meshWorld);
+    loadPropFile(opts.props, this.renderer.props).then(
+      () => (this.propsLoaded = true),
+      (e: unknown) => this.fail('files', e),
+    );
   }
 
-  /** How the world is drawn: 'on' as meshes, the rest raymarched (mesh-world.ts). */
-  get meshWorldState(): MeshWorldState {
-    return this.meshes.state;
+  /** What of the props the last frame drew. */
+  get propStats(): MeshPropStats {
+    return this.renderer.props.stats;
+  }
+
+  /** The ground's patches of the last frame and the sun's shadow map's builds so far (the debug kit). */
+  get groundStats(): { patches: number; shadowBuilds: number } {
+    const t = this.renderer.terrain;
+    return { patches: t.patches, shadowBuilds: t.shadows.builds };
+  }
+
+  private fail(why: ViewFailure, e: unknown): void {
+    if (this.failure) return;
+    const error = e instanceof Error ? e : new Error(String(e));
+    console.error(`The game cannot be drawn (${why}):`, error);
+    this.failure = { why, error };
+    this.failed?.(why, error);
+  }
+
+  /** Called once when nothing can be drawn on this page any more, or never could. Without it `ready()` throws the error. */
+  onFailed(fn: (why: ViewFailure, error: Error) => void): void {
+    this.failed = fn;
+    if (this.failure) fn(this.failure.why, this.failure.error);
   }
 
   /**
-   * The mesh world came too late for the first frame (a slow download): draws its programs once, off screen, and turns it
-   * on from the next frame. Each first draw may hold the page for seconds (D3D11), so only where that does not show: a
-   * zone's loading screen. False when there is nothing to do (it is on already, off, or not there yet).
+   * Called once when the game goes on at Graphics Low, whatever the setting says, for the rest of the visit: a program or
+   * a target of the other settings failed (renderer.js dropToLow).
    */
-  warmMeshWorld(): boolean {
-    return this.meshes.warmLate();
-  }
-
-  /**
-   * Debug only: the mesh world off and on again at once, for an A/B in one page (the benches, `__debug`). `file` as
-   * `PencilViewOptions.meshWorld`, when the view was made without it. Resolves once the next frame draws that way.
-   */
-  useMeshWorld(on: boolean, file: () => Promise<ArrayBuffer>): Promise<void> {
-    return this.meshes.use(on, on, file);
-  }
-
-  /**
-   * Debug only (issue 338, P4b): the world's props alone as baked, instanced meshes (mesh-props/pass.ts), on whichever
-   * ground is drawn.
-   */
-  async setMeshProps(on: boolean, file: () => Promise<ArrayBuffer>): Promise<void> {
-    await this.meshes.use(null, on, file);
-  }
-
-  /** The props as meshes: what the last frame drew, or null. */
-  get meshPropStats(): MeshPropsPass['stats'] | null {
-    return this.frame.meshProps?.stats ?? null;
+  onDroppedToLow(fn: () => void): void {
+    this.renderer.onDrop = fn;
+    if (this.renderer.onlyLow) fn();
   }
 
   /** `world.surface` as a bound function, built once for the guide's per-frame dashes. */
@@ -423,9 +419,9 @@ export class PencilView {
     this.renderer.resize(Math.max(1, Math.round(cssW)), Math.max(1, Math.round(cssH)), Math.min(dpr || 1, 2));
   }
 
-  /** Applies the Graphics setting now (resolution, world steps, fx density). */
+  /** Applies the Graphics setting now (resolution, shadow map, fx density); nothing after `onDroppedToLow`. */
   setGraphics(mode: PencilGraphics): void {
-    if (mode !== this.renderer.graphics) this.renderer.setGraphics(mode);
+    if (!this.renderer.onlyLow && mode !== this.renderer.graphics) this.renderer.setGraphics(mode);
   }
 
   /**
@@ -481,12 +477,25 @@ export class PencilView {
   }
 
   /**
-   * True once every program is linked and frames draw (a first visit on Windows compiles for a few seconds: the
-   * loading screen shows meanwhile). Never waits where the browser has KHR_parallel_shader_compile. Throws a program's
-   * compile or link error; false on a lost context.
+   * True once the props are here, every program is linked and frames draw (a first visit on Windows compiles for a few
+   * seconds: the loading screen shows meanwhile). Never waits where the browser has KHR_parallel_shader_compile. False
+   * on a lost context, and after a failure (`onFailed`).
    */
   ready(): boolean {
-    return this.meshes.settled() && this.renderer.ready();
+    if (this.failure) {
+      if (!this.failed) throw this.failure.error;
+      return false;
+    }
+    if (this.renderer.lost) return false;
+    try {
+      // Both, so that the one's programs link beside the other's.
+      const world = this.renderer.worldReady() as boolean,
+        rest = this.renderer.ready() as boolean;
+      return world && rest && this.propsLoaded;
+    } catch (e) {
+      this.fail('draw', e);
+      return false;
+    }
   }
 
   /**
@@ -633,20 +642,6 @@ export class PencilView {
   /** A hit pause is running: what moves over the picture (the floating numbers) holds too. */
   get hitPaused(): boolean {
     return this.pauseLeft > 0;
-  }
-
-  /**
-   * Debug only (issue 338 P4a): the terrain alone as meshes with a shadow map, on or off; the props stay as they are.
-   * Slower than both paths with the props raymarched (docs/performance.md): the game only ever turns on both.
-   */
-  async meshTerrain(on: boolean): Promise<boolean> {
-    await this.meshes.use(on, null);
-    return on;
-  }
-
-  /** The mesh terrain's state for the debug kit: null when off. */
-  meshTerrainInfo(): { linked: boolean; patches: number; shadowBuilds: number } | null {
-    return this.meshes.info();
   }
 
   /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */

@@ -1,12 +1,14 @@
-// The graphics' own notice (issue 119) when the WebGL context is lost (the GPU process restarted or the driver reset),
-// with Reload: never a white or frozen page. While the programs first compile, the first-load screen covers the page
+// The graphics' own notice, with a button that reloads: never a white or frozen page. `lost` (issue 119): the WebGL context
+// is gone (the GPU process restarted or the driver reset); `draw` (issue 338): the game cannot be drawn here any more. While the programs first compile, the first-load screen covers the page
 // (app/boot-loader, client.md §12.3).
 import { useEffect, useRef } from 'preact/hooks';
 
 import { t } from '../../shared/i18n';
 
-/** Over everything once the context is lost: the game cannot draw again without a reload. */
-export function GraphicsLost() {
+export type GraphicsEnd = 'lost' | 'draw';
+
+/** Over everything: the game cannot draw again without a reload. */
+export function GraphicsLost({ why }: { why: GraphicsEnd }) {
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     button.current?.focus();
@@ -24,11 +26,11 @@ export function GraphicsLost() {
   return (
     <div class="scrim mmo-lost mmo-gfx-lost" role="alertdialog" aria-modal="true" aria-labelledby="mmo-gfx-lost-title">
       <div class="plate confirm mmo-lost-card">
-        <h2 id="mmo-gfx-lost-title">{t('mmo.gfx.lost.title')}</h2>
-        <p>{t('mmo.gfx.lost.body')}</p>
+        <h2 id="mmo-gfx-lost-title">{t(why === 'lost' ? 'mmo.gfx.lost.title' : 'boot.draw.title')}</h2>
+        <p>{t(why === 'lost' ? 'mmo.gfx.lost.body' : 'boot.reason.draw')}</p>
         <div class="mmo-lost-actions">
           <button type="button" class="btn primary" ref={button} onClick={() => location.reload()}>
-            {t('fatal.reload')}
+            {t(why === 'lost' ? 'fatal.reload' : 'boot.again')}
           </button>
         </div>
       </div>

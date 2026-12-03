@@ -14,8 +14,8 @@
   inset: 0;
   z-index: 1000;
   display: grid;
-  place-items: center;
-  overflow: hidden;
+  place-items: safe center;
+  overflow: hidden auto;
   padding: 16px;
   background: radial-gradient(110% 80% at 50% 38%, var(--paper) 0 35%, transparent 75%), var(--page);
   color: var(--ink);
@@ -200,7 +200,12 @@
 #boot [hidden] {
   display: none;
 }
-#boot.boot-failed .boot-pencil svg,
+/* The loading is over: only what went wrong and the button. */
+#boot.boot-failed .boot-track,
+#boot.boot-failed .boot-line,
+#boot.boot-failed .boot-hint {
+  display: none;
+}
 #boot.boot-calm .boot-pencil svg {
   animation: none;
 }

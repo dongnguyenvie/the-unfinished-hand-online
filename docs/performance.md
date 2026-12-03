@@ -10,6 +10,62 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+> **The raymarched world is gone** (`docs/decisions.md`, 2026-12-03). The sections that set the mesh world against it are kept as
+> records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
+> and the old side of `world-bench`) no longer exists. The figures are still raymarched.
+
+## The raymarched world removed (2026-12-03)
+
+The mesh world with the raymarched one and the switch still there (`f5843624`, "base") against the branch without them
+([decisions](decisions.md#the-raymarched-world-is-gone-issue-338-2026-12-03)). **Machine:** Mac mini (Apple M4, macOS 15.5), mains power, Chrome
+157.0.8103.81 (ANGLE Metal), Playwright's WebKit 27.2. **Not measured:** a phone, Safari itself, Windows (ANGLE D3D11), Firefox.
+
+- **Download of `/play/`:** the JS before the title 283.1 → 260.9 kB gzip (two chunks of passes, 21.4 kB, went into the boot's, which is still 1.1 kB
+  smaller than it was). All JS of the build 626.7 → 610.5 kB gzip. No prop's distance field is in it. `props.bin` is as it was (393 kB).
+- **Pictures:** 14 places, day and night, High and Low (`world-bench --shots=1`, 56 pictures): 55 are the same to the last bit, and one
+  pixel or so differs in the other. A second run of the branch against the first: nine pixels or so of one picture. The title at 1280x720 High and Low and at
+  390x797, and every figure (46 archetypes in one frame, High and Low): the same to the last bit. Held frames leave no seam (`--seams=1`).
+- **The bake:** `pnpm bake:props` writes the same `props.bin`, byte for byte, as the base on this machine. (The shipped one was baked on another.)
+
+**Cold start** (`world-bench --cold=1`, 8 runs each in turn, a new profile a run, every shader salted; ms from the view's making, median and range). No
+change that the spread would show:
+
+| Graphics | Programs linked: base | branch | First frame on the screen: base | branch |
+| --- | --: | --: | --: | --: |
+| High | 160 (132-498) | 158 (148-292) | 439 (158-1163) | 451 (442-890) |
+| Low | 161 (153-417) | 160 (154-303) | 435 (432-991) | 438 (430-792) |
+
+**A frame** (`world-bench --time`, 1440 x 900, GPU busy, 24 rounds of 120 frames each, the trees in turn; ms a whole frame, and the CPU's inside `render()`):
+
+| Graphics | Place | Frame: base | branch | CPU: base | branch |
+| --- | --- | --: | --: | --: | --: |
+| High | town, standing | 2.18 | 2.19 | 0.125 | 0.120 |
+| High | forest, running | 6.24 | 6.22 | 0.120 | 0.120 |
+| High | dungeon, standing | 2.30 | 2.31 | 0.080 | 0.080 |
+| Low | town, standing | 1.64 | 1.66 | 0.115 | 0.115 |
+| Low | forest, running | 2.81 | 2.82 | 0.110 | 0.110 |
+| Low | dungeon, standing | 1.68 | 1.70 | 0.080 | 0.075 |
+
+**`pnpm perf:bench`**, 60 s a scene, five pairs. Every window of all ten runs is 60 fps with no frame over 50 ms. **Three of the five pairs flag something**:
+
+| Pair | First | Flagged | Chrome's CPU, branch less base, points of a core (six windows) |
+| --- | --- | --- | --- |
+| 1 | base | nothing | -2.4 to +0.6 |
+| 2 | base | auto/field GPU 3.72 → 5.09 W and CPU 15.6 → 25.6 % | +5.2 to +10.0 |
+| 3 | branch | auto/boss GPU 4.08 → 7.33 W | +1.0 to +5.1 |
+| 4 | branch | nothing | +2.6 to +8.6 |
+| 5 | branch | auto/boss GPU 5.09 → 8.86 W | -1.9 to -0.5 |
+
+- The boss' watts go from 4.1 to 7.0 over the base's five runs and from 3.3 to 8.9 over the branch's, at about the same scale (0.65 to 0.75) and GPU share.
+- The CPU is higher in three runs of the branch and not in the other two, of the same code, and in none of the base's. The time inside
+  `render()` is equal (above), so it is not the renderer's work on the page's thread; an earlier PR saw one commit give 27.3 and 15.0 %. **The cause was not found**,
+  and these runs do not prove that there is none in the branch.
+
+**In the game** (production build, `E2E_WEB=build`): `pnpm e2e mesh-world` in Chrome 1280x720 and WebKit 390x797 at 3: 12 zone changes, the GL objects and their bytes
+level from lap 1 to 4 (104.1 and 148.3 MB), 60 fps, no step of Auto in play after its settle. `pnpm e2e zone-change --headed`: the next zone on the screen after 48 to
+94 ms, no frame over 50 ms in six changes nor over 34 ms in 30 s in each zone. `pnpm e2e loader` passes. `pnpm e2e draw-failures` passes in both browsers, 17 cases; the
+messages are in [Chrome](playtest/runs/draw-failures/chrome.jpg) and [WebKit](playtest/runs/draw-failures/webkit.jpg).
+
 ## A long run on a phone (2026-12-03)
 
 The owner, on a phone, after the fix below was live: a long run still hitches, a little less than before. Causes and fix:

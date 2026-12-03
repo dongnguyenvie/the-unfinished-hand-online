@@ -7,6 +7,9 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { content } from '@repo/contract';
+
+import { loadProps } from '../features/mmo/world-props';
+
 const params = new URLSearchParams(location.search);
 const build = params.get('build') ?? 'after';
 const players = Number(params.get('players') ?? 40);
@@ -45,7 +48,7 @@ async function main(): Promise<unknown> {
   const { PencilView, makeEntity, CLASS_LOOKS, TUNICS, pencilOf, PENCIL_VIEWS: VIEWS } = mod;
 
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const view = new PencilView(canvas, {});
+  const view = new PencilView(canvas, { props: loadProps });
   const gl = view.renderer.gl as WebGL2RenderingContext;
   view.resize(canvas.clientWidth, canvas.clientHeight, dpr);
   // The renderer's own timer query would nest inside ours.

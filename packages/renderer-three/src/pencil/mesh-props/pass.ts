@@ -1,9 +1,7 @@
-// Draws the world's props as instanced meshes (issue 338, P4b), after the ground and into the same target, so the post
-// passes (the ink above all) cannot tell them from marched props: a mesh writes what the world pass writes for a prop
-// (its sheet, normal, distance and id, the shade, ink and kind marks, the paper's albedo and cover), painted by the same
-// `mat_*` functions (shade.ts) and lit by the same `lightSurf`. With the mesh terrain (terrain-mesh/pass.ts) the sun's
-// shadow comes from its shadow map, into which the props cast (drawCasters); on the raymarched ground (a debug flag
-// only) from the terrain alone.
+// Draws the world's props as instanced meshes (issue 338, P4b), after the ground and into the same target: each writes its
+// sheet, normal, distance and id, the shade, ink and kind marks, and the paper's albedo and cover, painted by the props' own
+// `mat_*` functions (shade.ts) and lit by `lightSurf`. The sun's shadow comes from the mesh terrain's shadow map
+// (terrain-mesh/shadow-map.ts), into which the props cast (drawCasters).
 //
 // What moved inside an SDF moves in the vertex shader (the sway of the crowns, the reeds, the windmill's sails, the
 // flames, the floating orbs and shards: `propMove`). A prop is as thick as the march drew it: the march stopped at a
@@ -17,7 +15,7 @@ import { WORLD } from '../vendor/config.js';
 import { Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
 import '../vendor/gfx/glsl/pencil.js';
-import { QUALITY } from '../vendor/gfx/passes/world.js';
+import { PencilPair } from '../low-pencil.js';
 import { glsl, registerChunk } from '../vendor/gfx/shaderlib.js';
 import '../terrain-mesh/shadow-chunk';
 import { pickVariant, PROP_VERTEX_BYTES, readPropPack, type PackedProp } from './pack';
@@ -145,7 +143,7 @@ void main() {
   vPosScale = iPosScale;
   vMisc = iMisc;
   gl_Position = uViewProj * vec4(world, 1.0);
-  // The depth the world pass writes (the distance over far), set here so that hidden fragments are rejected before they
+  // The depth the ground pass writes (the distance over far), set here so that hidden fragments are rejected before they
   // are shaded: the gear pass' way (gear/pass.ts).
   gl_Position.z = (clamp(length(world - uCamPos) / uFar, 0.0, 0.9999) * 2.0 - 1.0) * gl_Position.w;
 }
@@ -175,33 +173,14 @@ float gSnow = 0.0;
 #include <props-shade>
 #include <mesh-shadow>
 
-// SHADOW_MAP: the mesh terrain's shadow layer (terrain-mesh/shadow-map.ts), in place of groundShadow's march.
+// The mesh terrain's shadow layer (terrain-mesh/shadow-map.ts).
 uniform sampler2D uShadowMap;
 uniform vec4 uShO, uShX, uShY, uShZ;
 uniform float uShTexel;
 
-// The terrain half of the world's chunk of the same name (passes/glsl/terrain.js): the ground's height and its shadow,
-// without the props.
-uniform sampler2D uHeightTex;
 uniform sampler2D uColorTex;
 uniform sampler2D uMatTex;
-uniform float uMaxY;
 const float INV_T = 1.0 / WORLD_TEX;
-float hAt(vec2 xz) { return textureLod(uHeightTex, (xz + 0.5) * INV_T, 0.0).r; }
-
-float groundShadow(vec3 p, vec3 L) {
-  float res = 1.0, t = 0.1;
-  for (int i = 0; i < SHADOW_STEPS; i++) {
-    vec3 q = p + L * t;
-    float above = q.y - hAt(q.xz);
-    if (above < -0.03) return 0.0;
-    float d = above * 0.6 + 0.06;
-    if (t > 1.5) res = min(res, 16.0 * above / t);
-    t += clamp(d, 0.07, 5.0);
-    if (res < 0.02 || q.y > uMaxY || t > 46.0) break;
-  }
-  return saturate(res);
-}
 
 float cloudShadow(vec2 xz) {
   float d = fbm(xz * 0.011 + uWind * uTime * 0.02);
@@ -209,7 +188,6 @@ float cloudShadow(vec2 xz) {
   return 1.0 - 0.3 * smoothstep(edge - 0.08, edge + 0.08, d) * (1.0 - uNight * 0.6);
 }
 
-// As passes/world.js lightSurf.
 void lightSurf(inout Surf s, vec3 p, vec3 N, float shadow, float ao, out float shade) {
   shade = shadeAmount(s, N, shadow, ao * s.occ);
   float facing = smoothstep(0.55, 0.95, dot(N, uSunDir)) * (1.0 - shade);
@@ -224,7 +202,7 @@ void lightSurf(inout Surf s, vec3 p, vec3 N, float shadow, float ao, out float s
 void main() {
   float dist = length(vWorld - uCamPos);
   vec2 uv = gl_FragCoord.xy / uSize;
-  // The hero's reveal: a prop that is see-through lets the figure show (the world pass' gReveal).
+  // The hero's reveal: a prop that is see-through lets the figure show.
   vec2 fromHero = (uv * 2.0 - 1.0 - uReveal.xy) * vec2(uTanFov.x / uTanFov.y, 1.0);
   if (length(fromHero) < uReveal.z * (0.86 + 0.28 * vnoise(uv * 26.0)) && dist < uReveal.w - 0.7 && propSeeThrough(uType, vMat)) discard;
   if (uDepthOnly > 0.5) {
@@ -261,7 +239,6 @@ void main() {
   bool faded = length(p.xz - uFocus.xz) >= VIEW_DIST * 0.97;
   float sh = 1.0;
   if (!faded) {
-#if SHADOW_MAP
     // Out from the surface by more than the casters are thickened (shadow-map.ts GROW) and their coarser level strays.
     vec3 ng = normalize(vNormal);
     vec3 Ng = vec3(back * ng.xz, ng.y).xzy;
@@ -269,9 +246,6 @@ void main() {
     // A side turned from the sun is dark whatever the map's texels make of it. Not from side-on: the march set out 8 cm
     // off the surface, which kept a round crown lit to about 15 degrees past it.
     sh = min(sh, saturate(8.0 * dot(Ng, uSunDir) + 2.4));
-#else
-    sh = groundShadow(p + N * 0.08, uSunDir);
-#endif
     gSun = cloudShadow(p.xz);
   }
   lightSurf(s, p, N, sh, ao, shade);
@@ -366,7 +340,7 @@ export interface MeshPropStats {
 
 export class MeshPropsPass {
   private readonly gl: WebGL2RenderingContext;
-  private readonly programs = new Map<string, Program>();
+  private readonly pair: PencilPair;
   /** By the world's prop type. */
   private readonly kinds: (Kind | undefined)[] = [];
   private readonly lists: ChunkProps[] = [];
@@ -380,13 +354,18 @@ export class MeshPropsPass {
   /** Every loaded instance (`uProps`). */
   private readonly table: WebGLTexture;
   readonly stats: MeshPropStats = { kinds: 0, instances: 0, draws: 0, triangles: 0 };
-  /** The sun's shadow layer to read in this frame's draw (set by the mesh terrain's pass before it, then cleared). */
+  /** The sun's shadow layer to read in this frame's draw (set by the mesh terrain's pass before it). */
   shadowMap: PropShadowMap | null = null;
   /** The part of the picture to draw (left, right, bottom, top, -1 to 1), set with it: a held frame's. */
   readonly rect = new Float32Array([-1, 1, -1, 1]);
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
+    this.pair = new PencilPair((low: boolean): Program => {
+      const p = new Program(gl, low ? 'props:low' : 'props', VS, FS, low ? { LOW_PENCIL: 1 } : {});
+      p.optional = true;
+      return p;
+    });
     this.table = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.table);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, CN * CN * 2, SLOTS);
@@ -403,25 +382,9 @@ export class MeshPropsPass {
       });
   }
 
-  /**
-   * Starts compiling the program (it links in the background, issue 119). `map`: the one that reads the mesh terrain's
-   * shadow map, the same for every quality, or with the low pencil (`low`, low-pencil.js); without it, a quality's own
-   * (the sun's march has its steps).
-   */
-  warm(quality: string, map = false, low = false): Program {
-    const key = map ? (low ? 'map:low' : 'map') : quality;
-    let p = this.programs.get(key);
-    if (!p) {
-      const defines = {
-        SHADOW_STEPS: QUALITY[quality as keyof typeof QUALITY].SHADOW_STEPS,
-        SHADOW_MAP: map ? 1 : 0,
-        ...(low ? { LOW_PENCIL: 1 } : {}),
-      };
-      p = new Program(this.gl, `props:${key}`, VS, FS, defines) as Program;
-      p.optional = true;
-      this.programs.set(key, p);
-    }
-    return p;
+  /** The program with the low pencil (low-pencil.js) or without, compiling in the background from its first ask. */
+  program(low: boolean): Program {
+    return this.pair.form(low) as Program;
   }
 
   /** Makes the GPU meshes of a pack (`pnpm bake:props`); once. */
@@ -587,7 +550,7 @@ export class MeshPropsPass {
 
   /**
    * Draws the props of the loaded chunks into `target` (the world target, its depth holding the world's, and 0 where a
-   * held frame keeps its picture), as the world pass left it: `PencilView` has set `frame.meshProps` to this.
+   * held frame keeps its picture).
    */
   draw(
     gl: WebGL2RenderingContext,
@@ -595,19 +558,15 @@ export class MeshPropsPass {
     worldTex: WorldTex,
     applyFrame: (p: Program) => void,
     target: Target,
-    quality: string,
-    low = false,
+    low: boolean,
   ): void {
     const stats = this.stats;
     stats.instances = stats.draws = stats.triangles = 0;
-    const map = this.shadowMap;
-    this.shadowMap = null;
-    const p = this.warm(quality, !!map, low);
-    if (!stats.kinds || !p.poll()) return;
+    const map = this.shadowMap!;
     this.listChunks(worldTex);
     this.collect(frame, target.height);
     if (!this.activeCount) return;
-    p.use();
+    const p = this.program(low).use();
     applyFrame(p);
     worldTex.bind(p);
     p.tex('uProps', this.table);
@@ -616,11 +575,9 @@ export class MeshPropsPass {
     this.size[0] = target.width;
     this.size[1] = target.height;
     p.set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPen', this.pen).set('uSize', this.size);
-    if (map) {
-      const f = map.frame;
-      p.tex('uShadowMap', map.tex).set('uShO', f.o).set('uShX', f.x).set('uShY', f.y).set('uShZ', f.z);
-      p.set('uShTexel', map.texel);
-    }
+    const f = map.frame;
+    p.tex('uShadowMap', map.tex).set('uShO', f.o).set('uShX', f.x).set('uShY', f.y).set('uShZ', f.z);
+    p.set('uShTexel', map.texel);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);
