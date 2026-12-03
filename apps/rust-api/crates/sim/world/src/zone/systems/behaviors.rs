@@ -1590,7 +1590,7 @@ fn pack_strike(w: &mut ZoneWorld, ctx: &CastCtx, struck: &MonsterSet, first: usi
     if point > 0.0 {
         pets::point(w, a, first, point);
         if ctx.val(k.call_in) > 0.0 {
-            pets::orders::call_in(w, a);
+            pets::orders::call_in(w, a, ctx.val(k.call_in));
         }
     }
     let coef = ctx.val(k.pet_strike);

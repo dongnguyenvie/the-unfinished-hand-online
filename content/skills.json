@@ -4308,7 +4308,7 @@
     "icon": "fist",
     "behavior": "command",
     "anim": "cast",
-    "targeting": "enemy",
+    "targeting": "direction",
     "range": 13,
     "params": {
       "order": 3,
@@ -4517,11 +4517,11 @@
     "targeting": "ground",
     "range": 8,
     "params": {
-      "cooldown": 10,
+      "cooldown": 6,
       "castTime": 0.2,
       "distance": 8,
-      "radius": 2.6,
-      "coef": 0.8,
+      "radius": 3.5,
+      "coef": 3,
       "invuln": 0.35,
       "petFollow": 1
     },

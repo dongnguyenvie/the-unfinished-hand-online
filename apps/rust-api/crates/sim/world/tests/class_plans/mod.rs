@@ -17,8 +17,10 @@ use rb_sim_world::rpg::inventory::{EquipSlot, Inventory, slots_for};
 use rb_sim_world::rpg::items::{RollOptions, generate_item, usable_by};
 use rb_sim_world::rpg::stats::stat_points_earned;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
-use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
+use rb_sim_world::zone::systems::pets::orders::Stance;
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, PetSave, Pets};
 use rb_sim_world::zone::systems::tally::Debtor;
+use rb_sim_world::zone::systems::tether::Tied;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{AiState, MonsterRef, ZoneWorld};
 
@@ -37,11 +39,13 @@ pub struct Plan {
     pub rotation: &'static [usize],
     /// The main branch, or "" for a class without branches.
     pub branch: &'static str,
-    /// A passive the class wants (the Tamer's second companion), or "".
+    /// A passive the class wants (the Pack's third companion), or "".
     pub passive: &'static str,
+    /// The companions its Sketch button draws, or none.
+    pub roster: &'static [&'static str],
 }
 
-pub const PLANS: [Plan; 8] = [
+pub const PLANS: [Plan; 10] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -56,6 +60,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[5, 3, 2, 4, 1, 0],
         passive: "",
+        roster: &[],
     },
     Plan {
         name: "warden: debt_ledger",
@@ -64,6 +69,7 @@ pub const PLANS: [Plan; 8] = [
         bar: ["debt_cut", "cleave", "reaping", "call_in", "whirl", "leap"],
         rotation: &[5, 2, 3, 4, 1, 0],
         passive: "",
+        roster: &[],
     },
     Plan {
         name: "warden: cinder_oath",
@@ -79,6 +85,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[4, 3, 2, 5, 1, 0],
         passive: "",
+        roster: &[],
     },
     Plan {
         name: "emberwright",
@@ -94,6 +101,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[4, 1, 2, 3, 0],
         passive: "",
+        roster: &[],
     },
     Plan {
         name: "strider",
@@ -109,6 +117,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[4, 3, 1, 2, 0],
         passive: "",
+        roster: &[],
     },
     Plan {
         name: "cyborg",
@@ -124,21 +133,55 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[4, 1, 2, 3, 0],
         passive: "",
+        roster: &[],
     },
     Plan {
-        name: "tamer",
+        name: "tamer: pack",
         class: "tamer",
-        branch: "",
+        branch: "pack",
         bar: [
             "lash",
             "sketch_mastiff",
-            "sketch_finch",
-            "sic",
-            "whipcrack",
+            "fan_out",
             "pounce",
+            "sic",
+            "bound",
         ],
-        rotation: &[1, 2, 5, 4, 3, 0],
+        rotation: &[1, 2, 3, 4, 5, 0],
         passive: "full_page",
+        roster: &["blotmastiff", "quillfinch", "quillfinch"],
+    },
+    Plan {
+        name: "tamer: great_beast",
+        class: "tamer",
+        branch: "great_beast",
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "ram",
+            "bold_strokes",
+            "sic",
+            "redraw",
+        ],
+        rotation: &[1, 5, 2, 3, 4, 0],
+        passive: "",
+        roster: &["blotmastiff"],
+    },
+    Plan {
+        name: "tamer: lead_lash",
+        class: "tamer",
+        branch: "lead_lash",
+        bar: [
+            "lash",
+            "the_lead",
+            "whipcrack",
+            "set_them_on",
+            "sic",
+            "sketch_mastiff",
+        ],
+        rotation: &[5, 1, 3, 2, 4, 0],
+        passive: "",
+        roster: &["blotmastiff"],
     },
     Plan {
         name: "glossator",
@@ -154,6 +197,7 @@ pub const PLANS: [Plan; 8] = [
         ],
         rotation: &[5, 2, 1, 3, 4, 0],
         passive: "",
+        roster: &[],
     },
 ];
 
@@ -325,13 +369,20 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
             s.key
         );
     }
-    // The groups of a class with branches are opened for real when it joins: points in the trunk's
-    // basic, which no branch has on its bar, open them without making anything stronger.
+    // The groups of a class with branches are opened for real when it joins: points in a trunk
+    // skill its bar does not hold, the class's basic first, open them without making anything
+    // stronger.
     if !plan.branch.is_empty() {
-        let basic = db().classes.get(class.index()).unwrap().start[0];
-        let key = &db().skills.get(basic.index()).unwrap().key;
-        assert!(!plan.bar.contains(&key.as_str()));
-        let max = tree.nodes()[tree.find_skill_node(basic).unwrap().index()].max;
+        let start = db().classes.get(class.index()).unwrap().start[0];
+        let spare = std::iter::once(start)
+            .chain((0..db().skills.rows().len()).map(|i| SkillId(i as u16)))
+            .find(|s| {
+                let d = db().skills.get(s.index()).unwrap();
+                d.class == class && d.branch.is_none() && !plan.bar.contains(&d.key.as_str())
+            })
+            .unwrap();
+        let key = &db().skills.get(spare.index()).unwrap().key;
+        let max = tree.nodes()[tree.find_skill_node(spare).unwrap().index()].max;
         assert!(sheet.tree.set_by_key(db(), &tree, key, max));
     }
     if !plan.passive.is_empty() {
@@ -360,6 +411,57 @@ pub fn room_for(w: &ZoneWorld, a: usize, pet: PetId) -> bool {
     }
     let cap = db().pets.get(pet.index()).map_or(1, |d| usize::from(d.cap));
     kin < cap && all < PET_SLOTS
+}
+
+/// Whether a cast of the summon `skill` would add a companion to hero `a`: its kind has room, or
+/// for the Sketch button the plan's roster is not all out. Never while nothing may be drawn.
+pub fn wants_summon(w: &ZoneWorld, plan: &Plan, a: u16, skill: SkillId) -> bool {
+    let def = db().skills.get(skill.index()).unwrap();
+    let Some(pet) = def.pet else {
+        return false;
+    };
+    if w.pet_squad(a).is_some_and(|s| s.gone > 0) {
+        return false;
+    }
+    let button = db()
+        .params
+        .find("sketchButton")
+        .is_some_and(|i| def.params.get(ParamId(i as u16)).is_some());
+    if button && !plan.roster.is_empty() {
+        return companions(w, usize::from(a)) < plan.roster.len().min(w.pet_slots(a));
+    }
+    room_for(w, usize::from(a), pet)
+}
+
+/// The companions of hero `a` that stand.
+fn companions(w: &ZoneWorld, a: usize) -> usize {
+    (0..PET_SLOTS)
+        .filter(|&i| w.pets().get(Pets::slot_of(a, i)).is_some_and(|x| x.live()))
+        .count()
+}
+
+/// A companion of hero `a` is below half its life or down.
+fn hurt_pack(w: &ZoneWorld, a: u16) -> bool {
+    let ai = usize::from(a);
+    let low = (0..PET_SLOTS).any(|i| {
+        w.pets()
+            .get(Pets::slot_of(ai, i))
+            .is_some_and(|x| x.live() && x.hp < x.max_hp * 0.5)
+    });
+    low || companions(w, ai) < w.pet_slots(a).min(1)
+}
+
+/// Joins the plan's hero at `(x, z)`, its Sketch button's roster chosen.
+pub fn join(w: &mut ZoneWorld, plan: &Plan, level: u8, seed: u64, x: f32, z: f32) -> u16 {
+    let a = w.join_avatar(&hero(plan, level, seed), x, z).unwrap();
+    if !plan.roster.is_empty() {
+        let mut save = PetSave::EMPTY;
+        for (pick, key) in save.picks.iter_mut().zip(plan.roster) {
+            *pick = Some(PetId(db().pets.find(key).unwrap() as u16));
+        }
+        w.set_pets(a, &save);
+    }
+    a
 }
 
 /// Who a hero fights.
@@ -398,7 +500,14 @@ pub struct Mind {
     pub pack: bool,
     /// Ticks since the brace began, while it holds.
     pub brace: Option<u32>,
+    /// Ticks until the foe can be set on its neighbours again, past the skill's own cooldown.
+    pub turned: u32,
 }
+
+/// Seconds before a player tries to set the same foe on its neighbours again, and the cooldown of
+/// the skill, which runs inside them.
+const SET_ON_S: f32 = 10.0;
+const SET_ON_COOLDOWN_S: f32 = 6.0;
 
 /// Seconds a player holds a brace that meets no heavy blow.
 const BRACE_HOLD_S: f32 = 1.0;
@@ -421,6 +530,19 @@ pub fn pick(
             .find(|e| e.who == who)
             .map_or(0, |e| u32::from(e.count))
     };
+    mind.turned = mind.turned.saturating_sub(1);
+    if let Some(&key) = plan.bar.iter().find(|k| **k == "set_them_on") {
+        let cooling = w.cooldown_left(a, skill_id(key));
+        if cooling > 0.0 {
+            mind.turned = ((cooling + SET_ON_S - SET_ON_COOLDOWN_S) / w.dt()) as u32;
+        }
+    }
+    let tied = match foe {
+        Foe::Monster(m) => Tied::Monster(m),
+        Foe::Avatar(b) => Tied::Avatar(b),
+    };
+    let held = w.tethered(a).any(|t| t == tied);
+    let stance = w.pet_squad(a).map(|s| s.stance).unwrap_or_default();
     let mine = owed(foe.debtor());
     let (mv, at) = (w.avatars().mv[ai], foe.pos(w));
     let far = sqrt(len2(at.0 - mv.x, at.1 - mv.z));
@@ -446,7 +568,7 @@ pub fn pick(
             continue;
         }
         let def = db().skills.get(id.index()).unwrap();
-        if def.pet.is_some_and(|pet| !room_for(w, ai, pet)) {
+        if def.pet.is_some() && !wants_summon(w, plan, a, id) {
             continue;
         }
         let need = |k: &str| {
@@ -510,6 +632,25 @@ pub fn pick(
                 }
                 Foe::Avatar(_) => true,
             },
+            // The pack goes out once; its Lash calls it in when enough Rapport is held.
+            "fan_out" => stance == Stance::Free,
+            // Against a pack it spends as it goes, which keeps the companions out, each on its own
+            // foe; against one foe it saves until the Lash calls them in.
+            "pounce" => {
+                matches!(foe, Foe::Monster(_))
+                    && (mind.pack || stance == Stance::Close || resource >= 65.0)
+            }
+            "sic" if plan.branch == "pack" => {
+                mind.pack || stance == Stance::Close || resource >= 60.0
+            }
+            "bound" => matches!(foe, Foe::Monster(_)) || far > 2.0,
+            "bold_strokes" => resource >= 60.0 && companions(w, ai) > 0,
+            "ram" => companions(w, ai) > 0,
+            "redraw" => hurt_pack(w, a),
+            "the_lead" => !held,
+            // Never on players, and once in ten seconds a foe.
+            "set_them_on" => matches!(foe, Foe::Monster(_)) && held && mind.turned == 0,
+            "reel_in" => held && far > 3.5,
             _ => true,
         };
         if !worth {

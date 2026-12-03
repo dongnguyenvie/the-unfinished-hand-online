@@ -185,7 +185,6 @@ const METRES = new Set([
 ]);
 const FLAGS = new Set([
   'follow',
-  'callIn',
   'stopFirst',
   'readySwap',
   'sketchButton',

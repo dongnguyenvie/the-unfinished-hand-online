@@ -291,11 +291,12 @@ fn toggle(w: &mut ZoneWorld, ctx: &CastCtx) {
     go(w, a, to);
 }
 
-/// The caster Pointed a foe with a skill that calls the pack in (`callIn`).
-pub(crate) fn call_in(w: &mut ZoneWorld, a: usize) {
+/// The caster Pointed a foe with a skill that calls the pack in (`callIn`): a fanned-out pack
+/// closes once at least `least` is held, so that it has time out to build it.
+pub(crate) fn call_in(w: &mut ZoneWorld, a: usize, least: f32) {
     let s = squad(w, a);
     match s.stance {
-        Stance::Fan if w.avatars.life[a].resource >= cost(w, &s.params) => {
+        Stance::Fan if w.avatars.life[a].resource >= cost(w, &s.params).max(least) => {
             go(w, a, Stance::Close);
         }
         // The foe is the caster's own choice again.

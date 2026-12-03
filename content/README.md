@@ -485,7 +485,7 @@ are the old ones.
 |                                                                                             | `closeMore`, `drain`                           | closed in, all go on the Pointed foe, hit this much harder and the resource drains this much a second; casts, hits and companions generate nothing |
 |                                                                                             | `fanFoes`, `fanRadius`, `fanLess`              | taking a foe Taunts that many in all, those within that of it; fanned out they hit this share less                                                 |
 |                                                                                             | `chaseRadius`, `chaseFree`                     | the death of the foe they closed in on Points the nearest other within that, and nothing drains that long                                          |
-| a `melee` with `point`                                                                      | `callIn`                                       | 1: its Point closes a fanned-out pack in                                                                                                           |
+| a `melee` with `point`                                                                      | `callIn`                                       | its Point closes a fanned-out pack in once this much is held                                                                                       |
 | a `command`, `order` 3 (ram; `targeting: enemy`, or `direction` to charge without a target) | `length` (10), `width` (1, half), `speed` (20) | the first companion charges this lane from where it stands                                                                                         |
 |                                                                                             | `petStrike` (1), `stun`                        | each foe in it takes that share of its hit once and is knocked down this long, if it can be knocked back                                           |
 |                                                                                             | `stopFirst`                                    | 1: it stops at the first foe, the caster leaps to its side, and the hit is a Tandem blow                                                           |
@@ -511,7 +511,7 @@ One row of each:
 "params": { "cooldown": 2, "castTime": 0.6, "count": 1, "pounceStun": 1, "sketchButton": 1, "greatSize": 0.5 }
 // branches.json: the Great Beast, and the Pack's Lash
 { "id": "great_beast", "resource_rules": [{ "on_tandem": { "amount": 30 } }], "effects": [{ "stat": { "stat": "greatBeast", "value": 1 } }] }
-{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 1 } }] }
+{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 40 } }] }
 // key_passives.json
 { "id": "pack_leader", "effects": [{ "stat": { "stat": "petSlots", "value": 1 } }, { "stat": { "stat": "sharedLife", "value": 12 } }] }
 { "id": "great_beast", "effects": [{ "stat": { "stat": "beastInstead", "value": 45 } }, { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }] }

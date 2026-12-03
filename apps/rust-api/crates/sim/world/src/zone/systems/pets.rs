@@ -30,8 +30,8 @@ use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::specials::Sector;
 use crate::zone::systems::{
-    behaviors, combat, companion, formations, minions, monster_ref_live, pvp, resource, skills,
-    status, tether, vendors, zones,
+    behaviors, combat, companion, formations, minions, monster_ref_live, pvp, resource, riders,
+    skills, status, tether, vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
@@ -2129,7 +2129,13 @@ fn strike_avatar(w: &mut ZoneWorld, p: usize, a: usize, b: usize, n: &PetNumbers
     }
     let base = minions::base(w, a, n.damage, n.weapon) * w.db.pvp.pet * orders::hit_mul(w, a);
     let hp_frac = pet.hp / pet.max_hp.max(1.0);
-    pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z, hp_frac, u32::MAX);
+    // A roster companion of a class with branches; the story companion hits as ever.
+    let cap = if w.pets.is_companion(p) {
+        u32::MAX
+    } else {
+        riders::companion_max(w, a, b)
+    };
+    pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z, hp_frac, cap);
 }
 
 /// A `mend` companion heals the most hurt of its owner and its kin in reach, if any is hurt.

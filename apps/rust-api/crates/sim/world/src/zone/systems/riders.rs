@@ -49,6 +49,17 @@ fn share_max(w: &ZoneWorld, b: usize) -> u32 {
     (w.avatars.life[b].max_hp * BLOW_MAX).max(1.0) as u32
 }
 
+/// What one blow of a companion of avatar `a` takes from avatar `b` at most: [`BLOW_MAX`] when
+/// the class of `a` has branches, whose blows on players are capped, a great beast's among them.
+pub(crate) fn companion_max(w: &ZoneWorld, a: usize, b: usize) -> u32 {
+    let class = w.avatars.sheet[a].class_id;
+    if w.db.branches.rows().iter().any(|x| x.class == class) {
+        share_max(w, b)
+    } else {
+        u32::MAX
+    }
+}
+
 /// What a player may put on a player: a slow, a root, a stun, damage over time and marks (a
 /// debuff that changes no stat). Not a freeze, a taunt, or a debuff with stats of its own, which
 /// no cap here would hold.
