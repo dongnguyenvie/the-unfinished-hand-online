@@ -1736,6 +1736,92 @@ fn tamer_great_sketch_boosts_the_first_companion_only() {
     assert_eq!(o.boost.more, 0.0);
 }
 
+impl Arena {
+    /// Puts The Lead in bar slot 2 and hooks `m` with it.
+    fn lead(&mut self, m: MonsterRef) {
+        let mut sheet = self.w.avatars().sheet[self.i()];
+        sheet.bar[2] = Some(skill_id("the_lead"));
+        self.w.set_sheet(self.a, &sheet);
+        let under = std::mem::replace(&mut self.slot, 2);
+        let at = self.w.monsters().pos[usize::from(m.slot)];
+        self.cast_and_run(Some(m), at.x - self.x, at.z - self.z, 0.4);
+        self.slot = under;
+        assert_eq!(self.lines(), 1, "the lead is laid");
+    }
+
+    fn lines(&self) -> usize {
+        self.w.tethered(self.a).count()
+    }
+}
+
+#[test]
+fn tamer_fan_out_sends_the_pack_out() {
+    use rb_sim_world::zone::systems::pets::orders::Stance;
+    let mut t = Arena::new("fan_out");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.cast_and_run(None, 0.0, 2.0, 0.6);
+    assert_eq!(t.w.pet_squad(t.a).unwrap().stance, Stance::Fan);
+}
+
+#[test]
+fn tamer_ram_runs_the_hound_down_a_lane() {
+    let mut t = Arena::new("ram");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.run(1.0);
+    let m = t.foe(6.0, 0.0);
+    let log = t.cast_and_run(Some(m), 6.0, 0.0, 1.2);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn tamer_back_to_back_ties_the_hound_to_its_owner() {
+    let mut t = Arena::new("back_to_back");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.run(1.0);
+    t.cast_and_run(None, 0.0, 2.0, 0.4);
+    assert_eq!(t.lines(), 1);
+}
+
+#[test]
+fn tamer_the_lead_hooks_a_foe_that_fights() {
+    let mut t = Arena::new("the_lead");
+    let m = t.foe(4.0, 0.0);
+    t.run(0.5);
+    t.cast_and_run(Some(m), 4.0, 0.0, 0.4);
+    assert_eq!(t.lines(), 1);
+}
+
+#[test]
+fn tamer_set_them_on_turns_the_held_foe_on_its_neighbour() {
+    let mut t = Arena::new("set_them_on");
+    let (m, _) = (t.foe(4.0, 0.0), t.foe(4.0, 1.5));
+    t.run(0.5);
+    t.lead(m);
+    t.cast_and_run(Some(m), 4.0, 0.0, 0.5);
+    assert!(t.on(m, "miraged"));
+}
+
+#[test]
+fn tamer_reel_in_leaps_along_the_lead() {
+    let mut t = Arena::new("reel_in");
+    let m = t.foe(4.0, 0.0);
+    t.run(0.5);
+    t.lead(m);
+    let log = t.cast_and_run(None, 4.0, 0.0, 0.8);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn tamer_the_string_holds_several_foes() {
+    let mut t = Arena::new("the_string");
+    for dz in [-1.5, 0.0, 1.5] {
+        t.foe(4.0, dz);
+    }
+    t.run(0.5);
+    t.cast_and_run(None, 4.0, 0.0, 0.8);
+    assert!(t.lines() >= 3, "{}", t.lines());
+}
+
 #[test]
 fn every_class_skill_has_a_test_above() {
     let source = include_str!("skills.rs");
@@ -2223,6 +2309,10 @@ fn brawl(seed: u64, loadout: usize) -> ZoneWorld {
         // Back to the Nib dashes to a rod in reach, so its avatar also sets one (in slot 0).
         if sheet.bar.contains(&Some(skill_id("back_to_nib"))) {
             sheet.bar[0] = Some(skill_id("set_nib"));
+        }
+        // Reel In leaps along a lead, so its avatar also throws one.
+        if sheet.bar.contains(&Some(skill_id("reel_in"))) {
+            sheet.bar[0] = Some(skill_id("the_lead"));
         }
         // The second half of the avatars has every enhancement, upgrade and passive.
         if i >= 8 {
