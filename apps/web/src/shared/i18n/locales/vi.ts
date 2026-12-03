@@ -320,6 +320,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.camera.free': 'Tự do',
   'mmo.settings.camera.lock': 'Khóa xoay',
   'mmo.settings.camera.lockHint': 'Hướng bắc luôn ở trên như bản đồ; kéo không còn xoay góc nhìn.',
+  'mmo.settings.camera.mapNorth': 'Bản đồ nhỏ: bắc ở trên',
+  'mmo.settings.camera.mapNorthHint': 'Bật: bản đồ nhỏ cùng hướng với bản đồ lớn. Tắt: xoay theo góc nhìn.',
   'mmo.settings.camera.on': 'Bật',
   'mmo.settings.camera.off': 'Tắt',
   'mmo.menu.resume': 'Tiếp tục',

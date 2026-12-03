@@ -1953,11 +1953,16 @@ instead of `Camera.rotate` and `Camera.zoom`, and the camera still damps to its 
   vertical drag tilts it (0.2 to 1.35 rad), a horizontal one turns it, as before. 'Trên cao' (`top`): near top-down,
   pitch 1.15 rad at 20 m, zoom 12 to 32 m; a drag only turns it (the tilt is the preset). `LOOK_AHEAD` is 0 above
   0.62 rad, so both views centre the hero alike. 'Tự do' (`free`): as 'Mặc định', and the tilt dragged to is kept too.
-- **Khóa xoay** (`lockYaw`). The camera's yaw goal is held at 0: the view looks north (−z), so the minimap, which
-  turns with the camera, is north-up like the zone map. A drag no longer turns it (with a mouse or one or two
+- **Khóa xoay** (`lockYaw`). The camera's yaw goal is held at 0: the view looks north (−z), so the minimap is
+  north-up like the zone map whatever 'Bản đồ nhỏ: bắc ở trên' says. A drag no longer turns it (with a mouse or one or two
   fingers); the tilt (where the preset has one) and the zoom still work. W A S D and the stick stay camera-relative,
   which is then north-relative. The camera hint (`hint_camera`) says the view is locked instead
   (`quest.hint.cameraLocked`, `quest.hint.touch.cameraLocked`).
+- **Bản đồ nhỏ: bắc ở trên** (`mapNorth`, on by default). The minimap keeps north (−z) at the top and east on the
+  right, as the zone map (M); only the hero's arrow turns. Off, it turns with the camera as the vendored minimap did:
+  the way the view looks is at the top. Both ways show the N mark on the rim. `PencilView.setMapNorthUp` sets the
+  disc's `uMapNorth` (`passes/minimap.js`); a change redraws the minimap cache at once. A stored view without the
+  field reads it as on.
 - **Zoom.** The distance last zoomed to is kept per preset (`zoom.default|top|free`, metres, 0: the preset's own),
   within the preset's range, and Free's tilt (`tilt`); stored 0.8 s after the last wheel, pinch or tilt and on leaving
   the zone, not per event.

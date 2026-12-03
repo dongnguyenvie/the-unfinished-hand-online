@@ -464,6 +464,11 @@ export class PencilView {
     r[3] = 0.62 * Math.max(1, 150 / Math.max(width, 1));
   }
 
+  /** The minimap keeps north up, as the zone map, instead of turning with the camera. */
+  setMapNorthUp(on: boolean): void {
+    this.renderer.minimap.north = on ? 1 : 0;
+  }
+
   biomeAt(x: number, z: number): Biome {
     return this.world.biome(x, z) as Biome;
   }

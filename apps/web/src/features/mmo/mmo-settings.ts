@@ -145,7 +145,7 @@ const TOUCH_SETTINGS_KEY = 'mmo.touch.v1';
 const DEFAULT_TOUCH: TouchSettings = {
   compactHud: true,
   hideFrame: false,
-  camera: { preset: 'free', lockYaw: false, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 },
+  camera: { preset: 'free', lockYaw: false, mapNorth: true, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 },
 };
 
 function parseTouch(raw: string | null): TouchSettings {
@@ -179,7 +179,8 @@ export function saveTouchSettings(s: TouchSettings): void {
 }
 
 /**
- * The camera view (client.md §9.7): a preset, whether the view keeps north up, and the zoom last left in each preset.
+ * The camera view (client.md §9.7): a preset, whether the view keeps north up, whether the minimap does, and the
+ * zoom last left in each preset.
  * Per device and per input: touch mode keeps it in `mmo.touch.v1`, the mouse and keys in `mmo.camera.v1`, so a phone
  * and a desktop never change each other. Never per account, never sent.
  */
@@ -192,6 +193,8 @@ export interface CameraView {
   preset: CameraPreset;
   /** North up: a drag no longer turns the view (zoom, and the tilt where the preset has one, stay). */
   lockYaw: boolean;
+  /** The minimap keeps north up, as the zone map; off: it turns with the camera, the view's way at the top. */
+  mapNorth: boolean;
   /** The camera distance (m) last zoomed to in each preset; 0: the preset's own. */
   zoom: Record<CameraPreset, number>;
   /** The tilt (rad) last left in 'free'; 0: the preset's own. */
@@ -206,6 +209,7 @@ const CAMERA_KEY = 'mmo.camera.v1';
 export const DEFAULT_CAMERA: CameraView = {
   preset: 'free',
   lockYaw: false,
+  mapNorth: true,
   zoom: { default: 0, top: 0, free: 0 },
   tilt: 0,
 };
@@ -218,11 +222,12 @@ const metres = (v: unknown): number => (typeof v === 'number' && Number.isFinite
 
 function parseCameraView(raw: unknown, def: CameraView): CameraView {
   if (!raw || typeof raw !== 'object') return copyView(def);
-  const p = raw as { preset?: unknown; lockYaw?: unknown; zoom?: unknown; tilt?: unknown };
+  const p = raw as { preset?: unknown; lockYaw?: unknown; mapNorth?: unknown; zoom?: unknown; tilt?: unknown };
   const z = (p.zoom && typeof p.zoom === 'object' ? p.zoom : {}) as Partial<Record<CameraPreset, unknown>>;
   return {
     preset: CAMERA_PRESETS.includes(p.preset as CameraPreset) ? (p.preset as CameraPreset) : def.preset,
     lockYaw: typeof p.lockYaw === 'boolean' ? p.lockYaw : def.lockYaw,
+    mapNorth: typeof p.mapNorth === 'boolean' ? p.mapNorth : def.mapNorth,
     zoom: { default: metres(z.default), top: metres(z.top), free: metres(z.free) },
     tilt: typeof p.tilt === 'number' && p.tilt >= 0.2 && p.tilt <= 1.35 ? p.tilt : 0,
   };

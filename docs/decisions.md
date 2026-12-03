@@ -1,5 +1,18 @@
 # Decisions
 
+## The minimap keeps north up by default (2026-12-03)
+
+The owner: the zone map and the minimap showed the world turned different ways. The zone map (M) is north-up; the
+vendored minimap turned with the camera, so with the default camera (Tự do, rotation unlocked) its top was wherever
+the view looked. Only 'Khóa xoay' made them agree, and that also stops a drag from turning the view.
+
+- **A switch in the camera settings, 'Bản đồ nhỏ: bắc ở trên' (`CameraView.mapNorth`), on by default**, per device
+  and per input like the rest of the view. On, the minimap is north-up and only the hero's arrow turns; off, it turns
+  with the camera as before. A device that stored a view before reads it as on: the mismatch was the complaint.
+- **The vendored `passes/minimap.js` gains one uniform (`uMapNorth`)** and a line that swaps the camera's axes for
+  fixed ones, marked `brushwild-online`; the cache redraws when it changes. Drawing the camera's cone on the zone
+  map instead was the other way, left for later.
+
 ## Long runs on a phone: late wakeups, uneven frames, two ground chunks at once (2026-12-03)
 
 The owner, on a phone, after "A run stopped when the clock corrected itself": a long run hitches less but still does. That

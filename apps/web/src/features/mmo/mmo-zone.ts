@@ -2383,8 +2383,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     storyIds = () => props.ids;
   }
   // The camera view setting (camera-view.ts): applied at once on entry, then glides to each change.
+  // The minimap follows its north-up switch from the same view.
   cam.apply(cameraView.peek(), true);
-  const dropCamera = effect(() => cam.apply(cameraView.value, false));
+  const dropCamera = effect(() => {
+    const v = cameraView.value;
+    cam.apply(v, false);
+    view.setMapNorthUp(v.mapNorth);
+  });
   const observer = new ResizeObserver(layout);
   observer.observe(canvas);
   window.addEventListener('resize', layout);
