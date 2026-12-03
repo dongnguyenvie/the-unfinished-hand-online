@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{Attr, Cluster, Element, Rgb, SkillCategory, SkillTag, closed};
-use crate::ids::{ClassId, ItemBaseId, ParamId, PetId, SkillId, StatId, StatusId};
+use crate::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId, StatId, StatusId};
 use crate::num::{Num, Params};
 
 closed!(TriggerOn {
@@ -201,6 +201,9 @@ pub struct SkillDef {
     #[serde(rename = "id")]
     pub key: String,
     pub class: ClassId,
+    /// The branch it belongs to; without one it is the class's trunk.
+    #[serde(default)]
+    pub branch: Option<BranchId>,
     pub category: SkillCategory,
     pub tags: Vec<SkillTag>,
     pub element: Element,
@@ -233,6 +236,9 @@ pub struct PassiveDef {
     #[serde(rename = "id")]
     pub key: String,
     pub class: ClassId,
+    /// The branch it belongs to; without one it is the class's trunk.
+    #[serde(default)]
+    pub branch: Option<BranchId>,
     pub cluster: SkillCategory,
     pub max: u8,
     pub effects: Vec<Effect>,
@@ -245,6 +251,9 @@ pub struct KeyPassiveDef {
     #[serde(rename = "id")]
     pub key: String,
     pub class: ClassId,
+    /// The branch it belongs to; without one it is the class's trunk.
+    #[serde(default)]
+    pub branch: Option<BranchId>,
     pub effects: Vec<Effect>,
     pub icon: String,
 }
@@ -332,22 +341,15 @@ pub struct ResourceDef {
     pub color: Rgb,
 }
 
-impl ResourceDef {
-    /// The `regen` rule's rate, 0 without one.
-    pub fn regen(&self) -> f32 {
-        self.rules
-            .iter()
-            .find_map(|r| match *r {
-                ResourceRule::Regen { per_s } => Some(per_s),
-                _ => None,
-            })
-            .unwrap_or(0.0)
-    }
-
-    /// The first rule `f` picks.
-    pub fn rule<T>(&self, f: impl Fn(&ResourceRule) -> Option<T>) -> Option<T> {
-        self.rules.iter().find_map(f)
-    }
+/// The `regen` rate of a rule list, 0 without one.
+pub fn regen_of(rules: &[ResourceRule]) -> f32 {
+    rules
+        .iter()
+        .find_map(|r| match *r {
+            ResourceRule::Regen { per_s } => Some(per_s),
+            _ => None,
+        })
+        .unwrap_or(0.0)
 }
 
 /// A class (text `class.<id>.name`, `.tagline`, `.about`). Skills, passives and keys name their
@@ -372,6 +374,25 @@ pub struct ClassDef {
     pub start_level: Option<u8>,
     #[serde(default)]
     pub bar: Vec<SkillId>,
+}
+
+/// One of a class's three branches (text `branch.<id>.name`, `.line`, and `.rule` with
+/// `resource_rules`). Skills, passives and key passives name the branch they belong to.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BranchDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub class: ClassId,
+    /// The basic attack a character of this main branch gets at rank 1 for free: one of the
+    /// branch's own skills, or one of the trunk's.
+    pub basic: SkillId,
+    /// The skill of the branch that is open with the basic before the choice.
+    pub first: SkillId,
+    /// The whole rule list that replaces the class's `resource.rules` for a character of this
+    /// main branch. The maximum, the kind and the colour stay the class's.
+    #[serde(default)]
+    pub resource_rules: Option<Vec<ResourceRule>>,
 }
 
 /// A passive-tree cluster and the points it needs (text `cluster.<id>.name`).

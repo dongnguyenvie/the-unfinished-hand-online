@@ -669,3 +669,114 @@ fn a_dialogue_may_start_another_that_does_not_lead_back() {
         panic!("refused: {errors:#?}");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Class branches (docs/content/class-branches.md)
+
+/// The shipped content with three made-up Warden branches, as a class release writes them.
+fn branched(s: &Sources) -> BTreeMap<&'static str, Value> {
+    let of = |key: &str| match key {
+        "bash" | "shieldwall" | "laststand" | "unbroken" | "shieldarm" => "wall",
+        "whirl" | "reaping" | "bloodrage" | "wrath" => "debt",
+        "cinderstroke" | "pyreline" | "avalanche" | "cinderoath" => "cinder",
+        _ => "",
+    };
+    let mut files = BTreeMap::new();
+    for file in ["skills.json", "passives.json", "key_passives.json"] {
+        let mut doc = s.json(file);
+        for row in doc.as_array_mut().unwrap() {
+            let branch = of(row["id"].as_str().unwrap());
+            if !branch.is_empty() {
+                row["branch"] = json!(branch);
+            }
+        }
+        files.insert(file, doc);
+    }
+    let row = |id: &str, basic: &str, first: &str| json!({ "id": id, "class": "warden", "basic": basic, "first": first });
+    let mut cinder = row("cinder", "cinderstroke", "pyreline");
+    cinder["resource_rules"] = json!([{ "on_hurt": { "per_pct": 0.6 } }]);
+    files.insert(
+        "branches.json",
+        // A basic of the trunk serves a branch too.
+        json!([
+            row("wall", "bash", "shieldwall"),
+            row("debt", "strike", "whirl"),
+            cinder
+        ]),
+    );
+    let mut text = s.json("text/en.json");
+    for b in ["wall", "debt", "cinder"] {
+        text[format!("branch.{b}.name")] = json!("A branch");
+        text[format!("branch.{b}.line")] = json!("What it plays like.");
+    }
+    text["branch.cinder.rule"] = json!("How its resource fills.");
+    files.insert("text/en.json", text);
+    files
+}
+
+#[test]
+fn a_class_with_three_branches_compiles_and_broken_ones_are_refused() {
+    let s = Sources::new("branches");
+    let good = branched(&s);
+    let compile = |files: &BTreeMap<&'static str, Value>| {
+        for (file, doc) in files {
+            s.put(file, doc);
+        }
+        s.compile()
+    };
+    let content = rb_sim_content::Content::decode(&compile(&good).unwrap()).unwrap();
+    let db = &content.db;
+    assert_eq!(db.branches.len(), 3);
+    let bash = db.skills.get(db.skills.find("bash").unwrap()).unwrap();
+    assert_eq!(bash.branch.map(|b| b.index()), db.branches.find("wall"));
+
+    let refused = |file: &'static str, edit: &dyn Fn(&mut Value), why: &str| {
+        let mut files = good.clone();
+        edit(files.get_mut(file).unwrap());
+        let errors = compile(&files).expect_err(why);
+        assert!(errors.iter().any(|e| e.contains(why)), "{why}: {errors:?}");
+    };
+    let b = "branches.json";
+    fn row<'a>(doc: &'a mut Value, id: &str) -> &'a mut Value {
+        let rows = doc.as_array_mut().unwrap();
+        rows.iter_mut().find(|r| r["id"] == id).unwrap()
+    }
+    refused(
+        b,
+        &|d| d[0]["basic"] = json!("shieldwall"),
+        "`basic` is a basic skill",
+    );
+    refused(
+        b,
+        &|d| d[0]["basic"] = json!("cinderstroke"),
+        "`basic` is a basic skill",
+    );
+    refused(
+        b,
+        &|d| d[0]["first"] = json!("laststand"),
+        "`first` is a skill of the branch",
+    );
+    refused(
+        b,
+        &|d| d[0]["first"] = json!("cleave"),
+        "`first` is a skill of the branch",
+    );
+    let spark = |d: &mut Value| row(d, "spark")["branch"] = json!("wall");
+    refused("skills.json", &spark, "is of another class");
+    let cleave = |d: &mut Value| row(d, "cleave")["branch"] = json!("debt");
+    refused("skills.json", &cleave, "are of the trunk");
+    let trunk = |d: &mut Value| {
+        row(d, "wrath").as_object_mut().unwrap().remove("branch");
+    };
+    refused("key_passives.json", &trunk, "names its `branch`");
+    let fourth = |d: &mut Value| {
+        let mut more = d[0].clone();
+        more["id"] = json!("fourth");
+        d.as_array_mut().unwrap().push(more);
+    };
+    refused(b, &fourth, "has 4 branches: none or 3");
+    let wordless = |d: &mut Value| {
+        d.as_object_mut().unwrap().remove("branch.cinder.rule");
+    };
+    refused("text/en.json", &wordless, "missing `branch.cinder.rule`");
+}

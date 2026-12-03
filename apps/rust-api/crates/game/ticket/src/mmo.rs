@@ -844,17 +844,30 @@ pub struct JourneyDto {
     /// In the journey JSON, so no column changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<String>,
-    /// The [`TREE_VERSION`] the saved skill ranks were spent under; an older tree is refunded
+    /// The [`tree_version`] of its class the saved skill ranks were spent under; an older tree is refunded
     /// in full and free at its next load. In the journey JSON, so no column changes.
     #[serde(default)]
     pub tree_version: u16,
     /// That refund happened and no skill was learned since: the skill panel says why.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tree_refunded: bool,
+    /// The class branches chosen (`docs/content/class-branches.md`). In the journey JSON, so no
+    /// column changes; a save without it chose none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branches: Option<BranchesDto>,
     /// The ink of the ink flood the character last fought in (§14.11); worth nothing once that
     /// flood is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ink_flood: Option<InkFloodDto>,
+}
+
+/// The main and the second branch of a character (`content/branches.json` keys).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BranchesDto {
+    pub main: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second: Option<String>,
 }
 
 /// A character's ink drops and opened chests in one ink flood (§14.11).
@@ -930,11 +943,16 @@ pub struct TallyDto {
     pub pvp_deaths: u64,
 }
 
-/// The version of the class skill trees. A change that cuts, merges or moves a skill raises it:
-/// every character saved under an older one gets its skill points back once, free
-/// (`docs/content/classes.md` §2.5). 1: the Warden kit (#260). 2: the Emberwright kit (#261).
-/// 3: the Glossator kit (#264). 4: the Strider kit (#262). 5: the Tamer kit (#263). 6: the Cyborg kit (#265).
-pub const TREE_VERSION: u16 = 6;
+/// The version of the skill tree of `class`. A change that cuts, merges or moves a skill of a
+/// class raises that class's number (give it a row of its own): its characters saved under an
+/// older one get their skill points back once, free (`docs/content/classes.md` §2.5), and no
+/// other class is touched. Up to 6 the number was one for all classes: the kits of #260 to #265.
+pub fn tree_version(class: &str) -> u16 {
+    match class {
+        "warden" | "emberwright" | "strider" | "tamer" | "glossator" | "cyborg" => 6,
+        _ => 0,
+    }
+}
 
 /// Saved builds per character (§13.3).
 pub const LOADOUT_SLOTS: usize = 2;

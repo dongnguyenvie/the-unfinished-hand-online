@@ -7,8 +7,8 @@ use core::ops::Deref;
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::Effect;
 use rb_sim_content::common::Cluster;
-use rb_sim_content::ids::{ClassId, SkillId};
-use rb_sim_content::tree::class_tree;
+use rb_sim_content::ids::{BranchId, ClassId, SkillId};
+use rb_sim_content::tree::{TreeRow, class_tree};
 
 pub use rb_sim_content::tree::{ExclusiveGroup, NodeSource, SKILL_MAX_RANK, category_cluster};
 
@@ -50,6 +50,8 @@ pub enum NodeKind {
 pub struct TreeNode {
     pub index: NodeIndex,
     pub source: NodeSource,
+    /// The class branch it belongs to; `None` is the trunk (`rpg::branch`).
+    pub branch: Option<BranchId>,
     pub cluster: Cluster,
     pub max: u8,
     pub requires: Option<NodeIndex>,
@@ -60,6 +62,7 @@ impl TreeNode {
     const EMPTY: TreeNode = TreeNode {
         index: NodeIndex(0),
         source: NodeSource::Skill(SkillId(0)),
+        branch: None,
         cluster: Cluster::Basic,
         max: 0,
         requires: None,
@@ -155,14 +158,7 @@ pub struct Tree {
 
 impl Tree {
     #[inline]
-    fn push(
-        &mut self,
-        source: NodeSource,
-        cluster: Cluster,
-        max: u8,
-        requires: Option<NodeIndex>,
-        exclusive: Option<ExclusiveGroup>,
-    ) -> Option<NodeIndex> {
+    fn push(&mut self, row: TreeRow) -> Option<NodeIndex> {
         let idx = self.len as usize;
         if idx >= MAX_TREE_NODES {
             return None;
@@ -170,11 +166,12 @@ impl Tree {
         let node_idx = NodeIndex(self.len);
         self.nodes[idx] = TreeNode {
             index: node_idx,
-            source,
-            cluster,
-            max,
-            requires,
-            exclusive,
+            source: row.source,
+            branch: row.branch,
+            cluster: row.cluster,
+            max: row.max,
+            requires: row.requires.map(NodeIndex),
+            exclusive: row.exclusive,
         };
         self.len += 1;
         Some(node_idx)
@@ -225,16 +222,7 @@ pub fn build_tree(db: &ContentDb, class_id: ClassId) -> Tree {
         nodes: [TreeNode::EMPTY; MAX_TREE_NODES],
         len: 0,
     };
-    class_tree(db, class_id, |row| {
-        tree.push(
-            row.source,
-            row.cluster,
-            row.max,
-            row.requires.map(NodeIndex),
-            row.exclusive,
-        )
-        .is_some()
-    });
+    class_tree(db, class_id, |row| tree.push(row).is_some());
     tree
 }
 
@@ -478,6 +466,14 @@ pub struct LockedNodes {
 
 impl LockedNodes {
     #[inline]
+    pub const fn one(node: NodeIndex) -> Self {
+        Self {
+            items: [node],
+            len: 1,
+        }
+    }
+
+    #[inline]
     pub fn as_slice(&self) -> &[NodeIndex] {
         &self.items[..self.len as usize]
     }
@@ -505,10 +501,7 @@ pub fn locked_nodes(tree: &Tree, alloc: &TreeAllocation) -> LockedNodes {
     if count == 1
         && let Some(only) = found
     {
-        LockedNodes {
-            items: [only],
-            len: 1,
-        }
+        LockedNodes::one(only)
     } else {
         LockedNodes::default()
     }

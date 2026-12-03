@@ -46,7 +46,8 @@ pub const ZONE_EVENT_WORDS: u32 = 8;
 /// 4 attributes, stat points, mastery level, one word per mastery rank, the bonus skill points,
 /// one word per skill tree node, the sheet numbers (`f32` bits, `GearProgress::sheet`), per
 /// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`,
-/// then the aspect codex as `GEAR_CODEX_WORDS` u64 (low, high u32 halves).
+/// then the aspect codex as `GEAR_CODEX_WORDS` u64 (low, high u32 halves), then the main and the
+/// second branch (rows, 0xFF none).
 pub const ZONE_GEAR_WORDS: u32 = 5
     + COUNT_SLOTS as u32
     + 6
@@ -56,7 +57,8 @@ pub const ZONE_GEAR_WORDS: u32 = 5
     + GEAR_SHEET as u32
     + LOADOUTS as u32 * ZONE_LOADOUT_WORDS
     + 3
-    + GEAR_CODEX_WORDS as u32 * 2;
+    + GEAR_CODEX_WORDS as u32 * 2
+    + 2;
 /// Words of one loadout in `zone_gear_words_ptr`.
 pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 /// Words per quest slot of `zone_owner_ptr`: `quest | stage << 16 | state << 24`, the done bits,
@@ -475,6 +477,9 @@ impl ZoneSim {
             w[at + 2 * k] = *word as u32;
             w[at + 2 * k + 1] = (*word >> 32) as u32;
         }
+        let at = at + GEAR_CODEX_WORDS * 2;
+        w[at] = u32::from(p.branches[0]);
+        w[at + 1] = u32::from(p.branches[1]);
         self.client.gear_mut().touched = 0;
     }
 
@@ -1138,7 +1143,8 @@ impl ZoneSim {
     /// (`a` attribute, `b` points), 2 set bar (`a` slot, `b` skill index or `0xFFFF` to clear),
     /// 3 spend mastery (`a` node), 4 refund skill (`a` sage wire id, `b` tree node), 5..=7 respec
     /// skills, stats, mastery (`a` sage wire id), 8 save and 9 switch loadout (`a` slot),
-    /// 10 meditate (`a` 1 on, 0 off). Unknown ops return `u32::MAX` (nothing sent).
+    /// 10 meditate (`a` 1 on, 0 off), 11 choose branches (`a` sage wire id or `0xFFFF`, `b` main
+    /// row | second row << 16, `0xFFFF` for no second). Unknown ops return `u32::MAX` (nothing sent).
     pub fn zone_progress(&mut self, op: u8, a: u32, b: u32) -> u32 {
         let (a8, a16) = (
             u8::try_from(a).unwrap_or(u8::MAX),
@@ -1166,6 +1172,14 @@ impl ZoneSim {
             8 => ProgressAction::SaveLoadout { slot: a8 },
             9 => ProgressAction::SwitchLoadout { slot: a8 },
             10 => ProgressAction::Meditate { on: a != 0 },
+            11 => {
+                let second = (b >> 16) as u16;
+                ProgressAction::ChooseBranch {
+                    npc: a16,
+                    main: b as u16,
+                    second: (second != u16::MAX).then_some(second),
+                }
+            }
             _ => return u32::MAX,
         };
         self.act(ActionOp::Progress(p))

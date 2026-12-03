@@ -552,6 +552,7 @@ pub struct Progression {
     pub mastery: MasteryRules,
     pub rested: RestedRules,
     pub respec: RespecRules,
+    pub branches: BranchRules,
     pub meditation: MeditationRules,
     pub waystone: WaystoneRules,
     pub cup: CupRules,
@@ -689,6 +690,19 @@ pub struct RespecRules {
     pub free_below_level: u8,
     pub level_sq_div: u32,
     pub node_div: u32,
+}
+
+/// When a class's branches open (`docs/content/class-branches.md`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct BranchRules {
+    /// The level the main branch is chosen at.
+    pub choose_level: u8,
+    /// The levels a branch's ultimates and key passives open at.
+    pub ultimate_level: u8,
+    pub key_level: u8,
+    /// Skills of the second branch the bar holds at most.
+    pub second_slots: u8,
 }
 
 /// The jump from away from a waystone (mmo.md §13.8): its fare is `fare_per_zone × zone

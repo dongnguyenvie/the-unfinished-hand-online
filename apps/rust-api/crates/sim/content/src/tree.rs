@@ -5,7 +5,7 @@
 
 use crate::ContentDb;
 use crate::common::{Cluster, SkillCategory};
-use crate::ids::{ClassId, KeyPassiveId, PassiveId, SkillId};
+use crate::ids::{BranchId, ClassId, KeyPassiveId, PassiveId, SkillId};
 
 /// Maximum rank of an active skill node (`skills.ts` `SKILL_MAX_RANK = 5`).
 pub const SKILL_MAX_RANK: u8 = 5;
@@ -37,6 +37,8 @@ pub enum ExclusiveGroup {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TreeRow {
     pub source: NodeSource,
+    /// The class branch the node belongs to; `None` is the trunk.
+    pub branch: Option<BranchId>,
     pub cluster: Cluster,
     pub max: u8,
     pub requires: Option<u8>,
@@ -77,6 +79,7 @@ pub fn class_tree(db: &ContentDb, class: ClassId, mut push: impl FnMut(TreeRow) 
         let exclusive = (s.category == SkillCategory::Ultimate).then_some(ExclusiveGroup::Ultimate);
         let Some(node) = add(TreeRow {
             source: NodeSource::Skill(skill),
+            branch: s.branch,
             cluster,
             max: SKILL_MAX_RANK,
             requires: None,
@@ -86,6 +89,7 @@ pub fn class_tree(db: &ContentDb, class: ClassId, mut push: impl FnMut(TreeRow) 
         };
         let Some(enhance) = add(TreeRow {
             source: NodeSource::Enhance(skill),
+            branch: s.branch,
             cluster,
             max: 1,
             requires: Some(node),
@@ -93,9 +97,13 @@ pub fn class_tree(db: &ContentDb, class: ClassId, mut push: impl FnMut(TreeRow) 
         }) else {
             return;
         };
-        for branch in 0..2u8 {
+        for fork in 0..2u8 {
             let _ = add(TreeRow {
-                source: NodeSource::Upgrade { skill, branch },
+                source: NodeSource::Upgrade {
+                    skill,
+                    branch: fork,
+                },
+                branch: s.branch,
                 cluster,
                 max: 1,
                 requires: Some(enhance),
@@ -110,6 +118,7 @@ pub fn class_tree(db: &ContentDb, class: ClassId, mut push: impl FnMut(TreeRow) 
         }
         let _ = add(TreeRow {
             source: NodeSource::Passive(PassiveId(i as u16)),
+            branch: p.branch,
             cluster: category_cluster(p.cluster),
             max: p.max,
             requires: None,
@@ -123,6 +132,7 @@ pub fn class_tree(db: &ContentDb, class: ClassId, mut push: impl FnMut(TreeRow) 
         }
         let _ = add(TreeRow {
             source: NodeSource::Key(KeyPassiveId(i as u16)),
+            branch: k.branch,
             cluster: Cluster::Key,
             max: 1,
             requires: None,

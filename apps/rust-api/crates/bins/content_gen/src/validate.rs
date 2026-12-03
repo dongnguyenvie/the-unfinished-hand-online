@@ -63,6 +63,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     };
     texts(&mut cx);
     classes(&mut cx);
+    branches(&mut cx);
     progression(&mut cx);
     spot_rules(&mut cx);
     spots(&mut cx);
@@ -170,6 +171,131 @@ fn classes(cx: &mut Ctx) {
     for (i, p) in db.passives.rows().iter().enumerate() {
         if p.max == 0 {
             cx.err(Kind::Passive, i, &p.key, "`max` is at least 1");
+        }
+    }
+}
+
+/// Class branches (`docs/content/class-branches.md`): a class has none or three, each with its
+/// basic and first skill, and nothing of a branch is reachable from the trunk.
+fn branches(cx: &mut Ctx) {
+    use rb_sim_content::common::SkillCategory;
+    const PER_CLASS: usize = 3;
+    // One wire byte, `rb_sim_netcode::zone::NO_BRANCH` for none.
+    const MAX_BRANCHES: usize = 255;
+    let db = cx.db;
+    let r = &db.progression.branches;
+    if !(1 < r.choose_level
+        && r.choose_level <= r.ultimate_level
+        && r.ultimate_level <= r.key_level
+        && r.key_level <= db.progression.level_cap)
+    {
+        cx.errs.push(
+            "content/progression.json: branches: 1 < choose_level <= ultimate_level <= key_level <= level_cap"
+                .to_owned(),
+        );
+    }
+    if db.branches.len() > MAX_BRANCHES {
+        cx.errs.push(format!(
+            "content/branches.json: at most {MAX_BRANCHES} rows"
+        ));
+    }
+    let branched = |class: usize| db.branches.rows().iter().any(|b| b.class.index() == class);
+    for (i, b) in db.branches.rows().iter().enumerate() {
+        let id = Some(i);
+        let of = |s: rb_sim_content::ids::SkillId| {
+            db.skills
+                .get(s.index())
+                .map(|k| (k.class == b.class, k.branch.map(|b| b.index()), k.category))
+        };
+        if !of(b.basic).is_some_and(|(own, branch, cat)| {
+            own && cat == SkillCategory::Basic && (branch.is_none() || branch == id)
+        }) {
+            cx.err(
+                Kind::Branch,
+                i,
+                &b.key,
+                "`basic` is a basic skill of the branch or of its class's trunk",
+            );
+        }
+        if !of(b.first).is_some_and(|(_, branch, cat)| {
+            branch == id && !matches!(cat, SkillCategory::Basic | SkillCategory::Ultimate)
+        }) {
+            cx.err(
+                Kind::Branch,
+                i,
+                &b.key,
+                "`first` is a skill of the branch, not a basic and not an ultimate",
+            );
+        }
+    }
+    for (i, c) in db.classes.rows().iter().enumerate() {
+        let n = db
+            .branches
+            .rows()
+            .iter()
+            .filter(|b| b.class.index() == i)
+            .count();
+        if n != 0 && n != PER_CLASS {
+            cx.err(
+                Kind::Class,
+                i,
+                &c.key,
+                format!("has {n} branches: none or {PER_CLASS}"),
+            );
+        }
+        if n != 0 && c.start_level.is_some() {
+            cx.err(
+                Kind::Class,
+                i,
+                &c.key,
+                "a class with a `start_level` has no branches",
+            );
+        }
+        for s in c.start.iter().chain(&c.bar) {
+            if db.skills.get(s.index()).is_some_and(|k| k.branch.is_some()) {
+                cx.err(
+                    Kind::Class,
+                    i,
+                    &c.key,
+                    "`start` and `bar` skills are of the trunk",
+                );
+            }
+        }
+    }
+    // (table, row, key, class, branch, whether a class with branches keeps it out of the trunk)
+    let skills = db.skills.rows().iter().enumerate().map(|(i, s)| {
+        let top = s.category == SkillCategory::Ultimate;
+        (Kind::Skill, i, &s.key, s.class, s.branch, top)
+    });
+    let passives = db
+        .passives
+        .rows()
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (Kind::Passive, i, &p.key, p.class, p.branch, false));
+    let keys = db
+        .key_passives
+        .rows()
+        .iter()
+        .enumerate()
+        .map(|(i, k)| (Kind::KeyPassive, i, &k.key, k.class, k.branch, true));
+    for (kind, i, key, class, branch, top) in skills.chain(passives).chain(keys) {
+        match branch.and_then(|b| db.branches.get(b.index())) {
+            Some(b) if b.class != class => {
+                cx.err(
+                    kind,
+                    i,
+                    key,
+                    format!("branch `{}` is of another class", b.key),
+                );
+            }
+            None if top && branched(class.index()) => cx.err(
+                kind,
+                i,
+                key,
+                "an ultimate or key passive of a class with branches names its `branch`",
+            ),
+            _ => {}
         }
     }
 }

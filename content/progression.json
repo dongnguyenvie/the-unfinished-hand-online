@@ -27,6 +27,7 @@
     "level_sq_div": 10,
     "node_div": 10
   },
+  "branches": { "choose_level": 15, "ultimate_level": 30, "key_level": 40, "second_slots": 2 },
   "meditation": {
     "pct": 1,
     "chunk_s": 600,

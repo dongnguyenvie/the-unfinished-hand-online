@@ -56,7 +56,8 @@ pub const GEAR_CODEX_WORDS: usize = 8;
 /// The step `meditation_s` is sent in, so sitting does not resend the block every second.
 const MEDITATION_STEP_S: u32 = 15;
 /// Attributes, stat points left, mastery level, bonus skill points (u16 each), one rank per
-/// mastery node, one per skill tree node, the sheet's `f32`s, the saved loadouts and meditation.
+/// mastery node, one per skill tree node, the sheet's `f32`s, the saved loadouts, meditation, the
+/// codex and the two branches.
 const PROGRESS_BYTES: usize = 4 * 2
     + 3 * 2
     + MAX_MASTERY_NODES
@@ -64,7 +65,8 @@ const PROGRESS_BYTES: usize = 4 * 2
     + GEAR_SHEET * 4
     + LOADOUTS * LOADOUT_BYTES
     + MEDITATION_BYTES
-    + GEAR_CODEX_WORDS * 8;
+    + GEAR_CODEX_WORDS * 8
+    + 2;
 
 /// `GearProgress::meditation` bits.
 pub mod meditation_flags {
@@ -156,6 +158,8 @@ pub mod item_flags {
 }
 
 pub const NONE16: u16 = 0xFFFF;
+/// No branch; the content holds fewer rows than this.
+pub const NO_BRANCH: u8 = 0xFF;
 
 /// One item block; all zero is an empty slot.
 /// Mastery nodes a progress block carries.
@@ -292,6 +296,8 @@ pub struct GearProgress {
     pub meditation_cap_s: u32,
     /// The aspect codex: bit `i` of the bitset is aspect `i` learned.
     pub codex: [u64; GEAR_CODEX_WORDS],
+    /// The main and the second branch (`content/branches.json` rows), [`NO_BRANCH`] for none.
+    pub branches: [u8; 2],
 }
 
 impl Default for GearProgress {
@@ -309,6 +315,7 @@ impl Default for GearProgress {
             meditation_s: 0,
             meditation_cap_s: 0,
             codex: [0; GEAR_CODEX_WORDS],
+            branches: [NO_BRANCH; 2],
         }
     }
 }
@@ -357,6 +364,8 @@ impl GearProgress {
             ranks: sheet.mastery.ranks,
             tree: sheet.tree.ranks,
             sheet: sheet_numbers(sheet.level, derived),
+            branches: [sheet.branches.main, sheet.branches.second]
+                .map(|b| b.map_or(NO_BRANCH, |b| b.0 as u8)),
             ..Self::default()
         }
     }
@@ -533,6 +542,8 @@ impl<'a> GearWriter<'a> {
             self.out[self.at..self.at + 8].copy_from_slice(&word.to_le_bytes());
             self.at += 8;
         }
+        self.out[self.at..self.at + 2].copy_from_slice(&p.branches);
+        self.at += 2;
         Ok(())
     }
 
@@ -702,6 +713,8 @@ impl GearView {
             {
                 *word = u64::from_le_bytes(*b);
             }
+            p += GEAR_CODEX_WORDS * 8;
+            self.progress.branches = [msg[p], msg[p + 1]];
         }
         self.seq = self.seq.wrapping_add(1);
         Ok(sections)
@@ -734,6 +747,7 @@ mod tests {
         progress.meditation_cap_s = 14_400;
         progress.sheet[GEAR_SHEET - 1] = 0x4120_0000;
         progress.codex[0] = 1 << 5;
+        progress.branches = [7, NO_BRANCH];
         progress.codex[GEAR_CODEX_WORDS - 1] = 1 << 63;
         let mut buf = [0u8; GEAR_MAX];
         let mut w = GearWriter::new(&mut buf, 9).expect("header");

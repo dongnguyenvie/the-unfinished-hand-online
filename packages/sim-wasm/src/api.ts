@@ -72,7 +72,8 @@ export const ZONE_LOADOUT_WORDS = 8;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
  *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits),
- *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap), then the codex. */
+ *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap), then the codex,
+ *  then the main and the second branch (rows, 0xFF none). */
 export const ZONE_GEAR_WORDS =
   5 +
   GEAR_COUNTS +
@@ -83,7 +84,8 @@ export const ZONE_GEAR_WORDS =
   GEAR_SHEET +
   GEAR_LOADOUTS * ZONE_LOADOUT_WORDS +
   3 +
-  GEAR_CODEX_WORDS;
+  GEAR_CODEX_WORDS +
+  2;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
