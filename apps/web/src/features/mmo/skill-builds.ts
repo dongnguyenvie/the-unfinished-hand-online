@@ -55,16 +55,35 @@ export const BUILDS = [
   { id: 'collapse', skills: ['singularity', 'gradientdescent'] },
   { id: 'brawler', skills: ['rocketfist', 'rollout'] },
   {
-    id: 'pack',
-    skills: ['lash', 'sic', 'sketch_finch', 'sketch_mastiff', 'sketch_moth', 'heel', 'bold_strokes', 'crowded_margin'],
+    id: 'hunt',
+    skills: ['lash', 'sketch_finch', 'sketch_mastiff', 'fan_out', 'pounce', 'sic', 'crowded_margin'],
     key: 'pack_leader',
   },
   {
-    id: 'bonded',
-    skills: ['lash', 'sketch_mastiff', 'whipcrack', 'pounce', 'scamper', 'bound', 'great_sketch'],
+    id: 'brood',
+    skills: ['lash', 'sketch_beetle', 'fan_out', 'bound', 'heel', 'crowded_margin'],
+    key: 'pack_leader',
+  },
+  {
+    id: 'shoulder',
+    skills: ['lash', 'back_to_back', 'bold_strokes', 'redraw', 'sic', 'great_sketch'],
+    key: 'great_beast',
+  },
+  {
+    id: 'trading',
+    skills: ['lash', 'ram', 'scamper', 'heel', 'back_to_back', 'great_sketch'],
+    key: 'great_beast',
+  },
+  {
+    id: 'drag_net',
+    skills: ['lash', 'the_lead', 'reel_in', 'whipcrack', 'heel', 'the_string'],
     key: 'bonded_hand',
   },
-  { id: 'brood', skills: ['sketch_beetle', 'sketch_moth', 'sic', 'redraw', 'heel'], key: 'great_beast' },
+  {
+    id: 'set_upon',
+    skills: ['lash', 'the_lead', 'set_them_on', 'sketch_moth', 'sic', 'the_string'],
+    key: 'bonded_hand',
+  },
   {
     id: 'summoner',
     skills: ['inkflick', 'blot', 'draft_sword', 'draft_archer', 'transpose', 'first_draft'],
