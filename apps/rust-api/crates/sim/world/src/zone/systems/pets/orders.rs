@@ -1237,6 +1237,18 @@ impl ZoneWorld {
         (*self.avatars.used.get(a)?).then(|| &self.pets.orders.squads[a])
     }
 
+    /// Avatar `slot`'s roster shares one life bar.
+    pub fn pet_shares_life(&self, slot: u16) -> bool {
+        let a = usize::from(slot);
+        a < self.pets.owners.len() && shared(self, a).is_some()
+    }
+
+    /// Avatar `slot`'s roster is one great beast.
+    pub fn pet_keeps_beast(&self, slot: u16) -> bool {
+        let a = usize::from(slot);
+        a < self.pets.owners.len() && great(self, a)
+    }
+
     /// Companion pool slot `p` holds a great beast.
     pub fn pet_is_great(&self, p: usize) -> bool {
         of_roster(self, p)

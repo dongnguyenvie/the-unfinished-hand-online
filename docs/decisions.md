@@ -1,5 +1,30 @@
 # Decisions
 
+## Tether lines in the client (2026-12-04)
+
+Part of issue 403, the client half of P7 ([client.md §10.5](specs/client.md)). No shipped skill raises a line yet.
+
+- **The lines are quads of the effect pass**, as drop beams are. The fire lines and cords of placed marks are decals on the
+  ground of the same pass; a tether runs at chest height, so its pieces are axis quads. No program and no draw call of its own.
+- **The client guesses that a line snapped**: event 51 gives no reason for a cut. One cut before its time with both ends alive
+  flicks, so a line given up (a recast, an empty bar) flicks too. One that ran out, or whose end died, just goes.
+- **Two more shapes in the effect shader cost some link time on Windows.** Linked alone on an AMD 780M under Direct3D 11, five
+  fresh browsers each: median 4.5 s without them and 5.4 s with them, the ranges overlapping (3.7 to 7.2 s, 4.9 to 9.1 s). It
+  is part of the cold start there; measured before the Warden's and the openings' shapes joined, and not on Metal or a phone.
+- **The sag shows the distance, not the dragged length**, which the wire does not carry: slack under 0.66 of the breaking length,
+  taut past it. On a shared line that is about where it stops splitting (4 of 6 m).
+
+## Class branches, companion orders on screen (2026-12-04)
+
+Part of issue 403 ([mmo.md §15.17](specs/mmo.md)).
+
+- **The ram's lane is drawn from the cast event**, not from a new event: the beast, the target and the hit delay are on the
+  client already, and the lane's length and width are the skill's. A fork that changed them would not show.
+- **Three spare bits tell the owner what its build does** (one life, great beast, nothing may be drawn). The client could
+  guess them from equal life fractions and timers, and would guess wrong.
+- **The time left closed in is the resource over the drain.** It counts no regeneration, so it errs on the short side.
+- **The great beast is drawn at its base `greatSize`**, from the content, as the flag says only that it is one.
+
 ## Openings on the screen (2026-12-04)
 
 Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).

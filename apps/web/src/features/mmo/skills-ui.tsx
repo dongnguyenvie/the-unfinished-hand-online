@@ -13,6 +13,7 @@ import type { Economy } from './economy';
 import { Loadouts } from './character-ui';
 import { Btn } from './economy-ui';
 import { SketchRoster } from './roster-ui';
+import { barIcon, barName } from './companion-orders';
 import { Tabs } from './pencil-panel';
 import { buildsOf } from './skill-builds';
 import { arcDegrees, nodeChanges, paramsAround, paramUnit } from './skill-change';
@@ -293,7 +294,7 @@ function Flow({ e, c }: { e: Economy; c: ContentText }) {
               onClick={() => pick(i)}
             >
               <b>{key}</b>
-              <span>{on >= 0 ? skillName(c, on) : '—'}</span>
+              <span>{on >= 0 ? barName(on, skillName(c, on)) : '—'}</span>
             </Btn>
           );
         })}
@@ -439,8 +440,8 @@ function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
                 >
                   <b>{key}</b>
                   {/* The slot's skill as on the hotbar: shown upright only (mmo.css), where the name is small print. */}
-                  {on >= 0 && <i class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: skillIcon(on) }} />}
-                  <span>{on >= 0 ? skillName(c, on) : '—'}</span>
+                  {on >= 0 && <i class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: barIcon(on) }} />}
+                  <span>{on >= 0 ? barName(on, skillName(c, on)) : '—'}</span>
                 </Btn>
               );
             })}
@@ -544,6 +545,7 @@ function Tree(props: TreeProps) {
   return (
     <div class="tree-layout">
       <div class="branches">
+        <SketchRoster e={e} c={c} tree={props.tree} />
         <Flow e={e} c={c} />
         {branchesOf(BRANCHES, e.classRow).length > 0 ? (
           <Grouped {...props} sel={sel} onSel={setSel} />
@@ -654,7 +656,6 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           </Btn>
         </p>
       )}
-      {tab === 'tree' && <SketchRoster e={e} c={c} tree={tree} />}
       {tab === 'tree' && <Tree e={e} c={c} tree={tree} left={left} />}
       {tab === 'branch' && <BranchScreen e={e} c={c} tree={tree} />}
       {tab === 'mastery' && <Mastery e={e} c={c} />}

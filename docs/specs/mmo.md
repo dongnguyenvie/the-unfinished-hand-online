@@ -962,7 +962,8 @@ own: `other` 1 in time, `value` the keystone it holds now, then the clear time i
 `ZONE_WIRE_FINGERPRINT` …0019), `EntityInfo` `def` its `pets.json` row,
 `level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
 companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
-`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
+`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 33 bytes): `order u8 (bits 2-6: §15.17) · slots u8 ·
+formation u8 · 3 × (wire id u16
 (0xFFFF while down) · pet u16 (0xFFFF empty) · hp u8 · bond u8 · ready tick u32)`. Event kinds 42..=46: `PetSummoned`,
 `PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
 mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).
@@ -2802,6 +2803,20 @@ second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen
 
 A ram needs nothing: the companion's entity moves with the `DASH` action. A companion down for `gone` shows the time in its
 roster entry as any fallen one.
+
+**The HUD** (`ZONE_WIRE_FINGERPRINT` …0026, no layout change): bits 4-6 of the order byte tell the owner that the roster
+shares one life bar, is a great beast, and may not be drawn (`pet_bits`).
+
+- *Stance:* a badge on the Fan Out button (out, in) and a line over the companion frames; closed in, about how many seconds
+  the resource still pays for (resource over the skill's `drain`, with its learned nodes; regeneration is not counted).
+- *One life:* the frames become one with one bar and the companions' names; fallen, the seconds until they are back.
+- *Great beast:* drawn `1 + greatSize` as large (the `GREAT` flag), with its name and life over it for everyone near; its
+  frame alone, and after it took a blow for its owner it says so beside the wait.
+- *Ram:* from the cast, a lane from the actor's first companion toward the target, `length` long, until the hit point, then
+  run with it. Friendly lanes are drawn dashed with chevrons (`allylane`); one of a rival who may hurt the viewer is a
+  telegraph.
+- *Sketch button:* one name and icon for its skills on the bar and in the bar's pickers, and a badge of how many of the
+  roster are out.
 
 ---
 
