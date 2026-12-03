@@ -698,10 +698,16 @@ const circled = (rings: Stamp[]): SkillFxRecipe => ({
 const circleRing = held(flat('loop', 'aim', radii(1), 9, RED));
 /** One jump of a red line, for Redline and the free ones of The Red Pen. */
 const redJump: Chain = { shape: 'strike', size: 0.06, life: 0.25, color: RED };
-const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, ASH)] };
+// The Sketch-Guard: graphite and blueprint blue (gloss-guard.ts draws the soldiers' own marks).
+const BLUEPRINT: Vec3 = [0.29, 0.455, 0.68];
+const GRAPHITE: Vec3 = [0.36, 0.34, 0.33];
+const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, GRAPHITE)] };
 const draft: SkillFxRecipe = {
   wind: sketchWind,
-  release: { stamps: [], scatter: scatter('bit', 'self', 4, ASH, 0.8, 1.4, 1.2, 3, 0.1, 0.5) },
+  release: {
+    stamps: [flat('dashring', 'self', 1.6, 0.8, BLUEPRINT)],
+    scatter: scatter('bit', 'self', 4, GRAPHITE, 0.8, 1.4, 1.2, 3, 0.1, 0.5),
+  },
   falls: { stamps: [blotted(0.9, 1.2)], from: 100, to: 700 },
 };
 /** Palimpsest's two readings come 600 and 1100 ms after the release. */
@@ -1555,11 +1561,20 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   draft_sword: draft,
   draft_archer: draft,
   first_draft: {
-    wind: { stamps: [flat('scrawl', 'self', 2.2, UNTIL_RELEASE, ASH)] },
+    wind: { stamps: [flat('scrawl', 'self', 2.2, UNTIL_RELEASE, GRAPHITE)] },
     release: {
-      stamps: [flat('shock', 'self', 2.5, 0.4, ASH)],
-      scatter: scatter('bit', 'self', 10, ASH, 2, 2, 1.6, 3, 0.12, 0.7),
+      stamps: [flat('dashring', 'self', 2.5, 0.9, BLUEPRINT)],
+      scatter: scatter('bit', 'self', 10, GRAPHITE, 2, 2, 1.6, 3, 0.12, 0.7),
     },
+  },
+  // Form Up: a blueprint ruled line flashes ahead, where the Wall is ruled.
+  form_up: {
+    wind: { stamps: [line('dots', 6, 0.08, UNTIL_RELEASE, BLUEPRINT)] },
+    release: { stamps: [line('laser', 10, 0.12, 0.3, BLUEPRINT)] },
+  },
+  // Rub Out: the eraser's crumbs at the caster, and no shock (the sweep is gloss-guard.ts's).
+  rub_out: {
+    release: { stamps: [], scatter: scatter('bit', 'self', 5, GRAPHITE, 0.6, 1.4, 1.2, 3, 0.1, 0.6) },
   },
   palimpsest: palimpsest(INDIGO, RED),
   // Overwritten.

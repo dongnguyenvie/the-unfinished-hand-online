@@ -154,6 +154,49 @@ export default classFx({
       return `${a}, ${b}`;
     });
 
+    await c.step(
+      'Sketch-Guard: soldiers drafted, a Wall snapping to, a Volley, and Rub Out on the weakest',
+      async () => {
+        await k.build('glossator-guard');
+        await k.next();
+        await k.mob(2, 0, { rank: 2 });
+        await k.fill(80);
+        // Two swordsmen and an archer, a ready moment between each cast.
+        await k.ready();
+        await k.cast(1);
+        await sleep(600);
+        await k.ready();
+        await k.cast(1);
+        await sleep(600);
+        await k.ready();
+        await k.cast(2);
+        await sleep(900);
+        // Clean ground for the line's picture: the army comes along, and its Wall stands toward the one target.
+        await k.next();
+        await sleep(1500);
+        const target = await k.mob(6, 0, { rank: 2 });
+        await k.p.target(target.slot);
+        await k.ready();
+        const wall = await k.film('form-up-wall', [150, 500, 1500, 2600], () => k.cast(4));
+        await sleep(800);
+        await k.ready();
+        const volley = await k.film('form-up-volley', [300, 1200, 2100, 2600, 4200], () => k.cast(4));
+        // Three monsters at the soldiers' feet: they are hurt, and the weakest is tagged for Rub Out.
+        for (const [dx, dz] of [
+          [4, -2],
+          [5, 1],
+          [4, 3],
+        ]) {
+          await k.mob(dx, dz, { rank: 2 });
+        }
+        await sleep(4000);
+        const tag = await k.film('hurt', [100], () => sleep(50));
+        await k.ready();
+        const erase = await k.film('rub-out', [100, 300, 500, 800, 1200], () => k.cast(3));
+        return `${wall}, ${volley}, ${tag}, ${erase}`;
+      },
+    );
+
     await c.step('The skill panel and the branch tab of the Red-Pen', async ({ shot }) => {
       const q = await hero('Corin');
       await build('glossator-red', q);

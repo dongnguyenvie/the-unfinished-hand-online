@@ -1,11 +1,23 @@
 // The Glossator's Red-Pen marks (docs/content/skill-effects.md §4.10): the corrections over a foe's head (three signs in
-// a row, cut, red and ring), the stamp of one sign landing on its body, and the wet red puddle of the Blotch. Each is a held
+// a row, cut, red and ring), the stamp of one sign landing on its body, and the wet red puddle of the Blotch. Below them
+// are the Sketch-Guard's shapes (gloss-guard.ts): the ruled line, the soldier's foot, the volley's bracket, the erase tag
+// and the eraser's sweep. Each is a held
 // quad put again every frame, so no state is kept here: `vParams.y` carries what the shape needs (its bits, a sign, or
 // whose the puddle is and how much of it is still wet). They join the one effect program (vendor/gfx/passes/fx.js).
 //
 import { registerFx } from './vendor/gfx/passes/fx.js';
 
-export const GLOSS_FX = ['corrections', 'corstamp', 'redverdict', 'redpool'] as const;
+export const GLOSS_FX = [
+  'corrections',
+  'corstamp',
+  'redverdict',
+  'redpool',
+  'ruleline',
+  'soldierfoot',
+  'volleymark',
+  'erasetag',
+  'rubbed',
+] as const;
 
 /** `corrections`'s code: the kinds in bits 0 to 2 (cut 1, red 2, ring 4; all three is 7), then the bits below. */
 export const CORRECTION_FADING = 8;
@@ -195,5 +207,149 @@ vec4 fx_redpool(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(vec3(0.95, 0.70, 0.62), body(sd) * 0.8), c);
   c = over(mark(FX_INK, pen(sd) * 0.8), c);
   return c * min(col.a, 1.0);
+}`,
+);
+
+// The Sketch-Guard's shapes (docs/content/skill-effects.md §4.10). Its colours come in as `col` (blueprint blue, or red
+// for a foe's line), graphite is fixed. Helpers are defined once, here, and the shapes below use them: the effect program
+// is one GLSL file, so a helper name may be defined only once.
+//
+// Ground quads (`ruleline`, `soldierfoot`): one unit is the size the caller gave, in metres, and `vMore.y` the aspect, so
+// `p` runs over the same metres both ways. Billboards: one unit is the size. Strokes are in CSS pixels (`px`), never `pen`,
+// which would eat these small lines.
+registerFx(
+  'ruleline',
+  `
+float bwGuardSeg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * saturate(dot(pa, ba) / dot(ba, ba)));
+}
+float bwGuardFill(float d, float aa) { return 1.0 - smoothstep(-aa, aa, d); }
+float bwGuardStroke(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
+vec4 fx_ruleline(vec2 uv, float life, float seed, vec4 col) {
+  float thick = floor(vParams.y + 0.5);
+  float aspect = vMore.y;
+  vec2 p = vec2(uv.x, uv.y * aspect);
+  float px = max(gPx2.x, gPx2.y * aspect);
+  float aa = 0.7 * px;
+  // Metres per unit: a tick each quarter metre, a long one each metre.
+  float metres = max(vPosSize.w, 0.05);
+  float wl = (2.0 + 1.4 * thick) * px;
+  vec3 graphite = vec3(0.36, 0.34, 0.33);
+  float ln = bwGuardStroke(p.x, wl, aa);
+  float stepP = 0.25 / metres;
+  float k = floor(p.y / stepP + 0.5);
+  float dq = p.y - k * stepP;
+  float longT = 1.0 - step(0.5, fract(k * 0.25));
+  float reach = mix(0.4, 0.85, longT);
+  float tickD = length(vec2(max(abs(p.x) - reach, 0.0), dq));
+  float ticks = bwGuardStroke(tickD, 1.2 * px, aa);
+  float endD = abs(abs(p.y) - (aspect - 0.1));
+  float bar = max(endD - 1.4 * px, abs(p.x) - 0.85);
+  float bars = bwGuardFill(bar, aa);
+  // A paper margin under the line, so that it reads on grass and on a pale floor alike.
+  vec4 c = mark(vec3(0.96, 0.94, 0.88), bwGuardStroke(p.x, wl + 1.6 * px, aa) * 0.9);
+  c = over(mark(graphite, ticks), c);
+  c = over(mark(col.rgb, ln), c);
+  c = over(mark(col.rgb, bars), c);
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// A soldier's foot: four drafting corner brackets, a square with its corners only (blueprint blue, quiet).
+registerFx(
+  'soldierfoot',
+  `
+vec4 fx_soldierfoot(vec2 uv, float life, float seed, vec4 col) {
+  float px = max(gPx2.x, gPx2.y * vMore.y);
+  float aa = 0.7 * px;
+  vec2 a = abs(vec2(uv.x, uv.y * vMore.y));
+  float d = min(bwGuardSeg(a, vec2(0.8, 0.8), vec2(0.34, 0.8)), bwGuardSeg(a, vec2(0.8, 0.8), vec2(0.8, 0.34)));
+  float br = bwGuardStroke(d, 1.4 * px, aa);
+  vec4 c = over(mark(col.rgb, br), mark(vec3(0.96, 0.94, 0.88), bwGuardStroke(d, 2.6 * px, aa) * 0.7));
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// The Volley's bracket over an archer: a paper square with its corners drawn in blueprint blue and three arrows falling
+// from it. `vParams.y` is 1 while the volley flashes: the strokes are heavier.
+registerFx(
+  'volleymark',
+  `
+vec4 fx_volleymark(vec2 uv, float life, float seed, vec4 col) {
+  float flash = floor(vParams.y + 0.5);
+  float px = max(gPx2.x, gPx2.y * vMore.y);
+  float aa = 0.7 * px;
+  vec2 p = vec2(uv.x, uv.y * vMore.y);
+  vec3 paper = vec3(0.93, 0.90, 0.84);
+  float sq = max(abs(p.x), abs(p.y)) - 0.86;
+  float fill = bwGuardFill(sq, aa);
+  vec2 a = abs(p);
+  float br = min(bwGuardSeg(a, vec2(0.86, 0.86), vec2(0.42, 0.86)), bwGuardSeg(a, vec2(0.86, 0.86), vec2(0.86, 0.42)));
+  float bracket = bwGuardStroke(br, (1.2 + 0.9 * flash) * px, aa);
+  float ad = 10.0;
+  for (int i = 0; i < 3; i++) {
+    float x = float(i - 1) * 0.42;
+    float shaft = bwGuardSeg(p, vec2(x, 0.5), vec2(x, -0.32));
+    float head = min(bwGuardSeg(p, vec2(x, -0.32), vec2(x - 0.15, -0.14)), bwGuardSeg(p, vec2(x, -0.32), vec2(x + 0.15, -0.14)));
+    ad = min(ad, min(shaft, head));
+  }
+  float arrows = bwGuardStroke(ad, (0.9 + 0.5 * flash) * px, aa);
+  vec4 c = mark(paper, fill * 0.92);
+  c = over(mark(col.rgb, bracket), c);
+  c = over(mark(col.rgb, arrows), c);
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// The erase tag over a weak soldier: a small eraser (pink-grey, its sleeve blue) in a dashed blue circle.
+registerFx(
+  'erasetag',
+  `
+vec4 fx_erasetag(vec2 uv, float life, float seed, vec4 col) {
+  float px = max(gPx2.x, gPx2.y * vMore.y);
+  float aa = 0.7 * px;
+  vec2 p = vec2(uv.x, uv.y * vMore.y);
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float dash = step(0.42, fract(ang * 1.5915 + 0.1));
+  float ring = bwGuardStroke(r - 0.84, 0.9 * px, aa) * dash;
+  vec2 q = abs(p - vec2(0.0, -0.02)) - vec2(0.33, 0.2);
+  float eb = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.1;
+  vec3 pink = vec3(0.80, 0.68, 0.68);
+  vec3 ink = vec3(0.384, 0.235, 0.118);
+  float box = bwGuardFill(eb, aa);
+  vec4 c = mark(col.rgb, ring * 0.95);
+  c = over(mark(pink, box), c);
+  c = over(mark(col.rgb, box * step(0.12, p.x)), c);
+  c = over(mark(ink, bwGuardStroke(eb, 0.9 * px, aa) * 0.8), c);
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// The eraser's sweep over a soldier that is rubbed out: `life` is the progress 0 to 1. A tilted block, pink with its blue
+// sleeve, sweeps across twice and leaves a graphite smear that thins; the whole mark goes out at the end.
+registerFx(
+  'rubbed',
+  `
+vec4 fx_rubbed(vec2 uv, float life, float seed, vec4 col) {
+  float prog = saturate(life);
+  float aa = 0.7 * max(gPx2.x, gPx2.y);
+  float fade = 1.0 - smoothstep(0.82, 1.0, prog);
+  float swing = sin(prog * 12.566);
+  vec2 at = vec2(0.52 * swing, -0.08 + 0.1 * abs(swing));
+  vec2 e = rot2(-0.55 + 0.12 * swing) * (uv - at);
+  vec2 q = abs(e) - vec2(0.31, 0.15);
+  float eb = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.05;
+  float streak = abs(uv.y + 0.28 + 0.07 * sin(uv.x * 9.0 + seed * 20.0)) - 0.2 * (1.0 - 0.6 * prog);
+  float smear = bwGuardFill(streak, 3.0 * aa) * (1.0 - smoothstep(0.6, 0.95, abs(uv.x)));
+  smear *= step(0.35, fract(uv.x * 5.0 + uv.y * 9.0 + seed * 7.0));
+  vec4 c = mark(vec3(0.36, 0.34, 0.33), smear * (1.0 - 0.7 * prog) * 0.85);
+  c = over(mark(vec3(0.96, 0.94, 0.88), bwGuardFill(eb - 0.045, aa)), c);
+  c = over(mark(vec3(0.90, 0.56, 0.58), bwGuardFill(eb, aa)), c);
+  c = over(mark(col.rgb, bwGuardFill(eb, aa) * step(0.02, e.x)), c);
+  c = over(mark(vec3(0.96, 0.94, 0.88), bwGuardFill(eb, aa) * bwGuardStroke(e.x - 0.07, 0.025, aa)), c);
+  c = over(mark(FX_INK, bwGuardStroke(eb, 1.3 * aa, aa)), c);
+  return c * fade * min(col.a, 1.0);
 }`,
 );

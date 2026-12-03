@@ -115,6 +115,7 @@ export class GlossFx {
 
   /** Whether `skill` on the hero's bar is worth casting right now: its slot glows. */
   ready(skill: number): boolean {
+    this.guard.ready(skill);
     return this.red.ready(skill, this.resource);
   }
 
@@ -124,7 +125,7 @@ export class GlossFx {
     const dry = time < this.dryTo;
     if (dry !== hud.resDry.peek()) hud.resDry.value = dry;
     this.red.draw(hero);
-    this.guard.draw(hero, dry);
+    this.guard.draw(hero);
     this.page.draw(hero, dry);
   }
 }

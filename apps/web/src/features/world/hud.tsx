@@ -97,6 +97,9 @@ function Status({ act }: { act: HudActions }) {
   const max = hud.maxHp.value;
   const mana = hud.mana.value;
   const maxMana = hud.maxMana.value;
+  // What standing soldiers hold back is part of the bar's full length, hatched at its right end.
+  const held = hud.resHeld.value;
+  const total = maxMana + held;
   const hot = hud.resHot.value;
   const mark = hud.resMark.value;
   return (
@@ -139,7 +142,8 @@ function Status({ act }: { act: HudActions }) {
             aria-valuemax={maxMana}
             aria-valuenow={mana}
           >
-            <i style={{ transform: pct(mana / maxMana) }} />
+            <i style={{ transform: pct(mana / total) }} />
+            {held > 0 && <u class="held" style={{ width: `${((held / total) * 100).toFixed(1)}%` }} />}
             {mark > 0 && <s class="mark" style={{ left: `${(mark * 100).toFixed(1)}%` }} />}
           </div>
           <b>{hot === 2 && hud.resHotName.value ? hud.resHotName.value : `${mana} / ${maxMana}`}</b>

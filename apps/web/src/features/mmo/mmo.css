@@ -6570,6 +6570,16 @@ body.touch .scrim > .panel .mmo-install-done {
   opacity: 0.6;
   background: repeating-linear-gradient(118deg, var(--res, #4f86b4) 0 3px, transparent 3px 5px);
 }
+/* The Sketch-Guard's soldiers hold ink back from the maximum: the held part hatched at the bar's right end (gloss-guard.ts). */
+#status .bar.res .held {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(-45deg, #4a74ad 0 2px, transparent 2px 4px);
+  opacity: 0.85;
+  pointer-events: none;
+}
 #status .bar.res .mark {
   position: absolute;
   top: -1px;
