@@ -12,7 +12,7 @@ use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
 use crate::rpg::build::CompiledParams;
 use crate::rpg::damage::StatusInstance;
-use crate::zone::state::{AiState, MonsterRef};
+use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::glyphs::{self, Pen, Word, Wording};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
@@ -22,7 +22,7 @@ use crate::zone::systems::skills::{
 };
 use crate::zone::systems::{
     combat, monster_ref_live, pets, placed, pvp, quarry, resource, riders, skills, soak, status,
-    tally, wave,
+    switches, tally, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -478,7 +478,7 @@ pub struct Area {
     /// Volleys fired so far (which drone shoots next).
     fired: u32,
     /// A patch of a movement trail: it hits with `trailCoef`.
-    trail: bool,
+    pub(crate) trail: bool,
     /// The resource a channel (`drain`) has taken from its caster so far.
     drained: f32,
     pub(crate) ctx: CastCtx,
@@ -2114,6 +2114,10 @@ fn zone(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     } else {
         (ctx.aim.x, ctx.aim.z)
     };
+    let laid = !follow && ctx.val(k.laid) > 0.0;
+    if laid {
+        switches::before_lay_trap(w, ctx.owner as usize);
+    }
     add_area(
         w,
         Area {
@@ -2134,6 +2138,9 @@ fn zone(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
             ctx: *ctx,
         },
     );
+    if laid {
+        switches::clamp_resource(w, ctx.owner as usize);
+    }
 }
 
 /// Whether avatar `a` is in a channel: a zone of its own drains its resource.
@@ -2920,6 +2927,7 @@ fn trap(w: &mut ZoneWorld, ctx: &CastCtx) {
     let count = count_of(ctx, k.count, 1.0);
     let gap = ctx.val(k.line);
     for i in 0..count {
+        switches::before_lay_trap(w, ctx.owner as usize);
         let off = (i as f32 - (count - 1) as f32 / 2.0) * gap;
         let trap = Trap {
             x: ctx.aim.x - ctx.aim.dir_z * off,
@@ -2932,6 +2940,7 @@ fn trap(w: &mut ZoneWorld, ctx: &CastCtx) {
         let s = &mut w.skills;
         push(&mut s.traps, MAX_TRAPS, &mut s.dropped, trap);
     }
+    switches::clamp_resource(w, ctx.owner as usize);
 }
 
 /// How near its centre a foe springs trap `t`.
@@ -3093,6 +3102,7 @@ fn rime(w: &mut ZoneWorld, ctx: &CastCtx, left: u32) {
     let share = ctx.val(k.vent) / ctx.or(k.ticks, 1.0).round().max(1.0);
     let spare = (w.avatars.life[a].resource - ctx.val(k.bank)).max(0.0);
     let took = resource::vent(w, a, share.min(spare));
+    switches::on_vent(w, a, ctx.element, took);
     ctx.more += ctx.val(k.per_unit) * took;
     burn_beam(w, &ctx);
     if left > 1 {
@@ -3547,6 +3557,8 @@ fn run_areas(w: &mut ZoneWorld) {
 fn run_traps(w: &mut ZoneWorld) {
     let dt = w.dt;
     let mut keep = 0;
+    let mut sprung_owners = [NONE; MAX_TRAPS];
+    let mut sprung_len = 0;
     for i in 0..w.skills.traps.len() {
         let mut t = w.skills.traps[i];
         t.left -= dt;
@@ -3561,6 +3573,10 @@ fn run_traps(w: &mut ZoneWorld) {
                 });
         if sprung {
             spring_trap(w, &t);
+            if sprung_len < MAX_TRAPS {
+                sprung_owners[sprung_len] = t.ctx.owner;
+                sprung_len += 1;
+            }
             continue;
         }
         if t.left > EPSILON {
@@ -3569,6 +3585,9 @@ fn run_traps(w: &mut ZoneWorld) {
         }
     }
     w.skills.traps.truncate(keep);
+    for &owner in &sprung_owners[..sprung_len] {
+        switches::on_trap_sprung(w, usize::from(owner));
+    }
 }
 
 /// Pending actions, missiles, blasts, areas and traps, in the reference's order.
@@ -3582,6 +3601,7 @@ pub(crate) fn run(w: &mut ZoneWorld) {
     placed::run(w);
     soak::run(w);
     tally::run(w);
+    switches::run(w);
 }
 
 #[cfg(test)]

@@ -1134,6 +1134,7 @@ pub(crate) fn draft(
             at,
         );
     }
+    super::switches::clamp_resource(w, a);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2301,7 +2302,9 @@ pub fn run(w: &mut ZoneWorld) {
                 }
                 continue;
             }
-            if let Some(s) = &mut w.pets.list[p].soldier {
+            if let Some(s) = &mut w.pets.list[p].soldier
+                && w.avatars.build[a].totals.add_of(StatId::SoldierNoFade) <= 0.0
+            {
                 s.left = s.left.saturating_sub(1);
                 if s.left == 0 {
                     // Its time is up: it smudges away.

@@ -310,5 +310,23 @@
   },
   {
     "id": "tallyMove"
+  },
+  {
+    "id": "neverOverheat"
+  },
+  {
+    "id": "alternateWindow"
+  },
+  {
+    "id": "alternateTarget"
+  },
+  {
+    "id": "alternateFreeze"
+  },
+  {
+    "id": "alternateIcd"
+  },
+  {
+    "id": "soldierNoFade"
   }
 ]

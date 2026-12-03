@@ -20,7 +20,8 @@ use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
-    quarry, quests, resource, rift, skills, soak, specials, stakes, status, tally, vendors,
+    quarry, quests, resource, rift, skills, soak, specials, stakes, status, switches, tally,
+    vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -86,6 +87,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     w.avatars.dirty[a] = false;
     // P7 (§15.6): in a fight with players a gear swap gives no free life.
     let engaged = pvp::engaged(w, a);
+    let max_res = resource::max_resource(w, a);
     let l = &mut w.avatars.life[a];
     let before = l.max_hp;
     l.max_hp = build.derived.max_life as f32;
@@ -98,7 +100,7 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     } else {
         l.max_hp.min(l.hp)
     };
-    l.resource = l.resource.min(build.derived.max_resource as f32);
+    l.resource = l.resource.min(max_res);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -152,7 +154,7 @@ pub(crate) fn weapon_roll(w: &mut ZoneWorld, a: usize) -> f32 {
 fn regen(w: &mut ZoneWorld, a: usize) {
     let dt = w.dt;
     let d = w.avatars.build[a].derived;
-    let heal_mul = w.endgame.heal_mul * soak::heal_left(w, a);
+    let heal_mul = w.endgame.heal_mul * soak::heal_left(w, a) * switches::heal_mul(w, a);
     let l = &mut w.avatars.life[a];
     l.calm += dt;
     let calm = l.calm > 5.0;
@@ -896,6 +898,7 @@ fn land_damage(
         reflect(w, a, src, soak);
     }
     pvp::hurt(w, a);
+    switches::check_overheat_hp(w, a);
     // Any hit breaks a war capture (§15.7).
     crate::zone::systems::quests::war_damaged(w, a);
     if fell {
@@ -952,7 +955,10 @@ pub(crate) fn heal_avatar(w: &mut ZoneWorld, a: usize, amount: f32, threat: bool
     if w.avatars.life[a].dead || amount <= 0.0 {
         return;
     }
-    let healing = w.avatars.build[a].derived.healing * w.endgame.heal_mul * pvp::heal_share(w, a);
+    let healing = w.avatars.build[a].derived.healing
+        * w.endgame.heal_mul
+        * pvp::heal_share(w, a)
+        * switches::heal_mul(w, a);
     let l = &mut w.avatars.life[a];
     let before = l.hp;
     l.hp = l.max_hp.min(l.hp + amount * healing);
@@ -1003,7 +1009,7 @@ pub(crate) fn gain(w: &mut ZoneWorld, a: usize, amount: f32, scaled: bool) {
     }
     let d = &w.avatars.build[a].derived;
     let mul = if scaled { d.gen_mul } else { 1.0 };
-    let max = d.max_resource as f32;
+    let max = resource::max_resource(w, a);
     let l = &mut w.avatars.life[a];
     l.resource = max.min(l.resource + amount * mul).max(0.0);
     if amount > 0.0 {

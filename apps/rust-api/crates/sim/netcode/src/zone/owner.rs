@@ -742,13 +742,12 @@ impl OwnerState {
         let dt = w.dt();
         let life = &av.life[s];
         let sheet = &av.sheet[s];
-        let derived = &av.build[s].derived;
         let motion = w.avatar_motion(slot);
         self.tick = tick;
         self.hp = life.hp;
         self.max_hp = life.max_hp;
         self.resource = life.resource;
-        self.max_resource = derived.max_resource as f32;
+        self.max_resource = w.effective_max_resource(slot);
         self.barrier = life.barrier;
         self.gold = w.goods(slot).map_or(0, |g| g.gold);
         self.xp = av.progress[s].xp;

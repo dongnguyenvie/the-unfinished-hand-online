@@ -255,7 +255,7 @@ row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `bur
 `pvp.json` is `{ dot, payout, halve_healing }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
-**Class branch mechanics** (format 42, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
+**Class branch mechanics** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
 times are seconds, and every `coef…` is raised by ranks. Any of them may be changed by a `param` effect of a fork, passive or key.
 
 | Mechanic                                                      | Parameter                                    | Meaning                                                                                                                                                              |
@@ -303,10 +303,16 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `barrierLeft`                                | beside `spendBarrier`: the share of the Barrier that stays                                                                                                           |
 |                                                               | `slowEvery`                                  | only every that many casts slow                                                                                                                                      |
 |                                                               | `zoneDur`, `zoneSlow`                        | now also on a `melee`: the ground it reached slows                                                                                                                   |
+| Resource switches (P9)                                        | `laid`                                       | 1 on a `zone`: counts as a laid trap for `reserve_trap`                                                                                                              |
+|                                                               | `perHotCast`, `hotCastMax`                   | damage share gained per cast made while Overheated (at most `hotCastMax`)                                                                                            |
+|                                                               | `openHot`                                    | 1: opens Overheat without `vent` or `consume`                                                                                                                        |
+|                                                               | `noBeat`                                     | 1: never counts as an alternating-element beat                                                                                                                       |
 
 The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
-do not lapse) and `tallyMove` (the entry of a foe that dies moves to the nearest within this) are for key passives.
+do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `neverOverheat`, `alternateWindow`,
+`alternateTarget`, `alternateFreeze`, `alternateIcd` and `soldierNoFade` are for key passives; branch `rules` also accept
+`reserve_trap`, `reserve_soldier`, `overheat_hold`, `never_overheat` and `vent_boost`.
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

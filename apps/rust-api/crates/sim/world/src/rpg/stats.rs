@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 103;
+pub const STAT_COUNT: usize = 109;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -169,6 +169,18 @@ pub enum StatId {
     TallyHold = 101,
     /// When a foe dies, what the avatar wrote on it moves to the nearest foe this near.
     TallyMove = 102,
+    /// The avatar never enters Overheat.
+    NeverOverheat = 103,
+    /// Time limit in seconds for an element change to count toward alternating element.
+    AlternateWindow = 104,
+    /// Number of element changes needed to trigger the alternating-element payoff.
+    AlternateTarget = 105,
+    /// Seconds of Freeze applied by the alternating-element payoff.
+    AlternateFreeze = 106,
+    /// Cooldown in seconds between alternating-element payoffs.
+    AlternateIcd = 107,
+    /// Sketch soldiers do not fade with time.
+    SoldierNoFade = 108,
 }
 
 impl StatId {
@@ -276,6 +288,12 @@ impl StatId {
         StatId::HealLess,
         StatId::TallyHold,
         StatId::TallyMove,
+        StatId::NeverOverheat,
+        StatId::AlternateWindow,
+        StatId::AlternateTarget,
+        StatId::AlternateFreeze,
+        StatId::AlternateIcd,
+        StatId::SoldierNoFade,
     ];
 
     #[inline]
@@ -388,6 +406,12 @@ impl StatId {
             StatId::HealLess => "healLess",
             StatId::TallyHold => "tallyHold",
             StatId::TallyMove => "tallyMove",
+            StatId::NeverOverheat => "neverOverheat",
+            StatId::AlternateWindow => "alternateWindow",
+            StatId::AlternateTarget => "alternateTarget",
+            StatId::AlternateFreeze => "alternateFreeze",
+            StatId::AlternateIcd => "alternateIcd",
+            StatId::SoldierNoFade => "soldierNoFade",
         }
     }
 
@@ -496,6 +520,12 @@ impl StatId {
             "healLess" => Some(StatId::HealLess),
             "tallyHold" => Some(StatId::TallyHold),
             "tallyMove" => Some(StatId::TallyMove),
+            "neverOverheat" => Some(StatId::NeverOverheat),
+            "alternateWindow" => Some(StatId::AlternateWindow),
+            "alternateTarget" => Some(StatId::AlternateTarget),
+            "alternateFreeze" => Some(StatId::AlternateFreeze),
+            "alternateIcd" => Some(StatId::AlternateIcd),
+            "soldierNoFade" => Some(StatId::SoldierNoFade),
             _ => None,
         }
     }

@@ -25,6 +25,7 @@ use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::soak::{self, Brace};
+use crate::zone::systems::switches::{self, SwitchState};
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
@@ -329,6 +330,9 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Resource switches (`switches`, P9).
+    laid => "laid", per_hot_cast => "perHotCast", hot_cast_max => "hotCastMax",
+    open_hot => "openHot", no_beat => "noBeat",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -570,6 +574,8 @@ pub struct Skills {
     pub(crate) owing: u128,
     /// Segments and points laid on the ground.
     pub(crate) marks: Marks,
+    /// Per-avatar resource switch state (P9).
+    pub(crate) switches: Vec<SwitchState>,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -626,6 +632,7 @@ impl Skills {
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
+            switches: vec![SwitchState::default(); max_avatars],
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -680,10 +687,11 @@ impl Skills {
     }
 
     pub(crate) fn hash(&self, h: &mut StateHasher, used: &[bool]) {
-        for (s, used) in self.avatars.iter().zip(used) {
+        for (i, (s, used)) in self.avatars.iter().zip(used).enumerate() {
             if !used {
                 continue;
             }
+            self.switches[i].hash(h);
             for c in s.cooldowns {
                 h.u32(u32::from(c));
             }
@@ -898,6 +906,7 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     w.skills.tallies[a] = Tally::EMPTY;
+    w.skills.switches[a] = SwitchState::default();
     placed::put(w, a);
 }
 
@@ -907,6 +916,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.rewind[a as usize] = Rewind::EMPTY;
     w.skills.paths[a as usize] = Path::EMPTY;
     w.skills.soaked[a as usize] = Rewind::EMPTY;
+    w.skills.switches[a as usize] = SwitchState::default();
     tally::leave(w, a);
     placed::leave(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
@@ -1398,7 +1408,7 @@ fn cast(
     if reaches(&params, k.ditto_at) {
         params.set(k.twice, 1.0);
     }
-    let (per_unit, units) = resource::pay(w, a, &params, &k);
+    let (per_unit, units) = resource::pay_cast(w, a, &params, element, &k);
     let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);
     if units > 0.0 && leave > w.avatars.life[a].resource {
         w.avatars.life[a].resource = leave;
@@ -1410,13 +1420,19 @@ fn cast(
         *c = c.saturating_add(add);
     }
     let (more, crit, pierce) = cast_bonus(w, a, def);
-    let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
+    let more = more
+        + per_unit
+        + soak::more(w, a, &params)
+        + spend_barrier(w, a, &params)
+        + switches::vent_boost(w, a, element)
+        + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;
     }
     let bought = units + beam_vent;
     resource::scale(w, a, &mut params, def.behavior, element, bought, before, &k);
+    switches::on_cast_element(w, a, element, &mut params, &k);
     let ctx = CastCtx {
         owner: a as u16,
         skill,
@@ -1554,7 +1570,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
     }
     let d = w.avatars.build[a].derived;
     let l = w.avatars.life[a];
-    let max_res = d.max_resource as f32;
+    let max_res = resource::max_resource(w, a);
     let full = match tonic {
         Tonic::Healing => l.hp >= l.max_hp,
         Tonic::Resource => l.resource >= max_res,
@@ -1572,7 +1588,8 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
             let power = power * soak::heal_left(w, a);
             combat::heal_avatar(w, a, l.max_hp * TONIC_HEAL * power, true);
             let mending = w.keys.s.mending;
-            let per_second = l.max_hp * TONIC_MEND * power / TONIC_MEND_SECONDS;
+            let per_second =
+                l.max_hp * TONIC_MEND * power * switches::heal_mul(w, a) / TONIC_MEND_SECONDS;
             status::apply_avatar(w, a, mending, TONIC_MEND_SECONDS, per_second, 1);
         }
         Tonic::Resource => combat::gain(w, a, max_res * TONIC_RESOURCE * power, false),
@@ -1591,7 +1608,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
 
 fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
     let l = &w.avatars.life[a];
-    let max_res = w.avatars.build[a].derived.max_resource as f32;
+    let max_res = resource::max_resource(w, a);
     match when {
         When::Injured => l.hp < l.max_hp * 0.35,
         When::Healthy => l.hp > l.max_hp * 0.8,

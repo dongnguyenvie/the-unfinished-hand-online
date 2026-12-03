@@ -767,5 +767,20 @@
   },
   {
     "id": "slowEvery"
+  },
+  {
+    "id": "laid"
+  },
+  {
+    "id": "perHotCast"
+  },
+  {
+    "id": "hotCastMax"
+  },
+  {
+    "id": "openHot"
+  },
+  {
+    "id": "noBeat"
   }
 ]
