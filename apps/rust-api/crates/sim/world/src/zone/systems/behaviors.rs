@@ -7,7 +7,7 @@
 
 use rb_sim_content::combat::{Behavior, PetPool, SkillDef, Targeting, TriggerOn};
 use rb_sim_content::common::{Element, SkillTag};
-use rb_sim_content::ids::{ParamId, PetId};
+use rb_sim_content::ids::{ParamId, PetId, SkillId};
 use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
 use crate::rpg::build::CompiledParams;
@@ -2475,21 +2475,40 @@ fn quick_shots(w: &mut ZoneWorld, ctx: &CastCtx) {
         (foes[0], n) = (m as u16, 1);
     }
     for &m in &foes[..n] {
-        let p = w.monsters.pos[usize::from(m)];
-        let (dx, dz) = (p.x - mv.x, p.z - mv.z);
-        let d = sqrt(len2(dx, dz)).max(1.0e-4);
-        let aim = Aim {
-            x: p.x,
-            z: p.z,
-            dir_x: dx / d,
-            dir_z: dz / d,
-            target: w.monster_ref(m),
-        };
-        let Some(shot) = skills::free_ctx(w, a, w.skills.quickshot, aim) else {
-            return;
-        };
+        loose_at(w, a, w.skills.quickshot, m);
+    }
+}
+
+/// A free shot of the `projectile` skill `skill` of avatar `a` at monster `m`.
+fn loose_at(w: &mut ZoneWorld, a: u16, skill: SkillId, m: u16) {
+    let mv = w.avatars.mv[usize::from(a)];
+    let p = w.monsters.pos[usize::from(m)];
+    let (dx, dz) = (p.x - mv.x, p.z - mv.z);
+    let d = sqrt(len2(dx, dz)).max(1.0e-4);
+    let aim = Aim {
+        x: p.x,
+        z: p.z,
+        dir_x: dx / d,
+        dir_z: dz / d,
+        target: w.monster_ref(m),
+    };
+    if let Some(shot) = skills::free_ctx(w, a, skill, aim) {
         volley(w, &shot, 1.0);
     }
+}
+
+/// [`loose_at`] the foe nearest within the skill's range. False without one.
+pub(crate) fn loose_nearest(w: &mut ZoneWorld, a: usize, skill: SkillId) -> bool {
+    let Some(range) = w.db.skills.get(skill.index()).map(|d| d.range) else {
+        return false;
+    };
+    let mv = w.avatars.mv[a];
+    let a = a as u16;
+    let found = closest(w, a, mv.x, mv.z, |w, m, _| near(w, a, m, mv.x, mv.z, range));
+    if let Some(m) = found {
+        loose_at(w, a, skill, m as u16);
+    }
+    found.is_some()
 }
 
 /// `reel`: instead of leaping to the foe it hooks, the caster drags it over and lands the blow

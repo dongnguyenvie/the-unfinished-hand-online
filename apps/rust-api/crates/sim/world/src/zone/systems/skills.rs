@@ -26,9 +26,10 @@ use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::soak::{self, Brace};
+use crate::zone::systems::stride::Strides;
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
-use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -460,6 +461,8 @@ pub(crate) struct AvatarSkills {
     /// The resource the last `markRefund` cast consumed, until a kill of the Mark pays it back.
     pub(crate) owed: f32,
     pub(crate) brace: Option<Brace>,
+    pub(crate) run: run_cast::Winding,
+    pub(crate) strides: Strides,
     pub(crate) waves: Waves,
     /// The resource the cast in progress got for what it collected (`cashGenMax`).
     pub(crate) cashed: f32,
@@ -506,6 +509,8 @@ impl AvatarSkills {
             pen: None,
             owed: 0.0,
             brace: None,
+            run: run_cast::Winding::NONE,
+            strides: Strides::NONE,
             waves: Waves {
                 until: 0,
                 loads: 0,
@@ -531,6 +536,8 @@ impl AvatarSkills {
         self.pen = None;
         self.owed = 0.0;
         self.brace = None;
+        self.run = run_cast::Winding::NONE;
+        self.strides = Strides::NONE;
         self.waves = Waves::default();
     }
 
@@ -718,6 +725,8 @@ impl Skills {
             if let Some(b) = &s.brace {
                 b.hash(h);
             }
+            s.run.hash(h);
+            s.strides.hash(h);
             if s.waves != Waves::default() {
                 h.u32(u32::from(s.waves.loads));
                 h.u64(s.waves.until);
@@ -1206,7 +1215,7 @@ fn assist_target(w: &ZoneWorld, a: usize, range: f32) -> Option<MonsterRef> {
 }
 
 /// The `more`, crit and pierce bonus of the statuses this cast consumes (`castBonus`).
-fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
+fn cast_bonus(w: &mut ZoneWorld, a: usize, skill: SkillId, def: &SkillDef) -> (f32, f32, u8) {
     let db = w.db;
     let (mut more, mut crit, mut pierce) = (0.0, 0.0, 0);
     for st in w.avatars.statuses[a].as_mut_slice() {
@@ -1229,14 +1238,19 @@ fn cast_bonus(w: &mut ZoneWorld, a: usize, def: &SkillDef) -> (f32, f32, u8) {
                 )
             }),
         };
-        if !fits || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile) {
+        if !fits
+            || bonus.skill.is_some_and(|s| s != skill)
+            || (bonus.pierce.is_some() && def.behavior != Behavior::Projectile)
+        {
             continue;
         }
-        more += bonus.more.unwrap_or(0.0);
+        // `stacks`: each stack adds, and the cast takes them all.
+        let n = if bonus.stacks { st.stacks } else { 1 };
+        more += bonus.more.unwrap_or(0.0) * f32::from(n);
         crit += bonus.crit.unwrap_or(0.0);
         pierce = pierce.max(bonus.pierce.unwrap_or(0));
         if bonus.consume {
-            st.stacks -= 1;
+            st.stacks -= n;
             if st.stacks == 0 {
                 st.left = 0.0;
             }
@@ -1419,7 +1433,7 @@ fn cast(
         let c = &mut w.skills.avatars[a].cooldowns[ord];
         *c = c.saturating_add(add);
     }
-    let (more, crit, pierce) = cast_bonus(w, a, def);
+    let (more, crit, pierce) = cast_bonus(w, a, skill, def);
     let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
@@ -1461,6 +1475,7 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
+    run_cast::start(w, a, def, dur, hit_at);
     // A cast or an attack dismounts at once (§13.3).
     mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
@@ -1535,6 +1550,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     };
     let (dx, dz) = (motion.dir_x, motion.dir_z);
     soak::release(w, a);
+    run_cast::stop(w, a);
     w.avatars.act[a].cast = None;
     let s = &mut w.skills.avatars[a];
     s.winding = None;
