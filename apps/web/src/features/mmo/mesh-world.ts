@@ -1,9 +1,9 @@
 // The switch between the raymarched world and the world as meshes (issue 338 P4; docs/decisions.md "The mesh world is
-// one production switch"). Off until the owner turns it on: then `MESH_WORLD` is the one line to change.
+// one production switch"). On for everybody since 2026-12-03; `MESH_WORLD` is the one line to change it back.
 import propsUrl from '../../assets/models/props.bin?url';
 
 /** Whether a page draws the world as meshes when the device has no choice of its own. */
-const MESH_WORLD = false;
+const MESH_WORLD = true;
 /** The device's choice, kept from the last `?meshworld=1` or `?meshworld=0`. */
 const KEY = 'mmo.mesh_world';
 
