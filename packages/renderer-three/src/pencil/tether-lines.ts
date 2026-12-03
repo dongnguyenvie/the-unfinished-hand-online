@@ -36,6 +36,7 @@ vec4 fx_lash(vec2 uv, float life, float seed, vec4 col) {
   vec3 core = mix(col.rgb, FX_INK * 0.55, max(twist * 0.9, 0.22 * step(0.7, grain)));
   return over(mark(FX_INK * 0.55, td_ink(d)), mark(core, body(d))) * col.a;
 }`,
+  'tamer',
 );
 
 registerFx(
@@ -55,6 +56,7 @@ vec4 fx_braid(vec2 uv, float life, float seed, vec4 col) {
   vec4 b = over(mark(FX_INK * 0.7, td_ink(d2) * 0.75), mark(mix(col.rgb, FX_PAPER, 0.5), body(d2)));
   return (cos(turn) > 0.0 ? over(a, b) : over(b, a)) * col.a;
 }`,
+  'tamer',
 );
 
 /** The pencil of each look, and the paler one of another player's line. */

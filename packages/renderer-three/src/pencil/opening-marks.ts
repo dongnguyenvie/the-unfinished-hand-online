@@ -31,6 +31,7 @@ vec4 fx_seam(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK * 0.55, body(stitches)), c);
   return c * min(col.a, 1.0);
 }`,
+  'reference',
 );
 
 /** The seam's pencil (`FX_COLORS.MUSTARD`; pencil-fx.ts imports this file, so it is not read from there). */

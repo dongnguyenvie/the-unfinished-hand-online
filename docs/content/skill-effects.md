@@ -12,10 +12,11 @@ Code this builds on, as it is on `main`:
     900 slots.
   - The THIN types (`mote`, `leaf`, `spark`, `puff`, `bit`, `streak`) are thinned by the Graphics `fx` density:
     High 1, Medium 0.7, Low 0.45, and half of that beyond 30 m. Every other type is always drawn.
-- `vendor/gfx/passes/fx.js` is one effect shader program. `registerFx(id, glsl)` adds a `fx_<id>` case to its switch.
-  - The program is built once, at first draw, and compiled in the background. The zone warm-up (#168) compiles it
-    under the loading screen.
-  - A shape registered on import is therefore part of the one program. It is never a new program at first use.
+- `vendor/gfx/passes/fx.js` is the effect pass. `registerFx(id, glsl, page)` adds a `fx_<id>` case to the switch of the
+  programs that hold `page` (**§6.5: where a new shape goes**).
+  - The programs are asked for together after the first frame and compile in the background; an effect is left out
+    until its program is linked.
+  - A shape registered on import is therefore part of them. No program is made at first use.
 - `packages/renderer-three/src/pencil/skill-vfx.ts` holds `castSkillFx`, `SKILL_FX` (recipes by content id) and
   `BEHAVIOR` (defaults per behaviour).
   - A recipe is a list of stamps plus one scatter, all spawned at cast time.
@@ -96,8 +97,8 @@ per impact that already has one today, plus crits and kills.
 
 The primitives below are the only shapes a recipe uses. Most map to a shape the pool already has. Nine are new shape
 cases. They all go in a new `packages/renderer-three/src/pencil/skill-glyphs.ts`, imported by `pencil-glyphs.ts`.
-Because they register on import, they are compiled into the one effect program that the zone warm-up already compiles
-under the loading screen. **No new shader program exists and nothing compiles at first use.**
+Because they register on import, they are compiled into the effect programs (§6.5) that are asked for after the first
+frame. **Nothing compiles at first use.**
 
 The cost of nine more cases is a longer first compile of that program. Their source is 8.4 KB, and the fragment
 shader grew from 31.8 to 40.6 KB (+28 %). With a cold shader cache on a Mac mini M4 (ANGLE Metal) its background
@@ -824,7 +825,7 @@ The blow of a clip is at its middle: the wind-up plays up to there, however long
 
 `apps/web/src/features/mmo/branch-fx.ts` (`BranchFx`) draws what lasts or has a number in it, from the owner message, event 50 `Placed`, casts
 and blasts ([mmo.md](../specs/mmo.md) §15.14). It keys on the content's params (`cash`, `wave`, `pickUp`, `free`, ...), never on a skill's
-number. The seven shapes are in `branch-glyphs.ts` and part of the one effect program.
+number. The seven shapes are in `branch-glyphs.ts`, on the effect page `warden` (§6.5).
 
 **Each branch has a shape, so colour is never needed:** boards and bricks are the Wall, ruled lines and tally strokes the Ledger, tongues of flame the Oath.
 The icons follow the same rule.
@@ -853,8 +854,8 @@ The icons follow the same rule.
 ### 4.10 The Glossator's branches
 
 `apps/web/src/features/mmo/gloss-fx.ts` hands what the zone knows to one file a branch (`gloss-red.ts`,
-`gloss-guard.ts`, `gloss-blank.ts`, the shared pieces in `gloss-kit.ts`); the shapes are in `gloss-glyphs.ts` and part of
-the one effect program, the HUD list of corrections in `gloss-ui.tsx`, icons in `gloss-icons.ts`, sounds in
+`gloss-guard.ts`, `gloss-blank.ts`, the shared pieces in `gloss-kit.ts`); the shapes are in `gloss-glyphs.ts`, on the
+effect page `glossator` (§6.5), the HUD list of corrections in `gloss-ui.tsx`, icons in `gloss-icons.ts`, sounds in
 `gloss-sounds.ts`. As §4.9, it keys on the content's params and skill keys.
 
 **Each branch has shapes and a colour family of its own:** round signs and heavy strokes in bright red (Red-Pen), ruled
@@ -985,6 +986,49 @@ Run `pnpm perf:bench` (Mac mini M4, headed Chrome, Graphics Low and Auto), base 
 
 These figures must not regress: frame time p95, long frames and allocations per frame. Allocations per frame must stay
 at 0. Write the result in `docs/performance.md`, with machine and method, as the repository asks.
+
+### 6.5 Effect pages: where a new shape goes
+
+The effect pass is a few programs, not one. Each draws the shapes of the page `core` and of one other **page**, and all
+are asked for together, so they link side by side. ANGLE D3D11 (Chrome and Edge on Windows) takes much longer than in
+proportion for a longer switch: on a Radeon 780M one program of 76 shapes linked in 9 s, five of 21 to 39 shapes in 2 s
+([performance](../performance.md#the-effect-pass-in-pages-2026-12-04)). Phones and tablets, which compile fast and have
+little GPU memory, keep one program with every shape.
+
+| Page       | Shapes | What is on it                                                                     |
+| ---------- | ------ | --------------------------------------------------------------------------------- |
+| `core`     | 19     | in every program: particles, hit stamps, the plain strike, the rank rings         |
+| `signs`    | 20     | **full**: the skill glyphs of §2, telegraphs among them, and the other pen glyphs |
+| `reference`| 16     | the rest of the vendored shapes, the quest mark, drop beams, opening seams        |
+| `monsters` | 12     | the Warden boss and beast shapes, quills                                          |
+| `glossator`| 11     | the Glossator's branches                                                          |
+| `warden`   | 7      | the Warden class's branches                                                       |
+| `tamer`    | 2      | tether lines                                                                      |
+
+**A new shape**
+
+1. Name its page as the third argument: `registerFx('id', glsl`...`, 'strider')`. Add the id to the file's exported list
+   as before (`FxType` in `pencil-fx.ts`).
+2. **A class's branch shapes go on the page named after the class**: `warden`, `glossator` and `tamer` are there;
+   `emberwright`, `strider` and `cyborg` start theirs. A new page needs nothing but its name. A monster's or boss's shape goes on `monsters`. A shape
+   that is neither goes on `reference`.
+3. **A page holds at most 20 shapes, `core` too, and there are at most 12 pages besides it.** `pnpm check` (the
+   `shaders` step) refuses more, and a shape with no page. A full class page: start `<class>-2`.
+4. **Keep off `core`** unless every fight draws the shape whatever the classes: it is compiled into every program.
+5. A shape may call a helper of any shape registered before it: every program's source holds every shape's function, and
+   the compiler drops those its switch does not call.
+
+**How they draw.** The quads are drawn in their order, as before, in runs: a draw goes on while one program holds every
+shape of it. With one page's shapes in view beside `core` that is one draw. In the Warden's effect flow (2,974 frames
+logged, on these pages) a frame took 1 draw at the median, 5 at the 95th percentile and 20 at the most; a draw more is
+about 3 µs of the page's time. Shapes that always come together belong on one page.
+
+**Before a page links** its quads are left out, as every effect was while the one program compiled; `core` shapes are
+drawn by whichever program is linked first. On ANGLE D3D11 a program's first draw compiles again for the GPU (up to
+0.2 s for a full page), so each is drawn once off screen in the frame it is found linked (`renderer.js` `warmEffect`).
+
+**What a page costs** on that machine, cold: about 2 s of one core for a full one, 0.7 s for a page of two (it holds
+`core` too). They compile side by side, so the wait is the largest page's, while the cores last.
 
 ## 7. Build plan for step 3
 
