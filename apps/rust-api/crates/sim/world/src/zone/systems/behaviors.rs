@@ -21,8 +21,8 @@ use crate::zone::systems::skills::{
     SkillKeys, Undying, dir_from_yaw, foe, ticks,
 };
 use crate::zone::systems::{
-    combat, monster_ref_live, pets, placed, pvp, quarry, resource, riders, skills, soak, status,
-    tally, wave,
+    combat, formations, monster_ref_live, pets, placed, pvp, quarry, resource, riders, skills,
+    soak, status, tally, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -800,7 +800,7 @@ fn touch(w: &mut ZoneWorld, ctx: &CastCtx, m: usize) {
 
 /// Hits every foe within `r` of `(x, z)`.
 #[allow(clippy::too_many_arguments)]
-fn hit_around(
+pub(crate) fn hit_around(
     w: &mut ZoneWorld,
     ctx: &CastCtx,
     x: f32,
@@ -1027,7 +1027,7 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Mark => mark(w, ctx, def),
         Behavior::Beam => beam(w, ctx),
         Behavior::Summon => summon(w, ctx, def),
-        Behavior::Command => command(w, ctx),
+        Behavior::Command => command(w, ctx, def),
         Behavior::Rally => rally(w, ctx, def),
         Behavior::Swap => swap(w, ctx),
         Behavior::Inscribe => glyphs::inscribe(w, ctx, def),
@@ -1297,9 +1297,17 @@ fn is_soldier(w: &ZoneWorld, kind: PetId) -> bool {
 /// (and `perOut` more for each companion out) and `slow` on their hits for `duration`; 1 calls
 /// them back to guard; 2 is a [`pounce`]. `pct` mends them, `barrierPct` shields them for
 /// `barrierDur`.
-fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
+fn command(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
+    if ctx.val(k.formation) > 0.0 {
+        formations::toggle(w, a, ctx.val(k.wall_tough), ctx.val(k.volley_every));
+        return;
+    }
+    if ctx.val(k.erase) > 0.0 {
+        formations::erase_weakest(w, ctx, def);
+        return;
+    }
     let order = ctx.val(k.order);
     if order >= 1.5 {
         pounce(w, ctx);

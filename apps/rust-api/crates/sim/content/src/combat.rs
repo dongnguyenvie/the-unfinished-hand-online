@@ -329,6 +329,8 @@ pub enum ResourceRule {
     },
     /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
     OnSoak { per_pct: f32 },
+    /// Decay stops while at least one sketch soldier of the avatar stands.
+    HoldWhileSoldier,
 }
 
 /// A class resource (text `class.<id>.resource`).

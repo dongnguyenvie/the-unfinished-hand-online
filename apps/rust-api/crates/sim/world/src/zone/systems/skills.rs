@@ -329,6 +329,9 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Soldier formations and erase (`formations`, P8).
+    formation => "formation", wall_tough => "wallTough", volley_every => "volleyEvery",
+    erase => "erase", erase_gen => "eraseGen", erase_sketch => "eraseSketch",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
