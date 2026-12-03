@@ -610,7 +610,7 @@ pub struct Build {
     pub bar: [&'static str; BAR_SIZE],
 }
 
-/// The level 60 Wardens, one for each branch.
+/// The level 60 Wardens and Striders, one for each branch.
 pub const BUILDS: &[Build] = &[
     Build {
         name: "warden-wall",
@@ -738,6 +738,133 @@ pub const BUILDS: &[Build] = &[
             "avalanche",
         ],
     },
+    Build {
+        name: "strider-needle",
+        class: "strider",
+        level: 60,
+        branches: ["needle", "wind_bow"],
+        learn: &[
+            ("twincut", 5),
+            ("twincut+", 1),
+            ("twincut:b", 1),
+            ("fleetfoot", 3),
+            ("shadowfang", 5),
+            ("shadowfang+", 1),
+            ("shadowfang:b", 1),
+            ("thread_through", 5),
+            ("thread_through+", 1),
+            ("thread_through:b", 1),
+            ("smokepouch", 5),
+            ("smokepouch+", 1),
+            ("huntersmark", 5),
+            ("huntersmark+", 1),
+            ("needle_patience", 1),
+            ("needle_seam", 1),
+            ("nightfall", 5),
+            ("nightfall+", 1),
+            ("sharpened", 3),
+            ("umbral", 3),
+            ("keeneye", 3),
+            ("closequarters", 3),
+            ("smokepouch:b", 1),
+            ("huntersmark:b", 1),
+            ("nightfall:a", 1),
+            ("nightwalker", 1),
+        ],
+        bar: [
+            "twincut",
+            "shadowfang",
+            "thread_through",
+            "smokepouch",
+            "huntersmark",
+            "nightfall",
+        ],
+    },
+    Build {
+        name: "strider-wind",
+        class: "strider",
+        level: 60,
+        branches: ["wind_bow", "bramble"],
+        learn: &[
+            ("quickshot", 5),
+            ("quickshot+", 1),
+            ("quickshot:a", 1),
+            ("fleetfoot", 3),
+            ("arrowfan", 5),
+            ("arrowfan+", 1),
+            ("arrowfan:a", 1),
+            ("folded_arrow", 5),
+            ("folded_arrow+", 1),
+            ("folded_arrow:a", 1),
+            ("run_wind", 5),
+            ("run_wind+", 1),
+            ("piercingshot", 5),
+            ("piercingshot+", 1),
+            ("wind_stride", 1),
+            ("wind_draw", 1),
+            ("hundredarrows", 5),
+            ("hundredarrows+", 1),
+            ("sharpened", 3),
+            ("keeneye", 3),
+            ("steadyaim", 3),
+            ("exploit", 3),
+            ("lightfeet", 2),
+            ("run_wind:a", 1),
+            ("piercingshot:b", 1),
+            ("hundredarrows:a", 1),
+            ("precision", 1),
+        ],
+        bar: [
+            "quickshot",
+            "folded_arrow",
+            "run_wind",
+            "arrowfan",
+            "piercingshot",
+            "hundredarrows",
+        ],
+    },
+    Build {
+        name: "strider-bramble",
+        class: "strider",
+        level: 60,
+        branches: ["bramble", "needle"],
+        learn: &[
+            ("thornshot", 5),
+            ("thornshot+", 1),
+            ("thornshot:b", 1),
+            ("fleetfoot", 3),
+            ("venomburst", 5),
+            ("venomburst+", 1),
+            ("venomburst:a", 1),
+            ("snaretrap", 5),
+            ("snaretrap+", 1),
+            ("snaretrap:a", 1),
+            ("trip_cord", 5),
+            ("trip_cord+", 1),
+            ("rainofarrows", 5),
+            ("rainofarrows+", 1),
+            ("bramble_coat", 1),
+            ("bramble_dose", 1),
+            ("dead_end", 5),
+            ("dead_end+", 1),
+            ("toxicology", 3),
+            ("sharpened", 3),
+            ("lightfeet", 3),
+            ("keeneye", 3),
+            ("trip_cord:b", 1),
+            ("rainofarrows:a", 1),
+            ("dead_end:a", 1),
+            ("venomous", 1),
+        ],
+        bar: [
+            "thornshot",
+            "venomburst",
+            "snaretrap",
+            "trip_cord",
+            "rainofarrows",
+            "dead_end",
+        ],
+    },
 ];
 
 fn apply_build(w: &mut ZoneWorld, a: usize, name: &str) -> DebugOutcome {
@@ -824,6 +951,10 @@ mod tests {
     }
 
     fn one_hero() -> (ZoneWorld, u16) {
+        hero_of(ClassId(0))
+    }
+
+    fn hero_of(class: ClassId) -> (ZoneWorld, u16) {
         let db = &content().db;
         let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, -1);
         let (x, z) = zones::walkable_near(&t, 0.0, 0.0);
@@ -835,7 +966,7 @@ mod tests {
             panic!("a world");
         };
         let mut uid = 1;
-        let sheet = CharacterSheet::new_starter(db, ClassId(0), &mut Pcg32::new(3, 1), &mut uid);
+        let sheet = CharacterSheet::new_starter(db, class, &mut Pcg32::new(3, 1), &mut uid);
         let Some(a) = w.join_avatar(&sheet, x, z) else {
             panic!("room for one");
         };
@@ -875,7 +1006,10 @@ mod tests {
     #[test]
     fn every_build_is_legal_and_spends_all_its_points() {
         for b in BUILDS {
-            let (mut w, a) = one_hero();
+            let Some(class) = content().db.classes.find(b.class) else {
+                panic!("{}: no class {}", b.name, b.class);
+            };
+            let (mut w, a) = hero_of(ClassId(class as u16));
             let i = usize::from(a);
             let Some(build) = DebugName::new(b.name) else {
                 panic!("{} is too long a name", b.name);
