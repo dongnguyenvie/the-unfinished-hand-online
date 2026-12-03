@@ -11,15 +11,15 @@
 //   cowl, strap, satchel, ink pot) shear between hip and chest as the torso taper does;
 // - what the right hand holds along `hBlade` (blades, dagger, quill) turns with it; the lash bends as the SDF's two
 //   capsules do (its droop hangs down whatever the handle's turn, and an attack's crack straightens it); the staff, the
-//   shield and the bow keep their rest turn and move with their hand; the bowstring runs from the bow's tips to the
-//   pulling hand;
+//   shield keep their rest turn and move with their hand; the bow moves with its hand and bends as it is drawn (its arc's
+//   radius from 0.55 to 0.47 m, cut where the SDF cuts it); the bowstring runs from the bow's tips to the pulling hand,
+//   and the arrow between the hands while drawing is the string's mesh again, laid from hand to hand;
 // - a cloak hangs from the shoulders to its hem (`cloakHem`): each height of it moves between the two.
 // The motion the bake did not see is added where the SDF adds it: the ponytail and the long hair stream back, the
 // scarf's tail sways, the skirt waves, the cloak's hem sways and lifts.
 //
-// Not covered (left as the bake drew them at rest): the bow's bend as it is drawn (8 cm of 55 at full draw) and the
-// arrow line between the hands while drawing. Faces, hair streaks, belts, hems, the townsfolk's dress and the pencil
-// colours are the shading's (`entSurf`, from the material and the position), so every look has them.
+// Faces, hair streaks, belts, hems, the townsfolk's dress and the pencil colours are the shading's (`entSurf`, from the
+// material and the position), so every look has them.
 import { HUMANOID_POSE, HUMANOID_SURF, SKELETON } from '../vendor/gfx/archetypes/humanoid.js';
 import type { FigureRig } from './figure-pass';
 import { humanoidLookParts } from './humanoid-looks';
@@ -74,6 +74,7 @@ const PARTS = [
   'k3Cowl',
   'k3Bow',
   'k3String',
+  'k3Arrow',
   'k3Dagger',
   'k5Cap',
   'k5Strap',
@@ -232,7 +233,33 @@ vec3 placePart(int part, vec3 P0, inout vec3 n, inout vec3 o, float cord) {
     return hHandR + R * (P0 - O0);
   }
   if (part == P_k2Staff) return P0 + hHandR - O0;
-  if (part == P_k0Shield || part == P_k3Bow) return P0 + hHandL - O0;
+  if (part == P_k0Shield) return P0 + hHandL - O0;
+  if (part == P_k3Bow) {
+    // humanoid.js's bow: an arc through the hand in its y z plane, radius 0.55 at rest and 0.08 less at full draw,
+    // cut at 0.3 m behind the hand. Each vertex keeps its share of the arc's angle up to that cut and its offset from
+    // the arc, so the tips come in and the limbs curl as the SDF's do.
+    vec3 b = P0 - O0;
+    float bend = 0.55 - 0.08 * hDraw;
+    vec2 v = vec2(b.y, b.z + 0.55);
+    float a0 = atan(v.x, v.y);
+    float a1 = a0 * acos((bend - 0.3) / bend) / acos(0.25 / 0.55);
+    float c = cos(a1 - a0), s = sin(a1 - a0);
+    n.yz = vec2(n.y * c + n.z * s, n.z * c - n.y * s);
+    o.yz = vec2(o.y * c + o.z * s, o.z * c - o.y * s);
+    return hHandL + vec3(b.x, vec2(0.0, -bend) + (length(v) - 0.55 + bend) * vec2(sin(a1), cos(a1)));
+  }
+  if (part == P_k3Arrow) {
+    // humanoid.js's arrow while drawing (hDraw > 0.05): a capsule of 11 mm from the pulling hand to 18 cm past the bow
+    // hand. The string's mesh (7 mm, straight at rest from the bow's top tip to its low one) laid along it, or a point.
+    if (hDraw <= 0.05) return hHandR;
+    vec3 top0 = O0 + vec3(0.0, 0.49, -0.3);
+    float t = clamp((top0.y - P0.y) / 0.98, 0.0, 1.0);
+    vec3 tip = hHandL + normalize(hHandL - hHandR) * 0.18;
+    mat3 R = turnTo(vec3(0.0, -1.0, 0.0), normalize(tip - hHandR));
+    n = R * n;
+    o = R * o;
+    return mix(hHandR, tip, t) + R * (P0 - top0 + vec3(0.0, 0.98 * t, 0.0)) * (11.0 / 7.0);
+  }
   if (part == P_k3String) {
     // The string from the bow's tips, through the pulling hand while drawing (entMap's two capsules).
     vec3 top0 = O0 + vec3(0.0, 0.49, -0.3), low0 = O0 + vec3(0.0, -0.49, -0.3);
@@ -272,6 +299,8 @@ const looks = new Map<number, readonly number[]>();
 export const HUMANOID_RIG: FigureRig = {
   archetype: 'humanoid',
   parts: PARTS,
+  alias: { k3Arrow: 'k3String' },
+  keepLevel0: ['k3String'],
   vertexGlsl: VERTEX,
   fragmentGlsl: FRAGMENT,
   partsOf(extra: number, spare: number): readonly number[] | null {
@@ -290,7 +319,9 @@ export const HUMANOID_RIG: FigureRig = {
         cloak: Math.floor(bits / 131072),
       });
       // In part id order, so the runs of adjacent parts are found.
-      parts = Object.freeze(names.map((n) => id(n as Part)).sort((a, b) => a - b));
+      // The arrow goes with the string (the bake's look table has no arrow: it is the string's mesh again).
+      const all = names.includes('k3String') ? [...names, 'k3Arrow'] : names;
+      parts = Object.freeze(all.map((n) => id(n as Part)).sort((a, b) => a - b));
       if (parts.some((p) => p < 0)) throw new Error(`a humanoid look wears a part the rig lacks: ${names.join(' ')}`);
       looks.set(key, parts);
     }

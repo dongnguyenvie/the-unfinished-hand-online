@@ -10,6 +10,70 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
+
+The outline's distance without the extra half px, the bow's bend and arrow, the string's level 0 at level 1, and no
+inner line on a grazed step
+([decisions.md](decisions.md#baked-figure-meshes-far-lines-the-drawn-bow-grazing-steps-issue-338-2026-12-03)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158, ANGLE Metal, on mains power; other agents' sessions were open
+(load average 5 to 12 during the bench).
+
+### A crowd
+
+**Method:** as for the outline (below): `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>`,
+medians of 8 rounds of the mesh figures off and on in one page, one run each, run one after another.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------: |
+|         1 |                          0.854 |  0.883 |                      8.892 |  8.655 |          6 |
+|        10 |                          1.842 |  1.892 |                      9.212 |  8.615 |         10 |
+|        40 |                          2.238 |  2.250 |                      9.740 |  8.992 |         12 |
+
+The machine was busier than for the outline's section (both paths are slower). The meshes' entity pass is within 0.01 to
+0.05 ms of raymarched (the outline's section: 0.04 to 0.32 ms more) and the whole frame 0.24 to 0.75 ms less. The string
+at level 0 adds 18 vertices to level 1 (6569 vertices in all); the grazing test is one more fetch on a seed's step.
+
+### The compare
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --subset=full --only=<cases>` (SwiftShader, no bars changed). New
+cases: `range-<idle|walk|attack>-<k0|k1|k4|k6|sproutling|blotmastiff>-d<15.5|24|42>` (the default camera is 15.5 m,
+the zoom 7 to 42) and `pose-draw-k3-a<1|5>-d<8|15.5|24|42>` (the bow's shot, action 5, near full pull; the `attack`
+pose is a melee swing). Pictures (raymarched | before | after): `docs/playtest/runs/mesh-look/`.
+
+| Case                           | Before: IoU, ΔE | After: IoU, ΔE | Note                                              |
+| ------------------------------ | --------------: | -------------: | ------------------------------------------------- |
+| turn-k6-a2-d24                 |     0.959, 12.0 |     0.966, 3.91 | the line as dark as raymarched (`far-24m.jpg`)    |
+| range-idle-k0-d42              |     0.964, 12.0 |     0.954, 3.62 | (`far-42m.jpg`)                                   |
+| pose-draw-k3-a1-d8             |     0.970, 1.22 |     0.984, 3.56 | the bend and the arrow; the arrow's ink is the ΔE |
+| pose-draw-k3-a5-d8             |     0.974, 1.31 |     0.988, 1.33 | (`bow-8m.jpg`)                                    |
+| pose-draw-k3-a1-d15.5          |     0.972, 9.17 |     0.983, 5.53 |                                                   |
+| pose-draw-k3-a5-d15.5          |               – |     0.987, 1.44 | with the string's level 0                         |
+| pose-draw-k3-a5-d24            |               – |     0.966, 3.52 | 7.24 with level 1's sliver, 5.83 in a run before |
+| pose-walk-blotmastiff          |     0.990, 1.38 |     0.988, 1.09 | the 2 px mark is gone (`blotmastiff.jpg`)         |
+| turn-k0-a0-d8                  |     0.988, 1.31 |     0.986, 1.47 | no line under the chin (`k0-chin.jpg`)            |
+| pose-walk-k6-a1                |               – |     0.976, 1.12 |                                                   |
+| creature-bristlehog-a0-d8      |     0.984, 5.75 |     0.980, 5.51 | **no** (ΔE): shape, not tint (below)              |
+
+**The range** (54 cases, before the grazing test and the string's level 0; IoU, SSIM, ΔE):
+
+| Distance | Standing                        | Walking                                     | Attacking                          | Pass  |
+| -------- | ------------------------------- | ------------------------------------------- | ---------------------------------- | ----- |
+| 15.5 m   | ΔE 0.6 to 3.1, IoU 0.986 up     | ΔE 2.4 to 3.5; kits 0, 1, 6 6.1 to 6.8      | ΔE 0.7 to 2.4; blotmastiff 5.7     | 14/18 |
+| 24 m     | ΔE 2.1 to 6.2, IoU 0.966 to 0.979 | ΔE 2.0 to 6.0, IoU 0.949 to 0.983         | ΔE 2.4 to 6.0, IoU 0.942 to 0.979  | 7/18  |
+| 42 m     | ΔE 2.8 to 6.0, IoU 0.942 to 0.970 | ΔE 3.1 to 8.2, IoU 0.937 to 0.968         | ΔE 3.5 to 4.9, IoU 0.932 to 0.975  | 1/18  |
+
+At 24 and 42 m the misses are mostly IoU: the mask takes the shadow too, and on a figure 30 to 70 px high a fraction
+of a pixel along the edge is a few per cent of the area. Side by side (`far-24m.jpg`, `far-42m.jpg`) they look alike.
+Walking at 15.5 m, kits 0, 1 and 6 differ in the scarf's and sleeves' sway (the rig's approximations). A rerun of 13 of
+them with the grazing test and the string's level 0 moved ΔE by −1.0 to +0.6.
+
+**The bristlehog's body** (region ΔE 5.75): ink off on the mesh path, ΔE 4.65; shading off on both, 5.27. Over the
+pixels body red in both pictures the means are (214, 72, 54) and (213, 72, 54). The region is the raymarched picture's
+colour bin, and about 330 of its 4460 pixels are spike, line or background in the mesh's: the bake's spikes are jagged
+and a little off. These numbers are from before #375 (since merged into this base with main), which changes the bristlehog;
+its re-bake goes with that.
+
+
 ## A long straight run (2026-12-03)
 
 The owner, on a phone: running straight for about 30 s, the hero stops for a moment and runs on. Causes and fix:
