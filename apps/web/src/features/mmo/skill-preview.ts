@@ -46,6 +46,7 @@ const SHAPES: Record<string, (c: string) => string> = {
     `<path d="M24 32c-1-6 2-10 6-10s7 4 6 10z" fill="${c}"/>${arrow('M38 24h12', 'M45 19l6 5-6 5')}${foe(58, 24)}${hero()}`,
   rally: (c) =>
     `<path d="M20 38c-1-5 2-9 5-9s6 4 5 9zM42 38c-1-5 2-9 5-9s6 4 5 9z" fill="${c}"/>${arrow('M36 22V7', 'M31 12l5-6 5 6')}${hero(36, 33)}`,
+  tether: (c) => `<path d="M14 24C22 12 40 36 52 24" stroke="${c}" stroke-width="3"/>${hero()}${foe(52, 24)}`,
 };
 
 /** The picture of `behavior` in the pencil `color`; empty for a behaviour with none. */

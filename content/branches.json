@@ -95,6 +95,33 @@
     "id": "lead_lash",
     "class": "tamer",
     "basic": "lash",
-    "first": "whipcrack"
+    "first": "the_lead",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 2
+        }
+      },
+      {
+        "on_pet_hit": {
+          "amount": 2,
+          "icd": 0.2
+        }
+      },
+      {
+        "on_tether_hit": {
+          "amount": 12,
+          "icd": 0.4
+        }
+      }
+    ],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petMost",
+          "value": 1
+        }
+      }
+    ]
   }
 ]

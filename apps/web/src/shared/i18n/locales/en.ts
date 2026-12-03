@@ -1620,6 +1620,7 @@ export const en = {
   'skills.shape.zone': 'Leaves a zone',
   'skills.shape.dash': 'Rush forward',
   'skills.shape.leap': 'Leap to a point',
+  'skills.shape.tether': 'Hooked to a foe',
   'skills.shape.buff': 'Strengthens you',
   'skills.shape.heal': 'Healing',
   'skills.shape.barrier': 'Barrier',

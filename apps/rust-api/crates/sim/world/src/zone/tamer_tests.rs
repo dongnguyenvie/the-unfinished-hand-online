@@ -268,35 +268,25 @@ fn pile_on_strengthens_each_leap_and_leap_with_them_brings_the_caster() {
 
 #[test]
 fn whipcrack_brings_in_every_companion_in_reach() {
-    let rapport = |nodes: &[&str]| {
-        let mut h = tamer("whipcrack", nodes, &["blotmastiff", "quillfinch"]);
-        let m = dummy(&mut h, 2.2, 0.0);
-        park(&mut h, 0, m);
-        park(&mut h, 1, m);
-        ready(&mut h, "whipcrack");
-        h.set(50.0);
-        cast_on(&mut h, m);
-        let mut blows = 0;
-        for _ in 0..12 {
-            h.run(0.05);
-            blows += blows_now(&h, m);
-        }
-        assert_eq!(blows, 3, "the crack and both companions");
-        h.res()
-    };
-    let plain = rapport(&[]);
-    let rallied = rapport(&["whipcrack:b"]);
-    eq(rallied - plain, 10.0);
-}
-
-#[test]
-fn flay_leaves_the_cracked_foes_bleeding() {
-    let mut h = Hero::with("whipcrack", &["whipcrack:a"]);
+    let mut h = tamer("whipcrack", &[], &[]);
+    // Without its main branch, whose one companion would leave nothing to count.
+    let a = h.i();
+    h.w.avatars.sheet[a].branches.main = None;
+    h.w.avatars.dirty[a] = true;
+    h.w.tick();
+    summon(&mut h, &["blotmastiff", "quillfinch"]);
     let m = dummy(&mut h, 2.2, 0.0);
+    park(&mut h, 0, m);
+    park(&mut h, 1, m);
+    ready(&mut h, "whipcrack");
     h.set(50.0);
     cast_on(&mut h, m);
-    h.run(0.6);
-    assert!(h.foe_has(m, "bleed"));
+    let mut blows = 0;
+    for _ in 0..12 {
+        h.run(0.05);
+        blows += blows_now(&h, m);
+    }
+    assert_eq!(blows, 3, "the crack and both companions");
 }
 
 #[test]

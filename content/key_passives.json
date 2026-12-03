@@ -336,6 +336,70 @@
           "stat": "tandem",
           "value": 0.5
         }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherAlly",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplash",
+          "op": "set",
+          "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplashRange",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplashFoes",
+          "op": "set",
+          "value": 4
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherAlly",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplash",
+          "op": "set",
+          "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplashRange",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplashFoes",
+          "op": "set",
+          "value": 4
+        }
       }
     ]
   },

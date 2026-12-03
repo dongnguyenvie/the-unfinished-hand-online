@@ -765,6 +765,42 @@
     "icon": "star"
   },
   {
+    "id": "lash_grip",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "lash",
+          "key": "tetherGen",
+          "op": "add",
+          "value": 3
+        }
+      }
+    ],
+    "icon": "fist"
+  },
+  {
+    "id": "lash_reach",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "whipcrack",
+          "key": "heldMore",
+          "op": "add",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "spark"
+  },
+  {
     "id": "emberoath",
     "class": "warden",
     "branch": "cinder_oath",

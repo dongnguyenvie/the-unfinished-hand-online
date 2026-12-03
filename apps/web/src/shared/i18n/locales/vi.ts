@@ -1621,6 +1621,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.shape.zone': 'Để lại một vùng',
   'skills.shape.dash': 'Lướt tới',
   'skills.shape.leap': 'Nhảy tới điểm',
+  'skills.shape.tether': 'Móc dây vào kẻ địch',
   'skills.shape.buff': 'Cường hóa bản thân',
   'skills.shape.heal': 'Hồi máu',
   'skills.shape.barrier': 'Lá chắn',

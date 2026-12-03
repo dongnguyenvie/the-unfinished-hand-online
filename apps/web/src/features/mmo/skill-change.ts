@@ -143,6 +143,10 @@ const SECONDS = new Set([
   'waveStun',
   'lineDur',
   'tallyGrow',
+  'setOn',
+  'setOnEvery',
+  'tetherTurn',
+  'tetherKeepTurn',
 ]);
 const METRES = new Set([
   'allies',
@@ -165,6 +169,16 @@ const METRES = new Set([
   'quickAt',
   'haul',
   'tallySpill',
+  'tetherBreak',
+  'tetherPvpBreak',
+  'tetherSlack',
+  'tetherReach',
+  'tetherNear',
+  'tetherSplashRange',
+  'tetherGather',
+  'tetherOver',
+  'tetherPass',
+  'setOnPackRange',
 ]);
 const FLAGS = new Set([
   'follow',
@@ -185,6 +199,11 @@ const FLAGS = new Set([
   'explodePoisoned',
   'reel',
   'petFollow',
+  'tetherLeap',
+  'onTether',
+  'tetherAlly',
+  'tetherOneWay',
+  'setOnSnap',
 ]);
 
 export function paramUnit(key: string): ParamUnit {
