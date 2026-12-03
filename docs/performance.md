@@ -92,6 +92,111 @@ longer one drawn step was than its time asks.
 - A real phone: its GPU, its heat and its worker's speed. The page's throttle does not reach the worker.
 - Whether the live server is late: `game_ticks_dropped_total` on the game node counts it.
 
+## The mesh world as a production path (issue 338, 2026-12-03)
+
+The mesh terrain with the mesh props behind one switch, off by default
+([decisions](decisions.md#the-mesh-world-is-one-production-switch-off-by-default-issue-338-p4-2026-12-03)), against the raymarched world.
+**Machine:** GEEKOM, Ryzen 9 8945HS, Radeon 780M, Windows 11, Chrome 158 headed, ANGLE D3D11, 1600 x 900 at ratio 1. Nothing
+else was measured: not the M4, a phone or Graphics Auto. **Method:** `apps/web/tools/world-bench.mjs`. The numbers in this section
+were taken before one last change of two lines to the props' shading (a side turned from the sun); the pictures and the compare after it.
+
+### Frame time (`--time=6`, ms a whole frame, back to back, median of 6 rounds of 120 frames, the paths in turn in one page)
+
+Standing is as in play: held frames, which redraw about a quarter of the world. Running is 5.4 m/s, every frame whole. "Birches" is the densest
+forest found (about 200 props in view). The largest spread of a path's rounds was 0.5 ms (birches running at Low 1.6).
+
+| Place   | Graphics | Standing: raymarched | meshes |  diff | Running: raymarched | meshes |   diff |
+| ------- | -------- | -------------------: | -----: | ----: | ------------------: | -----: | -----: |
+| town    | High     |                 3.32 |   2.95 | -11 % |               10.15 |   6.78 |  -33 % |
+| forest  | High     |                 3.89 |   3.29 | -15 % |               12.09 |   6.47 |  -46 % |
+| birches | High     |                 4.12 |   3.95 |  -4 % |               14.83 |   8.99 |  -39 % |
+| dungeon | High     |                 3.19 |   3.21 |  +1 % |                7.13 |   6.33 |  -11 % |
+| town    | Low      |                 2.32 |   2.53 |  +9 % |                4.92 |   4.28 |  -13 % |
+| forest  | Low      |                 2.55 |   2.79 |  +9 % |                5.41 |   4.42 |  -18 % |
+| birches | Low      |                 2.67 |   3.18 | +19 % |                6.39 |   5.65 |  -12 % |
+| dungeon | Low      |                 2.30 |   2.60 | +13 % |                4.27 |   4.31 |   +1 % |
+
+**A miss: standing still at Low costs 0.2 to 0.5 ms more** (of 16.7 ms), the price of the geometry where the march had only
+a sixth of a small picture to do. A dungeon at Low gains nothing.
+
+The GPU's clock follows the load, so compare only within a row.
+
+### JS time and allocation
+
+CPU ms inside `render()` at 60 frames a second, High, median (p95):
+
+| Place   | Standing: raymarched |      meshes | Running: raymarched |      meshes |
+| ------- | -------------------: | ----------: | ------------------: | ----------: |
+| town    |          0.41 (1.00) | 0.54 (1.19) |         0.41 (0.67) | 0.49 (1.08) |
+| birches |          0.43 (0.83) | 0.67 (1.43) |         0.26 (0.53) | 0.60 (1.18) |
+| dungeon |          0.41 (0.82) | 0.47 (1.11) |         0.35 (0.72) | 0.41 (0.85) |
+
+V8's sampled allocations over 400 frames in the birches at Low: 1.6 to 1.7 kB a frame on the mesh path, 3.6 to 5.1 kB on the raymarched one. All of
+it is boxed numbers from code not optimized yet; no arrays or objects are made in a frame.
+
+### Cold start (`--cold=5`, a new browser profile a run, every shader salted; ms from the view's making, median, range)
+
+| Graphics | Path       | Programs linked | First frame | First frame on the screen |
+| -------- | ---------- | --------------: | ----------: | ------------------------: |
+| High     | raymarched |            3417 |        6108 |      9511 (9455 to 9613) |
+| High     | meshes     |            3112 |        5946 |      9138 (8655 to 9426) |
+| Low      | raymarched |            3434 |        6057 |      9459 (9411 to 9962) |
+| Low      | meshes     |            3107 |        5589 |      8690 (8660 to 8754) |
+
+The mesh path is 0.4 to 0.8 s sooner, and no run of it was slower than the raymarched median. An earlier batch of three runs with other work on the
+machine was mixed (the meshes up to 3 s later), so run this on a quiet one. Of the first frame, one at a time: `mesh:ground` 0.54 s, `mesh:sky` 0.18 s, `props:map` 1.92 s (nearly all of it
+the 34 kinds' materials), against `world:high:shade` 3.1 to 3.5 s; the first humanoid's 3 s is in both.
+
+**Late meshes:** with `props.bin` held back for 12 s the raymarched world drew first; the off-screen draw took 3.3 s behind the zone's screen,
+and the next frame 17 ms. A missing file, a broken one and a shader that does not compile each ended in the raymarched world.
+
+### Download
+
+Only with the switch on: `props.bin` 393 kB (already deflated) and two chunks of code, 56 kB (20 kB gzip). Graphics memory: the sun's shadow map is two textures,
+32 MB at High and 8 MB at Low. With the switch off nothing of it is fetched.
+
+### In the real game (local stack, release servers, headed)
+
+`pnpm e2e zone-change` with `E2E_MESHWORLD=1` and `0`: both pass. Six zone changes took 58 ms to 1.9 s with the meshes and
+60 ms to 1.8 s without. No program of the world was first drawn in play, and no frame passed 50 ms in the 15 s spent in each zone.
+`pnpm perf:bench` (1440 x 900, 20 s a scene, not the usual 60), raymarched to meshes: every window 60 fps, no
+regression past the thresholds.
+
+| Graphics | Scene | frame p99 ms  | GPU busy % | Chrome CPU % of a core |
+| -------- | ----- | ------------- | ---------- | ---------------------- |
+| low      | town  | 17.49 → 18.04 | 71 → 54    | 40 → 46                |
+| low      | field | 17.65 → 18.18 | 70 → 60    | 36 → 43                |
+| low      | boss  | 18.25 → 17.95 | 71 → 70    | 57 → 61                |
+| high     | town  | 17.50 → 17.72 | 71 → 71    | 33 → 35                |
+| high     | field | 17.83 → 17.63 | 71 → 71    | 37 → 39                |
+| high     | boss  | 20.23 → 18.12 | 80 → 71    | 59 → 60                |
+
+The GPU lowers its clock until it is about 70 % busy, so an equal share can hide a gain. Chrome's CPU goes up by 2 to 7 % of a core: more draw calls.
+
+### Picture
+
+Old | new at day and night, High and Low: `docs/playtest/runs/mesh-world/`. `pnpm compare:mesh --only=view --path=terrain` (SwiftShader, 5/5 pass),
+terrain and props against the raymarched picture, with P4b's numbers before this change:
+
+| View    | SSIM before |   now | FLIP before |   now | ΔE before |  now |
+| ------- | ----------: | ----: | ----------: | ----: | --------: | ---: |
+| town    |       0.968 | 0.983 |       0.022 | 0.015 |      0.26 | 0.13 |
+| field   |       0.981 | 0.990 |       0.014 | 0.010 |      0.09 | 0.05 |
+| boss    |       0.962 | 0.982 |       0.025 | 0.016 |      0.58 | 0.25 |
+| crowd   |       0.967 | 0.984 |       0.023 | 0.014 |      0.31 | 0.15 |
+| dungeon |       0.970 | 0.976 |       0.019 | 0.016 |      0.33 | 0.35 |
+
+The full `--only=props` run crashed its tab after 10 of 20 cases on Windows (SwiftShader, about 320 s in). A run of 11 of them finished; the
+view itself does not leak (48 changes of path, the same count of GL objects and the same heap).
+
+**What still differs:**
+
+- A prop's shape is the nearest of three baked seeds, so a tree's or a rock's outline is a little another one.
+- A house and the windmill's sails are whole. The march cuts a prop off at its 4 m cell.
+- The ground reaches the horizon. The march runs out of steps on a long slope and leaves blank paper, more so at Low.
+- Shadow edges are the map's: 12 cm a texel at High, 24 cm at Low. A shaded side of foliage seen from very near is a little mottled at Low.
+- The shadows of the sails, flames and swaying crowns stand still.
+
 ## The own hero: rolls and running (2026-12-02)
 
 The owner: the roll on Space rubber-bands, worse the more it is pressed, and running fast stutters. Causes and fixes:

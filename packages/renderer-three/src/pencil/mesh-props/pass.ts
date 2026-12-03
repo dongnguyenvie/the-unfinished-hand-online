@@ -246,7 +246,12 @@ void main() {
   if (!faded) {
 #if SHADOW_MAP
     // Out from the surface by more than the casters are thickened (shadow-map.ts GROW) and their coarser level strays.
-    sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + N * (0.1 + uShTexel), N, uShTexel, vec2(0.15, 0.45), 11.0);
+    vec3 ng = normalize(vNormal);
+    vec3 Ng = vec3(back * ng.xz, ng.y).xzy;
+    sh = mapShadow(uShadowMap, uShO, uShX, uShY, uShZ, p + Ng * (0.1 + uShTexel), Ng, uShTexel, vec2(0.15, 0.45), 11.0);
+    // A side turned from the sun is dark whatever the map's texels make of it. Not from side-on: the march set out 8 cm
+    // off the surface, which kept a round crown lit to about 15 degrees past it.
+    sh = min(sh, saturate(8.0 * dot(Ng, uSunDir) + 2.4));
 #else
     sh = groundShadow(p + N * 0.08, uSunDir);
 #endif

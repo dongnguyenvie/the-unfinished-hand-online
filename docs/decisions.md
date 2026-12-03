@@ -1,5 +1,41 @@
 # Decisions
 
+## The mesh world is one production switch, off by default (issue 338, P4, 2026-12-03)
+
+The mesh terrain (P4a) and the baked props (P4b) as a graphics path the game can ship: the owner turns it on after seeing
+the pictures and the numbers ([performance](performance.md#the-mesh-world-as-a-production-path-issue-338-2026-12-03)).
+
+- **One switch for both.** `MESH_WORLD` in `apps/web/src/features/mmo/mesh-world.ts` (false) is the default;
+  `?meshworld=1` or `0` sets it for a device and is kept there (`mmo.mesh_world`), so it can be tried on the live site.
+  The renderer's side is `pencil/mesh-world.ts` (`PencilViewOptions.meshWorld`). The terrain alone and the props alone stay
+  debug flags (`__debug.meshTerrain`, `?meshProps`): both are slower than either whole path.
+- **The loading screen hides the cost.** With the switch on, the raymarched world's program is not made. The first frame
+  waits for the mesh programs and the props' file, and draws with them, so their first draws are where the raymarched
+  world's were. When the file or a program fails, or the file takes longer than 8 s, the raymarched program is compiled after all and
+  the world draws as today. Meshes that come after the first frame (`late`) draw their programs once off screen, and take over, at the next
+  zone's loading screen, never in play.
+- **One file of every prop, `props.bin`** (393 kB, `pnpm bake:props --ship=1`, committed in `assets/models`), instead
+  of a `.glb` a kind. A zone's own kinds would save little (a forest is most of it) and cost a request a kind. It is deflated with its bytes grouped by meaning, as small as
+  meshopt's codec makes it, and the browser inflates it: no decoder and no three.js to ship. The bake still writes `.glb`
+  files for a look in other tools. Both passes' code is a chunk of its own, loaded only with the switch on.
+- **The bake gives a triangle one material** (`tools/bake/prop-mesh.mjs`). Before, a vertex had the SDF's, and a wall
+  next to a roof was painted as roof in half its triangles. Now the vertices are put on the edges (least squares over the tangent planes around them), each
+  triangle takes the material at its middle, borders are doubled vertices that the simplifier keeps, and a corner takes the
+  normal of its own face. The simplifier also weighs the ambient term, or a chimney's dark foot spread over the whole roof.
+  Shingles, bark and windows were always painted per pixel (`mat_*`); they looked flat only where the material was wrong.
+- **What moved, moves in the vertex shader:** the sails, the flames, the reeds, the orb and the shard (`propMove`), by
+  the SDFs' own formulas. No kind was too dear. Their shadows stand at rest.
+- **A mesh is as thick as the march drew it.** The march stops at 0.0016 t + 3 mm from the surface, which is most of a
+  far reed, so the vertex shader pushes each vertex out by that.
+- **Figures' shadows are spheres in the ground's shader again**, the world pass' own loop. P4a's second shadow layer had stair edges
+  and cost a map, a pass and a program. The sun's layer is read with a grain fixed in the world, half a texel wide, so an edge is as rough as a pencil's.
+- **Held frames work on the mesh path.** They did not with mesh props, so standing still would have cost three times as
+  much as today. Depth is cleared to 0, which nothing passes, and to 1 in the dirty tiles; the ground's shader skips the other tiles. The patches and the
+  props are culled to the part of the view that is drawn.
+- **A flush between the ground and the props, on D3D11 only.** With the ground culled to a dozen patches, the 780M's
+  driver took 10 ms more for the props drawn right behind it (15.4 against 5.7 ms a frame in town). The cause is inside
+  the driver and not known; a flush keeps the draws apart. Elsewhere it would split a render pass, so it is not done.
+
 ## A run stopped when the clock corrected itself (2026-12-03)
 
 The owner, on a phone: after about 30 s of running straight the hero stops for a moment, like a jerk, and runs on. They
