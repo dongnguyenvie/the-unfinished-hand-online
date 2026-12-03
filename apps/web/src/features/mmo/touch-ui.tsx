@@ -206,13 +206,15 @@ function Round({
 /** Attack with the next-target and evade buttons, and the Talk / Use button while the prompt shows (client.md §9.5). */
 export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
   const prompt = q?.prompt.value ?? null;
+  // Loaded waves (branch-fx.ts) are thrown by Attack.
+  const loads = hud.count[0]?.value ?? -1;
   return (
     <>
       <Round
         cls="slot act"
         label={TEXT.attack}
         id="touch-attack"
-        svg={ICONS.attack}
+        svg={loads > 0 ? `${ICONS.attack}<span class="count">${loads}</span>` : ICONS.attack}
         when="down"
         run={() => zone()?.attack()}
       />
