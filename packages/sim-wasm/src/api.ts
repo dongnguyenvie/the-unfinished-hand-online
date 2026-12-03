@@ -25,9 +25,11 @@ export const ZONE_QUEST_WORDS = 4;
  *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
  *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
  *  nemeses (`ZONE_OWNER.NEMESES`, two words each), then the ink flood (`ZONE_OWNER.FLOOD*`),
- *  then the tally (`ZONE_OWNER.TALLY`). */
+ *  then the tally (`ZONE_OWNER.TALLY`), then the openings (`ZONE_OWNER.OPENINGS`). */
 export const ZONE_OWNER_WORDS =
-  16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6 + 1 + 10;
+  16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6 + 1 + 10 + 1 + 8;
+/** Open foes the owner is told of at most (`openings::SEEN`, mmo.md §15.16). */
+export const OPENINGS_SEEN = 8;
 /** Entries of the tally (mmo.md §15.14): what we wrote on foes, then what others wrote on us. */
 export const TALLY_SLOTS = 6;
 export const TALLIES_ON = 4;
@@ -156,6 +158,9 @@ export const ZONE_OWNER = {
    *  1 + i`, one on us at `TALLY + 1 + TALLY_SLOTS + i`: `wire id | count << 16 | kind bits << 24 |
    *  fading << 31`; the id is the foe's, or the writer's of an entry on us. */
   TALLY: 165,
+  /** The openings: `foes | loaded shot << 8`, then at `OPENINGS + 1 + i` the wire id of a foe whose
+   *  opening we could take now. */
+  OPENINGS: 176,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */

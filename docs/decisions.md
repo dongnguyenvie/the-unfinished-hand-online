@@ -11,6 +11,34 @@ Part of issue 403 ([mmo.md §15.17](specs/mmo.md)).
 - **The time left closed in is the resource over the drain.** It counts no regeneration, so it errs on the short side.
 - **The great beast is drawn at its base `greatSize`**, from the content, as the flag says only that it is one.
 
+## Openings on the screen (2026-12-04)
+
+Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).
+
+- **A returning missile needed one event.** Avatar missiles are drawn from the cast alone, and a client cannot work out
+  when one turns, where it is then or where the caster stood: forks and a caster's own standing decide that. The server
+  says it once a turn, 22 bytes.
+- **The way back is a plain arrow.** The Bristlehog's quill, flown backwards, read at a glance as pointing the wrong way.
+- **The mark stands on the foe, not on the ground,** where the target ring, the rank rings and the telegraphs already lie.
+- **The signs hang beside the plate on a desktop and sit on the bar on a touch page:** upright there is no room beside
+  it, and under it is the quest tracker.
+- **Where a waiting missile lies is not drawn.** The server tells only the turn.
+
+## Class branches, the Warden's mechanics as drawn (2026-12-04)
+
+Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.
+
+- **One effect program still.** Seven shapes join its switch, as every effect does: a program of its own for each would cost older iPhones the GPU
+  memory issue 398 was about.
+- **A tally stands beside the head, not over it.** Damage numbers rise over it, and a player has a name plate there.
+- **The writer of Debt on you is marked in the world, the count is also in the HUD.** The mark says whom to run from; the list works when the writer is
+  off the screen. On a phone the list has no strokes: with them a name did not fit beside the target's plate.
+- **Whose line it is, is the client's guess.** The wire names the owner, not whether they can hurt the hero. Duel, PK state, the colour of the name and
+  who struck the hero lately decide it. Wrong at worst for the first blow.
+- **What a blow or a payout was worth is read from the events and the owner message**, so the wire has nothing new.
+- **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
+  yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
+
 ## Class branches, companion orders (2026-12-04)
 
 Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.

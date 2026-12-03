@@ -83,6 +83,7 @@ import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
 import { ResourceBar } from './resource-bar';
+import { OpeningSigns } from './opening-signs';
 import { ResourceFx } from './resource-fx';
 import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
@@ -90,6 +91,7 @@ import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
+import { BranchFx } from './branch-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -167,7 +169,11 @@ const ZFLAG_HELD = 1 << 13;
 const ZFLAG_EXPIRING = ZFLAG_GUARD;
 const ZFLAG_PERSONAL = 1 << 10;
 const ZFLAG_PARTY = 1 << 8;
+/** `zflags::RED_NAME`. */
+const ZFLAG_RED_NAME = 1 << 5;
 const ZFLAG_AGGRESSOR = 1 << 6;
+/** No avatar slot. */
+const NO_AVATAR = 0xffff;
 const ZFLAG_SAFE = 1 << 7;
 /** `PkMode::FreeKill`: anyone outside the party is fair game (mmo.md §15.1). */
 const PK_FREE_KILL = 4;
@@ -211,6 +217,13 @@ const ZEV_TYPING = 47;
 const ZEV_RECALL = 48;
 /** Our hero stands still in a dungeon door (`zones::door_wait`): `flags` 1 it goes in after `value` ms, 0 cancelled. */
 const ZEV_DOOR_WAIT = 49;
+/** A mark of an avatar lies on the ground, or is gone (`placed`, branch-fx.ts). */
+const ZEV_PLACED = 50;
+/** A returning missile turned (`ZoneEventKind::TurnedBack`): from the event's place to `a, b` in `value` ms. */
+const ZEV_TURNED_BACK = 52;
+/** The half length of the drawn missile on its way back (m), and its height over the ground, an event's own. */
+const BACK_HALF = 0.65;
+const BACK_UP = 1.1;
 
 /**
  * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
@@ -501,6 +514,10 @@ export interface ZoneDebugHooks {
   entities(): DebugEntity[];
   tick(): number;
   targetSlot(): number;
+  /** Plays zone events as if the server had sent them (`__debug.zoneEvents`): `ZONE_EVENT_WORDS` words each. */
+  events(words: Uint32Array, count: number): void;
+  /** Draws a tally without the server (`__debug.tally`): the words after `ZONE_OWNER.TALLY`; null gives it back. */
+  tally(words: Uint32Array | null): void;
   /**
    * Draws `n` extra figures walking around (x, z), client only: avatars of every class with tamer pets beside
    * every third one; `geared` dresses the avatars in the hero's worn gear. A render-performance tool
@@ -608,6 +625,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const entityToSlot = new Map<PencilEntity, number>();
   // Debug-kit figures (`crowd()`): only a VITE_DEBUG_TOOLS build ever fills it.
   const debugCrowd: PencilEntity[] = [];
+  let fakeTally: Uint32Array | null = null;
+  let lastOwner: Uint32Array | null = null;
   let crowdX = 0;
   let crowdZ = 0;
   // Debug kit (`pinHour()`): a fixed hour of the day, or -1 for the world clock.
@@ -682,7 +701,28 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
   const resourceBar = new ResourceBar(opts.heroClass, contentText);
   const resourceFx = new ResourceFx(opts.heroClass);
-  view.heldMarks = resourceFx;
+  const branchFx = new BranchFx({
+    view,
+    slots,
+    enemy: (slot) => {
+      const at = rivals.indexOf(slot);
+      if (at < 0) return false;
+      // Orange and red names hurt whoever is in the open, in Peace too.
+      const named = ((rivals.flags[at] as number) & (ZFLAG_AGGRESSOR | ZFLAG_RED_NAME)) !== 0;
+      return (named && ((rivals.flags[at] as number) & ZFLAG_SAFE) === 0) || (inPk() && hostile(at));
+    },
+    name: (slot) => slotNames[slot] ?? '',
+    collected: (x, y, z, n) =>
+      plates.float(null, x, y, z, t('zone.float.collected', { n }), n >= 5 ? 'crit debt' : 'debt'),
+    cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+  });
+  const openings = new OpeningSigns(view, slots, {
+    draw: (fx, hero, time) => {
+      resourceFx.draw(fx, hero, time);
+      branchFx.draw(hero, time);
+    },
+  });
+  view.heldMarks = openings;
   const petsSeen = new PetSightings(slots, slotValues);
   view.fx.casts.companions = petsSeen.collect;
   const rammer: PencilEntity[] = [];
@@ -919,6 +959,19 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       maxHp,
     );
     resourceFx.build(economy.tree.peek(), economy.worn.peek());
+    branchFx.own(ownId);
+    let words = w;
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1') lastOwner = w;
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1' && fakeTally) {
+      words = w.slice();
+      words.set(fakeTally, ZONE_OWNER.TALLY);
+    }
+    branchFx.owner(
+      words,
+      maxHp,
+      bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0),
+      bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 0),
+    );
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -928,8 +981,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
     for (let i = 0; i < 6; i++) {
       const sk = w[ZONE_OWNER.BAR + i * 2] ?? 0xffff;
+      const readyOn = w[ZONE_OWNER.BAR + i * 2 + 1] ?? 0;
+      // A skill that collected enough is back at once (`cashBack`): its slot says so, as for a proc.
+      if (barSkills[i] === sk && (barReady[i] as number) > currentTick + serverTickHz && readyOn <= currentTick) {
+        if ((story.SKILLS[sk]?.params['cashBack'] ?? 0) > 0) {
+          procUntil[i] = scene.time + PROC_S;
+          sound.branch('debt:back', 0, 0, true, 0);
+        }
+      }
       barSkills[i] = sk === 0xffff ? -1 : sk;
-      barReady[i] = w[ZONE_OWNER.BAR + i * 2 + 1] ?? 0;
+      barReady[i] = readyOn;
     }
     barReady[6] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
     barReady[7] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
@@ -941,6 +1002,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       opts.pets.stance.peek() === PET_STANCE.close && fanPerSecond > 0 ? Math.ceil(res / fanPerSecond) : 0;
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
+    openings.owner(w);
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
@@ -963,6 +1025,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
         impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
+        branchFx.struck(
+          (flags & EFLAG_FROM_MONSTER) !== 0 ? NO_AVATAR : actor,
+          other,
+          a,
+          (flags & EFLAG_DOT) !== 0,
+          value,
+          b,
+        );
         if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
         const ent = slots[other];
         if (ent) ent.flash = 1;
@@ -1066,14 +1136,23 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.ax = a;
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
+          branchFx.cast(castFx, value);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
+      } else if (kind === ZEV_PLACED) {
+        branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
+      } else if (kind === ZEV_BLAST && branchFx.blast(actor, x, z, a, value)) {
+        // A shove or a wave: drawn whole by branch-fx.ts.
       } else if (kind === ZEV_BLAST) {
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
+      } else if (kind === ZEV_TURNED_BACK) {
+        // Drawn as an arrow that points the way it flies and is gone as it arrives.
+        const to = view.world.surface(a, b) + BACK_UP;
+        view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
@@ -2271,6 +2350,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     slotTags();
 
     // Update HUD clock and cooldowns (zero allocation).
+    // The large waves the next swings throw, on the Attack slot.
+    (hud.count[0] as (typeof hud.count)[number]).value = branchFx.loaded();
     const hName = hourName(scene.hour);
     hud.clock.value = HOUR_TEXT[hName] ?? hName;
     for (let i = 0; i < SLOT_COUNT; i++) {
@@ -2589,6 +2670,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       entities,
       tick: () => currentTick,
       targetSlot: () => targetSlot,
+      events: (words, count) => onZoneEvents(words, count),
+      tally: (words) => {
+        fakeTally = words;
+        // The server sends an owner frame only when something changed.
+        if (lastOwner) onZoneOwner(lastOwner);
+      },
       crowd: (n, x, z, geared) => {
         debugCrowd.length = 0;
         crowdX = x;
@@ -2641,6 +2728,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         npcs: entities().filter((e) => e.kind === 'npc'),
         drops: entities().filter((e) => e.kind === 'drop'),
         walk: walk.debugState(),
+        openings: openings.marked(),
+        loadedShot: hud.resLoaded.peek(),
       }),
     };
   };
@@ -2693,6 +2782,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       infoReqGen.fill(-1);
       ownId = 0;
       resourceFx.reset();
+      branchFx.reset();
+      openings.reset();
       targetSlot = -1;
       lostTold = false;
       fresh = true;

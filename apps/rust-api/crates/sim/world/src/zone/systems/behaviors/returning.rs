@@ -12,7 +12,7 @@ use rb_sim_math::{len2, sqrt};
 use super::{EPSILON, MonsterSet, PET_WORDS, SHOT_STEP, Shot, blocked};
 use crate::zone::systems::footwork;
 use crate::zone::systems::skills::CastCtx;
-use crate::zone::world::ZoneWorld;
+use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// The longest a missile flies back, in seconds.
 const HOME_MAX_S: f32 = 4.0;
@@ -42,7 +42,7 @@ pub(super) fn leaves(w: &ZoneWorld, ctx: &CastCtx, shot: &mut Shot) {
 }
 
 /// Before a tick of flight. `Some(keep)`: the missile does not fly this tick.
-pub(super) fn before(w: &ZoneWorld, shot: &mut Shot) -> Option<bool> {
+pub(super) fn before(w: &mut ZoneWorld, shot: &mut Shot) -> Option<bool> {
     if shot.back.turn <= 0.0 {
         return None;
     }
@@ -90,6 +90,14 @@ pub(super) fn before(w: &ZoneWorld, shot: &mut Shot) -> Option<bool> {
         + (ctx.val(k.return_per_s) * waited)
             .min(ctx.val(k.return_max))
             .max(0.0);
+    // Nothing else tells a client that it turned, or where to.
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::TurnedBack, ctx.owner, ctx.skill.0)
+            .flags(ctx.element as u8)
+            .at(shot.x, shot.z)
+            .ab(mv.x, mv.z)
+            .value((shot.left * 1000.0).round() as u32),
+    );
     // A new way: what it met going out it may meet again.
     shot.hit = MonsterSet::EMPTY;
     shot.hit_av = 0;

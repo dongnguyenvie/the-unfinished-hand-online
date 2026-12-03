@@ -106,9 +106,9 @@ const _: () = assert!(
 /// openings block at the end of that section; soldier formations: a byte after the slots of the
 /// `PETS` owner section; companion orders: the pack's stance in bits 2-3 of that section's order byte,
 /// `zflags::GREAT` on a companion, `ProgressAction::SetRoster` and three bytes at the end of
-/// `OwnerGear`'s progress section; the companions on the HUD: `pet_bits` in bits 4-6 of the `PETS`
-/// order byte, no layout change).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0025;
+/// `OwnerGear`'s progress section; returning missiles: event kind 52; the companions on the HUD:
+/// `pet_bits` in bits 4-6 of the `PETS` order byte, no layout change).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0026;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

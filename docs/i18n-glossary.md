@@ -94,6 +94,7 @@ Capitalize a status name where a line means the status.
 | Chill, Chilled          | Nhiễm Lạnh                          |
 | Burn / Bleed / Poison   | Thiêu Đốt / Chảy Máu / Trúng Độc    |
 | Vulnerable              | Sơ Hở                               |
+| Opening (the Needle's)  | Lộ Điểm Yếu                         |
 | Barrier                 | lá chắn                             |
 | Ambush                  | Phục Kích                           |
 | Haste                   | Thần Tốc                            |
