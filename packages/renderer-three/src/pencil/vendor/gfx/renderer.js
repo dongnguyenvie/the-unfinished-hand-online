@@ -482,16 +482,12 @@ export class Renderer {
         this.later = true;
         if (!this.sparing) for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
         const effects = this.fxPass.programs();
-        // brushwild-online: on ANGLE D3D11 a program's first draw compiles again for the GPU, 0.6 s for one effect program
-        // of every shape and up to 0.15 s for a page of them (docs/performance.md): warmNext() draws each ahead.
         if (this.heavyFirstDraws) {
           const into = () => this.bindForEffect();
-          for (const p of effects) {
-            p.warmInto = into;
-            this.warmExtra.push(p);
-          }
+          for (const p of effects) p.warmInto = into;
         }
       }
+      if (this.later && this.heavyFirstDraws) this.warmEffect();
       if (this.sparing && this.later && !this.wantedDone) this.compileNext();
       if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
       return true;
@@ -694,6 +690,17 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
     return true;
+  }
+
+  /**
+   * brushwild-online: on ANGLE D3D11 a program's first draw compiles again for the GPU, up to 0.15 s for a page of the
+   * effects (0.6 s for one program of every shape, docs/performance.md): so each is drawn off screen once in the first
+   * frame that finds it linked, not at the first cast of one of its shapes. One a frame; allocates nothing. Not in
+   * warmNext()'s list: the loading screen takes a frame of about 0.6 s for each of those, and does not wait for effects.
+   */
+  warmEffect() {
+    const list = this.fxPass.list;
+    for (let i = 0; i < list.length; i++) if (this.warmProgram(list[i])) return;
   }
 
   /** brushwild-online: what an effect program draws into, for its warm-up: the entity target's colour, no texture read. */
