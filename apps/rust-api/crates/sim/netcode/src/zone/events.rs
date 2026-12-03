@@ -4,6 +4,7 @@
 //! as wire ids (`NO_WIRE` for none) where the kind names an entity, and `x, z` zone-local at
 //! 1/16 unit.
 
+use rb_sim_world::zone::systems::tether::end_kind;
 use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags};
 
 use crate::error::{DecodeError, EncodeError};
@@ -256,6 +257,16 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         K::PetOrder => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
+        }
+        // `other` is what `value` says the far end is (`tether`). Everybody near the holder sees it.
+        K::Tether => {
+            w.actor = avatar(e.actor);
+            w.other = match (e.value >> 21 & 3) as u8 {
+                end_kind::MONSTER => monster(e.other),
+                end_kind::AVATAR => avatar(e.other),
+                _ => pet(frame, e.other),
+            };
+            Scope::Near(e.x - o[0], e.z - o[1])
         }
     };
     (w, scope)

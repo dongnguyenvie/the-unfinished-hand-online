@@ -13,6 +13,54 @@ Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).
   it, and under it is the quest tracker.
 - **Where a waiting missile lies is not drawn.** The server tells only the turn.
 
+## Class branches, the Warden's mechanics as drawn (2026-12-04)
+
+Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.
+
+- **One effect program still.** Seven shapes join its switch, as every effect does: a program of its own for each would cost older iPhones the GPU
+  memory issue 398 was about.
+- **A tally stands beside the head, not over it.** Damage numbers rise over it, and a player has a name plate there.
+- **The writer of Debt on you is marked in the world, the count is also in the HUD.** The mark says whom to run from; the list works when the writer is
+  off the screen. On a phone the list has no strokes: with them a name did not fit beside the target's plate.
+- **Whose line it is, is the client's guess.** The wire names the owner, not whether they can hurt the hero. Duel, PK state, the colour of the name and
+  who struck the hero lately decide it. Wrong at worst for the first blow.
+- **What a blow or a payout was worth is read from the events and the owner message**, so the wire has nothing new.
+- **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
+  yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
+
+## Class branches, companion orders (2026-12-04)
+
+Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.
+
+- **"Closed in, build none" covers everything a cast or a hit generates**, the Lash's own included. Else a Lash every 0.5 s fills
+  more than the drain takes and the pack never has to go out. Regeneration, triggers and tonics still work.
+- **The one life bar is the sum of the companions' lives.** A sweep is as bad as before and a single blow three times less so,
+  which is the design's weakness read plainly.
+- **Nothing shortens the wait** of a fallen pack or of the beast that took a blow, not Redraw nor Crowded Margin's revive: else the
+  key passive would cost nothing.
+- **Only a blow is taken by the beast.** A burn or a bleed that kills still kills.
+- **"Only Tandem blows give Rapport" is the rule itself** (`on_tandem`), not parameters set to 0 on every generating skill.
+- **A branch may carry effects.** "The Mastiff is the only companion" holds from level 15, and no skill or passive of the branch
+  is sure to be learned then.
+- **The Wide Net is cast around the foe a companion takes**, not around the companion, which may still be on its way.
+- **The great beast is as wide as its row says** and counts as one companion: filling the slots is that nothing else fits.
+- **Left out:** a Lash that is shorter and faster beside the beast; Tandem against players (there is
+  none, so a Great Beast fighting players gets no Rapport).
+
+## Tethers (2026-12-04)
+
+Part of issue 403, mechanic P7 ([mmo.md §15.14](specs/mmo.md)). No shipped skill uses it.
+
+- **A turned foe also walks to its neighbour and drops its swing.** `mirage` alone redirects only an attack the monster starts at
+  its own target: in a 3 s turn, on a 2.4 s cooldown or out of reach of the holder, it often struck nobody. The Cyborg's
+  Hallucination is unchanged. Specials are not redirected.
+- **A dragged line is as long as the foe was away when hooked** (3 m at least), so a hook yanks nothing: walking away drags.
+- **A Stonehide foe counts as a boss does:** it is not moved and deals `tetherLess` less.
+- **Resource for lashing the held foe is a resource rule** (`on_tether_hit`), not a parameter of the line, so a borrowed skill gives
+  a second branch none of it.
+- **A shared blow is split once**, after the struck end's defences; the other end takes its part as it is.
+- **No client work and no perf compare:** the netcode change is the scope of one new event that no content raises yet.
+
 ## Class branches, footwork and openings (2026-12-04)
 
 Part of issue 403, the server half of mechanic P5 without casting on the run ([mmo.md §15.16](specs/mmo.md)). Nothing shipped

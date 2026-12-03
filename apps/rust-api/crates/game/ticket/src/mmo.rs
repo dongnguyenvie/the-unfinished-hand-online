@@ -913,6 +913,12 @@ pub struct PetsDto {
     pub order: u8,
     /// Per `content/pets.json` key.
     pub bonds: BTreeMap<String, BondDto>,
+    /// The roster of the Sketch button, `content/pets.json` keys (empty: an empty entry).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<String>,
+    /// Seconds until a companion may be drawn again (the pack down, or the beast gone).
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub gone_s: f32,
 }
 
 /// The story companion (`characters.companion`, §13.10) beside its gear, which is `items` rows.
@@ -928,6 +934,10 @@ pub struct CompanionDto {
     pub down_s: f32,
     /// Its life fraction; 0 is full.
     pub hp: f32,
+}
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
 }
 
 fn is_zero_u8(v: &u8) -> bool {

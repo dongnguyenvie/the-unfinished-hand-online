@@ -112,6 +112,7 @@ body.titled #ui { opacity: 0; visibility: hidden; transition: opacity 0.6s ease,
 .slot .cool { position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: repeating-linear-gradient(118deg, rgba(98, 60, 30, 0.6) 0 1.6px, rgba(241, 235, 220, 0.75) 1.6px 4.2px);
   -webkit-mask: conic-gradient(#000 var(--left, 0%), transparent 0); mask: conic-gradient(#000 var(--left, 0%), transparent 0); }
+.slot.s0 .count, body.touch .slot.act .count, body.touch .slot.s0 .count { right: -5px; top: -7px; bottom: auto; min-width: 22px; border: 1.6px solid var(--pen); border-radius: 50%; background: #f7c069; font-weight: 700; line-height: 20px; text-align: center; }
 .slot.locked svg, .slot.empty svg { opacity: 0.25; filter: grayscale(1); }
 .slot.dry svg { opacity: 0.45; }
 .sep { width: 1px; margin: 4px 3px; border-left: 1.4px dashed var(--faint); }
@@ -168,6 +169,9 @@ body.titled #ui { opacity: 0; visibility: hidden; transition: opacity 0.6s ease,
 .fl.far { color: #b4b0a6; }
 .fl.crit { font-weight: 700; -webkit-text-stroke-width: 1px; }
 /* The story companion's blows, in the gold of his trim: smaller than the hero's (issue 294). */
+/* Debt collected (branch-fx.ts). */
+.fl.debt { color: #d64632; font-size: 24px; }
+.fl.crit.debt { color: #d64632; }
 .fl.ally { color: #d6aa3c; font-size: 22px; -webkit-text-stroke-width: 2.6px; }
 .fl.ally.crit { color: #d6aa3c; font-size: 28px; -webkit-text-stroke-width: 1px; }
 /* The kick adds to the transform that places the number; a browser that cannot add shows the size alone. */

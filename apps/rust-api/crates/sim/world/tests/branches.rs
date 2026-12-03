@@ -86,6 +86,7 @@ fn branch_the_warden(db: &mut ContentDb) {
             basic: id(basic),
             first: id(first),
             resource_rules: (key == "cinder").then(|| vec![ResourceRule::Regen { per_s: 10.0 }]),
+            effects: Vec::new(),
         });
     }
     passives[db.passives.find("shieldarm").unwrap()].branch = Some(WALL);

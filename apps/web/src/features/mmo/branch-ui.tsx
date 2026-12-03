@@ -11,7 +11,7 @@ import type { Economy } from './economy';
 import { Btn } from './economy-ui';
 import { respecCost } from './sage-rules';
 import { RESPEC } from './sage-ui';
-import { skillIcon } from './skill-icons';
+import { branchIcon, skillIcon } from './skill-icons';
 import { BRANCHES, type TreeNode } from './skill-rules';
 import { text } from './story-text';
 
@@ -95,6 +95,7 @@ export function BranchScreen({ e, c, tree }: { e: Economy; c: ContentText; tree:
         {branchesOf(BRANCHES, e.classRow).map((row) => {
           const b = story.BRANCHES[row];
           if (!b) return null;
+          const mark = branchIcon(branchKey(row));
           const isMain = row === now.main;
           const isSecond = row === now.second;
           const ask = (to: BranchChoice, label: string, act: string) => (
@@ -116,6 +117,7 @@ export function BranchScreen({ e, c, tree }: { e: Economy; c: ContentText; tree:
               data-branch={row}
             >
               <h3>
+                {mark && <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: mark }} />}
                 {branchName(c, row)}
                 {(isMain || isSecond) && <small> · {t(isMain ? 'skills.branch.main' : 'skills.branch.second')}</small>}
               </h3>

@@ -1,6 +1,6 @@
 // Ported from Brushwild (MIT) src/game/systems/behaviors.ts and skills.ts (missiles, blasts,
 // areas, traps) — see THIRD_PARTY_NOTICES.md
-//! The 21 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
+//! The 22 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
 //! happens later is a [`Pending`] action (the reference's timer closures) or a [`Shot`],
 //! [`Blast`], [`Area`], [`Trap`] or [`glyphs`] entry that carries the cast with it. Dashes move in the movement
 //! step ([`run_dash`]).
@@ -22,7 +22,7 @@ use crate::zone::systems::skills::{
 };
 use crate::zone::systems::{
     ally_effects, combat, formations, laid, monster_ref_live, openings, pets, placed, pvp, quarry,
-    resource, riders, rods, shell, skills, soak, status, switches, tally, wave,
+    resource, riders, rods, shell, skills, soak, status, switches, tally, tether, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -66,7 +66,7 @@ const TAUNTED_SEEK: f32 = 8.0;
 /// The seconds a leap beside the companions takes (Leap With Them).
 const POUNCE_AIR: f32 = 0.35;
 /// Where that leap ends, short of the foe's edge.
-const POUNCE_GAP: f32 = 1.2;
+pub(crate) const POUNCE_GAP: f32 = 1.2;
 /// A `pull` landing drags a foe to this far from the landing point.
 const GATHER_GAP: f32 = 1.0;
 /// Turn between two heads of a beam, in radians.
@@ -92,6 +92,12 @@ impl MonsterSet {
     #[inline]
     pub(crate) fn insert(&mut self, m: usize) {
         self.0[m / 64] |= 1 << (m % 64);
+    }
+
+    pub(crate) fn remove_all(&mut self, other: &Self) {
+        for (x, y) in self.0.iter_mut().zip(&other.0) {
+            *x &= !y;
+        }
     }
 
     /// How many it holds.
@@ -270,7 +276,7 @@ fn carry(w: &mut ZoneWorld, a: u16, struck: &MonsterSet, dx: f32, dz: f32) {
 
 /// Monster `m` cannot be moved: a boss, a guard, Stonehide, or in the middle of a special (as
 /// with knockback).
-fn rooted(w: &ZoneWorld, m: usize) -> bool {
+pub(crate) fn rooted(w: &ZoneWorld, m: usize) -> bool {
     let info = &w.monsters.info[m];
     info.boss()
         || info.affix_mask & w.keys.a.stonehide != 0
@@ -1090,6 +1096,7 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
 fn run_behavior(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
     // `layAgain`: what springs from now on is laid again.
     laid::open(w, ctx);
+    tether::gather(w, ctx);
     match def.behavior {
         Behavior::Melee => melee(w, ctx),
         Behavior::Projectile => projectile(w, ctx),
@@ -1112,6 +1119,7 @@ fn run_behavior(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Inscribe => glyphs::inscribe(w, ctx, def),
         Behavior::Brace => soak::start(w, ctx),
         Behavior::Place => placed::place(w, ctx, def),
+        Behavior::Tether => tether::fire(w, ctx, def),
     }
     shell::arm(w, ctx);
 }
@@ -1330,6 +1338,9 @@ fn summon(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let k = w.skills.keys;
     let n = count_of(ctx, k.count, 1.0);
     if !is_soldier(w, kind) {
+        if pets::orders::sketch_roster(w, ctx) {
+            return;
+        }
         pets::summon(w, a, kind, n);
         return;
     }
@@ -1378,6 +1389,9 @@ fn is_soldier(w: &ZoneWorld, kind: PetId) -> bool {
 /// them back to guard; 2 is a [`pounce`]. `pct` mends them, `barrierPct` shields them for
 /// `barrierDur`.
 fn command(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
+    if pets::orders::command(w, ctx) {
+        return;
+    }
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     if ctx.val(k.formation) > 0.0 {
@@ -1441,7 +1455,7 @@ fn pounce(w: &mut ZoneWorld, ctx: &CastCtx) {
 }
 
 /// A leap of avatar `a` toward `(x, z)` that stops `gap` short of it and lands no blow.
-fn leap_beside(w: &mut ZoneWorld, a: usize, x: f32, z: f32, gap: f32) {
+pub(crate) fn leap_beside(w: &mut ZoneWorld, a: usize, x: f32, z: f32, gap: f32) {
     let mv = w.avatars.mv[a];
     let (dx, dz) = (x - mv.x, z - mv.z);
     let l = sqrt(len2(dx, dz));
@@ -1575,6 +1589,9 @@ fn pack_strike(w: &mut ZoneWorld, ctx: &CastCtx, struck: &MonsterSet, first: usi
     let point = ctx.val(k.point);
     if point > 0.0 {
         pets::point(w, a, first, point);
+        if ctx.val(k.call_in) > 0.0 {
+            pets::orders::call_in(w, a);
+        }
     }
     let coef = ctx.val(k.pet_strike);
     if coef <= 0.0 {
@@ -1619,8 +1636,13 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
     let arc = ctx.or(k.arc, 0.3);
     let targets = count_of(ctx, k.targets, 1.0);
     let mv = w.avatars.mv[a];
+    // `onTether`: all round the held foe, as far as its `radius` or its reach.
+    let centre = tether::centre(w, ctx);
+    let (x, z) = centre.unwrap_or((mv.x, mv.z));
+    let reach = centre.map_or(reach, |_| ctx.or(k.radius, reach));
     let aim = ctx.aim;
     let mut struck = MonsterSet::EMPTY;
+    let mut spared = MonsterSet::EMPTY;
     let mut first = None;
     let mut n = 0;
     for _ in 0..targets {
@@ -1631,10 +1653,10 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
                 continue;
             }
             let p = &w.monsters.pos[m];
-            let (dx, dz) = (p.x - mv.x, p.z - mv.z);
+            let (dx, dz) = (p.x - x, p.z - z);
             let d = sqrt(len2(dx, dz));
             if d > reach + w.monsters.info[m].radius
-                || (d > 0.6 && (dx * aim.dir_x + dz * aim.dir_z) / d < arc)
+                || (centre.is_none() && d > 0.6 && (dx * aim.dir_x + dz * aim.dir_z) / d < arc)
             {
                 continue;
             }
@@ -1654,6 +1676,11 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
         };
         n += 1;
         struck.insert(m);
+        // `tetherKeepTurn`: a foe the caster turned is not hurt, nor struck by the companions.
+        if tether::spared(w, ctx, m) {
+            spared.insert(m);
+            continue;
+        }
         first = first.or(Some(m));
         let burning = w.monsters.statuses[m].has(w.keys.s.burn);
         hit(w, ctx, m, k.coef, mult, None, false);
@@ -1662,6 +1689,7 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
             burst(w, ctx, m, radius, mult);
         }
     }
+    struck.remove_all(&spared);
     (struck, first)
 }
 
@@ -1685,6 +1713,9 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
     let reach = ctx.or(w.keys.p.reach, 1.9);
     let arc = ctx.or(k.arc, 0.3);
     let mv = w.avatars.mv[a];
+    let centre = tether::centre(w, ctx);
+    let (x, z) = centre.unwrap_or((mv.x, mv.z));
+    let reach = centre.map_or(reach, |_| ctx.or(k.radius, reach));
     let aim = ctx.aim;
     let mut struck: u128 = 0;
     let focus = openings::focus_avatar(w, ctx, reach, arc);
@@ -1696,10 +1727,10 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
                 continue;
             }
             let p = &w.avatars.mv[b];
-            let (dx, dz) = (p.x - mv.x, p.z - mv.z);
+            let (dx, dz) = (p.x - x, p.z - z);
             let d = sqrt(len2(dx, dz));
             if d > reach + AVATAR_RADIUS
-                || (d > 0.6 && (dx * aim.dir_x + dz * aim.dir_z) / d < arc)
+                || (centre.is_none() && d > 0.6 && (dx * aim.dir_x + dz * aim.dir_z) / d < arc)
                 || d >= best_d
                 || !pvp::can_damage(w, a, b)
             {
@@ -1919,7 +1950,8 @@ fn pulse(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
         return;
     }
     let r = ctx.or(k.radius, 3.0);
-    hit_around(w, ctx, mv.x, mv.z, r, k.coef, mult, None);
+    let (x, z) = tether::centre(w, ctx).unwrap_or((mv.x, mv.z));
+    hit_around(w, ctx, x, z, r, k.coef, mult, None);
 }
 
 /// A nova's `column`: in place of the ring, a straight line that long toward the aim, `width`
@@ -2757,6 +2789,7 @@ fn land_leap(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
     refill(w, ctx);
+    tether::landed(w, ctx);
     // Bound: the companions land with the caster; Scatter Ink leaves a blot there.
     if ctx.val(k.pet_follow) > 0.0 {
         pets::follow_leap(w, ctx.owner as usize);
@@ -2803,11 +2836,16 @@ fn gather(w: &mut ZoneWorld, a: u16, x: f32, z: f32, r: f32) {
 
 /// Moves monster `m` toward `(x, z)` until it is [`GATHER_GAP`] from it, round the walls.
 fn drag(w: &mut ZoneWorld, m: usize, x: f32, z: f32) {
+    drag_to(w, m, x, z, GATHER_GAP);
+}
+
+/// [`drag`] that stops `short` of the point.
+pub(crate) fn drag_to(w: &mut ZoneWorld, m: usize, x: f32, z: f32, short: f32) {
     let p = w.monsters.pos[m];
     let (dx, dz) = (x - p.x, z - p.z);
     let d = sqrt(len2(dx, dz));
-    if d > GATHER_GAP {
-        let step = (d - GATHER_GAP) / d;
+    if d > short {
+        let step = (d - short) / d;
         let radius = w.monsters.info[m].radius;
         let to = w
             .terrain
@@ -4013,6 +4051,7 @@ pub(crate) fn run(w: &mut ZoneWorld) {
     run_traps(w);
     glyphs::run(w);
     placed::run(w);
+    tether::run(w);
     soak::run(w);
     laid::run(w);
     tally::run(w);
