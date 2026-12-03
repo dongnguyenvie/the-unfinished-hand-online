@@ -3,17 +3,22 @@
 //! **Laid again** (`layAgain`): for that long, a trap of the caster that springs, or a mark that
 //! spent its `crossMax`, is laid again where it was, `layAgainMax` times in all.
 //!
+//! With the row's `layUnder` it is laid again under a foe it did not catch, and with `layDoses`
+//! each thing that springs in that time writes doses around it.
+//!
 //! **Waiting doses** (`coefStep`): points of the owned tally ([`tally`]) that do nothing until their
 //! foe steps into something of the writer: a trap that springs on it, a mark it crosses, a zone with
 //! `laid`. Then all of them land at once, as a payout. They never tick.
 //!
 //! No allocation: fixed arrays, one per avatar.
 
+use rb_sim_content::combat::Behavior;
 use rb_sim_math::len2;
 
 use crate::StateHasher;
+use crate::zone::state::Statuses;
 use crate::zone::systems::behaviors::{self, Area};
-use crate::zone::systems::skills::{CastCtx, ticks};
+use crate::zone::systems::skills::{self, CastCtx, ticks};
 use crate::zone::systems::tally::{self, Debtor, TALLY_SLOTS};
 use crate::zone::systems::{combat, riders};
 use crate::zone::world::{MAX_AVATARS, ZoneWorld};
@@ -23,12 +28,16 @@ const AGAIN: f32 = 6.0;
 const AGAIN_MAX: f32 = 64.0;
 /// A trap laid again arms this long at the least, so one foe does not take all of them at once.
 pub(crate) const AGAIN_ARM: f32 = 0.5;
+/// What is laid again under a foe (`layUnder`) arms this long.
+pub(crate) const UNDER_ARM: f32 = 0.6;
 
 /// The window of one avatar.
 #[derive(Clone, Copy, Default, Debug)]
 struct Window {
     until: u64,
     left: u8,
+    /// The cast that opened it.
+    ctx: Option<CastCtx>,
 }
 
 /// What the waiting doses of one avatar are worth, and which of their foes stood in a `laid` zone
@@ -53,6 +62,8 @@ impl Doses {
 pub(crate) struct Laid {
     again: Vec<Window>,
     doses: Vec<Doses>,
+    /// The foes each avatar's blast in progress passed doses on to (`splashMax`).
+    splashed: Vec<u8>,
 }
 
 impl Laid {
@@ -61,6 +72,7 @@ impl Laid {
         Self {
             again: vec![Window::default(); n],
             doses: vec![Doses::NONE; n],
+            splashed: vec![0; n],
         }
     }
 
@@ -72,6 +84,9 @@ impl Laid {
         if let Some(d) = self.doses.get_mut(a) {
             *d = Doses::NONE;
         }
+        if let Some(n) = self.splashed.get_mut(a) {
+            *n = 0;
+        }
     }
 
     /// Only what is in use, so a zone without any of it hashes as before.
@@ -80,6 +95,10 @@ impl Laid {
             h.u32(a as u32);
             h.u64(w.until);
             h.u32(u32::from(w.left));
+        }
+        for (a, n) in self.splashed.iter().enumerate().filter(|(_, n)| **n > 0) {
+            h.u32(a as u32);
+            h.u32(u32::from(*n));
         }
         for (a, d) in self.doses.iter().enumerate().filter(|(_, d)| d.worth > 0.0) {
             h.u32(a as u32);
@@ -94,9 +113,15 @@ impl Laid {
 // ---------------------------------------------------------------------------------------------
 // Laid again
 
-/// `layAgain`: the window of the caster opens, or opens anew.
+/// A cast fires. `layAgain`: the window of the caster opens, or opens anew. A cast that passes
+/// doses on (`splash`) starts its count.
 pub(crate) fn open(w: &mut ZoneWorld, ctx: &CastCtx) {
     let k = w.skills.keys;
+    if ctx.val(k.splash) > 0.0
+        && let Some(n) = w.skills.laid.splashed.get_mut(usize::from(ctx.owner))
+    {
+        *n = 0;
+    }
     let seconds = ctx.val(k.lay_again);
     if seconds <= 0.0 {
         return;
@@ -104,6 +129,7 @@ pub(crate) fn open(w: &mut ZoneWorld, ctx: &CastCtx) {
     let window = Window {
         until: w.tick + ticks(w, seconds),
         left: ctx.or(k.lay_again_max, AGAIN).round().clamp(0.0, AGAIN_MAX) as u8,
+        ctx: Some(*ctx),
     };
     if let Some(slot) = w.skills.laid.again.get_mut(usize::from(ctx.owner)) {
         *slot = window;
@@ -124,6 +150,81 @@ pub(crate) fn again(w: &mut ZoneWorld, a: usize) -> bool {
         window.left -= 1;
     }
     on
+}
+
+/// The cast of the window of avatar `a`, while it is open and its caster stands.
+fn window(w: &ZoneWorld, a: usize) -> Option<CastCtx> {
+    let window = w.skills.laid.again.get(a)?;
+    window
+        .ctx
+        .filter(|_| w.tick < window.until && !w.avatars.life[a].dead)
+}
+
+/// Something of avatar `a` sprang at `at`: with `layDoses` that many are written on every foe
+/// within `layDoseRange`, whether or not it is laid again.
+pub(crate) fn sprang(w: &mut ZoneWorld, a: usize, at: (f32, f32)) {
+    let Some(ctx) = window(w, a) else {
+        return;
+    };
+    let k = w.skills.keys;
+    let doses = ctx.val(k.lay_doses);
+    if doses > 0.0 {
+        tally::sow(w, &ctx, at, ctx.or(k.lay_dose_range, 3.0), doses);
+    }
+}
+
+/// `layUnder`: the foe nearest `at` within that many metres that `caught` does not hold, under
+/// which what sprang is laid again.
+pub(crate) fn under(
+    w: &ZoneWorld,
+    a: usize,
+    (x, z): (f32, f32),
+    caught: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let reach = window(w, a)?.val(w.skills.keys.lay_under);
+    if reach <= 0.0 {
+        return None;
+    }
+    let a = a as u16;
+    behaviors::closest(w, a, x, z, |w, m, _| {
+        !caught(m) && !w.monsters.life[m].under && behaviors::near(w, a, m, x, z, reach)
+    })
+}
+
+/// How many foes the blast of avatar `a` in progress passed doses on to.
+pub(crate) fn splashed(w: &ZoneWorld, a: usize) -> u32 {
+    w.skills.laid.splashed.get(a).map_or(0, |&n| u32::from(n))
+}
+
+pub(crate) fn splash(w: &mut ZoneWorld, a: usize, more: u32) {
+    if let Some(n) = w.skills.laid.splashed.get_mut(a) {
+        *n = n.saturating_add(more.min(255) as u8);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cooldowns for a held foe
+
+/// Whether what is on a foe holds it back: slowed, rooted or stunned.
+pub(crate) fn holds(w: &ZoneWorld, on: &Statuses) -> bool {
+    let s = w.keys.s;
+    [s.slow, s.chill, s.rooted, s.stun, s.freeze]
+        .iter()
+        .any(|&id| on.has(id))
+}
+
+/// `heldCut`: a blow of `ctx` on a foe that was held back (`held`) takes that many seconds off the
+/// cooldowns of what its caster lays: traps, marks and `laid` zones.
+pub(crate) fn held_cut(w: &mut ZoneWorld, ctx: &CastCtx, held: bool) {
+    let k = w.skills.keys;
+    let seconds = ctx.val(k.held_cut);
+    if seconds <= 0.0 || !held {
+        return;
+    }
+    skills::cut_cooldowns(w, usize::from(ctx.owner), seconds, |def, params| {
+        matches!(def.behavior, Behavior::Trap | Behavior::Place)
+            || params.get(k.laid).is_some_and(|v| v > 0.0)
+    });
 }
 
 /// How often avatar `a` may still have something laid again.

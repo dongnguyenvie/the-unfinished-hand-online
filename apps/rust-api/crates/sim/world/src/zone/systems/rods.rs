@@ -4,24 +4,33 @@
 //! first circles fall on them (`rodStrikes`), and at full resource lightning runs along the triangle
 //! of their owner and two of them (`coefTriangle`).
 //!
+//! The upgrade forks of these: a chain that goes through a rod twice (`rodUses`, `rodRestrike`,
+//! `bareJumps`), a rod that sends lightning to the other when set (`rodLink`) or when a beam touches
+//! it (`rodFork`), a dash that trades places with a rod (`rodSwap`) or goes away and brings one
+//! along (`rodBring`), and zones that stand on rods or on what was laid (`eachRod`, `eachLaid`).
+//!
 //! Also the hook for a line its own caster dashes across (`ownCross`, [`own_crossed`]).
 //!
 //! No allocation: an owner has at most [`PLACED_SLOTS`] marks, so every list is on the stack.
 
 use rb_sim_content::combat::SkillDef;
 use rb_sim_content::common::Element;
-use rb_sim_content::ids::SkillId;
+use rb_sim_content::ids::{ParamId, SkillId};
 use rb_sim_math::{len2, sqrt};
 
 use crate::rpg::build::CompiledParams;
-use crate::zone::systems::behaviors::{self, MonsterSet, PendingKind, segment_distance2};
+use crate::zone::systems::behaviors::{self, MonsterSet, PendingKind, Trap, segment_distance2};
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::placed::{self, PLACED_SLOTS, Placed};
+use crate::zone::systems::placed::{self, PLACED_SLOTS, Placed, Way};
 use crate::zone::systems::skills::{Aim, CastCtx, MAX_TARGET_RANGE, foe};
 use crate::zone::world::{MAX_AVATARS, ZoneWorld};
 
-/// Half the width of the triangle's sides when the rod's row names none.
+/// Half the width of the triangle's sides, and of a link or fork, when the row names none.
 const TRIANGLE_WIDTH: f32 = 0.8;
+/// A beam this much wider than itself touches a rod.
+const TOUCH: f32 = 0.5;
+/// The most places `eachRod` and `eachLaid` put a zone on.
+pub(crate) const SPOTS: usize = 8;
 
 /// A line its own caster dashed across.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -100,11 +109,14 @@ pub(crate) struct Jump {
     pub rods: usize,
 }
 
-/// The rods a chain may still jump through, each once a cast.
+/// The rods a chain may still jump through, each once a cast (`rodUses` times).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Relay {
     rods: Rods,
-    used: u8,
+    used: [u8; PLACED_SLOTS],
+    uses: u8,
+    /// Through a rod it may come back to a foe it struck once (`rodRestrike`).
+    restrike: bool,
 }
 
 impl Relay {
@@ -115,7 +127,13 @@ impl Relay {
         } else {
             Rods::default()
         };
-        Self { rods, used: 0 }
+        let k = w.skills.keys;
+        Self {
+            rods,
+            used: [0; PLACED_SLOTS],
+            uses: ctx.or(k.rod_uses, 1.0).round().clamp(1.0, 8.0) as u8,
+            restrike: ctx.val(k.rod_restrike) > 0.0,
+        }
     }
 
     /// The unused rods within `range` of `p`, but not `but`.
@@ -125,19 +143,19 @@ impl Relay {
         range: f32,
         but: usize,
     ) -> impl Iterator<Item = (usize, (f32, f32))> {
-        let used = self.used;
+        let (used, uses) = (self.used, self.uses);
         self.rods
             .as_slice()
             .iter()
             .copied()
             .enumerate()
-            .filter(move |&(i, q)| {
-                i != but && used & (1 << i) == 0 && distance2(p, q) < range * range
-            })
+            .filter(move |&(i, q)| i != but && used[i] < uses && distance2(p, q) < range * range)
     }
 
     /// Where a chain at `p` jumps next: through the nearest unused rod that leads on to a foe it has
-    /// not struck (itself, or by one more rod), else straight to the nearest such foe.
+    /// not struck (itself, or by one more rod), else straight to the nearest such foe when
+    /// `straight` allows it, else with `rodRestrike` through a rod to one not in `twice`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn next(
         &mut self,
         w: &ZoneWorld,
@@ -145,13 +163,36 @@ impl Relay {
         p: (f32, f32),
         range: f32,
         struck: &MonsterSet,
+        twice: &MonsterSet,
+        straight: bool,
     ) -> Option<Jump> {
-        let from = |q: (f32, f32)| {
-            behaviors::closest(w, a, q.0, q.1, |_, o, d2| {
-                !struck.has(o) && d2 < range * range
-            })
-        };
-        let mut best: Option<(usize, f32, Jump, u8)> = None;
+        if let Some(jump) = self.through(w, a, p, range, struck) {
+            return Some(jump);
+        }
+        if straight && let Some(foe) = reached(w, a, p, range, struck) {
+            return Some(Jump {
+                foe,
+                via: [p, p],
+                rods: 0,
+            });
+        }
+        if self.restrike {
+            return self.through(w, a, p, range, twice);
+        }
+        None
+    }
+
+    /// The best way on through a rod, or two, to a foe not in `not`. Its rods count as used.
+    fn through(
+        &mut self,
+        w: &ZoneWorld,
+        a: u16,
+        p: (f32, f32),
+        range: f32,
+        not: &MonsterSet,
+    ) -> Option<Jump> {
+        let from = |q: (f32, f32)| reached(w, a, q, range, not);
+        let mut best: Option<(usize, f32, Jump, [usize; 2])> = None;
         for (i, q) in self.near(p, range, usize::MAX) {
             let one = from(q).map(|m| {
                 (
@@ -161,7 +202,7 @@ impl Relay {
                         via: [q, q],
                         rods: 1,
                     },
-                    1 << i,
+                    [i, usize::MAX],
                 )
             });
             let found = one.or_else(|| {
@@ -174,29 +215,30 @@ impl Relay {
                                 via: [q, s],
                                 rods: 2,
                             },
-                            1 << i | 1 << j,
+                            [i, j],
                         )
                     })
                 })
             });
-            let Some((hops, jump, bits)) = found else {
+            let Some((hops, jump, taken)) = found else {
                 continue;
             };
             let d2 = distance2(p, q);
             if best.is_none_or(|(h, d, ..)| (hops, d2) < (h, d)) {
-                best = Some((hops, d2, jump, bits));
+                best = Some((hops, d2, jump, taken));
             }
         }
-        if let Some((.., jump, bits)) = best {
-            self.used |= bits;
-            return Some(jump);
+        let (.., jump, taken) = best?;
+        for i in taken.into_iter().filter(|&i| i < PLACED_SLOTS) {
+            self.used[i] += 1;
         }
-        from(p).map(|foe| Jump {
-            foe,
-            via: [p, p],
-            rods: 0,
-        })
+        Some(jump)
     }
+}
+
+/// The foe nearest `p` within `range` that is not in `not`.
+fn reached(w: &ZoneWorld, a: u16, p: (f32, f32), range: f32, not: &MonsterSet) -> Option<usize> {
+    behaviors::closest(w, a, p.0, p.1, |_, o, d2| !not.has(o) && d2 < range * range)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -254,15 +296,60 @@ pub(crate) fn dash_aim(
     })
 }
 
-/// The dash of `ctx` is over: with `toRod` the rod it flew to is pulled up.
-pub(crate) fn arrive(w: &mut ZoneWorld, ctx: &CastCtx) {
-    if ctx.val(w.skills.keys.to_rod) <= 0.0 {
+/// `rodBring`: the aim of a dash turned about, `distance` away from where it was aimed.
+pub(crate) fn away(w: &ZoneWorld, a: usize, params: &CompiledParams, aim: Aim) -> Aim {
+    let mv = w.avatars.mv[a];
+    let d = params.get(w.skills.keys.distance).unwrap_or(6.0);
+    let (dir_x, dir_z) = (-aim.dir_x, -aim.dir_z);
+    Aim {
+        x: mv.x + dir_x * d,
+        z: mv.z + dir_z * d,
+        dir_x,
+        dir_z,
+        target: aim.target,
+    }
+}
+
+/// A dash of `ctx` starts: with `toRod` and `rodSwap` the rod it flies to is set again where the
+/// caster stands, with the time it has left.
+pub(crate) fn depart(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let k = w.skills.keys;
+    if ctx.val(k.to_rod) <= 0.0 || ctx.val(k.rod_swap) <= 0.0 {
         return;
     }
     let a = usize::from(ctx.owner);
-    let rod = w.skills.keys.rod;
+    let mv = w.avatars.mv[a];
+    placed::move_where(
+        w,
+        a,
+        |m| m.ctx.val(k.rod) > 0.0 && m.from == (ctx.aim.x, ctx.aim.z),
+        (mv.x, mv.z),
+    );
+}
+
+/// The dash of `ctx` is over: with `toRod` the rod it flew to is pulled up (not with `rodSwap`), and
+/// with `rodBring` the caster's farther rod is moved to where it landed.
+pub(crate) fn arrive(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let k = w.skills.keys;
+    let a = usize::from(ctx.owner);
+    if ctx.val(k.rod_bring) > 0.0 {
+        let mv = w.avatars.mv[a];
+        let at = (mv.x, mv.z);
+        let far = of(w, a)
+            .as_slice()
+            .iter()
+            .copied()
+            .max_by(|x, y| distance2(at, *x).total_cmp(&distance2(at, *y)));
+        if let Some(far) = far {
+            placed::move_where(w, a, |m| m.ctx.val(k.rod) > 0.0 && m.from == far, at);
+        }
+        return;
+    }
+    if ctx.val(k.to_rod) <= 0.0 || ctx.val(k.rod_swap) > 0.0 {
+        return;
+    }
     placed::take_where(w, a, |m| {
-        m.ctx.val(rod) > 0.0 && m.from == (ctx.aim.x, ctx.aim.z)
+        m.ctx.val(k.rod) > 0.0 && m.from == (ctx.aim.x, ctx.aim.z)
     });
 }
 
@@ -291,7 +378,7 @@ pub(crate) fn strikes(w: &ZoneWorld, ctx: &CastCtx) -> (Rods, u32) {
 // The triangle
 
 /// The two newest rods of avatar `a` that carry `coefTriangle`, and the cast of the newest.
-fn pair(w: &ZoneWorld, a: usize) -> Option<((f32, f32), (f32, f32), CastCtx)> {
+fn pair(w: &ZoneWorld, a: usize) -> Option<(Way, CastCtx)> {
     let key = w.skills.keys.coef_triangle;
     let mut found = w
         .skills
@@ -303,13 +390,13 @@ fn pair(w: &ZoneWorld, a: usize) -> Option<((f32, f32), (f32, f32), CastCtx)> {
         .filter(|m| is_rod(w, m) && m.ctx.val(key) > 0.0);
     let new = found.next()?;
     let old = found.next()?;
-    Some((new.from, old.from, new.ctx))
+    Some(((new.from, old.from), new.ctx))
 }
 
 /// Avatar `a`'s resource filled up: with two rods that carry `coefTriangle`, lightning runs along
 /// the triangle, once, on the next look at what is pending.
 pub(crate) fn full(w: &mut ZoneWorld, a: usize) {
-    if let Some((.., ctx)) = pair(w, a) {
+    if let Some((_, ctx)) = pair(w, a) {
         behaviors::later(w, 0.0, &ctx, PendingKind::Triangle);
     }
 }
@@ -318,21 +405,32 @@ pub(crate) fn full(w: &mut ZoneWorld, a: usize) {
 /// with the statuses of the rod's skill. A side is `triangleWidth` to each side.
 pub(crate) fn triangle(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = usize::from(ctx.owner);
-    let Some((p, q, _)) = pair(w, a) else {
+    let Some(((p, q), _)) = pair(w, a) else {
         return;
     };
     let mv = w.avatars.mv[a];
     let me = (mv.x, mv.z);
     let sides = [(me, p), (p, q), (q, me)];
-    for (from, to) in sides {
+    let coef = w.skills.keys.coef_triangle;
+    lightning(w, ctx, &sides, coef, 1.0);
+}
+
+/// Lightning along `ways`, drawn as chain arcs: everything on any of them takes `coef` of `ctx` at
+/// `mult`, once.
+fn lightning(w: &mut ZoneWorld, ctx: &CastCtx, ways: &[Way], coef: ParamId, mult: f32) {
+    let Some(&(origin, _)) = ways.first() else {
+        return;
+    };
+    let a = usize::from(ctx.owner);
+    for &(from, to) in ways {
         behaviors::chain_event(w, ctx.owner, crate::zone::state::NONE, from, to);
     }
-    let k = w.skills.keys;
-    let width = ctx.or(k.triangle_width, TRIANGLE_WIDTH).max(0.1);
+    let width = ctx
+        .or(w.skills.keys.triangle_width, TRIANGLE_WIDTH)
+        .max(0.1);
     let on = |at: (f32, f32), body: f32| {
         let r = width + body;
-        sides
-            .iter()
+        ways.iter()
             .any(|&(from, to)| segment_distance2(from, to, at) < r * r)
     };
     for m in 0..w.monsters.used.len() {
@@ -341,35 +439,158 @@ pub(crate) fn triangle(w: &mut ZoneWorld, ctx: &CastCtx) {
         }
         let at = w.monsters.pos[m];
         if on((at.x, at.z), w.monsters.info[m].radius) {
-            behaviors::hit(w, ctx, m, k.coef_triangle, 1.0, Some(me), false);
+            behaviors::hit(w, ctx, m, coef, mult, Some(origin), false);
         }
     }
     for b in 0..w.avatars.used.len() {
         let at = w.avatars.mv[b];
         if on((at.x, at.z), AVATAR_RADIUS) && behaviors::avatar_near(w, a, b, at.x, at.z, 1.0) {
-            behaviors::hit_player(w, ctx, b, k.coef_triangle, 1.0, false);
+            behaviors::hit_player(w, ctx, b, coef, mult, false);
         }
     }
+}
+
+/// `rodLink`: a rod of `ctx` set at `at` sends lightning once along the line to the caster's other
+/// rod, if that is within that many metres: `coefLink` to everything on it.
+pub(crate) fn link(w: &mut ZoneWorld, ctx: &CastCtx, at: (f32, f32)) {
+    let k = w.skills.keys;
+    let reach = ctx.val(k.rod_link);
+    if reach <= 0.0 {
+        return;
+    }
+    let other = of(w, usize::from(ctx.owner))
+        .as_slice()
+        .iter()
+        .copied()
+        .find(|&q| q != at && distance2(at, q) <= reach * reach);
+    if let Some(other) = other {
+        lightning(w, ctx, &[(at, other)], k.coef_link, 1.0);
+    }
+}
+
+/// `rodFork`: a beam of `ctx` from `from` that touches a rod forks from there to the caster's other
+/// rod within that many metres, at `forkMult` of its damage. The fork is no beam: it forks no more.
+pub(crate) fn fork(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    from: (f32, f32),
+    dir: (f32, f32),
+    length: f32,
+    width: f32,
+) {
+    let k = w.skills.keys;
+    let reach = ctx.val(k.rod_fork);
+    if reach <= 0.0 {
+        return;
+    }
+    let rods = of(w, usize::from(ctx.owner));
+    let end = (from.0 + dir.0 * length, from.1 + dir.1 * length);
+    let touched = rods
+        .as_slice()
+        .iter()
+        .copied()
+        .filter(|&q| segment_distance2(from, end, q) <= (width + TOUCH) * (width + TOUCH))
+        .min_by(|x, y| distance2(from, *x).total_cmp(&distance2(from, *y)));
+    let Some(touched) = touched else {
+        return;
+    };
+    let other = rods
+        .as_slice()
+        .iter()
+        .copied()
+        .find(|&q| q != touched && distance2(touched, q) <= reach * reach);
+    if let Some(other) = other {
+        lightning(
+            w,
+            ctx,
+            &[(touched, other)],
+            k.coef,
+            ctx.or(k.fork_mult, 0.8),
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Zones on rods and on what was laid
+
+/// Where a zone with `eachRod` (on the caster's rods within that range) or `eachLaid` (on its traps
+/// and cords within it) goes down instead: the nearest `eachMax` of them. None with neither, or
+/// with nothing that near: it goes down as usual.
+pub(crate) fn spots(w: &ZoneWorld, ctx: &CastCtx) -> Option<([(f32, f32); SPOTS], usize)> {
+    let k = w.skills.keys;
+    let (on_rods, on_laid) = (ctx.val(k.each_rod), ctx.val(k.each_laid));
+    if on_rods <= 0.0 && on_laid <= 0.0 {
+        return None;
+    }
+    let a = usize::from(ctx.owner);
+    let most = ctx.or(k.each_max, 4.0).round().clamp(1.0, SPOTS as f32) as usize;
+    let mv = w.avatars.mv[a];
+    let me = (mv.x, mv.z);
+    let mut found = [(f32::MAX, (0.0, 0.0)); SPOTS];
+    let mut n = 0;
+    // Keeps the `most` nearest, in order.
+    let mut take = |p: (f32, f32), reach: f32| {
+        let d2 = distance2(me, p);
+        if d2 > reach * reach || (n == most && found[n - 1].0 <= d2) {
+            return;
+        }
+        let mut i = n.min(most - 1);
+        while i > 0 && found[i - 1].0 > d2 {
+            found[i] = found[i - 1];
+            i -= 1;
+        }
+        found[i] = (d2, p);
+        n = (n + 1).min(most);
+    };
+    for &q in of(w, a).as_slice() {
+        take(q, on_rods.max(0.0));
+    }
+    if on_laid > 0.0 {
+        for t in w
+            .skills
+            .traps()
+            .iter()
+            .filter(|t: &&Trap| t.owner() == ctx.owner)
+        {
+            take((t.x, t.z), on_laid);
+        }
+        for m in w.skills.marks.of(a).into_iter().flatten() {
+            if m.ctx.val(k.cord) > 0.0 {
+                take(
+                    ((m.from.0 + m.to.0) * 0.5, (m.from.1 + m.to.1) * 0.5),
+                    on_laid,
+                );
+            }
+        }
+    }
+    (n > 0).then(|| (found.map(|(_, p)| p), n))
 }
 
 // ---------------------------------------------------------------------------------------------
 // The caster's own lines
 
-/// A dash of `ctx` took its caster `from → to`: the `ownCross` lines it stepped into or passed.
+/// A dash of `ctx` took its caster `from → to`: the `ownCross` lines it stepped into or passed, each
+/// once however many ways it has (`crossbar`). One with `snapFreeze` goes off.
 pub(crate) fn dashed(w: &mut ZoneWorld, ctx: &CastCtx, from: (f32, f32), to: (f32, f32)) {
     let a = usize::from(ctx.owner);
     let key = w.skills.keys.own_cross;
-    let mut lines = [None; PLACED_SLOTS];
-    for (out, m) in lines
-        .iter_mut()
-        .zip(w.skills.marks.of(a).into_iter().flatten())
-    {
-        if m.ctx.val(key) > 0.0 && placed::entered(m, from, to, AVATAR_RADIUS) {
-            *out = Some(m.ctx.skill);
+    let mut lines: [Option<(u32, SkillId)>; PLACED_SLOTS] = [None; PLACED_SLOTS];
+    let mut n = 0;
+    for m in w.skills.marks.of(a).into_iter().flatten() {
+        if m.ctx.val(key) > 0.0
+            && placed::entered(m, from, to, AVATAR_RADIUS)
+            && !lines[..n]
+                .iter()
+                .flatten()
+                .any(|&(rule, _)| rule == m.rule())
+        {
+            lines[n] = Some((m.rule(), m.ctx.skill));
+            n += 1;
         }
     }
-    for line in lines.into_iter().flatten() {
+    for (rule, line) in lines.into_iter().flatten() {
         own_crossed(w, a, line, ctx);
+        placed::snap(w, a, rule);
     }
 }
 

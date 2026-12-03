@@ -18,7 +18,7 @@ use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::MonsterRef;
-use crate::zone::systems::behaviors::{MonsterSet, closest, near};
+use crate::zone::systems::behaviors::{MonsterSet, avatar_near, closest, near};
 use crate::zone::systems::skills::{self, CastCtx, foe, ticks};
 use crate::zone::systems::{combat, laid, monster_ref_live, pvp, riders, status};
 use crate::zone::world::ZoneWorld;
@@ -264,10 +264,101 @@ pub(crate) fn struck(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, had: bool, cash
             write(w, a, &ctx.params, who, add, kinds);
         }
     }
+    // `tallySplit`: it goes to the nearest other foes instead, and to this one only with none.
+    if add > 0.0 && split(w, ctx, m, add, kinds) {
+        return;
+    }
     add += later(ctx, &k, had, cashed);
     if !w.monsters.life[m].dead {
         let who = monster(w, m);
         write(w, a, &ctx.params, who, add, kinds);
+    }
+}
+
+/// Foes of the caster of `ctx` within `reach` of monster `m` but outside what `not` picks, nearest
+/// first: each of at most `most` of them is written `add` points. Returns how many were.
+#[allow(clippy::too_many_arguments)]
+fn write_round(
+    w: &mut ZoneWorld,
+    ctx: &CastCtx,
+    m: usize,
+    reach: f32,
+    most: u32,
+    add: f32,
+    kinds: u8,
+    not: impl Fn(&ZoneWorld, usize) -> bool,
+) -> u32 {
+    let p = w.monsters.pos[m];
+    let mut taken = MonsterSet::EMPTY;
+    taken.insert(m);
+    for n in 0..most {
+        let next = closest(w, ctx.owner, p.x, p.z, |w, o, _| {
+            !taken.has(o) && near(w, ctx.owner, o, p.x, p.z, reach) && !not(w, o)
+        });
+        let Some(o) = next else {
+            return n;
+        };
+        taken.insert(o);
+        let who = monster(w, o);
+        write(w, usize::from(ctx.owner), &ctx.params, who, add, kinds);
+    }
+    most
+}
+
+/// `tallySplit`: the points of a blow on monster `m` go to the foes nearest it within that range,
+/// `tallySplitMax` of them, `add` each. False with nobody near, or without it.
+fn split(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, add: f32, kinds: u8) -> bool {
+    let k = w.skills.keys;
+    let reach = ctx.val(k.tally_split);
+    if reach <= 0.0 {
+        return false;
+    }
+    let most = ctx.or(k.tally_split_max, 2.0).round().clamp(0.0, 8.0) as u32;
+    write_round(w, ctx, m, reach, most, add, kinds, |_, _| false) > 0
+}
+
+/// `splash`: a blast that collected `splashAt` points or more from monster `m` passes that many on
+/// to `splashTo` foes within `splashRange` of it that the blast's circle does not reach,
+/// `splashMax` foes a cast.
+pub(crate) fn splash(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, points: f32) {
+    let k = w.skills.keys;
+    let add = ctx.val(k.splash);
+    if add <= 0.0 || points < ctx.or(k.splash_at, 3.0) {
+        return;
+    }
+    let a = usize::from(ctx.owner);
+    let most = ctx.or(k.splash_max, 6.0).round().clamp(0.0, 64.0) as u32;
+    let to = ctx.or(k.splash_to, 2.0).round().clamp(0.0, 8.0) as u32;
+    let to = to.min(most.saturating_sub(laid::splashed(w, a)));
+    let (x, z, r, owner) = (ctx.aim.x, ctx.aim.z, ctx.or(k.radius, 3.0), ctx.owner);
+    let reach = ctx.or(k.splash_range, 4.0);
+    let kinds = kind_bit(ctx.val(k.tally_kind));
+    let n = write_round(w, ctx, m, reach, to, add, kinds, |w, o| {
+        near(w, owner, o, x, z, r)
+    });
+    laid::splash(w, a, n);
+}
+
+/// `layDoses`: `add` points are written on every foe within `reach` of `(x, z)`, players too with
+/// `players`, as `ctx` writes (`tallyMax`, `tallyLife`).
+pub(crate) fn sow(w: &mut ZoneWorld, ctx: &CastCtx, (x, z): (f32, f32), reach: f32, add: f32) {
+    let k = w.skills.keys;
+    let a = usize::from(ctx.owner);
+    let kinds = kind_bit(ctx.val(k.tally_kind));
+    laid::wrote(w, ctx);
+    for m in 0..w.monsters.used.len() {
+        if near(w, ctx.owner, m, x, z, reach) {
+            let who = monster(w, m);
+            write(w, a, &ctx.params, who, add, kinds);
+        }
+    }
+    if !riders::on(w, ctx) {
+        return;
+    }
+    for b in 0..w.avatars.used.len() {
+        if avatar_near(w, a, b, x, z, reach) {
+            write(w, a, &ctx.params, Debtor::Avatar(b as u16), add, kinds);
+        }
     }
 }
 

@@ -340,6 +340,20 @@ skill_keys! {
     cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
     coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
     coef_break => "coefBreak", break_radius => "breakRadius",
+    // Their upgrade forks.
+    as_beam => "asBeam", snap_freeze => "snapFreeze", snap_radius => "snapRadius",
+    crossbar => "crossbar", strike_lines => "strikeLines", strike_reach => "strikeReach",
+    rod_uses => "rodUses", rod_restrike => "rodRestrike", bare_jumps => "bareJumps",
+    rod_bounce => "rodBounce", bounce_mult => "bounceMult", bounce_max => "bounceMax",
+    each_rod => "eachRod", each_laid => "eachLaid", each_radius => "eachRadius",
+    each_max => "eachMax", as_trap => "asTrap", rod_link => "rodLink",
+    coef_link => "coefLink", rod_fork => "rodFork", fork_mult => "forkMult",
+    rod_swap => "rodSwap", rod_bring => "rodBring", held_cut => "heldCut",
+    tally_split => "tallySplit", tally_split_max => "tallySplitMax",
+    cross_stay => "crossStay", snag_pull => "snagPull", splash => "splash",
+    splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
+    splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
+    lay_doses => "layDoses", lay_dose_range => "layDoseRange",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -1283,6 +1297,26 @@ pub(crate) fn give_back(w: &mut ZoneWorld, ctx: &CastCtx, share: f32) {
     *c = c.saturating_sub(by);
 }
 
+/// `seconds` come off the cooldowns of the skills on avatar `a`'s bar that `which` picks.
+pub(crate) fn cut_cooldowns(
+    w: &mut ZoneWorld,
+    a: usize,
+    seconds: f32,
+    which: impl Fn(&SkillDef, &CompiledParams) -> bool,
+) {
+    let by = short_ticks(w, seconds);
+    for slot in 1..w.avatars.sheet[a].bar.len() {
+        let Some((skill, def, params)) = skill_in_slot(w, a, slot as u8) else {
+            continue;
+        };
+        if which(def, &params) {
+            let ord = usize::from(w.skills.ordinal[skill.index()]);
+            let c = &mut w.skills.avatars[a].cooldowns[ord];
+            *c = c.saturating_sub(by);
+        }
+    }
+}
+
 /// `slowEvery`: only every that many casts of the skill slow (Pommel Check).
 fn slow_beat(w: &mut ZoneWorld, a: usize, params: &mut CompiledParams) {
     let every = params.get(w.skills.keys.slow_every).unwrap_or(0.0).round() as u32;
@@ -1392,6 +1426,10 @@ fn cast(
             return false;
         };
         aim = to;
+    }
+    // `rodBring`: the dash goes away from the aim.
+    if def.behavior == Behavior::Dash && params.get(k.rod_bring).is_some_and(|v| v > 0.0) {
+        aim = rods::away(w, a, &params, aim);
     }
     // A swap with nobody to trade with is not cast: it costs and cools down nothing.
     let mut partner = Partner::None;

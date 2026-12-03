@@ -19,9 +19,11 @@ use crate::zone::systems::skills::{Aim, CastRequest};
 use crate::zone::systems::{behaviors, combat, laid, placed, rods, skills, tally};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
 
+mod forks;
+
 /// The names this fixture adds to `content/params.json`, which has none of them until a row of the
 /// content uses it.
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 55] = [
     "rod",
     "atTarget",
     "rodJump",
@@ -40,6 +42,43 @@ const NAMES: [&str; 18] = [
     "laid",
     "coefBreak",
     "breakRadius",
+    "asBeam",
+    "snapFreeze",
+    "snapRadius",
+    "crossbar",
+    "strikeLines",
+    "strikeReach",
+    "rodUses",
+    "rodRestrike",
+    "bareJumps",
+    "rodBounce",
+    "bounceMult",
+    "bounceMax",
+    "eachRod",
+    "eachLaid",
+    "eachRadius",
+    "eachMax",
+    "asTrap",
+    "rodLink",
+    "coefLink",
+    "rodFork",
+    "forkMult",
+    "rodSwap",
+    "rodBring",
+    "heldCut",
+    "tallySplit",
+    "tallySplitMax",
+    "crossStay",
+    "snagPull",
+    "splash",
+    "splashAt",
+    "splashTo",
+    "splashMax",
+    "splashRange",
+    "springs",
+    "layUnder",
+    "layDoses",
+    "layDoseRange",
 ];
 
 fn param(db: &ContentDb, key: &str) -> ParamId {
