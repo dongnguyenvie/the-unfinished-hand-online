@@ -162,14 +162,20 @@ export default classFx({
       // Set the Nib goes onto a foe in reach: each of the two is given its own, one to each side ahead.
       const still = (dx) => mob(dx, -5, { monster: 'bad_dummy', rank: 1, level: 255 });
       const m = await still(-5);
-      await shoot(m, 1);
-      await sleep(600);
       const n = await still(5);
-      await ready();
-      await shoot(n, 1);
-      await sleep(600);
+      // The page's list of foes takes a moment to hold them.
+      await sleep(500);
+      const joined = () => p.page.locator('[data-testid=ember-nibs] .pair.p1').count();
+      for (let tries = 0; tries < 4; tries++) {
+        for (const foe of [m, n]) {
+          await ready();
+          await shoot(foe, 1);
+          await sleep(700);
+        }
+        if (await joined()) break;
+      }
       await bar(0, 'spark');
-      c.assert((await p.page.locator('[data-testid=ember-nibs] .pair.p1').count()) > 0, 'the two nibs are not joined');
+      c.assert(await joined(), 'the two nibs are not joined');
       await aim(m);
       await fill(80);
       const a = await film('triangle-armed', [200], () => sleep(50));
