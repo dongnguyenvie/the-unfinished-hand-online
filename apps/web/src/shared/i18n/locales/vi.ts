@@ -155,6 +155,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'auth.signIn.busy': 'Đang đăng nhập…',
   'auth.code.link': 'Đăng nhập bằng mã xác thực',
   'auth.code.title': 'Đăng nhập bằng mã',
+  'auth.code.resend': 'Gửi lại mã mới',
+  'auth.code.resendWait': 'Gửi lại mã ({seconds}s)',
   'auth.forgot.link': 'Quên mật khẩu?',
   'auth.forgot.title': 'Quên mật khẩu',
   'auth.forgot.hint':

@@ -135,10 +135,10 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
     hideLabel: t('auth.password.hide'),
     onToggle: () => setShowPassword((v) => !v),
   };
-  const passwordRules = [
+  const passwordLengthRule = [
     { label: t('auth.rule.passwordLength', { min: PASSWORD_MIN }), met: next.length >= PASSWORD_MIN },
-    { label: t('auth.rule.passwordMatch'), met: next.length > 0 && next === repeat },
   ];
+  const passwordMatchRule = [{ label: t('auth.rule.passwordMatch'), met: next.length > 0 && next === repeat }];
 
   return (
     <div class="scrim" role="dialog" aria-modal="true" aria-label={t('auth.account.title')}>
@@ -201,11 +201,6 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                     onInput={(v) => {
                       setEmail(v);
                       clearField('email');
-                    }}
-                    onBlur={() => {
-                      if (email.trim().length > 0 && !normalizeEmail(email)) {
-                        setFieldErrors((prev) => ({ ...prev, email: t('auth.error.emailInvalid') }));
-                      }
                     }}
                   />
                   <FormErrorBanner error={formError} testId="account-error" />
@@ -315,7 +310,9 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                         setFieldErrors((prev) => ({ ...prev, repeat: t('auth.error.passwordMismatch') }));
                       }
                     }}
-                  />
+                  >
+                    <RuleMarks rules={passwordLengthRule} />
+                  </FormField>
                   <FormField
                     label={t('auth.field.repeat')}
                     type={showPassword ? 'text' : 'password'}
@@ -337,7 +334,7 @@ export function AccountPanel({ auth, onClose }: AccountPanelProps) {
                       }
                     }}
                   >
-                    <RuleMarks rules={passwordRules} />
+                    <RuleMarks rules={passwordMatchRule} />
                   </FormField>
                   {creds.hasPassword && <small class="dim">{t('auth.account.endsOthers')}</small>}
                   <FormErrorBanner error={formError} testId="account-error" />

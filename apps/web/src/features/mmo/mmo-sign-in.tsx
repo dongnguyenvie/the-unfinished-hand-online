@@ -2,13 +2,13 @@
 // mailed to the email instead; "Create account" with a username (no email, no recovery) or an email whose code
 // confirms it; and "Forgot password", a code to the account's verified email. It keeps its own steps and calls
 // `onSignedIn` with the member once a session is open.
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { lang, t } from '../../shared/i18n';
 import { ApiError, type ApiErrorField, errorLine, normalizeEmail } from './api-error';
 import { FormErrorBanner, FormField, RuleMarks, useFocusFirstInvalid } from './form-field';
-import { appleConfigured, googleConfigured, type MeAccount, type MmoAuth } from './mmo-auth';
+import { appleConfigured, googleConfigured, type MeAccount, type MmoAuth, type OtpChallenge } from './mmo-auth';
 
 /** The username rule of the API, checked before the call (3-20 letters, digits or `_`). */
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
@@ -52,9 +52,32 @@ export function SignInFlow(props: SignInFlowProps) {
   const [challengeId, setChallengeId] = useState('');
   /** Where the code of the `verify` step went. */
   const [sentTo, setSentTo] = useState('');
+  const [verifySource, setVerifySource] = useState<'code' | 'signup'>('code');
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const [focusTick, setFocusTick] = useState(0);
+  const signupPwRef = useRef('');
   const formRef = useRef<HTMLFormElement>(null);
   useFocusFirstInvalid(formRef, focusTick, busy);
+
+  useEffect(() => {
+    if ((screen !== 'verify' && screen !== 'reset') || resendAt <= Date.now()) return;
+    const id = setInterval(() => {
+      const tNow = Date.now();
+      setNow(tNow);
+      if (tNow >= resendAt) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [screen, resendAt]);
+
+  const resendLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  const applyChallenge = (ch: OtpChallenge): void => {
+    setChallengeId(ch.challengeId);
+    const at = Date.parse(ch.resendAvailableAt);
+    setResendAt(Number.isFinite(at) ? at : Date.now() + 60_000);
+    setNow(Date.now());
+  };
 
   const go = (next: Screen): void => {
     setFormError('');
@@ -64,6 +87,7 @@ export function SignInFlow(props: SignInFlowProps) {
     setRepeat('');
     setShowPassword(false);
     setCode('');
+    if (next !== 'verify') signupPwRef.current = '';
     setScreen(next);
   };
 
@@ -126,9 +150,10 @@ export function SignInFlow(props: SignInFlowProps) {
         return;
       }
       const ch = await props.auth.requestEmailOtp(addr, lang);
-      setChallengeId(ch.challengeId);
+      setVerifySource('code');
       setSentTo(addr);
       go('verify');
+      applyChallenge(ch);
     });
 
   const create = (): Promise<void> =>
@@ -150,9 +175,11 @@ export function SignInFlow(props: SignInFlowProps) {
         return;
       }
       const ch = await props.auth.signUpWithEmail(addr, password, lang);
-      setChallengeId(ch.challengeId);
+      signupPwRef.current = password;
+      setVerifySource('signup');
       setSentTo(addr);
       go('verify');
+      applyChallenge(ch);
     });
 
   const verify = (): Promise<void> =>
@@ -171,9 +198,25 @@ export function SignInFlow(props: SignInFlowProps) {
         return;
       }
       const ch = await props.auth.requestPasswordReset(identifier.trim(), lang);
-      setChallengeId(ch.challengeId);
       go('reset');
+      applyChallenge(ch);
       setNotice(t('auth.forgot.sent'));
+    });
+
+  const resend = (): Promise<void> =>
+    run(async () => {
+      if (screen === 'reset') {
+        const ch = await props.auth.requestPasswordReset(identifier.trim(), lang);
+        applyChallenge(ch);
+        setNotice(t('auth.forgot.sent'));
+        return;
+      }
+      const ch =
+        verifySource === 'signup'
+          ? await props.auth.signUpWithEmail(sentTo, signupPwRef.current, lang)
+          : await props.auth.requestEmailOtp(sentTo, lang);
+      applyChallenge(ch);
+      setNotice(t('mmo.otp.sent', { email: sentTo }));
     });
 
   const reset = (): Promise<void> =>
@@ -203,19 +246,14 @@ export function SignInFlow(props: SignInFlowProps) {
     hideLabel: t('auth.password.hide'),
     onToggle: () => setShowPassword((v) => !v),
   };
-  const passwordRules = [
+  const passwordLengthRule = [
     { label: t('auth.rule.passwordLength', { min: PASSWORD_MIN }), met: password.length >= PASSWORD_MIN },
-    { label: t('auth.rule.passwordMatch'), met: password.length > 0 && password === repeat },
   ];
+  const passwordMatchRule = [{ label: t('auth.rule.passwordMatch'), met: password.length > 0 && password === repeat }];
 
   const onBlurUsername = () => {
     if (username.trim().length > 0 && !USERNAME_RE.test(username.trim())) {
       setFieldErr('username', t('auth.error.usernameShape'));
-    }
-  };
-  const onBlurEmail = () => {
-    if (email.trim().length > 0 && !normalizeEmail(email)) {
-      setFieldErr('email', t('auth.error.emailInvalid'));
     }
   };
   const onBlurNewPassword = () => {
@@ -390,7 +428,6 @@ export function SignInFlow(props: SignInFlowProps) {
                   setEmail(v);
                   clearField('email');
                 }}
-                onBlur={onBlurEmail}
               />
             )}
             <FormField
@@ -410,7 +447,9 @@ export function SignInFlow(props: SignInFlowProps) {
                 clearField('password');
               }}
               onBlur={onBlurNewPassword}
-            />
+            >
+              <RuleMarks rules={passwordLengthRule} />
+            </FormField>
             <FormField
               label={t('auth.field.repeat')}
               type={showPassword ? 'text' : 'password'}
@@ -428,7 +467,7 @@ export function SignInFlow(props: SignInFlowProps) {
               }}
               onBlur={onBlurRepeat}
             >
-              <RuleMarks rules={passwordRules} />
+              <RuleMarks rules={passwordMatchRule} />
             </FormField>
             {kind === 'username' && (
               <p class="mmo-auth-info" role="note" data-testid="auth-no-recovery">
@@ -464,7 +503,6 @@ export function SignInFlow(props: SignInFlowProps) {
                 setEmail(v);
                 clearField('email');
               }}
-              onBlur={onBlurEmail}
             />
             <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
@@ -576,7 +614,9 @@ export function SignInFlow(props: SignInFlowProps) {
                 clearField('password');
               }}
               onBlur={onBlurNewPassword}
-            />
+            >
+              <RuleMarks rules={passwordLengthRule} />
+            </FormField>
             <FormField
               label={t('auth.field.repeat')}
               type={showPassword ? 'text' : 'password'}
@@ -594,7 +634,7 @@ export function SignInFlow(props: SignInFlowProps) {
               }}
               onBlur={onBlurRepeat}
             >
-              <RuleMarks rules={passwordRules} />
+              <RuleMarks rules={passwordMatchRule} />
             </FormField>
             <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
@@ -610,6 +650,17 @@ export function SignInFlow(props: SignInFlowProps) {
 
         {!tabs && (
           <div class="mmo-auth-links">
+            {(screen === 'verify' || screen === 'reset') && (
+              <button
+                type="button"
+                class="link"
+                disabled={busy || resendLeft > 0}
+                data-testid="auth-resend"
+                onClick={() => void resend()}
+              >
+                {resendLeft > 0 ? t('auth.code.resendWait', { seconds: resendLeft }) : t('auth.code.resend')}
+              </button>
+            )}
             <button type="button" class="link" disabled={busy} data-testid="auth-back" onClick={() => go('signin')}>
               {t('auth.back')}
             </button>

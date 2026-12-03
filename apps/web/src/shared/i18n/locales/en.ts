@@ -155,6 +155,8 @@ export const en = {
   'auth.signIn.busy': 'Signing in…',
   'auth.code.link': 'Sign in with a code instead',
   'auth.code.title': 'Sign in with a code',
+  'auth.code.resend': 'Resend code',
+  'auth.code.resendWait': 'Resend code ({seconds}s)',
   'auth.forgot.link': 'Forgot password?',
   'auth.forgot.title': 'Forgot password',
   'auth.forgot.hint': 'We email a code to the address on the account. A username-only account cannot be recovered.',

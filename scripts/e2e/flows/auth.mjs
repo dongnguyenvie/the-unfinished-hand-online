@@ -109,7 +109,7 @@ export default {
     let b;
 
     await c.step('A phone opens the title signed out: the card has Sign in and Create account', async ({ shot }) => {
-      a = await c.newVisitor({ name: 'phone', screen: { width: 390, height: 844, dpr: 2 } });
+      a = await c.newVisitor({ name: 'phone', screen: { width: 390, height: 844, dpr: 2, touch: true } });
       await card(a).waitFor({ timeout: 60_000 });
       await a.page.getByTestId('auth-signin').waitFor();
       const overflow = await a.page.evaluate(
@@ -137,11 +137,15 @@ export default {
       c.assert(/match/.test(repeatErr ?? ''), `mismatch refused inline: ${repeatErr}`);
       const focusedName = await a.page.evaluate(() => globalThis.document.activeElement?.getAttribute('name'));
       c.assert(focusedName === 'username', `first wrong field focused: ${focusedName}`);
-      // Fixing password and testing repeat mismatch on blur, then clearing on input.
+      // Fixing username and password, leaving a mismatched repeat focused, then tapping Submit ONCE (touch):
+      // the blur error replaces the rule line in-place so the button does not jump and the submit runs.
+      await fill(a, 'auth-create', 'Username', name);
       await fill(a, 'auth-create', 'Password', PASSWORD);
       await fill(a, 'auth-create', 'Repeat password', 'other');
-      await a.page.getByTestId('auth-create').getByLabel('Repeat password', { exact: true }).blur();
+      await a.page.getByTestId('auth-create').locator('button[type=submit]').tap();
       await a.page.getByTestId('auth-error-repeat').waitFor();
+      const focusedRepeatTouch = await a.page.evaluate(() => globalThis.document.activeElement?.getAttribute('name'));
+      c.assert(focusedRepeatTouch === 'repeat-password', `touch submit ran on first tap: ${focusedRepeatTouch}`);
       await fill(a, 'auth-create', 'Repeat password', PASSWORD);
       c.assert((await a.page.getByTestId('auth-error-repeat').count()) === 0, 'repeat error clears on input');
       // Reserved username from server maps to the username field.
@@ -187,9 +191,16 @@ export default {
       await b.page.getByTestId('auth-kind-email').click();
       await fill(b, 'auth-create', 'Email', emailB);
       await fill(b, 'auth-create', 'Password', PASSWORD);
+      await fill(b, 'auth-create', 'Repeat password', 'other');
+      // Real mouse click once while mismatched repeat is still focused: button must not jump away.
+      await submit(b, 'auth-create');
+      await b.page.getByTestId('auth-error-repeat').waitFor();
+      const focusedRepeatMouse = await b.page.evaluate(() => globalThis.document.activeElement?.getAttribute('name'));
+      c.assert(focusedRepeatMouse === 'repeat-password', `mouse submit ran on first click: ${focusedRepeatMouse}`);
       await fill(b, 'auth-create', 'Repeat password', PASSWORD);
       await submit(b, 'auth-create');
       await b.page.getByTestId('auth-verify').waitFor({ timeout: 15_000 });
+      await b.page.getByTestId('auth-resend').waitFor();
       await fill(b, 'auth-verify', 'Verification code', '000000');
       await submit(b, 'auth-verify');
       await b.page.getByTestId('auth-error-code').filter({ hasText: 'wrong' }).waitFor({ timeout: 10_000 });

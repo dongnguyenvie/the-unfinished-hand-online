@@ -107,7 +107,7 @@ export function FormField(props: FormFieldProps) {
   const rulesId = `${uid}-rules`;
   const hasError = Boolean(props.error);
   const hasRules = Boolean(props.children);
-  const describedBy = [hasError ? errorId : '', hasRules ? rulesId : ''].filter(Boolean).join(' ') || undefined;
+  const describedBy = hasError ? errorId : hasRules ? rulesId : undefined;
   const toggle = props.togglePassword;
 
   return (
@@ -149,15 +149,18 @@ export function FormField(props: FormFieldProps) {
           </button>
         )}
       </div>
-      {hasError && (
-        <p id={errorId} class="mmo-field-error" role="alert" data-testid={props.errorTestId}>
-          <ErrorIcon />
-          <span>{props.error}</span>
-        </p>
-      )}
-      {hasRules && (
-        <div id={rulesId} class="mmo-field-rules">
-          {props.children}
+      {(hasError || hasRules) && (
+        <div class={`mmo-field-sub${hasRules ? ' has-rules' : ''}`}>
+          {hasError ? (
+            <p id={errorId} class="mmo-field-error" role="alert" data-testid={props.errorTestId}>
+              <ErrorIcon />
+              <span>{props.error}</span>
+            </p>
+          ) : (
+            <div id={rulesId} class="mmo-field-rules">
+              {props.children}
+            </div>
+          )}
         </div>
       )}
     </div>

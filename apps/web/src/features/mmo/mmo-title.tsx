@@ -524,12 +524,6 @@ function CreateCard(props: {
             setLocalError('');
             if (props.error) props.onClearError?.();
           }}
-          onBlur={() => {
-            const trimmed = name.trim();
-            if (trimmed.length > 0 && (trimmed.length < 3 || trimmed.length > 16)) {
-              setLocalError(t('mmo.create.nameInvalid'));
-            }
-          }}
         />
         <div class="title-actions">
           <button type="submit" class="primary" disabled={props.busy}>
