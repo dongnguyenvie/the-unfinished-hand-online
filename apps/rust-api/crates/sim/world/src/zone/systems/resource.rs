@@ -19,7 +19,7 @@ use rb_sim_content::ids::{ParamId, StatusId};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{ally_effects, behaviors, combat, formations, rods, soak, status};
+use crate::zone::systems::{ally_effects, behaviors, combat, rods, soak, status};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
@@ -60,13 +60,8 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     let res = def(w, a);
     let d = w.avatars.build[a].derived;
     let max = d.max_resource as f32;
-    // Unbroken: nothing decays while the avatar holds what turns `holdDecay` on, or while a
-    // soldier stands under `HoldWhileSoldier`.
-    let held = w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0
-        || (res
-            .rule(|r| matches!(r, ResourceRule::HoldWhileSoldier).then_some(()))
-            .is_some()
-            && formations::standing_soldiers(w, a) > 0);
+    // Unbroken: nothing decays while the avatar holds what turns `holdDecay` on.
+    let held = w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0;
     let l = &mut w.avatars.life[a];
     l.hurt_t += dt;
     l.cast_t += dt;

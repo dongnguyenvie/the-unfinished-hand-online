@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use allocation_counter::measure;
-use rb_sim_content::combat::{Behavior, ParamDef, ResourceRule, SkillDef, Targeting};
+use rb_sim_content::combat::{Behavior, ParamDef, SkillDef, Targeting};
 use rb_sim_content::common::{Element, MonsterRank};
 use rb_sim_content::ids::{BranchId, ClassId, ParamId, PetId};
 use rb_sim_content::{ContentDb, Table};
@@ -60,26 +60,11 @@ fn fixture() -> &'static ContentDb {
         new.params = Table::new(param_rows);
 
         let gloss_class = ClassId(old.classes.find("glossator").expect("glossator") as u16);
-        let mut branch_rows = old.branches.rows().to_vec();
-        let mut gloss_branch = branch_rows
+        let branch_rows = old.branches.rows().to_vec();
+        let gloss_branch = branch_rows
             .iter()
             .position(|b| b.class == gloss_class)
             .map(|i| BranchId(i as u16));
-        if let Some(bid) = gloss_branch {
-            let b = &mut branch_rows[bid.index()];
-            let mut rules = old.resource_rules(gloss_class, None).to_vec();
-            rules.push(ResourceRule::HoldWhileSoldier);
-            b.resource_rules = Some(rules);
-        } else {
-            let mut cls_rows = old.classes.rows().to_vec();
-            cls_rows[gloss_class.index()]
-                .resource
-                .rules
-                .push(ResourceRule::HoldWhileSoldier);
-            new.classes = Table::new(cls_rows);
-            gloss_branch = None;
-        }
-        new.branches = Table::new(branch_rows);
 
         let mut skill_rows = old.skills.rows().to_vec();
         let base_cmd = old.skills.find("sic").expect("sic");
@@ -514,37 +499,21 @@ fn soldiers_hold_prevents_fade_and_clears_on_rule_loss_death_and_leave() {
 }
 
 #[test]
-fn ink_does_not_dry_while_soldier_stands_and_standing_count_updates() {
+fn standing_soldiers_counts_live_soldiers() {
     let db = fixture();
     let mut h = Hero::on(db, "rub_out_test", &[], false);
     let a = h.i();
-    h.w.avatars.life[a].resource = 60.0;
-    // Push past decay idle threshold so drying would normally run.
-    h.w.avatars.life[a].cast_t = 30.0;
-    h.w.avatars.life[a].calm = 30.0;
+    assert_eq!(formations::standing_soldiers(&h.w, a), 0);
 
     put_soldier(&mut h, db, "draftsword", 1.0, 0.0);
     assert_eq!(formations::standing_soldiers(&h.w, a), 1);
 
-    step_ticks(&mut h, 20);
-    assert!(
-        (h.w.avatars.life[a].resource - 60.0).abs() < 0.01,
-        "ink must not dry while a soldier stands, got {}",
-        h.w.avatars.life[a].resource
-    );
+    put_soldier(&mut h, db, "draftbow", 2.0, 0.0);
+    assert_eq!(formations::standing_soldiers(&h.w, a), 2);
 
-    // Erase the soldier; now standing_soldiers is 0 and ink resumes drying.
+    // Erase the weakest soldier -> standing count drops to 1.
     cast_target(&mut h, None);
-    assert_eq!(formations::standing_soldiers(&h.w, a), 0);
-    let after_erase = h.w.avatars.life[a].resource;
-    h.w.avatars.life[a].cast_t = 30.0;
-    h.w.avatars.life[a].calm = 30.0;
-    step_ticks(&mut h, 40);
-    assert!(
-        h.w.avatars.life[a].resource < after_erase,
-        "ink must dry once no soldiers stand (before={after_erase}, after={})",
-        h.w.avatars.life[a].resource
-    );
+    assert_eq!(formations::standing_soldiers(&h.w, a), 1);
 }
 
 #[test]

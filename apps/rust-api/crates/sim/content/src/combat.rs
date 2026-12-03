@@ -336,8 +336,6 @@ pub enum ResourceRule {
     /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
     /// up to `max` (0.5 = +50 %).
     DrySoak { per_point: f32, max: f32 },
-    /// Decay stops while at least one sketch soldier of the avatar stands.
-    HoldWhileSoldier,
 }
 
 /// A class resource (text `class.<id>.resource`).
