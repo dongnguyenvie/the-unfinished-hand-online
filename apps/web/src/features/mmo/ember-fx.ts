@@ -116,6 +116,13 @@ export class EmberFx {
     return true;
   }
 
+  /** Before the cast's recipe is drawn: `c` may be moved. */
+  aim(c: SkillCastFx, skill: number, fork: number): void {
+    if (!emberwright(skill) || c.actor >= 128) return;
+    const key = content.SKILL_KEYS[skill] ?? '';
+    for (const p of this.parts) p.aim?.(c, skill, key, fork);
+  }
+
   /** Any avatar's cast of `skill`, `fork` 0, 1 `:a` or 2 `:b`. */
   cast(c: SkillCastFx, skill: number, fork: number): void {
     if (!emberwright(skill) || c.actor >= 128) return;
@@ -135,8 +142,8 @@ export class EmberFx {
   }
 
   /** One jump of a Chain. True when it is drawn here whole. */
-  chain(actor: number, x: number, z: number, ax: number, az: number): boolean {
-    for (const p of this.parts) if (p.chain?.(actor, x, z, ax, az)) return true;
+  chain(actor: number, x: number, z: number, ax: number, az: number, other: number): boolean {
+    for (const p of this.parts) if (p.chain?.(actor, x, z, ax, az, other)) return true;
     return false;
   }
 
@@ -152,8 +159,8 @@ export class EmberFx {
   }
 
   /** The slot of `skill` has something ready for it: it glows. */
-  glows(skill: number): boolean {
-    for (let i = 0; i < this.parts.length; i++) if ((this.parts[i] as EmberPart).glows?.(skill)) return true;
+  glows(skill: number, ready: boolean): boolean {
+    for (let i = 0; i < this.parts.length; i++) if ((this.parts[i] as EmberPart).glows?.(skill, ready)) return true;
     return false;
   }
 

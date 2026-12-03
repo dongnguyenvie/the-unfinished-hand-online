@@ -97,18 +97,20 @@ export interface EmberPart {
   owner?(now: Readonly<EmberOwner>, was: Readonly<EmberOwner>): void;
   /** A mark of this branch was laid, told, moved, or is gone. */
   mark?(m: EmberMark, news: MarkNews): void;
+  /** Before an avatar's cast is drawn: a part may move it (a zone that goes down on a nib). */
+  aim?(c: SkillCastFx, skill: number, key: string, fork: number): void;
   /** Any avatar's cast of skill row `skill`, content key `key`, fork 0, 1 `:a` or 2 `:b`. */
   cast?(c: SkillCastFx, skill: number, key: string, fork: number): void;
   /** A blow of avatar `actor` (0xffff: a monster's) on slot `other`. */
   struck?(actor: number, other: number, element: number, dot: boolean, value: number): void;
   /** A Blast of avatar `actor`. True when it is drawn here whole. */
   blast?(actor: number, x: number, z: number, r: number, element: number): boolean;
-  /** One jump of a Chain of avatar `actor`. True when it is drawn here whole. */
-  chain?(actor: number, x: number, z: number, ax: number, az: number): boolean;
+  /** One jump of a Chain of avatar `actor`, onto slot `other` (0xffff: a place). True when it is drawn here whole. */
+  chain?(actor: number, x: number, z: number, ax: number, az: number, other: number): boolean;
   /** Avatar `actor` evaded: a wind-up of theirs is gone. */
   evade?(actor: number): void;
-  /** The own bar's slot of `skill` has something ready for it: it glows. Asked every frame. */
-  glows?(skill: number): boolean;
+  /** The own bar's slot of `skill` has something ready for it: it glows. `ready`: off cooldown. Asked every frame. */
+  glows?(skill: number, ready: boolean): boolean;
   /** The number over that slot, -1 (or 0) for none. Asked every frame. */
   badge?(skill: number): number;
   /** Whether a cast of `skill` would do nothing now, so the slot is dimmed. Asked every frame. */

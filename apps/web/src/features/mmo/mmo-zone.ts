@@ -1182,6 +1182,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.z = z;
           castFx.ax = a;
           castFx.az = b;
+          emberFx.aim(castFx, value, fork);
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
           emberFx.cast(castFx, value, fork);
@@ -1207,7 +1208,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const to = view.world.surface(a, b) + BACK_UP;
         view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
       } else if (kind === ZEV_CHAIN) {
-        if (!emberFx.chain(actor, x, z, a, b)) impact.chain(actor, x, z, a, b);
+        if (!emberFx.chain(actor, x, z, a, b, other)) impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_PET_SUMMONED) {
@@ -2418,7 +2419,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       (hud.cool[i] as (typeof hud.cool)[number]).value = left > 0 ? Math.max(0.02, quant(left, 0.02)) : 0;
       (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
       (hud.proc[i] as (typeof hud.proc)[number]).value =
-        scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1));
+        scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1, left <= 0));
       if (i < 6) dim(i);
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }

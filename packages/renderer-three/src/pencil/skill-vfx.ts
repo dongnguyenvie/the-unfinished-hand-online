@@ -413,8 +413,8 @@ const lanceWind: Phase = {
 const lance: Phase = { stamps: [line('laser', 10, 0.15, 0.26, FROST)] };
 const frostChips = (count: number): Scatter => scatter('bit', 'self', count, FROST, 0.4, 1.6, 1.4, 4, 0.1, 0.4);
 const chainWind: Phase = { stamps: [upright('asterisk', 'self', 0.3, UNTIL_RELEASE, 1.4, INK)] };
-const chainArc: Phase = { stamps: [line('arc', 0, 0.6, 0.25, SKY)] };
-const chainHit: Phase = { stamps: [upright('burst', 'self', 0.4, 0.18, 1, SKY)] };
+const chainArc: Phase = { stamps: [line('arc', 0, 0.6, 0.25, VIOLET)] };
+const chainHit: Phase = { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] };
 const cauterWind: Phase = { stamps: [more(under('inkblot', 0.9, UNTIL_RELEASE, CHAR), { alpha: 0.5, grow: -2.5 })] };
 const cauterTwist = more(under('vortex', 1.2, 0.6, FLAME), { spin: 6 });
 const cauterHeal = (count: number): Scatter => scatter('heal', 'self', count, GOLD, 0.7, 1, 0, 0, 0.16, 0.9);
@@ -467,6 +467,13 @@ const firestorm = (size: number, extra: Stamp[]): SkillFxRecipe => ({
 });
 const stormWind: Phase = { stamps: [under('dashring', 0, UNTIL_RELEASE, INK)] };
 const stormEdge = held(more(under('arc', radii(1), 5, INK), { spin: 5 }));
+// The Storm-Nib's violet. Its nibs, their lines and Ruled Bolt's charge and beam are the web app's (nib-fx.ts): the
+// cast event's delay is shorter than that charge.
+const setNibWind: Phase = { stamps: [upright('nibfly', 'self', 0.28, UNTIL_RELEASE, 2, VIOLET)] };
+const lunge: Phase = {
+  stamps: [line('lane', 0, 0.5, 0.35, VIOLET)],
+  scatter: scatter('spark', 'self', 5, VIOLET, 0.4, 1.6, 1.4, 3, 0.14, 0.3),
+};
 
 // Strider: fine graphite and ruler lines; poison green and violet.
 const nockWind: Phase = { stamps: [upright('caret', 'self', 0.2, UNTIL_RELEASE, 1.3, INK)] };
@@ -1118,13 +1125,11 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   },
   // Shatterpoint.
   'icelance:b': { wind: lanceWind, release: lance, onHit: { stamps: [flat('hex', 'self', 0.6, 0.9, FROST)] } },
-  chainlightning: { wind: chainWind, release: chainArc, onHit: chainHit },
-  // Grounding: a bolt comes down where the chain was aimed.
-  'chainlightning:b': {
+  chainlightning: {
     wind: chainWind,
     release: chainArc,
-    impact: { stamps: [more(pillar('aim', 0.5, 0.3, 4, INK), { t: 200, light: true })] },
     onHit: chainHit,
+    chain: { shape: 'arc', size: 0.35, life: 0.25, color: VIOLET },
   },
   // Cauterize. The Heat under the hero goes by itself as it is vented (resource-fx.ts).
   mend: { wind: cauterWind, release: { stamps: [cauterTwist], scatter: cauterHeal(6) } },
@@ -1237,9 +1242,9 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   // The strikes fall one by one over the next seconds: each foe struck gets its bolt from the pulse.
   stormcall: {
     wind: { stamps: [more(flat('cloud', 'aim', 4, UNTIL_RELEASE, INK), { alpha: 0.5 })] },
-    release: { stamps: [more(flat('sigil', 'self', 2.2, 1, SKY), { light: true })] },
+    release: { stamps: [more(flat('sigil', 'self', 2.2, 1, VIOLET), { light: true })] },
     pulse: {
-      stamps: [pillar('self', 0.3, 0.25, 8, SKY), flat('spikes', 'self', 0.5, 0.4, INK)],
+      stamps: [pillar('self', 0.3, 0.25, 8, VIOLET), flat('spikes', 'self', 0.5, 0.4, INK)],
       from: 200,
       to: 2800,
       every: 150,
@@ -1248,15 +1253,30 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   },
   stormring: {
     wind: stormWind,
-    release: { stamps: [held(under('ring', radii(1.3), 5, SKY)), stormEdge] },
-    pulse: { stamps: [upright('burst', 'self', 0.3, 0.16, 1, SKY)], to: 5000, every: 400 },
+    release: { stamps: [held(under('ring', radii(1.3), 5, VIOLET)), stormEdge] },
+    pulse: { stamps: [upright('burst', 'self', 0.3, 0.16, 1, VIOLET)], to: 5000, every: 400 },
   },
-  // Pull of the Storm.
+  // Arc Trap: a still, broken ring that waits ten seconds where it was laid, and one burst when it is stepped in.
   'stormring:b': {
     wind: stormWind,
-    release: { stamps: [held(more(under('vortex', radii(1), 5, SKY), { spin: -5, alpha: 0.6 })), stormEdge] },
-    pulse: { stamps: [line('streak', 1, 0.12, 0.25, SKY)], to: 5000, every: 400 },
+    release: {
+      stamps: [
+        held(flat('dashring', 'self', radii(1), 10, VIOLET)),
+        held(more(flat('sigil', 'self', radii(0.55), 10, INK), { alpha: 0.7 })),
+      ],
+    },
+    sprung: {
+      stamps: [
+        more(upright('burst', 'aim', 1.2, 0.3, 1.2, VIOLET), { light: true }),
+        flat('spikes', 'aim', radii(1), 0.35, VIOLET),
+      ],
+      sides: [0],
+      to: 10000,
+    },
   },
+  set_nib: { wind: setNibWind, release: { stamps: [] } },
+  ruled_bolt: { release: { stamps: [] } },
+  back_to_nib: { release: lunge, onHit: { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] } },
   // Strider
   quickshot: { wind: nockWind, release: { stamps: [arrow] }, onHit: arrowHit },
   // Split.
