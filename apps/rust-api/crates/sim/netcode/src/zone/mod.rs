@@ -55,9 +55,9 @@ pub use msg::{
 };
 pub use owner::{
     BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
-    NO_SKILL, OWNER_STATUSES, OwnerCompanion, OwnerEndgame, OwnerFlood, OwnerNemesis, OwnerPet,
-    OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, OwnerTallies,
-    OwnerTally, TALLIES_ON, companion_flags, owner_sections, rift_state,
+    NO_SKILL, OWNER_STATUSES, OwnerCompanion, OwnerEndgame, OwnerFlood, OwnerNemesis,
+    OwnerOpenings, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState,
+    OwnerStatus, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{EXTRAP_MAX_S, ZReplica, ZView};
@@ -101,7 +101,8 @@ const _: () = assert!(
 /// tick in `ActionOp::Evade`; door dwell: event kind 49, no layout change; four new
 /// monsters: the sector shape of a Telegraph, no layout change; class branches: the tally at the end
 /// of the `PURSUIT` owner section and event kind 50; casting while running: the running cast after it;
-/// tethers: event kind 51, no layout change).
+/// tethers: event kind 51, no layout change; openings: bit 3 of the tally's counts byte and the
+/// openings block at the end of that section).
 pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0023;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
@@ -111,9 +112,9 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions with the story companion, the pursuit, the nemeses, the ink flood, the tally
-/// and the running cast fit (668 bytes).
-pub const OWNER_STATE_MAX: usize = 672;
+/// the companions with the story companion, the pursuit, the nemeses, the ink flood, the tally, the
+/// running cast and the openings fit (686 bytes).
+pub const OWNER_STATE_MAX: usize = 688;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
 

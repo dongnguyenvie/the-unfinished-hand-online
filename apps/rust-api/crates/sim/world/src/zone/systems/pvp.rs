@@ -17,7 +17,7 @@ use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{
-    arena, combat, minions, pets, progression, quests, riders, soak, tally, tether, zones,
+    arena, combat, minions, openings, pets, progression, quests, riders, soak, tally, tether, zones,
 };
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -681,7 +681,18 @@ pub(crate) fn hit_avatar(
     more: f32,
     crit_bonus: f32,
 ) -> Option<u32> {
-    hit_avatar_up_to(w, a, b, base, element, tags, more, crit_bonus, u32::MAX)
+    hit_avatar_up_to(
+        w,
+        a,
+        b,
+        base,
+        element,
+        tags,
+        more,
+        crit_bonus,
+        0.0,
+        u32::MAX,
+    )
 }
 
 /// [`hit_avatar`] of a blow that deals `most` at most (`riders::blow_max`).
@@ -695,6 +706,7 @@ pub(crate) fn hit_avatar_up_to(
     tags: &[SkillTag],
     more: f32,
     crit_bonus: f32,
+    crit_more: f32,
     most: u32,
 ) -> Option<u32> {
     if base <= 0.0 || !can_damage(w, a, b) {
@@ -702,6 +714,7 @@ pub(crate) fn hit_avatar_up_to(
     }
     if w.avatars.life[b].invuln > 0.0 {
         combat::miss_avatar(w, b, miss::UNTOUCHED);
+        openings::missed_by_avatar(w, b, a);
         return None;
     }
     let (ma, mb) = (w.avatars.mv[a], w.avatars.mv[b]);
@@ -714,7 +727,7 @@ pub(crate) fn hit_avatar_up_to(
             totals: Some(&ba.totals),
             main_mult: ba.derived.main_mult,
             crit_chance: ba.derived.crit_chance,
-            crit_mult: ba.derived.crit_mult,
+            crit_mult: ba.derived.crit_mult * (1.0 + crit_more),
             hp_frac: frac(la.hp, la.max_hp),
             is_player: true,
         };

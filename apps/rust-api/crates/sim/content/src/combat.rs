@@ -369,6 +369,10 @@ pub enum ResourceRule {
     NeverOverheat,
     /// The next cast of another element gains `per_point` per point just vented, up to `max`.
     VentBoost { per_point: f32, max: f32 },
+    /// Each metre run on foot (not dashed or ridden) gives `per_m`, at most `max_per_s` a second.
+    Run { per_m: f32, max_per_s: f32 },
+    /// Each opening taken (`zone::systems::openings`) gives `amount`.
+    OnOpening { amount: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).
