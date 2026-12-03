@@ -336,6 +336,31 @@ pub enum ResourceRule {
     /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
     /// up to `max` (0.5 = +50 %).
     DrySoak { per_point: f32, max: f32 },
+    /// Each laid trap (or `laid` zone) reserves `reserve` of max resource, at most `max` at
+    /// once (the oldest goes), and returns `spring_gen` when a trap springs.
+    ReserveTrap {
+        reserve: f32,
+        spring_gen: f32,
+        max: u8,
+    },
+    /// Each standing sketch soldier reserves `reserve` of max resource; `hold_decay` holds decay
+    /// while at least one stands.
+    ReserveSoldier {
+        reserve: f32,
+        #[serde(default)]
+        hold_decay: bool,
+    },
+    /// Overheat holds until a skill opens it or life falls to `end_at_hp` of max life; each cast
+    /// adds `burn_step` to the burn share and healing is reduced by `heal_less`.
+    OverheatHold {
+        end_at_hp: f32,
+        burn_step: f32,
+        heal_less: f32,
+    },
+    /// The branch never enters Overheat.
+    NeverOverheat,
+    /// The next cast of another element gains `per_point` per point just vented, up to `max`.
+    VentBoost { per_point: f32, max: f32 },
     /// Each metre run on foot (not dashed or ridden) gives `per_m`, at most `max_per_s` a second.
     Run { per_m: f32, max_per_s: f32 },
     /// Each opening taken (`zone::systems::openings`) gives `amount`.

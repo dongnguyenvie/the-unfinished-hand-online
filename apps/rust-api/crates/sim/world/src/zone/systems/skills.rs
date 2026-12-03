@@ -32,6 +32,7 @@ use crate::zone::systems::rods::{self, Crossings};
 use crate::zone::systems::shell::Shells;
 use crate::zone::systems::soak::{self, Brace};
 use crate::zone::systems::stride::Strides;
+use crate::zone::systems::switches::{self, SwitchState};
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
 use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
@@ -354,6 +355,10 @@ skill_keys! {
     cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
     coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
     coef_break => "coefBreak", break_radius => "breakRadius",
+    // Resource switches (`switches`, P9).
+    per_hot_cast => "perHotCast", hot_cast_max => "hotCastMax",
+    hot_cast_min => "hotCastMin", open_hot => "openHot", open_left => "openLeft",
+    no_beat => "noBeat", same_element_less => "sameElementLess", alt_cd => "altCd",
     // Their upgrade forks.
     as_beam => "asBeam", snap_freeze => "snapFreeze", snap_radius => "snapRadius",
     crossbar => "crossbar", strike_lines => "strikeLines", strike_reach => "strikeReach",
@@ -633,6 +638,8 @@ pub struct Skills {
     pub(crate) owing: u128,
     /// Segments and points laid on the ground.
     pub(crate) marks: Marks,
+    /// Per-avatar resource switch state (P9).
+    pub(crate) switches: Vec<SwitchState>,
     pub(crate) crossings: Crossings,
     /// What is laid again, and the doses that wait for a step.
     pub(crate) laid: Laid,
@@ -698,6 +705,7 @@ impl Skills {
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
+            switches: vec![SwitchState::default(); max_avatars],
             crossings: Crossings::new(max_avatars),
             laid: Laid::new(max_avatars),
             shells: Shells::new(max_avatars),
@@ -756,10 +764,11 @@ impl Skills {
     }
 
     pub(crate) fn hash(&self, h: &mut StateHasher, used: &[bool]) {
-        for (s, used) in self.avatars.iter().zip(used) {
+        for (i, (s, used)) in self.avatars.iter().zip(used).enumerate() {
             if !used {
                 continue;
             }
+            self.switches[i].hash(h);
             for c in s.cooldowns {
                 h.u32(u32::from(c));
             }
@@ -853,7 +862,7 @@ pub fn whole_ticks(seconds: f32, dt: f32) -> u16 {
 }
 
 #[inline]
-fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
+pub(crate) fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
     whole_ticks(seconds, w.dt)
 }
 
@@ -987,6 +996,7 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.tallies[a] = Tally::EMPTY;
     footwork::reset(w, a);
     openings::clear(w, a);
+    w.skills.switches[a] = SwitchState::default();
     branch_reset(w, a);
     placed::put(w, a);
 }
@@ -997,6 +1007,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.rewind[a as usize] = Rewind::EMPTY;
     w.skills.paths[a as usize] = Path::EMPTY;
     w.skills.soaked[a as usize] = Rewind::EMPTY;
+    w.skills.switches[a as usize] = SwitchState::default();
     tally::leave(w, a);
     openings::clear(w, usize::from(a));
     placed::leave(w, a as usize);
@@ -1543,7 +1554,7 @@ fn cast(
     if reaches(&params, k.ditto_at) {
         params.set(k.twice, 1.0);
     }
-    let (per_unit, units) = resource::pay(w, a, &params, &k);
+    let (per_unit, units) = resource::pay_cast(w, a, &params, element, &k);
     let leave = params.get(k.leave_ink).unwrap_or(0.0).min(held);
     if units > 0.0 && leave > w.avatars.life[a].resource {
         w.avatars.life[a].resource = leave;
@@ -1555,7 +1566,13 @@ fn cast(
         *c = c.saturating_add(add);
     }
     let (more, crit, pierce) = cast_bonus(w, a, skill, def);
-    let more = more + per_unit + soak::more(w, a, &params) + spend_barrier(w, a, &params);
+    let more = more
+        + per_unit
+        + soak::more(w, a, &params)
+        + spend_barrier(w, a, &params)
+        + switches::vent_boost(w, a, element)
+        + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
+        - switches::same_element_less(w, a, element, &params, &k);
     let more = more + footwork::still_more(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
@@ -1563,6 +1580,7 @@ fn cast(
     }
     let bought = units + beam_vent;
     resource::scale(w, a, &mut params, def.behavior, element, bought, before, &k);
+    switches::on_cast_element(w, a, element, &mut params, &k);
     let ctx = CastCtx {
         owner: a as u16,
         skill,
@@ -1705,7 +1723,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
     }
     let d = w.avatars.build[a].derived;
     let l = w.avatars.life[a];
-    let max_res = d.max_resource as f32;
+    let max_res = resource::max_resource(w, a);
     let full = match tonic {
         Tonic::Healing => l.hp >= l.max_hp,
         Tonic::Resource => l.resource >= max_res,
@@ -1723,7 +1741,8 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
             let power = power * soak::heal_left(w, a);
             combat::heal_avatar(w, a, l.max_hp * TONIC_HEAL * power, true);
             let mending = w.keys.s.mending;
-            let per_second = l.max_hp * TONIC_MEND * power / TONIC_MEND_SECONDS;
+            let per_second =
+                l.max_hp * TONIC_MEND * power * switches::heal_mul(w, a) / TONIC_MEND_SECONDS;
             status::apply_avatar(w, a, mending, TONIC_MEND_SECONDS, per_second, 1);
         }
         Tonic::Resource => combat::gain(w, a, max_res * TONIC_RESOURCE * power, false),
@@ -1742,7 +1761,7 @@ fn drink(w: &mut ZoneWorld, a: usize, tonic: Tonic) -> bool {
 
 fn when_now(w: &ZoneWorld, a: usize, when: When) -> bool {
     let l = &w.avatars.life[a];
-    let max_res = w.avatars.build[a].derived.max_resource as f32;
+    let max_res = resource::max_resource(w, a);
     match when {
         When::Injured => l.hp < l.max_hp * 0.35,
         When::Healthy => l.hp > l.max_hp * 0.8,
