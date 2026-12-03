@@ -7,9 +7,8 @@
 //! times a second the path of every foe that moved is tried against the marks near it (a share of
 //! the foes each tick), found through a grid of cells that is built again when a mark comes or goes.
 //!
-//! What a relay between marks needs (the Storm-Nib's bolts, a later class) is here already: a point
-//! is a segment of no length, and [`Marks::of`] gives an owner's marks in the order they were laid.
-//! The relay itself is not.
+//! A point is a segment of no length; with `rod` it is a rod ([`rods`]), through which a chain
+//! jumps. A mark with `crossMax` is spent after that many foes, as a trap springs ([`laid`]).
 //!
 //! No allocation: every list is sized in `ZoneWorld::new`.
 
@@ -21,7 +20,8 @@ use crate::zone::state::NONE;
 use crate::zone::systems::behaviors::{self, segment_distance2};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::skills::{CastCtx, Rewind, foe, ticks};
-use crate::zone::systems::{combat, pvp, riders};
+use crate::zone::systems::tally::Debtor;
+use crate::zone::systems::{combat, laid, pvp, riders, rods};
 use crate::zone::world::{MAX_AVATARS, MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Marks one avatar can have on the ground, whatever its `lineMax` says.
@@ -68,6 +68,8 @@ pub struct Placed {
     /// `(foe, the tick it may burst it again)`, the next to be overwritten at `seen_at`.
     seen: [(u16, u64); SEEN],
     seen_at: u8,
+    /// The foes it burst, counted for `crossMax`.
+    crossed: u8,
     pub(crate) ctx: CastCtx,
 }
 
@@ -132,6 +134,9 @@ impl Marks {
             }
             h.u64(m.until);
             h.u32(m.seq);
+            if m.crossed > 0 {
+                h.u32(u32::from(m.crossed));
+            }
         }
     }
 }
@@ -202,6 +207,7 @@ pub(crate) fn lay(w: &mut ZoneWorld, ctx: &CastCtx, from: (f32, f32), to: (f32, 
         told: w.tick,
         seen: [(NONE, 0); SEEN],
         seen_at: 0,
+        crossed: 0,
         ctx: *ctx,
     });
     marks.live += 1;
@@ -263,6 +269,19 @@ pub(crate) fn pick_up(
     n
 }
 
+/// The oldest mark of avatar `a` that `wanted` picks goes out.
+pub(crate) fn take_where(w: &mut ZoneWorld, a: usize, wanted: impl Fn(&Placed) -> bool) {
+    let found = (0..PLACED_SLOTS)
+        .filter_map(|i| {
+            let m = w.skills.marks.list[a][i].as_ref()?;
+            wanted(m).then_some((m.seq, i))
+        })
+        .min();
+    if let Some((_, i)) = found {
+        take(w, a, i);
+    }
+}
+
 /// The point at the share `f` (0..=1) along all marks of avatar `a`, from the oldest on.
 pub(crate) fn along(w: &ZoneWorld, a: usize, f: f32) -> Option<(f32, f32)> {
     let mine = w.skills.marks.of(a);
@@ -292,12 +311,17 @@ pub(crate) fn place(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let mv = w.avatars.mv[usize::from(ctx.owner)];
     let (dx, dz) = (ctx.aim.dir_x, ctx.aim.dir_z);
     let length = ctx.val(k.length).max(0.0);
-    let (x, z) = if def.targeting == Targeting::Own {
+    let (x, z) = if ctx.val(k.at_target) > 0.0 {
+        rods::at_target(w, ctx, def)
+    } else if def.targeting == Targeting::Own {
         (mv.x, mv.z)
     } else {
         (ctx.aim.x, ctx.aim.z)
     };
-    let (from, to) = if length <= 0.0 {
+    // `cord`: from the foe aimed at, or the aim's point, to the caster's feet.
+    let (from, to) = if ctx.val(k.cord) > 0.0 {
+        ((ctx.aim.x, ctx.aim.z), (mv.x, mv.z))
+    } else if length <= 0.0 {
         ((x, z), (x, z))
     } else if ctx.val(k.across) > 0.0 {
         let half = length * 0.5;
@@ -395,6 +419,27 @@ fn rebuild(w: &mut ZoneWorld) {
     }
 }
 
+/// A way `from → to` of length `went` steps into or passes the segment `mark` with a reach of `r`.
+/// Who stood in it already does not.
+#[inline]
+fn steps_in(
+    mark: ((f32, f32), (f32, f32)),
+    r: f32,
+    from: (f32, f32),
+    to: (f32, f32),
+    went: f32,
+) -> bool {
+    // One out of its reach needs no closer look.
+    let d2 = segment_distance2(mark.0, mark.1, from);
+    d2 > r * r && d2 <= (r + went) * (r + went) && ways_distance2(from, to, mark.0, mark.1) <= r * r
+}
+
+/// [`steps_in`] for mark `m` and a body of `body`.
+pub(crate) fn entered(m: &Placed, from: (f32, f32), to: (f32, f32), body: f32) -> bool {
+    let went = sqrt(len2(to.0 - from.0, to.1 - from.1)) + 1.0e-3;
+    steps_in((m.from, m.to), m.r + body, from, to, went)
+}
+
 /// A foe with a body of `body` went `from → to`: the marks it stepped into or passed burst it. One
 /// it stood in already does not, until it has left it.
 fn passed(w: &mut ZoneWorld, who: u16, from: (f32, f32), to: (f32, f32), body: f32) {
@@ -412,11 +457,7 @@ fn passed(w: &mut ZoneWorld, who: u16, from: (f32, f32), to: (f32, f32), body: f
                 at = next;
                 let m = &marks.shapes[usize::from(i)];
                 let r = m.r + body;
-                // One it stood in does not count, and one out of its reach needs no closer look.
-                let d2 = segment_distance2(m.from, m.to, from);
-                if d2 > r * r
-                    && d2 <= (r + went) * (r + went)
-                    && ways_distance2(from, to, m.from, m.to) <= r * r
+                if steps_in((m.from, m.to), r, from, to, went)
                     && n < AT_ONCE
                     && !hits[..n].contains(&(m.seq, i))
                 {
@@ -455,10 +496,27 @@ fn burst(w: &mut ZoneWorld, i: usize, seq: u32, who: u16) {
     if !fair {
         return;
     }
-    let ready = tick + ticks(w, ctx.or(k.cross_every, 1.0));
+    // `crossMax`: it is spent after that many foes, each of which it bursts once.
+    let most = ctx.val(k.cross_max).round().clamp(0.0, SEEN as f32) as u8;
+    let ready = if most > 0 {
+        u64::MAX
+    } else {
+        tick + ticks(w, ctx.or(k.cross_every, 1.0))
+    };
+    let mut spent = false;
     if let Some(m) = &mut w.skills.marks.list[a][slot] {
         m.seen[usize::from(m.seen_at)] = (who, ready);
         m.seen_at = (m.seen_at + 1) % SEEN as u8;
+        if most > 0 {
+            m.crossed = m.crossed.saturating_add(1);
+            spent = m.crossed >= most;
+        }
+    }
+    // The doses waiting on the foe land before the mark's own blow, which may write more.
+    if who & AVATAR != 0 {
+        laid::step(w, a, Debtor::Avatar(rival as u16));
+    } else {
+        laid::step_monster(w, a, usize::from(who));
     }
     if who & AVATAR != 0 {
         behaviors::hit_player(w, &ctx, rival, k.coef_cross, 1.0, false);
@@ -474,6 +532,29 @@ fn burst(w: &mut ZoneWorld, i: usize, seq: u32, who: u16) {
         gains.record(tick, gives);
         combat::gain(w, a, gives, false);
     }
+    if spent {
+        sprung(w, a, slot, seq);
+    }
+}
+
+/// Mark `slot` of avatar `a` (the one numbered `seq`) spent its `crossMax`: it goes out, or with
+/// `layAgain` is laid again where it was.
+fn sprung(w: &mut ZoneWorld, a: usize, slot: usize, seq: u32) {
+    let Some(m) = w.skills.marks.list[a][slot].filter(|m| m.seq == seq) else {
+        return;
+    };
+    if !laid::again(w, a) {
+        take(w, a, slot);
+        return;
+    }
+    let until = w.tick + ticks(w, m.ctx.val(w.skills.keys.line_dur));
+    if let Some(m) = &mut w.skills.marks.list[a][slot] {
+        m.until = until;
+        m.crossed = 0;
+        m.seen = [(NONE, 0); SEEN];
+        m.seen_at = 0;
+    }
+    tell(w, a, slot);
 }
 
 /// Monster `m` was moved `from → to` at once (a drag): every mark on that way counts now.

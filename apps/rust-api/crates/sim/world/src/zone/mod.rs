@@ -18,6 +18,9 @@ mod emberwright_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod glossator_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod placed_rule_tests;
+#[cfg(test)]
 mod resource_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

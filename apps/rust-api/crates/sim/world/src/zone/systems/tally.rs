@@ -20,7 +20,7 @@ use crate::rpg::stats::StatId;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::behaviors::{MonsterSet, closest, near};
 use crate::zone::systems::skills::{self, CastCtx, foe, ticks};
-use crate::zone::systems::{combat, monster_ref_live, pvp, riders, status};
+use crate::zone::systems::{combat, laid, monster_ref_live, pvp, riders, status};
 use crate::zone::world::ZoneWorld;
 
 /// Foes one avatar writes on at once.
@@ -246,6 +246,11 @@ fn kind_bit(v: f32) -> u8 {
 /// with `tallySpill` the same `tally` on the nearest other foe within it.
 pub(crate) fn struck(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, had: bool, cashed: f32) {
     let k = w.skills.keys;
+    laid::wrote(w, ctx);
+    // `tallyHeld`: it writes only where its caster has written before.
+    if !had && ctx.val(k.tally_held) > 0.0 {
+        return;
+    }
     let a = usize::from(ctx.owner);
     let (mut add, kinds) = (ctx.val(k.tally), kind_bit(ctx.val(k.tally_kind)));
     let spill = ctx.val(k.tally_spill);
@@ -282,10 +287,14 @@ pub(crate) fn struck_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize) {
     let k = w.skills.keys;
     let a = usize::from(ctx.owner);
     let who = Debtor::Avatar(b as u16);
+    laid::wrote(w, ctx);
     let had = wrote_on(w, a, who);
     let (points, raw) = collect(w, ctx, who);
     if points > 0.0 {
         riders::payout(w, a, b, raw, ctx.element);
+    }
+    if !had && ctx.val(k.tally_held) > 0.0 {
+        return;
     }
     let add = ctx.val(k.tally) + later(ctx, &k, had, points);
     let kinds = kind_bit(ctx.val(k.tally_kind));
@@ -301,6 +310,22 @@ fn wrote_on(w: &ZoneWorld, a: usize, who: Debtor) -> bool {
 #[inline]
 pub(crate) fn wrote_on_monster(w: &ZoneWorld, a: usize, m: usize) -> bool {
     wrote_on(w, a, monster(w, m))
+}
+
+/// The foes avatar `a` has points on, by entry.
+pub(crate) fn held(w: &ZoneWorld, a: usize) -> [Option<Debtor>; TALLY_SLOTS] {
+    w.skills.tallies.get(a).map_or([None; TALLY_SLOTS], |t| {
+        t.entries.map(|e| e.filter(|e| e.count > 0).map(|e| e.who))
+    })
+}
+
+/// All the points avatar `a` has on `who`, which are then gone with its kinds.
+pub(crate) fn take(w: &mut ZoneWorld, a: usize, who: Debtor) -> u8 {
+    let Some(e) = w.skills.tallies[a].find(who).filter(|e| e.count > 0) else {
+        return 0;
+    };
+    e.kinds = 0;
+    core::mem::take(&mut e.count)
 }
 
 /// `writeMul`: for `writeDur` seconds what avatar `a` writes counts that many times.

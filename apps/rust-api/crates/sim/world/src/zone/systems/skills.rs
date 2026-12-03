@@ -22,8 +22,11 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
+use crate::zone::systems::laid::Laid;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::placed::{self, Marks};
+use crate::zone::systems::rods::{self, Crossings};
+use crate::zone::systems::shell::Shells;
 use crate::zone::systems::soak::{self, Brace};
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::wave::Waves;
@@ -329,6 +332,14 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier
+    // (`shell`).
+    rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
+    rod_snap => "rodSnap", rod_strikes => "rodStrikes", coef_triangle => "coefTriangle",
+    triangle_width => "triangleWidth", own_cross => "ownCross", cord => "cord",
+    cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
+    coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
+    coef_break => "coefBreak", break_radius => "breakRadius",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -570,6 +581,11 @@ pub struct Skills {
     pub(crate) owing: u128,
     /// Segments and points laid on the ground.
     pub(crate) marks: Marks,
+    pub(crate) crossings: Crossings,
+    /// What is laid again, and the doses that wait for a step.
+    pub(crate) laid: Laid,
+    /// The Barriers that burst.
+    pub(crate) shells: Shells,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -626,6 +642,9 @@ impl Skills {
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
+            crossings: Crossings::new(max_avatars),
+            laid: Laid::new(max_avatars),
+            shells: Shells::new(max_avatars),
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -718,6 +737,8 @@ impl Skills {
             t.hash(h);
         }
         self.marks.hash(h);
+        self.laid.hash(h);
+        self.shells.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -898,6 +919,7 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     w.skills.tallies[a] = Tally::EMPTY;
+    branch_reset(w, a);
     placed::put(w, a);
 }
 
@@ -909,6 +931,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.soaked[a as usize] = Rewind::EMPTY;
     tally::leave(w, a);
     placed::leave(w, a as usize);
+    branch_reset(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -936,7 +959,17 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     tally::on_fall(w, a);
+    branch_reset(w, a);
     placed::put(w, a);
+}
+
+/// What rods, laid things and a bursting Barrier keep of avatar `a` is over.
+fn branch_reset(w: &mut ZoneWorld, a: usize) {
+    w.skills.laid.reset(a);
+    w.skills.shells.disarm(a);
+    if let Some(last) = w.skills.crossings.last.get_mut(a) {
+        *last = None;
+    }
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -1352,6 +1385,13 @@ fn cast(
     // A rollback runs back to where the caster stood, not toward the aim.
     if def.behavior == Behavior::Dash && params.get(k.rollback).is_some_and(|v| v > 0.0) {
         aim = behaviors::rollback_aim(w, a, &params, &k, aim);
+    }
+    // A dash to a rod with none within reach is not cast.
+    if def.behavior == Behavior::Dash && params.get(k.to_rod).is_some_and(|v| v > 0.0) {
+        let Some(to) = rods::dash_aim(w, a, def, &params, aim) else {
+            return false;
+        };
+        aim = to;
     }
     // A swap with nobody to trade with is not cast: it costs and cools down nothing.
     let mut partner = Partner::None;
