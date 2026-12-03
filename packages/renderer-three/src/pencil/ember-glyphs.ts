@@ -1,6 +1,7 @@
 // The shapes of the Emberwright's branches (docs/content/skill-effects.md §4.11): the Kiln is fired clay and crackled
-// glaze, Frost-Ink chalk lines and cold ink, the Storm-Nib iron pen nibs with lightning between them. They join the one
-// effect program (vendor/gfx/passes/fx.js); nothing here is a program of its own. All of them are in this file.
+// glaze, Frost-Ink chalk lines and cold ink, the Storm-Nib iron pen nibs with lightning between them. All of them are in
+// this file, on two effect pages (vendor/gfx/passes/fx.js, skill-effects.md §6.5): the Kiln and the Storm-Nib on
+// `emberwright`, Frost-Ink on `emberwright-2`.
 //
 // A held quad (`put`, `upright`) has no life to run, so `vParams.y` carries what its shape needs to know. `life` does not:
 // the pass rounds it.
@@ -105,6 +106,7 @@ vec4 fx_nibpin(vec2 uv, float life, float seed, vec4 col) {
   float blink = left < 0.22 && k < 0.5 ? 0.45 + 0.55 * step(0.5, fract(uTime * 4.0)) : 1.0;
   return c * blink * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // The ground round a nib, the size its radius: a ring that is eaten away with the time left, and the page cracked where
@@ -141,6 +143,7 @@ vec4 fx_nibfoot(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // Lightning along the ground on uv.y: the size is half the strip's width in metres, the aspect its half length over it.
@@ -210,6 +213,7 @@ vec4 fx_nibwire(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // Ruled Bolt's wind-up on the ground along uv.y, from the near end: the size is a little over the beam's half width,
@@ -261,6 +265,7 @@ vec4 fx_nibrule(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * ends * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // A thin hard beam standing in the air along its axis (PencilFx `along`), or a spark between nib heads: the size is half
@@ -287,6 +292,7 @@ vec4 fx_nibbeam(vec2 uv, float life, float seed, vec4 col) {
   c = over(c, mark(sheath, ebnRule(fork, 0.025, aa) * step(0.5, fract(p.y * 0.55 + flick * 0.21)) * left));
   return c * ends * smoothstep(0.0, 0.2, left) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // A nib in the air: dropped to be stabbed in, pulled out, or dragged. Its turn is the particle's.
@@ -300,6 +306,7 @@ vec4 fx_nibfly(vec2 uv, float life, float seed, vec4 col) {
   c = over(ebnIron(q, d, col.rgb, 1.0, seed), c);
   return c * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // -- Frost-Ink ----------------------------------------------------------------------------------
@@ -345,6 +352,7 @@ vec4 fx_frostring(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(mix(col.rgb, vec3(1.0), 0.7), efrRule(d, 0.022, gPx) * cut), c);
   return c * (1.0 - smoothstep(0.6, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // A cold line on the ground along uv.y, from its first end: the size is half its width, the aspect its length over its
@@ -419,6 +427,7 @@ vec4 fx_frostline(vec2 uv, float life, float seed, vec4 col) {
   float blink = left < 0.25 && !foe ? 0.55 + 0.45 * step(0.45, fract(uTime * 4.0)) : 1.0;
   return c * ends * blink * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // The Temper on the ground round the hero's own feet, +uv.y toward the camera: a chalk ring for each change it takes,
@@ -467,6 +476,7 @@ vec4 fx_frostpips(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // Hammer-Tap's sweep on the ground, toward +uv.y: a hammer head of ice running most of the way round, and the ruled
@@ -495,6 +505,7 @@ vec4 fx_frostsweep(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(vec3(1.0), efrRule(efrSeg(q, vec2(-0.05, -0.13), vec2(0.04, 0.12)), 0.012, gPx) * shown), c);
   return c * (1.0 - smoothstep(0.66, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // The hammer raised and brought down: a wooden haft and a head capped with ice.
@@ -518,6 +529,7 @@ vec4 fx_frosthammer(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(EFR_COLD, pen(frost)), c);
   return c * (1.0 - smoothstep(0.88, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // A high note: a four-pointed glint and two thin rings. A foe crossing a line.
@@ -537,6 +549,7 @@ vec4 fx_frostchime(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(EFR_COLD, pen(star)), c);
   return c * (1.0 - smoothstep(0.65, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // Brittle: plates of thin ice flying apart from where a Chill or a Freeze was eaten.
@@ -562,6 +575,7 @@ vec4 fx_frostshatter(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(vec3(1.0), flash), c);
   return c * (1.0 - smoothstep(0.6, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // Snap Frost going off: the ice of the ground cracked in ruled forks as far as its radius.
@@ -590,6 +604,7 @@ vec4 fx_frostcrack(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(rim, edge), c);
   return c * (1.0 - smoothstep(0.62, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // The Freeze falls: one great ruled crystal drawn out over the ground about the hero.
@@ -608,6 +623,7 @@ vec4 fx_frostbloom(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(mix(col.rgb, vec3(1.0), 0.5), efrRule(abs(r - front), 0.025, gPx) * step(0.25, fract(ang * 7.6))), c);
   return c * (1.0 - smoothstep(0.7, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // A foe caught by the Freeze: a pane of ice shut round it, glinting once.
@@ -628,6 +644,7 @@ vec4 fx_frostshell(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(EFR_COLD, pen(d)), c);
   return c * (1.0 - smoothstep(0.72, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright-2',
 );
 
 // -- the Kiln -----------------------------------------------------------------------------------
@@ -731,6 +748,7 @@ vec4 fx_kilnring(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // A shell of glaze about a figure, upright: a pale orange rim crazed all over, a shine on its shoulder, and an outline
@@ -775,6 +793,7 @@ vec4 fx_kilnshell(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // How far a shell bursts, on the ground, the size that radius: a ring of small curved plates. An enemy's: red, with
@@ -802,6 +821,7 @@ vec4 fx_kilnreach(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * beat * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // The shell breaks, or the door is thrown open: the ground crazed with glowing seams and a ring of fired plates and
@@ -838,6 +858,7 @@ vec4 fx_kilnburst(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(glow, body(coal)), over(mark(col.rgb, body(coal - 0.018)), c));
   return c * (1.0 - smoothstep(0.65, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // A shard of glaze thrown off: a curved sliver of fired clay with its bright face and one crack. Its turn is the
@@ -856,6 +877,7 @@ vec4 fx_kilnshard(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK * 0.5, pen(d)), c);
   return c * (1.0 - smoothstep(0.7, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // One brick of the door set in its place: it falls, and flashes as it seats.
@@ -873,6 +895,7 @@ vec4 fx_kilnbrick(vec2 uv, float life, float seed, vec4 col) {
   c = over(c, mark(EKN_GLOW, body(d - 0.2) * flash * 0.9));
   return c * (1.0 - smoothstep(0.8, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // The kiln's mouth over the hero's head: an arch of bricks, and the door that drops and shuts it. Light is left only in
@@ -903,6 +926,7 @@ vec4 fx_kilnshut(vec2 uv, float life, float seed, vec4 col) {
   c = over(slab * step(0.5, body(hole)), c);
   return c * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.75, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );
 
 // Heat let out of the open door: a column of fired plates thrown straight up about a glowing seam.
@@ -930,4 +954,5 @@ vec4 fx_kilnchimney(vec2 uv, float life, float seed, vec4 col) {
   float ends = smoothstep(-1.0, -0.8, uv.y) * (1.0 - smoothstep(top - 0.25, top, uv.y));
   return c * ends * (1.0 - smoothstep(0.6, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'emberwright',
 );

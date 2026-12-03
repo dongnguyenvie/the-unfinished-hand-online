@@ -3,7 +3,7 @@
 // finisher's verdict and the Blotch's puddle. Sketch-Guard, graphite and blueprint blue: the ruled line, a soldier's
 // foot, the volley's bracket, the erase tag and the eraser's sweep. Blank Page, green-ochre on paper white: a mending
 // Word and the ring of Stand By You. A held quad is put again every frame and carries what its shape needs in
-// `vParams.y`. All of them join the one effect program (vendor/gfx/passes/fx.js); nothing here is a program of its own.
+// `vParams.y`. All of them are on the effect page `glossator` (vendor/gfx/passes/fx.js, skill-effects.md §6.5).
 import { registerFx } from './vendor/gfx/passes/fx.js';
 
 export const GLOSS_FX = [
@@ -118,6 +118,7 @@ vec4 fx_corrections(vec2 uv, float life, float seed, vec4 col) {
   float flicker = 1.0 - fading * 0.45 * step(0.5, fract(uTime * 4.0));
   return c * flicker * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The stamp of one correction landing on a foe: its red disc and white sign. `vParams.y` is the sign (0 to 2).
@@ -136,6 +137,7 @@ vec4 fx_corstamp(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(vec3(0.98, 0.95, 0.89), bwRedFill(sd, aa)), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The teacher's verdict over a foe struck through: as many heavy red strokes as corrections spent, drawn one after the
@@ -178,6 +180,7 @@ vec4 fx_redverdict(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(red, 1.0 - smoothstep(-aa, aa, d)), c);
   return c * (1.0 - smoothstep(0.72, 1.0, t)) * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The Blotch's wet puddle on the ground, with the red drop in it. `vParams.y` is whose it is (LINE_* 0 own, 1 other, 2 foe)
@@ -209,11 +212,12 @@ vec4 fx_redpool(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK, pen(sd) * 0.8), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The Sketch-Guard's shapes (docs/content/skill-effects.md §4.10). Its colours come in as `col` (blueprint blue, or red
-// for a foe's line), graphite is fixed. Helpers are defined once, here, and the shapes below use them: the effect program
-// is one GLSL file, so a helper name may be defined only once.
+// for a foe's line), graphite is fixed. Helpers are defined once, here, and the shapes below use them: every effect
+// program holds every shape's source, so a helper name may be defined only once.
 //
 // Ground quads (`ruleline`, `soldierfoot`): one unit is the size the caller gave, in metres, and `vMore.y` the aspect, so
 // `p` runs over the same metres both ways. Billboards: one unit is the size. Strokes are in CSS pixels (`px`), never `pen`,
@@ -255,6 +259,7 @@ vec4 fx_ruleline(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(col.rgb, bars), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // A soldier's foot: four drafting corner brackets, a square with its corners only (blueprint blue, quiet).
@@ -270,6 +275,7 @@ vec4 fx_soldierfoot(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(col.rgb, br), mark(vec3(0.96, 0.94, 0.88), bwGuardStroke(d, 2.6 * px, aa) * 0.7));
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The Volley's bracket over an archer: a paper square with its corners drawn in blueprint blue and three arrows falling
@@ -301,6 +307,7 @@ vec4 fx_volleymark(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(col.rgb, arrows), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The erase tag over a weak soldier: a small eraser (pink-grey, its sleeve blue) in a dashed blue circle.
@@ -326,6 +333,7 @@ vec4 fx_erasetag(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(ink, bwGuardStroke(eb, 0.9 * px, aa) * 0.8), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The eraser's sweep over a soldier that is rubbed out: `life` is the progress 0 to 1. A tilted block, pink with its blue
@@ -353,6 +361,7 @@ vec4 fx_rubbed(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK, bwGuardStroke(eb, 1.3 * aa, aa)), c);
   return c * fade * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The Blank Page's Words (docs/content/skill-effects.md §4.10): a mending Word, a Word of the party's, a stranger's or a
@@ -412,6 +421,7 @@ vec4 fx_pageword(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(red, xs * foe), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );
 
 // The Blank Page's stet ring on the figure it shields (`vParams.y`): while it is wound up, `p` (0 to 0.99) is how far
@@ -447,4 +457,5 @@ vec4 fx_stetring(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(green, dots * (1.0 - barrier)), c);
   return c * min(col.a, 1.0);
 }`,
+  'glossator',
 );

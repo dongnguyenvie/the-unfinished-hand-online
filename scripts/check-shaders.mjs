@@ -14,6 +14,10 @@
 // The vector check is a heuristic: an argument is a vector when it is a vecN/ivecN constructor, a 2-4 letter swizzle,
 // or a name whose nearest declaration above the call (in the same file) is a vector. Integer literals in float builtins need no rule: GLSL ES 3.00 has no implicit int -> float, so every
 // compiler rejects them already. A line that is a false positive can end with the comment `// shader-lint: allow`.
+//   fx-page           an effect shape (`registerFx`, outside the vendored effect pass) names its page, and a page holds
+//                     at most 20 shapes, `core` too, in at most 12 pages besides it. A program of the effect pass holds
+//                     `core` and one page, and ANGLE D3D11's compile time grows much faster than its shapes
+//                     (docs/content/skill-effects.md §6.5). Only in a run over the whole tree.
 //
 //   node scripts/check-shaders.mjs          lint packages/renderer-three/src and apps/web/src
 //   node scripts/check-shaders.mjs <files>  lint these files only
@@ -149,9 +153,53 @@ function lint(file) {
   return hits;
 }
 
-const files =
-  process.argv.length > 2 ? process.argv.slice(2).map((f) => resolve(f)) : DIRS.flatMap((d) => walk(join(root, d)));
+const FX_PASS = 'packages/renderer-three/src/pencil/vendor/gfx/passes/fx.js';
+const FX_PAGE_MAX = 20;
+const FX_PAGES_MAX = 12;
+
+function fxPages(files) {
+  const hits = [];
+  const pages = new Map([['core', 0]]);
+  for (const file of files) {
+    const src = readFileSync(file, 'utf8');
+    const name = relative(root, file).split('\\').join('/');
+    const vendored = name === FX_PASS;
+    const coreHere = vendored ? (/const CORE_HERE = \[([^\]]*)\]/.exec(src)?.[1] ?? '') : '';
+    for (const m of src.matchAll(/^registerFx\(/gm)) {
+      const at = `${name}:${src.slice(0, m.index).split('\n').length}: fx-page:`;
+      const head = /registerFx\(\s*'(\w+)'\s*,\s*(?:glsl)?`/y;
+      head.lastIndex = m.index;
+      const id = head.exec(src)?.[1];
+      let end = id ? src.indexOf('`', head.lastIndex) : -1;
+      while (end > 0 && src[end - 1] === '\\') end = src.indexOf('`', end + 1);
+      const tail = /\s*(?:,\s*(FX_CORE|'[\w-]+'))?\s*,?\s*\)/y;
+      tail.lastIndex = end + 1;
+      const t = end > 0 ? tail.exec(src) : null;
+      if (!t) {
+        hits.push(`${at} write the shape as registerFx('id', a template literal, FX_CORE or 'page')`);
+        continue;
+      }
+      let page = t[1] === 'FX_CORE' ? 'core' : t[1]?.slice(1, -1);
+      if (!page && vendored) page = coreHere.includes(`'${id}'`) ? 'core' : 'reference';
+      if (!page) {
+        hits.push(`${at} "${id}" names no page (FX_CORE or a page's name as the third argument)`);
+        continue;
+      }
+      const n = (pages.get(page) ?? 0) + 1;
+      pages.set(page, n);
+      if (n === FX_PAGE_MAX + 1)
+        hits.push(`${at} "${id}" is shape ${n} of page "${page}", which holds ${FX_PAGE_MAX}: start another page`);
+      if (n === 1 && page !== 'core' && pages.size - 1 === FX_PAGES_MAX + 1)
+        hits.push(`${at} page "${page}" is one more than the ${FX_PAGES_MAX} there may be`);
+    }
+  }
+  return hits;
+}
+
+const all = process.argv.length <= 2;
+const files = all ? DIRS.flatMap((d) => walk(join(root, d))) : process.argv.slice(2).map((f) => resolve(f));
 const hits = files.flatMap(lint);
+if (all) hits.push(...fxPages(files));
 for (const h of hits) console.log(`check-shaders: ${h}`);
 if (hits.length) {
   console.log(`check-shaders: ${hits.length} problem(s) in ${files.length} files`);

@@ -11,7 +11,29 @@ Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the 
   never repeats them by hand.
 - **What no event tells is read from the picture, and may miss:** a foe crossing a Frost Rule (it deals no damage), the Chill or
   Freeze Hammer-Tap eats, and a charge cut short (the caster's pose). Another player's Overheat and Temper are not shown.
-- **One glyph file** (`ember-glyphs.ts`) for all three branches, so it moves in one piece if the effect program groups its shapes.
+- **One glyph file** (`ember-glyphs.ts`), on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): 24 shapes
+  are more than a page holds. A branch stays whole on one: the Kiln and the Storm-Nib on `emberwright`, Frost-Ink on
+  `emberwright-2`.
+
+## The effect pass in pages (2026-12-04)
+
+The one effect program took 9 s to link on Windows (D3D11, 76 shapes), longer with each class
+([performance](performance.md#the-effect-pass-in-pages-2026-12-04); [skill-effects.md §6.5](content/skill-effects.md)).
+
+- **Several programs linked side by side, not one**: the compile grows much faster than the shapes in a switch, so five
+  of 21 to 39 shapes are all linked in 2 s. A switch written as `if`s links no faster.
+- **All are asked for together.** Linking a class's page only when first seen would add a state to get wrong and save
+  nothing a player would see.
+- **Every program holds the shapes any fight draws** (`core`), so the quads can stay in their order: a draw ends only
+  where two other pages meet. Groups without it took three times the draws at the 95th percentile. It costs compiling
+  those 19 shapes in each program.
+- **A page not linked yet leaves its quads out**, as the whole pass did before; no other shape stands in. A ring where a
+  fan is coming would mark the wrong ground, and every page links sooner than the one program did.
+- **Phones keep one program.** They compile it fast, and more programs are more for the GPU memory issue 398 was about.
+  This narrows "One effect program still" below.
+- **D3D11 draws each page once as it links**, outside the list the loading screen warms, which takes a frame of about
+  0.6 s for each entry.
+- **`pnpm check` holds a page to 20 shapes**, so that four branches written at once cannot grow one program unnoticed.
 
 ## Class branches, the Glossator as the player sees it (2026-12-04)
 
