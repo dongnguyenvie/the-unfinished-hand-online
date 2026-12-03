@@ -327,7 +327,8 @@ A status may also pay by the metre (format 43): `"stride": { "every": 8, "max": 
 not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "duration": 10 } }` gives a stack of that status. Dashes
 and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
 `more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
->>>>>>> origin/class-branches
+
+> > > > > > > origin/class-branches
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
