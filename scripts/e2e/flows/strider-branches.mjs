@@ -76,8 +76,8 @@ export default classBranches({
     key: 'dead_end',
   },
   repick: {
+    // Quick Shot is of the trunk: its ranks stayed.
     learn: [
-      ['Quick Shot', 4],
       ['Piercing Shot', 3],
       ['Folded Arrow', 3],
       ['Run the Wind', 5],
