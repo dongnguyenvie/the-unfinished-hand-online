@@ -1856,7 +1856,7 @@ body.touch .branch-card .btn {
 }
 .skill-flow .swap-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 .skill-flow .slotswap {
@@ -3623,18 +3623,26 @@ body.touch #hotbar .slot.next {
   width: max(44px, calc(11 * var(--u)));
   height: max(44px, calc(11 * var(--u)));
 }
-/* The tonics (R, F) sit low left of the cluster where the reference has its two dodge buttons; evade above them. */
-body.touch #hotbar .slot.s4,
-body.touch #hotbar .slot.s5,
+/* Skills 4 and 5 sit in an outer ring left of next target and evade; the tonics (R, F) sit low left of the cluster. */
+body.touch #hotbar .slot.s4 {
+  right: calc(58.5 * var(--u));
+  bottom: calc(17.5 * var(--u));
+}
+body.touch #hotbar .slot.s5 {
+  right: calc(16.5 * var(--u));
+  bottom: calc(44 * var(--u));
+}
+body.touch #hotbar .slot.s6,
+body.touch #hotbar .slot.s7,
 body.touch #hotbar .slot.evade {
   width: max(44px, calc(11.5 * var(--u)));
   height: max(44px, calc(11.5 * var(--u)));
 }
-body.touch #hotbar .slot.s4 {
+body.touch #hotbar .slot.s6 {
   right: calc(60.5 * var(--u));
   bottom: calc(3 * var(--u));
 }
-body.touch #hotbar .slot.s5 {
+body.touch #hotbar .slot.s7 {
   right: calc(46 * var(--u));
   bottom: calc(3 * var(--u));
 }
@@ -5709,13 +5717,21 @@ body.touch .scrim > .panel .mmo-install-done {
     bottom: calc(var(--sb) + 6 * var(--u));
   }
 
-  /* The arc, 57.5 u wide from the right edge: attack in the corner, the four skills round it as held sideways, the two
-     tonics and evade in a column on its left, the next-target button over skill 4. */
+  /* The arc, 57.5 u wide from the right edge: attack in the corner, skills 1–4 round it as held sideways, skills 5–6
+     above them beside Talk / Use, the two tonics and evade in a column on its left, the next-target button over skill 4. */
   body.touch.upright #hotbar .slot.s4 {
+    right: calc(30.5 * var(--u));
+    bottom: calc(43 * var(--u));
+  }
+  body.touch.upright #hotbar .slot.s5 {
+    right: calc(45 * var(--u));
+    bottom: calc(43 * var(--u));
+  }
+  body.touch.upright #hotbar .slot.s6 {
     right: calc(46 * var(--u));
     bottom: calc(16.5 * var(--u));
   }
-  body.touch.upright #hotbar .slot.s5 {
+  body.touch.upright #hotbar .slot.s7 {
     right: calc(46 * var(--u));
     bottom: calc(3 * var(--u));
   }
@@ -6229,7 +6245,7 @@ body.touch .scrim > .panel .mmo-install-done {
     font-size: 14px;
   }
   body.touch.upright .skilltree .bar-slots {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
   }
   body.touch.upright .skilltree .slotpick {

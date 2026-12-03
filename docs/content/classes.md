@@ -133,8 +133,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 3. Warden — Hộ Vệ
 
-**Built** (#260): every row of this section. Where the build differs or the page leaves something open, see
-[decisions.md](../decisions.md).
+**Replaced** (#403): the Warden plays three branches now, [class-branches.md](class-branches.md#warden--hộ-vệ-resolve--ý-chí). This
+section is the kit of #260 they grew from: the fantasy, the resource and the trunk (Strike, Cleave, Iron Hide, Charge) still
+hold, the builds, forks and key passives below do not.
 
 ### Identity
 

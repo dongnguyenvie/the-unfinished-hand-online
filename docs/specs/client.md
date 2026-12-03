@@ -1714,8 +1714,8 @@ change.
     tracker chip (what to do next, two lines at most; a tap opens the quest sheet) and the party pill.
   - **Bottom.** The stick's area in the bottom-left corner (its base resting 6 u from the edges), **Trò chuyện** (the
     chat's button alone, its last line is in the sheet) just over it, and on the right the attack button in the corner
-    with the four skills round it as held sideways, the tonics and evade in a column left of them and next target over
-    skill 4: 57.5 u wide by 54 u tall (u = 1.026vw, about 4 px on a 390 px phone).
+    with skills 1–4 round it as held sideways, skills 5–6 above them beside Talk / Use, the tonics and evade in a column left of them and next target over
+    skill 4: 57.5 u wide by 56.5 u tall (u = 1.026vw, about 4 px on a 390 px phone).
   - **Target plate.** Out of the banner column (that is the middle of the play area): a slim plate at the top right
     under the minimap, name and level on one line, a thin life bar under it, a 36 px ✕ at its end (`position: fixed`,
     so the column's clip does not cut it). Beside a pet strip or a party pill it keeps to the band right of them; alone
@@ -1732,14 +1732,14 @@ change.
     bottom, then 844x390 again with the landscape HUD.
   - **The talk prompt.** Its label wraps inside the button and never runs out toward the skills; held sideways and
     at most 700 px wide it is 15 px print, so two lines fit the button's 44 px.
-  - **A slot held.** A finger resting on one of the four skill slots (450 ms) opens its card instead of casting:
+  - **A slot held.** A finger resting on one of the six skill slots (450 ms) opens its card instead of casting:
     what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
     swaps the two slots when the skill is on the bar already).
   - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
     one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
     width on top in a tighter grid (56 px skills, 44 px upgrades, passives and keys); the chosen node's card sits under
     it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
-    buttons on one line, and the four bar slots as one row of small buttons showing the slot's skill icon and name.
+    buttons on one line, and the six bar slots as two rows of three small buttons showing the slot's skill icon and name.
     Held sideways the card stays beside the tree. Every other sheet already fits upright as it is. `pnpm e2e mobile`
     opens every panel (and craft, mail, friends, online) at 390x844 and 375x667: inside the screen, no sideways
     overflow, the header on one row; the skill tree as above, nothing in its header or card wrapped.

@@ -47,6 +47,8 @@ Names of places that are ordinary words are translated (see the world table).
 
 Throttle (the Compute rule): Hạ Xung.
 
+Branch (class branch): nhánh. Trunk: thân. The Warden's: Bức Tường (The Wall), Sổ Nợ (Debt Ledger), Lời Thề Lửa Tàn (Cinder Oath).
+
 Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
 a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class
 teacher: người thầy cùng hệ.
@@ -97,6 +99,11 @@ Capitalize a status name where a line means the status.
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
+| Debt (the Warden's count) | Nợ, viết hoa: "ghi 1 Nợ", "thu hết Nợ" |
+| debtor                  | con nợ, kẻ đang mang Nợ             |
+| brace (Keep the Door)   | thủ thế                             |
+| fire line               | đường lửa                           |
+| wave (of a fire swing)  | sóng lửa                            |
 | Called to Arms          | Hào Khí                             |
 | War Drum                | Trống Trận                          |
 | Free respec             | hoàn điểm miễn phí                  |

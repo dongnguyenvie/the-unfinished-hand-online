@@ -1,5 +1,25 @@
 # Decisions
 
+## Class branches, the Warden as content (2026-12-04)
+
+Part of issue 403: the first class with branches in the game ([class-branches.md](content/class-branches.md#the-warden-as-built) has
+what differs from its design).
+
+- **A blow on a player is capped at 40 % of full life, for skills with `players`.** A skill's damage to a player is the one to a
+  monster, and Earthsplitter or a full Debt killed a caster of the same level at once. A scale would have made the small blows of
+  the same Warden useless; a cap only takes the peak. It counts for the Warden's skills alone: the other classes get it with their own
+  opt-in. Until then their biggest blows still kill a Warden in one, as before.
+- **A collected Debt is capped by itself**, not together with the blow that collected it, so that writing is worth something in a duel.
+- **The three branches are held to the band each, not to the old Warden.** [balance.md](content/balance.md) has both. The Ledger is the
+  single-target branch and the weakest in packs, Wall and Cinder the other way round.
+- **`dmgVsBleeding` on the Warden's mastery boards became `dmgVsInjured`.** No Warden skill makes foes bleed any more.
+- **The key passive Hearth's Wrath is gone**, with no row left under its id. It belonged to no branch, and a save that had it gets its point
+  back with all others.
+- **The branch count on the choice card left one rank out.** The main branch's basic has a rank that cost nothing, and the card said one
+  point more would come back than did.
+- **Debug builds go through the rules of play** (`BUILDS` in the sim's `systems/debug.rs`). A preset that wrote ranks straight into
+  the sheet would lose them at the next zone load, and nobody would see why.
+
 ## Class branches, the Warden's mechanics (2026-12-04)
 
 Part of issue 403: the tally, the placed marks, the soak memory and the brace ([mmo.md §15.14](specs/mmo.md)). Nothing shipped uses them.

@@ -10,9 +10,32 @@ export interface Build {
 }
 
 export const BUILDS = [
-  { id: 'wall', skills: ['bash', 'charge', 'shieldwall', 'ironhide', 'hauling', 'whirl'], key: 'unbroken' },
-  { id: 'ledger', skills: ['strike', 'reaping', 'whirl', 'leap', 'earthsplitter'], key: 'bloodrage' },
-  { id: 'cinder', skills: ['cinderstroke', 'pyreline', 'brand', 'avalanche'], key: 'cinderoath' },
+  {
+    id: 'return_blow',
+    skills: ['bash', 'keep_door', 'ironhide', 'earthsplitter', 'charge', 'laststand'],
+    key: 'unbroken',
+  },
+  { id: 'post', skills: ['bash', 'shieldwall', 'rally', 'keep_door', 'hauling', 'laststand'], key: 'unbroken' },
+  {
+    id: 'creditor',
+    skills: ['debt_cut', 'call_in', 'reaping', 'ironhide', 'leap', 'page_ripper'],
+    key: 'bloodrage',
+  },
+  {
+    id: 'clean_sweep',
+    skills: ['debt_cut', 'whirl', 'reaping', 'leap', 'hauling', 'page_ripper'],
+    key: 'bloodrage',
+  },
+  {
+    id: 'hearth_keeper',
+    skills: ['cinderstroke', 'pyreline', 'hauling', 'ironhide', 'charge', 'avalanche'],
+    key: 'cinderoath',
+  },
+  {
+    id: 'firebrand',
+    skills: ['cinderstroke', 'pyreline', 'take_fire', 'brand', 'cleave', 'avalanche'],
+    key: 'cinderoath',
+  },
   {
     id: 'pyre',
     skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'vent', 'firestorm'],

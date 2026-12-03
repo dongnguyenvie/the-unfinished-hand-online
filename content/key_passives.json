@@ -2,20 +2,25 @@
   {
     "id": "unbroken",
     "class": "warden",
+    "branch": "wall",
     "icon": "shield",
     "effects": [
       {
         "stat": {
-          "stat": "holdDecay",
-          "value": 1,
-          "when": "barrier"
+          "stat": "barrierAdds",
+          "value": 0.4
         }
       },
       {
         "stat": {
-          "stat": "tauntedLess",
-          "value": 0.2,
-          "when": "barrier"
+          "stat": "barrierPvp",
+          "value": 0.2
+        }
+      },
+      {
+        "stat": {
+          "stat": "healLess",
+          "value": 0.5
         }
       }
     ]
@@ -23,91 +28,75 @@
   {
     "id": "bloodrage",
     "class": "warden",
+    "branch": "debt_ledger",
     "icon": "drop",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "spread": {
-                "status": "bleed",
-                "count": 3,
-                "radius": 5
-              }
-            }
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "id": "wrath",
-    "class": "warden",
-    "icon": "flame",
-    "effects": [
-      {
         "param": {
-          "skill": "cleave",
-          "key": "consume",
+          "tag": "basic",
+          "key": "generate",
           "op": "set",
-          "value": 999
-        }
-      },
-      {
-        "param": {
-          "skill": "cleave",
-          "key": "perUnit",
-          "op": "set",
-          "value": 0.01
+          "value": 0
         }
       },
       {
         "param": {
           "skill": "reaping",
-          "key": "consume",
+          "key": "cashGen",
           "op": "set",
-          "value": 999
+          "value": 6
         }
       },
       {
         "param": {
           "skill": "reaping",
-          "key": "perUnit",
+          "key": "cashGenMax",
           "op": "set",
-          "value": 0.01
+          "value": 60
         }
       },
       {
         "param": {
-          "skill": "pyreline",
-          "key": "consume",
+          "skill": "call_in",
+          "key": "cashGen",
           "op": "set",
-          "value": 999
+          "value": 6
         }
       },
       {
         "param": {
-          "skill": "pyreline",
-          "key": "perUnit",
+          "skill": "call_in",
+          "key": "cashGenMax",
           "op": "set",
-          "value": 0.01
+          "value": 60
         }
       },
       {
         "param": {
-          "skill": "whirl",
-          "key": "duration",
+          "skill": "page_ripper",
+          "key": "cashGen",
           "op": "set",
-          "value": 30
+          "value": 6
         }
       },
       {
         "param": {
-          "skill": "whirl",
-          "key": "perUnit",
+          "skill": "page_ripper",
+          "key": "cashGenMax",
           "op": "set",
-          "value": 0.01
+          "value": 60
+        }
+      },
+      {
+        "stat": {
+          "stat": "tallyHold",
+          "value": 15
+        }
+      },
+      {
+        "stat": {
+          "stat": "tallyMove",
+          "value": 6
         }
       }
     ]
@@ -350,15 +339,31 @@
   {
     "id": "cinderoath",
     "class": "warden",
+    "branch": "cinder_oath",
     "icon": "brandblade",
     "effects": [
       {
-        "on_hit": {
-          "tag": "melee",
-          "status": "burn",
-          "chance": 0.3,
-          "duration": 3,
-          "potency": 0.4
+        "param": {
+          "skill": "pyreline",
+          "key": "lineHold",
+          "op": "set",
+          "value": 10
+        }
+      },
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "lineMax",
+          "op": "add",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "cinderstroke",
+          "key": "generate",
+          "op": "set",
+          "value": 0
         }
       }
     ]
@@ -454,18 +459,62 @@
     "id": "scholiast",
     "class": "glossator",
     "icon": "ring",
-    "effects": [{ "param": { "skill": "read_aloud", "key": "markedInk", "op": "set", "value": 0.5 } }]
+    "effects": [
+      {
+        "param": {
+          "skill": "read_aloud",
+          "key": "markedInk",
+          "op": "set",
+          "value": 0.5
+        }
+      }
+    ]
   },
   {
     "id": "overwrite",
     "class": "glossator",
     "icon": "secondpass",
     "effects": [
-      { "param": { "skill": "strikethrough", "key": "dittoAt", "op": "set", "value": 100 } },
-      { "param": { "skill": "strikethrough", "key": "leaveInk", "op": "set", "value": 20 } },
-      { "param": { "skill": "read_aloud", "key": "leaveInk", "op": "set", "value": 20 } },
-      { "param": { "skill": "draft_sword", "key": "leaveInk", "op": "set", "value": 20 } },
-      { "param": { "skill": "draft_archer", "key": "leaveInk", "op": "set", "value": 20 } }
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "dittoAt",
+          "op": "set",
+          "value": 100
+        }
+      },
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "leaveInk",
+          "op": "set",
+          "value": 20
+        }
+      },
+      {
+        "param": {
+          "skill": "read_aloud",
+          "key": "leaveInk",
+          "op": "set",
+          "value": 20
+        }
+      },
+      {
+        "param": {
+          "skill": "draft_sword",
+          "key": "leaveInk",
+          "op": "set",
+          "value": 20
+        }
+      },
+      {
+        "param": {
+          "skill": "draft_archer",
+          "key": "leaveInk",
+          "op": "set",
+          "value": 20
+        }
+      }
     ]
   },
   {
@@ -477,7 +526,18 @@
         "trigger": {
           "on": "kill",
           "icd": 0.5,
-          "actions": [{ "sketch": { "pet": "draftsword", "count": 1, "cap": 2, "power": 1, "duration": 6, "near": 6 } }]
+          "actions": [
+            {
+              "sketch": {
+                "pet": "draftsword",
+                "count": 1,
+                "cap": 2,
+                "power": 1,
+                "duration": 6,
+                "near": 6
+              }
+            }
+          ]
         }
       }
     ]

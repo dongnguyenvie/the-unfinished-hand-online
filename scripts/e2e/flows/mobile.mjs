@@ -2836,7 +2836,7 @@ async function uprightSheetsStep(c, shot) {
         c.assert(parts.wrapped.length === 0, `${label}: wrapped: ${parts.wrapped.join(', ')}`);
         c.assert(parts.card && parts.card[1] >= parts.tree[3] - 1, `${label}: the card is not under the tree`);
         c.assert(parts.card[2] - parts.card[0] >= s.width - 2, `${label}: the card is ${parts.card} wide`);
-        c.assert(parts.slots === 4 && parts.icons >= 1, `${label}: ${parts.slots} bar slots, ${parts.icons} icons`);
+        c.assert(parts.slots === 6 && parts.icons >= 1, `${label}: ${parts.slots} bar slots, ${parts.icons} icons`);
         await shot(u, `upright-sheets-skills-${at(s)}`);
         rows.push(
           `${label}: header ${parts.head} px in 2 rows, tree ${parts.tree.join(',')}, card ${parts.card.join(',')}`,

@@ -1,6 +1,6 @@
 //! Class branches (`docs/content/class-branches.md`): what is open before and after the choice,
-//! what the second branch lends, what a change costs and gives back. No shipped class has
-//! branches yet, so the tests give the Warden three made-up ones.
+//! what the second branch lends, what a change costs and gives back. The tests give the Warden three
+//! made-up branches, so the shipped ones can change.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

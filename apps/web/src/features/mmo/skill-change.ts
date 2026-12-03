@@ -102,6 +102,10 @@ const MORE_PCT = new Set([
   'petMore',
   'pileOn',
   'share',
+  'soakMore',
+  'waveVsBurning',
+  'cashBackShare',
+  'cash',
 ]);
 const SECONDS = new Set([
   'keepBarrier',
@@ -135,6 +139,10 @@ const SECONDS = new Set([
   'trailDur',
   'point',
   'pounceStun',
+  'soakWindow',
+  'waveStun',
+  'lineDur',
+  'tallyGrow',
 ]);
 const METRES = new Set([
   'allies',
@@ -155,6 +163,8 @@ const METRES = new Set([
   'lunge',
   'trail',
   'quickAt',
+  'haul',
+  'tallySpill',
 ]);
 const FLAGS = new Set([
   'follow',

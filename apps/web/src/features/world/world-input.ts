@@ -1,13 +1,22 @@
 // Mouse and keys for the pencil world, after procedural-rpg src/engine/input.ts and src/game/systems/controls.ts
 // (MIT, THIRD_PARTY_NOTICES.md): left click or hold to walk and fight, right-drag to turn the camera, the wheel to
-// zoom, WASD, 1–4, R, F and Space. Handlers write plain fields; the frame reads them, so nothing allocates per frame.
+// zoom, WASD, 1–6, R, F and Space. Handlers write plain fields; the frame reads them, so nothing allocates per frame.
 import type { PencilView } from '@repo/renderer-three/pencil';
 
 import type { DemoGame } from './demo-game';
 
 const HOLD_EVERY = 0.12;
 
-const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, KeyR: 4, KeyF: 5 };
+const SLOT_KEYS: Record<string, number> = {
+  Digit1: 0,
+  Digit2: 1,
+  Digit3: 2,
+  Digit4: 3,
+  Digit5: 4,
+  Digit6: 5,
+  KeyR: 6,
+  KeyF: 7,
+};
 
 export interface WorldInput {
   /** Applies the drag, the wheel and the held button; call once per frame. */

@@ -28,6 +28,8 @@ const SHAPES: Record<string, (c: string) => string> = {
   heal: (c) => `<path d="M28 9h8v11h11v8H36v11h-8V28H17v-8h11z" fill="${c}"/>${hero(9, 38)}`,
   barrier: (c) =>
     `<path d="M32 5a19 19 0 0 1 0 38 19 19 0 0 1 0-38z" stroke="${c}" stroke-width="5"/><circle cx="32" cy="24" r="19"/>${hero(32)}${foe(59, 24)}`,
+  brace: (c) =>
+    `<path d="M22 8c8 9 8 23 0 32" stroke="${c}" stroke-width="5"/><path d="M22 8c8 9 8 23 0 32"/>${hero()}${arrow('M56 14L36 20', 'M42 14l-6 6 8 3')}${arrow('M36 31h16', 'M47 26l6 5-6 5')}`,
   chain: (c) =>
     `<path d="M10 24l14-11 12 20 12-22 9 13" stroke="${c}" stroke-width="4"/>${hero()}${foe(24, 13)}${foe(36, 33)}${foe(48, 11)}${foe(57, 24)}`,
   inscribe: (c) =>

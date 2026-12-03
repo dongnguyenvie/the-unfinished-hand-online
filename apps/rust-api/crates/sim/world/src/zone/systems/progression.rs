@@ -392,6 +392,12 @@ pub(crate) fn debug_set_level(w: &mut ZoneWorld, a: usize, level: u8) {
     refill(w, a);
 }
 
+/// Debug kit: avatar `a` is out of combat at once.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_calm(w: &mut ZoneWorld, a: usize) {
+    w.progress.fought[a] = None;
+}
+
 /// A level (or mastery level) fills life, and the resource of classes that start full. The dead
 /// stay dead.
 fn refill(w: &mut ZoneWorld, a: usize) {

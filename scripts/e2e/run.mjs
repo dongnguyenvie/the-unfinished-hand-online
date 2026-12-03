@@ -151,8 +151,8 @@ async function runFlow(name, flow, stack, browser, debug) {
     },
     async applyPreset(p, preset) {
       await debug.preset(p.id, preset);
-      const level = { 'ch1-done': 10, 'lvl30-geared': 30, 'lvl60-tier3': 60 }[preset];
-      if (level) await p.waitFor(`s.hud.level === ${level}`, 15_000);
+      const level = { 'ch1-done': 10, 'lvl30-geared': 30 }[preset] ?? 60;
+      await p.waitFor(`s.hud.level === ${level}`, 15_000);
       await sleep(500);
     },
     /** One step: runs `fn`, records ok with its returned detail (and screenshots), or fails the flow. */

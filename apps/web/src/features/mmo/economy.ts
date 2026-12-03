@@ -286,7 +286,7 @@ export class Economy {
   readonly level = signal(1);
   readonly xp = signal(0);
   /** The skill id of each bar slot, -1 empty. */
-  readonly bar = signal<readonly number[]>([-1, -1, -1, -1]);
+  readonly bar = signal<readonly number[]>([-1, -1, -1, -1, -1, -1]);
   /** The class's content key. */
   classKey = '';
   readonly gold = signal(0);

@@ -32,8 +32,8 @@ import {
 import { text } from './story-text';
 import { namedIcon, skillColor, skillIcon } from './skill-icons';
 
-/** Hotbar slots the web casts from (keys 1 to 4). */
-const BAR_KEYS = ['1', '2', '3', '4'] as const;
+/** Hotbar slots the web casts from (keys 1 to 6). */
+const BAR_KEYS = ['1', '2', '3', '4', '5', '6'] as const;
 
 const skillKey = (id: number): string => content.SKILL_KEYS[id] ?? '';
 const skillName = (c: ContentText, id: number): string => text(c, `skill.${skillKey(id)}.name`);
@@ -138,7 +138,8 @@ function changeRows(c: ContentText, tree: readonly TreeNode[], ranks: readonly n
   const seen = new Set<string>();
   for (const fx of nodeChanges(node)) {
     if (fx.kind === 'param') {
-      if (seen.has(fx.key)) continue;
+      // A brace shelters as long as it holds: its `shelter` is a switch, not a time, and `allies` says the rest.
+      if (seen.has(fx.key) || (fx.key === 'shelter' && content.SKILL_INFO[node.id]?.[2] === 'brace')) continue;
       seen.add(fx.key);
       rows.push({
         name: t(`skills.param.${fx.key}` as MessageKey),

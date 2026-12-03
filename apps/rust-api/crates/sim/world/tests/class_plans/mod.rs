@@ -1,0 +1,524 @@
+//! What each class, and each branch of a class that has them, plays in the fights of `class_dps` and
+//! `class_pvp`: its bar, its order of casts with the few conditions a player keeps in mind, and the
+//! standard hero that plays it.
+
+#![allow(dead_code)]
+
+use std::sync::OnceLock;
+
+use rb_sim_content::common::{ItemKind, Rarity};
+use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId};
+use rb_sim_content::{Content, ContentDb};
+use rb_sim_math::{len2, sin_cos, sqrt};
+use rb_sim_rng::Pcg32;
+use rb_sim_world::rpg::branch::Branches;
+use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::inventory::{EquipSlot, Inventory, slots_for};
+use rb_sim_world::rpg::items::{RollOptions, generate_item, usable_by};
+use rb_sim_world::rpg::stats::stat_points_earned;
+use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
+use rb_sim_world::zone::systems::tally::Debtor;
+use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use rb_sim_world::zone::{AiState, MonsterRef, ZoneWorld};
+
+/// Words the Glossator writes before reading them.
+const PAGE: usize = 3;
+
+/// What a class casts, best first: the first skill that is ready, affordable (its `cost` and
+/// `minUnit`) and (for a summon) not yet out is cast each tick. `bar[0]` is the basic attack and the fallback.
+pub struct Plan {
+    /// Its line in the tables: the class, or the branch.
+    pub name: &'static str,
+    pub class: &'static str,
+    /// Bar slots 0..: the basic first, then the skills of `rotation`.
+    pub bar: [&'static str; BAR_SIZE],
+    /// Slots to try each tick, in order; slot 0 (the basic) is the last resort.
+    pub rotation: &'static [usize],
+    /// The main branch, or "" for a class without branches.
+    pub branch: &'static str,
+    /// A passive the class wants (the Tamer's second companion), or "".
+    pub passive: &'static str,
+}
+
+pub const PLANS: [Plan; 8] = [
+    Plan {
+        name: "warden: wall",
+        class: "warden",
+        branch: "wall",
+        bar: [
+            "bash",
+            "cleave",
+            "earthsplitter",
+            "shieldwall",
+            "keep_door",
+            "rally",
+        ],
+        rotation: &[5, 3, 2, 4, 1, 0],
+        passive: "",
+    },
+    Plan {
+        name: "warden: debt_ledger",
+        class: "warden",
+        branch: "debt_ledger",
+        bar: ["debt_cut", "cleave", "reaping", "call_in", "whirl", "leap"],
+        rotation: &[5, 2, 3, 4, 1, 0],
+        passive: "",
+    },
+    Plan {
+        name: "warden: cinder_oath",
+        class: "warden",
+        branch: "cinder_oath",
+        bar: [
+            "cinderstroke",
+            "cleave",
+            "pyreline",
+            "hauling",
+            "brand",
+            "take_fire",
+        ],
+        rotation: &[4, 3, 2, 5, 1, 0],
+        passive: "",
+    },
+    Plan {
+        name: "emberwright",
+        class: "emberwright",
+        branch: "",
+        bar: [
+            "spark",
+            "emberbolt",
+            "icelance",
+            "chainlightning",
+            "inkfall",
+            "vent",
+        ],
+        rotation: &[4, 1, 2, 3, 0],
+        passive: "",
+    },
+    Plan {
+        name: "strider",
+        class: "strider",
+        branch: "",
+        bar: [
+            "quickshot",
+            "piercingshot",
+            "arrowfan",
+            "rainofarrows",
+            "huntersmark",
+            "tumble",
+        ],
+        rotation: &[4, 3, 1, 2, 0],
+        passive: "",
+    },
+    Plan {
+        name: "cyborg",
+        class: "cyborg",
+        branch: "",
+        bar: [
+            "pulselaser",
+            "attentionbeam",
+            "gradientdescent",
+            "tokenstorm",
+            "scalinglaw",
+            "firewall",
+        ],
+        rotation: &[4, 1, 2, 3, 0],
+        passive: "",
+    },
+    Plan {
+        name: "tamer",
+        class: "tamer",
+        branch: "",
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "sketch_finch",
+            "sic",
+            "whipcrack",
+            "pounce",
+        ],
+        rotation: &[1, 2, 5, 4, 3, 0],
+        passive: "full_page",
+    },
+    Plan {
+        name: "glossator",
+        class: "glossator",
+        branch: "",
+        bar: [
+            "inkflick",
+            "strikethrough",
+            "blot",
+            "redline",
+            "write_word",
+            "read_aloud",
+        ],
+        rotation: &[5, 2, 1, 3, 4, 0],
+        passive: "",
+    },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Harness
+
+pub fn db() -> &'static ContentDb {
+    static CONTENT: OnceLock<Content> = OnceLock::new();
+    &CONTENT
+        .get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            let bytes = std::fs::read(path)
+                .expect("content/gen/content.bin missing; run `pnpm generate` first");
+            Content::decode(&bytes).expect("valid content.bin")
+        })
+        .db
+}
+
+pub fn terrain() -> &'static ZoneTerrain {
+    static T: OnceLock<ZoneTerrain> = OnceLock::new();
+    T.get_or_init(|| {
+        ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -128, -128, 256, 256)
+    })
+}
+
+/// A walkable, dry point with walkable ground in a 32-unit box around it.
+pub fn open_ground() -> (f32, f32) {
+    static SPOT: OnceLock<(f32, f32)> = OnceLock::new();
+    *SPOT.get_or_init(|| {
+        let t = terrain();
+        for half in [16, 12] {
+            for r in 0..100 {
+                for k in 0..(8 * r.max(1)) {
+                    let ang = k as f32 / (8 * r.max(1)) as f32 * std::f32::consts::TAU;
+                    let (s, c) = sin_cos(ang);
+                    let (x, z) = (c * r as f32 * 2.0, s * r as f32 * 2.0);
+                    let ok = (-half..=half)
+                        .all(|i| (-half..=half).all(|j| t.is_walkable(x + i as f32, z + j as f32)));
+                    if ok {
+                        return (x, z);
+                    }
+                }
+            }
+        }
+        panic!("no open ground in the test terrain");
+    })
+}
+
+pub fn skill_id(key: &str) -> SkillId {
+    SkillId(db().skills.find(key).unwrap() as u16)
+}
+
+pub fn class_id(key: &str) -> ClassId {
+    ClassId(db().classes.find(key).unwrap() as u16)
+}
+
+pub fn branch_id(key: &str) -> BranchId {
+    BranchId(db().branches.find(key).unwrap() as u16)
+}
+
+/// The best base of `slot` the class can wear at `level`: the one that drops highest, not above
+/// the level, among the plain (not regional) bases; weapons of the class's first weapon type,
+/// offhands of its first offhand type. A class's own special base (the Cyborg's arm cannon, its
+/// only weapon) is kept: without it the class would fight unarmed.
+fn best_base(
+    class: ClassId,
+    level: u8,
+    slot: rb_sim_content::common::BaseSlot,
+) -> Option<ItemBaseId> {
+    let cls = db().classes.get(class.index()).unwrap();
+    let mut best: Option<(u8, ItemBaseId)> = None;
+    for (i, b) in db().item_bases.rows().iter().enumerate() {
+        let id = ItemBaseId(i as u16);
+        let own_gear = cls.gear.contains(&id);
+        if b.slot != slot
+            || !usable_by(cls, id, b)
+            || (b.special && !own_gear)
+            || !b.zones.is_empty()
+        {
+            continue;
+        }
+        match b.kind {
+            ItemKind::Weapon if b.weapon_type.as_ref() != cls.weapons.first() => continue,
+            ItemKind::Offhand if b.weapon_type.as_ref() != cls.offhands.first() => continue,
+            _ => {}
+        }
+        if b.levels[0] > level {
+            continue;
+        }
+        if best.is_none_or(|(l, _)| b.levels[0] > l) {
+            best = Some((b.levels[0], id));
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
+/// A `level` hero of the plan's class and branch: the standard gear (a rare of the level per slot),
+/// every skill the choice opens at that level at rank 1, the stat points on the primary attribute and the plan's bar.
+pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
+    let class = class_id(plan.class);
+    let mut rng = Pcg32::new(seed, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = level;
+    sheet.inventory = Inventory::new();
+
+    let mut gear_rng = Pcg32::new(seed, 2);
+    let mut two_handed = false;
+    for slot in EquipSlot::ALL {
+        if slot == EquipSlot::Mount {
+            continue; // not part of the standard gear: it deals no damage
+        }
+        let base_slot = [
+            rb_sim_content::common::BaseSlot::Helm,
+            rb_sim_content::common::BaseSlot::Chest,
+            rb_sim_content::common::BaseSlot::Gloves,
+            rb_sim_content::common::BaseSlot::Legs,
+            rb_sim_content::common::BaseSlot::Boots,
+            rb_sim_content::common::BaseSlot::Amulet,
+            rb_sim_content::common::BaseSlot::Ring,
+            rb_sim_content::common::BaseSlot::Ring,
+            rb_sim_content::common::BaseSlot::Weapon,
+            rb_sim_content::common::BaseSlot::Offhand,
+        ][slot.index()];
+        debug_assert!(slots_for(base_slot).contains(&slot));
+        let Some(base) = best_base(class, level, base_slot) else {
+            continue; // the class has no such piece (the Cyborg's offhand)
+        };
+        let hands = db().item_bases.get(base.index()).unwrap().hands;
+        if slot == EquipSlot::Offhand && two_handed {
+            continue;
+        }
+        two_handed |= slot == EquipSlot::Mainhand && hands == Some(2);
+        uid += 1;
+        let mut item = generate_item(
+            db(),
+            &mut gear_rng,
+            uid,
+            &RollOptions {
+                ilvl: u16::from(level),
+                rarity: Some(Rarity::Rare),
+                base: Some(base),
+                class_id: Some(class),
+                ..RollOptions::default()
+            },
+        );
+        item.fresh = false;
+        sheet.inventory.equipment.set(slot, Some(item));
+    }
+
+    sheet.tree = TreeAllocation::new();
+    let tree = build_tree(db(), class);
+    sheet.branches = Branches {
+        main: (!plan.branch.is_empty()).then(|| branch_id(plan.branch)),
+        second: None,
+    };
+    for s in db().skills.rows().iter().filter(|s| s.class == class) {
+        let node = tree.nodes().iter().find(|n| n.matches_key(db(), &s.key));
+        let node = node.unwrap_or_else(|| panic!("{} has no node", s.key));
+        if sheet.branches.node_open(db(), node, level).is_err() {
+            continue;
+        }
+        assert!(
+            sheet.tree.set_by_key(db(), &tree, &s.key, 1),
+            "{} has no node",
+            s.key
+        );
+    }
+    // The groups of a class with branches are opened for real when it joins: points in the trunk's
+    // basic, which no branch has on its bar, open them without making anything stronger.
+    if !plan.branch.is_empty() {
+        let basic = db().classes.get(class.index()).unwrap().start[0];
+        let key = &db().skills.get(basic.index()).unwrap().key;
+        assert!(!plan.bar.contains(&key.as_str()));
+        let max = tree.nodes()[tree.find_skill_node(basic).unwrap().index()].max;
+        assert!(sheet.tree.set_by_key(db(), &tree, key, max));
+    }
+    if !plan.passive.is_empty() {
+        assert!(sheet.tree.set_by_key(db(), &tree, plan.passive, 1));
+    }
+    let primary = db().classes.get(class.index()).unwrap().primary;
+    sheet.attributes.set(primary, stat_points_earned(level));
+    sheet.stat_points = 0;
+
+    sheet.bar = [None; BAR_SIZE];
+    for (i, key) in plan.bar.iter().enumerate() {
+        sheet.bar[i] = Some(skill_id(key));
+    }
+    sheet
+}
+
+/// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
+/// and fewer of the kind out than its cap. A summon never replaces a companion that is out.
+pub fn room_for(w: &ZoneWorld, a: usize, pet: PetId) -> bool {
+    let (mut kin, mut all) = (0, 0);
+    for i in 0..PET_SLOTS {
+        if let Some(x) = w.pets().get(Pets::slot_of(a, i)).filter(|x| x.live()) {
+            all += 1;
+            kin += usize::from(x.kind == pet);
+        }
+    }
+    let cap = db().pets.get(pet.index()).map_or(1, |d| usize::from(d.cap));
+    kin < cap && all < PET_SLOTS
+}
+
+/// Who a hero fights.
+#[derive(Clone, Copy)]
+pub enum Foe {
+    Monster(MonsterRef),
+    Avatar(u16),
+}
+
+impl Foe {
+    pub fn pos(self, w: &ZoneWorld) -> (f32, f32) {
+        match self {
+            Self::Monster(m) => {
+                let p = w.monsters().pos[usize::from(m.slot)];
+                (p.x, p.z)
+            }
+            Self::Avatar(b) => {
+                let p = w.avatars().mv[usize::from(b)];
+                (p.x, p.z)
+            }
+        }
+    }
+
+    fn debtor(self) -> Debtor {
+        match self {
+            Self::Monster(m) => Debtor::Monster(m),
+            Self::Avatar(b) => Debtor::Avatar(b),
+        }
+    }
+}
+
+/// What a player keeps in mind between two casts.
+#[derive(Clone, Copy, Default)]
+pub struct Mind {
+    /// It fights a pack of small foes, which fall before much Debt is on them.
+    pub pack: bool,
+    /// Ticks since the brace began, while it holds.
+    pub brace: Option<u32>,
+}
+
+/// Seconds a player holds a brace that meets no heavy blow.
+const BRACE_HOLD_S: f32 = 1.0;
+
+/// The bar slot hero `a` casts this tick at `foe`, one of `foes` near: the first skill of the plan's
+/// rotation that is ready, affordable and worth it, else the basic attack. `None`: it waits.
+pub fn pick(
+    w: &ZoneWorld,
+    plan: &Plan,
+    a: u16,
+    foe: Foe,
+    foes: usize,
+    mind: &mut Mind,
+) -> Option<usize> {
+    let ai = usize::from(a);
+    let key = |name: &str| db().params.find(name).map(|i| ParamId(i as u16));
+    let resource = w.avatars().life[ai].resource;
+    let owed = |who: Debtor| {
+        w.tally(a)
+            .find(|e| e.who == who)
+            .map_or(0, |e| u32::from(e.count))
+    };
+    let mine = owed(foe.debtor());
+    let (mv, at) = (w.avatars().mv[ai], foe.pos(w));
+    let far = sqrt(len2(at.0 - mv.x, at.1 - mv.z));
+    if let Some(since) = &mut mind.brace {
+        // Still asked for: another cast is winding up.
+        if w.cooldown_left(a, skill_id("keep_door")) <= 0.0 {
+            return plan.bar.iter().position(|k| *k == "keep_door");
+        }
+        *since += 1;
+        if *since as f32 * w.dt() < BRACE_HOLD_S {
+            return None;
+        }
+        mind.brace = None;
+        // The second tap ends it in its shove.
+        return plan.bar.iter().position(|k| *k == "keep_door");
+    }
+    for &s in plan.rotation {
+        if s == 0 {
+            break;
+        }
+        let id = skill_id(plan.bar[s]);
+        if w.cooldown_left(a, id) > 0.0 {
+            continue;
+        }
+        let def = db().skills.get(id.index()).unwrap();
+        if def.pet.is_some_and(|pet| !room_for(w, ai, pet)) {
+            continue;
+        }
+        let need = |k: &str| {
+            w.avatars().build[ai]
+                .skill(id)
+                .and_then(|s| key(k).and_then(|k| s.params.get(k)))
+                .unwrap_or(0.0)
+        };
+        // A channel (`drain` on a zone) is started with enough for its whole length, and not again
+        // while it runs: a player does not restart a spin every swing.
+        let drain = need("drain");
+        let mut whole = 0.0;
+        if plan.bar[s] == "keep_door" {
+            whole = drain * BRACE_HOLD_S;
+        } else if drain > 0.0 {
+            if w.skills()
+                .areas()
+                .iter()
+                .any(|z| z.follow && z.owner() == a)
+            {
+                continue;
+            }
+            // The ledger spins for what the turns write, so three are enough to start.
+            let turns = (need("duration") / need("tick").max(0.05)).ceil();
+            whole = drain * if plan.branch.is_empty() { turns } else { 3.0 };
+        }
+        // What a cast needs in hand: its `cost` and its `minUnit` (#205).
+        if need("cost").max(need("minUnit")).max(whole) > resource {
+            continue;
+        }
+        let worth = match plan.bar[s] {
+            // A page is read when it is full: `PAGE` Words down.
+            "read_aloud" => {
+                w.skills()
+                    .glyphs()
+                    .iter()
+                    .filter(|g| g.owner() == a)
+                    .count()
+                    >= PAGE
+            }
+            // Debt is collected when it is worth it, and the dash when half of it makes it come back.
+            "reaping" => mind.pack || mine >= 8,
+            "call_in" => mine >= 9 || far > 3.0,
+            // While a foe has room on its page, the cuts write; Resolve goes into packs and full pages.
+            "whirl" => foes >= 3,
+            "cleave" if plan.branch == "debt_ledger" => mind.pack || mine >= 9,
+            // A pull is for a pack, and for the lines it goes over.
+            "hauling" => foes >= 2 && w.placed(a).count() > 0,
+            // The fire goes on the blade when it lies no longer where the fight is.
+            "take_fire" => false,
+            // A line lies until it burns down: the Resolve left goes elsewhere.
+            "pyreline" => w.placed(a).count() < if foes >= 2 { 2 } else { 1 } || resource >= 70.0,
+            // It answers a blow on its way, and the small ones only from several at once.
+            "keep_door" => match foe {
+                Foe::Monster(m) => {
+                    (!mind.pack || foes >= 3)
+                        && matches!(
+                            w.monsters().ai[usize::from(m.slot)].state,
+                            AiState::Special | AiState::Attack
+                        )
+                }
+                Foe::Avatar(_) => true,
+            },
+            _ => true,
+        };
+        if !worth {
+            continue;
+        }
+        if plan.bar[s] == "keep_door" {
+            mind.brace = Some(0);
+        }
+        return Some(s);
+    }
+    Some(0)
+}

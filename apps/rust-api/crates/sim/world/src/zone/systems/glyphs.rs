@@ -379,7 +379,12 @@ pub(crate) fn land(w: &mut ZoneWorld, blast: &Blast, wording: Wording) {
     for b in 0..w.avatars.used.len() {
         if behaviors::avatar_near(w, a, b, blast.x, blast.z, blast.r) {
             let base = combat::weapon_roll(w, a) * coef;
-            let landed = pvp::hit_avatar(w, a, b, base, element, &tags, ctx.more, ctx.crit);
+            let most =
+                w.db.skills
+                    .get(ctx.skill.index())
+                    .map_or(u32::MAX, |def| riders::blow_max(w, b, def));
+            let landed =
+                pvp::hit_avatar_up_to(w, a, b, base, element, &tags, ctx.more, ctx.crit, most);
             if let Some(amount) = landed
                 && riders::on(w, &ctx)
             {

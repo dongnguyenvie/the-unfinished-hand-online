@@ -2,14 +2,14 @@
 //! its skills, forks, key passives and aspects add.
 
 use rb_sim_content::common::{Element, MonsterRank, Rarity};
-use rb_sim_content::ids::{AspectId, ItemBaseId};
+use rb_sim_content::ids::{AspectId, ItemBaseId, SkillId};
 
 use super::skill_rule_tests::{AT, Hero, close, db, near, skill_id, status_id};
 use crate::rpg::inventory::EquipSlot;
 use crate::rpg::items::{ItemInstance, ROLL_MAX, RolledAspect};
 use crate::rpg::tree::build_tree;
 use crate::zone::state::{MonsterRef, NONE};
-use crate::zone::systems::{combat, status};
+use crate::zone::systems::{combat, status, tally};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
 
 /// Puts key passive `key` on the hero.
@@ -269,114 +269,94 @@ fn unending_whirl_halves_the_drain() {
 // ---------------------------------------------------------------------------------------------
 // Spenders and the ledger
 
-#[test]
-fn red_harvest_deals_the_rest_of_a_bleed_at_once() {
-    let hit = |nodes: &[&str]| {
-        let mut h = Hero::with("reaping", nodes);
-        let m = post(&mut h, 1.5, 0.0);
-        give(&mut h, m, "bleed", 10.0, 1000.0);
-        h.set(100.0);
-        assert!(h.cast());
-        // Over before the bleed's first tick.
+fn owed(h: &Hero, m: MonsterRef) -> u8 {
+    tally::on_monster(&h.w, h.i(), usize::from(m.slot))
+}
+
+/// Cuts `m`, beside the hero, until it owes `n`.
+fn owe(h: &mut Hero, m: MonsterRef, n: u8) {
+    let skill = h.w.avatars.sheet[h.i()].bar[1];
+    take_up(h, Some(skill_id("debt_cut")));
+    for _ in 0..40 {
+        if owed(h, m) >= n {
+            break;
+        }
+        h.cast_at(1, 1.4, 0.0);
         h.run(0.3);
-        let bleed = h.w.monsters.statuses[usize::from(m.slot)]
-            .get(status_id("bleed"))
-            .map_or(0.0, |s| s.potency);
-        (POST - life(&h, m), bleed)
+    }
+    assert!(owed(h, m) >= n);
+    h.run(0.6);
+    take_up(h, skill);
+}
+
+fn take_up(h: &mut Hero, skill: Option<SkillId>) {
+    let mut sheet = h.w.avatars.sheet[h.i()];
+    sheet.bar[1] = skill;
+    h.w.set_sheet(h.slot(), &sheet);
+}
+
+#[test]
+fn reaping_has_a_cooldown_and_a_clean_ledger_gives_half_of_it_back() {
+    let left = |nodes: &[&str], debt: u8| {
+        let mut h = Hero::with("reaping", nodes);
+        let m = post(&mut h, 1.4, 0.0);
+        h.w.monsters.statuses[usize::from(m.slot)].clear();
+        owe(&mut h, m, debt);
+        h.set(100.0);
+        assert!(h.cast_at(1, 1.4, 0.0));
+        h.run(0.3);
+        assert_eq!(owed(&h, m), 0, "collected");
+        h.w.cooldown_left(h.slot(), skill_id("reaping"))
     };
-    let (plain, kept) = hit(&[]);
-    let (cashed, fresh) = hit(&["reaping:b"]);
-    assert!(cashed - plain > 9000.0, "{plain} → {cashed}");
+    let (plain, clean) = (left(&[], 8), left(&["reaping:a"], 8));
+    assert!(plain > 3.0 && plain <= 4.0, "{plain}");
+    assert!((plain - clean - 2.0).abs() < 0.2, "{plain} → {clean}");
     assert!(
-        kept >= 1000.0 && fresh > 0.0 && fresh < 1000.0,
-        "Reaping's own bleed stays: {fresh}"
+        (left(&["reaping:a"], 2) - plain).abs() < 0.2,
+        "for 8 or more"
     );
 }
 
 #[test]
-fn bloodrage_spreads_the_bleed_of_a_dead_foe_to_three() {
+fn bloodrage_takes_the_resolve_of_the_basics_and_pays_double_for_debt() {
     let run = |key: bool| {
-        let mut h = Hero::new("cleave");
+        let mut h = Hero::new("reaping");
         if key {
             with_key(&mut h, "bloodrage");
         }
-        let dying = h.foe(8.0, 0.0);
-        let near_it: Vec<_> = (0..4).map(|i| post(&mut h, 9.0 + i as f32, 1.0)).collect();
-        let far = post(&mut h, 20.0, 0.0);
-        // The bleed's own tick kills it: no blow of the Warden's.
-        h.w.monsters.life[usize::from(dying.slot)].hp = 1.0;
-        give(&mut h, dying, "bleed", 4.0, 100.0);
-        h.run(0.8);
-        assert!(dead(&h, dying));
-        let bleeding = near_it.iter().filter(|&&m| h.foe_has(m, "bleed")).count();
-        (bleeding, h.foe_has(far, "bleed"))
+        let m = post(&mut h, 1.4, 0.0);
+        h.set(0.0);
+        owe(&mut h, m, 5);
+        let cuts = h.res();
+        let debt = f32::from(owed(&h, m));
+        h.set(50.0);
+        assert!(h.cast_at(1, 1.4, 0.0));
+        h.run(0.3);
+        // 25 is the cost.
+        (cuts > 20.0, ((h.res() - 25.0) / debt).round())
     };
-    assert_eq!(run(true), (3, false));
-    assert_eq!(run(false), (0, false));
+    assert_eq!(run(false), (true, 3.0));
+    assert_eq!(run(true), (false, 6.0));
 }
 
 #[test]
-fn hearths_wrath_spends_all_resolve_for_one_percent_a_point() {
-    let hit = |key: bool| {
-        let mut h = Hero::new("cleave");
+fn the_oath_keeps_four_lines_burning_where_the_warden_stands() {
+    let run = |key: bool| {
+        let mut h = Hero::new("pyreline");
         if key {
-            with_key(&mut h, "wrath");
+            with_key(&mut h, "cinderoath");
         }
-        let m = post(&mut h, 1.5, 0.0);
-        h.set(100.0);
-        assert!(h.cast());
-        let ctx = h.w.skills.avatars[h.i()].winding.unwrap();
-        h.run(0.6);
-        assert!(hurt(&h, m));
-        (ctx.more, h.res(), barrier(&h) / h.max_hp())
+        for k in 0..5 {
+            h.set(100.0);
+            assert!(h.cast_at(1, 4.0, k as f32 - 2.0));
+            h.run(0.8);
+        }
+        let lie = h.w.placed(h.slot()).count();
+        h.run(9.0);
+        (lie, h.w.placed(h.slot()).count())
     };
-    let (more, left, shield) = hit(false);
-    assert!(
-        close(more, 0.0) && (left - 70.0).abs() < 0.5,
-        "{more} {left}"
-    );
-    let (more_all, left_all, shield_all) = hit(true);
-    assert!(
-        close(more_all, 1.0),
-        "100 points are 100 % more: {more_all}"
-    );
-    assert!(left_all < 0.5, "{left_all}");
-    assert!(
-        shield_all > shield * 3.0,
-        "Hold the Line counts every point"
-    );
-}
-
-#[test]
-fn hearths_wrath_ramps_the_whirl() {
-    let mut h = Hero::new("whirl");
-    with_key(&mut h, "wrath");
-    post(&mut h, 1.5, 0.0);
-    h.set(100.0);
-    assert!(h.cast());
-    h.run(1.0);
-    let early = h.w.skills.areas[0].ctx.more;
-    h.run(1.5);
-    let late = h.w.skills.areas[0].ctx.more;
-    assert!(
-        late > early && close(late, (100.0 - h.res()) * 0.01),
-        "{early} → {late}"
-    );
-}
-
-#[test]
-fn firebreak_leaves_a_wall_of_fire() {
-    let mut h = Hero::with("pyreline", &["pyreline:b"]);
-    h.set(100.0);
-    assert!(h.cast());
-    h.run(1.0);
-    assert!(h.w.skills.areas.len() >= 3);
-    // A foe that walks into the line after the waves.
-    let late = post(&mut h, 5.0, 0.0);
-    h.run(1.2);
-    assert!(hurt(&h, late) && h.foe_has(late, "burn"));
-    h.run(2.0);
-    assert!(h.w.skills.areas.is_empty());
+    assert_eq!(run(false), (3, 0));
+    assert_eq!(run(true), (4, 4));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -439,40 +419,54 @@ fn rebounding_sends_the_reflection_to_every_foe_near() {
 }
 
 #[test]
-fn unbroken_holds_resolve_and_weakens_taunted_foes_while_a_barrier_holds() {
-    let mut h = Hero::new("cleave");
-    with_key(&mut h, "unbroken");
-    let i = h.i();
-    combat::barrier_avatar(&mut h.w, i, 0.9, 60.0);
-    h.set(80.0);
-    h.w.avatars.life[i].calm = 30.0;
-    h.run(2.0);
-    assert!((h.res() - 80.0).abs() < 0.5, "held: {}", h.res());
-    h.w.avatars.life[i].barrier = 0.0;
-    h.w.avatars.life[i].calm = 30.0;
-    h.run(1.0);
-    assert!(h.res() < 77.0, "it drains without one: {}", h.res());
+fn unbroken_adds_barriers_up_to_forty_percent_and_halves_the_healing() {
+    let run = |key: bool| {
+        let mut h = Hero::new("ironhide");
+        if key {
+            with_key(&mut h, "unbroken");
+        }
+        for _ in 0..3 {
+            let i = h.i();
+            h.w.skills.avatars[i].cooldowns = Default::default();
+            assert!(h.cast());
+            h.run(0.6);
+        }
+        let most = barrier(&h) / h.max_hp();
+        h.run(6.0);
+        (most, barrier(&h) / h.max_hp())
+    };
+    let (one, gone) = run(false);
+    assert!(
+        (one - 0.25).abs() < 0.01 && close(gone, 0.0),
+        "{one} {gone}"
+    );
+    let (all, stays) = run(true);
+    assert!(
+        (all - 0.4).abs() < 0.01 && (stays - 0.4).abs() < 0.01,
+        "{all} {stays}"
+    );
+}
 
+#[test]
+fn shield_bash_weakens_the_foes_it_taunted() {
     // The same seed and blow, with and without the taunt.
     let blow = |taunted: bool| {
-        let mut h = Hero::new("cleave");
-        with_key(&mut h, "unbroken");
+        let mut h = Hero::with("cleave", &["bash+"]);
         let m = post(&mut h, 30.0, 0.0);
         let i = h.i();
-        combat::barrier_avatar(&mut h.w, i, 0.9, 60.0);
         h.run(0.1);
         if taunted {
             give(&mut h, m, "taunted", 10.0, 0.0);
         }
         let mut who = combat::striker(&h.w, usize::from(m.slot));
-        who.atk = 500.0;
-        let before = barrier(&h);
+        who.atk = 100.0;
+        let before = h.hp();
         combat::hurt_avatar(&mut h.w, who, i, 1.0, true, Element::Physical);
-        before - barrier(&h)
+        before - h.hp()
     };
     let (plain, weak) = (blow(false), blow(true));
     assert!(
-        plain > 0.0 && (weak - plain * 0.8).abs() <= 1.0,
+        plain > 0.0 && (weak - plain * 0.9).abs() <= 1.0,
         "{plain} → {weak}"
     );
 }
@@ -618,11 +612,11 @@ fn avalanche_falls_in_a_line_toward_the_target() {
     }
 }
 
-/// The new paths in the tick (the channel, the bleed spread, the cash-in, the fire wall, the
-/// gather, the party shout, the floor of Last Stand) with the forks and keys that reach them.
+/// The Warden's paths in the tick (the channel, the Debt and its payouts, the lines and waves, the
+/// brace, the party shout, the floor of Last Stand) with the forks and keys that reach them.
 #[test]
 fn the_wardens_forks_and_keys_do_not_allocate() {
-    for key in ["bloodrage", "wrath", "unbroken"] {
+    for key in ["bloodrage", "cinderoath", "unbroken"] {
         let nodes = [
             "strike:a",
             "whirl:a",
@@ -651,6 +645,12 @@ fn the_wardens_forks_and_keys_do_not_allocate() {
             "avalanche",
             "earthsplitter",
             "ironhide",
+            "debt_cut",
+            "call_in",
+            "page_ripper",
+            "take_fire",
+            "hauling",
+            "keep_door",
         ];
         let mut cast = 0;
         for (n, skill) in load.iter().enumerate() {

@@ -1785,8 +1785,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   its key passives from 40, its resource rules if it has its own), and a second, which lends skills and their enhancements,
   at most 2 on the bar. The server checks every learn, bar slot and loadout against it. Filling an empty place is free and
   needs no sage; replacing a branch needs one and costs the respec price. Points in what a choice shuts come back. The
-  choice is `journey.branches` in the save and the last 2 bytes of the `OwnerGear` progress block (0xFF: none). No shipped
-  class has branches yet, and a class without them plays as described above.
+  choice is `journey.branches` in the save and the last 2 bytes of the `OwnerGear` progress block (0xFF: none). The
+  Warden has branches; a class without them plays as described above.
 - **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
   mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
   respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage
@@ -2584,8 +2584,8 @@ zone, lawful, reason) through the save job (§4.4).
 
 ### 15.13 Player riders (issue 403)
 
-A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). No shipped skill
-has it yet. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
+the shipped skills the Warden's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|
@@ -2594,6 +2594,7 @@ has it yet. `zone::systems::riders` is the whole rule; every step goes through `
 | Damage over time (`burn`, `bleed`, `poison`) | `content/pvp.json` `dot` (0.5) of what it deals to a monster, before resistance. Each source, and a monster, has its own entry |
 | Marks (`vuln`, `marked`, `annotated`: a debuff without stats, effects or control) | as on a monster, one entry per source |
 | Payouts (`consumeDot`, `consumeMarkedPoison`, `riders::payout`) | `pvp.json` `payout` (0.5) of the unscaled rest; only the caster's own. After the blow landed, not before it as on a monster |
+| One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else. Skills without `players` have no such limit yet |
 | Freeze, taunt, knock, pull, carry, mirage | never |
 
 - **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a
@@ -2619,8 +2620,8 @@ has it yet. `zone::systems::riders` is the whole rule; every step goes through `
 ### 15.14 Class branch mechanics (issue 403)
 
 What the Warden's branches need beside parameters ([class-branches.md](../content/class-branches.md), P3, P4 and P6), built
-for the other classes too. The parameters are in [content/README.md](../../content/README.md) (format 42). **No shipped skill
-uses them**: the tests run on a fixture (`branch_mechanic_tests.rs`).
+for the other classes too. The parameters are in [content/README.md](../../content/README.md) (format 42). The
+Warden's skills use them; the tests of the rules run on a fixture (`branch_mechanic_tests.rs`).
 
 **Owned tally** (`systems/tally.rs`): per avatar a fixed array of 6 entries: the foe (monster or player), a count, 3 kind bits,
 when it lapses. Two writers on one foe do not mix.

@@ -211,7 +211,7 @@ export const en = {
   },
   classes: {
     title: 'The six classes',
-    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 18 skills on its skill tree, of which four go on your keys.',
+    lead: 'Every hero is one of six classes. Each has its own resource, weapons and 15 to 22 skills on its skill tree, of which six go on your keys.',
     role: 'Role',
     resource: 'Resource',
     primary: 'Main attribute',
@@ -219,6 +219,10 @@ export const en = {
     offhand: 'Off-hand',
     none: 'None',
     starts: 'Starts with',
+    trunk: 'Trunk, for every branch',
+    branches: 'Branches',
+    branchesNote:
+      'At level 15 a hero chooses one branch as its own. Until then the first skills of all three can be tried. It may also borrow up to two skills from a second one.',
     signature: 'Ultimate skills',
     allSkills: 'The whole skill tree',
     locked: 'Not open to players yet: the Cyborg is a story secret for now.',
@@ -245,7 +249,7 @@ export const en = {
         list: [
           '*Click* the ground to walk; click a creature to attack it, or a person to walk up and talk.',
           'Hold the *right mouse button* and drag to turn the view; the *wheel* zooms.',
-          '*1 2 3 4* use the skills on your bar; *R* and *F* drink your tonics.',
+          '*1 2 3 4 5 6* use the skills on your bar; *R* and *F* drink your tonics.',
           '*W A S D* or the arrow keys walk too, if you prefer the keyboard.',
           '*Space* evades: a quick roll out of harm.',
           '*E* talks, opens chests and doors, and picks the next line in a cutscene.',
@@ -259,7 +263,7 @@ export const en = {
         paras: [
           'Each class runs on its own resource: Resolve (Warden), Heat (Emberwright), Breath (Strider), Rapport (Tamer), Wet Ink (Glossator) or Compute (Cyborg). Some are pools you build or regenerate and spend; Heat and Wet Ink fill as you cast and vent or dry when you pause.',
           'Every skill leaves its own ink effect, and ground hatching warns of incoming blows before they land (mustard for elites, red for others): step out of it or press Space. Elites and bosses show their rank in the world, hit harder and carry extra powers; bosses fight in phases.',
-          'Levels give attribute points (C) and skill points (K). Learn skills and forks on the tree—multi-rank nodes show what the next point adds—and put four on your keys. Click a Sage to reset attributes, skills or mastery in one panel; it is free below level 20 (and once free after a skill update), and the mastery board grows your hero further later on.',
+          'Levels give attribute points (C) and skill points (K). Learn skills and forks on the tree—multi-rank nodes show what the next point adds—and put six on your keys. Click a Sage to reset attributes, skills or mastery in one panel; it is free below level 20 (and once free after a skill update), and the mastery board grows your hero further later on.',
           'Every class except the Tamer can invite Herald Corvin to walk beside them in Chapter 1 (as guard, archer or mender). Tamers command two active companion slots that scale with their own build and can send a companion to town to sell marked junk; Glossators can also draft sketch soldiers. An 11th equipment slot holds a mount for faster travel out of combat.',
         ],
         list: [],

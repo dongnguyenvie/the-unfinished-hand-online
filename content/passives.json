@@ -47,13 +47,14 @@
   {
     "id": "bloodletter",
     "class": "warden",
+    "branch": "debt_ledger",
     "cluster": "core",
     "max": 3,
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsBleeding",
-          "value": 0.1
+          "stat": "dmgCore",
+          "value": 0.08
         }
       }
     ],
@@ -764,6 +765,7 @@
   {
     "id": "emberoath",
     "class": "warden",
+    "branch": "cinder_oath",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -779,6 +781,7 @@
   {
     "id": "openveins",
     "class": "warden",
+    "branch": "cinder_oath",
     "cluster": "mastery",
     "max": 3,
     "effects": [
@@ -789,11 +792,12 @@
         }
       }
     ],
-    "icon": "drop"
+    "icon": "flame"
   },
   {
     "id": "shieldarm",
     "class": "warden",
+    "branch": "wall",
     "cluster": "defensive",
     "max": 3,
     "effects": [
@@ -805,6 +809,178 @@
       }
     ],
     "icon": "shield"
+  },
+  {
+    "id": "wall_mortar",
+    "class": "warden",
+    "branch": "wall",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "keep_door",
+          "key": "guardHeal",
+          "op": "set",
+          "value": 0.01
+        }
+      }
+    ],
+    "icon": "heart"
+  },
+  {
+    "id": "wall_echo",
+    "class": "warden",
+    "branch": "wall",
+    "cluster": "mastery",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "earthsplitter",
+          "key": "barrierLeft",
+          "op": "set",
+          "value": 0.2
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "ledger_ink",
+    "class": "warden",
+    "branch": "debt_ledger",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "debt_cut",
+          "key": "tallyLife",
+          "op": "add",
+          "value": 2
+        }
+      },
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "tallyLife",
+          "op": "add",
+          "value": 2
+        }
+      },
+      {
+        "param": {
+          "skill": "call_in",
+          "key": "tallyLife",
+          "op": "add",
+          "value": 2
+        }
+      },
+      {
+        "param": {
+          "skill": "page_ripper",
+          "key": "tallyLife",
+          "op": "add",
+          "value": 2
+        }
+      }
+    ],
+    "icon": "page"
+  },
+  {
+    "id": "ledger_swift",
+    "class": "warden",
+    "branch": "debt_ledger",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "reaping",
+          "key": "cashHaste",
+          "op": "set",
+          "value": 0.1
+        }
+      },
+      {
+        "param": {
+          "skill": "reaping",
+          "key": "cashHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "call_in",
+          "key": "cashHaste",
+          "op": "set",
+          "value": 0.1
+        }
+      },
+      {
+        "param": {
+          "skill": "call_in",
+          "key": "cashHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "page_ripper",
+          "key": "cashHaste",
+          "op": "set",
+          "value": 0.1
+        }
+      },
+      {
+        "param": {
+          "skill": "page_ripper",
+          "key": "cashHasteDur",
+          "op": "set",
+          "value": 3
+        }
+      }
+    ],
+    "icon": "step"
+  },
+  {
+    "id": "cinder_reach",
+    "class": "warden",
+    "branch": "cinder_oath",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "lineWidth",
+          "op": "add",
+          "value": 0.75
+        }
+      }
+    ],
+    "icon": "ring"
+  },
+  {
+    "id": "cinder_stoke",
+    "class": "warden",
+    "branch": "cinder_oath",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "cinderstroke",
+          "key": "waveReach",
+          "op": "set",
+          "value": 2
+        }
+      }
+    ],
+    "icon": "burst"
   },
   {
     "id": "livewire",
@@ -961,7 +1137,14 @@
     "class": "glossator",
     "cluster": "core",
     "max": 3,
-    "effects": [{ "stat": { "stat": "petDamage", "value": 0.08 } }],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petDamage",
+          "value": 0.08
+        }
+      }
+    ],
     "icon": "draftsword"
   },
   {

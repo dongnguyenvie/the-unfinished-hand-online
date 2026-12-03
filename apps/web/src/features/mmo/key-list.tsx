@@ -5,7 +5,7 @@ import { canFullscreen, FULLSCREEN_KEY } from '../../shared/fullscreen';
 
 const KEYS: readonly (readonly [string, MessageKey])[] = [
   ['W A S D', 'keys.move'],
-  ['1 2 3 4', 'keys.skills'],
+  ['1 2 3 4 5 6', 'keys.skills'],
   ['R F', 'keys.tonics'],
   ['Tab', 'keys.cycleTarget'],
   ['Space', 'keys.evade'],
