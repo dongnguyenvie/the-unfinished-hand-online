@@ -2,7 +2,7 @@
 // `VITE_DEBUG_TOOLS=1`, drives it in headless Chrome, and compares the raymarched pictures of fixed scenes (a figure
 // turntable, poses, look axes, town / field / boss / crowd / dungeon views) against a second render of themselves, a
 // deliberately perturbed copy (proves the metrics bite), the stored baseline of this CONTENT_HASH, and a mesh path
-// (`src/dev/compare/mesh-path.ts`: P1's figures, P4a's terrain). With the figures path a figure the meshes do not
+// (`src/dev/compare/mesh-path.ts`: P1's figures). With the figures path a figure the meshes do not
 // cover stays raymarched, and the report says how many figures each mesh render drew as meshes. Figure cases also
 // compare the figures' depth. Needs `pnpm generate`.
 //   --subset=smoke|full   which cases (default smoke; src/dev/compare/cases.ts)     --only=hair,view-town   filter
@@ -11,8 +11,7 @@
 //                         baselines/<hash>/
 //   --headed              show the browser                                          --list   print the case ids
 //   --meshlod=<px>        the figures path: a mesh figure less than this across draws level 1 (0: never)
-//   --path=<name>         the mesh path compared: 'figures' (P1, the default) or 'terrain' (P4a)
-//                         ('terrain' also draws the props row on the mesh terrain: P4a with P4b)
+//   --path=<name>         the mesh path compared: 'figures' (P1, the default)
 // Exit code 1 when a comparison does not behave as expected: self or baseline fail, the perturbed copy passes, the
 // mesh path (once registered) fails.
 /* global document, window -- the callbacks handed to the page run in it */
@@ -210,7 +209,7 @@ try {
       writeFileSync(join(imgDir, `${id}.old.png`), png(ca));
       writeFileSync(join(imgDir, `${id}.new.png`), png(cb));
       writeFileSync(join(imgDir, `${id}.heat.png`), png(heatImage(out.flipMap)));
-      const ok = expected === 'report' ? true : expected === 'pass' ? pass : !pass;
+      const ok = expected === 'pass' ? pass : !pass;
       if (!ok) bad++;
       rows.push({
         case: spec.id,
@@ -244,11 +243,6 @@ try {
         compare('baseline', 'pass', stored, empty ? (loadBaseline(`${spec.id}.empty`) ?? empty) : null);
     }
     if (args['update-baseline'] && empty) saveBaseline(`${spec.id}.empty`, empty);
-    // The props path (P4b): the same frame with the props drawn as baked, instanced meshes. Whole frames, reported not judged.
-    if (spec.kind === 'view') {
-      const props = await render(spec, 'props');
-      compare('props', 'report', fromResult(props), null);
-    }
     // The mesh path: nothing until P1 registers one.
     const mesh = await render(spec, 'mesh');
     if ('skipped' in mesh)
@@ -354,6 +348,6 @@ tr.unexpected{background:#fbd5d5}tr.pending{color:#777}small{color:#666}</style>
 <h1>Mesh compare (#338)</h1>
 <p>content ${s.contentHash} · ${s.renderer} · ${s.browser} · ${s.cases} cases (${s.subset}) · unexpected ${s.unexpected} · mesh pending ${s.meshPending}</p>
 <p>Bars: IoU ≥ ${t.iou}, SSIM ≥ ${t.ssim}, FLIP-style mean ≤ ${t.flip}, chamfer ≤ ${t.chamfer} px, ΔE ≤ ${t.deltaE}, depth ≤ ${t.depth} m (figure cases).
-<code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> is the mesh path${s.path ? ` <code>${s.path}</code>` : ''} (pending while none is registered), <code>props</code> (P4b) is reported, not judged.</p>
+<code>self</code> must pass, <code>perturbed</code> must fail, <code>baseline</code> compares with the stored raymarched picture, <code>mesh</code> is the mesh path${s.path ? ` <code>${s.path}</code>` : ''} (pending while none is registered).</p>
 ${body}</body></html>`;
 }

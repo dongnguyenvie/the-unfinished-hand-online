@@ -70,7 +70,7 @@ export class Program {
     this.linked = false;
     /** brushwild-online: true once used for a draw (or a warm-up draw: Renderer.warmProgram). */
     this.drawn = false;
-    /** brushwild-online: true for a program the game can do without (the mesh world's: Renderer.ready). */
+    /** brushwild-online: true for a program that has another form to fall back on (Renderer.worldReady asks for it). */
     this.optional = false;
     /** The compile or link error, once known (then the program is never drawn). */
     this.failed = null;
@@ -101,6 +101,8 @@ export class Program {
     const gl = this.gl, p = this.handle;
     if (gl.isContextLost()) return;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      // brushwild-online: a context lost meanwhile says the same, and is not the program's fault.
+      if (gl.isContextLost()) return;
       this.failed = compileError(gl, this.vs, this.vsSource, this.name + ' (vertex)') ||
         compileError(gl, this.fs, this.fsSource, this.name + ' (fragment)') ||
         new Error(`Program "${this.name}" failed to link: ${gl.getProgramInfoLog(p)}`);
@@ -156,6 +158,13 @@ export function createTexture(gl, { width, height, internal, format, type, filte
   return tex;
 }
 
+/** brushwild-online: what is wrong with the bound framebuffer or the memory its textures asked for, or null. */
+export function targetError(gl) {
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (status !== gl.FRAMEBUFFER_COMPLETE) return 'incomplete: 0x' + status.toString(16);
+  return gl.getError() === gl.OUT_OF_MEMORY ? 'out of memory' : null;
+}
+
 export class Target {
   constructor(gl, attachments, depth = false) {
     this.gl = gl;
@@ -175,17 +184,14 @@ export class Target {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     this.textures = this.spec.map((a, i) => {
       const precise = a.precise && gl.caps && gl.caps.floatTargets;
-      // brushwild-online: `byte` is an RGBA8 attachment (the held frame's paper, renderer.js), `uint` an RGBA32UI one
-      // (the world pass' trace, passes/world.js).
-      const tex = a.uint
-        ? createTexture(gl, { width, height, internal: gl.RGBA32UI, format: gl.RGBA_INTEGER, type: gl.UNSIGNED_INT })
-        : createTexture(gl, {
-          // brushwild-online: `rg` has two channels (low-pencil.js).
-          width, height, internal: a.byte ? gl.RGBA8 : a.rg ? (precise ? gl.RG32F : gl.RG16F) : precise ? gl.RGBA32F : gl.RGBA16F,
-          format: a.rg ? gl.RG : gl.RGBA,
-          type: a.byte ? gl.UNSIGNED_BYTE : precise ? gl.FLOAT : gl.HALF_FLOAT,
-          filter: a.filter === 'nearest' || precise ? gl.NEAREST : gl.LINEAR,
-        });
+      // brushwild-online: `byte` is an RGBA8 attachment (the held frame's paper, renderer.js), `rg` has two channels
+      // (low-pencil.js).
+      const tex = createTexture(gl, {
+        width, height, internal: a.byte ? gl.RGBA8 : a.rg ? (precise ? gl.RG32F : gl.RG16F) : precise ? gl.RGBA32F : gl.RGBA16F,
+        format: a.rg ? gl.RG : gl.RGBA,
+        type: a.byte ? gl.UNSIGNED_BYTE : precise ? gl.FLOAT : gl.HALF_FLOAT,
+        filter: a.filter === 'nearest' || precise ? gl.NEAREST : gl.LINEAR,
+      });
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0);
       return tex;
     });
@@ -195,10 +201,21 @@ export class Target {
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     }
-    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-    if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Render target incomplete: 0x' + status.toString(16));
+    const error = targetError(gl);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (error) {
+      // brushwild-online: the next resize tries again, at the same size too (Renderer.noTargets).
+      this.dispose();
+      this.width = this.height = 0;
+      throw new Error('Render target ' + error);
+    }
     return true;
+  }
+  /** brushwild-online: other attachments from the next resize on. */
+  reset(attachments) {
+    this.dispose();
+    this.spec = attachments;
+    this.width = this.height = 0;
   }
   bind(count = this.textures.length) {
     const gl = this.gl;

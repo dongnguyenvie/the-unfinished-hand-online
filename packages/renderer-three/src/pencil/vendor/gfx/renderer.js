@@ -7,6 +7,12 @@ const DEPTH_ONLY = [0x8d00];
 const PAPER_TURN = 0.3;
 /** brushwild-online (issue 170): a 60 Hz frame (ms), what Graphics auto's GPU budget is a share of. */
 const FRAME_MS = 16.7;
+/**
+ * brushwild-online: the world target's attachments (sheet, gbuf, mark, lay; the reference had lay first, sheet last) and the
+ * ink's, with the pencil of every Graphics setting but Low (low-pencil.js has that one's).
+ */
+const SCENE = [{ filter: 'nearest', precise: true }, { filter: 'nearest', precise: true }, {}, {}];
+const EDGE = [{}];
 /** How long 'auto' may move the scale after a settle point (ms of frames), and how many still decisions end it early. */
 const SETTLE_MS = 8000;
 const SETTLE_STILL = 4;
@@ -19,7 +25,7 @@ const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
 /**
  * brushwild-online: the Graphics setting (Settings, docs/performance.md "Pencil renderer"). `scale` is the internal
  * scale of the world pass (CSS pixels times it), `dpr` the pixel ratio of the canvas and of the entity target (capped by
- * the screen's), `quality` the world pass's step counts, `fx` the share of particles drawn. 'auto' starts at
+ * the screen's), `quality` the size of the sun's shadow map, `fx` the share of particles drawn. 'auto' starts at
  * RENDER.SCALE_START (SCALE_START_IGPU on an integrated GPU) and lets adapt() move the scale while it settles; the
  * pixel ratio and fx density follow it at the settle points only (settle(), autoLevels; issue 170).
  */
@@ -29,10 +35,9 @@ export const GRAPHICS = {
   low: { scale: 0.55, dpr: 1, quality: 'low', fx: 0.45 },
 };
 import { LEAF_PALETTE } from '../world/biomes.js';
-import { createContext, drawFullscreen, Target } from './gl.js';
+import { createContext, Target } from './gl.js';
 import './glsl/common.js';
 import { WorldTextures } from './world-textures.js';
-import { WorldPass } from './passes/world.js';
 import { EntityPass, ARCHETYPES } from './passes/entities.js';
 import { FxPass } from './passes/fx.js';
 import { PostChain } from './passes/post.js';
@@ -40,6 +45,8 @@ import { Minimap } from './passes/minimap.js';
 import { PassTimer } from '../../pass-timer.js';
 import { HeldFrame } from '../../held-frame.js';
 import { LOW_EDGE, LOW_SCENE, noiseTexture } from '../../low-pencil.js';
+import { MeshPropsPass } from '../../mesh-props/pass';
+import { MeshWorld } from '../../terrain-mesh/pass';
 import './archetypes/humanoid.js';
 import './archetypes/critters.js';
 import './archetypes/missiles.js';
@@ -51,11 +58,19 @@ export class Renderer {
     this.gl = gl;
     this.worldTex = new WorldTextures(gl, world);
     this.minimap = new Minimap(this.worldTex);
-    this.worldPass = new WorldPass(gl);
-    // brushwild-online: the world drawn another way when set and ready, else the world pass: the mesh terrain
-    // (pencil/terrain-mesh, issue 338 P4a). { ready(quality, meshProps), prepare(r, frame, worldTex, applyFrame),
-    // render(r, target, frame, worldTex, applyFrame, quality, cuts) }.
-    this.worldAlt = null;
+    // brushwild-online: the world is meshes (issue 338), where the reference raymarched it in one pass: the ground with the
+    // sun's shadow map, the sky and the sea (pencil/terrain-mesh), and the props (pencil/mesh-props).
+    this.props = new MeshPropsPass(gl);
+    this.terrain = new MeshWorld(gl, this.props);
+    // brushwild-online: the world is drawn with the low pencil (low-pencil.js), at the Graphics setting Low; `drawable`:
+    // the form in use is linked (worldReady). `onlyLow` keeps it at Low for the rest of the visit, whatever the setting
+    // says (dropToLow, which calls onDrop); `broken` is the error after which it cannot draw that either.
+    this.low = false;
+    this.drawable = false;
+    this.onlyLow = false;
+    this.onDrop = null;
+    this.broken = null;
+    this.noise = null;
     this.quality = 'high';
     this.graphics = 'auto';
     /** The canvas and entity pixel ratio cap and the fx density, set by setGraphics() and autoLevels(). */
@@ -75,9 +90,8 @@ export class Renderer {
     this.fxPass = new FxPass(gl);
     this.post = new PostChain(gl);
     this.targets = {
-      // brushwild-online: sheet, gbuf, mark, lay (the reference: lay first, sheet last; passes/world.js says why).
-      scene: new Target(gl, [{ filter: 'nearest', precise: true }, { filter: 'nearest', precise: true }, {}, {}]),
-      edge: new Target(gl, [{}]),
+      scene: new Target(gl, SCENE, true),
+      edge: new Target(gl, EDGE),
       ent: new Target(gl, [{}, { filter: 'nearest' }], true),
       // brushwild-online: the world's colour at the canvas' size, kept for held frames (held-frame.js).
       paper: new Target(gl, [{ byte: true, filter: 'nearest' }]),
@@ -138,29 +152,16 @@ export class Renderer {
     this.budget = RENDER.GPU_BUDGET * FRAME_MS;
     this.onBattery = false;
     this.setGraphics(opts.graphics ?? (opts.lite ? 'low' : 'auto'));
-    // brushwild-online: on ANGLE D3D11 (Chrome and Edge on Windows) the shaders take the forms its compiler, FXC, takes
-    // seconds on instead of minutes (issue 119): the world pass in two stages (passes/world.js WORLD_STAGE) and a
-    // figure's march and normal taps in one loop (passes/entities.js ENT_ONE_LOOP). `opts.worldSplit` forces both either
-    // way (the shader bench and the debug kit).
-    const d3d11 = opts.worldSplit ?? /direct3d|d3d1/i.test(rendererName(gl));
-    // brushwild-online: on ANGLE D3D11 a program's first draw into a target with more than one output builds its pixel
-    // shader again for that layout, on the GPU process' main thread, which also paints the page: the page and its
-    // fields freeze for 0.5–3 s each time (docs/performance.md, "Windows (geekom): sign-in before the world").
+    // brushwild-online: on ANGLE D3D11 (Chrome and Edge on Windows) a program's first draw into a target with more than
+    // one output builds its pixel shader again for that layout, on the GPU process' main thread, which also paints the
+    // page: the page and its fields freeze for 0.5–3 s each time (docs/performance.md, "Windows (geekom): sign-in before
+    // the world").
     this.heavyFirstDraws = /direct3d|d3d1/i.test(rendererName(gl));
-    this.worldPass.split = d3d11;
-    // brushwild-online: there only the large figures take the one loop (passes/entities.js ONE_LOOP_GLSL, issue 170):
-    // it made the creatures 37 to 41 % dearer on the GPU. `opts.entLoop` ('all', 'large' or 'none') overrides it.
-    this.entityPass.oneLoop = ENT_LOOPS[opts.entLoop] ?? (d3d11 ? 'large' : false);
-    // brushwild-online (issue 338): not with the mesh world (`opts.noWorld`), which does not need it: PencilView asks for
-    // it (raymarch) when the meshes do not come.
-    if (!opts.noWorld) this.worldPass.program(this.quality);
-    // brushwild-online (issue 338): the mesh world's Graphics Low draws its strokes from a noise texture (low-pencil.js),
-    // made when it is asked for (linkedWorld).
-    this.noise = null;
-    this.post.start(!!opts.noWorld && this.wantsLow());
-    /** True while the world is drawn with the low pencil (useLow). */
-    this.low = false;
-    this.specs = { scene: this.targets.scene.spec, edge: this.targets.edge.spec };
+    // brushwild-online: there the large figures' march and normal taps are one loop (passes/entities.js ONE_LOOP_GLSL),
+    // which its compiler, FXC, takes seconds on instead of minutes (issue 119); it made the creatures 37 to 41 % dearer on
+    // the GPU (issue 170). `opts.entLoop` ('all', 'large' or 'none') overrides it.
+    this.entityPass.oneLoop = ENT_LOOPS[opts.entLoop] ?? (this.heavyFirstDraws ? 'large' : false);
+    this.linkWorld(this.wantsLow());
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
     // others once these are linked, so that they do not hold these up.
@@ -190,10 +191,21 @@ export class Renderer {
     s.width = Math.round(cssW * dpr); s.height = Math.round(cssH * dpr);
     // brushwild-online: what was made again is noted for the debug kit's hitch log (issue 168), only when it listens.
     const note = this.gl.onNote;
+    if (this.gl.isContextLost()) return;
     if (this.canvas.width !== s.width || this.canvas.height !== s.height) {
       this.canvas.width = s.width; this.canvas.height = s.height;
       note?.(`canvas resized ${s.width}x${s.height}`);
     }
+    try {
+      this.sizeTargets(note);
+    } catch (e) {
+      this.noTargets(e);
+    }
+  }
+
+  /** brushwild-online: the render targets at the canvas' size and the scale (the rest of the reference's resize). */
+  sizeTargets(note) {
+    const s = this.size, { cssW, cssH, dpr } = s;
     const iw = Math.round(cssW * this.scale), ih = Math.round(cssH * this.scale);
     if (this.targets.scene.resize(iw, ih)) note?.(`world targets resized ${iw}x${ih}`);
     this.targets.edge.resize(iw, ih);
@@ -206,6 +218,7 @@ export class Renderer {
 
   /** brushwild-online: 'auto', 'high', 'medium' or 'low' (GRAPHICS above). */
   setGraphics(mode) {
+    if (this.onlyLow) mode = 'low';
     const g = GRAPHICS[mode];
     this.graphics = g ? mode : 'auto';
     this.resetAdapt();
@@ -217,6 +230,8 @@ export class Renderer {
       this.openSettle();
     }
     if (this.pinned) this.scale = this.pinned;
+    // brushwild-online: before the first frame there is no other form to go on with (worldReady).
+    if (!this.drawable) this.setForm(this.wantsLow());
     const s = this.size;
     this.resize(s.cssW, s.cssH, s.screenDpr);
   }
@@ -274,7 +289,7 @@ export class Renderer {
 
   /**
    * brushwild-online: holds the internal scale at `scale` (adapt() then leaves it); 0 goes back to the Graphics setting
-   * (adapt() runs again in 'auto'). `quality` ('high', 'medium' or 'low') sets the world pass's step counts too.
+   * (adapt() runs again in 'auto'). `quality` ('high', 'medium' or 'low') sets the shadow map's size too.
    */
   pinScale(scale, quality, dpr) {
     this.pinned = scale > 0 ? clamp(scale, 0.2, 2) : 0;
@@ -321,7 +336,7 @@ export class Renderer {
 
   /**
    * brushwild-online (issue 170): 'auto' in two states. While it settles (SETTLE_MS of frames after the setting is
-   * chosen or a zone loads, settle(), or SETTLE_STILL decisions without a change) it moves the world pass's internal
+   * chosen or a zone loads, settle(), or SETTLE_STILL decisions without a change) it moves the world's internal
    * scale only, every 0.7 s, to keep the GPU near `budget` (65 % of a 60 Hz frame, 50 % on battery): down over 120 % of
    * it, up under 80 % only twice in a row, when the step up is predicted to stay under it and below a scale it stepped
    * down from (no flip back and forth). Then it holds the scale through play, so nothing changes mid-fight, and only
@@ -461,8 +476,7 @@ export class Renderer {
     let all = true;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      // The mesh world's are not waited for here (PencilView does), and one that fails is not the end: the raymarched
-      // world draws.
+      // The world's have another form to fall back on: worldReady asks for them.
       if (p.optional || p.poll()) continue;
       if (p.failed) throw p.failed;
       all = false;
@@ -471,37 +485,68 @@ export class Renderer {
     return all;
   }
 
-  /** brushwild-online (issue 338): the raymarched world's program after all; ready() waits for it. */
-  raymarch() {
-    this.worldPass.program(this.quality);
-    this.post.start(false);
-    this.allReady = false;
+  /**
+   * brushwild-online (issue 338): true once the world can be drawn: its programs are linked in the form that the Graphics
+   * setting asks for (`wantsLow`), or in the one it was drawn with until now, which goes on while the other links.
+   * Without waiting (gl.js Program.poll); allocates nothing once that form is in use. The normal form that fails, for
+   * good (a compile or link error, a target the GPU cannot make; a slow link is none of them), leads to the low pencil
+   * (dropToLow). Throws when the low pencil fails too.
+   */
+  worldReady() {
+    if (this.broken) throw this.broken;
+    const low = this.wantsLow();
+    if (!this.drawable || low !== this.low) {
+      if (!this.linkWorld(low)) {
+        const error = this.worldError(low);
+        if (error && !low) this.dropToLow(error);
+        // A low pencil that fails after the other form has drawn: that one goes on.
+        else if (error && !this.drawable) throw error;
+        return this.drawable;
+      }
+      if (low !== this.low) {
+        this.setForm(low);
+        this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
+      }
+      this.drawable = true;
+    }
+    try {
+      this.terrain.allocate(this.quality);
+    } catch (e) {
+      this.noTargets(e);
+    }
+    return this.drawable && !this.broken;
+  }
+
+  /** brushwild-online (issue 338): true once the world's programs are linked in a form; asks for those not made yet. */
+  linkWorld(low) {
+    if (low && !this.noise) this.noise = noiseTexture(this.gl);
+    const a = this.terrain.ready(low), b = this.props.program(low).poll(), c = this.post.start(low);
+    return a && b && c;
+  }
+
+  /** brushwild-online (issue 338): the compile or link error of one of linkWorld's programs, or null. */
+  worldError(low) {
+    return this.terrain.failed(low) || this.props.program(low).failed || this.post.failed(low);
   }
 
   /**
-   * brushwild-online (issue 338): draws the mesh world (`alt` the terrain, `props` the props) once into a small target
-   * like the world's, from the last frame's view: its programs' first draws, off screen.
+   * brushwild-online (issue 338): the GPU could not make a target or the shadow map. The low pencil's take half the
+   * memory (low-pencil.js) and Low's are smaller; after those nothing is left to try.
    */
-  warmWorld(alt, props) {
-    const f = this.frame, gl = this.gl;
-    if (!f || this.lost) return;
-    const low = this.wantsLow(), was = f.meshProps, wasLow = this.low;
-    const t = new Target(gl, low ? LOW_SCENE : this.specs.scene, true);
-    t.resize(64, 36);
-    this.low = low;
-    f.meshProps = props;
-    gl.bindVertexArray(this.vao);
-    alt.prepare(this, f, this.worldTex, this.frameFn);
-    alt.render(this, t, f, this.worldTex, this.frameFn, this.quality, null);
-    props.draw(gl, f, this.worldTex, this.frameFn, t, this.quality, low);
-    // A view without a prop drew none.
-    const p = props.warm(this.quality, true, low);
-    if (!p.drawn) { gl.bindVertexArray(this.vao); p.use(); t.bind(); drawFullscreen(gl); }
-    f.meshProps = was;
-    this.low = wasLow;
-    t.dispose();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.held.drop();
+  noTargets(error) {
+    if (this.gl.isContextLost()) return;
+    if (this.low && this.graphics === 'low') this.broken = error;
+    else this.dropToLow(error);
+  }
+
+  /** brushwild-online (issue 338): Graphics Low with the low pencil for the rest of the visit. */
+  dropToLow(error) {
+    console.warn('Drawn at Graphics Low from now on:', error.message);
+    this.onlyLow = true;
+    // What was drawn until now cannot be any more (a target), or never was (a program).
+    if (!this.low) this.drawable = false;
+    this.setGraphics('low');
+    this.onDrop?.();
   }
 
   /** brushwild-online: polls the programs ready() started last, until all are linked (each frame, allocation-free). */
@@ -725,34 +770,20 @@ export class Renderer {
     if (pt.on) pt.collect();
     else this.beginTiming();
     gl.bindVertexArray(this.vao);
-    // brushwild-online: the mesh terrain (worldAlt) draws its shadow maps before the held frame decides, as a new one
-    // drops it; in the world pass' time.
-    pt.begin(0);
-    // brushwild-online (issue 338, P4b): with mesh props (mesh-props/pass.ts) the world target has a depth buffer. With
-    // the mesh terrain too, its pass draws the ground under them; until it is linked the world pass draws with its own
-    // props (SDFs), so that its mesh-props program is never made. On the raymarched ground mesh props (a debug flag) hold
-    // no frame.
-    // (issue 338) Graphics Low draws it with the low pencil once all of its programs are linked, the others without; until
-    // then the form drawn before goes on.
-    const W = this.worldAlt, mp = frame.meshProps, wantLow = !!W && !!mp && this.wantsLow();
-    if (wantLow !== this.low && (!W || this.linkedWorld(mp, wantLow))) this.useLow(wantLow);
-    const alt = W && this.linkedWorld(mp, this.low) ? W : null;
-    const mesh = frame.meshProps && (alt || !this.worldAlt) ? frame.meshProps : null, H = this.held;
-    if (!!mesh !== this.worldPass.meshProps) this.useMeshProps(!!mesh);
-    if (alt) alt.prepare(this, frame, this.worldTex, this.frameFn);
+    // brushwild-online (issue 338): the world is meshes. The shadow map comes before the held frame decides, as a new one
+    // drops it.
+    const H = this.held;
+    this.terrain.prepare(this, frame, this.worldTex, this.frameFn);
     // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
-    const held = mesh && !alt ? (H.valid = H.last = false) : H.begin(this, frame), cuts = held ? H : null;
-    if (alt) alt.render(this, t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
-    else this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
+    const held = H.begin(this, frame), cuts = held ? H : null;
+    this.terrain.render(this, t.scene, frame, this.worldTex, this.frameFn, cuts);
     // On D3D11 (AMD 780M) the props' draws right behind a ground of few patches took 10 ms more than the two apart: a flush
     // between them keeps them apart. Elsewhere it would cut a render pass in two, which a phone's GPU pays for.
-    if (mesh && alt && this.heavyFirstDraws) gl.flush();
-    if (mesh) {
-      mesh.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.quality, this.low);
-      gl.bindVertexArray(this.vao);
-      // Nothing reads this depth again: a tiled GPU (phones, the Macs) then need not write it to memory.
-      gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
-    }
+    if (this.heavyFirstDraws) gl.flush();
+    this.props.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.low);
+    gl.bindVertexArray(this.vao);
+    // Nothing reads this depth again: a tiled GPU (phones, the Macs) then need not write it to memory.
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn, cuts);
     pt.end(); pt.begin(2);
@@ -783,46 +814,19 @@ export class Renderer {
   }
 
   /**
-   * brushwild-online (issue 338): the mesh world is to be drawn with the low pencil: the Graphics setting Low. Not 'auto' at
+   * brushwild-online (issue 338): the world is to be drawn with the low pencil: the Graphics setting Low. Not 'auto' at
    * its low quality, which it may reach in play: the change builds programs and moves the patches on the foliage.
    */
   wantsLow() {
     return this.graphics === 'low';
   }
 
-  /**
-   * brushwild-online (issue 338): true once the mesh world's programs are linked in the form asked for (`low`: the low
-   * pencil), the strokes' of the final pass too; asks for those not made yet.
-   */
-  linkedWorld(meshProps, low) {
-    if (low && !this.noise) this.noise = noiseTexture(this.gl);
-    const a = this.worldAlt.ready(this.quality, !!meshProps, low), b = !meshProps || meshProps.warm(this.quality, true, low).poll();
-    const c = this.post.start(low);
-    return a && b && c;
-  }
-
-  /** brushwild-online (issue 338): the world's targets for the low pencil (low-pencil.js), or as they were. */
-  useLow(on) {
-    const t = this.targets;
-    this.low = on;
-    for (const [target, spec] of [[t.scene, on ? LOW_SCENE : this.specs.scene], [t.edge, on ? LOW_EDGE : this.specs.edge]]) {
-      const w = target.width, h = target.height;
-      target.dispose();
-      target.spec = spec;
-      target.width = target.height = 0;
-      if (w) target.resize(w, h);
-    }
-    this.held.drop();
-  }
-
-  /** brushwild-online (issue 338, P4b): the world target with or without a depth buffer, the world pass for the props. */
-  useMeshProps(on) {
-    const scene = this.targets.scene, w = scene.width, h = scene.height;
-    this.worldPass.meshProps = on;
-    scene.dispose();
-    scene.useDepth = on;
-    scene.width = scene.height = 0;
-    if (w) scene.resize(w, h);
+  /** brushwild-online (issue 338): the world is drawn with the low pencil or without from the next resize on. */
+  setForm(low) {
+    if (low === this.low) return;
+    this.low = low;
+    this.targets.scene.reset(low ? LOW_SCENE : SCENE);
+    this.targets.edge.reset(low ? LOW_EDGE : EDGE);
     this.held.drop();
   }
 

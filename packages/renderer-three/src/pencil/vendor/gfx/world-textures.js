@@ -18,12 +18,10 @@ export class WorldTextures {
     this.height = tex(T, gl.RGBA16F, gl.FLOAT, gl.LINEAR);
     this.color = tex(T, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR);
     this.mat = tex(T, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR);
+    // brushwild-online: only the minimap reads the props here (their turn, seed and palette went with the raymarch).
     this.propsA = tex(C, gl.RGBA16F, gl.FLOAT, gl.NEAREST);
-    this.propsB = tex(C, gl.RGBA8, gl.UNSIGNED_BYTE, gl.NEAREST);
     this.slots = new Array(S * S).fill(null);
     this.maxY = 40;
-    // brushwild-online: maxY for the uniform, in an array (a number passed to Program.set is boxed).
-    this.maxYv = new Float32Array([40]);
     this.pending = [];
     // brushwild-online: counts uploads, so a held frame (held-frame.js) knows the world it cached is out of date.
     this.gen = 0;
@@ -61,7 +59,6 @@ export class WorldTextures {
       if (chunk.maxH > maxY) maxY = chunk.maxH;
     }
     this.maxY = maxY + 0.5;
-    this.maxYv[0] = this.maxY;
     this.sinceMade = made > 0 ? 0 : this.sinceMade + 1;
     if (missing.length === 0 && this.sinceMade >= AHEAD_FRAMES) this.ahead(x / N + 0.5, z / N + 0.5, pcx, pcz);
     return missing.length - n;
@@ -105,12 +102,10 @@ export class WorldTextures {
     put(this.color, N, gl.UNSIGNED_BYTE, chunk.color);
     put(this.mat, N, gl.UNSIGNED_BYTE, chunk.mat);
     put(this.propsA, CN, gl.FLOAT, chunk.propsA);
-    put(this.propsB, CN, gl.UNSIGNED_BYTE, chunk.propsB);
     this.slots[si] = { cx: chunk.cx, cz: chunk.cz, maxH: chunk.maxH };
   }
 
   bind(program) {
-    program.tex('uHeightTex', this.height).tex('uColorTex', this.color).tex('uMatTex', this.mat)
-      .tex('uPropTexA', this.propsA).tex('uPropTexB', this.propsB).set('uMaxY', this.maxYv);
+    program.tex('uHeightTex', this.height).tex('uColorTex', this.color).tex('uMatTex', this.mat);
   }
 }

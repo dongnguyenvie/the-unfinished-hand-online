@@ -1792,7 +1792,7 @@ change.
   starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render scale and climbs no higher
   than the desktop start. An explicit Graphics setting is kept as is.
 - **Graphics Auto** (`renderer.js` `adapt`, issue 170) settles, then holds. After it is chosen and at each zone load it
-  moves the world pass's internal scale for up to 8 s (or until 4 decisions in a row leave it) to keep the GPU near
+  moves the world's internal scale for up to 8 s (or until 4 decisions in a row leave it) to keep the GPU near
   65 % of a 60 Hz frame (50 % on battery, where the browser has `navigator.getBattery`), with hysteresis: down over
   120 % of that, up under 80 % only twice in a row and never back to a scale it stepped down from; a step down that
   takes less than 1.5 % off the frame (the figures fill it, not the world) is undone and ends the settle. Then it holds the
@@ -2360,9 +2360,9 @@ that paper too, so no blank colour shows before or after it.
   `app.title` and `boot.*` of the web locales (`shared/i18n/locales`), which the build copies into the script.
 - **Phases** (`PHASES` in inline.ts), in order: `code` (the boot's JS and CSS), `world` (the game text in the page's
   language), `gfx` (the renderer's programs linked and two title frames drawn: `view.compileProgress()`; on D3D11 also
-  every figure program's first draw, below), `account` (the saved session checked with the server, at once when signed
-  out). `code` and `world` share 70 % of the bar by their bytes in the build; `gfx` 25 % (40 % of it the programs'
-  link, the rest the first frame; on D3D11 see Done) and `account` 5 % (docs/performance.md, "First load").
+  every figure program's first draw, below; and the world's props, `props.bin`, without which nothing is drawn), `account` (the saved session checked with the server, at once when signed
+  out). `code` and `world` share 70 % of the bar by their bytes in the build; `gfx` 25 % (30 % of it the programs'
+  link, 10 % the props' file by its bytes, the rest the first frame; on D3D11 see Done) and `account` 5 % (docs/performance.md, "First load").
 - **Measured where it can be:** the build writes each boot file's path and bytes into the script (the entry's static
   imports and the boot chunk's, with their stylesheets) and the text chunk per language; a `PerformanceObserver` on
   resource entries counts each file as it arrives, from the network or the cache alike. The app reports the rest
@@ -2414,11 +2414,27 @@ that paper too, so no blank colour shows before or after it.
   screen too (`app/legacy-rotated.ts` clears the old key before anything boots).
 - **Failure:** `showFatal` (fatal-overlay.ts) hands the error to `bootLoader.fail(null, message)` while the screen is
   up; a boot script or stylesheet that does not load does too (a window `error` listener). The card says why with
-  Tải lại: no WebGL2, no float render targets, a lost context or a program that failed to compile or link (`gpu`; on
-  an iPhone or iPad its line says to update iOS, not a graphics driver), no cross-origin isolation (when the message
+  Tải lại, and nothing else of the screen: no WebGL2, no float render targets or a lost context (`gpu`; on an iPhone or
+  iPad its line says to update iOS, not a graphics driver), the world that cannot be drawn or whose file did not come
+  (below), no cross-origin isolation (when the message
   says so; the MMO runs without it, tier B), a network error (also when the browser is offline) or the bare error. The
-  card has `data-reason` (`network`, `webgl`, `gpu`, `isolation`, `error`, `stall`) for tests. Once the screen is gone,
+  card has `data-reason` (`network`, `files`, `webgl`, `gpu`, `draw`, `isolation`, `error`, `stall`) for tests. Once the screen is gone,
   failures go to the old overlays (`GraphicsLost`, `#fatal`).
+- **The world cannot be drawn** (issue 338, docs/decisions.md "The raymarched world is gone"). There is no other way to draw
+  it, so each case has an end (`PencilView.onFailed`, `onDroppedToLow`; `pnpm e2e draw-failures` forces them all):
+  - *The props' file (`props.bin`) does not come or comes broken* (`features/mmo/world-props.ts`, `pencil/prop-file.ts`): a
+    try without a byte for 15 s is given up, a slow one is not. It is asked for again after 1, 2, 4 and 8 s, past the
+    browser's cache, and the hint line says so (`boot.hint.again`); after the fifth try the card (`files`) with Try again,
+    which reloads. A host that answers with an error while `/version.json` names another build: the page reloads, once a
+    build (`mmo.versionReload`, as §9.8), then the card. The world's code is in the boot's own files, no chunk apart.
+  - *No `DecompressionStream`* for a raw stream (Safari and iOS before 16.4, Chrome before 103): `fflate`, a chunk of its own
+    loaded only there.
+  - *A program of the normal form does not compile or link, or the GPU cannot make a render target or the shadow map*
+    (`renderer.js` `worldReady`, `noTargets`, `dropToLow`): the page goes on at Graphics Low with the low pencil for this
+    visit, in play too. The stored setting stays, Settings says what is drawn, and the performance report counts it
+    (`low-fallback`). A link that only takes long, or a context that is lost, is never taken for this.
+  - *The low form fails too*: the card (`draw`, `boot.reason.draw`) with Try again, or over a running game the same words in
+    the graphics' own notice (`GraphicsLost`). A low form that fails after the normal one has drawn changes nothing.
 - **Stall:** no file in and no report for 20 s (a hidden tab does not count) shows "slow" with Tải lại; any news hides
   it again. After 3 s a first-visit hint says the first visit downloads the game once.
 - **Motion:** only transforms and opacity move; `prefers-reduced-motion` stops the pencil, the fade-in and the fade-out (100 % holds 160 ms, then the screen goes).
@@ -2468,6 +2484,8 @@ How the game runs on real players' machines, without knowing who they are (issue
     was sent again.
   - `tick-late-25`, `tick-late-100`: a tick of the client's sim ran that many ms after it was due (in both, as above). A page
     that slept is not counted, nor a tick that a message from the server made due in the past.
+  - `low-fallback`: 1 when the page had to go on at Graphics Low, whatever the setting says (§12.3); `graphics` then reads
+    `low`. The sixteenth, so the last that fits. A page that could not draw at all sends nothing: a report needs frames.
 - **When:** once after 3 minutes of play, then again when the tab hides or the page closes (`visibilitychange`,
   `pagehide`) if there are new frames, at most once a minute. `navigator.sendBeacon` with a JSON string (`text/plain`,
   no preflight); a `keepalive` fetch where there is no beacon. Nothing is retried.

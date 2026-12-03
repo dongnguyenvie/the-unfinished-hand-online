@@ -1,6 +1,54 @@
 # Decisions
 
+## The raymarched world is gone (issue 338, 2026-12-03)
+
+The owner, after the mesh world on a phone: make the new one the default and "remove the old one". The ground, the sky, the
+sea, the props and the sun's shadow are meshes now, and nothing else. Numbers:
+[performance](performance.md#the-raymarched-world-removed-2026-12-03).
+
+**What went**
+
+- The world program and its pass (`passes/world.js`: one stage, and two on ANGLE D3D11), the march's GLSL, the passes that mixed
+  the two (the terrain alone with marched props, the props alone on a marched ground), and what only they used: the trace target, the
+  prop cells' second texture, the steps per quality, `worldSplit`.
+- The switch: `MESH_WORLD`, `?meshworld`, `MeshWorldSwitch` with its fallback and its `late` way in at a zone change, `__debug.meshWorld`
+  and `meshTerrain`, `?meshProps`, `E2E_MESHWORLD`, the benches' old side. `app/legacy-mesh-switch.ts` clears the kept key
+  (`mmo.mesh_world`) off devices.
+- **Kept:** the figures, which are still raymarched (entities, shadows, sprite cache, hero stage, title). The props' distance fields, for
+  `pnpm bake:props` alone: they are a file of their own now (`vendor/world/prop-shapes.js`), and the shipped code holds only the props' paint.
+  The shader the bake compiles is the same text as before, byte for byte.
+- **The world's code is in the boot's own files**, not in two chunks fetched behind them: every page needs it, and a chunk that does not come is
+  one failure more. The loading screen counts its bytes.
+
+**What happens when the world cannot be drawn.** Before, every failure ended in the raymarched world. Now each has an end of
+its own ([client.md](specs/client.md) §12.3; `pnpm e2e draw-failures` forces them in Chrome and WebKit):
+
+- **`props.bin` does not come, or comes broken:** five tries with growing waits (1, 2, 4, 8 s), then a message with Try again. The limit
+  of a try is 15 s *without a byte*, not a time for the file: a slow phone link takes a minute for it and is right to. The message comes after about 16 s without
+  a connection.
+- **A deploy took the file away:** the page reloads when the web says it serves another build, once for each build, with the mark that
+  the version watch already keeps (`mmo.versionReload`). With no newer build, or after that reload, it is the message. The file's name is its
+  content's hash, so a deploy that does not bake the props again leaves it where it was.
+- **No `DecompressionStream`:** `fflate` (MIT), 2 kB gzip, a chunk that only such a browser loads. It is asked by making a raw
+  stream, as Chrome 80 to 102 has the class without `deflate-raw`.
+- **A program or a target of the normal form fails:** Graphics Low with the low pencil (`LOW_PENCIL`) for the visit. It is the only other form
+  there is, half the bytes a pixel and other shader text, so a driver that stumbles over the one may take the other. The stored setting is
+  not touched: the next visit tries again, after a driver update it may work. Settings says what is drawn. This needs a link *status* of false on a
+  living context, or a framebuffer the GPU calls incomplete (or out of memory): a link that takes long is waited for, and a context
+  lost in between is the lost context's notice.
+- **The low form fails too:** a message that says what may help, with Try again. Not tried: the normal form when Low was the setting and
+  failed. It is the heavier of the two; if the count below shows devices there, it is one condition in `worldReady`.
+- **Before the first frame there is now one form only:** a page at Low makes the low form's targets from the start, and never the larger ones first.
+
+**Counted:** `low-fallback`, the sixteenth and last of the `hitchCauses` the API takes: a page that went on at Low after a failure. **Not counted:** a page that could not
+draw at all. A report is made of frames of play and goes out after 3 minutes of them; that page has none, and a report without
+frames is a change to the API.
+
+**To go back** there is no switch any more: revert the commit.
+
 ## The mesh world is on for everybody (issue 338, 2026-12-03)
+
+*Superseded the same day: the raymarched world and the switch are gone (the section above).*
 
 The owner tried it on a phone on the live site and turned it on: `MESH_WORLD` in
 `apps/web/src/features/mmo/mesh-world.ts` is true. The two sections on the mesh world below were written while it was off;
@@ -102,11 +150,14 @@ of 14 places, standing and running. It is now faster in all of them. Numbers:
 - **A rebuild of the shadow map draws only what its quarter holds**, patches and props, not everything four times.
 - **Tried and dropped**, as they did not pay: coarser prop levels, even 9 times the error (0 to 5 %); one shade lay (2 %, and the shade looked
   flat); a discard of the depth on this GPU (none; the base has it for tiled ones); filling the instance buffer ahead of the passes or with a new store (none).
-- **A low program that fails ends in the raymarched world**, the two final passes included: their low forms are optional programs, and `MeshWorldSwitch` looks at them too. The noise texture is
+- **A low program that fails ends in the raymarched world** (until that went: now in a message, "The raymarched world is gone"), the two final passes included: their low forms are optional programs, and `MeshWorldSwitch` looks at them too. The noise texture is
   made when the low form is first asked for, never with the switch off.
 - **Precision:** only the noise texture is `mediump`. A PC does not show what 16 bits do to the rest, and positions, time and noise coordinates need 32.
 
 ## The mesh world is one production switch, off by default (issue 338, P4, 2026-12-03)
+
+*The switch, the fallback to the raymarched world and the `late` way in are gone since ("The raymarched world is gone"); how the meshes are
+made and drawn is as it says here.*
 
 The mesh terrain (P4a) and the baked props (P4b) as a graphics path the game can ship: the owner turns it on after seeing
 the pictures and the numbers ([performance](performance.md#the-mesh-world-as-a-production-path-issue-338-2026-12-03)).
@@ -3298,6 +3349,8 @@ settings", "Sheets", "Quest sheet", "Banners").
   every tracked quest with 'Đi tới' per objective. A mouse still unfolds it.
 
 ## Windows: the world shader in two stages, programs that compile in the background (2026-11-30)
+
+*The world shader went on 2026-12-03 ("The raymarched world is gone"); the background compiles and the figures' one loop stay.*
 
 Issue 119. On ANGLE D3D11 (Chrome and Edge on Windows, most players) a first visit never reached the world: FXC, the
 D3D shader compiler ANGLE hands its HLSL to, took 65–87 s on the world shader and the page waited on it, then the GPU

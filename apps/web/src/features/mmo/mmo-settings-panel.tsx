@@ -246,6 +246,8 @@ function TouchSection() {
 
 export interface SettingsPanelProps {
   settings: MmoSettings;
+  /** Graphics Low is drawn whatever the setting says (PencilView.onDroppedToLow). */
+  onlyLow: boolean;
   onChange(next: MmoSettings): void;
   onChangeLang(next: Lang): void;
   /** Opens the Account panel; absent while signed out. */
@@ -253,7 +255,8 @@ export interface SettingsPanelProps {
   onClose(): void;
 }
 
-export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount, onClose }: SettingsPanelProps) {
+export function SettingsPanel(props: SettingsPanelProps) {
+  const { settings, onlyLow, onChange, onChangeLang, onOpenAccount, onClose } = props;
   return (
     <div class="scrim" role="dialog" aria-modal="true" aria-label={t('mmo.settings.title')}>
       <div class="plate panel">
@@ -339,6 +342,7 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
             <div>
               <strong>{t('mmo.settings.quality')}</strong>
               <small>{t('mmo.settings.qualityHint')}</small>
+              {onlyLow && <small data-testid="quality-only-low">{t('mmo.settings.qualityOnlyLow')}</small>}
               {ON_WINDOWS && <small data-testid="quality-windows">{t('mmo.settings.qualityWindows')}</small>}
             </div>
             <div class="chips">

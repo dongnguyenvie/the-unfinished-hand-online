@@ -10,6 +10,7 @@ import './world.css';
 
 import { PencilView } from '@repo/renderer-three/pencil';
 import { loadSettings } from '../mmo/mmo-settings';
+import { loadProps } from '../mmo/world-props';
 import { render } from 'preact';
 
 import { loadContentText } from '../../shared/i18n/content-text';
@@ -49,7 +50,7 @@ export async function bootWorld(canvas: HTMLCanvasElement, hudRoot: HTMLElement)
   document.body.classList.add('titled');
 
   // The stored Graphics setting, as in the game (Low by default); `?lite` forces Low.
-  const view = new PencilView(canvas, { graphics: loadSettings().graphics, lite: opts.lite });
+  const view = new PencilView(canvas, { graphics: loadSettings().graphics, lite: opts.lite, props: loadProps });
   let game: DemoGame | null = null;
   const act: HudActions = {
     begin: () => {

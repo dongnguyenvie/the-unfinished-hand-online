@@ -266,11 +266,11 @@ export class PostChain {
     this.gl = gl;
     this.ink = new Program(gl, 'ink', FULLSCREEN_VS, INK_FS);
     // brushwild-online: each with the low pencil too (issue 338, ../../../low-pencil.js), made when asked for (start).
-    // The low ones are optional: without them the raymarched world draws (mesh-world.ts).
+    // Renderer.worldReady judges them with the world's own programs.
     const pass = (name, defines) =>
       new PencilPair((low) => {
         const p = new Program(gl, low ? name + ':low' : name, FULLSCREEN_VS, FINAL_FS, low ? { ...defines, LOW_PENCIL: 1 } : defines);
-        p.optional = low;
+        p.optional = true;
         return p;
       });
     this.final = pass('final', {});
@@ -291,9 +291,9 @@ export class PostChain {
     return a && b;
   }
 
-  /** brushwild-online (issue 338): true once one of them failed to compile or link. */
+  /** brushwild-online (issue 338): the compile or link error of one of them, or null. */
   failed(low) {
-    return this.final.form(low).failed !== null || this.paper.form(low).failed !== null;
+    return this.final.form(low).failed || this.paper.form(low).failed;
   }
 
   /** brushwild-online: `cuts` (held-frame.js), when given, draws only the held frame's dirty tiles. */

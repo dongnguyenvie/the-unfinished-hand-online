@@ -19,7 +19,8 @@
 export type BootPhase = 'code' | 'world' | 'gfx' | 'account';
 
 /** Why loading failed, when it is known: each has its own line (`boot.reason.*`). */
-export type BootReason = 'network' | 'webgl' | 'gpu' | 'isolation' | 'error';
+// `files`: a file the game needs did not come; `gpu`: the graphics stopped; `draw`: this browser or driver cannot draw it.
+export type BootReason = 'network' | 'files' | 'webgl' | 'gpu' | 'draw' | 'isolation' | 'error';
 
 export interface BootLoader {
   /** The share done of `phase`, 0 to 1. Less than the last share is ignored: the bar never goes back. */
@@ -33,7 +34,7 @@ export interface BootLoader {
   fail(reason: BootReason | null, detail?: string): boolean;
   /**
    * Shows `boot.<key>` in place of the first-visit hint, at once (`hint.windows`: a first visit on ANGLE D3D11, whose
-   * programs take a while to prepare, client.md §12.3).
+   * programs take a while to prepare; `hint.again`: a file did not come and is asked for again; client.md §12.3).
    */
   hint(key: string): void;
   /** The loader is still on the page. */

@@ -14,6 +14,12 @@ test('the API takes the causes (crates/modules/perf, domain/report.rs)', () => {
   for (const c of CAUSES) assert.match(c, /^[a-z0-9_.-]{1,32}$/);
 });
 
+test('a fall back to Graphics Low is in the report', () => {
+  const h = new HitchCauses();
+  h.lowFallback();
+  assert.deepEqual(h.counts(), { 'low-fallback': 1 });
+});
+
 test('a long frame is named by what was drawn just before it', () => {
   const h = new HitchCauses();
   h.frame(16, 1, 1, 1);

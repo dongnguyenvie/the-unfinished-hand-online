@@ -124,7 +124,7 @@ export class HeldFrame {
       s.width === this.cw &&
       s.height === this.ch &&
       r.worldTex.gen === this.gen &&
-      r.worldTex.maxYv[0] === this.maxY &&
+      r.worldTex.maxY === this.maxY &&
       Math.abs(c.pos[0] - k[0]) <= EPS_POS &&
       Math.abs(c.pos[1] - k[1]) <= EPS_POS &&
       Math.abs(c.pos[2] - k[2]) <= EPS_POS &&
@@ -176,7 +176,7 @@ export class HeldFrame {
     k[12] = c.tan[0];
     k[13] = c.tan[1];
     for (let i = 0; i < 4; i++) this.reveal[i] = f.reveal[i];
-    this.maxY = r.worldTex.maxYv[0];
+    this.maxY = r.worldTex.maxY;
     this.paperA = r.paper.a;
     this.quality = r.quality;
     this.gen = r.worldTex.gen;

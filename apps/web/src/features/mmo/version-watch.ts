@@ -76,6 +76,26 @@ export interface WatchDeps {
 
 const RELOAD_KEY = 'mmo.versionReload';
 
+/** `sessionStorage`, or null when the browser refuses it. */
+export function tabStorage(): Storage | null {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Marks that this tab reloads for that build; false when it did already, or cannot tell (a reload could then loop). */
+export function markReload(storage: Storage | null, build: string): boolean {
+  try {
+    if (!storage || storage.getItem(RELOAD_KEY) === build) return false;
+    storage.setItem(RELOAD_KEY, build);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class VersionWatch {
   private state: WatchState = { kind: 'idle' };
   private timer = 0;
@@ -183,25 +203,12 @@ export class VersionWatch {
 
   /** Reloads, at most once per web build unless `force`: false when this tab did already (or cannot tell). */
   private tryReload(build: string, force = false): boolean {
-    if (!force && !this.canReload(build)) return false;
-    try {
-      this.d.storage?.setItem(RELOAD_KEY, build);
-    } catch {
-      // Without the mark a reload could loop; only the player's own press goes ahead.
-      if (!force) return false;
-    }
+    // Without the mark only the player's own press goes ahead.
+    if (!markReload(this.d.storage, build) && !force) return false;
     this.stop();
     this.set({ kind: 'reloading' });
     this.d.reload();
     return true;
-  }
-
-  private canReload(build: string): boolean {
-    try {
-      return this.d.storage !== null && this.d.storage.getItem(RELOAD_KEY) !== build;
-    } catch {
-      return false;
-    }
   }
 
   private stop(): void {

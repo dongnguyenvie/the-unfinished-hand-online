@@ -1,10 +1,10 @@
-// The world as meshes (`?meshworld=1`, issue 338 P4) in the real game, in Chrome or WebKit (`E2E_BROWSER=webkit`):
+// The world's meshes (issue 338 P4) in the real game, in Chrome or WebKit (`E2E_BROWSER=webkit`):
 //   - zone changes: what the page holds on the GPU (live WebGL objects, the bytes of its textures, renderbuffers and
 //     buffers, counted by an init script that needs no CDP) after each change; it must not grow from lap to lap;
 //   - Graphics Auto: entered at a zone change, then the hero runs and stands: the scale it settles on, when, and every
 //     resize after that.
 // The frame rate only shows a miss (a 60 Hz screen); tools/world-bench.mjs times the frames.
-//   MW_MESH=0 the raymarched world, for a comparison    MW_LAPS=4    MW_SCREEN=390x797@3 (a phone, touch) or 1280x720
+//   MW_LAPS=4    MW_SCREEN=390x797@3 (a phone, touch) or 1280x720
 //   E2E_WEB=build pnpm e2e mesh-world --headed
 //   E2E_WEB=build E2E_BROWSER=webkit pnpm e2e mesh-world   headless: macOS halves a headed WebKit window's frame rate
 //                                                          after about 40 s, whatever it draws, and Auto follows it
@@ -14,7 +14,6 @@ const ROUTE = [
   [1, -1],
   [0, 0],
 ];
-const MESH = process.env.MW_MESH !== '0';
 const [SIZE, DPR] = (process.env.MW_SCREEN ?? '1280x720').split('@');
 const [width, height] = SIZE.split('x').map(Number);
 const SCREEN = { width, height, dpr: Number(DPR ?? 1), touch: !!DPR };
@@ -97,16 +96,14 @@ export default {
       preset: 'lvl30-geared',
       screen: SCREEN,
       init: [countGl],
-      query: `&meshworld=${MESH ? 1 : 0}`,
     });
-    const want = MESH ? 'on' : 'off';
     const go = async ([zx, zz]) => {
       const key = `ow:${zx}:${zz}`;
       await c.debug.op(p.id, 'zone', { zx, zz, x: 0, z: 0 });
       await p.waitFor(`s.zone.key === '${key}' && s.probe && s.probe.tick > 0`, 60_000);
       await c.sleep(3000);
-      const state = await p.dbg((d) => d.meshWorld());
-      if (state !== want) throw new Error(`the mesh world is ${state} in ${key}, not ${want}`);
+      const { patches } = await p.dbg((d) => d.world());
+      if (!patches) throw new Error(`no ground is drawn in ${key}`);
     };
     await c.debug.op(p.id, 'god', { on: true });
 

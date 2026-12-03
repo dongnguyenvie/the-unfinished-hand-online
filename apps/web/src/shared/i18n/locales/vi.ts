@@ -17,18 +17,24 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'boot.step.done': 'Xong rồi!',
   'boot.hint': 'Lần đầu vào sẽ lâu một chút, những lần sau nhanh hơn nhiều.',
   'boot.hint.windows': 'Lần đầu trên Windows cần chuẩn bị đồ họa, lần sau sẽ nhanh hơn.',
+  'boot.hint.again': 'Một phần của thế giới chưa tải về được. Vẫn đang tải: đang thử lại…',
   'boot.stall.title': 'Tải lâu hơn bình thường',
   'boot.stall.body': 'Vẫn đang tải. Nếu thanh tải đứng yên, hãy tải lại trang.',
   'boot.fail.title': 'Không tải được trò chơi',
   'boot.reason.network': 'Mạng bị ngắt hoặc quá chậm. Kiểm tra kết nối rồi tải lại.',
+  'boot.reason.files': 'Một phần của thế giới chưa tải về được. Hãy kiểm tra kết nối rồi thử lại.',
   'boot.reason.webgl':
     'Trình duyệt này không có WebGL2, thứ trò chơi dùng để vẽ. Hãy cập nhật trình duyệt hoặc bật tăng tốc phần cứng.',
   'boot.reason.gpu': 'Card đồ họa không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật driver đồ họa.',
   'boot.reason.gpuIos':
     'iPhone hoặc iPad này không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật iOS (Cài đặt, Cài đặt chung, Cập nhật phần mềm).',
+  'boot.draw.title': 'Không vẽ được trò chơi ở đây',
+  'boot.reason.draw':
+    'Trình duyệt này hoặc driver đồ họa của máy không vẽ được trò chơi. Hãy cập nhật trình duyệt hoặc hệ điều hành, hoặc thử Chrome hay một thiết bị khác.',
   'boot.reason.isolation':
     'Trang được mở mà không có chế độ cách ly (thiếu SharedArrayBuffer). Hãy mở địa chỉ trò chơi bằng chính trình duyệt.',
   'boot.reason.error': 'Có lỗi khi khởi động. Tải lại thường sẽ hết.',
+  'boot.again': 'Thử lại',
   'boot.reload': 'Tải lại',
   // Sign-in
   'lobby.email.label': 'Email',
@@ -243,6 +249,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.keys': 'Phím tắt',
   'mmo.settings.quality': 'Chất lượng đồ họa',
   'mmo.settings.qualityHint': 'Thấp (mặc định) mượt nhất. Tự động và Cao vẽ nét hơn trên máy mạnh.',
+  'mmo.settings.qualityOnlyLow': 'Đang dùng mức Thấp: thiết bị này không vẽ được các mức khác.',
   'mmo.settings.qualityWindows':
     'Trên Windows: bật “Dùng tăng tốc đồ họa” trong cài đặt trình duyệt và chọn card đồ họa hiệu năng cao cho trình duyệt trong cài đặt đồ họa của Windows. Máy yếu thì để Thấp.',
   'mmo.settings.qualityAuto': 'Tự động',
