@@ -54,7 +54,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'title.begin': 'Bắt đầu',
   'title.keys.move': 'Bấm xuống đất để đi, bấm vào quái để đánh',
   'title.keys.walk': 'hoặc WASD',
-  'title.keys.skills': 'phím 1–4 dùng kỹ năng',
+  'title.keys.skills': 'phím 1–6 dùng kỹ năng',
   'title.keys.turn': 'giữ chuột phải và kéo để xoay góc nhìn',
   'world.canvas': 'Thế giới của The Unfinished Hand, vẽ bằng bút mực và bút chì',
   // Pencil world: HUD
@@ -1368,7 +1368,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Bấm thanh kiếm lớn: nó chọn con quái gần nhất và đánh. Các nút quanh nó dùng kỹ năng và né.',
   'quest.hint.touch.stash':
     'Chạm vào Pell cạnh chiếc rương được đánh dấu để đi tới và nói chuyện, rồi chạm “Mở chợ” để mở kho.',
-  'quest.hint.touch.skillTree': 'Chạm nút kỹ năng trong menu: học kỹ năng và gán vào bốn nút kỹ năng.',
+  'quest.hint.touch.skillTree': 'Chạm nút kỹ năng trong menu: học kỹ năng và gán vào sáu nút kỹ năng.',
   'quest.hint.touch.statPoints': 'Chạm nút nhân vật trong menu và dùng điểm thuộc tính.',
   'quest.hint.touch.board': 'Chạm vào bảng tin để đi tới và đọc. Nhật ký nằm trong menu.',
   'quest.hint.touch.duel':

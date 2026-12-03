@@ -104,7 +104,7 @@ export interface DebugApi {
   screenAt(x: number, z: number, y?: number): { sx: number; sy: number };
   /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. */
   target(who: number | string): DebugEntity | null;
-  /** Presses a hotbar slot (0..5), or the slot whose title contains the text. */
+  /** Presses a hotbar slot (0..7), or the slot whose title contains the text. */
   cast(skill: number | string): boolean;
   /** Clicks an NPC by wire slot or by (part of) its name. */
   talk(npc: number | string): DebugEntity | null;
@@ -453,7 +453,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
         const text = skill.toLowerCase();
         i = hud.slots.value.findIndex((s) => s.title.toLowerCase().includes(text));
       }
-      if (i < 0 || i > 5) return false;
+      if (i < 0 || i > 7) return false;
       z.useSlot(i);
       return true;
     },

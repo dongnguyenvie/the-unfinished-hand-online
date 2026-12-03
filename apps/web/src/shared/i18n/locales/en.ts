@@ -54,7 +54,7 @@ export const en = {
   'title.begin': 'Begin',
   'title.keys.move': 'Click the ground to walk, click a creature to fight',
   'title.keys.walk': 'or WASD',
-  'title.keys.skills': 'keys 1–4 for skills',
+  'title.keys.skills': 'keys 1–6 for skills',
   'title.keys.turn': 'drag the right mouse button to turn the view',
   'world.canvas': 'The world of The Unfinished Hand, drawn in pen and pencil',
   // Pencil world: HUD
@@ -1366,7 +1366,7 @@ export const en = {
   'quest.hint.touch.stash':
     'Tap Pell by the marked chest to walk up and talk, then tap “Open the market” for your stash.',
   'quest.hint.touch.skillTree':
-    'Tap the skills button in the menu: learn skills and put them on the four skill buttons.',
+    'Tap the skills button in the menu: learn skills and put them on the six skill buttons.',
   'quest.hint.touch.statPoints': 'Tap the character button in the menu and spend your attribute points.',
   'quest.hint.touch.board': 'Tap the board to walk up and read it. Your journal is in the menu.',
   'quest.hint.touch.duel':
