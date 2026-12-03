@@ -93,11 +93,11 @@ room's sim: it does not follow the hero into the next zone, so a flow that fight
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
-chapter 3, world tier 3, equipped epic gear, 50 000 gold); `warden-wall`, `warden-ledger`, `warden-cinder` (the same hero with
-the op `build` of that name: a level 60 Warden of the branch with all its points spent, the key passive and six skills on the bar;
-of another class only the gear and level); `emberwright-kiln`, `emberwright-frost`, `emberwright-storm` (the same for the
-Emberwright's three branches); `strider-needle`, `strider-wind`, `strider-bramble` (the same for a Strider);
-`glossator-guard`, `glossator-red`, `glossator-blank` (the same for the Glossator's).
+chapter 3, world tier 3, equipped epic gear, 50 000 gold); `warden-wall`, `warden-ledger`, `warden-cinder`,
+`emberwright-kiln`, `emberwright-frost`, `emberwright-storm`, `strider-needle`, `strider-wind`, `strider-bramble`,
+`glossator-guard`, `glossator-red`, `glossator-blank`, `tamer-pack`, `tamer-beast`, `tamer-lash` (the same hero with the op
+`build` of that name: a level 60 hero of the branch with all its points spent, the key passive, six skills on the bar and,
+for a Tamer, the Sketch button's roster; of another class only the gear and level).
 
 To play one by hand: start a stack that stays up (about 20 s once built). It prints the web and the API address.
 
@@ -184,8 +184,9 @@ E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that
 ```
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU; `E2E_CHROME_ARGS` adds
-flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 60 Hz cap away), `nvm use`,
-and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
+flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 60 Hz cap away; `E2E_ENTER_MS`, default
+60000, is how long entering the game may take, raised on a Windows machine where a headless page draws its first frame
+late), `nvm use`, and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
 Redis of your own, both throwaway: the kit writes test data into them. One run:
 
 0. checks that what `pnpm generate` writes (the contract layout, the content tables, the sim as wasm) is made from the
@@ -264,6 +265,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `emberwright-branches` | the same flow (`scripts/e2e/lib/class-branches.mjs`) with the Emberwright's rows: the Kiln, Frost-Ink and Storm-Nib, Call the Storm at 30, Deep Freeze after a paid change, two skills borrowed from the Kiln; the three level 60 presets |
 | `strider-branches` | the Strider's branches, the same steps (`scripts/e2e/lib/class-branches.mjs`): the Bramble at 15, the Needle and Wind-Bow at the sage; level 30 with Hundred Arrows, a paid change, Nightfall, two skills borrowed from the Bramble and a third refused; a reload; the three level 60 presets |
 | `glossator-branches` | the same flow with the Glossator's rows: Sketch-Guard at 15, Red-Pen and Blank Page at the sage, every skill used, Palimpsest at 30, a paid change back to Red-Pen with The Red Pen, two skills borrowed and a third refused, a reload, the three level 60 presets |
+| `tamer-branches` | the Tamer's branches (class-branches.md), the steps of `warden-branches` (`lib/class-branches.mjs`, one flow for any class with branches): the Pack with the Sketch button's roster picked on the skill screen, the Great Beast and the Lead-Lash, each used on elites; The Whole String; a paid change and The Great Sketch; two skills borrowed and a third refused; a reload; the three level 60 presets, and each of them on an 844x390 touch screen in Vietnamese |
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
 | `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |
 | `cutscenes`  | the opening beats by Space, Next and Escape; the hero stands; a beat passing by itself with the camera on its place; Skip in Vietnamese |

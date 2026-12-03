@@ -4095,6 +4095,7 @@
       "hits": 1,
       "point": 3
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -4217,6 +4218,409 @@
     ]
   },
   {
+    "id": "the_lead",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "category": "core",
+    "tags": ["core", "minion", "physical"],
+    "element": "physical",
+    "icon": "hook",
+    "behavior": "tether",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 8,
+    "params": {
+      "tether": 2,
+      "tetherBreak": 12,
+      "tetherPvpBreak": 8,
+      "drain": 5,
+      "tetherLess": 0.1,
+      "cooldown": 3,
+      "castTime": 0.2
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "the_lead",
+            "key": "tetherReach",
+            "op": "add",
+            "value": 1.5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "the_lead",
+              "key": "tetherHit",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "the_lead",
+              "key": "drain",
+              "op": "set",
+              "value": 7
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "the_lead",
+              "key": "tetherReach",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "the_lead",
+              "key": "tetherBreak",
+              "op": "set",
+              "value": 16
+            }
+          },
+          {
+            "param": {
+              "skill": "the_lead",
+              "key": "drain",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "the_lead",
+              "key": "tetherPull",
+              "op": "set",
+              "value": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "set_them_on",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "category": "defensive",
+    "tags": ["defensive", "minion", "physical"],
+    "element": "physical",
+    "icon": "eye",
+    "behavior": "tether",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 14,
+    "params": {
+      "setOn": 3,
+      "setOnEvery": 10,
+      "setOnBlow": 0.6,
+      "cost": 15,
+      "cooldown": 6,
+      "castTime": 0.3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "set_them_on",
+            "key": "cooldown",
+            "op": "add",
+            "value": -1.5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "set_them_on",
+              "key": "setOn",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "set_them_on",
+              "key": "setOnSnap",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "set_them_on",
+              "key": "setOnBlowMul",
+              "op": "set",
+              "value": 1.5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "set_them_on",
+              "key": "setOnPack",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "set_them_on",
+              "key": "setOnPackRange",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reel_in",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "minion", "physical"],
+    "element": "physical",
+    "icon": "leap",
+    "behavior": "leap",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 12,
+    "params": {
+      "tetherLeap": 1,
+      "distance": 8,
+      "radius": 2.6,
+      "coef": 0.8,
+      "cooldown": 8,
+      "castTime": 0.2
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "reel_in",
+            "key": "hasteSelf",
+            "op": "set",
+            "value": 0.15
+          }
+        },
+        {
+          "param": {
+            "skill": "reel_in",
+            "key": "hasteDur",
+            "op": "set",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "reel_in",
+              "key": "tetherOver",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "reel_in",
+              "key": "tetherPass",
+              "op": "set",
+              "value": 6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "the_string",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "category": "ultimate",
+    "tags": ["ultimate", "minion", "physical"],
+    "element": "physical",
+    "icon": "chain",
+    "behavior": "tether",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 8,
+    "params": {
+      "tether": 2,
+      "tetherCount": 5,
+      "duration": 6,
+      "tetherBreak": 12,
+      "tetherPvpBreak": 8,
+      "tetherLess": 0.1,
+      "cooldown": 60,
+      "castTime": 0.4
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "the_string",
+            "key": "generate",
+            "op": "set",
+            "value": 20
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "the_string",
+              "key": "tetherTangle",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "the_string",
+              "key": "duration",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "the_string",
+              "key": "tetherPull",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "the_string",
+              "key": "tetherTurn",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "the_string",
+              "key": "setOnBlow",
+              "op": "set",
+              "value": 0.6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "whipcrack",
+    "class": "tamer",
+    "branch": "lead_lash",
+    "category": "core",
+    "tags": ["core", "melee", "minion", "physical"],
+    "element": "physical",
+    "icon": "whipcrack",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "direction",
+    "range": 3.4,
+    "params": {
+      "coef": 1.3,
+      "cost": 20,
+      "cooldown": 5,
+      "castTime": 0.5,
+      "reach": 3.4,
+      "arc": 0.5,
+      "targets": 5,
+      "hits": 1,
+      "petStrike": 0.4,
+      "onTether": 1,
+      "radius": 3.4
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "whipcrack",
+            "key": "generate",
+            "op": "set",
+            "value": 5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "whipcrack",
+              "key": "tetherGather",
+              "op": "set",
+              "value": 5
+            }
+          },
+          {
+            "param": {
+              "skill": "whipcrack",
+              "key": "more",
+              "op": "add",
+              "value": -0.25
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "whipcrack",
+              "key": "tetherKeepTurn",
+              "op": "set",
+              "value": 1.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "sketch_mastiff",
     "class": "tamer",
     "category": "core",
@@ -4228,6 +4632,8 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "sketchButton": 1,
+      "greatSize": 0.5,
       "cooldown": 2,
       "castTime": 0.6,
       "count": 1,
@@ -4282,6 +4688,7 @@
   {
     "id": "sketch_finch",
     "class": "tamer",
+    "branch": "pack",
     "category": "core",
     "tags": ["core", "minion", "ranged"],
     "element": "physical",
@@ -4291,6 +4698,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "sketchButton": 1,
       "cooldown": 1,
       "castTime": 0.6,
       "count": 1
@@ -4334,77 +4742,9 @@
     ]
   },
   {
-    "id": "whipcrack",
-    "class": "tamer",
-    "category": "core",
-    "tags": ["core", "melee", "minion", "physical"],
-    "element": "physical",
-    "icon": "whipcrack",
-    "behavior": "melee",
-    "anim": "swing",
-    "targeting": "direction",
-    "range": 3.4,
-    "params": {
-      "coef": 1.3,
-      "cost": 20,
-      "cooldown": 5,
-      "castTime": 0.5,
-      "reach": 3.4,
-      "arc": 0.5,
-      "targets": 5,
-      "hits": 1,
-      "petStrike": 0.4
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "whipcrack",
-            "key": "coef",
-            "op": "add",
-            "value": 0.25
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "whipcrack",
-              "key": "bleed",
-              "op": "set",
-              "value": 0.4
-            }
-          },
-          {
-            "param": {
-              "skill": "whipcrack",
-              "key": "bleedDur",
-              "op": "set",
-              "value": 4
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "whipcrack",
-              "key": "genPerPet",
-              "op": "set",
-              "value": 5
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
     "id": "pounce",
     "class": "tamer",
+    "branch": "pack",
     "category": "core",
     "tags": ["core", "minion", "shout"],
     "element": "physical",
@@ -4528,6 +4868,7 @@
   {
     "id": "sketch_beetle",
     "class": "tamer",
+    "branch": "pack",
     "category": "defensive",
     "tags": ["defensive", "minion", "poison"],
     "element": "poison",
@@ -4537,6 +4878,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "sketchButton": 1,
       "cooldown": 2,
       "castTime": 0.6,
       "count": 1
@@ -4580,8 +4922,90 @@
     ]
   },
   {
+    "id": "ram",
+    "class": "tamer",
+    "branch": "great_beast",
+    "category": "core",
+    "tags": ["core", "minion", "physical"],
+    "element": "physical",
+    "icon": "fist",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 13,
+    "params": {
+      "order": 3,
+      "cost": 15,
+      "cooldown": 8,
+      "castTime": 0.35,
+      "length": 10,
+      "width": 1,
+      "petStrike": 1.5,
+      "stun": 1.5
+    },
+    "players": true,
+    "enhance": {
+      "effects": [{ "param": { "skill": "ram", "key": "cooldown", "op": "add", "value": -1 } }]
+    },
+    "upgrades": [
+      {
+        "effects": [{ "param": { "skill": "ram", "key": "stopFirst", "op": "set", "value": 1 } }]
+      },
+      {
+        "effects": [
+          { "param": { "skill": "ram", "key": "stun", "op": "set", "value": 0 } },
+          { "param": { "skill": "ram", "key": "readySwap", "op": "set", "value": 1 } }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "back_to_back",
+    "class": "tamer",
+    "branch": "great_beast",
+    "category": "defensive",
+    "tags": ["defensive", "minion"],
+    "element": "physical",
+    "icon": "shield",
+    "behavior": "tether",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "tether": 1,
+      "tetherBreak": 6,
+      "tetherNear": 4,
+      "duration": 6,
+      "cost": 20,
+      "cooldown": 14,
+      "castTime": 0.2
+    },
+    "enhance": {
+      "effects": [{ "param": { "skill": "back_to_back", "key": "duration", "op": "add", "value": 2 } }]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          { "param": { "skill": "back_to_back", "key": "duration", "op": "set", "value": 15 } },
+          { "param": { "skill": "back_to_back", "key": "tetherBreak", "op": "set", "value": 4 } },
+          { "param": { "skill": "back_to_back", "key": "drain", "op": "set", "value": 4 } }
+        ]
+      },
+      {
+        "effects": [
+          { "param": { "skill": "back_to_back", "key": "tetherBreak", "op": "set", "value": 10 } },
+          { "param": { "skill": "back_to_back", "key": "tetherNear", "op": "set", "value": 10 } },
+          { "param": { "skill": "back_to_back", "key": "duration", "op": "set", "value": 4 } },
+          { "param": { "skill": "back_to_back", "key": "tetherShare", "op": "set", "value": 0.75 } },
+          { "param": { "skill": "back_to_back", "key": "tetherOneWay", "op": "set", "value": 1 } }
+        ]
+      }
+    ]
+  },
+  {
     "id": "redraw",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "defensive",
     "tags": ["defensive", "minion", "heal"],
     "element": "physical",
@@ -4646,6 +5070,7 @@
   {
     "id": "scamper",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "mobility",
     "tags": ["mobility", "movement"],
     "element": "physical",
@@ -4705,6 +5130,7 @@
   {
     "id": "bound",
     "class": "tamer",
+    "branch": "pack",
     "category": "mobility",
     "tags": ["mobility", "movement", "minion"],
     "element": "physical",
@@ -4714,14 +5140,15 @@
     "targeting": "ground",
     "range": 8,
     "params": {
-      "cooldown": 10,
+      "cooldown": 6,
       "castTime": 0.2,
       "distance": 8,
-      "radius": 2.6,
-      "coef": 0.8,
+      "radius": 3.5,
+      "coef": 3,
       "invuln": 0.35,
       "petFollow": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -4780,6 +5207,7 @@
   {
     "id": "sketch_moth",
     "class": "tamer",
+    "branch": "lead_lash",
     "category": "mastery",
     "tags": ["mastery", "minion", "heal", "shadow"],
     "element": "shadow",
@@ -4789,6 +5217,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "sketchButton": 1,
       "cooldown": 2,
       "castTime": 0.6,
       "count": 1
@@ -4834,6 +5263,7 @@
   {
     "id": "bold_strokes",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "mastery",
     "tags": ["mastery", "minion", "buff"],
     "element": "physical",
@@ -4890,8 +5320,50 @@
     ]
   },
   {
+    "id": "fan_out",
+    "class": "tamer",
+    "branch": "pack",
+    "category": "defensive",
+    "tags": ["defensive", "minion"],
+    "element": "physical",
+    "icon": "fan",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "order": 4,
+      "castTime": 0.3,
+      "cooldown": 1,
+      "radius": 10,
+      "taunt": 2,
+      "closeMore": 0.25,
+      "drain": 6
+    },
+    "enhance": {
+      "effects": [{ "param": { "skill": "fan_out", "key": "taunt", "op": "add", "value": 1 } }]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          { "param": { "skill": "fan_out", "key": "fanFoes", "op": "set", "value": 3 } },
+          { "param": { "skill": "fan_out", "key": "fanRadius", "op": "set", "value": 2.5 } },
+          { "param": { "skill": "fan_out", "key": "fanLess", "op": "set", "value": 0.3 } }
+        ]
+      },
+      {
+        "effects": [
+          { "param": { "skill": "fan_out", "key": "chaseRadius", "op": "set", "value": 10 } },
+          { "param": { "skill": "fan_out", "key": "chaseFree", "op": "set", "value": 3 } },
+          { "param": { "skill": "fan_out", "key": "drain", "op": "set", "value": 8 } }
+        ]
+      }
+    ]
+  },
+  {
     "id": "crowded_margin",
     "class": "tamer",
+    "branch": "pack",
     "category": "ultimate",
     "tags": ["ultimate", "minion", "buff"],
     "element": "physical",
@@ -4952,6 +5424,7 @@
   {
     "id": "great_sketch",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "ultimate",
     "tags": ["ultimate", "minion", "buff"],
     "element": "physical",

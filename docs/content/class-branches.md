@@ -4,10 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built"), and the **Warden**, the **Emberwright**, the
-**Strider** and the **Glossator** have their three branches in the game (each class's "as built" section). The Tamer has
-none yet: [classes.md](classes.md) is how it plays today. Every number in its section is a first guess, until
-`class_dps` has a rotation for each branch; the built classes' are in [balance.md](balance.md).
+**State:** the branch layer is built (below, "The branch layer as built"), and every class but the Cyborg has its three
+branches in the game: the **Warden**, the **Emberwright**, the **Strider**, the **Tamer** and the **Glossator** (each
+class's "as built" section). Every number in the class sections is a first guess, until `class_dps` has a rotation for
+each branch; the built classes' are in [balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -499,6 +499,54 @@ The new skills borrow icons and effects. What each should look and sound like:
 
 **Skills:** 15 old, none cut, 7 new = 22. **Keys:** three old, three used.
 
+### The Tamer as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Quill Finch, Ram and The Lead. The Lash is the basic of all three; the trunk is
+  Lash, Blot Mastiff, Sic and Heel.
+- **A branch sets its companions.** Each has effects of its own, from level 15:
+  - *The Pack:* attacks are 20 % faster. The Lash calls a fanned-out pack in only once **40 Rapport** is held. Without the
+    threshold a pack that lashes closes in again at once and never builds anything.
+  - *Great Beast:* the Mastiff is the only companion and grows (`greatBeast`): 80 % more damage and life alone, 30 % more
+    life (×), a bite that cleaves, blows that Point. The Lash deals 30 % more, and within 4 paces of the beast every attack is
+    25 % faster. "A Lash that is shorter beside the beast" is not built.
+  - *Lead-Lash:* one companion (`petMost`), with 80 % more damage and life and the Mastiff's cleave. The Lash deals 65 % more
+    and 50 % more again on a leashed foe. A **Tandem** blow of 60 % weapon damage is the branch's from level 15: the design
+    puts its boss damage on Tandem, and the key that gave it comes at 40.
+- **Bound** (Pack) is 3.0 weapon damage in 3.5 paces every 6 s (was 0.8, 2.6 and 10 s). Whipcrack left for the Lead-Lash, and
+  the Pack had no other blow on several foes.
+- **Ram** is aimed along a direction: it charges at the target if there is one, and so reaches players too.
+- **Enhancements** that differ from the drafts: Fan Out's Taunts last 1 s longer (not faster companions), Back to Back lasts
+  2 s longer (no mending), Whipcrack gives 5 Rapport at the cast. Reel In's haste on landing is built.
+- **Bonded Hand** adds a Tandem blow of 50 % to the branch's. The held foe counts as a companion only while it strikes others
+  (turned or set on); the splash is from your own blows on it.
+- **Passives:** two small new ones a branch, as drafted. Full Page is the Pack's and One True Beast the Great Beast's; the
+  other old ones are trunk. Pack Leader's third place is the one Full Page gives: they do not add up.
+- **Players:** `lash`, `whipcrack`, `bound`, `ram`, `the_lead`, `reel_in` and `the_string` have `players: true`. A companion's
+  blow on a player is capped at 40 % of their life too, for a class with branches: a great beast could take more.
+  Companion damage on players stays at 17 % (`pvp.json` `pet`, which the Glossator's soldiers share).
+- **Old saves:** the Tamer's tree version is 7. Every point comes back once, the bar keeps what is still learned, and the
+  companions are the same animals with the same names, looks and bonds. One past the places the build has now (Full Page
+  refunded, the Lead-Lash's one) **waits on the bench** and comes back with the place; before this it was deleted. Choosing
+  the Great Beast does let the other animals go, as the one beast fills the roster.
+- **Wanderers and bots** of the class start with the Lash and the Mastiff, both trunk, and need nothing new.
+
+**To draw and to hear** (a later task; the skills use existing icons, and the sounds of their behaviour). The tether lines, the
+ram's lane, the stance badge and the pack's one life bar are drawn already.
+
+| Skill | Look | Sound |
+| --- | --- | --- |
+| Fan Out | out: ink arrows fan from the whistle, one to each companion's foe; in: they fold into one point | two whistle notes, rising for out, falling for in |
+| Ram | heavy hatched skid marks behind the beast, an ink splash under each foe knocked down | a drum roll that ends in a thud |
+| Back to Back | a half-ring stroke on both ends each time a blow is split between them | a soft two-note chord, a muffled clap for each split |
+| The Lead | a loop knot closing on the foe at the end of the rust cord | a whip crack, then a creak while the cord is taut |
+| Set Them On | red scribbled eyes over the turned foe and a jagged stroke to the one it goes for | a reed snarl |
+| Whipcrack (on a leashed foe) | a ring of whip strokes round the held foe | the crack, doubled |
+| Reel In | the cord shortening under the leap, a dust arc where it lands | a rising zip and a landing snap |
+| The Whole String | five cords fanned from one knot in the hand | five quick cracks over a drawn-bow hum |
+| One Life Between Two (key) | the beast bursts into ink and a pale line runs back into the hero | two heartbeats and a page tearing |
+
 ## Glossator — Chú Giải Sư (Wet Ink / Mực Ướt)
 
 **Trunk:** `inkflick` Vẩy Ngòi Bút / Flick of the Nib, `strikethrough` Gạch Ngang / Strikethrough, `stet` Giữ Nguyên / Stet, `turnpage` Lật Trang / Turn the Page (kept).
@@ -611,8 +659,8 @@ P1 to P4 and P6 are built, and the Warden uses them ([mmo.md §15.14](../specs/m
 of P6 came after ([§15.15](../specs/mmo.md)). Of P5 the server has the run resource, standing still, the loaded shot, the
 returning missile, openings and the dash through ([§15.16](../specs/mmo.md)) and casting on the run, and the client marks the
 openings, signs the loaded shot and draws the missile's way back; the skills' own effects and icons are not in it. P7 is
-built too, with its lines drawn, and no skill uses it yet. Of P8 the companion modes and the Sketch button are built ([§15.17](../specs/mmo.md));
-the soldier formations came separately. The others come with the first class that uses them.
+built too, with its lines drawn. Of P8 the companion modes and the Sketch button are built ([§15.17](../specs/mmo.md)); the
+Tamer uses both. The soldier formations came separately. The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |
 | --- | --- | --- | --- |
@@ -632,5 +680,5 @@ the soldier formations came separately. The others come with the first class tha
 **Already there, no new mechanic:** `mirage`, Tandem, `spread`, exclusive ultimates, free casts, element conversion, `charges`, `drag`, `rewind`.
 
 The class DPS test (`class_dps`) and the table of fights between players (`class_pvp`) play one rotation for each branch of the
-Warden, and one for each other class ([balance.md](balance.md)). A class that gets its branches adds its three to
+Warden, the Emberwright, the Tamer and the Glossator, and one for each other class ([balance.md](balance.md)). A class that gets its branches adds its three to
 `tests/class_plans/mod.rs`.

@@ -352,6 +352,7 @@
   {
     "id": "pack_leader",
     "class": "tamer",
+    "branch": "pack",
     "icon": "fan",
     "effects": [
       {
@@ -362,15 +363,8 @@
       },
       {
         "stat": {
-          "stat": "petHaste",
-          "value": 0.1,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "commandThrift",
-          "value": 0.25
+          "stat": "sharedLife",
+          "value": 12
         }
       }
     ]
@@ -378,38 +372,87 @@
   {
     "id": "great_beast",
     "class": "tamer",
+    "branch": "great_beast",
     "icon": "shield",
     "effects": [
-      {
-        "stat": {
-          "stat": "petSolo",
-          "value": 0.6
-        }
-      },
-      {
-        "stat": {
-          "stat": "petLife",
-          "value": 0.3,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "soloPoint",
-          "value": 1
-        }
-      }
+      { "stat": { "stat": "beastInstead", "value": 45 } },
+      { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }
     ]
   },
   {
     "id": "bonded_hand",
     "class": "tamer",
+    "branch": "lead_lash",
     "icon": "fist",
     "effects": [
       {
         "stat": {
           "stat": "tandem",
           "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherAlly",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplash",
+          "op": "set",
+          "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplashRange",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplashFoes",
+          "op": "set",
+          "value": 4
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherAlly",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplash",
+          "op": "set",
+          "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplashRange",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplashFoes",
+          "op": "set",
+          "value": 4
         }
       }
     ]

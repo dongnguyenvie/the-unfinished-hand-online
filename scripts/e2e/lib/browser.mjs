@@ -84,8 +84,11 @@ export class Player {
     return this;
   }
 
-  /** Realm card, hero card, then the zone running (`probe().tick` moving). */
-  async enterGame(timeoutMs = 60_000) {
+  /**
+   * Realm card, hero card, then the zone running (`probe().tick` moving). `E2E_ENTER_MS` raises the wait for each of
+   * them on a machine where a headless page takes long to draw its first frame.
+   */
+  async enterGame(timeoutMs = Number(process.env.E2E_ENTER_MS) || 60_000) {
     const { page } = this;
     await page.goto(this.stack.pageUrl(this.query ?? ''), { waitUntil: 'domcontentloaded' });
     await page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: timeoutMs });

@@ -194,17 +194,21 @@ fn hamstring_makes_their_hits_slow_while_sic_lasts() {
 }
 
 #[test]
-fn pack_leader_makes_spenders_cheaper_for_each_companion_out() {
+fn pack_leader_keeps_a_third_companion_out() {
+    // Pack Leader no longer cheapens spenders; its place is the third companion slot. The shared
+    // bar it adds is in `pack_tests`.
     let mut h = tamer("sic", &[], &["blotmastiff", "quillfinch"]);
     with_key(&mut h, "pack_leader");
     h.w.tick();
-    let m = dummy(&mut h, 5.0, 0.0);
-    ready(&mut h, "sic");
-    h.set(50.0);
-    still(&mut h, 2);
-    cast_on(&mut h, m);
-    h.run(0.5);
-    about(h.res(), 40.0, 1.5);
+    summon(&mut h, &["hatchbeetle"]);
+    h.w.tick();
+    let live =
+        h.w.pets
+            .list
+            .iter()
+            .filter(|p| p.live() && p.owner == h.slot())
+            .count();
+    assert_eq!(live, 3);
 }
 
 #[test]
@@ -268,35 +272,25 @@ fn pile_on_strengthens_each_leap_and_leap_with_them_brings_the_caster() {
 
 #[test]
 fn whipcrack_brings_in_every_companion_in_reach() {
-    let rapport = |nodes: &[&str]| {
-        let mut h = tamer("whipcrack", nodes, &["blotmastiff", "quillfinch"]);
-        let m = dummy(&mut h, 2.2, 0.0);
-        park(&mut h, 0, m);
-        park(&mut h, 1, m);
-        ready(&mut h, "whipcrack");
-        h.set(50.0);
-        cast_on(&mut h, m);
-        let mut blows = 0;
-        for _ in 0..12 {
-            h.run(0.05);
-            blows += blows_now(&h, m);
-        }
-        assert_eq!(blows, 3, "the crack and both companions");
-        h.res()
-    };
-    let plain = rapport(&[]);
-    let rallied = rapport(&["whipcrack:b"]);
-    eq(rallied - plain, 10.0);
-}
-
-#[test]
-fn flay_leaves_the_cracked_foes_bleeding() {
-    let mut h = Hero::with("whipcrack", &["whipcrack:a"]);
+    let mut h = tamer("whipcrack", &[], &[]);
+    // Without its main branch, whose one companion would leave nothing to count.
+    let a = h.i();
+    h.w.avatars.sheet[a].branches.main = None;
+    h.w.avatars.dirty[a] = true;
+    h.w.tick();
+    summon(&mut h, &["blotmastiff", "quillfinch"]);
     let m = dummy(&mut h, 2.2, 0.0);
+    park(&mut h, 0, m);
+    park(&mut h, 1, m);
+    ready(&mut h, "whipcrack");
     h.set(50.0);
     cast_on(&mut h, m);
-    h.run(0.6);
-    assert!(h.foe_has(m, "bleed"));
+    let mut blows = 0;
+    for _ in 0..12 {
+        h.run(0.05);
+        blows += blows_now(&h, m);
+    }
+    assert_eq!(blows, 3, "the crack and both companions");
 }
 
 #[test]
@@ -372,21 +366,22 @@ fn bonded_hand_answers_a_shared_hit_with_a_tandem_strike() {
 
 #[test]
 fn a_lone_great_beast_points_the_foes_it_bites() {
-    for (pack, points) in [
-        (&["blotmastiff"][..], true),
-        (&["blotmastiff", "quillfinch"], false),
-    ] {
-        let mut h = tamer("lash", &[], pack);
+    // With the great beast as the main branch, a second kind is never drawn: the beast stays alone.
+    for pack in [&["blotmastiff"][..], &["blotmastiff", "quillfinch"]] {
+        let mut h = Hero::with("lash", &[]);
+        let i = h.i();
+        h.w.avatars.sheet[i].branches.main = Some(rb_sim_content::ids::BranchId(
+            db().branches.find("great_beast").unwrap() as u16,
+        ));
+        h.w.avatars.dirty[i] = true;
+        h.w.tick();
+        summon(&mut h, pack);
         with_key(&mut h, "great_beast");
         h.w.tick();
         let m = dummy(&mut h, 2.0, 0.0);
         park(&mut h, 0, m);
-        if pack.len() > 1 {
-            let p = pet_slot(&h, 1);
-            h.w.pets.list[p].cd = 1000.0;
-        }
         pack_hits(&mut h, m, 1.0);
-        assert_eq!(pointed(&h, m), points, "{pack:?}");
+        assert!(pointed(&h, m), "{pack:?}");
     }
 }
 
