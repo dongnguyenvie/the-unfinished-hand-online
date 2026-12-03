@@ -369,7 +369,6 @@ skill_keys! {
     splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
     splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
     lay_doses => "layDoses", lay_dose_range => "layDoseRange",
->>>>>>> origin/class-branches
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.

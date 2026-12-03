@@ -2239,8 +2239,8 @@ fn lie(w: &mut ZoneWorld, ctx: &CastCtx, (x, z, r): (f32, f32, f32), follow: boo
             ctx: *ctx,
         },
     );
-    if laid {
-        switches::clamp_resource(w, ctx.owner as usize);
+    if is_laid {
+        switches::clamp_resource(w, usize::from(ctx.owner));
     }
 }
 
