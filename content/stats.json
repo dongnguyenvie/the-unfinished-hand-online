@@ -321,6 +321,9 @@
     "id": "wordCycle"
   },
   {
+    "id": "soldiersHold"
+  },
+  {
     "id": "neverOverheat"
   },
   {
@@ -346,5 +349,8 @@
   },
   {
     "id": "beastInstead"
+  },
+  {
+    "id": "drySoak"
   }
 ]

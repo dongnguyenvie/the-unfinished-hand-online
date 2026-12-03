@@ -308,7 +308,7 @@ fn fire_with(h: &mut Hero, dx: f32, dz: f32, params: &[(&str, f32)]) {
 }
 
 /// A second player `dx` east, both free to fight.
-fn rival(h: &mut Hero, dx: f32) -> u16 {
+pub(super) fn rival(h: &mut Hero, dx: f32) -> u16 {
     let mut sheet = h.w.avatars.sheet[h.i()];
     sheet.level = 50;
     let b = h.w.join_avatar(&sheet, AT.0 + dx, AT.1).unwrap();

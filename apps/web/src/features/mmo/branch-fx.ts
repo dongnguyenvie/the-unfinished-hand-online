@@ -340,14 +340,17 @@ export class BranchFx {
       this.on[i] = e;
     }
     if (same) return;
-    const more = len > this.onLen;
     this.onLen = len;
     const list: DebtOnMe[] = [];
     for (let i = 0; i < len; i++) {
       const e = this.on[i] as number;
-      list.push({ name: this.host.name(e & 0xffff), count: (e >>> 16) & 0x7f, fading: e >>> 31 === 1 });
+      const count = (e >>> 16) & 0x7f;
+      // An entry without points is a Red-Pen's corrections: no Debt.
+      if (count === 0) continue;
+      list.push({ name: this.host.name(e & 0xffff), count, fading: e >>> 31 === 1 });
     }
     list.sort((a, b) => b.count - a.count);
+    const more = list.length > debtsOnMe.peek().length;
     debtsOnMe.value = list;
     const hero = this.host.slots[this.ownId];
     if (more && hero) this.host.cue('debt:onme', hero.x, hero.z, true, 0.5);

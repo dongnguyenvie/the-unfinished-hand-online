@@ -30,8 +30,9 @@ use class_plans::{
     Foe, Mind, PLANS, Plan, check_bar, class_id, db, hero, open_ground, pick, room_for, skill_id,
     terrain,
 };
+use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::MonsterRank;
-use rb_sim_content::ids::MonsterId;
+use rb_sim_content::ids::{MonsterId, PetId};
 use rb_sim_math::{len2, sin_cos};
 use rb_sim_world::zone::{
     CastRequest, MonsterRef, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
@@ -83,6 +84,13 @@ impl Run {
     }
 }
 
+/// A companion of the roster, which stays out between fights: a sketch soldier is drawn in them.
+fn roster(pet: PetId) -> bool {
+    db().pets
+        .get(pet.index())
+        .is_some_and(|d| d.pool != PetPool::Sketch)
+}
+
 /// The plan's companions sketched before the clock starts (a Tamer comes to a fight with them
 /// out): each tick the first summon of the rotation with room is cast, the resource refilled.
 fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
@@ -91,11 +99,14 @@ fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
         let next = plan.rotation.iter().copied().find(|&s| {
             let id = skill_id(plan.bar[s]);
             let def = db().skills.get(id.index()).unwrap();
-            def.pet.is_some_and(|pet| room_for(w, ai, pet)) && w.cooldown_left(a, id) <= 0.0
+            def.pet
+                .is_some_and(|pet| roster(pet) && room_for(w, ai, pet))
+                && w.cooldown_left(a, id) <= 0.0
         });
         let pending = plan.rotation.iter().any(|&s| {
             let def = db().skills.get(skill_id(plan.bar[s]).index()).unwrap();
-            def.pet.is_some_and(|pet| room_for(w, ai, pet))
+            def.pet
+                .is_some_and(|pet| roster(pet) && room_for(w, ai, pet))
         });
         if !pending {
             return;

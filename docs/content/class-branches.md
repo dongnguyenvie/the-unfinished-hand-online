@@ -4,10 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built") and the **Warden** and the **Emberwright** have
-their three branches in the game ("The Warden as built", "The Emberwright as built"). The other classes have none yet:
+**State:** the branch layer is built (below, "The branch layer as built") and the **Warden**, the **Emberwright** and the
+**Glossator** have their three branches in the game (each class's "as built" section). The other classes have none yet:
 [classes.md](classes.md) is how they play today. Every number in their sections is a first guess, until `class_dps` has a
-rotation for each branch; the two built classes' are in [balance.md](balance.md).
+rotation for each branch; the built classes' are in [balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -523,6 +523,33 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Weakness:** a party that scatters; a boss that moves constantly.
 
 **Skills:** 18 old, none cut, 5 new = 23. **Keys:** three old, three used.
+
+### The Glossator as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Draft: Swordsman, Rubric and Write a Word. Sketch-Guard and Blank Page take the
+  trunk's Flick of the Nib as their basic, so its ranks stay through every change of branch.
+- **Corrections** are kind bits of the owned tally, so they sit on at most **6** foes: The Red Pen strikes 6, not 8. They last
+  8 s from the writer's last blow. A new one gives 15 ink, at most 36 a Two Strokes, 45 a Rubric, Circle It or Redline, 60 a
+  Hand It Back; copies and pulls count as new on a foe that lacked them.
+- **Strikethrough** (trunk) is the finisher for whoever holds corrections, a borrower included: ×1, ×1.6, ×2.6. It still needs
+  20 Wet Ink. It now reaches players, as does every `beam` whose row says `players`.
+- **Redline** is a strike on one foe (a `blast` with `targets` 1) in place of the chain, so that it can reach players.
+- **Circle It** no longer Marks. The Proofreader adds to its damage, and Close Reading and the mastery node Circled Twice are
+  for injured foes.
+- **Hand It Back:** Final Grade is 2.4 times the dash's own damage (240 % weapon damage at rank 1). **Circle It's** ring is
+  3.8 paces, Double Circle's two are 2.5.
+- **Words** turn Night, Fire, Iron on their own ink: a basic attack does not turn them back. Write a Word's Gentle Ink mends at
+  0.46 of its own damage, about half a Word of Mending.
+- **Drawn Over's** swordsman and The First Draft's army stay temporary under Pentimento, and the army reserves no ink: else
+  the ultimate would empty the inkwell. Form Up's enhancement is a new parameter, `formationHaste`.
+- **Passives:** two small new ones a branch. Sketch-Guard: Heavy Binding, Clean Eraser. Red-Pen: Strict Grader, Red Inkwell.
+  Blank Page: Absorbent Page, Quiet Margin. Draftsmanship moved to the Sketch-Guard, Red Ink to the Red-Pen.
+- **Players:** Flick of the Nib, Strikethrough, Turn the Page, Blot, every Red-Pen skill and every Blank Page Word. Soldiers
+  hit players by the companion scale; Transpose does not reach them.
+- **Old saves:** the Glossator's tree version is 7. Every skill point comes back once, the bar keeps what is still learned and
+  the starting skills take its free slots, and from level 15 the skill panel asks for the choice.
 
 ## Mechanics the skills need
 
