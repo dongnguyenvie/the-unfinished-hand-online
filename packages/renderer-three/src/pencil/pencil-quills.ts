@@ -25,6 +25,7 @@ vec4 fx_quill(vec2 uv, float life, float seed, vec4 col) {
   c = mix(c, FX_INK * 0.6, step(0.8, y));
   return over(mark(FX_INK * 0.7, rim), mark(c, fill)) * (1.0 - life) * min(col.a, 1.0);
 }`,
+  'monsters',
 );
 
 // An arrow along uv.y with its head at +1 and two pairs of vanes at the tail: a missile on its way back to its caster,
@@ -43,6 +44,7 @@ vec4 fx_homing(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(col.rgb * 0.8, body(d)), c);
   return c * step(abs(uv.y), 0.99) * min(col.a, 1.0);
 }`,
+  'monsters',
 );
 
 // A stretch of the track quills scratch in the paper: broken pencil strokes along uv.y. The size is the half width.
@@ -70,6 +72,7 @@ vec4 fx_scratch(vec2 uv, float life, float seed, vec4 col) {
   float show = 1.0 - smoothstep(0.55, 1.0, life);
   return mark(col.rgb, saturate(ink) * grain * show * step(abs(uv.x), 0.98) * min(col.a, 1.0));
 }`,
+  'monsters',
 );
 
 // A torn bit of paper, tumbling.
@@ -83,6 +86,7 @@ vec4 fx_scrap(vec2 uv, float life, float seed, vec4 col) {
   float show = step(life, 0.9) * min(col.a, 1.0);
   return over(mark(FX_INK, pen(d) * 0.8 * show), mark(mix(FX_PAPER, vec3(1.0), 0.4), body(d) * show));
 }`,
+  'monsters',
 );
 
 // Dizzy: a scribbled loop seen from the side with two drawn stars going round on it. The aspect squashes it flat.
@@ -105,6 +109,7 @@ vec4 fx_dizzy(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * step(0.03, life) * (1.0 - smoothstep(0.85, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'monsters',
 );
 
 /** Quills alive at once. One more takes the place of the oldest. */

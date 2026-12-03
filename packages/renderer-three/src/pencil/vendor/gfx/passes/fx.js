@@ -6,8 +6,15 @@ export const FX_TYPES = [];
 const byId = new Map();
 export const FX_FLOATS = 16;
 
-export function registerFx(id, glsl) {
-  const def = { id, type: FX_TYPES.length, glsl };
+// brushwild-online (docs/content/skill-effects.md §6.5): the effects are a few programs linked beside each other, not the
+// reference's one: ANGLE D3D11 compiles a switch of 76 shapes for 6 to 7 s, and four of 19 for about 1 s
+// (docs/performance.md). Each program draws the shapes of the page FX_CORE and of one page more.
+export const FX_CORE = 'core';
+/** This file's shapes that are on the page FX_CORE, as every fight draws them; its others are on the page 'reference'. */
+const CORE_HERE = ['mote', 'leaf', 'spark', 'burst', 'slash', 'ring', 'puff', 'mark', 'streak', 'hex', 'bit'];
+
+export function registerFx(id, glsl, page = CORE_HERE.includes(id) ? FX_CORE : 'reference') {
+  const def = { id, type: FX_TYPES.length, glsl, page };
   FX_TYPES.push(def);
   byId.set(id, def);
   return def;
@@ -49,7 +56,10 @@ void main() {
 }
 `;
 
-const fxFS = () => glsl`
+// brushwild-online: `page`: the program of that page (its switch has FX_CORE's shapes and its own), or of every shape
+// (null). The source holds every shape's function, so that shapes may share helpers across pages; the compiler drops the
+// ones the switch does not call.
+const fxFS = (page) => glsl`
 in vec2 vUv;
 in float vT;
 in vec3 vWorld;
@@ -97,7 +107,9 @@ void main() {
   float life = floor(vParams.y * steps) / steps;
   vec4 c = vec4(0.0);
   switch (int(vParams.x + 0.5)) {
-${FX_TYPES.map((f) => `    case ${f.type}: c = fx_${f.id}(uv, life, vParams.z, vColor); break;`).join('\n')}
+${FX_TYPES.filter((f) => !page || f.page === FX_CORE || f.page === page)
+  .map((f) => `    case ${f.type}: c = fx_${f.id}(uv, life, vParams.z, vColor); break;`)
+  .join('\n')}
   }
   c *= step(0.5, soft);
   if (c.a < 0.01) discard;
@@ -372,7 +384,13 @@ vec4 fx_shock(vec2 uv, float life, float seed, vec4 col) {
 export class FxPass {
   constructor(gl) {
     this.gl = gl;
-    this.compiled = null;
+    // brushwild-online: the programs (programs()) and, by type number, the bit mask of those that hold its shape.
+    this.list = null;
+    this.holds = null;
+    /** brushwild-online: true for one program with every shape (a phone: fewer programs for its GPU). Set before programs(). */
+    this.whole = false;
+    /** brushwild-online: the quad the instance attributes of `vao` start at (point()). */
+    this.at = 0;
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
     this.capacity = 0;
@@ -387,22 +405,76 @@ export class FxPass {
     gl.bindVertexArray(null);
   }
 
-  program() {
-    return this.compiled || (this.compiled = new Program(this.gl, 'fx', FX_VS, fxFS()));
+  /** brushwild-online: the programs, made at the first call: one for each page besides FX_CORE, or one for all (`whole`). */
+  programs() {
+    if (this.list) return this.list;
+    const pages = this.whole ? [null] : [...new Set(FX_TYPES.map((f) => f.page))].filter((p) => p !== FX_CORE);
+    const all = (1 << pages.length) - 1;
+    this.holds = new Int32Array(FX_TYPES.length);
+    for (const f of FX_TYPES) this.holds[f.type] = this.whole || f.page === FX_CORE ? all : 1 << pages.indexOf(f.page);
+    return (this.list = pages.map((page) => new Program(this.gl, page ? `fx:${page}` : 'fx', FX_VS, fxFS(page))));
+  }
+
+  /** brushwild-online: the instance attributes from quad `first` on (WebGL2 has no base instance). */
+  point(first) {
+    if (first === this.at) return;
+    this.at = first;
+    const gl = this.gl, from = first * FX_FLOATS * 4;
+    for (let i = 0; i < 4; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FX_FLOATS * 4, from + i * 16);
   }
 
   render(target, frame, data, count, sceneGbuf) {
     if (!count) return;
-    // brushwild-online: no effects until the program is linked (it compiles in the background, issue 119).
-    if (!this.program().poll()) return;
+    // brushwild-online: no effects until a program is linked (they compile in the background, issue 119). Every one is
+    // asked, so that without KHR_parallel_shader_compile all are waited for here, at the first effect, and none later.
+    const list = this.programs();
+    let linked = 0;
+    for (let i = 0; i < list.length; i++) if (list[i].poll()) linked |= 1 << i;
+    if (!linked) return;
     const gl = this.gl;
-    const p = this.program().use();
     target.bind(1);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    const bytes = count * FX_FLOATS * 4;
+    if (bytes > this.capacity) {
+      this.capacity = bytes * 2;
+      gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * FX_FLOATS);
+    // brushwild-online: the quads in their order, in runs that one program holds every shape of; a run takes as many as it
+    // can. A quad whose page is not linked yet is left out.
+    const holds = this.holds;
+    let given = 0, open = 0, first = 0;
+    for (let i = 0; i <= count; i++) {
+      const has = i < count ? holds[data[i * FX_FLOATS + 4]] & linked : 0;
+      if (open & has) {
+        open &= has;
+        continue;
+      }
+      if (open) {
+        const k = 31 - Math.clz32(open & -open);
+        const p = list[k].use();
+        if (!(given & (1 << k))) this.frameUniforms(p, target, frame, sceneGbuf);
+        given |= 1 << k;
+        this.point(first);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i - first);
+      }
+      open = has;
+      first = i;
+    }
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+  }
+
+  /** brushwild-online: a program's uniforms and texture of the frame, set at its first run in it. */
+  frameUniforms(p, target, frame, sceneGbuf) {
     const cam = frame.camera;
     // brushwild-online: the camera vectors in a typed array (a plain array is read per element, a heap number each).
     const cv = this.camVec ??= [new Float32Array(3), new Float32Array(3), new Float32Array(3)];
@@ -415,18 +487,5 @@ export class FxPass {
     sc[0][0] = frame.far; sc[1][0] = frame.time; sc[2][0] = frame.entDpr ?? frame.dpr;
     p.set('uFar', sc[0]).set('uTime', sc[1]).set('uInvRes', this.invRes).set('uDpr', sc[2]);
     p.tex('uGbuf', sceneGbuf);
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    const bytes = count * FX_FLOATS * 4;
-    if (bytes > this.capacity) {
-      this.capacity = bytes * 2;
-      gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
-    }
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * FX_FLOATS);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    gl.bindVertexArray(null);
-    gl.depthMask(true);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
   }
 }

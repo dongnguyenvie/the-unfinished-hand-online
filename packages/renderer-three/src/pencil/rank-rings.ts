@@ -6,7 +6,7 @@
 import type { PencilFx } from './pencil-fx';
 import type { PencilEntity } from './pencil-types';
 import { BOSS_PENCIL, ELITE_PENCIL } from './vendor/gfx/passes/entities.js';
-import { registerFx } from './vendor/gfx/passes/fx.js';
+import { FX_CORE, registerFx } from './vendor/gfx/passes/fx.js';
 
 export const RANK_FX = ['rank_elite', 'rank_boss'] as const;
 
@@ -17,6 +17,7 @@ vec4 fx_rank_elite(vec2 uv, float life, float seed, vec4 col) {
   float a = pen(wobbly(uv, seed) - 0.84) + pen(wobbly(uv, seed + 0.41) - 0.8) * 0.3;
   return mark(col.rgb * 0.82, saturate(a) * min(col.a, 1.0));
 }`,
+  FX_CORE,
 );
 
 // A soft halo inside a heavy double ring, with short strokes outside it that turn on the pencil's twos.
@@ -31,6 +32,7 @@ vec4 fx_rank_boss(vec2 uv, float life, float seed, vec4 col) {
   float halo = smoothstep(0.3, 0.76, r) * (1.0 - smoothstep(0.78, 0.86, r)) * (0.2 + 0.2 * hatch(uv, seed));
   return over(mark(col.rgb * 0.72, saturate(ring + tick) * min(col.a, 1.0)), mark(col.rgb, halo));
 }`,
+  FX_CORE,
 );
 
 /** Rings farther than this from the camera's focus are left out (m), and the most drawn in a frame. */
