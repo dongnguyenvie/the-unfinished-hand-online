@@ -310,5 +310,14 @@
   },
   {
     "id": "tallyMove"
+  },
+  {
+    "id": "fullWords"
+  },
+  {
+    "id": "readReach"
+  },
+  {
+    "id": "wordCycle"
   }
 ]
