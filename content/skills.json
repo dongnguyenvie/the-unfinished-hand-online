@@ -3659,6 +3659,7 @@
   {
     "id": "sketch_finch",
     "class": "tamer",
+    "branch": "pack",
     "category": "core",
     "tags": ["core", "minion", "ranged"],
     "element": "physical",
@@ -3713,6 +3714,7 @@
   {
     "id": "whipcrack",
     "class": "tamer",
+    "branch": "lead_lash",
     "category": "core",
     "tags": ["core", "melee", "minion", "physical"],
     "element": "physical",
@@ -3782,6 +3784,7 @@
   {
     "id": "pounce",
     "class": "tamer",
+    "branch": "pack",
     "category": "core",
     "tags": ["core", "minion", "shout"],
     "element": "physical",
@@ -3905,6 +3908,7 @@
   {
     "id": "sketch_beetle",
     "class": "tamer",
+    "branch": "pack",
     "category": "defensive",
     "tags": ["defensive", "minion", "poison"],
     "element": "poison",
@@ -3959,6 +3963,7 @@
   {
     "id": "redraw",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "defensive",
     "tags": ["defensive", "minion", "heal"],
     "element": "physical",
@@ -4023,6 +4028,7 @@
   {
     "id": "scamper",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "mobility",
     "tags": ["mobility", "movement"],
     "element": "physical",
@@ -4082,6 +4088,7 @@
   {
     "id": "bound",
     "class": "tamer",
+    "branch": "pack",
     "category": "mobility",
     "tags": ["mobility", "movement", "minion"],
     "element": "physical",
@@ -4157,6 +4164,7 @@
   {
     "id": "sketch_moth",
     "class": "tamer",
+    "branch": "lead_lash",
     "category": "mastery",
     "tags": ["mastery", "minion", "heal", "shadow"],
     "element": "shadow",
@@ -4211,6 +4219,7 @@
   {
     "id": "bold_strokes",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "mastery",
     "tags": ["mastery", "minion", "buff"],
     "element": "physical",
@@ -4269,6 +4278,7 @@
   {
     "id": "crowded_margin",
     "class": "tamer",
+    "branch": "pack",
     "category": "ultimate",
     "tags": ["ultimate", "minion", "buff"],
     "element": "physical",
@@ -4329,6 +4339,7 @@
   {
     "id": "great_sketch",
     "class": "tamer",
+    "branch": "great_beast",
     "category": "ultimate",
     "tags": ["ultimate", "minion", "buff"],
     "element": "physical",

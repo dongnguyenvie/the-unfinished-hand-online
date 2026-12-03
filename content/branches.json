@@ -78,5 +78,23 @@
         }
       }
     ]
+  },
+  {
+    "id": "pack",
+    "class": "tamer",
+    "basic": "lash",
+    "first": "sketch_finch"
+  },
+  {
+    "id": "great_beast",
+    "class": "tamer",
+    "basic": "lash",
+    "first": "redraw"
+  },
+  {
+    "id": "lead_lash",
+    "class": "tamer",
+    "basic": "lash",
+    "first": "whipcrack"
   }
 ]

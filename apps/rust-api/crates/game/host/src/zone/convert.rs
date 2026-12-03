@@ -2002,6 +2002,82 @@ mod item_tests {
         assert!(!save.state.journey.tree_refunded);
     }
 
+    /// A Tamer of before its branches (issue 403): every point comes back once, the bar and the
+    /// loadouts keep what is still learned, and the companions are the same animals with the same
+    /// bonds, the third one too though the passive that gave it a place was refunded.
+    #[test]
+    fn an_old_tamer_keeps_its_companions_and_gets_its_points_back() {
+        let mut c = character();
+        c.class = "tamer".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(&[
+            ("lash", 5),
+            ("sketch_mastiff", 5),
+            ("sic", 3),
+            ("sketch_finch", 5),
+            ("sketch_beetle", 2),
+            ("whipcrack", 5),
+            ("pounce", 3),
+            ("heel", 2),
+            ("redraw", 1),
+            ("sketch_moth", 3),
+            ("great_sketch", 1),
+            ("full_page", 1),
+            ("pack_leader", 1),
+        ]);
+        c.state.bar = keys(&[
+            "lash",
+            "sketch_mastiff",
+            "sketch_finch",
+            "whipcrack",
+            "pounce",
+            "great_sketch",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let entry = |pet: &str, hp: f32| {
+            Some(PetEntryDto {
+                pet: pet.into(),
+                hp,
+                respawn_s: 0.0,
+            })
+        };
+        let pets = PetsDto {
+            roster: vec![
+                entry("blotmastiff", 1.0),
+                entry("quillfinch", 0.5),
+                entry("hatchbeetle", 1.0),
+            ],
+            order: 1,
+            bonds: [("hatchbeetle".to_owned(), BondDto { level: 9, xp: 4 })].into(),
+        };
+        c.state.journey.pets = Some(pets.clone());
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let start = ranks(&[("lash", 1), ("sketch_mastiff", 1)]);
+        assert_eq!(save.state.skill_ranks, start);
+        assert_eq!(save.state.bar, keys(&["lash", "sketch_mastiff"]));
+        assert_eq!(save.state.loadouts[0].bar, keys(&["lash", "sketch_mastiff"]));
+        assert_eq!(save.state.journey.pets, Some(pets));
+        assert!(save.state.journey.tree_refunded);
+        assert_eq!(save.state.journey.tree_version, tree_version("tamer"));
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // It is loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("lash", 3), ("sketch_mastiff", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
     /// The chosen branches come back from a save by key; a save from before them chose none,
     /// and one branch the content has dropped is no choice.
     #[test]

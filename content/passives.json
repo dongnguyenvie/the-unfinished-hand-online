@@ -714,6 +714,7 @@
   {
     "id": "full_page",
     "class": "tamer",
+    "branch": "pack",
     "cluster": "core",
     "max": 1,
     "effects": [
@@ -729,6 +730,7 @@
   {
     "id": "one_true_beast",
     "class": "tamer",
+    "branch": "great_beast",
     "cluster": "mastery",
     "max": 3,
     "effects": [

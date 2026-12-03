@@ -812,7 +812,7 @@ pub(crate) fn restore(w: &mut ZoneWorld, a: usize, save: &PetSave) {
     for i in 0..PET_SLOTS {
         despawn(w, Pets::slot_of(a, i));
     }
-    for i in 0..PET_SLOTS {
+    for i in 0..slots(w, a) {
         if w.pets.owners[a].roster[i].kind.is_some() && w.pets.owners[a].roster[i].respawn == 0 {
             sketch(w, a, i);
         }
@@ -833,6 +833,7 @@ pub(crate) fn save(w: &ZoneWorld, a: usize) -> PetSave {
         bonds: o.bonds,
         ..PetSave::EMPTY
     };
+    let open = slots(w, a);
     for (i, e) in o.roster.iter().enumerate() {
         let Some(kind) = e.kind else {
             continue;
@@ -840,7 +841,7 @@ pub(crate) fn save(w: &ZoneWorld, a: usize) -> PetSave {
         let p = &w.pets.list[Pets::slot_of(a, i)];
         s.roster[i] = Some(if p.live() {
             (kind, (p.hp / p.max_hp.max(1.0)).clamp(0.01, 1.0), 0.0)
-        } else if e.town > 0 {
+        } else if e.town > 0 || (i >= open && e.respawn == 0) {
             (kind, e.restore_hp.clamp(0.01, 1.0), 0.0)
         } else {
             (kind, 0.0, e.respawn as f32 * w.dt)
@@ -1189,10 +1190,13 @@ pub(crate) fn summon(w: &mut ZoneWorld, a: usize, kind: PetId, count: u32) {
     let open = slots(w, a);
     for _ in 0..count.min(PET_SLOTS as u32) {
         let o = &w.pets.owners[a];
-        let same: usize = o.roster.iter().filter(|e| e.kind == Some(kind)).count();
+        let same: usize = o.roster[..open]
+            .iter()
+            .filter(|e| e.kind == Some(kind))
+            .count();
         let pick = if same >= cap {
             // The weakest of this kind (a fallen one first).
-            (0..PET_SLOTS)
+            (0..open)
                 .filter(|&i| o.roster[i].kind == Some(kind))
                 .min_by(|&x, &y| {
                     let hx = frac_of(w, Pets::slot_of(a, x));
@@ -1362,7 +1366,7 @@ pub(crate) fn recall(w: &mut ZoneWorld, a: usize, taunt: f32, radius: f32) {
 
 /// Sketches every fallen companion of `a` at once (Redraw, Crowded Margin).
 pub(crate) fn revive_all(w: &mut ZoneWorld, a: usize) {
-    for i in 0..PET_SLOTS {
+    for i in 0..slots(w, a) {
         let e = w.pets.owners[a].roster[i];
         if e.kind.is_some() && e.town == 0 && !w.pets.list[Pets::slot_of(a, i)].live() {
             sketch(w, a, i);
@@ -2364,21 +2368,32 @@ pub fn run(w: &mut ZoneWorld) {
     }
 }
 
-/// Entries past the build's slots are let go; fallen companions count down and come back.
+/// Entries past the build's slots wait on the bench; fallen companions count down and come back.
 fn upkeep(w: &mut ZoneWorld, a: usize) {
     let open = slots(w, a);
     let owner_ok = !w.avatars.life[a].dead && !zones::leaving(w, a);
     for i in 0..PET_SLOTS {
         let p = Pets::slot_of(a, i);
         if i >= open {
-            if w.pets.owners[a].roster[i].kind.is_some() {
-                despawn(w, p);
-                w.pets.owners[a].roster[i] = RosterEntry::EMPTY;
+            if w.pets.list[p].used {
+                bench(w, a, i);
             }
             continue;
         }
         let e = w.pets.owners[a].roster[i];
-        if e.kind.is_none() || w.pets.list[p].used {
+        let Some(kind) = e.kind else {
+            continue;
+        };
+        if w.pets.list[p].used {
+            continue;
+        }
+        // Back from the bench: its kind may have been drawn into a lower entry meanwhile.
+        let kin = w.pets.owners[a].roster[..i]
+            .iter()
+            .filter(|x| x.kind == Some(kind))
+            .count();
+        if def(w, kind).is_some_and(|d| kin >= usize::from(d.cap)) {
+            w.pets.owners[a].roster[i] = RosterEntry::EMPTY;
             continue;
         }
         if e.town > 0 {
@@ -2405,6 +2420,19 @@ fn upkeep(w: &mut ZoneWorld, a: usize) {
             sketch(w, a, i);
         }
     }
+}
+
+/// Takes the companion of entry `i` off the field without losing it: the build has no place for it
+/// now (the points came back, or its branch keeps fewer). It comes back with the place.
+fn bench(w: &mut ZoneWorld, a: usize, i: usize) {
+    let p = Pets::slot_of(a, i);
+    let x = w.pets.list[p];
+    if x.live() {
+        let e = &mut w.pets.owners[a].roster[i];
+        e.respawn = 0;
+        e.restore_hp = (x.hp / x.max_hp.max(1.0)).clamp(0.01, 1.0);
+    }
+    despawn(w, p);
 }
 
 /// A live sketch soldier of avatar `a` stands within `r` of `(x, z)`.
