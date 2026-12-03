@@ -20,6 +20,42 @@ Part of issue 403: the Pack, the Great Beast and the Lead-Lash in the game
 - **Small mechanics the drafts needed:** `beside_beast` (Side by Side, the Great Beast's speed), `tetherGen` (Firm Grip),
   `heldMore` (Long Lash), `petMost` (one companion), a haste where a leap lands (Reel In).
 
+## The effect pass in pages (2026-12-04)
+
+The one effect program took 9 s to link on Windows (D3D11, 76 shapes), longer with each class
+([performance](performance.md#the-effect-pass-in-pages-2026-12-04); [skill-effects.md §6.5](content/skill-effects.md)).
+
+- **Several programs linked side by side, not one**: the compile grows much faster than the shapes in a switch, so five
+  of 21 to 39 shapes are all linked in 2 s. A switch written as `if`s links no faster.
+- **All are asked for together.** Linking a class's page only when first seen would add a state to get wrong and save
+  nothing a player would see.
+- **Every program holds the shapes any fight draws** (`core`), so the quads can stay in their order: a draw ends only
+  where two other pages meet. Groups without it took three times the draws at the 95th percentile. It costs compiling
+  those 19 shapes in each program.
+- **A page not linked yet leaves its quads out**, as the whole pass did before; no other shape stands in. A ring where a
+  fan is coming would mark the wrong ground, and every page links sooner than the one program did.
+- **Phones keep one program.** They compile it fast, and more programs are more for the GPU memory issue 398 was about.
+  This narrows "One effect program still" below.
+- **D3D11 draws each page once as it links**, outside the list the loading screen warms, which takes a frame of about
+  0.6 s for each entry.
+- **`pnpm check` holds a page to 20 shapes**, so that four branches written at once cannot grow one program unnoticed.
+
+## Class branches, the Glossator as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of Sketch-Guard, Red-Pen and Blank Page; what is drawn is in
+[skill-effects.md §4.10](content/skill-effects.md).
+
+- **The three corrections are three fixed slots**, held ones solid and missing ones dashed, told apart by silhouette
+  (two lines, a solid drop, a hollow ring). They are apart from Debt by shape: round slots against strokes in fives.
+- **A kind with no tally points is a correction.** The Bramble's doses use the same kind bits beside their points, and its
+  trip cord the same `tallyKind` on a placed mark; both stay with their class.
+- **What no message tells is guessed or left out** (skill-effects.md §4.10): Stand By You's ally, the weakest soldier,
+  another hero's Words and formations. No wire, contract or sim change was made.
+- **The held ink is part of the bar's length:** the fill is a share of the maximum plus what the soldiers took, and that
+  end is hatched (`hud.resHeld`).
+- **A mending Word's ring stays at the radius that mends.** A reading thickens it; only drying ink makes it grow.
+- **The branch flows share `scripts/e2e/lib/class-fx.mjs`**; `warden-fx` was moved onto it.
+
 ## Class branches, the Strider as content (2026-12-04)
 
 Part of issue 403: the second class with branches in the game ([class-branches.md](content/class-branches.md#the-strider-as-built)

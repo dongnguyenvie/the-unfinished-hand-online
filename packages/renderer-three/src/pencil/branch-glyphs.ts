@@ -1,7 +1,7 @@
 // The marks of the Warden's branches (docs/content/skill-effects.md §4.9): Debt as tally strokes, the fire lines, the
 // barrier of Keep the Door, the waves and the torn page. Each branch has a shape of its own, so they are told apart without
 // colour: boards and bricks for the Wall, ruled lines and tally strokes for the Ledger, tongues of flame for the Oath.
-// They join the one effect program (vendor/gfx/passes/fx.js); nothing here is a program of its own.
+// They are on the effect page `warden` (vendor/gfx/passes/fx.js, skill-effects.md §6.5).
 //
 // A held quad (`put`, `upright`) has no life to run, so `vParams.y` carries what its shape needs to know. `life` does not:
 // the pass rounds it.
@@ -79,6 +79,7 @@ vec4 fx_tally(vec2 uv, float life, float seed, vec4 col) {
   if (!onMe) c = over(mark(FX_INK, pen(d - thick) * 0.55 * gaps), c);
   return c * min(col.a, 1.0);
 }`,
+  'warden',
 );
 
 // A line of fire on the ground along uv.y: the size is half its width, the aspect its length over its width. The whole
@@ -128,6 +129,7 @@ vec4 fx_fireline(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(ink, edge * mix(0.35, 1.0, alight)), c);
   return c * ends * min(col.a, 1.0);
 }`,
+  'warden',
 );
 
 // One standing flame: a tongue with a lean to it, and a hot heart. The aspect is its height over its width.
@@ -150,6 +152,7 @@ vec4 fx_pyre(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK, pen(d) * step(0.02, h)), c);
   return c * (1.0 - smoothstep(0.8, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'warden',
 );
 
 // Where the barrier of a brace stands: an arc of chalk bricks on the ground ahead (+uv.y), the size its radius.
@@ -177,6 +180,7 @@ vec4 fx_doorfoot(vec2 uv, float life, float seed, vec4 col) {
   }
   return c * min(col.a, 1.0);
 }`,
+  'warden',
 );
 
 // One board of the barrier, standing: planks with a brace across. `vParams.y` as in `doorfoot`.
@@ -205,6 +209,7 @@ vec4 fx_doorboard(vec2 uv, float life, float seed, vec4 col) {
   if (free_ > 0.0) c = over(c, mark(vec3(0.98, 0.80, 0.30), 1.0 - smoothstep(0.1, 0.1 + px, abs(d - 0.06))));
   return c * step(d, 0.14) * min(col.a, 1.0);
 }`,
+  'warden',
 );
 
 // A wave of fire running toward +uv.y: a crescent of tongues with the swept ground behind it.
@@ -225,6 +230,7 @@ vec4 fx_wavecrest(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK, pen(d)), c);
   return c * (1.0 - smoothstep(0.85, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'warden',
 );
 
 // Page-Ripper: a ruled sheet over the cone ahead, struck through in red and torn down the middle as life runs. The size
@@ -253,4 +259,5 @@ vec4 fx_tornpage(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK, pen(d)), c);
   return c * (1.0 - smoothstep(0.8, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'warden',
 );

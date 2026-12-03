@@ -26,6 +26,7 @@ vec4 fx_inkpool(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(vec3(0.70, 0.80, 0.82), gleam * 0.7 * out1), c);
   return over(mark(col.rgb * 0.5, rim * 0.9), c) * min(col.a, 1.0);
 }`,
+  'monsters',
 );
 
 // A fat drop that wobbles in the air, with one wet glint.
@@ -39,4 +40,5 @@ vec4 fx_inkdrop(vec2 uv, float life, float seed, vec4 col) {
   float glint = body(length((uv - vec2(-0.24, 0.28)) * vec2(1.0, 1.5)) - 0.15);
   return over(mark(vec3(0.70, 0.80, 0.82), glint), mark(col.rgb * 0.75, body(d))) * min(col.a, 1.0);
 }`,
+  'monsters',
 );

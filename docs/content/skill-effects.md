@@ -12,10 +12,11 @@ Code this builds on, as it is on `main`:
     900 slots.
   - The THIN types (`mote`, `leaf`, `spark`, `puff`, `bit`, `streak`) are thinned by the Graphics `fx` density:
     High 1, Medium 0.7, Low 0.45, and half of that beyond 30 m. Every other type is always drawn.
-- `vendor/gfx/passes/fx.js` is one effect shader program. `registerFx(id, glsl)` adds a `fx_<id>` case to its switch.
-  - The program is built once, at first draw, and compiled in the background. The zone warm-up (#168) compiles it
-    under the loading screen.
-  - A shape registered on import is therefore part of the one program. It is never a new program at first use.
+- `vendor/gfx/passes/fx.js` is the effect pass. `registerFx(id, glsl, page)` adds a `fx_<id>` case to the switch of the
+  programs that hold `page` (**§6.5: where a new shape goes**).
+  - The programs are asked for together after the first frame and compile in the background; an effect is left out
+    until its program is linked.
+  - A shape registered on import is therefore part of them. No program is made at first use.
 - `packages/renderer-three/src/pencil/skill-vfx.ts` holds `castSkillFx`, `SKILL_FX` (recipes by content id) and
   `BEHAVIOR` (defaults per behaviour).
   - A recipe is a list of stamps plus one scatter, all spawned at cast time.
@@ -96,8 +97,8 @@ per impact that already has one today, plus crits and kills.
 
 The primitives below are the only shapes a recipe uses. Most map to a shape the pool already has. Nine are new shape
 cases. They all go in a new `packages/renderer-three/src/pencil/skill-glyphs.ts`, imported by `pencil-glyphs.ts`.
-Because they register on import, they are compiled into the one effect program that the zone warm-up already compiles
-under the loading screen. **No new shader program exists and nothing compiles at first use.**
+Because they register on import, they are compiled into the effect programs (§6.5) that are asked for after the first
+frame. **Nothing compiles at first use.**
 
 The cost of nine more cases is a longer first compile of that program. Their source is 8.4 KB, and the fragment
 shader grew from 31.8 to 40.6 KB (+28 %). With a cold shader cache on a Mac mini M4 (ANGLE Metal) its background
@@ -495,10 +496,10 @@ primed in is not seen.
 | `inkflick`                      | `mote^1.3 0.12/R INDIGO` (bead)      | `mote→^1 0.18/fly INDIGO`                                                | `inkblot@aim 0.6/600 INDIGO` · `×3 mote 0.08/400 INDIGO g8`          |
 | `inkflick:a` (Spatter)          | as `inkflick`                        | ×3 at -10°, 0°, 10°, 0.12                                                | `inkblot@aim 0.6` at -10° and 10°                                    |
 | `inkflick:b` (Wet Spot)         | as `inkflick`                        | as `inkflick`                                                            | `inkblot@aim 0.7/2000 INDIGO alpha 0.6` · `×3 mote`                  |
-| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 ASH` · `+70` the same turned 70°                     | `hit: strike^1.1 0.08/400 ASH`                                       |
+| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 RED` · `+70` the same turned 70° (the two slashes of the cut) | `hit: strike^1.1 0.08/400 ASH`; the correction: §4.10             |
 | `nibstroke:a` (Cross-Hatch)     | as `nibstroke`                       | as `nibstroke`                                                           | `hit: asterisk^1.1 0.3/500 RED`                                      |
-| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 ASH` ×2                                              | as `nibstroke`                                                       |
-| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `burst@aim^1 0.6/180 RED` · `hit: ×3 spark 0.1/300 FLAME`            |
+| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 RED` ×2                                              | as `nibstroke`                                                       |
+| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `inkblot@aim 0.6/600 RED` · `×3 mote RED` · `hit: ×3 spark 0.1/300 FLAME` |
 | `rubric:b` (Red Spill)          | as `rubric`                          | as `rubric`                                                              | `inkblot@aim 0.9/700 RED` · `×4 mote RED`                            |
 | `strikethrough`                 | `strike^1.6~ 0.6 INDIGO` (the pen)   | `strike→ 0.35 L9/700 INDIGO`                                             | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
 | `strikethrough:a` (Second Pass) | as `strikethrough`                   | as `strikethrough` · `+250 strike→ 0.3 L9/600 INDIGO` (0.5 m across)     | as `strikethrough`                                                   |
@@ -517,13 +518,18 @@ primed in is not seen.
 | `transpose`                     | —                                    | `loop→ 0.4 Ld RED` · `streak^1 0.2/250` and `caret^2.2 0.3/700 RED` at both ends | —                                                            |
 | `circle`                        | `caret@aim^2 0.2/R RED`              | `loop@aim R/held 9 s RED`                                                | —                                                                    |
 | `circle:a` (Ring Twice)         | as `circle`                          | as `circle` · `+150 loop@aim 5/held 9 s RED`                             | —                                                                    |
-| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`                                        |
-| `read_aloud`                    | own: the Words swell (×1.2, alpha 1) | `ripple@self 6/450 INDIGO` · own: each Word bursts at its Blast with ×3 `spark` of its ink | —                                                  |
-| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R ASH`              | `×4 bit 0.1/500 ASH` (shavings)                                          | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
-| `first_draft`                   | `scrawl@self 2.2/R ASH`              | `shock@self 2.5/400 ASH` · `×10 bit 0.12/700 ASH`                        | —                                                                    |
+| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`; copies and pulls: §4.10               |
+| `read_aloud`                    | own: the Words swell (alpha 1)       | `ripple@self 6/450 INDIGO` · `sheet@self^1 0.8/500 WHITE` · own: each Word bursts at its Blast with ×3 `spark` of its ink | a Word that mends: §4.10 |
+| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R GRAPHITE`         | `dashring@self 1.6/800 BLUEPRINT` · `×4 bit 0.1/500 GRAPHITE` (shavings) | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
+| `first_draft`                   | `scrawl@self 2.2/R GRAPHITE`         | `dashring@self 2.5/900 BLUEPRINT` · `×10 bit 0.12/700 GRAPHITE`          | —                                                                    |
 | `palimpsest`                    | `word@self 2.0/R ASH alpha 0.3`      | own: the Words, read twice · others: `word` ×3 on a ring of 2 m, 0.7/600 | `+600 shock@self R/400 INDIGO` · light · `+1100 shock@self R/400 RED` |
 | `palimpsest:a` (Overwritten)    | as `palimpsest`                      | as `palimpsest`                                                          | the shocks `FROST` · `hit: hex 0.6/1200 FROST`                       |
 | `redpen`                        | `strike^1.2~ 0.4/R RED` (the pen)    | `ring@self~ 1.0/held 8 s RED alpha 0.6` · `chain:` as `redline`, held 8 s | —                                                                   |
+| `hand_back`                     | `dots→ 0.1 L7/R RED`                 | `strike→ 0.2 L7/600 RED`                                                 | `burst@aim 0.6/200 RED`; the stamp: §4.10                            |
+| `form_up`                       | `dots→ 0.08 L6/R BLUEPRINT`          | `laser→ 0.12 L10/300 BLUEPRINT`                                          | the formation: §4.10                                                 |
+| `rub_out`                       | —                                    | `×5 bit 0.1/600 GRAPHITE`                                                | the eraser: §4.10                                                    |
+| `word_mending`                  | `mark@aim 0.6/R GREEN`               | `ripple@aim 2.4/500 GREEN`                                               | the Word: §4.10                                                      |
+| `stet_other`                    | `dots→ 0.1 L1.4/R GREEN`             | `ring@self~ 1.0/500 GREEN grow -0.4` · `×4 bit 0.1/500 WHITE`            | the shielded: §4.10                                                  |
 
 The sketch soldiers draw `×4 bit ASH` shavings on PetSummoned and `×3 bit ASH` on PetFell.
 
@@ -819,7 +825,7 @@ The blow of a clip is at its middle: the wind-up plays up to there, however long
 
 `apps/web/src/features/mmo/branch-fx.ts` (`BranchFx`) draws what lasts or has a number in it, from the owner message, event 50 `Placed`, casts
 and blasts ([mmo.md](../specs/mmo.md) §15.14). It keys on the content's params (`cash`, `wave`, `pickUp`, `free`, ...), never on a skill's
-number. The seven shapes are in `branch-glyphs.ts` and part of the one effect program.
+number. The seven shapes are in `branch-glyphs.ts`, on the effect page `warden` (§6.5).
 
 **Each branch has a shape, so colour is never needed:** boards and bricks are the Wall, ruled lines and tally strokes the Ledger, tongues of flame the Oath.
 The icons follow the same rule.
@@ -844,6 +850,52 @@ The icons follow the same rule.
 - **Kept:** 128 lines (the farthest that is not the hero's goes first), 8 barriers of others, 12 waves; drawn to 48 m. All arrays are made once and nothing is
   allocated per frame. The HUD list is a new array only when a number in it changes.
 - `pnpm e2e warden-fx` plays all of it on the real server and films it.
+
+### 4.10 The Glossator's branches
+
+`apps/web/src/features/mmo/gloss-fx.ts` hands what the zone knows to one file a branch (`gloss-red.ts`,
+`gloss-guard.ts`, `gloss-blank.ts`, the shared pieces in `gloss-kit.ts`); the shapes are in `gloss-glyphs.ts`, on the
+effect page `glossator` (§6.5), the HUD list of corrections in `gloss-ui.tsx`, icons in `gloss-icons.ts`, sounds in
+`gloss-sounds.ts`. As §4.9, it keys on the content's params and skill keys.
+
+**Each branch has shapes and a colour family of its own:** round signs and heavy strokes in bright red (Red-Pen), ruled
+lines, drafting brackets and an eraser in graphite and blueprint blue (Sketch-Guard), torn paper with handwriting in
+green-ochre (Blank Page).
+
+| What | Drawn as |
+| --- | --- |
+| Corrections on a foe (own) | `corrections` beside its head, on the side away from the hero: three round slots in a fixed order, **cut** (two slanted slashes), **red** (a solid drop), **ring** (a hollow circle with an overshooting end). Held: a solid red disc, the sign in paper white. Missing: a dashed graphite rim with the sign faint inside. Not Debt: that is strokes in fives on a square slip. |
+| All three | a paper plate behind and a pulsing red loop round the row, a flash on the foe, a two-bell sound, and the Strikethrough slot glows while its ink suffices |
+| A new correction | its slot pops; `corstamp`, the sign alone, lands on the foe, larger after Hand It Back |
+| About to lapse; lapsed | the row shakes and flickers; crumbs and a falling note |
+| A finisher | `redverdict`: as many heavy red strokes as corrections spent, drawn one after another, with three also a grade circle, a ring and a shake; the multiplier rises ("×2.6") |
+| The Red Pen's last strikes | `redverdict`'s cross in a circle at each Blast; several on one foe stand beside each other |
+| Redline's copy and pull | red bars from the foe to the one that gained, or from the one that lost to the target |
+| The Blotch (event 50) | `redpool`: a wet red puddle with the drop in it. Own: a bright edge; a stranger's: pale; an enemy's: heavy and dark with tape. It dries in cells in its last second. |
+| Corrections on you | the mark reversed (a dark plate with a point down) beside the **writer**, and `#marks` under the own frame: the three signs and the writer's name |
+| Own soldiers | `soldierfoot`, four blue drafting corners under each |
+| Wall | `ruleline`, a ruled line with ticks through the swordsmen and past them; it flashes as they snap to |
+| Volley | `volleymark`, a bracket with three arrows over each own archer; all flash as they fire, with one twang |
+| Which soldier Rub Out takes | `erasetag` over the weakest own soldier, once one is under half its life and Rub Out is on the bar |
+| Rub Out | `rubbed`, an eraser sweeping over the spot, graphite crumbs and a pool; with Share the Ink, over the soldier that went, with blue strokes to the others |
+| Ink held by soldiers | the right end of the Wet Ink bar is hatched blue by what the standing soldiers took from the maximum |
+| Wet Ink drying | the bar's fill turns pale and broken; a Blank Page also gets a dotted line to its oldest Word, which grows |
+| A Word that mends | `pageword`: a small torn patch with handwriting, and a double ring **at the radius that mends**. Another of the party: the same, quieter; a stranger's: thin and pale; any Word of an enemy's: a red broken ring with crosses. |
+| It is read | a ring, and green crosses and bars rising from every one of the party standing in it |
+| Stand By You | `stetring` under the shielded one: four stet dots close in, then a ringed barrier for its time |
+
+What the client has to guess:
+
+- **Whom Stand By You shields:** no event says it. The client takes the one with the least life of the caster and its party
+  in reach, as the sim does, from the life it last saw. A stranger's stet marks nobody.
+- **Corrections** are told to their writer and to who wears them. Nobody else sees them.
+- **Formations** are told to their owner only: another hero's Form Up is a ruled line that flashes once through its swordsmen.
+- **Which soldier is weakest** is worked out from the drawn life share, a swordsman counting 1.4 of an archer.
+- **Other heroes' Words** are kept from their casts, without Palimpsest's and without a hidden fork of somebody out of view.
+
+- **Kept:** 8 stamps, 12 verdicts, 32 puddles, 32 Words of others, 4 stet rings, 24 own and 48 other soldiers. All records
+  are made once; a frame or an event allocates nothing but a rising number and the HUD list when it changes.
+- `pnpm e2e glossator-fx` plays it on the real server with the level 60 builds and films it.
 
 ## 5. Resource on screen
 
@@ -934,6 +986,49 @@ Run `pnpm perf:bench` (Mac mini M4, headed Chrome, Graphics Low and Auto), base 
 
 These figures must not regress: frame time p95, long frames and allocations per frame. Allocations per frame must stay
 at 0. Write the result in `docs/performance.md`, with machine and method, as the repository asks.
+
+### 6.5 Effect pages: where a new shape goes
+
+The effect pass is a few programs, not one. Each draws the shapes of the page `core` and of one other **page**, and all
+are asked for together, so they link side by side. ANGLE D3D11 (Chrome and Edge on Windows) takes much longer than in
+proportion for a longer switch: on a Radeon 780M one program of 76 shapes linked in 9 s, five of 21 to 39 shapes in 2 s
+([performance](../performance.md#the-effect-pass-in-pages-2026-12-04)). Phones and tablets, which compile fast and have
+little GPU memory, keep one program with every shape.
+
+| Page       | Shapes | What is on it                                                                     |
+| ---------- | ------ | --------------------------------------------------------------------------------- |
+| `core`     | 19     | in every program: particles, hit stamps, the plain strike, the rank rings         |
+| `signs`    | 20     | **full**: the skill glyphs of §2, telegraphs among them, and the other pen glyphs |
+| `reference`| 16     | the rest of the vendored shapes, the quest mark, drop beams, opening seams        |
+| `monsters` | 12     | the Warden boss and beast shapes, quills                                          |
+| `glossator`| 11     | the Glossator's branches                                                          |
+| `warden`   | 7      | the Warden class's branches                                                       |
+| `tamer`    | 2      | tether lines                                                                      |
+
+**A new shape**
+
+1. Name its page as the third argument: `registerFx('id', glsl`...`, 'strider')`. Add the id to the file's exported list
+   as before (`FxType` in `pencil-fx.ts`).
+2. **A class's branch shapes go on the page named after the class**: `warden`, `glossator` and `tamer` are there;
+   `emberwright`, `strider` and `cyborg` start theirs. A new page needs nothing but its name. A monster's or boss's shape goes on `monsters`. A shape
+   that is neither goes on `reference`.
+3. **A page holds at most 20 shapes, `core` too, and there are at most 12 pages besides it.** `pnpm check` (the
+   `shaders` step) refuses more, and a shape with no page. A full class page: start `<class>-2`.
+4. **Keep off `core`** unless every fight draws the shape whatever the classes: it is compiled into every program.
+5. A shape may call a helper of any shape registered before it: every program's source holds every shape's function, and
+   the compiler drops those its switch does not call.
+
+**How they draw.** The quads are drawn in their order, as before, in runs: a draw goes on while one program holds every
+shape of it. With one page's shapes in view beside `core` that is one draw. In the Warden's effect flow (2,974 frames
+logged, on these pages) a frame took 1 draw at the median, 5 at the 95th percentile and 20 at the most; a draw more is
+about 3 µs of the page's time. Shapes that always come together belong on one page.
+
+**Before a page links** its quads are left out, as every effect was while the one program compiled; `core` shapes are
+drawn by whichever program is linked first. On ANGLE D3D11 a program's first draw compiles again for the GPU (up to
+0.2 s for a full page), so each is drawn once off screen in the frame it is found linked (`renderer.js` `warmEffect`).
+
+**What a page costs** on that machine, cold: about 2 s of one core for a full one, 0.7 s for a page of two (it holds
+`core` too). They compile side by side, so the wait is the largest page's, while the cores last.
 
 ## 7. Build plan for step 3
 

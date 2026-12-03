@@ -633,14 +633,14 @@ const nibWind: Phase = {
     more(upright('strike', 'self', 0.06, UNTIL_RELEASE, 1.1, ASH), { side, tall: 5, rot: side * 3 }),
   ),
 };
-const nibArcs = (size: number, life: number): Stamp[] => [
-  flat('slash', 'self', size, life, ASH),
-  more(flat('slash', 'self', size, life, ASH), { t: 70, turn: 70 * DEG }),
+// Two slashes, the Red-Pen's cut sign: red ink on the blade's stroke.
+const nibArcs = (size: number, life: number, color: Vec3 = ASH): Stamp[] => [
+  flat('slash', 'self', size, life, color),
+  more(flat('slash', 'self', size, life, color), { t: 70, turn: 70 * DEG }),
 ];
 const nibHit: Phase = { stamps: [upright('strike', 'self', 0.08, 0.4, 1.1, ASH)] };
 const redBead: Phase = { stamps: [upright('mote', 'self', 0.12, UNTIL_RELEASE, 1.3, RED)] };
 const redStreak = more(upright('streak', 'self', 0.18, 0, 1, RED), { fly: true });
-const redBurst = upright('burst', 'aim', 0.6, 0.18, 1, RED);
 const penWind: Phase = { stamps: [more(worn('strike', 0.6, UNTIL_RELEASE, 1.6, INDIGO), { tall: 0.2 })] };
 const struckLine = line('strike', 9, 0.35, 0.7, INDIGO);
 /** The Blot a finisher with 80 ink leaves: the sim's own blast, a moment after the strike. */
@@ -698,10 +698,18 @@ const circled = (rings: Stamp[]): SkillFxRecipe => ({
 const circleRing = held(flat('loop', 'aim', radii(1), 9, RED));
 /** One jump of a red line, for Redline and the free ones of The Red Pen. */
 const redJump: Chain = { shape: 'strike', size: 0.06, life: 0.25, color: RED };
-const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, ASH)] };
+// The Sketch-Guard: graphite and blueprint blue (gloss-guard.ts draws the soldiers' own marks).
+const BLUEPRINT: Vec3 = [0.29, 0.455, 0.68];
+const GRAPHITE: Vec3 = [0.36, 0.34, 0.33];
+// The Blank Page: green-ochre ink on paper white (gloss-kit.ts's PAGE_GREEN is the same ink for the Words).
+const GREEN: Vec3 = [0.42, 0.5, 0.17];
+const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, GRAPHITE)] };
 const draft: SkillFxRecipe = {
   wind: sketchWind,
-  release: { stamps: [], scatter: scatter('bit', 'self', 4, ASH, 0.8, 1.4, 1.2, 3, 0.1, 0.5) },
+  release: {
+    stamps: [flat('dashring', 'self', 1.6, 0.8, BLUEPRINT)],
+    scatter: scatter('bit', 'self', 4, GRAPHITE, 0.8, 1.4, 1.2, 3, 0.1, 0.5),
+  },
   falls: { stamps: [blotted(0.9, 1.2)], from: 100, to: 700 },
 };
 /** Palimpsest's two readings come 600 and 1100 ms after the release. */
@@ -1488,17 +1496,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     release: { stamps: [bead] },
     impact: { stamps: [more(blotted(0.7, 2), { alpha: 0.6 })], scatter: drops(3, INDIGO) },
   },
-  nibstroke: { wind: nibWind, release: { stamps: nibArcs(1.7, 0.2) }, onHit: nibHit },
+  nibstroke: { wind: nibWind, release: { stamps: nibArcs(1.7, 0.2, RED) }, onHit: nibHit },
   'nibstroke:a': {
     wind: nibWind,
-    release: { stamps: nibArcs(1.7, 0.2) },
+    release: { stamps: nibArcs(1.7, 0.2, RED) },
     onHit: { stamps: [upright('asterisk', 'self', 0.3, 0.5, 1.1, RED)] },
   },
-  'nibstroke:b': { wind: nibWind, release: { stamps: nibArcs(2.6, 0.24) }, onHit: nibHit },
+  'nibstroke:b': { wind: nibWind, release: { stamps: nibArcs(2.6, 0.24, RED) }, onHit: nibHit },
   rubric: {
     wind: redBead,
     release: { stamps: [redStreak] },
-    impact: { stamps: [redBurst] },
+    // The red drop, where it lands.
+    impact: { stamps: [blotted(0.6, 0.6, RED)], scatter: drops(3, RED) },
     onHit: { stamps: [], scatter: scatter('spark', 'self', 3, FLAME, 0.3, 1.8, 1.4, 3, 0.1, 0.3) },
   },
   // Red Spill.
@@ -1520,6 +1529,21 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     { stamps: [flat('ripple', 'self', 0.6, 0.3, INDIGO)], from: 400, to: 5400, every: 500 },
   ),
   write_word: written(0.9, []),
+  // A mending Word: a pen mark at the aim and a ripple where it is written. The Word itself is gloss-blank.ts's (the
+  // others') or resource-fx.ts's (the hero's), so no held word is drawn here.
+  word_mending: {
+    wind: { stamps: [flat('mark', 'aim', 0.6, UNTIL_RELEASE, GREEN)] },
+    release: { stamps: [flat('ripple', 'aim', 2.4, 0.5, GREEN)] },
+  },
+  // Stand By You: the dots close in on the figure as it is wound up, and at the release a ring and paper bits. The
+  // ring that holds is gloss-blank.ts's stetring.
+  stet_other: {
+    wind: { stamps: [line('dots', 1.4, 0.1, UNTIL_RELEASE, GREEN)] },
+    release: {
+      stamps: [more(under('ring', 1, 0.5, GREEN), { grow: -0.4 })],
+      scatter: scatter('bit', 'self', 4, WHITE, 0.6, 2.6, 0.2, 0, 0.1, 0.5),
+    },
+  },
   // Bold Type.
   'write_word:a': written(1.3, []),
   // Living Word: the tripwire is drawn as it is written.
@@ -1537,6 +1561,12 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   circle: circled([circleRing]),
   // Ring Twice: the second ring is at the fork's radius.
   'circle:a': circled([circleRing, more(held(flat('loop', 'aim', 5, 9, RED)), { t: 150 })]),
+  // Hand It Back: a red stroke along the dash, and the stamp where it ends.
+  hand_back: {
+    wind: { stamps: [line('dots', 7, 0.1, UNTIL_RELEASE, RED)] },
+    release: { stamps: [line('strike', 7, 0.2, 0.6, RED)] },
+    impact: { stamps: [flat('burst', 'aim', 0.6, 0.2, RED)] },
+  },
   redline: {
     wind: { stamps: [upright('caret', 'aim', 0.2, UNTIL_RELEASE, 2.2, RED)] },
     release: { stamps: [flat('underline', 'aim', 0.8, 0.5, RED)] },
@@ -1544,15 +1574,26 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     onHit: { stamps: [upright('caret', 'self', 0.25, 0.7, 2.2, RED)] },
   },
   // The Words themselves flare and burst (resource-fx.ts).
-  read_aloud: { release: { stamps: [flat('ripple', 'self', 6, 0.45, INDIGO)] } },
+  read_aloud: {
+    release: { stamps: [flat('ripple', 'self', 6, 0.45, INDIGO), upright('sheet', 'self', 0.8, 0.5, 1, WHITE)] },
+  },
   draft_sword: draft,
   draft_archer: draft,
   first_draft: {
-    wind: { stamps: [flat('scrawl', 'self', 2.2, UNTIL_RELEASE, ASH)] },
+    wind: { stamps: [flat('scrawl', 'self', 2.2, UNTIL_RELEASE, GRAPHITE)] },
     release: {
-      stamps: [flat('shock', 'self', 2.5, 0.4, ASH)],
-      scatter: scatter('bit', 'self', 10, ASH, 2, 2, 1.6, 3, 0.12, 0.7),
+      stamps: [flat('dashring', 'self', 2.5, 0.9, BLUEPRINT)],
+      scatter: scatter('bit', 'self', 10, GRAPHITE, 2, 2, 1.6, 3, 0.12, 0.7),
     },
+  },
+  // Form Up: a blueprint ruled line flashes ahead, where the Wall is ruled.
+  form_up: {
+    wind: { stamps: [line('dots', 6, 0.08, UNTIL_RELEASE, BLUEPRINT)] },
+    release: { stamps: [line('laser', 10, 0.12, 0.3, BLUEPRINT)] },
+  },
+  // Rub Out: the eraser's crumbs at the caster, and no shock (the sweep is gloss-guard.ts's).
+  rub_out: {
+    release: { stamps: [], scatter: scatter('bit', 'self', 5, GRAPHITE, 0.6, 1.4, 1.2, 3, 0.1, 0.6) },
   },
   palimpsest: palimpsest(INDIGO, RED),
   // Overwritten.
