@@ -64,6 +64,8 @@ export const en = {
   'hud.gold': 'Gold',
   'hud.health': 'Health',
   'hud.mana': 'Mana',
+  'hud.openings': 'Openings you can strike now',
+  'hud.shotLoaded': 'A Steady shot is loaded',
   'hud.resource.pool': '{name}: skills spend it',
   'hud.resource.fill': '{name}: casts build it, some skills spend it',
   'hud.resource.near': '{name} is nearly full: {status} at the top',
