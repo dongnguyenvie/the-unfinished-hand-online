@@ -157,7 +157,73 @@ alternating order, base → branch:
 (longest stand 85 ms, 27 over 60 ms, leap 0.17), `far-30-busy` (longest frame 35 ms, no stand) and `far-gate` (eight
 gates, the hero runs on after 48 to 216 ms, leap 0.14). The table above is from before the rebase, on `3797f6f5`; the other scenes did not run again.
 
+## Figures as meshes: lines as hulls (issue 338, 2026-12-03)
+
+The figures' lines drawn as hulls in the figure's own render pass (`baked/direct.ts`,
+[decisions](decisions.md#the-figures-lines-are-hulls-in-their-own-draw-issue-338-2026-12-03)) instead of the outline's
+six screen-space passes (section below). The owner's goal: at Graphics Low the meshes no heavier than raymarched
+anywhere, at High no more than about 5 % heavier.
+
+**Machine:** Apple M4 (Mac mini), Chrome 158 headed, ANGLE Metal, no other bench running. **Method:** `node
+apps/web/tools/creature-bench.mjs --phase=cost --graphics=low|high --n=1,10,40 --motion=run,stand --rounds=3 [--phone]`,
+the same crowd, sizes and switch as below, the median of 3 rounds. Two numbers a case:
+
+- **entity:** the entity pass's GPU ms from fence timers, 60 paced frames (what the section below gives).
+- **frame:** ms a whole frame, 120 frames back to back, synced: the GPU's throughput for everything in the frame.
+
+At phone size the entity pass's fence time is larger than the whole frame's, so there it also counts what a paced,
+idle GPU pays to start (a lower clock, each draw's setup). Both are given; neither is a phone.
+
+**The crowd now has its heroes.** In the section below every fourth figure of the crowd was meant to be a hero, but they
+were made with `grow` 0 and the entity pass skips a figure under 0.01: no hero was drawn on either path. They are drawn
+now (`grow` 1), so the numbers here are not comparable with those below cell for cell.
+
+### Entity pass, GPU ms (raymarched → meshes)
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run              | 10 stand            | 40 run              | 40 stand            |
+| -------- | ------- | ----------- | ----------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| Low      | desktop | 0.94 → 0.82 | 0.84 → 0.81 | 1.64 → 1.47 (−11 %) | 1.57 → 1.46 (−7 %)  | 1.80 → 1.82 (+1 %)  | 1.78 → 1.83 (+3 %)  |
+| Low      | phone   | 0.78 → 0.82 | 0.71 → 0.72 | 1.20 → 1.54 (+28 %) | 1.27 → 1.40 (+10 %) | 1.37 → 1.69 (+23 %) | 1.35 → 1.70 (+26 %) |
+| High     | desktop | 0.84 → 0.78 | 0.73 → 0.68 | 1.43 → 1.23 (−14 %) | 1.34 → 1.26 (−5 %)  | 1.59 → 1.60 (+1 %)  | 1.61 → 1.57 (−2 %)  |
+| High     | phone   | 1.00 → 1.01 | 0.82 → 0.85 | 1.69 → 1.65 (−2 %)  | 1.71 → 1.59 (−7 %)  | 1.86 → 1.98 (+6 %)  | 1.76 → 1.86 (+6 %)  |
+
+### Whole frame, ms (raymarched → meshes)
+
+| Graphics | Size    | 1 run       | 1 stand     | 10 run             | 10 stand           | 40 run              | 40 stand            |
+| -------- | ------- | ----------- | ----------- | ------------------ | ------------------ | ------------------- | ------------------- |
+| Low      | desktop | 3.29 → 3.29 | 3.29 → 3.27 | 3.78 → 3.56 (−6 %) | 3.81 → 3.53 (−7 %) | 4.09 → 3.69 (−10 %) | 4.07 → 3.71 (−9 %)  |
+| Low      | phone   | 1.02 → 0.99 | 0.99 → 0.98 | 1.20 → 1.10 (−8 %) | 1.21 → 1.12 (−7 %) | 1.29 → 1.26 (−3 %)  | 1.30 → 1.25 (−4 %)  |
+| High     | desktop | 7.11 → 6.99 | 6.99 → 7.03 | 7.75 → 7.42 (−4 %) | 7.76 → 7.48 (−4 %) | 8.17 → 7.91 (−3 %)  | 8.23 → 7.94 (−3 %)  |
+| High     | phone   | 2.02 → 1.91 | 1.92 → 1.91 | 2.36 → 2.07 (−12 %) | 2.40 → 2.14 (−11 %) | 2.61 → 2.29 (−12 %) | 2.53 → 2.22 (−12 %) |
+
+**Against the goal.** By the whole frame, the meshes are no heavier than raymarched in any case, at Low and at High. By
+the entity pass's fence time: Low desktop is within 3 % (the 40 cases are 0.02 and 0.05 ms, inside a round's spread),
+High desktop within 1 %, High phone within 6 %, and **Low phone misses: +10 to +28 % with 10 and 40 figures** (0.13 to
+0.34 ms). A run before the clean-up gave the same picture (Low phone +10 to +30 % by the fence, −3 to −7 % by the frame;
+one High desktop case at +16 % that this run, repeated, puts at +1 %).
+
+The old outline in the run before the clean-up (same crowd, with heroes), for scale (entity, raymarched → outline): Low desktop +17 % at 10, +62 % at 40; Low
+phone +45 to +56 %; High desktop +18 to +88 %; High phone +28 to +69 %. Whole frame: up to +16 % at 40.
+
+**Where Low phone's extra goes** (fence ms, 10 and 40 figures, by turning parts off with bench knobs since removed):
+
+- **No hulls at all** (the bodies only): still +5 to +20 % over raymarched. The rest of the gap is the mesh draws
+  themselves in a paced frame (three programs a pass, a draw a level of detail and a part set), not the lines.
+- **No depth prepass:** no gain.
+- **One unscissored depth clear of the whole atlas** in place of a scissored clear a cell: slower (phone frame 1.38
+  against 1.21 ms). Dropped.
+
+### Not measured
+
+- **A real phone or a Radeon 780M.** The phone size here is this Mac's GPU on a phone's pixels. The fence number and the
+  frame number disagree at that size; only a real tiled phone GPU can say which is nearer.
+- **The JS of a frame and the cold start** were not run again: the change only moves GL calls within the same passes
+  (no new uploads, no allocation a frame), and the outline's programs are gone from the warm-up.
+
 ## Figures as meshes: cost (issue 338, 2026-12-03)
+
+> **Replaced** by the lines as hulls (section above). This is the outline of #383, measured on a crowd without its
+> heroes (see above).
 
 The figures' production switch ([decisions](decisions.md#the-figures-as-meshes-are-one-production-switch-off-by-default-issue-338-2026-12-03)),
 raymarched against meshes. **Machine:** Apple M4, Chrome 158 headed, ANGLE Metal. Another worker's game server

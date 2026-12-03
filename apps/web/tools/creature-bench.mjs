@@ -13,6 +13,8 @@
 //   --phase=cold --path=ray|mesh   that path's cold start for the mix and the hero (with --salt): to linked, the first
 //                   draws, the longest frame while it loads (the mesh path is the switch's, files to first draw)
 //   --phase=meshonly   the figure drawn only as meshes (src/dev/mesh-only.ts): its states and screenshots (--shots=<dir>)
+//   --phase=look    the hero, a hog, a blotmastiff and a boss raymarched and as meshes: at play distance over 8 frames of a
+//                   run and close up (--shots=<dir>)
 //   --phone         an 844 x 390 page at a pixel ratio of 3, the internal scale pinned at 0.55
 //   --graphics=high|medium|low   --json=<file>   --angle=<backend>   --browser=chrome|msedge
 /* global document, window -- the callbacks handed to the page run in it */

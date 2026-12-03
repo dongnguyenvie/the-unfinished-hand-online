@@ -462,8 +462,8 @@ export class EntityPass {
       this.uSprite[2] = sprites.atlasH;
       sprites.refresh(this);
     }
-    // brushwild-online: the baked mesh figures drawn through their outline (debug only, ../../../baked/outline.ts) go
-    // into their cells and a scratch target first.
+    // brushwild-online: the baked mesh figures of the cells just refreshed go into the atlas first, lines and all
+    // (../../../baked/direct.ts).
     frame.meshFigures?.prepare?.(gl, frame, applyFrame, target, sprites ?? null);
     target.bind();
     gl.clearColor(0, 0, 0, 0);

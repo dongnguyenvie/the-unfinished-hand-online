@@ -81,7 +81,7 @@ async function main(): Promise<unknown> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // The production switch's path (cost, cold, meshonly): every baked figure (or, `?all=0`, only the test figure drawn
   // only as meshes) loads through PencilViewOptions.meshFigures, as in play.
-  const switched = phase === 'cost' || phase === 'cold' || phase === 'meshonly';
+  const switched = phase === 'cost' || phase === 'cold' || phase === 'meshonly' || phase === 'look';
   let files: Record<string, () => Promise<ArrayBuffer>> = {};
   if (switched) {
     const { figureFiles } = await import('../features/mmo/mesh-figures');
@@ -148,6 +148,7 @@ async function main(): Promise<unknown> {
   if (phase === 'cost') return cost(view, ids, crowd, sync);
   if (phase === 'cold') return cold(view, ids, crowd, sync);
   if (phase === 'meshonly') return meshOnly(view, sync);
+  if (phase === 'look') return look(view, ids);
   const { useMeshFigures } = await import('../features/debug/mesh-figures');
 
   if (phase === 'link') {
@@ -295,7 +296,8 @@ function costCrowd(mod: any, view: any, n: number): any[] {
     ];
     e.seed = ((i * 0.6180339) % 1) + 0.01;
     if (hero) {
-      e.grow = 0;
+      // A figure under grow 0.01 is not drawn (pencil-view.ts): #383's crowd left its heroes out so.
+      e.grow = 1;
       e.hairStyle = i % 8;
       e.cloak = i % 5;
       e.extra = i % 3;
@@ -500,6 +502,92 @@ async function cold(view: any, ids: string[], _crowd: unknown, sync: () => void)
     states: view.meshFiguresInfo?.states,
     shaderBytes: { ...sizes_ },
   };
+}
+
+/**
+ * The look of the hero, a hog, a blotmastiff and a boss raymarched (`ray`), and as meshes (`mesh`): at play distance over 8 frames of a run (`play-<path>-<f>`) and close
+ * up, one figure at a time (`close-<id>-<path>`).
+ */
+async function look(view: any, ids: string[]): Promise<unknown> {
+  const mod: any = await import('@repo/renderer-three/pencil');
+  const cast = [
+    { id: 'humanoid', rank: 0 },
+    { id: 'bristlehog', rank: 0 },
+    { id: 'blotmastiff', rank: 0 },
+    { id: 'colossus', rank: 2 },
+  ];
+  const entities = cast.map((c, i) => {
+    const e = c.id === 'humanoid' ? mod.makeEntity('player', 'humanoid') : mod.makeEntity('monster', c.id);
+    e.colors = [
+      mod.pencilOf(mod.TUNICS[(i + 1) % mod.TUNICS.length]),
+      mod.pencilOf(mod.TUNICS[(i + 4) % mod.TUNICS.length]),
+      mod.pencilOf(mod.HAIRS[i % mod.HAIRS.length]),
+    ];
+    e.seed = ((i * 0.6180339) % 1) + 0.01;
+    if (c.id === 'humanoid') {
+      e.grow = 1;
+      e.hairStyle = 2;
+      e.cloak = 1;
+      e.extra = 1;
+    } else {
+      e.rank = c.rank;
+      e.scale = c.rank === 2 ? 1.55 : 1;
+    }
+    e.x = 3.5 + i * 1.7;
+    e.z = 6.5;
+    e.y = view.world.surface(e.x, e.z);
+    e.yaw = 0.9;
+    e.move = 2;
+    return e;
+  });
+  const mid = entities[1];
+  const s: any = { entities, player: mid, target: null, hour: 12, time: 0, hurt: 0, fade: 1, paused: false };
+  view.fill(mid.x + 0.85, mid.z);
+  view.snap(mid.x + 0.85, mid.y, mid.z);
+  const set = await switchOn(view, [...ids, 'humanoid'], s);
+  const gl = view.renderer.gl as WebGL2RenderingContext;
+  const shots: Record<string, string> = {};
+  const use = (p: string): void => {
+    view.frame.meshFigures = p === 'ray' ? null : set;
+    for (const c of cast) view.sprites.dropArchetype(c.id);
+  };
+  const render = (): void => {
+    s.time += 1 / 60;
+    for (const e of entities) e.walk += (1 / 60) * 5.5;
+    view.render(s, 1 / 60);
+  };
+  const cam = view.camera;
+  const play = cam.goal.distance;
+  for (const p of ['ray', 'mesh']) {
+    use(p);
+    cam.goal.distance = play;
+    s.player = mid;
+    view.snap(mid.x + 0.85, mid.y, mid.z);
+    for (const e of entities) e.walk = 0;
+    s.time = 0;
+    for (let i = 0; i < 30; i++) {
+      render();
+      await nextFrame();
+    }
+    // Drawn and read in one task: the canvas is cleared once the frame is shown.
+    for (let f = 0; f < 8; f++) {
+      render();
+      shots[`play-${p}-${f}`] = (gl.canvas as HTMLCanvasElement).toDataURL('image/png');
+      await nextFrame();
+    }
+    for (const e of entities) {
+      cam.goal.distance = 3.2 * (e.scale ?? 1);
+      s.player = e;
+      view.snap(e.x, e.y - 0.4, e.z);
+      for (let i = 0; i < 20; i++) {
+        render();
+        await nextFrame();
+      }
+      render();
+      shots[`close-${e.archetype ?? e.kind}-${p}`] = (gl.canvas as HTMLCanvasElement).toDataURL('image/png');
+    }
+  }
+  return { phase, shots };
 }
 
 /**

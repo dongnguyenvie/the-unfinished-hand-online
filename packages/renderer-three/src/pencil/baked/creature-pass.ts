@@ -10,9 +10,9 @@
 //   SDF and its surface paint.
 // - Shading: the fragment shader runs `entPose()` and the archetype's own `entSurf` at the posed figure-space point
 //   with the vertex's material, then entities.js's lighting and pencil lays, and its rank's rim, line for line.
-// - Lines: drawn by the outline (outline.ts) from the figure's silhouette and depth steps, as the humanoid's are, with
-//   the contour and the hit tolerance 1 / k further out for an SDF that returns k times its distance (`sdfScale`): the
-//   body half a pixel / k fatter, `k` for the outline. Level of detail and depth: figure-pass.ts's.
+// - Lines: the same mesh pushed out along its smooth normals (direct.ts), as the humanoid's are, with the contour and
+//   the hit tolerance 1 / k further out for an SDF that returns k times its distance (`sdfScale`): the body half a
+//   pixel / k fatter, `k` for the lines' minD. Level of detail and depth: figure-pass.ts's.
 //
 // A frame allocates nothing: the instances go into an array that only grows, uniforms through preallocated arrays.
 import { Program } from '../vendor/gfx/gl.js';
@@ -22,7 +22,7 @@ import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
 import { pruneGlsl } from './glsl-prune';
 import type { MeshFigures } from './figure-pass';
-import { FIG_FLOATS, type OutlinedPass, type OutlineFrame } from './outline';
+import { DIRECT_FS, DIRECT_VS, FIG_FLOATS, directState, type FigureFrame, type LinedPass } from './direct';
 import type { BakedModel, BakedPart } from './model';
 import { partDefines } from './clips';
 import { rigSource, type Rig } from './rig';
@@ -72,14 +72,15 @@ layout(location = 6) in vec4 iLook;
 layout(location = 7) in vec4 iColA;
 layout(location = 8) in vec4 iColB;
 layout(location = 9) in vec4 iColC;
-// Where the outline placed the figure (outline.ts FIG_FLOATS): its offset to the scratch target, its distance D, and
-// its rectangle there.
+// Where the figure is drawn (direct.ts FIG_FLOATS): its offset to the bound target, its distance D, and its rectangle
+// there.
 layout(location = 10) in vec4 iPlace;
 layout(location = 11) in vec4 iRect;
 uniform mat4 uViewProj;
 uniform vec4 uView;
 uniform float uPixel, uFar;
 uniform vec2 uBound;
+${DIRECT_VS}
 out vec3 vWorld, vFig, vNormal;
 ${local ? 'out vec3 vLocal;\nflat out int vPart;' : ''}
 out float vSeam;
@@ -120,13 +121,15 @@ void main() {
   mat2 back = transpose(mat2(c, -s, s, c));
   vec3 world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
   float dist = length(world - uCamPos);
-  // Half a pixel fatter, as the raymarched hit (entities.js: d < 0.5 pix t).
-  p += oFig * 0.5 * uPixel * dist / (scale * scale) / ${k.toFixed(3)};
+  // Half a pixel fatter, as the raymarched hit (entities.js: d < 0.5 pix t); a hull (direct.ts) out to its line.
+  float wLine = lineWidth(uPixel * dist / (scale * scale), iLook.w);
+  p += oFig * hullPush(uPixel * dist / (scale * scale), wLine, p.xy, iLook.x) / ${k.toFixed(3)};
   world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
   dist = length(world - uCamPos);
   vWorld = world;
   vFig = p;
-  vNormal = vec3(back * nFig.xz, nFig.y).xzy;
+  vec3 nOut = uMode > 1.5 ? oFig : nFig;
+  vNormal = vec3(back * nOut.xz, nOut.y).xzy;
   vMat = aInfo.x;
   vSeam = aInfo.y;
   vPosScale = iPosScale; vPose = iPose; vLook = iLook; vColA = iColA; vColB = iColB; vColC = iColC;
@@ -138,10 +141,10 @@ void main() {
   float across = 2.0 * (bR * bD / sqrt(bD * bD - bR * bR) * 1.0824 * 1.03 + 0.02) / (bD * uPixel) + 2.0;
   vLod = clamp((across - 40.0) / 80.0, 0.0, 1.0);
   gl_Position = uViewProj * vec4(world, 1.0);
-  // From the entity target (uView.xy) to the scratch target (uView.zw), moved by the figure's offset.
+  // From the entity target (uView.xy) to the bound target (uView.zw), moved by the figure's offset.
   gl_Position.xy = gl_Position.xy * (uView.xy / uView.zw) + gl_Position.w * ((uView.xy + 2.0 * iPlace.xy) / uView.zw - 1.0);
   float depth = dist + vSeam * ${SEAM_BIAS.toFixed(3)} * scale;
-  gl_Position.z = (clamp(depth / uFar, 0.0, 0.9999) * 2.0 - 1.0) * gl_Position.w;
+  gl_Position.z = (clamp(hullDepth(depth, iPlace.z, uBound.y * scale, wLine * scale), 0.0, 0.9999) * 2.0 - 1.0) * gl_Position.w;
 }
 `;
   const fs = glsl`
@@ -160,6 +163,7 @@ uniform vec2 uBound;
 #include <frame>
 #include <pencil>
 #include <lighting>
+${DIRECT_FS}
 
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
@@ -167,7 +171,8 @@ float eMove, eExtra, eSpare;
 ${fsBody}
 
 void main() {
-  // Nothing past the figure's rectangle of the scratch target, nor past the sphere the raymarched figure marches in
+  vec2 hullC = hullFacing(vWorld, vNormal);
+  // Nothing past the figure's rectangle (its cell), nor past the sphere the raymarched figure marches in
   // (figure-pass.ts).
   if (any(lessThan(gl_FragCoord.xy, vRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, vRect.zw))) discard;
   vec3 fromC = vFig - vec3(0.0, uBound.x, 0.0);
@@ -185,6 +190,10 @@ void main() {
   vec3 ink = hover ? P_VERMILION * 0.85 : INK_DARK;
   // A ranked monster keeps its own ink, hovered or targeted too (entities.js).
   if (rank > 0.5) ink = mix(boss ? rankPencil * 0.8 : rankPencil * 0.62, ink, hover ? 0.5 : 0.0);
+  if (uMode > 1.5) {
+    hullInk(hullC, vWorld, vFig, vPosScale.w, vLook, vD, ink, ${k.toFixed(3)}, oColor, oAux);
+    return;
+  }
   float dist = length(vWorld - uCamPos);
   ePose = vec4(vPose.yzw, vColA.w); eLook = vLook;
   eColA = vColA.rgb; eColB = vColB.rgb; eColC = vColC.rgb;
@@ -210,7 +219,7 @@ void main() {
   vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
   vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(eLook.x * 7.3, eLook.x * 3.1) + boil;
   vec2 lod = pencilLod(sheet);
-  // Plain paper, as a sprite cell (the outline puts a live figure's grain back).
+  // Plain paper, as a sprite cell (bodyOut puts a live figure's grain back).
   vec3 page = PAPER;
   float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, eLook.x), step(0.02, cover), s.solid);
   vec3 col = layOn(page, pig, m1);
@@ -226,8 +235,7 @@ void main() {
   float marks = smoothstep(0.25, 0.5, s.ink) * 0.85;
   col = inkOn(col, ink, marks);
   oColor = vec4(col, 1.0);
-  // The outline's aux (figure-pass.ts): the depth from the figure's centre, the marks, entities.js's pe.
-  oAux = vec4(dist - vD, marks * 0.5, vFig.xy);
+  bodyOut(dist, vD, vLook.w, marks, oColor, oAux);
 }
 `;
   return { vs, fs };
@@ -288,7 +296,7 @@ export function rigCovers(rig: Rig, archetype: string, extra: number): boolean {
   return rig.archetype === 'drop' ? extra === rig.extra : (extra & 3) === 0;
 }
 
-export class CreatureFigurePass implements MeshFigures, OutlinedPass {
+export class CreatureFigurePass implements MeshFigures, LinedPass {
   private readonly program: Program;
   private readonly vao: WebGLVertexArrayObject;
   private readonly vertices: WebGLBuffer;
@@ -320,7 +328,7 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
   data = new Float32Array(FIG_FLOATS * 16);
   count = 0;
   readonly stride = FIG_FLOATS;
-  /** For the outline (outline.ts): the SDF's distance factor, the archetype's bound, contour share and second stroke. */
+  /** For the lines (direct.ts): the SDF's distance factor, the archetype's bound, contour share and second stroke. */
   readonly k: number;
   readonly boundY: number;
   readonly boundR: number;
@@ -498,7 +506,10 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     this.stats.level1 = ones;
   }
 
-  /** The figures of `round` (outline.ts) into `sorted`, level 0's from the front, level 1's from the end of the round's. */
+  /**
+   * The figures of `round` (direct.ts: 0 the cells, 1 the live ones) into `sorted`, level 0's from the front, level
+   * 1's from the end of the round's.
+   */
   private partition(round: number): number {
     const data = this.data;
     if (this.sorted.length < data.length) this.sorted = new Float32Array(data.length);
@@ -544,8 +555,8 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     this.stats.drawn += (n / 3) * count;
   }
 
-  /** The figures' levels (the outline placed them). */
-  setup(_gl: WebGL2RenderingContext, frame: OutlineFrame, pixel: number): void {
+  /** The figures' levels (direct.ts placed them). */
+  setup(_gl: WebGL2RenderingContext, frame: FigureFrame, pixel: number): void {
     this.stats.draws = 0;
     this.stats.drawn = 0;
     if (!this.count) return;
@@ -553,13 +564,14 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     this.levels(frame.camera.pos, pixel);
   }
 
-  /** Draws the figures of `round` into the outline's scratch target (bound, cleared, depth test on). */
-  drawRound(
+  /** The figures of `round` straight into the bound target, lines and all (direct.ts). */
+  drawDirect(
     gl: WebGL2RenderingContext,
-    frame: OutlineFrame,
+    frame: FigureFrame,
     applyFrame: ApplyFrame,
     round: number,
     view: Float32Array,
+    cell: boolean,
   ): void {
     if (!this.count) return;
     const zero = this.partition(round);
@@ -568,10 +580,12 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     const p = this.program.use();
     applyFrame(p);
     this.far[0] = frame.far;
-    // The figures' time on twos (EntityPass.drawInstances), not the frame's.
     this.time[0] = frame.timeTwos;
     p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
-    p.set('uBound', this.bound).set('uView', view);
+    p.set('uBound', this.bound)
+      .set('uView', view)
+      .set('uCell', cell ? 1 : 0);
+    p.set('uEdge', this.edge).set('uAgain', this.again);
     if (this.clips) p.tex('uClips', this.clips);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
@@ -582,15 +596,28 @@ export class CreatureFigurePass implements MeshFigures, OutlinedPass {
     }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sorted, 0, used);
     gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-    if (zero > 0) {
-      this.instancesFrom(gl, 0);
-      this.drawLevel(gl, p, 0, zero);
+    for (let mode = 1; mode <= 3; mode++) {
+      directState(gl, mode, cell);
+      p.set('uMode', mode);
+      for (let level = 0; level < 2; level++) {
+        const first = level ? zero : 0;
+        const count = level ? total - zero : zero;
+        if (!count) continue;
+        this.instancesFrom(gl, first);
+        if (mode === 1) this.drawLevel(gl, p, level, count);
+        else {
+          gl.drawElementsInstanced(
+            gl.TRIANGLES,
+            this.levelIndices[level]!,
+            this.indexType,
+            this.levelOffset[level]!,
+            count,
+          );
+          this.stats.draws++;
+        }
+      }
     }
-    if (total > zero) {
-      this.instancesFrom(gl, zero);
-      this.drawLevel(gl, p, 1, total - zero);
-    }
+    directState(gl, 0, cell);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);
   }
