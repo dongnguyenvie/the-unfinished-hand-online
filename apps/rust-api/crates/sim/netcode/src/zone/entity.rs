@@ -114,7 +114,7 @@ pub mod zflags {
     pub const INVULN: u16 = 1 << 2;
     pub const ELITE: u16 = 1 << 3;
     pub const BOSS: u16 = 1 << 4;
-    /// A companion that is a great beast (mmo.md §15.16). [`ELITE`]'s bit: only a monster sets
+    /// A companion that is a great beast (mmo.md §15.17). [`ELITE`]'s bit: only a monster sets
     /// that, the kind tells them apart.
     pub const GREAT: u16 = ELITE;
     /// The PK name colour (mmo.md §15.3, P27): neither white, `AGGRESSOR` orange (flagged or in

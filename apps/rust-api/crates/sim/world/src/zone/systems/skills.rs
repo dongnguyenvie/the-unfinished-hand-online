@@ -22,9 +22,11 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
+use crate::zone::systems::footwork::{self, Foot};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::laid::Laid;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
+use crate::zone::systems::openings::{self, Openings};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::rods::{self, Crossings};
 use crate::zone::systems::shell::Shells;
@@ -214,6 +216,8 @@ pub(crate) struct CastCtx {
     pub partner: Partner,
     /// The part of `more` the resource this cast read bought (Scholiast).
     pub ink: f32,
+    /// The number of the caster's cast, which its blows on one foe share an opening by; 0: none.
+    pub serial: u32,
 }
 
 impl CastCtx {
@@ -382,6 +386,19 @@ skill_keys! {
     splash_at => "splashAt", splash_to => "splashTo", splash_max => "splashMax",
     splash_range => "splashRange", springs => "springs", lay_under => "layUnder",
     lay_doses => "layDoses", lay_dose_range => "layDoseRange",
+    // Footwork (`footwork`), the returning missile and openings (`openings`).
+    still_for => "stillFor", still_more => "stillMore", load_run => "loadRun",
+    return_after => "returnAfter", open_gen => "openGen", open_focus => "openFocus",
+    open_only => "openOnly", open_crit_damage => "openCritDamage", through => "through",
+    slip => "slip",
+    // What forks hang on them (`returning`, `openings::forks`).
+    still_less => "stillLess", coef_open => "coefOpen", focus_cuts => "focusCuts",
+    focus_next => "focusNext", veil_dur => "veilDur", open_next => "openNext",
+    open_ready => "openReady", open_ready_every => "openReadyEvery",
+    open_ready_max => "openReadyMax", open_back => "openBack",
+    open_back_safe => "openBackSafe", slip_foes => "slipFoes", slip_ready => "slipReady",
+    slip_open => "slipOpen", slip_idle => "slipIdle", returns => "returns",
+    return_still => "returnStill", return_per_s => "returnPerS", return_max => "returnMax",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -626,6 +643,8 @@ pub struct Skills {
     pub(crate) paths: Vec<Path>,
     /// What each avatar's Barrier and brace soaked.
     pub(crate) soaked: Vec<Rewind>,
+    pub(crate) footwork: Vec<Foot>,
+    pub(crate) openings: Openings,
     /// What each avatar wrote on its foes.
     pub(crate) tallies: Vec<Tally>,
     /// The avatars somebody wrote on, by slot bit (set by `tally::run`).
@@ -694,6 +713,8 @@ impl Skills {
             rewind: vec![Rewind::EMPTY; max_avatars],
             paths: vec![Path::EMPTY; max_avatars],
             soaked: vec![Rewind::EMPTY; max_avatars],
+            footwork: vec![Foot::EMPTY; max_avatars],
+            openings: Openings::new(max_avatars),
             tallies: vec![Tally::EMPTY; max_avatars],
             owing: 0,
             marks: Marks::new(max_avatars),
@@ -799,6 +820,12 @@ impl Skills {
         self.marks.hash(h);
         self.laid.hash(h);
         self.shells.hash(h);
+        for (f, used) in self.footwork.iter().zip(used) {
+            if *used {
+                f.hash(h);
+            }
+        }
+        self.openings.hash(h);
         h.u32(self.pending.len() as u32);
         for p in &self.pending {
             h.u64(p.due);
@@ -807,6 +834,7 @@ impl Skills {
             h.f32(s.x);
             h.f32(s.z);
             h.f32(s.left);
+            h.f32(s.back.turn);
         }
         for b in &self.blasts {
             h.f32(b.x);
@@ -979,6 +1007,8 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     w.skills.tallies[a] = Tally::EMPTY;
+    footwork::reset(w, a);
+    openings::clear(w, a);
     w.skills.switches[a] = SwitchState::default();
     branch_reset(w, a);
     placed::put(w, a);
@@ -992,6 +1022,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.soaked[a as usize] = Rewind::EMPTY;
     w.skills.switches[a as usize] = SwitchState::default();
     tally::leave(w, a);
+    openings::clear(w, usize::from(a));
     placed::leave(w, a as usize);
     branch_reset(w, a as usize);
     w.skills.pending.retain(|p| p.ctx.owner != a);
@@ -1021,6 +1052,8 @@ pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.paths[a] = Path::EMPTY;
     w.skills.soaked[a] = Rewind::EMPTY;
     tally::on_fall(w, a);
+    footwork::reset(w, a);
+    openings::fell(w, a);
     branch_reset(w, a);
     placed::put(w, a);
 }
@@ -1439,6 +1472,7 @@ pub(crate) fn free_ctx(w: &ZoneWorld, a: u16, skill: SkillId, aim: Aim) -> Optio
         pierce: before.pierce,
         partner: Partner::None,
         ink: 0.0,
+        serial: 0,
     })
 }
 
@@ -1501,6 +1535,7 @@ fn cast(
         };
         (partner, aim) = found;
     }
+    openings::through(w, a, def, &mut params, &mut aim);
     // A pounce with no foe or no companion to leap is not cast, nor an order with nothing to do.
     if pets::pounce_needs_target(w, a, def, &params, &aim)
         || pets::orders::refused(w, a, def, &params, &aim)
@@ -1526,7 +1561,8 @@ fn cast(
         .map_or(def.element, |s| s.element);
     // The throttle reads the resource before this cast pays.
     let slow = resource::cast_slow(w, a);
-    let before = resource::before(w, a, def, element);
+    let mut before = resource::before(w, a, def, element);
+    footwork::fire(w, a, def, &params, &mut before);
     // A beam that vents over its ticks splits by what it is about to take.
     let beam_vent = if params.get(k.rime).unwrap_or(0.0) > 0.0 {
         resource::ventable(w, a, &params, &k)
@@ -1561,6 +1597,7 @@ fn cast(
         + switches::vent_boost(w, a, element)
         + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
         - switches::same_element_less(w, a, element, &params, &k);
+    let more = more + footwork::still_more(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;
@@ -1580,6 +1617,7 @@ fn cast(
         pierce: pierce.max(before.pierce),
         partner,
         ink: per_unit,
+        serial: openings::next_cast(w, a),
     };
     if def.category == SkillCategory::Basic
         && let Some(word) = Word::of_basic(def.element)
@@ -1615,6 +1653,7 @@ fn cast(
     let invuln = ctx.val(k.invuln);
     let l = &mut w.avatars.life[a];
     l.invuln = l.invuln.max(invuln);
+    openings::slip(w, &ctx);
 
     let mv = w.avatars.mv[a];
     w.events.push(
@@ -1686,6 +1725,7 @@ fn evade(w: &mut ZoneWorld, a: usize, dir_x: f32, dir_z: f32) -> bool {
     s.evade_cd = evade_cooldown(left, w.dt);
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(EVADE_INVULN);
+    openings::evaded(w, a);
     let mv = w.avatars.mv[a];
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Evade, a as u16, NONE)

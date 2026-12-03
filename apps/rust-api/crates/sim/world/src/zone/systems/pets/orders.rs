@@ -1,4 +1,4 @@
-//! Companion orders (`docs/specs/mmo.md` §15.16, issue #403, P8): the pack fanned out or closed
+//! Companion orders (`docs/specs/mmo.md` §15.17, issue #403, P8): the pack fanned out or closed
 //! in (a `command` of `order` 4), the roster that shares one life bar (`sharedLife`), the great
 //! beast (`greatBeast`), its ram (`order` 3) and the blow it takes in its owner's place
 //! (`beastInstead`), the Tandem resource (`on_tandem`) and the roster the Sketch button draws

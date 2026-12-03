@@ -2716,10 +2716,23 @@ is caught by it but pulled no further.
 **The wire:** nothing new, 0 bytes. Rods and cords are `Placed` events (50); a crossbar is two of them in two slots; a rod that moves
 is the same slot told again; relayed jumps, the triangle, links and forks are `Chain` events (`other` none between rods).
 
-### 15.16 Companion orders (issue 403)
+### 15.16 Footwork and openings (issue 403)
+
+For the Needle, the Wind-Bow and the Storm-Nib; parameters in
+[content/README.md](../../content/README.md#footwork-and-openings). The server alone decides them:
+
+- Only walked metres feed the `run` rule and a `loadRun` shot. A cast reads stillness when it is made.
+- Openings are one record a monster slot and one an avatar, stamped with ticks; nothing runs per tick for them. Smoke
+  (`veilDur`) and the fork timers are walked once a tick, one fixed record an avatar.
+- A returning missile stays in the missile pool while it waits.
+- **Wire:** bit 3 of the tally's counts byte (§15.14) says an openings block ends the section: `u8` (bit 7 a loaded shot, bits
+  0–3 a count) and a wire id `u16` for each foe the owner could take an opening on, the nearest 8 within 24 m. 0 bytes
+  without either, at most 17.
+
+### 15.17 Companion orders (issue 403)
 
 P8 for the Pack and the Great Beast ([class-branches.md](../content/class-branches.md)), with the upgrade forks of Fan Out and
-Ram. Parameters: [content/README.md](../../content/README.md) (format 45). No shipped row uses them; the tests run on a
+Ram. Parameters: [content/README.md](../../content/README.md) (format 46). No shipped row uses them; the tests run on a
 fixture (`order_tests.rs`). Code: `systems/pets/orders.rs`, `rpg/sketch.rs`. One order record and at most one ram an avatar,
 in arrays made with the pool: nothing allocates in the tick.
 
@@ -2751,7 +2764,7 @@ companions whose kind is in the roster, lets the others go, sketches those down 
 weakest. A pick counts only with its skill learned, within the kind's cap, the open entries, and for a lent skill within the
 second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen pack `journey.pets.gone_s`.
 
-**The wire** (`ZONE_WIRE_FINGERPRINT` …0023):
+**The wire** (`ZONE_WIRE_FINGERPRINT` …0024):
 
 | What | To whom | Bytes |
 |---|---|---|

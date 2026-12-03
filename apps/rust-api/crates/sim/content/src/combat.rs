@@ -26,7 +26,7 @@ closed!(When {
     // At its max: a fill that overflows is held there (Overheated, #261).
     ResourceFull,
     // The companions may not be drawn yet: the pack is down, or the beast fell in its owner's
-    // place (mmo.md §15.16).
+    // place (mmo.md §15.17).
     PetsGone
 });
 closed!(ParamOp { Add, Mul, Set });
@@ -364,6 +364,10 @@ pub enum ResourceRule {
     NeverOverheat,
     /// The next cast of another element gains `per_point` per point just vented, up to `max`.
     VentBoost { per_point: f32, max: f32 },
+    /// Each metre run on foot (not dashed or ridden) gives `per_m`, at most `max_per_s` a second.
+    Run { per_m: f32, max_per_s: f32 },
+    /// Each opening taken (`zone::systems::openings`) gives `amount`.
+    OnOpening { amount: f32 },
     /// A Tandem blow (the owner and a companion on one foe close together) gives `amount`.
     /// With this rule casts, hits and companions generate nothing else.
     OnTandem { amount: f32 },

@@ -539,7 +539,7 @@ pub(crate) fn land(w: &mut ZoneWorld, blast: &Blast, wording: Wording) {
                     .get(ctx.skill.index())
                     .map_or(u32::MAX, |def| riders::blow_max(w, b, def));
             let landed =
-                pvp::hit_avatar_up_to(w, a, b, base, element, &tags, ctx.more, ctx.crit, most);
+                pvp::hit_avatar_up_to(w, a, b, base, element, &tags, ctx.more, ctx.crit, 0.0, most);
             if let Some(amount) = landed
                 && riders::on(w, &ctx)
             {
@@ -581,6 +581,7 @@ pub(crate) fn blot(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32, after: f32)
         params,
         more: 0.0,
         ink: 0.0,
+        serial: 0,
         ..*ctx
     };
     behaviors::add_blast(
@@ -630,6 +631,7 @@ pub(crate) fn free_cast(w: &mut ZoneWorld, a: usize, skill: SkillId) {
         pierce: 0,
         partner: Partner::None,
         ink: 0.0,
+        serial: 0,
     };
     behaviors::fire(w, &ctx, def);
 }

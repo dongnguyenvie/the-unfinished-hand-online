@@ -1,4 +1,4 @@
-//! Companion orders (`docs/specs/mmo.md` §15.16, issue #403, P8) on a fixture: the shipped
+//! Companion orders (`docs/specs/mmo.md` §15.17, issue #403, P8) on a fixture: the shipped
 //! content with the Pack's and the Great Beast's rows at numbers of the tests' own. No shipped row
 //! uses any of it; `tamer_tests` has the shipped Tamer.
 

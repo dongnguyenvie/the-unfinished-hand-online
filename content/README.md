@@ -138,7 +138,7 @@ rows there works without any of this; the Warden has them, the other classes do 
 - `resource_rules` (optional): the whole rule list of the class's resource while this is the main branch, in the form of
   `classes.json` `resource.rules`. Without it the class's own rules hold.
 - `"branch": "<id>"` on a row of `skills`, `passives` or `key_passives` puts it in a branch. Without it the row is trunk.
-- `effects` (optional, format 45): effects that hold for a character of this main branch, as a key passive's do.
+- `effects` (optional, format 46): effects that hold for a character of this main branch, as a key passive's do.
 - Text: `branch.<id>.name`, `branch.<id>.line` (the choice screen), and `branch.<id>.rule` when it has `resource_rules`.
 - `progression.json` `branches`: `choose_level`, `ultimate_level`, `key_level` and `second_slots`.
 - Raise the class's own number in `tree_version` (`crates/game/ticket/src/mmo.rs`) in the same change, so its characters get
@@ -166,7 +166,8 @@ starts at 0, casts add to it and some skills empty it. `rules` is a closed list,
 parameters: `regen { per_s }`, `on_hurt { per_pct }` (per % of life a hit takes), `decay { after, per_s, idle: calm |
 cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `cast`: seconds since the last cast),
 `unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
-tick), `on_soak { per_pct }` (format 42: per % of max life a Barrier soaks of a blow), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
+tick), `on_soak { per_pct }` (format 42: per % of max life a Barrier soaks of a blow), `run { per_m, max_per_s }` and
+`on_opening { amount }` (format 45, [openings](#footwork-and-openings)), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
 `overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
 burns `burn` of max life, then the fill is 0; a vent or consume ends it early), `throttle { below, slow }` (casts
 take `1 + slow` longer under `below` of the max), `point_crit { element, per_point }` (a cast of that element gets
@@ -413,7 +414,38 @@ Example rows (`behavior`, `targeting`: `params`):
 { "barrierPct": 0.2, "barrierDur": 5, "coefBreak": 2, "breakRadius": 4 }
 ```
 
-**Companion orders** (P8, format 45, [mmo.md §15.16](../docs/specs/mmo.md)). No shipped row uses them. New names are in
+<a id="footwork-and-openings"></a>**Footwork and openings** (format 45, [mmo.md §15.16](../docs/specs/mmo.md)). No shipped
+row uses them; a name is added to `params.json` with the first row that does. The resource rule `run` gives `per_m` for each
+metre walked (not dashed, leapt or ridden), at most `max_per_s` a second; `on_opening` gives `amount` for each opening taken.
+
+| Mechanic          | Parameter                                     | Meaning                                                                                                                                      |
+| ----------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Standing          | `stillFor`, `stillMore`, `stillLess`          | a cast after that long without moving deals `stillMore` more, any other `stillLess` less                                                     |
+| Loaded shot       | `loadRun`                                     | metres walked without being hit that load a shot; it waits until a skill with the param fires it, Steady. Steady's resource line is then off |
+| Returning missile | `returnAfter`                                 | a `projectile` goes through all, waits at its far end, and that long after it left flies to where the caster is                              |
+|                   | `returns`                                     | it does so that many times, `returnAfter` apart                                                                                              |
+|                   | `returnStill`, `returnPerS`, `returnMax`      | it also comes once the caster stood that long, with that much more a second it waited, at most `returnMax`                                   |
+| Reading openings  | `openGen`                                     | resource for an opening taken                                                                                                                |
+|                   | `openOnly`, `openCritDamage`                  | 1: crits in an opening and never outside one; that share of the crit chance becomes crit damage                                              |
+|                   | `coefOpen`                                    | weapon damage in `coef`'s place on an opening (ranks raise it)                                                                               |
+|                   | `openFocus`                                   | 1 on a `melee`: all cuts of a swing go to a foe open to it                                                                                   |
+|                   | `focusCuts`, `focusNext`                      | beside it: that many cuts there, the rest on the nearest other foe within `focusNext`                                                        |
+| Making openings   | `veilDur`                                     | ground of `radius` for that long that holds foes in it open                                                                                  |
+|                   | `openNext`                                    | for that long, the next opening needs nothing from the foe                                                                                   |
+| The way in        | `through`                                     | a `dash` or `leap` at a monster in range ends that many metres past it                                                                       |
+|                   | `slip`                                        | seconds untouchable; the target's swing on the way misses, and a foe whose blow misses then is open                                          |
+|                   | `slipFoes`                                    | swings of up to that many on the way miss, and a `dash` strikes no more                                                                      |
+|                   | `slipReady`, `slipOpen`                       | a missed slip is ready at once, once a foe in `slipReady` s; that opening lasts `slipOpen`                                                   |
+|                   | `slipIdle`                                    | a slip nothing missed adds that to its cooldown                                                                                              |
+| After a `leap`    | `openReady`, `openReadyEvery`, `openReadyMax` | an opening within that of landing readies it: once a foe in `openReadyEvery`, `openReadyMax` in a row                                        |
+|                   | `openBack`, `openBackSafe`                    | the first opening within that of landing pulls the caster back to the start, untouchable for `openBackSafe`                                  |
+
+A monster is **open** for 1.3 s after an attack or special of it ends, while stunned, frozen or winded, and to an attacker
+within 60° of its back; a player for 1.3 s after an evade. Only a cast that reads openings (`openGen`, `openFocus`,
+`openOnly`, `coefOpen`, or the `on_opening` rule) uses one; its blows on that foe share it, and the attacker's next on that
+foe is 1.5 s away (16 foes at once). On players only for skills with `players`.
+
+**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). No shipped row uses them. New names are in
 `params.json` and `stats.json`; `order`, `radius`, `taunt`, `drain`, `length`, `width`, `speed`, `petStrike` and `stun`
 are the old ones.
 
