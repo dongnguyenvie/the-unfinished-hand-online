@@ -22,7 +22,7 @@ export interface SlotDef {
   locked: boolean;
 }
 
-export const SLOT_COUNT = 6;
+export const SLOT_COUNT = 8;
 
 export const hud = {
   screen: signal<Screen>('title'),

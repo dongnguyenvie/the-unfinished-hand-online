@@ -1018,9 +1018,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const act: HudActions = {
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
-    // Touch mode: the four skill slots have a card; the tonics have nothing to swap.
+    // Touch mode: the six skill slots have a card; the tonics have nothing to swap.
     holdSlot: (i) => {
-      if (touchMode.value && i < 4) heldSlot.value = i;
+      if (touchMode.value && i < 6) heldSlot.value = i;
     },
     targetMenu: () => social.value?.openMenu(),
     clearTarget: () => zoneHandle?.clearTarget(),

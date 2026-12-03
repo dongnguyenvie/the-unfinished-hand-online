@@ -70,8 +70,7 @@ body.contrast #target.boss .who > span:first-child { color: #6d0c41; }
 
 body.touch .slot .ico { position: absolute; inset: 17%; }
 body.touch .slot.act .ico { inset: 20%; }
-body.touch .slot.s4 { right: calc(40 * var(--u)); bottom: calc(32 * var(--u)); }
-body.touch .slot.s0 .key, body.touch .slot.s4 .key { display: none; }
+body.touch .slot.s0 .key { display: none; }
 
 .np em { display: block; font-style: normal; font-size: 13px; color: var(--red-ink); line-height: 1.1; }
 .np.boss { border-width: 2.4px; color: #5a1a10; font-size: 18px; }

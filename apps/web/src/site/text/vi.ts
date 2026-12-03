@@ -211,7 +211,7 @@ export const vi: SiteText = {
   },
   classes: {
     title: 'Sáu hệ nhân vật',
-    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 18 kỹ năng trên cây kỹ năng, trong đó bốn kỹ năng được gắn lên phím.',
+    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 18 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
     role: 'Vai trò',
     resource: 'Tài nguyên',
     primary: 'Thuộc tính chính',
@@ -245,7 +245,7 @@ export const vi: SiteText = {
         list: [
           '*Bấm* xuống đất để đi; bấm vào quái để đánh, hoặc vào người để đi tới và nói chuyện.',
           'Giữ *chuột phải* và kéo để xoay góc nhìn; *con lăn* để phóng to, thu nhỏ.',
-          '*1 2 3 4* dùng kỹ năng trên thanh; *R* và *F* uống thuốc.',
+          '*1 2 3 4 5 6* dùng kỹ năng trên thanh; *R* và *F* uống thuốc.',
           '*W A S D* hoặc phím mũi tên cũng để đi, nếu bạn quen bàn phím.',
           '*Phím cách* để né: lộn nhanh ra khỏi đòn đánh.',
           '*E* để nói chuyện, mở rương và cửa, và sang câu tiếp theo trong đoạn phim.',
@@ -259,7 +259,7 @@ export const vi: SiteText = {
         paras: [
           'Mỗi hệ vận hành theo một tài nguyên riêng: Ý Chí (Hộ Vệ), Nhiệt Lượng (Hỏa Sư), Hơi Sức (Du Hiệp), Gắn Kết (Thuần Thú Sư), Mực Ướt (Chú Giải Sư) hoặc Tính Lực (Cyborg). Một số hệ tích hoặc hồi tài nguyên rồi tiêu vào kỹ năng; riêng Nhiệt Lượng và Mực Ướt đầy dần khi bạn ra chiêu và xả bớt hoặc khô đi khi bạn ngừng tay.',
           'Mỗi kỹ năng đều có nét vẽ mực riêng, và nét gạch bóng trên mặt đất báo trước đòn sắp giáng xuống (vàng mù tạt cho quái tinh anh, đỏ cho quái thường): hãy bước ra khỏi đó hoặc bấm phím cách. Quái tinh anh và trùm hiện rõ cấp bậc ngoài thế giới, đánh đau hơn và có thêm sức mạnh; trùm đánh theo nhiều giai đoạn.',
-          'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng và các nhánh rẽ trên cây—các nút nhiều bậc hiện rõ điểm kế tiếp sẽ cộng gì—rồi gắn bốn kỹ năng lên phím. Bấm vào Hiền giả để đặt lại thuộc tính, kỹ năng hoặc tinh thông trong một bảng; dưới cấp 20 được miễn phí (và được hoàn điểm miễn phí một lần khi kỹ năng thay đổi qua bản cập nhật); về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
+          'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng và các nhánh rẽ trên cây—các nút nhiều bậc hiện rõ điểm kế tiếp sẽ cộng gì—rồi gắn sáu kỹ năng lên phím. Bấm vào Hiền giả để đặt lại thuộc tính, kỹ năng hoặc tinh thông trong một bảng; dưới cấp 20 được miễn phí (và được hoàn điểm miễn phí một lần khi kỹ năng thay đổi qua bản cập nhật); về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
           'Mọi hệ trừ Thuần Thú Sư đều có thể mời Sứ Giả Corvin đồng hành ngay trong Chương 1 (vai trò cận vệ, cung thủ hoặc người vá nét). Thuần Thú Sư điều khiển tối đa hai thú cùng lúc, sức mạnh ăn theo chính trang bị và chỉ số của chủ, và có thể cử thú về phố bán đồ rác đã đánh dấu; Chú Giải Sư cũng có thể triệu hồi lính phác thảo. Ô trang bị thứ 11 dành cho thú cưỡi giúp chạy nhanh hơn khi không giao chiến.',
         ],
         list: [],

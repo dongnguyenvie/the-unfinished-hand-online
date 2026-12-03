@@ -29,8 +29,8 @@ import {
 import { text } from './story-text';
 import { namedIcon, skillColor, skillIcon } from './skill-icons';
 
-/** Hotbar slots the web casts from (keys 1 to 4). */
-const BAR_KEYS = ['1', '2', '3', '4'] as const;
+/** Hotbar slots the web casts from (keys 1 to 6). */
+const BAR_KEYS = ['1', '2', '3', '4', '5', '6'] as const;
 
 const skillKey = (id: number): string => content.SKILL_KEYS[id] ?? '';
 const skillName = (c: ContentText, id: number): string => text(c, `skill.${skillKey(id)}.name`);
