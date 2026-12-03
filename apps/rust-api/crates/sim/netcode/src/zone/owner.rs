@@ -9,7 +9,7 @@
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
 //! (§9.3). It also carries the tally (§15.14): what the avatar wrote on its foes, and what others wrote
-//! on it. Inventory comes with its phase.
+//! on it; and the running cast, the share and the last tick of which the prediction replays. Inventory comes with its phase.
 
 use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
@@ -21,6 +21,7 @@ use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS};
 use rb_sim_world::zone::systems::rift::{self, RiftPhase};
+use rb_sim_world::zone::systems::run_cast::RunCast;
 use rb_sim_world::zone::systems::skills::whole_ticks;
 use rb_sim_world::zone::systems::tally::{Debtor, Entry, FADING_S, TALLY_SLOTS};
 
@@ -41,7 +42,7 @@ pub mod owner_sections {
     pub const ENDGAME: u8 = 1 << 5;
     /// Tamer companions: the order, the slots and each roster entry.
     pub const PETS: u8 = 1 << 6;
-    /// The pursuit walk: its target and stop distance; then the tally.
+    /// The pursuit walk: its target and stop distance; then the tally and the running cast.
     pub const PURSUIT: u8 = 1 << 7;
     /// Every bit: a ninth section needs a wider mask.
     pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME | PETS | PURSUIT;
@@ -93,6 +94,18 @@ pub const NO_PET: u16 = 0xFFFF;
 const PURSUIT_BYTES: usize = 7;
 /// `wire id | kinds << 13 (u16) · count | fading << 7 (u8)`.
 const TALLY_BYTES: usize = 3;
+/// The running cast, the end of the section: `percent u8`, and unless that is 0 `ticks left u8`.
+const fn run_bytes(r: RunCast, tick: u32) -> usize {
+    if run_left(r, tick) == 0 { 1 } else { 2 }
+}
+/// The ticks after `tick` the cast still slows.
+const fn run_left(r: RunCast, tick: u32) -> u32 {
+    if r.percent == 0 {
+        0
+    } else {
+        r.end.saturating_sub(tick)
+    }
+}
 /// Entries of other avatars on the own one, the highest of them.
 pub const TALLIES_ON: usize = 4;
 const _: () = assert!(
@@ -695,6 +708,7 @@ pub struct OwnerState {
     pub pets: OwnerPets,
     pub pursuit: OwnerPursuit,
     pub tallies: OwnerTallies,
+    pub run: RunCast,
 }
 
 impl Default for OwnerState {
@@ -726,6 +740,7 @@ impl Default for OwnerState {
             pets: OwnerPets::default(),
             pursuit: OwnerPursuit::default(),
             tallies: OwnerTallies::default(),
+            run: RunCast::default(),
         }
     }
 }
@@ -791,6 +806,7 @@ impl OwnerState {
         self.pets = OwnerPets::fill(w, slot, tick);
         self.pursuit = OwnerPursuit::fill(w, slot);
         self.tallies = OwnerTallies::fill(w, slot);
+        self.run = w.run_cast(slot);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -867,6 +883,7 @@ impl OwnerState {
         if (self.pursuit.target, self.pursuit.stop.to_bits())
             != (old.pursuit.target, old.pursuit.stop.to_bits())
             || self.tallies != old.tallies
+            || self.run != old.run
         {
             m |= owner_sections::PURSUIT;
         }
@@ -900,6 +917,7 @@ impl OwnerState {
         }
         if sections & owner_sections::PURSUIT != 0 {
             need += PURSUIT_BYTES + self.tallies.len() * TALLY_BYTES;
+            need += run_bytes(self.run, self.tick);
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -1022,6 +1040,11 @@ impl OwnerState {
             c.u16(self.pursuit.target);
             c.u32(self.pursuit.stop.to_bits());
             self.tallies.write(&mut c);
+            let left = run_left(self.run, self.tick).min(255) as u8;
+            c.u8(if left == 0 { 0 } else { self.run.percent });
+            if left > 0 {
+                c.u8(left);
+            }
         }
         Ok(c.at)
     }
@@ -1190,6 +1213,14 @@ impl OwnerState {
                 stop: r.f32()?,
             };
             s.tallies = OwnerTallies::read(&mut r)?;
+            s.run = match r.u8()? {
+                0 => RunCast::default(),
+                percent @ 1..=100 => RunCast {
+                    percent,
+                    end: tick.saturating_add(u32::from(r.u8()?)),
+                },
+                _ => return Err(DecodeError::BadValue),
+            };
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

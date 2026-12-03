@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 109;
+pub const STAT_COUNT: usize = 112;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -169,18 +169,24 @@ pub enum StatId {
     TallyHold = 101,
     /// When a foe dies, what the avatar wrote on it moves to the nearest foe this near.
     TallyMove = 102,
+    /// Every Word both mends and strikes at full value, whatever its ink.
+    FullWords = 103,
+    /// Above 0: reading Words reaches only those within this many metres.
+    ReadReach = 104,
+    /// Above 0: `inscribe` Words without a fixed ink take Night, Fire and Iron in turn.
+    WordCycle = 105,
     /// The avatar never enters Overheat.
-    NeverOverheat = 103,
+    NeverOverheat = 106,
     /// Time limit in seconds for an element change to count toward alternating element.
-    AlternateWindow = 104,
+    AlternateWindow = 107,
     /// Number of element changes needed to trigger the alternating-element payoff.
-    AlternateTarget = 105,
+    AlternateTarget = 108,
     /// Seconds of Freeze applied by the alternating-element payoff.
-    AlternateFreeze = 106,
+    AlternateFreeze = 109,
     /// Cooldown in seconds between alternating-element payoffs.
-    AlternateIcd = 107,
+    AlternateIcd = 110,
     /// Sketch soldiers do not fade with time.
-    SoldierNoFade = 108,
+    SoldierNoFade = 111,
 }
 
 impl StatId {
@@ -288,6 +294,9 @@ impl StatId {
         StatId::HealLess,
         StatId::TallyHold,
         StatId::TallyMove,
+        StatId::FullWords,
+        StatId::ReadReach,
+        StatId::WordCycle,
         StatId::NeverOverheat,
         StatId::AlternateWindow,
         StatId::AlternateTarget,
@@ -406,6 +415,9 @@ impl StatId {
             StatId::HealLess => "healLess",
             StatId::TallyHold => "tallyHold",
             StatId::TallyMove => "tallyMove",
+            StatId::FullWords => "fullWords",
+            StatId::ReadReach => "readReach",
+            StatId::WordCycle => "wordCycle",
             StatId::NeverOverheat => "neverOverheat",
             StatId::AlternateWindow => "alternateWindow",
             StatId::AlternateTarget => "alternateTarget",
@@ -520,6 +532,9 @@ impl StatId {
             "healLess" => Some(StatId::HealLess),
             "tallyHold" => Some(StatId::TallyHold),
             "tallyMove" => Some(StatId::TallyMove),
+            "fullWords" => Some(StatId::FullWords),
+            "readReach" => Some(StatId::ReadReach),
+            "wordCycle" => Some(StatId::WordCycle),
             "neverOverheat" => Some(StatId::NeverOverheat),
             "alternateWindow" => Some(StatId::AlternateWindow),
             "alternateTarget" => Some(StatId::AlternateTarget),

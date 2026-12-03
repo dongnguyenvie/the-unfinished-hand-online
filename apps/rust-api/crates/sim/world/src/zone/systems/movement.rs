@@ -6,7 +6,9 @@
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
-use crate::zone::systems::{behaviors, combat, monster_ref_live, mounts, skills, status};
+use crate::zone::systems::{
+    behaviors, combat, monster_ref_live, mounts, run_cast, skills, status, stride,
+};
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
 
@@ -51,7 +53,7 @@ pub struct AvatarMove {
     pub radius: f32,
     /// `PLAYER_SPEED × derived.move_speed`.
     pub speed: f32,
-    /// Extra factor (0.2 while a cast winds up).
+    /// Extra factor ([`CAST_SLOW`] or a running cast's share while a cast winds up).
     pub slow: f32,
     /// Stunned or frozen: no walking.
     pub held: bool,
@@ -147,6 +149,9 @@ pub fn pursuit_input(x: f32, z: f32, tx: f32, tz: f32, stop: f32) -> InputFrame 
     }
 }
 
+/// The stick walk's factor while a cast winds up, unless it is cast running ([`run_cast`]).
+pub const CAST_SLOW: f32 = 0.2;
+
 /// The pursuit walk ignores the cast slow (`docs/decisions.md`, pursuit prediction).
 pub const PURSUIT_SLOW: f32 = 1.0;
 
@@ -199,6 +204,10 @@ pub fn run(p: &mut ZoneWorld) {
         p.skills.paths[a].record(p.tick, at.x, at.z);
         // A mount out of combat (§13.3): `1 + bonus` on the derived move speed.
         let ride = 1.0 + mounts::update(p, a);
+        let casting = p.avatars.act[a]
+            .cast
+            .is_some_and(|c| c.t < c.hit_at + run_cast::AFTER_HIT);
+        let slow = run_cast::step(p, a, casting);
         if behaviors::run_dash(p, a) {
             let mv = p.avatars.mv[a];
             visit_sites(p, a, mv.x, mv.z);
@@ -215,19 +224,19 @@ pub fn run(p: &mut ZoneWorld) {
         if pinned {
             input = InputFrame::default();
         }
-        let casting = act.cast.is_some_and(|c| c.t < c.hit_at + 0.08);
         let derived_speed = p.avatars.build[a].derived.move_speed;
         let mv = &mut p.avatars.mv[a];
         mv.speed = AVATAR_SPEED * derived_speed * ride;
-        mv.slow = if casting { 0.2 } else { 1.0 };
+        mv.slow = slow;
         mv.held = pinned;
         mv.lock_yaw = act.cast.is_some();
-        if pursuing {
-            step_pursuit(&p.terrain, mv, &input, dt);
+        let moved = if pursuing {
+            step_pursuit(&p.terrain, mv, &input, dt)
         } else {
-            step_avatar(&p.terrain, mv, &input, dt);
-        }
+            step_avatar(&p.terrain, mv, &input, dt)
+        };
         let (x, z) = (mv.x, mv.z);
+        stride::run(p, a, if ride > 1.0 { 0.0 } else { moved });
         // Face the target while in reach (`dampAngle(.., 18, dt)`).
         if let Some(t) = act.target
             && act.cast.is_none()
