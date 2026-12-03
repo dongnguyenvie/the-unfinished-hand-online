@@ -152,7 +152,7 @@ that fell within that many metres of one of the owner's soldiers, where it fell,
 (format 34, only `on: cast`) casts `skill` free, aimed where the triggering cast aimed: no cost, cooldown or cast
 triggers, and never a skill whose own status casts for free. A status may carry `effects` (format 34): they hold while
 the status does, gathered into the build like a passive's, a `Num` reading the status's potency. A skill's behaviour is
-one of 21 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap`, `inscribe`, `brace` and `place`) with data
+one of 22 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap`, `inscribe`, `brace`, `place` and `tether`) with data
 parameters. A `swap` skill trades places with a partner
 within `range`: `with` 0 takes only a companion of the caster, 1 a sketch soldier too, 2 a monster too; around where the
 partner arrives (`radius`) foes get `knock` and `coef`, a creature then Taunts them (`taunt`), and a swapped monster is
@@ -303,10 +303,61 @@ times are seconds, and every `coef…` is raised by ranks. Any of them may be ch
 |                                                               | `barrierLeft`                                | beside `spendBarrier`: the share of the Barrier that stays                                                                                                           |
 |                                                               | `slowEvery`                                  | only every that many casts slow                                                                                                                                      |
 |                                                               | `zoneDur`, `zoneSlow`                        | now also on a `melee`: the ground it reached slows                                                                                                                   |
+| Ally effects (P10, format 43)                                 | `wordMend`, `wordStrike`                     | on an `inscribe`: mends party members on the Word when read (`coefWord * wordMend`, at most 2 Words per reading per person), and strikes foes at `wordStrike` (1)    |
+|                                                               | `wordCycle`                                  | `1` on an `inscribe` without a fixed `word`: writes Night, Fire and Iron in turn                                                                                     |
+|                                                               | `leastLife`                                  | metres on a `self` `barrier`, `heal`, `buff` or `inscribe`: targets the living party member within this reach with the least life share, or the caster if alone      |
+|                                                               | `deepenReach`, `deepenMore`, `deepenMax`     | writing within `deepenReach` of an own Word deepens it by `deepenMore` (up to `deepenMax` times) and resets its life instead of adding one                           |
+|                                                               | `warmRead`                                   | on an `inscribe`: immediately reads each newly written Word once at this share, leaving it on the page                                                               |
+|                                                               | `mendPerFoe`, `mendPerFoeMax`, `mendReach`   | heals the caster this share of max life per foe struck by a read Word (capped at `mendPerFoeMax` per reading) while within `mendReach`                               |
+|                                                               | `echoReach`, `echoShare`                     | on a `barrier` or `heal`: immediately fires own Words within `echoReach` at `echoShare` (1), leaving them on the page                                                |
+|                                                               | `noWrite`, `readReach`, `readStep`           | `noWrite` 1 skips writing (`only_reads` requires a Word in reach); `readReach` caps reading reach; `readStep` scales each pass (`1 + readStep * pass`)               |
+|                                                               | `wordCleanse`                                | `1` on a read Word: removes 1 harmful effect (slow, chill, root, burn, bleed, poison) per Word from each party member on it, up to 2 per reading                     |
 
 The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
 players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
-do not lapse) and `tallyMove` (the entry of a foe that dies moves to the nearest within this) are for key passives.
+do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
+full value), `readReach` (reading Words reaches only within this many metres) and `wordCycle` (`inscribe` Words cycle Night, Fire and
+Iron) are for passives and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`.
+
+**Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
+just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),
+and faces its aim. On a skill it is a number: `"cast_run": 0.85`. On a status it is `"cast_run": { "share": 1, "tag": "ranged" }`: whoever
+holds it casts every skill with `tag` (any skill without one) at that share. The highest share counts, read when the cast starts.
+
+A status may also pay by the metre (format 43): `"stride": { "every": 8, "max": 4, "cast": "quickshot" }` looses a free shot of that
+`projectile` skill at the nearest foe within its range each 8 m the holder runs, 4 times at most (a stretch with no foe in range is
+not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "duration": 10 } }` gives a stack of that status. Dashes
+and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
+`more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
+
+**Tethers** (format 44, [mmo.md §15.14](../docs/specs/mmo.md)): the `tether` behaviour ties a line from the caster, and other
+skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when stretched past this), and `duration` or `drain`
+(resource a **second**), or both. Shares are 0 to 1, times seconds.
+
+| On                               | Parameter                                               | Meaning                                                                                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A `tether` skill                 | `tether`                                                | 1 share (`targeting: self`: to the caster's nearest roster companion), 2 drag a foe the caster or party fights (with `players` also a player, slowed), 3 slow (players only)                                 |
+|                                  | `tetherCount`, `tetherReach`                            | foes held at once (1, at most 5); metres more than the row's `range` it hooks                                                                                                                                |
+| Drag                             | `tetherSlack`, `tetherPull`                             | the line is as long as the foe was away, this at least (3); the speed it is pulled at (8, at most 16; 0 drags nothing; elites at half)                                                                       |
+|                                  | `tetherLess`                                            | a held boss or Stonehide foe, which is never moved, deals this much less to the holder                                                                                                                       |
+| Slow                             | `tetherPvpBreak`, `tetherSlow`                          | the stretch that frees a player (`tetherBreak`); the slow (0.3, the cap)                                                                                                                                     |
+| Share                            | `tetherNear`, `tetherShare`, `tetherOneWay`             | every blow on either end within this (4) gives this share (0.5) to the other; 1: only blows on the caster do                                                                                                 |
+| A `tether` without `tether`      | `setOn`, `setOnEvery`, `setOnBlow`                      | needs a held monster: it attacks its neighbour this long (`miraged`), once in this (10) a foe; a boss with nobody within 6 m takes one Tandem blow of this share of the weapon, or the `tandem` stat if more |
+|                                  | `setOnPack`, `setOnPackRange`                           | the other way round: this many fought foes within this (5) of the held one attack it                                                                                                                         |
+|                                  | `setOnSnap`, `setOnBlowMul`                             | 1: the line snaps when the turn ends; the lone boss's blow counts this many times                                                                                                                            |
+| A `leap`                         | `tetherLeap`                                            | 1: it goes along a line to the held foe, and is not cast without one                                                                                                                                         |
+|                                  | `tetherOver`, `tetherPass`                              | it lands this far behind the foe; on landing the line passes to another fought monster within this, elites first                                                                                             |
+| `melee`, `nova`, `blast`, `zone` | `onTether`                                              | 1: aimed at and centred on the held foe, if any (a `melee` strikes all round it, within `radius` or `reach`; a `blast` or `zone` needs `targeting` other than `self`)                                        |
+| Any cast                         | `tetherGather`, `tetherGatherMax`                       | before it lands, the monsters within this of the held foe are pulled to it (5 at most)                                                                                                                       |
+| A `melee`                        | `tetherKeepTurn`                                        | a monster the caster turned is not hurt, and its turn lasts this much longer, once                                                                                                                           |
+| Set on the line's skill          | `tetherAlly`                                            | 1: the held foe's blows count as a companion's for Tandem                                                                                                                                                    |
+|                                  | `tetherSplash`, `tetherSplashRange`, `tetherSplashFoes` | this share of the caster's blows on a held monster also strikes this many (4) others within this (3)                                                                                                         |
+|                                  | `tetherHit`, `tetherHitMax`                             | weapon damage for a foe the dragged one is pulled into, once a second each, this many (5) a second                                                                                                           |
+|                                  | `tetherTangle`                                          | when its `duration` ends the held monsters are thrown together and each foe takes this, times the number held                                                                                                |
+|                                  | `tetherTurn`                                            | the held monsters fight each other this long from the start, which counts as their `setOn` (a lone boss: `setOnBlow`)                                                                                        |
+
+The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster. No rule
+here moves or turns a player.
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,

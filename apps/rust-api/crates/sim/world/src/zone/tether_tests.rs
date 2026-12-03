@@ -5,9 +5,7 @@
 use std::sync::OnceLock;
 
 use allocation_counter::measure;
-use rb_sim_content::combat::{
-    Behavior, Effect, ParamDef, ParamOp, Power, ResourceRule, SkillDef, Targeting,
-};
+use rb_sim_content::combat::{Behavior, Effect, ParamOp, Power, ResourceRule, SkillDef, Targeting};
 use rb_sim_content::common::{Element, MonsterRank, SkillCategory};
 use rb_sim_content::ids::{ParamId, SkillId};
 use rb_sim_content::num::Num;
@@ -22,44 +20,6 @@ use crate::zone::systems::tether::{self, NO_END, Tied, end_kind, rule};
 use crate::zone::systems::zones::{self, ZoneEntry, ZoneTarget};
 use crate::zone::systems::{combat, pets, status};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
-
-/// The parameter names the tethers read that `content/params.json` does not hold yet.
-const PARAMS: [&str; 34] = [
-    "tether",
-    "tetherBreak",
-    "tetherPvpBreak",
-    "tetherSlack",
-    "tetherPull",
-    "tetherCount",
-    "tetherLess",
-    "tetherSlow",
-    "tetherNear",
-    "tetherShare",
-    "tetherLeap",
-    "onTether",
-    "setOn",
-    "setOnEvery",
-    "setOnBlow",
-    "tetherAlly",
-    "tetherSplash",
-    "tetherSplashRange",
-    "tetherSplashFoes",
-    "tetherReach",
-    "tetherOneWay",
-    "tetherHit",
-    "tetherHitMax",
-    "tetherTangle",
-    "tetherTurn",
-    "tetherOver",
-    "tetherPass",
-    "tetherGather",
-    "tetherGatherMax",
-    "tetherKeepTurn",
-    "setOnPack",
-    "setOnPackRange",
-    "setOnSnap",
-    "setOnBlowMul",
-];
 
 fn param(db: &ContentDb, key: &str) -> ParamId {
     ParamId(db.params.find(key).expect(key) as u16)
@@ -95,16 +55,6 @@ fn fixture() -> &'static ContentDb {
     DB.get_or_init(|| {
         let old = db();
         let mut new = old.clone();
-        let mut params = old.params.rows().to_vec();
-        for key in PARAMS {
-            if old.params.find(key).is_none() {
-                params.push(ParamDef {
-                    key: key.to_owned(),
-                });
-            }
-        }
-        new.params = Table::new(params);
-
         // A monster fights only once somebody picked the fight.
         let mut monsters = old.monsters.rows().to_vec();
         monsters[old.monsters.find("cragling").unwrap()].aggro = 0.0;
@@ -246,7 +196,11 @@ fn fixture() -> &'static ContentDb {
                 SkillId(whip as u16),
                 &[("tetherGather", false, 5.0), ("more", true, -0.25)],
             ),
-            fork(&new, SkillId(whip as u16), &[("tetherKeepTurn", false, 1.5)]),
+            fork(
+                &new,
+                SkillId(whip as u16),
+                &[("tetherKeepTurn", false, 1.5)],
+            ),
         ];
 
         // Bonded Hand: the held foe counts as a companion.
@@ -490,12 +444,11 @@ fn a_line_ends_with_its_stretch_its_drain_its_time_and_either_end() {
     h.w.avatars.mv[i].x -= 9.0;
     h.w.tick();
     assert!(tied(&h).is_empty());
-    let gone = h
-        .w
-        .events()
-        .iter()
-        .find(|e| e.kind == ZoneEventKind::Tether)
-        .unwrap();
+    let gone =
+        h.w.events()
+            .iter()
+            .find(|e| e.kind == ZoneEventKind::Tether)
+            .unwrap();
     assert_eq!(gone.value & 0xFFFF, 0);
     // Out of resource: 5 a second.
     let (mut h, _) = hooked("the_lead");
@@ -933,7 +886,12 @@ fn with_bonded_hand_the_held_foe_is_a_companion() {
     assert_eq!(lost(&h, apart), 0.0);
     // The caster's blow and the held foe's on one monster: a Tandem strike.
     let i = h.i();
-    assert!(!pets::tandem_mark(&mut h.w, i, usize::from(apart.slot), false));
+    assert!(!pets::tandem_mark(
+        &mut h.w,
+        i,
+        usize::from(apart.slot),
+        false
+    ));
     tether::ally_struck(&mut h.w, i, usize::from(held.slot), usize::from(apart.slot));
     assert!(lost(&h, apart) > 0.0);
 }
@@ -994,7 +952,10 @@ fn leads_that_turn_set_their_foes_on_each_other() {
     assert!(miraged(&h, a) && miraged(&h, b));
     stand(&mut h, 2.5);
     assert!(lost(&h, a) > 0.0 && lost(&h, b) > 0.0);
-    assert!(!cast(&mut h, "set_them_on", 3.0, 0.0), "that was their turn");
+    assert!(
+        !cast(&mut h, "set_them_on", 3.0, 0.0),
+        "that was their turn"
+    );
     let mut h = forked("the_string:b");
     let m = boss(&mut h, 3.0);
     assert!(cast(&mut h, "the_string", 3.0, 0.0));

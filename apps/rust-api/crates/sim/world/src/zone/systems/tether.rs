@@ -281,7 +281,8 @@ fn fought(w: &ZoneWorld, a: usize, m: usize) -> bool {
     let party = w.avatars.party[a];
     let ours = |b: u16| {
         let b = usize::from(b);
-        b == a || (party != 0 && w.avatars.used.get(b) == Some(&true) && w.avatars.party[b] == party)
+        b == a
+            || (party != 0 && w.avatars.used.get(b) == Some(&true) && w.avatars.party[b] == party)
     };
     (ai.target != NONE && ours(ai.target))
         || w.monsters.threat[m]
@@ -302,7 +303,10 @@ fn anchored(w: &ZoneWorld, m: usize) -> bool {
 
 /// `tetherReach`: how much farther than its `range` a skill with these parameters hooks.
 pub(crate) fn longer(w: &ZoneWorld, params: &CompiledParams) -> f32 {
-    params.get(w.skills.keys.tether_reach).unwrap_or(0.0).max(0.0)
+    params
+        .get(w.skills.keys.tether_reach)
+        .unwrap_or(0.0)
+        .max(0.0)
 }
 
 /// Whom a new line of `def` may hold, `count` of them at most: the monster aimed at first, then the
@@ -615,13 +619,7 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
 
 /// How long a new line of avatar `a` to `end`, which stands at `(x, z)`, is: as far as it is away,
 /// at least `tetherSlack` and short of the break. Walking away from there drags a monster.
-fn line(
-    w: &ZoneWorld,
-    ctx: &CastCtx,
-    a: usize,
-    end: Tied,
-    (x, z, radius): (f32, f32, f32),
-) -> f32 {
+fn line(w: &ZoneWorld, ctx: &CastCtx, a: usize, end: Tied, (x, z, radius): (f32, f32, f32)) -> f32 {
     gap(w, a, x, z, radius)
         .max(ctx.or(w.skills.keys.tether_slack, SLACK))
         .min((breaks_at(w, ctx, end) - REACH_SLACK).max(0.0))
@@ -926,7 +924,12 @@ fn drag(w: &mut ZoneWorld, a: usize, m: usize, ctx: &CastCtx, length: f32) {
     if step <= 0.0 {
         return;
     }
-    pull(w, m, p.x + (mv.x - p.x) / d * step, p.z + (mv.z - p.z) / d * step);
+    pull(
+        w,
+        m,
+        p.x + (mv.x - p.x) / d * step,
+        p.z + (mv.z - p.z) / d * step,
+    );
     if ctx.val(k.tether_hit) > 0.0 {
         bump(w, a, m, ctx);
     }
@@ -941,7 +944,8 @@ fn bump(w: &mut ZoneWorld, a: usize, m: usize, ctx: &CastCtx) {
     let at = w.monsters.pos[m];
     let body = w.monsters.info[m].radius + BUMP_ROOM;
     for o in 0..w.monsters.used.len() {
-        if o == m || !behaviors::near(w, a as u16, o, at.x, at.z, body) || w.monsters.life[o].under {
+        if o == m || !behaviors::near(w, a as u16, o, at.x, at.z, body) || w.monsters.life[o].under
+        {
             continue;
         }
         if memory(w, o).bump > w.tick {

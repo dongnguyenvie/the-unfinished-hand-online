@@ -30,8 +30,8 @@ use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::specials::Sector;
 use crate::zone::systems::{
-    behaviors, combat, companion, minions, monster_ref_live, pvp, resource, skills, status,
-    tether, vendors, zones,
+    behaviors, combat, companion, minions, monster_ref_live, pvp, resource, skills, status, tether,
+    vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
