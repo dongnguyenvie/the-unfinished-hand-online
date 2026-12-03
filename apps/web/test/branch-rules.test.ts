@@ -24,7 +24,12 @@ const T: BranchTables = {
     { key: 'key', req: 3 },
   ],
 };
-const node = (kind: 'skill' | 'enhance' | 'upgrade' | 'passive' | 'key', id: number, cluster: number, owner: number) => ({
+const node = (
+  kind: 'skill' | 'enhance' | 'upgrade' | 'passive' | 'key',
+  id: number,
+  cluster: number,
+  owner: number,
+) => ({
   kind,
   id,
   cluster,

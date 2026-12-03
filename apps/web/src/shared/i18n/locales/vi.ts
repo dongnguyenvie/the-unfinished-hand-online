@@ -1430,8 +1430,10 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.branch.locked.other': 'Bạn không chọn nhánh này.',
   'skills.branch.locked.lends': 'Nhánh phụ chỉ cho dùng kỹ năng và cường hóa của chúng.',
   'skills.branch.locked.level': 'Mở ở cấp {n}.',
-  'skills.branch.intro.early': 'Ở cấp {n} bạn sẽ chọn nhánh chính. Từ giờ đến đó, bạn được thử các kỹ năng đầu của cả ba nhánh.',
-  'skills.branch.intro.main': 'Hãy chọn nhánh chính. Nhánh chính mở toàn bộ kỹ năng, chiêu cuối và bị động chủ chốt của nó.',
+  'skills.branch.intro.early':
+    'Ở cấp {n} bạn sẽ chọn nhánh chính. Từ giờ đến đó, bạn được thử các kỹ năng đầu của cả ba nhánh.',
+  'skills.branch.intro.main':
+    'Hãy chọn nhánh chính. Nhánh chính mở toàn bộ kỹ năng, Tuyệt Kỹ và bị động chủ chốt của nó.',
   'skills.branch.intro.second':
     'Bạn có thể thêm một nhánh phụ. Nhánh phụ cho dùng kỹ năng và cường hóa của chúng, tối đa {n} kỹ năng trên thanh.',
   'skills.branch.intro.change': 'Hiền giả có thể đổi nhánh cho bạn. Miễn phí dưới cấp {n}, về sau tốn vàng.',

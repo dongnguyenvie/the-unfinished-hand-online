@@ -642,7 +642,7 @@ export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
           {t('skills.respec.free')}
         </p>
       )}
-      <SageWay e={e} />
+      {(tab !== 'branch' || e.branches.value.main >= 0) && <SageWay e={e} />}
       {tab === 'tree' && waits && (
         <p class="respec-note" role="status" data-testid="branch-waits">
           {t('skills.branch.waits')}{' '}

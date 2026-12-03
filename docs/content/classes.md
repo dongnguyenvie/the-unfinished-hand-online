@@ -2,6 +2,7 @@
 
 Design for issue #207, the skill kit redesign. **Not built yet:** the owner reviews this page before any of it is
 implemented. It groups the class audit (#199–#206), sketch soldiers (#189), skill UI (#208) and skill effects (#209).
+The next step, a trunk and three branches per class, is [class-branches.md](class-branches.md).
 [mmo.md §13.3](../specs/mmo.md#133-points-and-builds) points here. Today's kits are in [variety.md](variety.md).
 
 Content as of `origin/main` 47bbb544: 102 skills (Warden, Emberwright, Strider, Cyborg and Glossator have 18 each,
@@ -649,7 +650,7 @@ Notes:
   text, icons in `skill-icons.ts` for new skills and a fallback effect. They add no format bump because PR 5 holds all
   shape changes; if a class PR finds it needs another shape change it bumps `CONTENT_FORMAT_VERSION` and updates
   `content/README.md` itself.
-- Every class PR raises `tree_version`, so a player with ranks in a cut or moved skill gets the free respec once.
+- Every class PR raises its own class's number in `tree_version` (`rb_game_ticket::mmo`), so a player with ranks in a cut or moved skill gets the free respec once.
 - A merged key passive (Ambusher) refunds like a cut skill: the key node is dropped on load.
 - The glossary rows of §2.5 land with the PR that first shows the term in the game.
 - Not in this plan: new companion kinds for the Tamer, set items (#203 may add one), and a seventh class.

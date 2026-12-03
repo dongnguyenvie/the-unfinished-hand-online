@@ -421,7 +421,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     hud.menuOn.value = panel === 'bag' ? 'inventory' : panel;
     const classId = (ids.CLASS_KEYS as readonly string[]).indexOf(eco.classKey);
     const tree = story.SKILL_TREES[classId] ?? [];
-    const left = pointsEarned(eco.level.value, eco.bonusPoints.value + freePoints(eco.branches.value)) - pointsSpent(tree, eco.tree.value);
+    const left =
+      pointsEarned(eco.level.value, eco.bonusPoints.value + freePoints(eco.branches.value)) -
+      pointsSpent(tree, eco.tree.value);
     const alerts: string[] = [];
     if (eco.points.value > 0) alerts.push('character');
     const choose = choiceWaits(BRANCHES, classId, eco.level.value, eco.branches.value);

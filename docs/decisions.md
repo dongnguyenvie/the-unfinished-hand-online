@@ -1,5 +1,27 @@
 # Decisions
 
+## Class branches, the layer (2026-12-03)
+
+Part of issue 403: the choice of a main and a second branch, with no class using it yet
+([class-branches.md](content/class-branches.md), which also has the rules as built).
+
+- **Data, not code:** a class has branches when `content/branches.json` has its rows. A class without them has no node with a
+  branch, so every check passes through and it plays as before. A test uses the Warden with
+  made-up branches.
+- **One open question per node.** `Branches::node_open` answers it for learning, the bar, loadouts and what comes back after
+  a choice. The client's `branch-rules.ts` is a copy to explain and preview; the server decides.
+- **A `first` field, not "the first core skill".** A branch may have no skill in the core group, or its order may change.
+- **The free basic is a point, not a free rank.** The main branch pays one more skill point and its basic always has rank 1.
+  So the count of spent points stays the sum of the ranks.
+- **Returned points can shut trunk nodes.** A group opens by the points above it. When the choice takes points away, trunk
+  nodes in a group that is no longer open come back too; otherwise a tree no player could build would stay, and block refunds.
+- **The choice needs no NPC, a change does.** A first choice or an empty second place is free anywhere out of combat. Replacing
+  a branch is a respec: at the Sage, free below level 20.
+- **In the journey JSON**, so there is no migration, and a save without it has none chosen.
+- **The tree version is per class.** It was one number for all, so each class's release would have refunded everybody. All
+  start at 6, the old number.
+- **Not built:** the new skills and their mechanics, and the class-coded resource effects of `resource-fx.ts` per branch.
+
 ## Player riders: a skill may put capped statuses on players (2026-12-03)
 
 Part of issue 403, for the class branches. The rules are [mmo.md §15.13](specs/mmo.md). Nothing shipped uses them yet.

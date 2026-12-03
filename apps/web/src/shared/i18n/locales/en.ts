@@ -1427,7 +1427,8 @@ export const en = {
   'skills.branch.locked.other': 'You did not choose this branch.',
   'skills.branch.locked.lends': 'A second branch lends only its skills and their enhancements.',
   'skills.branch.locked.level': 'Opens at level {n}.',
-  'skills.branch.intro.early': 'At level {n} you choose your main branch. Until then you can try the first skills of all three.',
+  'skills.branch.intro.early':
+    'At level {n} you choose your main branch. Until then you can try the first skills of all three.',
   'skills.branch.intro.main': 'Choose your main branch. It opens all its skills, its ultimate and its key passives.',
   'skills.branch.intro.second':
     'You can add a second branch. It lends its skills and their enhancements, at most {n} of them on the bar.',
