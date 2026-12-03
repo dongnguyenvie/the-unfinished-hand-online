@@ -1238,5 +1238,41 @@
       }
     ],
     "icon": "asterisk"
+  },
+  {
+    "id": "bramble_coat",
+    "class": "strider",
+    "branch": "bramble",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "snaretrap",
+          "key": "arm",
+          "op": "add",
+          "value": -0.3
+        }
+      }
+    ],
+    "icon": "trap"
+  },
+  {
+    "id": "bramble_dose",
+    "class": "strider",
+    "branch": "bramble",
+    "cluster": "mastery",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "venomburst",
+          "key": "coefCash",
+          "op": "add",
+          "value": 0.075
+        }
+      }
+    ],
+    "icon": "drop"
   }
 ]

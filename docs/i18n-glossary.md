@@ -101,6 +101,9 @@ Capitalize a status name where a line means the status.
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
 | Debt (the Warden's count) | Nợ, viết hoa: "ghi 1 Nợ", "thu hết Nợ" |
 | debtor                  | con nợ, kẻ đang mang Nợ             |
+| Dose (the Strider's Poison count) | liều Độc, viết thường: "ghi 1 liều Độc", "kích nổ mọi liều" |
+| cord (Trip Cord)        | dây, viết thường (Dây Vấp là tên kỹ năng) |
+| Bramble (the Strider's branch) | Bụi Gai                        |
 | brace (Keep the Door)   | thủ thế                             |
 | fire line               | đường lửa                           |
 | wave (of a fire swing)  | sóng lửa                            |

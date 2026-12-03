@@ -2192,6 +2192,7 @@
       "mark": 0.3,
       "markDur": 8
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -2350,8 +2351,14 @@
       "radius": 4,
       "duration": 3,
       "tick": 0.25,
-      "coef": 0.36
+      "coef": 0.36,
+      "tally": 1,
+      "tallyEvery": 4,
+      "tallyMax": 10,
+      "tallyLife": 30,
+      "tallyHeld": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -2370,9 +2377,33 @@
           {
             "param": {
               "skill": "rainofarrows",
-              "key": "radius",
-              "op": "mul",
-              "value": 1.3
+              "key": "coef",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "tick",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "tallyEvery",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "tallyHeld",
+              "op": "set",
+              "value": 0
             }
           }
         ]
@@ -2380,25 +2411,121 @@
       {
         "effects": [
           {
-            "element": {
-              "skill": "rainofarrows",
-              "element": "fire"
-            }
-          },
-          {
             "param": {
               "skill": "rainofarrows",
-              "key": "burn",
+              "key": "eachLaid",
               "op": "set",
-              "value": 0.3
+              "value": 13
             }
           },
           {
             "param": {
               "skill": "rainofarrows",
-              "key": "burnDur",
+              "key": "eachRadius",
               "op": "set",
               "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "eachMax",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dead_end",
+    "class": "strider",
+    "branch": "bramble",
+    "category": "ultimate",
+    "tags": ["ultimate", "buff"],
+    "element": "physical",
+    "icon": "thorn",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 50,
+      "castTime": 0.4,
+      "layAgain": 8,
+      "layAgainMax": 6
+    },
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "dead_end",
+            "actions": [
+              {
+                "resource": {
+                  "amount": 20
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "dead_end",
+              "key": "layUnder",
+              "op": "set",
+              "value": 6
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "dead_end",
+              "key": "layAgainMax",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "dead_end",
+              "key": "layDoses",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "dead_end",
+              "key": "layDoseRange",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "dead_end",
+              "key": "tallyMax",
+              "op": "set",
+              "value": 10
+            }
+          },
+          {
+            "param": {
+              "skill": "dead_end",
+              "key": "tallyLife",
+              "op": "set",
+              "value": 30
             }
           }
         ]
@@ -5532,16 +5659,21 @@
       "count": 1,
       "spread": 0.2,
       "poison": 0.35,
-      "poisonDur": 4
+      "poisonDur": 4,
+      "tally": 1,
+      "tallyMax": 10,
+      "tallyLife": 30,
+      "tallyKind": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "thornshot",
-            "key": "poisonDur",
+            "key": "generate",
             "op": "add",
-            "value": 2
+            "value": 3
           }
         }
       ]
@@ -5552,17 +5684,17 @@
           {
             "param": {
               "skill": "thornshot",
-              "key": "count",
+              "key": "heldCut",
               "op": "set",
-              "value": 3
+              "value": 0.6
             }
           },
           {
             "param": {
               "skill": "thornshot",
-              "key": "coef",
-              "op": "mul",
-              "value": 0.5
+              "key": "tally",
+              "op": "set",
+              "value": 0
             }
           }
         ]
@@ -5572,25 +5704,17 @@
           {
             "param": {
               "skill": "thornshot",
-              "key": "explode",
+              "key": "tallySplit",
               "op": "set",
-              "value": 1.8
+              "value": 4
             }
           },
           {
             "param": {
               "skill": "thornshot",
-              "key": "explodeCoef",
+              "key": "tallySplitMax",
               "op": "set",
-              "value": 0.6
-            }
-          },
-          {
-            "param": {
-              "skill": "thornshot",
-              "key": "explodePoisoned",
-              "op": "set",
-              "value": 1
+              "value": 2
             }
           }
         ]
@@ -5615,20 +5739,20 @@
       "coef": 1.3,
       "radius": 2.6,
       "delay": 0.35,
-      "poison": 0.8,
-      "poisonDur": 5,
-      "zoneDur": 3,
-      "zoneCoef": 0.18,
-      "consumeMarkedPoison": 1
+      "cash": 1,
+      "coefCash": 0.3,
+      "tallyMax": 10,
+      "tallyLife": 30
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
           "param": {
             "skill": "venomburst",
             "key": "radius",
-            "op": "mul",
-            "value": 1.2
+            "op": "add",
+            "value": 1
           }
         }
       ]
@@ -5639,7 +5763,15 @@
           {
             "param": {
               "skill": "venomburst",
-              "key": "count",
+              "key": "splash",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "venomburst",
+              "key": "splashAt",
               "op": "set",
               "value": 3
             }
@@ -5647,17 +5779,25 @@
           {
             "param": {
               "skill": "venomburst",
-              "key": "scatter",
+              "key": "splashTo",
               "op": "set",
-              "value": 2.5
+              "value": 2
             }
           },
           {
             "param": {
               "skill": "venomburst",
-              "key": "radius",
-              "op": "mul",
-              "value": 0.75
+              "key": "splashRange",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "venomburst",
+              "key": "splashMax",
+              "op": "set",
+              "value": 6
             }
           },
           {
@@ -5665,7 +5805,7 @@
               "skill": "venomburst",
               "key": "coef",
               "op": "mul",
-              "value": 0.6
+              "value": 0.8
             }
           }
         ]
@@ -5675,17 +5815,25 @@
           {
             "param": {
               "skill": "venomburst",
-              "key": "zoneDur",
+              "key": "cash",
               "op": "set",
-              "value": 6
+              "value": 0
             }
           },
           {
             "param": {
               "skill": "venomburst",
-              "key": "zoneSlow",
+              "key": "springs",
               "op": "set",
-              "value": 0.4
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "venomburst",
+              "key": "springHeld",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -5859,8 +6007,10 @@
       "slow": 0.5,
       "slowDur": 0.8,
       "vuln": 0.8,
-      "atFeet": 1
+      "atFeet": 1,
+      "laid": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -5902,6 +6052,128 @@
               "key": "atFeet",
               "op": "set",
               "value": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "trip_cord",
+    "class": "strider",
+    "branch": "bramble",
+    "category": "defensive",
+    "tags": ["defensive", "trap", "area", "physical"],
+    "element": "physical",
+    "icon": "trap",
+    "behavior": "place",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 12,
+    "params": {
+      "cooldown": 8,
+      "castTime": 0.3,
+      "cord": 1,
+      "lineDur": 9,
+      "lineMax": 4,
+      "lineWidth": 0.3,
+      "crossMax": 4,
+      "stun": 0.5,
+      "tally": 1,
+      "tallyMax": 10,
+      "tallyLife": 30,
+      "tallyKind": 1
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "trip_cord",
+            "key": "lineDur",
+            "op": "add",
+            "value": 3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "stun",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "tally",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "crossMax",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "crossStay",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "crossBack",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "crossMax",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "root",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "stun",
+              "op": "set",
+              "value": 0
+            }
+          },
+          {
+            "param": {
+              "skill": "trip_cord",
+              "key": "snagPull",
+              "op": "set",
+              "value": 3.5
             }
           }
         ]

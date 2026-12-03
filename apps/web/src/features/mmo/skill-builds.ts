@@ -48,7 +48,16 @@ export const BUILDS = [
     skills: ['quickshot', 'piercingshot', 'huntersmark', 'longdraw', 'hawkseye'],
     key: 'precision',
   },
-  { id: 'venom', skills: ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'rainofarrows'], key: 'venomous' },
+  {
+    id: 'trapper',
+    skills: ['thornshot', 'snaretrap', 'trip_cord', 'caltrops', 'tumble', 'dead_end'],
+    key: 'venomous',
+  },
+  {
+    id: 'poisoner',
+    skills: ['thornshot', 'venomburst', 'rainofarrows', 'snaretrap', 'huntersmark', 'dead_end'],
+    key: 'venomous',
+  },
   { id: 'knife', skills: ['twincut', 'shadowfang', 'smokepouch', 'tumble', 'nightfall'], key: 'nightwalker' },
   { id: 'beam', skills: ['attentionbeam', 'regularize'] },
   { id: 'swarm', skills: ['droneswarm', 'overclock'] },

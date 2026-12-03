@@ -845,5 +845,30 @@
   },
   {
     "id": "altCd"
-  }
+  },
+  { "id": "tallyHeld" },
+  { "id": "heldCut" },
+  { "id": "tallySplit" },
+  { "id": "tallySplitMax" },
+  { "id": "crossMax" },
+  { "id": "crossStay" },
+  { "id": "crossBack" },
+  { "id": "snagPull" },
+  { "id": "cord" },
+  { "id": "splash" },
+  { "id": "splashAt" },
+  { "id": "splashTo" },
+  { "id": "splashRange" },
+  { "id": "splashMax" },
+  { "id": "springs" },
+  { "id": "springHeld" },
+  { "id": "eachLaid" },
+  { "id": "eachRadius" },
+  { "id": "eachMax" },
+  { "id": "layAgain" },
+  { "id": "layAgainMax" },
+  { "id": "layUnder" },
+  { "id": "layDoses" },
+  { "id": "layDoseRange" },
+  { "id": "coefStep" }
 ]

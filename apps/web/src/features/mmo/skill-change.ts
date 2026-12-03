@@ -139,6 +139,9 @@ const SECONDS = new Set([
   'trailDur',
   'point',
   'pounceStun',
+  'tallyLife',
+  'heldCut',
+  'layAgain',
   'soakWindow',
   'waveStun',
   'lineDur',
@@ -165,6 +168,14 @@ const METRES = new Set([
   'quickAt',
   'haul',
   'tallySpill',
+  'lineWidth',
+  'tallySplit',
+  'splashRange',
+  'snagPull',
+  'eachLaid',
+  'eachRadius',
+  'layUnder',
+  'layDoseRange',
 ]);
 const FLAGS = new Set([
   'follow',
@@ -185,6 +196,10 @@ const FLAGS = new Set([
   'explodePoisoned',
   'reel',
   'petFollow',
+  'crossStay',
+  'crossBack',
+  'springHeld',
+  'tallyHeld',
 ]);
 
 export function paramUnit(key: string): ParamUnit {

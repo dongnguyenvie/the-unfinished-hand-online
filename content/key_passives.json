@@ -200,23 +200,43 @@
     "icon": "drop",
     "effects": [
       {
-        "stat": {
-          "stat": "poisonStacks",
-          "value": 5
+        "param": {
+          "skill": "thornshot",
+          "key": "poison",
+          "op": "set",
+          "value": 0
         }
       },
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "spread": {
-                "status": "poison",
-                "count": 3,
-                "radius": 5
-              }
-            }
-          ]
+        "param": {
+          "skill": "thornshot",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "trip_cord",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "rainofarrows",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "venomburst",
+          "key": "cashMul",
+          "op": "set",
+          "value": 1.6
         }
       }
     ]
