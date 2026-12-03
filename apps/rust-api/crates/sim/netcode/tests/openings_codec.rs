@@ -1,4 +1,4 @@
-//! The openings block of the `PURSUIT` section (mmo.md §15.14): nothing without openings, a byte
+//! The openings block of the `PURSUIT` section (mmo.md §15.16): nothing without openings, a byte
 //! and two a foe with them.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

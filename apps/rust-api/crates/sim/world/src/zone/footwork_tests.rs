@@ -1,4 +1,4 @@
-//! Footwork and openings (`docs/specs/mmo.md` §15.14, issue #403) on fixtures: the shipped content
+//! Footwork and openings (`docs/specs/mmo.md` §15.16, issue #403) on fixtures: the shipped content
 //! with the parameters of the mechanic and a few Strider rows of the tests' own. `wind` is the
 //! resource that running feeds, `needle` the one that openings feed.
 

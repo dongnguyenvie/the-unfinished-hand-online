@@ -1,4 +1,4 @@
-//! Openings (`docs/specs/mmo.md` §15.14, issue #403): the moments a foe's guard is down, and who
+//! Openings (`docs/specs/mmo.md` §15.16, issue #403): the moments a foe's guard is down, and who
 //! can make use of them.
 //!
 //! A monster is **open** for [`OPEN_S`] after its blow ends, while it is stunned, frozen or

@@ -1,4 +1,4 @@
-//! The returning missile (`docs/specs/mmo.md` §15.14, issue #403). A missile of a cast with
+//! The returning missile (`docs/specs/mmo.md` §15.16, issue #403). A missile of a cast with
 //! `returnAfter` goes through what it meets, flies out for its `life` (or to the first wall) and
 //! waits there. That many seconds after it left, it turns to where its caster is then and flies
 //! there, through what lies between, so the caster aims it with its legs. It is gone when it

@@ -1,4 +1,4 @@
-//! Footwork (`docs/specs/mmo.md` §15.14, issue #403): what an avatar's own legs pay for. A
+//! Footwork (`docs/specs/mmo.md` §15.16, issue #403): what an avatar's own legs pay for. A
 //! resource fed by the metres it ran (the `run` rule), more damage for a cast made after standing
 //! still (`stillFor`), and a shot loaded by running without being hit that waits until it is fired
 //! (`loadRun`).

@@ -1,4 +1,4 @@
-//! The openings block of the `PURSUIT` section (§15.14), at its end and only there when the
+//! The openings block of the `PURSUIT` section (§15.16), at its end and only there when the
 //! tally's counts byte has [`FOLLOWS`]: `head u8` (bit 7 a shot loaded by running, bits 0–3 how
 //! many foes) and a wire id u16 for each. An avatar with neither sends nothing of it.
 
