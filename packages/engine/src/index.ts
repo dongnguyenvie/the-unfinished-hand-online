@@ -24,6 +24,7 @@ export {
   ZONE_LOADOUT_WORDS,
   ZONE_PATH_MAX_POINTS,
   ZONE_OWNER,
+  OPENINGS_SEEN,
   ZONE_QUEST_WORDS,
   createZoneChunkOut,
   loadSimWasm,

@@ -149,7 +149,7 @@ export class QuillBook {
 
   /**
    * Throws a quill of half length `size` from (x0, y0, z0): its point is in the ground at (x1, y1, z1) after `fly`
-   * seconds, over an arc `arc` high, and it stands there for `stay` seconds.
+   * seconds, over an arc `arc` high, and it stands there for `stay` seconds (0: it is gone as it arrives).
    */
   shoot(
     x0: number,
@@ -213,7 +213,8 @@ export class QuillBook {
       }
       const c = Math.cos(pitch) * back;
       const tipY = q.y0 + (q.y1 - q.y0) * k + q.arc * 4 * k * (1 - k);
-      const fade = Math.max(0, 1 - (q.life - q.t) / FADE);
+      // One with no stay is caught as it arrives: it never fades on the way.
+      const fade = q.life > q.fly ? Math.max(0, 1 - (q.life - q.t) / FADE) : 0;
       fx.along(
         'quill',
         q.x0 + dx * k - Math.sin(q.yaw) * c,

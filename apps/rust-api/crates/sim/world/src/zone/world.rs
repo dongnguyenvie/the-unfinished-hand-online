@@ -307,6 +307,9 @@ pub enum ZoneEventKind {
     /// owner's marks it is (16–17), its element (18–20) and half its width in decimetres (21–28).
     /// One with the number of another takes its place, and one with no time left is gone.
     Placed = 50,
+    /// A returning missile of avatar `actor` (§15.16) turned at `x, z` and flies to `a, b`, where
+    /// its caster was then: `other` the skill, `flags` its element, `value` the flight in ms.
+    TurnedBack = 51,
 }
 
 pub mod event_flags {

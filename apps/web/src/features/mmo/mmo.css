@@ -4422,7 +4422,7 @@ body.touch .overlay.menu .btn {
     display: contents;
   }
   body.touch.hud-compact #status #pname,
-  body.touch.hud-compact #status .meter > :not(.bar, b) {
+  body.touch.hud-compact #status .meter > :not(.bar, b, .res-signs) {
     display: none;
   }
   body.touch.hud-compact #status .meter {
@@ -5491,7 +5491,7 @@ body.touch .scrim > .panel .mmo-install-done {
     display: contents;
   }
   body.touch.upright #status #pname,
-  body.touch.upright #status .meter > :not(.bar, b) {
+  body.touch.upright #status .meter > :not(.bar, b, .res-signs) {
     display: none;
   }
   body.touch.upright #status .meter {
@@ -6333,6 +6333,40 @@ body.touch .scrim > .panel .mmo-install-done {
   #status .bar.res.over {
     animation: none;
   }
+}
+
+/* The signs of a branch's states beside the resource bar (mmo.md §15.16): the openings the hero could take now, with
+   their number, and a shot loaded and waiting. They hang off the plate's side, so nothing under it moves. */
+#status .meter:has(> .res-signs) {
+  position: relative;
+}
+#status .res-signs {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  display: flex;
+  gap: 4px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+#status .res-signs .sign {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px;
+  border: 1.6px solid var(--pen);
+  border-radius: 7px 9px 6px 10px;
+  background: var(--paper);
+  color: var(--pen);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+#status .res-signs .sign .ico {
+  display: block;
+  width: 18px;
+  height: 18px;
 }
 
 /* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers

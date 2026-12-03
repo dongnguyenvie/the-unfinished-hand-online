@@ -28,6 +28,7 @@ export {
   type Particle,
 } from './pencil-fx';
 export { DISGUISED } from './strike-moves';
+export { putOpeningMark } from './opening-marks';
 export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';
 export { telegraphHolds, WARN_LANE, WARN_SECTOR, type Telegraph } from './pencil-telegraphs';
 export {

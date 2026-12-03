@@ -46,6 +46,10 @@ export const hud = {
   resTitles: signal<readonly [string, string, string]>(['', '', '']),
   /** The overflow status's name, shown in place of the numbers while it lasts. */
   resHotName: signal(''),
+  /** Signs beside the resource bar (`features/mmo/opening-signs.ts`): the openings the hero could take now, and
+   *  whether a shot loaded by running waits to be fired. */
+  resOpenings: signal(0),
+  resLoaded: signal(false),
   /** 0..1, two decimals. */
   xp: signal(0),
   low: signal(false),

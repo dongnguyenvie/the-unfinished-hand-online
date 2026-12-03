@@ -159,6 +159,12 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             w.other = avatar(e.other);
             Scope::Pair(e.actor, e.other)
         }
+        // `other` is the skill: whoever holds the caster sees its missile come back.
+        K::TurnedBack => {
+            w.actor = avatar(e.actor);
+            w.other = e.other;
+            Scope::Interest(w.actor, NO_WIRE)
+        }
         K::Strike | K::SkillCast | K::Chain => {
             w.actor = avatar(e.actor);
             w.other = monster(e.other);
