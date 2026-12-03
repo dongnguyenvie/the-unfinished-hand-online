@@ -198,7 +198,19 @@ function Compass({ act }: { act: HudActions }) {
 /** How long a finger rests on a slot before its card opens. */
 const HOLD_MS = 450;
 
-function Slot({ i, act }: { i: number; act: HudActions }) {
+export function Slot({
+  i,
+  act,
+  cls = `slot s${i}`,
+  when = 'up',
+  testId,
+}: {
+  i: number;
+  act: HudActions;
+  cls?: string;
+  when?: 'down' | 'up';
+  testId?: string;
+}) {
   const s = hud.slots.value[i];
   const cool = hud.cool[i]?.value ?? 0;
   const count = hud.count[i]?.value ?? -1;
@@ -214,10 +226,17 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
   return (
     <button
       type="button"
-      class={`slot s${i} ${state} ${look}`}
+      class={`${cls} ${state} ${look}`}
       title={s.title}
       aria-label={`${s.title}, ${s.key}`}
+      data-testid={testId}
       onPointerDown={(e) => {
+        if (when === 'down') {
+          if (!isTouch(e)) return;
+          acted(quick.current);
+          act.useSlot(i);
+          return;
+        }
         lift();
         press.current.held = false;
         if (e.pointerType !== 'touch' || !act.holdSlot) return;
@@ -227,6 +246,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
         }, HOLD_MS);
       }}
       onPointerUp={(e) => {
+        if (when === 'down') return;
         const was = press.current.timer;
         lift();
         // A finger acts on the lift, not the click, which a tap beside a finger on the stick never gets (quick-tap.ts).
@@ -257,16 +277,16 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
   );
 }
 
-function Hotbar({ act, bar }: { act: HudActions; bar?: ComponentChildren }) {
+function Hotbar({ act, bar, skipSlot }: { act: HudActions; bar?: ComponentChildren; skipSlot?: number }) {
   return (
     <section id="hotbar" aria-label={TEXT.hotbar}>
       {bar}
-      <Slot i={0} act={act} />
-      <Slot i={1} act={act} />
-      <Slot i={2} act={act} />
-      <Slot i={3} act={act} />
-      <Slot i={4} act={act} />
-      <Slot i={5} act={act} />
+      {skipSlot !== 0 && <Slot i={0} act={act} />}
+      {skipSlot !== 1 && <Slot i={1} act={act} />}
+      {skipSlot !== 2 && <Slot i={2} act={act} />}
+      {skipSlot !== 3 && <Slot i={3} act={act} />}
+      {skipSlot !== 4 && <Slot i={4} act={act} />}
+      {skipSlot !== 5 && <Slot i={5} act={act} />}
       <div class="sep" />
       <Slot i={6} act={act} />
       <Slot i={7} act={act} />
@@ -326,6 +346,8 @@ export interface HudExtras {
   dock?: ComponentChildren;
   /** Inside the hotbar, before the slots (the touch Attack, next target and evade buttons). */
   bar?: ComponentChildren;
+  /** A bar slot (0..5) replaced by Attack in the small cluster because it sits on the big button. */
+  skipSlot?: number;
   /** Before the columns, inside `#ui`, so every plate and button paints over it (the touch stick). */
   under?: ComponentChildren;
 }
@@ -353,7 +375,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
         <div class="hud-dock">
           {extras?.dock}
           <div class="hud-row">
-            <Hotbar act={act} bar={extras?.bar} />
+            <Hotbar act={act} bar={extras?.bar} skipSlot={extras?.skipSlot} />
             <Menu act={act} />
           </div>
         </div>
