@@ -298,6 +298,11 @@ skill_keys! {
     // P10: Blank Page ally effects (#403).
     word_mend => "wordMend", word_strike => "wordStrike",
     word_cycle => "wordCycle", least_life => "leastLife",
+    deepen_reach => "deepenReach", deepen_more => "deepenMore", deepen_max => "deepenMax",
+    warm_read => "warmRead", mend_per_foe => "mendPerFoe", mend_per_foe_max => "mendPerFoeMax",
+    mend_reach => "mendReach", echo_reach => "echoReach", echo_share => "echoShare",
+    no_write => "noWrite", read_reach => "readReach", read_step => "readStep",
+    word_cleanse => "wordCleanse",
     // The Strider kit (#262).
     always_steady => "alwaysSteady", at_feet => "atFeet",
     consume_marked_poison => "consumeMarkedPoison",
@@ -337,7 +342,8 @@ skill_keys! {
     slow_every => "slowEvery",
     // Resource switches (`switches`, P9).
     laid => "laid", per_hot_cast => "perHotCast", hot_cast_max => "hotCastMax",
-    open_hot => "openHot", no_beat => "noBeat",
+    hot_cast_min => "hotCastMin", open_hot => "openHot", open_left => "openLeft",
+    no_beat => "noBeat", same_element_less => "sameElementLess", alt_cd => "altCd",
 }
 
 /// Ticks of positions the path remembers: 3.2 s at 20 Hz.
@@ -793,7 +799,7 @@ pub fn whole_ticks(seconds: f32, dt: f32) -> u16 {
 }
 
 #[inline]
-fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
+pub(crate) fn short_ticks(w: &ZoneWorld, seconds: f32) -> u16 {
     whole_ticks(seconds, w.dt)
 }
 
@@ -1400,7 +1406,9 @@ fn cast(
         return false;
     }
     // A reading with nothing written is not cast either.
-    if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
+    if glyphs::only_reads(def, &params, &k)
+        && !glyphs::has_glyphs_in(w, a, params.get(k.read_reach).unwrap_or(0.0))
+    {
         return false;
     }
     if cleanse && params.get(k.least_life).unwrap_or(0.0) <= 0.0 {
@@ -1449,7 +1457,8 @@ fn cast(
         + soak::more(w, a, &params)
         + spend_barrier(w, a, &params)
         + switches::vent_boost(w, a, element)
-        + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k);
+        + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
+        - switches::same_element_less(w, a, element, &params, &k);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
         w.skills.avatars[a].owed = units;

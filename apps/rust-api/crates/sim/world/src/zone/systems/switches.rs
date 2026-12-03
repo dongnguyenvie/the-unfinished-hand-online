@@ -14,12 +14,12 @@
 //! No allocation: fixed per-avatar state in [`Skills`].
 
 use rb_sim_content::combat::ResourceRule;
-use rb_sim_content::common::Element;
+use rb_sim_content::common::{Element, SkillCategory};
 
 use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
-use crate::zone::systems::skills::SkillKeys;
+use crate::zone::systems::skills::{self, SkillKeys};
 use crate::zone::systems::{combat, pets, resource};
 use crate::zone::world::ZoneWorld;
 
@@ -280,15 +280,16 @@ pub(crate) fn vent_boost(w: &mut ZoneWorld, a: usize, element: Element) -> f32 {
     }
 }
 
-/// Damage multiplier bonus from spending `hot_casts` (`perHotCast`, `hotCastMax`) on a cast
-/// made while Overheated.
+/// Damage multiplier bonus from spending `hot_casts` (`perHotCast`, `hotCastMax`,
+/// `hotCastMin`) on a cast made while Overheated.
 pub(crate) fn hot_cast_more(
     params: &CompiledParams,
     hot: bool,
     hot_casts: u8,
     k: &SkillKeys,
 ) -> f32 {
-    if !hot || hot_casts == 0 {
+    let min = params.get(k.hot_cast_min).unwrap_or(0.0).max(0.0).round() as u8;
+    if !hot || hot_casts == 0 || hot_casts < min {
         return 0.0;
     }
     let rate = params.get(k.per_hot_cast).unwrap_or(0.0).max(0.0);
@@ -299,8 +300,28 @@ pub(crate) fn hot_cast_more(
     (f32::from(hot_casts) * rate).min(cap)
 }
 
-/// Updates alternating-element state for a cast of `element` and grants Freeze on reaching the
-/// target count. Skills with `noBeat > 0` never count.
+/// Damage share lost (`sameElementLess`) when casting the same element as the last counted beat.
+pub(crate) fn same_element_less(
+    w: &ZoneWorld,
+    a: usize,
+    element: Element,
+    params: &CompiledParams,
+    k: &SkillKeys,
+) -> f32 {
+    if params.get(k.no_beat).unwrap_or(0.0) > 0.0 {
+        return 0.0;
+    }
+    let less = params.get(k.same_element_less).unwrap_or(0.0).max(0.0);
+    if less > 0.0 && w.skills.switches[a].alt_element == Some(element) {
+        less
+    } else {
+        0.0
+    }
+}
+
+/// Updates alternating-element state for a cast of `element`, reduces cooldowns of the previous
+/// element's non-ultimate bar skills by `altCd` on an element change, and grants Freeze on
+/// reaching the target count. Skills with `noBeat > 0` never count.
 pub(crate) fn on_cast_element(
     w: &mut ZoneWorld,
     a: usize,
@@ -316,33 +337,66 @@ pub(crate) fn on_cast_element(
     let target = totals.add_of(StatId::AlternateTarget).round().max(0.0) as u8;
     let freeze = totals.add_of(StatId::AlternateFreeze);
     let icd = totals.add_of(StatId::AlternateIcd).max(0.0);
-    if window <= 0.0 || target == 0 {
-        return;
-    }
-    let s = &mut w.skills.switches[a];
-    match s.alt_element {
+    let alt_cd = params.get(k.alt_cd).unwrap_or(0.0).max(0.0);
+    let temper_on = window > 0.0 && target > 0;
+    let prev = w.skills.switches[a].alt_element;
+    match prev {
         None => {
+            let s = &mut w.skills.switches[a];
             s.alt_element = Some(element);
             s.alt_count = 0;
-            s.alt_left = window;
+            s.alt_left = window.max(0.0);
         }
-        Some(prev) if prev == element => {
+        Some(p) if p == element => {
             // Same element again: adds nothing and does not clear the count.
         }
-        Some(_) => {
+        Some(p) => {
+            if alt_cd > 0.0 {
+                reduce_element_cooldowns(w, a, p, alt_cd);
+            }
+            let s = &mut w.skills.switches[a];
             s.alt_element = Some(element);
-            s.alt_left = window;
-            s.alt_count = s.alt_count.saturating_add(1);
-            if s.alt_count >= target {
-                s.alt_count = 0;
-                if s.alt_icd <= 0.0 && freeze > 0.0 {
-                    s.alt_icd = icd;
-                    let cur = params.get(w.keys.p.freeze).unwrap_or(0.0);
-                    if freeze > cur {
-                        params.set(w.keys.p.freeze, freeze);
+            s.alt_left = window.max(0.0);
+            if temper_on {
+                s.alt_count = s.alt_count.saturating_add(1);
+                if s.alt_count >= target {
+                    s.alt_count = 0;
+                    if s.alt_icd <= 0.0 && freeze > 0.0 {
+                        s.alt_icd = icd;
+                        let cur = params.get(w.keys.p.freeze).unwrap_or(0.0);
+                        if freeze > cur {
+                            params.set(w.keys.p.freeze, freeze);
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+fn reduce_element_cooldowns(w: &mut ZoneWorld, a: usize, element: Element, seconds: f32) {
+    let sub = skills::short_ticks(w, seconds);
+    if sub == 0 {
+        return;
+    }
+    for skill in w.avatars.sheet[a].bar {
+        let Some(id) = skill else {
+            continue;
+        };
+        let Some(def) = w.db.skills.get(id.index()) else {
+            continue;
+        };
+        if def.category == SkillCategory::Ultimate {
+            continue;
+        }
+        let el = w.avatars.build[a]
+            .skill(id)
+            .map_or(def.element, |s| s.element);
+        if el != element {
+            continue;
+        }
+        let ord = usize::from(w.skills.ordinal[id.index()]);
+        let c = &mut w.skills.avatars[a].cooldowns[ord];
+        *c = c.saturating_sub(sub);
     }
 }

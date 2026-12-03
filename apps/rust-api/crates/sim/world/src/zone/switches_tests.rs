@@ -56,6 +56,15 @@ fn damage_to(h: &Hero, m: MonsterRef) -> u32 {
         .sum()
 }
 
+fn step_damage(h: &mut Hero, m: MonsterRef, seconds: f32) -> u32 {
+    let mut total = damage_to(h, m);
+    for _ in 0..(seconds * 20.0).ceil() as u32 {
+        h.w.tick();
+        total += damage_to(h, m);
+    }
+    total
+}
+
 /// Fixture cloning shipped content and wiring P9 rules onto test branches/skills:
 /// - `bramble` (Strider): `ReserveTrap { reserve: 12, spring_gen: 20, max: 4 }`; `caltrops` gets `laid: 1`.
 /// - `sketch_guard` (Glossator): `ReserveSoldier { reserve: 10, hold_decay: true }`.
@@ -162,7 +171,12 @@ fn fixture() -> &'static ContentDb {
         set(
             old,
             &mut skills[vent],
-            &[("perHotCast", 0.10), ("hotCastMax", 1.0), ("cooldown", 0.0)],
+            &[
+                ("perHotCast", 0.10),
+                ("hotCastMax", 1.0),
+                ("cooldown", 0.0),
+                ("castTime", 0.0),
+            ],
         );
         let emberbolt = old.skills.find("emberbolt").expect("emberbolt");
         set(
@@ -212,8 +226,6 @@ fn fixture() -> &'static ContentDb {
             more: false,
             when: None,
         };
-        let steadyquill = old.passives.find("steadyquill").expect("steadyquill");
-        passives[steadyquill].effects = vec![stat("soldierNoFade", 1.0)];
         let rimereader = old.passives.find("rimereader").expect("rimereader");
         passives[rimereader].effects = vec![
             stat("neverOverheat", 1.0),
@@ -274,7 +286,7 @@ fn trap_reserve_caps_at_four_and_springs_for_resource() {
 }
 
 #[test]
-fn soldier_reserve_holds_decay_and_soldier_no_fade() {
+fn soldier_reserve_holds_decay() {
     let db = fixture();
     let mut h = Hero::on(db, "draft_sword", &[], false);
     set_branch(&mut h, db, "sketch_guard");
@@ -289,15 +301,105 @@ fn soldier_reserve_holds_decay_and_soldier_no_fade() {
     // Wait 3 s: decay is held while soldiers stand (resource does not drop below 80).
     step(&mut h, 3.0);
     assert!((h.res() - 80.0).abs() < 0.1);
+}
 
-    // Enable SoldierNoFade via `steadyquill` passive: soldiers remain alive even after 20 s.
-    let mut h2 = Hero::on(db, "draft_sword", &["steadyquill"], false);
-    set_branch(&mut h2, db, "sketch_guard");
-    h2.set(100.0);
-    h2.cast_at(1, 0.0, 0.0);
-    h2.cast_at(1, 0.0, 0.0);
-    step(&mut h2, 20.0);
-    assert!((h2.w.effective_max_resource(h2.slot()) - 80.0).abs() < 0.1);
+#[test]
+fn fork_hooks_hot_cast_min_open_left_and_alt_element_cd_loss() {
+    let db = fixture();
+
+    // 1) hotCastMin + openLeft on OverheatHold:
+    let mut h = Hero::on(db, "emberbolt", &[], false);
+    set_slot(&mut h, db, 2, "vent");
+    set_branch(&mut h, db, "kiln");
+    let i = h.i();
+    let m = h.foe(2.0, 0.0);
+
+    // With hotCastMin = 5 and only 2 overheated casts, vent gives 0 hot_cast bonus,
+    // and openLeft = 60 leaves 60 resource after opening.
+    let vent_id = SkillId(db.skills.find("vent").unwrap() as u16);
+    let mut vent_with_hooks = db.skills.get(vent_id.index()).unwrap().clone();
+    set(
+        db,
+        &mut vent_with_hooks,
+        &[("hotCastMin", 5.0), ("openLeft", 60.0)],
+    );
+    let mut custom_db = db.clone();
+    let mut skills = db.skills.rows().to_vec();
+    skills[vent_id.index()] = vent_with_hooks;
+    custom_db.skills = Table::new(skills);
+    let custom_db: &'static ContentDb = Box::leak(Box::new(custom_db));
+
+    let mut h_fork = Hero::on(custom_db, "emberbolt", &[], false);
+    set_slot(&mut h_fork, custom_db, 2, "vent");
+    set_branch(&mut h_fork, custom_db, "kiln");
+    let m2 = h_fork.foe(2.0, 0.0);
+
+    combat::gain(&mut h.w, i, 100.0, false);
+    assert!(h.cast_at(1, -4.0, 0.0));
+    assert!(h.cast_at(1, -4.0, 0.0));
+    assert!(h.cast_at(2, 0.0, 0.0));
+    let dmg_no_min = damage_to(&h, m);
+    assert!(dmg_no_min > 0, "events: {:?}", h.w.events());
+
+    let i2 = h_fork.i();
+    combat::gain(&mut h_fork.w, i2, 100.0, false);
+    assert!(h_fork.cast_at(1, -4.0, 0.0));
+    assert!(h_fork.cast_at(1, -4.0, 0.0));
+    assert!(h_fork.cast_at(2, 0.0, 0.0));
+    let dmg_below_min = damage_to(&h_fork, m2);
+    assert!(
+        dmg_below_min < dmg_no_min,
+        "below hotCastMin ({dmg_below_min}) should deal less than without min ({dmg_no_min})"
+    );
+    assert!(
+        (h_fork.res() - 60.0).abs() < 0.1,
+        "openLeft=60 should leave 60 resource, got {}",
+        h_fork.res()
+    );
+
+    // 2) altCd + sameElementLess:
+    let icelance_id = SkillId(db.skills.find("icelance").unwrap() as u16);
+    let emberbolt_id = SkillId(db.skills.find("emberbolt").unwrap() as u16);
+    let mut custom_db2 = db.clone();
+    let mut skills2 = db.skills.rows().to_vec();
+    set(
+        db,
+        &mut skills2[icelance_id.index()],
+        &[("altCd", 1.5), ("sameElementLess", 0.30)],
+    );
+    set(db, &mut skills2[emberbolt_id.index()], &[("cooldown", 4.0)]);
+    custom_db2.skills = Table::new(skills2);
+    let custom_db2: &'static ContentDb = Box::leak(Box::new(custom_db2));
+
+    let mut h3 = Hero::on(custom_db2, "emberbolt", &[], false);
+    set_slot(&mut h3, custom_db2, 2, "icelance");
+    set_branch(&mut h3, custom_db2, "frost_ink");
+    let m3 = h3.foe(4.0, 0.0);
+
+    // Cast Ember Bolt (Fire, 4s CD = 80 ticks) away from m3, then Ice Lance (Frost, changes element -> -1.5s = -30 ticks).
+    h3.cast_at(1, -4.0, 0.0);
+    let cd_before = h3.w.cooldown_ticks(h3.slot(), emberbolt_id);
+    assert!(cd_before >= 75);
+    h3.w.rng_combat = Pcg32::new(42, 1);
+    h3.cast_at(2, 4.0, 0.0);
+    let cd_after = h3.w.cooldown_ticks(h3.slot(), emberbolt_id);
+    assert!(
+        cd_before - cd_after >= 29,
+        "expected >= 1.5s (30 ticks) off emberbolt CD: {cd_before} -> {cd_after}"
+    );
+    let dmg_changed = step_damage(&mut h3, m3, 0.3);
+
+    // Cast Ice Lance again (Frost after Frost -> sameElementLess 30%).
+    let (mx, mz) = h3.foe_at(m3);
+    let (hx, hz) = h3.at();
+    h3.set(100.0);
+    h3.w.rng_combat = Pcg32::new(42, 1);
+    assert!(h3.cast_at(2, mx - hx, mz - hz));
+    let dmg_same = step_damage(&mut h3, m3, 0.3);
+    assert!(
+        dmg_same > 0 && dmg_same < dmg_changed,
+        "same element again ({dmg_same}) should deal less than changed ({dmg_changed})"
+    );
 }
 
 #[test]

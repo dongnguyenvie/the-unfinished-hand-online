@@ -543,6 +543,12 @@ pub(crate) fn pay_cast(
     if was_over {
         if units > 0.0 || opens_hot {
             end_overflow(w, a);
+            let open_left = get(k.open_left).max(0.0);
+            if open_left > 0.0 {
+                let max = max_resource(w, a);
+                let l = &mut w.avatars.life[a];
+                l.resource = l.resource.max(open_left).min(max);
+            }
         } else {
             let burn = res
                 .rule(|x| match *x {
