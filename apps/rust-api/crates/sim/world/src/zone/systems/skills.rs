@@ -347,6 +347,14 @@ skill_keys! {
     soak_back => "soakBack", soak_max => "soakMax", soak_more => "soakMore",
     soak_window => "soakWindow", barrier_left => "barrierLeft", guard_heal => "guardHeal",
     slow_every => "slowEvery",
+    // Soldier formations and erase (`formations`, P8).
+    formation => "formation", wall_tough => "wallTough", wall_anchor => "wallAnchor",
+    wall_taunt => "wallTaunt", wall_taunt_dur => "wallTauntDur",
+    wall_taunt_every => "wallTauntEvery", wall_break => "wallBreak",
+    volley_every => "volleyEvery", volley_focus => "volleyFocus", volley_cost => "volleyCost",
+    volley_min => "volleyMin",
+    erase => "erase", erase_gen => "eraseGen", erase_sketch => "eraseSketch",
+    erase_sketch_cap => "eraseSketchCap", erase_heal => "eraseHeal",
     // Rods (`rods`), cords, what is laid again, waiting doses (`laid`) and the bursting Barrier
     // (`shell`).
     rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",

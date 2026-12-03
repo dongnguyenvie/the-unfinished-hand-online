@@ -15,6 +15,7 @@ pub mod economy;
 pub mod endgame;
 pub mod flood;
 pub(crate) mod footwork;
+pub(crate) mod formations;
 pub mod glyphs;
 pub mod hazards;
 pub(crate) mod laid;
