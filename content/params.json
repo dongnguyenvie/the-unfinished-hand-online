@@ -1078,5 +1078,23 @@
   },
   {
     "id": "openLeave"
+  },
+  {
+    "id": "loadRun"
+  },
+  {
+    "id": "returnAfter"
+  },
+  {
+    "id": "returns"
+  },
+  {
+    "id": "returnStill"
+  },
+  {
+    "id": "returnPerS"
+  },
+  {
+    "id": "returnMax"
   }
 ]

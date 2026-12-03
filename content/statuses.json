@@ -338,5 +338,57 @@
     "kind": "debuff",
     "stacking": "refresh",
     "tint": [112, 86, 160]
+  },
+  {
+    "id": "runwind",
+    "kind": "buff",
+    "stacking": "refresh",
+    "cast_run": {
+      "share": 1,
+      "tag": "ranged"
+    },
+    "mods": [
+      {
+        "stat": "moveSpeed",
+        "value": {
+          "x": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "windstep",
+    "kind": "buff",
+    "stacking": "refresh",
+    "stride": {
+      "every": 8,
+      "max": 4,
+      "cast": "quickshot"
+    }
+  },
+  {
+    "id": "galestring",
+    "kind": "buff",
+    "stacking": "refresh",
+    "stride": {
+      "every": 5,
+      "max": 5,
+      "gives": {
+        "status": "gathered",
+        "duration": 10
+      }
+    }
+  },
+  {
+    "id": "gathered",
+    "kind": "buff",
+    "stacking": "stack",
+    "max_stacks": 5,
+    "cast_bonus": {
+      "skill": "longdraw",
+      "more": 0.1,
+      "stacks": true,
+      "consume": true
+    }
   }
 ]

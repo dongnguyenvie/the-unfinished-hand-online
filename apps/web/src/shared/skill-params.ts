@@ -3,6 +3,8 @@
 
 /** Params shown as a percent besides every `*coef`. */
 export const PCT_PARAMS = new Set([
+  'returnPerS',
+  'returnMax',
   'stunChance',
   'potency',
   'pct',

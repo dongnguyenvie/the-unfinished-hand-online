@@ -108,6 +108,8 @@ const MORE_PCT = new Set([
   'cash',
 ]);
 const SECONDS = new Set([
+  'returnAfter',
+  'returnStill',
   'keepBarrier',
   'gap',
   'lastStun',
@@ -158,6 +160,7 @@ const SECONDS = new Set([
   'openBackSafe',
 ]);
 const METRES = new Set([
+  'loadRun',
   'allies',
   'column',
   'eye',

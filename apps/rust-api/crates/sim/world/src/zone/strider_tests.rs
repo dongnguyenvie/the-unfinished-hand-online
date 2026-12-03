@@ -401,7 +401,8 @@ fn quarrys_end_pays_the_breath_back_when_longdraw_kills_the_mark() {
         assert!(h.w.monsters.life[usize::from(m.slot)].dead);
         h.res()
     };
-    assert!(left(true, true) > 99.0, "{}", left(true, true));
+    // The cast takes all the Breath and the refund gives it back: 90 again, with no regeneration.
+    assert!(close(left(true, true), 90.0), "{}", left(true, true));
     assert!(left(true, false) < 40.0, "{}", left(true, false));
     assert!(left(false, true) < 40.0, "{}", left(false, true));
 }
@@ -486,7 +487,7 @@ fn steady_at(h: &mut Hero, breath: f32) -> bool {
 }
 
 #[test]
-fn precision_and_fletchers_patience_lower_the_steady_line() {
+fn precision_turns_the_steady_line_off_and_fletchers_patience_lowers_it() {
     let line = |key: bool, aspect: bool| {
         let mut h = Hero::new("quickshot");
         if key {
@@ -501,9 +502,10 @@ fn precision_and_fletchers_patience_lower_the_steady_line() {
             .unwrap_or(0)
     };
     assert_eq!(line(false, false), 80);
-    assert_eq!(line(true, false), 70);
     assert_eq!(line(false, true), 60);
-    assert_eq!(line(true, true), 60, "the lower of the two, not their sum");
+    // A Precision hero's shots are loaded by running, so Breath gives no Steady at all.
+    assert_eq!(line(true, false), 0);
+    assert_eq!(line(true, true), 0);
 }
 
 #[test]
@@ -517,8 +519,8 @@ fn precision_makes_steady_crits_hit_forty_percent_harder() {
         assert!(h.cast_at(1, 8.0, 0.0));
         h.w.skills.avatars[h.i()].winding.unwrap().crit_more
     };
-    assert!(close(cast(true, 70.0), 0.4));
-    assert!(close(cast(true, 69.0), 0.0));
+    // Breath gives no Steady to a Precision hero; the loaded shot does (wind_tests).
+    assert!(close(cast(true, 70.0), 0.0));
     assert!(close(cast(false, 100.0), 0.0));
 
     // And it reaches the blow: the same sure crit, 40% harder.

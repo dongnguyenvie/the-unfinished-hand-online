@@ -180,15 +180,41 @@
     "icon": "eye",
     "effects": [
       {
-        "stat": {
-          "stat": "steadyCritMore",
-          "value": 0.4
+        "param": {
+          "skill": "arrowfan",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "piercingshot",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "folded_arrow",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "longdraw",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
         }
       },
       {
         "stat": {
-          "stat": "steadyAt",
-          "value": 0.7
+          "stat": "steadyCritMore",
+          "value": 0.4
         }
       }
     ]

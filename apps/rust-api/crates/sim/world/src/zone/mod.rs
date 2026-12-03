@@ -69,6 +69,9 @@ mod variety_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod warden_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod wind_tests;
 pub mod world;
 
 pub use state::{AiState, HazardKind, MonsterRef, NONE};

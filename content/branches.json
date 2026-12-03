@@ -114,7 +114,33 @@
     "id": "wind_bow",
     "class": "strider",
     "basic": "quickshot",
-    "first": "piercingshot"
+    "first": "piercingshot",
+    "resource_rules": [
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "run": {
+          "per_m": 1.8,
+          "max_per_s": 14
+        }
+      },
+      {
+        "basic_run": {
+          "share": 0.85
+        }
+      }
+    ]
   },
   {
     "id": "bramble",

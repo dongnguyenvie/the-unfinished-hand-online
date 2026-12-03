@@ -213,7 +213,7 @@ fn stick(h: &mut Hero, x: f32, z: f32) {
 }
 
 /// Walks east and back, `metres` in all, within the open ground.
-fn jog(h: &mut Hero, metres: f32) {
+pub(super) fn jog(h: &mut Hero, metres: f32) {
     let mut done = 0.0;
     while done < metres {
         let east = h.at().0 < AT.0 + 2.0;
@@ -615,7 +615,8 @@ fn a_player_is_open_after_an_evade_to_a_skill_that_opted_in() {
     let m = dummy(&mut h, 3.0, 0.0);
     let mut ctx = ctx_at(&h, needle(), "twincut", m, &[]);
     assert!(openings::blow(&h.w, &ctx, Debtor::Avatar(b)).open);
-    ctx.skill = SkillId(needle().skills.find("quickshot").unwrap() as u16);
+    // Hawk's Eye is a buff, which has no `players`.
+    ctx.skill = SkillId(needle().skills.find("hawkseye").unwrap() as u16);
     assert!(!openings::blow(&h.w, &ctx, Debtor::Avatar(b)).open);
 }
 

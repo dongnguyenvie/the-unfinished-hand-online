@@ -44,8 +44,13 @@ export const BUILDS = [
   { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'], key: 'shatter' },
   { id: 'storm', skills: ['spark', 'chainlightning', 'stormring', 'stormcall'], key: 'livingstorm' },
   {
-    id: 'longshot',
-    skills: ['quickshot', 'piercingshot', 'huntersmark', 'longdraw', 'hawkseye'],
+    id: 'circler',
+    skills: ['quickshot', 'folded_arrow', 'run_wind', 'arrowfan', 'piercingshot', 'hundredarrows'],
+    key: 'precision',
+  },
+  {
+    id: 'one_breath',
+    skills: ['quickshot', 'huntersmark', 'tumble', 'run_wind', 'longdraw', 'hawkseye'],
     key: 'precision',
   },
   {

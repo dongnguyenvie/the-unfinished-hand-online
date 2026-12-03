@@ -2069,6 +2069,7 @@
       "spread": 0.1,
       "pierce": 99
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -2663,6 +2664,7 @@
       "minUnit": 20,
       "steadyCrit": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -2724,6 +2726,7 @@
       "follow": 1,
       "volley": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -5659,6 +5662,182 @@
               "key": "pull",
               "op": "set",
               "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "folded_arrow",
+    "class": "strider",
+    "branch": "wind_bow",
+    "category": "core",
+    "tags": ["core", "ranged", "projectile", "physical"],
+    "element": "physical",
+    "icon": "arrow",
+    "behavior": "projectile",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 10,
+    "params": {
+      "coef": 1.6,
+      "cost": 24,
+      "castTime": 0.4,
+      "speed": 20,
+      "radius": 0.5,
+      "life": 0.5,
+      "count": 1,
+      "spread": 0.1,
+      "pierce": 99,
+      "returnAfter": 1.5
+    },
+    "players": true,
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "folded_arrow",
+            "key": "speed",
+            "op": "mul",
+            "value": 1.2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "folded_arrow",
+              "key": "returns",
+              "op": "set",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "folded_arrow",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.7
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "folded_arrow",
+              "key": "returnAfter",
+              "op": "set",
+              "value": 5.5
+            }
+          },
+          {
+            "param": {
+              "skill": "folded_arrow",
+              "key": "returnStill",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "folded_arrow",
+              "key": "returnPerS",
+              "op": "set",
+              "value": 0.12
+            }
+          },
+          {
+            "param": {
+              "skill": "folded_arrow",
+              "key": "returnMax",
+              "op": "set",
+              "value": 0.6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "run_wind",
+    "class": "strider",
+    "branch": "wind_bow",
+    "category": "defensive",
+    "tags": ["defensive", "buff"],
+    "element": "physical",
+    "icon": "step",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "status": "runwind",
+    "params": {
+      "cooldown": 12,
+      "castTime": 0.2,
+      "duration": 4,
+      "potency": 0
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "run_wind",
+            "key": "potency",
+            "op": "set",
+            "value": 0.1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "run_wind",
+              "actions": [
+                {
+                  "status": {
+                    "status": "windstep",
+                    "duration": 4,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "run_wind",
+              "key": "duration",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "run_wind",
+              "actions": [
+                {
+                  "status": {
+                    "status": "galestring",
+                    "duration": 6,
+                    "to": "self"
+                  }
+                }
+              ]
             }
           }
         ]

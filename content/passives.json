@@ -1308,5 +1308,40 @@
       }
     ],
     "icon": "daggers"
+  },
+  {
+    "id": "wind_stride",
+    "class": "strider",
+    "branch": "wind_bow",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.06,
+          "when": "resource_high"
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "wind_draw",
+    "class": "strider",
+    "branch": "wind_bow",
+    "cluster": "mastery",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "longdraw",
+          "key": "castTime",
+          "op": "mul",
+          "value": 0.87
+        }
+      }
+    ],
+    "icon": "longdraw"
   }
 ]
