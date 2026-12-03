@@ -12,6 +12,7 @@ pub mod inventory;
 pub mod items;
 pub mod loot;
 pub mod mastery;
+pub mod sketch;
 pub mod stats;
 pub mod tree;
 
