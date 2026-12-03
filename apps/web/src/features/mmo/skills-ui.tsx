@@ -30,7 +30,7 @@ import {
   type TreeNode,
 } from './skill-rules';
 import { text } from './story-text';
-import { namedIcon, skillColor, skillIcon } from './skill-icons';
+import { rowIcon, skillColor, skillIcon } from './skill-icons';
 
 /** Hotbar slots the web casts from (keys 1 to 4). */
 const BAR_KEYS = ['1', '2', '3', '4'] as const;
@@ -304,8 +304,9 @@ function Flow({ e, c }: { e: Economy; c: ContentText }) {
 }
 
 function nodeIcon(n: TreeNode): string {
-  if (n.kind === 'passive') return namedIcon(story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
-  if (n.kind === 'key') return namedIcon(story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
+  if (n.kind === 'passive') return rowIcon(content.PASSIVE_KEYS[n.id], story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
+  if (n.kind === 'key')
+    return rowIcon(content.KEY_PASSIVE_KEYS[n.id], story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
   return skillIcon(n.id);
 }
 

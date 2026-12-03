@@ -281,7 +281,7 @@ the stamps of a lasting skill (§3.1).
 | Key                            | Wind-up (0 → R)                               | Release (R)                                                                     | Impact / on hit / pulse                                                              |
 | ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `strike`                       | `slash@self 0.6/R ASH`                        | `slash@self 2.0/250 WHITE`                                                      | `mark@aim 0.6/500 ASH` · `hit: ×4 puff 0.12/350 WHITE`                               |
-| `strike:a` (Gash)              | as `strike`                                   | `slash@self 2.0/250 WHITE` · `strike→ 0.1 L2.2/300 RED`                         | `hit: ×4 mote 0.1/400 RED g9`                                                        |
+| `strike:a` (Pommel Check)     | as `strike`                                   | `slash@self 1.6/250 WHITE` · `strike→ 0.16 L2/300 ASH`                           | `hit: ripple 0.9/350 ASH` · `hit: ×3 puff 0.12/350 WHITE`                             |
 | `strike:b` (Sweep)             | as `strike`                                   | `slash@self 2.8/250 WHITE`                                                      | `hit: ×3 puff 0.12/350 WHITE`                                                        |
 | `bash`                         | `hex^1.0~ 0.45/R WHITE`                       | `lane→ 0.9 L2.4/220 WHITE` · `ripple@self 1.6/400 ASH`                          | `hit: bang^2.4 0.35/900 WHITE`                                                       |
 | `bash:a` (Ring the Shield)     | as `bash`                                     | `shock@self 2.0/400 WHITE`                                                      | `hit: bang^2.4 0.35/900 WHITE`                                                       |
@@ -294,10 +294,15 @@ the stamps of a lasting skill (§3.1).
 | `whirl`                        | `vortex@self~ 0.8/R WHITE`                    | `vortex@self~ R/held 2 s WHITE spin 9` · `ring@self~ R·1.3/held ASH`            | `pulse: ×2 puff 0.1/300 WHITE`                                                       |
 | `whirl:a` (Undertow)           | as `whirl`                                    | as `whirl`, `spin -9`                                                           | `pulse: streak 0.12/250 WHITE` (toward the hero)                                     |
 | `whirl:b` (Long Spin)          | as `whirl`                                    | as `whirl`, held 6 s (a full bar of Rage at its drain)                          | as `whirl`                                                                           |
-| `reaping`                      | `arc@self 1.6/R RED`                          | `slash@self 2.8/320 RED` · `+40 slash@self 2.5/280 WHITE`                       | `hit: ×4 mote 0.1/600 RED g6`                                                        |
-| `pyreline`                     | `dots→ 0.3 L7/R FLAME`                        | `lane→ 0.5 L7/700 FLAME` · `flames` ×4 along it at `+0/+80/+160/+240`, 0.6/600  | `inkblot→ 0.4 L7/1500 CHAR` alpha 0.5 (scorch)                                       |
-| `pyreline:a` (Three Pyres)     | `dots` ×3 at -20°, 0°, 20°                    | `lane` ×3 · `flames` ×1 per line                                                | one scorch (the middle line)                                                         |
-| `pyreline:b` (Firebreak)       | as `pyreline`                                 | `lane` · `flames^0.7` ×4/held 3 s                                               | as `pyreline`                                                                        |
+| `reaping`                      | `arc@self 1.6/R RED`                          | `slash@self 2.8/320 RED` · `+40 slash@self 2.5/280 WHITE`                       | `hit: ×4 mote 0.1/600 RED g6`; the tally and what is collected: §4.9                 |
+| `reaping:b` (Broad Scythe)     | as `reaping`                                  | `shock@self 2.8/360 RED` · `slash@self 2.8/300 WHITE`                           | as `reaping`                                                                         |
+| `debt_cut`                     | `dots→ 0.07 L1.8/R RED`                       | `strike→ 0.11 L1.9/300 RED` ×2, crossed (`+90`)                                 | `hit: strike^1.2 0.08 tall 4/300 RED`                                                |
+| `call_in`                      | `underline→ 0.5 L3/300 RED`                   | `lane→ 0.75 L9/400 RED` · `+60 strike→ 0.13 L9/550 RED` · `×6 bit 0.12/600 WHITE` | §4.9                                                                              |
+| `page_ripper`                  | `tornpage@self 3/500 RED` alpha 0.5           | `tornpage@self 9/1000 RED` · light · `sheet` ×3 · `×8 bit 0.14/900 WHITE`       | shake 0.18 · §4.9                                                                    |
+| `pyreline`                     | `dots→ 0.3 L7/R FLAME`                        | `lane→ 0.5 L7/400 FLAME`                                                        | the line itself: §4.9                                                                |
+| `pyreline:a` (Three Pyres)     | `dots→ 0.25 L5` ×3 at -15°, 0°, 15°           | `lane→ 0.4 L5/400` ×3                                                           | as `pyreline`                                                                        |
+| `take_fire`                    | —                                             | `lane→ 0.6 L9/450 FLAME` · `ring@self 1.6/450 FLAME grow -1.6` · `×5 bit ASH`   | §4.9                                                                                 |
+| `keep_door`                    | —                                             | `×5 puff 0.18/500 DUST`                                                         | the boards and the shove: §4.9                                                       |
 | `rally`                        | `caret^1.4~ 0.5/R WHITE`                      | `ring@self 2.5/600 WHITE grow 1` · `+120 ring@self 2.5/600 MUSTARD` · `×5 spark 0.14/500 GOLD` | —                                                                     |
 | `ironhide`                     | `hex^0.9~ 1.0/R ASH`                          | `hex^0.9~ 1.25/900 WHITE` (the Barrier ring is the resource effect, §5)         | —                                                                                    |
 | `ironhide:a` (Spiked)          | as `ironhide`                                 | as `ironhide` · `spikes^0.9~ 1.3/600 WHITE`                                     | —                                                                                    |
@@ -307,14 +312,13 @@ the stamps of a lasting skill (§3.1).
 | `charge`                       | `underline→ 0.6 L2/400 ASH` ×2 (skid)         | `lane→ 0.8 L9/450 WHITE` · `×5 puff 0.18/500 DUST`                              | `hit: bang^2.4 0.35/900 WHITE`                                                       |
 | `charge:b` (Battering Ram)     | as `charge`                                   | `lane→ 1.3 L9/500 WHITE` · `×5 puff`                                            | `hit: bang` · `hit: streak 0.15 L0.8/300 ASH`                                        |
 | `earthsplitter`                | `ring^1.8~ 1.0/R WHITE` (Barrier lifted)      | `slash@self 1.8/250 WHITE`                                                      | (+450) `crack→ 0.8 Ld/1100 WHITE` · `shock@aim R/400 ASH` · light · `×8 bit 0.12/700 ASH r3` |
-| `earthsplitter:a` (Fault Line) | as `earthsplitter`                            | as `earthsplitter`                                                              | as `earthsplitter`; the `crack` is held 4 s, `ASH`                                   |
-| `earthsplitter:b` (Aftershock) | as `earthsplitter`                            | as `earthsplitter`                                                              | as `earthsplitter` · `+850 shock@aim R·0.7/380 WHITE`                                |
+| `earthsplitter:a` (Fault Line) | as `earthsplitter`                            | as `earthsplitter`                                                              | `crack→ 0.8 L6/1300 WHITE` from the feet                                             |
+| `earthsplitter:b` (Chalk Counter) | as `earthsplitter`                         | as `earthsplitter`                                                              | as `earthsplitter` · `+450 doorfoot@aim R·0.9/500 WHITE`                             |
 | `brand`                        | `sigil^1.0~ 0.3/R FLAME`                      | `flames^1.0~ 0.6/held 8 s FLAME`                                                | `pulse: ×2 spark 0.12/300 FLAME`                                                     |
 | `laststand`                    | `beam^0~ 0.6/R WHITE` (a pillar)              | `ring@self~ 1.4/held 10 s WHITE` · `sigil^2.6~ 0.8/held WHITE` (banner) · light | (+10 s) `×6 heal 0.16/900 LEAFY` where the hero is then                              |
 | `laststand:a` (Lasting)        | as `laststand`                                | held 15 s                                                                       | (+15 s)                                                                              |
-| `avalanche`                    | `dashring→` ×5 at 2.2 m steps, 0.9/700 ASH    | `slash@self 1.8/250 WHITE` · shake 0.15                                         | `shock→` ×5, 1.6/380 ASH, and `crack→` ×5, 0.8/900 ASH, at `+600` and every 220 ms · `+900 ×6 bit` along the line |
-| `hauling`                      | `dashring@aim R/R WHITE`                      | `ring@aim R·1.3/held 2 s WHITE grow -0.6` (pulsing in)                          | `pulse: streak 0.12/250 WHITE` (toward the aim)                                      |
-| `hauling:a` (Close Ranks)      | as `hauling`                                  | as `hauling`                                                                    | as `hauling` · `+2000 shock@aim R·0.6/350 WHITE grow -1`                             |
+| `avalanche`                    | `spikes^1.6~ 1.1/R FLAME`                     | `slash@self 1.8/250 WHITE` · shake 0.15                                         | at each Blast of it: `shock R·0.9/380 ASH` · `crack 1.2/900 CHAR` · `flames^0.9 1.1/600 FLAME` · light · `×4 bit` |
+| `hauling`                      | `dashring@aim R/R WHITE`                      | `links→ 0.16 Ld/350 WHITE`                                                      | `ring@aim R/350 WHITE` · `+60 streak→ 0.3 Ld/300 WHITE` · `hit: links 0.12 L2.2/400 WHITE` |
 
 ### 3.4 Emberwright (crayon `FLAME`, hatching `FROST`, graphite `INK`/`SKY`)
 
@@ -810,6 +814,36 @@ The blow of a clip is at its middle: the wind-up plays up to there, however long
 - **`inkpool` and `inkburn` are as wide as the hazard hurts** and in the reserved band. The sim's own mark of that hazard is then not drawn
   (`StrikeMoves.drawsCloud`). A player who comes in view after the telegraph sees the sim's mark instead.
 - **Their deaths take 0.8 s.** The sim frees a body after 0.4 s, so `mmo-zone.ts` keeps up to 8 of them for the rest, as figures in no slot.
+
+### 4.9 The Warden's branches
+
+`apps/web/src/features/mmo/branch-fx.ts` (`BranchFx`) draws what lasts or has a number in it, from the owner message, event 50 `Placed`, casts
+and blasts ([mmo.md](../specs/mmo.md) §15.14). It keys on the content's params (`cash`, `wave`, `pickUp`, `free`, ...), never on a skill's
+number. The seven shapes are in `branch-glyphs.ts` and part of the one effect program.
+
+**Each branch has a shape, so colour is never needed:** boards and bricks are the Wall, ruled lines and tally strokes the Ledger, tongues of flame the Oath.
+The icons follow the same rule.
+
+| What | Drawn as |
+| --- | --- |
+| Debt on a foe (own) | `tally` beside its head, on the side away from the hero: red strokes in fives. At 5 they stand on a slip of paper, at 10 in a red ring of rays (and 1.15 and 1.35 times as large). At least 38 CSS pixels high. Each stroke pops it. Past 10 it stays full. |
+| About to lapse | the strokes shake and break up, the last seconds before the sim drops them |
+| Collected | the number over the foe ("Collected 7") and strokes that fly to the hero, more and larger with the number; `redRule` through the foe when somebody else collects |
+| Debt on you | the same tally reversed (pale on dark red, with a point down) over the **writer**, and `#debts` under the own frame: the count, the writer's name, the most first, four at most. Strokes too on a desktop; a phone has room for number and name. |
+| Call It In is back | its slot glows as for a proc, with a sound |
+| A fire line | `fireline` on the ground and up to 6 `pyre` along it, for as long as the sim says; drawn on in 0.25 s, burning down in the last 1.6 s |
+| Whose it is | own: two drawn edges with ticks of flame. A stranger's: thin and pale. An enemy's: heavy dark edges and crosses all along, as danger tape. An enemy is who the hero duels or may be hurt by (PK state, a red or orange name), or who struck the hero in the last 30 s. |
+| Somebody is dragged across | `pyre` ×3 and a ring where the line was crossed |
+| Taken up | the lines go out, sparks run to the hero, and a flame for each large wave loaded circles its head; the number is also on the Attack slot |
+| A wave | `wavecrest`, as wide as the sim's wave: the large one from the load, the small one of the brand's swings |
+| Keep the Door | `doorfoot`, an arc of chalk bricks, and five standing `doorboard` ahead. Gold with rays for the free time of the row (0.9 s), then white. They crack and darken by what was soaked. |
+| A blow caught in the free time | a gold flash on the boards and a ring |
+| The shove | `shockfan` ahead, its reach, dust and shake by what was soaked |
+
+- **Never thinned:** the own lines, an enemy's lines, tallies and barriers. Beyond 150 tongues in view, a stranger's line keeps one.
+- **Kept:** 128 lines (the farthest that is not the hero's goes first), 8 barriers of others, 12 waves; drawn to 48 m. All arrays are made once and nothing is
+  allocated per frame. The HUD list is a new array only when a number in it changes.
+- `pnpm e2e warden-fx` plays all of it on the real server and films it.
 
 ## 5. Resource on screen
 
