@@ -161,6 +161,11 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
 };
 
+/** The one Sketch button (companion orders): a pencil drawing a paw. */
+export const SKETCH_ICON = iconFrame(
+  `<path d="M5 27l3-9L21 5l7 7-13 13z" fill="#e2bc82"/><path d="M18 8l7 7M8 18l7 7" stroke-width="1.4"/><path d="M5 27l4-3" stroke-width="3"/><path d="M20 33c0-5 3-7 7-7s7 2 7 7c0 3-3 4-7 3-4 1-7 0-7-3z" fill="${INK}"/><circle cx="20" cy="25" r="2.4" fill="${INK}"/><circle cx="26" cy="21" r="2.4" fill="${INK}"/><circle cx="33" cy="24" r="2.4" fill="${INK}"/>`,
+);
+
 /** The icon content names `name`: one of ours, else the reference's. */
 export function namedIcon(name: string, color: string): string {
   const own = OWN[name];
