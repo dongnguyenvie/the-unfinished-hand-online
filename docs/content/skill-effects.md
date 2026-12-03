@@ -973,7 +973,7 @@ about 3 µs of the page's time. Shapes that always come together belong on one p
 
 **Before a page links** its quads are left out, as every effect was while the one program compiled; `core` shapes are
 drawn by whichever program is linked first. On ANGLE D3D11 a program's first draw compiles again for the GPU (up to
-0.15 s for a full page), so each is drawn once off screen in the frame it is found linked (`renderer.js` `warmEffect`).
+0.2 s for a full page), so each is drawn once off screen in the frame it is found linked (`renderer.js` `warmEffect`).
 
 **What a page costs** on that machine, cold: about 2 s of one core for a full one, 0.7 s for a page of two (it holds
 `core` too). They compile side by side, so the wait is the largest page's, while the cores last.

@@ -693,7 +693,7 @@ export class Renderer {
   }
 
   /**
-   * brushwild-online: on ANGLE D3D11 a program's first draw compiles again for the GPU, up to 0.15 s for a page of the
+   * brushwild-online: on ANGLE D3D11 a program's first draw compiles again for the GPU, up to 0.2 s for a page of the
    * effects (0.6 s for one program of every shape, docs/performance.md): so each is drawn off screen once in the first
    * frame that finds it linked, not at the first cast of one of its shapes. One a frame; allocates nothing. Not in
    * warmNext()'s list: the loading screen takes a frame of about 0.6 s for each of those, and does not wait for effects.
