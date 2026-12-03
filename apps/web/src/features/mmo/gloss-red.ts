@@ -27,8 +27,9 @@ const MULS = ['kindMul1', 'kindMul2', 'kindMul3'] as const;
 /** The corrections' height on the screen in CSS pixels at least, and the least size in metres close up. */
 const MARK_PX = 36;
 const MARK_SIZE = 0.5;
-/** Half a name plate, CSS pixels: a player's marks stand clear of it. */
+/** Half a name plate and half a damage number, CSS pixels: the marks stand clear of them. */
 const PLATE_PX = 54;
+const NUMBERS_PX = 30;
 /** Metres the hero is past a foe before the marks change sides. */
 const SIDE_KEEP = 0.5;
 /** Seconds the newest sign pops, a finisher's verdict counts after its release, a Redline's copy likewise. */
@@ -516,7 +517,8 @@ export class RedPen {
     const hx = (hero.x - e.x) * (cam.right[0] as number) + (hero.z - e.z) * (cam.right[2] as number);
     if (hx > SIDE_KEEP) this.side[at] = -1;
     else if (hx < -SIDE_KEEP || this.side[at] === 0) this.side[at] = 1;
-    const clear = e.kind === 'player' ? PLATE_PX * metres : e.radius * 0.6 + 0.1;
+    // Clear of a player's name plate, and of the numbers that rise over a monster.
+    const clear = e.kind === 'player' ? PLATE_PX * metres : Math.max(e.radius * 0.6 + 0.1, NUMBERS_PX * metres);
     const aside = out * (this.side[at] as number) * (clear + size);
     this.px = e.x + (cam.right[0] as number) * aside;
     this.pz = e.z + (cam.right[2] as number) * aside;

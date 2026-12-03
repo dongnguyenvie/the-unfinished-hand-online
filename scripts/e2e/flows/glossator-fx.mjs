@@ -13,6 +13,8 @@ export default classFx({
   requires: 'hand_back',
   async steps(c, k) {
     const { row, bar, ready, cast, next, film, mob, hero, build } = k;
+    // A phone's buttons lie over the east: what must be seen there stands to the west.
+    const side = k.phone ? -1 : 1;
     await k.start('glossator-red');
     const p = k.p;
 
@@ -175,7 +177,7 @@ export default classFx({
         // Clean ground for the line's picture: the army comes along, and its Wall stands toward the one target.
         await k.next();
         await sleep(1500);
-        const target = await k.mob(6, 0, { rank: 2 });
+        const target = await k.mob(6 * side, 0, { rank: 2 });
         await k.p.target(target.slot);
         await k.ready();
         const wall = await k.film('form-up-wall', [150, 500, 1500, 2600], () => k.cast(4));
@@ -187,10 +189,10 @@ export default classFx({
           [4, -2],
           [4, 2],
         ]) {
-          await k.mob(dx, dz, { rank: 1, level: 66, monster: 'cragling' });
+          await k.mob(dx * side, dz, { rank: 1, level: 66, monster: 'cragling' });
         }
         // Rub Out marks the weakest soldier once one is under half its life.
-        const tag = await k.film('hurt', [1200, 2200], () => sleep(50));
+        const tag = await k.film('hurt', [1500, 2600], () => sleep(50));
         await k.ready();
         const erase = await k.film('rub-out', [100, 300, 500, 800, 1200], () => k.cast(3));
         return `${wall}, ${volley}, ${tag}, ${erase}`;
@@ -200,7 +202,7 @@ export default classFx({
     await c.step("Blank Page: mending Words, Stand By You, a reading, drying ink and other heroes' Words", async () => {
       await k.build('glossator-blank');
       await k.next();
-      const m = await k.mob(5, 0, { rank: 2 });
+      const m = await k.mob(5 * side, -1, { rank: 2 });
       await k.p.target(m.slot);
       await k.fill(60);
       await k.ready();
@@ -242,8 +244,8 @@ export default classFx({
           (d, l) => d.zoneEvents(l),
           [
             { kind: 1, actor: 90, other: own, x: at.x, z: at.z, a: 1, value: 1 },
-            castAt(91, 0, -3),
-            castAt(90, 4, -1.5),
+            castAt(91, -2, -3),
+            castAt(90, k.phone ? -6 : 4, -1.5),
           ],
         ),
       );
