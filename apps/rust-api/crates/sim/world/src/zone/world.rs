@@ -313,6 +313,9 @@ pub enum ZoneEventKind {
     /// avatar or a companion's pool slot); `a` the stretch at which it breaks, `b` the skill. One with
     /// the number of another takes its place.
     Tether = 51,
+    /// A returning missile of avatar `actor` (§15.16) turned at `x, z` and flies to `a, b`, where
+    /// its caster was then: `other` the skill, `flags` its element, `value` the flight in ms.
+    TurnedBack = 52,
 }
 
 pub mod event_flags {
