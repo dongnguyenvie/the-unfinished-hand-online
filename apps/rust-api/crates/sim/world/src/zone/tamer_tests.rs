@@ -194,17 +194,21 @@ fn hamstring_makes_their_hits_slow_while_sic_lasts() {
 }
 
 #[test]
-fn pack_leader_makes_spenders_cheaper_for_each_companion_out() {
+fn pack_leader_keeps_a_third_companion_out() {
+    // Pack Leader no longer cheapens spenders; its place is the third companion slot. The shared
+    // bar it adds is in `pack_tests`.
     let mut h = tamer("sic", &[], &["blotmastiff", "quillfinch"]);
     with_key(&mut h, "pack_leader");
     h.w.tick();
-    let m = dummy(&mut h, 5.0, 0.0);
-    ready(&mut h, "sic");
-    h.set(50.0);
-    still(&mut h, 2);
-    cast_on(&mut h, m);
-    h.run(0.5);
-    about(h.res(), 40.0, 1.5);
+    summon(&mut h, &["hatchbeetle"]);
+    h.w.tick();
+    let live =
+        h.w.pets
+            .list
+            .iter()
+            .filter(|p| p.live() && p.owner == h.slot())
+            .count();
+    assert_eq!(live, 3);
 }
 
 #[test]

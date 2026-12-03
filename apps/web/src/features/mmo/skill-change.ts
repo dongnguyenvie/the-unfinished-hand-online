@@ -115,6 +115,7 @@ const SECONDS = new Set([
   'cooldown',
   'shelter',
   'taunt',
+  'chaseFree',
   'duration',
   'zoneDur',
   'barrierDur',
@@ -179,9 +180,12 @@ const METRES = new Set([
   'tetherOver',
   'tetherPass',
   'setOnPackRange',
+  'fanRadius',
+  'chaseRadius',
 ]);
 const FLAGS = new Set([
   'follow',
+  'callIn',
   'stopFirst',
   'readySwap',
   'sketchButton',

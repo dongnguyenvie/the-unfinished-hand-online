@@ -728,6 +728,24 @@
     "icon": "star"
   },
   {
+    "id": "pack_scent",
+    "class": "tamer",
+    "branch": "pack",
+    "cluster": "core",
+    "max": 1,
+    "effects": [{ "param": { "skill": "fan_out", "key": "fanLess", "op": "add", "value": -0.1 } }],
+    "icon": "eye"
+  },
+  {
+    "id": "pack_throat",
+    "class": "tamer",
+    "branch": "pack",
+    "cluster": "core",
+    "max": 1,
+    "effects": [{ "param": { "skill": "fan_out", "key": "drain", "op": "add", "value": -1 } }],
+    "icon": "fang"
+  },
+  {
     "id": "beast_hide",
     "class": "tamer",
     "branch": "great_beast",

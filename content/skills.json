@@ -4525,6 +4525,7 @@
       "invuln": 0.35,
       "petFollow": 1
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -4691,6 +4692,47 @@
               "value": 0.5
             }
           }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fan_out",
+    "class": "tamer",
+    "branch": "pack",
+    "category": "defensive",
+    "tags": ["defensive", "minion"],
+    "element": "physical",
+    "icon": "fan",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "order": 4,
+      "castTime": 0.3,
+      "cooldown": 1,
+      "radius": 10,
+      "taunt": 2,
+      "closeMore": 0.25,
+      "drain": 6
+    },
+    "enhance": {
+      "effects": [{ "param": { "skill": "fan_out", "key": "taunt", "op": "add", "value": 1 } }]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          { "param": { "skill": "fan_out", "key": "fanFoes", "op": "set", "value": 3 } },
+          { "param": { "skill": "fan_out", "key": "fanRadius", "op": "set", "value": 2.5 } },
+          { "param": { "skill": "fan_out", "key": "fanLess", "op": "set", "value": 0.3 } }
+        ]
+      },
+      {
+        "effects": [
+          { "param": { "skill": "fan_out", "key": "chaseRadius", "op": "set", "value": 10 } },
+          { "param": { "skill": "fan_out", "key": "chaseFree", "op": "set", "value": 3 } },
+          { "param": { "skill": "fan_out", "key": "drain", "op": "set", "value": 8 } }
         ]
       }
     ]

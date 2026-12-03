@@ -285,15 +285,8 @@
       },
       {
         "stat": {
-          "stat": "petHaste",
-          "value": 0.1,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "commandThrift",
-          "value": 0.25
+          "stat": "sharedLife",
+          "value": 12
         }
       }
     ]

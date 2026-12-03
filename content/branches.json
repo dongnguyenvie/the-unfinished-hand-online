@@ -83,7 +83,9 @@
     "id": "pack",
     "class": "tamer",
     "basic": "lash",
-    "first": "sketch_finch"
+    "first": "sketch_finch",
+    "resource_rules": [{ "regen": { "per_s": 2 } }, { "on_pet_hit": { "amount": 2, "icd": 0.2 } }],
+    "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 1 } }]
   },
   {
     "id": "great_beast",

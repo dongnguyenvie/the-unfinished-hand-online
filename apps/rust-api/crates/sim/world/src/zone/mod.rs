@@ -36,6 +36,9 @@ mod lead_lash_tests;
 mod order_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod pack_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod placed_rule_tests;
 #[cfg(test)]
 mod resource_tests;

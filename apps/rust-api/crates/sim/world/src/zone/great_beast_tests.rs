@@ -185,7 +185,10 @@ fn back_to_back_splits_a_blow_between_the_avatar_and_its_beast() {
     let me = me0 - h.hp();
     let it = it0 - h.w.pets.list[p].hp;
     assert!(me > 0.0 && it > 0.0, "{me} {it}");
-    assert!((me - it).abs() <= 1.5, "the blow is split in half: {me} {it}");
+    assert!(
+        (me - it).abs() <= 1.5,
+        "the blow is split in half: {me} {it}"
+    );
 }
 
 #[test]
