@@ -93,9 +93,9 @@ room's sim: it does not follow the hero into the next zone, so a flow that fight
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
-chapter 3, world tier 3, equipped epic gear, 50 000 gold); `warden-wall`, `warden-ledger`, `warden-cinder` (the same hero with
-the op `build` of that name: a level 60 Warden of the branch with all its points spent, the key passive and six skills on the bar;
-of another class only the gear and level).
+chapter 3, world tier 3, equipped epic gear, 50 000 gold); `warden-wall`, `warden-ledger`, `warden-cinder`, `glossator-guard`,
+`glossator-red`, `glossator-blank` (the same hero with the op `build` of that name: a level 60 hero of the branch with all its
+points spent, the key passive and six skills on the bar; of another class only the gear and level).
 
 To play one by hand: start a stack that stays up (about 20 s once built). It prints the web and the API address.
 
@@ -257,6 +257,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `sage-panel` | the Sage's panel (a click on Alder): the three rows, a skill refund through the tree and back, an attribute reset with its confirm, desktop and 390x844, Show the way from the skill tree (a pin on Alder), and from another zone (the guide walk to the nearest sage's zone) |
 | `skill-trees` | one hero per class, all six (Cyborg refused, then unlocked by the kit): K, a point spent by clicks, the class’s mastery boards |
 | `warden-branches` | the Warden's branches (class-branches.md): read at 14, the Wall chosen at 15 by clicks, then the Debt Ledger and the Cinder Oath at the sage, free; with each six slots filled and every skill used on elites; level 30 with Avalanche, a paid change, Page-Ripper, two skills borrowed and a third refused; a reload; the three level 60 presets |
+| `glossator-branches` | the same for the Glossator's branches (`scripts/e2e/lib/class-branches.mjs` plays both): Sketch-Guard at 15, Red-Pen and Blank Page at the sage, every skill used, Palimpsest at 30, a paid change and The First Draft, two skills borrowed and a third refused, a reload; the three level 60 presets |
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
 | `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |
 | `cutscenes`  | the opening beats by Space, Next and Escape; the hero stands; a beat passing by itself with the camera on its place; Skip in Vietnamese |

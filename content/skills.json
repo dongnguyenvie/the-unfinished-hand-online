@@ -8194,6 +8194,222 @@
     ]
   },
   {
+    "id": "form_up",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "category": "mastery",
+    "tags": ["mastery", "minion", "melee"],
+    "element": "physical",
+    "icon": "draftsword",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 1,
+      "castTime": 0.2,
+      "formation": 1,
+      "wallTough": 0.3,
+      "volleyEvery": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "form_up",
+            "key": "formationHaste",
+            "op": "set",
+            "value": 0.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallAnchor",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTough",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTaunt",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTauntDur",
+              "op": "set",
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallTauntEvery",
+              "op": "set",
+              "value": 8
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "wallBreak",
+              "op": "set",
+              "value": 14
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyEvery",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyFocus",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyCost",
+              "op": "set",
+              "value": 0.08
+            }
+          },
+          {
+            "param": {
+              "skill": "form_up",
+              "key": "volleyMin",
+              "op": "set",
+              "value": 0.1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rub_out",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "category": "core",
+    "tags": ["core", "minion", "area"],
+    "element": "shadow",
+    "icon": "blot",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 4,
+      "castTime": 0.25,
+      "erase": 1,
+      "eraseGen": 30,
+      "coef": 1.4,
+      "radius": 2.5,
+      "eraseSketch": 0,
+      "duration": 10
+    },
+    "pet": "draftsword",
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "rub_out",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 2,
+                  "potency": 0.1,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseSketch",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseSketchCap",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseHeal",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "eraseGen",
+              "op": "mul",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "rub_out",
+              "key": "coef",
+              "op": "set",
+              "value": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "first_draft",
     "class": "glossator",
     "branch": "sketch_guard",

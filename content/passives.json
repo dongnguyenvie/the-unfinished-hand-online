@@ -1292,6 +1292,40 @@
     "icon": "draftsword"
   },
   {
+    "id": "guard_thick_ink",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "cluster": "core",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "draftsword"
+  },
+  {
+    "id": "guard_fast_erase",
+    "class": "glossator",
+    "branch": "sketch_guard",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "rub_out",
+          "key": "eraseGen",
+          "op": "mul",
+          "value": 1.1
+        }
+      }
+    ],
+    "icon": "page"
+  },
+  {
     "id": "blotter",
     "class": "glossator",
     "cluster": "defensive",

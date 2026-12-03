@@ -38,6 +38,9 @@ mod resource_tests;
 mod run_cast_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod sketch_guard_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod skill_rule_tests;
 pub mod state;
 #[cfg(test)]

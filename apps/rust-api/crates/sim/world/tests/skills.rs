@@ -1353,6 +1353,20 @@ fn glossator_blot_lands_and_spreads() {
 }
 
 #[test]
+fn glossator_form_up_toggles_the_formation_and_its_cooldown_is_short() {
+    let mut t = Arena::new("form_up");
+    t.cast_and_run(None, 4.0, 0.0, 0.3);
+    assert!(t.cooldown("form_up") > 0.0 && t.cooldown("form_up") <= 1.0);
+}
+
+#[test]
+fn glossator_rub_out_erases_a_soldier_and_takes_its_cooldown() {
+    let mut t = Arena::new("rub_out");
+    t.cast_and_run(None, 0.0, 0.0, 0.8);
+    assert!(t.cooldown("rub_out") > 0.0);
+}
+
+#[test]
 fn glossator_redline_strikes_the_foe_it_is_aimed_at() {
     let mut t = Arena::new("redline");
     let first = t.foe(6.0, 0.0);

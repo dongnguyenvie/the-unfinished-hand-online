@@ -5,10 +5,9 @@
 use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{AspectId, ItemBaseId};
 
-use super::skill_rule_tests::{AT, Hero, close, db, near, skill_id};
+use super::skill_rule_tests::{Hero, close, db, near, skill_id};
 use crate::rpg::inventory::EquipSlot;
 use crate::rpg::items::{ItemInstance, ROLL_MAX, RolledAspect};
-use crate::rpg::tree::build_tree;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::glyphs::Word;
 use crate::zone::world::{ZoneEventKind, blast_flags, event_flags};
@@ -22,14 +21,6 @@ fn hero(key: &str, nodes: &[&str], others: &[&str]) -> Hero {
     }
     h.w.set_sheet(h.slot(), &sheet);
     h
-}
-
-/// Puts key passive `key` on the hero.
-fn with_key(h: &mut Hero, key: &str) {
-    let mut sheet = h.w.avatars.sheet[h.i()];
-    let tree = build_tree(db(), sheet.class_id);
-    assert!(sheet.tree.set_by_key(db(), &tree, key, 1), "{key}");
-    h.w.set_sheet(h.slot(), &sheet);
 }
 
 /// Puts a legendary amulet with aspect `key` on the hero.
@@ -349,61 +340,6 @@ fn layered_text_reads_each_word_three_times_and_needs_one() {
 
 // ---------------------------------------------------------------------------------------------
 // Sketch soldiers
-
-fn soldiers(h: &Hero) -> usize {
-    h.w.pets
-        .list
-        .iter()
-        .filter(|p| p.live() && p.soldier.is_some())
-        .count()
-}
-
-fn a_soldier_at(h: &Hero) -> (f32, f32) {
-    let pet =
-        h.w.pets
-            .list
-            .iter()
-            .find(|p| p.live() && p.soldier.is_some())
-            .expect("a soldier");
-    (pet.x, pet.z)
-}
-
-/// Kills `m` in the hero's name.
-fn slay(h: &mut Hero, m: MonsterRef) {
-    let by = Some(h.slot());
-    crate::zone::systems::combat::damage_monster(
-        &mut h.w,
-        usize::from(m.slot),
-        u32::MAX,
-        by,
-        rb_sim_content::common::Element::Physical,
-        0,
-    );
-    h.run(0.1);
-}
-
-#[test]
-fn pentimento_shows_through_where_a_foe_falls_beside_a_soldier() {
-    let mut h = hero("draft_sword", &[], &[]);
-    with_key(&mut h, "pentimento");
-    h.soldier(0, 8.0, 0.0);
-    // More than 6 from the soldier: nothing shows.
-    let far = h.foe(-8.0, 0.0);
-    slay(&mut h, far);
-    assert_eq!(soldiers(&h), 1);
-    let near_by = h.foe(9.0, 1.0);
-    slay(&mut h, near_by);
-    assert_eq!(soldiers(&h), 2);
-    // At most two of its own, beside the hand-drawn one: a third is the oldest drawn again.
-    for _ in 0..3 {
-        h.run(0.6);
-        // Soldiers walk: the foe falls where one stands now.
-        let (x, z) = a_soldier_at(&h);
-        let m = h.foe(x - AT.0 + 0.5, z - AT.1);
-        slay(&mut h, m);
-    }
-    assert_eq!(soldiers(&h), 3);
-}
 
 #[test]
 fn smudged_makes_drawn_soldiers_burst() {

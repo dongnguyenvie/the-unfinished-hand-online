@@ -514,21 +514,9 @@
     "icon": "palimpsest",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "icd": 0.5,
-          "actions": [
-            {
-              "sketch": {
-                "pet": "draftsword",
-                "count": 1,
-                "cap": 2,
-                "power": 1,
-                "duration": 6,
-                "near": 6
-              }
-            }
-          ]
+        "stat": {
+          "stat": "soldiersHold",
+          "value": 1
         }
       }
     ]

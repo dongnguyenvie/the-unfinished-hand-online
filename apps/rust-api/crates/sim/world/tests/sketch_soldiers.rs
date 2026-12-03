@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use allocation_counter::measure;
 use rb_sim_content::common::MonsterRank;
-use rb_sim_content::ids::{AspectId, ClassId, MonsterId, PetId, SkillId};
+use rb_sim_content::ids::{AspectId, BranchId, ClassId, MonsterId, PetId, SkillId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
@@ -144,6 +144,7 @@ fn glossator() -> CharacterSheet {
     let mut uid = 1;
     let mut s = CharacterSheet::new_starter(db(), c, &mut rng, &mut uid);
     s.level = 60;
+    s.branches.main = Some(BranchId(db().branches.find("sketch_guard").unwrap() as u16));
     let tree = build_tree(db(), c);
     s.tree = TreeAllocation::new();
     for k in db().skills.rows().iter().filter(|k| k.class == c) {
@@ -204,7 +205,10 @@ fn wait(w: &mut ZoneWorld, s: f32) {
 fn start(seed: u64) -> (ZoneWorld, u16) {
     let mut w = world_on(&OW_1_0, seed);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&glossator(), x, z).unwrap();
+    // The tree is put on after joining, as a save is: a join would settle the branches' tree.
+    let sheet = glossator();
+    let a = w.join_avatar(&sheet, x, z).unwrap();
+    w.set_sheet(a, &sheet);
     w.tick();
     (w, a)
 }
@@ -336,6 +340,7 @@ fn soldiers_go_with_their_owner_and_are_never_saved() {
     assert!(soldiers(&w, a).is_empty());
     let (x, z) = open_ground(&OW_1_0);
     let b = w.join_avatar(&sheet, x, z).unwrap();
+    w.set_sheet(b, &sheet);
     w.set_pets(b, &save);
     ticks(&mut w, 5);
     assert!(soldiers(&w, b).is_empty(), "a rejoin brings none back");

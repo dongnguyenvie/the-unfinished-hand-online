@@ -6,6 +6,7 @@ export const PCT_PARAMS = new Set([
   'stunChance',
   'potency',
   'pct',
+  'wallTough',
   'barrierPct',
   'chill',
   'slow',
