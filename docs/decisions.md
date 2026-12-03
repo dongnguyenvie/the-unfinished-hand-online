@@ -20,6 +20,27 @@ Part of issue 403: the Pack, the Great Beast and the Lead-Lash in the game
 - **Small mechanics the drafts needed:** `beside_beast` (Side by Side, the Great Beast's speed), `tetherGen` (Firm Grip),
   `heldMore` (Long Lash), `petMost` (one companion), a haste where a leap lands (Reel In).
 
+## Class branches, the Strider as content (2026-12-04)
+
+Part of issue 403: the second class with branches in the game ([class-branches.md](content/class-branches.md#the-strider-as-built)
+has what differs from its design).
+
+- **A missile of a running cast is aimed again when it leaves** (`run_cast::aim_again`): from where the caster is now to the
+  point the cast aimed at. The aim of a cast is taken at its start, so an archer who circles its foe shot past it every time.
+  Only casts that run (`cast_run`, `basic_run`) and had a foe or point aimed at; a moving target is not led.
+- **A cast may leave Openings** (`openLeave`, Thread Through): otherwise the cast that opens a foe takes that Opening itself.
+- **A branch's basic may run and give nothing** (the rule `basic_run`). A skill's `cast_run` is a field of its row, and Quick
+  Shot is every Strider's.
+- **Cords are laid things to `reserve_trap`**, and what springs by a blast or a drag gives Breath back as what a foe sprang,
+  unless the blast has `springHeld`.
+- **Openings may stay longer for one avatar** (`openLonger`) and hit harder (`openMore`).
+- **Folded Arrow has a cooldown of 1.8 s**, against a loop of Breath on kill.
+- **A missile's first step looks back to its archer's spot.** It leaves 0.6 paces ahead, so a foe standing on the archer, or
+  a hair behind the way it faced, was passed over. Foes it already reached are reached in the same order as before.
+- **A focused swing on a player is one blow.** The cap of 40 % of a life is shared by the cuts `openFocus` puts on one player:
+  counted cut by cut, one Shadow Fang took 120 %.
+- **The balance plans cast no ultimate.** Nightfall alone empties the pack, which says nothing about the branch.
+
 ## Class branches, the Glossator (2026-12-04)
 
 Part of issue 403: Sketch-Guard, Red-Pen and Blank Page ([class-branches.md](content/class-branches.md), "The Glossator as

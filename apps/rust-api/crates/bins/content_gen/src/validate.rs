@@ -2210,6 +2210,12 @@ fn branch_mechanics(cx: &mut Ctx) {
             ("rodBring", Behavior::Dash, "`rodBring` is for a `dash`"),
             ("rodLink", Behavior::Place, "`rodLink` is for a `place`"),
             ("crossbar", Behavior::Place, "`crossbar` is for a `place`"),
+            ("crossBack", Behavior::Place, "`crossBack` is for a `place`"),
+            (
+                "springHeld",
+                Behavior::Blast,
+                "`springHeld` is for a `blast`",
+            ),
             ("snagPull", Behavior::Place, "`snagPull` is for a `place`"),
             ("splash", Behavior::Blast, "`splash` is for a `blast`"),
             ("springs", Behavior::Blast, "`springs` is for a `blast`"),
@@ -2223,6 +2229,12 @@ fn branch_mechanics(cx: &mut Ctx) {
         }
         if (get("crossStay").is_some() || get("snagPull").is_some()) && get("crossMax").is_none() {
             wrong.push("`crossStay` and `snagPull` go with `crossMax`");
+        }
+        if get("crossBack").is_some() && get("crossStay").is_none() {
+            wrong.push("`crossBack` goes with `crossStay`");
+        }
+        if get("springHeld").is_some() && get("springs").is_none() {
+            wrong.push("`springHeld` goes with `springs`");
         }
         if ["splash", "layDoses"].iter().any(|k| get(k).is_some())
             && !(get("tallyLife").is_some_and(|v| v > 0.0)

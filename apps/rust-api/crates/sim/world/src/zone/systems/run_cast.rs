@@ -5,10 +5,14 @@
 //! The wind-up is counted in whole ticks from its start, so its last tick is known then. The owner is
 //! told the share and that tick, and the client's prediction slows the same ticks ([`RunCast::slow_at`]).
 
-use rb_sim_content::combat::SkillDef;
+use rb_sim_content::combat::{Behavior, SkillDef};
+use rb_sim_content::common::SkillCategory;
+use rb_sim_math::{len2, sqrt};
 
 use crate::StateHasher;
 use crate::zone::systems::movement::CAST_SLOW;
+use crate::zone::systems::resource;
+use crate::zone::systems::skills::CastCtx;
 use crate::zone::world::ZoneWorld;
 
 /// Seconds after the hit point the slow of a cast lasts.
@@ -50,6 +54,8 @@ pub(crate) struct Winding {
     left: u8,
     /// The last tick slowed, once none is left.
     end: u32,
+    /// The cast was aimed at a foe or a point, not just along the way the caster faced.
+    aimed: bool,
 }
 
 impl Winding {
@@ -57,6 +63,7 @@ impl Winding {
         percent: 0,
         left: 0,
         end: 0,
+        aimed: false,
     };
 
     pub(crate) fn hash(&self, h: &mut StateHasher) {
@@ -70,6 +77,9 @@ impl Winding {
 /// those of the statuses it holds. 0 when nothing lets it run.
 fn percent(w: &ZoneWorld, a: usize, def: &SkillDef) -> u8 {
     let mut share = def.cast_run.unwrap_or(0.0);
+    if def.category == SkillCategory::Basic {
+        share = share.max(resource::basic_run(w, a).unwrap_or(0.0));
+    }
     for st in w.avatars.statuses[a].as_slice() {
         let run = w.db.statuses.get(st.id.index()).and_then(|d| d.cast_run);
         if let Some(run) = run
@@ -84,7 +94,14 @@ fn percent(w: &ZoneWorld, a: usize, def: &SkillDef) -> u8 {
 
 /// Avatar `a` starts a cast of `def` that takes `dur` seconds and strikes after `hit_at`. One without a share
 /// ends the running cast before it.
-pub(crate) fn start(w: &mut ZoneWorld, a: usize, def: &SkillDef, dur: f32, hit_at: f32) {
+pub(crate) fn start(
+    w: &mut ZoneWorld,
+    a: usize,
+    def: &SkillDef,
+    dur: f32,
+    hit_at: f32,
+    aimed: bool,
+) {
     let percent = percent(w, a, def);
     let walks = |s: f32| (s / w.dt - 1.0e-3).ceil().clamp(1.0, 200.0) as u8;
     // Never longer than the cast itself is there.
@@ -94,10 +111,28 @@ pub(crate) fn start(w: &mut ZoneWorld, a: usize, def: &SkillDef, dur: f32, hit_a
             percent,
             left,
             end: 0,
+            aimed,
         }
     } else {
         Winding::NONE
     };
+}
+
+/// The missile of a running cast of avatar `a` is about to leave: it flies toward the point the cast
+/// aimed at from where the caster is now. Along the direction taken at the start, a caster that circles
+/// its foe would shoot past it every time.
+pub(crate) fn aim_again(w: &ZoneWorld, a: usize, def: &SkillDef, ctx: &mut CastCtx) {
+    let r = w.skills.avatars[a].run;
+    if def.behavior != Behavior::Projectile || r.percent == 0 || !r.aimed {
+        return;
+    }
+    let mv = w.avatars.mv[a];
+    let (dx, dz) = (ctx.aim.x - mv.x, ctx.aim.z - mv.z);
+    let d = sqrt(len2(dx, dz));
+    // Run onto the point, or past it on a longer way than the aim was: the aim stands.
+    if d > 0.5 {
+        (ctx.aim.dir_x, ctx.aim.dir_z) = (dx / d, dz / d);
+    }
 }
 
 /// One tick of movement: the factor of the stick walk, with `casting` whether a cast winds up.

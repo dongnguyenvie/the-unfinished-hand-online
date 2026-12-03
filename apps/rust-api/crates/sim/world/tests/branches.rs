@@ -517,17 +517,15 @@ fn a_loaded_sheet_is_made_legal() {
 /// A class without branches is not touched, whatever its sheet says.
 #[test]
 fn a_class_without_branches_stays_as_it_is() {
-    for class in ["strider", "cyborg"] {
-        let id = ClassId(db().classes.find(class).unwrap() as u16);
-        let (mut rng, mut uid) = (Pcg32::new(3, 1), 1);
-        let before = CharacterSheet::new_starter(db(), id, &mut rng, &mut uid);
-        let mut s = before;
-        s.level = 60;
-        s.branches.main = Some(WALL);
-        reconcile_branches(db(), &build_tree(db(), id), &mut s);
-        assert_eq!(
-            (s.branches, s.tree, s.bar),
-            (Branches::default(), before.tree, before.bar)
-        );
-    }
+    let id = ClassId(db().classes.find("cyborg").unwrap() as u16);
+    let (mut rng, mut uid) = (Pcg32::new(3, 1), 1);
+    let before = CharacterSheet::new_starter(db(), id, &mut rng, &mut uid);
+    let mut s = before;
+    s.level = 60;
+    s.branches.main = Some(WALL);
+    reconcile_branches(db(), &build_tree(db(), id), &mut s);
+    assert_eq!(
+        (s.branches, s.tree, s.bar),
+        (Branches::default(), before.tree, before.bar)
+    );
 }

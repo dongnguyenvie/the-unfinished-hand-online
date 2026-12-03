@@ -353,5 +353,8 @@
   {
     "id": "drySoak"
   },
+  {
+    "id": "openLonger"
+  },
   { "id": "petMost" }
 ]

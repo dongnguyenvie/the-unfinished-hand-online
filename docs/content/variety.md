@@ -429,9 +429,9 @@ passive and the class's own board. The shared boards are open to all.
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
 | Emberwright | Frost                 | Ice Lance (Rime) with the older frost skills; Rime Reader; Rime Note, Frost Flower |
 | Emberwright | Storm                 | Call the Storm, Static Margin; Live Wire; key passive Living Storm            |
-| Strider     | Longshot              | the older bow skills; True Fletching, Far Mark                                |
-| Strider     | Venom and traps       | Thorn Shot, Venom Burst, Caltrops; Snarecraft; Nettle Sap                     |
-| Strider     | Knife and shadow      | Shadow Fang, Nightfall; Umbral; key passive Night Walker                      |
+| Strider     | Wind-Bow (branch)     | Folded Arrow, Run the Wind, Longdraw; Light Foot; key passive Precision       |
+| Strider     | The Bramble (branch)  | Thorn Shot, Venom Burst, Trip Cord; Toxicology; key passive Venomous; Nettle Sap |
+| Strider     | The Needle (branch)   | Shadow Fang, Thread Through, Nightfall; Umbral; key passive Weak Spot         |
 | Glossator   | Sketch-Guard (branch) | Draft: Swordsman, Draft: Archer, Form Up, Rub Out; Draftsmanship; key passive Pentimento |
 | Glossator   | Red-Pen (branch)      | Two Strokes, Rubric, Circle It, Strikethrough; Red Ink; key passive Overwrite |
 | Glossator   | Blank Page (branch)   | Write a Word, Word of Mending, Read Aloud, Stand By You; key passive Scholiast |
@@ -473,6 +473,9 @@ the other five. Call the Storm's numbers are today's in `content/skills.json`.
 | Static Margin (`stormring`) | mastery | zone, storm | 0.35 × 12 | — | 4.20 | cost 40 |
 
 #### Strider (6 new)
+
+The numbers when they were added. The branches (#403) changed all of them: `content/skills.json` has today's
+([class-branches.md](class-branches.md#the-strider-as-built)).
 
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
@@ -566,7 +569,7 @@ Reading the numbers:
 |---|---|---|
 | Warden | Ember Oath (+8% Fire damage per rank); Open Veins, now Slow Embers (+8% damage over time per rank); Shield Arm (+3% block chance per rank) | Cinder Oath: Your melee hits have a 30% chance to set foes Burning for 40% of the blow. |
 | Emberwright | Live Wire (+3% critical chance per rank); Ashfall (+8% damage over time per rank); Rime Reader (+10% damage to Chilled foes per rank) | Living Storm: Storm damage is 20% higher (×), and you have +8% critical chance. |
-| Strider | Umbral (+10% Shadow damage per rank); Snarecraft (+8% area damage per rank) | Night Walker: Shadow damage is 20% higher (×). Evading grants Ambush. |
+| Strider | Umbral (+10% Shadow damage per rank); Snarecraft (+8% area damage per rank) | Night Walker, now Weak Spot (#403): only a blow on an Opening crits, and crit chance becomes crit damage. |
 | Cyborg | Ensemble (+25% Mastery skill damage per rank) | — |
 | Glossator | Steady Quill (+4% attack speed per rank); Dark Wash (+8% Shadow damage per rank); Red Ink (+8% Fire damage per rank); Hard Nib (+8% Physical damage per rank); Chalkcraft (+8% Frost damage per rank); Blotting Paper (Barriers are 15% stronger per rank); Wide Border (+4% to all resistances per rank); Light Pages (+4% move speed per rank); Close Reading (+10% damage to Marked foes per rank); Deep Inkwell (+10 maximum Wet Ink per rank); The Last Word (+5% damage per rank) | Scholiast: You deal 25% more damage (×) to Marked foes. Overwrite: Core skills have a 20% chance to cost nothing and empower your next one. Pentimento: Fallen foes show through again, bursting for 50% weapon damage. |
 

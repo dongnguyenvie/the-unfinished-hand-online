@@ -44,6 +44,8 @@ const SHAPES: Record<string, (c: string) => string> = {
     `<path d="M34 35c-2-9 3-15 10-15s11 6 9 15z" fill="${c}"/><circle cx="40" cy="27" r="1.4" fill="${PEN}"/><circle cx="47" cy="27" r="1.4" fill="${PEN}"/><ellipse cx="43" cy="37" rx="15" ry="4" stroke-dasharray="3 3"/>${hero()}`,
   command: (c) =>
     `<path d="M24 32c-1-6 2-10 6-10s7 4 6 10z" fill="${c}"/>${arrow('M38 24h12', 'M45 19l6 5-6 5')}${foe(58, 24)}${hero()}`,
+  place: (c) =>
+    `<path d="M46 12L12 26" stroke="${c}" stroke-width="2.4"/><circle cx="46" cy="12" r="6" fill="${c}" opacity="0.55"/>${hero(9, 26)}${foe(46, 12)}`,
   rally: (c) =>
     `<path d="M20 38c-1-5 2-9 5-9s6 4 5 9zM42 38c-1-5 2-9 5-9s6 4 5 9z" fill="${c}"/>${arrow('M36 22V7', 'M31 12l5-6 5 6')}${hero(36, 33)}`,
   tether: (c) => `<path d="M14 24C22 12 40 36 52 24" stroke="${c}" stroke-width="3"/>${hero()}${foe(52, 24)}`,

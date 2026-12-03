@@ -2008,11 +2008,11 @@ mod item_tests {
 
         // A class that did not change keeps its tree.
         let mut other = character();
-        other.class = "strider".into();
-        other.state.level = 60;
+        other.class = "cyborg".into();
+        other.state.level = 99;
         other.state.journey.tree_version = 6;
-        other.state.skill_ranks = ranks(&[("quickshot", 3), ("arrowfan", 5)]);
-        other.state.bar = keys(&["quickshot", "arrowfan"]);
+        other.state.skill_ranks = ranks(&[("pulselaser", 3), ("attentionbeam", 5)]);
+        other.state.bar = keys(&["pulselaser", "attentionbeam"]);
         let rec = record_of(&other, db(), 0, Some(ZONE)).unwrap();
         let save = save_of(&other, &rec, &ticket(3), db(), 0, Some(ZONE), None);
         assert_eq!(save.state.skill_ranks, other.state.skill_ranks);
@@ -2073,6 +2073,66 @@ mod item_tests {
         let mut next = c.clone();
         next.state = save.state.clone();
         next.state.skill_ranks = ranks(&[("spark", 3), ("emberbolt", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
+    /// A Strider of before its branches (issue 403), with ranks in what moved to each branch, a fork
+    /// and a key that changed: as the Warden's, every point comes back once.
+    #[test]
+    fn an_old_strider_loads_with_its_points_back_and_a_legal_bar() {
+        let old: &[(&str, u8)] = &[
+            ("quickshot", 5),
+            ("quickshot+", 1),
+            ("twincut", 3),
+            ("arrowfan", 5),
+            ("arrowfan:a", 1),
+            ("venomburst", 5),
+            ("venomburst:b", 1),
+            ("shadowfang", 3),
+            ("tumble", 1),
+            ("longdraw", 2),
+            ("hundredarrows", 3),
+            ("toxicology", 3),
+            ("venomous", 1),
+        ];
+        let mut c = character();
+        c.class = "strider".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(old);
+        c.state.bar = keys(&[
+            "quickshot",
+            "arrowfan",
+            "venomburst",
+            "shadowfang",
+            "longdraw",
+            "hundredarrows",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let gold = c.state.gold;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let start = ranks(&[("quickshot", 1), ("arrowfan", 1)]);
+        assert_eq!(save.state.skill_ranks, start);
+        assert_eq!(save.state.bar, keys(&["quickshot", "arrowfan"]));
+        assert_eq!(save.state.loadouts[0].bar, keys(&["quickshot", "arrowfan"]));
+        assert_eq!(save.state.gold, gold);
+        assert!(save.state.journey.tree_refunded);
+        assert_eq!(save.state.journey.tree_version, tree_version("strider"));
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // It is loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("quickshot", 3), ("arrowfan", 4)]);
         let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
         let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
         assert_eq!(save.state.skill_ranks, next.state.skill_ranks);

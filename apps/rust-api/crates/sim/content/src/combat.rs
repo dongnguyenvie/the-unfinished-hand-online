@@ -378,6 +378,9 @@ pub enum ResourceRule {
     Run { per_m: f32, max_per_s: f32 },
     /// Each opening taken (`zone::systems::openings`) gives `amount`.
     OnOpening { amount: f32 },
+    /// The basic attacks are cast keeping `share` of the run speed (as a skill's `cast_run`) and
+    /// give nothing: the resource comes from elsewhere (`run`).
+    BasicRun { share: f32 },
     /// A Tandem blow (the owner and a companion on one foe close together) gives `amount`.
     /// With this rule casts, hits and companions generate nothing else.
     OnTandem { amount: f32 },

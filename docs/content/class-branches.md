@@ -4,10 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built"), and each class but the Strider has its three
-branches in the game: the **Warden**, the **Emberwright**, the **Tamer** and the **Glossator** (each class's "as built"
-section). The Strider has none yet: [classes.md](classes.md) is how it plays today. Every number in the class sections is a
-first guess, until `class_dps` has a rotation for each branch; the built classes' are in [balance.md](balance.md).
+**State:** the branch layer is built (below, "The branch layer as built"), and every class but the Cyborg has its three
+branches in the game: the **Warden**, the **Emberwright**, the **Strider**, the **Tamer** and the **Glossator** (each
+class's "as built" section). Every number in the class sections is a first guess, until `class_dps` has a rotation for
+each branch; the built classes' are in [balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -369,6 +369,58 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Weakness:** being attacked first; bosses that do not walk.
 
 **Skills:** 18 old, none cut, 5 new = 23. **Keys:** three old, three used.
+
+### The Strider as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Shadow Fang, Piercing Shot and Venom Burst. The trunk skills all put their
+  statuses on players now.
+- **Shadow Fang** makes 3 cuts spread over up to 3 foes, one each; on an Opening all 3 land on that foe. So against one foe
+  that is not open it is a single cut: the Needle waits.
+- **Thread Through** leaves Openings for the next strike (`openLeave`). Its own blow used up the Opening its slip made, and
+  the 1.5 s between two Openings on a foe outlasts the 1.3 s one stays: Thread then Shadow Fang could never work. It earns no
+  Breath for itself.
+- **Hook and Line** gets 2 s less cooldown as its enhancement, not 2 m more reach: a hook aimed at a foe takes its reach
+  from the skill, which no parameter changes. Smoke Pouch's haste is now its enhancement alone.
+- **Wind-Bow:** Quick Shot is cast at 85 % run speed and builds no Breath (the branch rule `basic_run`), or standing still
+  would fill the quiver faster than running. A missile of a cast made on the run flies at what it was aimed at from where
+  the archer then stands; along the first direction an archer circling its foe missed it every time. Without Precision a
+  Wind-Bow is still Steady from 80 Breath. Precision loads Arrow Fan, Piercing Shot, Folded Arrow and Longdraw, not Quick
+  Shot, which would fire every load at once.
+- **Folded Arrow** has a cooldown of 1.8 s: without one, gear that gives Breath on a kill chained it without end. Its
+  enhancement is a 20 % faster arrow, out and back. Held Fold waits 5 s at the far end.
+- **Thorn Shot** still Poisons (a status that ticks) and writes a dose; **Venom Burst** no longer poisons or leaves a pool,
+  it pops doses. **Venomous** takes the tick off Thorn Shot only (the Snare Trap fork Venom Snare still ticks): each dose then
+  also waits for 32 % weapon damage when its foe steps into a trap, cord or caltrops, and Venom Burst pops at 1.6 times.
+- **Rain of Arrows** adds a dose a second to a foe already dosed. Its enhancement stays 1 s longer (the rain has no
+  cooldown to cut).
+- **Laid things:** traps, cords and caltrops each hold 12 Breath; 4 at most lie. A trap that springs gives 20 back, a cord
+  when it is spent. **Venom Wire** writes on 6 foes at most, not 8 (the tally holds 6), and gives its Breath back at its first
+  crossing only (`crossBack`). **Trigger Flask** springs give back only the 12 held (`springHeld`). Dead End lays cords again
+  too.
+- **Passives:** Patient Eye is the stat `openLonger`, Clean Seam `openMore` on Twin Cut. Bitter Sap adds a quarter to each
+  dose Venom Burst pops, with no cap (the design said 12 % a dose, 60 % at most). Quick Trap shortens Snare Trap's arming; a
+  cord has none. Umbral is now the Needle's, Toxicology the Bramble's.
+- **Balance figures** against the design's guesses: Shadow Fang 0.68 a cut, Hook and Line 2.4 within 3.2 paces, Piercing
+  Shot 3.05, Folded Arrow 2.95 for 16 Breath, Longdraw 2.8, Thorn Shot 0.57 with 0.24 of Poison, Snare Trap 2.2.
+- **Between players** the cuts a focused Shadow Fang puts on one player are one blow under the 40 % cap.
+- **Bows:** a missile reaches a foe that stands on the archer's own spot (an old rule of every missile, fixed here).
+- **Players:** every Strider skill but its buffs has `players: true`.
+- **Old saves:** the Strider's tree version is 7. Every skill point comes back once, the bar keeps what is still learned, and
+  from level 15 the skill panel asks for the choice.
+
+#### Pictures, effects and sounds still to make
+
+The new skills borrow icons and effects. What each should look and sound like:
+
+| Skill | Look | Sound |
+| --- | --- | --- |
+| Thread Through | a needle-thin ink stroke through the foe with a mustard thread trailing behind the Strider | a short taut string pluck over a cloth rustle |
+| Folded Arrow | an arrow creased like folded paper that hangs at the far end, then unfolds back along a dotted line | a paper snap on release, a rising whistle on the way back |
+| Run the Wind | three pencil speed strokes curling off the boots and bow while it lasts | a rush of wind with quickening footfalls |
+| Trip Cord | a taut hatched cord from the foe to the feet with a stake at each end, jerking when crossed | a twine creak when strung, a twang and stumble thud when crossed |
+| Dead End | brambles inking themselves shut round each trap, a fresh trap drawn where one sprang | a dry thorn crackle on cast, a quick scratch of pen for each trap laid again |
 
 ## Tamer — Thuần Thú Sư (Rapport / Gắn Kết)
 

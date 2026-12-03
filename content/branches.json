@@ -234,6 +234,108 @@
     ]
   },
   {
+    "id": "needle",
+    "class": "strider",
+    "basic": "twincut",
+    "first": "shadowfang",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 12
+        }
+      },
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "on_opening": {
+          "amount": 20
+        }
+      }
+    ]
+  },
+  {
+    "id": "wind_bow",
+    "class": "strider",
+    "basic": "quickshot",
+    "first": "piercingshot",
+    "resource_rules": [
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "run": {
+          "per_m": 1.8,
+          "max_per_s": 14
+        }
+      },
+      {
+        "basic_run": {
+          "share": 0.85
+        }
+      }
+    ]
+  },
+  {
+    "id": "bramble",
+    "class": "strider",
+    "basic": "thornshot",
+    "first": "venomburst",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 12
+        }
+      },
+      {
+        "unhurt": {
+          "after": 2,
+          "mul": 2
+        }
+      },
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "reserve_trap": {
+          "reserve": 12,
+          "spring_gen": 20,
+          "max": 4
+        }
+      }
+    ]
+  },
+  {
     "id": "pack",
     "class": "tamer",
     "basic": "lash",
