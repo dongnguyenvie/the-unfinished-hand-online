@@ -13,8 +13,9 @@
 import { WORLD } from '../vendor/config.js';
 import { Program, drawFullscreen } from '../vendor/gfx/gl.js';
 import { FULLSCREEN_VS } from '../vendor/gfx/glsl/common.js';
+import { PencilPair } from '../low-pencil.js';
 import { QUALITY } from '../vendor/gfx/passes/world.js';
-import { GroundBounds, PatchSelection, RANGES, type ViewRect } from './lod';
+import { drawPatches, GroundBounds, PatchSelection, RANGES, type ViewRect } from './lod';
 import { GROUND_FS, GROUND_VS, PATCH_QUADS, PROPS_FS, SKY_FS, SKY_VS } from './shaders';
 import type { PropShadowMap } from '../mesh-props/pass';
 import { ShadowMaps, type PropCasters } from './shadow-map';
@@ -29,6 +30,8 @@ interface Host {
   u: { keyDir: Float32Array };
   held: { drop(): void };
   quality: string;
+  /** The world is drawn with the low pencil (renderer.js useLow). */
+  low: boolean;
 }
 interface WorldTex {
   maxY: number;
@@ -62,6 +65,8 @@ interface Frame {
 /** held-frame.js COLS and ROWS: the tiles a run counts in. */
 const COLS = 16;
 const ROWS = 12;
+/** The world target's four outputs, as invalidateFramebuffer takes them (gl.COLOR_ATTACHMENT0 and on). */
+const COLOURS = [0x8ce0, 0x8ce1, 0x8ce2, 0x8ce3];
 /** Every tile of a row (uTiles). */
 const WHOLE_ROW = (1 << COLS) - 1;
 /** The patches' index buffer: the grid's quads, then the skirt's. */
@@ -98,16 +103,16 @@ const edge = (c: number, size: number, n: number): number => Math.ceil((c * size
 
 export class MeshWorld {
   private readonly gl: Gl;
-  private readonly ground: Prog;
+  /** With the low pencil at Graphics Low (low-pencil.js), and without. */
+  private readonly ground: PencilPair;
   private readonly props: Record<string, Prog> = {};
-  private sky: Prog | null = null;
+  private readonly sky: PencilPair;
   readonly shadows: ShadowMaps;
   private readonly sel = new PatchSelection();
   private readonly bounds = new GroundBounds();
   /** The part of the picture this frame draws (a held frame's dirty tiles lie in it): left, right, bottom, top, -1 to 1. */
   private readonly rect = new Float32Array(4);
   private readonly vao: WebGLVertexArrayObject;
-  private readonly inst: WebGLBuffer;
   private fbo: WebGLFramebuffer | null = null;
   private depth: WebGLTexture | null = null;
   private fboFor: WebGLTexture | null = null;
@@ -121,23 +126,30 @@ export class MeshWorld {
   private readonly tileOf = new Float32Array(2);
   private propShadow: PropShadowMap | null = null;
   private readonly lift = new Float32Array([1]);
-  private readonly sunIn = { focusX: 0, focusZ: 0, sun: new Float32Array(3), maxY: 0, gen: 0 };
+  private readonly sunIn = {
+    focusX: 0,
+    focusZ: 0,
+    sun: new Float32Array(3),
+    maxY: 0,
+    gen: 0,
+    bounds: this.bounds,
+  };
   /** Patches drawn last frame (the debug kit). */
   patches = 0;
 
   constructor(gl: Gl) {
     this.gl = gl;
-    this.ground = new Program(gl, 'mesh:ground', GROUND_VS, GROUND_FS, {});
-    this.ground.optional = true;
+    const pair = (name: string, vs: string, fs: string): PencilPair =>
+      new PencilPair((low: boolean): Prog => {
+        const p = new Program(gl, low ? name + ':low' : name, vs, fs, low ? { LOW_PENCIL: 1 } : {});
+        p.optional = true;
+        return p;
+      });
+    this.ground = pair('mesh:ground', GROUND_VS, GROUND_FS);
+    this.sky = pair('mesh:sky', SKY_VS, SKY_FS);
     const ib = gl.createBuffer()!;
-    this.inst = gl.createBuffer()!;
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
-    gl.bufferData(gl.ARRAY_BUFFER, this.sel.data.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
-    gl.vertexAttribDivisor(0, 1);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, patchIndices(), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
@@ -154,28 +166,22 @@ export class MeshWorld {
     return p;
   }
 
-  private skyProgram(): Prog {
-    if (!this.sky) {
-      this.sky = new Program(this.gl, 'mesh:sky', SKY_VS, SKY_FS, {});
-      this.sky.optional = true;
-    }
-    return this.sky;
-  }
-
   /**
    * True once every program the quality needs is linked (never waits). With the props as meshes the prop march is not
-   * one of them: only what is asked for is compiled.
+   * one of them: only what is asked for is compiled. `low`: in the low pencil's form (low-pencil.js).
    */
-  ready(quality: string, meshProps: boolean): boolean {
-    const a = this.ground.poll(),
-      b = (meshProps ? this.skyProgram() : this.propsProgram(quality)).poll(),
+  ready(quality: string, meshProps: boolean, low: boolean): boolean {
+    const a = (this.ground.form(low) as Prog).poll(),
+      b = (meshProps ? (this.sky.form(low) as Prog) : this.propsProgram(quality)).poll(),
       c = this.shadows.ready(meshProps);
     return a && b && c;
   }
 
   /** True once a program that the mesh world (with mesh props) needs failed to compile or link. */
-  failed(): boolean {
-    return this.ground.failed !== null || this.skyProgram().failed !== null || this.shadows.failed();
+  failed(low: boolean): boolean {
+    const g = this.ground.form(low) as Prog,
+      s = this.sky.form(low) as Prog;
+    return g.failed !== null || s.failed !== null || this.shadows.failed();
   }
 
   /** Makes the shadow map's textures ahead of the first frame. Throws when the GPU cannot. */
@@ -190,6 +196,7 @@ export class MeshWorld {
       this.world = worldTex.world;
       this.shadows.reset();
     }
+    this.bounds.update(worldTex);
     const s = this.sunIn;
     s.focusX = frame.focus[0]!;
     s.focusZ = frame.focus[2]!;
@@ -232,18 +239,19 @@ export class MeshWorld {
     }
     this.wetDepth[0] = mesh ? 1 : 0;
     // With the props as meshes their depth test is the world target's: the ground draws into it.
-    if (mesh) target.bind();
-    else this.bindGround(target);
+    if (mesh) {
+      target.bind();
+      // A whole frame covers every pixel (ground, then sky and sea): a tiled GPU need not read the last one back first.
+      if (host.low && !cuts) gl.invalidateFramebuffer(gl.FRAMEBUFFER, COLOURS);
+    } else this.bindGround(target);
     // The ground.
     const maxY = worldTex.maxY,
       f = frame.focus;
     this.frameRect(cuts);
     frame.meshProps?.rect.set(this.rect);
-    this.bounds.update(worldTex);
     this.patches = this.sel.select(frame.camera, this.rect, this.bounds, f[0]!, f[2]!, WORLD.VIEW, maxY - 120, maxY);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.sel.data, 0, this.patches * 4);
-    const g = this.ground.use();
+    const ground = this.ground.form(host.low) as Prog,
+      g = ground.use();
     applyFrame(g);
     worldTex.bind(g);
     g.set('uCasters', frame.casters).set('uCasterCount', frame.casterCount).set('uPen', this.pen);
@@ -281,7 +289,7 @@ export class MeshWorld {
         top = Math.max(top, y1);
       }
       gl.scissor(0, bottom, w, Math.max(0, top - bottom));
-      this.drawPatches();
+      this.drawPatches(ground);
     } else if (cuts) {
       const R = cuts.runs;
       gl.enable(gl.SCISSOR_TEST);
@@ -293,17 +301,17 @@ export class MeshWorld {
           y1 = Math.ceil((R[o + 3]! * h) / ROWS);
         gl.scissor(x0, y0, x1 - x0, y1 - y0);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        this.drawPatches();
+        this.drawPatches(ground);
       }
       gl.disable(gl.SCISSOR_TEST);
     } else {
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawPatches();
+      this.drawPatches(ground);
     }
     gl.bindVertexArray(host.vao);
     if (mesh) {
       // Sky and sea where no ground is: the depth is still 1 there (0 in the tiles a held frame keeps).
-      const k = this.skyProgram().use();
+      const k = (this.sky.form(host.low) as Prog).use();
       applyFrame(k);
       worldTex.bind(k);
       gl.depthFunc(gl.LEQUAL);
@@ -370,18 +378,14 @@ export class MeshWorld {
    * and every fragment drawn is shaded: a hill's far side was a good part of the pass), then their skirts both ways
    * (a skirt is seen from either side through a crack).
    */
-  private drawPatches(): void {
-    const gl = this.gl;
+  private drawPatches(p: Prog): void {
+    const gl = this.gl,
+      d = this.sel.data,
+      n = this.patches;
     gl.enable(gl.CULL_FACE);
-    gl.drawElementsInstanced(gl.TRIANGLES, GRID_INDICES, gl.UNSIGNED_SHORT, 0, this.patches);
+    drawPatches(gl, p, d, n, GRID_INDICES, 0);
     gl.disable(gl.CULL_FACE);
-    gl.drawElementsInstanced(
-      gl.TRIANGLES,
-      ALL_INDICES - GRID_INDICES,
-      gl.UNSIGNED_SHORT,
-      GRID_INDICES * 2,
-      this.patches,
-    );
+    drawPatches(gl, p, d, n, ALL_INDICES - GRID_INDICES, GRID_INDICES);
   }
 
   /** Binds the world target's four outputs with the pass' depth texture (made again when the target is). */

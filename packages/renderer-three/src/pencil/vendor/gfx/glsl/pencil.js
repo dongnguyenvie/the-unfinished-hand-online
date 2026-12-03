@@ -82,6 +82,40 @@ float pencilLay(vec2 uv, vec2 lod, float cover, float soft, float ang, float see
   return max(shape, 0.3 * step(0.6, cover)) * smoothstep(tooth - 0.34, tooth + 0.22, p * 0.88);
 }
 
+// brushwild-online (issue 338): the mean of pencilLay's hard and soft lays (soft 0 and 1), which share all but their last
+// lines: the shade of the final pass, for the low pencil (low-pencil.js).
+#ifdef LOW_PENCIL
+float pencilShade(vec2 uv, vec2 lod, float cover, float ang, float seed) {
+  if (cover < 0.015) return 0.0;
+  float pitch = PITCH0 * exp2(lod.x);
+  float w = lod.y, wide = mix(1.0, 2.0, w);
+  float tooth = 0.6 * mix(vnoise(uv / (pitch * 0.45) + seed * 3.1), vnoise(uv / (pitch * 0.9) + seed * 3.1), w)
+              + 0.4 * mix(vnoise(uv / (pitch * 0.19) + 7.7), vnoise(uv / (pitch * 0.38) + 7.7), w);
+  vec2 wander = (vec2(vnoise(uv * 1.3 + seed), vnoise(uv * 1.3 + seed + 31.7)) - 0.5) * 0.022;
+  vec2 dir = vec2(cos(ang), sin(ang));
+  float along = dot(uv + wander, dir) / pitch;
+  float across = (dot(uv + wander, vec2(-dir.y, dir.x)) + seed * 0.37) / pitch;
+
+  float i0 = floor(across), f = across - i0;
+  float odd0 = mod(i0, 2.0);
+  float iE = i0 + odd0, iO = i0 + 1.0 - odd0, iE2 = 2.0 * iO - iE;
+  float pE = pullWeight(iE, lod, seed), pE2 = pullWeight(iE2, lod, seed);
+  float pO = mix(pullWeight(iO, lod, seed), 0.5 * (pE + pE2), smoothstep(0.2, 0.95, w));
+  float t = f * f * (3.0 - 2.0 * f);
+  float streak = odd0 < 0.5 ? mix(pE, pO, t) : mix(pO, pE, t);
+  float drift = mix(0.78, 1.12, vnoise(uv * vec2(0.9, 0.9) + dir * dot(uv, dir) * 0.6 + seed * 5.0));
+  float softly = smoothstep(tooth - 0.42, tooth + 0.3, mix(0.36, 1.0, cover) * streak * drift * 0.86);
+
+  float i = floor(across + 0.5), fy = across - i;
+  float rh = hash11(i * exp2(lod.x) * 0.317 + seed * 11.0);
+  float halfW = 0.5 * mix(0.6, 1.5, cover) * wide * (1.0 - 0.45 * mod(i, 2.0) * w);
+  float centre = (rh - 0.5) * 0.3 * wide;
+  float shape = 1.0 - smoothstep(halfW - 0.3 * wide, halfW, abs(fy - centre));
+  float p = mix(0.45, 1.0, cover) * pullPressure(i, along, lod, seed);
+  return 0.5 * (softly + max(shape, 0.3 * step(0.6, cover)) * smoothstep(tooth - 0.34, tooth + 0.22, p * 0.88));
+}
+#endif
+
 vec3 shadowPencil(vec3 c) {
   float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
   float sat = (mx - mn) / max(mx, 1e-3);

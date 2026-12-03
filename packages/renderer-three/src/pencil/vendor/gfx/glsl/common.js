@@ -28,6 +28,25 @@ vec3 hash31(float p) {
   return fract((p3.xxy + p3.yzz) * p3.zyx);
 }
 
+// brushwild-online (issue 338): LOW_PENCIL (../../../low-pencil.js) reads the grid of random values from a texture, whose
+// filter does the mix: one fetch for four hashes. The 3D noise takes its two layers from the texture's two channels.
+#ifdef LOW_PENCIL
+#define KIND_OUT 0.5
+#define KIND_IN 2.0
+uniform mediump sampler2D uNoise;
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r;
+}
+float vnoise3(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 v = textureLod(uNoise, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).rg;
+  return mix(v.x, v.y, f.z);
+}
+#else
+#define KIND_OUT 1.0
+#define KIND_IN 1.0
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -42,6 +61,7 @@ float vnoise3(vec3 p) {
     mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y),
     f.z);
 }
+#endif
 float fbm(vec2 p) {
   float a = 0.5, s = 0.0;
   for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
