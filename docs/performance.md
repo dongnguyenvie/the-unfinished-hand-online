@@ -10,6 +10,70 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
+
+The outline's distance without the extra half px, the bow's bend and arrow, the string's level 0 at level 1, and no
+inner line on a grazed step
+([decisions.md](decisions.md#baked-figure-meshes-far-lines-the-drawn-bow-grazing-steps-issue-338-2026-12-03)).
+**Machine:** MacBook (Apple M4, macOS 26.1), Chrome 158, ANGLE Metal, on mains power; other agents' sessions were open
+(load average 5 to 12 during the bench).
+
+### A crowd
+
+**Method:** as for the outline (below): `node apps/web/tools/shader-bench.mjs --meshfigs=1 --abfigs=8 --crowd=<n>`,
+medians of 8 rounds of the mesh figures off and on in one page, one run each, run one after another.
+
+| Humanoids | Entity pass GPU ms, raymarched | meshes | Whole frame ms, raymarched | meshes | Mesh draws |
+| --------: | -----------------------------: | -----: | -------------------------: | -----: | ---------: |
+|         1 |                          0.854 |  0.883 |                      8.892 |  8.655 |          6 |
+|        10 |                          1.842 |  1.892 |                      9.212 |  8.615 |         10 |
+|        40 |                          2.238 |  2.250 |                      9.740 |  8.992 |         12 |
+
+The machine was busier than for the outline's section (both paths are slower). The meshes' entity pass is within 0.01 to
+0.05 ms of raymarched (the outline's section: 0.04 to 0.32 ms more) and the whole frame 0.24 to 0.75 ms less. The string
+at level 0 adds 18 vertices to level 1 (6569 vertices in all); the grazing test is one more fetch on a seed's step.
+
+### The compare
+
+**Method:** `node apps/web/tools/compare-mesh.mjs --subset=full --only=<cases>` (SwiftShader, no bars changed). New
+cases: `range-<idle|walk|attack>-<k0|k1|k4|k6|sproutling|blotmastiff>-d<15.5|24|42>` (the default camera is 15.5 m,
+the zoom 7 to 42) and `pose-draw-k3-a<1|5>-d<8|15.5|24|42>` (the bow's shot, action 5, near full pull; the `attack`
+pose is a melee swing). Pictures (raymarched | before | after): `docs/playtest/runs/mesh-look/`.
+
+| Case                           | Before: IoU, ΔE | After: IoU, ΔE | Note                                              |
+| ------------------------------ | --------------: | -------------: | ------------------------------------------------- |
+| turn-k6-a2-d24                 |     0.959, 12.0 |     0.966, 3.91 | the line as dark as raymarched (`far-24m.jpg`)    |
+| range-idle-k0-d42              |     0.964, 12.0 |     0.954, 3.62 | (`far-42m.jpg`)                                   |
+| pose-draw-k3-a1-d8             |     0.970, 1.22 |     0.984, 3.56 | the bend and the arrow; the arrow's ink is the ΔE |
+| pose-draw-k3-a5-d8             |     0.974, 1.31 |     0.988, 1.33 | (`bow-8m.jpg`)                                    |
+| pose-draw-k3-a1-d15.5          |     0.972, 9.17 |     0.983, 5.53 |                                                   |
+| pose-draw-k3-a5-d15.5          |               – |     0.987, 1.44 | with the string's level 0                         |
+| pose-draw-k3-a5-d24            |               – |     0.966, 3.52 | 7.24 with level 1's sliver, 5.83 in a run before |
+| pose-walk-blotmastiff          |     0.990, 1.38 |     0.988, 1.09 | the 2 px mark is gone (`blotmastiff.jpg`)         |
+| turn-k0-a0-d8                  |     0.988, 1.31 |     0.986, 1.47 | no line under the chin (`k0-chin.jpg`)            |
+| pose-walk-k6-a1                |               – |     0.976, 1.12 |                                                   |
+| creature-bristlehog-a0-d8      |     0.984, 5.75 |     0.980, 5.51 | **no** (ΔE): shape, not tint (below)              |
+
+**The range** (54 cases, before the grazing test and the string's level 0; IoU, SSIM, ΔE):
+
+| Distance | Standing                        | Walking                                     | Attacking                          | Pass  |
+| -------- | ------------------------------- | ------------------------------------------- | ---------------------------------- | ----- |
+| 15.5 m   | ΔE 0.6 to 3.1, IoU 0.986 up     | ΔE 2.4 to 3.5; kits 0, 1, 6 6.1 to 6.8      | ΔE 0.7 to 2.4; blotmastiff 5.7     | 14/18 |
+| 24 m     | ΔE 2.1 to 6.2, IoU 0.966 to 0.979 | ΔE 2.0 to 6.0, IoU 0.949 to 0.983         | ΔE 2.4 to 6.0, IoU 0.942 to 0.979  | 7/18  |
+| 42 m     | ΔE 2.8 to 6.0, IoU 0.942 to 0.970 | ΔE 3.1 to 8.2, IoU 0.937 to 0.968         | ΔE 3.5 to 4.9, IoU 0.932 to 0.975  | 1/18  |
+
+At 24 and 42 m the misses are mostly IoU: the mask takes the shadow too, and on a figure 30 to 70 px high a fraction
+of a pixel along the edge is a few per cent of the area. Side by side (`far-24m.jpg`, `far-42m.jpg`) they look alike.
+Walking at 15.5 m, kits 0, 1 and 6 differ in the scarf's and sleeves' sway (the rig's approximations). A rerun of 13 of
+them with the grazing test and the string's level 0 moved ΔE by −1.0 to +0.6.
+
+**The bristlehog's body** (region ΔE 5.75): ink off on the mesh path, ΔE 4.65; shading off on both, 5.27. Over the
+pixels body red in both pictures the means are (214, 72, 54) and (213, 72, 54). The region is the raymarched picture's
+colour bin, and about 330 of its 4460 pixels are spike, line or background in the mesh's: the bake's spikes are jagged
+and a little off. These numbers are from before #375 (since merged into this base with main), which changes the bristlehog;
+its re-bake goes with that.
+
+
 ## A long straight run (2026-12-03)
 
 The owner, on a phone: running straight for about 30 s, the hero stops for a moment and runs on. Causes and fix:
@@ -91,6 +155,143 @@ longer one drawn step was than its time asks.
 
 - A real phone: its GPU, its heat and its worker's speed. The page's throttle does not reach the worker.
 - Whether the live server is late: `game_ticks_dropped_total` on the game node counts it.
+
+## The mesh world on main: switch off, a Mac and WebKit (issue 338, 2026-12-03)
+
+**Machine:** Mac mini (Apple M4, 16 GB, macOS 15.5), mains power, Chrome 157.0.8103.81 (ANGLE Metal) headed, Playwright's WebKit 27.2; other
+agents' sessions open (load average 2 to 3). **No phone was measured, nor Safari itself** (its remote automation was not turned on).
+
+### Switch off: the same as main
+
+`main` at `3797f6f5` against the branch, production builds and one Chrome:
+
+- **Requests:** no `props.bin`, `.glb` or mesh code is fetched at the title: 17 requests on both.
+- **JS:** 2.9 kB gzip more is always loaded (596.2 → 599.1 kB): the switch and the renderer's hooks. The mesh passes (20.5 kB) are chunks of their own.
+- **Shaders:** of 62 different sources the page compiles, 60 are `main`'s but for comments. The other two are the world program's: a define
+  (`PROP_MESH 0`), branches it turns off, and one function moved.
+- **Pictures:** 84 raymarched views (14 scenes, day and night, High and Low, 64 humanoids of every kit, hair, cloak and face, every creature): 1 pixel
+  differs in all of them, and 1 pixel between two runs of `main`.
+- **`pnpm perf:bench`**, 60 s a scene, twice. Every window of all four runs is 60 fps with no frame over 50 ms. The first pair
+  (`main`, then the branch, each in its own folder) **flagged a regression**: Chrome's CPU in auto/field 16.7 → 27.3 % of a core, and 2 to 11 points more in all
+  six windows. The second pair (the branch first, both in one folder) did not show it: -3.1 to +0.4 points, nothing flagged. The same commit gave 27.3
+  and 15.0 %, so the first is put down to the run; its cause was not found.
+
+| Second pair | Scene | frame p99 ms | GPU busy % | Chrome CPU % of a core |
+| ----------- | ----- | ------------ | ---------- | ---------------------- |
+| low | town | 18.97 → 18.63 | 44.3 → 43.1 | 25.0 → 22.5 |
+| low | field | 18.51 → 18.29 | 49.9 → 49.1 | 16.2 → 16.6 |
+| low | boss | 18.58 → 18.48 | 67.9 → 65.6 | 31.9 → 32.1 |
+| auto | town | 18.63 → 18.60 | 90.2 → 92.3 | 15.3 → 13.4 |
+| auto | field | 18.26 → 18.47 | 87.2 → 86.2 | 16.4 → 15.0 |
+| auto | boss | 18.59 → 18.42 | 92.3 → 91.3 | 33.1 → 30.0 |
+
+### Switch on: frame time on the M4
+
+The scenes and method of the section below, ms a whole frame back to back, median of 8 rounds (6 at the phone sizes and in WebKit).
+
+**The depth is no longer stored.** On a tiled GPU the world target's depth was written to memory each frame and never read. Discarding it took standing at
+High from 3.13 to 2.31 ms in town and 3.31 to 2.42 ms in the dungeon (raymarched 2.67 and 2.49): before it, standing was 18 and 33 % dearer than today.
+
+Chrome, 1600 x 900 at ratio 1:
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 2.67 → 2.32 | -13 % | 8.10 → 6.08 | -25 % |
+| forest | High | 3.33 → 2.63 | -21 % | 11.20 → 6.88 | -39 % |
+| birches | High | 3.44 → 3.66 | +6 % | 12.52 → 9.67 | -23 % |
+| dungeon | High | 2.49 → 2.40 | -4 % | 6.12 → 6.35 | +4 % |
+| town | Low | 2.04 → 1.96 | -4 % | 4.20 → 3.63 | -14 % |
+| forest | Low | 2.39 → 2.15 | -10 % | 5.67 → 4.48 | -21 % |
+| birches | Low | 2.54 → 2.50 | -1 % | 5.99 → 5.36 | -11 % |
+| dungeon | Low | 2.07 → 2.06 | -1 % | 3.98 → 4.12 | +4 % |
+
+Chrome, a phone's size upright, 390 x 797 at ratio 3 (the canvas is capped at 2 at High and 1 at Low):
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 1.89 → 1.91 | +1 % | 3.38 → 2.99 | -12 % |
+| forest | High | 2.21 → 2.01 | -9 % | 4.58 → 3.63 | -21 % |
+| birches | High | 7.79 → 7.65 | -2 % | 6.04 → 5.43 | -10 % |
+| dungeon | High | 1.96 → 2.01 | +2 % | 3.18 → 3.26 | +3 % |
+| town | Low | 0.76 → 0.75 | -2 % | 1.28 → 1.15 | -10 % |
+| forest | Low | 0.86 → 0.80 | -7 % | 1.66 → 1.36 | -18 % |
+| birches | Low | 1.28 → 1.21 | -5 % | 1.70 → 1.63 | -4 % |
+| dungeon | Low | 0.78 → 0.78 | +1 % | 1.13 → 1.18 | +4 % |
+
+Chrome, sideways, 844 x 390 at ratio 3:
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 1.91 → 1.88 | -2 % | 3.69 → 3.32 | -10 % |
+| forest | High | 2.31 → 2.13 | -8 % | 5.12 → 3.96 | -23 % |
+| birches | High | 2.17 → 2.18 | +0 % | 5.36 → 4.71 | -12 % |
+| dungeon | High | 1.89 → 1.96 | +4 % | 3.52 → 3.63 | +3 % |
+| town | Low | 0.83 → 0.79 | -6 % | 1.40 → 1.26 | -10 % |
+| forest | Low | 0.98 → 0.85 | -13 % | 1.83 → 1.46 | -20 % |
+| birches | Low | 0.91 → 0.89 | -2 % | 2.01 → 1.88 | -7 % |
+| dungeon | Low | 0.80 → 0.79 | -2 % | 1.38 → 1.34 | -3 % |
+
+WebKit, 1280 x 720 at ratio 1:
+
+| Place | Graphics | Standing: raymarched → meshes | | Running: raymarched → meshes | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| town | High | 1.85 → 1.66 | -10 % | 5.40 → 4.08 | -24 % |
+| forest | High | 2.34 → 1.86 | -21 % | 7.53 → 4.74 | -37 % |
+| birches | High | 2.38 → 2.42 | +2 % | 8.46 → 6.66 | -21 % |
+| dungeon | High | 1.76 → 1.73 | -2 % | 4.14 → 4.34 | +5 % |
+| town | Low | 1.45 → 1.37 | -6 % | 2.83 → 2.58 | -9 % |
+| forest | Low | 1.71 → 1.52 | -11 % | 3.88 → 3.16 | -19 % |
+| birches | Low | 1.74 → 1.77 | +2 % | 4.12 → 3.78 | -8 % |
+| dungeon | Low | 1.49 → 1.47 | -1 % | 2.77 → 2.90 | +5 % |
+
+**Misses:** a dungeon gains nothing and costs 3 to 5 % more when running in most rows; standing in the birches at High costs 6 %. At a
+phone's size the gain is 4 to 23 % when running outdoors, less than on a large screen. Upright at High in the birches neither world held its frames (too many dirty tiles).
+
+**Cold start** (5 runs, a new profile and salted shaders each, ms to the first frame on the screen, median): High 443 raymarched, 446 meshes; Low 435 and
+449. No difference on a Mac.
+
+### Switch on: in the game
+
+`E2E_WEB=build pnpm e2e mesh-world` (12 zone changes, then Graphics Auto; debug servers), all passed:
+
+| Browser, screen | GL memory, laps 1 to 4 | Auto settles at | Steps in play after it |
+| --- | --- | --- | --- |
+| Chrome 1280 x 720 (vite dev) | 47.4 MB, level | 0.95 after 7.9 s | 0 |
+| Chrome 1280 x 720, raymarched | 37.4 MB, level | 0.95 after 7.7 s | 0 |
+| WebKit 1280 x 720 | 47.4 MB, level | 0.90 after 6.3 s | 0 |
+| WebKit 1280 x 720, raymarched | 37.4 MB, level | 0.80 after 2.9 s | 0 |
+| Chrome 844 x 390 at 3 | 23.5 MB, level | 0.80 after 6.3 s | 0 |
+| WebKit 390 x 797 at 3 | 22.7 MB, level | 0.80 after 6.4 s | 0 |
+| WebKit 844 x 390 at 3 | 23.5 MB, level | 0.80 after 6.3 s | 0 |
+
+The memory is what the page asked of WebGL (textures, renderbuffers, buffers), not the process' own; the object counts are level too. 60 frames a second at Low, standing and
+running, in each WebKit run and the Chrome phone run. Auto resizes the world targets 2 to 5 times in the 8 s it settles, as it does with the raymarched world.
+
+**A trap:** a headed WebKit window falls to 30 frames a second after about 40 s, with either world (they were switched in turn in one page), and Auto then steps down to 0.45.
+Headless it stays at 60. The numbers above are headless for WebKit.
+
+### WebKit: programs, pictures, failures
+
+- Every program compiles and links, no GL error in 14 scenes, day and night, High and Low. The 112 pictures (both worlds) equal Chrome's: 28 pixels differ, by 1 of 255.
+- On the production build in WebKit and Chrome: a missing `props.bin`, a broken one, a shader that does not compile, no `DecompressionStream` (iOS before 16.4) and a file 12 s late each end in the
+  raymarched world. A lost context shows the notice with Reload.
+
+### What the shaders ask of a phone (read and counted, not run)
+
+| | Used at most by a mesh program | WebGL2 guarantees |
+| --- | ---: | ---: |
+| Texture units, fragment | 4 | 16 |
+| Texture units, vertex | 1 | 16 |
+| Varyings (vectors) | 7 | 15 |
+| Uniform vectors in a program | 79 | 224 fragment, 256 vertex |
+| Attributes | 5 | 16 |
+| Draw buffers | 4 | 4 |
+
+- **Precision:** no `mediump` or `lowp` in any shader; every one starts with `highp` for float, int and `sampler2D`. So nothing is worked out in 16 bits on a phone.
+- **Formats:** the mesh path adds `DEPTH_COMPONENT32F` textures read with NEAREST and a `DEPTH_COMPONENT24` renderbuffer, both guaranteed. Its colour targets are the raymarched world's.
+- **Where a phone may still differ:** the four colour targets are 48 bytes a pixel, so an Adreno or Mali splits the picture into more tiles, and geometry (which the raymarched world
+  does not have) is worked through for each; the ground writes its own depth, so no GPU can skip hidden ground; the props' depth draw and colour draw must give the same depth
+  (`invariant gl_Position` asks for it), or props flicker; a second depth buffer and shadow maps take 8 MB more at Low, 32 MB at High.
 
 ## The mesh world as a production path (issue 338, 2026-12-03)
 

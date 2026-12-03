@@ -75,6 +75,7 @@ float wholeOf(int part, vec3 p) {
 }
 
 const PRELUDE = (): string => `
+#define BAKE_FIELD 1
 #include <common>
 #include <frame>
 #include <pencil>

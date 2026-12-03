@@ -441,10 +441,13 @@ float entMap(vec3 p, out float mat) {
   float torso = sdTaper(p, hHip + vec3(0.0, 0.1, 0.0), hChest + vec3(0.0, 0.04, 0.0), 0.162, 0.15);
   float hemTop = hHip.y + 0.06, hemBot = hemY(), hh = (hemTop - hemBot) * 0.5;
   vec3 sp = p - vec3(hHip.x, hemBot + hh, hHip.z);
-  // brushwild-online: the wave fades out near the skirt's axis, where atan has no direction (the field jumped there:
-  // the 15 mm hip error of the baked mesh, docs/decisions.md). The skirt's surface is 0.15 m or more from the axis.
-  float wave = 0.011 * sin(atan(sp.x, sp.z) * 5.0 + eLook.x * 6.28 + 2.0 * ePose.x) * smoothstep(hh, -hh, sp.y)
-    * smoothstep(0.02, 0.1, length(sp.xz));
+  float wave = 0.011 * sin(atan(sp.x, sp.z) * 5.0 + eLook.x * 6.28 + 2.0 * ePose.x) * smoothstep(hh, -hh, sp.y);
+#ifdef BAKE_FIELD
+  // brushwild-online: in the bake (dev/bake-humanoid.ts, dev/bake-models.ts) the wave fades out near the skirt's axis,
+  // where atan has no direction (the field jumped there: the 15 mm hip error of the baked mesh, docs/decisions.md). The
+  // skirt's surface is 0.15 m or more from the axis, so the march does not need it.
+  wave *= smoothstep(0.02, 0.1, length(sp.xz));
+#endif
   float skirt = sdFrustum(sp, hh, robed() ? 0.24 : 0.19, 0.152) - 0.012 - wave;
   float tunic = smin(torso, skirt, 0.04);
   tunic = min(tunic, sdTaper(p, hChest + vec3(-0.17, 0.05, 0.0), hHandL, 0.068, 0.055));

@@ -65,6 +65,8 @@ interface Frame {
 /** held-frame.js COLS and ROWS: the tiles a run counts in. */
 const COLS = 16;
 const ROWS = 12;
+/** The world target's four outputs, as invalidateFramebuffer takes them (gl.COLOR_ATTACHMENT0 and on). */
+const COLOURS = [0x8ce0, 0x8ce1, 0x8ce2, 0x8ce3];
 /** Every tile of a row (uTiles). */
 const WHOLE_ROW = (1 << COLS) - 1;
 /** The patches' index buffer: the grid's quads, then the skirt's. */
@@ -237,8 +239,11 @@ export class MeshWorld {
     }
     this.wetDepth[0] = mesh ? 1 : 0;
     // With the props as meshes their depth test is the world target's: the ground draws into it.
-    if (mesh) target.bind();
-    else this.bindGround(target);
+    if (mesh) {
+      target.bind();
+      // A whole frame covers every pixel (ground, then sky and sea): a tiled GPU need not read the last one back first.
+      if (host.low && !cuts) gl.invalidateFramebuffer(gl.FRAMEBUFFER, COLOURS);
+    } else this.bindGround(target);
     // The ground.
     const maxY = worldTex.maxY,
       f = frame.focus;

@@ -1,5 +1,43 @@
 # Decisions
 
+## Baked figure meshes: far lines, the drawn bow, grazing steps (issue 338, 2026-12-03)
+
+The mesh figures' visible differences left by the outline from the silhouette (below), behind the same debug flag; the
+raymarched path stays the default. Numbers:
+[performance.md](performance.md#baked-figure-meshes-far-lines-the-drawn-bow-grazing-steps-issue-338-2026-12-03).
+
+- **No half pixel on the distance.** The vertex shader already pushes the mesh out by half a px (entities.js takes a
+  ray within half a px of the surface as a hit), and the outline added another half px to every distance to the
+  silhouette. At 24 m and beyond, where the line is a few px wide, that pushed the line's dark middle out: the figure
+  read a pixel smaller and the line lighter (turn-k6-a2-d24 ΔE 12.0). Without it, 3.6 to 3.9; at 8 m the compare sees
+  no change.
+- **The bow bends as it is drawn.** humanoid.js's bow is an arc of radius 0.55 m at rest and 0.47 at full draw, cut
+  0.3 m behind the hand. The mesh kept the rest shape; now each vertex keeps its share of the arc's angle up to that
+  cut and its offset from the arc, so the tips come in and the limbs curl. **The arrow** between the hands while
+  drawing is the string's mesh again (a rig `alias`: a part drawn from another's baked mesh, placed its own way), laid
+  from the pulling hand to 18 cm past the bow hand and fattened to the SDF's 11 mm; at rest it collapses to a point.
+  The string's level 1 is a sliver of 4 vertices, so a figure under 300 px across (all play from about 10 m) drew the
+  string and the arrow as a dark hairline; the string now keeps its level 0 (22 vertices) at level 1 (a rig's
+  `keepLevel0`), and at 24 m the arrow is a light shaft with its line, as raymarched. The bake is unchanged. The compare's `attack` is a melee swing (action 1), which never draws the bow, so a `draw`
+  pose (action 5, the shot, near full pull) is added for kit 3.
+- **No inner line where the eye grazes the surface behind.** The 2 px mark on the blotmastiff was an inner line at
+  the step from its ear to its neck. entities.js draws an inner line only where its ray, once past the near edge, is
+  more than half a line width from the surface behind (`d > minD + 0.5 w`); a ray that grazes the neck is not, and
+  draws nothing. A step now seeds an inner line only when, after the ray has gone the step's own depth past the edge,
+  the gap across the ray (the rest of the step times the cosine of the surface behind, from its slope two px on) is at
+  least half a line width in the SDF's units. It also removes a line under kit 0's chin that raymarched never had.
+- **The bristlehog's tint is not a tint.** Its body region's ΔE (5.75) stays. With the ink off, or the shading off on
+  both paths, it does not move, and over the pixels that are body red in both pictures the mean colours are the same
+  ((214, 72, 54) raymarched, (213, 72, 54) meshes). The compare's regions are bins of the raymarched picture's colour,
+  so the about 330 of its 4460 body pixels where the mesh has a spike, a line or the background instead count as
+  tint: the bake's spikes are jagged and a little off. A re-bake would fix it. #375 (now in this base with main)
+  changes the bristlehog's parts and motion, so it is left for the re-bake that goes with that.
+- **Left:** walking at 15.5 m kits 0, 1 and 6 are ΔE 6.1 to 6.8 (the scarf's and sleeves' sway are the rig's
+  approximations). At 24 and 42 m (figures 30 to 70 px high) most cases miss the IoU bar of 0.97 (0.93 to 0.97): the
+  mask takes the shadow too, and on a figure that small a fraction of a pixel along the edge is a few per cent of its
+  area; side by side they look alike. The bars were not changed.
+
+
 ## The mesh world is one production switch, off by default (issue 338, P4, 2026-12-03)
 
 The mesh terrain (P4a) and the baked props (P4b) as a graphics path the game can ship: the owner turns it on after seeing
@@ -35,6 +73,14 @@ the pictures and the numbers ([performance](performance.md#the-mesh-world-as-a-p
 - **A flush between the ground and the props, on D3D11 only.** With the ground culled to a dozen patches, the 780M's
   driver took 10 ms more for the props drawn right behind it (15.4 against 5.7 ms a frame in town). The cause is inside
   the driver and not known; a flush keeps the draws apart. Elsewhere it would split a render pass, so it is not done.
+
+**On main with the switch off** ([performance](performance.md#the-mesh-world-on-main-switch-off-a-mac-and-webkit-issue-338-2026-12-03)):
+
+- **The marched figure is main's again.** P1's fade of the skirt's wave near its axis is now the bake's alone (`BAKE_FIELD` in `humanoid.js`, set by
+  `dev/bake-humanoid.ts` and `dev/bake-models.ts`): the re-baked body has the same geometry, and players' shader did not need to change.
+- **The world target's depth is discarded after the props** (`invalidateFramebuffer`): a tiled GPU (phones, the Macs) wrote it to memory for nothing, 0.8 ms
+  a frame on an M4. Without it standing still was dearer than the raymarched world there.
+- **To leave it on a device** the address needs `?meshworld=0`: the choice is kept. An app opened from the home screen has its own storage, so a choice made in a Safari tab may not reach it.
 
 ## A run stopped when the clock corrected itself (2026-12-03)
 
@@ -692,7 +738,8 @@ meshes do not cover stays raymarched. Numbers: [performance.md](performance.md#b
   bound. A meshed figure is never put in the sprite cache: it is cheap to draw every frame.
 - **The hip's 15 mm (P0b) is fixed in the SDF.** The skirt's hem wave now fades out within 2 to 10 cm of the skirt's
   axis (`humanoid.js`), where `atan` has no direction and the field was not a distance. Hip level 0 went from 14.9 to
-  4.2 mm at worst (p99 3.0 mm). The raymarched look changes only under the skirt, near its axis. P2's
+  4.2 mm at worst (p99 3.0 mm). The raymarched look changes only under the skirt, near its axis (since the mesh world went to main the
+  fade is the bake's alone, `BAKE_FIELD`). P2's
   `humanoid-*.glb` were baked before this (their shape hash covers `entMap`'s source): its drawing half re-bakes them.
 - **Compare: thresholds kept.** On the full kit-0 subset 33 of 40 pass every default bar. SSIM and ink chamfer pass
   in all 40. IoU misses only at 24 m (a0, a6, a7: 0.9665 to 0.9676), where a one-pixel edge shift on a figure about

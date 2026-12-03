@@ -38,6 +38,10 @@ export interface FigureRig {
   archetype: string;
   /** The part names, in id order. Parts every figure wears first: adjacent parts worn by the same figures share a draw. */
   parts: readonly string[];
+  /** A part drawn from another's baked mesh, placed its own way (the humanoid's arrow is its bowstring's): name to name. */
+  alias?: Readonly<Record<string, string>>;
+  /** Parts (by baked name) drawn from level 0's mesh at level 1 too: the bowstring's level 1 is a sliver of 4 vertices. */
+  keepLevel0?: readonly string[];
   /**
    * Vertex GLSL: `void rigPose()` (the joints from the e* floats) and
    * `vec3 placePart(int part, vec3 p, inout vec3 n, inout vec3 o, float cord)`, which takes a vertex at rest (figure
@@ -336,16 +340,18 @@ export class MeshFigurePass implements MeshFigures, OutlinedPass {
     this.rig = rig;
     const n = rig.parts.length;
     // Level 0's parts in rig order, then level 1's: part q of level l is mesh part q + l n.
-    const parts = [0, 1].flatMap((level) => {
-      const byName = new Map(
-        models.flatMap((m) => m.parts.filter((p) => p.lod === level).map((p) => [p.name, p] as const)),
-      );
-      return rig.parts.map((name) => {
-        const p = byName.get(name);
+    const byLevel = [0, 1].map(
+      (level) =>
+        new Map(models.flatMap((m) => m.parts.filter((p) => p.lod === level).map((p) => [p.name, p] as const))),
+    );
+    const parts = [0, 1].flatMap((level) =>
+      rig.parts.map((name) => {
+        const baked = rig.alias?.[name] ?? name;
+        const p = byLevel[rig.keepLevel0?.includes(baked) ? 0 : level]!.get(baked);
         if (!p) throw new Error(`no baked part ${name} level ${level} for the ${rig.archetype} rig`);
         return p;
-      });
-    });
+      }),
+    );
     let vertexCount = 0;
     let indexCount = 0;
     for (const p of parts) {
