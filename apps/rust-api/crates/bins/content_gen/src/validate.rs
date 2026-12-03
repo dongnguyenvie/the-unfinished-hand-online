@@ -2154,8 +2154,50 @@ fn branch_mechanics(cx: &mut Ctx) {
         if get("lineMax").is_some_and(|v| !(1.0..=4.0).contains(&v)) {
             wrong.push("`lineMax` is 1 to 4");
         }
-        if get("lineDur").is_some() && !matches!(s.behavior, Behavior::Beam | Behavior::Place) {
-            wrong.push("`lineDur` is for a `beam` or a `place`");
+        if get("lineDur").is_some()
+            && !(matches!(s.behavior, Behavior::Beam | Behavior::Place) || get("asBeam").is_some())
+        {
+            wrong.push("`lineDur` is for a `beam`, a projectile `asBeam` or a `place`");
+        }
+        for (key, of, msg) in [
+            (
+                "asBeam",
+                Behavior::Projectile,
+                "`asBeam` is for a `projectile`",
+            ),
+            ("asTrap", Behavior::Zone, "`asTrap` is for a `zone`"),
+            ("eachRod", Behavior::Zone, "`eachRod` is for a `zone`"),
+            ("eachLaid", Behavior::Zone, "`eachLaid` is for a `zone`"),
+            (
+                "strikeLines",
+                Behavior::Melee,
+                "`strikeLines` is for a `melee`",
+            ),
+            ("rodUses", Behavior::Chain, "`rodUses` is for a `chain`"),
+            ("rodBounce", Behavior::Chain, "`rodBounce` is for a `chain`"),
+            ("rodSwap", Behavior::Dash, "`rodSwap` is for a `dash`"),
+            ("rodBring", Behavior::Dash, "`rodBring` is for a `dash`"),
+            ("rodLink", Behavior::Place, "`rodLink` is for a `place`"),
+            ("crossbar", Behavior::Place, "`crossbar` is for a `place`"),
+            ("crossStay", Behavior::Place, "`crossStay` is for a `place`"),
+            ("snagPull", Behavior::Place, "`snagPull` is for a `place`"),
+            ("splash", Behavior::Blast, "`splash` is for a `blast`"),
+            ("springs", Behavior::Blast, "`springs` is for a `blast`"),
+        ] {
+            if get(key).is_some() && s.behavior != of {
+                wrong.push(msg);
+            }
+        }
+        if (get("crossStay").is_some() || get("snagPull").is_some()) && get("crossMax").is_none() {
+            wrong.push("`crossStay` and `snagPull` go with `crossMax`");
+        }
+        if ["splash", "layDoses"].iter().any(|k| get(k).is_some())
+            && !(get("tallyLife").is_some_and(|v| v > 0.0)
+                && get("tallyMax").is_some_and(|v| (1.0..=127.0).contains(&v)))
+        {
+            wrong.push(
+                "`splash` and `layDoses` write a tally: `tallyMax` (1 to 127) and `tallyLife`",
+            );
         }
         if s.behavior == Behavior::Place && get("lineDur").is_none() {
             wrong.push("a `place` skill has `lineDur`");
