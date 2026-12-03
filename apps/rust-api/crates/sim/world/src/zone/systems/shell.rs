@@ -7,7 +7,7 @@
 
 use crate::StateHasher;
 use crate::zone::systems::behaviors::{self, PendingKind};
-use crate::zone::systems::skills::CastCtx;
+use crate::zone::systems::skills::{self, CastCtx};
 use crate::zone::world::{MAX_AVATARS, ZoneWorld};
 
 /// The reach of the burst when the row names neither `breakRadius` nor `radius`.
@@ -64,12 +64,34 @@ pub(crate) fn broken(w: &mut ZoneWorld, a: usize) {
     }
 }
 
-/// `coefBreak` within `breakRadius` of the caster, with the statuses of the skill.
+/// Avatar `a`'s Barrier ran out: it bursts only with `breakExpire`, and never after this.
+pub(crate) fn expired(w: &mut ZoneWorld, a: usize) {
+    let key = w.skills.keys.break_expire;
+    if let Some(ctx) = w.skills.shells.armed.get_mut(a).and_then(Option::take)
+        && ctx.val(key) > 0.0
+    {
+        behaviors::later(w, 0.0, &ctx, PendingKind::Burst);
+    }
+}
+
+/// `coefBreak` within `breakRadius` of the caster, with the statuses of the skill. A burst that
+/// finds `breakRefundAt` foes gives `breakRefund` of the cooldown back.
 pub(crate) fn burst(w: &mut ZoneWorld, ctx: &CastCtx) {
     let k = w.skills.keys;
     let mv = w.avatars.mv[usize::from(ctx.owner)];
     let r = ctx.or(k.break_radius, ctx.or(k.radius, RADIUS));
     behaviors::blast_event(w, ctx.owner, mv.x, mv.z, r, ctx.element, 0);
     let at = Some((mv.x, mv.z));
+    let need = ctx.val(k.break_refund_at).round() as usize;
+    if need > 0 {
+        let a = usize::from(ctx.owner);
+        let monsters =
+            (0..w.monsters.used.len()).filter(|&m| behaviors::near(w, ctx.owner, m, mv.x, mv.z, r));
+        let players =
+            (0..w.avatars.used.len()).filter(|&b| behaviors::avatar_near(w, a, b, mv.x, mv.z, r));
+        if monsters.count() + players.count() >= need {
+            skills::give_back(w, ctx, ctx.val(k.break_refund));
+        }
+    }
     behaviors::hit_around(w, ctx, mv.x, mv.z, r, k.coef_break, 1.0, at);
 }

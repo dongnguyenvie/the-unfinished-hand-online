@@ -4,10 +4,10 @@ Each class except the Cyborg grows from a short trunk into three branches that p
 main branch at level 15 and may borrow from a second. This page is the design of all fifteen branches and the rules of the
 choice ([mmo.md §13.3](../specs/mmo.md#133-points-and-builds)).
 
-**State:** the branch layer is built (below, "The branch layer as built"), and the **Warden** and the **Strider** have their
-three branches in the game ("The Warden as built", "The Strider as built"). The other classes have none yet:
-[classes.md](classes.md) is how they play today. Every number in their sections is a first guess, until `class_dps` has a
-rotation for each branch; the built ones are in [balance.md](balance.md).
+**State:** the branch layer is built (below, "The branch layer as built"), and the **Warden**, the **Emberwright** and the
+**Strider** have their three branches in the game ("The Warden as built", "The Emberwright as built", "The Strider as
+built"). The other classes have none yet: [classes.md](classes.md) is how they play today. Every number in their sections
+is a first guess, until `class_dps` has a rotation for each branch; the built classes' are in [balance.md](balance.md).
 
 ## The rules of the choice
 
@@ -264,6 +264,37 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 
 **Skills:** 17 old, none cut, 6 new = 23. **Keys:** `overflow` merges into Living Storm.
 
+### The Emberwright as built
+
+The texts above are the design. `content/` and the skill panel have the numbers; this is what differs, and why.
+
+- **First skills** (open before the choice): Flame Wreath, Ice Lance and Chain Lightning.
+- **Spark** is in the trunk and is the Storm-Nib's basic, so its 5 Heat is for the whole class, not that branch alone.
+- **Beats:** Frost Shard and Gale Step never count as a beat for Permafrost. A fire Gale Step across an own Frost Rule counts
+  one change of element, and stops one short of the Freeze.
+- **Permafrost:** the third change Freezes what that cast hits for 2 s (bosses 0.7 s); players are not Frozen.
+- **Vent:** the Frost-Ink's bonus for vented Heat goes to the next cast of another element.
+- **Cinderling:** each ember passes through one foe. Wide Spark is six embers in a half circle; Single Coal does not pass
+  through.
+- **Hammer-Tap** is a wide sweep for up to 6 foes, not a narrow blow on 5: with a narrow arc the branch fell under the band
+  against packs. Line-Break strikes beside Frost Rules up to 12 m away. A Frozen foe it eats (Clean Break) readies every fire
+  core skill on the bar.
+- **Quench** (Ice Lance) takes 1.5 s off every fire skill that is not an ultimate, and a lance after frost deals 30 % less.
+  **Rime Beam** slows by 30 % along its cold line.
+- **Frost Rule:** Snap Frost Stuns players for at most 0.6 s. **Rime Edge** (Frost Shard's passive line) counts a Slowed foe
+  as well as a Chilled one.
+- **Storm-Nib:** Living Storm took in the old key `overflow`. Anchor Pin makes Ruled Bolt count as standing still within
+  3 m of a nib.
+- **Players:** the skills of the branches and of the trunk reach players, beams and bursting barriers included, except Chain
+  Lightning (a chain jumps between monsters only) and Cauterize. One blow of such a skill takes at most 40 % of a player's
+  life ([mmo.md §15.13](../specs/mmo.md)).
+- **Passives:** two small new ones a branch. Kiln: Kiln Draft, Thick Ash. Frost-Ink: Pendulum, Rime Edge. Storm-Nib: Rod
+  Resonance, Grounded Nib.
+- **Balance** moved several first guesses, Flame Wreath's coefficient most (1.1 to 0.4): see [balance.md](balance.md).
+- **Old saves:** the Emberwright's tree version is 7, as the Warden's.
+- **Not drawn yet:** nibs and Frost Rules are drawn as the fire lines of the branch layer; the new skills use existing icons,
+  effects and sounds.
+
 ## Strider — Du Hiệp (Breath / Hơi Sức)
 
 **Trunk:** `quickshot` Bắn Nhanh / Quick Shot, `arrowfan` Quạt Tên / Arrow Fan, `tumble` Lộn Nhào / Tumble, `huntersmark` Dấu Thợ Săn / Hunter's Mark (kept).
@@ -357,7 +388,7 @@ The texts above are the design. `content/` and the skill panel have the numbers;
   the archer then stands; along the first direction an archer circling its foe missed it every time. Without Precision a
   Wind-Bow is still Steady from 80 Breath. Precision loads Arrow Fan, Piercing Shot, Folded Arrow and Longdraw, not Quick
   Shot, which would fire every load at once.
-- **Folded Arrow** has a cooldown of 1.5 s: without one, gear that gives Breath on a kill chained it without end. Its
+- **Folded Arrow** has a cooldown of 1.8 s: without one, gear that gives Breath on a kill chained it without end. Its
   enhancement is a 20 % faster arrow, out and back. Held Fold waits 5 s at the far end.
 - **Thorn Shot** still Poisons (a status that ticks) and writes a dose; **Venom Burst** no longer poisons or leaves a pool,
   it pops doses. **Venomous** takes the tick off Thorn Shot only (the Snare Trap fork Venom Snare still ticks): each dose then
@@ -371,8 +402,9 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Passives:** Patient Eye is the stat `openLonger`, Clean Seam `openMore` on Twin Cut. Bitter Sap adds a quarter to each
   dose Venom Burst pops, with no cap (the design said 12 % a dose, 60 % at most). Quick Trap shortens Snare Trap's arming; a
   cord has none. Umbral is now the Needle's, Toxicology the Bramble's.
-- **Balance figures** against the design's guesses: Shadow Fang 0.70 a cut, Hook and Line 2.4 within 3.2 paces, Piercing
-  Shot 3.2, Folded Arrow 2.85 for 16 Breath, Longdraw 2.8, Thorn Shot 0.58 with 0.24 of Poison, Snare Trap 2.3.
+- **Balance figures** against the design's guesses: Shadow Fang 0.68 a cut, Hook and Line 2.4 within 3.2 paces, Piercing
+  Shot 3.05, Folded Arrow 2.95 for 16 Breath, Longdraw 2.8, Thorn Shot 0.57 with 0.24 of Poison, Snare Trap 2.2.
+- **Between players** the cuts a focused Shadow Fang puts on one player are one blow under the 40 % cap.
 - **Players:** every Strider skill but its buffs has `players: true`.
 - **Old saves:** the Strider's tree version is 7. Every skill point comes back once, the bar keeps what is still learned, and
   from level 15 the skill panel asks for the choice.
@@ -549,7 +581,7 @@ P1 to P4 and P6 are built, and the Warden uses them ([mmo.md §15.14](../specs/m
 of P6 came after ([§15.15](../specs/mmo.md)). Of P5 the server has the run resource, standing still, the loaded shot, the
 returning missile, openings and the dash through ([§15.16](../specs/mmo.md)) and casting on the run, and the client marks the
 openings, signs the loaded shot and draws the missile's way back; the skills' own effects and icons are not in it. P7 is
-built too, and no skill uses it yet. Of P8 the companion modes and the Sketch button are built ([§15.17](../specs/mmo.md));
+built too, with its lines drawn, and no skill uses it yet. Of P8 the companion modes and the Sketch button are built ([§15.17](../specs/mmo.md));
 the soldier formations came separately. The others come with the first class that uses them.
 
 | # | Primitive | Used by | Size |

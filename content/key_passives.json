@@ -104,45 +104,63 @@
   {
     "id": "conflagration",
     "class": "emberwright",
+    "branch": "kiln",
     "icon": "flame",
     "effects": [
       {
-        "stat": {
-          "stat": "overflowSeconds",
-          "value": 2
+        "param": {
+          "skill": "cinderling",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "overflowBurnLess",
-          "value": 0.5
+        "param": {
+          "skill": "flamewreath",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "dmgFire",
-          "value": 0.25,
-          "more": true,
-          "when": "resource_full"
-        }
-      }
-    ]
-  },
-  {
-    "id": "overflow",
-    "class": "emberwright",
-    "icon": "orb",
-    "effects": [
-      {
-        "stat": {
-          "stat": "ventAtFull",
-          "value": 50
+        "param": {
+          "skill": "emberstep",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "ventNova",
-          "value": 2
+        "param": {
+          "skill": "inkfall",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "vent",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "firestorm",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       }
     ]
@@ -150,25 +168,37 @@
   {
     "id": "shatter",
     "class": "emberwright",
+    "branch": "frost_ink",
     "icon": "snow",
     "effects": [
       {
         "stat": {
-          "stat": "ventFreezeAt",
-          "value": 40
-        }
-      },
-      {
-        "stat": {
-          "stat": "ventFreeze",
+          "stat": "neverOverheat",
           "value": 1
         }
       },
       {
         "stat": {
-          "stat": "dmgVsFrozen",
-          "value": 0.25,
-          "more": true
+          "stat": "alternateWindow",
+          "value": 4
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateTarget",
+          "value": 3
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateFreeze",
+          "value": 2
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateIcd",
+          "value": 6
         }
       }
     ]
@@ -419,25 +449,21 @@
   {
     "id": "livingstorm",
     "class": "emberwright",
+    "branch": "storm_nib",
     "icon": "stormcrown",
     "effects": [
       {
         "stat": {
-          "stat": "pointCrit",
-          "value": 0.002
+          "stat": "ventAtFull",
+          "value": 50
         }
       },
       {
-        "trigger": {
-          "on": "crit",
-          "tag": "storm",
-          "actions": [
-            {
-              "resource": {
-                "amount": -3
-              }
-            }
-          ]
+        "param": {
+          "skill": "set_nib",
+          "key": "coefTriangle",
+          "op": "set",
+          "value": 2
         }
       }
     ]

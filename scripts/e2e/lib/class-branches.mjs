@@ -1,12 +1,16 @@
 // A class's three branches, played (docs/content/class-branches.md): the choice at level 15, each branch chosen by
 // clicks with its six slots filled and every skill of it used on monsters, the change at the sage (free, then paid), two
-// skills borrowed from a second branch and a third refused, a reload, and the debug kit's level 60 heroes. A flow
-// names its class and what to learn: flows/warden-branches.mjs, flows/strider-branches.mjs.
+// skills borrowed from a second branch and a third refused, a reload, and the debug kit's level 60 heroes. The class is
+// a parameter: flows/<class>-branches.mjs gives its rows.
+import { readFileSync } from 'node:fs';
+
 import { audio, clear, spawn } from './audio.mjs';
 import { stores, untilTrue } from './page.mjs';
 import { sleep } from './stack.mjs';
 
 const T = (id) => `[data-testid=${id}]`;
+/** The branches' keys by row, as the web holds a choice. */
+const ROWS = JSON.parse(readFileSync(new URL('../../../content/branches.json', import.meta.url))).map((r) => r.id);
 
 const state = (p) =>
   stores(p, (s) => ({ bar: [...s.economy.bar.value], ...s.economy.branches.value, gold: s.economy.gold.value }));
@@ -14,16 +18,23 @@ const titles = async (p) => (await p.snap()).hud.slots.slice(0, 6).map((s) => s.
 const points = async (p) => Number(await p.page.locator(T('skill-points')).getAttribute('data-left'));
 
 /**
- * The flow for one class. `spec`: its content key `cls` and `title`; `branches` by key (see a flow's own file), in the
- * order they are chosen, the first at level 15; `peek`: a node of the first shot in the tree; `ultimate`: learnt and
- * used at level 30 with the branch chosen last; `back`: the paid change; `borrow`: from the first branch while `back`
- * holds; `presets`: `[preset, branch key, main branch row]`.
+ * The flow of one class.
+ *
+ * - `branches`: its three, in the order of content/branches.json. Each: `name`, `basic`, `learn` (the points a level 15
+ *   hero puts in, in an order the tree's gates allow), `bar` (the six names to seat; left out when learning fills the bar
+ *   as wanted) and `cast` (content keys, by name on the bar). `runs`: its resource comes from the hero's legs, so a
+ *   lap is run before each skill.
+ * - `prep`: for a skill key that needs another cast first (a dash to a mark), that skill's name on the bar.
+ * - `showcase`: a skill of the first branch whose tree card is shot.
+ * - `ultimate`: at level 30 on the third branch: `learn`, `name`, `key`.
+ * - `repick`: at level 30 back to the second branch for gold: `learn`, `name`, `key` (put on `slot`).
+ * - `borrow`: from the first branch, `take` (`[name, key, slot]`, two of them) and the `third` that is refused.
+ * - `presets`: the debug kit's level 60 heroes, `[preset, branch index]`.
  */
-export function classBranches(spec) {
-  const order = Object.keys(spec.branches);
-  const first = spec.branches[order[0]];
+export function classBranches({ cls, title, branches, prep = {}, showcase, ultimate, repick, borrow, presets }) {
+  const [first, second, third] = branches;
   return {
-    title: spec.title,
+    title,
     async run(c) {
       let a;
       let field;
@@ -127,7 +138,12 @@ export function classBranches(spec) {
             `${name} (${key}) to be used`,
             async () => {
               await a.target('bristlehog').catch(() => {});
-              // Two basic blows for each try, for the resource it costs (and what it collects).
+              if (prep[key]) {
+                await a.cast((await titles(a)).indexOf(prep[key]));
+                await sleep(900);
+                await c.debug.op(a.id, 'clearCooldowns');
+              }
+              // Two basic blows for each try, for the resource it costs or builds.
               await a.cast(n++ % 3 === 2 ? slot : 0);
               return (await audio(a)).counts[`skill:${key}`] > 0;
             },
@@ -141,6 +157,10 @@ export function classBranches(spec) {
       };
       const fill = async (b) => {
         for (const [name, ranks] of b.learn) await learn(name, ranks);
+        for (let slot = 1; slot < (b.bar?.length ?? 0); slot++) {
+          await toBar(b.bar[slot], slot);
+          await untilTrue(`${b.bar[slot]} on the bar`, async () => (await titles(a))[slot] === b.bar[slot]);
+        }
         const bar = await untilTrue('six slots filled', async () => {
           const s = await state(a);
           return s.bar.every((id) => id >= 0) ? titles(a) : null;
@@ -150,7 +170,7 @@ export function classBranches(spec) {
       };
 
       await c.step('Level 14: the branches can be read, not chosen', async ({ shot }) => {
-        a = await c.newPlayer({ name: 'Aria', cls: spec.cls });
+        a = await c.newPlayer({ name: 'Aria', cls });
         await c.debug.op(a.id, 'setLevel', { level: 14 });
         await a.waitFor('s.hud.level === 14', 15_000);
         await openTree();
@@ -177,9 +197,9 @@ export function classBranches(spec) {
         await shot(a, 'branches-15');
         const text = await choose(first.name, 'main');
         const bar = await fill(first);
-        await shot(a, `${order[0]}-tree`);
-        await pick(spec.peek);
-        await shot(a, `${order[0]}-node`);
+        await shot(a, `${first.key}-tree`);
+        await pick(showcase);
+        await shot(a, `${first.key}-card`);
         await closePanels();
         return `${text} · ${bar}`;
       });
@@ -189,15 +209,14 @@ export function classBranches(spec) {
         return fight(first.cast, shot, 15, first.runs);
       });
 
-      for (const key of order.slice(1)) {
-        const b = spec.branches[key];
+      for (const b of [second, third]) {
         await c.step(`${b.name}: chosen at the sage, free below level 20, six slots filled`, async ({ shot }) => {
           await openAtSage();
           const { gold } = await state(a);
           const text = await choose(b.name, 'main');
           const bar = await fill(b);
           c.assert((await state(a)).gold === gold, 'the change cost gold');
-          await shot(a, `${key}-tree`);
+          await shot(a, `${b.key}-tree`);
           await closePanels();
           return `${text} · ${bar}`;
         });
@@ -207,8 +226,7 @@ export function classBranches(spec) {
         });
       }
 
-      const { ultimate, back, borrow } = spec;
-      await c.step(`Level 30: ${ultimate.name}, an ultimate`, async ({ shot }) => {
+      await c.step(`Level 30: ${ultimate.name}, the ultimate of ${third.name}`, async ({ shot }) => {
         await c.debug.op(a.id, 'setLevel', { level: 30 });
         await a.waitFor('s.hud.level === 30', 15_000);
         await openTree();
@@ -216,33 +234,37 @@ export function classBranches(spec) {
         await toBar(ultimate.name, 1);
         await untilTrue(`${ultimate.name} on the bar`, async () => (await titles(a))[1] === ultimate.name);
         await closePanels();
-        return fight({ [ultimate.key]: ultimate.name }, shot, 30, spec.branches[order.at(-1)].runs);
+        return fight({ [ultimate.key]: ultimate.name }, shot, 30, third.runs);
       });
 
-      const home = spec.branches[back.branch];
-      await c.step(`Back to ${home.name} at the sage, now at a price; ${back.name}`, async ({ shot }) => {
+      await c.step(`Back to ${second.name} at the sage, now at a price; ${repick.name}`, async ({ shot }) => {
         await c.debug.op(a.id, 'setGold', { gold: 1000 });
         await openAtSage();
-        const text = await choose(home.name, 'main');
+        const text = await choose(second.name, 'main');
         const { gold } = await state(a);
         c.assert(gold < 1000, 'the change was free');
-        for (const [name, ranks] of back.learn) await learn(name, ranks);
+        for (const [name, ranks] of repick.learn) await learn(name, ranks);
+        if (repick.slot !== undefined) {
+          await toBar(repick.name, repick.slot);
+          await untilTrue(`${repick.name} on the bar`, async () => (await titles(a))[repick.slot] === repick.name);
+        }
         await closePanels();
         await toField();
-        const used = await fight({ [back.key]: back.name }, shot, 30, home.runs);
+        const used = await fight({ [repick.key]: repick.name }, shot, 30, second.runs);
         return `${text} · ${1000 - gold} gold · ${used}${refusals.size ? ` · asked again after: ${[...refusals]}` : ''}`;
       });
 
       await c.step(`Two skills borrowed from ${first.name}; a third is refused`, async ({ shot }) => {
         await openTree();
         const text = await choose(first.name, 'second');
-        for (const name of [borrow.two[0].name, borrow.two[1].name, borrow.third.name]) await learn(name, 1);
-        for (const { name, slot } of borrow.two) {
+        for (const [name] of borrow.take) await learn(name, 1);
+        await learn(borrow.third, 1);
+        for (const [name, , slot] of borrow.take) {
           await toBar(name, slot);
           await untilTrue(`${name} on the bar`, async () => (await titles(a))[slot] === name);
         }
         const before = (await state(a)).bar;
-        await toBar(borrow.third.name, borrow.third.slot);
+        await toBar(borrow.third, borrow.thirdSlot);
         const toast = await untilTrue(
           'the refusal',
           async () => {
@@ -256,7 +278,7 @@ export function classBranches(spec) {
         const after = (await state(a)).bar;
         c.assert(JSON.stringify(after) === JSON.stringify(before), `a third borrowed skill got on the bar: ${after}`);
         await closePanels();
-        await fight(borrow.cast, shot, 30, home.runs);
+        await fight(Object.fromEntries(borrow.take.map(([name, key]) => [key, name])), shot, 30, second.runs);
         return `${text} · refused: ${toast.title} ${toast.sub ?? ''} · ${(await titles(a)).join(', ')}`;
       });
 
@@ -282,14 +304,14 @@ export function classBranches(spec) {
 
       await c.step('The debug presets: a level 60 hero of each branch', async ({ shot }) => {
         const out = [];
-        for (const [preset, branch, main] of spec.presets) {
+        for (const [preset, main] of presets) {
           await c.applyPreset(a, preset);
           await untilTrue(`${preset}`, async () => {
             const s = await state(a);
-            return s.main === main && s.bar.every((id) => id >= 0);
+            return s.main === ROWS.indexOf(branches[main].key) && s.bar.every((id) => id >= 0);
           });
           const bar = await titles(a);
-          c.assert(bar[0] === spec.branches[branch].basic, `${preset}: ${bar}`);
+          c.assert(bar[0] === branches[main].basic, `${preset}: ${bar}`);
           await openTree();
           await tab('tree');
           c.assert((await points(a)) === 0, `${preset}: ${await points(a)} points left`);

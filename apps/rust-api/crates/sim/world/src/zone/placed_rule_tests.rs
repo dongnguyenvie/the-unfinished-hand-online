@@ -184,10 +184,13 @@ fn fixture() -> &'static ContentDb {
                 ("ownCross", 1.0),
             ],
         );
-        // The shipped Trip Cord and Dead End are changed in place: a second row of their keys
-        // would never be the one found by key.
-        let mut cord = old.skills.rows()[find("trip_cord")].clone();
-        cord.range = 14.0;
+        let mut cord = row(
+            "snaretrap",
+            "trip_cord",
+            Behavior::Place,
+            Targeting::Enemy,
+            14.0,
+        );
         set(&old, &mut cord, &DOSE);
         set(
             &old,
@@ -199,12 +202,15 @@ fn fixture() -> &'static ContentDb {
                 ("stun", 0.5),
             ],
         );
-        let mut end = old.skills.rows()[find("dead_end")].clone();
+        let mut end = row("hawkseye", "dead_end", Behavior::Buff, Targeting::Own, 0.0);
         set(&old, &mut end, &[("layAgain", 8.0), ("layAgainMax", 6.0)]);
-        let (cord_at, end_at) = (find("trip_cord"), find("dead_end"));
-        rows[cord_at] = cord;
-        rows[end_at] = end;
-        rows.extend([nib, back, rule]);
+        // A skill the content has by now takes the test's numbers in its place.
+        for s in [nib, back, rule, cord, end] {
+            match old.skills.find(&s.key) {
+                Some(i) => rows[i] = s,
+                None => rows.push(s),
+            }
+        }
 
         let chain = find("chainlightning");
         set(

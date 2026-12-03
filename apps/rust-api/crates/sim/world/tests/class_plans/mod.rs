@@ -6,9 +6,8 @@
 
 use std::sync::OnceLock;
 
-use rb_sim_content::combat::SkillDef;
-use rb_sim_content::common::{ItemKind, Rarity, SkillCategory};
-use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId};
+use rb_sim_content::common::{ItemKind, Rarity};
+use rb_sim_content::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId, StatusId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::{len2, sin_cos, sqrt};
 use rb_sim_rng::Pcg32;
@@ -44,7 +43,7 @@ pub struct Plan {
     pub runs: bool,
 }
 
-pub const PLANS: [Plan; 10] = [
+pub const PLANS: [Plan; 12] = [
     Plan {
         name: "warden: wall",
         class: "warden",
@@ -87,18 +86,50 @@ pub const PLANS: [Plan; 10] = [
         runs: false,
     },
     Plan {
-        name: "emberwright",
+        name: "emberwright: kiln",
         class: "emberwright",
-        branch: "",
+        branch: "kiln",
         bar: [
-            "spark",
+            "cinderling",
             "emberbolt",
-            "icelance",
-            "chainlightning",
+            "crackle_glaze",
             "inkfall",
             "vent",
+            "flamewreath",
         ],
-        rotation: &[4, 1, 2, 3, 0],
+        rotation: &[4, 5, 3, 2, 1, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "emberwright: frost_ink",
+        class: "emberwright",
+        branch: "frost_ink",
+        bar: [
+            "frostshard",
+            "emberbolt",
+            "icelance",
+            "frost_rule",
+            "hammer_tap",
+            "frostward",
+        ],
+        rotation: &[4, 2, 1, 5, 3, 0],
+        passive: "",
+        runs: false,
+    },
+    Plan {
+        name: "emberwright: storm_nib",
+        class: "emberwright",
+        branch: "storm_nib",
+        bar: [
+            "spark",
+            "set_nib",
+            "ruled_bolt",
+            "chainlightning",
+            "stormring",
+            "emberbolt",
+        ],
+        rotation: &[3, 4, 2, 5, 1, 0],
         passive: "",
         runs: false,
     },
@@ -252,6 +283,10 @@ pub fn skill_id(key: &str) -> SkillId {
     SkillId(db().skills.find(key).unwrap() as u16)
 }
 
+fn chill() -> StatusId {
+    StatusId(db().statuses.find("chill").unwrap() as u16)
+}
+
 pub fn class_id(key: &str) -> ClassId {
     ClassId(db().classes.find(key).unwrap() as u16)
 }
@@ -356,16 +391,7 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
         main: (!plan.branch.is_empty()).then(|| branch_id(plan.branch)),
         second: None,
     };
-    // Ultimates may shut each other out: with one on the bar, no other is learned.
-    let ultimate = |s: &SkillDef| s.category == SkillCategory::Ultimate;
-    let casts_one = plan
-        .bar
-        .iter()
-        .any(|key| db().skills.get(skill_id(key).index()).is_some_and(ultimate));
     for s in db().skills.rows().iter().filter(|s| s.class == class) {
-        if casts_one && ultimate(s) && !plan.bar.contains(&s.key.as_str()) {
-            continue;
-        }
         let node = tree.nodes().iter().find(|n| n.matches_key(db(), &s.key));
         let node = node.unwrap_or_else(|| panic!("{} has no node", s.key));
         if sheet.branches.node_open(db(), node, level).is_err() {
@@ -377,20 +403,18 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
             s.key
         );
     }
-    // The groups of a class with branches are opened for real when it joins: points in the skills
-    // the plan does not cast open them without making anything stronger.
+    // The groups of a class with branches are opened for real when it joins: ranks in the trunk
+    // skills no plan slot holds open them without making anything stronger.
     if !plan.branch.is_empty() {
-        for (i, s) in db().skills.rows().iter().enumerate() {
-            if s.class != class
-                || ultimate(s)
-                || plan.bar.contains(&s.key.as_str())
-                || (s.branch.is_some() && s.branch != sheet.branches.main)
-            {
-                continue;
-            }
-            let node = tree.find_skill_node(SkillId(i as u16)).unwrap();
-            let max = tree.nodes()[node.index()].max;
-            assert!(sheet.tree.set_by_key(db(), &tree, &s.key, max));
+        let trunk = db()
+            .skills
+            .rows()
+            .iter()
+            .filter(|d| d.class == class && d.branch.is_none());
+        for d in trunk.filter(|d| !plan.bar.contains(&d.key.as_str())) {
+            let node = tree.nodes().iter().find(|n| n.matches_key(db(), &d.key));
+            let max = node.unwrap().max;
+            assert!(sheet.tree.set_by_key(db(), &tree, &d.key, max));
         }
     }
     // The running archer casts all it has of the low groups: a passive that deals no damage opens
@@ -412,6 +436,20 @@ pub fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
         sheet.bar[i] = Some(skill_id(key));
     }
     sheet
+}
+
+/// Joining settles a tree and its bar: a plan whose gates the standard hero does not meet would
+/// fight without some of its skills.
+pub fn check_bar(w: &ZoneWorld, a: u16, plan: &Plan) {
+    let bar = w.avatars().sheet[usize::from(a)].bar;
+    for (slot, key) in plan.bar.iter().enumerate() {
+        assert_eq!(
+            bar[slot],
+            Some(skill_id(key)),
+            "{}: {key} fell off the bar",
+            plan.name
+        );
+    }
 }
 
 /// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
@@ -603,6 +641,25 @@ pub fn pick(
             "hauling" => foes >= 2 && w.placed(a).count() > 0,
             // The fire goes on the blade when it lies no longer where the fight is.
             "take_fire" => false,
+            // Two nibs make the circuit; a Frost Rule is for a pack, or under a foe.
+            "set_nib" => w.placed(a).count() < 2,
+            "frost_rule" => foes >= 2 && w.placed(a).count() < 2,
+            // The hammer falls where the foe is, on one that holds the cold.
+            "hammer_tap" => {
+                far <= 3.5
+                    && match foe {
+                        Foe::Monster(m) => w.monsters().statuses[usize::from(m.slot)].has(chill()),
+                        Foe::Avatar(b) => w.avatars().statuses[usize::from(b)].has(chill()),
+                    }
+            }
+            // The door is opened before the fire eats too much.
+            "vent" => {
+                let l = &w.avatars().life[ai];
+                l.overflow > 0.0 && l.hp < l.max_hp * 0.6
+            }
+            // The rings are cast with the foe inside them, or about to be.
+            "frostward" => far <= 3.5,
+            "flamewreath" => far <= 3.6,
             // A line lies until it burns down: the Resolve left goes elsewhere.
             "pyreline" => w.placed(a).count() < if foes >= 2 { 2 } else { 1 } || resource >= 70.0,
             // It answers a blow on its way, and the small ones only from several at once.

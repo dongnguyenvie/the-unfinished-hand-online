@@ -72,6 +72,7 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     let held =
         w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0 || switches::hold_decay(w, a);
     let hold_over = switches::overheat_hold(w, a).is_some();
+    let wait = w.avatars.build[a].totals.add_of(StatId::DecayWait);
     let l = &mut w.avatars.life[a];
     l.hurt_t += dt;
     l.cast_t += dt;
@@ -110,6 +111,8 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
                     Idle::Calm => l.calm,
                     Idle::Cast => l.cast_t,
                 };
+                // `decayWait`: it waits that much longer.
+                let after = after + wait;
                 if quiet > after && !held {
                     let before = l.resource;
                     l.resource = (before - per_s * dt).max(0.0);
@@ -375,7 +378,19 @@ pub(crate) fn before(w: &ZoneWorld, a: usize, skill: &SkillDef, element: Element
             _ => {}
         }
     }
+    // `rodCrit`: crit beside a rod of one's own.
+    out.crit += rods::crit(w, a);
     out
+}
+
+/// `heatMore`: damage more for a cast made holding `heatAt` of the resource or more.
+pub(crate) fn heat_more(params: &CompiledParams, held: f32, k: &SkillKeys) -> f32 {
+    let at = params.get(k.heat_at).unwrap_or(0.0);
+    if at > 0.0 && held >= at {
+        params.get(k.heat_more).unwrap_or(0.0)
+    } else {
+        0.0
+    }
 }
 
 /// What Steady gives a cast of `skill`.

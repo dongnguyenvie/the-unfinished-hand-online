@@ -37,12 +37,35 @@ export const BUILDS = [
     key: 'cinderoath',
   },
   {
-    id: 'pyre',
-    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'vent', 'firestorm'],
+    id: 'shut_door',
+    skills: ['cinderling', 'flamewreath', 'crackle_glaze', 'inkfall', 'vent', 'firestorm'],
     key: 'conflagration',
   },
-  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'], key: 'shatter' },
-  { id: 'storm', skills: ['spark', 'chainlightning', 'stormring', 'stormcall'], key: 'livingstorm' },
+  {
+    id: 'coal_thrower',
+    skills: ['cinderling', 'emberstep', 'emberbolt', 'galestep', 'vent', 'firestorm'],
+    key: 'conflagration',
+  },
+  {
+    id: 'temper',
+    skills: ['frostshard', 'emberbolt', 'icelance', 'galestep', 'hammer_tap', 'deepfreeze'],
+    key: 'shatter',
+  },
+  {
+    id: 'rime_ruler',
+    skills: ['frostshard', 'frost_rule', 'frostward', 'emberbolt', 'hammer_tap', 'deepfreeze'],
+    key: 'shatter',
+  },
+  {
+    id: 'closed_circuit',
+    skills: ['spark', 'set_nib', 'back_to_nib', 'chainlightning', 'stormring', 'stormcall'],
+    key: 'livingstorm',
+  },
+  {
+    id: 'iron_pen',
+    skills: ['spark', 'set_nib', 'ruled_bolt', 'galestep', 'emberbolt', 'stormcall'],
+    key: 'livingstorm',
+  },
   {
     id: 'circler',
     skills: ['quickshot', 'folded_arrow', 'run_wind', 'arrowfan', 'piercingshot', 'hundredarrows'],

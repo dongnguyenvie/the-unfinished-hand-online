@@ -641,7 +641,7 @@ fn a_player_is_open_after_an_evade_to_a_skill_that_opted_in() {
 }
 
 /// A second player `dx` east, both free to fight.
-fn rival(h: &mut Hero, dx: f32) -> u16 {
+pub(super) fn rival(h: &mut Hero, dx: f32) -> u16 {
     let mut sheet = h.w.avatars.sheet[h.i()];
     sheet.level = 50;
     let b = h.w.join_avatar(&sheet, AT.0 + dx, AT.1).unwrap();

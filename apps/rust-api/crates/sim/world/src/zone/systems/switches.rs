@@ -44,6 +44,8 @@ pub(crate) struct SwitchState {
     pub alt_left: f32,
     /// Seconds left before the alternating-element payoff can fire again.
     pub alt_icd: f32,
+    /// Tick from which an eaten Freeze readies the fire core skills again (`thawReady`).
+    pub thaw_ready: u64,
 }
 
 impl SwitchState {
@@ -55,6 +57,7 @@ impl SwitchState {
         h.u32(u32::from(self.alt_count));
         h.f32(self.alt_left);
         h.f32(self.alt_icd);
+        h.u64(self.thaw_ready);
     }
 }
 
@@ -388,6 +391,25 @@ pub(crate) fn on_cast_element(
             }
         }
     }
+}
+
+/// A beat that strikes nobody (a dash with fire across an own Frost Rule): the element changes
+/// and counts, but the count stops one short, so that the Freeze falls on a cast.
+pub(crate) fn crossing_beat(w: &mut ZoneWorld, a: usize, element: Element) {
+    let totals = &w.avatars.build[a].totals;
+    let window = totals.add_of(StatId::AlternateWindow);
+    let target = totals.add_of(StatId::AlternateTarget).round().max(0.0) as u8;
+    if window <= 0.0 || target == 0 {
+        return;
+    }
+    let s = &mut w.skills.switches[a];
+    match s.alt_element {
+        Some(last) if last == element => return,
+        Some(_) => s.alt_count = s.alt_count.saturating_add(1).min(target - 1),
+        None => s.alt_count = 0,
+    }
+    s.alt_element = Some(element);
+    s.alt_left = window;
 }
 
 fn reduce_element_cooldowns(w: &mut ZoneWorld, a: usize, element: Element, seconds: f32) {

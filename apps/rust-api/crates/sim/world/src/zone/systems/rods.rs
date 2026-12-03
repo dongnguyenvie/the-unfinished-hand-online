@@ -23,6 +23,7 @@ use crate::zone::systems::behaviors::{self, MonsterSet, PendingKind, Trap, segme
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::placed::{self, PLACED_SLOTS, Placed, Way};
 use crate::zone::systems::skills::{Aim, CastCtx, MAX_TARGET_RANGE, foe};
+use crate::zone::systems::switches;
 use crate::zone::world::{MAX_AVATARS, ZoneWorld};
 
 /// Half the width of the triangle's sides, and of a link or fork, when the row names none.
@@ -96,6 +97,29 @@ fn nearest(rods: &Rods, p: (f32, f32), r: f32) -> Option<(f32, f32)> {
         .copied()
         .filter(|&q| distance2(p, q) <= r * r)
         .min_by(|x, y| distance2(p, *x).total_cmp(&distance2(p, *y)))
+}
+
+/// Whether the caster stands within `r` metres of one of its rods; never with `r` 0.
+pub(crate) fn beside(w: &ZoneWorld, a: usize, r: f32) -> bool {
+    let mv = w.avatars.mv[a];
+    r > 0.0 && nearest(&of(w, a), (mv.x, mv.z), r).is_some()
+}
+
+/// `rodCrit`: the crit chance the caster has standing within `rodCritReach` of a rod whose row
+/// gives it. The best of those rods counts, once.
+pub(crate) fn crit(w: &ZoneWorld, a: usize) -> f32 {
+    let k = w.skills.keys;
+    let mv = w.avatars.mv[a];
+    w.skills
+        .marks
+        .of(a)
+        .into_iter()
+        .flatten()
+        .filter(|m| {
+            let reach = m.ctx.val(k.rod_crit_reach);
+            is_rod(w, m) && distance2((mv.x, mv.z), m.from) <= reach * reach
+        })
+        .fold(0.0, |best, m| best.max(m.ctx.val(k.rod_crit)))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -597,6 +621,14 @@ pub(crate) fn dashed(w: &mut ZoneWorld, ctx: &CastCtx, from: (f32, f32), to: (f3
 /// The hook: avatar `a` dashed across its own line laid by `line`, with the dash `with`. A rule
 /// that counts it (the Frost-Ink's beat) is called from here.
 fn own_crossed(w: &mut ZoneWorld, a: usize, line: SkillId, with: &CastCtx) {
+    if with.element == Element::Fire
+        && w.db
+            .skills
+            .get(line.index())
+            .is_some_and(|d| d.element == Element::Frost)
+    {
+        switches::crossing_beat(w, a, with.element);
+    }
     let tick = w.tick;
     if let Some(last) = w.skills.crossings.last.get_mut(a) {
         *last = Some(OwnCross {

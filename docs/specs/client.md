@@ -2181,6 +2181,23 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 
+### 10.5 Tether lines (class branches, issue 403)
+
+- **The lines held** (`features/mmo/tethers.ts`): every `Tether` event ([mmo.md §15.14](mmo.md)), ours and other
+  players', in 64 fixed rows keyed by the holder and the line's number. A row goes when the server cuts it, when its
+  ticks are up, when it was not told again for 4.5 s (two renewals), when either end dies, falls or its slot moves to
+  another figure, and when an end is out of sight for 0.5 s (a renewal brings it back). One cut more than 0.3 s before
+  its time, with both ends alive and in view, **snaps**.
+- **Drawn** (`pencil/tether-lines.ts`): from chest to chest. Under 0.66 of its breaking length a line sags (0.9 m at
+  most, kept over the ground) and lies in a shallow S to the sides, which shows from the high camera where the sag
+  alone does not; past that it is straight and thins to under half at the break, and past 0.86 it
+  trembles. A snapped one whips back to both ends in 0.42 s. A line that holds a foe is the **lash** (a rust twisted
+  cord), one to a companion the **braid** (two green strands); another player's is paler and thinner.
+- **Cost.** No program and no draw call of its own: each straight piece is one axis quad of the effect pass (as a drop
+  beam, §10.3), 1 for a straight line, 7 for a hanging one, 4 on **Graphics Low** (which also leaves the tremble out).
+  At most 64 lines within 48 m of the camera's focus and 16 flicks. A frame allocates nothing (§0.2). The line book's
+  tests: `pnpm --filter web test:tethers`.
+
 ## 11. HUD (`apps/web/src/features/hud`)
 
 Files:

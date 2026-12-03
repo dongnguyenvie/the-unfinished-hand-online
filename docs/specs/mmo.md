@@ -2600,7 +2600,7 @@ the shipped skills the Warden's and the Strider's have it. `zone::systems::rider
 | Damage over time (`burn`, `bleed`, `poison`) | `content/pvp.json` `dot` (0.5) of what it deals to a monster, before resistance. Each source, and a monster, has its own entry |
 | Marks (`vuln`, `marked`, `annotated`: a debuff without stats, effects or control) | as on a monster, one entry per source |
 | Payouts (`consumeDot`, `consumeMarkedPoison`, `riders::payout`) | `pvp.json` `payout` (0.5) of the unscaled rest; only the caster's own. After the blow landed, not before it as on a monster |
-| One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else. Skills without `players` have no such limit yet |
+| One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else; the cuts a focused swing (`openFocus`) puts on one player share it. Skills without `players` have no such limit yet |
 | Freeze, taunt, knock, pull, carry, mirage | never |
 
 - **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a

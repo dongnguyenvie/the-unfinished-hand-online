@@ -3,12 +3,12 @@
 //! each one it takes, Smoke Pouch and Grapple make them, and Weak Spot crits only in one. Every
 //! fork of the branch's rows is played once.
 
-use super::footwork_tests::{dummy, shown, stun, swing, turn};
+use super::footwork_tests::{dummy, rival, shown, stun, swing, turn};
 use super::skill_rule_tests::{AT, Hero, close, near, skill_id};
 use super::strider_tests::ready;
 use super::warden_tests::{POST, hurt, life, with_key};
 use crate::zone::state::MonsterRef;
-use crate::zone::systems::skills::CastRequest;
+use crate::zone::systems::skills::{self, CastRequest};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind};
 
 /// Puts `key` in bar slot `slot` (a slot other than the one the hero was built with) and takes
@@ -425,4 +425,46 @@ fn smoke_pouch_deals_nothing_and_uses_up_no_opening() {
     assert!(h.cast());
     h.run(0.4);
     assert!(shown(&h, a, m), "the opening is still there to strike");
+}
+
+#[test]
+fn the_three_cuts_on_an_open_player_are_one_blow_under_its_cap() {
+    let mut h = Hero::new("shadowfang");
+    let b = rival(&mut h, 1.2);
+    let i = h.i();
+    let weapon = &mut h.w.avatars.build[i].derived.weapon;
+    (weapon.min, weapon.max) = (10_000.0, 10_000.0);
+    skills::want_evade(&mut h.w, usize::from(b), 0.0, 1.0);
+    h.run(0.5);
+    // Back beside the hero after its roll; the opening stays.
+    let (x, z) = (AT.0 + 1.2, AT.1);
+    let mv = &mut h.w.avatars.mv[usize::from(b)];
+    (mv.x, mv.z) = (x, z);
+    let me = h.slot();
+    let full = h.w.avatars.life[usize::from(b)].max_hp;
+    h.set(100.0);
+    h.w.apply(&[ZoneCommand {
+        avatar: me,
+        kind: ZoneCommandKind::Cast(CastRequest {
+            slot: 1,
+            target: None,
+            point: Some((x, z)),
+        }),
+    }]);
+    let mut cuts = 0;
+    for _ in 0..16 {
+        h.w.tick();
+        cuts +=
+            h.w.events()
+                .iter()
+                .filter(|e| {
+                    e.kind == ZoneEventKind::Damage
+                        && e.other == b
+                        && e.flags & crate::zone::world::event_flags::TO_MONSTER == 0
+                })
+                .count();
+    }
+    let left = h.w.avatars.life[usize::from(b)].hp;
+    assert_eq!(cuts, 3, "all three on the open one");
+    assert!(left >= full * 0.59, "two fifths at most: {left} of {full}");
 }

@@ -12,6 +12,7 @@ export {
   type ViewFailure,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
+export { TETHER_ALLY, TETHER_FOE, TetherLines } from './tether-lines';
 export {
   PencilFx,
   ELEMENT_FX,

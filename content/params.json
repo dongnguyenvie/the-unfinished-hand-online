@@ -909,6 +909,177 @@
     "id": "altCd"
   },
   {
+    "id": "rod"
+  },
+  {
+    "id": "atTarget"
+  },
+  {
+    "id": "rodLink"
+  },
+  {
+    "id": "coefLink"
+  },
+  {
+    "id": "rodJump"
+  },
+  {
+    "id": "rodUses"
+  },
+  {
+    "id": "rodRestrike"
+  },
+  {
+    "id": "bareJumps"
+  },
+  {
+    "id": "rodBounce"
+  },
+  {
+    "id": "bounceMult"
+  },
+  {
+    "id": "bounceMax"
+  },
+  {
+    "id": "rodSnap"
+  },
+  {
+    "id": "rodStrikes"
+  },
+  {
+    "id": "coefTriangle"
+  },
+  {
+    "id": "eachRod"
+  },
+  {
+    "id": "eachRadius"
+  },
+  {
+    "id": "eachMax"
+  },
+  {
+    "id": "asTrap"
+  },
+  {
+    "id": "toRod"
+  },
+  {
+    "id": "rodSwap"
+  },
+  {
+    "id": "rodBring"
+  },
+  {
+    "id": "rodFork"
+  },
+  {
+    "id": "forkMult"
+  },
+  {
+    "id": "rodCrit"
+  },
+  {
+    "id": "rodCritReach"
+  },
+  {
+    "id": "heatAt"
+  },
+  {
+    "id": "heatMore"
+  },
+  {
+    "id": "consumeChill"
+  },
+  {
+    "id": "consumeFreeze"
+  },
+  {
+    "id": "moreVsSlowed"
+  },
+  {
+    "id": "healPerEat"
+  },
+  {
+    "id": "thawReady"
+  },
+  {
+    "id": "frozenSplit"
+  },
+  {
+    "id": "hotTick"
+  },
+  {
+    "id": "hotAround"
+  },
+  {
+    "id": "onAim"
+  },
+  {
+    "id": "repeatMult"
+  },
+  {
+    "id": "barrierPerHeld"
+  },
+  {
+    "id": "barrierAt"
+  },
+  {
+    "id": "barrierAtMore"
+  },
+  {
+    "id": "breakExpire"
+  },
+  {
+    "id": "breakRefundAt"
+  },
+  {
+    "id": "breakRefund"
+  },
+  {
+    "id": "spendBarrierMax"
+  },
+  {
+    "id": "breakRadius"
+  },
+  {
+    "id": "coefBreak"
+  },
+  {
+    "id": "stillRod"
+  },
+  {
+    "id": "stillFor"
+  },
+  {
+    "id": "stillMore"
+  },
+  {
+    "id": "stillLess"
+  },
+  {
+    "id": "asBeam"
+  },
+  {
+    "id": "ownCross"
+  },
+  {
+    "id": "snapFreeze"
+  },
+  {
+    "id": "snapRadius"
+  },
+  {
+    "id": "crossbar"
+  },
+  {
+    "id": "strikeLines"
+  },
+  {
+    "id": "strikeReach"
+  },
+  {
     "id": "closeMore"
   },
   {
@@ -991,12 +1162,6 @@
   },
   {
     "id": "eachLaid"
-  },
-  {
-    "id": "eachRadius"
-  },
-  {
-    "id": "eachMax"
   },
   {
     "id": "layAgain"

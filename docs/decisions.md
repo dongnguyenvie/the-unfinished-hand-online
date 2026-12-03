@@ -14,8 +14,42 @@ has what differs from its design).
 - **Cords are laid things to `reserve_trap`**, and what springs by a blast or a drag gives Breath back as what a foe sprang,
   unless the blast has `springHeld`.
 - **Openings may stay longer for one avatar** (`openLonger`) and hit harder (`openMore`).
-- **Folded Arrow has a cooldown of 1.5 s**, against a loop of Breath on kill.
+- **Folded Arrow has a cooldown of 1.8 s**, against a loop of Breath on kill.
+- **A focused swing on a player is one blow.** The cap of 40 % of a life is shared by the cuts `openFocus` puts on one player:
+  counted cut by cut, one Shadow Fang took 120 %.
 - **The balance plans cast no ultimate.** Nightfall alone empties the pack, which says nothing about the branch.
+
+## Class branches, the Emberwright (2026-12-04)
+
+Part of issue 403: the Emberwright's three branches as content
+([class-branches.md](content/class-branches.md#the-emberwright-as-built) has what differs from the design).
+
+- **Ruled Bolt "counts as standing still beside a nib" is one parameter** (`stillRod`, with `stillFor`), read where the
+  standing is read, in place of a changed fork.
+- **A fire dash across an own Frost Rule is one change of element** for Permafrost and stops one short of the Freeze: the
+  third change must be a cast, or the Freeze would have nothing to land on.
+- **Spark's Heat is a trunk number.** A basic that is both in the trunk and a branch's first has one set of parameters.
+- **Hammer-Tap sweeps wide.** As a narrow blow on 5 the branch could not reach the pack band without a coefficient that
+  broke the fight with one foe.
+- **Flame Wreath hits far less** (1.1 to 0.4): with a rotation that casts it beside the pack it ended packs at once. The
+  other numbers moved are in [balance.md](content/balance.md).
+- **The class plans of the balance tests max the trunk skills off their bar,** or the tree's gates would drop skills of the
+  plan when the branch is joined; both tests now fail if the bar lost one.
+- **The Warden's end-to-end flow is shared** (`scripts/e2e/lib/class-branches.mjs`); each class's flow is its rows.
+
+## Tether lines in the client (2026-12-04)
+
+Part of issue 403, the client half of P7 ([client.md §10.5](specs/client.md)). No shipped skill raises a line yet.
+
+- **The lines are quads of the effect pass**, as drop beams are. The fire lines and cords of placed marks are decals on the
+  ground of the same pass; a tether runs at chest height, so its pieces are axis quads. No program and no draw call of its own.
+- **The client guesses that a line snapped**: event 51 gives no reason for a cut. One cut before its time with both ends alive
+  flicks, so a line given up (a recast, an empty bar) flicks too. One that ran out, or whose end died, just goes.
+- **Two more shapes in the effect shader cost some link time on Windows.** Linked alone on an AMD 780M under Direct3D 11, five
+  fresh browsers each: median 4.5 s without them and 5.4 s with them, the ranges overlapping (3.7 to 7.2 s, 4.9 to 9.1 s). It
+  is part of the cold start there; measured before the Warden's and the openings' shapes joined, and not on Metal or a phone.
+- **The sag shows the distance, not the dragged length**, which the wire does not carry: slack under 0.66 of the breaking length,
+  taut past it. On a shared line that is about where it stops splitting (4 of 6 m).
 
 ## Class branches, companion orders on screen (2026-12-04)
 
