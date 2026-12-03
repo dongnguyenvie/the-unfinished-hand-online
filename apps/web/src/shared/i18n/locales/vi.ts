@@ -1420,6 +1420,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.refundAll': 'Hoàn tất cả',
   'skills.refundAtSage': 'Hiền giả có thể hoàn điểm.',
   'skills.onBar': 'Gán vào thanh',
+  'skills.attackButton': 'Nút đánh thường',
   'skills.noButton': 'Ẩn trên cảm ứng',
   'skills.locked.cluster': { other: 'cần thêm {count} điểm ở nhánh trên' },
   'skills.locked.requires': 'Hãy học {name} trước.',

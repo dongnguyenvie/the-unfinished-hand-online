@@ -1417,6 +1417,7 @@ export const en = {
   'skills.refundAll': 'Refund all',
   'skills.refundAtSage': 'A sage can refund points.',
   'skills.onBar': 'Put on the bar',
+  'skills.attackButton': 'Attack button',
   'skills.noButton': 'No touch button',
   'skills.locked.cluster': { one: '{count} more point above to open', other: '{count} more points above to open' },
   'skills.locked.requires': 'Learn {name} first.',

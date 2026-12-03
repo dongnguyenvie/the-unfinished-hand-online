@@ -1420,10 +1420,11 @@ change.
   new pick within 9 u and on the screen), targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
   pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). **It
   never talks or uses**, near a person or a quest object too, and it does nothing while a dialogue is open (the dialogue
-  covers it). Around it: 3, 4 or 5 small skill buttons (default 5, slots 0–4, each count laid out around the big button
-  nearest the thumb first, sideways and upright; hidden slots keep their skills in the save and on desktop, and are marked
-  in the skill panel), potions R and F, evade (dashes along the stick, or the facing) and next target (Tab). Any visible
-  slot may be placed on the big button (`touch-big-skill`, acting on press via `quick-tap.ts`); Attack then moves to that
+  covers it). Around it: 3, 4 or 5 small skill buttons (default 5, slots 1–5; slot 0 is never drawn on touch since Attack
+  always casts it; each count is laid out around the big button nearest the thumb first, sideways and upright; hidden
+  slots keep their skills in the save and on desktop, and are marked in the skill panel while slot 0 says it is the
+  Attack button), potions R and F, evade (dashes along the stick, or the facing) and next target (Tab). Any visible slot
+  1–5 may be placed on the big button (`touch-big-skill`, acting on press via `quick-tap.ts`); Attack then moves to that
   slot's small button, falling back to Attack on the big button when the slot is empty or hidden by the count.
 - **Talk / Use.** A button of its own, shown only while the interact prompt shows: a speech bubble for a person, a
   gem for a thing, `data-testid="touch-use"`, labelled "Talk or use". It has its own place, above skill 4 (above skill 3 and
@@ -1493,7 +1494,7 @@ change.
   390 × 844 and 375 × 667, alone and under a party of three (at most 80 px, no order cut, clear of the stick, the
   skills, Attack, the chat button and the party frame, the orders by taps) and the mouse frame at 1280 × 720.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
-  a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), `'Số nút kỹ năng'` (`skillButtons`: 3, 4 or 5, default 5), `'Nút lớn'` (`bigButton`: `'attack'` or a bar slot 0–5) with a live preview of the cluster and `'Về mặc định'`, then
+  a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), `'Số nút kỹ năng'` (`skillButtons`: 3, 4 or 5, default 5), `'Nút lớn'` (`bigButton`: `'attack'` or a bar slot 1–5; a stored 0 falls back to `'attack'`) with a live preview of the cluster and `'Về mặc định'`, then
   the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
   never sent to the account or the server, so a phone and a desktop on the same account keep their own. They show as
   `body.hud-compact`, `body.no-frame` and `body.skill-count-{3,4,5}`, set only while touch mode is on. With the frame hidden, the hero's own HP

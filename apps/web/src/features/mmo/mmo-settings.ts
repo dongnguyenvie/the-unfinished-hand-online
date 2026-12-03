@@ -134,7 +134,7 @@ export function saveSettings(s: MmoSettings, userId?: string): void {
  */
 export type SkillButtonCount = 3 | 4 | 5;
 export const SKILL_BUTTON_COUNTS: readonly SkillButtonCount[] = [3, 4, 5];
-export type BigButtonChoice = 'attack' | 0 | 1 | 2 | 3 | 4 | 5;
+export type BigButtonChoice = 'attack' | 1 | 2 | 3 | 4 | 5;
 
 export interface TouchSettings {
   /** The compact phone HUD: a slim player strip, three icon buttons, the tracker as one line. On by default. */
@@ -145,7 +145,7 @@ export interface TouchSettings {
   camera: CameraView;
   /** How many small skill buttons show around the big button (3, 4 or 5; default 5). */
   skillButtons: SkillButtonCount;
-  /** What the big button casts: Attack (default) or a bar slot (0..5); that slot's small button becomes Attack. */
+  /** What the big button casts: Attack (default) or a bar slot (1..5); that slot's small button becomes Attack. */
   bigButton: BigButtonChoice;
 }
 
@@ -164,7 +164,7 @@ function parseSkillButtons(v: unknown): SkillButtonCount {
 
 function parseBigButton(v: unknown): BigButtonChoice {
   if (v === 'attack') return 'attack';
-  if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 5) return v as BigButtonChoice;
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5) return v as BigButtonChoice;
   return DEFAULT_TOUCH.bigButton;
 }
 

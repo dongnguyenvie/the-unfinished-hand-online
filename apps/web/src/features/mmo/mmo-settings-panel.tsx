@@ -240,22 +240,23 @@ function ClusterPreview({ count, big }: { count: SkillButtonCount; big: BigButto
         title={bigEntry ? bigEntry.title : t('mmo.settings.touch.attackChip')}
         dangerouslySetInnerHTML={{ __html: bigEntry ? bigEntry.icon : ATTACK_SVG }}
       />
-      {PREVIEW_POS[count].map(([r, b], i) => {
-        const isAtk = bigSlot === i;
-        const entry = !isAtk ? slots[i] : null;
+      {PREVIEW_POS[count].map(([r, b], idx) => {
+        const slot = idx + 1;
+        const isAtk = bigSlot === slot;
+        const entry = !isAtk ? slots[slot] : null;
         return (
           <span
-            key={i}
+            key={slot}
             class={`pv-slot ${isAtk ? 'is-attack' : 'is-skill'}`}
             style={{ right: `${r * 2.1}px`, bottom: `${b * 2.1}px` }}
-            title={isAtk ? t('mmo.settings.touch.attackChip') : (entry?.title ?? String(i + 1))}
+            title={isAtk ? t('mmo.settings.touch.attackChip') : (entry?.title ?? String(slot + 1))}
           >
             {isAtk ? (
               <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: ATTACK_SVG }} />
             ) : entry && !entry.locked ? (
               <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: entry.icon }} />
             ) : (
-              <b>{i + 1}</b>
+              <b>{slot + 1}</b>
             )}
           </span>
         );
@@ -333,21 +334,22 @@ function TouchSection() {
           >
             {t('mmo.settings.touch.attackChip')}
           </button>
-          {Array.from({ length: now.skillButtons }, (_, i) => {
-            const entry = slots[i];
-            const active = now.bigButton === i;
+          {Array.from({ length: now.skillButtons }, (_, idx) => {
+            const slot = idx + 1;
+            const entry = slots[slot];
+            const active = now.bigButton === slot;
             return (
               <button
-                key={i}
+                key={slot}
                 type="button"
                 class={`chip touch-big-chip ${active ? 'on' : ''} ${entry?.locked ? 'dim' : ''}`}
                 aria-pressed={active}
-                title={entry && !entry.locked ? entry.title : String(i + 1)}
-                data-testid={`touch-bigButton-${i}`}
-                onClick={() => setTouchSettings({ ...touchSettings.peek(), bigButton: i as BigButtonChoice })}
+                title={entry && !entry.locked ? entry.title : String(slot + 1)}
+                data-testid={`touch-bigButton-${slot}`}
+                onClick={() => setTouchSettings({ ...touchSettings.peek(), bigButton: slot as BigButtonChoice })}
               >
                 {entry && !entry.locked && <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: entry.icon }} />}
-                <span>{i + 1}</span>
+                <span>{slot + 1}</span>
               </button>
             );
           })}

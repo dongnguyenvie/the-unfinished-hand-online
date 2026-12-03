@@ -205,9 +205,9 @@ function Round({
   );
 }
 
-/** Which bar slot (0..5) sits on the big button right now, or -1 when the big button is Attack. */
+/** Which bar slot (1..5) sits on the big button right now, or -1 when the big button is Attack. */
 export function activeBigSlot(big: BigButtonChoice, count: SkillButtonCount): number {
-  if (typeof big !== 'number' || big < 0 || big >= count) return -1;
+  if (typeof big !== 'number' || big < 1 || big > count) return -1;
   const s = hud.slots.value[big];
   return s && !s.locked ? big : -1;
 }

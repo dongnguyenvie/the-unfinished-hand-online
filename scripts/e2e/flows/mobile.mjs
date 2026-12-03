@@ -1681,10 +1681,17 @@ export default {
     });
 
     await c.step(
-      'Touch skill layout: 5 and 3 buttons (sideways and upright, no overlap), skill on big button casts, reload keeps it',
+      'Touch skill layout: 5, 4 and 3 buttons without slot 0 (sideways and upright, no overlap), skill on big button casts, reload keeps it',
       async ({ shot }) => {
-        const minButtonSize = () =>
-          a.page.evaluate(() => {
+        const p30 = await c.newPlayer({
+          name: 'Linh',
+          locale: 'vi',
+          preset: 'lvl30-geared',
+          screen: PHONE,
+          query: '&touch=1',
+        });
+        const minButtonSize = (p) =>
+          p.page.evaluate(() => {
             const els = [...globalThis.document.querySelectorAll('#hotbar .slot')].filter((el) => {
               const s = globalThis.getComputedStyle(el);
               return s.display !== 'none' && s.visibility !== 'hidden';
@@ -1694,36 +1701,67 @@ export default {
               return Math.min(m, r.width, r.height);
             }, Infinity);
           });
-        const checkSizes = async (label) => {
+        const checkSizes = async (p, label) => {
           for (const v of [PHONE, TINY, PORTRAIT]) {
-            await a.page.setViewportSize({ width: v.width, height: v.height });
-            await settled(a);
-            const hits = await hudOverlaps(a);
+            await p.page.setViewportSize({ width: v.width, height: v.height });
+            await settled(p);
+            const hits = await hudOverlaps(p);
             c.assert(hits.length === 0, `${label} ${v.width}x${v.height}: ${hits.join('; ')}`);
-            const minSz = await minButtonSize();
+            const minSz = await minButtonSize(p);
             c.assert(minSz >= 43.5, `${label} ${v.width}x${v.height}: smallest slot ${minSz.toFixed(1)} px`);
           }
         };
-        // Default 5 buttons: shots sideways (844x390) and upright (390x844), plus overlap checks.
-        await checkSizes('5-buttons');
-        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await settled(a);
-        await shot(a, 'touch-layout-5-sideways-844x390');
-        await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-        await settled(a);
-        await shot(a, 'touch-layout-5-upright-390x844');
-        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await settled(a);
+        // Slot 0 is never drawn on touch.
+        c.assert(
+          await p30.page.evaluate(() => {
+            const el = globalThis.document.querySelector('#hotbar .slot.s0');
+            return !el || globalThis.getComputedStyle(el).display === 'none';
+          }),
+          'slot 0 should never be shown on touch',
+        );
+        // Default 5 buttons (s1..s5) with real level-30 skills: shots sideways (844x390) and upright (390x844).
+        await checkSizes(p30, '5-buttons');
+        await p30.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await settled(p30);
+        await shot(p30, 'touch-layout-5-sideways-844x390');
+        await p30.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+        await settled(p30);
+        await shot(p30, 'touch-layout-5-upright-390x844');
 
-        // Set 4 skill buttons and check sizes/overlaps.
-        await a.openPanel('settings');
-        await a.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
-        await a.page.locator('[data-testid=touch-skillButtons-4]').tap();
-        await a.openPanel(false);
-        await settled(a);
-        await checkSizes('4-buttons');
+        // 4 buttons (s1..s4).
+        await p30.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await p30.openPanel('settings');
+        await p30.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+        await p30.page.locator('[data-testid=touch-skillButtons-4]').tap();
+        await p30.openPanel(false);
+        await checkSizes(p30, '4-buttons');
 
-        // Set 3 skill buttons and slot 1 (skill 2) on the big button.
+        // 3 buttons (s1..s3), sideways and upright.
+        await p30.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await p30.openPanel('settings');
+        await p30.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+        await p30.page.locator('[data-testid=touch-skillButtons-3]').tap();
+        await p30.openPanel(false);
+        await checkSizes(p30, '3-buttons');
+        await p30.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await settled(p30);
+        await shot(p30, 'touch-layout-3-sideways-844x390');
+        await p30.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+        await settled(p30);
+        await shot(p30, 'touch-layout-3-upright-390x844');
+
+        // 5 buttons with slot 1 on the big button (sideways shot).
+        await p30.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await p30.openPanel('settings');
+        await p30.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+        await p30.page.locator('[data-testid=touch-skillButtons-5]').tap();
+        await p30.page.locator('[data-testid=touch-bigButton-1]').tap();
+        await p30.openPanel(false);
+        await settled(p30);
+        await shot(p30, 'touch-layout-big-skill-844x390');
+        await p30.close();
+
+        // Cast from the big button and verify reload persistence on `a`.
         await a.openPanel('settings');
         await a.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
         await a.page.locator('[data-testid=touch-skillButtons-3]').tap();
@@ -1732,25 +1770,12 @@ export default {
         await a.openPanel(false);
         await settled(a);
 
-        await c.assert(
-          (await a.page.locator('[data-testid=touch-big-skill]').count()) === 1,
-          'big skill button not shown',
-        );
-        await c.assert(
+        c.assert((await a.page.locator('[data-testid=touch-big-skill]').count()) === 1, 'big skill button not shown');
+        c.assert(
           (await a.page.locator('[data-testid=touch-attack].slot.s1').count()) === 1,
           'Attack did not move to s1',
         );
-        await checkSizes('3-buttons');
-        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await settled(a);
-        await shot(a, 'touch-layout-3-sideways-844x390');
-        await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-        await settled(a);
-        await shot(a, 'touch-layout-3-upright-390x844');
-        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-        await settled(a);
 
-        // Cast the skill on the big button.
         await a.waitFor(`s.hud.mana >= ${SKILL2_COST}`, 15_000);
         await clear(a);
         await a.page.locator('[data-testid=touch-big-skill]').tap();
@@ -1763,7 +1788,6 @@ export default {
           { timeoutMs: 8000, everyMs: 150 },
         );
 
-        // Reload and verify 3 buttons + skill 1 on big button persisted.
         await a.enterGame();
         await sleep(1500);
         c.assert(
@@ -1772,7 +1796,6 @@ export default {
         );
         c.assert((await a.page.locator('body.skill-count-3').count()) === 1, 'skill-count-3 lost after reload');
 
-        // Reset back to defaults for the remaining steps.
         await a.openPanel('settings');
         await a.page.locator('[data-testid=touch-reset-defaults]').tap();
         await a.openPanel(false);
@@ -1782,7 +1805,7 @@ export default {
             (await a.page.locator('[data-testid=touch-attack].slot.act').count()) === 1,
           'reset to default failed',
         );
-        return '5 & 3 buttons clear at 844x390, 667x290, 390x844; big-button skill cast; persisted after reload';
+        return '5, 4 & 3 buttons (no slot 0) clear at 844x390, 667x290, 390x844; big-button skill cast; persisted after reload';
       },
     );
 
