@@ -1,5 +1,26 @@
 # Decisions
 
+## Lighter bakes for the creatures over their triangle budget (issue 338, 2026-12-03)
+
+The owner wants the meshes live soon, with no deep check: better than today is enough. So today's shapes are baked
+again with fewer triangles, and no replacement models were looked for. `MESH_FIGURES` stays off and the drawing is
+unchanged. Numbers: [performance](performance.md#lighter-creature-bakes-and-the-m4-2026-12-03).
+
+- **Budget** (`budgetOf` in `apps/web/tools/bake-creatures.mjs`): a boss 6,000 triangles at level 0 and 2,000 at level 1;
+  an ordinary monster, a pet and a companion 3,000 and 800. 30 figures were over and are baked again. The drops, the arrow
+  and the figures already under keep their files, byte for byte.
+- **How:** the same grid and surface, then the smallest simplifier error, one for the whole figure, that brings a level
+  under its budget (a search, at most 120 mm). Level 1 goes on from level 0. One error for all parts spends the triangles
+  where the shape needs them, and no part gets its own number by hand.
+- **Colour borders hold:** a vertex carries its pencil into the simplifier (`materialWeight`), so an eye or a spine does
+  not smear. It is why a few bosses that were under the level 1 budget have some more triangles there than before.
+- **Left out:** `colossus`, whose meshes are a model of their own (next entry), and the hero.
+- **No shape needed more than its budget** at play distance. The weakest, if a model is replaced later: `draftbow` and
+  `draftsword` (the bow and the stick on the back are thin or gone; mostly so before), `bristlehog` (ragged spines and
+  ear at level 1) and `last_frame` (its picture is shaded wrong as a mesh, also before).
+- **A lighter bake does not take a rig off `RAYMARCHED_ONLY`** (`pencil/baked/creatures.ts`). Those are raymarched for how
+  they move, not for what they weigh.
+
 ## The Overdrawn Colossus as a model of its own, with its moves (issue 338, 2026-12-03)
 
 The colossus baked from its raymarched figure is 29,020 triangles at level 0 and 4,620 at level 1, against a boss' budget of 6,000 and
