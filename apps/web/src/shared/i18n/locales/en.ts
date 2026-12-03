@@ -1694,6 +1694,7 @@ export const en = {
   'skills.shape.command': 'Orders the companions',
   'skills.shape.rally': 'Boosts the companions',
   'skills.shape.swap': 'Trade places',
+  'skills.shape.place': 'Lays a line on the ground',
   'skills.build.return_blow.name': 'Return Blow',
   'skills.build.return_blow.play': 'brace into the big blow, then give it back',
   'skills.build.post.name': 'Post',

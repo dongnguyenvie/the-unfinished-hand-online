@@ -1695,6 +1695,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.shape.command': 'Ra lệnh cho bầy thú',
   'skills.shape.rally': 'Tiếp sức bầy thú',
   'skills.shape.swap': 'Đổi chỗ',
+  'skills.shape.place': 'Vạch một đường trên đất',
   'skills.build.return_blow.name': 'Phản Đòn',
   'skills.build.return_blow.play': 'thủ thế đón đòn nặng rồi trả lại đủ',
   'skills.build.post.name': 'Chốt Chặn',
