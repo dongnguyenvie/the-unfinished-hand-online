@@ -166,7 +166,9 @@ export class MeshWorldSwitch {
     const q = this.host.quality,
       low = this.host.wantsLow();
     return (
-      this.terrain!.failed(low) || this.props!.warm(q, true, low).failed !== null || (low && this.host.post.failed(true))
+      this.terrain!.failed(low) ||
+      this.props!.warm(q, true, low).failed !== null ||
+      (low && this.host.post.failed(true))
     );
   }
 
