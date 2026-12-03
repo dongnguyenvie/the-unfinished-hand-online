@@ -1,24 +1,71 @@
-// The baked mesh figures drawn straight into their sprite cache cell or onto the entity target, lines and all, in the
-// render pass that is open there (issue 338): no scratch target, no resolve, no screen-space passes.
+// The lines of the baked mesh figures (issue 338), shared by the humanoid pass (figure-pass.ts) and the creature
+// passes (creature-pass.ts): each figure is drawn straight into its sprite cache cell or onto the entity target, lines
+// and all, in the render pass that is open there. No scratch target, no resolve, no screen-space pass: on a tiled GPU
+// (ANGLE Metal) each of those cost about the same whatever its area, which made the figures heavier than raymarched.
 //
 // Each figure is drawn three times with the same mesh and pose:
 //
-// 1. The body (`uMode` 1): its colour and aux as the outline's ink wrote them (outline.ts), with a depth test.
-// 2. The contour (`uMode` 2): the mesh pushed out along its smooth outward normals (the bake's `aOut`) by the reach of the
-//    second stroke, 1.85 w, its back faces only. That shell's outline is where a ray passes within 1.85 w of the
-//    surface: entities.js's `minD`. A fragment of it knows how far it is from the shell's own outline, from how fast
-//    the shell turns from the eye there (exact on a sphere), so `minD` is the push less that. Its depth is one flat
-//    value behind the figure: hidden by its own body, drawn once a pixel where its layers overlap.
-// 3. The inner lines (`uMode` 3): the same at 0.6 w, at its own depth plus the step an inner line needs (outline.ts
-//    INNER_STEP), drawn only over what is already drawn (the blend scales it by the alpha there): a limb in front of
-//    the body puts its line on the body beside it.
+// 1. The body (`uMode` 1): depth first, then its colour and the aux the cell or the entity target keeps, half a pixel
+//    fatter than the SDF (the raymarched hit).
+// 2. The contour (`uMode` 2): the mesh pushed out along its smooth outward normals (the bake's `aOut`) by the line
+//    width w, or by the reach of the second stroke, 1.85 w, where the stroke noise lets that stroke show (per vertex),
+//    its back faces only. That shell's outline is where a ray passes within its push of the surface: entities.js's
+//    `minD`. A fragment of it knows how far it is from the shell's own outline, from how fast the shell turns from the
+//    eye there (exact on a sphere), so `minD` is the push less that. Its depth is one flat value behind the figure:
+//    hidden by its own body, drawn once a pixel where its layers overlap.
+// 3. The inner lines (`uMode` 3): the same at 0.6 w, at its own depth plus the step an inner line needs (INNER_STEP),
+//    drawn only over what is already drawn (the blend scales it by the alpha there): a limb in front of the body puts
+//    its line on the body beside it.
 //
 // The pressure and the second stroke come from entities.js's noise at the shell's figure-space x, y, as the
-// raymarched ones at the surface's. A frame allocates nothing.
+// raymarched ones at the surface's. A frame allocates nothing: the jobs are fixed arrays.
 import type { Camera } from '../vendor/gfx/camera.js';
 import type { Program } from '../vendor/gfx/gl.js';
 import { INSTANCE_FLOATS, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
-import { FIG_FLOATS, INNER_STEP, type OutlinedPass, type OutlineFrame } from './outline';
+
+/**
+ * A figure's floats in a mesh pass: the instance floats, then where it is drawn: its offset from the entity target to
+ * the bound target (x, y: its cell's tile, or 0 live), its distance D (the sprite cache's), whether it is drawn live
+ * (1), in a cell (0) or not at all (-1), and its rectangle in the bound target (x0, y0, x1, y1), past which it draws
+ * nothing.
+ */
+export const FIG_FLOATS = INSTANCE_FLOATS + 8;
+
+/**
+ * A step in depth draws an inner line when it is this many line widths `w` deep (beyond the surface's own slope):
+ * about where entities.js's ray, passing a limb of radius rho at its silhouette, gets 0.5 w away from it before it meets
+ * the surface behind (sqrt(rho w) along the ray).
+ */
+export const INNER_STEP = 1.5;
+
+export type FigureFrame = { camera: Camera; far: number; timeTwos: number };
+
+/** A mesh pass whose figures are drawn here. */
+export interface LinedPass {
+  readonly data: Float32Array;
+  readonly count: number;
+  /** The archetype's bound (entities.js boundY, boundR), contour share (def.outline), second stroke (def.again). */
+  readonly boundY: number;
+  readonly boundR: number;
+  readonly edge: number;
+  readonly again: number;
+  /** The factor its SDF returns distances times (creature-pass.ts sdfScale): 1 for the humanoid. */
+  readonly k: number;
+  /** Picks each figure's level of detail and uploads the figures, once a frame. */
+  setup(gl: WebGL2RenderingContext, frame: FigureFrame, pixel: number): void;
+  /**
+   * Draws the figures of `round` (0 the cells, 1 the live ones) into the bound target, depth test on: the body, the
+   * contour and the inner lines. `view` is the entity target's size and the bound target's.
+   */
+  drawDirect(
+    gl: WebGL2RenderingContext,
+    frame: FigureFrame,
+    applyFrame: (p: Program) => void,
+    round: number,
+    view: Float32Array,
+    cell: boolean,
+  ): void;
+}
 
 const RANK = RANK_FLAG.toFixed(1);
 
@@ -56,7 +103,7 @@ float hullDepth(float depth, float D, float R, float wS) {
 
 /** Fragment side: after `<pencil>`. */
 export const DIRECT_FS = `
-uniform float uMode, uCell, uEdge, uAgain, uDbg;
+uniform float uMode, uCell, uEdge, uAgain;
 in float vReach;
 // How far a back face of a shell is from the shell's outline, as 1 - sin of the angle between its normal and the ray
 // (on a sphere, orthographic: exactly the distance in from the outline over the radius, so linear across the screen),
@@ -77,11 +124,6 @@ void hullInk(vec2 cg, vec3 world, vec3 fig, float scale, vec4 look, float D, vec
   // A ray f / |grad f| px in from the shell's outline passes that much nearer the surface than the push h.
   float h = vReach * w;
   float minD = max(h - k * px * cg.x / max(cg.y, 1e-6), 0.0);
-  if (uDbg > 0.5 && !inner) {
-    oColor = vec4(clamp(minD / h, 0.0, 1.0), clamp(cg.x * 4.0, 0.0, 1.0), 0.0, 1.0);
-    oAux = vec4(dist - D, 0.0, 0.0, 1.0);
-    return;
-  }
   float press = mix(0.72, 1.0, vnoise(fig.xy * 5.0 + seed * 31.0));
   float e;
   if (inner) e = smoothstep(0.6 * w, 0.25 * w, minD) * uEdge * press;
@@ -94,7 +136,8 @@ void hullInk(vec2 cg, vec3 world, vec3 fig, float scale, vec4 look, float D, vec
   oColor = vec4(ink * e, e);
   oAux = uCell > 0.5 ? vec4(dist - D, line + 2.0 * ghost + (inner ? 4.0 : 0.0), 0.0, 1.0) : vec4(dist, ghost, line, 1.0);
 }
-// The body's aux as the cell or the entity target keeps it (outline.ts INK_FS), a live figure on the paper's grain.
+// The body's aux as the cell or the entity target keeps it (as entities.js writes it), a live figure on the paper's
+// grain.
 void bodyOut(float dist, float D, float flags, float marks, inout vec4 oColor, inout vec4 oAux) {
   float ghost = mod(flags, 2.0);
   if (uCell > 0.5) oAux = vec4(dist - D, marks * 0.5 + 2.0 * ghost + 4.0, 0.0, 1.0);
@@ -156,15 +199,15 @@ export class MeshDirect {
   private depthFbo: WebGLFramebuffer | null = null;
   private depthW = 0;
   private depthH = 0;
-  private frame: OutlineFrame | null = null;
+  private frame: FigureFrame | null = null;
   private applyFrame: ((p: Program) => void) | null = null;
   private width = 0;
   private height = 0;
-  readonly stats = { rounds: 0, jobs: 0, live: 0, scratchW: 0, scratchH: 0 };
+  readonly stats = { rounds: 0, jobs: 0, live: 0 };
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly passes: readonly OutlinedPass[],
+    private readonly passes: readonly LinedPass[],
   ) {}
 
   begin(): void {
@@ -180,7 +223,7 @@ export class MeshDirect {
     const j = this.job(pass, fig, 0);
     if (j < 0) return;
     this.cellsN++;
-    const p = this.passes[pass] as OutlinedPass;
+    const p = this.passes[pass] as LinedPass;
     const o = fig * FIG_FLOATS + INSTANCE_FLOATS;
     const tx = cells.tile[i * 2] as number;
     const ty = cells.tile[i * 2 + 1] as number;
@@ -196,7 +239,7 @@ export class MeshDirect {
   }
 
   private job(pass: number, fig: number, live: number): number {
-    const p = this.passes[pass] as OutlinedPass;
+    const p = this.passes[pass] as LinedPass;
     p.data[fig * FIG_FLOATS + INSTANCE_FLOATS + 3] = live ? 1 : 0;
     if (this.n >= MAX_JOBS) {
       p.data[fig * FIG_FLOATS + INSTANCE_FLOATS + 3] = -1;
@@ -236,7 +279,7 @@ export class MeshDirect {
   /** Before the entity pass binds its target: the cells' figures into the atlas. */
   prepare(
     gl: WebGL2RenderingContext,
-    frame: OutlineFrame,
+    frame: FigureFrame,
     applyFrame: (p: Program) => void,
     width: number,
     height: number,
@@ -279,8 +322,7 @@ export class MeshDirect {
     for (const p of this.passes) if (p.count) p.drawDirect(gl, frame, applyFrame, 0, this.view, true);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    if (!((globalThis as { __outlineCut?: number }).__outlineCut! & 64))
-      gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -289,7 +331,7 @@ export class MeshDirect {
     const pos = cam.pos as ArrayLike<number>;
     for (let j = 0; j < this.n; j++) {
       if (!this.live[j]) continue;
-      const p = this.passes[this.pass[j] as number] as OutlinedPass;
+      const p = this.passes[this.pass[j] as number] as LinedPass;
       const o = (this.fig[j] as number) * FIG_FLOATS;
       const d = p.data;
       const s = d[o + 3] as number;

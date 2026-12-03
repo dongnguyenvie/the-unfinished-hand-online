@@ -152,8 +152,8 @@ export class SpriteCache {
   readonly mode = new Uint8Array(MAX_STAGED);
   /**
    * Debug only (issue 338): a figure the baked mesh passes draw (baked/figure-set.ts), as its pass + 1; 0 for a raymarched
-   * one. A mesh figure is not marched: its cell is drawn by the mesh outline (baked/outline.ts) from `box`, `cen` and
-   * `tile`.
+   * one. A mesh figure is not marched: its cell is drawn by the mesh passes, lines and all (baked/direct.ts), from
+   * `box`, `cen` and `tile`.
    */
   readonly meshOf = new Uint8Array(MAX_STAGED);
   private readonly slotOf = new Int32Array(MAX_STAGED);
@@ -592,8 +592,8 @@ export class SpriteCache {
     this.tile[i * 2] = Tx;
     this.tile[i * 2 + 1] = Ty;
     this.mode[i] = SPRITE_MARCH;
-    // A mesh figure's cell is not cleared here: the outline's ink writes every pixel of its box, the part the composite
-    // reads, and binding the atlas only to clear it costs a load and a store of it all on a tiled GPU.
+    // A mesh figure's cell is not cleared here: the mesh figures clear their own cells in the pass that draws them
+    // (baked/direct.ts), and binding the atlas only to clear it costs a load and a store of it all on a tiled GPU.
     if (this.meshOf[i]) return true;
     this.marchCells[this.marchN++] = slot.cell;
     const e = this.figs[i] as PencilEntity;
@@ -726,7 +726,7 @@ export class SpriteCache {
     }
   }
 
-  /** The atlas's framebuffer (colour and aux), for the mesh outline's cells (baked/outline.ts); null when off. */
+  /** The atlas's framebuffer (colour and aux), for the mesh figures' cells (baked/direct.ts); null when off. */
   get atlasFbo(): WebGLFramebuffer | null {
     return this.fbo;
   }

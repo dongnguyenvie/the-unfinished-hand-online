@@ -11,7 +11,7 @@
 //   the last SEEN_FRAMES frames (so its first figure is drawn that way from its first frame), or at a zone's loading
 //   screen (`warmLate`, PencilView.warmMeshFigures), for one that is always in view (the hero).
 // - No first draw in play: the programs are optional (a failure is no error for the boot) and join the warm-up list
-//   (renderer.js warmExtra, drawn into the outline's targets: Program.warmInto). Where a first draw is cheap (not ANGLE
+//   (renderer.js warmExtra, drawn into the entity target, as in a frame). Where a first draw is cheap (not ANGLE
 //   D3D11) they are drawn once off screen as the archetype goes over; on D3D11 it waits, 'late', for warmNext or a
 //   loading screen to draw them.
 // Per frame (`frame`, `seen`) it allocates nothing: map lookups and a loop over the archetypes in flight.
@@ -78,7 +78,6 @@ export class MeshFigureSwitch {
   private frameNo = 0;
   private code: Promise<Load> | null = null;
   private set: MeshFigureSet | null = null;
-  private outline: Program[] = [];
 
   constructor(
     host: unknown,
@@ -204,15 +203,9 @@ export class MeshFigureSwitch {
     const gl = this.host.gl as WebGL2RenderingContext;
     if (gl.isContextLost()) throw new Error('the context is lost');
     e.passes = await load.makePasses(gl, e.archetype, files, bytes);
-    if (!this.set) {
-      this.set = new load.MeshFigureSet(gl);
-      this.outline = this.set.outlineWarm();
-      for (const p of this.outline) this.join(p);
-    }
-    const set = this.set;
+    this.set ??= new load.MeshFigureSet(gl);
     for (const pass of e.passes)
       for (const p of [pass.warm()].flat()) {
-        p.warmInto = () => set.bindScratch();
         this.join(p);
         e.programs.push(p);
       }
@@ -235,23 +228,14 @@ export class MeshFigureSwitch {
       }
       if (!p.poll()) all = false;
     }
-    for (const p of this.outline) {
-      if (p.failed) {
-        e.state = 'failed';
-        return;
-      }
-      if (!p.poll()) all = false;
-    }
     if (all) e.state = 'late';
   }
 
-  /** Whether the archetype's programs and the outline's were drawn once; `now`, or where it is cheap, draws them. */
+  /** Whether the archetype's programs were drawn once; `now`, or where it is cheap, draws them. */
   private warmed(e: Entry, now: boolean): boolean {
     const draw = now || !this.host.heavyFirstDraws;
     let all = true;
     for (const p of e.programs)
-      if (!p.drawn && !(draw && this.host.framesDrawn > 0 && this.host.warmProgram(p))) all = false;
-    for (const p of this.outline)
       if (!p.drawn && !(draw && this.host.framesDrawn > 0 && this.host.warmProgram(p))) all = false;
     return all;
   }

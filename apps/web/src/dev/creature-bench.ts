@@ -13,7 +13,6 @@ const phase = params.get('phase') ?? 'ab';
 const path = params.get('path') ?? 'mesh';
 const sizes = (params.get('n') ?? '1,10,40').split(',').map(Number);
 const rounds = Number(params.get('rounds') ?? 8);
-(globalThis as any).__outlineCut = Number(params.get('cut') ?? 0);
 /** `?lod=0|1`: the meshes' level 0 (1.5 mm) or level 1 (6 mm) always; default by on-screen size (under 300 px across: level 1). */
 const lodParam = params.get('lod');
 const lod = lodParam === null ? undefined : (Number(lodParam) as 0 | 1);
@@ -506,8 +505,7 @@ async function cold(view: any, ids: string[], _crowd: unknown, sync: () => void)
 }
 
 /**
- * The look of the hero, a hog, a blotmastiff and a boss raymarched (`ray`), as meshes through the outline (`mesh`) and
- * as meshes drawn straight (`direct`, direct.ts): at play distance over 8 frames of a run (`play-<path>-<f>`) and close
+ * The look of the hero, a hog, a blotmastiff and a boss raymarched (`ray`), and as meshes (`mesh`): at play distance over 8 frames of a run (`play-<path>-<f>`) and close
  * up, one figure at a time (`close-<id>-<path>`).
  */
 async function look(view: any, ids: string[]): Promise<unknown> {
@@ -551,7 +549,6 @@ async function look(view: any, ids: string[]): Promise<unknown> {
   const shots: Record<string, string> = {};
   const use = (p: string): void => {
     view.frame.meshFigures = p === 'ray' ? null : set;
-    (globalThis as any).__outlineCut = p === 'direct' ? 32 | Number(params.get('cut') ?? 0) : 0;
     for (const c of cast) view.sprites.dropArchetype(c.id);
   };
   const render = (): void => {
@@ -561,7 +558,7 @@ async function look(view: any, ids: string[]): Promise<unknown> {
   };
   const cam = view.camera;
   const play = cam.goal.distance;
-  for (const p of ['ray', 'mesh', 'direct']) {
+  for (const p of ['ray', 'mesh']) {
     use(p);
     cam.goal.distance = play;
     s.player = mid;

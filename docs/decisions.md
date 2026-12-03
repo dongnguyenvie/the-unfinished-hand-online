@@ -1,5 +1,52 @@
 # Decisions
 
+## The figures' lines are hulls in their own draw (issue 338, 2026-12-03)
+
+The owner's rule for #338: meshes are worth it only if they cost no more than raymarched. The figures as meshes
+(below) cost 26 to 79 % more in the entity pass with 10 and 40 figures, and the cause was the outline
+(`baked/outline.ts`): six passes a round (a 4x multisampled draw, two resolves, seeds, rows and ink), each costing
+about the same on a tiled GPU whatever its area. The four mesh-only monsters have no other path, so that cost would
+reach every player once they ship. Numbers: [performance](performance.md#figures-as-meshes-lines-as-hulls-issue-338-2026-12-03).
+
+**Chosen: no screen-space pass.** `baked/direct.ts` draws each figure straight into its sprite cache cell or onto the
+entity target, in the render pass already open there, three times with the same mesh and pose:
+
+1. **The body**, depth first, then its colour and aux, half a pixel fatter than the SDF's hit.
+2. **The contour**: the mesh's back faces pushed out along the smooth normals the bake keeps (`aOut`) by the line width,
+   or by the second stroke's reach (1.85 widths) where the stroke noise lets that stroke show, per vertex. A fragment
+   knows how far it is from the hull's own outline from how fast the hull turns from the eye there, so it gives
+   entities.js's `minD` and the same pressure and faint second stroke as the raymarched line, from the same noise.
+   One flat depth behind the figure: hidden by its own body, drawn once where its layers overlap.
+3. **The inner lines**: the same at 0.6 widths at its own depth plus `INNER_STEP` (1.5 widths), drawn only over what is
+   already drawn, so a limb in front of the body puts its line on the body beside it.
+
+The atlas has a 16-bit depth buffer. Each cell is cleared (colour and depth, scissored) as it is drawn, and its depth is
+discarded after. `baked/outline.ts` is deleted, with its programs and warm-up. The switch (`MESH_FIGURES`) stays off.
+
+**Directions not taken** (not prototyped: the first one met the goal by the whole frame, and these keep a pass or
+more). One pass with a fixed number of taps round each pixel (direction 2) still needs the figure's
+own resolved target, so two of the six passes remain; the world's ink pass drawing the figures' lines (direction 3)
+needs their depth and ids in the scene's targets, which the sprite cache's cells are not. Fewer rounds (direction 4)
+matter only while rounds are dear: with no pass of its own a round is just its draws. Low and High use the same form.
+
+**What is left.** On the M4 the whole frame is no heavier with meshes in any case, Low or High, desktop or phone size.
+The entity pass's fence time at phone size and Graphics Low is still 10 to 28 % more with 10 and 40 figures. With no
+hulls at all it is still 5 to 20 % more, so the rest is the mesh draws themselves (three programs a pass, a draw for each
+level of detail and part set), not the lines. A real phone GPU must say which of the two numbers is the nearer one before
+the switch goes on.
+
+**The look**, against raymarched, at play distance on a phone and a desktop and over 8 frames of a run: the same weight,
+pressure and inner lines, no gaps at corners, no shimmer. Close up:
+
+- **The colossus (boss):** its contour is thinner and patchier at the block edges, with some pale fringes, and it has
+  no soft halo (the outline's meshes had none either).
+- **The hero:** fewer faint second strokes.
+- **Flat faces** keep the mesh's facets at their edges, where the SDF is round.
+
+**The bench drew no heroes.** `creature-bench.ts`'s cost crowd made its heroes with `grow` 0, which the entity pass
+skips, so #383's crowd was creatures only. They are drawn now; the numbers before and after are not comparable cell for
+cell.
+
 ## Long runs on a phone: late wakeups, uneven frames, two ground chunks at once (2026-12-03)
 
 The owner, on a phone, after "A run stopped when the clock corrected itself": a long run hitches less but still does. That
@@ -99,7 +146,7 @@ quills missing from the SDF: `hogQuills` turned a side row the wrong way, into t
 paths, **so the live raymarched hog changes**: a row of quills on each flank. Raised, the raymarched quills' tips are cut
 at the march's cell; the mesh quills are whole. The other baked archetypes' SDFs are unchanged since their bakes.
 
-**Cost: on the M4 the meshes are heavier with a crowd, so the switch stays off.** The owner's rule is that meshes are
+**Cost (replaced: the outline below is gone, see "The figures' lines are hulls in their own draw" above): on the M4 the meshes were heavier with a crowd, so the switch stays off.** The owner's rule is that meshes are
 only worth it when they are not heavier. With 1 figure the two paths cost the same. With 10 and 40 figures the entity
 pass costs 0.4 to 1.4 ms more with meshes (+26 to +79 %), at High and Low, at a desktop size and at a phone's,
 running and standing. The JS of a frame is the same within 0.1 ms. The cold start of every figure is about 1 s

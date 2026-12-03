@@ -945,8 +945,8 @@ export class PencilView {
       const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       const rank = e.kind === 'monster' ? e.rank : 0;
       // A figure the mesh passes cover (the switch's, mesh-figures.ts, or the debug kit's) is drawn by them
-      // (baked/figure-set.ts), its worn gear by the gear pass as a live figure's. One drawn through the outline
-      // (baked/outline.ts) goes to the sprite cache as a raymarched one does; the cache says below whether it is drawn
+      // (baked/figure-set.ts), its worn gear by the gear pass as a live figure's. One drawn as meshes
+      // (baked/direct.ts) goes to the sprite cache as a raymarched one does; the cache says below whether it is drawn
       // into its cell or live.
       const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.

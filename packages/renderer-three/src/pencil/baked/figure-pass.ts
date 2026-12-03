@@ -10,10 +10,8 @@
 //   The vertices are kept in figure space at rest; the parts' rest frames are constants of the program.
 // - Shading: the fragment shader runs the rig's `entPose()` and `entSurf` at the posed point, then entities.js's
 //   lighting, pencil lays, rank ink and rank rim, line for line, on plain paper.
-// - Lines: the pass draws each figure into its own rectangle of the outline's scratch target (outline.ts), which draws
-//   the contour, the second stroke and the inner lines from the figure's silhouette in screen space and puts the figure
-//   into its sprite cache cell or onto the entity target. The scratch target's aux carries the depth from the
-//   figure's centre, the ink marks and the figure-space x, y.
+// - Lines: the pass draws each figure straight into its sprite cache cell or onto the entity target, and its contour,
+//   second stroke and inner lines as the same mesh pushed out along its smooth normals, back faces only (direct.ts).
 // - Two draws a run of parts: depth, then colour. The parts every figure wears are one run; a look's own parts are runs
 //   of the figures that wear them.
 // - Two levels of each part: a figure less than `level1Across` px across on the target draws the bake's level 1 (a
@@ -27,8 +25,7 @@ import { ARCHETYPES, BOSS_PENCIL, ELITE_PENCIL, INSTANCE_FLOATS, RANK_FLAG } fro
 import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
 import type { BakedModel } from './model';
-import { DIRECT_FS, DIRECT_VS, directState } from './direct';
-import { FIG_FLOATS, type OutlinedPass, type OutlineFrame } from './outline';
+import { DIRECT_FS, DIRECT_VS, FIG_FLOATS, directState, type FigureFrame, type LinedPass } from './direct';
 
 /**
  * An archetype's parts and how to pose them, for `MeshFigurePass`. Its GLSL comes after the pass's declarations: the
@@ -111,8 +108,8 @@ void main() {
   vec4 iColA = texelFetch(uInst, ivec2(3, who), 0);
   vec4 iColB = texelFetch(uInst, ivec2(4, who), 0);
   vec4 iColC = texelFetch(uInst, ivec2(5, who), 0);
-  // Where the outline placed the figure (outline.ts FIG_FLOATS): its offset to the scratch target, its distance D,
-  // and its rectangle there.
+  // Where the figure is drawn (direct.ts FIG_FLOATS): its offset to the bound target, its distance D, and its rectangle
+  // there.
   vec4 iPlace = texelFetch(uInst, ivec2(6, who), 0);
   vRect = texelFetch(uInst, ivec2(7, who), 0);
   vD = iPlace.z;
@@ -154,7 +151,7 @@ void main() {
   float across = 2.0 * (bR * bD / sqrt(bD * bD - bR * bR) * 1.0824 * 1.03 + 0.02) / (bD * uPixel) + 2.0;
   vLod = clamp((across - 40.0) / 80.0, 0.0, 1.0);
   gl_Position = uViewProj * vec4(world, 1.0);
-  // From the entity target (uView.xy) to the scratch target (uView.zw), moved by the figure's offset.
+  // From the entity target (uView.xy) to the bound target (uView.zw), moved by the figure's offset.
   gl_Position.xy = gl_Position.xy * (uView.xy / uView.zw) + gl_Position.w * ((uView.xy + 2.0 * iPlace.xy) / uView.zw - 1.0);
   // The depth the raymarched figures write (distance over far), a seam a little behind its neighbour.
   float depth = dist + seam * ${SEAM_BIAS.toFixed(3)} * scale;
@@ -189,7 +186,7 @@ ${rig.fragmentGlsl}
 
 void main() {
   vec2 hullC = hullFacing(vWorld, vNormal);
-  // Nothing past the figure's own rectangle of the scratch target.
+  // Nothing past the figure's own rectangle (its cell).
   if (any(lessThan(gl_FragCoord.xy, vRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, vRect.zw))) discard;
   // Nor past the sphere the raymarched figure marches in (entities.js: 1.1 boundR round the bound's centre), which
   // cuts what reaches out of it (the lash on an attack's crack).
@@ -239,7 +236,7 @@ void main() {
   vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
   vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(eLook.x * 7.3, eLook.x * 3.1) + boil;
   vec2 lod = pencilLod(sheet);
-  // Plain paper, as a sprite cell (the outline puts a live figure's grain back).
+  // Plain paper, as a sprite cell (bodyOut puts a live figure's grain back).
   vec3 page = PAPER;
   float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, eLook.x), step(0.02, cover), s.solid);
   vec3 col = layOn(page, pig, m1);
@@ -255,9 +252,7 @@ void main() {
   float marks = smoothstep(0.25, 0.5, s.ink) * 0.85;
   col = inkOn(col, ink, marks);
   oColor = vec4(col, 1.0);
-  // The outline's aux: the depth from the figure's centre, the marks (a line of the cell's), and entities.js's pe.
-  oAux = vec4(dist - vD, marks * 0.5, vFig.xy);
-  if (uMode > 0.5) bodyOut(dist, vD, vLook.w, marks, oColor, oAux);
+  bodyOut(dist, vD, vLook.w, marks, oColor, oAux);
 }
 `;
 }
@@ -284,7 +279,7 @@ export interface MeshFigures {
   readonly stride: number;
 }
 
-export class MeshFigurePass implements MeshFigures, OutlinedPass {
+export class MeshFigurePass implements MeshFigures, LinedPass {
   private readonly program: Program;
   private readonly rig: FigureRig;
   private readonly vao: WebGLVertexArrayObject;
@@ -533,7 +528,7 @@ export class MeshFigurePass implements MeshFigures, OutlinedPass {
   }
 
   /**
-   * Sorts the figures of `round` (outline.ts) into per-part bins (a part at level 1 is its own bin), and the parts into
+   * Sorts the figures of `round` (direct.ts: 0 the cells, 1 the live ones) into per-part bins (a part at level 1 is its own bin), and the parts into
    * runs: adjacent parts worn by the same figures.
    */
   private bin(round: number): number {
@@ -650,8 +645,8 @@ export class MeshFigurePass implements MeshFigures, OutlinedPass {
     this.stats.level1 = ones;
   }
 
-  /** The figures' levels, and their floats up to the GPU (the outline placed them). */
-  setup(gl: WebGL2RenderingContext, frame: OutlineFrame, pixel: number): void {
+  /** The figures' levels, and their floats up to the GPU (direct.ts placed them). */
+  setup(gl: WebGL2RenderingContext, frame: FigureFrame, pixel: number): void {
     this.stats.draws = 0;
     this.stats.drawn = 0;
     if (!this.count) return;
@@ -666,52 +661,12 @@ export class MeshFigurePass implements MeshFigures, OutlinedPass {
   }
 
   /**
-   * Draws the figures of `round` into the outline's scratch target (bound, cleared, depth test on): depth first, so the
-   * pencil shading runs once a pixel (gear/pass.ts), then colour.
+   * The figures of `round` straight into the bound target, lines and all (direct.ts): the body's depth first, so the
+   * pencil shading runs once a pixel (gear/pass.ts), its colour, then the contour and the inner lines.
    */
-  drawRound(
-    gl: WebGL2RenderingContext,
-    frame: OutlineFrame,
-    applyFrame: ApplyFrame,
-    round: number,
-    view: Float32Array,
-  ): void {
-    if (!this.count) return;
-    const total = this.bin(round);
-    if (!total) return;
-    this.uploadWho(gl, total);
-    this.stats.draws += this.runs * 2;
-    const p = this.program.use();
-    applyFrame(p);
-    this.far[0] = frame.far;
-    // The figures' time on twos (EntityPass.drawInstances), not the frame's.
-    this.time[0] = frame.timeTwos;
-    p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
-    p.set('uView', view).set('uMode', 0).set('uCell', 0);
-    p.tex('uInst', this.instTex).tex('uWho', this.whoTex);
-    gl.bindVertexArray(this.vao);
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-    gl.colorMask(false, false, false, false);
-    gl.depthFunc(gl.LESS);
-    gl.depthMask(true);
-    p.set('uDepthOnly', 1);
-    if (!(((globalThis as any).__outlineCut ?? 0) & 16)) this.drawRuns(gl, p);
-    gl.colorMask(true, true, true, true);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(false);
-    p.set('uDepthOnly', 0);
-    this.drawRuns(gl, p);
-    gl.depthFunc(gl.LESS);
-    gl.depthMask(true);
-    gl.disable(gl.CULL_FACE);
-    gl.bindVertexArray(null);
-  }
-
-  /** The figures of `round` straight into the bound target, lines and all (direct.ts). */
   drawDirect(
     gl: WebGL2RenderingContext,
-    frame: OutlineFrame,
+    frame: FigureFrame,
     applyFrame: ApplyFrame,
     round: number,
     view: Float32Array,
@@ -725,13 +680,13 @@ export class MeshFigurePass implements MeshFigures, OutlinedPass {
     const p = this.program.use();
     applyFrame(p);
     this.far[0] = frame.far;
+    // The figures' time on twos (EntityPass.drawInstances), not the frame's.
     this.time[0] = frame.timeTwos;
     p.set('uTime', this.time).set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
     p.set('uView', view)
       .set('uCell', cell ? 1 : 0)
       .set('uEdge', this.edge)
       .set('uAgain', this.again);
-    p.set('uDbg', ((globalThis as any).__outlineCut ?? 0) & 128 ? 1 : 0);
     p.tex('uInst', this.instTex).tex('uWho', this.whoTex);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.CULL_FACE);
@@ -739,13 +694,13 @@ export class MeshFigurePass implements MeshFigures, OutlinedPass {
     p.set('uMode', 1);
     gl.colorMask(false, false, false, false);
     p.set('uDepthOnly', 1);
-    if (!(((globalThis as any).__outlineCut ?? 0) & 16)) this.drawRuns(gl, p);
+    this.drawRuns(gl, p);
     gl.colorMask(true, true, true, true);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
     p.set('uDepthOnly', 0);
     this.drawRuns(gl, p);
-    for (let mode = 2; mode <= (((globalThis as any).__outlineCut ?? 0) & 512 ? 1 : 3); mode++) {
+    for (let mode = 2; mode <= 3; mode++) {
       directState(gl, mode, cell);
       p.set('uMode', mode);
       this.drawRuns(gl, p);
