@@ -1105,6 +1105,7 @@
   {
     "id": "redink",
     "class": "glossator",
+    "branch": "red_pen",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1135,6 +1136,7 @@
   {
     "id": "draftsmanship",
     "class": "glossator",
+    "branch": "sketch_guard",
     "cluster": "core",
     "max": 3,
     "effects": [
@@ -1200,7 +1202,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "dmgVsMarked",
+          "stat": "dmgVsInjured",
           "value": 0.1
         }
       }

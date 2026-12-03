@@ -6407,6 +6407,7 @@
       "count": 1,
       "spread": 0.12
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -6465,6 +6466,7 @@
   {
     "id": "nibstroke",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "basic",
     "tags": ["basic", "melee", "physical"],
     "element": "physical",
@@ -6540,8 +6542,9 @@
   {
     "id": "rubric",
     "class": "glossator",
-    "category": "basic",
-    "tags": ["basic", "ranged", "projectile", "fire"],
+    "branch": "red_pen",
+    "category": "core",
+    "tags": ["core", "ranged", "projectile", "fire"],
     "element": "fire",
     "icon": "rubric",
     "behavior": "projectile",
@@ -6549,7 +6552,6 @@
     "targeting": "direction",
     "range": 12,
     "params": {
-      "fill": 8,
       "coef": 0.92,
       "castTime": 0.62,
       "speed": 19,
@@ -6631,8 +6633,14 @@
       "blotAt": 80,
       "coefBlot": 1.2,
       "blotRadius": 2.4,
-      "blotDur": 3
+      "blotDur": 3,
+      "kindClear": 1,
+      "kindStays": 1,
+      "kindMul1": 1,
+      "kindMul2": 1.6,
+      "kindMul3": 2.6
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -6683,6 +6691,7 @@
   {
     "id": "blot",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "core",
     "tags": ["core", "ranged", "area", "shadow"],
     "element": "shadow",
@@ -6701,6 +6710,7 @@
       "zoneDur": 3,
       "zoneSlow": 0.35
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -6775,6 +6785,7 @@
   {
     "id": "write_word",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "core",
     "tags": ["core", "area", "shadow"],
     "element": "shadow",
@@ -6898,6 +6909,7 @@
   {
     "id": "footnote",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "defensive",
     "tags": ["defensive", "area", "shadow"],
     "element": "shadow",
@@ -6982,6 +6994,7 @@
       "trailDur": 3,
       "trailSlow": 0.4
     },
+    "players": true,
     "enhance": {
       "effects": [
         {
@@ -7088,6 +7101,7 @@
   {
     "id": "transpose",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "mobility",
     "tags": ["mobility", "movement", "physical"],
     "element": "physical",
@@ -7148,6 +7162,7 @@
   {
     "id": "circle",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "mastery",
     "tags": ["mastery", "shadow"],
     "element": "shadow",
@@ -7206,6 +7221,7 @@
   {
     "id": "redline",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "mastery",
     "tags": ["mastery", "ranged", "fire"],
     "element": "fire",
@@ -7267,6 +7283,7 @@
   {
     "id": "read_aloud",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "mastery",
     "tags": ["mastery", "area", "shadow"],
     "element": "shadow",
@@ -7333,6 +7350,7 @@
   {
     "id": "palimpsest",
     "class": "glossator",
+    "branch": "blank_page",
     "category": "ultimate",
     "tags": ["ultimate", "area", "shadow"],
     "element": "shadow",
@@ -7404,6 +7422,7 @@
   {
     "id": "redpen",
     "class": "glossator",
+    "branch": "red_pen",
     "category": "ultimate",
     "tags": ["ultimate", "fire"],
     "element": "fire",
@@ -7460,6 +7479,7 @@
   {
     "id": "draft_sword",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "core",
     "tags": ["core", "minion", "melee"],
     "element": "physical",
@@ -7545,6 +7565,7 @@
   {
     "id": "draft_archer",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "mastery",
     "tags": ["mastery", "minion", "ranged"],
     "element": "physical",
@@ -7622,6 +7643,7 @@
   {
     "id": "first_draft",
     "class": "glossator",
+    "branch": "sketch_guard",
     "category": "ultimate",
     "tags": ["ultimate", "minion"],
     "element": "physical",

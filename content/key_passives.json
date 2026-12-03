@@ -458,6 +458,7 @@
   {
     "id": "scholiast",
     "class": "glossator",
+    "branch": "blank_page",
     "icon": "ring",
     "effects": [
       {
@@ -473,6 +474,7 @@
   {
     "id": "overwrite",
     "class": "glossator",
+    "branch": "red_pen",
     "icon": "secondpass",
     "effects": [
       {
@@ -520,6 +522,7 @@
   {
     "id": "pentimento",
     "class": "glossator",
+    "branch": "sketch_guard",
     "icon": "palimpsest",
     "effects": [
       {

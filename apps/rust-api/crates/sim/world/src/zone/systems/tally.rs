@@ -731,14 +731,14 @@ impl Finish {
 }
 
 /// Read before a blow of `ctx` on `who`. `kindFirstLess` takes that share off a blow on a foe
-/// without any kind. A foe that holds `kindAt` kinds (1) or more takes `kindMul1`, `kindMul2` or
-/// `kindMul3` times the blow, twice with `kindTwice` on a full set, and with `kindClear` its kinds
-/// are spent: the [`wipe`] at the end of the cast takes them.
+/// without any kind. With `kindClear` the cast is a finisher: on a foe that holds `kindAt` kinds
+/// (1) or more it deals `kindMul1`, `kindMul2` or `kindMul3` times the blow, twice with `kindTwice`
+/// on a full set, and spends the kinds, which the [`wipe`] at the end of the cast takes.
 pub(crate) fn finish(w: &mut ZoneWorld, ctx: &CastCtx, who: Debtor) -> Finish {
     let k = w.skills.keys;
     let less = ctx.val(k.kind_first_less);
     let clears = ctx.val(k.kind_clear) > 0.0;
-    if less <= 0.0 && !clears && ctx.val(k.kind_mul2) <= 0.0 {
+    if less <= 0.0 && !clears {
         return Finish::NONE;
     }
     let a = usize::from(ctx.owner);
@@ -749,13 +749,13 @@ pub(crate) fn finish(w: &mut ZoneWorld, ctx: &CastCtx, who: Debtor) -> Finish {
         return out;
     }
     let n = kinds.count_ones();
-    if n < (ctx.or(k.kind_at, 1.0).round() as u32).max(1) {
+    if !clears || n < (ctx.or(k.kind_at, 1.0).round() as u32).max(1) {
         return out;
     }
     let by = [k.kind_mul1, k.kind_mul2, k.kind_mul3][(n as usize - 1).min(2)];
     out.mul = ctx.or(by, 1.0);
     out.twice = ctx.val(k.kind_twice) > 0.0 && kinds == TALLY_KINDS;
-    if clears && let Some(e) = w.skills.tallies[a].find(who) {
+    if let Some(e) = w.skills.tallies[a].find(who) {
         e.spent = true;
     }
     out
