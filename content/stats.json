@@ -336,6 +336,9 @@
     "id": "alternateIcd"
   },
   {
+    "id": "decayWait"
+  },
+  {
     "id": "sharedLife"
   },
   {

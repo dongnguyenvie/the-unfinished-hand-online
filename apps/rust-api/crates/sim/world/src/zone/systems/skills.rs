@@ -22,6 +22,7 @@ use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
+use crate::zone::systems::ember;
 use crate::zone::systems::footwork::{self, Foot};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::laid::Laid;
@@ -365,6 +366,16 @@ skill_keys! {
     // (`shell`).
     rod => "rod", at_target => "atTarget", rod_jump => "rodJump", to_rod => "toRod",
     rod_snap => "rodSnap", rod_strikes => "rodStrikes", coef_triangle => "coefTriangle",
+    rod_crit => "rodCrit", rod_crit_reach => "rodCritReach", heat_at => "heatAt",
+    heat_more => "heatMore", still_rod => "stillRod",
+    // The Kiln and Frost-Ink (`ember`, `shell`, a blast, a Barrier).
+    consume_chill => "consumeChill", consume_freeze => "consumeFreeze",
+    more_vs_slowed => "moreVsSlowed", heal_per_eat => "healPerEat", thaw_ready => "thawReady",
+    frozen_split => "frozenSplit", hot_tick => "hotTick", hot_around => "hotAround",
+    on_aim => "onAim", repeat_mult => "repeatMult", barrier_per_held => "barrierPerHeld",
+    barrier_at => "barrierAt", barrier_at_more => "barrierAtMore", break_expire => "breakExpire",
+    break_refund_at => "breakRefundAt", break_refund => "breakRefund",
+    spend_barrier_max => "spendBarrierMax",
     triangle_width => "triangleWidth", own_cross => "ownCross", cord => "cord",
     cross_max => "crossMax", lay_again => "layAgain", lay_again_max => "layAgainMax",
     coef_step => "coefStep", tally_held => "tallyHeld", laid => "laid",
@@ -1461,7 +1472,11 @@ fn spend_barrier(w: &mut ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
     if per_tenth <= 0.0 || l.barrier <= 0.0 || l.max_hp <= 0.0 {
         return 0.0;
     }
-    let more = per_tenth * l.barrier / (l.max_hp * 0.1);
+    let mut more = per_tenth * l.barrier / (l.max_hp * 0.1);
+    let most = params.get(k.spend_barrier_max).unwrap_or(0.0);
+    if most > 0.0 {
+        more = more.min(most);
+    }
     let keep = params.get(k.keep_barrier).unwrap_or(0.0);
     if keep > 0.0 && w.tick >= w.skills.avatars[a].keep_ready {
         w.skills.avatars[a].keep_ready = w.tick + ticks(w, keep);
@@ -1629,6 +1644,7 @@ fn cast(
         + switches::vent_boost(w, a, element)
         + switches::hot_cast_more(&params, before.hot, before.hot_casts, &k)
         - switches::same_element_less(w, a, element, &params, &k);
+    let more = more + resource::heat_more(&params, before.held, &k);
     let more = more + footwork::still_more(w, a, &params);
     // Longdraw: what it consumed is what a kill of the Mark pays back (Quarry's End).
     if params.get(k.mark_refund).is_some_and(|v| v > 0.0) {
@@ -2081,6 +2097,7 @@ pub fn run(w: &mut ZoneWorld) {
         if w.avatars.life[a].dead {
             continue;
         }
+        ember::hot_cooldowns(w, a);
         engage(w, a);
         advance_cast(w, a);
         run_buffer(w, a);

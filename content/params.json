@@ -488,37 +488,99 @@
   {
     "id": "unitsPerCount"
   },
-  { "id": "glyphs" },
-  { "id": "glyphLife" },
-  { "id": "word" },
-  { "id": "step" },
-  { "id": "coefWord" },
-  { "id": "nightSlow" },
-  { "id": "nightVuln" },
-  { "id": "fireBurn" },
-  { "id": "ironStun" },
-  { "id": "speak" },
-  { "id": "reads" },
-  { "id": "runOn" },
-  { "id": "linger" },
-  { "id": "extraWord" },
-  { "id": "wordFreeze" },
-  { "id": "markedInk" },
-  { "id": "annotate" },
-  { "id": "jumpInk" },
-  { "id": "extraJumps" },
-  { "id": "killRefill" },
-  { "id": "blotAt" },
-  { "id": "blot" },
-  { "id": "coefBlot" },
-  { "id": "blotRadius" },
-  { "id": "blotDur" },
-  { "id": "dittoAt" },
-  { "id": "twice" },
-  { "id": "leaveInk" },
-  { "id": "dogEar" },
-  { "id": "coefRead" },
-  { "id": "root" },
+  {
+    "id": "glyphs"
+  },
+  {
+    "id": "glyphLife"
+  },
+  {
+    "id": "word"
+  },
+  {
+    "id": "step"
+  },
+  {
+    "id": "coefWord"
+  },
+  {
+    "id": "nightSlow"
+  },
+  {
+    "id": "nightVuln"
+  },
+  {
+    "id": "fireBurn"
+  },
+  {
+    "id": "ironStun"
+  },
+  {
+    "id": "speak"
+  },
+  {
+    "id": "reads"
+  },
+  {
+    "id": "runOn"
+  },
+  {
+    "id": "linger"
+  },
+  {
+    "id": "extraWord"
+  },
+  {
+    "id": "wordFreeze"
+  },
+  {
+    "id": "markedInk"
+  },
+  {
+    "id": "annotate"
+  },
+  {
+    "id": "jumpInk"
+  },
+  {
+    "id": "extraJumps"
+  },
+  {
+    "id": "killRefill"
+  },
+  {
+    "id": "blotAt"
+  },
+  {
+    "id": "blot"
+  },
+  {
+    "id": "coefBlot"
+  },
+  {
+    "id": "blotRadius"
+  },
+  {
+    "id": "blotDur"
+  },
+  {
+    "id": "dittoAt"
+  },
+  {
+    "id": "twice"
+  },
+  {
+    "id": "leaveInk"
+  },
+  {
+    "id": "dogEar"
+  },
+  {
+    "id": "coefRead"
+  },
+  {
+    "id": "root"
+  },
   {
     "id": "alwaysSteady"
   },
@@ -845,6 +907,177 @@
   },
   {
     "id": "altCd"
+  },
+  {
+    "id": "rod"
+  },
+  {
+    "id": "atTarget"
+  },
+  {
+    "id": "rodLink"
+  },
+  {
+    "id": "coefLink"
+  },
+  {
+    "id": "rodJump"
+  },
+  {
+    "id": "rodUses"
+  },
+  {
+    "id": "rodRestrike"
+  },
+  {
+    "id": "bareJumps"
+  },
+  {
+    "id": "rodBounce"
+  },
+  {
+    "id": "bounceMult"
+  },
+  {
+    "id": "bounceMax"
+  },
+  {
+    "id": "rodSnap"
+  },
+  {
+    "id": "rodStrikes"
+  },
+  {
+    "id": "coefTriangle"
+  },
+  {
+    "id": "eachRod"
+  },
+  {
+    "id": "eachRadius"
+  },
+  {
+    "id": "eachMax"
+  },
+  {
+    "id": "asTrap"
+  },
+  {
+    "id": "toRod"
+  },
+  {
+    "id": "rodSwap"
+  },
+  {
+    "id": "rodBring"
+  },
+  {
+    "id": "rodFork"
+  },
+  {
+    "id": "forkMult"
+  },
+  {
+    "id": "rodCrit"
+  },
+  {
+    "id": "rodCritReach"
+  },
+  {
+    "id": "heatAt"
+  },
+  {
+    "id": "heatMore"
+  },
+  {
+    "id": "consumeChill"
+  },
+  {
+    "id": "consumeFreeze"
+  },
+  {
+    "id": "moreVsSlowed"
+  },
+  {
+    "id": "healPerEat"
+  },
+  {
+    "id": "thawReady"
+  },
+  {
+    "id": "frozenSplit"
+  },
+  {
+    "id": "hotTick"
+  },
+  {
+    "id": "hotAround"
+  },
+  {
+    "id": "onAim"
+  },
+  {
+    "id": "repeatMult"
+  },
+  {
+    "id": "barrierPerHeld"
+  },
+  {
+    "id": "barrierAt"
+  },
+  {
+    "id": "barrierAtMore"
+  },
+  {
+    "id": "breakExpire"
+  },
+  {
+    "id": "breakRefundAt"
+  },
+  {
+    "id": "breakRefund"
+  },
+  {
+    "id": "spendBarrierMax"
+  },
+  {
+    "id": "breakRadius"
+  },
+  {
+    "id": "coefBreak"
+  },
+  {
+    "id": "stillRod"
+  },
+  {
+    "id": "stillFor"
+  },
+  {
+    "id": "stillMore"
+  },
+  {
+    "id": "stillLess"
+  },
+  {
+    "id": "asBeam"
+  },
+  {
+    "id": "ownCross"
+  },
+  {
+    "id": "snapFreeze"
+  },
+  {
+    "id": "snapRadius"
+  },
+  {
+    "id": "crossbar"
+  },
+  {
+    "id": "strikeLines"
+  },
+  {
+    "id": "strikeReach"
   },
   {
     "id": "closeMore"

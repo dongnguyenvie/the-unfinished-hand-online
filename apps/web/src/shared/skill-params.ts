@@ -3,6 +3,7 @@
 
 /** Params shown as a percent besides every `*coef`. */
 export const PCT_PARAMS = new Set([
+  'healPerEat',
   'stunChance',
   'potency',
   'pct',
@@ -34,14 +35,25 @@ export const PCT_PARAMS = new Set([
   'markedInk',
   'petStrike',
   'coefCash',
+  'coefLink',
+  'coefBreak',
+  'breakRefund',
+  'perHotCast',
+  'hotCastMax',
+  'barrierAtMore',
+  'spendBarrierMax',
+  'coefTriangle',
   'coefCross',
   'coefWave',
+  'stillMore',
+  'consumeChill',
+  'consumeFreeze',
   'less',
   'soakMax',
 ]);
 
 /** Shares so small that a whole percent would hide them (per point of a resource). */
-const FINE_PCT_PARAMS = new Set(['perUnit', 'barrierPerUnit']);
+const FINE_PCT_PARAMS = new Set(['perUnit', 'barrierPerUnit', 'barrierPerHeld']);
 
 /** `line` with each `{param}` written as the skill tree writes it; a slot with no param stays. */
 export function fillSkillParams(line: string, params: Readonly<Record<string, number>>): string {

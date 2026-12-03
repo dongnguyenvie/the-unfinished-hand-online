@@ -1,5 +1,23 @@
 # Decisions
 
+## Class branches, the Emberwright (2026-12-04)
+
+Part of issue 403: the Emberwright's three branches as content
+([class-branches.md](content/class-branches.md#the-emberwright-as-built) has what differs from the design).
+
+- **Ruled Bolt "counts as standing still beside a nib" is one parameter** (`stillRod`, with `stillFor`), read where the
+  standing is read, in place of a changed fork.
+- **A fire dash across an own Frost Rule is one change of element** for Permafrost and stops one short of the Freeze: the
+  third change must be a cast, or the Freeze would have nothing to land on.
+- **Spark's Heat is a trunk number.** A basic that is both in the trunk and a branch's first has one set of parameters.
+- **Hammer-Tap sweeps wide.** As a narrow blow on 5 the branch could not reach the pack band without a coefficient that
+  broke the fight with one foe.
+- **Flame Wreath hits far less** (1.1 to 0.4): with a rotation that casts it beside the pack it ended packs at once. The
+  other numbers moved are in [balance.md](content/balance.md).
+- **The class plans of the balance tests max the trunk skills off their bar,** or the tree's gates would drop skills of the
+  plan when the branch is joined; both tests now fail if the bar lost one.
+- **The Warden's end-to-end flow is shared** (`scripts/e2e/lib/class-branches.mjs`); each class's flow is its rows.
+
 ## Tether lines in the client (2026-12-04)
 
 Part of issue 403, the client half of P7 ([client.md §10.5](specs/client.md)). No shipped skill raises a line yet.

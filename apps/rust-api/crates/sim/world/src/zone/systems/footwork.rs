@@ -14,6 +14,7 @@ use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::zone::systems::combat;
 use crate::zone::systems::resource;
+use crate::zone::systems::rods;
 use crate::zone::systems::skills::ticks;
 use crate::zone::world::ZoneWorld;
 
@@ -133,13 +134,13 @@ pub(crate) fn still(w: &ZoneWorld, a: usize, seconds: f32) -> bool {
 }
 
 /// `stillFor`: how much more a cast deals when its caster stood still that long (`stillMore`), or
-/// less when it did not (`stillLess`).
+/// less when it did not (`stillLess`). Within `stillRod` of an own rod it counts as having stood.
 pub(crate) fn still_more(w: &ZoneWorld, a: usize, params: &CompiledParams) -> f32 {
     let k = w.skills.keys;
     let need = params.get(k.still_for).unwrap_or(0.0);
     if need <= 0.0 {
         0.0
-    } else if still(w, a, need) {
+    } else if still(w, a, need) || rods::beside(w, a, params.get(k.still_rod).unwrap_or(0.0)) {
         params.get(k.still_more).unwrap_or(0.0)
     } else {
         -params.get(k.still_less).unwrap_or(0.0).clamp(0.0, 1.0)

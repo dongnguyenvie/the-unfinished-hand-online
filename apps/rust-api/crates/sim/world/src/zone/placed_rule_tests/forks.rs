@@ -329,7 +329,7 @@ fn a_bolt_may_go_back_and_forth_between_its_target_and_the_rods() {
 fn a_ring_may_stand_on_each_rod_or_lie_in_wait() {
     let mut h = hero(ANCHORED);
     fire(&mut h, "stormring", 1.0, 0.0);
-    assert_eq!(areas(&h), [(0.0, 0.0, 3.5, true)], "no rod: as ever");
+    assert_eq!(areas(&h), [(0.0, 0.0, 2.8, true)], "no rod: as ever");
     let mut h = hero(ANCHORED);
     rod(&mut h, 6.0, 0.0);
     rod(&mut h, -6.0, 0.0);
