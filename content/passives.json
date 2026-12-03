@@ -1288,5 +1288,48 @@
       }
     ],
     "icon": "asterisk"
+  },
+  {
+    "id": "kiln_draft",
+    "class": "emberwright",
+    "branch": "kiln",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.08,
+          "when": "resource_full"
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "kiln_ash",
+    "class": "emberwright",
+    "branch": "kiln",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "barrierAt",
+          "op": "set",
+          "value": 80
+        }
+      },
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "barrierAtMore",
+          "op": "set",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "shield"
   }
 ]

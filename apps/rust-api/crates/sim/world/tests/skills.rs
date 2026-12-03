@@ -598,6 +598,14 @@ fn emberwright_frostward_freezes_and_shields() {
 }
 
 #[test]
+fn emberwright_crackle_glaze_shields() {
+    let mut t = Arena::new("crackle_glaze");
+    t.cast(None, 1.0, 0.0);
+    t.run(0.6);
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+}
+
+#[test]
 fn emberwright_galestep_dashes() {
     let mut t = Arena::new("galestep");
     let log = t.cast_and_run(None, 6.0, 0.0, 0.5);
@@ -611,8 +619,8 @@ fn emberwright_inkfall_leaves_fire() {
     let m = t.foe(5.0, 0.0);
     t.cast(None, 5.0, 0.0);
     let log = t.run(1.6);
-    assert_eq!(log.blasts, 1);
-    assert_eq!(t.w.skills().areas().len(), 1);
+    assert_eq!(log.blasts, 2);
+    assert_eq!(t.w.skills().areas().len(), 2);
     assert!(t.on(m, "burn"));
     let burning = t.run(3.5);
     assert!(burning.hits_on(m) >= 2, "{burning:?}");

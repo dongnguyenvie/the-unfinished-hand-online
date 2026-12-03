@@ -108,23 +108,59 @@
     "icon": "flame",
     "effects": [
       {
-        "stat": {
-          "stat": "overflowSeconds",
-          "value": 2
+        "param": {
+          "skill": "cinderling",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "overflowBurnLess",
-          "value": 0.5
+        "param": {
+          "skill": "flamewreath",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "dmgFire",
-          "value": 0.25,
-          "more": true,
-          "when": "resource_full"
+        "param": {
+          "skill": "emberstep",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "inkfall",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "vent",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "firestorm",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       }
     ]
@@ -368,7 +404,7 @@
           "skill": "set_nib",
           "key": "coefTriangle",
           "op": "set",
-          "value": 2.0
+          "value": 2
         }
       }
     ]

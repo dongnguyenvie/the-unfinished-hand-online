@@ -3,7 +3,7 @@
 //! are in `resource_tests` and `skill_rule_tests`.
 
 use allocation_counter::measure;
-use rb_sim_content::common::{Element, SkillTag};
+use rb_sim_content::common::Element;
 
 use super::skill_rule_tests::{AT, Hero, close, db, skill_id};
 use super::warden_tests::{
@@ -11,7 +11,6 @@ use super::warden_tests::{
 };
 use crate::rpg::stats::StatId;
 use crate::zone::state::MonsterRef;
-use crate::zone::systems::behaviors::{MAX_CAST_TAGS, cast_tags};
 use crate::zone::systems::{combat, resource};
 use crate::zone::world::{ZoneEventKind, event_flags};
 
@@ -37,13 +36,6 @@ fn to_hit_point(h: &mut Hero) {
     while h.w.avatars.act[h.i()].cast.is_some_and(|c| !c.struck) {
         h.run(0.05);
     }
-}
-
-fn element(h: &Hero, skill: &str) -> Element {
-    h.w.avatars.build[h.i()]
-        .skill(skill_id(skill))
-        .unwrap()
-        .element
 }
 
 fn total(v: &[u32]) -> f32 {
@@ -79,21 +71,6 @@ fn shatter_bursts_only_on_a_chilled_foe() {
     );
     cast_run(&mut h, 5.0, 0.0, 1.0);
     assert!(hurt(&h, beside), "a chilled foe shatters");
-}
-
-#[test]
-fn kindle_bursts_only_on_a_burning_foe() {
-    let mut h = Hero::with("cinderling", &["cinderling:b"]);
-    let m = post(&mut h, 5.0, 0.0);
-    let beside = post(&mut h, 6.0, 1.0);
-    pin(&mut h, &[m, beside]);
-    cast_run(&mut h, 5.0, 0.0, 1.0);
-    assert!(
-        h.foe_has(m, "burn") && !hurt(&h, beside),
-        "the first only lights"
-    );
-    cast_run(&mut h, 5.0, 0.0, 1.0);
-    assert!(hurt(&h, beside), "the burning foe burst");
 }
 
 #[test]
@@ -259,9 +236,10 @@ fn updraft_hastes_only_while_overheated() {
     let hot = speed(&h);
     assert!(close(hot.0, calm.0 + 0.3), "{calm:?} → {hot:?}");
     assert!(close(hot.1, calm.1 + 0.15), "{calm:?} → {hot:?}");
+    // The Overheat holds until a vent or 30 % life; the bonus goes on with it.
     h.run(5.0);
-    assert!(!overheated(&h));
-    assert!(close(speed(&h).0, calm.0));
+    assert!(overheated(&h));
+    assert!(close(speed(&h).0, hot.0));
 }
 
 #[test]
@@ -278,78 +256,6 @@ fn flashpoint_stuns_where_the_step_lands() {
 
 // ---------------------------------------------------------------------------------------------
 // Vent
-
-#[test]
-fn vent_grows_two_percent_a_point() {
-    let blow = |heat: f32| {
-        let mut h = Hero::new("vent");
-        let m = post(&mut h, 2.0, 0.0);
-        h.set(heat);
-        assert!(h.cast_at(1, 2.0, 0.0));
-        let dealt = total(&blows(&mut h, m, 0.6));
-        assert!(close(h.res(), 0.0), "all of it");
-        dealt
-    };
-    // The same seed rolls the same blow: 100 Heat triples it.
-    let ratio = blow(100.0) / blow(0.0);
-    assert!((ratio - 3.0).abs() < 0.2, "{ratio}");
-}
-
-#[test]
-fn frost_vent_converts_and_freezes_from_eighty() {
-    let freezes = |nodes: &[&str], heat: f32| {
-        let mut h = Hero::with("vent", nodes);
-        let m = post(&mut h, 2.0, 0.0);
-        h.set(heat);
-        cast_run(&mut h, 2.0, 0.0, 0.5);
-        h.foe_has(m, "freeze")
-    };
-    assert!(freezes(&["vent:a"], 80.0));
-    assert!(!freezes(&["vent:a"], 79.0));
-    assert!(!freezes(&[], 100.0), "fire does not freeze");
-
-    let mut h = Hero::with("vent", &["vent:a"]);
-    assert_eq!(element(&h, "vent"), Element::Frost);
-    assert_eq!(element(&Hero::new("vent"), "vent"), Element::Fire);
-    let def = db().skills.get(skill_id("vent").index()).unwrap();
-    let mut buf = [SkillTag::Basic; MAX_CAST_TAGS];
-    let tags = cast_tags(def, Element::Frost, &mut buf);
-    assert!(tags.contains(&SkillTag::Frost) && !tags.contains(&SkillTag::Fire));
-    assert_eq!(tags.len(), def.tags.len());
-
-    // Its hits say frost.
-    let m = post(&mut h, 2.0, 0.0);
-    h.set(10.0);
-    assert!(h.cast_at(1, 2.0, 0.0));
-    let mut seen = Vec::new();
-    for _ in 0..10 {
-        h.run(0.05);
-        seen.extend(
-            h.w.events()
-                .iter()
-                .filter(|e| e.kind == ZoneEventKind::Damage && e.other == m.slot)
-                .map(|e| e.a),
-        );
-    }
-    assert_eq!(seen, [Element::Frost as u32 as f32]);
-}
-
-#[test]
-fn chimney_is_a_column_toward_the_aim() {
-    let mut h = Hero::with("vent", &["vent:b"]);
-    let ahead = post(&mut h, 5.6, 0.0);
-    let far = post(&mut h, 8.0, 0.0);
-    let aside = post(&mut h, 0.0, 3.0);
-    let behind = post(&mut h, -3.0, 0.0);
-    pin(&mut h, &[ahead, far, aside, behind]);
-    h.set(50.0);
-    cast_run(&mut h, 6.0, 0.0, 0.5);
-    let hit: Vec<bool> = [ahead, far, aside, behind]
-        .iter()
-        .map(|&m| hurt(&h, m))
-        .collect();
-    assert_eq!(hit, [true, false, false, false]);
-}
 
 #[test]
 fn vent_ends_an_overheat() {
@@ -498,33 +404,6 @@ fn static_charge_vents_with_each_bolt() {
 // Key passives
 
 #[test]
-fn conflagration_stretches_overheat_and_halves_its_burn() {
-    let run = |key: bool| {
-        let mut h = Hero::new("spark");
-        if key {
-            with_key(&mut h, "conflagration");
-        }
-        overheat(&mut h);
-        h.run(0.1);
-        let fire = h.w.avatars.build[h.i()].totals.more_of(StatId::DmgFire);
-        h.at_full_life();
-        assert!(h.cast_at(1, 4.0, 0.0));
-        let burnt = (h.max_hp() - h.hp()) / h.max_hp();
-        h.run(4.4);
-        (fire, burnt, overheated(&h))
-    };
-    let (fire, burnt, still) = run(false);
-    assert!(
-        close(fire, 1.3) && (burnt - 0.03).abs() < 0.003 && !still,
-        "{fire} {burnt}"
-    );
-    let (fire, burnt, still) = run(true);
-    assert!(close(fire, 1.3 * 1.25), "{fire}");
-    assert!((burnt - 0.015).abs() < 0.003, "{burnt}");
-    assert!(still, "six seconds");
-}
-
-#[test]
 fn permafrost_freezes_on_a_vent_of_forty() {
     let freezes = |heat: f32| {
         // Searing: a Cauterize with a blow of its own, venting all it holds.
@@ -584,7 +463,7 @@ fn rime_lance_and_blizzard_are_gone() {
     }
     let class = db().skills.get(skill_id("vent").index()).unwrap().class;
     let own = db().skills.rows().iter().filter(|s| s.class == class);
-    assert_eq!(own.count(), 20);
+    assert_eq!(own.count(), 21);
     assert!(db().statuses.find("overflow").is_none());
 }
 

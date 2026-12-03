@@ -100,6 +100,13 @@
         }
       },
       {
+        "overheat_hold": {
+          "end_at_hp": 0.3,
+          "burn_step": 0.01,
+          "heal_less": 0.5
+        }
+      },
+      {
         "point_crit": {
           "element": "storm",
           "per_point": 0.0015

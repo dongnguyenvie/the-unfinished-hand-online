@@ -1039,5 +1039,11 @@
   },
   {
     "id": "spendBarrierMax"
+  },
+  {
+    "id": "breakRadius"
+  },
+  {
+    "id": "coefBreak"
   }
 ]
