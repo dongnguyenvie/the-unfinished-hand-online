@@ -2663,6 +2663,20 @@ any way.
 **Strides** (`systems/stride.rs`): a status may pay by the metre walked on foot while it is held, with a free shot or a stack of another
 status. Two such statuses run at once at most. A free shot is no cast: no resource, cooldown or triggers of one. Nothing is sent for it.
 
+**Tethers** (`systems/tether.rs`, P7; parameters in [content/README.md](../../content/README.md), format 45): per avatar up to 5
+lines to foes and one shared line to its own companion, in fixed arrays. A line ends when it is stretched too far, after its time,
+when its drain cannot be paid, and when either end dies, leaves, changes zone, gets up again, or the monster gives up and walks
+home; a line to a player also when `pvp::can_damage` shuts.
+
+- *Hooking:* a monster only when the caster or their party is its target or on its threat table, never an idle one; in range and
+  in clear line. A player only with `players` in the row.
+- *Drag:* a monster farther than the line is long is pulled after the holder, elites at half speed, round walls and never past its
+  leash. Bosses and Stonehide are not moved. A player is only slowed, through the riders.
+- *Share:* a blow (not damage over time or a cloud tick) on the caster or the companion gives its part to the other, after the
+  receiver's defences and past them for the other.
+- *Turn:* `miraged`, and the foe drops its swing and walks to the neighbour it was set on (within 6 m), whoever it fought. As any
+  Miraged monster it harms others only with basic attacks.
+
 **The wire** (`ZONE_WIRE_FINGERPRINT` …0020, no new message):
 
 | What | To whom | Bytes |
@@ -2671,6 +2685,11 @@ status. Two such statuses run at once at most. A free shot is no cast: no resour
 | Mark | every client within 64 m of its start, whoever the owner is: event 50 `Placed` | 22 (28 when it is the tick's only event) when laid or taken up, and again every 2 s while it lies (11 B/s), for who comes near and for a lost frame |
 
 | Running cast | its caster: after the tally in `PURSUIT` | 1 when none runs, 2 while one does (`percent u8 · ticks left u8`). The section is sent when a cast starts whose share or end is new, 15 bytes with the header (`ZONE_WIRE_FINGERPRINT` …0021) |
+
+| Line (P7) | every client within 64 m of its holder: event 51 `Tether` (`ZONE_WIRE_FINGERPRINT` …0023) | 22 when laid or cut, and again every 2 s while it holds (11 B/s a line). Nothing else |
+
+A `Tether` event names both ends, the line's number (0 to 4, 5 the shared one), its rule, the break distance, the skill and the
+ticks left (65535: no end). One not told again for 4 s may be dropped. Nobody predicts a line.
 
 A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
@@ -2715,6 +2734,66 @@ is caught by it but pulled no further.
 
 **The wire:** nothing new, 0 bytes. Rods and cords are `Placed` events (50); a crossbar is two of them in two slots; a rod that moves
 is the same slot told again; relayed jumps, the triangle, links and forks are `Chain` events (`other` none between rods).
+
+### 15.16 Footwork and openings (issue 403)
+
+For the Needle, the Wind-Bow and the Storm-Nib; parameters in
+[content/README.md](../../content/README.md#footwork-and-openings). The server alone decides them:
+
+- Only walked metres feed the `run` rule and a `loadRun` shot. A cast reads stillness when it is made.
+- Openings are one record a monster slot and one an avatar, stamped with ticks; nothing runs per tick for them. Smoke
+  (`veilDur`) and the fork timers are walked once a tick, one fixed record an avatar.
+- A returning missile stays in the missile pool while it waits.
+- **Wire:** bit 3 of the tally's counts byte (§15.14) says an openings block ends the section: `u8` (bit 7 a loaded shot, bits
+  0–3 a count) and a wire id `u16` for each foe the owner could take an opening on, the nearest 8 within 24 m. 0 bytes
+  without either, at most 17.
+
+### 15.17 Companion orders (issue 403)
+
+P8 for the Pack and the Great Beast ([class-branches.md](../content/class-branches.md)), with the upgrade forks of Fan Out and
+Ram. Parameters: [content/README.md](../../content/README.md) (format 46). No shipped row uses them; the tests run on a
+fixture (`order_tests.rs`). Code: `systems/pets/orders.rs`, `rpg/sketch.rs`. One order record and at most one ram an avatar,
+in arrays made with the pool: nothing allocates in the tick.
+
+**Fan out, close in** is a stance of the owner: free (as before), fanned or closed. It ends when its skill leaves the bar, and
+with the owner's death; it is not saved.
+
+- *Fanned:* a companion keeps its foe while none ahead of it in the pool holds it, else takes the nearest foe of the owner
+  within reach that nobody holds, and Taunts it. With fewer foes than companions they double up. Under Guard the reach is 6 m
+  at most. Companion hits generate as the resource rules say.
+- *Closed:* the Pointed foe comes first, companion hits are `closeMore` harder, nothing from a cast, a hit or a companion fills
+  the resource, and it drains. Without enough for a tick they go out again; nor can they be closed in then.
+
+**One life bar** (`sharedLife`): the live companions of the roster stand at one fraction of the sum of their lives. A blow comes
+off the sum once for each companion it reached (three at most; a companion's own Barrier first), heals are spread, and a
+companion sketched anew joins at the fraction. At zero all fall together and nothing draws any of them for the stat's seconds:
+not the Sketch button, a revive or a return from town. Sketch soldiers and guests are no part of it.
+
+**The great beast** (`greatBeast`): the roster is one companion, of a kind whose summon skill has `greatSize`; others are let
+go. With `beastInstead` a blow (not damage over time) that would take the owner's last life, after Barrier and undying, fells
+the beast: the owner loses nothing of it, and nothing draws a companion for that long (`When::PetsGone`).
+
+**Ram:** the companion runs the lane over several ticks, stopping at walls. Monsters are knocked down under the rules of
+knockback (not a boss, a guard, Stonehide or one in a special). A player in the lane takes a companion's hit (`pvp.json`
+`pet`); with `players` in the row the blow is capped and the knock-down goes through `riders::afflict`. Nobody but the caster
+is moved. The chase of a fork does not follow from a death its own choice made, until the caster Points again.
+
+**Sketch button:** skills with `sketchButton` share one bar slot (putting a second one there moves the button). A cast keeps the
+companions whose kind is in the roster, lets the others go, sketches those down or missing, and with none missing re-sketches the
+weakest. A pick counts only with its skill learned, within the kind's cap, the open entries, and for a lent skill within the
+second branch's slots. The roster is `journey.pets.picks`, the wait for a fallen pack `journey.pets.gone_s`.
+
+**The wire** (`ZONE_WIRE_FINGERPRINT` …0024):
+
+| What | To whom | Bytes |
+|---|---|---|
+| Stance | the owner: bits 2-3 of the order byte of the `PETS` owner section | 0 more |
+| Great beast | all: `zflags::GREAT` (the `ELITE` bit, which only monsters set) on the pet entity | 0 more |
+| Roster | the owner: 3 bytes at the end of the progress section of `OwnerGear` (`PET_KEYS` rows, 0xFF none) | 3, when that section is sent |
+| Choosing it | `ProgressAction::SetRoster { roster: [u8; 3] }` | a `Progress` action |
+
+A ram needs nothing: the companion's entity moves with the `DASH` action. A companion down for `gone` shows the time in its
+roster entry as any fallen one.
 
 ---
 

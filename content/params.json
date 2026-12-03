@@ -847,6 +847,39 @@
     "id": "altCd"
   },
   {
+    "id": "closeMore"
+  },
+  {
+    "id": "callIn"
+  },
+  {
+    "id": "sketchButton"
+  },
+  {
+    "id": "greatSize"
+  },
+  {
+    "id": "fanLess"
+  },
+  {
+    "id": "fanFoes"
+  },
+  {
+    "id": "fanRadius"
+  },
+  {
+    "id": "chaseRadius"
+  },
+  {
+    "id": "chaseFree"
+  },
+  {
+    "id": "stopFirst"
+  },
+  {
+    "id": "readySwap"
+  },
+  {
     "id": "kindGen"
   },
   {

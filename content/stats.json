@@ -339,6 +339,15 @@
     "id": "alternateIcd"
   },
   {
+    "id": "sharedLife"
+  },
+  {
+    "id": "greatBeast"
+  },
+  {
+    "id": "beastInstead"
+  },
+  {
     "id": "drySoak"
   }
 ]

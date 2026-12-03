@@ -21,10 +21,16 @@ mod cyborg_tests;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod emberwright_tests;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod footwork_tests;
+#[cfg(test)]
 mod formation_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod glossator_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod order_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod placed_rule_tests;
@@ -57,6 +63,8 @@ pub mod systems;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tamer_tests;
 pub mod terrain;
+#[cfg(test)]
+mod tether_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod treasure_tests;
