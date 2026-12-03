@@ -297,6 +297,11 @@ skill_keys! {
     // P10: Blank Page ally effects (#403).
     word_mend => "wordMend", word_strike => "wordStrike",
     word_cycle => "wordCycle", least_life => "leastLife",
+    deepen_reach => "deepenReach", deepen_more => "deepenMore", deepen_max => "deepenMax",
+    warm_read => "warmRead", mend_per_foe => "mendPerFoe", mend_per_foe_max => "mendPerFoeMax",
+    mend_reach => "mendReach", echo_reach => "echoReach", echo_share => "echoShare",
+    no_write => "noWrite", read_reach => "readReach", read_step => "readStep",
+    word_cleanse => "wordCleanse",
     // The Strider kit (#262).
     always_steady => "alwaysSteady", at_feet => "atFeet",
     consume_marked_poison => "consumeMarkedPoison",
@@ -1390,7 +1395,9 @@ fn cast(
         return false;
     }
     // A reading with nothing written is not cast either.
-    if glyphs::only_reads(def, &params, &k) && !glyphs::has_glyphs(w, a) {
+    if glyphs::only_reads(def, &params, &k)
+        && !glyphs::has_glyphs_in(w, a, params.get(k.read_reach).unwrap_or(0.0))
+    {
         return false;
     }
     if cleanse && params.get(k.least_life).unwrap_or(0.0) <= 0.0 {

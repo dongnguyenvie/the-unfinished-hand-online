@@ -2753,6 +2753,15 @@ fn heal(w: &mut ZoneWorld, ctx: &CastCtx) {
     if ctx.val(k.least_life) > 0.0 && ctx.val(k.cleanse) > 0.0 {
         status::cleanse_avatar(w, target);
     }
+    if ctx.val(k.coef_word) > 0.0 {
+        let t_mv = w.avatars.mv[target];
+        let word = w.skills.avatars[a].last_word;
+        glyphs::write(w, ctx, t_mv.x, t_mv.z, word);
+    }
+    let echo_reach = ctx.val(k.echo_reach);
+    if echo_reach > 0.0 {
+        glyphs::echo_within(w, ctx, echo_reach, ctx.or(k.echo_share, 1.0));
+    }
     // A heal with a blow of its own (Searing).
     let r = ctx.val(k.radius);
     if r > 0.0 && ctx.val(k.coef) != 0.0 {
@@ -2793,6 +2802,15 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     if ctx.val(k.least_life) > 0.0 && ctx.val(k.cleanse) > 0.0 {
         status::cleanse_avatar(w, target);
+    }
+    if ctx.val(k.coef_word) > 0.0 {
+        let t_mv = w.avatars.mv[target];
+        let word = w.skills.avatars[a].last_word;
+        glyphs::write(w, ctx, t_mv.x, t_mv.z, word);
+    }
+    let echo_reach = ctx.val(k.echo_reach);
+    if echo_reach > 0.0 {
+        glyphs::echo_within(w, ctx, echo_reach, ctx.or(k.echo_share, 1.0));
     }
     let allies = ctx.val(k.allies);
     if allies > 0.0 {

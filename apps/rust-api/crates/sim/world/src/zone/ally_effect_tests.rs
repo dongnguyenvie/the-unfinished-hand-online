@@ -334,3 +334,103 @@ fn word_cleanse_cleanses_mended_party_member() {
     h.run(1.0);
     assert!(!h.w.avatars.statuses[ally].has(slow));
 }
+
+#[test]
+fn fork_hooks_deepen_warm_read_echo_layered_and_clean_sheet() {
+    let old = db();
+    let mut fx = old.clone();
+    let find = |key: &str| old.skills.find(key).expect(key);
+    let mut rows = old.skills.rows().to_vec();
+
+    // Deep Groove + Warm Margin on write_word.
+    let mut w = rows[find("write_word")].clone();
+    set(
+        old,
+        &mut w,
+        &[
+            ("deepenReach", 2.0),
+            ("deepenMore", 0.6),
+            ("deepenMax", 2.0),
+            ("warmRead", 0.5),
+            ("wordMend", 1.0),
+            ("cooldown", 0.0),
+            ("glyphs", 8.0),
+        ],
+    );
+    rows[find("write_word")] = w;
+
+    // Layered Text on palimpsest: noWrite + speak + reads 3 + readReach 10 + readStep -0.2 + wordCleanse 1.
+    let mut p = rows[find("palimpsest")].clone();
+    set(
+        old,
+        &mut p,
+        &[
+            ("noWrite", 1.0),
+            ("speak", 1.0),
+            ("reads", 3.0),
+            ("readReach", 10.0),
+            ("readStep", -0.2),
+            ("wordCleanse", 1.0),
+            ("cooldown", 0.0),
+        ],
+    );
+    rows[find("palimpsest")] = p;
+
+    // Echo on stet.
+    let mut s = rows[find("stet")].clone();
+    set(old, &mut s, &[("echoReach", 6.0), ("echoShare", 0.5)]);
+    rows[find("stet")] = s;
+
+    fx.skills = Table::new(rows);
+    let fx: &'static ContentDb = Box::leak(Box::new(fx));
+
+    let mut h = blank_hero(fx, &["write_word", "palimpsest", "stet"]);
+    h.w.set_party(h.slot(), 12);
+    let ally = spawn_avatar(&mut h, 12, 2.0, 0.0, 0.3);
+    h.w.avatars.build[ally].derived.life_regen = 0.0;
+
+    // Warm Margin reads immediately on write while keeping the glyph on the page.
+    let before = h.w.avatars.life[ally].hp;
+    h.cast_at(1, 2.0, 0.0);
+    h.run(0.6);
+    assert_eq!(h.w.skills().glyphs().len(), 1);
+    assert!(
+        h.w.avatars.life[ally].hp > before,
+        "warmRead mends on write"
+    );
+
+    // Deep Groove deepens in place instead of adding a second glyph.
+    h.cast_at(1, 2.5, 0.0);
+    h.run(0.6);
+    assert_eq!(h.w.skills().glyphs().len(), 1, "deepened in place");
+    assert_eq!(h.w.skills().glyphs()[0].deepened, 1);
+
+    // Echo fires Words within 6 m without consuming them.
+    let foe = h.foe(2.0, 0.0);
+    let fi = usize::from(foe.slot);
+    h.w.monsters.life[fi].max_hp = 1.0e6;
+    h.w.monsters.life[fi].hp = 1.0e6;
+    assert!(h.cast_at(3, 0.0, 0.0));
+    h.run(0.4);
+    assert_eq!(h.w.skills().glyphs().len(), 1, "echo keeps glyph");
+    assert!(h.w.monsters.life[fi].hp < 1.0e6, "echo struck foe");
+
+    // Clean Sheet removes 1 harmful effect per Word, up to 2 per reading.
+    let burn = status_id("burn");
+    let bleed = status_id("bleed");
+    let poison = status_id("poison");
+    status::apply_avatar(&mut h.w, ally, burn, 10.0, 1.0, 1);
+    status::apply_avatar(&mut h.w, ally, bleed, 10.0, 1.0, 1);
+    status::apply_avatar(&mut h.w, ally, poison, 10.0, 1.0, 1);
+    h.cast_at(2, 0.0, 0.0);
+    h.run(2.0);
+    let left = [burn, bleed, poison]
+        .iter()
+        .filter(|&&id| h.w.avatars.statuses[ally].has(id))
+        .count();
+    assert_eq!(left, 1, "2 of 3 harmful effects cleansed in one reading");
+    assert_eq!(h.w.skills().glyphs().len(), 0, "palimpsest consumed glyph");
+
+    // Layered Text cannot be cast with no Word in reach.
+    assert!(!h.cast_at(2, 0.0, 0.0));
+}
