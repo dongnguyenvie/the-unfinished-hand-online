@@ -379,6 +379,61 @@ body.contrast .chat-bubble::after {
   stroke-dasharray: 4 3;
 }
 
+/* The corrections written on the player (gloss-ui.tsx): under the Debt, the same frame in bright red. */
+#marks {
+  display: grid;
+  gap: 2px;
+  justify-self: start;
+  width: fit-content;
+  padding: 4px 12px 5px 8px;
+  border-color: var(--red-ink);
+  pointer-events: none;
+}
+#marks > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.1;
+}
+#marks svg {
+  height: 18px;
+  width: auto;
+}
+#marks .disc {
+  stroke: var(--red-ink);
+  stroke-width: 1.4;
+}
+#marks .held .disc {
+  fill: var(--red-ink);
+}
+#marks .held path {
+  fill: none;
+  stroke: #f1ebdc;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+#marks .missing .disc {
+  fill: none;
+  stroke: #8a847c;
+  stroke-dasharray: 3 2;
+}
+#marks .missing path {
+  fill: none;
+  stroke: #8a847c;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 2 2;
+  opacity: 0.6;
+}
+#marks span {
+  color: var(--red-ink);
+  font-size: 15px;
+}
+#marks .fading {
+  opacity: 0.75;
+}
+
 /* The party frame (social-ui.tsx PartyFrame, client.md §11.1): on screen whenever the hero is in a party, a party of
    one too. A header (the count, a leader star, an invite badge, the ⋯ of the player's own actions), a row per other
    member, and the hint with Invite while alone. */
@@ -3946,6 +4001,27 @@ body.touch #debts span {
 }
 body.touch #debts .fading b {
   border-bottom: 2px dashed var(--red-ink);
+}
+body.touch #marks {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 58px;
+  max-width: 118px;
+  padding: 2px 8px 3px 6px;
+}
+body.touch #marks > div {
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+body.touch #marks svg {
+  height: 14px;
+}
+body.touch #marks span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
 }
 /* Party and pet frames: under the menu row, the tracker after them. */
 body.touch #party,

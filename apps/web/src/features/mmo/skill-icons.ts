@@ -20,7 +20,6 @@ const ELEMENTS = [
 ] as const;
 
 const OWN: Record<string, (c: string) => string> = {
-  ...GLOSS_ICONS,
   // Warden
   brandblade: (c) =>
     `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
@@ -161,6 +160,8 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M8 5h24v30H8z" fill="${PAPER}"/><circle cx="14" cy="14" r="3" fill="${c}"/><circle cx="26" cy="14" r="3" fill="${c}"/><circle cx="20" cy="23" r="3.6" fill="${c}"/><path d="M14 17v10M26 17v10M20 27v6" stroke-width="1.8"/><path d="M4 38l32-34" stroke="${RED}" stroke-width="2.2" stroke-dasharray="6 3"/>`,
   redpen: (c) =>
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
+  // The Glossator's branches; a key that is one of those above is theirs.
+  ...GLOSS_ICONS,
 };
 
 /** The one Sketch button (companion orders): a pencil drawing a paw. */

@@ -138,7 +138,7 @@ export function classFx({ cls, title, requires, filler, steps }) {
             name,
             screen: SCREEN,
             query: `${MESH === undefined ? '' : `&meshfigs=${MESH}`}${PHONE ? '&touch=1' : ''}`,
-            heroClass: cls,
+            cls,
           });
           await c.debug.op(h.id, 'setLevel', { level: 60 });
           await h.waitFor('s.hud.level === 60', 15_000);

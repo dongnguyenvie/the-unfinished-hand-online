@@ -633,14 +633,14 @@ const nibWind: Phase = {
     more(upright('strike', 'self', 0.06, UNTIL_RELEASE, 1.1, ASH), { side, tall: 5, rot: side * 3 }),
   ),
 };
-const nibArcs = (size: number, life: number): Stamp[] => [
-  flat('slash', 'self', size, life, ASH),
-  more(flat('slash', 'self', size, life, ASH), { t: 70, turn: 70 * DEG }),
+// Two slashes, the Red-Pen's cut sign: red ink on the blade's stroke.
+const nibArcs = (size: number, life: number, color: Vec3 = ASH): Stamp[] => [
+  flat('slash', 'self', size, life, color),
+  more(flat('slash', 'self', size, life, color), { t: 70, turn: 70 * DEG }),
 ];
 const nibHit: Phase = { stamps: [upright('strike', 'self', 0.08, 0.4, 1.1, ASH)] };
 const redBead: Phase = { stamps: [upright('mote', 'self', 0.12, UNTIL_RELEASE, 1.3, RED)] };
 const redStreak = more(upright('streak', 'self', 0.18, 0, 1, RED), { fly: true });
-const redBurst = upright('burst', 'aim', 0.6, 0.18, 1, RED);
 const penWind: Phase = { stamps: [more(worn('strike', 0.6, UNTIL_RELEASE, 1.6, INDIGO), { tall: 0.2 })] };
 const struckLine = line('strike', 9, 0.35, 0.7, INDIGO);
 /** The Blot a finisher with 80 ink leaves: the sim's own blast, a moment after the strike. */
@@ -1488,17 +1488,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     release: { stamps: [bead] },
     impact: { stamps: [more(blotted(0.7, 2), { alpha: 0.6 })], scatter: drops(3, INDIGO) },
   },
-  nibstroke: { wind: nibWind, release: { stamps: nibArcs(1.7, 0.2) }, onHit: nibHit },
+  nibstroke: { wind: nibWind, release: { stamps: nibArcs(1.7, 0.2, RED) }, onHit: nibHit },
   'nibstroke:a': {
     wind: nibWind,
-    release: { stamps: nibArcs(1.7, 0.2) },
+    release: { stamps: nibArcs(1.7, 0.2, RED) },
     onHit: { stamps: [upright('asterisk', 'self', 0.3, 0.5, 1.1, RED)] },
   },
-  'nibstroke:b': { wind: nibWind, release: { stamps: nibArcs(2.6, 0.24) }, onHit: nibHit },
+  'nibstroke:b': { wind: nibWind, release: { stamps: nibArcs(2.6, 0.24, RED) }, onHit: nibHit },
   rubric: {
     wind: redBead,
     release: { stamps: [redStreak] },
-    impact: { stamps: [redBurst] },
+    // The red drop, where it lands.
+    impact: { stamps: [blotted(0.6, 0.6, RED)], scatter: drops(3, RED) },
     onHit: { stamps: [], scatter: scatter('spark', 'self', 3, FLAME, 0.3, 1.8, 1.4, 3, 0.1, 0.3) },
   },
   // Red Spill.
@@ -1537,6 +1538,12 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   circle: circled([circleRing]),
   // Ring Twice: the second ring is at the fork's radius.
   'circle:a': circled([circleRing, more(held(flat('loop', 'aim', 5, 9, RED)), { t: 150 })]),
+  // Hand It Back: a red stroke along the dash, and the stamp where it ends.
+  hand_back: {
+    wind: { stamps: [line('dots', 7, 0.1, UNTIL_RELEASE, RED)] },
+    release: { stamps: [line('strike', 7, 0.2, 0.6, RED)] },
+    impact: { stamps: [flat('burst', 'aim', 0.6, 0.2, RED)] },
+  },
   redline: {
     wind: { stamps: [upright('caret', 'aim', 0.2, UNTIL_RELEASE, 2.2, RED)] },
     release: { stamps: [flat('underline', 'aim', 0.8, 0.5, RED)] },
