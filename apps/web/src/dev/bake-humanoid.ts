@@ -55,6 +55,7 @@ function maskTerms(src: string): string {
 }
 
 const PRELUDE = (): string => `
+#define BAKE_FIELD 1
 #include <common>
 #include <frame>
 #include <pencil>
