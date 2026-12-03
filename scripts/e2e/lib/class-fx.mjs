@@ -51,6 +51,8 @@ function stage(c, cls) {
       await who.dbg((d, [s, id]) => d.stores().economy.setBar(s, id), [slot, k.row(key)]);
       await sleep(220);
     },
+    /** Whether a hero that targets walks up and attacks, as after a click. A class that fights from afar turns it off. */
+    pursue: true,
     /** Casts of slot `slot` until the resource is at `least`; the own hero's go at the nearest monster. */
     async fill(least, who = k.p, slot = 0) {
       for (let i = 0; i < 16 && (await who.snap()).hud.mana < least; i++) {
@@ -59,7 +61,7 @@ function stage(c, cls) {
           const here = await who.probe();
           const far = (e) => (e.x - here.x) ** 2 + (e.z - here.z) ** 2;
           const near = here.mobs.filter((e) => e.kind === 'monster' && far(e) < 64).sort((a, b) => far(a) - far(b))[0];
-          if (near) await who.target(near.slot);
+          if (near) await who.target(near.slot, k.pursue);
         }
         await who.cast(slot);
         await sleep(620);

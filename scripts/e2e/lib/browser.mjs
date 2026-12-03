@@ -112,7 +112,7 @@ export class Player {
   /** `expr` uses `s`, the snapshot; resolves with it. */
   waitFor = (expr, timeoutMs = 10_000) => this.dbg((d, a) => d.waitFor(a.expr, a.t), { expr, t: timeoutMs });
   moveTo = (x, z) => this.dbg((d, a) => d.moveTo(a.x, a.z), { x, z });
-  target = (who) => this.dbg((d, w) => d.target(w), who);
+  target = (who, pursue = true) => this.dbg((d, [w, go]) => d.target(w, go), [who, pursue]);
   cast = (skill) => this.dbg((d, s) => d.cast(s), skill);
   talk = (npc) => this.dbg((d, n) => d.talk(n), npc);
   choose = (o) => this.dbg((d, x) => d.choose(x), o);

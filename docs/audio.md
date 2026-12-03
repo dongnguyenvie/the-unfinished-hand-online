@@ -196,6 +196,12 @@ reference's own sounds.
 The Warden's branches have a material each (`branch-sounds.ts`): a nib and paper for the Ledger, fire for the Oath, wood and
 chalk for the Wall. [skill-effects.md §4.9](content/skill-effects.md) has what is drawn with them.
 
+So have the Emberwright's (`kiln-sounds.ts`, `frost-sounds.ts`, `nib-sounds.ts`): a furnace and fired clay for the Kiln,
+chalk, thin ice and high chimes for Frost-Ink, iron ticks and a crack of lightning for the Storm-Nib. Each file has the cues
+(`kiln:*`, `frost:*`, `nib:*`) the drawing asks for and the cast sounds it replaces. What matters to timing has a cue of its
+own: the heartbeat near the Kiln's floor, the Temper's ready chime, an enemy's Ruled Bolt. [skill-effects.md
+§4.10](content/skill-effects.md) has what is drawn with them.
+
 The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
 build that changes a cost can be off by that much.
 

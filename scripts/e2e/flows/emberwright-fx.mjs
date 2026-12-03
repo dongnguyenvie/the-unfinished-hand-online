@@ -20,6 +20,26 @@ export default classFx({
   build: 'emberwright-storm',
   async steps(k) {
     const { c, p, at, row, params, node, build, bar, fill, ready, cast, next, mob, film, hero } = k;
+    // The pictures are of what is cast: a target that walked up and attacked would cast over it.
+    k.pursue = false;
+    const aim = (m) => p.target(m.slot, false);
+    /**
+     * The target and the cast in one call: a hero with a target in reach attacks on its own, and a cast pressed during
+     * that attack can be lost.
+     */
+    const shoot = (m, slot, who = p) =>
+      who.dbg(
+        (d, [foe, s]) => {
+          d.target(foe, false);
+          d.cast(s);
+        },
+        [m.slot, slot],
+      );
+    /**
+     * A foe that stands and does no harm. It is of the normal rank (no rank ring in the pictures) at a high level, to
+     * last; put it nearer than 2.2 m or farther than 6.5 m, or it leaps at the hero.
+     */
+    const dummy = (dx, dz) => mob(dx, dz, { monster: 'bad_dummy', rank: 0, level: 255 });
     /** Nodes a preset leaves out, learned with the points of ten more levels, then seated. */
     const also = async (keys, slots, who = p) => {
       await c.debug.op(who.id, 'setLevel', { level: 70 });
@@ -81,13 +101,13 @@ export default classFx({
     });
 
     await c.step('Ruled Bolt: standing still, its long wind-up and the beam', async () => {
+      await storm();
       await next();
-      const m = await mob(9, 0, { rank: 2 });
-      await p.target(m.slot);
+      const m = await dummy(7, 0);
       await ready();
       await sleep(1300);
       const a = await film('bolt-ready', [100], () => sleep(50));
-      const b = await film('bolt', [150, 500, 900, 1150, 1260, 1400], () => cast(3));
+      const b = await film('bolt', [150, 500, 900, 1150, 1260, 1340, 1500], () => shoot(m, 3));
       return `${a}, ${b}`;
     });
 
@@ -108,12 +128,11 @@ export default classFx({
         await cast(1);
         await sleep(500);
         await to(at.x, at.z);
-        const m = await mob(11, 0, { rank: 2 });
-        await p.target(m.slot);
+        const m = await dummy(7, 0);
         await ready();
         await sleep(1300);
         out.push(
-          await film(`bolt-${name}`, fork === 2 ? [500, 1500, 1850, 2000] : [800, 1200, 1350, 1500], () => cast(3)),
+          await film(`bolt-${name}`, fork === 2 ? [500, 1500, 1850, 2000] : [800, 1200, 1350, 1500], () => shoot(m, 3)),
         );
       }
       return out.join(', ');
@@ -135,16 +154,17 @@ export default classFx({
     });
 
     await c.step('Living Storm: the triangle armed, and struck at full Heat', async () => {
-      await next();
+      // Open ground: a tree on another field hid the triangle.
+      await k.go(-96, -124);
       await nibs(8);
-      const m = await mob(5, 0, { rank: 2 });
-      await p.target(m.slot);
+      const m = await dummy(1.9, 0);
+      await aim(m);
       await fill(80);
       const a = await film('triangle-armed', [200], () => sleep(50));
       const files = [];
       for (let i = 0; i < 6; i++) {
         await ready();
-        await p.target(m.slot);
+        await aim(m);
         files.push(await film(`triangle-strike-${i}`, [250, 450], () => cast(0)));
         if ((await p.snap()).hud.mana < 70) break;
       }
@@ -182,22 +202,24 @@ export default classFx({
 
     await c.step('Frost-Ink: the Temper counted, ready, the Freeze and its lockout', async () => {
       await frost();
-      await next();
-      const m = await mob(5, 0, { rank: 2 });
-      await mob(5.8, 1.4, { rank: 2 });
-      await p.target(m.slot);
+      // No foe yet: a hero with a target attacks on its own, and its basic attack changes the element too.
+      await k.go(-36, -130);
       await now(0);
+      // Past the 4 s in which the changes count: the next cast starts a count of its own.
+      await sleep(4500);
+      await now(1);
       const a = await film('temper-0', [100], () => sleep(50));
-      await now(1);
+      await now(0);
       const b = await film('temper-1', [100], () => sleep(50));
-      await now(0);
-      const d = await film('temper-ready', [100, 500], () => sleep(50));
+      const m = await dummy(7, 0);
       await ready();
-      const e = await film('temper-freeze', [250, 500, 800, 1300], () => cast(1));
+      // The second change, and the hero's own basic attack after it makes the third.
+      const d = await film('temper-freeze', [250, 800, 1300, 1700], () => shoot(m, 1));
       await now(0);
       await now(1);
-      const f = await film('temper-held', [100], () => sleep(50));
-      return [a, b, d, e, f].join(', ');
+      await now(0, 100);
+      const e = await film('temper-held', [100, 600], () => sleep(50));
+      return [a, b, d, e].join(', ');
     });
 
     await c.step('Frost Rule: the cold line crossed; Snap Frost and Crossbar', async () => {
@@ -209,11 +231,11 @@ export default classFx({
       ]) {
         await frost(fork);
         await next();
-        const m = await mob(9, 0, { rank: 2 });
-        await mob(9.5, 1.5, { rank: 2 });
-        await p.target(m.slot);
+        // The line is laid at the foe: near enough to stand clear of the screen's right-hand plates.
+        const m = await mob(5, 0);
+        await mob(5, 1.4);
         await ready();
-        out.push(await film(name, [250, 700, 1200, 1900, 2800, 4000], () => cast(2)));
+        out.push(await film(name, [250, 700, 1200, 1900, 2800, 4000], () => shoot(m, 2)));
       }
       return out.join(', ');
     });
@@ -221,27 +243,26 @@ export default classFx({
     await c.step('Hammer-Tap on a foe, a chilled one and a frozen one', async () => {
       await frost();
       await next();
-      const m = await mob(2.4, 0, { rank: 2 });
-      await p.target(m.slot);
+      const m = await dummy(2, 0);
       await ready();
-      const a = await film('hammer', [120, 250, 400, 600], () => cast(3));
+      const a = await film('hammer', [120, 250, 400, 600], () => shoot(m, 3));
       await now(1, 900);
       await ready();
       const b = await film('hammer-chilled', [200, 350, 550], () => cast(3));
-      await now(0);
-      await now(1);
-      await now(0);
-      await now(1, 600);
+      // A fresh one, and Deep Freeze on it: the first has taken its share.
+      const other = await dummy(1.6, 1);
+      await aim(other);
+      await now(5, 700);
       await ready();
-      const d = await film('hammer-frozen', [200, 350, 550], () => cast(3));
+      const d = await film('hammer-frozen', [200, 350, 550], () => shoot(other, 3));
       return [a, b, d].join(', ');
     });
 
     await c.step('Frost-Ink: vented Heat that waits for another element', async () => {
       await frost();
       await next();
-      const m = await mob(6, 0, { rank: 2 });
-      await p.target(m.slot);
+      const m = await dummy(7, 0);
+      await aim(m);
       await fill(45);
       await ready();
       const a = await film('vent-waits', [200, 700], () => cast(1));
@@ -261,9 +282,11 @@ export default classFx({
       await cast(2);
       await sleep(500);
       const b = await film('glaze-hot', [200], () => sleep(50));
+      // Foes that pick a fight by themselves (a sproutling waits to be hit), there before the shell goes on.
       await c.debug.op(p.id, 'god', { on: false });
-      for (let i = 0; i < 4; i++) await mob(2, i - 1.5, { level: 70, rank: 2 });
-      const d = await film('glaze-breaks', [700, 1100, 1500, 1900, 2400, 3000], () => sleep(50));
+      for (let i = 0; i < 4; i++) await mob(2, i - 1.5, { monster: 'inkblot', level: 110, rank: 0 });
+      await ready();
+      const d = await film('glaze-breaks', [600, 1200, 1800, 2400, 3000, 3600, 4200, 4800, 5400], () => cast(2));
       await c.debug.op(p.id, 'heal');
       await c.debug.op(p.id, 'god', { on: true });
       return [a, b, d].join(', ');
@@ -272,16 +295,17 @@ export default classFx({
     await c.step('The Kiln: the door shut, casts burning, life near the floor, and the Vent', async () => {
       await build('emberwright-kiln');
       await next();
-      const m = await mob(5, 0, { rank: 3, level: 70 });
-      await p.target(m.slot);
+      const m = await dummy(7, 0);
+      await aim(m);
       await c.debug.op(p.id, 'god', { on: false });
       await c.debug.op(p.id, 'heal');
-      await fill(100);
+      // Full Heat: the door shuts.
+      await fill(110);
       const a = await film('door-shut', [100, 600], () => sleep(50));
       const files = [a];
       for (let i = 1; i <= 9; i++) {
         await ready();
-        await p.target(m.slot);
+        await aim(m);
         if (i === 3 || i === 6) files.push(await film(`burning-${i}`, [200, 500], () => cast(0)));
         else await cast(0);
         await sleep(600);
@@ -355,6 +379,12 @@ export default classFx({
         await build(preset, q);
         await q.openPanel('skills');
         await sleep(600);
+        // Down to the branches' own skills.
+        await q.page.locator('[data-testid=panel-skills]').evaluate((panel) => {
+          for (const el of [panel, ...panel.querySelectorAll('*')])
+            if (el.scrollHeight > el.clientHeight + 4) el.scrollTop = el.scrollHeight;
+        });
+        await sleep(300);
         await shot(q, `skills-${preset}`);
         await q.openPanel(false);
         await sleep(300);

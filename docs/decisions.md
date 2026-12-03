@@ -1,5 +1,18 @@
 # Decisions
 
+## Class branches, the Emberwright as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the Storm-Nib
+([skill-effects.md §4.10](content/skill-effects.md)).
+
+- **The resource switches go to their owner** (6 bytes in `PURSUIT`, [mmo.md §15.14](specs/mmo.md)) instead of a client copy of
+  the rules: a count kept from casts alone drifts on a beat across a Frost Rule, on an interrupted cast and on a reconnect.
+- **The branch's burn, floor and vent numbers reach the web** through the content generator (`BRANCHES[].resource`), so the plate
+  never repeats them by hand.
+- **What no event tells is read from the picture, and may miss:** a foe crossing a Frost Rule (it deals no damage), the Chill or
+  Freeze Hammer-Tap eats, and a charge cut short (the caster's pose). Another player's Overheat and Temper are not shown.
+- **One glyph file** (`ember-glyphs.ts`) for all three branches, so it moves in one piece if the effect program groups its shapes.
+
 ## Class branches, the Glossator (2026-12-04)
 
 Part of issue 403: Sketch-Guard, Red-Pen and Blank Page ([class-branches.md](content/class-branches.md), "The Glossator as

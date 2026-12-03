@@ -845,6 +845,57 @@ The icons follow the same rule.
   allocated per frame. The HUD list is a new array only when a number in it changes.
 - `pnpm e2e warden-fx` plays all of it on the real server and films it.
 
+### 4.10 The Emberwright's branches
+
+`apps/web/src/features/mmo/ember-fx.ts` (`EmberFx`) draws what lasts or has to be read, from the owner message's resource switches
+([mmo.md](../specs/mmo.md) §15.14), event 50 `Placed`, casts, blasts, chains and blows. It keys on content (the params of a row, the keys of
+the six new skills), and has one part per branch (`nib-*.ts`, `frost-*.ts`, `kiln-*.ts`) over a shared kit (`ember-kit.ts`) and a pool of
+marks (`ember-marks.ts`). All the shapes are in `ember-glyphs.ts` and part of the one effect program. Nibs and cold lines are event 50 as
+the Warden's fire lines are; the Emberwright takes the ones its own skills laid, so they are no longer drawn as fire.
+
+**Each branch has a shape and one colour family:** the Storm-Nib iron pen nibs and violet lightning, Frost-Ink pale blue chalk and thin
+ice, the Kiln orange and terracotta clay with cracked glaze. The icons follow the same rule.
+
+**The plate** (`#ember`, under the own frame; `ember-ui.tsx`) has the words and numbers: the Kiln's shut door (casts burned, what the next
+one takes, what a Vent now adds, the life the door gives at), the Temper's count and its window, vented Heat that waits, and the nibs (time
+left, joined or too far, Ruled Bolt's standing bonus, the triangle). It is written when a visible value changes, never in a frame. A slot
+glows when it has something ready, carries a number (hot casts on Vent) or is dimmed (Back to the Nib with no nib in reach).
+
+| Storm-Nib | Drawn as | Heard |
+| --- | --- | --- |
+| A nib | `nibpin` driven into the ground over `nibfoot`, a ring that drains with its 14 s | a stab and a metal tick |
+| A joined pair (12 m) | `nibwire` between them, crackling as the second goes down; too far apart: two broken stubs | a crackle |
+| Ruled Bolt's charge | `nibrule`, a ruled strip 16 m long drawn along the ground as the charge runs, double edged for Overcharge. An enemy's is a red lane of crosses. Gone when the caster evades, dies or drops the cast | a rising rule; a warning for an enemy's |
+| The beam, Forked Tip | `nibbeam`, thin and hard (wider for Overcharge); the fork a dimmer wire to the other nib | a crack; a deeper boom for Overcharge |
+| Back to the Nib | sparks along the lunge; the nib flies after (`nibfly`) with Pull-Back | a hiss, a drag or a swap |
+| Living Storm | the triangle's sides armed, hot with a chime from 80 % Heat; the strike runs along them | a chime, then the strike |
+| Static Margin, Chain Lightning, Squall | their zone goes to the nib it stays on; the nibs they use flash | |
+
+| Frost-Ink | Drawn as | Heard |
+| --- | --- | --- |
+| Frost Rule, Rime Beam's line | `frostline`, a ruled chalk line with a rim that wears away with its time; a zigzag for Snap Frost, two hairlines for Crossbar | a chalk stroke |
+| A foe crosses | a chime and a spark where it crossed. No event tells it: the client watches the foes in view against each line | a high chime; a lower one when the foe is caught |
+| Snap Frost | `frostcrack`, the ice crack where the line was | a crack |
+| The Temper | `frostpips`, chalk rings at the feet, filled with each change; rays when the next change freezes; a red cross when a change would be lost to the lockout | a tick, a chime when ready |
+| The Freeze | a crystal bloom and `frostshell` round what it caught | a chord |
+| Hammer-Tap | `frosthammer` sweeping `frostsweep`; splinters for a Chill eaten, a brighter burst for a Freeze. No event tells it: the foe's statuses just before the blow do | a ring; a brittle shatter |
+
+| Kiln | Drawn as | Heard |
+| --- | --- | --- |
+| The door shuts | `kilnshut` slams over the hero; `kilnring` stays at the feet, a brick for each cast that burned, the life above the 30 % floor inside it | a heavy door; a brick for each cast |
+| Near the floor | the ring beats red; the Vent slot glows | a heartbeat that quickens |
+| Vent | a burst and a column of bricks (`kilnchimney`, `kilnbrick`) as tall as the casts | a roar scaled by the casts |
+| The floor gives | grey crumble | a dull fall |
+| Crackle Glaze | `kilnshell`, a crackled shell that shows its time and its cracks; others' fainter | a low hum with Heat |
+| It breaks | `kilnburst` and `kilnshard` to the burst's radius; an enemy's with a red reach (`kilnreach`) | a ceramic crack; a warning for an enemy's |
+
+- **Others** are drawn fainter and in fewer numbers; an enemy (as in §4.9) in red, with crosses where the shape has room.
+- **Kept:** 64 marks (the farthest that is not the hero's goes first), 8 charges, 16 shells; drawn to 40 to 56 m; strangers' marks are
+  thinned beyond 20 to 24 in view, 8 to 10 at Graphics Low. All records are made once.
+- **Not told to the client**, so not drawn: another player's Overheat and Temper. A stranger's broken Crackle Glaze without a burst stays
+  until its time is over. A foe crossing a line and a status eaten by the hammer are the client's reading and can miss.
+- `pnpm e2e emberwright-fx` plays it on the real server and films it.
+
 ## 5. Resource on screen
 
 From the last column of [classes.md](classes.md) §9. These are held quads, put every frame, only for the **own

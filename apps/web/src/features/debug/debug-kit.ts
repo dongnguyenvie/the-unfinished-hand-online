@@ -115,8 +115,9 @@ export interface DebugApi {
   moveTo(x: number, z: number): boolean;
   /** Where a world point (`y`, default 1, above the ground) is on the page in client pixels, -1 off screen: a flow taps there. */
   screenAt(x: number, z: number, y?: number): { sx: number; sy: number };
-  /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. */
-  target(who: number | string): DebugEntity | null;
+  /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. As a click does it
+   * walks up and attacks, unless `pursue` is false. */
+  target(who: number | string, pursue?: boolean): DebugEntity | null;
   /** Presses a hotbar slot (0..7), or the slot whose title contains the text. */
   cast(skill: number | string): boolean;
   /** Clicks an NPC by wire slot or by (part of) its name. */
@@ -460,9 +461,9 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       h.moveTo(x, z);
       return true;
     },
-    target: (who) => {
+    target: (who, pursue = true) => {
       const e = find(who, who === 'nearest' ? ['monster'] : undefined);
-      if (!e || !hooks()?.target(e.slot, true)) return null;
+      if (!e || !hooks()?.target(e.slot, pursue)) return null;
       return e;
     },
     cast: (skill) => {

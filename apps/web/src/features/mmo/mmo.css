@@ -4077,13 +4077,21 @@ body.touch #debts {
   max-width: 118px;
   padding: 2px 8px 3px 6px;
 }
+/* As narrow as the Debt's: the target frame stands at the middle of a phone's top edge. */
 body.touch #ember {
   position: absolute;
   left: calc(196px + var(--sl));
   top: 8px;
-  max-width: 150px;
+  max-width: 118px;
   gap: 1px;
   padding: 2px 8px 3px 6px;
+}
+body.touch #ember .pair {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+body.touch #ember .nib {
+  width: 30px;
 }
 body.touch #ember h4 {
   display: none;
@@ -4095,7 +4103,7 @@ body.touch #ember .element {
 }
 /* An Emberwright who also owes: the Debt under the own plate. */
 body.touch #ember ~ #debts {
-  top: 84px;
+  top: 124px;
 }
 /* The strokes stand over the writer's head; here the number and the name have the room. */
 body.touch #debts svg {

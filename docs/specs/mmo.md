@@ -2713,6 +2713,14 @@ A `Placed` event has both ends, the skill, the owner's mark number, the element,
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
 event, and a row may name a status that holds with it.
 
+**Resource switches on the wire** (`ZONE_WIRE_FINGERPRINT` …0027). The owner of an Overheat that holds, of an element count or of
+vented points is told them, after the running cast in `PURSUIT`: bit 7 of the running cast's percent byte (a share is at most 100)
+says a 6-byte block follows: `hot casts u8 · count | target << 4 · beat element | vent element << 4 (each 0 none, else the element's
+number and 1) · window ticks left u8 · freeze lockout ticks left u8 · vented points u8`. Hot casts is 0 without a held Overheat, else
+the casts that burned in it and 1. Without any of them: 0 bytes. The section is sent when one of them changes or a timer's end moves.
+`OWNER_STATE_MAX` 696. The page gets it as four owner words (`ZONE_OWNER.SWITCHES`); nobody predicts it, and other players are not
+told.
+
 ### 15.15 Rods, cords, what is laid again, waiting doses and the bursting Barrier (issue 403)
 
 The rest of P4 and P6 ([class-branches.md](../content/class-branches.md)), for the Frost-Ink, Storm-Nib, Kiln and Bramble, with the
