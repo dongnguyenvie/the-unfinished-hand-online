@@ -57,8 +57,8 @@ pub use owner::{
     BAR_SLOTS, NEMESIS_AWAY, NO_DUEL, NO_MODE, NO_NEMESIS, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT,
     NO_SKILL, OWNER_STATUSES, OwnerCompanion, OwnerEndgame, OwnerFlood, OwnerNemesis,
     OwnerOpenings, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState,
-    OwnerStatus, OwnerSwitches, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags, owner_sections, pet_bits,
-    rift_state,
+    OwnerStatus, OwnerSwitches, OwnerTallies, OwnerTally, TALLIES_ON, companion_flags,
+    owner_sections, pet_bits, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{EXTRAP_MAX_S, ZReplica, ZView};
