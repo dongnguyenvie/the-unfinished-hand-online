@@ -4,7 +4,13 @@
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
 import type { NetFaultOp } from '@repo/engine';
-import type { MeshFiguresInfo, MeshWorldState, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type {
+  MeshFiguresInfo,
+  MeshWorldState,
+  PencilGraphics,
+  PencilView,
+  RenderProfile,
+} from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { gameAudio, scapeName } from '../../shared/audio';

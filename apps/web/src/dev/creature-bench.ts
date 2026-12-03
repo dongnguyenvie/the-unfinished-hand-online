@@ -428,7 +428,11 @@ async function cost(view: any, ids: string[], _crowd: unknown, sync: () => void)
     renderer: info ? view.renderer.gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '',
     graphics,
     phone: params.get('phone') === '1',
-    size: { canvas: [r.size.width, r.size.height], inner: [t.scene.width, t.scene.height], ent: [t.ent.width, t.ent.height] },
+    size: {
+      canvas: [r.size.width, r.size.height],
+      inner: [t.scene.width, t.scene.height],
+      ent: [t.ent.width, t.ent.height],
+    },
     rounds,
     summary: out,
   };
@@ -518,7 +522,16 @@ async function meshOnly(view: any, sync: () => void): Promise<unknown> {
   hero.y = view.world.surface(hero.x, hero.z);
   view.fill(hero.x, hero.z);
   view.snap(hero.x, hero.y, hero.z);
-  const s: any = { entities: [hero, e], player: hero, target: null, hour: 12, time: 0, hurt: 0, fade: 1, paused: false };
+  const s: any = {
+    entities: [hero, e],
+    player: hero,
+    target: null,
+    hour: 12,
+    time: 0,
+    hurt: 0,
+    fade: 1,
+    paused: false,
+  };
   const gl = view.renderer.gl as WebGL2RenderingContext;
   // Drawn and read in one task: the canvas is cleared once the frame is shown.
   const grab = (): string => {

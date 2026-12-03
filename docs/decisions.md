@@ -1,5 +1,63 @@
 # Decisions
 
+## The figures as meshes are one production switch, off by default (issue 338, 2026-12-03)
+
+The baked figures (the humanoid, the creatures, pets, drops and missiles) as a graphics path the game can ship, made as the
+world's was (below) and apart from it: either, both or neither may be on. Numbers:
+[performance](performance.md#figures-as-meshes-cost-issue-338-2026-12-03).
+
+- **One switch.** `MESH_FIGURES` in `apps/web/src/features/mmo/mesh-figures.ts` (false) is the default; `?meshfigs=1` or
+  `0` sets it for a device and is kept there (`mmo.mesh_figures`). The renderer's side is `pencil/mesh-figures.ts`
+  (`PencilViewOptions.meshFigures`); `__debug.meshFiguresInfo()` shows each archetype's state.
+- **Files load in the background, a figure is raymarched until its own are ready.** A zone asks for its own figures
+  first (`PencilView.wantMeshFigures` with `zoneFigures`, the list the D3D11 warm-up already used: the figures every zone
+  shows and the zone's own monsters), then any other seen in play, two archetypes at a time. The loading screen waits up to 3 s (`FIGURE_WAIT_MS`) for them.
+- **No pop, no first draw in play.** An archetype goes over to meshes at a frame's start only when none of its figures
+  was drawn in the last 30 frames, so its first figure is drawn that way from its first frame, or at a zone's loading
+  screen (the hero, always in view). Its programs join the renderer's warm-up list (`warmExtra`), which the loading
+  screens draw, so both paths are warmed; on ANGLE D3D11, where a first draw is dear, a late archetype waits for a
+  loading screen.
+- **A missing file or a failed program leaves that archetype raymarched** for the page (`failed`), the others go on.
+- **The download** is only with the switch on, and only an archetype's own files: 2736 kB brotli for every figure
+  (4491 kB raw, 55 files), 802 to 1111 kB for a zone, the hero alone 417 kB of it. A zone's are fetched behind its
+  loading screen. The production build now ships the 55 files (`vite.config.ts` dropped every `.glb` while the meshes
+  were debug only; it now drops only a model no chunk names, the unused sword).
+
+**Figures drawn only as meshes.** An archetype may have no SDF (`def.meshOnly`): four monsters come next, made as
+meshes with baked clips. It loads whatever the switch says, only in a zone that shows it. Until its model and program
+are ready the entity pass marches a plain stand-in (`standInOf` in entities.js): a smudge of the figure's size,
+breathing a little, under its shadow. Its motion is a clip file, `<model>.clips.bin` (BWC1, the monster research's
+format: `baked/clips.ts`), read by the creature pass as a texture: two half-float texels a part and key (rotation,
+place), the parts named in the header in the texture's order. The idle is offset by the figure's seed, so a pack does
+not breathe as one. The level of detail goes by its own radius (`lodR`) when a lunge makes the true sphere (`boundR`,
+which culls and clips) much larger. No monster is added: `apps/web/src/dev/mesh-only.ts` (`dev_blot`, debug only) is
+the test, its states `loading`, `linking`, `late`, `on`, and its stand-in, idle, walk, attack, hurt and death drawn.
+
+**Bristlehog re-baked for #375.** Each quill is a part of its own (34 parts: the body, the head, the ball, six crests
+and the quills), so the raised quills, the roll and the burst move as raymarched. A part that shows nothing at rest (a quill
+of a side row, inside the body until raised) is baked as an empty part, so the part ids stay the rig's. Checking every pose against the raymarched hog found its two side rows of
+quills missing from the SDF: `hogQuills` turned a side row the wrong way, into the body. They are drawn now, on both
+paths, **so the live raymarched hog changes**: a row of quills on each flank. Raised, the raymarched quills' tips are cut
+at the march's cell; the mesh quills are whole. The other baked archetypes' SDFs are unchanged since their bakes.
+
+**Cost: on the M4 the meshes are heavier with a crowd, so the switch stays off.** The owner's rule is that meshes are
+only worth it when they are not heavier. With 1 figure the two paths cost the same. With 10 and 40 figures the entity
+pass costs 0.4 to 1.4 ms more with meshes (+26 to +79 %), at High and Low, at a desktop size and at a phone's,
+running and standing. The JS of a frame is the same within 0.1 ms. The cold start of every figure is about 1 s
+sooner with meshes.
+
+The extra cost is the outline (baked/outline.ts), not the meshes. Each frame that refreshes a cell or draws a live
+figure runs six passes: the 4x multisampled draw, two resolves, seeds, rows and ink. On ANGLE Metal each pass costs
+about the same whatever area it covers. That is about 0.4 ms a frame when only one or two cells change, against the
+few small marches it replaces. The live figures (near, large) add the rest.
+
+- **Taken out:** the three clears of the multisampled target are one `gl.clear`, about 0.3 ms less at 40.
+- **Tried and dropped:** discarding the targets after use (`invalidateFramebuffer`) was 1.3 to 1.5 ms slower. Clearing
+  the whole target was slower than the scissored clear. Two samples a pixel gave no steady gain and coarser edges. A
+  smaller scratch target took more rounds and was slower.
+- **Left:** an outline with fewer passes is the change that would make the meshes pay on this GPU. The Radeon 780M is
+  measured later. A figure drawn only as meshes pays this cost whatever the switch says, because it has no other path.
+
 ## Graphics Low on the mesh world: the low pencil, and no vertex uploads (issue 338, 2026-12-03)
 
 With the mesh world on, Graphics Low was slower than the raymarched Low standing still, and at a phone's size in every one

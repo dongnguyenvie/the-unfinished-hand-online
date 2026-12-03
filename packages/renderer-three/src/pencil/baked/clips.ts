@@ -46,10 +46,12 @@ export function readClips(buf: ArrayBuffer): ClipFile {
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len))) as Omit<ClipFile, 'texels'>;
   const texels = head.width * head.height * 4;
   if (8 + len + texels * 2 > buf.byteLength) throw new Error(`${head.model}: the clip file is cut short`);
-  if (head.width < head.parts.length * 2) throw new Error(`${head.model}: ${head.parts.length} parts, ${head.width} texels a row`);
+  if (head.width < head.parts.length * 2)
+    throw new Error(`${head.model}: ${head.parts.length} parts, ${head.width} texels a row`);
   if (!head.clips.some((c) => c.name === 'idle')) throw new Error(`${head.model}: no idle clip`);
   for (const c of head.clips)
-    if (c.first < 0 || c.count < 1 || c.first + c.count > head.height) throw new Error(`${head.model}: clip ${c.name} is out of the texture`);
+    if (c.first < 0 || c.count < 1 || c.first + c.count > head.height)
+      throw new Error(`${head.model}: clip ${c.name} is out of the texture`);
   return { ...head, texels: new Uint16Array(buf.slice(8 + len, 8 + len + texels * 2)) };
 }
 

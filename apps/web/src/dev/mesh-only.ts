@@ -23,7 +23,13 @@ const SHAPES: Record<(typeof PARTS)[number], { joint: V3; radii: V3; centre: V3;
 };
 
 /** An ellipsoid as triangles, outward wound, in the gear layout (12 floats a vertex). */
-function ellipsoid(radii: V3, centre: V3, mat: number, rings: number, segs: number): { v: Float32Array; i: Uint16Array } {
+function ellipsoid(
+  radii: V3,
+  centre: V3,
+  mat: number,
+  rings: number,
+  segs: number,
+): { v: Float32Array; i: Uint16Array } {
   const v: number[] = [];
   const idx: number[] = [];
   for (let r = 0; r <= rings; r++) {
@@ -82,7 +88,12 @@ function model(): BakedModel {
   return { archetype: DEV_MESH_ONLY, look: 'dev', shapeHash: 'dev', parts };
 }
 
-const qAxis = (ax: V3, a: number): Q => [ax[0] * Math.sin(a / 2), ax[1] * Math.sin(a / 2), ax[2] * Math.sin(a / 2), Math.cos(a / 2)];
+const qAxis = (ax: V3, a: number): Q => [
+  ax[0] * Math.sin(a / 2),
+  ax[1] * Math.sin(a / 2),
+  ax[2] * Math.sin(a / 2),
+  Math.cos(a / 2),
+];
 const qMul = (a: Q, b: Q): Q => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
   a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -189,10 +200,17 @@ function clips(): Uint8Array {
         const rest = SHAPES[name].joint;
         if (name === 'body') return [k.body, [rest[0] + k.lift[0], rest[1] + k.lift[1], rest[2] + k.lift[2]]];
         // A child turns with the body about the body's joint, then on its own.
-        const rel: V3 = [rest[0] - bodyAt[0], rest[1] - bodyAt[1], rest[2] - bodyAt[2] + (name === 'head' ? k.reach : 0)];
+        const rel: V3 = [
+          rest[0] - bodyAt[0],
+          rest[1] - bodyAt[1],
+          rest[2] - bodyAt[2] + (name === 'head' ? k.reach : 0),
+        ];
         const at = qRot(k.body, rel);
         const own = name === 'head' ? k.head : k.tail;
-        return [qMul(k.body, own), [bodyAt[0] + k.lift[0] + at[0], bodyAt[1] + k.lift[1] + at[1], bodyAt[2] + k.lift[2] + at[2]]];
+        return [
+          qMul(k.body, own),
+          [bodyAt[0] + k.lift[0] + at[0], bodyAt[1] + k.lift[1] + at[1], bodyAt[2] + k.lift[2] + at[2]],
+        ];
       });
       place.forEach(([q, t], p) => {
         const o = (row * width + p * 2) * 4;
@@ -235,7 +253,8 @@ void entSurf(vec3 p, float mat, inout Surf s) {
 `,
     });
   }
-  const bytes = (u: Uint8Array): ArrayBuffer => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+  const bytes = (u: Uint8Array): ArrayBuffer =>
+    u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
   return {
     [`${DEV_MESH_ONLY}.glb`]: () => Promise.resolve(bytes(writeBakedRaw(model()))),
     [`${DEV_MESH_ONLY}.clips.bin`]: () => Promise.resolve(bytes(clips())),

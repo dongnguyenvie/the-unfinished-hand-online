@@ -340,7 +340,9 @@ export class PencilView {
     };
     this.meshes = new MeshWorldSwitch(this.renderer, this.frame);
     if (opts.meshWorld) this.meshes.start(opts.meshWorld);
-    this.figs = opts.meshFigures ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, opts.meshFigures) : null;
+    this.figs = opts.meshFigures
+      ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, opts.meshFigures)
+      : null;
   }
 
   /** Where the figures as meshes are, by archetype (mesh-figures.ts); null without `PencilViewOptions.meshFigures`. */

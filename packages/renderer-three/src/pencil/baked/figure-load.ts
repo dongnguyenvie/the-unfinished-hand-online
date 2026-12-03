@@ -53,8 +53,7 @@ export async function makePasses(
   files: readonly string[],
   bytes: readonly ArrayBuffer[],
 ): Promise<AnyPass[]> {
-  if (archetype === 'humanoid')
-    return [new MeshFigurePass(gl, HUMANOID_RIG, await Promise.all(bytes.map(readModel)))];
+  if (archetype === 'humanoid') return [new MeshFigurePass(gl, HUMANOID_RIG, await Promise.all(bytes.map(readModel)))];
   const def = ARCHETYPES.get(archetype) as MeshOnlyDef | undefined;
   if (def?.meshOnly) {
     const clips = readClips(bytes[1]!);

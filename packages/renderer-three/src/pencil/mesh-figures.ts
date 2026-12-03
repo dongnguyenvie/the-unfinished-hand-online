@@ -136,7 +136,8 @@ export class MeshFigureSwitch {
 
   /** True when nothing a zone asked for is still on its way (on, late, failed or nothing to load). */
   settled(): boolean {
-    for (const e of this.pending) if (e.state === 'queued' || e.state === 'loading' || e.state === 'linking') return false;
+    for (const e of this.pending)
+      if (e.state === 'queued' || e.state === 'loading' || e.state === 'linking') return false;
     return true;
   }
 
@@ -248,8 +249,10 @@ export class MeshFigureSwitch {
   private warmed(e: Entry, now: boolean): boolean {
     const draw = now || !this.host.heavyFirstDraws;
     let all = true;
-    for (const p of e.programs) if (!p.drawn && !(draw && this.host.framesDrawn > 0 && this.host.warmProgram(p))) all = false;
-    for (const p of this.outline) if (!p.drawn && !(draw && this.host.framesDrawn > 0 && this.host.warmProgram(p))) all = false;
+    for (const p of e.programs)
+      if (!p.drawn && !(draw && this.host.framesDrawn > 0 && this.host.warmProgram(p))) all = false;
+    for (const p of this.outline)
+      if (!p.drawn && !(draw && this.host.framesDrawn > 0 && this.host.warmProgram(p))) all = false;
     return all;
   }
 
