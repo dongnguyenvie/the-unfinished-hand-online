@@ -163,12 +163,13 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 21 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// The 22 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
     /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
     /// `swap` trades places with a companion, a soldier or a monster; `inscribe` writes glyphs
     /// on the ground (`classes.md` §2.2); `brace` takes less from the front and shoves at its end;
-    /// `place` lays a mark on the ground (mmo.md §15.14).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe, Brace, Place }
+    /// `place` lays a mark on the ground (mmo.md §15.14); `tether` ties a line from the caster to
+    /// a foe or a companion, or turns a held foe on its neighbours.
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe, Brace, Place, Tether }
 );
 closed!(Anim {
     Swing,
@@ -333,6 +334,13 @@ pub enum ResourceRule {
     },
     /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
     OnSoak { per_pct: f32 },
+    /// A blow of the basic attack on a foe the avatar holds with a tether gives `amount`, at most
+    /// once every `icd` seconds.
+    OnTetherHit {
+        amount: f32,
+        #[serde(default)]
+        icd: f32,
+    },
     /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
     /// up to `max` (0.5 = +50 %).
     DrySoak { per_point: f32, max: f32 },

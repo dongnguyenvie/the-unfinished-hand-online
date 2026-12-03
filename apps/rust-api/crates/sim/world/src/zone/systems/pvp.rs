@@ -17,7 +17,7 @@ use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{
-    arena, combat, minions, openings, pets, progression, quests, riders, soak, tally, zones,
+    arena, combat, minions, openings, pets, progression, quests, riders, soak, tally, tether, zones,
 };
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -783,7 +783,12 @@ pub(crate) fn land(
     flags: u8,
 ) {
     let duel = dueling(w, a, b);
-    let mut amount = amount;
+    // A shared line (`tether`) takes its part of a blow first.
+    let mut amount = if flags & event_flags::DOT == 0 {
+        tether::share_avatar(w, b, amount, a as u16, element, flags)
+    } else {
+        amount
+    };
     // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
     // so `hp <= 1` alone can miss the end).
     let mut finished = false;
