@@ -20,7 +20,8 @@ use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
-    quarry, quests, resource, rift, skills, soak, specials, stakes, status, tally, tether, vendors,
+    quarry, quests, resource, rift, shell, skills, soak, specials, stakes, status, tally, tether,
+    vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -894,6 +895,7 @@ fn land_damage(
     let max_hp = l.max_hp;
     if barrier_gone {
         w.avatars.statuses[a].remove(k.s.warded);
+        shell::broken(w, a);
     }
     w.skills.rewind[a].record(w.tick, lost);
     soak::soaked(w, a, soak, over_time);
@@ -996,6 +998,10 @@ pub(crate) fn barrier_avatar(w: &mut ZoneWorld, a: usize, pct: f32, duration: f3
     let gen_mul = w.avatars.build[a].derived.barrier_gen;
     let cap = soak::barrier_cap(w, a);
     let l = &mut w.avatars.life[a];
+    // A Barrier raised from nothing does not burst as the last one would have (`shell`).
+    if l.barrier <= 0.0 {
+        w.skills.shells.disarm(a);
+    }
     let mut raised = l.max_hp * pct * gen_mul;
     // `barrierAdds`: it goes on top of the one that holds, up to the cap.
     if cap > 0.0 {

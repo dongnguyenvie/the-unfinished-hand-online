@@ -19,7 +19,7 @@ use rb_sim_content::ids::{ParamId, StatusId};
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
-use crate::zone::systems::{ally_effects, behaviors, combat, soak, status};
+use crate::zone::systems::{ally_effects, behaviors, combat, rods, soak, status};
 use crate::zone::world::{ZoneWorld, event_flags};
 
 use super::skills::SkillKeys;
@@ -178,6 +178,9 @@ pub(crate) fn after_gain(w: &mut ZoneWorld, a: usize) {
     if l.overflow > 0.0 || l.resource < max - 1.0e-3 || seconds <= 0.0 {
         return;
     }
+    // Living Storm: lightning along the triangle of two rods (`rods`).
+    rods::full(w, a);
+    let l = &mut w.avatars.life[a];
     // The state moves before the nova, whose kills may give resource back.
     if vented > 0.0 {
         l.resource = (max - vented).max(0.0);

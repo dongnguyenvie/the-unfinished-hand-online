@@ -5,7 +5,9 @@
 use std::sync::OnceLock;
 
 use allocation_counter::measure;
-use rb_sim_content::combat::{Behavior, Effect, ParamOp, Power, ResourceRule, SkillDef, Targeting};
+use rb_sim_content::combat::{
+    Behavior, Effect, ParamDef, ParamOp, Power, ResourceRule, SkillDef, Targeting,
+};
 use rb_sim_content::common::{Element, MonsterRank, SkillCategory};
 use rb_sim_content::ids::{ParamId, SkillId};
 use rb_sim_content::num::Num;
@@ -20,6 +22,45 @@ use crate::zone::systems::tether::{self, NO_END, Tied, end_kind, rule};
 use crate::zone::systems::zones::{self, ZoneEntry, ZoneTarget};
 use crate::zone::systems::{combat, pets, status};
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEventKind, event_flags};
+
+/// The parameter names the tethers read, which `content/params.json` gets with the first row that
+/// uses one.
+const PARAMS: [&str; 34] = [
+    "tether",
+    "tetherBreak",
+    "tetherPvpBreak",
+    "tetherSlack",
+    "tetherPull",
+    "tetherCount",
+    "tetherLess",
+    "tetherSlow",
+    "tetherNear",
+    "tetherShare",
+    "tetherLeap",
+    "onTether",
+    "setOn",
+    "setOnEvery",
+    "setOnBlow",
+    "tetherAlly",
+    "tetherSplash",
+    "tetherSplashRange",
+    "tetherSplashFoes",
+    "tetherReach",
+    "tetherOneWay",
+    "tetherHit",
+    "tetherHitMax",
+    "tetherTangle",
+    "tetherTurn",
+    "tetherOver",
+    "tetherPass",
+    "tetherGather",
+    "tetherGatherMax",
+    "tetherKeepTurn",
+    "setOnPack",
+    "setOnPackRange",
+    "setOnSnap",
+    "setOnBlowMul",
+];
 
 fn param(db: &ContentDb, key: &str) -> ParamId {
     ParamId(db.params.find(key).expect(key) as u16)
@@ -55,6 +96,16 @@ fn fixture() -> &'static ContentDb {
     DB.get_or_init(|| {
         let old = db();
         let mut new = old.clone();
+        let mut params = old.params.rows().to_vec();
+        for key in PARAMS {
+            if old.params.find(key).is_none() {
+                params.push(ParamDef {
+                    key: key.to_owned(),
+                });
+            }
+        }
+        new.params = Table::new(params);
+
         // A monster fights only once somebody picked the fight.
         let mut monsters = old.monsters.rows().to_vec();
         monsters[old.monsters.find("cragling").unwrap()].aggro = 0.0;
