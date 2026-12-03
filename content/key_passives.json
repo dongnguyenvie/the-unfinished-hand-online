@@ -304,25 +304,8 @@
     "branch": "great_beast",
     "icon": "shield",
     "effects": [
-      {
-        "stat": {
-          "stat": "petSolo",
-          "value": 0.6
-        }
-      },
-      {
-        "stat": {
-          "stat": "petLife",
-          "value": 0.3,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "soloPoint",
-          "value": 1
-        }
-      }
+      { "stat": { "stat": "beastInstead", "value": 45 } },
+      { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }
     ]
   },
   {

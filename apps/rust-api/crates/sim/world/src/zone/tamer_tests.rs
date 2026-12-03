@@ -362,21 +362,22 @@ fn bonded_hand_answers_a_shared_hit_with_a_tandem_strike() {
 
 #[test]
 fn a_lone_great_beast_points_the_foes_it_bites() {
-    for (pack, points) in [
-        (&["blotmastiff"][..], true),
-        (&["blotmastiff", "quillfinch"], false),
-    ] {
-        let mut h = tamer("lash", &[], pack);
+    // With the great beast as the main branch, a second kind is never drawn: the beast stays alone.
+    for pack in [&["blotmastiff"][..], &["blotmastiff", "quillfinch"]] {
+        let mut h = Hero::with("lash", &[]);
+        let i = h.i();
+        h.w.avatars.sheet[i].branches.main = Some(rb_sim_content::ids::BranchId(
+            db().branches.find("great_beast").unwrap() as u16,
+        ));
+        h.w.avatars.dirty[i] = true;
+        h.w.tick();
+        summon(&mut h, pack);
         with_key(&mut h, "great_beast");
         h.w.tick();
         let m = dummy(&mut h, 2.0, 0.0);
         park(&mut h, 0, m);
-        if pack.len() > 1 {
-            let p = pet_slot(&h, 1);
-            h.w.pets.list[p].cd = 1000.0;
-        }
         pack_hits(&mut h, m, 1.0);
-        assert_eq!(pointed(&h, m), points, "{pack:?}");
+        assert!(pointed(&h, m), "{pack:?}");
     }
 }
 

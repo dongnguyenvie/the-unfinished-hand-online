@@ -4299,6 +4299,87 @@
     ]
   },
   {
+    "id": "ram",
+    "class": "tamer",
+    "branch": "great_beast",
+    "category": "core",
+    "tags": ["core", "minion", "physical"],
+    "element": "physical",
+    "icon": "fist",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 13,
+    "params": {
+      "order": 3,
+      "cost": 15,
+      "cooldown": 8,
+      "castTime": 0.35,
+      "length": 10,
+      "width": 1,
+      "petStrike": 1.5,
+      "stun": 1.5
+    },
+    "players": true,
+    "enhance": {
+      "effects": [{ "param": { "skill": "ram", "key": "cooldown", "op": "add", "value": -1 } }]
+    },
+    "upgrades": [
+      {
+        "effects": [{ "param": { "skill": "ram", "key": "stopFirst", "op": "set", "value": 1 } }]
+      },
+      {
+        "effects": [
+          { "param": { "skill": "ram", "key": "stun", "op": "set", "value": 0 } },
+          { "param": { "skill": "ram", "key": "readySwap", "op": "set", "value": 1 } }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "back_to_back",
+    "class": "tamer",
+    "branch": "great_beast",
+    "category": "defensive",
+    "tags": ["defensive", "minion"],
+    "element": "physical",
+    "icon": "shield",
+    "behavior": "tether",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "tether": 1,
+      "tetherBreak": 6,
+      "tetherNear": 4,
+      "duration": 6,
+      "cost": 20,
+      "cooldown": 14,
+      "castTime": 0.2
+    },
+    "enhance": {
+      "effects": [{ "param": { "skill": "back_to_back", "key": "duration", "op": "add", "value": 2 } }]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          { "param": { "skill": "back_to_back", "key": "duration", "op": "set", "value": 15 } },
+          { "param": { "skill": "back_to_back", "key": "tetherBreak", "op": "set", "value": 4 } },
+          { "param": { "skill": "back_to_back", "key": "drain", "op": "set", "value": 4 } }
+        ]
+      },
+      {
+        "effects": [
+          { "param": { "skill": "back_to_back", "key": "tetherBreak", "op": "set", "value": 10 } },
+          { "param": { "skill": "back_to_back", "key": "tetherNear", "op": "set", "value": 10 } },
+          { "param": { "skill": "back_to_back", "key": "duration", "op": "set", "value": 4 } },
+          { "param": { "skill": "back_to_back", "key": "tetherShare", "op": "set", "value": 0.75 } },
+          { "param": { "skill": "back_to_back", "key": "tetherOneWay", "op": "set", "value": 1 } }
+        ]
+      }
+    ]
+  },
+  {
     "id": "redraw",
     "class": "tamer",
     "branch": "great_beast",

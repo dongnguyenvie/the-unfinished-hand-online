@@ -45,6 +45,7 @@ export const PCT_PARAMS = new Set([
   'tetherSplash',
   'tetherShare',
   'tetherSlow',
+  'greatSize',
   'heldMore',
 ]);
 

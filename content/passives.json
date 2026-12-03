@@ -728,6 +728,24 @@
     "icon": "star"
   },
   {
+    "id": "beast_hide",
+    "class": "tamer",
+    "branch": "great_beast",
+    "cluster": "defensive",
+    "max": 1,
+    "effects": [{ "stat": { "stat": "petLife", "value": 0.15 } }],
+    "icon": "shield"
+  },
+  {
+    "id": "beast_step",
+    "class": "tamer",
+    "branch": "great_beast",
+    "cluster": "mobility",
+    "max": 1,
+    "effects": [{ "stat": { "stat": "moveSpeed", "value": 0.08, "when": "beside_beast" } }],
+    "icon": "step"
+  },
+  {
     "id": "one_true_beast",
     "class": "tamer",
     "branch": "great_beast",

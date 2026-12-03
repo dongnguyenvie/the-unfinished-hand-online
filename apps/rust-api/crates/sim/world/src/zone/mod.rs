@@ -27,6 +27,9 @@ mod formation_tests;
 mod glossator_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod great_beast_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod lead_lash_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

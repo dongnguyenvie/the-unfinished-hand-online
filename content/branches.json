@@ -89,7 +89,15 @@
     "id": "great_beast",
     "class": "tamer",
     "basic": "lash",
-    "first": "redraw"
+    "first": "ram",
+    "resource_rules": [{ "on_tandem": { "amount": 30 } }],
+    "effects": [
+      { "stat": { "stat": "greatBeast", "value": 1 } },
+      { "stat": { "stat": "soloPoint", "value": 1 } },
+      { "stat": { "stat": "petSolo", "value": 0.6 } },
+      { "stat": { "stat": "petLife", "value": 0.3, "more": true } },
+      { "stat": { "stat": "attackSpeed", "value": 0.25, "when": "beside_beast" } }
+    ]
   },
   {
     "id": "lead_lash",
