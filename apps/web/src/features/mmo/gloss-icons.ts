@@ -6,6 +6,9 @@ const SK_BLUE = '#4a74ad';
 const SK_GRAPHITE = '#55524e';
 const SK_PINK = '#d7b9b9';
 const SK_INK = '#623c1e';
+// The Blank Page's: paper white and green-ochre, the ink of its Words.
+const PG_PAPER = '#f4f1e6';
+const PG_OCHRE = '#6f7f22';
 
 export const GLOSS_ICONS: Record<string, (c: string) => string> = {
   nibstroke: () =>
@@ -45,6 +48,24 @@ export const GLOSS_ICONS: Record<string, (c: string) => string> = {
   guard_fast_erase: () =>
     `<path d="M14 14l12 9-6 7-12-9z" fill="${SK_PINK}" stroke="${SK_INK}" stroke-width="1.1"/><path d="M20 20l6 5-4 4-6-5z" fill="${SK_BLUE}"/><path d="M4 15h7M3 22h6M5 29h7" stroke="${SK_BLUE}" stroke-width="2.2"/>`,
   // The branch: a soldier behind a ruler, its ticks along the edge.
+  // A paper slip with green-ochre writing, and a soft ring round it: the Word that mends where it is read.
+  word_mending: () =>
+    `<circle cx="20" cy="20" r="16" stroke="${PG_OCHRE}" stroke-width="1.5" fill="none" opacity="0.75"/><path d="M11 9h18l-1 22H12z" fill="${PG_PAPER}" stroke="${SK_INK}" stroke-width="1"/><path d="M14 15h12M14 20h11M14 25h8" stroke="${PG_OCHRE}" stroke-width="1.3"/>`,
+  // Stet dots under a small figure, with a ring round its feet: the figure shielded.
+  stet_other: (c) =>
+    `<circle cx="20" cy="12" r="3.6" fill="${c}"/><path d="M20 16v12M20 19l-5 4M20 19l5 4M20 28l-4 6M20 28l4 6" stroke="${c}" stroke-width="2.4"/><circle cx="20" cy="34" r="8.5" stroke="${PG_OCHRE}" stroke-width="1.8" fill="none"/><path d="M5 35h2M33 35h2M7 26h1.5M31.5 26h1.5" stroke="${PG_OCHRE}" stroke-width="2"/>`,
+  // An open page with writing on both sides: the Scholiast, every Word mends.
+  scholiast: () =>
+    `<path d="M6 8c5-2 9-2 14 1 5-3 9-3 14-1v24c-5-2-9-2-14 1-5-3-9-3-14-1z" fill="${PG_PAPER}" stroke="${SK_INK}" stroke-width="1"/><path d="M20 9v24" stroke="${SK_INK}" stroke-width="0.9"/><path d="M10 15h7M10 20h7M10 25h5M24 15h7M24 20h7M24 25h5" stroke="${PG_OCHRE}" stroke-width="1.3"/>`,
+  // A sheet with ink soaking in: the drying ink goes into the oldest Word.
+  blank_soak: () =>
+    `<path d="M9 6h17l5 5v23H9z" fill="${PG_PAPER}" stroke="${SK_INK}" stroke-width="1"/><path d="M12 16h14M12 21h10" stroke="${PG_OCHRE}" stroke-width="1.2"/><path d="M28 27c-2 2-3 3.5-3 5a3 3 0 0 0 6 0c0-1.5-1-3-3-5z" fill="${PG_OCHRE}"/>`,
+  // A quiet page in a ring: the stet's barrier is quicker to come back.
+  blank_calm: () =>
+    `<circle cx="20" cy="20" r="13" stroke="${PG_OCHRE}" stroke-width="1.6" fill="none" opacity="0.7"/><path d="M13 20c2-3 5-3 7 0s5 3 7 0" stroke="${PG_OCHRE}" stroke-width="2" fill="none"/><path d="M12 30h16" stroke="${SK_INK}" stroke-width="1.2"/>`,
+  // The branch: a sheet of handwriting in the branch's green, two stet dots and a ring.
+  branch_blank_page: (c) =>
+    `<path d="M6 6h28v28H6z" fill="${PG_PAPER}" stroke="${SK_INK}" stroke-width="0.9"/><path d="M11 14h18M11 19h14M11 24h11" stroke="${c}" stroke-width="2.2"/><circle cx="28" cy="30" r="2" fill="${c}"/><circle cx="34" cy="30" r="2" fill="${c}"/>`,
   branch_sketch_guard: (c) =>
     `<path d="M4 34L34 6" stroke="${SK_BLUE}" stroke-width="3.4"/><path d="M8 30l3-3M13 25l3-3M18 20l3-3M23 15l3-3M28 10l3-3" stroke="${SK_GRAPHITE}" stroke-width="1.4"/><circle cx="23" cy="19" r="3.6" fill="${c}"/><path d="M23 23v8l-4 6M23 23v8l4 6M23 26l-4 3M23 26l4 3" stroke="${c}" stroke-width="2.4"/>`,
 };
@@ -53,4 +74,5 @@ export const GLOSS_ICONS: Record<string, (c: string) => string> = {
 export const GLOSS_BRANCH_COLORS: Record<string, string> = {
   branch_red_pen: '#d64634',
   branch_sketch_guard: '#4a74ad',
+  branch_blank_page: '#8a8a2e',
 };

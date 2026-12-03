@@ -197,6 +197,59 @@ export default classFx({
       },
     );
 
+    await c.step("Blank Page: mending Words, Stand By You, a reading, drying ink and other heroes' Words", async () => {
+      await k.build('glossator-blank');
+      await k.next();
+      const m = await k.mob(5, 0, { rank: 2 });
+      await k.p.target(m.slot);
+      await k.fill(60);
+      await k.ready();
+      const mend = await k.film('word-mending', [300, 900], () => k.cast(2));
+      await sleep(800);
+      await k.ready();
+      const stand = await k.film('stand-by-you', [150, 500, 1500], () => k.cast(3));
+      await sleep(800);
+      await k.ready();
+      const read = await k.film('read-aloud', [200, 450, 700, 1000], () => k.cast(4));
+      await sleep(600);
+      // A Word left unread, then idle: the ink dries into it, a trickle from the hero to it.
+      await k.fill(60);
+      await k.ready();
+      await k.cast(2);
+      await sleep(3200);
+      const drying = await k.film('drying', [100, 1200], () => sleep(50));
+      await k.fill(60);
+      await k.ready();
+      const pal = await k.film('palimpsest', [500, 900, 1300], () => k.cast(5));
+      await sleep(1500);
+      // Other heroes' Words: a stranger's and an enemy's mending Word (an enemy is somebody whose blow the hero took).
+      const at = await k.p.probe();
+      const own = await k.p.dbg((d) => d.probe().ownId ?? 0);
+      const skill = row('word_mending');
+      const castAt = (actor, dx, dz) => ({
+        kind: 32,
+        actor,
+        other: own,
+        x: at.x + dx,
+        z: at.z + dz,
+        a: at.x + dx + 2,
+        b: at.z + dz,
+        value: skill,
+        flags: 0,
+      });
+      const others = await k.film('others-words', [500, 900], () =>
+        k.p.dbg(
+          (d, l) => d.zoneEvents(l),
+          [
+            { kind: 1, actor: 90, other: own, x: at.x, z: at.z, a: 1, value: 1 },
+            castAt(91, 0, -3),
+            castAt(90, 4, -1.5),
+          ],
+        ),
+      );
+      return `${mend}, ${stand}, ${read}, ${pal}, ${drying}, ${others}`;
+    });
+
     await c.step('The skill panel and the branch tab of the Red-Pen', async ({ shot }) => {
       const q = await hero('Corin');
       await build('glossator-red', q);

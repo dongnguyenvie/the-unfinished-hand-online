@@ -29,6 +29,11 @@ export interface Word {
   flareFrom: number;
   flareTo: number;
   order: number;
+  /** A mending Word (the Blank Page's): its radius in metres, the area that is mended where it is read. */
+  mend: boolean;
+  r: number;
+  /** Drying ink soaked into it: its drawn size grows by this share (0 to 0.5). */
+  soak: number;
 }
 
 function blankWord(): Word {
@@ -48,6 +53,9 @@ function blankWord(): Word {
     flareFrom: 0,
     flareTo: 0,
     order: 0,
+    mend: false,
+    r: 0,
+    soak: 0,
   };
 }
 
@@ -70,14 +78,14 @@ function copyWords(from: readonly Word[], to: readonly Word[]): void {
     b.flareFrom = a.flareFrom;
     b.flareTo = a.flareTo;
     b.order = a.order;
+    b.mend = a.mend;
+    b.r = a.r;
+    b.soak = a.soak;
   }
 }
 
-/**
- * The Word of `words` a Word blast of `element` at (x, z) sets off at `now`, the nearest one written that was read or
- * can be stepped on, with that reading taken from it.
- */
-function take(words: readonly Word[], x: number, z: number, element: number, now: number): Word | null {
+/** The Word of `words` a Word blast of `element` at (x, z) would set off at `now`, not taken: the nearest. */
+function nearest(words: readonly Word[], x: number, z: number, element: number, now: number): Word | null {
   let hit: Word | null = null;
   let near = WORD_NEAR * WORD_NEAR;
   for (let i = 0; i < WORDS; i++) {
@@ -89,6 +97,15 @@ function take(words: readonly Word[], x: number, z: number, element: number, now
       hit = w;
     }
   }
+  return hit;
+}
+
+/**
+ * The Word of `words` a Word blast of `element` at (x, z) sets off at `now`, the nearest one written that was read or
+ * can be stepped on, with that reading taken from it.
+ */
+function take(words: readonly Word[], x: number, z: number, element: number, now: number): Word | null {
+  const hit = nearest(words, x, z, element, now);
   if (!hit) return null;
   if (hit.reads > 0) {
     if (--hit.reads > 0) return hit;
@@ -139,5 +156,10 @@ export class WordPage {
     // A Word set off during a wind-up stays gone if the cast is then cut short.
     if (now < this.releaseAt) take(this.before, x, z, element, now);
     return take(this.words, x, z, element, now);
+  }
+
+  /** The Word a blast there would set off, left on the page: for a mend read, before the blast takes it. */
+  peek(x: number, z: number, element: number, now: number): Word | null {
+    return nearest(this.words, x, z, element, now);
   }
 }

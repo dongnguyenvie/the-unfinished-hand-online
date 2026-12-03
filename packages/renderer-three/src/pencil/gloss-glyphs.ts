@@ -17,6 +17,8 @@ export const GLOSS_FX = [
   'volleymark',
   'erasetag',
   'rubbed',
+  'pageword',
+  'stetring',
 ] as const;
 
 /** `corrections`'s code: the kinds in bits 0 to 2 (cut 1, red 2, ring 4; all three is 7), then the bits below. */
@@ -351,5 +353,99 @@ vec4 fx_rubbed(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(vec3(0.96, 0.94, 0.88), bwGuardFill(eb, aa) * bwGuardStroke(e.x - 0.07, 0.025, aa)), c);
   c = over(mark(FX_INK, bwGuardStroke(eb, 1.3 * aa, aa)), c);
   return c * fade * min(col.a, 1.0);
+}`,
+);
+
+// The Blank Page's Words (docs/content/skill-effects.md §4.10): a mending Word, a Word of the party's, a stranger's or a
+// foe's, drawn as a ground quad whose unit (its size) is the radius. A torn paper patch in the middle with handwritten lines in the ink (green-ochre; a foe's red), and a soft
+// double ring at the full radius. `vParams.y` is whose it is (0 own, 1 party, 2 stranger, 3 foe) plus 0.9 times how far
+// its reading has swelled (0 to 1). A foe's ring is heavy and dashed, with crosses; a stranger's is thin and its patch small.
+registerFx(
+  'pageword',
+  `
+float bwPageFill(float d, float aa) { return 1.0 - smoothstep(-aa, aa, d); }
+float bwPageStroke(float d, float w, float aa) { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
+vec4 fx_pageword(vec2 uv, float life, float seed, vec4 col) {
+  float code = vParams.y + 0.001;
+  float whose = floor(code);
+  float flare = min(1.0, fract(code) / 0.9);
+  float px = max(gPx2.x, gPx2.y);
+  float aa = 0.7 * px;
+  float r = length(uv);
+  float ang = atan(uv.y, uv.x);
+  float foe = step(2.5, whose);
+  float stranger = step(1.5, whose) * (1.0 - foe);
+  vec3 paper = vec3(0.96, 0.95, 0.90);
+  vec3 red = vec3(0.78, 0.16, 0.10);
+  vec3 ink = mix(col.rgb, red, foe);
+  // The patch stays small and thin: a foe's telegraph under the Word must still be read.
+  float patchR = mix(0.36, 0.25, stranger) * (1.0 + 0.25 * flare);
+  float edge = patchR + 0.03 * sin(ang * 7.0 + seed * 9.0) + 0.02 * sin(ang * 13.0 + seed * 3.0);
+  float dPatch = r - edge;
+  vec4 c = mark(paper, body(dPatch) * (0.82 - 0.22 * stranger));
+  // Three or four lines of handwriting, each broken into words, and a little wobble.
+  float lines = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float y0 = -0.19 + fi * 0.125;
+    float wob = 0.014 * sin(uv.x * 17.0 + fi * 2.1 + seed * 6.0);
+    float span = step(abs(uv.x), 0.27 - 0.03 * fi);
+    float gaps = step(0.22, fract(uv.x * 4.7 + fi * 0.53 + seed * 4.0));
+    lines = max(lines, bwPageStroke(uv.y - y0 - wob, 1.2 * px, aa) * span * gaps);
+  }
+  c = over(mark(ink, lines * body(dPatch) * mix(1.0, 0.6, stranger)), c);
+  // The soft double ring at the full radius; a foe's is heavy and dashed, a stranger's thin.
+  float dash = step(0.42, fract(ang * 1.5915 + 0.1));
+  float w1 = (1.7 + 0.9 * foe - 0.9 * stranger + 0.8 * flare) * px;
+  // A paper edge outside the line of the hero's and the party's, so that it reads on grass.
+  c = over(mark(paper, bwPageStroke(r - 0.97, w1 + 1.5 * px, aa) * 0.75 * (1.0 - step(1.5, code))), c);
+  float ring = bwPageStroke(r - 0.97, w1, aa) * mix(1.0, dash, foe) * (0.88 + 0.12 * flare);
+  ring = max(ring, bwPageStroke(r - 0.9, 0.8 * px, aa) * 0.55 * (1.0 - foe));
+  c = over(mark(ink, ring), c);
+  // A foe's ring has four crosses on it.
+  float xs = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float a = 0.785 + float(k) * 1.5708;
+    vec2 q = uv - 0.97 * vec2(cos(a), sin(a));
+    float inside = step(max(abs(q.x), abs(q.y)), 0.07);
+    xs = max(xs, bwPageStroke(min(abs(q.x - q.y), abs(q.x + q.y)) * 0.7071, 1.0 * px, aa) * inside);
+  }
+  c = over(mark(red, xs * foe), c);
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// The Blank Page's stet ring on the figure it shields (`vParams.y`): while it is wound up, `p` (0 to 0.99) is how far
+// four proofreading dots have closed in on the figure; from the release, 2 is the barrier: a double green-ochre ring
+// with dots round it on a faint paper fill.
+registerFx(
+  'stetring',
+  `
+vec4 fx_stetring(vec2 uv, float life, float seed, vec4 col) {
+  float code = vParams.y + 0.001;
+  float barrier = step(1.5, code);
+  float p = saturate(code) * (1.0 - barrier);
+  float px = max(gPx2.x, gPx2.y);
+  float aa = 0.7 * px;
+  float r = length(uv);
+  vec3 paper = vec3(0.96, 0.95, 0.90);
+  float dots = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float a = float(k) * 1.5708 + 0.785;
+    vec2 q = uv - mix(0.9, 0.2, p) * vec2(cos(a), sin(a));
+    dots = max(dots, bwPageFill(length(q) - 0.09, aa));
+  }
+  float ring = bwPageStroke(r - 0.82, 1.5 * px, aa) + bwPageStroke(r - 0.92, 1.0 * px, aa) * 0.8;
+  float bd = 0.0;
+  for (int k = 0; k < 8; k++) {
+    float a = float(k) * 0.7854;
+    vec2 q = uv - 0.92 * vec2(cos(a), sin(a));
+    bd = max(bd, bwPageFill(length(q) - 0.055, aa));
+  }
+  vec3 green = col.rgb;
+  vec4 c = mark(paper, bwPageFill(r - 0.8, aa) * 0.25 * barrier);
+  c = over(mark(green, max(ring, bd) * barrier), c);
+  c = over(mark(green, dots * (1.0 - barrier)), c);
+  return c * min(col.a, 1.0);
 }`,
 );

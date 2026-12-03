@@ -726,6 +726,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     {
       view,
       slots,
+      page: resourceFx,
       enemy: (slot) => branchFx.isFoe(slot),
       party: (slot) => partySlots[slot] === true,
       life: (slot) => avatarLife[slot] ?? 1,
@@ -2580,6 +2581,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onGear: (words, items) => {
         economy.onGear(words, items);
         resourceBar.setBranch(economy.branches.peek().main);
+        glossFx.setBranch(economy.branches.peek().main);
       },
       onJournal: (words) => quests.onJournal(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),

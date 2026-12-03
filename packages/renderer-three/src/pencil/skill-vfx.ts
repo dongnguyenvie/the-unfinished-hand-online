@@ -701,6 +701,8 @@ const redJump: Chain = { shape: 'strike', size: 0.06, life: 0.25, color: RED };
 // The Sketch-Guard: graphite and blueprint blue (gloss-guard.ts draws the soldiers' own marks).
 const BLUEPRINT: Vec3 = [0.29, 0.455, 0.68];
 const GRAPHITE: Vec3 = [0.36, 0.34, 0.33];
+// The Blank Page: green-ochre ink on paper white (gloss-kit.ts's PAGE_GREEN is the same ink for the Words).
+const GREEN: Vec3 = [0.42, 0.5, 0.17];
 const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, GRAPHITE)] };
 const draft: SkillFxRecipe = {
   wind: sketchWind,
@@ -1527,6 +1529,21 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     { stamps: [flat('ripple', 'self', 0.6, 0.3, INDIGO)], from: 400, to: 5400, every: 500 },
   ),
   write_word: written(0.9, []),
+  // A mending Word: a pen mark at the aim and a ripple where it is written. The Word itself is gloss-blank.ts's (the
+  // others') or resource-fx.ts's (the hero's), so no held word is drawn here.
+  word_mending: {
+    wind: { stamps: [flat('mark', 'aim', 0.6, UNTIL_RELEASE, GREEN)] },
+    release: { stamps: [flat('ripple', 'aim', 2.4, 0.5, GREEN)] },
+  },
+  // Stand By You: the dots close in on the figure as it is wound up, and at the release a ring and paper bits. The
+  // ring that holds is gloss-blank.ts's stetring.
+  stet_other: {
+    wind: { stamps: [line('dots', 1.4, 0.1, UNTIL_RELEASE, GREEN)] },
+    release: {
+      stamps: [more(under('ring', 1, 0.5, GREEN), { grow: -0.4 })],
+      scatter: scatter('bit', 'self', 4, WHITE, 0.6, 2.6, 0.2, 0, 0.1, 0.5),
+    },
+  },
   // Bold Type.
   'write_word:a': written(1.3, []),
   // Living Word: the tripwire is drawn as it is written.
@@ -1557,7 +1574,9 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     onHit: { stamps: [upright('caret', 'self', 0.25, 0.7, 2.2, RED)] },
   },
   // The Words themselves flare and burst (resource-fx.ts).
-  read_aloud: { release: { stamps: [flat('ripple', 'self', 6, 0.45, INDIGO)] } },
+  read_aloud: {
+    release: { stamps: [flat('ripple', 'self', 6, 0.45, INDIGO), upright('sheet', 'self', 0.8, 0.5, 1, WHITE)] },
+  },
   draft_sword: draft,
   draft_archer: draft,
   first_draft: {

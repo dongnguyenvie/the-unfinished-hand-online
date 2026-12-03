@@ -28,6 +28,19 @@ export function flickStamp(k: Kit): void {
   k.tone({ type: 'triangle', freq: 150, to: 70, at: 0.13, decay: 0.16, gain: 0.1 });
 }
 
+/** A soft pen on paper under a small bell: a Word is written. */
+function penBell(k: Kit): void {
+  scratch(k, 0, 0.12, 0.04);
+  k.bell(k.key(7, 76), { at: 0.1, decay: 0.5, gain: 0.03 });
+}
+
+/** Two dotted taps on paper, and a low hum of the sheet: the stet mark. */
+function stetVoice(k: Kit): void {
+  k.noise({ freq: 1400, to: 900, attack: 0.001, decay: 0.03, gain: 0.06 });
+  k.noise({ freq: 1400, to: 900, at: 0.09, attack: 0.001, decay: 0.03, gain: 0.06 });
+  k.tone({ type: 'sine', freq: 110, to: 100, attack: 0.02, decay: 0.45, gain: 0.025 });
+}
+
 const sounds = {
   // Two quick scratches: the cut sign.
   'red:cut'(k) {
@@ -93,6 +106,19 @@ const sounds = {
     rubber(k, 0);
     k.tone({ type: 'sine', freq: 320, to: 120, at: 0.27, decay: 0.12, gain: 0.07 });
   },
+  // A Word written: the pen and the small bell.
+  'page:written'(k) {
+    penBell(k);
+  },
+  // A mending Word read: a warm chime, two bells a fifth apart.
+  'page:read'(k) {
+    k.bell(k.key(0, 64), { decay: 0.9, gain: 0.07 });
+    k.bell(k.key(7, 64), { at: 0.18, decay: 1.1, gain: 0.05 });
+  },
+  // The stet: two taps and the sheet's hum.
+  'page:stet'(k) {
+    stetVoice(k);
+  },
   // Two soft rising strokes: the soldier's ink goes to the others.
   'guard:share'(k) {
     k.tone({ type: 'sine', freq: 330, to: 520, glide: 0.1, attack: 0.01, decay: 0.12, gain: 0.035 });
@@ -107,4 +133,6 @@ export const GLOSS_VOICES: Record<string, (k: Kit) => void> = {
   hand_back: flickStamp,
   form_up: snapVoice,
   rub_out: (k) => rubber(k, 0),
+  word_mending: penBell,
+  stet_other: stetVoice,
 };

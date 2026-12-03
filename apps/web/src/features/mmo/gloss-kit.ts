@@ -6,11 +6,13 @@ import {
   LINE_FOE,
   LINE_OTHER,
   LINE_OWN,
+  type FxGround,
   type FxOpts,
   type FxType,
   type PencilEntity,
   type PencilView,
   type SkillCastFx,
+  type Vec3,
 } from '@repo/renderer-three/pencil';
 
 import type { Cue } from './branch-fx';
@@ -19,15 +21,30 @@ import type { Cue } from './branch-fx';
 export const AVATARS = 128;
 /** The point of its life a held shape is drawn at. */
 export const POSE = 0.5;
+/** The Blank Page's green-ochre ink (skill-vfx.ts has the same colour for the casts). */
+export const PAGE_GREEN: Vec3 = [0.42, 0.5, 0.17];
 /** The corrections, the kind bits of an owned tally (`tallyKind` 1 to 3). */
 export const KIND_CUT = 1;
 export const KIND_RED = 2;
 export const KIND_RING = 4;
 export const KINDS_ALL = KIND_CUT | KIND_RED | KIND_RING;
 
+/** The hero's own written Words, as the Blank Page's marks need them (resource-fx.ts). */
+export interface OwnPage {
+  /** The radius of the own mending Word that a blast of `element` at (x, z) would read, 0 for none. */
+  mendingAt(x: number, z: number, element: number): number;
+  /** Drying ink soaks into the oldest own Word. */
+  soak(amount: number): void;
+  /** Where the oldest own Word lies, into `out`; false when the page is empty. */
+  oldest(out: { x: number; y: number; z: number }): boolean;
+  /** A mending Word written under (x, z) by the hero's Margin Note, `delay` seconds from now; `floor` gives the ground. */
+  margin(floor: FxGround, x: number, z: number, r: number, delay: number): void;
+}
+
 export interface GlossHost {
   readonly view: PencilView;
   readonly slots: readonly (PencilEntity | null)[];
+  readonly page: OwnPage;
   /** A player the hero may be hurt by, or who struck the hero lately. */
   enemy(slot: number): boolean;
   /** An avatar of the hero's party. */

@@ -39,6 +39,11 @@ export class GlossFx {
     hud.resDry.value = false;
   }
 
+  /** The hero's class branch (`BRANCHES` row): the Blank Page's drying ink soaks into its Words. */
+  setBranch(main: number): void {
+    this.page.setBranch(main);
+  }
+
   /** A new place: nothing of the old one is left. */
   reset(): void {
     this.kit.reset();
