@@ -336,6 +336,75 @@ not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "du
 and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
 `more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
 
+**Rods, cords, laid again, waiting doses, the bursting Barrier** (format 44, [mmo.md §15.15](../docs/specs/mmo.md)). No shipped
+row uses them, and their names are not in `params.json` yet: declare each there with the first row that uses it. A skill holds 32
+parameters at most. A value in brackets is the one without the parameter.
+
+| On                            | Parameter                                                                    | Meaning                                                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| the `place` of a rod          | `rod`                                                                        | 1 on a point (no `length`): the mark is a rod. `charges`, `lineDur`, `lineMax` as for any skill and mark                                                     |
+|                               | `atTarget`, `atFeet`                                                         | it goes down on the foe aimed at, within the skill's range, else at the feet; `atFeet` 1: always at the feet                                                 |
+|                               | `coefTriangle`, `triangleWidth` (0.8)                                        | when the caster's resource fills up: once along the triangle of the caster and its two newest rods, to all on a side (half width)                            |
+|                               | `rodLink`, `coefLink`                                                        | set within that of the other rod: once along the line between them                                                                                           |
+| a `chain`                     | `rodJump`                                                                    | 1: it jumps through each own rod once a cast, and a rod renews its falloff                                                                                   |
+|                               | `rodUses` (1), `rodRestrike`, `bareJumps`                                    | times through each rod; 1: through a rod it may strike a foe a second time; its jumps while it has gone through none                                         |
+|                               | `rodBounce`, `bounceMult` (0.8), `bounceMax` (3)                             | it leaps on to nobody: back and forth between the target and the rods within that of it, `bounceMax` hits in all                                             |
+| a `dash`                      | `toRod`, `distance`                                                          | 1: it flies to the farther rod within `distance`, which is pulled up; without one it is not cast                                                             |
+|                               | `rodSwap`                                                                    | with `toRod`: the rod is set where the dash started, with the time it had left                                                                               |
+|                               | `rodBring`                                                                   | 1 (no `toRod`): it goes `distance` away from the aim, and the farther rod is moved to where it lands                                                         |
+| a `zone`                      | `rodSnap`                                                                    | cast within that of a rod, it stays on the rod                                                                                                               |
+|                               | `eachRod` or `eachLaid`, `eachRadius`, `eachMax` (4)                         | in its place, one of `eachRadius` on each rod, or own trap and cord, within that; with none it goes down as ever                                             |
+|                               | `asTrap`                                                                     | 1: it does not tick; it lies as a trap of its whole circle for `duration` and goes off once with `coef` and its statuses; one of the skill at a time         |
+|                               | `laid`                                                                       | 1: stepping into it lands the caster's waiting doses                                                                                                         |
+| a `blast`                     | `rodStrikes`                                                                 | that many of its circles fall on the rods                                                                                                                    |
+|                               | `springs`                                                                    | it springs at once up to that many own traps and cords it touches                                                                                            |
+|                               | `splash`, `splashAt` (3), `splashTo` (2), `splashRange` (4), `splashMax` (6) | a foe it popped `splashAt` or more from passes `splash` points to `splashTo` foes within range that its circle does not reach; needs `tallyMax`, `tallyLife` |
+| a `beam`                      | `rodFork`, `forkMult` (0.8)                                                  | touching a rod, each tick forks once from it to the other rod within that                                                                                    |
+| a `projectile`                | `asBeam`                                                                     | 1: it is a beam (`length`, `width`), and with `lineDur` leaves a line                                                                                        |
+| a `melee`                     | `strikeLines`, `strikeReach` (1.5), `targets`                                | with an own line within `strikeLines`, it strikes up to `targets` foes within `strikeReach` of a line wherever they are, and those lines go out              |
+| a line (`place`)              | `ownCross`                                                                   | 1: its caster dashing across is noted (the hook `rods::own_crossed`, for the Kiln and Frost-Ink rules)                                                       |
+|                               | `crossbar`                                                                   | with `length`: two crossed in an X, which count and go out as one; they take two of the 4 slots                                                              |
+|                               | `snapFreeze`, `snapRadius` (2)                                               | it does nothing until a foe crosses it or its caster dashes across (`ownCross`): all within that Freeze this long (players: a capped stun), and it is gone   |
+| a cord (`place`)              | `cord`                                                                       | 1: from the foe or point aimed at to the caster's feet                                                                                                       |
+|                               | `crossMax`                                                                   | it is spent after that many foes, each of which it bursts once                                                                                               |
+|                               | `crossStay`                                                                  | 1: after `crossMax` it stays and bursts nobody more                                                                                                          |
+|                               | `snagPull`                                                                   | monsters within that of who it caught are pulled to them, springing armed own traps on the way; players are never moved                                      |
+| a `buff`                      | `layAgain`, `layAgainMax` (6)                                                | for that long, a trap that springs and a cord that is spent are laid again, that many times in all                                                           |
+|                               | `layUnder`                                                                   | under the nearest monster within that which it did not catch, armed after 0.6 s                                                                              |
+|                               | `layDoses`, `layDoseRange` (3)                                               | each thing that springs in that time writes that many points on every foe within range; needs `tallyMax`, `tallyLife`                                        |
+| a skill that writes           | `coefStep`                                                                   | its points do not tick: all on a foe land, this much weapon damage each, when it steps into a trap, mark or `laid` zone of the writer                        |
+|                               | `tallyHeld`                                                                  | 1: it writes only on a foe its caster has written on                                                                                                         |
+|                               | `tallySplit`, `tallySplitMax` (2)                                            | the points go to that many of the nearest other foes within that, and to the one hit only with none                                                          |
+|                               | `heldCut`                                                                    | a hit on a Slowed, Rooted or Stunned foe takes that many seconds off the cooldowns of the traps, `place` skills and `laid` zones on the bar                  |
+| a skill that raises a Barrier | `coefBreak`, `breakRadius` (`radius`, 3)                                     | broken by damage (not spent, not run out), the Barrier bursts                                                                                                |
+
+The tally holds 6 foes a writer, so `crossStay` and `splash` write on no seventh. Effects on players need `players` in the row.
+
+Example rows (`behavior`, `targeting`: `params`):
+
+```jsonc
+// Set the Nib (place, enemy)
+{ "rod": 1, "atTarget": 1, "lineDur": 14, "lineMax": 2, "charges": 2, "cooldown": 8, "castTime": 0.3 }
+// Back to the Nib (dash, direction)
+{ "toRod": 1, "distance": 14, "speed": 30 }
+// Frost Rule (place, ground)
+{ "length": 8, "across": 1, "lineDur": 8, "lineMax": 2, "chill": 0.22, "slow": 0.3, "ownCross": 1 }
+// Trip Cord (place, enemy)
+{ "cord": 1, "lineDur": 12, "crossMax": 4, "stun": 0.5, "tally": 1, "tallyMax": 10, "tallyLife": 30, "tallyKind": 1 }
+// Dead End (buff, self)
+{ "layAgain": 8, "layAgainMax": 6 }
+// Added to other rows: a writer of doses; a zone that lands them; a rain that adds to the dosed; a burst that pops them
+{ "tally": 1, "tallyMax": 10, "tallyLife": 30, "coefStep": 0.5 }
+{ "laid": 1 }
+{ "tally": 1, "tallyMax": 10, "tallyLife": 30, "tallyHeld": 1 }
+{ "cash": 1, "coefCash": 0.3 }
+// Added to a chain, a zone, a blast; a Barrier that bursts
+{ "rodJump": 1 }
+{ "rodSnap": 3 }
+{ "rodStrikes": 2 }
+{ "barrierPct": 0.2, "barrierDur": 5, "coefBreak": 2, "breakRadius": 4 }
+```
+
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
 attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk?, pool?, fade?, weapon_share? }` (text

@@ -2647,8 +2647,7 @@ another's and the 128 lingering areas stay free. They never block walking.
   comes or goes, a quarter of the foes each tick. A foe that stepped into a mark or passed over it takes the burst; one that stands in
   it does not, until it has left. A mark remembers 32 foes for its `crossEvery`. A way over 30 m is a teleport.
 - A drag (`haul`) tries its own way at once, so every line passed counts. Players cross only with `players`.
-- *Take up* (`pickUp`) puts marks out; laying past the limit takes the oldest. A relay between points (the Storm-Nib) is not built;
-  `Marks::of` gives an owner's marks in order for it.
+- *Take up* (`pickUp`) puts marks out; laying past the limit takes the oldest. The relay between points (the Storm-Nib) is §15.15.
 
 **Soak memory and brace** (`systems/soak.rs`): a ring of 3.2 s of what a Barrier and a brace kept off, read by `soakMore`, and the
 resource rule `on_soak`. A brace takes `less` off blows from the front (the attacker's place decides; damage over time and clouds
@@ -2676,6 +2675,46 @@ status. Two such statuses run at once at most. A free shot is no cast: no resour
 A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
 event, and a row may name a status that holds with it.
+
+### 15.15 Rods, cords, what is laid again, waiting doses and the bursting Barrier (issue 403)
+
+The rest of P4 and P6 ([class-branches.md](../content/class-branches.md)), for the Frost-Ink, Storm-Nib, Kiln and Bramble, with the
+upgrade forks of their skills that a parameter covers. Parameters: [content/README.md](../../content/README.md) (format 44). No
+shipped skill uses them; the tests run on a fixture (`placed_rule_tests.rs`). All of it is in fixed arrays: nothing allocates in the
+tick.
+
+**Rods** (`systems/rods.rs`) are point marks with `rod`, in the owner's 4 slots.
+
+- *Relay:* a chain jumps from its foe through the nearest unused rod that leads on to a foe (by itself, or by one more rod), else
+  straight on. A rod is used once a cast and the falloff starts again after it. No foe is struck twice (but see `rodRestrike`),
+  so no cast loops.
+- A dash flies to the farther rod and pulls it up; a zone cast beside one stays there; a blast's first circles fall on them.
+- *Triangle:* when the resource reaches its max, lightning runs once along the sides between the caster and the two newest rods that
+  carry `coefTriangle`. Each foe on a side is hit once.
+
+**Lines and cords** are marks. A dash of the owner across a line with `ownCross` is noted per avatar (tick, element of the dash,
+skill of the line): the hook for the rules that count it. A cord runs from the aim to the caster's feet, bursts the first `crossMax`
+foes once each, and then springs as a trap does. A `crossbar` is two marks that remember, count and go out as one.
+
+**Laid again** (`systems/laid.rs`): for `layAgain` seconds each trap that springs and each mark that spends its `crossMax` is laid
+again, `layAgainMax` times in all: with the row's arm time, 0.5 s at least, and its full time. The caster's death ends it.
+
+**Waiting doses:** points of the owned tally with `coefStep` never tick. All of a writer's points on a foe land as a payout when the
+foe is caught by a trap of the writer, crosses a mark of theirs, or steps into a zone of theirs with `laid` (from outside: who stood
+there when it was dropped or dosed did not step). They land before the blow of what caught the foe. What a point is worth is set by
+the writer's latest cast with `coefStep` (the weapon's middle, with that cast's damage stats). A cash pops them as any tally.
+On a player the payout goes through `riders::payout` and its caps.
+
+**A Barrier that bursts** (`systems/shell.rs`): a skill with `coefBreak` arms the Barrier it raises. Broken by damage, the caster's own
+burn included (a Barrier takes it before life), it bursts around the caster. A Barrier that is spent, runs out, or is raised again from
+nothing is disarmed.
+
+**Players** are never moved, pulled or turned; a snap line stuns them in place of the freeze (0.6 s at most, then immune). What a
+fork sets off does not set off the same fork again: a fork of lightning does not fork, and what a pull drags over another snag cord
+is caught by it but pulled no further.
+
+**The wire:** nothing new, 0 bytes. Rods and cords are `Placed` events (50); a crossbar is two of them in two slots; a rod that moves
+is the same slot told again; relayed jumps, the triangle, links and forks are `Chain` events (`other` none between rods).
 
 ---
 
