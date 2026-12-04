@@ -24,6 +24,9 @@ pub struct WandererSetupInput {
     // World metres, inside the zone.
     x: f32,
     z: f32,
+    // A Scraper (§11.9): false for a plain wanderer.
+    #[serde(default)]
+    scraper: bool,
 }
 
 #[utoipa::path(
@@ -53,6 +56,7 @@ pub(super) async fn wanderer_setup(
         zone_key: body.zone,
         x: body.x,
         z: body.z,
+        scraper: body.scraper,
     };
     cases.wanderer_setup(&member.user_id, &id, &setup).await?;
     Ok(StatusCode::NO_CONTENT)
