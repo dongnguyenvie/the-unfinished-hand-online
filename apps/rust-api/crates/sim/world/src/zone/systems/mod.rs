@@ -28,6 +28,7 @@ pub mod minions;
 pub mod mounts;
 pub mod movement;
 pub mod nemesis;
+pub mod news;
 pub mod openings;
 pub mod pets;
 pub mod placed;

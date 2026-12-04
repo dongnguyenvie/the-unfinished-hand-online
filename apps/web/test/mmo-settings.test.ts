@@ -72,3 +72,13 @@ test("the Scrapers' taunts show until they are hidden, and stay hidden once save
   assert.equal(loadSettings('u1').hideScraperTaunts, true);
   assert.equal(loadSettings().hideScraperTaunts, true, 'saved for the browser too');
 });
+
+test('world news banners are on by default and stay off once saved', () => {
+  assert.equal(loadSettings().newsToasts, true, 'on by default');
+  put({ newsToasts: 'no' });
+  assert.equal(loadSettings().newsToasts, true, 'anything but false is on');
+  const s = loadSettings();
+  saveSettings({ ...s, newsToasts: false }, 'u2');
+  assert.equal(loadSettings('u2').newsToasts, false);
+  assert.equal(loadSettings().newsToasts, false, 'saved for the browser too');
+});

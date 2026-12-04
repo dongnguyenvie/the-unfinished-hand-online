@@ -10,6 +10,7 @@ mod drain;
 mod effects;
 mod heartbeat;
 mod metrics;
+mod news;
 mod outbox;
 mod ports;
 mod router;

@@ -1291,6 +1291,22 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
   zone transfer (`/v1/mmo/transfer`) and a dungeon door do not set it. The node that admits the hero publishes, once
   at `Entered`, a World line with the hero as the speaker, the tag `\u{1}online` and the level as the text; the client
   words it "<name> (level N) has come online" (`social.chat.online`). `MMO_LOGIN_ANNOUNCE=false` on the API turns it off.
+- **Server news (as built).** Notable realm events publish one World line on `mmo:world` (and into World chat history)
+  with `NEWS_TAG` (`\u{1}news`, `rb_game_ticket::mmo`) and a short machine payload of content keys and numbers (never
+  prose):
+  - **Boss (`boss|<monster_key>|<helpers>`):** a world boss or lair boss died. Names the real player with the highest
+    credit and how many other real players helped.
+  - **Rare find (`rare|<rarity>|<unique_key>|<base_key>|<aspect_key>`):** a real player picked up a legendary or unique
+    item for the first time it existed in a player's hands (from a monster, boss or chest drop, `!d.held && d.from == 0`;
+    not from trade, market, mail, craft, thrown-out or PK drops).
+  - **Duel streak (`duel|<streak>`):** a real player won 5, 10, 15, ... duels in a row against real players; any loss
+    against a real player resets the loser's streak. Wanderers and Scrapers never count and never appear.
+  The sim records events without allocation into a fixed `NewsBuf`; the room forwards them as `ZoneEffect::News`
+  (dropped if the effect queue is half full). Off the room loop, `rb_game_host::news::NewsGate` tracks duel streaks in
+  node memory (surviving zone changes on the same node, resetting on node restart or moving to another node), enforces
+  one line per player per kind every 5 minutes, and caps the node at 6 news lines per minute. The client renders one
+  World line (with rarity colour on rare-find item names) and a short non-blocking toast for boss kills and rare finds
+  (toggleable via the `newsToasts` setting; unknown payloads are ignored).
 - **Typing and say bubbles (as built).** While the player types a say line (not a `/` command), the client sends
   `Typing{on}` at most once per 3 s; it clears it on send, on blur, on leaving the Say tab (or All with Say picked) and
   when the field empties.

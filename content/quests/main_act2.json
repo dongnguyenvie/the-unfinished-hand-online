@@ -436,5 +436,449 @@
         }
       }
     ]
+  },
+  {
+    "id": "m3_06_the_pressing",
+    "kind": "puzzle",
+    "level": 14,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "all": [
+          {
+            "quest_state": {
+              "quest": "m3_05_marrowby",
+              "state": "done"
+            }
+          },
+          {
+            "level_ge": 14
+          }
+        ]
+      }
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m3_05_marrowby",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 14
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "memory",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "pressing_great_presses",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "memory_pressing_order"
+          }
+        ],
+        "next": {
+          "stage": "press"
+        }
+      },
+      {
+        "id": "press",
+        "objectives": [
+          {
+            "kind": {
+              "puzzle": "order_of_flowers"
+            },
+            "area": "pressing_great_presses",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "gold": 90
+      },
+      {
+        "item": {
+          "item": {
+            "material": "never_brown_rose"
+          },
+          "count": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "m3_07_not_him",
+    "kind": "main",
+    "level": 14,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m3_06_the_pressing",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_06_the_pressing",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "find",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "pressing_pip_tree",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "hold"
+        }
+      },
+      {
+        "id": "hold",
+        "objectives": [
+          {
+            "kind": "survive",
+            "count": 30,
+            "area": "pressing_pip_tree",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "scrapers_pip",
+              "at": {
+                "area": "pressing_pip_tree"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "despawn": "scrapers_pip"
+          },
+          {
+            "play_cue": "not_him_pip"
+          },
+          {
+            "set_flag": "saw_not_him"
+          }
+        ],
+        "next": {
+          "stage": "pip"
+        }
+      },
+      {
+        "id": "pip",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "pip_marrow"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "pip_at_tree",
+              "at": {
+                "area": "pressing_pip_tree"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "gold": 110
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m3_08_marrowby_inn",
+    "kind": "main",
+    "level": 15,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m3_07_not_him",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_07_not_him",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "inn",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "verge_marrowby_inn",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "linnet_inn"
+            }
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_at_inn",
+              "at": {
+                "area": "verge_marrowby_inn"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "linnet_trust_1"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "m3_09_the_flower_press",
+    "kind": "main",
+    "level": 16,
+    "chapter": "low_tide",
+    "giver": {
+      "npc": "marrowby_hen"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m3_08_marrowby_inn",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 16
+        }
+      ]
+    },
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
+      {
+        "id": "press",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "pressing_flower_press",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "kill": {
+                "monster": "bindweed"
+              }
+            },
+            "area": "pressing_flower_press",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "bindweed_boss",
+              "at": {
+                "area": "pressing_flower_press"
+              },
+              "visibility": "party"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "give_item": {
+              "item": {
+                "material": "pressed_rose_from_the_press"
+              },
+              "count": 1
+            }
+          },
+          {
+            "play_cue": "bindweed_falls"
+          }
+        ],
+        "next": {
+          "stage": "hen"
+        }
+      },
+      {
+        "id": "hen",
+        "objectives": [
+          {
+            "kind": {
+              "deliver": {
+                "item": {
+                  "material": "pressed_rose_from_the_press"
+                },
+                "npc": "marrowby_hen"
+              }
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "take_item": {
+              "item": {
+                "material": "pressed_rose_from_the_press"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.4
+      },
+      {
+        "gold": 200
+      },
+      {
+        "roll": {
+          "rarity": "rare",
+          "slot": "amulet"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m3_10_aldos_road",
+    "kind": "main",
+    "level": 16,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m3_09_the_flower_press",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_09_the_flower_press",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "hand_in",
+        "objectives": [
+          {
+            "kind": {
+              "deliver": {
+                "item": {
+                  "material": "field_term_map"
+                },
+                "npc": "grisaille"
+              }
+            }
+          }
+        ],
+        "next": {
+          "stage": "wall"
+        }
+      },
+      {
+        "id": "wall",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "board"
+              }
+            },
+            "area": "atelier",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "aldos_road_on_map"
+          },
+          {
+            "mark_map": "strand_aldos_road"
+          },
+          {
+            "set_flag": "saw_aldos_road"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 60
+      }
+    ]
   }
 ]

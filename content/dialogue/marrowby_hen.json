@@ -44,6 +44,58 @@
         "node": "m305_start"
       },
       {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_09_the_flower_press",
+                "state": "active"
+              }
+            },
+            {
+              "item_count_ge": {
+                "item": {
+                  "material": "pressed_rose_from_the_press"
+                },
+                "count": 1
+              }
+            }
+          ]
+        },
+        "node": "m309_deliver"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_09_the_flower_press",
+            "state": "active"
+          }
+        },
+        "node": "m309_progress"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_08_marrowby_inn",
+                "state": "done"
+              }
+            },
+            {
+              "level_ge": 16
+            },
+            {
+              "quest_state": {
+                "quest": "m3_09_the_flower_press",
+                "state": "not_started"
+              }
+            }
+          ]
+        },
+        "node": "m309_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -85,6 +137,50 @@
           "npc": "marrowby_hen"
         },
         "text": "dlg.marrowby_hen.m305_progress",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m309_start",
+        "speaker": {
+          "npc": "marrowby_hen"
+        },
+        "text": "dlg.marrowby_hen.m309_start",
+        "choices": [
+          {
+            "text": "dlg.marrowby_hen.m309_start_c1",
+            "actions": [
+              {
+                "offer_quest": "m3_09_the_flower_press"
+              }
+            ],
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m309_progress",
+        "speaker": {
+          "npc": "marrowby_hen"
+        },
+        "text": "dlg.marrowby_hen.m309_progress",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m309_deliver",
+        "speaker": {
+          "npc": "marrowby_hen"
+        },
+        "text": "dlg.marrowby_hen.m309_deliver",
         "choices": [
           {
             "text": "dlg.bye",

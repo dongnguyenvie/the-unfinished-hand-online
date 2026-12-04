@@ -1,0 +1,63 @@
+[
+  {
+    "id": "pressing_great_presses",
+    "zone": "the_pressing",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 960,
+        "z": 992,
+        "r": 14
+      }
+    }
+  },
+  {
+    "id": "pressing_pip_tree",
+    "zone": "the_pressing",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 1248,
+        "z": 896,
+        "r": 16
+      }
+    }
+  },
+  {
+    "id": "verge_marrowby_inn",
+    "zone": "petalwood_verge",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": 1076,
+        "z": 48,
+        "r": 10
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "pressing_flower_press",
+    "zone": "the_pressing",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 1120,
+        "z": 1216,
+        "r": 20
+      }
+    }
+  },
+  {
+    "id": "strand_aldos_road",
+    "zone": "strand",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1120,
+        "z": 32,
+        "r": 18
+      }
+    }
+  }
+]
