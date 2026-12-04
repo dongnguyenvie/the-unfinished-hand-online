@@ -318,6 +318,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `straight-run` | does a long straight run stop (docs/performance.md "A long straight run"): a level 30 hero runs across a zone without letting go (W held, or a finger on the touch stick), on a way that nothing blocks (`lib/long-path.mjs`), 75 s a scene (`RUN_MS`): Hearthmere, Larkmeadow and Kitefield, on foot and on a mount, Graphics Low and Auto, the page 4x and 6x slower, a phone upright and sideways, and with the link quiet (`__debug.net('stall')`) or the game server stopped (SIGSTOP, not on Windows) for a moment. Per scene the long frames and, apart from them, the time in which the drawn hero came no farther, its steps back and the camera's, each with time, place and distance; to `straight-run.json`. Fails past a frame of 50 ms (100 with the page slowed) or a stand of 100 ms (`RUN_STRICT=0` only measures). The `far-` scenes run 3 minutes there and back on an upright phone's screen (docs/performance.md "A long run on a phone"): a 4G link (`lib/link.mjs`: a proxy on the game's socket that holds both ways for 200 to 600 ms after a loss and lets the burst go), the client's worker slowed and its timers late, the 30 fps cap with the page busy for an uneven time after each frame, WebKit, and `far-gate`, to and fro through a road gate with a finger that never moves. They also keep the page's own performance report with its `hitchCauses`. `RUN_SCENES=<regex>`, `RUN_MS`, `RUN_SERIES=1` (every frame), `RUN_PROFILE=1`, `RUN_TRACE=1`; `--headed` with `E2E_RELEASE=1`. The WebKit scenes need Playwright's WebKit (`pnpm exec playwright install webkit` in `apps/web`). `RUN_SIMULATOR=<udid>` adds the `far-ios` scenes: Safari in that iOS Simulator (`lib/simulator.mjs`; Xcode with an iOS runtime) |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 | `intro-video` | the site's intro video (`apps/web/public/site/intro-vi.*`): a Vietnamese visitor at 1280x720 signs in and makes an Emberwright, then title and end cards, a quest at Bram, a walk, the map, a fight with four skills, the camera turned, zoomed and tilted with the real mouse (with drawn hints), a party and say bubbles with a second account, the market and the world boss. Each part is a clip (CDP screencast, the game's own sound tapped from WebAudio); the cut is described in [Re-recording the intro video](#re-recording-the-intro-video). Commit the media; the raw source stays in `.local/intro-video-source/` |
+| `class-video` | one class's video for the game's Facebook group (issue 403), `--class <id>`: an opening, one real fight per branch under captions, an end card; recorded and cut to `.local/class-videos/<class>.mp4` of the main checkout ([Class videos](#class-videos)). Not committed |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
 
@@ -370,6 +371,37 @@ the folder's master, soundtrack and captions, and leaves the clips as they are.
 The run's report, the poster and three stills go to `docs/playtest/runs/intro-video/`. The site embeds the video with
 `apps/web/src/site/render/video.ts` (home and How to play; its text is `video` in `site/text/<lang>.ts`): no track is
 `default` (it would double the burned text), and only English pages list the English track.
+
+### Class videos
+
+```sh
+pnpm e2e class-video --class warden               # records every part, then cuts (about 4 minutes)
+node scripts/e2e/lib/class-video/cut.mjs warden   # cuts again from the last recording, no stack needed
+```
+
+One short video per class (60 to 80 s, 1920x1080 at 30 fps, H.264 and AAC, Vietnamese game and captions, the game's own
+sound and music, no voice): 3 s of opening (the class's name and hook), a part of 17 to 22 s for each branch and a 3 s
+end card. Needs `ffmpeg` with libx264. It writes `<class>.mp4` and a contact sheet of one frame a second, `<class>.jpg`,
+to `.local/class-videos/` of the **main** checkout (`CLASS_VIDEO_DIR` for another folder). Neither is committed.
+
+- **Words** are read from `.local/class-videos/words/<class>.json`: `{hook, branches: [{id, name, idea, captions:
+  [{text, skills}]}], end, post}` (`post` is the Facebook text; the video does not show it). Without the file the names
+  and lines of `content/text/vi.json` stand in, and each caption is the names of the skills it shows.
+- **Scenes** are each class's own, `scripts/e2e/lib/class-video/scenes/<class>.mjs`: the hero's name, `opening`, `end`
+  and one part per branch with its `color`, `field`, an unfilmed `setup` (a level 60 build of the kit, gear, ranks, the
+  bar) and the filmed `play`. In `play`, `k.beat(skill, ...)` brings up the caption that names those skills, in time with
+  them, and `k.still({who, hold, zoom})` holds a small sign on screen, drawn nearer by the cut. The kit is
+  `lib/class-video/kit.mjs`. A class is added by writing its scenes file.
+- **The picture** is recorded at 1920x900 from a headless Chrome window of its own scale (a screencast of an emulated
+  viewport comes out in CSS pixels), the HUD cut down to the status bars and the skill bar. The 180 px above it are the
+  caption band, so a caption never covers the hero or the fight; its letters are 1/18 of the height, two lines at most
+  (a longer one is refused). A branch's title card holds its first 3 s.
+- **What the kit does for the picture:** the build, the gear (the weakest, or the foes fall before a branch shows
+  anything), monsters of level 60 put down round the hero, cooldowns cleared before a cast, loot cleared, and a heal when
+  the hero falls under 55% (the run's report counts them). Every blow is the game's own, and nothing is sped up.
+- **The cut** (`lib/class-video/cut.mjs`) sets the sound to -16 LUFS with one gain and a limiter, and warns of a part or
+  a video outside its length, a caption faster than 18 characters a second, or a true peak over -1 dBFS.
+- Raw clips are in `node_modules/.cache/class-video/<class>/` (about 2 GB a class); delete them when the cut is good.
 
 ## The zone load test: `pnpm load:zone`
 

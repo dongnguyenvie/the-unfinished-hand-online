@@ -26,6 +26,17 @@ export const PLACED = 50;
 
 const SKILLS = JSON.parse(readFileSync(join(ROOT, 'content/skills.json'), 'utf8'));
 
+/** The content rows of the skills as a class's flow looks them up (flows/<class>-fx.mjs, lib/class-video/kit.mjs). */
+export function skillRows(cls) {
+  const row = (key) => SKILLS.findIndex((s) => s.id === key);
+  return {
+    row,
+    params: (key) => SKILLS[row(key)]?.params ?? {},
+    /** Node of a skill in the class's tree: four a skill, in the order of the rows (`class_tree`). */
+    node: (key) => SKILLS.filter((s) => s.class === cls).findIndex((s) => s.id === key) * 4,
+  };
+}
+
 /**
  * The flow of one class.
  *
@@ -34,10 +45,7 @@ const SKILLS = JSON.parse(readFileSync(join(ROOT, 'content/skills.json'), 'utf8'
  * - `steps(c, k)`: the flow's steps. `k` is the kit below; `k.start(build)` makes `k.p`, the hero in god mode.
  */
 export function classFx({ cls, title, requires, filler, steps }) {
-  const row = (key) => SKILLS.findIndex((s) => s.id === key);
-  const params = (key) => SKILLS[row(key)]?.params ?? {};
-  /** Node of a skill in the class's tree: four a skill, in the order of the rows (`class_tree`). */
-  const node = (key) => SKILLS.filter((s) => s.class === cls).findIndex((s) => s.id === key) * 4;
+  const { row, params, node } = skillRows(cls);
   return {
     title,
     async run(c) {
