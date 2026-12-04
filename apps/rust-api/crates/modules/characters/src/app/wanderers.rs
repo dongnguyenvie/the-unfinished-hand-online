@@ -41,6 +41,9 @@ pub struct WandererSetup {
     /// World metres, inside the zone.
     pub x: f32,
     pub z: f32,
+    /// A Scraper (§11.9): a wanderer of the hostile faction. Off by default, so a later setup
+    /// without it makes the character a plain wanderer again.
+    pub scraper: bool,
 }
 
 fn invalid(field: &str, message: &str) -> AppError {
@@ -110,7 +113,7 @@ impl UseCases {
         let Some(row) = self.store.lock(&mut tx, id, user).await? else {
             return Err(CharactersError::NotFound.into());
         };
-        self.store.mark_wanderer(&mut tx, id).await?;
+        self.store.mark_wanderer(&mut tx, id, setup.scraper).await?;
         let epoch = self.store.bump_epoch(&mut tx, id).await?;
         let mut s = row.state;
         let level = setup.level;
