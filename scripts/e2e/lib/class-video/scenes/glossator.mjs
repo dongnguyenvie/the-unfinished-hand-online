@@ -9,7 +9,7 @@ const WEAK = { ilvl: 1, rarity: 0 };
 
 /** The other two of the Blank Page's party, in their own colours so that the hero is told apart. */
 const PARTY = [
-  { cls: 'strider', name: 'Quốc Việt', build: 'strider-needle', tunic: 'tunic_slate', hair: 'hair_umber' },
+  { cls: 'strider', name: 'Gia Bảo', build: 'strider-needle', tunic: 'tunic_slate', hair: 'hair_umber' },
   { cls: 'emberwright', name: 'Hà My', build: 'emberwright-frost', tunic: 'tunic_ochre', hair: 'hair_auburn' },
 ];
 

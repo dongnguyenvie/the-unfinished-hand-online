@@ -17,10 +17,14 @@ export const PICTURE = { width: 1920, height: 900, scale: 1.5 };
 const WINDOW = { width: 1280, height: 687 };
 /** What the kit's presets dress a hero in. */
 const GEAR = ['sword', 'shield', 'hood', 'plating', 'gloves', 'breeches', 'boots', 'amulet', 'ring'];
+/** The Tamer's companions: the page lists them among the monsters. */
+const PETS = new Set(['blotmastiff', 'quillfinch', 'hatchbeetle', 'smudgemoth']);
+const hostile = (m) => m.kind === 'monster' && !PETS.has(m.archetype);
 
 /** Everything but the status bars (without the gold) and the skill bar. */
 const HIDE_CSS = `#chat,#log,.chat-preview,#compass,#tracker,#social-bar,#economy-bar,#pk-timer,#menu,#guide,#guide-arrow,
-#prompt,#toast,#party,#target,#pets,#status .coin,.np.loot{display:none!important}`;
+#prompt,#toast,#party,#target,#pets>.mmo-member,#pets .mmo-pet-orders,#pets:not(:has(.mmo-pet-stance)),#status .coin,
+.np.loot{display:none!important}`;
 const BARE_CSS = `#app,#floaters{visibility:hidden!important}#plates{visibility:hidden!important}`;
 
 export const launchVideoBrowser = ({ headed = false } = {}) =>
@@ -227,7 +231,34 @@ export function sceneKit(c, p, rec, { cls }) {
     async near(range = 14) {
       const me = await p.probe();
       const far = (m) => Math.hypot(m.x - me.x, m.z - me.z);
-      return me.mobs.filter((m) => m.kind === 'monster' && far(m) < range).sort((a, b) => far(a) - far(b));
+      return me.mobs.filter((m) => hostile(m) && far(m) < range).sort((a, b) => far(a) - far(b));
+    },
+    /** The Tamer's companions in view. */
+    async pets() {
+      return (await p.probe()).mobs.filter((m) => PETS.has(m.archetype));
+    },
+    /**
+     * Puts the pack `out` (fanned out) or not, by pressing Fan Out as often as that takes: it is a toggle, and the pack
+     * keeps its stance through a change of build.
+     */
+    async stance(out) {
+      for (let i = 0; i < 3; i++) {
+        const now = await p.page.evaluate(
+          () => globalThis.document.querySelector('[data-testid=pet-stance]')?.dataset.stance ?? '0',
+        );
+        if ((now === '1') === out) return;
+        await k.shoot(null, 'fan_out');
+        await sleep(500);
+      }
+    },
+    /** Draws companions with the Sketch button on bar slot `slot` until `want` of them are out. */
+    async sketch(slot, want = 1) {
+      for (let i = 0; i < 4 && (await k.pets()).length < want; i++) {
+        await k.ready();
+        await p.cast(slot);
+        await sleep(900);
+      }
+      c.assert((await k.pets()).length >= want, `${want} companions did not come out`);
     },
     /** Aims at `foe`, or the nearest one when it has fallen. `pursue`: walk up and attack, as after a click. */
     async aim(foe, pursue = false) {
@@ -382,7 +413,7 @@ export function sceneKit(c, p, rec, { cls }) {
       for (const q of p.crew?.heroes ?? []) {
         const me = await q.probe();
         const far = (m) => Math.hypot(m.x - me.x, m.z - me.z);
-        const m = me.mobs.filter((e) => e.kind === 'monster').sort((a, b) => far(a) - far(b))[0];
+        const m = me.mobs.filter(hostile).sort((a, b) => far(a) - far(b))[0];
         if (m && far(m) < 12) await q.target(m.slot, true);
       }
     },
