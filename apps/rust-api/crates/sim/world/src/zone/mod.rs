@@ -122,5 +122,5 @@ pub use systems::skills::{
 pub use systems::zones::{TransferOut, Transit, ZoneEntry, ZoneTarget};
 pub use world::{
     MAX_AVATARS, MAX_MONSTERS, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneError, ZoneEvent,
-    ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss, telegraph_shape,
+    ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss, pack_sign, telegraph_shape,
 };

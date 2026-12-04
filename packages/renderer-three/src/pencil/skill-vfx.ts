@@ -13,6 +13,7 @@ import {
   type FxType,
   type PencilFx,
 } from './pencil-fx';
+import { TAMER_RECIPES } from './tamer-recipes';
 import { RANK_IMPACT, RANK_RELEASE, RANK_WIND, copyCast, newSkillCastFx, type SkillCastFx } from './skill-schedule';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
@@ -600,22 +601,8 @@ const lash = (len: number): SkillFxRecipe => ({
   onHit: { stamps: [upright('caret', 'self', 0.3, 1.2, 2.4, CHAR)] },
 });
 const sketching = (...stamps: Stamp[]): SkillFxRecipe => ({ wind: { stamps }, release: { stamps: [] } });
-const featherTick = (side: number): Stamp =>
-  more(upright('strike', 'self', 0.06, UNTIL_RELEASE, 1.6, OCHRE), { side, tall: 3.3, rot: side });
 /** A stroke from a companion toward the pack's aim. */
 const tug = line('streak', 1.2, 0.15, 0.3, OCHRE);
-/** Three ticks at one end of a swap. */
-const scamperTicks = (at: At): Stamp[] =>
-  [-0.4, 0, 0.4].map((side) => more(upright('streak', at, 0.2, 0.25, 1, OCHRE), { side }));
-/** A Bound is 500 ms in the air. */
-const boundLand = (extra: Stamp[]): Phase => ({
-  stamps: [more(flat('ripple', 'aim', 1.6, 0.4, CHAR), { t: 500 }), ...extra],
-  scatter: { ...dustUp('aim', 6), t: 500 },
-});
-const bound: SkillFxRecipe = {
-  release: { stamps: [aimRing(0.5, OCHRE, 1.4), flat('streak', 'self', 0.35, 0.3, OCHRE)] },
-  impact: boundLand([]),
-};
 
 // Glossator: indigo ink and the red pen. The player's own Words are held quads of resource-fx.ts.
 /** The bold loop: the hand of Night (`word`'s variant 0). */
@@ -1410,75 +1397,13 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     pack: { release: { stamps: [tug] } },
   },
   sketch_mastiff: sketching(flat('inkblot', 'self', 0.6, UNTIL_RELEASE, CHAR)),
-  sketch_finch: sketching(...[-0.4, 0, 0.4].map(featherTick)),
-  sketch_beetle: sketching(flat('scrawl', 'self', 0.6, UNTIL_RELEASE, POISON)),
-  sketch_moth: sketching(more(upright('inkblot', 'self', 0.3, UNTIL_RELEASE, 1.4, ASH), { alpha: 0.6 })),
-  whipcrack: {
-    wind: { stamps: [more(flat('arc', 'self', 3.4, UNTIL_RELEASE, OCHRE), { alpha: 0.5 })] },
-    release: { stamps: [flat('slash', 'self', 3.4, 0.28, CHAR)] },
-    onHit: { stamps: [upright('asterisk', 'self', 0.25, 0.7, 2.2, CHAR)] },
-    pack: { release: { stamps: [upright('burst', 'self', 0.35, 0.18, 1, OCHRE)] } },
-  },
-  // The pack leaps as the order lands, so the ring is drawn with it.
-  pounce: {
-    release: {
-      stamps: [flat('ring', 'aim', 1.4, 0.5, CHAR)],
-      scatter: dustUp('aim', 5),
-    },
-    pack: { wind: { stamps: [line('dots', 0, 0.06, UNTIL_RELEASE, OCHRE)] } },
-    shake: 0.1,
-  },
   heel: {
     wind: { stamps: [more(flat('ring', 'self', 1, UNTIL_RELEASE, CHAR), { grow: -0.5 })] },
     release: { stamps: [flat('ring', 'self', 1.4, 0.6, OCHRE)] },
     pack: { home: true, release: { stamps: [tug, flat('ring', 'self', 0.8, 0.6, OCHRE)] } },
   },
-  redraw: {
-    wind: { stamps: [flat('scrawl', 'self', 1, UNTIL_RELEASE, ASH)] },
-    release: { stamps: [] },
-    pack: {
-      release: { stamps: [flat('ring', 'self', 0.8, 0.6, LEAFY), upright('heal', 'self', 0.14, 0.7, 1, LEAFY)] },
-    },
-  },
-  scamper: {
-    release: {
-      stamps: [
-        line('links', 0, 0.08, 0.3, CHAR),
-        flat('ripple', 'aim', 1.6, 0.4, CHAR),
-        ...scamperTicks('self'),
-        ...scamperTicks('aim'),
-      ],
-    },
-  },
-  bound,
-  // Stampede: the stun lands with the pack.
-  'bound:a': {
-    ...bound,
-    impact: boundLand([more(flat('shock', 'aim', 2.2, 0.4, CHAR), { t: 500 })]),
-    onHit: { stamps: [foeStar(0.9, WHITE)] },
-    lands: 500,
-  },
-  // The pawprints on the Tamer's own hero rush in with the wind-up (resource-fx.ts).
-  bold_strokes: {
-    wind: { stamps: [more(flat('ring', 'self', 1.2, UNTIL_RELEASE, OCHRE), { grow: -1 })] },
-    release: { stamps: [] },
-    pack: { release: { stamps: [held(under('ring', 0.9, 8, CHAR))] } },
-  },
-  crowded_margin: {
-    wind: { stamps: [flat('scrawl', 'self', 1.6, UNTIL_RELEASE, OCHRE)] },
-    release: { stamps: [flat('shock', 'self', 2.5, 0.5, MUSTARD)] },
-    pack: { release: { stamps: [], scatter: scatter('spark', 'self', 3, GOLD, 0.4, 2, 1.4, 3, 0.14, 0.6) } },
-  },
-  // One companion, drawn great.
-  great_sketch: {
-    release: { stamps: [] },
-    pack: {
-      solo: true,
-      wind: { stamps: [flat('sigil', 'self', 1.6, UNTIL_RELEASE, CHAR)] },
-      release: { stamps: [more(flat('shock', 'self', 2, 0.5, CHAR), { light: true })] },
-    },
-    shake: 0.15,
-  },
+  // The Tamer's branch skills: tamer-*-recipes.ts.
+  ...TAMER_RECIPES,
   // Glossator
   inkflick: {
     wind: beadWind,

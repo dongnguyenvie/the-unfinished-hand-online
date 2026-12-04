@@ -4,6 +4,7 @@ import { content } from '@repo/contract';
 
 import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
 import { GLOSS_BRANCH_COLORS, GLOSS_ICONS } from './gloss-icons';
+import { TAMER_BRANCH_COLORS, TAMER_ICONS } from './tamer-icons';
 
 const PEN = '#623c1e';
 const PAPER = '#f1ebdc';
@@ -162,6 +163,8 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
   // The Glossator's branches; a key that is one of those above is theirs.
   ...GLOSS_ICONS,
+  // The Tamer's branches.
+  ...TAMER_ICONS,
 };
 
 /** The one Sketch button (companion orders): a pencil drawing a paw. */
@@ -194,6 +197,6 @@ export function skillIcon(skill: number): string {
 export function branchIcon(key: string): string {
   const name = Object.keys(OWN).find((n) => n.startsWith('branch_') && key.includes(n.slice('branch_'.length)));
   if (!name) return '';
-  const color = GLOSS_BRANCH_COLORS[name];
+  const color = GLOSS_BRANCH_COLORS[name] ?? TAMER_BRANCH_COLORS[name];
   return namedIcon(name, color ?? (name === 'branch_cinder' ? ELEMENT_PENCIL.fire : ELEMENT_PENCIL.physical));
 }

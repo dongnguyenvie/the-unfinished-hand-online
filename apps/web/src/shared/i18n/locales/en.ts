@@ -852,6 +852,7 @@ export const en = {
   'zone.loading.unnamed': 'Entering a new place…',
   'zone.float.absorbed': 'Absorbed {n}',
   'zone.float.collected': 'Collected {n}',
+  'zone.float.tandem': 'Tandem!',
   'zone.debt.onYou': 'Debt written on you',
   'zone.mark.onYou': 'Corrections written on you',
   'zone.mark.cut': 'Cut',

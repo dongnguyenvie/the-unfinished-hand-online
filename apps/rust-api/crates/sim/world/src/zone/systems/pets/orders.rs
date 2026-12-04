@@ -18,13 +18,13 @@ use super::{
 use crate::StateHasher;
 use crate::rpg::build::CompiledParams;
 use crate::rpg::stats::StatId;
-use crate::zone::state::MonsterRef;
+use crate::zone::state::{MonsterRef, NONE};
 use crate::zone::systems::behaviors::{self, MonsterSet};
 use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
 use crate::zone::systems::skills::{self, Aim, CastCtx};
 use crate::zone::systems::vendors::OpResult;
 use crate::zone::systems::{combat, minions, monster_ref_live, pvp, riders, status};
-use crate::zone::world::ZoneWorld;
+use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, pack_sign};
 
 /// A `command` of this `order` sends the first companion down a lane.
 const RAM_ORDER: f32 = 3.0;
@@ -254,6 +254,14 @@ pub(super) fn hash(h: &mut StateHasher, w: &ZoneWorld, a: usize) {
 
 /// Gives avatar `a`'s pack `stance`: every companion looks for its foe again.
 fn go(w: &mut ZoneWorld, a: usize, stance: Stance) {
+    if squad(w, a).stance != stance {
+        let mv = w.avatars.mv[a];
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::PackSign, a as u16, NONE)
+                .at(mv.x, mv.z)
+                .value(pack_sign::STANCE | (stance as u32) << 8),
+        );
+    }
     let s = squad_mut(w, a);
     s.stance = stance;
     s.quarry = None;
@@ -529,7 +537,24 @@ pub(crate) fn tandem(w: &mut ZoneWorld, a: usize, m: usize, by_pet: bool) -> f32
     if (share <= 0.0 && tandem_rule(w, a).is_none()) || !super::tandem_mark(w, a, m, by_pet) {
         return 0.0;
     }
+    tell_tandem(w, a, m);
     pay_tandem(w, a)
+}
+
+/// A Tandem blow of avatar `a` and a companion lands on monster `m`: told before its damage.
+pub(crate) fn tell_tandem(w: &mut ZoneWorld, a: usize, m: usize) {
+    sign(w, a, m as u16, m, pack_sign::TANDEM, 0.0);
+}
+
+/// A `PackSign` of avatar `a` at monster `m`.
+fn sign(w: &mut ZoneWorld, a: usize, other: u16, m: usize, value: u32, seconds: f32) {
+    let p = w.monsters.pos[m];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::PackSign, a as u16, other)
+            .at(p.x, p.z)
+            .ab(seconds, 0.0)
+            .value(value),
+    );
 }
 
 fn pay_tandem(w: &mut ZoneWorld, a: usize) -> f32 {
@@ -744,6 +769,12 @@ pub(crate) fn takes_blow(w: &mut ZoneWorld, a: usize) -> bool {
         return false;
     };
     away(w, a, seconds);
+    let pet = w.pets.list[p];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::PackSign, a as u16, p as u16)
+            .at(pet.x, pet.z)
+            .value(pack_sign::INSTEAD),
+    );
     super::fall(w, p, true);
     let ticks = (skills::ticks(w, seconds) as u32).max(1);
     if let Some(e) = w.pets.owners[a].roster.get_mut(p - Pets::slot_of(a, 0)) {
@@ -1022,6 +1053,7 @@ fn stop_at(
         forget_marks(w, a, who);
         gore(w, a, p, who, ctx);
         forget_marks(w, a, who);
+        tell_tandem(w, a, who);
         let share = pay_tandem(w, a);
         if share > 0.0 {
             combat::tandem_strike(w, a, who, share);
