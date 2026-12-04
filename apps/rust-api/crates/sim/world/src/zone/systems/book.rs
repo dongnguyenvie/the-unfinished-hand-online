@@ -8,8 +8,8 @@
 //! - **Rare finds:** unique items ticked when first taken; 25%, 50%, and 100% of all uniques
 //!   grant `col_uniques_quarter`, `col_uniques_half`, `col_uniques_all`.
 //! - **Achievements:** data-driven (`content/achievements.json`), granted at most once with a
-//!   title and/or small gold reward. What a character already did (level, quests done, titles
-//!   held, zones visited, uniques and upgraded items it carries) counts [`SYNC_S`] after it
+//!   title and/or small gold reward. What a character already did (level, quests done,
+//!   zones visited, uniques and upgraded items it carries) counts [`SYNC_S`] after it
 //!   joined. Whatever one check reaches is told with one toast.
 
 use rb_sim_content::ContentDb;
@@ -375,7 +375,7 @@ pub(crate) fn on_upgrade(w: &mut ZoneWorld, a: usize, level: u8) {
     check(w, a);
 }
 
-/// Re-checks achievements after level up, quest completion, or title grant.
+/// A level up or a quest turned in.
 pub(crate) fn on_progress(w: &mut ZoneWorld, a: usize) {
     if !keeps_book(w, a) {
         return;
@@ -398,15 +398,8 @@ fn check(w: &mut ZoneWorld, a: usize) {
         return;
     }
     let mut got = Gained::default();
-    loop {
-        let before = got.n;
-        check_pages(w, a, &mut got);
-        check_achievements(w, a, &mut got);
-        // A title gained may reach a `titles_held` goal.
-        if got.n == before {
-            break;
-        }
-    }
+    check_pages(w, a, &mut got);
+    check_achievements(w, a, &mut got);
     if got.n == 0 {
         return;
     }
@@ -491,7 +484,6 @@ pub(crate) fn progress_of(w: &ZoneWorld, a: usize, kind: AchievementGoalKind) ->
     match kind {
         AchievementGoalKind::Level => u32::from(w.avatars.sheet[a].level),
         AchievementGoalKind::QuestsDone => w.quests.logs[a].done.count(),
-        AchievementGoalKind::TitlesHeld => w.quests.logs[a].titles.count(),
         AchievementGoalKind::MonstersKilled => log.kills.iter().map(|&k| u32::from(k)).sum(),
         AchievementGoalKind::BossesKilled => u32::from(log.boss_kills),
         AchievementGoalKind::DuelsWon => u32::from(log.duel_wins),

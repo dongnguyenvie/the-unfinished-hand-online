@@ -613,7 +613,6 @@ pub(crate) fn grant_title(w: &mut ZoneWorld, a: usize, title: u16) {
     l.titles.set(usize::from(title));
     l.version = l.version.wrapping_add(1);
     note(w, a as u16, quest_code::TITLE, NONE, 0, u32::from(title));
-    crate::zone::systems::book::on_progress(w, a);
 }
 
 /// Gives avatar `a` page `page` of notebook `notebook` (`content/notebooks.json`). A page the

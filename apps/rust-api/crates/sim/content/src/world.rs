@@ -499,8 +499,6 @@ pub enum AchievementGoalKind {
     Level,
     /// Character completes `target` distinct quests.
     QuestsDone,
-    /// Character holds `target` titles.
-    TitlesHeld,
     /// Total monster kills in the collection book reach `target`.
     MonstersKilled,
     /// World or lair bosses killed reach `target`.
@@ -528,7 +526,6 @@ impl AchievementGoalKind {
         match self {
             Self::Level => "level",
             Self::QuestsDone => "quests_done",
-            Self::TitlesHeld => "titles_held",
             Self::MonstersKilled => "monsters_killed",
             Self::BossesKilled => "bosses_killed",
             Self::DuelsWon => "duels_won",

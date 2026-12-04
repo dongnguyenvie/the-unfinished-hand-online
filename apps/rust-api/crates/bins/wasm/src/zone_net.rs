@@ -13,9 +13,9 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_CODEX_WORDS,
-    GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction,
-    JOURNAL_WORDS, MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE,
+    ActionOp, BAR_SLOTS, BARE, BOND_KINDS, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE,
+    GEAR_CODEX_WORDS, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES,
+    InvAction, JOURNAL_WORDS, MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE,
     ProgressAction, PvpAction, TALLIES_ON, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT,
     ZONE_MAX_IDS, ZoneClient,
 };
@@ -82,9 +82,11 @@ pub const ZONE_JOURNAL_WORDS: u32 = 1
     + 1;
 /// Words of `zone_book_ptr` (§12.9): seq (0: none yet), the achievements reached (two words, bit:
 /// row), the uniques taken (four words), `pages | bosses << 16`, `duels | nemeses << 16`,
-/// `upgrade | rift << 8 | zones << 16`, then the kills per monster id, two in a word.
+/// `upgrade | rift << 8 | zones << 16`, the bond level per companion kind (a byte each, 0: none yet),
+/// then the kills per monster id, two in a word.
 pub const ZONE_BOOK_WORDS: u32 = ZONE_BOOK_KILLS as u32 + MAX_BOOK_MONSTERS as u32 / 2;
-const ZONE_BOOK_KILLS: usize = 10;
+const ZONE_BOOK_BONDS: usize = 10;
+const ZONE_BOOK_KILLS: usize = ZONE_BOOK_BONDS + BOND_KINDS / 4;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -421,7 +423,8 @@ impl ZoneSim {
 
     /// Copies the achievements and the collection book when a message came.
     fn copy_book(&mut self) {
-        let (b, seq) = self.client.book();
+        let (book, seq) = self.client.book();
+        let b = &book.log;
         let w = &mut self.book;
         if seq == w[0] {
             return;
@@ -439,6 +442,9 @@ impl ZoneSim {
         w[9] = u32::from(b.max_upgrade)
             | (u32::from(b.rift_best) << 8)
             | (u32::from(b.zones_visited) << 16);
+        for (out, four) in (w[ZONE_BOOK_BONDS..].iter_mut()).zip(book.bonds.as_chunks::<4>().0) {
+            *out = u32::from_le_bytes(*four);
+        }
         for (out, pair) in (w[ZONE_BOOK_KILLS..].iter_mut()).zip(b.kills.as_chunks::<2>().0) {
             *out = u32::from(pair[0]) | (u32::from(pair[1]) << 16);
         }

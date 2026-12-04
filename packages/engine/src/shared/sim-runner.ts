@@ -6,6 +6,7 @@ import {
   ZONE_INFO_WORDS,
   ZONE_OWNER_WORDS,
   ZONE_GEAR_WORDS,
+  ZONE_BOOK_WORDS,
   ZONE_JOURNAL_WORDS,
   ZONE_DIALOGUE_WORDS,
   ZONE_GATE_FLOATS,
@@ -27,6 +28,8 @@ export interface ZoneCallbacks {
   onGear?: (words: Uint32Array, items: Uint8Array) => void;
   /** The quests done and open to take changed: `ZONE_JOURNAL_WORDS`, a copy. */
   onJournal?: (words: Uint32Array) => void;
+  /** The achievements and the collection book changed: `ZONE_BOOK_WORDS`, a copy. */
+  onBook?: (words: Uint32Array) => void;
   /** The dialogue the server holds open changed (`node` 0xFFFFFFFF: closed). */
   onDialogue?: (npc: number, node: number, choices: number) => void;
   onEvents?: (words: Uint32Array, count: number) => void;
@@ -62,6 +65,8 @@ export class SimRunner {
   private zoneGear!: Uint32Array;
   private zoneGearItems!: Uint8Array;
   private zoneJournal!: Uint32Array;
+  private zoneBook!: Uint32Array;
+  private bookSeq = 0;
   private zoneDialogue!: Uint32Array;
   private journalSeq = 0;
   private dialogueSeq = 0;
@@ -114,6 +119,7 @@ export class SimRunner {
     this.zoneGearItems = new Uint8Array(buf, s.zone_gear_items_ptr(), GEAR_SLOTS * GEAR_ITEM_BYTES);
     this.zoneEvents = new Uint32Array(buf, s.zone_events_ptr(), 64 * ZONE_EVENT_WORDS);
     this.zoneJournal = new Uint32Array(buf, s.zone_journal_ptr(), ZONE_JOURNAL_WORDS);
+    this.zoneBook = new Uint32Array(buf, s.zone_book_ptr(), ZONE_BOOK_WORDS);
     this.zoneDialogue = new Uint32Array(buf, s.zone_dialogue_ptr(), ZONE_DIALOGUE_WORDS);
     this.zoneInfo = new Uint32Array(buf, s.zone_info_ptr(), ZONE_INFO_WORDS);
   }
@@ -199,6 +205,11 @@ export class SimRunner {
     if (cb.onJournal && j[0] !== this.journalSeq) {
       this.journalSeq = j[0] as number;
       cb.onJournal(j.slice());
+    }
+    const b = this.zoneBook;
+    if (cb.onBook && b[0] !== this.bookSeq) {
+      this.bookSeq = b[0] as number;
+      cb.onBook(b.slice());
     }
     const d = this.zoneDialogue;
     if (cb.onDialogue && d[0] !== this.dialogueSeq) {

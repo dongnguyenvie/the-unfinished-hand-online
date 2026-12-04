@@ -6,7 +6,6 @@
 
 use rb_sim_contract::Layout;
 use rb_sim_world::zone::ZoneEventKind;
-use rb_sim_world::zone::systems::book::BookLog;
 use rb_sim_world::zone::systems::skills::EvadeWish;
 use rb_sim_world::zone::systems::stakes;
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
@@ -19,7 +18,7 @@ use crate::msg::{
     Control, Hello, Kick, KickReason, MsgTag, Ping, Pong, Reject, RejectCode, ResyncReason,
     ResyncRequest, decode_control, encode_control, peek_tag,
 };
-use crate::zone::book::decode_book;
+use crate::zone::book::{Book, decode_book};
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
 use crate::zone::gear::GearView;
 use crate::zone::interp::RenderClock;
@@ -174,7 +173,7 @@ pub struct ZoneClient {
     journal: Journal,
     /// `Journal` messages applied (wraps): 0 before the first.
     journal_seq: u32,
-    book: BookLog,
+    book: Book,
     /// `Book` messages applied (wraps): 0 before the first.
     book_seq: u32,
     predictor: OwnPredictor,
@@ -228,7 +227,7 @@ impl ZoneClient {
             gear: Box::default(),
             journal: Journal::default(),
             journal_seq: 0,
-            book: BookLog::new(),
+            book: Book::default(),
             book_seq: 0,
             predictor: OwnPredictor::new(0.05),
             terrain: None,
@@ -305,7 +304,7 @@ impl ZoneClient {
     }
 
     /// The last `Book` and how many came (0: none yet).
-    pub fn book(&self) -> (&BookLog, u32) {
+    pub fn book(&self) -> (&Book, u32) {
         (&self.book, self.book_seq)
     }
 

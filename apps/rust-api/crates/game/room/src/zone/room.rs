@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionOp, BOOK_EVERY_S, BOOK_MAX, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX, Journal,
-    NPC_BASE, OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX,
+    ActionCode, ActionOp, BOOK_EVERY_S, BOOK_MAX, Book, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX,
+    Journal, NPC_BASE, OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX,
     ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneTransfer, ZoneWelcome,
     action_command, avatar_wire, encode_book, zone_input,
 };
@@ -1953,7 +1953,9 @@ impl ZoneRoom {
         let book = world.book(avatar);
         let every = BOOK_EVERY_S * u32::from(world.config().tick_hz.max(1));
         if net.book_due(&book, t.wrapping_add(u32::from(avatar)) % every == 0)
-            && let Ok(m) = arena.frame(BOOK_MAX, |out| encode_book(&book, out))
+            && let Ok(m) = arena.frame(BOOK_MAX, |out| {
+                encode_book(&Book::of(world, avatar, &book), out)
+            })
         {
             match send(session, net, t, m, rep) {
                 Sent::Ok => net.book = Some((book.version, book.achievements, book.pages)),

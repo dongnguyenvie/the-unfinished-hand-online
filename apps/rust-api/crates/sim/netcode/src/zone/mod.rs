@@ -25,7 +25,7 @@ pub use appearance::{
     BARE, GEAR_LOOK_SLOTS, GEAR_PIECES, GearLook, GearUpgrades, NO_PIECE, gear_digest, gear_look,
     gear_upgrades,
 };
-pub use book::{BOOK_EVERY_S, BOOK_MAX, decode_book, encode_book};
+pub use book::{BOND_KINDS, BOOK_EVERY_S, BOOK_MAX, Book, decode_book, encode_book};
 pub use client::{
     ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
     zone_terrain,
