@@ -1,5 +1,6 @@
 // The hero's pictures (docs/decisions.md "The heroes are modelled"): serves hero-sheet.html with VITE_DEBUG_TOOLS=1, drives
 // it in headless Chrome, and lays the new style and the classic one out in labelled sheets (hero/sheets.mjs).
+// "Classic" there is the old figure in the new strokes; `pnpm strokes:bench --sheets=<dir>` has those against the old ones.
 //   pnpm hero:sheet [sheet ...] [--out=<dir>]      (default: every sheet, .local/hero-redesign)
 // Needs `pnpm generate`; the model is committed (`pnpm bake:hero` makes it).
 /* global document, window -- the callbacks handed to the page run in it */

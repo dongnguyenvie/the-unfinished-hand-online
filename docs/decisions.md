@@ -1,5 +1,32 @@
 # Decisions
 
+## The new strokes are on every figure (2026-12-05)
+
+The owner asked whether the new hero's pencil strokes are faster than the old ones, and if so to have them everywhere. They
+are, on figures, by a quarter to a half of the pass that draws them ([performance](performance.md#the-new-strokes-against-the-old-2026-12-05)),
+so townsfolk, classic heroes, monsters, bosses, pets, drops, worn gear and the raymarched figures have them now. Drawing
+only: no wire, sim, content or server change.
+
+- **One set of strokes** (`pencil/strokes.js`): `formLay` (the colour) and `formHatch` (the shade), taken out of
+  `hero/surface.ts`, whose picture is as it was. `formColour` puts them on a figure that has the reference's light.
+  Palette, paper, light and outlines are as they were.
+- **They lie on the figure.** They are slices of it by slanted planes. A mesh is cut at rest, so the strokes stay on the
+  cloth as it moves; the creatures' meshes got an attribute for it (`aRest`, 8 bytes a vertex, made at load). A raymarched
+  figure has no rest, so it is cut as it stands: a limb that swings passes through its strokes, one drawing at a time.
+- **The world: what is laid hard, and no more.** Walls, stones, posts and trunks have the new lay, on the sheet as before:
+  that is where the world's stripes were. The ground, the trees' crowns and the sky keep the old strokes to the pixel. With
+  the new ones a meadow went flat: its grain and cross-hatching are the look of the game. Also tried and dropped: the new
+  strokes for the ground's shade alone (the same, milder), its soft lay alone (gritty), and `pencilLay` mended by asking the
+  two neighbours (4 % slower on Graphics Low, and the props stayed busy). So the cast shadows on the ground still show
+  some of the old hatching's stripes, at half strength.
+- **Hero style "Classic" gives the old strokes back, for everything, after a reload.** The hero changes at once, as before;
+  the strokes are a define (`FORM_STROKES`, `PencilViewOptions.classicStrokes`) put into every program of the page, so
+  there is never a second set of programs. Switching live would compile them all again in play. Where the setting is not
+  shown (iPhones and iPads) the new strokes are on; `?hero=old` asks for the old ones there too.
+- **Known differences.** Figures are calmer and their colours fuller than under the stripes, which let half the paper
+  through. Ink lines that the stripes hid show now (the folds in a townsman's hair). The strokes are laid again at each 45°
+  of a turn, as the hero's.
+
 ## What monsters drop and what players throw out is for everyone (2026-12-04)
 
 - **The owner changed M9.** Loot was personal: B saw neither what A's kill dropped nor what A threw out of the bag. The
@@ -52,7 +79,8 @@ world are as they were. Drawing only: no wire, sim, content or server change.
   are twice as wide, but a pixel in a cell of the missing ones never tests its widened neighbours: half the surface stays
   bare paper, in wide stripes. It comes back at each doubling of the distance (about 7 to 8 m and 13 to 17 m in a window
   800 high; the default camera is 15.5 m away). Testing the two neighbours too, or the soft lay, would mend it.
-  Not done: the classic look was to stay as it is.
+  Not done: the classic look was to stay as it is. Since the next day only that look has it ("The new strokes are on every
+  figure").
 - **Setting "Hero style": New (default) or Classic**, kept with the other settings on the device; `?hero=old` and
   `?hero=new` set it for one page (support; kept only once a setting is changed there). It is shown only where the figures are meshes: iPhones and
   iPads stay on the raymarched figure ("iPhones and iPads draw the figures raymarched for now") and have no setting.
@@ -61,7 +89,7 @@ world are as they were. Drawing only: no wire, sim, content or server change.
   (10 s on the title) when none has been drawn yet; then, or when its file fails, the classic one is drawn.
 - **`hero.bin` is deflated by the bake**, as `props.bin` is: Cloudflare Pages compresses no `.bin` (nor `.glb`).
 - **Known differences.** New heroes are slimmer and a little quieter at play distance. Beside them the townsfolk keep
-  heavier outlines and the stripes, and the two drawing styles show in a town. The strokes are laid again at each 45° of a
+  heavier outlines (and had the stripes, until the next day), and the two drawing styles show in a town. The strokes are laid again at each 45° of a
   turn. The Tamer's own lash is a stiff curve (players nearly always hold a worn one). The heroes' small pictures in the
   HUD (`portrait.ts`) are drawn in 2D as before.
 - **For iOS:** it would need the figures as meshes to be right there first. The hero is the same kind of pass (skinned in

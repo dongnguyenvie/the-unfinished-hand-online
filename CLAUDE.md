@@ -25,6 +25,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Baked figure meshes (prototype, not drawn yet) | `apps/web/tools/bake-models.mjs` (`pnpm bake:models`), `packages/renderer-three/src/pencil/baked`                   |
 | The world: terrain, props, sun's shadow map    | `pencil/{terrain-mesh,mesh-props,prop-file.ts}`, `features/mmo/world-props.ts`, `pnpm bake:props`                   |
 | The players' hero (model, strokes, poses, fit) | `apps/web/tools/hero/hero.py` (`pnpm bake:hero`, Blender), `pencil/hero`; see it with `pnpm hero:sheet`             |
+| Pencil strokes (figures, gear, hard props)     | `pencil/strokes.js`; old against new, times and pictures: `pnpm strokes:bench` (`--sheets=<dir>`)                   |
 | Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`                                |
 | Baked creature meshes, drawn (debug)           | `bake-creatures.mjs`, `baked/{rigs,creature-pass.ts}`, `.glb` in `src/assets/models`                                |
 | Monsters from outside models (Warden, nine)    | `pnpm bake:monsters` (Blender), `baked/{horned-warden,drawn-monsters,beasts}.ts`, `{horned-warden,strike}-moves.ts` |

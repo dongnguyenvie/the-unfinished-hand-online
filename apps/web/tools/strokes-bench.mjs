@@ -8,6 +8,7 @@
 //   --cold=<runs>         programs made, and ms from the view's making to its first frame and to two crowds drawn, a fresh
 //                         profile and salted shaders each
 //   --sheets=<dir>        pictures instead (strokes-sheets.mjs), PNG, at --graphics (default high); --only=town,boss
+//   --variants=1          every variant of strokes-variants.ts: ms of the figures' pass; with --sheets=<dir>, pictures
 //   --json=<file>   --browser=chrome|msedge   --angle=<backend>
 /* global document, window, WebGL2RenderingContext -- the callbacks handed to the page run in it */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -80,6 +81,7 @@ async function open(query, salt) {
 async function sheets(dir) {
   mkdirSync(dir, { recursive: true });
   const only = args.only?.split(',');
+  if (args.variants) return variantSheets(dir);
   for (const marched of [false, true]) {
     const list = Object.entries(SHEETS).filter(([k, s]) => !!s.marched === marched && (!only || only.includes(k)));
     if (!list.length) continue;
@@ -98,9 +100,58 @@ async function sheets(dir) {
   }
 }
 
+/** Every variant: the crowds at play distance, and one figure near. */
+async function variantSheets(dir) {
+  const { page, close } = await open({ graphics: 'low', variants: '1' });
+  const names = await page.evaluate(() => window.__strokes.names);
+  const near = { count: 1, distance: 6, pitch: 0.45, w: 460, h: 460, aim: 0.8 };
+  for (const [name, scene, o, columns] of [
+    ['variants-town', 'townsfolk', { w: 860, h: 480 }, 2],
+    ['variants-field', 'monsters', { w: 860, h: 480 }, 2],
+    ['variants-near', 'one', near, 4],
+    ['variants-play', 'one', { ...near, distance: 15.5, pitch: 0.8, w: 230, h: 230, dpr: 2 }, 4],
+  ]) {
+    const cells = [];
+    for (const k of names)
+      for (const url of await page.evaluate(([s, n, q]) => window.__strokes.shot(s, n, q), [k, scene, o]))
+        cells.push({ label: k, url });
+    const url = await page.evaluate(composeSheet, { title: name, columns, cells });
+    writeFileSync(join(dir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+    console.log(`${name}.png`);
+  }
+  await close();
+}
+
+async function variantTimes() {
+  const { page, close } = await open({ graphics: 'low', variants: '1' });
+  const info = await page.evaluate(() => window.__strokes.info());
+  console.log(
+    `\n${info.gpu}, ${info.figures.join('x')}; ms of the figures' pass, median of ${rounds} (against the old)`,
+  );
+  for (const name of (args.scenes ?? 'townsfolk,monsters,boss').split(',')) {
+    const r = await page.evaluate(
+      ([n, k, t]) => window.__strokes.variants(n, k, t),
+      [name, rounds, Number(args.ms ?? 80)],
+    );
+    const base = Object.values(r)[0];
+    console.log(`\n${name}`);
+    for (const [k, v] of Object.entries(r))
+      console.log(
+        `${k.padEnd(32)} ${ms(at(v, 0.5)).padStart(6)}  ${pct(
+          at(
+            v.map((x, i) => x / base[i]),
+            0.5,
+          ),
+        ).padStart(8)}   ${ms(Math.min(...v))} to ${ms(Math.max(...v))}`,
+      );
+  }
+  await close();
+}
+
 const results = [];
 try {
   if (args.sheets) await sheets(resolve(root, '../..', args.sheets));
+  else if (args.variants) await variantTimes();
   else await bench();
   if (args.json) writeFileSync(args.json, JSON.stringify(results, null, 1));
 } finally {
