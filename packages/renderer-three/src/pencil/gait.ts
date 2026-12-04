@@ -19,6 +19,15 @@ export function strideCadence(way: number): number {
   return 1 + CADENCE_SIDE * Math.abs(Math.sin(way)) + CADENCE_BACK * Math.max(0, -Math.cos(way));
 }
 
+/**
+ * The `way` of a step `(stepX, stepZ)` on the ground by a figure turned `yaw`. A figure at `yaw` faces
+ * `(-sin yaw, cos yaw)` (entities.js turns the world into it by `rot2(yaw)`), so the yaw is added to the step's
+ * `atan2(x, z)`, not taken from it. Any turn of it may come back: `turnBetween` and `wayBits` take it whole.
+ */
+export function wayOfStep(stepX: number, stepZ: number, yaw: number): number {
+  return Math.atan2(stepX, stepZ) + yaw;
+}
+
 /** `way` as the bits of `eSpare`. */
 export function wayBits(way: number): number {
   return (Math.round((way / TAU) * WAY_STEPS) & (WAY_STEPS - 1)) * WAY_UNIT;
