@@ -30,7 +30,7 @@ Perpetua Stipple, Fenwick Burnisher, Isolde Vellum, Mags Ferrule, Ottilie Gesso.
 (Studio Chalk, Studio Graphite, Studio Sepia) stay too. Region names before the colon in a zone name stay in English
 (`Roseheath: Đồi Tầm Xuân`).
 
-Translate titles, jobs and epithets around a name: Thầy / Cô (Master, by the character's gender: Whiting, Wenna Coale
+Translate titles, jobs and epithets around a name: Hiệp Sĩ Brannoc (Sir), Thầy / Cô (Master, by the character's gender: Whiting, Wenna Coale
 are Cô), Sứ Giả Corvin, Chủ Quán Marl, Hiền Giả Alder, Cai Ngục Mottram, Thư Lại Mottram, Pim Lem Nhem.
 Names of places that are ordinary words are translated (see the world table).
 

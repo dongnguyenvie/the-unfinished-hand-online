@@ -1,0 +1,109 @@
+[
+  {
+    "id": "tidestones_waystone",
+    "zone": "tidestones",
+    "kind": "waystone",
+    "shape": {
+      "site": {
+        "kind": "waystone",
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "brinewick_square",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1260,
+        "z": -1200,
+        "r": 12
+      }
+    }
+  },
+  {
+    "id": "brinewick_wall_queen",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1288,
+        "z": -1200,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "brinewick_wall_boy",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1260,
+        "z": -1228,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "brinewick_wall_court",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1232,
+        "z": -1200,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "brinewick_wall_hand",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1260,
+        "z": -1172,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "brinewick_tidepool",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1320,
+        "z": -1260,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "tidestones_studio_stone",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1140,
+        "z": -1320,
+        "r": 14
+      }
+    }
+  },
+  {
+    "id": "brinewick_deep",
+    "zone": "tidestones",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1320,
+        "z": -1380,
+        "r": 18
+      }
+    }
+  }
+]

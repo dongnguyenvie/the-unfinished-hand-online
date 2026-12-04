@@ -494,6 +494,13 @@ const TERM_FOUR: &[(&str, u8, Kills)] = &[
     ("m4_03_grandmother_blot", 0, &[]),
     ("m4_04_the_withy_fens", 20, &[("inkblot", 12, [21, 22])]),
     ("m4_05_ghost_roads", 0, &[]),
+    ("m4_06_brinewick", 0, &[("inkblot", 10, [19, 22])]),
+    ("m4_07_linnets_lines", 0, &[]),
+    ("m4_08_hold_a_stone", 0, &[("inkblot", 15, [19, 22])]),
+    ("m4_09_tamsins_lessons", 0, &[]),
+    ("m4_10_sir_brannoc", 0, &[]),
+    // The capstone, behind its own gate (`p25_capstones.json`).
+    ("m4_11_odette_on_the_step", 24, &[]),
 ];
 
 /// Term 4 never asks for more than half an hour of hunting between two quests, even for a hero
