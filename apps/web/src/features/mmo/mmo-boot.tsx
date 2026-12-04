@@ -763,6 +763,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       const socialApi = new SocialApi(api);
       social.value = new Social(socialApi, c.id, c.name);
+      social.value.contentText = () => content;
+      social.value.newsToasts = () => settings.peek().newsToasts;
       // A shared location's chip (issue 305): the map opens on it. In this zone the walk pin goes there; in another
       // zone the map draws only this one, so the way there is shown (a guide walk, gate by gate) and the map opens
       // on the route.

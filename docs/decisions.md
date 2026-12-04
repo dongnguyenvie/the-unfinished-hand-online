@@ -1,5 +1,26 @@
 # Decisions
 
+## Server news in World chat and short toasts (2026-12-05)
+
+Notable realm events announce one line to everyone online on `mmo:world` (mmo.md §11.1):
+
+- **Three triggers only**: world or lair boss kills (naming the top-credit real player and how many other real players
+  helped), fresh legendary or unique finds (picked up from a monster, boss or chest drop with no earlier holder; not
+  trade, market, mail, craft, thrown-out or PK drops), and real-player duel streaks at multiples of 5 (5, 10, 15, ...;
+  a loss ends the streak). Wanderers and Scrapers never count for streaks, never appear in news and change nothing.
+- **Same control-character wire pattern as `LOGIN_TAG`**: `NEWS_TAG` (`\u{1}news`) in `rb_game_ticket::mmo` carries a
+  short `|`-delimited machine payload of content keys and numbers (never prose). Players cannot type control
+  characters, and the client drops unknown or malformed payloads cleanly without showing raw text.
+- **Zero allocation in the sim and room loops**: `ZoneWorld` records into a fixed `[NewsEvent; 16]` buffer; `ZoneRoom`
+  copies into `ZoneEffect::News` (dropped if the effect queue is half full so news never causes backpressure). All
+  gating, duel-streak tracking, formatting and Redis publish/history happen on the side runtime in `rb_game_host`.
+- **Limits and streak lifetime**: per-player per-kind 5-minute window and a node-wide burst cap of 6 lines per minute.
+  Duel streaks live in node memory (`SocialHub`), so they survive zone changes on the same node and reset on a node
+  restart or moving to another node.
+- **Client presentation**: one line in World chat (rare-find item names coloured with `--r-legendary` / `--r-unique`),
+  plus a short non-blocking `#toast` for boss kills and rare finds only (which already sits clear of phone controls).
+  A `newsToasts` setting (default on) turns the banners off while keeping the World chat lines.
+
 ## Act II part 1 main quests: m3_02 to m3_05 (2026-12-05)
 
 Added the first four Act II (Term 3) main quests in `content/quests/main_act2.json` (`m3_02_fallowgate`, `m3_03_the_child_waved`, `m3_04_kitefield_spill`, `m3_05_marrowby`, levels 10–13) with supporting areas, NPCs, spawn groups, cues, escort path, flags, dialogues, and English/Vietnamese text.

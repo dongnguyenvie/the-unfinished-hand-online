@@ -1857,6 +1857,14 @@ body.touch .mmo-sheet .mmo-diff small {
 .rar-unique {
   color: var(--red-ink);
 }
+.chat-item.r-legendary {
+  color: var(--r-legendary);
+  font-weight: 600;
+}
+.chat-item.r-unique {
+  color: var(--r-unique);
+  font-weight: 600;
+}
 .mmo-item small.rar-set,
 .rar-set {
   color: #3f7a33;

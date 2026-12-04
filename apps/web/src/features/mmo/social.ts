@@ -9,9 +9,11 @@ import { CommunityNotices } from './community-notices';
 import { batch, signal, type Signal } from '@preact/signals';
 import { ZONE_OWNER, type ZoneAction, type ZoneChatLine } from '@repo/engine';
 
+import type { ContentText } from '../../shared/i18n/content-load';
 import { t, type MessageKey } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
 import { canShareIn, cellOf, SHARE_EVERY_MS, shareCommand, splitShare, type SharedLoc } from './chat-share';
+import { NEWS_TAG, parseNews, type NewsItemRarity } from './news';
 import { duelLine, killLine, modeLine, pvpRefusedLine } from './pk';
 import {
   SocialApi,
@@ -119,6 +121,9 @@ export interface ChatEntry {
   linkLabel?: string;
   /** From the game itself (the welcome whisper): `name` is not a player, so it is not a whisper target. */
   official?: boolean;
+  /** Highlighted item name in a server news rare-find line (mmo.md §11.1). */
+  item?: string;
+  itemRarity?: NewsItemRarity;
 }
 
 export interface PartyRow {
@@ -257,6 +262,10 @@ export class Social {
   readonly house = signal<HouseView | null>(null);
   /** This character's house alone (the smith's house recipes), undefined until read. */
   readonly myHouse = signal<CharacterHouse | null | undefined>(undefined);
+  /** Content strings for server news (monster and item names). */
+  contentText: () => ContentText = () => ({});
+  /** Whether boss-kill and rare-find news also flash a short toast. */
+  newsToasts: () => boolean = () => true;
   /** The player whose menu is open. */
   readonly pick = signal<PlayerPick | null>(null);
   /** The person whose Details card is open (client.md §11.2), or null. */
@@ -548,6 +557,22 @@ export class Social {
       });
       return;
     }
+    if (line.guildTag === NEWS_TAG) {
+      const news = parseNews(line.name, line.text, this.contentText(), t);
+      if (!news) return;
+      this.push({
+        channel: line.channel,
+        name: line.name,
+        guildTag: '',
+        text: news.text,
+        sent: false,
+        notice: true,
+        item: news.item,
+        itemRarity: news.itemRarity,
+      });
+      if (news.toast && this.newsToasts()) showToast(news.text, '', 4);
+      return;
+    }
     const { loc, words } = splitShare(line.text);
     if (line.channel === CHANNEL.say && line.name) this.onSay?.(line.name, words || (loc ? '📍' : ''));
     this.push({ channel: line.channel, name: line.name, guildTag: line.guildTag, text: words, sent: false, loc });
@@ -572,9 +597,26 @@ export class Social {
       if (channel === undefined || this.isMuted(k.from)) continue;
       if (k.from && k.fromCharacter) this.ids.set(k.from.toLowerCase(), k.fromCharacter);
       const login = k.guildTag === LOGIN_TAG;
-      const { loc, words } = login ? { loc: null, words: k.text } : splitShare(k.text);
-      const text = login ? onlineLine(k.from, k.text) : words;
-      const guildTag = login ? '' : k.guildTag;
+      const isNews = k.guildTag === NEWS_TAG;
+      let text: string;
+      let loc: SharedLoc | null = null;
+      let item: string | undefined;
+      let itemRarity: NewsItemRarity | undefined;
+      if (login) {
+        text = onlineLine(k.from, k.text);
+      } else if (isNews) {
+        const news = parseNews(k.from, k.text, this.contentText(), t);
+        if (!news) continue;
+        text = news.text;
+        item = news.item;
+        itemRarity = news.itemRarity;
+      } else {
+        const split = splitShare(k.text);
+        loc = split.loc;
+        text = split.words;
+      }
+      const notice = login || isNews;
+      const guildTag = notice ? '' : k.guildTag;
       const seen = (l: ChatEntry): boolean =>
         l.channel === channel &&
         l.name === k.from &&
@@ -591,8 +633,10 @@ export class Social {
         text,
         sent: false,
         at: k.unixMs,
-        notice: login,
+        notice,
         loc,
+        item,
+        itemRarity,
       });
     }
     if (add.length === 0) return;
