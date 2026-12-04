@@ -12,12 +12,15 @@ import type { Camera } from './vendor/gfx/camera.js';
 import { Program } from './vendor/gfx/gl.js';
 import './vendor/gfx/glsl/common.js';
 import './vendor/gfx/glsl/pencil.js';
+import { WAY_MASK } from './gait';
 import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { glsl } from './vendor/gfx/shaderlib.js';
 import { BOX_FLOATS } from './baked/clip-boxes';
 import type { PencilEntity } from './pencil-types';
 
 const F = INSTANCE_FLOATS;
+/** A figure's spare word without the way it runs. */
+const lookOf = (spare: number): number => spare & ~WAY_MASK;
 /**
  * Figures staged per frame (as many as the view draws). Past it a figure is marched live every frame: a long fight's
  * loot on the ground (600 to 700 drops in the perf bench's boss scene) made the entity pass 18 to 22 ms on the 780M at
@@ -502,7 +505,10 @@ export class SpriteCache {
     const st = this.stage;
     const sn = slot.snap;
     let look = false;
-    if (st[8] !== sn[8] || st[11] !== sn[11] || st[19] !== sn[19] || st[23] !== sn[23]) look = true;
+    // The way a figure runs (gait.ts), in its spare word, is part of its pose, not of its look.
+    const spare = st[23] !== sn[23];
+    if (st[8] !== sn[8] || st[11] !== sn[11] || st[19] !== sn[19] || (spare && lookOf(st[23]!) !== lookOf(sn[23]!)))
+      look = true;
     else if (Math.abs((st[9] as number) - (sn[9] as number)) > 0.04) look = true;
     else if (Math.abs((st[10] as number) - (sn[10] as number)) > 0.03) look = true;
     else if (Math.abs((st[15] as number) - (sn[15] as number)) > 0.02) look = true;
@@ -516,7 +522,7 @@ export class SpriteCache {
         }
       }
     }
-    const pose = st[4] !== sn[4] || st[5] !== sn[5] || st[6] !== sn[6] || st[7] !== sn[7];
+    const pose = spare || st[4] !== sn[4] || st[5] !== sn[5] || st[6] !== sn[6] || st[7] !== sn[7];
     const age = this.time - slot.at;
     // The angle the figure is seen from moved (the camera or the figure), or its place on screen did (the
     // perspective leans a figure more off centre), or its size did: in px of the picture.

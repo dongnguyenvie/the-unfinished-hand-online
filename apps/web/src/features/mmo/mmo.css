@@ -378,6 +378,23 @@ body.contrast .chat-bubble::after {
 #debts .fading svg {
   stroke-dasharray: 4 3;
 }
+/* A Bramble's waiting doses: violet drops, not tally strokes. */
+#debts.doses {
+  border-color: #6d3b8f;
+}
+#debts .venom svg {
+  fill: #8a55ab;
+  stroke: #3f2153;
+  stroke-width: 1.2;
+}
+#debts .venom b {
+  border-color: #6d3b8f;
+  color: #6d3b8f;
+}
+#debts .venom.fading svg {
+  fill-opacity: 0.4;
+  stroke-dasharray: 2 2;
+}
 
 /* The Emberwright's plate (ember-ui.tsx): what its branch has to be read in a fight. */
 #ember {
@@ -4168,6 +4185,17 @@ body.touch #debts > div {
   min-width: 0;
   gap: 5px;
   font-size: 13px;
+}
+/* A phone has no room for the row: one drop beside the number says what it counts. */
+body.touch #debts .venom b::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 0 50% 50% 50%;
+  background: #8a55ab;
+  transform: rotate(45deg);
 }
 body.touch #debts span {
   overflow: hidden;

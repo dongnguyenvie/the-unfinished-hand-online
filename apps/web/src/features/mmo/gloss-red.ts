@@ -175,7 +175,8 @@ export class RedPen {
   /** One owner frame: the tally from `ZONE_OWNER.TALLY`, its own entries and those written on the hero. */
   owner(w: Uint32Array): void {
     const head = w[ZONE_OWNER.TALLY] ?? 0;
-    const mine = Math.min(TALLY_SLOTS, head & 0xff);
+    // A dose that was popped leaves its kind behind, with no points: no correction.
+    const mine = this.kit.host.venom(this.kit.ownId) ? 0 : Math.min(TALLY_SLOTS, head & 0xff);
     this.cueLeft = 1;
     let n = 0;
     for (let i = 0; i < mine; i++) {
@@ -482,7 +483,7 @@ export class RedPen {
       const e = this.on[i] as number;
       const id = e & 0xffff;
       const k = corrections(e);
-      if (k === 0 || id >= AVATARS) continue;
+      if (k === 0 || id >= AVATARS || this.kit.host.venom(id)) continue;
       if ((k & ~(this.onKinds[id] as number)) !== 0) fresh = true;
       list.push({ name: this.kit.host.name(id), kinds: k, fading: e >>> 31 === 1 });
     }
@@ -550,7 +551,7 @@ export class RedPen {
       const w = this.on[i] as number;
       const e = kit.host.slots[w & 0xffff];
       const k = corrections(w);
-      if (!e || e.dead || k === 0) continue;
+      if (!e || e.dead || k === 0 || kit.host.venom(w & 0xffff)) continue;
       const code = k + CORRECTION_ON_ME + (w >>> 31 ? CORRECTION_FADING : 0);
       const size = this.place(e, hero, TALLY_SLOTS + i, 1, this.metres(e));
       fx.put('corrections', this.px, this.py, this.pz, size, 0, CORRECTION_ASPECT, RED, 1, false, 0.7, code);

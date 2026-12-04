@@ -131,6 +131,30 @@ export interface DebtOnMe {
   name: string;
   count: number;
   fading: boolean;
+  /** Venom doses a Bramble keeps waiting, not Debt. */
+  venom: boolean;
+}
+
+/** The tally of an avatar whose points are venom doses (a Strider's), drawn and heard by strider-bramble.ts. */
+export interface DoseMarks {
+  writtenBy(slot: number): boolean;
+  /** The player's own doses on a foe grew. */
+  wrote(foe: PencilEntity, count: number, before: number): void;
+  /**
+   * Some left the foe in `slot`: popped by a cash, landed as it stepped into something, or lapsed (`fading` says its
+   * time was running out). The marks tell which.
+   */
+  popped(foe: PencilEntity, slot: number, count: number, cashed: boolean, fading: boolean): void;
+  /** One frame's mark: over the foe the player dosed, or (`onMe`) over who dosed the player. */
+  mark(
+    over: PencilEntity,
+    hero: PencilEntity,
+    at: number,
+    count: number,
+    fading: boolean,
+    pop: number,
+    onMe: boolean,
+  ): void;
 }
 export const debtsOnMe = signal<readonly DebtOnMe[]>([]);
 /** Large waves the next swings throw: the mark on the Attack slot. -1 shows nothing. */
@@ -144,6 +168,7 @@ export interface BranchHost {
   name(slot: number): string;
   /** The number of Debt collected, rising over where the foe stood. */
   collected(x: number, y: number, z: number, n: number): void;
+  readonly doses: DoseMarks;
   readonly cue: Cue;
 }
 
@@ -261,6 +286,7 @@ export class BranchFx {
 
   private tallied(): void {
     const cashing = this.now < this.cashUntil;
+    const venom = this.host.doses.writtenBy(this.ownId);
     for (let i = 0; i < TALLY_SLOTS; i++) {
       const id = this.ids[i] as number;
       if (id < 0) continue;
@@ -268,7 +294,10 @@ export class BranchFx {
       const at = this.nextIds.indexOf(id);
       const left = at >= 0 ? (this.nextCounts[at] as number) : 0;
       if (left >= was) continue;
-      if (cashing) this.collect(id, was - left);
+      if (venom) {
+        const e = this.host.slots[id];
+        if (e) this.host.doses.popped(e, id, was - left, cashing, this.fading[i] === 1);
+      } else if (cashing) this.collect(id, was - left);
       else if (at < 0) this.lapse(id);
     }
     for (let i = 0; i < TALLY_SLOTS; i++) {
@@ -281,6 +310,10 @@ export class BranchFx {
       this.nextPop[i] = this.now + POP_S;
       const e = this.host.slots[id];
       if (!e) continue;
+      if (venom) {
+        this.host.doses.wrote(e, count, before);
+        continue;
+      }
       const tier = (before < FULL && count >= FULL) || (before < FIVE && count >= FIVE);
       const name = !tier ? 'debt:write' : count >= FULL ? 'debt:ten' : 'debt:five';
       this.host.cue(name, e.x, e.z, true, Math.min(1, count / FULL));
@@ -352,13 +385,16 @@ export class BranchFx {
       const count = (e >>> 16) & 0x7f;
       // An entry without points is a Red-Pen's corrections: no Debt.
       if (count === 0) continue;
-      list.push({ name: this.host.name(e & 0xffff), count, fading: e >>> 31 === 1 });
+      const writer = e & 0xffff;
+      const venom = this.host.doses.writtenBy(writer);
+      list.push({ name: this.host.name(writer), count, fading: e >>> 31 === 1, venom });
     }
     list.sort((a, b) => b.count - a.count);
     const more = list.length > debtsOnMe.peek().length;
+    const debts = list.some((d) => !d.venom);
     debtsOnMe.value = list;
     const hero = this.host.slots[this.ownId];
-    if (more && hero) this.host.cue('debt:onme', hero.x, hero.z, true, 0.5);
+    if (more && hero) this.host.cue(debts ? 'debt:onme' : 'bramble:dose', hero.x, hero.z, true, 0.5);
   }
 
   /** How far over a figure's feet its tally stands. */
@@ -515,7 +551,7 @@ export class BranchFx {
     if (l.actor === this.ownId) return LINE_OWN;
     if (this.now >= l.kindAt) {
       l.kindAt = this.now + KIND_EVERY;
-      l.kind = this.host.enemy(l.actor) || this.now < (this.foeTo[l.actor] as number) ? LINE_FOE : LINE_OTHER;
+      l.kind = this.isFoe(l.actor) ? LINE_FOE : LINE_OTHER;
     }
     return l.kind;
   }
@@ -884,19 +920,25 @@ export class BranchFx {
     this.drawLines(hero);
     this.drawBraces();
     const { fx } = this.host.view;
+    const venom = this.host.doses.writtenBy(this.ownId);
     for (let i = 0; i < TALLY_SLOTS; i++) {
       const id = this.ids[i] as number;
       const count = this.counts[i] as number;
       const e = id >= 0 ? this.host.slots[id] : null;
       if (!e || e.dead || count === 0) continue;
       const pop = Math.max(0, ((this.popTo[i] as number) - time) / POP_S);
-      this.tally(e, hero, i, count + (this.fading[i] ? TALLY_FADING : 0), count, pop, 1);
+      if (venom) this.host.doses.mark(e, hero, i, count, this.fading[i] === 1, pop, false);
+      else this.tally(e, hero, i, count + (this.fading[i] ? TALLY_FADING : 0), count, pop, 1);
     }
     for (let i = 0; i < this.onLen; i++) {
       const w = this.on[i] as number;
       const e = this.host.slots[w & 0xffff];
       const count = (w >>> 16) & 0x7f;
       if (!e || e.dead || count === 0) continue;
+      if (this.host.doses.writtenBy(w & 0xffff)) {
+        this.host.doses.mark(e, hero, TALLY_SLOTS + i, count, w >>> 31 === 1, 0, true);
+        continue;
+      }
       const code = Math.min(20, count) + TALLY_ON_ME + (w >>> 31 ? TALLY_FADING : 0);
       const both = this.ids.indexOf(w & 0xffff) >= 0;
       this.tally(e, hero, TALLY_SLOTS + i, code, count, 0, both ? -1 : 1);

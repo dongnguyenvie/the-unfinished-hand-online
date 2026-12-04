@@ -29,6 +29,8 @@ export interface PencilEntity {
   move: number;
   /** Walk cycle phase, grows with the distance walked. */
   walk: number;
+  /** Radians from its facing to the way it moves (0 ahead, pi backward): a humanoid's legs follow it (gait.ts). */
+  way: number;
   /** Action id (0 none, 1 swing or attack, 2 cast, 3 hurt, 4 lunge, 5 shoot) and its 0..1 progress. */
   action: number;
   actionT: number;
@@ -125,6 +127,7 @@ export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
     height: 1.4,
     move: 0,
     walk: 0,
+    way: 0,
     action: 0,
     actionT: 0,
     flash: 0,
@@ -149,7 +152,7 @@ export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
     rank: 0,
     nemesis: false,
     shade: 1,
-    pose: new Float32Array([0, 0, 0, -1]),
+    pose: new Float32Array([0, 0, 0, -1, 0]),
     sprite: -1,
     meshLevel: 0,
   };
