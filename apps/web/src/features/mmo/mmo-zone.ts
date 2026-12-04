@@ -25,6 +25,7 @@ import {
   LINE_OTHER,
   LINE_OWN,
   turnBetween,
+  wayOfStep,
   CREATURES,
   FX_COLORS,
   ELEMENT_FX,
@@ -2393,7 +2394,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A person's legs follow the way they move, whatever they face (a cast on the run, a step back): turned towards
       // it over a few frames, and left alone by a jump (a blink, a new place), which is no step.
       if (e.archetype === 'humanoid' && speed > WAY_FROM && speed < WAY_TO)
-        e.way += turnBetween(e.way, Math.atan2(stepX, stepZ) - yaw) * Math.min(1, dt * WAY_TURN);
+        e.way += turnBetween(e.way, wayOfStep(stepX, stepZ, yaw)) * Math.min(1, dt * WAY_TURN);
       e.walk += distMoved * 2.2 * (e.archetype === 'humanoid' ? strideCadence(e.way) : 1);
       e.action = actionId;
       e.actionT = actionT;

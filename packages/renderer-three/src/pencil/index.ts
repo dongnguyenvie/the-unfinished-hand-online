@@ -12,7 +12,7 @@ export {
   type ViewFailure,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
-export { strideCadence, turnBetween } from './gait';
+export { strideCadence, turnBetween, wayOfStep } from './gait';
 export { TETHER_ALLY, TETHER_FOE, TetherLines } from './tether-lines';
 export {
   PencilFx,
