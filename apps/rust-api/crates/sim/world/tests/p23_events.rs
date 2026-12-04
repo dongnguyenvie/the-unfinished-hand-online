@@ -13,11 +13,12 @@ use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::pvp::can_damage;
 use rb_sim_world::zone::systems::quests::{Ev, QuestEvent, QuestOp, quest_code, world_counter_ids};
-use rb_sim_world::zone::systems::zones::ZoneTarget;
+use rb_sim_world::zone::systems::vendors::VENDOR_RANGE;
+use rb_sim_world::zone::systems::zones::{GATE_STILL_S, ZoneTarget, door_wait};
 use rb_sim_world::zone::terrain::sites::SiteKind;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, DungeonRoomKind, DungeonTheme, ZoneTerrain};
 use rb_sim_world::zone::{
-    NONE, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
+    InputFrame, NONE, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind, ZoneWorld,
 };
 
 fn db() -> &'static ContentDb {
@@ -248,7 +249,8 @@ fn an_instance_gate_opens_before_the_start_and_closes_at_it() {
 
     let mut sent = None;
     h.t = start - 4 * MIN_MS;
-    for _ in 0..60 {
+    // It goes in after standing still there for `GATE_STILL_S`.
+    for _ in 0..(GATE_STILL_S as u32 + 2) * 20 {
         h.step(1);
         if let Some(out) = h.w.transfers().first() {
             sent = Some(*out);
@@ -282,6 +284,115 @@ fn an_instance_gate_opens_before_the_start_and_closes_at_it() {
     }
     assert!(!h.running("unfinished_gallery_i"));
     assert!(!h.w.start_event(event_id("unfinished_gallery_i")));
+}
+
+/// The steps of `DoorWait` events avatar `a` heard while the world ran `ticks` ticks, and whether
+/// it was sent away.
+fn gate_steps(h: &mut H, a: u16, ticks: u32) -> (Vec<u8>, bool) {
+    let mut steps = Vec::new();
+    for _ in 0..ticks {
+        h.step(1);
+        for e in h.w.events() {
+            if e.kind == ZoneEventKind::DoorWait && e.actor == a {
+                steps.push(e.flags);
+            }
+        }
+        if h.w.transfers().iter().any(|o| o.avatar == a) {
+            return (steps, true);
+        }
+    }
+    (steps, false)
+}
+
+fn walk(h: &mut H, a: u16, move_x: f32, move_z: f32) {
+    h.w.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Input(InputFrame {
+            move_x,
+            move_z,
+            flags: 0,
+        }),
+    }]);
+}
+
+#[test]
+fn an_event_gate_takes_only_an_avatar_that_stands_still_in_it() {
+    let gallery = event("unfinished_gallery_i");
+    let start = midnight() + 30 * MIN_MS;
+    let mut h = H::over(
+        db(),
+        overworld(0, 0, 0, 0),
+        zone("hearthmere"),
+        start - 4 * MIN_MS,
+    );
+    assert!(gallery.gate_s >= 240, "the gate is open four minutes ahead");
+    // Walks across the gate (r 5) and out of it: told, then cancelled, never sent.
+    let a = h.join(20.0, -16.0, 15);
+    h.give(a, "gallery_pass_i", 1);
+    h.seconds(1);
+    walk(&mut h, a, 1.0, 0.0);
+    let (steps, sent) = gate_steps(&mut h, a, 6 * 20);
+    assert!(!sent, "walking through is no way in: {steps:?}");
+    walk(&mut h, a, 0.0, 0.0);
+    // Stands still in it: told after a second, in after GATE_STILL_S.
+    let b = h.join(26.0, -16.0, 15);
+    h.give(b, "gallery_pass_i", 1);
+    let (steps, sent) = gate_steps(&mut h, b, (GATE_STILL_S as u32 + 2) * 20);
+    assert!(sent, "standing still goes in: {steps:?}");
+    assert_eq!(steps, [door_wait::EVENT_STARTED]);
+    // Told, then steps away before the count ends: cancelled, still here.
+    let c = h.join(26.0, -16.0, 15);
+    h.give(c, "gallery_pass_i", 1);
+    let (steps, _) = gate_steps(&mut h, c, 2 * 20 + 5);
+    assert_eq!(steps, [door_wait::EVENT_STARTED]);
+    walk(&mut h, c, 0.0, 1.0);
+    let (steps, sent) = gate_steps(&mut h, c, 2 * 20);
+    assert!(!sent);
+    assert_eq!(steps, [door_wait::EVENT_CANCELLED]);
+    // A lost link in the gate: it waits for the avatar to move.
+    let d = h.join(27.0, -15.0, 15);
+    h.give(d, "gallery_pass_i", 1);
+    h.w.unattended(d);
+    let (_, sent) = gate_steps(&mut h, d, (GATE_STILL_S as u32 + 3) * 20);
+    assert!(!sent, "nobody plays it");
+}
+
+#[test]
+fn no_npc_stands_in_reach_of_an_event_gate() {
+    // Talking to one, or walking up to it, must not stand the avatar in the gate.
+    let mut bad = Vec::new();
+    for d in db().events.rows() {
+        if d.instance.is_none() {
+            continue;
+        }
+        let def = &db().areas.rows()[d.area.index()];
+        let rb_sim_content::world::AreaShape::Circle { x, z, r } = def.shape else {
+            panic!("{} has a circle for a gate", d.key);
+        };
+        let [zx, zz] = db().zones.rows()[def.zone.index()]
+            .at
+            .expect("a placed zone");
+        let h = H::over(
+            db(),
+            overworld(i32::from(zx), i32::from(zz), x as i32, z as i32),
+            def.zone,
+            midnight(),
+        );
+        let reach = r + VENDOR_RANGE + 1.0;
+        for n in &h.w.npcs().list {
+            let dist = ((n.x - x) * (n.x - x) + (n.z - z) * (n.z - z)).sqrt();
+            if dist < reach {
+                let key = n
+                    .npc
+                    .map_or("?", |id| db().npcs.rows()[id.index()].key.as_str());
+                bad.push(format!(
+                    "{}: {key} stands {dist:.1} from the gate's centre",
+                    d.key
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 // ---------------------------------------------------------------------------------------------

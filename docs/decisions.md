@@ -1,5 +1,19 @@
 # Decisions
 
+## An event's gate asks the player to stand still, and stands clear of NPCs (2026-12-04)
+
+- A player walked up to the market NPCs of Hearthmere (Rowan, Tamsin, Vesper, Odette) and was sent into a dungeon.
+  The gate of `spill_square_i` (`spill_square_cellar`, centre (-22, 22), r 10) covered all four of them: in the five
+  minutes before each start, anyone there with a Square Ticket went into the event at once, with no word first.
+  `the_rub_out`'s gate held Ottilie Gesso, and Grisaille stood in reach of `unfinished_gallery_i`'s.
+- The gates move to open ground clear of NPCs: `spill_square_cellar` to (-30, 2) and `slate_yard_cellar` to (36, 12),
+  both r 5; `long_gallery_door` keeps its centre and shrinks to r 5. `no_npc_stands_in_reach_of_an_event_gate` keeps
+  every gate at least r + `VENDOR_RANGE` + 1 m from every NPC.
+- An event's gate now takes an avatar only after it stands still in it for `GATE_STILL_S` (3 s), as a dungeon door
+  does (§7.1): the gate is judged once a second, so 3 s gives a told second and two to step away. A modal "Enter the
+  event?" would need a new command and a dialog; standing still reuses `DoorWait` (flags 2 and 3) and its toast.
+  A lost link holds the wait until the avatar moves. `ZONE_WIRE_FINGERPRINT` …002a: server and web ship together.
+
 ## Every upgraded item's icon glows; the bag sits beside the doll on a wide screen (2026-12-04)
 
 - **The icon glow covers every slot.** Players upgraded a necklace or armour to +7 and saw nothing. The bag icon of
@@ -34,7 +48,6 @@ The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a per
   from 8, and no new player ever met one; a player is hunted from level 5 on. Hearthmere's `safe` is a rule
   among players: the Scrapers ignore the zone row there, and keep to the town's ring and to areas with a policy of their own. A Scraper outside its level window is retired, not
   stretched as a wanderer's is.
-
 
 ## The guard is a second model, not a pose (issue 429, 2026-12-04)
 

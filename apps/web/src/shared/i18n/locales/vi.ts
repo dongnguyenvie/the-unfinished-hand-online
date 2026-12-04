@@ -916,6 +916,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'zone.recall.done': 'Đã dịch chuyển, tốn {gold} vàng.',
   'zone.door.enter': 'Vào Hầm Ngục sau {seconds} giây. Hãy đứng yên.',
   'zone.door.cancelled': 'Không vào Hầm Ngục nữa.',
+  'zone.gate.enter': 'Vào sự kiện sau {seconds} giây',
+  'zone.gate.hint': 'Đứng yên để vào, bước ra để ở lại.',
+  'zone.gate.cancelled': 'Không vào sự kiện nữa.',
   'zone.travel.back': 'Lối đi đã đóng. Bạn trở về chỗ cũ.',
   'zone.travel.slow': 'Lối đi mở chậm. Đang thử lại…',
   // Marketplace and mail (P21)

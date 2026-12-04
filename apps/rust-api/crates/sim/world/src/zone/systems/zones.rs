@@ -7,7 +7,9 @@
 //! An avatar that arrives standing in a gate, door or exit must step out of it first
 //! ([`Transit::armed`]), so an arrival never bounces straight back. A dungeon door asks the avatar
 //! to stand still in it for [`DOOR_STILL_S`] ([`DoorWait`]): one walked through on the road (doors
-//! stand on road crossings) leaves nobody in a dungeon.
+//! stand on road crossings) leaves nobody in a dungeon. The gate of an instanced world event does
+//! the same for [`GATE_STILL_S`] ([`GateWait`]): one walked through, or stood in to talk to an
+//! NPC nearby, leaves nobody in the event.
 
 use rb_sim_math::len2;
 
@@ -41,6 +43,9 @@ pub const DOOR_STILL_S: f32 = 2.0;
 /// Seconds of standing still in a door before the checks run and the client is told
 /// ([`door_wait::STARTED`]): a stop on the way through says nothing.
 pub const DOOR_NOTICE_S: f32 = 0.4;
+/// Seconds an avatar stands still in the gate of an instanced world event before it goes in. The
+/// gate is judged once a second: the client hears of the wait after the first still second.
+pub const GATE_STILL_S: u64 = 3;
 
 /// Where an avatar goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,6 +157,11 @@ pub mod door_wait {
     pub const CANCELLED: u8 = 0;
     /// The avatar stood still in a door it may use: it goes in after `value` milliseconds.
     pub const STARTED: u8 = 1;
+    /// The avatar stood still in the gate of an instanced world event it may join: it goes in
+    /// after `value` milliseconds.
+    pub const EVENT_STARTED: u8 = 2;
+    /// The avatar moved, stepped out or got into a fight before it went into the event.
+    pub const EVENT_CANCELLED: u8 = 3;
 }
 
 /// The steps of a paid jump (`ZoneEvent::flags` of [`ZoneEventKind::Recall`]).
@@ -185,6 +195,16 @@ pub struct DoorWait {
     pub told: bool,
 }
 
+/// An avatar standing in the gate of event run `run`, still since tick `since` at the point whose
+/// bits are `at`; `told` once [`door_wait::EVENT_STARTED`] went out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GateWait {
+    pub run: u16,
+    pub since: u64,
+    at: (u32, u32),
+    pub told: bool,
+}
+
 /// Transfer state of one avatar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Transit {
@@ -198,6 +218,11 @@ pub struct Transit {
     pub recall: Option<Recall>,
     /// Standing in a dungeon door.
     pub door: Option<DoorWait>,
+    /// Standing in the gate of an instanced world event.
+    pub gate: Option<GateWait>,
+    /// The bits of where the avatar stood when its link was lost: an event's gate waits for it to
+    /// move from there.
+    pub held_at: Option<(u32, u32)>,
     /// A transfer was raised: the avatar is frozen until the room takes it out.
     pub leaving: bool,
 }
@@ -541,12 +566,86 @@ fn wait_in_door(w: &mut ZoneWorld, a: usize, site: u16) {
     }
 }
 
-/// The player of avatar `a` is gone (a lost link): a door does not take in an avatar that only
-/// stands there because nobody moves it. Back in play, it steps out of the door and in again.
+/// The player of avatar `a` is gone (a lost link): a door or an event's gate does not take in an
+/// avatar that only stands there because nobody moves it. Back in play, it steps out of the door
+/// and in again; an event's gate waits for it to move.
 pub(crate) fn unattended(w: &mut ZoneWorld, a: usize) {
+    let at = w
+        .avatars
+        .mv
+        .get(a)
+        .map(|mv| (mv.x.to_bits(), mv.z.to_bits()));
     if let Some(t) = w.zones.per.get_mut(a) {
         t.door = None;
         t.armed = false;
+        t.gate = None;
+        t.held_at = at;
+    }
+}
+
+/// Avatar `a` stands in the open gate of event run `run` and may join it: true once it has stood
+/// still there for [`GATE_STILL_S`] (the caller sends it in). Called once a second. Moving, a
+/// fight or a paid jump starts the count again; a lost link holds it until the avatar moves.
+pub(crate) fn wait_in_gate(w: &mut ZoneWorld, a: usize, run: u16) -> bool {
+    let mv = w.avatars.mv[a];
+    if let Some(at) = w.zones.per[a].held_at {
+        if len2(mv.x - f32::from_bits(at.0), mv.z - f32::from_bits(at.1))
+            <= RECALL_SLACK * RECALL_SLACK
+        {
+            return false;
+        }
+        w.zones.per[a].held_at = None;
+    }
+    if leaving(w, a) {
+        return false;
+    }
+    let input = w.avatars.act[a].input;
+    let here = (mv.x.to_bits(), mv.z.to_bits());
+    let fresh = GateWait {
+        run,
+        since: w.tick,
+        at: here,
+        told: false,
+    };
+    let busy = w.zones.per[a].recall.is_some() || progression::in_combat(w, a) || input.moving();
+    let wait = w.zones.per[a].gate.filter(|g| g.run == run);
+    let Some(wait) = wait.filter(|g| {
+        !busy
+            && len2(mv.x - f32::from_bits(g.at.0), mv.z - f32::from_bits(g.at.1))
+                <= RECALL_SLACK * RECALL_SLACK
+    }) else {
+        cancel_gate(w, a);
+        w.zones.per[a].gate = Some(fresh);
+        return false;
+    };
+    let hz = u64::from(w.cfg.tick_hz);
+    let still = w.tick.saturating_sub(wait.since);
+    let enter = GATE_STILL_S * hz;
+    if still + hz / 2 >= enter {
+        w.zones.per[a].gate = None;
+        return true;
+    }
+    if !wait.told {
+        let left_ms = ((enter - still) * 1000 / hz.max(1)) as u32;
+        door_event(w, a, door_wait::EVENT_STARTED, left_ms);
+        if let Some(g) = w.zones.per[a].gate.as_mut() {
+            g.told = true;
+        }
+    }
+    false
+}
+
+/// Avatar `a` is not (or no longer) in the gate of run `run`, or may not use it: drops its wait
+/// there, telling the client when it had been told it began.
+pub(crate) fn leave_gate(w: &mut ZoneWorld, a: usize, run: u16) {
+    if w.zones.per[a].gate.is_some_and(|g| g.run == run) {
+        cancel_gate(w, a);
+    }
+}
+
+fn cancel_gate(w: &mut ZoneWorld, a: usize) {
+    if w.zones.per[a].gate.take().is_some_and(|g| g.told) {
+        door_event(w, a, door_wait::EVENT_CANCELLED, 0);
     }
 }
 
@@ -897,7 +996,9 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
             u32::from(t.armed)
                 | u32::from(t.leaving) << 1
                 | u32::from(t.recall.is_some()) << 2
-                | u32::from(t.door.is_some()) << 3,
+                | u32::from(t.door.is_some()) << 3
+                | u32::from(t.gate.is_some()) << 4
+                | u32::from(t.held_at.is_some()) << 5,
         );
         if let Some(r) = t.recall {
             h.u32(u32::from(r.zx as u8) | u32::from(r.zz as u8) << 8);
@@ -910,6 +1011,12 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
             h.u64(d.since);
             h.u32(d.at.0);
             h.u32(d.at.1);
+        }
+        if let Some(g) = t.gate {
+            h.u32(u32::from(g.run) | u32::from(g.told) << 16);
+            h.u64(g.since);
+            h.u32(g.at.0);
+            h.u32(g.at.1);
         }
     }
 }
@@ -936,6 +1043,7 @@ pub(crate) fn relocate(w: &mut ZoneWorld, a: usize, x: f32, z: f32) -> bool {
     transit.travel = None;
     transit.recall = None;
     transit.door = None;
+    transit.gate = None;
     true
 }
 

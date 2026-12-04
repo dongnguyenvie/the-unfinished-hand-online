@@ -675,6 +675,12 @@ the owner gets a `DoorWait` event; any move cancels the wait. A fight (a hit dea
 channel of a paid jump hold it: the 2 s start after them. A door does not take in an avatar whose link is lost: back in
 play, it steps out and in again, as after an arrival.
 
+The gate of an instanced world event (§12.6c) works the same way, judged once a second: the avatar goes in after
+standing still in the gate for `zones::GATE_STILL_S` (3 s). After the first still second the owner gets a `DoorWait`
+event with `flags` 2; a move, a fight, a paid jump or leaving the gate cancels it (`flags` 3, once told). An avatar
+whose link is lost is not taken in until it moves. No NPC stands within reach of a gate (`p23_events.rs` checks it):
+walking up to one never stands the avatar in it.
+
 ### 7.2 Sequence
 
 ```
@@ -1025,6 +1031,7 @@ ground, with scope `Near`: §15.14.
 
 **As built (door dwell).** `ZoneEvents` kind `DoorWait` (49, owner: `flags` 0 cancelled, 1 started; `value` the
 milliseconds left before the avatar goes in, 0 when cancelled). No layout change; `ZONE_WIRE_FINGERPRINT` …001e.
+An event's gate uses the same kind with `flags` 3 cancelled and 2 started (§7.1); `ZONE_WIRE_FINGERPRINT` …002a.
 
 ### 9.2 `ZEntity` record
 
@@ -1708,8 +1715,8 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   all` starts every place, `by_hour` only place `UTC hour mod places` (judged at the scheduled minute). A `spawn`
   at another zone's area does nothing, so one `on_enter` can list every place's pack.
 - **Event instances (E1, E8).** `EventDef.instance {theme, max_players}` with `gate_s`. The overworld zone has no
-  run, only the gate: during the `gate_s` before a scheduled minute, an avatar in the event's area that passes both
-  `requires` is sent to `ev:<zx>:<zz>:<event>:<minute>:<theme>:<max>` (`zone_instances.kind` 7, no party owner:
+  run, only the gate: during the `gate_s` before a scheduled minute, an avatar that stands still in the event's area
+  for `GATE_STILL_S` (§7.1) and passes both `requires` is sent to `ev:<zx>:<zz>:<event>:<minute>:<theme>:<max>` (`zone_instances.kind` 7, no party owner:
   entrants fill shared channels). It uses a dungeon terrain seeded by the key, and mode 6 up to 5 players, else
   mode 7 (≤ 20). Only the zone's `site` and `zone` areas exist there (sites map onto dungeon rooms). The one run
   starts at that minute and lasts `duration_s`; a room built after that stays idle. The ticket and other stage 0
