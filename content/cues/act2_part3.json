@@ -1,0 +1,79 @@
+[
+  {
+    "id": "grandmother_lullaby",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.grandmother_lullaby.1",
+        "focus": {
+          "area": "shallows_deep_reeds"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.grandmother_lullaby.2",
+        "focus": {
+          "area": "shallows_deep_reeds"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "grandmother_settles",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.grandmother_settles.1",
+        "focus": {
+          "area": "shallows_deep_reeds"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.grandmother_settles.2",
+        "focus": {
+          "area": "shallows_deep_reeds"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "hint_pk_modes",
+    "kind": "hint"
+  },
+  {
+    "id": "tide_out",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.tide_out.1",
+        "focus": {
+          "area": "strand_aldos_road"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "footprints_into_sea",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.footprints_into_sea.1",
+        "focus": {
+          "area": "strand_aldos_road_end"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.footprints_into_sea.2",
+        "focus": {
+          "area": "strand_aldos_road_end"
+        },
+        "secs": 4
+      }
+    ]
+  }
+]

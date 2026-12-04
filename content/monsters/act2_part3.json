@@ -1,0 +1,52 @@
+[
+  {
+    "id": "grandmother_blot_story",
+    "archetype": "blot_grandmother",
+    "scale": 2.1,
+    "radius": 1.15,
+    "height": 3.1,
+    "hp": 420,
+    "atk": 5,
+    "speed": 1.5,
+    "range": 2.3,
+    "attack_time": 1.25,
+    "cooldown": 2.7,
+    "aggro": 12,
+    "xp": 260,
+    "stride": 5.5,
+    "glow": true,
+    "special": {
+      "kind": "cloud",
+      "every": 7.5,
+      "min": 0,
+      "max": 4.2,
+      "windup": 0.9,
+      "mult": 0.55,
+      "element": "poison",
+      "params": {
+        "r": 3.4,
+        "life": 4.0,
+        "tick": 0.6
+      }
+    },
+    "colors": [
+      [70, 96, 78],
+      [40, 38, 52],
+      [196, 148, 52]
+    ],
+    "gold": [45, 90],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1,
+        "count": [2, 4]
+      }
+    ],
+    "potion": 1,
+    "resist": [
+      ["poison", 0.4],
+      ["shadow", 0.3]
+    ],
+    "tags": ["inkbound", "spill"]
+  }
+]

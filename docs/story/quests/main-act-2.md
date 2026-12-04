@@ -431,6 +431,8 @@ d.m4.01.chalk (Master Whiting, in the Slate Yard)
                      a nice copy of it, and before Gall has buried it in a ledger.
 ```
 
+**As built (`content/quests/main_act2.json`):** `m4_01_field_trial` is `auto` on `m3_10_aldos_road` done with one `mode: any` stage (`Talk gall` / `Talk plumb` / `Talk whiting`) so every Studio (and characters without a house yet) gets their brief without being blocked; reward `xp_pct: 0.1` and 80 gold.
+
 ### m4.02 The Ferryman Won't Go West
 
 Reedmarsh: reed beds, eel weirs, a ferry town on stilts. The ferryman, Old Saul, will not go west at low tide "not
@@ -453,6 +455,8 @@ door, leave the cup, / Aldo's never coming up."_
   rewards: { xp: 0.20L, glint: 120 }
   dialogue: d.m4.02
 ```
+
+**As built (`content/quests/main_act2.json`):** `giver` is `auto` on `m4_01_field_trial` done so players get a map pin into `shallows`; `unlock_waystone(shallows_waystone)` runs after talking to Old Saul; stage `weirs` uses `Kill shellsnap ×10` and `Interact lever ×3` at `shallows_weirs` (setting `saul_weirs_done`); reward `xp_pct: 0.25`, 120 gold, `snap_claw ×3`.
 
 ### m4.03 The Lullaby in the Reeds
 
@@ -484,6 +488,8 @@ d.m4.03.let (only if the player waited: f.let_blot_finish)
   BLOT       — and you'll be asleep before it gets up again. (The hum ends on its own, on a proper last note.)
   BLOT       (one voice) There. Thank you, love. Nobody lets me get to the end. (She settles lower.) Go on, then.
 ```
+
+**As built (`content/quests/main_act2.json`):** `grandmother_blot_story` (`content/monsters/act2_part3.json`, reusing the `blot_grandmother` archetype with solo-story stats while keeping world boss `grandmother_blot` untouched; spawned at normal rank with a big life pool, because a `boss` rank rolls random elite affixes and a Vampiric one cannot be out-damaged by a solo hero with poor gear) spawns personally at `shallows_deep_reeds`; reaching the reeds plays `cue.grandmother_lullaby` and defeating her plays `cue.grandmother_settles` and sets `let_blot_finish` (the 20 s no-damage boss script tracker does not exist); reward `xp_pct: 0.35`, 150 gold, rolled rare.
 
 ### m4.04 Studio Colours
 
@@ -521,6 +527,8 @@ d.m4.04 (Proctor Hask, at the Fens' edge, to every Studio's students at once; on
   fair    HASK       Then it's a disagreement. Disagreements are allowed. Murder isn't. That's the whole rulebook.
 ```
 
+**As built (`content/quests/main_act2.json`):** `giver` is `auto` on `m4_03_grandmother_blot` done and `level_ge(20)`; Proctor Hask (`hask_fens`) stands at `withy_fens_edge` and `hint_pk_modes` plays after the talk; the Studio master as giver and the studio flag are dropped; the PK mode names are the game's (Training, House, Massacre); a last stage `road` walks the player to `strand_aldos_road`, where m4.05 begins; stage `colours` reuses `wall_withy_fens` with `mode: any` (`KillPlayer enemy_house ×1` or `Kill tag: inkbound ×12`); reward `xp_pct: 0.25`, 120 gold, `faction_rep: 100`.
+
 ### m4.05 Ghost Roads
 
 The player follows Aldo's road out across the Strand at low tide. Ghost-lines show a road under the water: footprints,
@@ -547,6 +555,8 @@ the quest's `requires`; the stage is a `Reach` race against the tide (`timer_s`)
 `tide_low_1` and `tide_low_2` are named hour ranges in `content/world_clock.json` (proposal: named ranges, so tide
 times are content). A failure (the tide comes in) teleports the player to the dunes, damp; the quest is offered again
 at the next low tide. Striders see one more set of footprints ([class-threads.md](class-threads.md#strider)).
+
+**As built (`content/quests/main_act2.json`):** Id is `m4_05_ghost_roads` (distinct from existing Larkmeadow side quest `ghost_roads`); `giver` is `area(strand_aldos_road)` (so the 840 s clock starts on the road, not zones away; a quest the tide fails is given again at the head of the road, with no teleport) without a `world_hour_in` tide lock so players never stall waiting for a clock window; keeps `timer_s: 840` across the script’s two `Reach` checkpoints (`strand_aldos_road_mid`, `strand_aldos_road_end`); `Discover site.ghost_footprint ×5` is replaced by `Interact dig ×3` at `strand_aldos_road_end` (`cue.footprints_into_sea`, `walked_aldos_road`, `unlock_waystone(strand_waystone)`); reward `xp_pct: 0.3`, 140 gold, `inkstone ×2`.
 
 ### m4.06 Brinewick
 

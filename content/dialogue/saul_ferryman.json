@@ -1,0 +1,135 @@
+[
+  {
+    "id": "saul_ferryman",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m4_02_sallow_ferry",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "saul_weirs_done"
+            }
+          ]
+        },
+        "node": "m402_back"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m4_02_sallow_ferry",
+            "state": "active"
+          }
+        },
+        "node": "m402_start"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m4_03_grandmother_blot",
+            "state": "active"
+          }
+        },
+        "node": "m403_progress"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m4_02_sallow_ferry",
+                "state": "done"
+              }
+            },
+            {
+              "quest_state": {
+                "quest": "m4_03_grandmother_blot",
+                "state": "not_started"
+              }
+            }
+          ]
+        },
+        "node": "m403_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "saul_ferryman"
+        },
+        "text": "dlg.saul_ferryman.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m402_start",
+        "speaker": {
+          "npc": "saul_ferryman"
+        },
+        "text": "dlg.saul_ferryman.m402_start",
+        "choices": [
+          {
+            "text": "dlg.saul_ferryman.m402_start_c1",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m402_back",
+        "speaker": {
+          "npc": "saul_ferryman"
+        },
+        "text": "dlg.saul_ferryman.m402_back",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m403_start",
+        "speaker": {
+          "npc": "saul_ferryman"
+        },
+        "text": "dlg.saul_ferryman.m403_start",
+        "choices": [
+          {
+            "text": "dlg.saul_ferryman.m403_start_c1",
+            "actions": [
+              {
+                "offer_quest": "m4_03_grandmother_blot"
+              }
+            ],
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m403_progress",
+        "speaker": {
+          "npc": "saul_ferryman"
+        },
+        "text": "dlg.saul_ferryman.m403_progress",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

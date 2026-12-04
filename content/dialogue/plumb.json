@@ -31,6 +31,15 @@
         "node": "m206_start"
       },
       {
+        "if": {
+          "quest_state": {
+            "quest": "m4_01_field_trial",
+            "state": "active"
+          }
+        },
+        "node": "m401_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -166,6 +175,19 @@
           "npc": "plumb"
         },
         "text": "dlg.plumb.m206_end",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m401_start",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.plumb.m401_start",
         "choices": [
           {
             "text": "dlg.bye",

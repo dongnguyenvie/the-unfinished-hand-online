@@ -1,5 +1,12 @@
 # Decisions
 
+## Act II part 3 main quests: m4_01 to m4_05 (2026-12-05)
+
+Appended the first five Term 4 quests (`m4_01_field_trial`, `m4_02_sallow_ferry`, `m4_03_grandmother_blot`, `m4_04_the_withy_fens`, `m4_05_ghost_roads`, levels 17–20) to `content/quests/main_act2.json`, chained after `m3_10_aldos_road`.
+
+- **Reused systems & distinct beats:** `m4_01` uses `mode: any` across Gall/Plumb/Whiting so every Studio (and unaligned heroes) gets its brief; `m4_02` pairs `Kill shellsnap ×10` with `Interact lever ×3` on the eel weirs; `m4_03` reuses the `blot_grandmother` archetype for a soloable `grandmother_blot_story` without altering the world boss `grandmother_blot`; `m4_04` reuses `wall_withy_fens` with `mode: any` (`KillPlayer enemy_house ×1` or `Kill inkbound ×12`) so Peace and PvP players alike finish cleanly; `m4_05_ghost_roads` (distinct from side quest `ghost_roads`) is given by area at the head of `strand_aldos_road` (m4_04 ends by walking there) and uses a 14-minute `timer_s: 840` race without a real-clock tide lock. New story areas stand clear of the training spots' packs.
+- **Pacing:** Only one level gate (`level_ge(20)` on `m4_04`, where PK modes unlock); with doubled ≤20 quest XP (`0.10 + 0.25 + 0.35` = `1.40 L` plus kills), a hero who starts `m4_01` at the bottom of level 17 has ~15 minutes of hunting left at that gate (`pace.rs`, `term_fours_level_gates`). Works at level 30/60 as well. `CONTENT_FORMAT_VERSION` unchanged.
+
 ## Season ladder item rewards are delivered by mail (2026-12-05)
 
 Season 1 (`content/seasons.json`) awards `quillwing` (a unique mount) alongside the `ember_racer` title to the top 10
