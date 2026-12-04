@@ -33,8 +33,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=builder /app/target/game-release/rb_bin_game /usr/local/bin/game
 COPY --from=builder /app/target/game-release/rb_bin_wanderers /usr/local/bin/wanderers
 COPY --from=builder /content-gen/content.bin /usr/local/share/game/content.bin
-# The wanderers' names and chat lines (content/wanderers, compiled with the content).
+# The names and chat lines of the wanderers and the Scrapers (content/wanderers, content/scrapers,
+# compiled with the content).
 COPY --from=builder /content-gen/wanderers.json /usr/local/share/game/wanderers.json
+COPY --from=builder /content-gen/scrapers.json /usr/local/share/game/scrapers.json
 USER 65532:65532
 # 7000: WebSocket /play (public, behind TLS), 7001: admin (/metrics, /healthz, /readyz; keep private).
 EXPOSE 7000 7001
