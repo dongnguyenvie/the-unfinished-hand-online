@@ -21,7 +21,9 @@ The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a per
 - **One cast per process.** The director runs per cast, each with its own switch, so the Scrapers can move to a container of
   their own. Sharing one cast between processes needs leases on its slots and is not built. At most 12 of them play, the
   account slots from 500 to `WANDERER_SLOTS`.
-- **Zones whose band lies inside 10 to 22** (Larkmeadow to Withy Fens). A Scraper outside its level window is retired, not
+- **Zones whose band lies inside 1 to 22** (Hearthmere to Withy Fens), Scrapers from level 4. First it was 10 to 22 and
+  from 8, and no new player ever met one; a player is hunted from level 5 on. Hearthmere's `safe` is a rule
+  among players: the Scrapers ignore the zone row there, and keep to the town's ring and to areas with a policy of their own. A Scraper outside its level window is retired, not
   stretched as a wanderer's is.
 
 ## The guard is a second model, not a pose (issue 429, 2026-12-04)

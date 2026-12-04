@@ -19,7 +19,7 @@ pub const SCRAPER_FIRST_SLOT: u16 = 500;
 /// The account slots end here (`rb_mod_auth` `WANDERER_SLOTS`).
 pub const SLOT_END: u16 = 512;
 /// The Scrapers play in the overworld zones whose monster band lies inside this.
-const SCRAPER_ZONE_BAND: (u8, u8) = (10, 22);
+const SCRAPER_ZONE_BAND: (u8, u8) = (1, 22);
 /// The content area one Scraper keeps to.
 const CAMP_AREA: &str = "scraper_camp";
 

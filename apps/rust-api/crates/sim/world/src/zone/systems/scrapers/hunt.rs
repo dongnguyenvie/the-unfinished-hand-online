@@ -47,9 +47,17 @@ pub(crate) fn run(w: &mut ZoneWorld) {
 }
 
 /// Avatar `a` stands where a Scraper and a player may fight: no safe area, dungeon, duel ground
-/// or arena.
+/// or arena. Hearthmere's zone row is `safe` for players among themselves; its country beyond the
+/// town's ring and the areas with a rule of their own is open to the Scrapers.
 pub(super) fn open(w: &ZoneWorld, a: usize) -> bool {
-    matches!(pvp::policy(w, a), PvpPolicy::Normal | PvpPolicy::War)
+    match pvp::policy(w, a) {
+        PvpPolicy::Normal | PvpPolicy::War => true,
+        PvpPolicy::Safe => {
+            let mv = &w.avatars.mv[a];
+            !w.avatars.life[a].safe && quests::place_pvp(w, mv.x, mv.z).is_none()
+        }
+        _ => false,
+    }
 }
 
 fn present(w: &ZoneWorld, a: usize) -> bool {

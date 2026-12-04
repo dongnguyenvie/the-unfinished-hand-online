@@ -1465,7 +1465,8 @@ Status: built. `pnpm e2e scrapers` plays it through the real service, sim and UI
 
 The Scrapers (Vietnamese **Vô Danh Hội**; saga: Mother Rasp's Erased, who lift Wayfarers' outlines) are a faction
 **played only by the wanderers service** (§11.7). Nobody can join it. A Scraper is a real avatar: one of the five
-classes, with that class's skills, gear and a name. First version: levels 8 to 19, zones of band 10 to 22.
+classes, with that class's skills, gear and a name. Levels 4 to 19, zones of band 1 to 22 (Hearthmere too,
+outside its safe town): only a lower Scraper hunts, so nobody under level 5 is hunted.
 
 **They are shown as what they are.** A violet name with the faction's label; calm: pale, fighting you: strong, with a
 mark. Never passed off as a player: that is the one difference from a wanderer.
@@ -2535,7 +2536,7 @@ zone, lawful, reason) through the save job (§4.4).
   Statuses on players: §15.13.
 - **Policy where the avatar stands:** a dungeon, raid or the jail is `pve`; `life.safe` (a town site's ring, a
   waystone ring, a `safe` content area) is `safe`; then a running event's area, a content area's `pvp`, the content
-  zone's `pvp`; else `normal`. Hearthmere (`ow:0:0`) is `safe`; Hoarwood's `standing_stones` area is `war`.
+  zone's `pvp`; else `normal`. Hearthmere (`ow:0:0`) is `safe` (among players: a Scraper hunts there outside the town, §11.9); Hoarwood's `standing_stones` area is `war`.
 - **War:** two players of different houses can always hurt each other, Peace included, and their kills give no
   points and no death penalty. Arena matches pair the two sides (P28, §15.11).
 - **Faction mode** needs a house (`QuestLog::house`); the guild table uses the guild id the ticket gives

@@ -193,7 +193,7 @@ command for them.
 
 The hostile faction (mmo.md §11.9) is the second cast of the same service: accounts `wanderer.<slot>` from slot
 500, flagged `wanderer` and `scraper`, shown to players for what they are. They play only in overworld zones whose
-level band lies within 10 to 22 and that have a real player, at levels from 3 below to 2 above a player's (8 to 19,
+level band lies within 1 to 22 and that have a real player, at levels from 3 below to 2 above a player's (4 to 19,
 at least half of a zone below). Calm, they play as wanderers do; every few minutes one looks for a player of a
 higher level in view and asks to hunt them, and it fights a player who attacks it. They talk in near chat only, in
 their own lines.
