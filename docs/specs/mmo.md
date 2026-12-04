@@ -2603,6 +2603,8 @@ the shipped skills the Warden's, the Emberwright's, the Strider's, the Glossator
 | One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else; the cuts a focused swing (`openFocus`) puts on one player share it. Skills without `players` have no such limit yet |
 | One blow of a roster companion of a class with branches | at most 40 % too (`riders::companion_max`); sketch soldiers of other classes and the story companion as before |
 | Freeze, taunt, knock, pull, carry, mirage | never |
+| Branch shares (format 47) | `branches.json` `pvp`: what a hero of a main branch lands on a player (blows, ticks, payouts, companions) is scaled by `dealt` (0.25 to 2) before the caps above; what it takes from a player by `taken` (0.5 to 1) after them. Monsters never see either |
+| A missile's reach | `pvp.json` `reach` (2 paces): a player's missile also hits a player it passes that much wider than their body and its own `radius`, where it passes nearest, so that it takes nothing from whatever stands before. A cast at a player is a point the server aims at once, and nobody can lead it. The client draws the missile as before |
 
 - **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a
   `snare` takes the nearest foe, monster or player) and a `mark` (the player nearest the aim when no monster is aimed
