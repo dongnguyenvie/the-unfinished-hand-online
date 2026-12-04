@@ -309,7 +309,10 @@ export function EPanel({
   return (
     <section
       class={kind ? `plate mmo-panel wide ${kind}` : 'plate mmo-panel wide'}
-      role="dialog" aria-label={title} data-testid={id ? `panel-${id}` : undefined}>
+      role="dialog"
+      aria-label={title}
+      data-testid={id ? `panel-${id}` : undefined}
+    >
       <header>
         <h2>{title}</h2>
         <Btn class="btn small" aria-label={t('social.close')} onClick={() => e.close()}>
