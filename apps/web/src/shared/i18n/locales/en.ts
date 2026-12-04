@@ -853,6 +853,7 @@ export const en = {
   'zone.float.absorbed': 'Absorbed {n}',
   'zone.float.collected': 'Collected {n}',
   'zone.debt.onYou': 'Debt written on you',
+  'zone.dose.onYou': 'Venom doses waiting on you',
   'zone.ember.element.1': 'Fire',
   'zone.ember.element.2': 'Frost',
   'zone.ember.element.3': 'Storm',

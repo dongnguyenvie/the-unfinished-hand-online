@@ -1056,7 +1056,7 @@ little GPU memory, keep one program with every shape.
 | `emberwright` | 14   | the Emberwright's Kiln and Storm-Nib                                              |
 | `emberwright-2` | 10 | the Emberwright's Frost-Ink                                                       |
 | `warden`   | 7      | the Warden class's branches                                                       |
-| `strider`  | 7      | the Strider class's branches                                                      |
+| `strider`  | 14     | the Strider class's branches                                                      |
 | `tamer`    | 2      | tether lines                                                                      |
 
 **A new shape**

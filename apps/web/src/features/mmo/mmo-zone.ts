@@ -748,6 +748,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     whose: (slot) => (slot === ownId ? LINE_OWN : branchFx.isFoe(slot) ? LINE_FOE : LINE_OTHER),
     strider: (slot) => (slot === ownId ? opts.heroClass === 'strider' : slotClass[slot] === striderRow),
     target: () => targetSlot,
+    foes,
+    rivals,
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
   /** Each avatar's life, 0 to 1, as last seen in a frame. */
@@ -761,6 +763,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       party: (slot) => partySlots[slot] === true,
       life: (slot) => avatarLife[slot] ?? 1,
       name: (slot) => slotNames[slot] ?? '',
+      venom: (slot) => striderFx.doses.writtenBy(slot),
       float: (x, y, z, text, cls) => plates.float(null, x, y, z, text, cls),
       cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
     },

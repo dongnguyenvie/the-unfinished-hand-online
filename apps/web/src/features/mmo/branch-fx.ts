@@ -138,9 +138,13 @@ export interface DebtOnMe {
 /** The tally of an avatar whose points are venom doses (a Strider's), drawn and heard by strider-bramble.ts. */
 export interface DoseMarks {
   writtenBy(slot: number): boolean;
-  /** The player's own doses on a foe grew, or were popped (collected). */
+  /** The player's own doses on a foe grew. */
   wrote(foe: PencilEntity, count: number, before: number): void;
-  popped(foe: PencilEntity, count: number): void;
+  /**
+   * Some left the foe in `slot`: popped by a cash, landed as it stepped into something, or lapsed (`fading` says its
+   * time was running out). The marks tell which.
+   */
+  popped(foe: PencilEntity, slot: number, count: number, cashed: boolean, fading: boolean): void;
   /** One frame's mark: over the foe the player dosed, or (`onMe`) over who dosed the player. */
   mark(
     over: PencilEntity,
@@ -292,7 +296,7 @@ export class BranchFx {
       if (left >= was) continue;
       if (venom) {
         const e = this.host.slots[id];
-        if (cashing && e) this.host.doses.popped(e, was - left);
+        if (e) this.host.doses.popped(e, id, was - left, cashing, this.fading[i] === 1);
       } else if (cashing) this.collect(id, was - left);
       else if (at < 0) this.lapse(id);
     }

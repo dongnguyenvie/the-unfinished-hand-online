@@ -17,6 +17,7 @@ import type { Cue, DoseMarks } from './branch-fx';
 import { BrambleFx } from './strider-bramble';
 import { NeedleFx } from './strider-needle';
 import { WindFx } from './strider-wind';
+import type { Foes } from './target-pick';
 
 export interface StriderHost {
   readonly view: PencilView;
@@ -27,6 +28,9 @@ export interface StriderHost {
   strider(slot: number): boolean;
   /** The wire id of the player's target, -1 for none. */
   target(): number;
+  /** The live monsters in view this frame, and the other players in view who are not in the party. */
+  readonly foes: Foes;
+  readonly rivals: Foes;
   readonly cue: Cue;
 }
 

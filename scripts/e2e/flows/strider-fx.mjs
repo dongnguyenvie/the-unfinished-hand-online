@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { audio, clear, spawn } from '../lib/audio.mjs';
 import { classFx } from '../lib/class-fx.mjs';
+import { seeOther } from '../lib/page.mjs';
 import { ROOT, sleep } from '../lib/stack.mjs';
 
 const BRANCHES = JSON.parse(readFileSync(join(ROOT, 'content/branches.json'), 'utf8'));
@@ -448,5 +449,382 @@ export default classFx({
     });
 
     // The Bramble -----------------------------------------------------------------------------------------------
+
+    /** A Bramble hero's bar slots in its build: Thorn Shot, Venom Burst, Snare Trap, Trip Cord, Rain, Dead End. */
+    const [SHOT, BURST, SNARE, CORD, RAIN, DEAD] = [0, 1, 2, 3, 4, 5];
+    /** Fields no other step has used: a foe left over would take the aim of a trap laid with none picked. */
+    const ROADS = [
+      [-68, -160],
+      [24, -100],
+      [92, -92],
+      [-68, -96],
+      [24, -156],
+      [150, -88],
+      [-130, -100],
+      [-130, -160],
+      [92, -150],
+      [24, -64],
+      [-160, -92],
+      [150, -150],
+    ];
+    let road = 0;
+    /** The Bramble's build on a clean field, facing east, seen from `far`. */
+    const bramble = async (far) => {
+      await k.go(...ROADS[road++ % ROADS.length]);
+      await build('strider-bramble');
+      await zoom(far);
+      await clear(p);
+      await hold(p, ['KeyD', 220]);
+      await sleep(500);
+      const me = await p.probe();
+      [k.at.x, k.at.z] = [me.x, me.z];
+      await k.ready();
+    };
+    const heardOf = async (...names) => {
+      const { heard } = await audio(p);
+      return names.map((n) => `${n}×${heard[n] ?? 0}`).join(', ');
+    };
+    /** Presses `slot` until something is laid (it holds Breath back): a press during another cast is dropped. */
+    const lay = async (slot, who = p) => {
+      const most = (await who.snap()).hud.maxMana;
+      for (let i = 0; i < 12 && (await who.snap()).hud.maxMana >= most; i++) {
+        await k.cast(slot, who);
+        await sleep(110);
+      }
+    };
+    /** Breath and no cooldowns. */
+    const rested = async (who = p) => {
+      await sleep(2500);
+      await k.ready(who);
+    };
+
+    await c.step('Bramble: Thorn Shot in flight', async () => {
+      await bramble(17);
+      const m = await dummy(5.6, -1.5);
+      await p.target(m.slot, false);
+      await sleep(500);
+      await k.ready();
+      return film('br-thorn', [560, 620, 700, 780, 860, 960, 1100], () => k.cast(SHOT));
+    });
+
+    await c.step('Bramble: doses growing on a foe, then Venom Burst pops them', async () => {
+      await bramble(14);
+      const m = await dummy(3.4, -1.4);
+      await p.target(m.slot, false);
+      await sleep(500);
+      const out = [];
+      for (let i = 1; i <= 6; i++) {
+        await k.ready();
+        await k.cast(SHOT);
+        await sleep(1100);
+        if (i === 1 || i === 3 || i === 6) out.push(await film(`br-dose-${i}`, [100], async () => {}));
+      }
+      await rested();
+      out.push(await film('br-pop', [650, 750, 850, 950, 1100, 1300, 1600], () => k.cast(BURST)));
+      return `${out.join(', ')} (${await heardOf('bramble:dose', 'bramble:pop')})`;
+    });
+
+    await c.step('Bramble: doses at one, five, ten and fading, and ten landing at once', async () => {
+      await bramble(12);
+      // West of the hero: its mark stands on the far side, clear of the quest sheet.
+      const m = await dummy(-3, 0.3);
+      await sleep(600);
+      const out = [];
+      for (const [n, fading] of [
+        [1, false],
+        [5, false],
+        [7, false],
+        [10, false],
+        [4, true],
+      ]) {
+        await p.dbg((d, [slot, count, f]) => d.tally([[slot, count, f]]), [m.slot, n, fading]);
+        out.push(await film(`br-tally-${n}${fading ? '-fading' : ''}`, [450], () => sleep(50)));
+      }
+      await p.dbg((d, slot) => d.tally([[slot, 10, false]]), m.slot);
+      await sleep(500);
+      // The entry gone without a lapse: what a foe that stepped into something looks like.
+      out.push(await film('br-pop-ten', [80, 180, 300, 450, 650], () => p.dbg((d) => d.tally([]))));
+      await p.dbg((d) => d.tally(null));
+      return out.join(', ');
+    });
+
+    await c.step('Bramble: Venom Burst on a dosed pack, and the rain over it', async () => {
+      await bramble(17);
+      const foes = [];
+      for (const [dx, dz] of [
+        [4.2, -1.2],
+        [4.6, 0.9],
+        [5.8, -0.3],
+      ]) {
+        foes.push(await dummy(dx, dz));
+      }
+      await p.target(foes[0].slot, false);
+      for (let i = 0; i < 3; i++) {
+        await k.ready();
+        await k.cast(SHOT);
+        await sleep(950);
+      }
+      await rested();
+      // A press that comes during an attack is dropped: pressed again until the Breath is spent.
+      const a = await film('br-rain', [900, 1200, 1700, 2200, 2900], async () => {
+        for (let i = 0; i < 10 && (await p.snap()).hud.mana > 70; i++) {
+          await k.cast(RAIN);
+          await sleep(110);
+        }
+      });
+      await rested();
+      const b = await film('br-burst', [300, 520, 700, 850, 1000, 1250], () => k.cast(BURST));
+      return `${a}, ${b}`;
+    });
+
+    /**
+     * `who`'s foe stands on the cord it was laid to: the hero steps south, so the foe leaves the line after it, then
+     * north, so the foe has to cross it. Frames of the crossing.
+     */
+    const drawAcross = async (name, who) => {
+      const times = [200, ...Array.from({ length: 18 }, (_, i) => 600 + i * 120)];
+      const at = await who.probe();
+      await c.debug.op(who.id, 'teleport', { x: at.x + 1.5, z: at.z + 3.8 });
+      await sleep(3800);
+      await clear(who);
+      return film(name, times, () => c.debug.op(who.id, 'teleport', { x: at.x + 1.5, z: at.z - 2.8 }), who);
+    };
+
+    await c.step('Bramble: a Trip Cord laid, crossed and gone', async () => {
+      await bramble(16);
+      const m = await dummy(5.5, -0.4);
+      await p.target(m.slot, false);
+      await sleep(500);
+      await k.ready();
+      const a = await film('br-cord', [420, 520, 650, 900, 1300], () => k.cast(CORD));
+      const b = await drawAcross('br-cross', p);
+      return `${a}, ${b} (${await heardOf('bramble:trip')})`;
+    });
+
+    await c.step('Bramble: several traps live, one sprung', async () => {
+      await bramble(17);
+      const [x, z] = [k.at.x, k.at.z];
+      // A cord to the west first, then Noose Line on a foe in the east: its middle snare goes off under that one.
+      const west = await dummy(-5, -1.5);
+      await p.target(west.slot, false);
+      await sleep(300);
+      await k.ready();
+      await k.cast(CORD);
+      await sleep(900);
+      await c.debug.op(p.id, 'teleport', { x, z });
+      // A small foe: the elite's body would reach the two other snares.
+      const east = await dummy(4.6, 0, { rank: 0 });
+      await p.target(east.slot, false);
+      await sleep(250);
+      await k.ready();
+      await clear(p);
+      const a = await film('br-traps', [450, 600, 750, 850, 1000, 1100, 1200, 1350, 1550, 2000, 2600], () =>
+        lay(SNARE),
+      );
+      return a;
+    });
+
+    await c.step('Bramble: Dead End closes round them, and a sprung trap is laid again', async () => {
+      await bramble(17);
+      // A small foe: the elite's body would reach the two other snares.
+      const east = await dummy(4.6, 0, { rank: 0 });
+      await p.target(east.slot, false);
+      await sleep(250);
+      await k.ready();
+      await lay(SNARE);
+      await sleep(1700);
+      await k.ready();
+      const a = await film('br-dead', [450, 600, 750, 1000, 1500], () => k.cast(DEAD));
+      await clear(p);
+      // One more foe off the traps, then one on the south snare: what springs is laid under the first.
+      const b = await film('br-relay', [200, 400, 600, 800, 1000, 1300, 1700, 2300, 3000], async () => {
+        await dummy(6.8, -0.6, { rank: 2 });
+        await dummy(4.6, 2.4, { rank: 2 });
+      });
+      const said = await heardOf('bramble:relay');
+      // And a cord: Snag is spent on its first catch, and in Dead End laid again.
+      await bramble(16);
+      const m = await dummy(5.5, -0.4);
+      await p.target(m.slot, false);
+      await sleep(400);
+      await k.ready();
+      await k.cast(DEAD);
+      await sleep(800);
+      await k.cast(CORD);
+      await sleep(900);
+      const d = await drawAcross('br-relay-cord', p);
+      return `${a}, ${b}, ${d} (${said}; then ${await heardOf('bramble:relay', 'bramble:trip')})`;
+    });
+
+    /** A Bramble who learned what the build lacks: Caltrops and the Trap Shower. */
+    let tess = null;
+    await c.step('Bramble: Caltrops, and a Trap Shower on what lies', async () => {
+      tess = await hero('Tess');
+      await c.debug.op(tess.id, 'god', { on: true });
+      await tess.dbg((d, to) => d.stores().economy.chooseBranches(to), { main: branch('bramble'), second: -1 });
+      await sleep(800);
+      const keys = ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'trip_cord', 'rainofarrows'];
+      const learn = keys.flatMap((key) => Array(5).fill(node(key)));
+      for (const id of [...learn, node('caltrops') + 1, node('rainofarrows') + 3]) {
+        await tess.dbg((d, at) => d.stores().economy.learnSkill(at), id);
+        await sleep(150);
+      }
+      await bar(1, 'caltrops', tess);
+      await bar(2, 'snaretrap', tess);
+      await bar(3, 'rainofarrows', tess);
+      await bar(4, 'trip_cord', tess);
+      const held = await tess.dbg((d) => d.stores().economy.bar.value.slice(1, 4));
+      c.assert(held[0] === row('caltrops') && held[2] === row('rainofarrows'), `the bar holds ${held}`);
+      await zoom(15, tess);
+      const [x, z] = [-150, -130];
+      await c.debug.op(p.id, 'teleport', { x: x - 40, z });
+      await c.debug.op(tess.id, 'teleport', { x: x - 2, z });
+      await sleep(1500);
+      await hold(tess, ['KeyD', 220]);
+      await sleep(500);
+      await k.ready(tess);
+      const a = await film('br-caltrops', [450, 600, 1100], () => k.cast(1, tess), tess);
+      await hold(tess, ['KeyA', 900], ['KeyD', 120]);
+      await sleep(900);
+      await k.ready(tess);
+      await k.cast(2, tess);
+      await sleep(1300);
+      const b = await film('br-shower', [100], async () => {}, tess);
+      await c.debug.op(tess.id, 'heal');
+      await k.ready(tess);
+      const d = await film('br-shower-falls', [600, 900, 1500, 2200], () => k.cast(3, tess), tess);
+      return `${a}, ${b}, ${d}`;
+    });
+
+    await c.step('Bramble: a plain Trip Cord jerks as a foe crosses it, and stays', async () => {
+      await c.debug.op(tess.id, 'teleport', { x: -190, z: -96 });
+      await sleep(1800);
+      await zoom(14, tess);
+      const at = await tess.probe();
+      const m = await spawn(c, tess, { monster: 'sproutling', rank: 2, level: 60, x: at.x + 5.5, z: at.z - 0.4 });
+      await tess.target(m.slot, false);
+      await sleep(400);
+      await k.ready(tess);
+      await k.cast(4, tess);
+      await sleep(900);
+      const out = await drawAcross('br-jerk', tess);
+      const { heard } = await audio(tess);
+      return `${out} (bramble:trip×${heard['bramble:trip'] ?? 0})`;
+    });
+
+    /** The second Strider of the Bramble's last steps. */
+    let rook = null;
+    const other = async () => {
+      if (rook) return rook;
+      rook = await hero('Rook');
+      await c.debug.op(rook.id, 'god', { on: true });
+      return rook;
+    };
+
+    await c.step('Bramble: doses waiting on the hero, with Debt and alone', async () => {
+      const q = await other();
+      await bramble(12);
+      await build('strider-bramble', q);
+      await c.debug.op(q.id, 'teleport', { x: k.at.x + 3, z: k.at.z - 0.5 });
+      await sleep(1500);
+      const them = await seeOther(p, q.character.name);
+      const m = await dummy(-3, -1);
+      await sleep(400);
+      await p.dbg(
+        (d, [w, mob]) =>
+          d.tally(
+            [],
+            [
+              [w, 7, false],
+              [mob, 4, false],
+            ],
+          ),
+        [them.slot, m.slot],
+      );
+      const a = await film('br-onme-mixed', [500], () => sleep(50));
+      await p.dbg((d, w) => d.tally([], [[w, 10, false]]), them.slot);
+      const b = await film('br-onme-ten', [500], () => sleep(50));
+      await p.dbg((d, w) => d.tally([], [[w, 3, true]]), them.slot);
+      const f = await film('br-onme-fading', [500], () => sleep(50));
+      await p.dbg((d) => d.tally(null));
+      return `${a}, ${b}, ${f}`;
+    });
+
+    for (const foe of [false, true]) {
+      await c.step(`Bramble: ${foe ? "an enemy's" : "a stranger's"} cords, traps and brambles`, async () => {
+        const q = await other();
+        await bramble(15);
+        await build('strider-bramble', q);
+        const [x, z] = [k.at.x, k.at.z];
+        const name = foe ? 'br-enemy' : 'br-stranger';
+        let target = null;
+        if (foe) {
+          // Untouchable players are in no list of rivals: a duellist in god mode would be drawn as a stranger.
+          await c.debug.op(q.id, 'god', { on: false });
+          await c.debug.op(p.id, 'god', { on: false });
+          const { me } = await k.duel(q);
+          [k.at.x, k.at.z] = [k.ground.x, k.ground.z];
+          await c.debug.op(p.id, 'teleport', { x: k.ground.x - 3, z: k.ground.z });
+          await c.debug.op(q.id, 'teleport', { x: k.ground.x + 4, z: k.ground.z });
+          await sleep(1500);
+          target = me.slot;
+          await q.target(target, false);
+        } else {
+          // East of the hero and facing west: what it lays with no foe in view lands between them.
+          await c.debug.op(q.id, 'teleport', { x: x + 6, z: z - 0.5 });
+          await sleep(1500);
+          await hold(q, ['KeyA', 160]);
+          await sleep(500);
+        }
+        const heal = async () => {
+          if (foe) await c.debug.op(p.id, 'heal');
+          await k.ready(q);
+        };
+        await heal();
+        const here = await p.probe();
+        // In a duel: laid at the hero's spot, who steps away before it arms.
+        const b = await film(`${name}-traps`, [600, 900, 1400, 2000], async () => {
+          await k.cast(SNARE, q);
+          await sleep(120);
+          if (foe) await c.debug.op(p.id, 'teleport', { x: here.x - 4.5, z: here.z });
+        });
+        await sleep(300);
+        await heal();
+        const d = await film(`${name}-dead`, [700, 1400], () => k.cast(DEAD, q));
+        await sleep(600);
+        if (!foe) {
+          const m = await dummy(-1.5, -4);
+          await sleep(600);
+          const seen = (await q.probe()).mobs
+            .filter((e) => e.kind === 'monster')
+            .sort((l, r) => Math.hypot(l.x - m.x, l.z - m.z) - Math.hypot(r.x - m.x, r.z - m.z))[0];
+          target = seen.slot;
+        }
+        await q.target(target, false);
+        await heal();
+        const a = await film(`${name}-cord`, [500, 1000], () => k.cast(CORD, q));
+        await sleep(600);
+        await heal();
+        await q.target(target, false);
+        const e = await film(`${name}-shot`, [650, 750, 850, 1100], () => k.cast(SHOT, q));
+        await sleep(900);
+        const out = [b, d, a, e];
+        if (foe) {
+          out.push(await film('br-enemy-doses', [300], async () => {}));
+          await heal();
+          await clear(p);
+          out.push(
+            await film('br-enemy-spring', [200, 350, 500, 700, 900, 1400], () =>
+              c.debug.op(p.id, 'teleport', { x: here.x, z: here.z }),
+            ),
+          );
+          out.push(`(${await heardOf('bramble:trip', 'bramble:relay')})`);
+          await c.debug.op(p.id, 'heal');
+          await c.debug.op(p.id, 'god', { on: true });
+        }
+        await c.debug.op(q.id, 'god', { on: true });
+        return out.join(', ');
+      });
+    }
   },
 });
