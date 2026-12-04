@@ -1269,6 +1269,13 @@ body.touch #target .who > .dim {
   min-height: 40px;
   padding: 2px;
 }
+/* An item cell is also a `.btn.small`, whose 12px sides left a 46px cell 19px for a 36px icon: the icon sat against
+   the right edge and was cut. The icon is centred in the cell; the corner marks stay absolute. */
+.btn.small.mmo-cell {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+}
 .mmo-cell.empty {
   min-height: 40px;
   border: 1.2px dashed var(--faint);
