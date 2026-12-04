@@ -3691,15 +3691,15 @@
   "tag.scraper.name": "Vô Danh Hội",
   "area.scraper_camp.name": "Trại Vô Danh Hội",
   "quest.scrapers_first_look.title": "Gặp Vô Danh Hội Lần Đầu",
-  "quest.scrapers_first_look.summary": "Nữ tu Orla đã gặp Vô Danh Hội và sống sót. Nghe chị kể, đối mặt với một người, rồi quay lại.",
+  "quest.scrapers_first_look.summary": "Nữ tu Orla từng chạm trán Vô Danh Hội và thoát được. Hãy nghe chị kể, hạ một người, rồi quay lại.",
   "quest.scrapers_first_look.hint.lesson": "Nói chuyện với nữ tu Orla ở Lều Khách Hành Hương, cạnh Đá Dẫn Đường Larkmeadow.",
-  "quest.scrapers_first_look.hint.cull": "Vô Danh Hội đi khắp nơi từ Larkmeadow trở đi và có trại ở Xưởng Ép Hoa. Hãy ra tay trước, hoặc đợi đến khi có người săn bạn.",
+  "quest.scrapers_first_look.hint.cull": "Vô Danh Hội đi khắp từ Larkmeadow trở đi và có trại ở Xưởng Ép Hoa. Hãy ra tay trước, hoặc đợi một kẻ yếu hơn đến săn bạn.",
   "quest.scrapers_outlines.title": "Mảnh Nét Vẽ",
-  "quest.scrapers_outlines.summary": "Vô Danh Hội bóc nét vẽ của người khác rồi để rơi lại mấy dải. Mang nữ tu Orla năm Mảnh Nét Vẽ để trả về cho chủ cũ.",
-  "quest.scrapers_outlines.hint.gather": "Người Vô Danh Hội rơi Mảnh Nét Vẽ. Trại của họ ở Xưởng Ép Hoa.",
-  "dlg.orla_umber.offer_scrapers_first_look": "Vô Danh Hội là ai vậy?",
-  "dlg.orla_umber.sc_first_lesson": "Vô Danh Hội à. Cả một phe, không phải trộm cướp, và không phải việc của tôi để tha thứ. Họ chỉ săn người cao cấp hơn mình, và bao giờ cũng cảnh báo trước. Kẻ nào đang yên thì để bạn yên, trừ khi bạn ra tay trước. Hãy đi gặp mặt một người. Rồi quay lại.",
-  "dlg.orla_umber.offer_scrapers_outlines": "Chị cần mảnh nét vẽ à?",
+  "quest.scrapers_outlines.summary": "Vô Danh Hội bóc nét vẽ của người khác rồi làm rơi lại từng dải. Mang về cho nữ tu Orla năm Mảnh Nét Vẽ để trả lại cho chủ cũ.",
+  "quest.scrapers_outlines.hint.gather": "Hạ người của Vô Danh Hội để thu thập 5 Mảnh Nét Vẽ. Trại của họ ở Xưởng Ép Hoa.",
+  "dlg.orla_umber.offer_scrapers_first_look": "Vô Danh Hội là ai vậy chị?",
+  "dlg.orla_umber.sc_first_lesson": "Vô Danh Hội à. Cả một phe của những kẻ bị tẩy xóa, không phải trộm cướp, cũng không thuộc phần tôi để tha thứ. Họ chỉ săn người có cấp cao hơn mình, và bao giờ cũng cảnh báo trước. Kẻ nào đang yên thì sẽ để bạn yên, trừ khi bạn ra tay trước. Hãy đi đối mặt với một người, rồi quay lại đây.",
+  "dlg.orla_umber.offer_scrapers_outlines": "Chị đang cần tìm Mảnh Nét Vẽ à?",
   "dlg.orla_umber.sc_else": "Chuyện khác.",
-  "dlg.orla_umber.sc_outlines_active": "Năm dải. Chúng vẫn cong về phía chủ cũ, nên tôi còn tìm được nó là của ai. Kẻ đang yên sẽ không tự bắt đầu. Bạn mới là người phải ra tay."
+  "dlg.orla_umber.sc_outlines_active": "Năm dải. Chúng vẫn cong về phía người đánh mất, nên tôi mới lần ra được chủ cũ. Nhớ nhé: kẻ đang yên sẽ không tự gây sự đâu, bạn phải là người ra tay trước."
 }
