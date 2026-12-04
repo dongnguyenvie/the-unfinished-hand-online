@@ -3684,4 +3684,25 @@ mod golden_hour_tests {
             "safe-PK boss event must be refused"
         );
     }
+
+    #[test]
+    fn season_ladder_item_must_be_a_mount_base() {
+        let base = load_content();
+        assert!(
+            validate::validate(&base).is_ok(),
+            "shipped seasons.json with quillwing must validate"
+        );
+        let mut bad = load_content();
+        let sword =
+            rb_sim_content::ids::ItemBaseId(bad.db.item_bases.find("sword").expect("sword") as u16);
+        let mut rows = bad.db.seasons.rows().to_vec();
+        rows[0].ladder[0].item = Some(sword);
+        bad.db.seasons = rb_sim_content::Table::new(rows);
+        let errs = validate::validate(&bad).err().unwrap_or_default();
+        assert!(
+            errs.iter()
+                .any(|e| e.contains("a ladder `item` is a mount base")),
+            "non-mount ladder item must be refused: {errs:?}"
+        );
+    }
 }

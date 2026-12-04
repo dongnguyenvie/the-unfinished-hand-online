@@ -188,6 +188,7 @@ impl UseCases {
                     .store
                     .ladder(tx.conn(), realm, board.code(), None, i64::from(WEEKLY_TOP))
                     .await?;
+                let mut no_uids = Vec::new();
                 for (rank, entry) in top.iter().enumerate() {
                     let rank = u32::try_from(rank + 1).unwrap_or(u32::MAX);
                     if self
@@ -198,6 +199,8 @@ impl UseCases {
                             entry.character_id,
                             Some(rank),
                             WEEKLY_TITLE,
+                            None,
+                            &mut no_uids,
                         )
                         .await?
                     {
