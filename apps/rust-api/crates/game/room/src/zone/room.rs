@@ -255,6 +255,8 @@ impl ZoneRoom {
         }
         world.set_territory_owner(cfg.state.owner_house);
         let world_state_ver = world.world_state_version();
+        // An arena never saves.
+        world.set_trade_after_save(cfg.arena.is_none());
         let avatars = usize::from(zone.max_avatars);
         let terrain = world.terrain();
         let (w, d) = terrain.collision().dimensions();
@@ -841,6 +843,8 @@ impl ZoneRoom {
         self.cmds.extend_from_slice(&self.actions);
         self.actions.clear();
         self.world.apply(&self.cmds);
+        let backlog = self.effects.len() > 0;
+        self.world.hold_trades(backlog);
         self.world.tick();
 
         // 2b. A rift's result, before anyone leaves on this tick (§14.3).
@@ -951,7 +955,7 @@ impl ZoneRoom {
                 self.leave_world(i, SaveReason::Leave);
                 continue;
             }
-            let due = if s.priority {
+            let due = if s.priority || (!backlog && self.world.trade_needs_save(s.avatar)) {
                 Some(SaveReason::Priority)
             } else if t.wrapping_sub(s.next_save) < u32::MAX / 2 {
                 Some(SaveReason::Periodic)
@@ -1607,8 +1611,9 @@ impl ZoneRoom {
             return false;
         }
         self.snapshot(i);
-        let rec = self.slots[i].record.as_mut();
-        match rec {
+        let s = &mut self.slots[i];
+        let offers = s.state == SlotState::Live && self.world.note_trade_save(s.avatar);
+        match s.record.as_mut() {
             Some(rec) => {
                 *out = **rec;
                 clear_once(rec);
@@ -1618,6 +1623,9 @@ impl ZoneRoom {
                     clear_once(&mut committed.record);
                 }
                 order_saves(&mut committed.once_seq, t, out);
+                if offers {
+                    committed.once_seq = t.seq;
+                }
                 true
             }
             None => false,

@@ -143,12 +143,17 @@ fn step(r: &mut ZoneRoom, forward: bool, sent: &mut Saves) {
 /// save of each every step, and a trade of the item for 250 gold that both locked and neither
 /// confirmed. The saves are those that went out.
 fn locked_trade() -> (ZoneRoom, Saves, Inputs) {
+    locked_trade_saving(1)
+}
+
+/// [`locked_trade`] with a periodic save every `every` ticks.
+fn locked_trade_saving(every: u32) -> (ZoneRoom, Saves, Inputs) {
     let mut inputs = Vec::new();
     let terrain =
         ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -128, -128, 256, 256);
     let (x, z) = spawn(&terrain);
     let mut cfg = ZoneRoomConfig::new(MatchId([1; 16]), &MODE, ZoneConfig::overworld(7), terrain);
-    cfg.save_every_ticks = 1;
+    cfg.save_every_ticks = every;
     let mut r = ZoneRoom::new(cfg, &content().db, Arc::new(TickTimeline::new(0, 20))).unwrap();
     for id in 1..=2_u8 {
         let mut character = record(id, x + f32::from(id - 1), z);
@@ -348,4 +353,63 @@ fn a_thrown_item_goes_to_the_taker_with_one_row() {
         .unwrap();
     assert_eq!(later.0.requires_seq, t.seq);
     assert_eq!(stored(&sent).map(|(items, _)| items), [0, 1]);
+}
+
+/// No save has told of the item yet (a monster just dropped it): the trade waits until one has,
+/// and the pair waits for that save, or the pair would be refused and the item lost.
+#[test]
+fn a_trade_waits_for_a_save_of_what_is_given() {
+    let (mut r, _, _inputs) = locked_trade_saving(100_000);
+    let mut sent = Vec::new();
+    confirm(&mut r);
+    for _ in 0..4 {
+        step(&mut r, true, &mut sent);
+    }
+    let pair = sent.iter().find(|(t, _)| t.trade.is_some()).unwrap().0;
+    let before: Vec<_> = sent
+        .iter()
+        .filter(|(t, _)| t.character_id == pair.character_id && t.seq < pair.seq)
+        .collect();
+    assert_eq!(before.len(), 1, "one save before the pair");
+    let (t, rec) = before[0];
+    assert_eq!(pair.requires_seq, t.seq);
+    assert!(
+        rec.sheet
+            .inventory
+            .bag
+            .iter()
+            .flatten()
+            .any(|i| i.uid == ITEM)
+    );
+    assert_eq!(stored(&sent), AFTER);
+}
+
+/// Saves of before the trade still wait for a pooled record: each is written from the world as it
+/// is then, so the trade waits for them too.
+#[test]
+fn a_trade_waits_for_saves_not_yet_written() {
+    let (mut r, _, _inputs) = locked_trade();
+    let mut sent = Vec::new();
+    step(&mut r, false, &mut sent);
+    confirm(&mut r);
+    step(&mut r, false, &mut sent);
+    step(&mut r, false, &mut sent);
+    for _ in 0..4 {
+        step(&mut r, true, &mut sent);
+    }
+    let pair = sent.iter().find(|(t, _)| t.trade.is_some()).unwrap().0;
+    let (_, last) = sent
+        .iter()
+        .filter(|(t, _)| t.character_id == pair.character_id && t.seq < pair.seq)
+        .max_by_key(|(t, _)| t.seq)
+        .unwrap();
+    assert!(
+        last.sheet
+            .inventory
+            .bag
+            .iter()
+            .flatten()
+            .any(|i| i.uid == ITEM)
+    );
+    assert_eq!(stored(&sent), AFTER);
 }

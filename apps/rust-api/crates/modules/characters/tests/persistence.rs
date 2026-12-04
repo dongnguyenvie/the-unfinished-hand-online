@@ -15,7 +15,8 @@ use async_trait::async_trait;
 use chrono::Utc;
 use rb_game_ticket::mmo::{
     CharacterSaveDto, CharacterSavePairDto, ItemDto, LedgerEntryDto, LedgerKind, MailClaimDto,
-    OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, item_uid, loot_ref, online_key,
+    MarketOpDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, item_uid, loot_ref,
+    online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
@@ -1335,6 +1336,267 @@ async fn the_newest_pick_up_owns_the_item() {
     let (last, _) = rc.cases.lease_view(rc.user, c).await;
     assert!(owner_of(&last, u));
     assert_eq!(t.holders(u).await, 1);
+}
+
+/// The pair of `from` (at `seq`, which waits for `seq - 1`) giving `item` to `to` for 100 gold,
+/// made at `at`.
+async fn give(
+    (rf, from, ef, seq): (&Rig, Uuid, u64, u64),
+    (rt, to, et, to_seq): (&Rig, Uuid, u64, u64),
+    item: &ItemDto,
+    at: u64,
+) -> CharacterSavePairDto {
+    let mut a = rf.save(from, ef, seq).await;
+    a.requires_seq = seq - 1;
+    a.saved_unix_ms = at;
+    a.items.retain(|i| i.uid != item.uid);
+    a.state.gold += 100;
+    a.ledger = vec![trade(-1, Some(item.uid), to), trade(100, None, to)];
+    let mut b = rt.save(to, et, to_seq).await;
+    b.saved_unix_ms = at;
+    b.items.retain(|i| i.uid != item.uid);
+    b.items.push(in_bag(item));
+    b.state.gold = b.state.gold.wrapping_sub(100);
+    b.ledger = vec![trade(1, Some(item.uid), from), trade(-100, None, from)];
+    CharacterSavePairDto {
+        trade_id: item.uid ^ at,
+        a,
+        b,
+    }
+}
+
+fn in_bag(item: &ItemDto) -> ItemDto {
+    ItemDto {
+        place: Place::Bag,
+        slot: 0,
+        ..item.clone()
+    }
+}
+
+/// Another account's character with a lease and 500 gold at seq 1.
+async fn third(rig: &Rig) -> (Rig, Uuid, u64) {
+    let r = other(rig);
+    let id = r.warden().await;
+    let (e, _) = r.lease(id, None).await;
+    let mut s = r.save(id, e, 1).await;
+    s.state.gold = 500;
+    assert_eq!(r.cases.apply_save(&s).await.unwrap(), SaveOutcome::Applied);
+    (r, id, e)
+}
+
+const T: u64 = 1_800_000_000_000;
+
+/// B's save of the pick-up of `item`, which `giver` threw out, at seq 2.
+async fn pick_up(t: &Traders, item: &ItemDto, giver: Uuid) -> CharacterSaveDto {
+    let mut s = t.rb.save(t.b, t.eb, 2).await;
+    s.items.push(in_bag(item));
+    s.ledger = vec![loot(item.uid, T, giver)];
+    s
+}
+
+/// A throws U out, B picks it up and trades it to C at once. The pair waits for the pick-up's
+/// save; an old save of A that still lists U leaves it with C and the rest of it stands.
+#[tokio::test]
+async fn an_item_traded_right_after_its_pick_up_arrives() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (rc, c, ec) = third(&t.ra).await;
+    let mut old = t.ra.save(t.a, t.ea, 2).await;
+    old.state.gold = 33;
+    let took = pick_up(&t, &t.u, t.a).await;
+    let pair = give((&t.rb, t.b, t.eb, 3), (&rc, c, ec, 2), &t.u, T + 5_000).await;
+    assert_eq!(
+        t.rb.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Waiting
+    );
+    assert_eq!(
+        t.rb.cases.apply_save(&took).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.rb.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.ra.cases.apply_save(&old).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!((t.ra.gold(t.a).await, t.ra.flags(t.a).await), (33, 0));
+    assert_eq!((t.rb.gold(t.b).await, rc.gold(c).await), (600, 400));
+    let (theirs, _) = rc.cases.lease_view(rc.user, c).await;
+    assert!(owner_of(&theirs, t.u.uid));
+    assert_eq!(t.holders(t.u.uid).await, 1);
+}
+
+/// The same with B giving U back to A: A's old save is older than the pair and dropped.
+#[tokio::test]
+async fn a_picked_up_item_traded_back_is_its_first_owners() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let old = t.ra.save(t.a, t.ea, 2).await;
+    let took = pick_up(&t, &t.u, t.a).await;
+    let mut pair = give(
+        (&t.rb, t.b, t.eb, 3),
+        (&t.ra, t.a, t.ea, 3),
+        &t.u,
+        T + 5_000,
+    )
+    .await;
+    // A gift: A has no 100 gold.
+    pair.a.state.gold -= 100;
+    pair.a.ledger.pop();
+    pair.b.state.gold = pair.b.state.gold.wrapping_add(100);
+    pair.b.ledger.pop();
+    assert_eq!(
+        t.rb.cases.apply_save(&took).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.rb.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.ra.cases.apply_save(&old).await.unwrap(),
+        SaveOutcome::Stale
+    );
+    let (mine, _) = t.ra.cases.lease_view(t.ra.user, t.a).await;
+    assert!(owner_of(&mine, t.u.uid));
+    assert_eq!(t.holders(t.u.uid).await, 1);
+}
+
+/// A monster's drop has no row until a save of its taker. A pair that comes without one is refused
+/// and the item is gone, so the room saves the giver before it lets the trade commit.
+#[tokio::test]
+async fn a_new_item_needs_the_givers_save_before_the_pair() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (rc, c, ec) = third(&t.ra).await;
+    let mut new = t.u.clone();
+    new.uid += 1;
+    let bare = give((&t.rb, t.b, t.eb, 2), (&rc, c, ec, 2), &new, T).await;
+    assert_eq!(
+        t.rb.cases.apply_save_pair(&bare).await.unwrap(),
+        SaveOutcome::Rejected("not_owned".into())
+    );
+    assert_eq!(t.holders(new.uid).await, 0);
+
+    new.uid += 1;
+    let mut first = t.rb.save(t.b, t.eb, 3).await;
+    first.items.push(in_bag(&new));
+    let pair = give((&t.rb, t.b, t.eb, 4), (&rc, c, ec, 3), &new, T).await;
+    assert_eq!(
+        t.rb.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Waiting
+    );
+    assert_eq!(
+        t.rb.cases.apply_save(&first).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.rb.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let (theirs, _) = rc.cases.lease_view(rc.user, c).await;
+    assert!(owner_of(&theirs, new.uid));
+}
+
+/// B picked U up and threw it out, C picked it up and traded it to D, and B's save comes last: it
+/// does not take U from D.
+#[tokio::test]
+async fn a_late_pick_up_does_not_take_back_what_was_traded_on() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (rc, c, ec) = third(&t.ra).await;
+    let (rd, d, ed) = third(&t.ra).await;
+    let late = pick_up(&t, &t.u, t.a).await;
+    let mut sc = rc.save(c, ec, 2).await;
+    sc.items.push(in_bag(&t.u));
+    sc.ledger = vec![loot(t.u.uid, T + 5_000, t.b)];
+    assert_eq!(
+        rc.cases.apply_save(&sc).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let pair = give((&rc, c, ec, 3), (&rd, d, ed, 2), &t.u, T + 9_000).await;
+    assert_eq!(
+        rc.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.rb.cases.apply_save(&late).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(t.rb.flags(t.b).await, 0);
+    let (theirs, _) = rd.cases.lease_view(rd.user, d).await;
+    assert!(owner_of(&theirs, t.u.uid), "U stays D's");
+    assert_eq!(t.holders(t.u.uid).await, 1);
+}
+
+/// A traded U to B, who threw it out, and C's pick-up lands before the pair: U is C's and the
+/// trade still pays A.
+#[tokio::test]
+async fn a_pair_after_a_later_pick_up_still_pays() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (rc, c, ec) = third(&t.ra).await;
+    let mut pair = t.pair().await;
+    pair.a.saved_unix_ms = T;
+    pair.b.saved_unix_ms = T;
+    let mut sc = rc.save(c, ec, 2).await;
+    sc.items.push(in_bag(&t.u));
+    sc.ledger = vec![loot(t.u.uid, T + 5_000, t.b)];
+    assert_eq!(
+        rc.cases.apply_save(&sc).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!((t.ra.gold(t.a).await, t.rb.gold(t.b).await), (120, 400));
+    let (theirs, _) = rc.cases.lease_view(rc.user, c).await;
+    assert!(owner_of(&theirs, t.u.uid), "U stays C's");
+    assert_eq!(t.holders(t.u.uid).await, 1);
+}
+
+/// B lists U in the save that tells of its pick-up, while the row is still A's. A's old save that
+/// lists U leaves it in escrow.
+#[tokio::test]
+async fn an_item_listed_in_the_save_of_its_pick_up_goes_into_escrow() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let old = t.ra.save(t.a, t.ea, 2).await;
+    let mut s = pick_up(&t, &t.u, t.a).await;
+    let mut item = Box::new(s.items.pop().unwrap());
+    item.place = Place::Escrow;
+    s.market = vec![MarketOpDto::List {
+        listing: Uuid::from_u128(u128::from(item.uid)).to_string(),
+        item,
+        price: 100,
+        fee: 10,
+        slot_kind: 0,
+        power: 1,
+    }];
+    assert_eq!(
+        t.rb.cases.apply_save(&s).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.ra.cases.apply_save(&old).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let escrow = rb_kernel_testkit::fetch_i64(
+        &t.ra.db,
+        "SELECT count(*) FROM items WHERE uid = $1::bigint AND owner_kind = 2",
+        &[(&t.u.uid.to_string()).into()],
+    )
+    .await;
+    assert_eq!(escrow, 1);
 }
 
 /// A forged pair that gives U to B while A keeps it is refused whole and flagged; nothing is

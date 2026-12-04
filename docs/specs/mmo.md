@@ -491,6 +491,11 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing
   half (`validate_pair`: the two `Trade` ledgers must mirror, a given uid must be in the receiver's save only)
   rejects both and flags both characters (`trade_rejected`).
+- **A save before a trade** (2026-12-05): the pair moves rows, so what a side gives must be its row by then. A
+  monster's drop has none before its taker's next save, and a thrown item's is still its thrower's. So a trade both
+  sides confirmed commits only once a save of each side that gives items was written with the offer in it, and no
+  other save is queued unwritten (it would be written from the world after the trade, before the pair). The room
+  takes that save at once, so the trade commits a tick later, and the pair's `requires_seq` names it.
 - **Ordering after a trade** (P20): every later save of either character carries `requires_seq` = its trade save's
   seq. `apply_save` answers `Waiting` (the job retries: 0.5 s backoff, 10 attempts) until that seq is applied, so no
   later save can land before the trade and leave an item in neither or both. A handoff save that waits makes
@@ -2516,7 +2521,9 @@ it) and saves in the same tick; the row lets the save move the uid from the give
 every later save of the lease waits for that one (§4.4). An avatar holds at most 16 rows no save took; past that the
 item waits on the ground. The queue may bring the two characters' saves in any order: the giver's newer save first
 deletes the row and the taker's inserts it; an older save of the giver that still lists the item leaves it with the
-taker and applies the rest; of two pick-ups the newer one owns it. The ground itself is never saved: an item that lies
+taker, or wherever it went from there (a trade, the market), and applies the rest; of two pick-ups the newer one owns
+it, and a pick-up after a trade beats the trade's save, which still pays. An item sold or listed before the save of its
+pick-up goes to the taker first. The ground itself is never saved: an item that lies
 there when the node dies or the room closes is gone once its thrower's next save is in, as any drop is.
 
 ### 15.6 Guards, jail, penance
@@ -2996,6 +3003,7 @@ overflow forces a save).
   every offered item must still be in its bag slot exactly as it was offered (same uid, upgrade, sockets, gems and
   affixes; only the "new" mark may differ), purses must cover the gold and bags must have room, or the trade is
   cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
+  With items on the table the commit waits a tick or two for a save that holds them (§4.4, "A save before a trade").
   The room queues both saves back to back before any other save of either character; the side runtime joins them
   by trade id into one job.
 - Sinks and the weekly sink target: §13.8.

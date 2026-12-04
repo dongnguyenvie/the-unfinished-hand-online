@@ -362,15 +362,25 @@ pub trait CharacterStore:
         items: &[OwnedItem<'_>],
         take: &[u64],
     ) -> Result<Vec<u64>, DbError>;
-    /// Locks the rows of the picked-up uids in `takes` (with their `pk-loot` `ref`s) and returns
-    /// those whose holder, another character, picked them up later: that pick-up stands.
+    /// Locks the rows of the uids in `takes` (each with when it was got, as a `pk-loot` `ref`
+    /// begins) and returns those another character picked up later: that pick-up stands.
     async fn taken_later(
         &self,
         tx: &mut Tx<'_>,
         character: Uuid,
         takes: &[(u64, String)],
     ) -> Result<Vec<u64>, DbError>;
-    /// The uids of `list` another character holds by a pick-up (a `pk-loot` row of its ledger).
+    /// The rows of `list` that other characters or stashes hold become the character's: picked up
+    /// and no longer in its bag, they are listed or deleted by the same save.
+    async fn adopt_items(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        realm: u16,
+        list: &[u64],
+    ) -> Result<(), DbError>;
+    /// The uids of `list` the character lost on the ground: another one holds it by a pick-up, or
+    /// picked it up from this one (its `pk-loot` row says so or names nobody), wherever it is now.
     async fn looted_by_others(
         &self,
         tx: &mut Tx<'_>,
