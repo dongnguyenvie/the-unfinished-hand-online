@@ -115,6 +115,11 @@ impl Cast {
         (first..first.saturating_add(self.max)).filter_map(|s| u16::try_from(s).ok())
     }
 
+    /// How many zones it keeps to (`None`: every one), and whether it has a camp: for the log.
+    pub fn grounds_kept(&self) -> (Option<usize>, bool) {
+        (self.zones.as_ref().map(Vec::len), self.camp.is_some())
+    }
+
     /// The cast plays in the zone of `key` (an overworld zone).
     pub fn plays_in(&self, key: &str) -> bool {
         let Some(zone) = crate::bot::parse_zone(key) else {

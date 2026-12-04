@@ -129,13 +129,18 @@ async fn serve(cfg: config::Config) -> ExitCode {
         // Without its names and lines the faction is off; the wanderers play on.
         match pool::Pool::load(&cfg.scrapers_pool_path) {
             Ok(pool) => {
+                let names = pool.names.len();
+                let cast = cast::Cast::scrapers(&cfg, pool, &content);
+                let (zones, camp) = cast.grounds_kept();
                 tracing::info!(
-                    max = cfg.scrapers_max,
-                    per_zone = cfg.scrapers_per_zone,
-                    names = pool.names.len(),
+                    max = cast.max,
+                    per_zone = cast.per_zone,
+                    names,
+                    zones,
+                    camp,
                     "scrapers: on"
                 );
-                casts.push(cast::Cast::scrapers(&cfg, pool, &content));
+                casts.push(cast);
             }
             Err(e) => tracing::warn!(error = %e, "scrapers: off"),
         }
