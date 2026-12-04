@@ -2451,6 +2451,32 @@ same place. The code is `rb_sim_world::zone::systems::flood`; the numbers are co
 - **Not built:** a world map or a list of the floods to come; the announcement for a player who joins inside the
   warning window; a flood in a zone's dungeons.
 
+### 14.12 Golden hour
+
+A daily peak hour that brings players online together. The code is `rb_sim_world::zone::systems::golden_hour`; the
+schedule, duration, multiplier and boss times are content (`content/golden_hour.json`,
+[format](../../content/README.md#endgame)).
+
+- **Schedule.** Daily 13:00–14:00 UTC (20:00–21:00 Vietnam time), driven by `content/golden_hour.json` (`schedule`,
+  `duration_s`, `warn_min`, `xp_mul`, `bosses`). `active_at` and `xp_mul_at` are pure functions of the UTC clock and
+  content, so every room, channel and world tier agrees and a room created in the middle of the hour takes it up
+  immediately without a late start notice.
+- **Kill XP and rested bonus.** While active, monster kills pay `xp_mul` (1.5×) to every avatar at every level
+  (including mastery XP at level 99). Quest XP, gold, drop rates, discovery XP and meditation XP do not change. When
+  combined with `rested_xp` (§13.1), the bonuses are additive on base kill XP (`round(base × 1.5) + min(base, rested)`
+  = 2.5× total), and `rested_xp` drains 1:1 against base XP rather than 1.5× faster.
+- **World boss.** Inside the hour, `the_inkwell` (`content/events.json`, `content/bosses.json`, open normal-PK zone
+  `larkmeadow` reachable by road or waystone from level 10) is scheduled via `events::minute_due` twice daily at 13:15
+  and 13:40 UTC (`start_scheduled`, once per scheduled minute). Existing event schedules (including `the_inkwell`'s
+  4-hour 14:00 UTC run, the ink floods and Sunday 13:00 UTC `the_hanging`) are unchanged.
+- **Notices & wire.** Every room emits `quest_code::GOLDEN_HOUR` (code 30) 10 minutes before start (`WARN`), at start
+  (`STARTED`), at end (`ENDED`) and when a golden hour boss spawns (`BOSS`, naming event and zone). `OwnerEndgame`
+  carries `golden_hour_end` (end tick, 0 outside the hour) to `ZONE_OWNER.GOLDEN_HOUR_END_TICK`.
+- **Client.** A compact, non-interactive plate in `.mmo-signs` (`GoldenHourSign`) shows the multiplier and time left
+  (single-line on `body.touch` so nothing covers touch controls); notices show times in the player's local time zone;
+  the Character sheet lists the active golden hour kill XP bonus; the Journal's Repeatable tab and the site guide list
+  the daily schedule.
+
 ---
 
 ## 15. PvP and PK

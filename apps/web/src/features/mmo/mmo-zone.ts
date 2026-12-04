@@ -1238,6 +1238,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (value === QUEST_CODE.inkWarn) endgame.flood.onWarn(other, b);
         // The flood's start and end are the zone's (no avatar); a chest's answer is the asker's.
         else if (value === QUEST_CODE.ink) endgame.flood.onNote(other, actor === ownId, b);
+        else if (value === QUEST_CODE.goldenHour) endgame.golden.onNote(other, a, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
         else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpRule());
@@ -2845,6 +2846,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     (x, z) => view.surfaceAt(x, z),
     (line) => social.announce(line),
   );
+  endgame.golden.bind(contentText, (line) => social.announce(line));
   scene.inkChests = endgame.flood.blips;
   endgame.flood.onProps = standing;
   standing();

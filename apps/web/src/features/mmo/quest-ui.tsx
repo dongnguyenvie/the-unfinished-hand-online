@@ -11,6 +11,7 @@ import { t, type MessageKey } from '../../shared/i18n';
 import { cameraView } from './camera-view';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
+import { GOLDEN_HOUR_BOSSES, GOLDEN_HOUR_XP_MUL, goldenHourBossLocalTimes, goldenHourLocalWindow } from './golden-hour';
 import { Painting, Panel, Tabs } from './pencil-panel';
 import { portrait } from './portrait';
 import { SERVICE_ROLES, type ActiveQuest, type Quests, type Talk } from './quests';
@@ -668,8 +669,25 @@ function RepeatTab({ q }: { q: Quests }) {
       </>
     );
   };
+  const { start, end } = goldenHourLocalWindow();
+  const bossTimes = goldenHourBossLocalTimes();
+  const bossKey = GOLDEN_HOUR_BOSSES[0]?.event ?? 'the_inkwell';
   return (
     <>
+      <div class="label">{t('quest.journal.events')}</div>
+      <div class="offer mmo-quest" data-testid="golden-hour-schedule">
+        <strong>{t('golden.title')}</strong>
+        <small>
+          {t('golden.schedule.line', {
+            start,
+            end,
+            mul: GOLDEN_HOUR_XP_MUL,
+            boss: text(q.content, `event.${bossKey}.name`),
+            zone: text(q.content, 'zone.larkmeadow.name'),
+            times: bossTimes,
+          })}
+        </small>
+      </div>
       {rows('daily')}
       {rows('weekly')}
     </>

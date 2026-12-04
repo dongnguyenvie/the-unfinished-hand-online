@@ -796,7 +796,7 @@ export class ZoneAudio {
   /** `detail` is the event's `b`: a cue id, or 1 for success. `zone`: the event is the whole zone's. */
   private quest(code: number, mine: boolean, zone: boolean, detail: number): void {
     if (code === QUEST_CODE.bossWarn) this.play('worldboss:warn');
-    else if (code === QUEST_CODE.inkWarn) this.play('event:start');
+    else if (code === QUEST_CODE.inkWarn || code === QUEST_CODE.goldenHour) this.play('event:start');
     else if (code === QUEST_EVENT_START) this.play('event:start');
     else if (code === QUEST_EVENT_END) this.play(detail === 1 ? 'event:won' : 'event:lost');
     else if (code === QUEST_CUE) {

@@ -16,6 +16,7 @@ use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::endgame;
 use rb_sim_world::zone::systems::flood;
+use rb_sim_world::zone::systems::golden_hour;
 use rb_sim_world::zone::systems::movement;
 use rb_sim_world::zone::systems::nemesis;
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
@@ -486,6 +487,8 @@ pub struct OwnerEndgame {
     pub nemeses: [OwnerNemesis; NEMESES],
     /// The ink flood of this zone as the avatar sees it (§14.11).
     pub flood: OwnerFlood,
+    /// The tick golden hour ends, 0 outside golden hour (§14.12).
+    pub golden_hour_end: u32,
 }
 
 /// The ink flood here, with the avatar's own ink.
@@ -559,6 +562,7 @@ impl Default for OwnerEndgame {
             rift_end: 0,
             nemeses: [OwnerNemesis::default(); NEMESES],
             flood: OwnerFlood::default(),
+            golden_hour_end: 0,
         }
     }
 }
@@ -569,6 +573,8 @@ impl OwnerEndgame {
             world_tier: w.config().world_tier,
             tier_open: endgame::tier_open(w, slot),
             flood: OwnerFlood::fill(w, slot),
+            golden_hour_end: golden_hour::status(w)
+                .map_or(0, |r| u32::try_from(r.end_tick).unwrap_or(u32::MAX).max(1)),
             keystone: w.quests(slot).map_or(0, |log| log.keystone),
             ..Self::default()
         };
@@ -1077,6 +1083,7 @@ impl OwnerState {
                 c.u16(x as u16);
                 c.u16(z as u16);
             }
+            c.u32(e.golden_hour_end);
         }
         if sections & owner_sections::PETS != 0 {
             let p = &self.pets;
@@ -1225,6 +1232,7 @@ impl OwnerState {
                 rift_end: r.u32()?,
                 nemeses: [OwnerNemesis::default(); NEMESES],
                 flood: OwnerFlood::default(),
+                golden_hour_end: 0,
             };
             for n in &mut s.endgame.nemeses {
                 *n = OwnerNemesis {
@@ -1249,6 +1257,7 @@ impl OwnerState {
                 *at = (r.u16()? as i16, r.u16()? as i16);
             }
             s.endgame.flood = f;
+            s.endgame.golden_hour_end = r.u32()?;
         }
         if sections & owner_sections::PETS != 0 {
             let mut p = OwnerPets {

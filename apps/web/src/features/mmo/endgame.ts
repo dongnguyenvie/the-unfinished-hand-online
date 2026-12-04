@@ -8,6 +8,7 @@ import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { showToast } from '../world/hud-store';
 import type { Economy } from './economy';
+import { GoldenHour } from './golden-hour';
 import { InkFlood } from './ink-flood';
 import { economyErrorLine } from './economy-api';
 import type { MmoApi } from './mmo-api';
@@ -21,7 +22,7 @@ const RIFT_NOTE = { inTime: 1, weekly: 2, chest: 4 } as const;
 /** `OwnerEndgame.rift_level` outside a rift. */
 const NO_RIFT = 0xff;
 /** `rb_sim_world::zone::systems::quests::quest_code`: the events of this file. */
-export const QUEST_CODE = { bossWarn: 24, rift: 25, nemesis: 27, inkWarn: 28, ink: 29 } as const;
+export const QUEST_CODE = { bossWarn: 24, rift: 25, nemesis: 27, inkWarn: 28, ink: 29, goldenHour: 30 } as const;
 /** `rb_sim_world::zone::systems::nemesis`: the step of a `NEMESIS` quest event (its `other`). */
 const NEMESIS_STEP = { born: 0, stronger: 1, slain: 2, gone: 3 } as const;
 /** Nemeses a character can have at once (`NEMESIS_SLOTS` of the owner words). */
@@ -83,6 +84,8 @@ export class Endgame {
   readonly bossWarning = signal<BossWarning | null>(null);
   /** The ink flood (mmo.md §14.11). */
   readonly flood = new InkFlood();
+  /** Daily golden hour (mmo.md §14.12). */
+  readonly golden = new GoldenHour();
   readonly board = signal<LadderBoard>('level-race');
   /** A `classes` key, or '' for every class. */
   readonly ladderClass = signal('');
@@ -130,11 +133,13 @@ export class Endgame {
   dispose(): void {
     this.send = null;
     this.flood.dispose();
+    this.golden.dispose();
     this.dismissWarning();
   }
 
   onOwner(w: Uint32Array, tickHz: number): void {
     this.flood.onOwner(w, tickHz);
+    this.golden.onOwner(w, tickHz);
     const tiers = w[ZONE_OWNER.TIERS] ?? 0;
     const tier = tiers & 0xff;
     if (tier !== 0) {

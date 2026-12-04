@@ -18,6 +18,7 @@ pub mod flood;
 pub(crate) mod footwork;
 pub(crate) mod formations;
 pub mod glyphs;
+pub mod golden_hour;
 pub mod hazards;
 pub(crate) mod laid;
 pub mod loot;
