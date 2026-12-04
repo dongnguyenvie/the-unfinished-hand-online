@@ -41,7 +41,7 @@ const vertexShader = (m: HeroModel, R: number): string => glsl`
 layout(location = 0) in vec4 aPos;
 layout(location = 1) in vec4 aNormal;
 layout(location = 2) in vec4 aOut;
-layout(location = 3) in uvec4 aBones;
+layout(location = 3) in vec4 aBones; // floats: the warm-up (renderer.js warmProgram) draws without arrays
 layout(location = 4) in vec4 aWeights;
 layout(location = 5) in vec2 aStroke;
 uniform mat4 uViewProj;
@@ -273,7 +273,7 @@ export class HeroPass implements MeshFigures, LinedPass {
     gl.vertexAttribPointer(0, 4, gl.SHORT, true, S, 0);
     gl.vertexAttribPointer(1, 4, gl.BYTE, true, S, 8);
     gl.vertexAttribPointer(2, 4, gl.BYTE, true, S, 12);
-    gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_BYTE, S, 16);
+    gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, S, 16);
     gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, S, 20);
     gl.vertexAttribPointer(5, 2, gl.SHORT, true, S, 24);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
