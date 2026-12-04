@@ -974,9 +974,9 @@ heavy hand with thick charcoal in dark brown and amber (the Great Beast), a whip
 | Enough Rapport to close in | the Fan Out slot glows |
 | The pack falls together (one life) | `packpaw` prints scatter from each |
 | Ram | `tmbskid`, heavy chevron gouges behind the beast; `tmbsplat` under each foe struck in the lane; a drum roll and a thud |
-| Back to Back | `tmbback`, a half-ring at each end facing the other: thick while a blow would be split, thin and broken when tied but too far. A flash and a muffled clap for a split. |
+| Back to Back | `tmbback`, a half-ring on the far side of each end, so the two close round the pair: thick while a blow would be split, thin and broken when tied but too far. A flash and a muffled clap for a split. |
 | One Life Between Two | the beast bursts into ink, a pale line (`tmbthread`) runs back into the hero; two heartbeats and a tearing page. Own: a shake, and `tmbgone` under the hero while the beast is gone. |
-| The Lead | `leadknot`, a slip knot closing round the far end of the cord; a whip crack, a creak while the own line is near its break |
+| The Lead | `leadknot`, a slip knot closing round the far end of the cord (smaller when several close at once); a whip crack, a creak while the own line is near its break |
 | A line can be reeled in | `lashchev`, chevrons along the cord pointing back; the Reel In slot glows, a soft tick |
 | Set Them On | `lasheyes`, red scribbled eyes over the turned foe, and `lashjag`, a jagged stroke to the one it goes for; a reed snarl. The slot glows while a held foe is not resting. |
 | Whipcrack on a held foe | `lashring`, whip strokes round it, and the crack doubled |

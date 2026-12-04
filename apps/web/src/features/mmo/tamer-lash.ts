@@ -54,6 +54,8 @@ const KNOT_FOE = 0.42;
 const KNOT_MID = 0.24;
 /** Seconds a loop takes to close on its foe, and its half size open, in the foe's bulk. */
 const CLOSE_S = 0.38;
+/** The share of a loop's wide start while another of the same holder's closes too. */
+const MANY_OPEN = 0.5;
 const OPEN_SIZE = 1.15;
 /** A hand knot's half size, the player's own and another's. */
 const HAND_OWN = 0.34;
@@ -505,6 +507,16 @@ export class LeadLash implements TamerBranch {
     return 0;
   }
 
+  /** Loops of `holder` closing right now. */
+  private closingOf(holder: number): number {
+    let n = 0;
+    for (let i = 0; i < CLOSINGS; i++) {
+      const c = this.closings[i] as Closing;
+      if (c.holder === holder && this.kit.now >= c.from && this.kit.now - c.from < CLOSE_S) n++;
+    }
+    return n;
+  }
+
   /** What stands on the leads that hold: knots, barbs, the chevrons of a reel, the hand knot, and the creak. */
   private drawLeads(hero: PencilEntity): void {
     const kit = this.kit;
@@ -557,7 +569,9 @@ export class LeadLash implements TamerBranch {
       const open = this.opening(row.holder, row.other);
       const bulk = to.radius * to.scale;
       const size = mine ? KNOT_OWN : whose === LINE_FOE ? KNOT_FOE : KNOT_OTHER;
-      const wide = Math.max(size, Math.min(1.8, bulk * 2) * OPEN_SIZE * (mine ? 1 : 0.75));
+      // Several loops closing at once (The Whole String) come down smaller, or they hide the foes they take.
+      const crowd = open > 0 && this.closingOf(row.holder) > 1 ? MANY_OPEN : 1;
+      const wide = Math.max(size, Math.min(1.4, bulk * 2) * OPEN_SIZE * crowd * (mine ? 1 : 0.75));
       this.pulled(bx + (to.x - bx) * open, by, bz + (to.z - bz) * open, bulk * 0.7 + 0.15);
       this.knot(size + (wide - size) * open, color, alpha, seed, whose + 0.9 * open);
       if (whose === LINE_FOE) {

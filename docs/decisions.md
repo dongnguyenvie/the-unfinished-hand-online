@@ -12,6 +12,7 @@ Part of issue 403 ([skill-effects.md §4.12](content/skill-effects.md#412-the-ta
   `skill-vfx.ts`, where the trunk's stay.
 - **The Pointed mark, the Tandem blow and an enemy's ring are one layer for all three**, in the branch's colour: they mean
   the same whoever draws them.
+- **Back to Back's half rings stand on the far side of each end.** Facing each other they lay under the great beast's body.
 ## Class branches, the Emberwright as the player sees it (2026-12-04)
 
 Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the Storm-Nib
