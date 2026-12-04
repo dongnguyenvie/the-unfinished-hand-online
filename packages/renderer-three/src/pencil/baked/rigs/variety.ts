@@ -339,9 +339,22 @@ ${owner}  return best * 0.9 <= d + 1e-5 ? at : P_BODY;
     parts,
     moves: moves.join(', '),
     still:
-      'arms, tails, flames, drips, the pouring spout and the other bits an action or the clock moves, that have no part, stay at their rest shape in the body; the guard plate and the burrow mound (eExtra bits 1 and 2) are not baked',
+      'arms, tails, flames, drips, the pouring spout and the other bits an action or the clock moves, that have no part, stay at their rest shape in the body; a raised guard (eExtra bit 1) is in a second model only for the figures of GUARDS below, the burrow mound (bit 2) in none',
     glsl,
   };
 }
 
-export const VARIETY_RIGS: readonly Rig[] = FIGURES.map((fig) => build(fig.id, fig.legs));
+/**
+ * The figures that raise a guard and are drawn as meshes (creatures.ts RAYMARCHED_ONLY has the others, and the two that
+ * burrow): each has a second model, baked with the guard up (`eExtra` 1), which differs from the first in its shape
+ * only. `pnpm bake:creatures --only=mantlet-guard,hush_poser-guard,gall-guard`.
+ */
+const GUARDS = ['mantlet', 'hush_poser', 'gall'] as const;
+
+export const VARIETY_RIGS: readonly Rig[] = [
+  ...FIGURES.map((fig) => build(fig.id, fig.legs)),
+  ...GUARDS.map((id): Rig => {
+    const base = build(id, FIGURES.find((fig) => fig.id === id)?.legs);
+    return { ...base, name: `${id}-guard`, extra: 1 };
+  }),
+];

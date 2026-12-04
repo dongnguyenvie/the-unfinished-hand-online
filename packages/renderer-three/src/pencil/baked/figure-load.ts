@@ -7,6 +7,7 @@
 //   - a figure drawn only as meshes (`def.meshOnly`, issue 338): its .glb and its clips (`<model>.clips.bin`,
 //     clips.ts), played by a rig made from the clip file's header.
 // A file the build does not have leaves its rig out; an archetype with none stays raymarched.
+import type { Program } from '../vendor/gfx/gl.js';
 import { ARCHETYPES } from '../vendor/gfx/passes/entities.js';
 import { clipBoxes } from './clip-boxes';
 import { clipRig, readClips, uploadClips } from './clips';
@@ -54,12 +55,16 @@ export function filesOf(archetype: string, have: (name: string) => boolean): str
   return files.length ? files : null;
 }
 
-/** The archetype's passes from its files' bytes (in `filesOf`'s order); their programs start compiling. */
+/**
+ * The archetype's passes from its files' bytes (in `filesOf`'s order); their programs start compiling. With `share`,
+ * models whose programs are the same use one (ANGLE D3D11, where each program's first draw compiles again for the GPU).
+ */
 export async function makePasses(
   gl: WebGL2RenderingContext,
   archetype: string,
   files: readonly string[],
   bytes: readonly ArrayBuffer[],
+  share = false,
 ): Promise<AnyPass[]> {
   if (archetype === 'humanoid') return [new MeshFigurePass(gl, HUMANOID_RIG, await Promise.all(bytes.map(readModel)))];
   if (clipModelOf(archetype)) {
@@ -71,10 +76,11 @@ export async function makePasses(
     return [pass];
   }
   const out: AnyPass[] = [];
+  const shared = share ? new Map<string, Program>() : undefined;
   for (let i = 0; i < files.length; i++) {
     const name = files[i]!.replace(/\.glb$/, '');
     const rig = RIGS.find((r) => r.name === name)!;
-    out.push(new CreatureFigurePass(gl, await readModel(bytes[i]!), rig));
+    out.push(new CreatureFigurePass(gl, await readModel(bytes[i]!), rig, shared));
   }
   return out;
 }

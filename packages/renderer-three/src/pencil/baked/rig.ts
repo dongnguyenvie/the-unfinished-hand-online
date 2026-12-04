@@ -42,6 +42,8 @@ export interface Rig {
   family: 'critters' | 'pets' | 'missiles' | 'variety';
   /** `eExtra` of the baked look: a drop's kind, a monster's state bits (0: no guard, not burrowed). */
   extra: number;
+  /** A monster's state bits its figure draws no differently: this model stands for them too. */
+  ignores?: number;
   parts: readonly RigPart[];
   glsl: string;
   /** What follows the pose, in a line: reported with the numbers. */

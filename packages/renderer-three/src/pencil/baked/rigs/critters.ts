@@ -344,6 +344,8 @@ int ownerOf(vec3 p, float mat, float d) {
 
 const SHELLSNAP: Rig = {
   name: 'shellsnap',
+  // Its figure draws a raised guard no differently (critters.js reads no state).
+  ignores: 1,
   archetype: 'shellsnap',
   family: 'critters',
   extra: 0,
