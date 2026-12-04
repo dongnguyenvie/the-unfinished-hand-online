@@ -12,6 +12,10 @@
 //! in, so their blows have no such cap: their columns and the last row are there to compare with.
 //!
 //! Run: `cargo test -p rb_sim_world --test class_pvp -- --nocapture` (after `pnpm generate`).
+//!
+//! A second, ignored test plays every branch against every branch and holds the balance between
+//! them: every fight ends, no mean kill is under [`QUICKEST`] seconds, and no branch beats all the
+//! others or none of them.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -39,6 +43,10 @@ const APART: f32 = 8.0;
 const OTHERS: [&str; 2] = ["emberwright: storm_nib", "strider: bramble"];
 /// No blow of a branch takes more of a full life than this (`riders::BLOW_MAX`).
 const ONE_BLOW: f64 = 0.401;
+/// No branch kills another sooner than this, in seconds, as the mean over the gear rolls.
+const QUICKEST: f64 = 1.5;
+/// Two kill times this near each other are a draw.
+const DRAW: f64 = 0.05;
 /// Nobody is unable to act for longer than this, in seconds, nor for this share of a fight.
 const HELD: (f64, f64) = (2.5, 0.5);
 
@@ -71,6 +79,8 @@ fn country() -> &'static (ZoneTerrain, f32, f32) {
 struct Bout {
     /// Seconds until the other fell, or the window.
     seconds: f64,
+    /// The shortest of the rolls of a mean.
+    quickest: f64,
     fell: bool,
     /// The biggest share of the other's life one tick's blow took.
     blow: f64,
@@ -208,10 +218,12 @@ fn bout(one: &Plan, two: &Plan, level: u8, roll: u64) -> Bout {
 fn bouts(one: &Plan, two: &Plan, level: u8) -> Bout {
     let mut sum = Bout {
         fell: true,
+        quickest: f64::from(WINDOW),
         ..Bout::default()
     };
     for roll in 0..GEAR_ROLLS {
         let b = bout(one, two, level, roll);
+        sum.quickest = sum.quickest.min(b.seconds);
         sum.seconds += b.seconds / GEAR_ROLLS as f64;
         sum.held_all += b.held_all / b.seconds / GEAR_ROLLS as f64;
         sum.fell &= b.fell;
@@ -290,4 +302,93 @@ fn class_pvp_table_no_one_blow_and_no_lock() {
     }
     println!("\nPvP, mean of {GEAR_ROLLS} gear rolls (standard rare gear, no aspects):\n\n{table}");
     assert!(misses.is_empty(), "{misses}");
+}
+
+/// Every branch against every other, both ways: the seconds the row needs to kill the column, and
+/// who wins (kills sooner than it is killed) how often. Slow, so it is run after a balance change:
+/// `cargo test --release -p rb_sim_world --test class_pvp -- --ignored --nocapture`.
+#[test]
+#[ignore = "every pair of branches (docs/content/balance.md); run after a balance change"]
+fn class_pvp_every_branch_against_every_branch() {
+    let plans: Vec<&Plan> = PLANS.iter().filter(|p| !p.branch.is_empty()).collect();
+    let n = plans.len();
+    let mut misses = String::new();
+    for level in LEVELS {
+        let kills: Vec<Vec<Bout>> = plans
+            .iter()
+            .map(|a| plans.iter().map(|b| bouts(a, b, level)).collect())
+            .collect();
+        let mut table = String::from("| kills in (s) |");
+        for p in &plans {
+            write!(table, " {} |", p.branch).unwrap();
+        }
+        writeln!(table, "\n| --- |{}", " ---: |".repeat(n)).unwrap();
+        for (i, p) in plans.iter().enumerate() {
+            write!(table, "| {} |", p.branch).unwrap();
+            for b in &kills[i] {
+                let sign = if b.fell { "" } else { ">" };
+                write!(table, " {sign}{:.1} |", b.seconds).unwrap();
+            }
+            writeln!(table).unwrap();
+        }
+        println!("\nLevel {level}: the row kills the column\n\n{table}");
+        let mut wins = String::from(
+            "| branch | wins | draws | losses | kills in (median) | is killed in (median) | fastest kill: mean | one roll |\n\
+             | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
+        );
+        for (i, p) in plans.iter().enumerate() {
+            let (mut w, mut d, mut l) = (0, 0, 0);
+            let mut out = Vec::with_capacity(n);
+            let mut taken = Vec::with_capacity(n);
+            let (mut fastest, mut single) = (f64::from(WINDOW), f64::from(WINDOW));
+            for j in 0..n {
+                let (mine, theirs) = (&kills[i][j], &kills[j][i]);
+                fastest = fastest.min(mine.seconds);
+                single = single.min(mine.quickest);
+                // The bots' Wardens have no dash: now and then one never catches the runner.
+                let chase = p.class == "warden" && plans[j].runs;
+                if !mine.fell && !chase {
+                    let foe = plans[j].name;
+                    writeln!(misses, "{} L{level} does not always kill {foe}", p.name).unwrap();
+                }
+                // The mean is a sum of ticks: a millisecond under is not a faster kill.
+                if mine.seconds < QUICKEST - 0.001 {
+                    let (foe, s) = (plans[j].name, mine.seconds);
+                    writeln!(misses, "{} L{level} kills {foe} in {s:.2} s", p.name).unwrap();
+                }
+                if i == j {
+                    continue;
+                }
+                out.push(mine.seconds);
+                taken.push(theirs.seconds);
+                match mine.seconds / theirs.seconds {
+                    r if r < 1.0 - DRAW => w += 1,
+                    r if r > 1.0 + DRAW => l += 1,
+                    _ => d += 1,
+                }
+            }
+            if w == 0 || w == n - 1 {
+                writeln!(misses, "{} L{level} wins {w} of {}", p.name, n - 1).unwrap();
+            }
+            writeln!(
+                wins,
+                "| {} | {w} | {d} | {l} | {:.1} s | {:.1} s | {fastest:.2} s | {single:.2} s |",
+                p.name,
+                median(&mut out),
+                median(&mut taken),
+            )
+            .unwrap();
+        }
+        println!(
+            "\nLevel {level}: wins against the {} others\n\n{wins}",
+            n - 1
+        );
+    }
+    assert!(misses.is_empty(), "{misses}");
+}
+
+fn median(v: &mut [f64]) -> f64 {
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    (v[(n - 1) / 2] + v[n / 2]) / 2.0
 }

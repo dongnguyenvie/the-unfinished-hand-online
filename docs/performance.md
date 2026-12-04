@@ -75,6 +75,77 @@ drawing four frames a second, so **they load the GPU and CPU of the measured pag
   was not measured.
 - **Not measured:** this fight at phone size, on a phone, or on a weaker GPU than the M4's.
 
+## The frozen frame after the loading screen (issue 429, 2026-12-04)
+
+**Machine:** GEEKOM A8 MAX, Ryzen 9 8945HS, Radeon 780M, Windows 11 Pro 26200, Chrome on ANGLE D3D11, headed. The
+production bundle of `class-branches` at `f0060e5d` under `vite preview` (no API: the sign-in card), 1600 × 900, a new
+profile a run, every fragment shader given a branch that never runs with a random number in it, so that no cache
+answers.
+
+### What it was
+
+Chrome traces (CDP `Tracing`, `gpu`, `gpu.angle`) with each program's first draw named from `gl.programList`.
+
+- **The frame is Direct3D compiles on the GPU process's main thread**, which also puts the page on the screen. ANGLE
+  D3D11 compiles a program's pixel shader again at its first draw into a target of more than one output: 38 such
+  compiles a cold visit, 53 to 63 s in all (a figure's 0.6 to 5 s, the raymarched humanoid's once 18 s).
+- **The loading screen sent its warm-ups ahead of the GPU** and counted a program warmed once the page had sent its
+  draw. The warm-ups of a title frame doubled up to 8 while frames were quick, also over the frames before the first
+  drawn one, when there was nothing to warm: so eight mesh programs' first draws went out at once. The GPU ran about
+  fifteen behind. The screen left and it compiled them: 15 compiles, 24 and 28 s in two traces, with no buffer swap on
+  its main thread for 28.5 s in the second. **The page was frozen for the player**, not only in a trace: keys typed
+  into the sign-in card did not return until it ended.
+
+### The fix, five pairs
+
+Under the loading screen the title now sends warm-ups behind a fence (client.md §12.3): none while the GPU has not run
+the last, one at a time while it takes over 60 ms over them, and the screen goes only once it has run the last. Base and
+fix in turn, the order turned round with each pair, on a machine quiet at the start. From the moment the screen left, a
+key was typed into the sign-in card every 500 ms for 45 s. "Playable" is the screen gone and no frame over 1 s after
+it. Seconds from the page's start, median (range).
+
+| Build | Loading screen gone | Longest frame after it | Playable | Longest frame under it | Keys that got through in 45 s |
+| --- | --- | --- | --- | --- | --- |
+| base | 32.8 (25.3–52.1) | **20.4** (0–24.1) | 52.1 (45.6–58.8) | 6.1 (3.2–20.1) | 41, 49, 88, 50, 45 |
+| fix | 52.8 (49.7–56.2) | **none over 0.5**, 5 of 5 | 52.8 (49.7–56.2) | 4.4 (4.0–8.9) | 88 each run |
+
+- The loading screen is about 20 s longer and the page is playable no later: the same compiles, now all under the
+  screen. In one base run of the five the long frame fell just before the screen left instead (its 52.1 s).
+- A traced cold visit of the fix: each warm-up compiled as it was sent, and no compile on the GPU main thread, no frame
+  over 1 s and no gap in its buffer swaps after the screen.
+
+### Return visits: they compile again too
+
+The draw-time compiles are not cached. A traced reload in the same browser compiled no program at its link (all came
+from the cache) and the same 26 to 38 again on the GPU main thread, 31 to 52 s, in both builds. In this harness (a
+Playwright profile closed and opened again) the loading screen also took 20 to 46 s. Issue 168 read 2.9 s for a warm
+visit; that was not reproduced here and the difference was not looked into.
+
+| Return visit | Loading screen, base | Loading screen, fix |
+| --- | --- | --- |
+| profile reopened, three pairs, median (range) | 24.3 (19.7–43.6) | 42.7 (40.0–46.3) |
+| reload in the same browser, traced, each run | 22.0 (26 compiles), 41.9, 52.7 | 38.2, 45.7, 87.3 |
+
+- **The fix may make the loading screen of a return visit longer** (the reopened profiles). The reloads with all 38
+  compiles do not show it, but their spread is wide; the 87.3 s run also missed the link cache (102 compiles on the
+  workers), so something else was on the machine. Not settled.
+- After the screen, in the reopened profiles (15 s watched): longest frame 0.4, 0.7 and 2.0 s on the base, none over
+  0.9 s with the fix.
+
+### What is left, and what would shorten it
+
+Almost all of the 50 s of a cold visit's loading screen is these compiles, one at a time. By program, in a traced run of
+the fix (53 s on the GPU main thread): the raymarched figure programs 34 s, of which the story's objects and marks 9 s,
+the humanoid 9 s and about 16 s figures that the mesh passes also draw; the mesh figures' programs 17 s. Not done:
+
+- **No raymarched humanoid where its meshes come** (9 s in that run, 18 s once). The humanoid's meshes cover the kits 0 to 6; the
+  title's first frame would leave the hero out until they are on, and the program would be made only if they fail.
+- **Raymarched creature programs** are still needed for the states their meshes do not hold (guard up, burrowed), so
+  dropping their warm-ups would move a 1 to 5 s freeze into play. Baking those states would remove about 16 s.
+- **The story's objects and marks** have no meshes (9 s).
+
+**Not measured:** another Windows GPU, a CPU with fewer cores, a visit through the real server, Edge.
+
 ## The Tamer's branch effects (issue 403, 2026-12-04)
 
 16 shapes more on the effect page `tamer`, beside the two tether lines ([skill-effects.md §6.5](content/skill-effects.md);

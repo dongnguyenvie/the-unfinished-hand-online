@@ -2399,8 +2399,11 @@ that paper too, so no blank colour shows before or after it.
   (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the
   screen; `view.warmProgress()` is the share): the links 10 %, the first frame 15 %, the warm-ups 75 %. The first time
   on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
-  draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
-  stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
+  sends them behind a fence (`view.gpuFence()`): none while the GPU has not run the last ones, one at a time while it
+  takes over 60 ms over them, doubling up to 8 while it runs them at once (a warm visit: the browser kept the shaders).
+  The screen goes only once the GPU has run the last (a fence waited for at most 60 s). A draw's compile happens when
+  the GPU gets to it, long after the page sent it: sent unfenced, warm-ups counted as done compiled after the screen
+  had gone, with the page frozen for 15 to 28 s (issue 429). Each zone's entry warms its own set before the zone starts
   (`launchTicket`: behind the hero list, or a zone change's overlay, below; a transfer starts the compiles as the zone
   fades out) and waits for the GPU to have run those draws (a fence, `view.gpuFence()`). An instance warms what it can
   hold: a dungeon or raid its theme's roster, boss and what they summon (`DELVE_MONSTERS`), a rift both themes' (its key
