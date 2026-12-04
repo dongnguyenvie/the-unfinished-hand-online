@@ -18,7 +18,7 @@ use crate::rpg::build::{CompiledParams, MAX_TRIGGER_RULES, TriggerRule};
 use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
-use crate::zone::state::{Cast, MonsterRef, NONE, Statuses};
+use crate::zone::state::{AvatarAct, Cast, MonsterRef, NONE, Statuses};
 use crate::zone::systems::ally_effects;
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Partner, Pending, Shot, Trap};
@@ -26,7 +26,7 @@ use crate::zone::systems::ember;
 use crate::zone::systems::footwork::{self, Foot};
 use crate::zone::systems::glyphs::{self, Glyph, MAX_GLYPHS, Pen, Word};
 use crate::zone::systems::laid::Laid;
-use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
+use crate::zone::systems::movement::{AVATAR_RADIUS, AvatarMove, yaw_from_dir};
 use crate::zone::systems::openings::{self, Openings};
 use crate::zone::systems::placed::{self, Marks};
 use crate::zone::systems::rods::{self, Crossings};
@@ -37,7 +37,9 @@ use crate::zone::systems::switches::{self, SwitchState};
 use crate::zone::systems::tally::{self, Tally};
 use crate::zone::systems::tether::{self, Tethers};
 use crate::zone::systems::wave::Waves;
-use crate::zone::systems::{combat, monster_ref_live, mounts, pets, resource, run_cast, status};
+use crate::zone::systems::{
+    combat, monster_ref_live, mounts, pets, pvp, resource, run_cast, scrapers, status,
+};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -1260,10 +1262,21 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
         return;
     };
     let range = def.range + tether::longer(w, &params);
+    // A Scraper, or for one its foe: aimed at by where it stands, for it is no monster.
+    let rival = scrapers::cast_at(w, a, &req, def);
+    if let Some(b) = rival
+        && def.targeting == rb_sim_content::combat::Targeting::Enemy
+        && scrapers::apart(w, a, b) > range + AVATAR_RADIUS + 0.3
+    {
+        w.avatars.act[a].pursue = true;
+        w.skills.avatars[a].queued = req.slot;
+        return;
+    }
     let target = req
         .target
         .filter(|&t| valid_target(w, a, t))
-        .or_else(|| w.avatars.act[a].target.filter(|&t| valid_target(w, a, t)));
+        .or_else(|| w.avatars.act[a].target.filter(|&t| valid_target(w, a, t)))
+        .filter(|_| rival.is_none());
     if def.targeting == rb_sim_content::combat::Targeting::Enemy
         && let Some(t) = target
         && distance_to(w, a, t.slot as usize)
@@ -1280,7 +1293,8 @@ fn request(w: &mut ZoneWorld, a: usize, req: CastRequest) {
         w.skills.avatars[a].buffered = Some((req, left));
         return;
     }
-    cast(w, a, req.slot, target, req.point);
+    let at = rival.map(|b| (w.avatars.mv[b].x, w.avatars.mv[b].z));
+    cast(w, a, req.slot, target, at.or(req.point));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2045,6 +2059,25 @@ fn run_trigger(
 // ---------------------------------------------------------------------------------------------
 // The tick
 
+/// [`engage`] with the avatar `a` has targeted: nothing while it may not be hurt (a calm Scraper, a
+/// warning that runs).
+fn engage_rival(w: &mut ZoneWorld, a: usize, b: usize, act: &AvatarAct) {
+    if status::stopped(&w.avatars.statuses[a], &w.keys)
+        || (act.input.moving() && !act.pursue)
+        || scrapers::apart(w, a, b) > engage_range(w, a) + AVATAR_RADIUS + 0.15
+        || !pvp::can_damage(w, a, b)
+    {
+        return;
+    }
+    let slot = core::mem::take(&mut w.skills.avatars[a].queued);
+    let req = CastRequest {
+        slot,
+        target: None,
+        point: None,
+    };
+    request(w, a, req);
+}
+
 /// Walks the queued skill into its pursued target (the target block of `player.update`).
 fn engage(w: &mut ZoneWorld, a: usize) {
     let act = w.avatars.act[a];
@@ -2054,6 +2087,9 @@ fn engage(w: &mut ZoneWorld, a: usize) {
     let Some(t) = act.target else {
         return;
     };
+    if let Some(b) = scrapers::target(w, a) {
+        return engage_rival(w, a, b, &act);
+    }
     if !monster_ref_live(w, t) {
         w.avatars.act[a].target = None;
         w.avatars.act[a].pursue = false;
