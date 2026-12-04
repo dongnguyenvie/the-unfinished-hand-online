@@ -2541,7 +2541,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     tethers.frame(performance.now() / 1000, dt, ownId);
     avatarPlates.end();
-    scraperHud.frame(scene.time, ownEntity.x, ownEntity.z, view.camera.yaw);
+    // North up, the disc is turned as a camera of yaw 0 turns it.
+    const mapYaw = view.renderer.minimap.north > 0 ? 0 : view.camera.yaw;
+    scraperHud.frame(scene.time, ownEntity.x, ownEntity.z, mapYaw);
     dropLabels.hover(hoverDrop);
     dropLabels.end();
     bubbles.end();

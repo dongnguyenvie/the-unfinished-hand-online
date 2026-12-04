@@ -86,7 +86,10 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
           async () => {
             if (await taken()) return true;
             await card(name).locator(`[data-act=${act}]`).click();
-            text = await a.page.locator(`${T('branch-confirm')} p`).innerText();
+            text = await a.page
+              .locator(`${T('branch-confirm')} p`)
+              .first()
+              .innerText();
             await a.page.locator(T('branch-yes')).click();
             await sleep(1200);
             if (await taken()) return true;
