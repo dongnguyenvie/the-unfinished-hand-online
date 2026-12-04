@@ -1,0 +1,76 @@
+[
+  {
+    "id": "fallowgate_reeve",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_02_fallowgate",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "crossed_last_line"
+            }
+          ]
+        },
+        "node": "m302_back"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_02_fallowgate",
+            "state": "active"
+          }
+        },
+        "node": "m302_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "fallowgate_reeve"
+        },
+        "text": "dlg.fallowgate_reeve.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m302_start",
+        "speaker": {
+          "npc": "fallowgate_reeve"
+        },
+        "text": "dlg.fallowgate_reeve.m302_start",
+        "choices": [
+          {
+            "text": "dlg.fallowgate_reeve.m302_start_c1",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m302_back",
+        "speaker": {
+          "npc": "fallowgate_reeve"
+        },
+        "text": "dlg.fallowgate_reeve.m302_back",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

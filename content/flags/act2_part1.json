@@ -1,0 +1,10 @@
+[
+  {
+    "id": "crossed_last_line",
+    "scope": "character"
+  },
+  {
+    "id": "closed_first_spill",
+    "scope": "character"
+  }
+]
