@@ -752,6 +752,17 @@ mod tests {
     }
 
     #[test]
+    fn the_waits_between_looks_follow_the_mean() {
+        let mut rng = Rng::new(3);
+        for _ in 0..200 {
+            let h = Hunter::new(LOOK_S, 0, &mut rng);
+            assert!((LOOK_MIN_US..=LOOK_MAX_US).contains(&h.next_look_us));
+            let h = Hunter::new(14, 100 * S, &mut rng);
+            assert!((108 * S..=120 * S).contains(&h.next_look_us));
+        }
+    }
+
+    #[test]
     fn it_looks_every_few_minutes_and_leaves_a_refused_one_alone() {
         let (mut h, mut rng) = hunter();
         let two = [avatar(1, 20), avatar(2, 20)];

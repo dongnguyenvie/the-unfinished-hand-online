@@ -1,16 +1,16 @@
-// The Scrapers (mmo.md §11.9), the hostile faction played by the wanderers service: a level 14 hero in Larkmeadow
-// sees them come in; a calm one is left alone by Attack, Tab and an area skill; a lower one warns, waits and hunts,
-// and pays when it falls; a higher one that is attacked fights back at once; a fall to one costs what a monster's
-// kill costs; nobody is hunted in a safe area; Sister Orla's two quests; the warning and a name on a Vietnamese phone.
+// The Scrapers (mmo.md §11.9), the hostile faction played by the wanderers service, through the real UI: a level 14
+// hero in Larkmeadow sees them come in, named in violet; a calm one is left alone by Attack, Tab and an area skill; a
+// lower one warns (toast, chat line, sound, minimap blip), waits and hunts, and pays when it falls; a higher one that
+// is clicked and attacked fights back at once; a fall to one costs what a monster's kill costs; nobody is hunted in a
+// safe area; Sister Orla's two quests; the warning and a name in Vietnamese on a phone and a desktop; and the setting
+// that hides their taunts.
 //
-// Two kinds of proof. What the sim and the service do is read from the game (the probe, the HUD, the database) and
-// from the service's log (`scraper: hunt`, one line per `Hunt` event). What the web client does (the warning line and
-// toast, a click that attacks a Scraper, a skill key that hurts one) is asserted once the client is merged
-// (`features/mmo/scrapers.ts`, the name the contract gives it). Until then those are gaps, and the fight goes out as
-// the zone actions a click and a key send (`__debug.send`, naming the Scraper).
+// The page is what a player sees. What happened in the sim is also read from the service's log (`scraper: hunt`, one
+// line per `Hunt` event; `scraper: said`), and the characters from the database. The kit carries heroes and
+// Scrapers about, since waiting for them to meet takes minutes.
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { stores, untilTrue } from '../lib/page.mjs';
@@ -37,13 +37,9 @@ const LOOK_S = '12';
 
 const HERO_LEVEL = 14;
 const ZONE = { zx: 0, zz: -1, key: 'ow:0:-1' };
-const NO_TARGET = 0xffff;
 /** `scrapers::hunt_code`. */
 const HUNT = { warned: 0, fight: 1, escaped: 2, slain: 3, fell: 4, provoked: 5 };
 const WARN_S = 7;
-
-/** The web client of the Scrapers is merged: what it shows and sends is asserted. */
-const WEB = existsSync(join(ROOT, 'apps/web/src/features/mmo/scrapers.ts'));
 
 const json = (path) => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
 const materialKeys = () => {
@@ -51,6 +47,18 @@ const materialKeys = () => {
   const list = /export const MATERIAL_KEYS = \[([^\]]*)\]/.exec(src)?.[1] ?? '';
   return [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
 };
+
+/** A string of the web client's locale file. */
+const uiText = (lang, key) => {
+  const src = readFileSync(join(ROOT, `apps/web/src/shared/i18n/locales/${lang}.ts`), 'utf8');
+  const m = new RegExp(`'${key.replaceAll('.', '\\.')}':\\s*'((?:[^'\\\\]|\\\\.)*)'`).exec(src);
+  if (!m) throw new Error(`no ${key} in ${lang}.ts`);
+  return m[1].replaceAll("\\'", "'");
+};
+const contentText = (lang, key) => json(`content/text/${lang}.json`)[key];
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** `--scraper-pale` and `--scraper` (mmo.css): a calm Scraper's name, and one's that fights the hero. */
+const VIOLET = { calm: 'rgb(143, 118, 189)', fight: 'rgb(95, 44, 158)' };
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const place = (c, id, x, z) => c.debug.op(id, 'teleport', { x: Math.round(x), z: Math.round(z) });
@@ -217,34 +225,155 @@ export default {
       );
     };
 
-    /** The zone actions a click that attacks, and a skill key with the Scraper targeted, send. */
-    const sendAttack = (p, m) => p.send({ kind: 'target', entity: m.slot, generation: m.gen, pursue: true });
-    const sendCast = (p, m, slot) =>
-      p.send({ kind: 'cast', slot, target: m.slot, generation: m.gen, hasPoint: true, x: m.x, z: m.z });
-    const letGo = (p) => p.send({ kind: 'target', entity: NO_TARGET, generation: 0, pursue: false });
+    /** The name plate of the avatar `name` as the page draws it, or null. */
+    const plateOf = (p, name) =>
+      p.page.evaluate((n) => {
+        const w = globalThis;
+        const seenByEye = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+        // The plates are pooled, one a wire slot: a hidden one of an earlier slot may keep the name.
+        const named = [...w.document.querySelectorAll('.np.pc')].filter(
+          (e) => e.querySelector(':scope > span:not(.mini)')?.textContent === n,
+        );
+        const el = named.find(seenByEye) ?? named[0];
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const tag = el.querySelector('.np-faction');
+        const mark = el.querySelector('.np-hunt');
+        const shown = (e) => !!e && w.getComputedStyle(e).display !== 'none';
+        return {
+          cls: el.className,
+          title: el.title,
+          color: w.getComputedStyle(el).color,
+          visible: el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && r.width > 0,
+          tag: shown(tag) ? tag.textContent : '',
+          mark: shown(mark),
+        };
+      }, name);
 
-    /** `p` attacks the calm Scraper `row` by clicking it; `PROVOKED` follows. Says how it went out. */
+    /** Waits for the plate of Scraper `row` in its `look` (`calm` or `fight`): violet, the faction's tag, the mark. */
+    const plate = async (p, row, look) => {
+      const faction = contentText(p.locale, 'tag.scraper.name');
+      const fight = look === 'fight';
+      let last = null;
+      let carried = Date.now();
+      return untilTrue(
+        `the ${look} plate of ${row.name}`,
+        async () => {
+          last = await plateOf(p, row.name);
+          if (!last?.visible) {
+            // Off the screen (a ranged class holds off): carried beside the hero.
+            if (Date.now() - carried > 1500) {
+              carried = Date.now();
+              await bring(p, row).catch(() => {});
+            }
+            return null;
+          }
+          const classes = last.cls.split(' ');
+          const ok =
+            classes.includes('scraper') &&
+            classes.includes('scraper-fight') === fight &&
+            last.mark === fight &&
+            last.tag === faction &&
+            last.color === VIOLET[look];
+          return ok ? last : null;
+        },
+        { timeoutMs: 8000, everyMs: 200 },
+      ).catch((e) => {
+        throw new Error(`${e.message}; the plate is ${JSON.stringify(last)}`);
+      });
+    };
+
+    /** The Scrapers' blips on the minimap that are really visible, as offsets from the middle of `#map-ring`. */
+    const blips = (p) =>
+      p.page.evaluate(() => {
+        const w = globalThis;
+        const ring = w.document.querySelector('#map-ring');
+        if (!ring) return { width: 0, list: [] };
+        const r = ring.getBoundingClientRect();
+        const list = [...w.document.querySelectorAll('[data-testid="scraper-blip"]')]
+          .filter((b) => b.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+          .map((b) => {
+            const at = b.getBoundingClientRect();
+            const dot = w.getComputedStyle(b, '::before');
+            return {
+              x: at.left - (r.left + r.width / 2),
+              y: at.top - (r.top + r.height / 2),
+              dot: `${dot.width} ${dot.backgroundColor}`,
+              inRing: ring.contains(b),
+            };
+          });
+        return { width: r.width, list };
+      });
+
+    /**
+     * Waits for a visible blip inside the disc where the hunter `row` is: turned with the camera, at the minimap's
+     * scale, and on the same side of the hero as the figure on the screen.
+     */
+    const blipOn = async (p, row) => {
+      let last = null;
+      return untilTrue(
+        `a minimap blip where ${row.name} is`,
+        async () => {
+          const [map, q] = [await blips(p), await p.probe()];
+          const m = q.mobs.find((x) => x.kind === 'player' && x.name === row.name);
+          const own = q.mobs.find((x) => x.slot === q.ownId);
+          if (!m) return null;
+          // The renderer's scale (`setMapRect`): metres of world per CSS pixel of the disc.
+          const metres = 0.62 * Math.max(1, 150 / map.width);
+          const dx = m.x - q.x;
+          const dz = m.z - q.z;
+          const want = {
+            x: (dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw)) / metres,
+            y: (dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) / metres,
+          };
+          const radius = map.width / 2 - 3;
+          const b = map.list.find((x) => Math.hypot(x.x - want.x, x.y - want.y) < 5);
+          last = { want, radius, map, metresAway: Math.hypot(dx, dz) };
+          if (!b || !b.inRing || Math.hypot(b.x, b.y) > radius || !b.dot.startsWith('7px')) return null;
+          if (own?.sx > 0 && m.sx > 0 && Math.abs(b.x) > 8 && Math.sign(m.sx - own.sx) !== Math.sign(b.x)) return null;
+          return `blip at ${b.x.toFixed(0)},${b.y.toFixed(0)} px of a disc of radius ${radius.toFixed(0)} (the hunter ${last.metresAway.toFixed(0)} m away)`;
+        },
+        { timeoutMs: 6000, everyMs: 150 },
+      ).catch((e) => {
+        throw new Error(`${e.message}; ${JSON.stringify(last)}`);
+      });
+    };
+
+    const noBlips = (p) =>
+      untilTrue(`no Scraper blip on ${p.name}'s minimap`, async () => (await blips(p)).list.length === 0, {
+        timeoutMs: 5000,
+        everyMs: 200,
+      });
+
+    /** `p` attacks the calm Scraper `row` as a player does: a left click picks it, key 1 names it. */
     const provoke = async (p, row) => {
       const before = hunts().length;
-      const m = await bring(p, row);
+      await bring(p, row);
       await sleep(600);
       const at = await seen(p, row);
       c.assert(at && at.sx > 0, `${row.name} is not on the screen`);
       await p.page.mouse.click(at.sx, at.sy);
-      const byClick = await heard('a click that attacks', before, p, HUNT.provoked, row.name, 4000).catch(() => null);
-      if (byClick) return { before, how: 'a left click on it' };
-      c.assert(!WEB, `a left click on the calm ${row.name} did not provoke it`);
-      await sendAttack(p, (await seen(p, row)) ?? m);
+      await untilTrue(`the click to pick ${row.name}`, async () => (await p.probe()).target === at.slot, {
+        timeoutMs: 3000,
+        everyMs: 100,
+      });
+      await sleep(1000);
+      const byClick = (await since(before, p, row.name)).some((h) => h.code === HUNT.provoked);
+      if (!byClick) await p.page.keyboard.press('1');
       await heard(`${row.name} provoked`, before, p, HUNT.provoked, row.name, 6000);
-      return { before, how: 'the zone action `target` with `pursue` (the web client does not attack a Scraper yet)' };
+      return { before, how: byClick ? 'a left click on it' : 'a left click (picks it, nothing yet) and key 1' };
     };
 
-    /** The hero kills Scraper `row`, engaged already, with the kit's god mode on. Resolves once the log says SLAIN. */
+    /**
+     * The hero stops attacking: no target on the server, as the touch target frame's ✕ sends it. A Scraper once named
+     * is swung at again and again, as a monster is.
+     */
+    const letGo = (p) => p.send({ kind: 'target', entity: 0xffff, generation: 0, pursue: false });
+
+    /** The hero kills Scraper `row`, engaged already, by its keys, with the kit's god mode on. */
     const slay = async (p, row, before) => {
       await c.debug.op(p.id, 'god', { on: true });
       let presses = 0;
-      let byKey = 0;
-      let byAction = 0;
       let lastHp = 1;
       const t0 = Date.now();
       for (;;) {
@@ -252,7 +381,7 @@ export default {
         if (events.some((h) => h.code === HUNT.slain)) break;
         const over = events.find((h) => h.code === HUNT.escaped || h.code === HUNT.fell);
         c.assert(!over, `the fight with ${row.name} ended with code ${over?.code}`);
-        c.assert(Date.now() - t0 < 120_000, `${row.name} not down in 120 s (life ${lastHp})`);
+        c.assert(Date.now() - t0 < 120_000, `${row.name} not down in 120 s (life ${lastHp}, ${presses} presses)`);
         const m = await seen(p, row);
         const q = await p.probe();
         if (!m || dist(m, q) > 2.2) {
@@ -262,32 +391,21 @@ export default {
           continue;
         }
         if (q.target !== m.slot) await p.target(m.slot, false);
-        const key = presses % 4 === 3 ? 1 : 0;
-        // The keys first; the actions when twelve presses in a row took nothing off it.
-        const useKeys = WEB || byAction === 0;
-        if (useKeys) {
-          await p.page.keyboard.press(String(key + 1));
-          byKey++;
-        } else {
-          await sendCast(p, m, key);
-          byAction++;
-        }
+        await p.page.keyboard.press(presses % 4 === 3 ? '2' : '1');
         presses++;
         await sleep(450);
         const t = (await hud(p)).target;
-        if (t?.name === row.name) {
-          if (!WEB && useKeys && byKey >= 12 && t.hp >= lastHp) byAction = 1;
-          lastHp = t.hp;
-        }
+        if (t?.name === row.name) lastHp = t.hp;
       }
-      return `${row.name} down after ${((Date.now() - t0) / 1000).toFixed(0)} s (${byKey} key presses, ${byAction} cast actions)`;
+      return `${row.name} down after ${((Date.now() - t0) / 1000).toFixed(0)} s of key presses (${presses})`;
     };
 
-    const scraps = async (p) => {
-      const i = materialKeys().indexOf('outline_scrap');
-      c.assert(i >= 0, 'no material outline_scrap');
+    const material = async (p, key) => {
+      const i = materialKeys().indexOf(key);
+      c.assert(i >= 0, `no material ${key}`);
       return stores(p, (s, k) => s.economy.counts.value.materials[k] ?? 0, i);
     };
+    const scraps = (p) => material(p, 'outline_scrap');
 
     const quest = async (p, key) => (await p.snap()).quests.active.find((q) => q.key === key) ?? null;
 
@@ -303,44 +421,51 @@ export default {
         }, 80);
       });
 
-    /** The warning the client shows for a hunt by `row`: a private system line, a toast, a sound. */
-    const warning = async (p, row, lang) => {
-      const cls = json(`content/text/${lang}.json`)[`class.${row.cls}.name`];
+    /** The warning the client shows for a hunt by `row`: the toast, a private system line, the sound. */
+    const warning = async (p, row) => {
+      const lang = p.locale;
+      const title = uiText(lang, 'scraper.warn.title');
+      const body = uiText(lang, 'scraper.warn.body')
+        .replace('{name}', row.name)
+        .replace('{faction}', contentText(lang, 'tag.scraper.name'))
+        .replace('{class}', contentText(lang, `class.${row.cls}.name`));
+      // The level is the figure's: it may have gained one since the last save.
+      const pattern = escaped(body).replace(escaped('{level}'), '(\\d+)');
+      let last = null;
       const shown = await untilTrue(
         'the warning line and toast',
         async () => {
-          const line = await stores(
-            p,
-            (s, name) => s.social.chat.value.find((l) => l.channel === 8 && l.text.includes(name))?.text ?? null,
-            row.name,
-          );
-          const toast = await p.page.evaluate((name) => globalThis.__toasts.find((t) => t.includes(name)), row.name);
+          const lines = await stores(p, (s) => s.social.chat.value.filter((l) => l.channel === 8).map((l) => l.text));
+          const toasts = await p.page.evaluate(() => globalThis.__toasts);
+          const line = lines.find((l) => l.startsWith(title) && new RegExp(pattern).test(l));
+          const toast = toasts.find((t) => t.includes(title) && new RegExp(pattern).test(t));
+          last = { lines: lines.slice(-3), toasts: toasts.slice(-3) };
           return line && toast ? { line, toast } : null;
         },
-        { timeoutMs: WEB ? 3000 : 800, everyMs: 100 },
-      ).catch(() => null);
-      const sounds = Object.keys((await p.dbg((d) => d.audio())).heard).join(', ');
-      if (!shown) {
-        c.assert(!WEB, `no warning line and toast naming ${row.name}`);
-        c.gap(
-          `The warning on the page (${lang})`,
-          `the web client is not merged: no system line or toast names ${row.name}; sounds heard: ${sounds || 'none'}`,
-        );
-        return 'no warning on the page (gap)';
-      }
-      const all = `${shown.line} ${shown.toast}`;
-      c.assert(all.includes(String(row.level)) && all.includes(cls), `the warning lacks level or class: ${all}`);
-      return `line "${shown.line}"; toast "${shown.toast.replace(/\s+/g, ' ')}"; sounds heard: ${sounds}`;
+        { timeoutMs: 4000, everyMs: 100 },
+      ).catch((e) => {
+        throw new Error(`${e.message}; wanted "${title}" "${body}", saw ${JSON.stringify(last)}`);
+      });
+      const level = Number(new RegExp(pattern).exec(shown.line)[1]);
+      c.assert(level >= row.level && level <= row.level + 2, `the warning says level ${level} of ${row.level}`);
+      const sound = (await p.dbg((d) => d.audio())).counts['pk:vendetta'] ?? 0;
+      c.assert(sound > 0, 'no warning sound');
+      return `chat line and toast "${shown.line}"; the warning sound ×${sound}`;
+    };
+
+    /** Starts to listen for a warning to `p`: its toasts and sounds from now on, and the hunts heard until now. */
+    const listen = async (p) => {
+      await watchToasts(p);
+      await p.dbg((d) => d.audio(true));
+      return hunts().length;
     };
 
     /**
      * Waits until a Scraper of a lower level than `p` warns it, carrying those near so they are in view when they look.
-     * A screenshot is the caller's.
+     * `before`: what `listen` gave, when `p` could be warned before this call. A screenshot is the caller's.
      */
-    const awaitWarning = async (p, level, timeoutMs = 240_000) => {
-      const before = hunts().length;
-      await watchToasts(p);
-      await p.dbg((d) => d.audio(true));
+    const awaitWarning = async (p, level, before = null, timeoutMs = 240_000) => {
+      before ??= await listen(p);
       let carried = 0;
       const warned = await untilTrue(
         `a Scraper to warn ${p.name}`,
@@ -392,9 +517,10 @@ export default {
       c.assert(others === 0, `${others} plain wanderers with their switch off`);
       await quietGround(a);
       await bring(a, rows[0]);
-      await sleep(800);
+      const calm = await plate(a, rows[0], 'calm');
+      await noBlips(a);
       await shot(a, 'scraper-calm');
-      return `${rows.map((r) => `${r.name} ${r.cls} ${r.level}`).join(', ')}; characters.scraper is set (and its constraint); no plain wanderer`;
+      return `calm plate of ${rows[0].name}: violet, tag "${calm.tag}", "${calm.title}"; no blip; ${rows.map((r) => `${r.name} ${r.cls} ${r.level}`).join(', ')}; characters.scraper is set (and its constraint); no plain wanderer`;
     });
 
     await c.step('7 (first half). Sister Orla: the first quest is taken and her lesson heard', async ({ shot }) => {
@@ -440,6 +566,8 @@ export default {
           (await since(seenHunts, a)).length === 0,
           `a hunt event came: ${JSON.stringify(await since(seenHunts, a))}`,
         );
+        await plate(a, row, 'calm');
+        await noBlips(a);
         await shot(a, 'calm-30s');
         const scraperSlots = async () => {
           const names = new Set(playing().map((r) => r.name));
@@ -479,31 +607,41 @@ export default {
           },
           { timeoutMs: 8000, everyMs: 150 },
         );
+        // The server's own cast of it, as the page hears it (the swings between give Grit back at once).
+        const cast = async () => (await a.dbg((d) => d.audio())).counts['skill:cleave'] ?? 0;
+        await a.dbg((d) => d.audio(true));
+        // Full life now: what it lost to monsters while it waited is gone. Any monster but the dummy beside it is noted.
+        await c.debug.op(row.id, 'heal', {});
+        const others = new Set();
+        const watch = async () => {
+          const q = await a.probe();
+          const m = q.mobs.find((x) => x.kind === 'player' && x.name === row.name);
+          for (const x of q.mobs)
+            if (m && x.kind === 'monster' && !x.dead && x.key !== 'bad_dummy' && dist(x, m) < 8) others.add(x.key);
+        };
         let cleaves = 0;
         const grits = [];
-        for (let i = 0; i < 40 && cleaves < 3; i++) {
+        for (let k = 0; k < 40 && cleaves < 3; k++) {
           const d = (await a.probe()).mobs.find((m) => m.slot === dummy.slot && m.gen === dummy.gen);
           if (!d) break;
           await place(c, row.id, d.x, d.z + 1);
           await a.target(d.slot, false);
           const grit = (await hud(a)).mana;
           grits.push(grit);
-          if (grit >= 30) {
-            await c.debug.op(a.id, 'clearCooldowns', {});
-            await a.page.keyboard.press('2');
-            await sleep(700);
-            if ((await hud(a)).mana <= grit - 20) cleaves++;
-          } else {
-            await a.page.keyboard.press('1');
-            await sleep(600);
-          }
+          if (grit >= 30) await c.debug.op(a.id, 'clearCooldowns', {});
+          await a.page.keyboard.press(grit >= 30 ? '2' : '1');
+          await sleep(700);
+          cleaves = await cast();
+          await watch();
           await unpicked('a skill');
-          await c.debug.op(a.id, 'heal', {});
         }
         c.assert(cleaves > 0, `Cleave was never cast; Grit read before each press: ${grits.join(' ')}`);
         await shot(a, 'cleave-beside');
-        const f = await frame(a, await bring(a, row));
-        c.assert(f.hp >= 0.999, `the calm ${row.name} was hurt: life ${f.hp}`);
+        const f = await frame(a, (await seen(a, row)) ?? (await bring(a, row)));
+        c.assert(
+          f.hp >= 0.999,
+          `the calm ${row.name} was hurt: life ${f.hp}; other monsters seen within 8 m of it: ${[...others].join(', ') || 'none'}`,
+        );
         c.assert((await since(seenHunts, a)).length === 0, `it woke: ${JSON.stringify(await since(seenHunts, a))}`);
         await shot(a, 'calm-unhurt');
         return `30 s beside ${row.name} (level ${row.level}): life ${hp0} kept, no hunt event; key 1 ×4 and Tab ×3 never targeted it; ${cleaves} Cleaves beside it; its life is still full`;
@@ -525,7 +663,8 @@ export default {
         const { before: seenHunts, warned, row } = await awaitWarning(a, HERO_LEVEL);
         c.assert(row.level < HERO_LEVEL, `${row.name} of level ${row.level} hunts a level ${HERO_LEVEL}`);
         const hp0 = (await hud(a)).hp;
-        const onPage = await warning(a, row, 'en');
+        const onPage = await warning(a, row);
+        const mapped = await blipOn(a, row);
         await shot(a, 'warning');
         let low = hp0;
         let foe = 0;
@@ -547,12 +686,22 @@ export default {
           timeoutMs: 20_000,
           everyMs: 150,
         });
+        await plate(a, row, 'fight');
+        await blipOn(a, row);
+        await c.debug.op(a.id, 'god', { on: true });
+        // Tab picks the one that hunts the hero.
+        await a.page.keyboard.press('Tab');
+        await untilTrue('Tab to pick the hunter', async () => (await a.probe()).target === (await seen(a, row))?.slot, {
+          timeoutMs: 3000,
+          everyMs: 100,
+        });
         await shot(a, 'strikes');
         const h0 = await hud(a);
         const mats0 = await scraps(a);
         prey = row;
         const won = await slay(a, row, seenHunts);
         await sleep(800);
+        await noBlips(a);
         await shot(a, 'slain');
         await story.pickUp();
         const mats = await untilTrue(
@@ -577,7 +726,7 @@ export default {
         c.assert(points === 0, `PK points after: ${points}`);
         await c.debug.op(a.id, 'god', { on: false });
         await shot(a, 'loot-and-quest');
-        return `${row.name} (${row.cls} ${row.level}) warned; ${onPage}; no damage for ${waited.toFixed(1)} s, first blow seen ${((struckAt - fight.at) / 1000).toFixed(1)} s after FIGHT; ${won}; xp ${h0.xp} to ${h1.xp}; outline_scrap ${mats0} to ${mats}; quest ready (${JSON.stringify(q.counters)}); PK points 0`;
+        return `${row.name} (${row.cls} ${row.level}) warned; ${onPage}; ${mapped}; its plate turned strong with the mark; Tab picked it; no damage for ${waited.toFixed(1)} s, first blow seen ${((struckAt - fight.at) / 1000).toFixed(1)} s after FIGHT; ${won}; xp ${h0.xp} to ${h1.xp}; outline_scrap ${mats0} to ${mats}; quest ready (${JSON.stringify(q.counters)}); PK points 0`;
       },
     );
 
@@ -600,6 +749,9 @@ export default {
         await quietGround(a);
         const { row, note } = await higher(HERO_LEVEL + 2);
         await c.debug.op(row.id, 'heal', {});
+        await bring(a, row);
+        await plate(a, row, 'calm');
+        await noBlips(a);
         const hp0 = (await hud(a)).hp;
         const { before, how } = await provoke(a, row);
         const t0 = Date.now();
@@ -611,12 +763,15 @@ export default {
           !(await since(before, a, row.name)).some((h) => h.code === HUNT.warned),
           'a warning came to a provoker',
         );
+        await plate(a, row, 'fight');
+        await blipOn(a, row);
         await shot(a, 'fights-back');
-        await letGo(a);
         const from = await a.probe();
         const awayX = Math.round(from.x + 45);
         await a.moveTo(awayX, from.z);
         let way = 'walking away';
+        // God from here: a walk into a pack of monsters must not end the hunt by a fall.
+        await c.debug.op(a.id, 'god', { on: true });
         let ended = await heard('the end', before, a, HUNT.escaped, row.name, 12_000).catch(() => null);
         if (!ended) {
           // It runs as fast as the hero: the kit puts the distance between them.
@@ -625,11 +780,20 @@ export default {
           await place(c, a.id, q.x + 60, q.z);
           ended = await heard('the end', before, a, HUNT.escaped, row.name, 10_000);
         }
+        await noBlips(a);
+        // Calm again: beside the hero, on quiet ground, it does nothing.
+        await quietGround(a);
+        await bring(a, row);
+        await plate(a, row, 'calm');
         const hp1 = (await hud(a)).hp;
-        await sleep(5000);
-        c.assert((await hud(a)).hp >= hp1, 'damage after the fight ended');
+        let low = hp1;
+        for (let k = 0; k < 16; k++) {
+          await sleep(500);
+          if (!monstersNear(await a.probe(), 8)) low = Math.min(low, (await hud(a)).hp);
+        }
+        c.assert(low >= hp1, `damage from a calm one after the fight: ${hp1} to ${low}`);
         await shot(a, 'got-away');
-        return `${row.name} (level ${row.level}${note}) provoked by ${how}; first blow ${blow.toFixed(1)} s later, no warning; ended (ESCAPED) by ${way}; no damage after`;
+        return `${row.name} (level ${row.level}${note}) provoked by ${how}; first blow ${blow.toFixed(1)} s later, no warning; ended (ESCAPED) by ${way}; beside it again its plate is calm and 8 s pass with no damage`;
       },
     );
 
@@ -723,6 +887,7 @@ export default {
           await sleep(500);
         }
         c.assert(near > 0, 'no lower Scraper was ever brought near');
+        await noBlips(b);
         await shot(b, 'safe-ring');
         return `60 s with lower Scrapers carried near (${near} times) and SCRAPERS_LOOK_S=${LOOK_S}: no hunt event. Hearthmere, the safe town, is outside their zones`;
       },
@@ -737,8 +902,10 @@ export default {
         await shot(a, 'first-look-done');
         await story.talk('orla_umber', 'scrapers_outlines');
         await untilTrue('the daily taken', () => quest(a, 'scrapers_outlines'), { timeoutMs: 8000 });
+        // The engine takes the five scraps as the objective completes: the quest's readiness is what to watch.
+        const ready = async () => (await quest(a, 'scrapers_outlines'))?.ready === true;
         let kills = 0;
-        while ((await scraps(a)) < 5 && kills < 6) {
+        while (!(await ready()) && kills < 5) {
           await quietGround(a);
           const row = playing().sort((x, y) => x.level - y.level)[0];
           if (!row) break;
@@ -750,28 +917,21 @@ export default {
           await story.pickUp();
           kills++;
         }
-        let have = await scraps(a);
-        let helped = '';
-        if (have < 5) {
-          helped = ` (${5 - have} given by the kit after ${kills} kills)`;
+        let how = `ready after ${kills} more kills, by their drops`;
+        if (!(await ready())) {
+          const have = await scraps(a);
           await c.debug.op(a.id, 'giveMaterial', { material: 'outline_scrap', count: 5 - have });
+          await untilTrue('the daily ready', ready, { timeoutMs: 10_000 });
+          await untilTrue('the five scraps taken', async () => (await scraps(a)) === 0, { timeoutMs: 8000 });
+          how = `${have} scraps after ${kills} more kills, the other ${5 - have} given by the kit: ready, and all five taken at once`;
         }
-        await untilTrue('the daily ready', async () => (await quest(a, 'scrapers_outlines'))?.ready, {
-          timeoutMs: 10_000,
-        });
-        have = await scraps(a);
+        const left = await scraps(a);
+        const ink = await material(a, 'inkstone');
         await c.debug.op(a.id, 'god', { on: true });
         await story.talk('orla_umber');
         await a.waitFor("!s.quests.active.some((q) => q.key === 'scrapers_outlines')", 10_000);
-        const after = await untilTrue(
-          'the scraps taken',
-          async () => {
-            const n = await scraps(a);
-            return n <= have - 5 ? n : null;
-          },
-          { timeoutMs: 8000 },
-        ).catch(() => scraps(a));
-        c.assert(after === have - 5, `the turn-in took ${have - after} scraps, not 5`);
+        await untilTrue('two inkstones', async () => (await material(a, 'inkstone')) === ink + 2, { timeoutMs: 8000 });
+        c.assert((await scraps(a)) === left, 'the turn-in took scraps again');
         await sleep(1000);
         const open = (await a.snap()).quests.open;
         c.assert(!open.includes('scrapers_outlines'), 'the daily is offered again on the same day');
@@ -784,33 +944,125 @@ export default {
         await a.page.locator('[data-testid=panel-journal] [data-quest=scrapers_outlines]').waitFor({ timeout: 5000 });
         await shot(a, 'daily-again');
         await a.page.keyboard.press('j');
-        return `first look turned in; the daily taken, ${kills} more Scrapers killed, 5 scraps${helped} handed in; not offered the same day; offered and taken again after a warp of one day`;
+        return `first look turned in; the daily taken, ${how}; turned in for 2 inkstones; not offered the same day; offered and taken again after a warp of one day`;
       },
     );
 
-    await c.step('8. Vietnamese on a phone: the warning, and a Scraper’s name', async ({ shot }) => {
-      c.assert(b, 'step 6 made no phone hero');
-      await quietGround(b);
+    /** Closes the first-steps card, which lies over the figures near the hero. */
+    const closeFirstSteps = async (p) => {
+      const ok = p.page.locator('button', { hasText: /^(Got it|Đã hiểu)$/ }).first();
+      if (!(await ok.isVisible())) return;
+      if (p.screen?.touch) await ok.tap();
+      else await ok.click();
+    };
+
+    /** A hunt of the Vietnamese hero `p`, with its pictures: the warning, then the hunter's name close by. */
+    const huntedInVietnamese = async (p, shot, label) => {
+      await closeFirstSteps(p);
+      // The lower ones far off, so nobody warns it while quiet ground is looked for: the picture needs a fresh toast.
+      const here = await p.probe();
+      for (const r of playing().filter((x) => x.level < HERO_LEVEL)) await place(c, r.id, here.x - 260, here.z - 120);
+      // In the safe ring still: nobody can have warned it yet.
+      const from = await listen(p);
+      await quietGround(p);
       await untilTrue('a Scraper under level 14 playing', async () => playing().some((r) => r.level < HERO_LEVEL), {
         timeoutMs: 120_000,
         everyMs: 3000,
       });
-      const { row } = await awaitWarning(b, HERO_LEVEL);
-      const onPage = await warning(b, row, 'vi');
-      await shot(b, 'warning-vi');
-      await c.debug.op(b.id, 'god', { on: true });
-      await bring(b, row, [2, 1]).catch(() => {});
-      await sleep(800);
-      await shot(b, 'name-vi');
-      const f = await frame(b, await bring(b, row, [2, 1]));
-      await shot(b, 'target-vi');
-      if (!WEB)
-        c.gap(
-          'The violet name and the faction’s label',
-          'the web client is not merged: the pictures show a plain player’s plate',
-        );
-      return `${row.name} (${row.cls} ${row.level}) warned ${b.character.name}; ${onPage}; target frame "${f.name}" level ${f.level}`;
+      const { before, row } = await awaitWarning(p, HERO_LEVEL, from);
+      const onPage = await warning(p, row);
+      await shot(p, `warning-${label}`);
+      const up = await p.page
+        .locator('#toast.show')
+        .filter({ hasText: uiText('vi', 'scraper.warn.title') })
+        .count();
+      c.assert(up === 1, 'the warning toast is not up in the picture');
+      const mapped = await blipOn(p, row);
+      await heard('FIGHT', before, p, HUNT.fight, row.name, 15_000);
+      await c.debug.op(p.id, 'god', { on: true });
+      // Up the screen of the hero: clear of the HUD along the foot.
+      await bring(p, row, [1, -3]);
+      const strong = await plate(p, row, 'fight');
+      await shot(p, `name-${label}`);
+      return {
+        before,
+        row,
+        detail: `${row.name} (${row.cls}) warned ${p.character.name}; ${onPage}; ${mapped}; plate "${strong.tag}", "${strong.title}"`,
+      };
+    };
+
+    await c.step('8. Vietnamese on a phone: the warning, the blip and a Scraper’s name', async ({ shot }) => {
+      c.assert(b, 'step 6 made no phone hero');
+      return (await huntedInVietnamese(b, shot, 'vi-phone')).detail;
     });
+
+    await c.step(
+      '9. Vietnamese on a desktop with the taunts hidden: their lines go, the warning stays',
+      async ({ shot }) => {
+        const d = await c.newPlayer({ name: 'Cuc', locale: 'vi' });
+        await c.debug.op(d.id, 'setLevel', { level: HERO_LEVEL });
+        await c.debug.op(d.id, 'zone', { zx: ZONE.zx, zz: ZONE.zz });
+        await d.waitFor(`s.zone.key === '${ZONE.key}' && s.probe && s.probe.tick > 0`, 60_000);
+        await d.skipCutscene(3000);
+        await c.debug.op(d.id, 'teleportArea', { area: 'larkmeadow_waystone' });
+        await sleep(1500);
+        const setTaunts = async (hidden) => {
+          await d.openPanel('settings');
+          const chip = d.page.locator(`[data-testid=scraper-taunts-${hidden ? 'on' : 'off'}]`);
+          await chip.click({ timeout: 8000 });
+          await chip.scrollIntoViewIfNeeded();
+          if (hidden) await shot(d, 'setting-vi');
+          await d.openPanel(false);
+        };
+        await setTaunts(true);
+        /** The lines Scrapers said, by the service's log, after its first `from`. */
+        const said = (from = 0) =>
+          lines()
+            .map((l) => /scraper: said scraper=(.+?) kind=(\w+) line="(.*)"/.exec(l))
+            .filter(Boolean)
+            .slice(from)
+            .map((m) => ({ name: m[1], kind: m[2], line: m[3] }));
+        const saidBefore = said().length;
+        /** Of the Scrapers' lines said since, those the page shows, in the chat or anywhere (a bubble). */
+        const shownOf = async (list) => {
+          const chat = await stores(d, (s) => s.social.chat.value.filter((l) => l.channel === 0).map((l) => l.name));
+          const text = await d.page.evaluate(() => globalThis.document.body.innerText);
+          const names = new Set(list.map((x) => x.name));
+          return [...chat.filter((n) => names.has(n)), ...list.filter((x) => text.includes(x.line)).map((x) => x.line)];
+        };
+        const hunted = await huntedInVietnamese(d, shot, 'vi-desktop');
+        const t0 = Date.now();
+        while (Date.now() - t0 < 20_000) {
+          const seenNow = await shownOf(said(saidBefore));
+          c.assert(seenNow.length === 0, `a hidden taunt is on the page: ${seenNow.join(' | ')}`);
+          await bring(d, hunted.row, [3, 1]).catch(() => {});
+          await sleep(700);
+        }
+        const hidden = said(saidBefore).filter((x) => x.name === hunted.row.name);
+        c.assert(hidden.length > 0, `${hunted.row.name} said nothing, so nothing was hidden`);
+        await shot(d, 'taunts-hidden');
+        await setTaunts(false);
+        const from = said().length;
+        const back = await untilTrue(
+          'a Scraper line on the page again',
+          async () => {
+            for (const [i, r] of playing().entries()) {
+              const m = await seen(d, r);
+              if (!m || dist(m, await d.probe()) > 8) await bring(d, r, [3 + i, 2]).catch(() => {});
+            }
+            const names = new Set(said(from).map((x) => x.name));
+            return stores(
+              d,
+              (s, list) => s.social.chat.value.find((l) => l.channel === 0 && list.includes(l.name))?.text ?? null,
+              [...names],
+            );
+          },
+          { timeoutMs: 120_000, everyMs: 3000 },
+        );
+        await shot(d, 'taunts-shown');
+        return `${hunted.detail}; with the setting on, ${hidden.length} line(s) of the hunter in the log ("${hidden[0].line}") and none on the page, the warning shown; off again, "${back}" is in the chat`;
+      },
+    );
 
     await c.stack.stopService(service);
   },
