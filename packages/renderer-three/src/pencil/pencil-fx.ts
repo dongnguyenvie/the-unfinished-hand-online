@@ -7,6 +7,7 @@ import { BRANCH_FX } from './branch-glyphs';
 import { EMBER_FX } from './ember-glyphs';
 import { GLOSS_FX } from './gloss-glyphs';
 import { TAMER_FX } from './tamer-glyphs';
+import { STRIDER_FX } from './strider-glyphs';
 import { HORNED_WARDEN_FX } from './horned-warden-fx';
 import { BEAM_FX } from './drop-beams';
 import { TETHER_FX } from './tether-lines';
@@ -88,6 +89,7 @@ export type FxType =
   | (typeof BRANCH_FX)[number]
   | (typeof EMBER_FX)[number]
   | (typeof GLOSS_FX)[number]
+  | (typeof STRIDER_FX)[number]
   | (typeof TAMER_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
@@ -127,6 +129,7 @@ const FX_IDS: readonly FxType[] = [
   ...EMBER_FX,
   ...GLOSS_FX,
   ...TAMER_FX,
+  ...STRIDER_FX,
 ];
 
 export interface FxOpts {

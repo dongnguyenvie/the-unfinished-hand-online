@@ -871,6 +871,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'zone.float.collected': 'Thu nợ {n}',
   'zone.float.tandem': 'Hợp Kích!',
   'zone.debt.onYou': 'Nợ bạn đang mang',
+  'zone.dose.onYou': 'Liều Độc đang chờ trên bạn',
   'zone.ember.element.1': 'Lửa',
   'zone.ember.element.2': 'Băng',
   'zone.ember.element.3': 'Sét',

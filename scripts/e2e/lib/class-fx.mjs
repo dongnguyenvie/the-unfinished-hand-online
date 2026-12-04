@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { spawn } from './audio.mjs';
+import { seeOther, stores } from './page.mjs';
 import { ROOT, sleep } from './stack.mjs';
 
 const PHONE = process.env.E2E_PHONE === '1';
@@ -94,6 +95,19 @@ export function classFx({ cls, title, requires, filler, steps }) {
           await c.debug.op(who.id, 'clearCooldowns');
         },
         ready: (who = k.p) => c.debug.op(who.id, 'clearCooldowns'),
+        /** `k.p` and `q` side by side on the start ground, in a duel with each other: the foe's row each of them sees. */
+        async duel(q) {
+          await c.debug.op(k.p.id, 'teleport', GROUND);
+          await c.debug.op(q.id, 'teleport', { x: GROUND.x + 2, z: GROUND.z });
+          await sleep(1200);
+          const them = await seeOther(k.p, q.character.name);
+          await k.p.send({ kind: 'pvp', op: 1, a: them.slot });
+          await q.waitFor('s.social.duelOffer', 15_000);
+          await stores(q, (d) => d.social.answerDuel(true));
+          await Promise.all([k.p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
+          [at.x, at.z] = [GROUND.x, GROUND.z];
+          return { them, me: await seeOther(q, k.p.character.name) };
+        },
         cast: (slot, who = k.p) => who.cast(slot),
         async home() {
           await c.debug.op(k.p.id, 'teleport', at);
