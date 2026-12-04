@@ -17,6 +17,20 @@ Rules: mmo.md §12.8.
   finished. They are listed once met.
 - `CONTENT_FORMAT_VERSION` 54 (`content/achievements.json`); the zone wire fingerprint moved.
 
+## Act II part 4 main quests: m4_06 to m4_10 (2026-12-05)
+
+Appended the last five new Term 4 quests (`m4_06_brinewick` to `m4_10_sir_brannoc`, levels 22–24) to `content/quests/main_act2.json`; the story then leads to the existing capstone `m4_11_odette_on_the_step`, whose requirements are unchanged. Per quest notes: `docs/story/quests/main-act-2.md`.
+
+- **Missing mechanics:** the `craft` objective is declared but never fired (`Ev::Crafted` has no sender), so m4.09 teaches re-inking and inlays through talks and cues; making it fire is engine work for another task. No story instance, tide clock or Brinewick Deep dungeon exists: Brinewick and the Deep are story areas in `tidestones`. Sir Brannoc is a normal-rank monster, so no random elite affix can lock a solo hero out.
+- **Pacing:** no level gate in m4.06–m4.10. `xp_pct` is raised over the script (0.5, 0.3, 0.5, 0.3, 0.6) so that a hero who only does the story from the bottom of level 17 reaches the capstone's level 24 gate with ~29 minutes of hunting left (`pace.rs`, `term_fours_level_gates`; the other gate, level 20, leaves ~15). Quests are one-time with no upper level, so a returner at 30 or 60 plays them (`story_act2_part4.rs`). `CONTENT_FORMAT_VERSION` unchanged.
+
+## Act II part 3 main quests: m4_01 to m4_05 (2026-12-05)
+
+Appended the first five Term 4 quests (`m4_01_field_trial`, `m4_02_sallow_ferry`, `m4_03_grandmother_blot`, `m4_04_the_withy_fens`, `m4_05_ghost_roads`, levels 17–20) to `content/quests/main_act2.json`, chained after `m3_10_aldos_road`.
+
+- **Reused systems & distinct beats:** `m4_01` uses `mode: any` across Gall/Plumb/Whiting so every Studio (and unaligned heroes) gets its brief; `m4_02` pairs `Kill shellsnap ×10` with `Interact lever ×3` on the eel weirs; `m4_03` reuses the `blot_grandmother` archetype for a soloable `grandmother_blot_story` without altering the world boss `grandmother_blot`; `m4_04` reuses `wall_withy_fens` with `mode: any` (`KillPlayer enemy_house ×1` or `Kill inkbound ×12`) so Peace and PvP players alike finish cleanly; `m4_05_ghost_roads` (distinct from side quest `ghost_roads`) is given by area at the head of `strand_aldos_road` (m4_04 ends by walking there) and uses a 14-minute `timer_s: 840` race without a real-clock tide lock. New story areas stand clear of the training spots' packs.
+- **Pacing:** Only one level gate (`level_ge(20)` on `m4_04`, where PK modes unlock); with doubled ≤20 quest XP (`0.10 + 0.25 + 0.35` = `1.40 L` plus kills), a hero who starts `m4_01` at the bottom of level 17 has ~15 minutes of hunting left at that gate (`pace.rs`, `term_fours_level_gates`). Works at level 30/60 as well. `CONTENT_FORMAT_VERSION` unchanged.
+
 ## Season ladder item rewards are delivered by mail (2026-12-05)
 
 Season 1 (`content/seasons.json`) awards `quillwing` (a unique mount) alongside the `ember_racer` title to the top 10

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "saul_ferryman",
+    "role": "quest_giver",
+    "area": "shallows_sallow_ferry",
+    "dialogue": "saul_ferryman",
+    "look": "pell"
+  },
+  {
+    "id": "hask_fens",
+    "role": "quest_giver",
+    "area": "withy_fens_edge",
+    "dialogue": "hask_fens",
+    "look": "tamsin"
+  }
+]

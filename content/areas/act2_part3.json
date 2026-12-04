@@ -1,0 +1,97 @@
+[
+  {
+    "id": "shallows_waystone",
+    "zone": "shallows",
+    "kind": "waystone",
+    "shape": {
+      "site": {
+        "kind": "waystone",
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "shallows_sallow_ferry",
+    "zone": "shallows",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": -96,
+        "z": 1120,
+        "r": 14
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "shallows_weirs",
+    "zone": "shallows",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 64,
+        "z": 832,
+        "r": 18
+      }
+    }
+  },
+  {
+    "id": "shallows_deep_reeds",
+    "zone": "shallows",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -224,
+        "z": 1088,
+        "r": 18
+      }
+    }
+  },
+  {
+    "id": "withy_fens_edge",
+    "zone": "withy_fens",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -640,
+        "z": 1088,
+        "r": 16
+      }
+    }
+  },
+  {
+    "id": "strand_waystone",
+    "zone": "strand",
+    "kind": "waystone",
+    "shape": {
+      "site": {
+        "kind": "waystone",
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "strand_aldos_road_mid",
+    "zone": "strand",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1090,
+        "z": -50,
+        "r": 16
+      }
+    }
+  },
+  {
+    "id": "strand_aldos_road_end",
+    "zone": "strand",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -1158,
+        "z": -104,
+        "r": 16
+      }
+    }
+  }
+]

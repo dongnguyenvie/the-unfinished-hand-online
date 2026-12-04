@@ -1,0 +1,166 @@
+[
+  {
+    "id": "linnet_tidepool",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m4_07_linnets_lines",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "knows_isel"
+            }
+          ]
+        },
+        "node": "arm"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m4_07_linnets_lines",
+            "state": "active"
+          }
+        },
+        "node": "start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "start",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.m407_start",
+        "choices": [
+          {
+            "text": "dlg.linnet_tidepool.m407_start_c1",
+            "goto": {
+              "node": "show"
+            }
+          },
+          {
+            "text": "dlg.linnet_tidepool.m407_start_c2",
+            "goto": {
+              "node": "know"
+            }
+          }
+        ]
+      },
+      {
+        "id": "know",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.m407_know",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "show"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.m407_show",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "arm",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.m407_arm",
+        "choices": [
+          {
+            "text": "dlg.linnet_tidepool.m407_arm_c1",
+            "goto": {
+              "node": "choose"
+            },
+            "actions": [
+              {
+                "set_flag": "linnet_trust_2"
+              }
+            ]
+          },
+          {
+            "text": "dlg.linnet_tidepool.m407_arm_c2",
+            "goto": {
+              "node": "happy"
+            },
+            "actions": [
+              {
+                "set_flag": "linnet_trust_2"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "choose",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.m407_choose",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end",
+            "actions": [
+              {
+                "signal": "m4_07_linnets_lines"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "happy",
+        "speaker": {
+          "npc": "linnet_tidepool"
+        },
+        "text": "dlg.linnet_tidepool.m407_happy",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end",
+            "actions": [
+              {
+                "signal": "m4_07_linnets_lines"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,61 @@
+[
+  {
+    "id": "sir_brannoc_story",
+    "archetype": "plumb_knight",
+    "scale": 1.75,
+    "radius": 0.85,
+    "height": 2.7,
+    "hp": 460,
+    "atk": 8,
+    "speed": 1.8,
+    "range": 2.2,
+    "attack_time": 1.1,
+    "cooldown": 2.6,
+    "aggro": 12,
+    "xp": 300,
+    "stride": 4.0,
+    "glow": true,
+    "special": {
+      "kind": "guard",
+      "every": 7,
+      "min": 0,
+      "max": 2.8,
+      "windup": 0.6,
+      "mult": 1.2,
+      "params": {
+        "below": 1.0,
+        "hold": 2.0,
+        "r": 2.6
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.66,
+        "hazard_r": 3.5,
+        "hazard_s": 6.0,
+        "hazard_element": "frost"
+      },
+      {
+        "hp_pct": 0.33,
+        "speed_mul": 1.35,
+        "atk_mul": 1.2
+      }
+    ],
+    "colors": [
+      [96, 120, 128],
+      [58, 66, 78],
+      [176, 140, 96]
+    ],
+    "gold": [80, 150],
+    "mats": [
+      {
+        "material": "inkstone",
+        "chance": 1,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 1,
+    "resist": [["frost", 0.4]],
+    "tags": ["inkbound"]
+  }
+]

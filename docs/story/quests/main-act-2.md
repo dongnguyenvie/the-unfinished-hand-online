@@ -431,6 +431,8 @@ d.m4.01.chalk (Master Whiting, in the Slate Yard)
                      a nice copy of it, and before Gall has buried it in a ledger.
 ```
 
+**As built (`content/quests/main_act2.json`):** `m4_01_field_trial` is `auto` on `m3_10_aldos_road` done with one `mode: any` stage (`Talk gall` / `Talk plumb` / `Talk whiting`) so every Studio (and characters without a house yet) gets their brief without being blocked; reward `xp_pct: 0.1` and 80 gold.
+
 ### m4.02 The Ferryman Won't Go West
 
 Reedmarsh: reed beds, eel weirs, a ferry town on stilts. The ferryman, Old Saul, will not go west at low tide "not
@@ -453,6 +455,8 @@ door, leave the cup, / Aldo's never coming up."_
   rewards: { xp: 0.20L, glint: 120 }
   dialogue: d.m4.02
 ```
+
+**As built (`content/quests/main_act2.json`):** `giver` is `auto` on `m4_01_field_trial` done so players get a map pin into `shallows`; `unlock_waystone(shallows_waystone)` runs after talking to Old Saul; stage `weirs` uses `Kill shellsnap ×10` and `Interact lever ×3` at `shallows_weirs` (setting `saul_weirs_done`); reward `xp_pct: 0.25`, 120 gold, `snap_claw ×3`.
 
 ### m4.03 The Lullaby in the Reeds
 
@@ -484,6 +488,8 @@ d.m4.03.let (only if the player waited: f.let_blot_finish)
   BLOT       — and you'll be asleep before it gets up again. (The hum ends on its own, on a proper last note.)
   BLOT       (one voice) There. Thank you, love. Nobody lets me get to the end. (She settles lower.) Go on, then.
 ```
+
+**As built (`content/quests/main_act2.json`):** `grandmother_blot_story` (`content/monsters/act2_part3.json`, reusing the `blot_grandmother` archetype with solo-story stats while keeping world boss `grandmother_blot` untouched; spawned at normal rank with a big life pool, because a `boss` rank rolls random elite affixes and a Vampiric one cannot be out-damaged by a solo hero with poor gear) spawns personally at `shallows_deep_reeds`; reaching the reeds plays `cue.grandmother_lullaby` and defeating her plays `cue.grandmother_settles` and sets `let_blot_finish` (the 20 s no-damage boss script tracker does not exist); reward `xp_pct: 0.35`, 150 gold, rolled rare.
 
 ### m4.04 Studio Colours
 
@@ -521,6 +527,8 @@ d.m4.04 (Proctor Hask, at the Fens' edge, to every Studio's students at once; on
   fair    HASK       Then it's a disagreement. Disagreements are allowed. Murder isn't. That's the whole rulebook.
 ```
 
+**As built (`content/quests/main_act2.json`):** `giver` is `auto` on `m4_03_grandmother_blot` done and `level_ge(20)`; Proctor Hask (`hask_fens`) stands at `withy_fens_edge` and `hint_pk_modes` plays after the talk; the Studio master as giver and the studio flag are dropped; the PK mode names are the game's (Training, House, Massacre); a last stage `road` walks the player to `strand_aldos_road`, where m4.05 begins; stage `colours` reuses `wall_withy_fens` with `mode: any` (`KillPlayer enemy_house ×1` or `Kill tag: inkbound ×12`); reward `xp_pct: 0.25`, 120 gold, `faction_rep: 100`.
+
 ### m4.05 Ghost Roads
 
 The player follows Aldo's road out across the Strand at low tide. Ghost-lines show a road under the water: footprints,
@@ -547,6 +555,8 @@ the quest's `requires`; the stage is a `Reach` race against the tide (`timer_s`)
 `tide_low_1` and `tide_low_2` are named hour ranges in `content/world_clock.json` (proposal: named ranges, so tide
 times are content). A failure (the tide comes in) teleports the player to the dunes, damp; the quest is offered again
 at the next low tide. Striders see one more set of footprints ([class-threads.md](class-threads.md#strider)).
+
+**As built (`content/quests/main_act2.json`):** Id is `m4_05_ghost_roads` (distinct from existing Larkmeadow side quest `ghost_roads`); `giver` is `area(strand_aldos_road)` (so the 840 s clock starts on the road, not zones away; a quest the tide fails is given again at the head of the road, with no teleport) without a `world_hour_in` tide lock so players never stall waiting for a clock window; keeps `timer_s: 840` across the script’s two `Reach` checkpoints (`strand_aldos_road_mid`, `strand_aldos_road_end`); `Discover site.ghost_footprint ×5` is replaced by `Interact dig ×3` at `strand_aldos_road_end` (`cue.footprints_into_sea`, `walked_aldos_road`, `unlock_waystone(strand_waystone)`); reward `xp_pct: 0.3`, 140 gold, `inkstone ×2`.
 
 ### m4.06 Brinewick
 
@@ -586,6 +596,8 @@ The second-draft students read it as proof. It is a true picture of a lie: the p
 a stone and assumed. The hand on the wall is drawn too large and too clean to be the scribbled hand that really held
 it (a visible clue on second viewing: the stone is held by fingers that are drawn **by someone else**, a little
 smudged, as if added later; the scratch is Ysolde's people's, after the fact).
+
+**As built (`content/quests/main_act2.json`):** `m4_06_brinewick` is `auto` on `m4_05_ghost_roads` done with no level gate and no `world_hour_in` tide lock; the story instance and its teleport do not exist, so Brinewick is a set of story areas in `tidestones` (party quest, 1–5); a first stage `surface` walks to the square, plays `cue.brinewick_rises` and unlocks `tidestones_waystone`; each wall is its own stage (`Interact painting`) with its own cue, the last setting `read_brinewick_walls` and giving the `brinewick_rubbing`; the drowned are `Kill inkblot ×10` from a party spawn; reward `xp_pct: 0.5`, 160 gold, rolled rare.
 
 ### m4.07 Linnet's Lines
 
@@ -630,6 +642,8 @@ d.m4.07 (Linnet, kneeling by a tide-pool, looking at her reflection; under it, a
 Linnet is no longer frightened, the saga says; she is ashamed. Her chain continues in
 [npc-chains.md](npc-chains.md#linnet-and-isel).
 
+**As built (`content/quests/main_act2.json`):** `linnet_tidepool` is spawned personally (again on every stage, so a relog keeps her); the arm is warmed with `Interact lamp` (no skill alternative), which plays `cue.isel_name` and sets `knows_isel`; the last stage waits on a `signal` run by the last line of her answer (so the talk is not cut off by the quest ending), and either answer sets `linnet_trust_2`; reward `xp_pct: 0.3`, 60 gold.
+
 ### m4.08 Hold a Stone for One Tide
 
 The Tidestones are the first war site (a territory, the weekly Hanging from level 20, [pk-and-war.md](pk-and-war.md#2-the-hanging)).
@@ -656,6 +670,8 @@ d.m4.08.sepia    GALL     Seal it. Stand on it. If the tide comes over your knee
 d.m4.08.graphite PLUMB    Read it while you hold it! Both at once. You can do two things at once, can't you?
 d.m4.08.chalk    WHITING  Hold it till we've worked out how to break it open. There's ink in those stones. Good ink.
 ```
+
+**As built (`content/quests/main_act2.json`):** `giver` is `auto`; a stage `brief` takes any of the three Studio masters' lines (`mode: any`, as m4.01), since a Studio-master-by-faction giver does not exist; `hold` is `Defend` (four waves of Ink Blots) and `Survive 120` (not 600) at `tidestones_studio_stone`; there is no bonus for fighting rival students beyond the zone's own war rules; reward `xp_pct: 0.5`, 150 gold, `faction_rep: 150`.
 
 ### m4.09 Plus Seven Sulks
 
@@ -694,6 +710,8 @@ d.m4.09 (Tamsin, at the forge, to a sword on the anvil, then to you)
 The numbers are spec §13.6: success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 or above drops one level
 and never destroys (owner answer 9); a ward scroll (Fixative) stops the drop.
 
+**As built (`content/quests/main_act2.json`):** `m4_09_tamsins_lessons` is `auto` on `m4_06_brinewick` done with no level gate. The quest engine declares a `craft` objective but nothing ever sends it (`Ev::Crafted` has no sender), so no stage waits on a Re-ink or an Inlay: Tamsin, Vesper and Market Clerk Rowan are `Talk` stages whose lines are cues (they have no dialogue, so their counters open as before), Tamsin's stage hands over 10 soot, 20 scrap and a burin point to try it with, and the Exhibition is `Talk rowan` then `Interact board` on Market Row (no separate Gullhaven clerk). Tamsin's script claim that a failed re-ink up to +6 loses only soot is kept as "the makings". Reward `xp_pct: 0.3`, 100 gold, soot ×10, Fixative ×1 (gems cannot be a quest reward, so no Vermilion Grain).
+
 ### m4.10 The Door That Isn't There
 
 The Act II boss, in Brinewick Deep (22–27, [dungeons-and-raids.md](dungeons-and-raids.md#brinewick-deep)). Under
@@ -730,6 +748,8 @@ d.m4.10 (Sir Brannoc, in the water, at the end)
   warden  BRANNOC    (He looks at you a long time.) Hers. The oath is "I keep the door. Hers." They've shortened it.
                      They always shorten things. (He gives you his ward.)
 ```
+
+**As built (`content/quests/main_act2.json`):** `m4_10_sir_brannoc` is `auto` on m4.08 and m4.09 done with no level gate; the Brinewick Deep dungeon does not exist, so Sir Brannoc stands in the story area `brinewick_deep` (party quest). `sir_brannoc_story` reuses the `plumb_knight` archetype at normal rank (a `boss` rank rolls random elite affixes): he guards, the sea (frost hazard) comes in below 66 %, and below 33 % he fights fast; there is no guard bar and no shield break. A second stage spawns the kneeling knight and ends on the `signal` of his answer (the Warden's line shows to Wardens), sets `brannoc_asked` and points to Odette. The unique Door-Ward shield is a keepsake `brannocs_door_ward` beside a rolled rare; reward `xp_pct: 0.6`, 300 gold. `m4_11_odette_on_the_step` is unchanged (it asks for `first_term_done` and level 24; Odette gives it).
 
 ### m4.11 Odette on the Step
 

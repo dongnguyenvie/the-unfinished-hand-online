@@ -1,0 +1,121 @@
+[
+  {
+    "id": "brinewick_drowned",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 12
+      }
+    ],
+    "spread": 11
+  },
+  {
+    "id": "linnet_at_tidepool",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "linnet_tidepool"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "studio_stone_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 9
+  },
+  {
+    "id": "studio_stone_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 9
+  },
+  {
+    "id": "studio_stone_wave_3",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "studio_stone_wave_4",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 5
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "sir_brannoc_boss",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "sir_brannoc_story",
+            "rank": "normal",
+            "level": -2
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "sir_brannoc_kneeling",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "sir_brannoc"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  }
+]
