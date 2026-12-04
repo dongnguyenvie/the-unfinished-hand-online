@@ -195,9 +195,10 @@ services:
     # Longer than GAME_DRAIN_GRACE_S, so running matches can end before the kill.
     stop_grace_period: ${GAME_STOP_GRACE_PERIOD:-45s}
 
-  # Wanderers (issue 116): a few computer-played characters near the real players online, playing
-  # through the API and the game socket like any client. WANDERERS_ENABLED is the one switch; without
-  # WANDERERS_KEY (the API's too) the service idles. docs/deploy.md, "Wanderers".
+  # Wanderers (issue 116) and Scrapers (mmo.md §11.9): computer-played characters near the real
+  # players online, playing through the API and the game socket like any client. WANDERERS_ENABLED and
+  # SCRAPERS_ENABLED switch the two casts; without WANDERERS_KEY (the API's too) the service idles. One
+  # process per cast. docs/deploy.md, "Wanderers" and "Scrapers".
   wanderers:
     image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/brushwild-online-game:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -221,6 +222,10 @@ services:
       WANDERERS_EN_PCT: ${WANDERERS_EN_PCT:-10}
       WANDERERS_CONTENT_PATH: /usr/local/share/game/content.bin
       WANDERERS_POOL_PATH: /usr/local/share/game/wanderers.json
+      SCRAPERS_ENABLED: ${SCRAPERS_ENABLED:-true}
+      SCRAPERS_MAX: ${SCRAPERS_MAX:-12}
+      SCRAPERS_PER_ZONE: ${SCRAPERS_PER_ZONE:-4}
+      SCRAPERS_POOL_PATH: /usr/local/share/game/scrapers.json
     depends_on:
       api:
         condition: service_started

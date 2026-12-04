@@ -1,12 +1,13 @@
-//! The director: every `WANDERERS_POLL_S` it asks the API where the real players are, and keeps
-//! `WANDERERS_PER_ZONE_MIN` to `WANDERERS_PER_ZONE` wanderers in each zone that has one (at most `WANDERERS_MAX` in all).
-//! A zone left without players keeps its wanderers for [`LINGER_US`], then they log off; with
-//! nobody online, nobody plays. Each wanderer is one task ([`crate::bot::run`]) on one account
-//! slot; between two sessions a slot rests, so the same faces come and go. A zone gets the free
-//! slot whose character is closest to the level wanted there ([`crate::levels`]).
+//! The director, one for each cast ([`crate::cast`]): every `WANDERERS_POLL_S` it asks the API
+//! where the real players are, and keeps the cast's minimum to its most in each of its zones that
+//! has one (at most its maximum in all). A zone left without players keeps its characters for
+//! [`LINGER_US`], then they log off; with nobody online, nobody plays. Each one is one task
+//! ([`crate::bot::run`]) on one account slot; between two sessions a slot rests, so the same faces
+//! come and go. A zone gets the free slot whose character is closest to the level wanted there
+//! ([`crate::levels`]).
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use rb_sim_netcode::zone::{TerrainKey, zone_terrain};
 use rb_sim_world::zone::terrain::path::{PATH_REACHED, PathFinder};
@@ -16,9 +17,10 @@ use tokio::task::JoinHandle;
 use tokio::time::{Duration, Instant};
 
 use crate::api::{Api, Player};
+use crate::cast::Cast;
 use crate::config::Config;
-use crate::levels::{self, Roster};
-use crate::pool::{Lang, Pool};
+use crate::levels::{self, leans_below};
+use crate::pool::Lang;
 use crate::rng::Rng;
 
 /// A zone whose last player left keeps its wanderers this long (a player who only changed zone
@@ -36,96 +38,39 @@ const SLOT_REST_DIV: u64 = 7;
 /// But at least this long.
 const SLOT_REST_MIN_US: u64 = 10_000_000;
 
-/// Shared by the director and every wanderer.
+/// Shared by every cast: its director and its characters.
 pub struct Shared {
     pub cfg: Config,
     pub api: Api,
-    pub pool: Pool,
     pub content_hash: u64,
     /// The hunting grounds of the content (`spots`).
     pub grounds: Vec<crate::bot::Ground>,
     epoch: Instant,
-    /// Per zone key: when the next unprompted line may be said there (µs).
-    chat: Mutex<BTreeMap<String, u64>>,
     /// The access token of each slot's account.
     tokens: Mutex<BTreeMap<u16, String>>,
     /// One terrain per zone for every wanderer (`ZoneClient::preload_terrain`).
     terrains: Mutex<Vec<((i32, TerrainKey), ZoneTerrain)>>,
     /// One A* finder for every wanderer: its tables are the size of a zone's grid.
     paths: Mutex<PathFinder>,
-    /// The character each slot plays and the names that rest (`levels`).
-    roster: Mutex<Roster>,
-    /// Per slot: the realm and centre of the hunting ground it walks to.
-    grounds_held: Mutex<BTreeMap<u16, GroundAt>>,
 }
 
 impl Shared {
-    pub fn new(
-        cfg: Config,
-        api: Api,
-        pool: Pool,
-        content_hash: u64,
-        grounds: Vec<crate::bot::Ground>,
-    ) -> Self {
+    pub fn new(cfg: Config, api: Api, content_hash: u64, grounds: Vec<crate::bot::Ground>) -> Self {
         Self {
             cfg,
             api,
-            pool,
             content_hash,
             grounds,
             epoch: Instant::now(),
-            chat: Mutex::new(BTreeMap::new()),
             tokens: Mutex::new(BTreeMap::new()),
             terrains: Mutex::new(Vec::new()),
             paths: Mutex::new(PathFinder::new()),
-            roster: Mutex::new(Roster::default()),
-            grounds_held: Mutex::new(BTreeMap::new()),
         }
-    }
-
-    /// Slot `slot` hunts on the ground at `at` in `realm` from now on.
-    pub fn claim_ground(&self, slot: u16, realm: u16, at: (f32, f32)) {
-        let mut held = self.grounds_held.lock().unwrap_or_else(|e| e.into_inner());
-        held.insert(slot, (realm, at));
-    }
-
-    /// Slot `slot` logged off.
-    pub fn release_ground(&self, slot: u16) {
-        let mut held = self.grounds_held.lock().unwrap_or_else(|e| e.into_inner());
-        held.remove(&slot);
-    }
-
-    /// The grounds the other slots hunt on in `realm`.
-    pub fn grounds_taken(&self, slot: u16, realm: u16) -> Vec<(f32, f32)> {
-        let held = self.grounds_held.lock().unwrap_or_else(|e| e.into_inner());
-        held.iter()
-            .filter(|(s, (r, _))| **s != slot && *r == realm)
-            .map(|(_, (_, at))| *at)
-            .collect()
-    }
-
-    /// The slots' characters and the retired names.
-    pub fn roster(&self) -> MutexGuard<'_, Roster> {
-        self.roster.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The service's clock (µs since it started).
     pub fn now_us(&self) -> u64 {
         self.epoch.elapsed().as_micros() as u64
-    }
-
-    /// True when zone `zone` may hear an unprompted line now: then the next one waits
-    /// `WANDERERS_CHAT_EVERY_S` × 0.5..1.5 (`unit` in `0..1`). Every wanderer of the zone shares it.
-    pub fn chat_turn(&self, zone: &str, now: u64, unit: f32) -> bool {
-        let every = self.cfg.chat_every_s.saturating_mul(1_000_000);
-        let mut held = self.chat.lock().unwrap_or_else(|e| e.into_inner());
-        let next = held.get(zone).copied().unwrap_or(0);
-        if now < next {
-            return false;
-        }
-        let wait = (every as f64 * (0.5 + f64::from(unit))) as u64;
-        held.insert(zone.to_owned(), now + wait);
-        true
     }
 
     pub fn token(&self, slot: u16) -> Option<String> {
@@ -183,9 +128,6 @@ impl Shared {
     }
 }
 
-/// The realm and centre of a hunting ground.
-type GroundAt = (u16, (f32, f32));
-
 /// Where a wanderer goes and at what level (one real player's zone, level and place).
 #[derive(Clone, Debug)]
 pub struct Target {
@@ -217,12 +159,13 @@ struct ZoneWant {
     players: Vec<Player>,
 }
 
-/// Runs until `shutdown` turns true, then asks every wanderer to log off and waits for them.
-pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
-    let mut rng = Rng::new(sh.now_us() ^ 0x5741_4E44);
-    let mut slots: Vec<Slot> = (0..sh.cfg.max)
+/// Runs `cast` until `shutdown` turns true, then asks everyone of it to log off and waits.
+pub async fn run(sh: Arc<Shared>, cast: Arc<Cast>, mut shutdown: watch::Receiver<bool>) {
+    let mut rng = Rng::new(sh.now_us() ^ 0x5741_4E44 ^ u64::from(cast.first_slot) << 40);
+    let mut slots: Vec<Slot> = cast
+        .slots()
         .map(|i| Slot {
-            index: i as u16,
+            index: i,
             lang: if Rng::new(u64::from(i) + 7).below(100) < u64::from(sh.cfg.en_pct) {
                 Lang::En
             } else {
@@ -253,7 +196,7 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                     z.players.clear();
                 }
                 for p in players {
-                    if !p.zone_key.starts_with("ow:") {
+                    if !cast.plays_in(&p.zone_key) {
                         continue;
                     }
                     let z = zones
@@ -272,7 +215,7 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 failures += 1;
                 // The API is away: what is playing goes on; the zones age out as usual.
                 if failures == 1 || failures.is_multiple_of(30) {
-                    tracing::warn!(error = %e, "wanderers: demand");
+                    tracing::warn!(error = %e, "{}s: demand", cast.name);
                 }
             }
         }
@@ -286,7 +229,7 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
             }
         }
         let playing = slots.iter().filter(|s| s.play.is_some()).count() as u32;
-        let mut room = sh.cfg.max.saturating_sub(playing);
+        let mut room = cast.max.saturating_sub(playing);
         let keys: Vec<(u16, String)> = zones.keys().cloned().collect();
         for key in keys {
             if room == 0 {
@@ -302,7 +245,12 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 .iter()
                 .filter(|s| s.play.as_ref().is_some_and(|p| p.zone == key))
                 .count() as u32;
-            let (lo, hi) = (sh.cfg.per_zone_min, sh.cfg.per_zone);
+            let below = slots
+                .iter()
+                .filter(|s| s.play.as_ref().is_some_and(|p| p.zone == key))
+                .filter(|s| leans_below(s.index))
+                .count() as u32;
+            let (lo, hi) = (cast.per_zone_min, cast.per_zone);
             if here >= want(&key.1, now, lo, hi) {
                 continue;
             }
@@ -310,14 +258,16 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 .iter()
                 .filter(|s| s.play.is_none() && now >= s.rest_until_us)
                 .map(|s| s.index)
+                .filter(|s| cast.levels.fits_zone(*s, below, here))
                 .collect();
             if free.is_empty() {
-                break;
+                continue;
             }
             let p = &z.players[rng.below(z.players.len() as u64) as usize];
             // The free slot whose character is closest to the level this player asks for.
-            let Some(pick) = levels::pick_slot(&free, &sh.roster(), key.0, p.level, &mut rng)
-            else {
+            let picked =
+                levels::pick_slot(&free, cast.levels, &cast.roster(), key.0, p.level, &mut rng);
+            let Some(pick) = picked else {
                 break;
             };
             let target = Target {
@@ -327,11 +277,14 @@ pub async fn run(sh: Arc<Shared>, mut shutdown: watch::Receiver<bool>) {
                 near: (p.x, p.z),
             };
             z.next_us = now + rng.around(next_gap(here + 1, lo, hi));
-            let slot = &mut slots[usize::from(pick)];
+            let Some(slot) = slots.iter_mut().find(|s| s.index == pick) else {
+                break;
+            };
             let (stop, stop_rx) = watch::channel(false);
-            tracing::info!(slot = slot.index, zone = %key.1, realm = key.0, "wanderer: logs in");
+            tracing::info!(slot = slot.index, zone = %key.1, realm = key.0, "{}: logs in", cast.name);
             let task = tokio::spawn(crate::bot::run(
                 sh.clone(),
+                cast.clone(),
                 slot.index,
                 slot.lang,
                 target,

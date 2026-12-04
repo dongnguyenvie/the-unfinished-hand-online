@@ -44,6 +44,16 @@ pub struct Char {
     pub created_s: i64,
 }
 
+/// Where and as what a character enters next.
+#[derive(Clone, Copy, Debug)]
+pub struct Setup<'a> {
+    pub level: u16,
+    pub zone: &'a str,
+    pub at: (f32, f32),
+    /// Of the hostile faction (mmo.md §11.9).
+    pub scraper: bool,
+}
+
 /// A real player in the world now (`GET /internal/wanderers/demand`).
 #[derive(Clone, Debug)]
 pub struct Player {
@@ -201,19 +211,12 @@ impl Api {
         char_of(c).ok_or_else(|| missing("/v1/mmo/characters", "character"))
     }
 
-    pub async fn setup(
-        &self,
-        token: &str,
-        character: &str,
-        level: u16,
-        zone: &str,
-        at: (f32, f32),
-    ) -> Result<()> {
+    pub async fn setup(&self, token: &str, character: &str, setup: &Setup<'_>) -> Result<()> {
         self.call(
             reqwest::Method::POST,
             &format!("/v1/internal/wanderers/characters/{character}/setup"),
             Some(token),
-            Some(json!({ "level": level, "zone": zone, "x": at.0, "z": at.1 })),
+            Some(setup_body(setup)),
         )
         .await
         .map(|_| ())
@@ -266,6 +269,16 @@ impl Api {
             }
         }
     }
+}
+
+/// The setup body. `scraper` is sent only for a Scraper: a plain wanderer's body stays as it
+/// was.
+fn setup_body(s: &Setup<'_>) -> Value {
+    let mut body = json!({ "level": s.level, "zone": s.zone, "x": s.at.0, "z": s.at.1 });
+    if s.scraper {
+        body["scraper"] = Value::Bool(true);
+    }
+    body
 }
 
 fn char_of(c: &Value) -> Option<Char> {
@@ -339,6 +352,23 @@ mod tests {
         assert_eq!(&d[14..15], "4");
         assert_eq!(d, device_id(3));
         assert_ne!(d, device_id(4));
+    }
+
+    #[test]
+    fn only_a_scraper_says_so_in_its_setup() {
+        let plain = Setup {
+            level: 12,
+            zone: "ow:1:1",
+            at: (1000.0, 990.0),
+            scraper: false,
+        };
+        assert!(setup_body(&plain).get("scraper").is_none());
+        let scraper = Setup {
+            scraper: true,
+            ..plain
+        };
+        assert_eq!(setup_body(&scraper)["scraper"], json!(true));
+        assert_eq!(setup_body(&scraper)["level"], json!(12));
     }
 
     #[test]
