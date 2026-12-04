@@ -897,6 +897,9 @@ pub struct MeditationView {
     /// Seconds meditated today, and the day's cap.
     pub today_s: u32,
     pub cap_s: u32,
+    /// Not of meditation: the avatar is in combat ([`in_combat`]), which the client shows before
+    /// it asks for what combat refuses.
+    pub in_combat: bool,
 }
 
 /// The meditation state of avatar `slot`.
@@ -910,6 +913,7 @@ pub fn meditation(w: &ZoneWorld, slot: u16) -> MeditationView {
         sitting: w.progress.sit[a].is_some(),
         today_s: meditated_today(w, a),
         cap_s: w.db.progression.meditation.daily_cap_s,
+        in_combat: in_combat(w, a),
     }
 }
 

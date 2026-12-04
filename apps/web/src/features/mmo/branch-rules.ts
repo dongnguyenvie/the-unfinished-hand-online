@@ -112,6 +112,9 @@ export const asMain = (now: BranchChoice, row: number): BranchChoice => ({
 
 export const asSecond = (now: BranchChoice, row: number): BranchChoice => ({ main: now.main, second: row });
 
+/** The main branch alone: giving up the second one is a change like any other (the sage, the respec price). */
+export const dropSecond = (now: BranchChoice): BranchChoice => ({ main: now.main, second: -1 });
+
 /** Skills of the second branch on the bar. */
 export const lentOnBar = (tree: readonly Node[], bar: readonly number[], now: BranchChoice): number =>
   now.second < 0

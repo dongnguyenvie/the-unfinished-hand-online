@@ -80,6 +80,10 @@ pub mod meditation_flags {
     /// Not of meditation: the skills changed and the points came back for free
     /// (`ProgressState::tree_refunded`). A spare bit of this byte, so the layout is unchanged.
     pub const TREE_REFUNDED: u8 = 1 << 2;
+    /// Not of meditation either: the avatar dealt or took damage in the last few seconds
+    /// (`progression::in_combat`), so what needs peace (a branch choice, a loadout) is refused.
+    /// Another spare bit; the layout is unchanged.
+    pub const IN_COMBAT: u8 = 1 << 3;
 }
 
 /// A saved loadout as the client shows it.
@@ -390,6 +394,9 @@ impl GearProgress {
         }
         if state.is_some_and(|s| s.tree_refunded) {
             self.meditation |= meditation_flags::TREE_REFUNDED;
+        }
+        if m.in_combat {
+            self.meditation |= meditation_flags::IN_COMBAT;
         }
         if m.allowed {
             self.meditation |= meditation_flags::ALLOWED
@@ -786,5 +793,25 @@ mod tests {
         assert_eq!(view.progress.mastery_level, 6);
         assert_eq!(view.progress.ranks[63], 7);
         assert_eq!(view.progress, progress);
+    }
+
+    /// Combat is a flag of its own: shown with or without meditation, never as a meditation bit.
+    #[test]
+    fn combat_rides_on_a_spare_bit() {
+        let fight = |allowed| {
+            let m = MeditationView {
+                allowed,
+                in_combat: true,
+                ..MeditationView::default()
+            };
+            GearProgress::default().with(None, m).meditation
+        };
+        assert_eq!(fight(false), meditation_flags::IN_COMBAT);
+        assert_eq!(
+            fight(true),
+            meditation_flags::IN_COMBAT | meditation_flags::ALLOWED
+        );
+        let calm = GearProgress::default().with(None, MeditationView::default());
+        assert_eq!(calm.meditation, 0);
     }
 }

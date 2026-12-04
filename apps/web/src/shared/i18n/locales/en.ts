@@ -1541,9 +1541,12 @@ export const en = {
   'skills.branch.rule': 'As your main branch:',
   'skills.branch.pick.main': 'Choose as main',
   'skills.branch.pick.second': 'Choose as second',
+  'skills.branch.pick.drop': 'Give up the second',
   'skills.branch.atSage': 'A Sage can change this.',
   'skills.branch.confirm.main': 'Make {name} your main branch?',
   'skills.branch.confirm.second': 'Make {name} your second branch?',
+  'skills.branch.confirm.drop': 'Give up {name} as your second branch? Its skills leave the bar.',
+  'skills.branch.confirm.fight': 'Not while you are in a fight. Wait a few seconds.',
   'skills.branch.confirm.swap': 'Make {name} your main branch, and {other} your second?',
   'skills.branch.confirm.back': {
     one: '{count} skill point comes back from what closes.',
