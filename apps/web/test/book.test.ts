@@ -17,11 +17,14 @@ let W: Engine['ZONE_BOOK'];
 let WORDS: number;
 
 before(async () => {
+  // The language is read from the page's address.
+  Object.assign(globalThis, { location: new URL('http://localhost/play/?lang=en'), document: { documentElement: {} } });
   server = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false },
     appType: 'custom',
     logLevel: 'error',
+    optimizeDeps: { noDiscovery: true, include: [] },
   });
   book = (await server.ssrLoadModule('/src/features/mmo/book.ts')) as BookModule;
   ({ content } = (await server.ssrLoadModule('@repo/contract')) as Contract);
