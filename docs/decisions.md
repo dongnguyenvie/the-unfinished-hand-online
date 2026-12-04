@@ -1,5 +1,17 @@
 # Decisions
 
+## The guard is a second model, not a pose (issue 429, 2026-12-04)
+
+[performance](performance.md#shorter-cold-loading-on-windows-issue-429-2026-12-04).
+
+- **Baked, with the tool the creatures already have.** The guard changes the figure's shape (a shield up and larger, a
+  plate in front), and a model baked with it looks as the raymarched figure does, for 32 to 80 KB.
+- **No warming of the raymarched figure in the background.** On D3D11 its first draw compiles on the thread that paints
+  the page, whenever it happens, so there is no background for it.
+- **One program for models of one source, on D3D11 only,** where each program's first draw is a compile. Phones and the
+  Macs keep a program a model.
+- **A burrow is not baked:** the figures that burrow are not drawn as meshes.
+
 ## Windows makes no raymarched program where meshes replace it (issue 429, 2026-12-04)
 
 A cold first visit still held a loading screen of about 55 s, much of it first draws of raymarched figure programs

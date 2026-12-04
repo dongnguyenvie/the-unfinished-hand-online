@@ -2402,7 +2402,9 @@ that paper too, so no blank colour shows before or after it.
   replace** (issue 429): it is not linked, not in the warm-up and not drawn raymarched while its meshes come, but left
   out of the frame until they are on (under the loading screen; later, its mesh's first draw comes as soon as it is
   linked). It is made after all where the meshes are off (`?meshfigs=0`), fail or take over 30 s for their files, or hold
-  none of a state the figure shows. The lists are: heroes and townsfolk, the story's objects and marks, the six ambient monsters every
+  none of a state the figure shows. A raised guard is in the meshes of `mantlet`, `hush_poser` and `gall` (a second
+  model, `<id>-guard.glb`) and of `shellsnap` (which draws it no differently); a burrow is in none. Models whose programs
+  are the same source (the drop kinds, a figure's two looks) share one there. The lists are: heroes and townsfolk, the story's objects and marks, the six ambient monsters every
   overworld zone spawns, loot and arrows, then the zone's spots' monsters nearest its centre first and its events' world
   bosses (`ZONE_MONSTERS`, generated from the content), and a Tamer's companions. `gfx` waits for the start zone's set
   (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the

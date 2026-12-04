@@ -97,6 +97,50 @@ A traced cold visit of step 1 made raymarched programs for the story's objects a
 every other figure of the start zone was drawn by its meshes only. With `?meshfigs=0` every figure's program was made,
 as before.
 
+### Step 2: guard looks in the meshes, and shared mesh programs
+
+- **The guard.** Of the creatures drawn as meshes, `shellsnap`, `mantlet`, `hush_poser` and `gall` raise one.
+  `shellsnap`'s figure draws it no differently, so its mesh stands for it. The other three have a second model baked with
+  the guard up (`pnpm bake:creatures`): 40, 32 and 80 KB of `.glb`, 152 KB in all, with the posed error of the resting
+  models (`hush_poser` 84 mm on a cast, as today). [Pictures](playtest/runs/guard-burrow/): `guard-mesh.jpg` against
+  `guard-raymarched.jpg` (`?meshfigs=0`), and `rest-mesh.jpg`.
+- **Burrows, and the rest.** `rubworm` and `undermarker` (burrow), `amber_matron` and `last_frame` (guard) are not drawn
+  as meshes at all (`RAYMARCHED_ONLY`), so their raymarched programs are made as before, behind their zone's entry
+  (`burrow.jpg`).
+- **One mesh program for models of one source** (D3D11): the nine kinds of drop compiled nine identical programs, each
+  again at its first draw; they, and the guard models, now use one.
+- The section below says 16 s of the compiles were figures the meshes also draw, and kept them for guards and burrows.
+  Of those, only `shellsnap` was in the start zone for that reason; step 1 had removed the rest.
+
+### Return visits, against before #437
+
+Three builds in turn, the order turned each round, five rounds, on a quiet machine with no other stack running:
+before #437 (`0d730cda`), #437 (`816a36c4`) and step 2 (on `main`). A round is a new profile's cold visit, then the
+same profile closed, opened again and visited, with the same shaders. "Longest frame" is the longest after the loading
+screen (30 s watched after a cold visit, 20 s after a return); "playable" is the screen gone and no frame over 1 s after
+it. Seconds, median (range). Compare within this table only: the sets above ran at other times.
+
+| | Before #437 | #437 | Step 2 |
+| --- | --- | --- | --- |
+| Cold: loading screen gone | 24.6 (22.4–39.2) | 41.8 (40.6–43.9) | 22.3 (21.9–23.6) |
+| Cold: longest frame after it | 15.5 (0–15.9) | none over 0.5 | none over 0.5 |
+| Cold: playable | 39.9 (37.7–40.5) | 41.8 (40.6–43.9) | **22.3** (21.9–23.6) |
+| Return: loading screen gone | 20.3 (15.4–32.5) | 30.7 (29.9–33.3) | **15.5** (14.4–16.2) |
+| Return: longest frame after it | 13.1 (0–18.4) | none over 0.5 | none over 0.5 |
+| Return: playable | 32.5 (28.9–35.3) | 30.7 (29.9–33.3) | **15.5** (14.4–16.2) |
+
+- **#437 did make the loading screen of a return visit longer,** by about 10 s at the median, with the page playable no
+  later: before it, three return visits in five froze for 13 to 18 s after the screen had gone.
+- **Now a return visit's screen is shorter than before #437,** and the page playable in half the time.
+
+### Still in the loading screen
+
+- **The story's objects and marks** (about 9 s in the traced run below): two programs, `story_object` (21 shapes) and
+  `story_mark` (12). Loading only what the first zone shows needs them split and the shapes mapped to zones, or the
+  objects baked as meshes (the marks lie flat on the ground and stay raymarched). Not done: more than a day's slice.
+- **`cragling`, `blot_thief` and `draftsword`,** in the start zone's list with their meshes left out (`RAYMARCHED_ONLY`:
+  facets by seed, a swinging satchel, a swinging sword arm).
+
 ## The frozen frame after the loading screen (issue 429, 2026-12-04)
 
 **Machine:** GEEKOM A8 MAX, Ryzen 9 8945HS, Radeon 780M, Windows 11 Pro 26200, Chrome on ANGLE D3D11, headed. The
@@ -150,7 +194,7 @@ visit; that was not reproduced here and the difference was not looked into.
 
 - **The fix may make the loading screen of a return visit longer** (the reopened profiles). The reloads with all 38
   compiles do not show it, but their spread is wide; the 87.3 s run also missed the link cache (102 compiles on the
-  workers), so something else was on the machine. Not settled.
+  workers), so something else was on the machine. Settled later: it did ("Shorter cold loading", above).
 - After the screen, in the reopened profiles (15 s watched): longest frame 0.4, 0.7 and 2.0 s on the base, none over
   0.9 s with the fix.
 
