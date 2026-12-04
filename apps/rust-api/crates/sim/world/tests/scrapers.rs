@@ -1,5 +1,5 @@
 //! How long a fight with a Scraper lasts (`docs/specs/mmo.md` §11.9), for a player of its level and
-//! one three levels above: each class against each, Scrapers of level 10, 15 and 19, in a rare of
+//! one three levels above: each class against each, Scrapers of level 4, 7, 10, 15 and 19, in a rare of
 //! the level per slot and with the skill points of that level. Both name the other, walk to it and
 //! cast what is ready, as a player and the service do; nobody drinks, dodges or runs.
 //!
@@ -30,7 +30,7 @@ use rb_sim_world::zone::{CastRequest, ZoneCommand, ZoneCommandKind, ZoneConfig, 
 
 const WINDOW: f32 = 60.0;
 const ROLLS: u64 = 4;
-const LEVELS: [u8; 3] = [10, 15, 19];
+const LEVELS: [u8; 5] = [4, 7, 10, 15, 19];
 /// Paces between the two when it starts.
 const APART: f32 = 8.0;
 /// The player's levels above the Scraper, and the seconds they need to kill it: the mean of each

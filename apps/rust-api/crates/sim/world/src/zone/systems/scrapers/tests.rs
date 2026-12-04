@@ -4,8 +4,8 @@
 
 use std::sync::LazyLock;
 
-use rb_sim_content::common::Element;
-use rb_sim_content::ids::ClassId;
+use rb_sim_content::common::{Element, PvpPolicy};
+use rb_sim_content::ids::{ClassId, ZoneId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
@@ -350,6 +350,24 @@ fn a_safe_area_ends_a_hunt_and_lets_none_begin() {
     assert_eq!(hunt(&mut w, c, p), []);
     assert_eq!(name(&mut w, p, c, true), []);
     assert!(!w.avatars.act[p].pursue);
+}
+
+#[test]
+fn hearthmere_is_open_to_a_hunt_beyond_its_town() {
+    let (mut w, s) = scene_on(&TOWN, &[(Scraper, 4), (Player, 6), (Player, 20)]);
+    let (c, p, q) = (s[0], s[1], s[2]);
+    w.set_zone(ZoneId(db().zones.find("hearthmere").unwrap() as u16));
+    // Safe among players, as before.
+    assert_eq!(pvp::policy(&w, p), PvpPolicy::Safe);
+    assert!(!can_damage(&w, q, p) && !can_damage(&w, p, q));
+    assert_eq!(hunt(&mut w, c, p), [hunt_code::WARNED]);
+    // Its duel ground keeps its own rule.
+    let (x, z) = (-36.0, -64.0);
+    for a in [c, p] {
+        w.avatars.mv[a].x = x;
+        w.avatars.mv[a].z = z;
+    }
+    assert_eq!(run(&mut w, 2), [hunt_code::ESCAPED]);
 }
 
 #[test]

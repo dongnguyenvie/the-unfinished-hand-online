@@ -1,5 +1,5 @@
 {
-  "levels": [8, 19],
+  "levels": [4, 19],
   "monster": "scraper",
   "hunt_range": 40,
   "target_life": 0.5,

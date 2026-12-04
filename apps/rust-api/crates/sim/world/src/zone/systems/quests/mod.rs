@@ -481,6 +481,15 @@ pub(crate) fn pvp_policy(
     x: f32,
     z: f32,
 ) -> Option<rb_sim_content::common::PvpPolicy> {
+    place_pvp(w, x, z).or_else(|| zone_pvp(w))
+}
+
+/// The policy a running event's area or an area of the zone gives `(x, z)`, without the zone row.
+pub(crate) fn place_pvp(
+    w: &ZoneWorld,
+    x: f32,
+    z: f32,
+) -> Option<rb_sim_content::common::PvpPolicy> {
     for r in &w.quests.runs {
         if !r.running {
             continue;
@@ -507,7 +516,7 @@ pub(crate) fn pvp_policy(
             return Some(p);
         }
     }
-    zone_pvp(w)
+    None
 }
 
 /// The zone row's own policy (Hearthmere is `safe` everywhere), before any area or event.

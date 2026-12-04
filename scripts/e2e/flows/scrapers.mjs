@@ -564,7 +564,7 @@ export default {
         { timeoutMs: 240_000, everyMs: 3000 },
       );
       c.assert(
-        rows.every((r) => r.scraper && r.wanderer && r.level >= 8 && r.level <= 19),
+        rows.every((r) => r.scraper && r.wanderer && r.level >= 4 && r.level <= 19),
         `a Scraper outside the contract: ${JSON.stringify(rows)}`,
       );
       const migrated = sql(c, "SELECT conname FROM pg_constraint WHERE conname = 'characters_scraper_wanderer'");
@@ -934,7 +934,7 @@ export default {
         c.assert(near > 0, 'no lower Scraper was ever brought near');
         await noBlips(b);
         await shot(b, 'safe-ring');
-        return `60 s with lower Scrapers carried near (${near} times) and SCRAPERS_LOOK_S=${LOOK_S}: no hunt event. Hearthmere, the safe town, is outside their zones`;
+        return `60 s with lower Scrapers carried near (${near} times) and SCRAPERS_LOOK_S=${LOOK_S}: no hunt event`;
       },
     );
 
@@ -1108,6 +1108,41 @@ export default {
         );
         await shot(d, 'taunts-shown');
         return `${hunted.detail}; with the setting on, ${hidden.length} line(s) of the hunter in the log ("${hidden[0].line}") and none on the page, the warning shown; off again, "${back}" is in the chat`;
+      },
+    );
+
+    await c.step(
+      '10. Hearthmere: a level 6 hero is hunted in the country, and left alone in the town',
+      async ({ shot }) => {
+        await ready({ hero: false });
+        const level = 6;
+        const e = await c.newPlayer({ name: 'Dao' });
+        await c.debug.op(e.id, 'setLevel', { level });
+        await e.waitFor("s.zone.key === 'ow:0:0' && s.probe && s.probe.tick > 0", 60_000);
+        await e.skipCutscene(3000);
+        await closeFirstSteps(e);
+        const here = () => playing().filter((r) => r.level >= 4 && r.level < level);
+        await untilTrue('a Scraper under level 6 playing', async () => here().length > 0, {
+          timeoutMs: 240_000,
+          everyMs: 3000,
+        });
+        const from = await listen(e);
+        await c.debug.op(e.id, 'teleportArea', { area: 'hearthmere_square' });
+        await sleep(1500);
+        const town = await e.probe();
+        for (let i = 0; i < 6; i++) {
+          for (const r of here()) await place(c, r.id, town.x + 4, town.z + 3).catch(() => {});
+          await sleep(4000);
+        }
+        const inTown = await since(from, e);
+        c.assert(inTown.length === 0, `hunted in the town: ${JSON.stringify(inTown)}`);
+        await c.debug.op(e.id, 'teleportArea', { area: 'commons' });
+        await sleep(1500);
+        const { before, row } = await awaitWarning(e, level, from);
+        const onPage = await warning(e, row);
+        await shot(e, 'warning-hearthmere');
+        await heard('FIGHT', before, e, HUNT.fight, row.name, 15_000);
+        return `24 s in the square with a lower Scraper beside the hero: no hunt; on the commons ${row.name} (level ${row.level}) warned and fought the level ${level} hero; ${onPage}`;
       },
     );
 
