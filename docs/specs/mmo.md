@@ -2679,7 +2679,8 @@ while it holds. Walking is free, and turning turns the front. Players get the sh
 **Casting while running** (`systems/run_cast.rs`, P5): a skill's `cast_run`, or that of a status the caster holds, is the share of the run
 speed the stick walk keeps during the wind-up, in place of 20 %. The share and the number of slowed ticks are fixed when the cast
 starts; an evade or another cast ends them. How it is predicted: §9.3. The caster faces its aim for the whole cast and may run
-any way.
+any way. The client draws the legs along the way it runs
+(client-side only: [skill-effects.md §4.13](../content/skill-effects.md)).
 Every missile that leaves just ahead of its owner also reaches, on its first step, what stands between the owner's spot and
 its start. A missile of such a cast leaves from where the caster is then, toward the point the cast aimed at (`aim_again`). A
 branch rule `basic_run` does the same for the main branch's basics, which then give no resource.
@@ -2791,7 +2792,8 @@ For the Needle, the Wind-Bow and the Storm-Nib; parameters in
 mustard seam held by three stitches at its middle, facing the camera, put again every frame like a rank ring. The plate
 shows their number beside the resource bar (on the bar itself on a touch page) and an arrow on the string while a shot
 is loaded; an avatar that reads no opening is sent none and sees nothing. A missile on its way back is drawn from the
-event as an arrow with its head first, which needs none of the skill's own art. Other players see a dash through a foe
+event: the Folded Arrow as its paper arrow ([skill-effects.md §4.13](../content/skill-effects.md)), any other as an
+arrow with its head first, which needs none of the skill's own art. Other players see a dash through a foe
 as any dash (interpolated) and a loaded shot as the shot it is.
 
 ### 15.17 Companion orders (issue 403)

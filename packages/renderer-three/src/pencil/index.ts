@@ -12,6 +12,7 @@ export {
   type ViewFailure,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
+export { strideCadence, turnBetween } from './gait';
 export { TETHER_ALLY, TETHER_FOE, TetherLines } from './tether-lines';
 export {
   PencilFx,
@@ -79,6 +80,7 @@ export {
 } from './tamer-colors';
 export { TAMER_FX } from './tamer-glyphs';
 export { DISGUISED } from './strike-moves';
+export { STRIDER_COLORS } from './strider-glyphs';
 export { putOpeningMark } from './opening-marks';
 export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';
 export { telegraphHolds, WARN_LANE, WARN_SECTOR, type Telegraph } from './pencil-telegraphs';

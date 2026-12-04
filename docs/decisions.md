@@ -1,5 +1,31 @@
 # Decisions
 
+## Class branches, the Strider as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of the Needle, the Wind-Bow and the Bramble, and legs that follow the way
+a hero runs ([skill-effects.md §4.13](content/skill-effects.md)).
+
+- **The legs' way is packed into the humanoid's spare word** (bits 256 to 8192, 64 directions), not a new instance
+  attribute: the raymarched figure, the mesh figure and worn gear read it from the one `basePose`, and no program or
+  buffer changes. Aside it is a gallop: a plain sideways swing of the forward gait crossed the feet or split them.
+- **No event or wire change.** What a cord's crossing, a trap laid again or a dose's end does not tell is read from the
+  picture ([§4.13](content/skill-effects.md) lists the guesses). An event for each would be exact and cost bytes.
+- **Every live trap is drawn from the casts,** not as held marks of the recipe: a cast with held marks took the place of
+  the last one's, so only one cast's traps showed of four.
+- **A Strider's tally is drawn as doses** by the Bramble's part; the Warden's drawing and the Red-Pen's leave it alone.
+
+## The loading screen waits for the GPU, not for the page (issue 429, 2026-12-04)
+
+On Windows a cold first visit froze for about 20 s just after the loading screen: warm-up draws the screen had counted
+as done, still to be compiled ([performance](performance.md#the-frozen-frame-after-the-loading-screen-issue-429-2026-12-04)).
+
+- **Warm-ups under the screen go behind a GPU fence**, and the screen leaves only after the last. It is about 20 s
+  longer on a cold visit and the game is playable no later. A longer loading screen is better than a frozen game.
+- **Only the loading screen.** Zone entries were already fenced; the title's warm-ups after the screen keep their own
+  pacing.
+- **Fewer compiles were not part of this**: they need the humanoid left out of the first frame, or new bakes for the
+  states meshes do not hold (performance, "What is left").
+
 ## Class branches, the final balance (2026-12-04)
 
 Part of issue 403. The numbers, tables and what stays outside them are in [balance.md](content/balance.md).

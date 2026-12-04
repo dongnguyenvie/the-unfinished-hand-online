@@ -14,6 +14,138 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The class branches against the live game (issue 403, 2026-12-04)
+
+**Is the release slower than what is live? Not by anything this can measure.** (#435, #437 and #438 reached
+`class-branches` after these runs and are not in them.) `main` (`2c7c22a1`, A) against
+`class-branches` (`2008ae6c` with the bench's pin, B), **three runs each, interleaved A B B A A B**, the same harness,
+both production web builds, Graphics Auto **held at scale 0.7, canvas ratio 1.5** in both (`PERF_PIN=0.7:1.5`; Low is
+fixed by itself at 0.55 and 1). **Machine:** Mac mini M4, 16 GB, Darwin 24.5.0, Chromium 157, 1440 × 900 at ratio 2, 60 s
+a window, on AC power, no other agent working; 1-minute load 1.6 to 4.3 (median 2.7, much of it the bench's own game
+server), with the user's own Chrome, a container VM and the window server in the background
+([load](playtest/runs/perf-bench/release-ab/load.log)). Runs: `playtest/runs/perf-bench/release-ab/`. Each cell is the
+mean of three (lowest–highest).
+
+| Graphics, scene | build | fps | ft p95 ms | ft p99 ms | >50 ms | GPU busy % | GPU busy × GHz | GPU W | Chrome CPU % |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| Low town | main | 60 (60–60) | 18.2 (17.4–18.9) | 19.0 (18.4–19.9) | 0 (0–0) | 36 (34–38) | 36 (34–38) | 1.3 (1.2–1.3) | 28 (20–39) |
+| Low town | release | 60 (60–60) | 17.8 (17.2–18.3) | 18.5 (18.4–18.8) | 0 (0–0) | 35 (35–35) | 35 (35–35) | 1.3 (1.2–1.4) | 21 (19–25) |
+| Low field | main | 60 (60–60) | 17.8 (17.2–18.4) | 18.8 (18.4–19.4) | 0 (0–0) | 38 (36–39) | 38 (36–39) | 1.4 (1.3–1.5) | 24 (18–30) |
+| Low field | release | 60 (60–60) | 17.6 (17.4–18.1) | 18.5 (18.2–18.6) | 0 (0–0) | 40 (38–41) | 39 (38–40) | 1.5 (1.4–1.5) | 25 (18–31) |
+| Low boss | main | 60 (60–60) | 18.0 (17.7–18.2) | 18.8 (18.5–19.0) | 0 (0–0) | 57 (52–63) | 55 (52–57) | 1.5 (1.4–1.6) | 43 (36–51) |
+| Low boss | release | 60 (60–60) | 18.0 (17.8–18.2) | 18.6 (18.4–18.8) | 0 (0–0) | 61 (56–63) | 54 (53–56) | 1.4 (1.2–1.5) | 42 (36–47) |
+| Auto pinned town | main | 60 (60–60) | 18.0 (17.2–18.8) | 18.8 (18.2–19.7) | 0 (0–0) | 90 (88–91) | 72 (70–74) | 3.1 (3.0–3.1) | 23 (17–32) |
+| Auto pinned town | release | 60 (60–60) | 17.8 (17.4–18.1) | 18.4 (18.2–18.6) | 0 (0–0) | 89 (87–92) | 74 (73–76) | 3.1 (3.0–3.2) | 19 (17–20) |
+| Auto pinned field | main | 60 (60–60) | 17.8 (17.1–18.5) | 18.7 (18.1–19.4) | 0 (0–0) | 93 (93–93) | 80 (79–81) | 3.8 (3.7–3.9) | 22 (18–29) |
+| Auto pinned field | release | 60 (60–60) | 17.6 (17.3–17.9) | 18.5 (18.5–18.6) | 0 (0–0) | 89 (87–92) | 84 (79–90) | 3.8 (3.6–4.2) | 24 (18–28) |
+| Auto pinned boss | main | 60 (60–60) | 17.9 (17.8–18.0) | 18.7 (18.6–18.8) | 0 (0–0) | 91 (90–92) | 114 (97–128) | 7.6 (5.3–9.8) | 41 (36–48) |
+| Auto pinned boss | release | 60 (60–60) | 17.9 (17.7–18.1) | 18.6 (18.4–18.6) | 0 (0–0) | 91 (90–92) | 110 (107–116) | 7.0 (6.4–8.0) | 41 (36–46) |
+
+- **Frames:** 60 fps in all 36 windows, **no frame over 50 ms and no long task** in any. The largest rise of a mean frame
+  time (p95 or p99) is 0.1 %.
+- **GPU:** busy share and watts overlap between the builds in every window but Auto field, where the release is lower
+  (92.9 → 88.9 %) at a higher clock. Busy × clock, a fairer measure of the work, overlaps everywhere (means within 5 %).
+- **Chrome CPU:** overlaps everywhere, and moves by up to 2× **between runs of one build** (`main`, Low town: 19.9, 39
+  and 25.1 %). That, with Auto settling at another ratio in each run, is why the one-pair comparisons of the class
+  branches kept flagging GPU watts or CPU. The cause of the CPU swing was not measured.
+- No layer of the classes needed an early out. The release lacks `main`'s last three commits (#406, #409, #416), which
+  change the HUD and the sign-in card; they are in the live side only.
+
+### Ten heroes on one elite group
+
+A fight the bench does not have (`pnpm e2e perf-crowd --headed`), `class-branches` only, **one run, desktop size**: ten
+level 60 heroes (the Tamer, Warden, Emberwright, Strider and Glossator, two builds each) casting their bars on one group
+of elite craglings; one page measured, 60 s a window ([data](playtest/runs/perf-bench/release-ab/crowd/crowd.json),
+[picture](playtest/runs/perf-bench/release-ab/crowd/fighting.jpg)). The other nine are real clients in the same Chrome,
+drawing four frames a second, so **they load the GPU and CPU of the measured page**, as no other player's machine would;
+`quiet` is the same fight with them drawing one frame in two seconds. 1-minute load 5 to 13.
+
+| Window | Graphics | fps avg (p5) | ft p95 / p99 / max ms | >50 ms | GPU % / W | Chrome CPU % (all ten) | the page's main thread % | the page's GPU ms a frame (fenced), effects pass | particles |
+| --- | --- | --- | --- | --: | --- | --: | --: | --- | --: |
+| one hero alone | Low | 60 (60) | 17.9 / 18.6 / 19.6 | 0 | 41 / 1.4 | 50 | 11 | 5.0, 1.2 | 65 |
+| ten standing | Low | 60 (60) | 18.1 / 18.9 / 24.2 | 0 | 36 / 1.0 | 180 | 7 | 5.9, 1.2 | 24 |
+| ten fighting | Low | 58.2 (55) | 21.7 / 29.2 / 56.9 | 1 | 80 / 6.0 | 478 | 18 | (queued behind the others) | 156 |
+| ten fighting, quiet | Low | 60 (60) | 18.8 / 20.2 / 29.5 | 0 | 61 / 2.1 | 333 | 16 | 11.2, 2.8 | 172 |
+| ten fighting | Auto pinned 0.7:1.5 | 52.7 (45) | 27.2 / 35.3 / 75.2 | 4 | 91 / 10.8 | 500 | 18 | (queued behind the others) | 315 |
+
+- At Low the fight itself holds **60 fps** (quiet): its frames cost the page 11 ms of GPU against 5 alone, the effects pass
+  2.8 against 1.2, and 16 % of a core of main thread against 11. No long task in any window.
+- The slower rows are with nine more renderers on the one GPU. At pinned Auto there is no quiet window, and the pin
+  keeps Auto from lowering its scale as it would in play, so 52.7 fps is not what a player would see; what they would see
+  was not measured.
+- **Not measured:** this fight at phone size, on a phone, or on a weaker GPU than the M4's.
+
+## The frozen frame after the loading screen (issue 429, 2026-12-04)
+
+**Machine:** GEEKOM A8 MAX, Ryzen 9 8945HS, Radeon 780M, Windows 11 Pro 26200, Chrome on ANGLE D3D11, headed. The
+production bundle of `class-branches` at `f0060e5d` under `vite preview` (no API: the sign-in card), 1600 × 900, a new
+profile a run, every fragment shader given a branch that never runs with a random number in it, so that no cache
+answers.
+
+### What it was
+
+Chrome traces (CDP `Tracing`, `gpu`, `gpu.angle`) with each program's first draw named from `gl.programList`.
+
+- **The frame is Direct3D compiles on the GPU process's main thread**, which also puts the page on the screen. ANGLE
+  D3D11 compiles a program's pixel shader again at its first draw into a target of more than one output: 38 such
+  compiles a cold visit, 53 to 63 s in all (a figure's 0.6 to 5 s, the raymarched humanoid's once 18 s).
+- **The loading screen sent its warm-ups ahead of the GPU** and counted a program warmed once the page had sent its
+  draw. The warm-ups of a title frame doubled up to 8 while frames were quick, also over the frames before the first
+  drawn one, when there was nothing to warm: so eight mesh programs' first draws went out at once. The GPU ran about
+  fifteen behind. The screen left and it compiled them: 15 compiles, 24 and 28 s in two traces, with no buffer swap on
+  its main thread for 28.5 s in the second. **The page was frozen for the player**, not only in a trace: keys typed
+  into the sign-in card did not return until it ended.
+
+### The fix, five pairs
+
+Under the loading screen the title now sends warm-ups behind a fence (client.md §12.3): none while the GPU has not run
+the last, one at a time while it takes over 60 ms over them, and the screen goes only once it has run the last. Base and
+fix in turn, the order turned round with each pair, on a machine quiet at the start. From the moment the screen left, a
+key was typed into the sign-in card every 500 ms for 45 s. "Playable" is the screen gone and no frame over 1 s after
+it. Seconds from the page's start, median (range).
+
+| Build | Loading screen gone | Longest frame after it | Playable | Longest frame under it | Keys that got through in 45 s |
+| --- | --- | --- | --- | --- | --- |
+| base | 32.8 (25.3–52.1) | **20.4** (0–24.1) | 52.1 (45.6–58.8) | 6.1 (3.2–20.1) | 41, 49, 88, 50, 45 |
+| fix | 52.8 (49.7–56.2) | **none over 0.5**, 5 of 5 | 52.8 (49.7–56.2) | 4.4 (4.0–8.9) | 88 each run |
+
+- The loading screen is about 20 s longer and the page is playable no later: the same compiles, now all under the
+  screen. In one base run of the five the long frame fell just before the screen left instead (its 52.1 s).
+- A traced cold visit of the fix: each warm-up compiled as it was sent, and no compile on the GPU main thread, no frame
+  over 1 s and no gap in its buffer swaps after the screen.
+
+### Return visits: they compile again too
+
+The draw-time compiles are not cached. A traced reload in the same browser compiled no program at its link (all came
+from the cache) and the same 26 to 38 again on the GPU main thread, 31 to 52 s, in both builds. In this harness (a
+Playwright profile closed and opened again) the loading screen also took 20 to 46 s. Issue 168 read 2.9 s for a warm
+visit; that was not reproduced here and the difference was not looked into.
+
+| Return visit | Loading screen, base | Loading screen, fix |
+| --- | --- | --- |
+| profile reopened, three pairs, median (range) | 24.3 (19.7–43.6) | 42.7 (40.0–46.3) |
+| reload in the same browser, traced, each run | 22.0 (26 compiles), 41.9, 52.7 | 38.2, 45.7, 87.3 |
+
+- **The fix may make the loading screen of a return visit longer** (the reopened profiles). The reloads with all 38
+  compiles do not show it, but their spread is wide; the 87.3 s run also missed the link cache (102 compiles on the
+  workers), so something else was on the machine. Not settled.
+- After the screen, in the reopened profiles (15 s watched): longest frame 0.4, 0.7 and 2.0 s on the base, none over
+  0.9 s with the fix.
+
+### What is left, and what would shorten it
+
+Almost all of the 50 s of a cold visit's loading screen is these compiles, one at a time. By program, in a traced run of
+the fix (53 s on the GPU main thread): the raymarched figure programs 34 s, of which the story's objects and marks 9 s,
+the humanoid 9 s and about 16 s figures that the mesh passes also draw; the mesh figures' programs 17 s. Not done:
+
+- **No raymarched humanoid where its meshes come** (9 s in that run, 18 s once). The humanoid's meshes cover the kits 0 to 6; the
+  title's first frame would leave the hero out until they are on, and the program would be made only if they fail.
+- **Raymarched creature programs** are still needed for the states their meshes do not hold (guard up, burrowed), so
+  dropping their warm-ups would move a 1 to 5 s freeze into play. Baking those states would remove about 16 s.
+- **The story's objects and marks** have no meshes (9 s).
+
+**Not measured:** another Windows GPU, a CPU with fewer cores, a visit through the real server, Edge.
+
 ## The Tamer's branch effects (issue 403, 2026-12-04)
 
 16 shapes more on the effect page `tamer`, beside the two tether lines ([skill-effects.md §6.5](content/skill-effects.md);
@@ -3768,7 +3900,8 @@ IOReport and `ioreg` (macOS, lib/power.mjs) or `typeperf` (Windows, busy % only)
 core). Output: `bench.json` and `bench.md` in `docs/playtest/runs/perf-bench/` (or `--out`); `PERF_SHOTS=1` adds a
 screenshot per scene. `PERF_HEAP=1` records the main thread's JS heap after a forced collection at both ends of each
 window (`heapStartMB`, `heapGrowthMB`); `PERF_ALLOC=1` samples allocations over the window (`allocMB`, `allocTop`,
-`<graphics>-<scene>.heap.json`; take it in a run of its own). One run takes about 8 minutes.
+`<graphics>-<scene>.heap.json`; take it in a run of its own). `PERF_PIN=0.7:1.5` holds Graphics Auto at one scale and
+canvas ratio, as two builds must be compared. One run takes about 8 minutes.
 
 ### Baseline, main at `d45c0294`, two runs in a row
 
