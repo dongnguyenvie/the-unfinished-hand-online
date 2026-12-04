@@ -284,12 +284,11 @@ body.touch .np .np-faction {
 }
 .scraper-blip {
   position: absolute;
-  left: 0;
-  top: 0;
+  left: 50%;
+  top: 50%;
   width: 0;
   height: 0;
   pointer-events: none;
-  visibility: hidden;
 }
 .scraper-blip::before,
 .scraper-blip::after {

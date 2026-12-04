@@ -171,6 +171,15 @@ test('a slot that is another entity now is no Scraper and its hunt is over', () 
   assert.equal(s.mayPick(5, FIGHT), false);
 });
 
+test('a warning that came before the figure outlives the new generation of its slot', () => {
+  const s = new Scrapers(16);
+  assert.equal(s.event(OWN, 5, HUNT.warned, OWN, 1), TOLD.none);
+  s.forget(5);
+  assert.equal(s.isEngaged(5), true);
+  seen(s, 5, FIGHT);
+  assert.equal(s.due(1.1), 5);
+});
+
 test('after a rejoin nothing is guessed', () => {
   const s = new Scrapers(16);
   seen(s, 5, FIGHT);

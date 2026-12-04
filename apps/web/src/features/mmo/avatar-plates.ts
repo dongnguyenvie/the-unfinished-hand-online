@@ -25,6 +25,7 @@ const BEAST = -2;
 interface PlateNode extends Placed {
   el: HTMLDivElement;
   name: HTMLElement;
+  /** The mount mark left of the name; shown while the avatar rides. */
   ride: HTMLElement;
   rides: boolean;
   /** A Scraper's fight mark, left of its name: shown while it is HOSTILE. */

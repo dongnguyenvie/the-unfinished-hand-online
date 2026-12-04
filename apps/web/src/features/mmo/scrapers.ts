@@ -113,12 +113,11 @@ export class Scrapers {
    */
   see(slot: number, x: number, z: number, flags: number, name: string, level: number, cls: number): void {
     const now = (flags & ZFLAG_SCRAPER) === 0 ? 0 : (flags & ZFLAG_HOSTILE) !== 0 ? 3 : 1;
-    const was = this.flags[slot] ?? 0;
-    this.flags[slot] = now;
     if (now === 0) {
-      if (was !== 0) this.forget(slot);
+      if (this.flags[slot] !== 0) this.forget(slot);
       return;
     }
+    this.flags[slot] = now;
     this.x[slot] = x;
     this.z[slot] = z;
     this.names[slot] = name;
@@ -126,12 +125,16 @@ export class Scrapers {
     this.cls[slot] = cls;
   }
 
-  /** The slot is another entity now (a new generation): nothing is known of it, and its hunt, if one, is over. */
+  /**
+   * The slot is another entity now (a new generation): nothing is known of it, and the hunt of the Scraper seen there
+   * is over. A hunt of one never seen there stays: its event came before its figure, which is this new entity.
+   */
   forget(slot: number): void {
+    const seen = this.flags[slot] !== 0;
     this.flags[slot] = 0;
     this.names[slot] = '';
     this.cls[slot] = -1;
-    this.disengage(slot);
+    if (seen) this.disengage(slot);
   }
 
   /** Everything is sent again (the hero rejoined the zone): the events missed meanwhile are not guessed. */
