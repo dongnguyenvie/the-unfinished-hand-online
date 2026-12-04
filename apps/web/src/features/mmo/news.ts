@@ -8,11 +8,7 @@ export const NEWS_TAG = '\u0001news';
 export type NewsItemRarity = 'legendary' | 'unique';
 
 export type NewsMessageKey =
-  | 'social.news.boss'
-  | 'social.news.bossOne'
-  | 'social.news.bossMany'
-  | 'social.news.rare'
-  | 'social.news.duel';
+  'social.news.boss' | 'social.news.bossOne' | 'social.news.bossMany' | 'social.news.rare' | 'social.news.duel';
 
 export type NewsTranslate = (key: NewsMessageKey, params?: Record<string, string | number>) => string;
 
@@ -32,12 +28,7 @@ const POS_INT = /^[1-9]\d*$/;
  * Turns a `NEWS_TAG` machine payload into a translated line.
  * Returns `null` for an unknown or malformed payload so raw machine text never reaches chat.
  */
-export function parseNews(
-  name: string,
-  payload: string,
-  content: ContentText,
-  tr: NewsTranslate,
-): NewsLine | null {
+export function parseNews(name: string, payload: string, content: ContentText, tr: NewsTranslate): NewsLine | null {
   if (!name || !payload) return null;
   const parts = payload.split('|');
   const kind = parts[0];

@@ -170,7 +170,7 @@ mod tests {
             other_id: [0; 16],
             a: Rarity::Legendary as u32,
             b: NO_ID,
-            c: (0u32 << 16) | 0u32,
+            c: 0,
         };
         let p2 = gate.accept(db(), &rare_leg, 10_000).expect("legendary");
         assert_eq!(
@@ -188,7 +188,7 @@ mod tests {
             other_id: [0; 16],
             a: Rarity::Unique as u32,
             b: 0,
-            c: (0u32 << 16) | NO_ID,
+            c: NO_ID,
         };
         let p3 = gate.accept(db(), &rare_uniq, 10_000).expect("unique");
         assert_eq!(
@@ -218,10 +218,7 @@ mod tests {
             assert!(gate.accept(db(), &duel(1, 2), t).is_none());
             t += 1_000;
         }
-        assert_eq!(
-            gate.accept(db(), &duel(1, 2), t).as_deref(),
-            Some("duel|5")
-        );
+        assert_eq!(gate.accept(db(), &duel(1, 2), t).as_deref(), Some("duel|5"));
 
         // Advance past per-player window so 10-streak can announce.
         t += PLAYER_WINDOW_MS;
@@ -287,17 +284,21 @@ mod tests {
         let mut gate2 = NewsGate::default();
         for i in 0..NODE_BURST {
             assert!(
-                gate2.accept(db(), &boss_for(i as u8 + 10), 50_000).is_some(),
+                gate2
+                    .accept(db(), &boss_for(i as u8 + 10), 50_000)
+                    .is_some(),
                 "slot {i} within burst"
             );
         }
         assert!(
-            gate2.accept(db(), &boss_for(99), 50_000 + NODE_WINDOW_MS - 1)
+            gate2
+                .accept(db(), &boss_for(99), 50_000 + NODE_WINDOW_MS - 1)
                 .is_none(),
             "burst cap blocks extra news"
         );
         assert!(
-            gate2.accept(db(), &boss_for(99), 50_000 + NODE_WINDOW_MS)
+            gate2
+                .accept(db(), &boss_for(99), 50_000 + NODE_WINDOW_MS)
                 .is_some(),
             "burst cap opens after window"
         );

@@ -18,8 +18,8 @@ use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{
-    arena, combat, minions, news, openings, pets, progression, quests, riders, scrapers, soak, tally,
-    tether, zones,
+    arena, combat, minions, news, openings, pets, progression, quests, riders, scrapers, soak,
+    tally, tether, zones,
 };
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};

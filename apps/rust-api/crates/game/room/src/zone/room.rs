@@ -16,8 +16,8 @@ use rb_sim_netcode::{
     SessionId, TickTimeline, encode_control, sanitize,
 };
 use rb_sim_world::zone::systems::arena::ArenaPhase;
-use rb_sim_world::zone::systems::pvp::vendetta_code;
 use rb_sim_world::zone::systems::news::NewsKind;
+use rb_sim_world::zone::systems::pvp::vendetta_code;
 use rb_sim_world::zone::systems::quests::WarReport;
 use rb_sim_world::zone::systems::rift;
 use rb_sim_world::zone::systems::trade::TradeCommit;

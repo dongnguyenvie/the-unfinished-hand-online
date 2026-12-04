@@ -352,12 +352,7 @@ impl SocialHub {
 
     /// Publishes a server news line on `mmo:world` (mmo.md §11.1) when the gate accepts it.
     /// Runs off the room loop on the side runtime.
-    pub(crate) fn on_news(
-        &self,
-        host: &Arc<HostState>,
-        content: &ContentDb,
-        notice: NewsNotice,
-    ) {
+    pub(crate) fn on_news(&self, host: &Arc<HostState>, content: &ContentDb, notice: NewsNotice) {
         let Some(p) = providers(host) else { return };
         let now = (host.providers.unix_ms)();
         let line = {

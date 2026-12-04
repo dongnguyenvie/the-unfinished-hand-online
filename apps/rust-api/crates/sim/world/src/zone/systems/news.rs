@@ -56,7 +56,7 @@ impl NewsEvent {
 #[derive(Clone, Debug)]
 pub struct NewsBuf {
     list: [NewsEvent; NEWS_MAX],
-    len: usize,
+    len: u8,
 }
 
 impl Default for NewsBuf {
@@ -70,12 +70,13 @@ impl Default for NewsBuf {
 
 impl NewsBuf {
     pub fn as_slice(&self) -> &[NewsEvent] {
-        &self.list[..self.len]
+        &self.list[..usize::from(self.len)]
     }
 
     fn push(&mut self, e: NewsEvent) {
-        if self.len < NEWS_MAX {
-            self.list[self.len] = e;
+        let idx = usize::from(self.len);
+        if idx < NEWS_MAX {
+            self.list[idx] = e;
             self.len += 1;
         }
     }
@@ -166,8 +167,8 @@ pub(crate) fn duel_won(w: &mut ZoneWorld, winner: usize, loser: usize) {
 mod tests {
     use std::sync::LazyLock;
 
-    use rb_sim_content::endgame::BossRule;
     use rb_sim_content::common::{MonsterRank, Rarity};
+    use rb_sim_content::endgame::BossRule;
     use rb_sim_content::ids::{ClassId, ItemBaseId, MonsterId};
     use rb_sim_content::{Content, ContentDb};
     use rb_sim_rng::Pcg32;
@@ -250,12 +251,8 @@ mod tests {
     #[test]
     fn world_boss_kill_names_top_credit_and_excludes_bots() {
         // 0: real, 1: real (top credit), 2: wanderer, 3: scraper
-        let (mut w, ids) = world_with_avatars(&[
-            (false, false),
-            (false, false),
-            (true, false),
-            (true, true),
-        ]);
+        let (mut w, ids) =
+            world_with_avatars(&[(false, false), (false, false), (true, false), (true, true)]);
         let def = boss_def();
         let r = w
             .spawn_monster(def, MonsterRank::Boss, 25, 10.0, 10.0)
@@ -459,12 +456,8 @@ mod tests {
 
     #[test]
     fn duel_won_excludes_bots() {
-        let (mut w, ids) = world_with_avatars(&[
-            (false, false),
-            (false, false),
-            (true, false),
-            (true, true),
-        ]);
+        let (mut w, ids) =
+            world_with_avatars(&[(false, false), (false, false), (true, false), (true, true)]);
 
         begin(&mut w);
         duel_won(&mut w, ids[0], ids[1]);
