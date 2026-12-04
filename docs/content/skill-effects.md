@@ -1003,7 +1003,7 @@ little GPU memory, keep one program with every shape.
 | `monsters` | 12     | the Warden boss and beast shapes, quills                                          |
 | `glossator`| 11     | the Glossator's branches                                                          |
 | `warden`   | 7      | the Warden class's branches                                                       |
-| `strider`  | 3      | the Strider class's branches                                                      |
+| `strider`  | 7      | the Strider class's branches                                                      |
 | `tamer`    | 2      | tether lines                                                                      |
 
 **A new shape**

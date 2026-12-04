@@ -1205,7 +1205,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castSkillFx(view.fx, view.world, castFx);
           branchFx.cast(castFx, value);
           glossFx.cast(castFx, value, fork < 3 ? fork : 0);
-          striderFx.cast(castFx, value);
+          striderFx.cast(castFx, value, fork < 3 ? fork : 0);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }

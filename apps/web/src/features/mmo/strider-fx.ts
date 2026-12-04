@@ -85,8 +85,8 @@ export class StriderCtx {
 export interface StriderPart {
   /** A new place: nothing of the old one is left. */
   reset(): void;
-  /** Any avatar's cast, by the skill's content key. */
-  cast?(c: SkillCastFx, skill: number, key: string): void;
+  /** Any avatar's cast, by the skill's content key and the upgrade taken on it (0 none). */
+  cast?(c: SkillCastFx, skill: number, key: string, fork: number): void;
   /** One owner frame (the openings block: `ZONE_OWNER.OPENINGS`). */
   owner?(w: Uint32Array): void;
   /** A blow by `actor` on `other`. */
@@ -129,10 +129,10 @@ export class StriderFx {
     for (let i = 0; i < this.parts.length; i++) (this.parts[i] as StriderPart).owner?.(w);
   }
 
-  cast(c: SkillCastFx, skill: number): void {
+  cast(c: SkillCastFx, skill: number, fork: number): void {
     const key = content.SKILL_KEYS[skill];
     if (key === undefined || c.actor >= 128 || !story.SKILLS[skill]) return;
-    for (let i = 0; i < this.parts.length; i++) (this.parts[i] as StriderPart).cast?.(c, skill, key);
+    for (let i = 0; i < this.parts.length; i++) (this.parts[i] as StriderPart).cast?.(c, skill, key, fork);
   }
 
   struck(actor: number, other: number, element: number, dot: boolean, value: number): void {

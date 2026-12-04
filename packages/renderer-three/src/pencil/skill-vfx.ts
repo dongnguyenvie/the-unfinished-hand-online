@@ -490,10 +490,15 @@ const looseEnd = (len: number, life: number): Stamp => line('ndlthread', len, 0.
 const thornWind: Phase = { stamps: [upright('spikes', 'self', 0.2, UNTIL_RELEASE, 1.3, POISON)] };
 const thorn = more(flat('streak', 'self', 0.14, 0, POISON), { fly: true });
 const drip: Phase = { stamps: [], scatter: scatter('mote', 'self', 4, POISON, 0.3, 1.6, 1.2, 4, 0.08, 0.6) };
-const drawLine: Phase = { stamps: [line('dots', 12, 0.1, UNTIL_RELEASE, INK)] };
-const ruled = line('laser', 12, 0.12, 0.3, INK);
-const groove: Phase = { stamps: [line('strike', 12, 0.1, 0.9, ASH)] };
-const pierceHit: Phase = { stamps: [upright('burst', 'self', 0.35, 0.16, 1, INK)] };
+// The Wind-Bow: folded paper and moving air. Its arrows in flight, lines of air, volley and eye are strider-wind.ts's
+// held quads, which know whose they are: here the shreds of paper and the dust.
+const { TEAL, PAPER } = STRIDER_COLORS;
+/** Shreds of paper flung off a point. */
+const shreds = (count: number, color: Vec3 = PAPER): Scatter =>
+  scatter('bit', 'self', count, color, 0.35, 1.8, 1.5, 4, 0.11, 0.45);
+const nocked: Phase = { stamps: [], scatter: scatter('puff', 'self', 2, WHITE, 0.3, 0.6, 0.5, 0, 0.14, 0.35) };
+const snapped: Phase = { stamps: [], scatter: shreds(4) };
+const windHit: Phase = { stamps: [], scatter: shreds(3, TEAL) };
 /** A trap's loop, `side` metres across the aim, armed for the content's twelve seconds. */
 const snare = (side: number): Stamp => held(more(flat('loop', 'aim', 0.8, 12, INK), { side }));
 const snaretrap = (sides: readonly number[]): SkillFxRecipe => ({
@@ -568,16 +573,8 @@ const huntersMark = (ring: number): SkillFxRecipe => ({
   },
 });
 /** The string drawn. A SkillCast's hit delay stops at 630 ms and the draw takes longer: the shot comes 200 ms on. */
-const stringWind: Phase = {
-  stamps: [line('dots', 14, 0.12, 0.83, WHITE)],
-  scatter: scatter('puff', 'self', 2, WHITE, 0.3, 0.6, 0.5, 0, 0.14, 0.4),
-};
-const loosed: Phase = {
-  stamps: [
-    more(line('laser', 14, 0.2, 0.26, INK), { t: 200 }),
-    more(flat('ripple', 'self', 1.4, 0.3, WHITE), { t: 200, light: true }),
-  ],
-};
+const stringWind: Phase = { stamps: [], scatter: scatter('puff', 'self', 3, WHITE, 0.9, 0.4, 0.3, 0, 0.16, 0.55) };
+const loosed: Phase = { stamps: [more(flat('ripple', 'self', 1.8, 0.35, PAPER), { t: 200, light: true })] };
 const flask = more(upright('burst', 'self', 0.25, 0, 1, POISON), { fly: true });
 /** A Venom Burst's circle falls 350 ms after the release. */
 const venom = (flasks: Stamp[], size: number, extra: Stamp[]): SkillFxRecipe => ({
@@ -1311,21 +1308,17 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   arrowfan: { wind: fan, release: fanShot, onHit: arrowHit },
   // Hobble.
   'arrowfan:b': { wind: fan, release: fanShot, onHit: { stamps: [flat('links', 'self', 0.3, 0.7, ASH)] } },
-  piercingshot: { wind: drawLine, release: { stamps: [ruled] }, impact: groove, onHit: pierceHit },
-  // Exposing.
+  piercingshot: { wind: nocked, release: snapped, onHit: windHit },
+  // Exposing. Twin Draw's second arrow is strider-wind.ts's.
   'piercingshot:a': {
-    wind: drawLine,
-    release: { stamps: [ruled] },
-    impact: groove,
+    wind: nocked,
+    release: snapped,
     onHit: { stamps: [upright('caret', 'self', 0.3, 1.5, 2.4, RED)] },
   },
-  // Twin Draw.
-  'piercingshot:b': {
-    wind: drawLine,
-    release: { stamps: [ruled, more(ruled, { life: 0.25, color: ASH, t: 250 })] },
-    impact: groove,
-    onHit: pierceHit,
-  },
+  // The paper snaps off the string. The arrow, its wait, its way home and what it cuts are strider-wind.ts's.
+  folded_arrow: { wind: nocked, release: snapped },
+  // The strokes at the boots and the bow are strider-wind.ts's.
+  run_wind: { release: { stamps: [flat('ripple', 'self', 1.6, 0.4, PAPER)], scatter: shreds(4, TEAL) } },
   // The pouch bursts: steel-grey smoke and the ends of its drawstring. The stitched ring is the Stun's reach
   // (strider-needle.ts).
   smokepouch: {
@@ -1378,18 +1371,17 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   huntersmark: huntersMark(0.9),
   // Pack Hunt: all within 4 m are Marked.
   'huntersmark:a': huntersMark(4),
-  longdraw: { wind: stringWind, release: loosed, onHit: { stamps: [upright('burst', 'self', 0.6, 0.2, 1, INK)] } },
+  longdraw: { wind: stringWind, release: loosed, onHit: { stamps: [], scatter: shreds(6) } },
   // Pinning.
-  'longdraw:b': { wind: stringWind, release: loosed, onHit: { stamps: [flat('pin', 'self', 0.35, 0.9, INK)] } },
-  // The volley follows the hero; each foe it strikes has an arrow fall on it.
+  'longdraw:b': { wind: stringWind, release: loosed, onHit: { stamps: [flat('pin', 'self', 0.35, 0.9, TEAL)] } },
+  // The volley follows the hero: its air and its arrows are strider-wind.ts's.
   hundredarrows: {
-    wind: { stamps: [under('ring', 1, UNTIL_RELEASE, INK)] },
-    release: { stamps: [held(more(under('zone', 0, 3, INK), { alpha: 0.2 }))] },
-    pulse: { stamps: [falling('self', INK)], to: 3000, every: 150 },
+    wind: nocked,
+    release: { stamps: [flat('ripple', 'self', 3.5, 0.5, TEAL)], scatter: shreds(6) },
   },
+  // The eye over the head is strider-wind.ts's.
   hawkseye: {
-    wind: { stamps: [worn('caret', 0.3, UNTIL_RELEASE, 1.8, GOLD)] },
-    release: { stamps: [flat('ripple', 'self', 2, 0.4, GOLD), held(worn('caret', 0.25, 8, 2.6, GOLD))] },
+    release: { stamps: [flat('ripple', 'self', 2, 0.4, TEAL)] },
     // Its crits Mark.
     pulse: { stamps: [upright('caret', 'self', 0.3, 1.2, 2.4, RED)], to: 8000, crit: true },
   },

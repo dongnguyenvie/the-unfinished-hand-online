@@ -8,7 +8,7 @@
 import { registerFx } from './vendor/gfx/passes/fx.js';
 import type { Vec3 } from './pencil-types';
 
-export const STRIDER_FX = ['ndlneedle', 'ndlthread', 'ndlstitch'] as const;
+export const STRIDER_FX = ['ndlneedle', 'ndlthread', 'ndlstitch', 'wndfold', 'wnddash', 'wndstroke', 'wndeye'] as const;
 
 /** The branches' pencils: dark steel and mustard thread; pale teal and paper; dark green and violet venom. */
 export const STRIDER_COLORS = {
@@ -143,6 +143,149 @@ vec4 fx_ndlstitch(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(FX_INK * 0.55, 1.0 - smoothstep(px, 2.0 * px, abs(d))), c);
   c = over(mark(hole, 1.0 - smoothstep(-px, px, ends - 0.05)), c);
   return c * fade;
+}`,
+  'strider',
+);
+
+// The Wind-Bow: folded paper and moving air, in pale teal and paper, each edged in a darker ink of its own colour so that
+// it stands out on a pale road. `vColor` is that colour: an enemy's is red.
+
+// A folded paper arrow along uv.y, the point at +y: a head of two faces round a centre crease, a shaft creased like a fan
+// and two swept flights. The size is half the width of its flights, the aspect its length over that width. `vParams.y`
+// is how far it is folded up, 0 (straight) to 1 (a tight zigzag).
+registerFx(
+  'wndfold',
+  `
+vec4 fx_wndfold(vec2 uv, float life, float seed, vec4 col) {
+  float fold = saturate(vParams.y);
+  float tall = max(vMore.y, 3.0);
+  float px = clamp(gPx2.x, 0.025, 0.16);
+  vec2 p = vec2(uv.x, uv.y * tall);
+  float neck = tall - 2.1;
+  // The shaft: creases every 0.75, thrown out to a zigzag as it folds.
+  float swing = (0.05 + 0.38 * fold) * saturate((neck - p.y) / 0.7) * saturate((p.y + tall - 1.3) / 0.7);
+  float xc = swing * (abs(fract(p.y / 1.5 + 0.25) - 0.5) * 4.0 - 1.0);
+  float shaft = max((abs(p.x - xc) - 0.31 - 0.08 * fold) * (1.0 - 0.35 * fold), max(p.y - neck - 0.4, 0.2 - tall - p.y));
+  vec2 q = vec2(abs(p.x), p.y - neck);
+  float head = max(dot(q - vec2(0.95, -0.25), vec2(0.925, 0.38)), dot(q - vec2(0.0, 0.42), vec2(-0.577, -0.816)));
+  vec2 f = vec2(abs(p.x), p.y + tall);
+  float swept = f.y + f.x * 1.1;
+  float flight = max(f.x - 0.9 + 0.22 * fold, max(1.0 - swept, swept - 2.25) * 0.67);
+  float d = min(shaft, min(head, flight));
+  float crease = p.y / 0.75 + 0.5;
+  vec3 paper = vec3(0.97, 0.95, 0.89);
+  vec3 ink = col.rgb * 0.38;
+  vec3 face;
+  float fine;
+  if (head <= min(shaft, flight)) {
+    face = p.x > 0.0 ? col.rgb : paper;
+    fine = abs(p.x);
+  } else if (flight <= shaft) {
+    face = p.x > 0.0 ? mix(col.rgb, paper, 0.55) : col.rgb;
+    fine = abs(swept - 1.62) * 0.7;
+  } else {
+    face = mod(floor(crease), 2.0) < 0.5 ? paper : mix(col.rgb, paper, 0.12 + 0.2 * (1.0 - fold));
+    fine = (0.5 - abs(fract(crease) - 0.5)) * 0.75;
+  }
+  vec4 c = mark(FX_PAPER, (1.0 - smoothstep(0.2, 0.2 + px * 2.0, d)) * 0.65);
+  float inside = 1.0 - smoothstep(-px, px, d);
+  c = over(mark(face, inside), c);
+  c = over(mark(ink, inside * (1.0 - smoothstep(px * 0.4, px * 1.2, fine)) * 0.6), c);
+  c = over(mark(ink, 1.0 - smoothstep(px * 0.7, px * 1.7, abs(d))), c);
+  return c * min(col.a, 1.0);
+}`,
+  'strider',
+);
+
+// A dotted line of air along uv.y: short dashes that march toward +y. The size is half its width, the aspect its length
+// over its width; `vParams.y` is how far into a dash the march is.
+registerFx(
+  'wnddash',
+  `
+vec4 fx_wnddash(vec2 uv, float life, float seed, vec4 col) {
+  float tall = max(vMore.y, 1.0);
+  float px = clamp(gPx2.x, 0.04, 0.3);
+  vec2 p = vec2(uv.x, uv.y * tall);
+  float k = (fract(p.y / 5.0 - vParams.y) - 0.5) * 5.0;
+  float d = length(vec2(p.x, max(abs(k) - 1.0, 0.0))) - 0.46;
+  vec4 c = mark(FX_PAPER, (1.0 - smoothstep(0.34, 0.34 + px * 2.0, d)) * 0.7);
+  c = over(mark(col.rgb, 1.0 - smoothstep(-px, px, d)), c);
+  c = over(mark(col.rgb * 0.36, (1.0 - smoothstep(px, 2.0 * px, abs(d))) * 0.9), c);
+  return c * saturate((tall - abs(p.y)) * 0.6) * min(col.a, 1.0);
+}`,
+  'strider',
+);
+
+// One long open stroke of air along uv.y: its head at +y, its tail curled over to one side (`seed` under a half: to -x),
+// a thin second line beside it. `vParams.y` is its life, 0 to 1: it is drawn from the head back and then leaves the head,
+// and is whole from 0.4 to 0.55. The size is half its width, the aspect its length over its width (3 at the least).
+registerFx(
+  'wndstroke',
+  `
+vec4 fx_wndstroke(vec2 uv, float life, float seed, vec4 col) {
+  float t = vParams.y;
+  float tall = max(vMore.y, 3.0);
+  float px = clamp(gPx2.x, 0.03, 0.2);
+  vec2 p = vec2(seed < 0.5 ? -uv.x : uv.x, uv.y * tall);
+  vec2 at = vec2(0.43, 1.0 - tall);
+  float away = smoothstep(at.y, at.y + 2.5, p.y);
+  float x = 0.17 * sin(p.y * 0.5 + seed * 17.0) * away;
+  // A pen's stroke: broadest a third of the way from the head, thin into the curl.
+  float wide = 0.06 + 0.26 * saturate(1.0 - abs((tall - p.y) / (2.0 * tall) - 0.33) * 1.7);
+  float d = max(abs(p.x - x) - wide, max(at.y - p.y, p.y - tall + 0.1));
+  vec2 v = p - at;
+  float u = fract(atan(v.y, v.x) / 6.2832 + 0.5);
+  if (u < 0.8) d = min(d, abs(length(v) - 0.43 * (1.0 - 0.45 * u)) - 0.1 * (1.0 - 0.6 * u));
+  // The second line, shorter and thin.
+  float two = max(abs(p.x - x + 0.62) - 0.06, abs(p.y - tall * 0.05) - tall * 0.45);
+  float g = 0.5 - 0.5 * uv.y;
+  float show = step(g, smoothstep(0.0, 0.4, t) * 1.02) * step(smoothstep(0.55, 1.0, t) * 1.05 - 0.02, g);
+  vec3 ink = col.rgb * 0.5;
+  vec4 c = mark(FX_PAPER, (1.0 - smoothstep(0.14, 0.14 + px * 2.0, d)) * 0.6);
+  // Paper at its heart, the colour out at its edges: air, not a rail.
+  vec3 air = mix(vec3(0.97, 0.95, 0.89), col.rgb, smoothstep(0.15, 0.9, abs(p.x - x) / wide));
+  c = over(mark(air, (1.0 - smoothstep(-px, px, d)) * 0.92), c);
+  c = over(mark(ink, (1.0 - smoothstep(px * 0.6, px * 1.6, abs(d))) * (p.x - x < 0.12 ? 0.95 : 0.35)), c);
+  c = over(mark(mix(col.rgb, ink, 0.55), (1.0 - smoothstep(-px, px, two)) * 0.85), c);
+  return c * show * min(col.a, 1.0);
+}`,
+  'strider',
+);
+
+// A hawk's eye in a few long strokes: two lids that sweep past their corners, a brow, the stripe under it and a round
+// iris. Upright at an aspect of 0.62. `vParams.y` is its life: it opens as it comes and shuts as it goes.
+registerFx(
+  'wndeye',
+  `
+vec4 fx_wndeye(vec2 uv, float life, float seed, vec4 col) {
+  float t = vParams.y;
+  float open_ = smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.93, 1.0, t));
+  vec2 p = vec2(uv.x, uv.y * 0.62);
+  float px = clamp(gPx * 0.8, 0.015, 0.07);
+  float s = p.x / 0.72;
+  float bowl = 1.0 - s * s;
+  float flick = max(-bowl, 0.0) * 0.22;
+  float top = bowl > 0.0 ? 0.3 * open_ * bowl : flick;
+  float bot = bowl > 0.0 ? -0.23 * open_ * bowl : flick;
+  float slope = 1.0 + abs(s) * 0.5;
+  float ends = abs(p.x) - 0.94;
+  float lids = max(min(abs(p.y - top), abs(p.y - bot)) / slope - 0.052 * saturate((0.98 - abs(p.x)) * 2.4), ends);
+  float arch = 0.5 - 0.22 * (p.x + 0.1) * (p.x + 0.1);
+  float brow = max(abs(p.y - arch) - 0.06 * saturate(0.5 - p.x * 0.6), abs(p.x + 0.02) - 0.84);
+  vec2 a = vec2(0.14, -0.2), ba = vec2(-0.16, -0.34);
+  float stripe = length(p - a - ba * saturate(dot(p - a, ba) / dot(ba, ba))) - 0.05;
+  float strokes = min(lids, min(brow, stripe));
+  float almond = max(max(p.y - top, bot - p.y), abs(p.x) - 0.72);
+  float iris = max(length(p - vec2(0.05, 0.03)) - 0.2, almond);
+  float pupil = max(length(p - vec2(0.07, 0.03)) - 0.085, almond);
+  vec3 ink = col.rgb * 0.36;
+  vec4 c = mark(FX_PAPER, (1.0 - smoothstep(0.07, 0.07 + px * 2.0, min(strokes, almond))) * 0.75);
+  c = over(mark(vec3(0.97, 0.95, 0.89), 1.0 - smoothstep(-px, px, almond)), c);
+  c = over(mark(col.rgb, 1.0 - smoothstep(-px, px, iris)), c);
+  c = over(mark(ink, max(1.0 - smoothstep(px, 2.0 * px, abs(iris)), 1.0 - smoothstep(-px, px, pupil))), c);
+  c = over(mark(mix(col.rgb, ink, 0.6), 1.0 - smoothstep(-px, px, strokes)), c);
+  c = over(mark(ink, (1.0 - smoothstep(px, 2.0 * px, abs(strokes))) * 0.8), c);
+  return c * smoothstep(0.0, 0.03, t) * min(col.a, 1.0);
 }`,
   'strider',
 );
