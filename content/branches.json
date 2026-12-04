@@ -52,7 +52,8 @@
           "duration": 4
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.3 }
   },
   {
     "id": "cinder_oath",
@@ -77,7 +78,8 @@
           "duration": 4
         }
       }
-    ]
+    ],
+    "pvp": { "taken": 0.95 }
   },
   {
     "id": "kiln",
@@ -112,7 +114,8 @@
           "per_point": 0.0015
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.8 }
   },
   {
     "id": "frost_ink",
@@ -146,7 +149,8 @@
           "max": 0.4
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.55, "taken": 0.75 }
   },
   {
     "id": "storm_nib",
@@ -174,7 +178,8 @@
           "per_point": 0.0015
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 1.4, "taken": 0.7 }
   },
   {
     "id": "sketch_guard",
@@ -195,7 +200,8 @@
           "hold_decay": true
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.35, "taken": 0.8 }
   },
   {
     "id": "red_pen",
@@ -210,7 +216,8 @@
           "idle": "cast"
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.4 }
   },
   {
     "id": "blank_page",
@@ -231,7 +238,8 @@
           "max": 0.5
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.4, "taken": 0.85 }
   },
   {
     "id": "needle",
@@ -262,7 +270,8 @@
           "amount": 20
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.65 }
   },
   {
     "id": "wind_bow",
@@ -333,7 +342,8 @@
           "max": 4
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.7, "taken": 0.8 }
   },
   {
     "id": "pack",
@@ -368,7 +378,8 @@
           "value": 0.2
         }
       }
-    ]
+    ],
+    "pvp": { "dealt": 0.85 }
   },
   {
     "id": "great_beast",

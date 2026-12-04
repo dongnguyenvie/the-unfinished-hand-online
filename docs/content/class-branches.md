@@ -61,6 +61,8 @@ Statuses on players are opted into per skill, so a class without branches plays 
 - Root and stun last 0.6 s at most, then 8 s of immunity to both. Slow is 30 % at most. No forced movement.
 - Damage over time and payouts (collected Debt, popped doses) have their own scale and are credited to their source, so the
   law on killing players applies.
+- Each branch has its own share of damage dealt to players and taken from them, and a player's missile reaches a player
+  2 paces wider ([balance.md](balance.md#fights-between-players-2026-12-04-the-final-balance)).
 - Healing is halved in a fight between players.
 
 ## Order of work
@@ -590,7 +592,7 @@ guesses). The tether lines, the ram's lane, the stance badge and the pack's one 
   3. `circle` Khoanh Lại / Circle It: changed. Correction 3, *ring*, in an area.
   4. `redline` Đường Sửa Đỏ / Redline: changed. Copies the first foe's corrections to 3 more.
   5. `hand_back` **Trả Bài / Hand It Back** new [P3]. Dash past the target and write whichever correction is missing.
-  6. Strikethrough (trunk) is the finisher: ×1, ×1.6 or ×2.6 for one, two or three corrections, then clears them.
+  6. Strikethrough (trunk) is the finisher: ×1, ×1.6 or ×2.3 for one, two or three corrections, then clears them.
   7. `redpen` Cây Bút Đỏ / The Red Pen: changed, ultimate. At its end it strikes up to 8 corrected foes within 12 m.
 - **Key, Viết Đè / Overwrite (changed):** a full set is struck twice and leaves its last correction. A strike with one correction deals half.
 - **Builds:** *Chấm Từng Bài / One Paper*: Rubric, Circle, Hand It Back, Strikethrough, Red Pen. *Chấm Cả Lớp / Whole Class*: Circle, Rubric, Redline, Strikethrough, Red Pen.
@@ -632,7 +634,7 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Corrections** are kind bits of the owned tally, so they sit on at most **6** foes: The Red Pen strikes 6, not 8. They last
   8 s from the writer's last blow. A new one gives 15 ink, at most 36 a Two Strokes, 45 a Rubric, Circle It or Redline, 60 a
   Hand It Back; copies and pulls count as new on a foe that lacked them.
-- **Strikethrough** (trunk) is the finisher for whoever holds corrections, a borrower included: ×1, ×1.6, ×2.6. It still needs
+- **Strikethrough** (trunk) is the finisher for whoever holds corrections, a borrower included: ×1, ×1.6, ×2.3. It still needs
   20 Wet Ink. It now reaches players, as does every `beam` whose row says `players`.
 - **Redline** is a strike on one foe (a `blast` with `targets` 1) in place of the chain, so that it can reach players.
 - **Circle It** no longer Marks. The Proofreader adds to its damage, and Close Reading and the mastery node Circled Twice are

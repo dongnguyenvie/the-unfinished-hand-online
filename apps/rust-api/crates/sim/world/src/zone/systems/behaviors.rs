@@ -4280,6 +4280,42 @@ impl Sweep {
         let way = sqrt(len2(to.0 - self.start.0, to.1 - self.start.1));
         Some((u - 1.0) * lead / way.max(1.0e-4))
     }
+
+    /// [`Sweep::entry`] for a player, whom a missile also finds `wide` paces past its `reach`
+    /// (`reach` of `pvp.json`). Such a near miss lands where the missile passes nearest (at its
+    /// end, when `spent` before that), not where it comes within that width: it takes nothing from
+    /// whatever stands before that.
+    fn entry_player(
+        &self,
+        to: (f32, f32),
+        p: (f32, f32),
+        reach: f32,
+        wide: f32,
+        spent: bool,
+    ) -> Option<f32> {
+        if let Some(t) = self.entry(to, p, reach) {
+            return Some(t);
+        }
+        // Abeam on this step's way, from the archer's spot on the first one, with a hair to spare
+        // for the seam between two steps.
+        let (wx, wz) = (to.0 - self.spot.0, to.1 - self.spot.1);
+        let way = len2(wx, wz);
+        if wide <= 0.0 || way <= 0.0 {
+            return None;
+        }
+        let mut u = ((p.0 - self.spot.0) * wx + (p.1 - self.spot.1) * wz) / way;
+        if spent {
+            u = u.min(1.0);
+        }
+        if !(-0.001..=1.001).contains(&u) {
+            return None;
+        }
+        let far = len2(self.spot.0 + wx * u - p.0, self.spot.1 + wz * u - p.1);
+        // As `entry` counts: from this step's start, below 0 on the way before it.
+        let lead = sqrt(len2(self.start.0 - self.spot.0, self.start.1 - self.spot.1));
+        let step = sqrt(len2(to.0 - self.start.0, to.1 - self.start.1)).max(1.0e-4);
+        (far <= (reach + wide) * (reach + wide)).then_some((u * sqrt(way) - lead) / step)
+    }
 }
 
 /// Flies a missile for one tick, sweeping its path so a fast one cannot skip a monster. False
@@ -4339,7 +4375,9 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
             continue;
         }
         let p = w.avatars.mv[b];
-        let Some(t) = reach_from.entry(to, (p.x, p.z), AVATAR_RADIUS + shot.radius) else {
+        // Wider against a player, who is aimed at where it stood.
+        let reach = AVATAR_RADIUS + shot.radius;
+        let Some(t) = reach_from.entry_player(to, (p.x, p.z), reach, w.db.pvp.reach, spent) else {
             continue;
         };
         if !pvp::can_damage(w, owner, b) {

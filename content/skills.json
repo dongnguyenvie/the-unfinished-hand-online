@@ -1479,7 +1479,7 @@
       "cooldown": 14,
       "castTime": 0.4,
       "radius": 4.2,
-      "coef": 0.665,
+      "coef": 0.635,
       "freeze": 1.5,
       "barrierPct": 0,
       "barrierDur": 5,
@@ -2314,7 +2314,7 @@
     "targeting": "direction",
     "range": 15,
     "params": {
-      "coef": 1.15,
+      "coef": 1.29,
       "generate": 10,
       "castTime": 0.62,
       "speed": 28,
@@ -5762,7 +5762,7 @@
       "castTime": 0.35,
       "pct": 0.15,
       "duration": 6,
-      "coef": 1.4,
+      "coef": 1.22,
       "radius": 3.5,
       "stun": 0.8,
       "pctPerFoe": 0.05,
@@ -5956,7 +5956,7 @@
     "targeting": "enemy",
     "range": 2,
     "params": {
-      "coef": 0.85,
+      "coef": 0.92,
       "generate": 16,
       "castTime": 0.46,
       "reach": 2.2,
@@ -8475,7 +8475,7 @@
     "targeting": "enemy",
     "range": 2.6,
     "params": {
-      "coef": 2.6,
+      "coef": 2.35,
       "castTime": 0.45,
       "reach": 3.0,
       "arc": -0.2,
@@ -8621,7 +8621,7 @@
       "kindStays": 1,
       "kindMul1": 1,
       "kindMul2": 1.6,
-      "kindMul3": 2.6
+      "kindMul3": 2.3
     },
     "players": true,
     "enhance": {
@@ -9287,7 +9287,7 @@
     "targeting": "enemy",
     "range": 12,
     "params": {
-      "coef": 2.3,
+      "coef": 2.15,
       "radius": 3.8,
       "delay": 0.15,
       "cooldown": 6,
