@@ -540,7 +540,7 @@ fn give_up(client: &mut ZoneClient) {
     stop_pursuit(client);
 }
 
-fn stop_pursuit(client: &mut ZoneClient) {
+pub fn stop_pursuit(client: &mut ZoneClient) {
     client.send_action(ActionOp::Target {
         entity: NOBODY,
         generation: 0,

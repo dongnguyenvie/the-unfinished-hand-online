@@ -1419,9 +1419,17 @@ no wanderer code path beyond the rules below.
   and a bye at logoff. A whisper, or a Say line that names it, gets a short reply 3 to 10 s later 70 % of the time,
   at most one answer per 45 s and never to the same player twice in a row.
 - **Out of the economy and the rankings.** The sim refuses a wanderer the market and stash clerk, opening a trade,
-  duels and vendettas either way, and PvP damage either way (`pvp::wanderer`). A duel invite to a wanderer is
+  and duels and vendettas either way (`pvp::wanderer`). A duel invite to a wanderer is
   declined after a few seconds, sometimes with a line; a trade request gets a line 40 % of the time and no table. It
   never answers a party invite. Ladders, season standings and the house cup leave `wanderer` characters out.
+- **Open PK** (the owner, 2026-12-05). A player in **Free-kill** may hurt a wanderer as a player in Peace: both at level
+  20, the area's policy, respawn protection and the party count. No other mode, vendetta, war or arena reaches one. The
+  attacker pays as for a player in Peace (aggressor flag, +2 points, name colour, `PkKill`); the kill pays nothing: no
+  `pk_kills` row, no quest event, no loot (its gold satchel is its own, as after any death). A wanderer never starts a
+  fight and two never hurt each other. It hits back at the player who hurt it last for 10 s after the blow
+  (`pvp::STRIKE_BACK_S`), under the same checks; the service lets go when that player is down, in a safe area, out of
+  sight or 25 m away (`rivals`). What it makes a red name drop is public at once. It stands up as any hero does and goes
+  on.
 - **Reset.** When a slot's oldest character is older than `WANDERERS_RESET_S` (3 days), the next session first calls
   `POST /v1/internal/wanderers/reset`, which purges every character of that account and all they own (refused while
   one is online), and makes a new one with a new name from `content/wanderers/names.json`.
@@ -1487,7 +1495,7 @@ mark. Never passed off as a player: that is the one difference from a wanderer.
 - **Data.** `characters.scraper` (boolean, only with `wanderer`), set by the setup call (`scraper`, default false) →
   `CharacterDto.scraper` → `PvpRestore.scraper` → `PvpSlot.scraper`. It keeps every wanderer rule (no market, trade,
   duel, ladder) but the PvP ones.
-- **Who may hurt whom** (`scrapers`, asked by `pvp::can_damage` before the wanderer refusal): a Scraper and a player only
+- **Who may hurt whom** (`scrapers`, asked by `pvp::can_damage` first when one of the two is a Scraper): a Scraper and a player only
   while the two are **engaged**, and never in a safe area, under respawn protection or at 0 life. Scrapers never hurt
   each other or a plain wanderer. The level floor of §15.2, PK modes, aggressor flags, PK points and kill records do not
   apply either way. One engagement per pair; a Scraper has one foe, a player at most 2 Scrapers hunting it.
@@ -2447,7 +2455,7 @@ server-side in `zone::systems::pvp`; the client only shows colours and the mode 
 | **Party** | not in my party and not in Peace | |
 | **Guild** | not in my guild (and, if my guild has a faction, not of my faction) and not in Peace | |
 | **Faction** (house) | of another academy house and not in Peace | needs a house (§11.4) |
-| **Free-kill** (massacre) | anyone except my party | name turns orange while in this mode; every kill of a non-hostile is unlawful |
+| **Free-kill** (massacre) | anyone except my party, wanderers (§11.7) included | name turns orange while in this mode; every kill of a non-hostile is unlawful |
 | **Vendetta** (targeted) | one named character for 30 min, whatever their mode | an action, not a mode: costs gold, 3 per day, needs level ≥ 30, lasts until the kill or the timer; shown to the target |
 
 `can_damage(att, def, area)` order: area policy (§15.4) → level protection (§15.2) → duel/arena pairing → vendetta
@@ -2460,7 +2468,9 @@ mode inside a safe area is instant. The current mode and its since-tick are save
 
 ### 15.2 Protection
 
-- Characters below level 20 cannot enter a combat mode and cannot be damaged by players (arena and duel excepted).
+- Characters below level 20 cannot enter a combat mode and cannot be damaged by players (arena and duel excepted). The
+  client never picks one by itself, and a blow aimed at one shows a line that says why nothing happens
+  (`pk.belowLevel`, at most every 6 s).
 - Respawn protection: 5 s invulnerable and untargetable by players after a respawn, cancelled by attacking.
 - Level gap: outside war zones, a lawful kill of a target 20+ levels lower gives no rewards and counts for the
   kill-farming detector (§16.4).
@@ -3248,7 +3258,8 @@ The owner accepted every recommendation:
 1. **Cyborg class**: not creatable at launch; later an end-game unlock.
 2. **Academy houses**: the three studios of story A (Sepia, Graphite, Chalk); names and crests come from the story.
 3. **Account-wide stash**: yes (M8).
-4. **Free-kill against Peace players**: not allowed outside war zones; Peace players are untouchable elsewhere.
+4. **Free-kill against Peace players**: allowed outside safe areas, as §15.1 has it, and unlawful (§15.3). Wanderers too
+   since 2026-12-05 (§11.7).
 5. **PK item drops**: red names drop items publicly on death (§15.5). Since 2026-12-04 the items monsters drop are
    public too, and whoever picks one up owns it (M9).
 6. **Regions**: one region at launch.

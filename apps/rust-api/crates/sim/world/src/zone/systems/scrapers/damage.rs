@@ -10,7 +10,7 @@ pub(crate) fn involved(w: &ZoneWorld, a: usize, b: usize) -> bool {
     is(w, a) || is(w, b)
 }
 
-/// Avatar `a` may hurt avatar `b`, one of them a wanderer (asked by `pvp::can_damage`, which
+/// Avatar `a` may hurt avatar `b`, one of them a Scraper (asked by `pvp::can_damage`, which
 /// checked that both are here, alive and unprotected): a Scraper and the player it is engaged
 /// with. During the warning only the player may.
 pub(crate) fn may_hurt(w: &ZoneWorld, a: usize, b: usize) -> bool {

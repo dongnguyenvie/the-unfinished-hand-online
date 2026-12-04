@@ -1812,7 +1812,9 @@ zone loop fills each frame):
 
 - **Skill keys.** Keys 1 to 4 with no target, or one the rule below gives up, pick the nearest foe within the skill's
   range (`SKILL_RANGE` from the content, at least 8 u, 11 u for a skill with none), then cast. In PK a hostile player comes before a monster;
-  in a duel the opponent comes before all, even a targeted monster (within 40 u). A targeted player keeps the aim.
+  in a duel the opponent comes before all, even a targeted monster (within 40 u). A targeted player keeps the aim while the
+  hero may hurt them or is in their party; another one (in Peace, or below level 20) only while no foe is in reach. A
+  player is never hostile while one of the two is below level 20, nor a calm Scraper (`hostile`, `pvpLevels`).
 - **Keeping a target** (`keepOrPick`, the skill keys and the touch Attack; read when the button or key is pressed,
   never per frame). A target the player tapped or clicked and one the picker chose follow the same rule:
   - It stays while it is within the reach of the skill used (Attack: the basic attack), taken as at least 3 u
@@ -2171,6 +2173,9 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   ring and turning ticks, wider than the target's mark): at most 32, within 60 m of the camera's focus, none under a
   dead or burrowed monster, on every Graphics tier. The target frame's border, name and health bar take the same colour
   (`#target.elite`, `#target.boss`, game.css).
+- **A barrier on the target.** A monster behind a barrier (the Warded affix: 30 % of its life, back 6 s after the last
+  hit; a boss phase) has `zflags::WARDED`. Its life stands still until the barrier is gone, so the target frame says so
+  and its bar turns the barrier's blue (`#target.warded`, mmo.css).
 
 ### 10.4 Drop labels and the loot filter (issue 193)
 

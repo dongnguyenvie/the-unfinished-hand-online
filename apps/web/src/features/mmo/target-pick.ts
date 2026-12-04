@@ -17,6 +17,12 @@ export const LEASH_SLACK = 3;
 /** The least reach that counts as fighting: a melee swing's range plus a monster's radius. */
 export const MELEE_REACH = 3;
 
+/** Players fight from this level on, both of them (mmo.md §15.2; `pvp::MIN_LEVEL`). A duel has no such floor. */
+export const PVP_LEVEL = 20;
+
+/** Both levels are high enough for open PvP. */
+export const pvpLevels = (own: number, other: number): boolean => own >= PVP_LEVEL && other >= PVP_LEVEL;
+
 /** The live monsters in view this frame, by wire slot and place; `sx`/`sy` and `seen` are filled by `markSeen`. */
 export class Foes {
   n = 0;

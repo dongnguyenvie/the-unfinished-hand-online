@@ -605,7 +605,7 @@ fn a_reused_slot_inherits_nothing() {
 }
 
 #[test]
-fn plain_wanderers_stay_out_of_everything() {
+fn plain_wanderers_and_scrapers_leave_each_other_alone() {
     let (mut w, s) = scene(&[(Wanderer, 25), (Wanderer, 25), (Player, 25), (Scraper, 12)]);
     for &a in &s {
         w.pvp.per[a].mode = pvp::PkMode::FreeKill;
@@ -616,7 +616,12 @@ fn plain_wanderers_stay_out_of_everything() {
     assert!(w.avatar_ref(s[0] as u16).is_none());
     for &a in &s {
         for &b in &s {
-            assert!(!can_damage(&w, a, b), "{a} {b}");
+            // The player's Free-kill is the only fight (pvp/tests.rs).
+            assert_eq!(
+                can_damage(&w, a, b),
+                a == s[2] && (b == s[0] || b == s[1]),
+                "{a} {b}"
+            );
         }
     }
 }

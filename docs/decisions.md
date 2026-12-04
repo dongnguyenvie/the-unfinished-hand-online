@@ -1,5 +1,23 @@
 # Decisions
 
+## Free-kill reaches wanderers, and the client says why a blow does nothing (2026-12-05)
+
+The owner's report: in Free-kill, bosses and people above level 20 seem to lose no life. A real player of level 20 or more
+loses it as designed, in every class. Four other things looked like the bug:
+
+- **Wanderers.** `pvp::can_damage` refused every blow with a wanderer in it, and nothing on the wire tells one from a
+  player. Now a player in Free-kill may hurt one, under the rules of a player in Peace, with the same price and no pay
+  (mmo.md §11.7). It hits back at the last attacker for 10 s. The memory is a pair of fields in its `PvpSlot`, not an
+  aggressor rule: a wanderer stays in Peace, and only its own attacker is its business.
+- **No kill record.** `pk_kills` rows feed the kill-trading check, where a bot as victim would look like a farmed friend.
+- **The aim.** In Free-kill, Attack, Tab and the skill keys took whoever stood nearest, also a hero below level 20 or a
+  calm Scraper, whom no blow hurts, before the boss the player was at; and a targeted player kept the aim for good. The
+  client knows both levels, so it leaves those out now. A blow aimed by hand at one below level 20 gets a line.
+- **Warded bosses.** The Warded affix is a barrier of 30 % of the life. Until it is gone the life stands still, and it is
+  back 6 s after the last hit. Nothing but the small "Absorbed" numbers said so. The numbers stay (the owner's to
+  change); the target frame tells. The flag is the bit of `SAFE`, which only avatars set, so the wire layout is the same
+  and an older web client ignores it.
+
 ## The new strokes are on every figure (2026-12-05)
 
 The owner asked whether the new hero's pencil strokes are faster than the old ones, and if so to have them everywhere. They
@@ -4418,7 +4436,7 @@ docs/deploy.md (Wanderers).
   `WANDERERS_KEY` and answer 404 without it. `characters.wanderer` (an additive migration) is read only on the
   server: no DTO the web client sees carries it, so a player cannot tell from the wire.
 - **Kept out of the economy and the rankings in the rules, not only in the bot.** The sim refuses a wanderer the
-  market and stash clerk, trades, duels, vendettas and PvP damage either way; ladders, season standings, the house
+  market and stash clerk, trades, duels, vendettas and PvP damage either way (since 2026-12-05 Free-kill hurts one); ladders, season standings, the house
   cup and the demand read leave the flag out. The bot itself never mails, lists or invites. A request to it gets a
   short decline from the pool, or no answer, as a busy player would.
 - **Chat is data, rare, and turn-based per zone.** The lines are `content/wanderers/<lang>.json` (Vietnamese

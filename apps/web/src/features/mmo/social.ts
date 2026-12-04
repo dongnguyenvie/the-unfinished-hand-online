@@ -1231,6 +1231,11 @@ export class Social {
   }
 
   /** A toast that also stays in the chat log. */
+  /** A blow in PK at `name` that the level floor stops (mmo.md §15.2). */
+  tooLow(name: string): void {
+    this.notice(t('pk.belowLevel', { name }));
+  }
+
   private notice(line: string): void {
     showToast(line, '', 3);
     this.system(line);

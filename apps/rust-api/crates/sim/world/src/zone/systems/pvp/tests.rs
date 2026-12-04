@@ -325,3 +325,121 @@ fn a_gear_swap_heals_nothing_in_a_player_fight() {
         }
     }
 }
+
+/// Slot `a` is a wanderer of the service (issue 116).
+fn bot(w: &mut ZoneWorld, a: usize) {
+    w.set_pvp(
+        a as u16,
+        &PvpRestore {
+            key: 100 + a as u64,
+            wanderer: true,
+            ..PvpRestore::default()
+        },
+    );
+}
+
+#[test]
+fn free_kill_alone_reaches_a_wanderer_under_the_rules_of_a_player_in_peace() {
+    let (mut w, s) = arena(3);
+    let (p, b, b2) = (s[0], s[1], s[2]);
+    bot(&mut w, b);
+    bot(&mut w, b2);
+    for m in [PkMode::Peace, PkMode::Party, PkMode::Guild, PkMode::Faction] {
+        mode(&mut w, p, m);
+        assert!(!can_damage(&w, p, b), "{m:?}");
+    }
+    mode(&mut w, p, PkMode::FreeKill);
+    assert!(can_damage(&w, p, b));
+    // Two wanderers never fight, whatever their mode.
+    mode(&mut w, b, PkMode::FreeKill);
+    assert!(!can_damage(&w, b, b2) && !can_damage(&w, b, p));
+    mode(&mut w, b, PkMode::Peace);
+    // The level floor, either way round.
+    for a in [p, b] {
+        w.avatars.sheet[a].level = MIN_LEVEL - 1;
+        assert!(!can_damage(&w, p, b), "{a}");
+        w.avatars.sheet[a].level = MIN_LEVEL;
+        assert!(can_damage(&w, p, b), "{a}");
+    }
+    // Respawn protection, and a party.
+    w.pvp.per[b].protect = 1.0;
+    assert!(!can_damage(&w, p, b));
+    w.pvp.per[b].protect = 0.0;
+    w.avatars.party[p] = 7;
+    w.avatars.party[b] = 7;
+    assert!(!can_damage(&w, p, b));
+    // A vendetta is no way to one, and an aggressor is none of its business.
+    w.avatars.party[b] = 0;
+    mode(&mut w, p, PkMode::Party);
+    w.pvp.per[p].vendettas[0] = Vendetta {
+        target: w.pvp.per[b].key,
+        until_ms: NOW_MS + VENDETTA_MS,
+    };
+    w.pvp.per[b].aggressor = 5.0;
+    assert!(!can_damage(&w, p, b));
+}
+
+#[test]
+fn a_wanderer_hits_back_at_its_last_attacker_for_a_while() {
+    let (mut w, s) = arena(3);
+    let (p, b, q) = (s[0], s[1], s[2]);
+    bot(&mut w, b);
+    mode(&mut w, p, PkMode::FreeKill);
+    mode(&mut w, q, PkMode::FreeKill);
+    assert!(!can_damage(&w, b, p));
+    land_hit(&mut w, p, b, 5.0);
+    assert_eq!(w.pvp.per[p].aggressor, AGGRESSOR_S);
+    assert!(can_damage(&w, b, p) && !can_damage(&w, b, q));
+    // Hitting back flags nobody, and is no attack to answer.
+    land_hit(&mut w, b, p, 5.0);
+    assert_eq!(w.pvp.per[b].aggressor, 0.0);
+    // The last one who hurt it.
+    land_hit(&mut w, q, b, 5.0);
+    assert!(can_damage(&w, b, q) && !can_damage(&w, b, p));
+    for _ in 0..(STRIKE_BACK_S / w.dt) as usize + 2 {
+        w.tick();
+    }
+    assert!(!can_damage(&w, b, q));
+    // Whoever takes the slot of one who left is not hit for it.
+    land_hit(&mut w, q, b, 5.0);
+    w.leave(q as u16);
+    assert_eq!(w.join_avatar(&sheet(25), 0.0, 0.0), Some(q as u16));
+    assert_eq!(w.pvp.per[b].struck_by, NONE);
+}
+
+#[test]
+fn killing_a_wanderer_costs_points_and_pays_nothing() {
+    let (mut w, s) = arena(2);
+    let (p, b) = (s[0], s[1]);
+    bot(&mut w, b);
+    mode(&mut w, p, PkMode::FreeKill);
+    let xp = w.avatars.progress[p].xp;
+    for _ in 0..200 {
+        hit_avatar(&mut w, p, b, 1.0e5, Element::Physical, &[], 1.0, 0.0);
+        if w.avatars.life[b].dead {
+            break;
+        }
+    }
+    assert!(w.avatars.life[b].dead);
+    assert_eq!(points(&w, p), 2, "as for a player in Peace");
+    assert!(w.pvp.kills.is_empty(), "no pk_kills row");
+    assert_eq!(w.avatars.progress[p].xp, xp);
+    // Its own satchel of any death, which nobody else can take, and nothing else.
+    assert!(
+        w.drops
+            .list
+            .iter()
+            .all(|d| d.satchel && d.owner == b as u16)
+    );
+    let killed = |e: &ZoneEvent| e.kind == ZoneEventKind::PkKill && e.actor == p as u16;
+    assert!(w.events.as_slice().iter().any(killed));
+    // It stands up again, with the protection of any respawn.
+    for _ in 0..(30.0 / w.dt) as usize {
+        w.tick();
+        if !w.avatars.life[b].dead {
+            break;
+        }
+    }
+    assert!(!w.avatars.life[b].dead);
+    assert!(!can_damage(&w, p, b));
+}

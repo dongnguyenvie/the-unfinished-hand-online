@@ -45,6 +45,8 @@ pub struct Shared {
     pub content_hash: u64,
     /// The hunting grounds of the content (`spots`).
     pub grounds: Vec<crate::bot::Ground>,
+    /// How far each skill of the content reaches, by skill id.
+    ranges: Vec<f32>,
     epoch: Instant,
     /// The access token of each slot's account.
     tokens: Mutex<BTreeMap<u16, String>>,
@@ -55,17 +57,23 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(cfg: Config, api: Api, content_hash: u64, grounds: Vec<crate::bot::Ground>) -> Self {
+    pub fn new(cfg: Config, api: Api, content: &rb_sim_content::Content) -> Self {
         Self {
             cfg,
             api,
-            content_hash,
-            grounds,
+            content_hash: content.hash,
+            grounds: crate::bot::grounds(content),
+            ranges: content.db.skills.rows().iter().map(|s| s.range).collect(),
             epoch: Instant::now(),
             tokens: Mutex::new(BTreeMap::new()),
             terrains: Mutex::new(Vec::new()),
             paths: Mutex::new(PathFinder::new()),
         }
+    }
+
+    /// How far skill `id` reaches (0: no such skill).
+    pub fn range(&self, id: u16) -> f32 {
+        self.ranges.get(usize::from(id)).copied().unwrap_or(0.0)
     }
 
     /// The service's clock (µs since it started).

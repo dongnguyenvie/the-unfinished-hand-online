@@ -78,6 +78,8 @@ export const hud = {
   targetRank: signal(0),
   /** 0..1, three decimals. */
   targetHp: signal(1),
+  /** A monster behind a barrier: blows take that first, and its health stands still. */
+  targetWarded: signal(false),
   place: signal(''),
   clock: signal(''),
   slots: signal<readonly SlotDef[]>([]),

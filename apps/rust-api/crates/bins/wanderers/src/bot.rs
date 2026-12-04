@@ -7,6 +7,8 @@
 //! A Scraper (mmo.md §11.9) is the same session and calm loop with a [`Hunter`] on top, and says
 //! none of those lines but its own.
 //!
+//! A player in Free-kill may hurt it, and it hits back ([`crate::rivals`]).
+//!
 //! It never trades, lists, mails, duels or turns PK; the zone sim refuses those for a wanderer
 //! anyway (`PvpSlot::wanderer`). Party and guild invites are REST and simply run out.
 
@@ -18,9 +20,9 @@ use rb_sim_netcode::zone::{
     ActionOp, PvpAction, ZKind, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneWelcome,
 };
 use rb_sim_netcode::{Chat, ChatChannel, InputFrame, MsgTag, decode_control, peek_tag};
-use rb_sim_world::zone::ZoneEventKind;
 use rb_sim_world::zone::systems::pvp::duel_code;
 use rb_sim_world::zone::systems::trade::trade_event;
+use rb_sim_world::zone::{ZoneEventKind, event_flags};
 use tokio::sync::watch;
 use tokio::time::{Duration, Instant};
 use tokio_tungstenite::connect_async_with_config;
@@ -35,6 +37,7 @@ use crate::director::{Shared, Target};
 use crate::hunter::{self, Hunter};
 use crate::levels::{Held, Plan};
 use crate::pool::{Kind, Lang};
+use crate::rivals::{self, Rivals};
 use crate::rng::Rng;
 use crate::ws::{CONNECT_TIMEOUT, Ws, next_binary};
 
@@ -173,7 +176,7 @@ pub struct Mind {
     /// The last player answered: never twice in a row.
     last_answered: Option<[u8; 16]>,
     pub talking_until_us: u64,
-    leave_at_us: Option<u64>,
+    pub leave_at_us: Option<u64>,
     /// The mean wait between its own lines (two thirds of the zone's turn, so a turn is rarely idle).
     pub own_chat_us: u64,
     kills: u32,
@@ -182,6 +185,8 @@ pub struct Mind {
     next_where_us: u64,
     /// A Scraper's hunts; `None`: a plain wanderer, with its greetings and answers.
     pub hunter: Option<Hunter>,
+    /// A plain wanderer's fights with players.
+    pub rivals: Rivals,
 }
 
 /// The route a wanderer walks (waypoints of the zone's A*, held in place: no allocation).
@@ -270,12 +275,18 @@ impl Mind {
             route: Route::default(),
             kills: 0,
             hunter,
+            rivals: Rivals::default(),
         }
     }
 
-    /// In a hunt: it does not log off of its own.
+    /// In a fight with a player: it does not log off of its own.
     fn engaged(&self) -> bool {
-        self.hunter.as_ref().is_some_and(Hunter::engaged)
+        self.rivals.engaged() || self.hunter.as_ref().is_some_and(Hunter::engaged)
+    }
+
+    /// The next blow comes a moment from now.
+    pub fn pause(&mut self, now: u64, lo: u64, hi: u64) {
+        self.next_cast_us = now + self.rng.between(lo, hi);
     }
 
     fn own_drop(&mut self, drop: u32) {
@@ -784,6 +795,7 @@ async fn session(
                     welcomed = true;
                     mind.target = None;
                     mind.mode = Mode::Roam;
+                    mind.rivals.reset();
                     if let Some(h) = mind.hunter.as_mut() {
                         h.reset();
                     }
@@ -938,7 +950,13 @@ fn read_events(client: &mut ZoneClient, mind: &mut Mind, now: u64) {
         let Some(&e) = client.events().get(i) else {
             break;
         };
-        if e.kind == ZoneEventKind::Kill as u8 && e.actor == own {
+        if e.kind == ZoneEventKind::Damage as u8
+            && e.other == own
+            && e.actor != own
+            && e.flags & event_flags::FROM_AVATAR != 0
+        {
+            rivals::struck(mind, e.actor, now);
+        } else if e.kind == ZoneEventKind::Kill as u8 && e.actor == own {
             mind.kills = mind.kills.saturating_add(1);
             let at = client.predictor().drawn();
             tracing::info!(
@@ -1031,6 +1049,7 @@ fn think(sh: &Shared, cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now
         mind.held = InputFrame::default();
         mind.target = None;
         mind.mode = Mode::Roam;
+        mind.rivals.reset();
         if let Some(h) = mind.hunter.as_mut() {
             h.reset();
         }
@@ -1045,7 +1064,7 @@ fn think(sh: &Shared, cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now
         mind.next_potion_us = now + POTION_EVERY_US;
         client.send_action(ActionOp::Potion { tonic: 0 });
     }
-    if hunter::think(sh, cast, client, mind, me, now) {
+    if hunter::think(sh, cast, client, mind, me, now) || rivals::think(sh, client, mind, me, now) {
         return;
     }
     match mind.mode {
@@ -1280,6 +1299,21 @@ fn fight(
 
 /// Casts at `target` when the next cast is due: bar slot 0, now and then slot 1.
 pub fn swing(client: &mut ZoneClient, mind: &mut Mind, target: (u16, u8), now: u64) {
+    cast_due(client, mind, Some(target), None, now);
+}
+
+/// [`swing`] at a place: a player is aimed at by where they stand.
+pub fn swing_at(client: &mut ZoneClient, mind: &mut Mind, at: (f32, f32), now: u64) {
+    cast_due(client, mind, None, Some(at), now);
+}
+
+fn cast_due(
+    client: &mut ZoneClient,
+    mind: &mut Mind,
+    target: Option<(u16, u8)>,
+    point: Option<(f32, f32)>,
+    now: u64,
+) {
     if now < mind.next_cast_us {
         return;
     }
@@ -1292,8 +1326,8 @@ pub fn swing(client: &mut ZoneClient, mind: &mut Mind, target: (u16, u8), now: u
     mind.next_cast_us = now + mind.rng.around(CAST_US);
     client.send_action(ActionOp::Cast {
         slot,
-        target: Some(target),
-        point: None,
+        target,
+        point,
     });
 }
 

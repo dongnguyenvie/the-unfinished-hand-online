@@ -63,6 +63,8 @@ pub const GUARD_RANGE: f32 = 14.0;
 pub const GUARD_NOTICE_S: f32 = 2.0;
 pub const GUARD_EVERY_S: f32 = 1.0;
 pub const GUARD_HIT: f32 = 0.2;
+/// Seconds a wanderer may hit back at the player that hurt it last (§11.7).
+pub const STRIKE_BACK_S: f32 = 10.0;
 /// Kills one tick can record (the room saves them as `pk_kills` rows).
 pub const MAX_KILLS: usize = 32;
 const DAY_MS: u64 = 86_400_000;
@@ -274,8 +276,8 @@ pub struct PvpRestore {
     /// The guild's house, or [`NONE`].
     pub guild_house: u16,
     pub vendettas: [Vendetta; VENDETTAS],
-    /// Played by the wanderers service (issue 116): never hurt by or hurting another avatar, no
-    /// duel, vendetta or trade either way.
+    /// Played by the wanderers service (issue 116, §11.7): hurt by a player in Free-kill only, whom
+    /// it hits back, and in a duel it took; no vendetta or trade either way.
     pub wanderer: bool,
     /// A Scraper (§11.9): a wanderer of the hostile faction. Set only with `wanderer`.
     pub scraper: bool,
@@ -315,6 +317,9 @@ pub struct PvpSlot {
     pub wanderer: bool,
     /// [`PvpRestore::scraper`].
     pub scraper: bool,
+    /// A wanderer: the player that hurt it last (or [`NONE`]), and the seconds it may still hit back.
+    pub struck_by: u16,
+    pub struck: f32,
     op: Option<PvpOp>,
 }
 
@@ -341,6 +346,8 @@ impl PvpSlot {
         jail: false,
         wanderer: false,
         scraper: false,
+        struck_by: NONE,
+        struck: 0.0,
         op: None,
     };
 }
@@ -399,6 +406,9 @@ pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
         riders::lift(w, a, b);
         if b != a && w.pvp.per[b].duel.with == a as u16 {
             w.pvp.per[b].duel = Duel::NONE;
+        }
+        if w.pvp.per[b].struck_by == a as u16 {
+            w.pvp.per[b].struck_by = NONE;
         }
     }
     reset(w, a);
@@ -623,9 +633,13 @@ pub fn can_damage(w: &ZoneWorld, a: usize, b: usize) -> bool {
     {
         return false;
     }
-    // A wanderer is out of PvP; a Scraper and the player it is engaged with fight (§11.9).
-    if w.pvp.per[a].wanderer || w.pvp.per[b].wanderer {
+    // A Scraper and the player it is engaged with fight (§11.9), and nobody else with a Scraper.
+    if scrapers::involved(w, a, b) {
         return scrapers::may_hurt(w, a, b);
+    }
+    let bot = w.pvp.per[a].wanderer || w.pvp.per[b].wanderer;
+    if bot && (w.pvp.per[a].wanderer == w.pvp.per[b].wanderer || w.cfg.arena) {
+        return false;
     }
     // An arena match: only the other side, only while the fight is on.
     if w.cfg.arena {
@@ -646,10 +660,19 @@ pub fn can_damage(w: &ZoneWorld, a: usize, b: usize) -> bool {
         return true;
     }
     if pa == PvpPolicy::Arena || pb == PvpPolicy::Arena {
-        return context(w, a, b).is_some();
+        return !bot && context(w, a, b).is_some();
     }
     if w.avatars.sheet[a].level < MIN_LEVEL || w.avatars.sheet[b].level < MIN_LEVEL {
         return false;
+    }
+    // A wanderer is hurt as a player in Peace, by Free-kill alone, and hits back for a while (§11.7).
+    if bot {
+        return if w.pvp.per[a].wanderer {
+            let s = &w.pvp.per[a];
+            s.struck > 0.0 && s.struck_by == b as u16 && !same_party(w, a, b)
+        } else {
+            w.pvp.per[a].mode == PkMode::FreeKill && mode_allows(w, a, b)
+        };
     }
     if context(w, a, b).is_some() || hunts(w, a, b) || mode_allows(w, a, b) {
         return true;
@@ -905,7 +928,12 @@ pub(crate) fn acted(w: &mut ZoneWorld, a: usize, b: usize) {
         w.pvp.per[a].protect = 0.0;
         return;
     }
-    let aggress = !dueling(w, a, b) && lawful(w, a, b).is_none();
+    let duel = dueling(w, a, b);
+    let aggress = !duel && lawful(w, a, b).is_none();
+    if !duel && w.pvp.per[b].wanderer {
+        w.pvp.per[b].struck_by = a as u16;
+        w.pvp.per[b].struck = STRIKE_BACK_S;
+    }
     let s = &mut w.pvp.per[a];
     s.idle = 0.0;
     s.protect = 0.0;
@@ -928,7 +956,8 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize) {
 
 /// Avatar `b` fell to avatar `a` (`damage_avatar`, before `fall`): lawfulness, points, the
 /// victim's penalties, vendettas and the quest event. A kill with a Scraper in it is none of that
-/// (`scrapers::fell`).
+/// (`scrapers::fell`). One with a wanderer in it costs its points and pays nothing: no record, no
+/// quest event (§11.7).
 pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
     if a >= w.avatars.used.len() || !w.avatars.used[a] || scrapers::involved(w, a, b) {
         return;
@@ -941,7 +970,8 @@ pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
         gained = if massacre { 2 } else { 1 };
         add_points(w, a, gained);
     }
-    if w.pvp.kills.len() < MAX_KILLS {
+    let bot = wanderer(w, a) || wanderer(w, b);
+    if !bot && w.pvp.kills.len() < MAX_KILLS {
         w.pvp.kills.push(PkKill {
             killer: a as u16,
             victim: b as u16,
@@ -973,7 +1003,7 @@ pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
     }
     let gap =
         !war && w.avatars.sheet[a].level >= w.avatars.sheet[b].level.saturating_add(LEVEL_GAP);
-    if why.is_some() && !gap {
+    if why.is_some() && !gap && !bot {
         let (ha, hb) = (house(w, a), house(w, b));
         let mut e = quests::QuestEvent::new(quests::Ev::PvpKill, a as u16, b as u16);
         e.b = u16::from(ha != NONE && hb != NONE && ha != hb);
@@ -982,7 +1012,9 @@ pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
         quests::external(w, e);
     }
     if !war {
-        penalise(w, b, a as u16);
+        // A wanderer takes no player's items: what it makes one drop is everybody's at once.
+        let killer = if wanderer(w, a) { NONE } else { a as u16 };
+        penalise(w, b, killer);
     }
 }
 
@@ -1074,6 +1106,7 @@ pub fn run(w: &mut ZoneWorld) {
         }
         s.guard_cd = (s.guard_cd - dt).max(0.0);
         s.hold_cd = (s.hold_cd - dt).max(0.0);
+        s.struck = (s.struck - dt).max(0.0);
         if let Some(m) = s.pending {
             s.channel -= dt;
             if s.channel <= 0.0 {
@@ -1462,6 +1495,10 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.f32(s.aggressor);
         h.f32(s.protect);
         h.f32(s.hold_cd);
+        if s.struck > 0.0 {
+            h.u32(u32::from(s.struck_by));
+            h.f32(s.struck);
+        }
         h.u32(s.decay_ticks);
         h.u32(
             u32::from(s.duel.with) | (s.duel.phase as u32) << 16 | u32::from(s.duel.ground) << 24,
