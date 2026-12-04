@@ -20,9 +20,10 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use rb_game_net::{SOCIAL_DEPTH, SocialLink};
-use rb_game_room::zone::{InlineStr, LocalChat, SocialCtl};
+use rb_game_room::zone::{InlineStr, LocalChat, NewsNotice, SocialCtl};
 use rb_game_shard::ShardCtl;
-use rb_game_ticket::mmo::{CharacterDto, LOGIN_TAG};
+use rb_game_ticket::mmo::{CharacterDto, LOGIN_TAG, NEWS_TAG};
+use rb_sim_content::ContentDb;
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_MAX, CHAT_SHARE_BYTES, CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS,
     Chat, ChatChannel, ChatSend, MatchId, SessionId, decode_control, encode_control,
@@ -151,6 +152,7 @@ struct Hub {
     /// Guild tags and versions, from `GuildChanged`.
     guilds: HashMap<String, (String, i64)>,
     next_party: u16,
+    news: crate::news::NewsGate,
 }
 
 /// Room messages to send once the hub lock is released: (instance, message).
@@ -346,6 +348,42 @@ impl SocialHub {
                 let _ = tokio::time::timeout(KICK_READY, r.wait_for(|ok| *ok)).await;
             }
         }
+    }
+
+    /// Publishes a server news line on `mmo:world` (mmo.md §11.1) when the gate accepts it.
+    /// Runs off the room loop on the side runtime.
+    pub(crate) fn on_news(&self, host: &Arc<HostState>, content: &ContentDb, notice: NewsNotice) {
+        let Some(p) = providers(host) else { return };
+        let now = (host.providers.unix_ms)();
+        let line = {
+            let mut hub = self.hub();
+            let Some((id, user_id, name)) = hub
+                .members
+                .get(&notice.character_id)
+                .map(|m| (m.id.clone(), m.user_id.clone(), m.name.clone()))
+            else {
+                return;
+            };
+            let Some(text) = hub.news.accept(content, &notice, now) else {
+                return;
+            };
+            (
+                BusChat {
+                    channel: ChatChannel::World,
+                    from_character: id,
+                    from: name,
+                    guild_tag: NEWS_TAG.to_owned(),
+                    text,
+                    to: None,
+                },
+                user_id,
+            )
+        };
+        let h = host.clone();
+        host.side.spawn(async move {
+            publish(&h, &p, SocialTopic::World, line.0.clone()).await;
+            keep(&p, &SocialTopic::World, &line.0, &line.1, now).await;
+        });
     }
 
     /// The party of a character here (`/v1/mmo/transfer` places dungeon instances by it).

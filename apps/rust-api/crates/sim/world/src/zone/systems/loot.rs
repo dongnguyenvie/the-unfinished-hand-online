@@ -23,7 +23,7 @@ use crate::rpg::{rng_chance, rng_int_u32};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::{combat, endgame, pvp, quests, rift, stakes, vendors};
+use crate::zone::systems::{combat, endgame, news, pvp, quests, rift, stakes, vendors};
 use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Drop pool size (§0: drops 1024).
@@ -176,6 +176,8 @@ pub struct Drop {
     warned: bool,
     /// Public, and the avatar it counted for left: the first to go when the pool is full.
     orphan: bool,
+    /// A player already held this item before it dropped (thrown out, lost cargo, or PK drop).
+    held: bool,
     /// Seconds it lasts ([`life_of`]), unless `keep`.
     pub life: f32,
     /// The age at which it turns public (a red name's drop for its killer), 0 for never.
@@ -612,6 +614,7 @@ pub(crate) fn throw(w: &mut ZoneWorld, a: u16, item: ItemInstance) -> bool {
     };
     if let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id) {
         d.from = from;
+        d.held = true;
     }
     true
 }
@@ -624,6 +627,7 @@ pub(crate) fn lose(w: &mut ZoneWorld, a: u16, item: ItemInstance, x: f32, z: f32
         && let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id)
     {
         d.from = from;
+        d.held = true;
     }
 }
 
@@ -657,6 +661,7 @@ pub fn scatter_pk(
     if let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id) {
         d.life = d.life.max(PK_LIFE);
         d.from = from;
+        d.held = true;
         if killer != NONE {
             d.public_at = PK_PRIORITY;
         }
@@ -736,6 +741,7 @@ fn place(
         satchel: false,
         warned: false,
         orphan: false,
+        held: false,
         life,
         public_at: 0.0,
     });
@@ -1030,6 +1036,9 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
                 })
             {
                 return Take::No;
+            }
+            if !d.held && d.from == 0 {
+                news::item_taken(w, a, &item);
             }
             w.avatars.sheet[a].inventory.bag[idx as usize] = Some(item);
         }

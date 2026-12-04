@@ -405,6 +405,19 @@ function ShareChip({ s, line, content }: { s: Social; line: ChatEntry; content: 
   );
 }
 
+/** Renders a rare-find news line with the item name coloured by its rarity (`--r-legendary` / `--r-unique`). */
+function NewsItemText({ text, item, rarity }: { text: string; item: string; rarity: 'legendary' | 'unique' }) {
+  const at = text.indexOf(item);
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span class={`chat-item r-${rarity}`}>{item}</span>
+      {text.slice(at + item.length)}
+    </>
+  );
+}
+
 /** `tagged`: the 'all' tab, where each line names its channel. */
 function Line({ s, line, tagged, content }: { s: Social; line: ChatEntry; tagged: boolean; content: ContentText }) {
   const cls = channelClass(line.channel);
@@ -431,7 +444,11 @@ function Line({ s, line, tagged, content }: { s: Social; line: ChatEntry; tagged
       )}
       <ShareChip s={s} line={line} content={content} />
       {line.official && <b>{line.name}: </b>}
-      {line.text}
+      {line.item && line.itemRarity ? (
+        <NewsItemText text={line.text} item={line.item} rarity={line.itemRarity} />
+      ) : (
+        line.text
+      )}
       {line.link && (
         <>
           {' '}

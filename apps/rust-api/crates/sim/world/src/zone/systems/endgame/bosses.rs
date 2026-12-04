@@ -59,7 +59,7 @@ pub struct BossState {
     populate_t: f32,
     populated: bool,
     /// The boss of a lair instance, once it is in.
-    lair: Option<MonsterRef>,
+    pub(crate) lair: Option<MonsterRef>,
     /// Seconds since the lair boss died.
     lair_dead_t: f32,
 }
@@ -105,6 +105,27 @@ fn tracker(w: &ZoneWorld, m: usize) -> Option<usize> {
 /// Monster slot `m` is a tracked world boss.
 pub(crate) fn is_world_boss(w: &ZoneWorld, m: usize) -> bool {
     tracker(w, m).is_some()
+}
+
+/// Monster slot `m` is the boss of this lair instance.
+pub(crate) fn is_lair_boss(w: &ZoneWorld, m: usize) -> bool {
+    w.endgame
+        .bosses
+        .lair
+        .is_some_and(|r| usize::from(r.slot) == m && r.generation == w.monsters.generation[m])
+}
+
+/// HP avatar `a` took off the tracked world boss in monster slot `m`.
+pub(crate) fn damage_of(w: &ZoneWorld, m: usize, a: usize) -> f32 {
+    let Some(t) = tracker(w, m) else {
+        return 0.0;
+    };
+    let n = w.endgame.bosses.stride();
+    if a < n {
+        w.endgame.bosses.damage[t * n + a]
+    } else {
+        0.0
+    }
 }
 
 /// Starts tracking `r` when it is a world boss. Its HP drops to what one player faces; the crowd

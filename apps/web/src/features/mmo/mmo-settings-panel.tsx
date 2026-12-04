@@ -658,6 +658,27 @@ export function SettingsPanel(props: SettingsPanelProps) {
             </div>
           </div>
 
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.newsToasts')}</strong>
+              <small>{t('mmo.settings.newsToastsHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${settings.newsToasts === on ? 'on' : ''}`}
+                  aria-pressed={settings.newsToasts === on}
+                  data-testid={on ? 'news-toasts-on' : 'news-toasts-off'}
+                  onClick={() => onChange({ ...settings, newsToasts: on })}
+                >
+                  {t(on ? 'mmo.settings.newsToastsOn' : 'mmo.settings.newsToastsOff')}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <LootRows />
 
           {!touchMode.value && <CameraRows id="camera" />}
