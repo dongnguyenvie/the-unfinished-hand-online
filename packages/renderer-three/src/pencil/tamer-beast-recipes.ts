@@ -4,7 +4,7 @@
 import { FX_COLORS } from './pencil-fx';
 import type { SkillFxRecipe } from './skill-vfx';
 import { BEAST_AMBER, BEAST_BROWN } from './tamer-colors';
-import { WIND, dustUp, flat, held, line, more, scatter, under, upright, type At, type Stamp } from './tamer-stamps';
+import { WIND, dustUp, flat, held, line, scatter, under, upright, type At, type Stamp } from './tamer-stamps';
 
 const { CHAR } = FX_COLORS;
 
@@ -40,11 +40,9 @@ export const BEAST_RECIPES: Record<string, SkillFxRecipe> = {
     pack: {
       release: {
         stamps: [
-          flat('ring', 'self', 1.2, 0.6, BEAST_AMBER),
           upright('scrawl', 'self', 0.9, 0.6, 0.9, BEAST_BROWN),
-          upright('heal', 'self', 0.22, 0.8, 1.5, BEAST_AMBER),
+          upright('heal', 'self', 0.26, 0.8, 1.5, BEAST_AMBER),
         ],
-        scatter: scatter('heal', 'self', 3, BEAST_AMBER, 0.6, 1.1, 0, 0, 0.14, 0.8),
       },
     },
   },
@@ -66,11 +64,7 @@ export const BEAST_RECIPES: Record<string, SkillFxRecipe> = {
     release: { stamps: [flat('shock', 'self', 1.7, 0.35, BEAST_BROWN)] },
     pack: {
       release: {
-        stamps: [
-          held(under('ring', 1.2, 8, BEAST_BROWN)),
-          flat('tmbskid', 'self', 1.3, 0.9, BEAST_AMBER),
-          more(upright('strike', 'self', 0.8, 0.4, 1.2, BEAST_AMBER), { rot: 0.7 }),
-        ],
+        stamps: [held(under('ring', 1.2, 8, BEAST_BROWN)), flat('tmbskid', 'self', 1.3, 0.9, BEAST_AMBER)],
       },
     },
   },
