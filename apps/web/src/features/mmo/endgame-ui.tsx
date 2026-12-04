@@ -19,6 +19,7 @@ import {
   type LadderBoard,
   type LadderEntry,
 } from './endgame';
+import { GoldenHourSign } from './golden-hour-ui';
 import { InkFloodSigns } from './ink-flood-ui';
 
 const word = (c: ContentText, key: string): string => c[key] ?? key;
@@ -250,6 +251,7 @@ export function EndgameOverlays({ g, e, content: c }: { g: Endgame; e: Economy; 
     <>
       <div class="mmo-signs">
         <BossWarningSign g={g} c={c} />
+        <GoldenHourSign g={g.golden} />
         <InkFloodSigns f={g.flood} />
         <RiftBar g={g} />
       </div>

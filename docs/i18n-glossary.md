@@ -194,6 +194,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Spill / Blot                  | Vết Loang / Vết Mực                               |
 | Blot Thief                    | Kẻ Trộm Vết Mực                                   |
 | Ink flood / Ink drops / Ink chest | Mực Tràn / Giọt Mực / Rương Mực               |
+| Golden hour                   | Giờ Vàng                                          |
 | Inkbound                      | Mực Ám                                            |
 | Erased                        | Người Bị Tẩy Xóa                                  |
 | Scrapers                      | bọn Cạo Giấy                                      |

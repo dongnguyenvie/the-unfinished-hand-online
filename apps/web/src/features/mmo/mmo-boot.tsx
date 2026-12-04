@@ -1176,7 +1176,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {hud.screen.value === 'game' && log && eco && (
           <div id="panels">
             {panel === 'journal' && <JournalPanel q={log} e={eco} />}
-            {panel === 'character' && <CharacterSheetPanel e={eco} c={content} />}
+            {panel === 'character' && <CharacterSheetPanel e={eco} c={content} golden={end?.golden} />}
             {panel === 'skills' && <SkillsPanel e={eco} c={content} />}
             <DialogueWindow q={log} e={eco} />
           </div>

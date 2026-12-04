@@ -6,7 +6,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{PvpPolicy, closed};
-use crate::ids::{AreaId, CounterId, FlagId, MaterialId, MonsterId, QuestId, SiteKindId, ZoneId};
+use crate::ids::{
+    AreaId, CounterId, EventId, FlagId, MaterialId, MonsterId, QuestId, SiteKindId, ZoneId,
+};
 use crate::quests::{Condition, ObjectKind, Repeat, Reward};
 
 closed!(Weekday {
@@ -415,4 +417,44 @@ pub struct InkFloodRules {
     pub ink: FloodInk,
     pub chests: FloodChests,
     pub floods: Vec<FloodDef>,
+}
+
+/// One scheduled world-boss appearance during golden hour (`content/golden_hour.json`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoldenHourBoss {
+    /// The world-boss event to start (`events.json`, e.g. `the_inkwell`).
+    pub event: EventId,
+    /// `daily` only: minute of the UTC day when the boss appears (inside golden hour).
+    pub schedule: Schedule,
+}
+
+/// Daily golden hour (`content/golden_hour.json`, mmo.md §14.12): a shared peak hour with
+/// boosted kill XP and scheduled world-boss appearances. One block, not rows; `duration_s == 0`
+/// turns it off.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GoldenHourRules {
+    /// `daily` only: minute of the UTC day when golden hour starts (780 = 13:00 UTC).
+    pub schedule: Schedule,
+    /// Length in seconds (3600 = 1 hour). `0` turns golden hour off.
+    pub duration_s: u32,
+    /// Minutes before the start that every zone announces it.
+    pub warn_min: u8,
+    /// Kill XP multiplier while golden hour runs (1.5 = +50% kill XP).
+    pub xp_mul: f32,
+    /// World bosses that appear during golden hour.
+    pub bosses: Vec<GoldenHourBoss>,
+}
+
+impl Default for GoldenHourRules {
+    fn default() -> Self {
+        Self {
+            schedule: Schedule::Daily { at: 780 },
+            duration_s: 0,
+            warn_min: 10,
+            xp_mul: 1.0,
+            bosses: Vec::new(),
+        }
+    }
 }

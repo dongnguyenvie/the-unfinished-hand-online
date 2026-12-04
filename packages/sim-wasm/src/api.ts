@@ -26,9 +26,9 @@ export const ZONE_QUEST_WORDS = 4;
  *  companions (`ZONE_OWNER.PETS`, three words per roster entry), the quest slots, then the
  *  nemeses (`ZONE_OWNER.NEMESES`, two words each), then the ink flood (`ZONE_OWNER.FLOOD*`),
  *  then the tally (`ZONE_OWNER.TALLY`), then the openings (`ZONE_OWNER.OPENINGS`), then the resource switches
- *  (`ZONE_OWNER.SWITCHES`). */
+ *  (`ZONE_OWNER.SWITCHES`), then golden hour (`ZONE_OWNER.GOLDEN_HOUR_END_TICK`). */
 export const ZONE_OWNER_WORDS =
-  16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6 + 1 + 10 + 1 + 8 + 4;
+  16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS + 2 * 3 + 2 + 6 + 1 + 10 + 1 + 8 + 4 + 1;
 /** Open foes the owner is told of at most (`openings::SEEN`, mmo.md §15.16). */
 export const OPENINGS_SEEN = 8;
 /** Entries of the tally (mmo.md §15.14): what we wrote on foes, then what others wrote on us. */
@@ -167,6 +167,8 @@ export const ZONE_OWNER = {
    *  else the casts burned in it and 1), then the tick the count is lost, the tick the Freeze may fall again,
    *  and the vented points that wait for a cast of another element. */
   SWITCHES: 185,
+  /** Golden hour (mmo.md §14.12): the tick it ends on, 0 outside golden hour. */
+  GOLDEN_HOUR_END_TICK: 189,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none), then the upgrade

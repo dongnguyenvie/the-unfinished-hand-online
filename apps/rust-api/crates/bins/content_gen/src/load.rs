@@ -333,6 +333,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             rifts: single(root, SINGLES[8], e),
             nemesis: single(root, SINGLES[9], e),
             ink_flood: single(root, SINGLES[10], e),
+            golden_hour: single(root, SINGLES[13], e),
             pvp: single(root, SINGLES[11], e),
             scrapers: single(root, SINGLES[12], e),
         };
@@ -393,7 +394,7 @@ fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).
-const SINGLES: [&str; 13] = [
+const SINGLES: [&str; 14] = [
     "clusters",
     "item_rules",
     "monster_rules",
@@ -407,6 +408,7 @@ const SINGLES: [&str; 13] = [
     "ink_flood",
     "pvp",
     "scraper_rules",
+    "golden_hour",
 ];
 
 /// A file or folder in `content/` that no table reads is an error, so a misspelt table name

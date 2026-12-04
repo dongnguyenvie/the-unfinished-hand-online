@@ -1,5 +1,33 @@
 # Decisions
 
+## Daily golden hour (2026-12-05)
+
+A shared daily peak hour to bring players together: every day 13:00–14:00 UTC (20:00–21:00 Vietnam time). Rules: mmo.md
+§14.12.
+
+- **Kill XP only, ×1.5 at every level.** Quest XP, gold, drop rates, discovery XP and meditation XP do not change.
+  `golden_hour::xp_mul_at` is a pure function of the clock and `content/golden_hour.json`, so every room, channel and
+  world tier agrees and a room created mid-hour applies it immediately.
+- **Additive with rested XP (2.5× total, 1:1 drain).** Instead of multiplying rested XP to 3.0× and draining the rested
+  pool 50% faster, golden hour adds `(xp_mul - 1.0) × base` and rested adds `min(base, rested_xp)` drawn 1:1 from the
+  pool. Both bonuses stay rewarding without runaway stacking.
+- **World boss: The Inkwell (`the_inkwell`) in Larkmeadow at 13:15 and 13:40 UTC.** Reuses the existing low/mid-level
+  world boss (level 10, `level_ge: 5`, `pvp: "normal"`), in an open normal-PK zone directly north of Hearthmere
+  reachable by road or waystone from level 10. Triggered via `events::minute_due` (`start_scheduled`), spawning once per
+  scheduled minute. If the 13:40 run expires at 14:00:00, `events::schedule` falls through so `the_inkwell`'s regular
+  4-hour 14:00 UTC run still starts.
+- **Known overlaps (preserved untouched):** Sunday 13:00–14:00 UTC **The Hanging** (15 territory zones, none of which is
+  Larkmeadow); Saturday 13:00–13:30 UTC **The Wall Holds** (`cinder_wall`); daily 13:00–13:30 Band 2 **Ink Flood** and
+  13:45–14:15 Band 3 **Ink Flood** (Ring 2/3 zones, never Larkmeadow); 13:00 `the_rub_out` and 13:30 `spill_square_i`
+  (instanced); 13:10 `hush_poser` (`the_hush`).
+- **Wire & client.** `OwnerEndgame.golden_hour_end` (u32 tick, 0 outside the hour; `OWNER_STATE_MAX` 704,
+  `ZONE_WIRE_FINGERPRINT` `0x7262_7a6f_6e03_002c`), quest code 30 (`GOLDEN_HOUR`: warn, started, ended, boss). Every
+  room emits the 10-minute warning, start, end and boss-appearance notices; times render in the player's local time zone.
+  The HUD sign is non-interactive (`pointer-events: none`) and single-line on phones (`body.touch`). Active kill XP
+  bonus is also shown in the Character sheet's Fortune section, and the daily window is listed in the Journal's
+  Repeatable tab and on the site guide.
+- `CONTENT_FORMAT_VERSION` 52 (`content/golden_hour.json`).
+
 ## Act II part 1 main quests: m3_02 to m3_05 (2026-12-05)
 
 Added the first four Act II (Term 3) main quests in `content/quests/main_act2.json` (`m3_02_fallowgate`, `m3_03_the_child_waved`, `m3_04_kitefield_spill`, `m3_05_marrowby`, levels 10–13) with supporting areas, NPCs, spawn groups, cues, escort path, flags, dialogues, and English/Vietnamese text.

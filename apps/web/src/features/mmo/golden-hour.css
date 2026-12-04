@@ -1,0 +1,42 @@
+/* Daily golden hour (mmo.md §14.12). */
+.mmo-golden {
+  padding: 6px 14px 8px;
+  border-color: #b8862b;
+  pointer-events: none;
+}
+.mmo-golden header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.mmo-golden strong {
+  font-weight: 400;
+  font-size: 20px;
+  color: #7c5612;
+}
+.mmo-golden-mul {
+  font-size: 15px;
+  color: #7c5612;
+  white-space: nowrap;
+}
+.mmo-golden time {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.mmo-golden .mmo-golden-note {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 14px;
+}
+/* Compact single-line sign on phones so it never crowds touch controls. */
+body.touch .mmo-golden {
+  padding: 4px 10px 5px;
+}
+body.touch .mmo-golden strong,
+body.touch .mmo-golden time {
+  font-size: 17px;
+}
+body.touch .mmo-golden .mmo-golden-note {
+  display: none;
+}

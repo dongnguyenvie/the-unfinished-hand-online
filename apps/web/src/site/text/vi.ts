@@ -348,6 +348,7 @@ export const vi: SiteText = {
         title: 'Việc hằng ngày, Mực Tràn và Sổ tay',
         paras: [
           'Bảng Treo Thưởng và dân làng có việc hằng ngày và hằng tuần. Sự kiện thế giới diễn ra định kỳ ngoài thế giới mở, như Mực Tràn ở Larkmeadow vài giờ một lần, Nghiên Mực trỗi dậy cũng ở đó, hay Buổi Treo Tranh ở Đầm Liễu vào Chủ nhật. Một tấm biển báo trước khi trùm thế giới xuất hiện.',
+          'Mỗi tối từ 20:00 đến 21:00 giờ Việt Nam (13:00–14:00 UTC) là Giờ Vàng: mọi lần hạ quái ở mọi cấp đều nhận 1,5× kinh nghiệm, và Nghiên Mực xuất hiện hai đợt tại Larkmeadow lúc 20:15 và 20:40.',
           'Những đợt Mực Tràn tính giờ cũng tràn qua cả một vùng trong 30 phút với bầy quái dày hơn, Giọt Mực và Rương Mực—hãy tiêu hết Giọt Mực trước khi nước mực rút đi. Dọc đường, quái tinh anh cùng rương hầm ngục và vết nứt có thể rơi trang rách của ba cuốn sổ tay (*Nhật Ký Của Bram*, *Lề Vở Chép* và *Lịch Mép Triều*); hoàn thành một cuốn trong Nhật ký để nhận danh hiệu.',
         ],
         list: [],
