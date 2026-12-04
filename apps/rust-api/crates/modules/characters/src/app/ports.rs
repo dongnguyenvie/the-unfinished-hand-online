@@ -31,6 +31,8 @@ pub struct CharacterRow {
     pub deleted_at: Option<DateTime<Utc>>,
     /// Played by the wanderers service (issue 116); never in a client response.
     pub wanderer: bool,
+    /// A wanderer of the Scrapers (§11.9); only with `wanderer`.
+    pub scraper: bool,
 }
 
 /// A real character that saved or entered lately (the wanderers' demand, issue 116).
@@ -516,8 +518,8 @@ pub trait CharacterStore:
         since: DateTime<Utc>,
         limit: i64,
     ) -> Result<Vec<RecentPlayer>, DbError>;
-    /// Marks a live character as a wanderer.
-    async fn mark_wanderer(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<(), DbError>;
+    /// Marks a live character as a wanderer, of the Scrapers or not.
+    async fn mark_wanderer(&self, tx: &mut Tx<'_>, id: Uuid, scraper: bool) -> Result<(), DbError>;
     /// Sets the item level of the character's equipped items; the equip slots in use.
     async fn level_equipped(
         &self,
