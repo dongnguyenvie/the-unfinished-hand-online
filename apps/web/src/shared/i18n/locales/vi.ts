@@ -74,6 +74,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'hud.target': 'Mục tiêu của bạn',
   'hud.clearTarget': 'Bỏ chọn mục tiêu',
   'hud.targetHealth': 'Máu của {name}',
+  'hud.targetWarded': 'Đang có lá chắn: phá lá chắn mới mất máu',
   'hud.compass': 'Bản đồ và địa điểm',
   'hud.map': 'Bản đồ',
   'hud.hotbar': 'Kỹ năng và thuốc',
@@ -670,6 +671,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'pk.mode.cancelled': 'Việc chuyển chế độ bị ngắt.',
   'pk.refused.level':
     'Từ cấp 20 mới được PK. Trước đó hãy tỉ thí: ở Sân Tỉ Thí tại Hearthmere, hoặc từ Larkmeadow trở đi, bên ngoài thị trấn.',
+  'pk.belowLevel': '{name} chưa đạt cấp 20 nên đòn của bạn không gây sát thương. Tỉ thí thì cấp nào cũng được.',
   'pk.refused.engaged': 'Không thể về luyện công khi đang giao chiến.',
   'pk.refused.cooldown': 'Chờ một lát rồi hãy chuyển tiếp.',
   'pk.refused.noHouse': 'Bạn chưa thuộc môn phái nào.',

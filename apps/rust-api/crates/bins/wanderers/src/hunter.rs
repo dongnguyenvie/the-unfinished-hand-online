@@ -190,7 +190,7 @@ impl Taunts {
 }
 
 /// FNV-1a: names and lines are remembered by it.
-fn hash(bytes: &[u8]) -> u64 {
+pub fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -540,7 +540,7 @@ fn give_up(client: &mut ZoneClient) {
     stop_pursuit(client);
 }
 
-fn stop_pursuit(client: &mut ZoneClient) {
+pub fn stop_pursuit(client: &mut ZoneClient) {
     client.send_action(ActionOp::Target {
         entity: NOBODY,
         generation: 0,

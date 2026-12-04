@@ -74,6 +74,7 @@ export const en = {
   'hud.target': 'Your target',
   'hud.clearTarget': 'Drop the target',
   'hud.targetHealth': '{name} health',
+  'hud.targetWarded': 'Barrier up: break it to reach the health',
   'hud.compass': 'Map and place',
   'hud.map': 'Map',
   'hud.hotbar': 'Skills and tonics',
@@ -669,6 +670,7 @@ export const en = {
   'pk.mode.cancelled': 'The switch was broken off.',
   'pk.refused.level':
     'Open PK starts at level 20. Until then, duel: at the duel ground in Hearthmere, or outside towns from Larkmeadow on.',
+  'pk.belowLevel': '{name} is below level 20, so your blows do nothing to them. Duels work at any level.',
   'pk.refused.engaged': 'You cannot make peace while you are fighting.',
   'pk.refused.cooldown': 'Wait a moment before you switch again.',
   'pk.refused.noHouse': 'You belong to no house.',

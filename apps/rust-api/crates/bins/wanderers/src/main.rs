@@ -13,6 +13,7 @@ mod director;
 mod hunter;
 mod levels;
 mod pool;
+mod rivals;
 mod rng;
 mod ws;
 
@@ -156,8 +157,7 @@ async fn serve(cfg: config::Config) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let grounds = bot::grounds(&content);
-    let sh = Arc::new(director::Shared::new(cfg, api, content.hash, grounds));
+    let sh = Arc::new(director::Shared::new(cfg, api, &content));
     let (stop, stop_rx) = tokio::sync::watch::channel(false);
     let directors: Vec<_> = casts
         .into_iter()

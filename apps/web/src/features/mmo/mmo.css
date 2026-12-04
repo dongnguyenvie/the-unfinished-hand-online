@@ -1053,6 +1053,13 @@ body:not(.touch) #chat .mmo-tabs .btn {
   gap: 8px;
   padding: 9px 14px 12px;
 }
+/* A monster behind a barrier: the health bar wears the barrier's blue, and a line says why it stands still. */
+#target.warded .affixes {
+  color: var(--blue-ink);
+}
+#target.warded .bar.hp i {
+  background: repeating-linear-gradient(28deg, rgba(79, 134, 180, 0.9) 0 2px, rgba(241, 235, 220, 0.4) 2px 4px);
+}
 #target .target-menu {
   flex: none;
   align-self: center;

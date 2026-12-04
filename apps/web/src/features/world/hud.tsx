@@ -56,6 +56,7 @@ const TEXT = {
   mana: t('hud.mana'),
   xp: t('hud.xp'),
   target: t('hud.target'),
+  targetWarded: t('hud.targetWarded'),
   playerMenu: t('social.player.menu'),
   clearTarget: t('hud.clearTarget'),
   openings: t('hud.openings'),
@@ -164,7 +165,11 @@ function Target({ act }: { act: HudActions }) {
   const name = hud.targetName.value;
   if (!name) return null;
   return (
-    <section id="target" class={TARGET_CLASS[hud.targetRank.value] ?? 'plate'} aria-label={TEXT.target}>
+    <section
+      id="target"
+      class={`${TARGET_CLASS[hud.targetRank.value] ?? 'plate'}${hud.targetWarded.value ? ' warded' : ''}`}
+      aria-label={TEXT.target}
+    >
       <div class="who">
         <span>{name}</span>
         <span class="dim">{t('hud.level', { level: hud.targetLevel.value })}</span>
@@ -196,6 +201,7 @@ function Target({ act }: { act: HudActions }) {
       <div class="bar hp" role="meter" aria-label={t('hud.targetHealth', { name })}>
         <i style={{ transform: pct(hud.targetHp.value) }} />
       </div>
+      {hud.targetWarded.value && <div class="affixes">{TEXT.targetWarded}</div>}
     </section>
   );
 }

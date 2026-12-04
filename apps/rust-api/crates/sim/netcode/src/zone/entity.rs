@@ -127,6 +127,9 @@ pub mod zflags {
     pub const AGGRESSOR: u16 = 1 << 6;
     /// The avatar stands in a safe area.
     pub const SAFE: u16 = 1 << 7;
+    /// A monster behind a barrier (the Warded affix, a boss phase): blows take that first and its life
+    /// stands still. [`SAFE`]'s bit: only an avatar sets that, the kind tells them apart.
+    pub const WARDED: u16 = SAFE;
     /// In the receiving client's party (set per client by the encoder).
     pub const PARTY: u16 = 1 << 8;
     /// Hostile to the receiving client.
@@ -794,6 +797,9 @@ impl ZoneFrame {
             }
             if life.under {
                 flags |= zflags::INVULN;
+            }
+            if life.barrier > 0.0 {
+                flags |= zflags::WARDED;
             }
             if info.personal_to != NONE {
                 flags |= zflags::PERSONAL;

@@ -1,7 +1,7 @@
 // `pnpm --filter web test:targets`: which monster an action fights (`target-pick.ts`, no DOM).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Foes, keepOrPick, PICK_RANGE_DEFAULT } from '../src/features/mmo/target-pick.ts';
+import { Foes, keepOrPick, PICK_RANGE_DEFAULT, pvpLevels } from '../src/features/mmo/target-pick.ts';
 
 /** The hero stands at the origin; slot `i` stands `at[i]` along x. `unseen` are off the screen. */
 function foes(at: Record<number, number>, unseen: number[] = []): Foes {
@@ -63,4 +63,10 @@ test('no current target, or one gone from view, picks the nearest', () => {
   assert.equal(pick(foes({ 1: 7, 2: 4 }), -1), 2);
   assert.equal(pick(foes({ 2: 4 }), 9), 2);
   assert.equal(pick(foes({}), 9), -1);
+});
+
+test('open PvP takes level 20 on both sides', () => {
+  assert.equal(pvpLevels(20, 20), true);
+  assert.equal(pvpLevels(60, 19), false);
+  assert.equal(pvpLevels(19, 60), false);
 });

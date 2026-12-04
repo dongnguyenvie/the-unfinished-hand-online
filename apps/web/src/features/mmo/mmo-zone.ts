@@ -113,6 +113,7 @@ import {
   pickRange,
   PICK_RANGE_DEFAULT,
   PICK_RANGE_MIN,
+  pvpLevels,
   TAB_RANGE,
 } from './target-pick';
 import { stick, touchMode } from './touch-mode';
@@ -190,6 +191,8 @@ const ZFLAG_AGGRESSOR = 1 << 6;
 /** No avatar slot. */
 const NO_AVATAR = 0xffff;
 const ZFLAG_SAFE = 1 << 7;
+/** On a monster the same bit: behind a barrier, its life stands still (`zflags::WARDED`). */
+const ZFLAG_WARDED = ZFLAG_SAFE;
 /** `PkMode::FreeKill`: anyone outside the party is fair game (mmo.md §15.1). */
 const PK_FREE_KILL = 4;
 /** The wire's "no target" (`u16::MAX`): a target command with it drops the server's target. */
@@ -1552,10 +1555,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   /**
    * Entry `i` of `rivals` is a player the hero may hurt, as far as the client can tell (mmo.md §15.1; the server's
-   * `pvp::can_damage` decides every hit). In a duel only the opponent; never in a safe area; a vendetta's target; in
-   * Free-kill anyone outside the party; in any other combat mode an orange name (an aggressor, or in Free-kill); a
-   * Scraper that is HOSTILE and hunts the hero, in Peace too (mmo.md §11.9: only such a one is picked by Attack, Tab or
-   * a skill by itself; a calm one is a click's). A player of another mode the client cannot see is left out: a tap on
+   * `pvp::can_damage` decides every hit). In a duel only the opponent; never in a safe area; a Scraper that is HOSTILE
+   * and hunts the hero, in Peace too (mmo.md §11.9: only such a one is picked by Attack, Tab or a skill by itself; a calm
+   * one is a click's); nobody while one of the two is below level 20; a vendetta's target; in Free-kill anyone outside
+   * the party; in any other combat mode an orange name (an aggressor, or in Free-kill). A player of another mode the client cannot see is left out: a tap on
    * them and Attack still swing (`canHurt`).
    */
   const hostile = (i: number): boolean => {
@@ -1563,7 +1566,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const duel = social.duelFoe();
     if (duel >= 0) return s === duel;
     if (((rivals.flags[i] as number) & ZFLAG_SAFE) !== 0 || (ownZFlags & ZFLAG_SAFE) !== 0) return false;
-    if (scrapers.mayPick(s, rivals.flags[i] as number)) return true;
+    if (scrapers.is(s)) return scrapers.mayPick(s, rivals.flags[i] as number);
+    if (!pvpLevels(hud.level.peek(), slotLevels[s] as number)) return false;
     if (social.hunts(slotNames[s] ?? '', performance.now())) return true;
     const mode = social.pk.mode.peek();
     if (mode === PK_FREE_KILL) return true;
@@ -1629,11 +1633,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /**
    * A skill key picks a foe when no target holds (client.md §9.5): none, or a monster that `keepOrPick` gives up for
    * a nearer one. The same picker as the touch Attack. In PK a hostile player comes first (the duel opponent before
-   * all), then the nearest monster; with no PK a player is never picked. A targeted player keeps the aim.
+   * all), then the nearest monster; with no PK a player is never picked. A targeted player keeps the aim while the hero
+   * may hurt them, or is in their party (an ally's skill); another one only while there is nothing to fight.
    */
   const pickForSkill = (skill: number): void => {
     const cur = targetSlot >= 0 ? slots[targetSlot] : null;
-    if (cur && cur.kind === 'player') return;
+    if (cur && cur.kind === 'player' && (targetSlot === ownId || partySlots[targetSlot] || hurtableTarget())) return;
     const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
     const range = reach > 0 ? Math.max(reach, PICK_RANGE_MIN) : PICK_RANGE_DEFAULT;
     const duel = social.duelFoe() >= 0;
@@ -1661,6 +1666,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (skill >= 0) sound.press(skill, (barReady[i] ?? 0) <= currentTick);
     if (skill >= 0) pickForSkill(skill);
     const p = scene.player;
+    if (skill >= 0) noteTooLow(targetSlot);
     const hasTgt = targetSlot >= 0;
     const tgt = hasTgt ? slots[targetSlot] : null;
     const tx = tgt ? tgt.x : p.x - Math.sin(p.yaw) * 4;
@@ -1743,7 +1749,22 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   /** A click on this player means a blow: their duel is on, or we are in a PK mode and they are not in our party. */
   const canHurt = (s: number): boolean =>
-    social.duelFoe() === s || (social.pk.mode.value !== 0 && !social.inParty(slotNames[s] ?? ''));
+    social.duelFoe() === s ||
+    (social.pk.mode.value !== 0 &&
+      !social.inParty(slotNames[s] ?? '') &&
+      pvpLevels(hud.level.peek(), slotLevels[s] as number));
+
+  /** A blow at the player in slot `s` in PK that the level floor stops: a line says so, not at every blow. */
+  let tooLowAt = -Infinity;
+  const noteTooLow = (s: number): void => {
+    if (s < 0 || s === ownId || slots[s]?.kind !== 'player' || partySlots[s] || scrapers.is(s)) return;
+    if (social.pk.mode.peek() === 0 || social.duelFoe() >= 0) return;
+    const now = performance.now();
+    const level = slotLevels[s] as number;
+    if (now < tooLowAt + 6000 || level === 0 || pvpLevels(hud.level.peek(), level)) return;
+    tooLowAt = now;
+    social.tooLow(slotNames[s] ?? '');
+  };
 
   // The party frame's tap on a member in sight targets them as a click on their avatar does (client.md §9.5).
   social.onTargetMember = (s) => {
@@ -1892,6 +1913,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
             pressSlot = s;
             // A Scraper is picked, not struck (mmo.md §11.9): Attack or a skill names it, in Peace too.
             if (!scrapers.is(s) && canHurt(s)) strike(s);
+            else noteTooLow(s);
           }
           return;
         }
@@ -2449,6 +2471,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 : (slotNames[slot] as string);
           hud.targetPlayer.value = kind === 6 && slot !== ownId;
           hud.targetRank.value = kind === 7 ? e.rank : 0;
+          hud.targetWarded.value = kind === 7 && (zflags & ZFLAG_WARDED) !== 0;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
