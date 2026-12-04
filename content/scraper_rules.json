@@ -12,8 +12,10 @@
   "outmatched_range": 25,
   "quiet_s": 60,
   "dealt": 1,
-  "taken": 1,
-  "blow_cap": 0.12,
-  "pace": 0.056,
-  "per_level": 0.15
+  "taken": 1.4,
+  "blow_cap_player": 0.12,
+  "blow_cap_scraper": 0.2,
+  "pace_player": 0.056,
+  "pace_scraper": 0.08,
+  "per_level": 0.08
 }

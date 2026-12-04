@@ -585,6 +585,27 @@ export function SettingsPanel(props: SettingsPanelProps) {
             </div>
           </div>
 
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.scraperTaunts')}</strong>
+              <small>{t('mmo.settings.scraperTauntsHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${settings.hideScraperTaunts === on ? 'on' : ''}`}
+                  aria-pressed={settings.hideScraperTaunts === on}
+                  data-testid={on ? 'scraper-taunts-on' : 'scraper-taunts-off'}
+                  onClick={() => onChange({ ...settings, hideScraperTaunts: on })}
+                >
+                  {t(on ? 'mmo.settings.scraperTauntsOn' : 'mmo.settings.scraperTauntsOff')}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <LootRows />
 
           {!touchMode.value && <CameraRows id="camera" />}
