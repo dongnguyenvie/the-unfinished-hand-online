@@ -354,7 +354,7 @@ fn kill_and_return(w: &mut ZoneWorld, t: &mut Tally, a: u16) {
 /// An elite dies: its killer rolls personal loot. Gold flies over by itself; items wait for a
 /// `PickUp` next to them.
 #[test]
-fn a_kill_scatters_personal_loot_that_the_avatar_picks_up() {
+fn a_kill_scatters_loot_that_the_avatar_picks_up() {
     let (mut w, (x, z)) = quiet_zone(11, false);
     let a = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
     let start_gold = w.goods(a).unwrap().gold;
@@ -372,8 +372,11 @@ fn a_kill_scatters_personal_loot_that_the_avatar_picks_up() {
     assert_eq!(t.monster_died, 1, "the elite dies");
     assert_eq!(t.dropped, w.drops().len(), "each drop is announced");
     assert!(
-        w.drops().iter().all(|d| d.owner == a),
-        "loot is personal (M9)"
+        w.drops().iter().all(|d| {
+            let public = d.payload.is_item();
+            d.by == a && d.owner == if public { NONE } else { a }
+        }),
+        "items are anybody's, the rest is the killer's (M9)"
     );
     let items: Vec<(u32, f32, f32)> = w
         .drops()
@@ -527,7 +530,7 @@ fn party_members_each_roll_their_own_drops() {
         }
     }
     assert_eq!(t.monster_died, 1);
-    let mine = |s: u16| w.drops().iter().filter(|d| d.owner == s).count();
+    let mine = |s: u16| w.drops().iter().filter(|d| d.by == s).count();
     assert!(
         mine(a) >= 3 && mine(b) >= 3,
         "a boss drops 3–4 items per member"
@@ -692,7 +695,7 @@ fn inventory_operations_move_items_and_a_discard_becomes_a_drop() {
         OpResult::Ok
     );
     let d = &w.drops()[0];
-    assert_eq!((d.owner, d.keep), (a, false));
+    assert_eq!((d.owner, d.by, d.keep), (NONE, a, false));
     assert!(
         w.events()
             .iter()

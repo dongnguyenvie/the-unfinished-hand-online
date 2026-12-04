@@ -632,8 +632,8 @@ coded!(
         /// An item or gold from the other side of a trade commit (§16.2): may move a uid
         /// another character owns.
         Trade = 9,
-        /// An item picked up from a red-named player's death drop (§15.5): may move a uid
-        /// another character owns.
+        /// An item picked up that another character had: thrown out (M9) or a red name's death
+        /// drop (§15.5). May move a uid another character owns. `ref` is [`loot_ref`].
         PkLoot = 10,
         Craft = 11,
         Repair = 12,
@@ -644,6 +644,15 @@ coded!(
         Gm = 17,
     }
 );
+
+/// The `ref` of a [`LedgerKind::PkLoot`] row: when it was picked up, in digits that sort, and the
+/// character that had it, if it is known. The newest pick-up of a uid owns it.
+pub fn loot_ref(at_unix_ms: u64, giver: Option<&str>) -> String {
+    match giver {
+        Some(g) => format!("{at_unix_ms:013} {g}"),
+        None => format!("{at_unix_ms:013}"),
+    }
+}
 
 impl LedgerKind {
     /// Entries that let a save take a uid another character owns (§16.3).

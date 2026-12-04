@@ -245,7 +245,7 @@ pub(crate) fn lair_unique(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32)
             ..RollOptions::default()
         },
     );
-    loot::scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+    loot::scatter_loot(w, DropPayload::Item(item), a as u16, x, z, 1.0);
 }
 
 /// The HP of every world boss follows the players around it. It only grows, and keeps its share

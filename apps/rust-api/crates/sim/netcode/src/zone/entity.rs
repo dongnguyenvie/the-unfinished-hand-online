@@ -131,7 +131,8 @@ pub mod zflags {
     pub const PARTY: u16 = 1 << 8;
     /// Hostile to the receiving client.
     pub const HOSTILE: u16 = 1 << 9;
-    /// Only the receiving client sees it (a personal drop or spawn).
+    /// Only the receiving client sees it (a personal spawn); on a drop: it fell for the receiving
+    /// client (its roll, its throw), whoever may take it (set per client by the encoder).
     pub const PERSONAL: u16 = 1 << 10;
     pub const DASHING: u16 = 1 << 11;
     /// A monster guarding (blocking).
@@ -414,7 +415,9 @@ pub struct ZoneFrame {
     /// Monsters with avatar `a` in their threat table: `threat_items[threat_start[a]..[a+1]]`.
     threat_start: Vec<u16>,
     threat_items: Vec<u16>,
-    /// Personal drops per owner slot.
+    /// Drop slot → the avatar whose roll or throw it was, public or not, or `NONE`.
+    drop_by: Vec<u16>,
+    /// The drops of each avatar slot (`drop_by`).
     own_start: Vec<u16>,
     own_items: Vec<u16>,
     names: Vec<[u8; NAME_MAX]>,
@@ -462,6 +465,7 @@ impl ZoneFrame {
             threat_start: vec![0; a + 1],
             threat_items: vec![0; MAX_MONSTERS * 4],
             companion_base: 0,
+            drop_by: vec![NONE; DROP_IDS as usize],
             own_start: vec![0; a + 1],
             own_items: vec![0; DROP_IDS as usize],
             names: vec![[0; NAME_MAX]; a],
@@ -545,6 +549,12 @@ impl ZoneFrame {
         self.hunts && (foe(other) == slot || foe(slot) == other)
     }
 
+    /// Drop `id` fell for avatar `slot`: its roll, its throw or its claim.
+    #[inline]
+    pub fn drop_of(&self, id: u16, slot: u16) -> bool {
+        self.drop_by.get(usize::from(id.wrapping_sub(DROP_BASE))) == Some(&slot)
+    }
+
     /// The party of avatar `slot`.
     #[inline]
     pub fn party_of(&self, slot: u16) -> u16 {
@@ -592,7 +602,7 @@ impl ZoneFrame {
         out
     }
 
-    /// Wire ids of the personal drops of avatar `slot`.
+    /// Wire ids of the drops that fell for avatar `slot`, public or not.
     pub fn own_drops(&self, slot: u16) -> &[u16] {
         let s = slot as usize;
         if s + 1 >= self.own_start.len() {
@@ -885,12 +895,13 @@ impl ZoneFrame {
                 vy: 0,
                 yaw: 0,
                 hp: 0,
-                flags: if d.owner != NONE { zflags::PERSONAL } else { 0 }
-                    | if d.expiring() { zflags::EXPIRING } else { 0 },
+                // `PERSONAL` is per client (`encoder::personal`): the avatar whose drop it is.
+                flags: if d.expiring() { zflags::EXPIRING } else { 0 },
                 action: d.payload.kind(),
                 action_t: 0,
                 status: 0,
             };
+            self.drop_by[usize::from(slot)] = if d.by == NONE { d.owner } else { d.by };
             self.push(e, i as u16, d.owner, [d.x, d.z], dt, None);
         }
 
@@ -1021,7 +1032,7 @@ impl ZoneFrame {
         self.own_start.fill(0);
         for e in &self.list {
             if e.kind == ZKind::Drop as u8 {
-                let o = self.owner[e.id as usize];
+                let o = self.drop_by[usize::from(e.id - DROP_BASE)];
                 if (o as usize) < MAX_AVATARS {
                     self.own_start[o as usize + 1] += 1;
                 }
@@ -1034,7 +1045,7 @@ impl ZoneFrame {
         ends.copy_from_slice(&self.own_start[1..]);
         for e in self.list.iter().rev() {
             if e.kind == ZKind::Drop as u8 {
-                let o = self.owner[e.id as usize];
+                let o = self.drop_by[usize::from(e.id - DROP_BASE)];
                 if (o as usize) < MAX_AVATARS {
                     ends[o as usize] -= 1;
                     self.own_items[ends[o as usize] as usize] = e.id;

@@ -14,7 +14,7 @@ use rb_game_ticket::mmo::{
     self, BondDto, BoonDto, BranchesDto, CharacterDto, CharacterSaveDto, CompanionDto, EQUIP_SLOTS,
     ItemDto, ItemSource, LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MAIL_TITLE_REF,
     MailClaimDto, MailDto, MarketOpDto, PetEntryDto, PetsDto, PkKillDto, Place, RestDto,
-    SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto, tree_version,
+    SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto, loot_ref, tree_version,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;
@@ -606,6 +606,7 @@ pub(crate) fn record_of(
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
         gold_flows: Default::default(),
+        loot_takes: Default::default(),
         ways: ways_of(&st.journey),
         mailbox: mailbox_of(&c.mail, db),
         market_open: c.market_open,
@@ -1182,6 +1183,8 @@ pub(crate) fn save_of(
     let source_of = |it: &ItemInstance| {
         if got.is_some_and(|g| g.items().contains(&it.uid)) {
             ItemSource::Trade
+        } else if rec.loot_takes.rows().iter().any(|t| t.uid == it.uid) {
+            ItemSource::PkLoot
         } else {
             source_of_origin(it.origin)
         }
@@ -1319,6 +1322,17 @@ pub(crate) fn save_of(
             amount: -i64::from(e.gold_spent),
             item_uid: (e.item_uid != 0).then_some(e.item_uid),
             reference: Some(CraftOp::ledger_ref(e.op).to_owned()),
+        });
+    }
+    for t in rec.loot_takes.rows() {
+        ledger.push(LedgerEntryDto {
+            kind: LedgerKind::PkLoot,
+            amount: 1,
+            item_uid: Some(t.uid),
+            reference: Some(loot_ref(
+                t.at_unix_ms,
+                (t.giver != [0; 16]).then(|| id_string(&t.giver)).as_deref(),
+            )),
         });
     }
     if let Some(tr) = t.trade {
@@ -2515,6 +2529,43 @@ mod item_tests {
             [
                 (LedgerKind::Gold, 40, Some("loot")),
                 (LedgerKind::Gold, -7, Some("repair")),
+            ]
+        );
+    }
+
+    /// A picked-up item another character had becomes a `pk-loot` row: when, and who had it.
+    #[test]
+    fn loot_takes_become_pk_loot_rows() {
+        use rb_sim_world::zone::systems::loot::LootTake;
+        let c = character();
+        let mut rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        let take = LootTake {
+            uid: 77,
+            from: 5,
+            giver: [1; 16],
+            at_unix_ms: 1_800_000_000_000,
+        };
+        assert!(rec.loot_takes.push(take));
+        assert!(rec.loot_takes.push(LootTake {
+            uid: 78,
+            giver: [0; 16],
+            ..take
+        }));
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let rows: Vec<_> = save
+            .ledger
+            .iter()
+            .map(|e| (e.kind, e.item_uid, e.reference.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    LedgerKind::PkLoot,
+                    Some(77),
+                    Some("1800000000000 01010101-0101-0101-0101-010101010101")
+                ),
+                (LedgerKind::PkLoot, Some(78), Some("1800000000000")),
             ]
         );
     }

@@ -362,6 +362,21 @@ pub trait CharacterStore:
         items: &[OwnedItem<'_>],
         take: &[u64],
     ) -> Result<Vec<u64>, DbError>;
+    /// Locks the rows of the picked-up uids in `takes` (with their `pk-loot` `ref`s) and returns
+    /// those whose holder, another character, picked them up later: that pick-up stands.
+    async fn taken_later(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        takes: &[(u64, String)],
+    ) -> Result<Vec<u64>, DbError>;
+    /// The uids of `list` another character holds by a pick-up (a `pk-loot` row of its ledger).
+    async fn looted_by_others(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        list: &[u64],
+    ) -> Result<Vec<u64>, DbError>;
     /// Deletes the character's items and the realm stash rows not in `keep`; the count.
     async fn delete_missing_items(
         &self,

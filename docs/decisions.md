@@ -1,5 +1,36 @@
 # Decisions
 
+## What monsters drop and what players throw out is for everyone (2026-12-04)
+
+- **The owner changed M9.** Loot was personal: B saw neither what A's kill dropped nor what A threw out of the bag. The
+  owner's words: everybody should see what monsters drop, and whoever picks it up owns it. Unbound items of a monster
+  (bosses, dungeons, rifts) and thrown ones are public at once, with no priority time. Who rolls, and how much, is as
+  before.
+- **Still personal:** gold, materials and tonics (they fly to their owner, so public ones would go to whoever runs
+  past), bound items (a trade refuses the same ones and nothing else), chests, caches, the satchel, and the rewards of
+  quests, rifts and nemeses. A red name's gear keeps its killer's 30 s.
+- **No new pick-up rule.** An item was never taken by walking over it: the server takes one only for the avatar that
+  asked (`PickUp`, a click or a tap). That is already the deliberate pick-up shared loot needs, on a phone too, so own
+  and other drops work alike. Of several askers the nearest has it. An asker with a full bag is told once per request
+  and no longer holds the item.
+- **Bots.** Wanderers and Scrapers may not ask for a public item (checked in the sim, not only in their service), and
+  what their kills drop is theirs alone, or players would farm the kills of bots.
+- **The pool.** A drop counts for the avatar it fell for (`Drop::by`), public or not: 80 each, and only its own are
+  evicted. The public drops of an avatar that left stay for the others, and are the first to go when the pool of 1024
+  is full, so leaving and coming back does not fill it. A thrown item lasts by its rarity.
+- **The `pk-loot` row is written at last.** The spec and the API knew it, but no game server ever sent one: a red name's
+  gear could be saved by its taker only once the victim's save had deleted the row, and was refused as `foreign_item`
+  (the whole save) before that. Now every item that had an owner brings its row when another takes it (mmo.md §15.5).
+  Its `ref` is the time of the pick-up and the character that had it.
+- **An old save no longer fails over an item that moved.** A save that lists a uid another character holds by a
+  `pk-loot` row applies without it instead of being refused and flagged: it is older than the throw. Any other foreign
+  uid is refused as before.
+- **Wire.** No layout change and no new fingerprint. On a drop the `PERSONAL` flag now means "fell for you"; only the
+  "about to vanish" toast reads it. Other heroes' drops have the lowest send priority (0.5).
+- **Known limits.** The ground is not saved. A node crash within the moment between a pick-up's save being queued and
+  applied, with the thrower back in the world before it, gives the thrower a copy for that session that no save keeps,
+  though it could be sold to a vendor for gold.
+
 ## Every worn piece glows on the 3D hero, not only the weapon (2026-12-04)
 
 - Players upgraded a chest or boots to +7 and the hero looked the same. The bag icon already glowed for any item; the

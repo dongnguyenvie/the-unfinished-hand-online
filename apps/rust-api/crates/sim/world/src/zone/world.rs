@@ -20,6 +20,7 @@ use crate::zone::state::{
 };
 use crate::zone::systems::crafting::{CraftLedgerEntry, CraftOp, CraftProgress, CraftState};
 use crate::zone::systems::endgame::{self, EndgameOp};
+use crate::zone::systems::loot::LootTakes;
 pub use crate::zone::systems::mail::{MailClaim, MailDelivery, MailOp, Mailbox};
 pub use crate::zone::systems::market::{MarketEntry, MarketKind, MarketOp};
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
@@ -1159,6 +1160,22 @@ impl ZoneWorld {
             .get_mut(usize::from(slot))
             .map(core::mem::take)
             .unwrap_or_default()
+    }
+
+    /// Moves the items of other characters avatar `slot` took since the last call into `out` (a
+    /// save, M9, §16.3).
+    pub fn drain_loot_takes(&mut self, slot: u16, out: &mut LootTakes) {
+        if let Some(t) = self.drops.takes.get_mut(usize::from(slot)) {
+            out.absorb(t);
+        }
+    }
+
+    /// Avatar `slot` took an item of another character that no save has told yet.
+    pub fn owes_loot_takes(&self, slot: u16) -> bool {
+        self.drops
+            .takes
+            .get(usize::from(slot))
+            .is_some_and(|t| !t.is_empty())
     }
 
     /// Sets the open market listings of a joined avatar (its record, §13.7).

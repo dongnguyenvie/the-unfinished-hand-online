@@ -1,7 +1,9 @@
 // Ported from Brushwild (MIT) src/game/systems/loot.ts — see THIRD_PARTY_NOTICES.md
-//! Loot (`docs/specs/mmo.md` §8.3 step 7, M9, §13.4): personal drop rolls for every avatar that
-//! earns a kill, the drop pool, magnets, pickups and despawn. A drop is visible to its owner
-//! only (`owner`, or [`NONE`] for a public drop). A drop lasts by what it holds ([`life_of`]),
+//! Loot (`docs/specs/mmo.md` §8.3 step 7, M9, §13.4): drop rolls for every avatar that earns a
+//! kill, the drop pool, magnets, pickups and despawn. A drop is visible to its owner only
+//! (`owner`, or [`NONE`] for a public drop): an unbound item a monster drops ([`scatter_loot`]) or
+//! a player throws out ([`throw`]) is public, and the first to ask for it has it; gold, materials,
+//! tonics, bound items and rewards are their owner's. A drop lasts by what it holds ([`life_of`]),
 //! warns its owner a minute before it goes ([`Drop::expiring`]), and one owner keeps at most
 //! [`OWNER_DROPS`] on the ground (`docs/decisions.md`, drop lifetimes).
 
@@ -21,7 +23,7 @@ use crate::rpg::{rng_chance, rng_int_u32};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::{combat, endgame, quests, rift, stakes, vendors};
+use crate::zone::systems::{combat, endgame, pvp, quests, rift, stakes, vendors};
 use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Drop pool size (§0: drops 1024).
@@ -48,6 +50,67 @@ pub const OWNER_DROPS: usize = 80;
 pub const PK_PRIORITY: f32 = 30.0;
 /// A red name's dropped equipment stays at least this long.
 pub const PK_LIFE: f32 = 600.0;
+
+/// Items of other characters one avatar takes between two saves at most ([`LootTakes`]); the next
+/// one stays on the ground until a save took these.
+pub const MAX_LOOT_TAKES: usize = 16;
+
+/// One picked-up item another character had owned: its `pk-loot` ledger row (§16.3).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct LootTake {
+    pub uid: u64,
+    /// The character that had it (`PvpRestore::key`).
+    pub from: u64,
+    /// Its character id, filled in by the room while it is there (zero: it left).
+    pub giver: [u8; 16],
+    pub at_unix_ms: u64,
+}
+
+/// The takes of one avatar since its last save.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct LootTakes {
+    rows: [LootTake; MAX_LOOT_TAKES],
+    len: u8,
+}
+
+impl LootTakes {
+    pub fn rows(&self) -> &[LootTake] {
+        &self.rows[..usize::from(self.len).min(MAX_LOOT_TAKES)]
+    }
+
+    pub fn rows_mut(&mut self) -> &mut [LootTake] {
+        &mut self.rows[..usize::from(self.len).min(MAX_LOOT_TAKES)]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Adds `take`; `false` when full.
+    pub fn push(&mut self, take: LootTake) -> bool {
+        let Some(r) = self.rows.get_mut(usize::from(self.len)) else {
+            return false;
+        };
+        *r = take;
+        self.len += 1;
+        true
+    }
+
+    /// Moves the rows of `more` in, as many as fit; the rest stay in `more`.
+    pub fn absorb(&mut self, more: &mut Self) {
+        let n = usize::from(more.len);
+        let mut k = 0;
+        while k < n && self.push(more.rows[k]) {
+            k += 1;
+        }
+        more.rows.copy_within(k..n, 0);
+        more.len = (n - k) as u8;
+    }
+}
 
 /// What a drop holds (`LootPayload` of `rules/loot.ts`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -95,17 +158,24 @@ pub struct Drop {
     pub payload: DropPayload,
     /// The only avatar that may take it, or [`NONE`] for a public drop.
     pub owner: u16,
+    /// Whose roll it was, or who threw it out, public or not: the avatar's own share of the pool
+    /// ([`OWNER_DROPS`]). [`NONE`] when it left, and for a red name's gear.
+    pub by: u16,
+    /// The character that had the item before it fell (`PvpRestore::key`); 0: nobody had it yet.
+    pub from: u64,
     pub x: f32,
     pub z: f32,
     /// Where it glides to.
     tx: f32,
     tz: f32,
     pub age: f32,
-    /// Never despawns (a discarded item, a lost satchel).
+    /// Never despawns (a lost satchel).
     pub keep: bool,
     /// Gold its owner lost on a death (`satchel` in `stakes.ts`).
     pub satchel: bool,
     warned: bool,
+    /// Public, and the avatar it counted for left: the first to go when the pool is full.
+    orphan: bool,
     /// Seconds it lasts ([`life_of`]), unless `keep`.
     pub life: f32,
     /// The age at which it turns public (a red name's drop for its killer), 0 for never.
@@ -128,6 +198,8 @@ pub struct Drops {
     pub dropped: u32,
     next_id: u32,
     wanted: [u32; MAX_AVATARS],
+    /// Per avatar, the items of other characters it took since its last save.
+    pub(crate) takes: Vec<LootTakes>,
 }
 
 impl Drops {
@@ -137,6 +209,7 @@ impl Drops {
             dropped: 0,
             next_id: 1,
             wanted: [0; MAX_AVATARS],
+            takes: vec![LootTakes::default(); MAX_AVATARS],
         }
     }
 
@@ -233,7 +306,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         );
         let spread = if list.len() > 3 { 1.6 } else { 1.0 };
         for loot in list.as_slice() {
-            scatter_one_spread(w, (*loot).into(), b as u16, x, z, spread);
+            scatter_loot(w, (*loot).into(), b as u16, x, z, spread);
         }
         endgame::keys::tier_drops(w, b, info.rank, x, z);
         rift::key_drop(w, b, info.rank, x, z);
@@ -293,7 +366,15 @@ fn spill_kill(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
         return;
     };
     for _ in 0..spill.chests {
-        chest(w, a as u16, x, z, u16::from(info.level), DropRank::Chest);
+        roll_chest(
+            w,
+            a as u16,
+            x,
+            z,
+            u16::from(info.level),
+            DropRank::Chest,
+            true,
+        );
     }
     let gems = rng_int_u32(
         &mut w.rng_loot,
@@ -422,7 +503,7 @@ fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z
     };
     let uid = take_uid(w);
     let item = mount_item(uid, base, rarity, level);
-    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+    scatter_loot(w, DropPayload::Item(item), a as u16, x, z, 1.0);
 }
 
 /// A mount rarity by `item_rules.mount.drop_rarity` weights.
@@ -459,7 +540,7 @@ fn own_mount_drop(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
     let level = u16::from(w.monsters.info[m].level);
     let uid = take_uid(w);
     let item = mount_item(uid, base, rarity, level);
-    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+    scatter_loot(w, DropPayload::Item(item), a as u16, x, z, 1.0);
 }
 
 /// The boss's signature unique (`MonsterDef.drop_unique`), rolled once for each avatar that
@@ -490,24 +571,60 @@ fn signature_unique(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
             ..RollOptions::default()
         },
     );
-    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+    scatter_loot(w, DropPayload::Item(item), a as u16, x, z, 1.0);
 }
 
-/// `scatter`: one payload around `(x, z)`, up to 1.6 units (a big drop) or 1 unit from it.
+/// `scatter`: one payload around `(x, z)`, up to 1 unit from it, for `owner` alone.
 pub fn scatter_one(w: &mut ZoneWorld, payload: DropPayload, owner: u16, x: f32, z: f32) {
-    scatter_one_spread(w, payload, owner, x, z, 1.0);
+    let (tx, tz) = scatter_target(w, x, z, 1.0);
+    spawn(w, payload, owner, x, z, tx, tz, false);
 }
 
-fn scatter_one_spread(
-    w: &mut ZoneWorld,
-    payload: DropPayload,
-    owner: u16,
-    x: f32,
-    z: f32,
-    spread: f32,
-) {
+/// One payload a monster dropped on avatar `by`'s roll, scattered up to `spread` units: an item is
+/// anybody's ([`shared`]), the rest is `by`'s alone (M9).
+pub fn scatter_loot(w: &mut ZoneWorld, payload: DropPayload, by: u16, x: f32, z: f32, spread: f32) {
     let (tx, tz) = scatter_target(w, x, z, spread);
-    spawn(w, payload, owner, x, z, tx, tz, false);
+    let owner = if shared(w, &payload, by) { NONE } else { by };
+    spawn_by(w, payload, owner, by, x, z, tx, tz, false);
+}
+
+/// Whether what falls for avatar `by` is public: an unbound item (what a trade takes too). A
+/// wanderer's or Scraper's drops stay its own, or players would farm the kills of bots.
+fn shared(w: &ZoneWorld, payload: &DropPayload, by: u16) -> bool {
+    matches!(payload, DropPayload::Item(it) if !it.bound) && !pvp::wanderer(w, usize::from(by))
+}
+
+/// The save key of avatar `a`'s character (`PvpRestore::key`).
+fn key_of(w: &ZoneWorld, a: u16) -> u64 {
+    w.pvp.per.get(usize::from(a)).map_or(0, |p| p.key)
+}
+
+/// Avatar `a` throws `item` out of its bag: public at once, a bound one its own. `false` when there
+/// is no room for it.
+pub(crate) fn throw(w: &mut ZoneWorld, a: u16, item: ItemInstance) -> bool {
+    let v = w.avatars.mv[usize::from(a)];
+    let payload = DropPayload::Item(item);
+    let owner = if shared(w, &payload, a) { NONE } else { a };
+    let from = key_of(w, a);
+    let (tx, tz) = (v.x + 0.8, v.z + 0.4);
+    let Some(id) = spawn_by(w, payload, owner, a, v.x, v.z, tx, tz, false) else {
+        return false;
+    };
+    if let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id) {
+        d.from = from;
+    }
+    true
+}
+
+/// An item avatar `a` lost to anybody who picks it up (a fallen carrier's cargo).
+pub(crate) fn lose(w: &mut ZoneWorld, a: u16, item: ItemInstance, x: f32, z: f32) {
+    let from = key_of(w, a);
+    let (tx, tz) = scatter_target(w, x, z, 1.0);
+    if let Some(id) = spawn(w, DropPayload::Item(item), NONE, x, z, tx, tz, false)
+        && let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id)
+    {
+        d.from = from;
+    }
 }
 
 /// Where a scattered drop glides to.
@@ -520,16 +637,26 @@ fn scatter_target(w: &mut ZoneWorld, x: f32, z: f32, spread: f32) -> (f32, f32) 
 
 /// A red name's dropped equipment (§15.5): `killer`'s alone for [`PK_PRIORITY`] seconds, then
 /// public, and it stays at least [`PK_LIFE`]. With no killer (a guard) it is public at once.
-pub fn scatter_pk(w: &mut ZoneWorld, payload: DropPayload, killer: u16, x: f32, z: f32) {
+/// `victim` wore it.
+pub fn scatter_pk(
+    w: &mut ZoneWorld,
+    payload: DropPayload,
+    victim: u16,
+    killer: u16,
+    x: f32,
+    z: f32,
+) {
+    let from = key_of(w, victim);
     let (tx, tz) = scatter_target(w, x, z, 1.0);
     let life = life_of(w, &payload);
     // Not through `spawn`: the item has already left its wearer, so the killer's cap must not
     // refuse it.
-    let Some(id) = place(w, payload, killer, x, z, tx, tz, false, life) else {
+    let Some(id) = place(w, payload, killer, NONE, x, z, tx, tz, false, life) else {
         return;
     };
     if let Some(d) = w.drops.list.iter_mut().rev().find(|d| d.id == id) {
         d.life = d.life.max(PK_LIFE);
+        d.from = from;
         if killer != NONE {
             d.public_at = PK_PRIORITY;
         }
@@ -549,20 +676,38 @@ pub fn spawn(
     tz: f32,
     keep: bool,
 ) -> Option<u32> {
+    spawn_by(w, payload, owner, owner, x, z, tx, tz, keep)
+}
+
+/// [`spawn`] of a drop `owner` may take and that counts for avatar `by`.
+#[allow(clippy::too_many_arguments)]
+fn spawn_by(
+    w: &mut ZoneWorld,
+    payload: DropPayload,
+    owner: u16,
+    by: u16,
+    x: f32,
+    z: f32,
+    tx: f32,
+    tz: f32,
+    keep: bool,
+) -> Option<u32> {
     let life = life_of(w, &payload);
-    if owner != NONE && !keep && !owner_room(w, owner, &payload, life) {
+    if by != NONE && !keep && !owner_room(w, by, &payload, life) {
         w.drops.dropped = w.drops.dropped.saturating_add(1);
         return None;
     }
-    place(w, payload, owner, x, z, tx, tz, keep, life)
+    place(w, payload, owner, by, x, z, tx, tz, keep, life)
 }
 
-/// [`spawn`] without the owner cap: only the pool's size refuses it.
+/// [`spawn_by`] without the owner cap: only the pool's size refuses it, once no drop left behind
+/// ([`Drop::orphan`]) can make room.
 #[allow(clippy::too_many_arguments)]
 fn place(
     w: &mut ZoneWorld,
     payload: DropPayload,
     owner: u16,
+    by: u16,
     x: f32,
     z: f32,
     tx: f32,
@@ -570,7 +715,7 @@ fn place(
     keep: bool,
     life: f32,
 ) -> Option<u32> {
-    if w.drops.list.len() >= MAX_DROPS {
+    if w.drops.list.len() >= MAX_DROPS && !evict(w, |d| d.orphan) {
         w.drops.dropped = w.drops.dropped.saturating_add(1);
         return None;
     }
@@ -580,6 +725,8 @@ fn place(
         id,
         payload,
         owner,
+        by,
+        from: 0,
         x,
         z,
         tx,
@@ -588,12 +735,38 @@ fn place(
         keep,
         satchel: false,
         warned: false,
+        orphan: false,
         life,
         public_at: 0.0,
     });
-    w.events
-        .push(loot_event(ZoneEventKind::LootDropped, owner, id, &payload).at(x, z));
+    w.events.push(
+        // A public drop is told to the avatar whose roll it was.
+        loot_event(
+            ZoneEventKind::LootDropped,
+            if owner == NONE { by } else { owner },
+            id,
+            &payload,
+        )
+        .at(x, z),
+    );
     Some(id)
+}
+
+/// Removes the least worth of the drops `of` names, the oldest of equal worth. `false` when there
+/// is none.
+fn evict(w: &mut ZoneWorld, of: impl Fn(&Drop) -> bool) -> bool {
+    let mut low = None;
+    let mut low_worth = f32::MAX;
+    for (i, d) in w.drops.list.iter().enumerate() {
+        if of(d) && worth(d) < low_worth {
+            low_worth = worth(d);
+            low = Some(i);
+        }
+    }
+    if let Some(i) = low {
+        w.drops.list.remove(i);
+    }
+    low.is_some()
 }
 
 /// Makes room for one more drop of `owner` under [`OWNER_DROPS`]: at the cap it evicts the
@@ -604,8 +777,8 @@ fn owner_room(w: &mut ZoneWorld, owner: u16, payload: &DropPayload, life: f32) -
     let mut low = usize::MAX;
     let mut low_worth = f32::MAX;
     for (i, d) in w.drops.list.iter().enumerate() {
-        // A claim on a red name's drop (`public_at`) is not the owner's own loot.
-        if d.owner != owner || d.keep || d.satchel || d.public_at > 0.0 {
+        // A claim on a red name's drop is not the owner's own loot: `by` is nobody there.
+        if d.by != owner || d.keep || d.satchel {
             continue;
         }
         count += 1;
@@ -633,6 +806,19 @@ fn owner_room(w: &mut ZoneWorld, owner: u16, payload: &DropPayload, life: f32) -
 /// `Loot.chest`: scatters `rank` loot of `level` around `(x, z)` for `owner`, without the
 /// night bonus. Returns how many drops were made.
 pub fn chest(w: &mut ZoneWorld, owner: u16, x: f32, z: f32, level: u16, rank: DropRank) -> usize {
+    roll_chest(w, owner, x, z, level, rank, false)
+}
+
+/// [`chest`]; `monster`: a monster dropped it, so its items are anybody's ([`scatter_loot`]).
+fn roll_chest(
+    w: &mut ZoneWorld,
+    owner: u16,
+    x: f32,
+    z: f32,
+    level: u16,
+    rank: DropRank,
+    monster: bool,
+) -> usize {
     let a = owner as usize;
     if !w.avatars.used.get(a).copied().unwrap_or(false) {
         return 0;
@@ -659,7 +845,11 @@ pub fn chest(w: &mut ZoneWorld, owner: u16, x: f32, z: f32, level: u16, rank: Dr
     );
     let before = w.drops.list.len();
     for loot in list.as_slice() {
-        scatter_one(w, (*loot).into(), owner, x, z);
+        if monster {
+            scatter_loot(w, (*loot).into(), owner, x, z, 1.0);
+        } else {
+            scatter_one(w, (*loot).into(), owner, x, z);
+        }
     }
     w.drops.list.len() - before
 }
@@ -709,7 +899,7 @@ pub fn run(w: &mut ZoneWorld) {
                 for a in 0..w.avatars.used.len() {
                     if !w.avatars.used[a]
                         || w.avatars.life[a].dead
-                        || (item && w.drops.wanted[a] != d.id)
+                        || (item && (w.drops.wanted[a] != d.id || pvp::wanderer(w, a)))
                         || belt_full(w, &d, a)
                     {
                         continue;
@@ -759,7 +949,12 @@ fn attract(w: &mut ZoneWorld, d: &mut Drop, a: usize, item: bool) -> bool {
     match take(w, d, a) {
         Take::Yes => true,
         Take::Full => {
-            if !d.warned {
+            // A public item waits for nobody: ask again with room in the bag.
+            let public = item && d.owner == NONE;
+            if public {
+                w.drops.wanted[a] = 0;
+            }
+            if public || !d.warned {
                 d.warned = true;
                 w.events.push(
                     ZoneEvent::new(ZoneEventKind::BagFull, a as u16, NONE)
@@ -820,11 +1015,23 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
             );
         }
         DropPayload::Item(item) => {
-            let bag = &mut w.avatars.sheet[a].inventory.bag;
-            let Some(idx) = crate::rpg::inventory::first_free(bag) else {
+            let Some(idx) = crate::rpg::inventory::first_free(&w.avatars.sheet[a].inventory.bag)
+            else {
                 return Take::Full;
             };
-            bag[idx as usize] = Some(item);
+            // It had an owner: the save must say it changed hands (§16.3).
+            if d.from != 0
+                && d.from != key_of(w, a as u16)
+                && !w.drops.takes[a].push(LootTake {
+                    uid: item.uid,
+                    from: d.from,
+                    giver: [0; 16],
+                    at_unix_ms: w.unix_ms,
+                })
+            {
+                return Take::No;
+            }
+            w.avatars.sheet[a].inventory.bag[idx as usize] = Some(item);
         }
     }
     w.events
@@ -832,26 +1039,32 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
     Take::Yes
 }
 
-/// `PickUp { drop }`: avatar `a` asks for its drop `id` (items are taken only on request).
+/// `PickUp { drop }`: avatar `a` asks for drop `id`, its own or a public one (items are taken only
+/// on request). A wanderer or Scraper takes no public item.
 pub fn want(w: &mut ZoneWorld, a: usize, id: u32) {
     if !w.avatars.used[a] || w.avatars.life[a].dead {
         return;
     }
     let s = a as u16;
+    let bot = pvp::wanderer(w, a);
     if w.drops
         .list
         .iter()
-        .any(|d| d.id == id && (d.owner == s || d.owner == NONE))
+        .any(|d| d.id == id && (d.owner == s || (d.owner == NONE && !(bot && d.payload.is_item()))))
     {
         w.drops.wanted[a] = id;
     }
 }
 
-/// Removes every trace of avatar `s` (it left): its drops and its pickup request. A red name's
-/// drop it had the first claim on turns public instead.
+/// Avatar `s` left: its own drops and its pickup request go. Its public drops stay for the
+/// others, and a red name's drop it had the first claim on turns public.
 pub(crate) fn forget(w: &mut ZoneWorld, s: u16) {
     w.drops.list.retain_mut(|d| {
-        if d.owner != s {
+        if d.by == s && d.owner == NONE {
+            d.by = NONE;
+            d.orphan = true;
+            true
+        } else if d.owner != s {
             true
         } else if d.public_at > 0.0 {
             d.owner = NONE;
@@ -864,13 +1077,14 @@ pub(crate) fn forget(w: &mut ZoneWorld, s: u16) {
     let i = s as usize;
     if i < MAX_AVATARS {
         w.drops.wanted[i] = 0;
+        w.drops.takes[i].clear();
     }
 }
 
 /// Debug kit: moves every unkept drop of avatar `s` to its last half minute, so it is `expiring`.
 #[cfg(feature = "debug-tools")]
 pub(crate) fn age_to_expiry(w: &mut ZoneWorld, s: u16) {
-    for d in w.drops.list.iter_mut().filter(|d| d.owner == s && !d.keep) {
+    for d in w.drops.list.iter_mut().filter(|d| d.by == s && !d.keep) {
         d.age = d.age.max(d.life - WARN_LEFT / 2.0);
     }
 }
@@ -880,6 +1094,8 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
     for d in &w.drops.list {
         h.u32(d.id);
         h.u32(u32::from(d.owner));
+        h.u32(u32::from(d.by));
+        h.u64(d.from);
         h.f32(d.x);
         h.f32(d.z);
         h.f32(d.age);
