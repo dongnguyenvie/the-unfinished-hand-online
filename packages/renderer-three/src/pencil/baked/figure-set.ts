@@ -102,6 +102,11 @@ export class MeshFigureSet implements MeshFigures {
     return true;
   }
 
+  /** The modelled style pass `i` draws (hero/pass.ts), 0 for none: the gear pass fits worn pieces to it. */
+  styleOf(i: number): number {
+    return (this.passes[i] as { gearStyle?: number }).gearStyle ?? 0;
+  }
+
   /** The pass `covers` last said yes to, as `stage` takes it. */
   get pass(): number {
     return this.chosen;

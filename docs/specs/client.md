@@ -2149,6 +2149,13 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
 
+- **Hero style.** Every avatar (`kind: 'player'`) is the modelled hero (`pencil/hero`, `hero.bin`) when the setting
+  "Hero style" is New (the default), else the humanoid that townsfolk wear; `PencilView.setHeroStyle` switches in play.
+  The setting is kept on the device with the other settings, `?hero=old|classic|new` overrides it for one page, and it is
+  hidden where the figures are not meshes (iPhones and iPads, `?meshfigs=0`), which always draw the classic hero. Only the
+  chosen style's file is fetched at the title; a page without `hero.bin` yet leaves avatars out for at most 2 s (10 s on the title) and then
+  draws the classic ones, and does for good when the file fails. Title, creation preview and zone draw the same hero.
+
 - **Monster rank (issue 246).** A common monster is drawn as before. An elite or a boss (`PencilEntity.rank` 1 or 2,
   monsters only) gets its own pencil, gold ochre or madder crimson (`ELITE_PENCIL`, `BOSS_PENCIL`): on its ink lines,
   as a rim where its surface turns from the eye (light on an elite), and, for a boss, a heavier outline. The rank rides

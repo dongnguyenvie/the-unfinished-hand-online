@@ -142,6 +142,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   // Touch mode first: a phone's Auto graphics start a tier lower (`compact`, client.md §9.5).
   startTouchMode(q);
+  const meshes = meshFiguresOn(q);
   const view = new PencilView(canvas, {
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
@@ -149,8 +150,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     sparing: touchMode.peek() || osOf(navigator.userAgent, navigator.maxTouchPoints || 0) === 'ios',
     props: loadProps,
     // The figures as meshes or raymarched (issue 338), apart from the world's switch.
-    meshFigures: { all: meshFiguresOn(q), files: figureFiles() },
+    meshFigures: { all: meshes, files: figureFiles() },
   });
+  view.setHeroStyle(initialSettings.heroStyle === 'new');
   view.fill(3.5, 6.5);
   // The first-load screen (app/boot-loader, client.md §12.3) covers the page until the first world frames are drawn
   // (the programs compile in the background: a first visit on Windows takes seconds), the saved session is checked
@@ -175,14 +177,16 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const name = zoneLabel(content, key, '');
     return name ? t('zone.loading.entering', { zone: name }) : t('zone.loading.unnamed');
   };
-  // The start zone's figure meshes load first (when the switch takes them), behind the title.
-  view.wantMeshFigures(zoneFigures(START_ZONE, ''));
+  // The start zone's figure meshes load first (when the switch takes them), behind the title. Heroes in the new style have
+  // their own file: the humanoid's, which the townsfolk keep, then wait for the first zone.
+  const startFigures = (zoneFigures(START_ZONE, '') ?? []).filter((id) => id !== 'humanoid' || !view.heroStyleNew);
+  view.wantMeshFigures(startFigures);
   // A phone makes only the figures a zone shows, a few at a time behind the title (its browser kills a page that takes
   // much GPU memory); the loading screen does not wait for them.
-  if (view.sparing) view.wantFigures(zoneFigures(START_ZONE, ''));
+  if (view.sparing) view.wantFigures(startFigures);
   if (warmFirst) {
     // Only the start zone's figures under the loading screen; each zone's own as it loads (zone-figures.ts).
-    view.wantFigures(zoneFigures(START_ZONE, ''));
+    view.wantFigures(startFigures);
     // The first time here, the wait is said for what it is (the next visit has the shaders cached).
     if (localStorage.getItem(GFX_WARMED) !== '1') bootLoader.hint('hint.windows');
   }
@@ -268,6 +272,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const accountOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
   if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
+  effect(() => view.setHeroStyle(settings.value.heroStyle === 'new'));
   // Night is drawn light outdoors unless Dark nights is on (issue 106); dungeons, rifts and lairs keep the full dark.
   // Only the look: the HUD clock and the night rules (mmo.md M15) go by the real hour.
   const outdoors = signal(true);
@@ -1392,6 +1397,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           <SettingsPanel
             settings={settings.value}
             onlyLow={onlyLow.value}
+            heroStyles={meshes}
             onChange={(next) => {
               settings.value = next;
               saveSettings(next, auth.currentUserId || undefined);

@@ -15,10 +15,19 @@ export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['auto', 'high', '
 export type FrameRate = 30 | 60 | 0;
 export const FRAME_RATES: readonly FrameRate[] = [30, 60, 0];
 
+/**
+ * The Hero style setting (docs/decisions.md "The heroes are modelled"): how every player's figure is drawn, where the
+ * figures are drawn as meshes (mesh-figures.ts `meshFiguresOn`); elsewhere it does nothing and is not shown.
+ */
+export type HeroStyle = 'new' | 'classic';
+export const HERO_STYLES: readonly HeroStyle[] = ['new', 'classic'];
+
 export interface MmoSettings {
   audio: AudioSettings;
   graphics: GraphicsQuality;
   frameRate: FrameRate;
+  /** New by default. The link's `?hero=old` or `?hero=new` (for support) goes before what is saved, and is saved with the next change. */
+  heroStyle: HeroStyle;
   /**
    * Play fullscreen. A wish, not a state: browsers enter fullscreen only from a user gesture, so the game enters at the
    * first click or key after it starts (`armFullscreen`), and Esc leaving it turns the wish off.
@@ -53,6 +62,7 @@ const DEFAULT_SETTINGS: MmoSettings = {
   audio: { ...DEFAULT_AUDIO },
   graphics: 'low',
   frameRate: 60,
+  heroStyle: 'new',
   fullscreen: false,
   darkNights: false,
   healthBars: true,
@@ -78,6 +88,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       graphicsDefault?: unknown;
       quality?: unknown;
       frameRate?: unknown;
+      heroStyle?: unknown;
       fullscreen?: unknown;
       darkNights?: unknown;
       healthBars?: unknown;
@@ -93,6 +104,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       audio,
       graphics,
       frameRate,
+      heroStyle: parsed.heroStyle === 'classic' ? 'classic' : 'new',
       fullscreen: parsed.fullscreen === true,
       darkNights: parsed.darkNights === true,
       healthBars: parsed.healthBars !== false,
@@ -113,7 +125,19 @@ function readGraphics(v: unknown, old: unknown, marked: boolean): GraphicsQualit
   return v === 'auto' && !marked ? 'low' : (v as GraphicsQuality);
 }
 
+/** The link's `?hero=old` (or `classic`) or `?hero=new`. */
+function linkedHero(): HeroStyle | null {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('hero');
+  return asked === 'old' || asked === 'classic' ? 'classic' : asked === 'new' ? 'new' : null;
+}
+
 export function loadSettings(userId?: string): MmoSettings {
+  const s = savedSettings(userId);
+  s.heroStyle = linkedHero() ?? s.heroStyle;
+  return s;
+}
+
+function savedSettings(userId?: string): MmoSettings {
   try {
     if (userId) {
       const acct = parseSettings(localStorage.getItem(`${ACCOUNT_SETTINGS_PREFIX}${userId}`));

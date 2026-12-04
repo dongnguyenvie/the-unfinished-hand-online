@@ -67,6 +67,9 @@ Added since the port (not in the reference): worn and dropped items (`pencil/gea
 `archetypes/humanoid.js` (a geared figure puts away its kit) and `passes/entities.js` (one line calls the gear pass).
 The gear pass repeats the shading of `entities.js`, so a change to one belongs in both.
 
+The players' heroes are not the reference's figure either: a modelled mesh with strokes of its own (`pencil/hero`,
+[decisions.md](../decisions.md) "The heroes are modelled"). Townsfolk, and heroes in the Classic style, are the reference's.
+
 The hero preview on the character screens (`apps/web/src/features/mmo/hero-preview.ts`) is the reference's
 `session.preview` (src/main.ts): the title camera in `portrait` with `shift`, plus one marked edit to `gfx/camera.js`,
 `lift`, the vertical twin of `shift`, so the hero can stand over the card on a phone.

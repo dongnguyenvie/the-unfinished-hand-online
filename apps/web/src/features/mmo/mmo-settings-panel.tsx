@@ -16,11 +16,13 @@ import {
   CAMERA_PRESETS,
   FRAME_RATES,
   GRAPHICS_QUALITIES,
+  HERO_STYLES,
   SKILL_BUTTON_COUNTS,
   type BigButtonChoice,
   type CameraPreset,
   type FrameRate,
   type GraphicsQuality,
+  type HeroStyle,
   type MmoSettings,
   type SkillButtonCount,
 } from './mmo-settings';
@@ -33,6 +35,11 @@ const QUALITY_LABEL = {
   medium: 'mmo.settings.qualityMedium',
   low: 'mmo.settings.qualityLow',
 } as const satisfies Record<GraphicsQuality, string>;
+
+const HERO_LABEL = {
+  new: 'mmo.settings.heroNew',
+  classic: 'mmo.settings.heroClassic',
+} as const satisfies Record<HeroStyle, string>;
 
 /** Windows players get the graphics hint of issue 169: hardware acceleration, the fast GPU, Low on a weak machine. */
 const ON_WINDOWS = osOf(navigator.userAgent, navigator.maxTouchPoints || 0) === 'windows';
@@ -410,6 +417,8 @@ export interface SettingsPanelProps {
   settings: MmoSettings;
   /** Graphics Low is drawn whatever the setting says (PencilView.onDroppedToLow). */
   onlyLow: boolean;
+  /** The Hero style setting is shown: the figures are drawn as meshes here (not on iPhones and iPads for now). */
+  heroStyles: boolean;
   onChange(next: MmoSettings): void;
   onChangeLang(next: Lang): void;
   /** Opens the Account panel; absent while signed out. */
@@ -418,7 +427,7 @@ export interface SettingsPanelProps {
 }
 
 export function SettingsPanel(props: SettingsPanelProps) {
-  const { settings, onlyLow, onChange, onChangeLang, onOpenAccount, onClose } = props;
+  const { settings, onlyLow, heroStyles, onChange, onChangeLang, onOpenAccount, onClose } = props;
   return (
     <div class="scrim" role="dialog" aria-modal="true" aria-label={t('mmo.settings.title')}>
       <div class="plate panel">
@@ -520,6 +529,29 @@ export function SettingsPanel(props: SettingsPanelProps) {
               ))}
             </div>
           </div>
+
+          {heroStyles && (
+            <div class="setting choice">
+              <div>
+                <strong>{t('mmo.settings.hero')}</strong>
+                <small>{t('mmo.settings.heroHint')}</small>
+              </div>
+              <div class="chips">
+                {HERO_STYLES.map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    class={`chip ${settings.heroStyle === h ? 'on' : ''}`}
+                    aria-pressed={settings.heroStyle === h}
+                    data-testid={`hero-style-${h}`}
+                    onClick={() => onChange({ ...settings, heroStyle: h })}
+                  >
+                    {t(HERO_LABEL[h])}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div class="setting choice">
             <div>

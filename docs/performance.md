@@ -14,6 +14,23 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The modelled heroes (2026-12-04)
+
+`pnpm hero:sheet cost` and `pnpm bake:hero`; Mac mini M4, 16 GB, headless Chrome on Metal, 1280 × 720, Graphics High, the default
+camera over a field, a frame timed to the end of a `readPixels`, three rounds in turn. Other agents were working on the machine.
+
+| | classic | new |
+| --- | --: | --: |
+| triangles in the files, level 0 / 1 | 59,663 / 12,898 | 70,320 / 18,538 |
+| file as served (nothing compresses `.glb` or `.bin` there) | 755 kB | **573 kB** |
+| a frame with 1 hero, ms (three rounds) | 2.34, 2.09, 2.13 | 2.23, 2.59, 2.30 |
+| a frame with 40 heroes, ms | 3.01, 3.26, 3.01 | 2.51, 2.78, 2.82 |
+
+- **No slower with 40 heroes; with 1 the difference is inside the noise.** Not measured: a phone, Windows, the GPU alone.
+- **First load:** 182 kB less at the title. A town also fetches the humanoid's 755 kB for its townsfolk, so a visit that
+  reaches one downloads 573 kB more than before in all, after the title.
+- A dressed hero is about 18,000 triangles near and 4,800 at play distance (the classic one about 3,000 there).
+
 ## The class branches against the live game (issue 403, 2026-12-04)
 
 **Is the release slower than what is live? Not by anything this can measure.** (#435, #437 and #438 reached
