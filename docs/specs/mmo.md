@@ -1506,6 +1506,14 @@ mark. Never passed off as a player: that is the one difference from a wanderer.
 - **Where.** Ground like a wanderer's, plus their camp: area `scraper_camp` in The Pressing, away from its spots. The
   service fills them under its own limits (`SCRAPERS_MAX`, `SCRAPERS_PER_ZONE`), slots from 500 up, only where a player
   is; in a zone, levels are spread from 3 below a player's to 2 above. They never level past the band.
+- **Module boundaries.** The faction can be changed, switched off or taken out without touching the rest:
+  - Sim: all of it in `zone/systems/scrapers/`. Other systems only call its few functions (may hurt, is a Scraper, a blow
+    landed, an avatar fell, left), never read its state.
+  - Numbers: `content/scraper_rules.json` (times, ranges, damage, caps, level band), as `nemesis.json`: tuning is no code change.
+  - Service: one director and one mind, run per **cast** (slots, limits, names, lines, levels, behaviour). `WANDERERS_ENABLED`
+    and `SCRAPERS_ENABLED` are independent, so a second process can play only one cast. One process per cast.
+  - Client: `features/mmo/scrapers.ts` (and `scrapers-ui.tsx` if it needs one); the zone loop, plates and chat only call it.
+  - One faction, one flag. A general faction table waits for a second faction.
 - **Not in the first version:** a named captain, a bounty on players who hunt them, their own zone, joining them.
 
 ## 12. Quest engine and dialogue
