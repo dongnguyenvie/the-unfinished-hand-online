@@ -17,6 +17,7 @@ use rb_sim_netcode::{
 };
 use rb_sim_world::zone::systems::arena::ArenaPhase;
 use rb_sim_world::zone::systems::pvp::vendetta_code;
+use rb_sim_world::zone::systems::news::NewsKind;
 use rb_sim_world::zone::systems::quests::WarReport;
 use rb_sim_world::zone::systems::rift;
 use rb_sim_world::zone::systems::trade::TradeCommit;
@@ -37,9 +38,9 @@ use crate::zone::net::{
     or_empty, send,
 };
 use crate::zone::record::{
-    ArenaOutcome, AvatarRecord, EntryPoint, LocalChat, PK_KILLS_KEPT, PkKillRow, Retired,
-    SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket,
-    TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
+    ArenaOutcome, AvatarRecord, EntryPoint, LocalChat, NewsNotice, PK_KILLS_KEPT, PkKillRow,
+    Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl,
+    TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 use crate::zone::rift_roll::RiftRoll;
 
@@ -921,6 +922,7 @@ impl ZoneRoom {
             }
         }
         self.record_pk(unix_ms);
+        self.push_news();
 
         // 5. Saves due, then the grace.
         let mut occupied = false;
@@ -1520,6 +1522,42 @@ impl ZoneRoom {
             if let Some(rec) = self.slots[i].record.as_mut() {
                 rec.pk.vendetta_targets[at] = target;
             }
+        }
+    }
+
+    /// Forwards server news of this tick off the room loop (mmo.md §11.1).
+    /// Dropped when the effect queue is half full: news is never worth backpressure.
+    fn push_news(&mut self) {
+        for k in 0..self.world.news().len() {
+            if self.effects.len() >= SEEN_ROOM {
+                return;
+            }
+            let ev = self.world.news()[k];
+            let Some(character_id) = self
+                .room_slot(ev.avatar)
+                .and_then(|j| self.slots[j].character())
+            else {
+                continue;
+            };
+            let other_id = if ev.kind == NewsKind::Duel {
+                let Some(id) = self
+                    .room_slot(ev.other)
+                    .and_then(|j| self.slots[j].character())
+                else {
+                    continue;
+                };
+                id
+            } else {
+                [0; 16]
+            };
+            self.effects.push(ZoneEffect::News(NewsNotice {
+                kind: ev.kind,
+                character_id,
+                other_id,
+                a: ev.a,
+                b: ev.b,
+                c: ev.c,
+            }));
         }
     }
 

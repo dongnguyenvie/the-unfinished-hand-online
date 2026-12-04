@@ -313,6 +313,7 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
             z,
             level,
         } => host.zones.seen(&(character_id, epoch), x, z, level),
+        ZoneEffect::News(notice) => host.social.on_news(host, &z.content, notice),
         // Saves travel as `Effect::ZoneSave`; the close as `Effect::ZoneClosed`.
         ZoneEffect::Save(_) | ZoneEffect::Closed => {}
     }

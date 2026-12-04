@@ -429,6 +429,11 @@ pub fn chat_history_key(scope: &str) -> String {
 /// its level. A control character, so no player can send it; the client words the line.
 pub const LOGIN_TAG: &str = "\u{1}online";
 
+/// The `guild_tag` of a World line carrying server news (mmo.md §11.1): `from` is the hero,
+/// `text` is a short machine payload of content keys and numbers (never prose), which the
+/// client turns into a translated line. A control character, so no player can send it.
+pub const NEWS_TAG: &str = "\u{1}news";
+
 /// One kept chat line: the bus line, who sent it (moderation filters on read) and when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
