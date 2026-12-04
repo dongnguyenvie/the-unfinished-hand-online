@@ -1420,8 +1420,12 @@ change.
   new pick within 9 u and on the screen), targets it with pursue and lets auto-attack run. A foe is a live monster, and in PK a hostile player as well (the
   pickers below). In a duel the opponent comes first, before any monster, the targeted one too (within 40 u). **It
   never talks or uses**, near a person or a quest object too, and it does nothing while a dialogue is open (the dialogue
-  covers it). Around it: skills 1 to 4 with their cooldown rings, potions R and F, evade (dashes along the stick, or
-  the facing) and next target (Tab).
+  covers it). Around it: 3, 4 or 5 small skill buttons (default 5, slots 1–5; slot 0 is never drawn on touch since Attack
+  always casts it; each count is laid out around the big button nearest the thumb first, sideways and upright; hidden
+  slots keep their skills in the save and on desktop, and are marked in the skill panel while slot 0 says it is the
+  Attack button), potions R and F, evade (dashes along the stick, or the facing) and next target (Tab). Any visible slot
+  1–5 may be placed on the big button (`touch-big-skill`, acting on press via `quick-tap.ts`); Attack then moves to that
+  slot's small button, falling back to Attack on the big button when the slot is empty or hidden by the count.
 - **Talk / Use.** A button of its own, shown only while the interact prompt shows: a speech bubble for a person, a
   gem for a thing, `data-testid="touch-use"`, labelled "Talk or use". It has its own place, above skill 4 (above skill 3 and
   beside next target when upright), so it comes up without moving or covering a control and nothing else sits
@@ -1490,10 +1494,10 @@ change.
   390 × 844 and 375 × 667, alone and under a party of three (at most 80 px, no order cut, clear of the stick, the
   skills, Attack, the chat button and the party frame, the orders by taps) and the mouse frame at 1280 × 720.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
-  a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
+  a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), `'Số nút kỹ năng'` (`skillButtons`: 3, 4 or 5, default 5), `'Nút lớn'` (`bigButton`: `'attack'` or a bar slot 1–5; a stored 0 falls back to `'attack'`) with a live preview of the cluster and `'Về mặc định'`, then
   the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
   never sent to the account or the server, so a phone and a desktop on the same account keep their own. They show as
-  `body.hud-compact` and `body.no-frame`, set only while touch mode is on. With the frame hidden, the hero's own HP
+  `body.hud-compact`, `body.no-frame` and `body.skill-count-{3,4,5}`, set only while touch mode is on. With the frame hidden, the hero's own HP
   bar shows over its head (`avatar-plates.ts` `ownBar`), as other players' do.
 - **Sheets.** Every panel and dialog opens as a full-screen sheet inside the safe area: a compact header with a 40 px
   close button, a body that scrolls inside the sheet, buttons and rows at least 36 px tall, and two columns where the
@@ -1736,7 +1740,8 @@ change.
     what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
     swaps the two slots when the skill is on the bar already).
   - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
-    one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
+    one segmented row with the unspent points as a small badge (and the sage's refund button). A class with branches
+    has three tabs, so its badge sits beside the title on the first row instead, whole on a 375 px phone. The tree fills the
     width on top in a tighter grid (56 px skills, 44 px upgrades, passives and keys); the chosen node's card sits under
     it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
     buttons on one line, and the six bar slots as two rows of three small buttons showing the slot's skill icon and name.

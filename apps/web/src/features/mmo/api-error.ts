@@ -8,11 +8,15 @@ interface ProblemBody {
   errors?: { location?: string; message?: string }[];
 }
 
+/** Form field an API refusal belongs to, when it is about one input rather than the whole form. */
+export type ApiErrorField = 'username' | 'email' | 'password' | 'repeat' | 'code' | 'identifier' | 'currentPassword';
+
 /** An API failure as one readable line. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly field?: ApiErrorField,
   ) {
     super(message);
   }

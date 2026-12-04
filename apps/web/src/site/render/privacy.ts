@@ -22,6 +22,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   tracked: ['mmo.tracked.<hero>'],
   muted: ['mmo.muted.<hero>'],
   mended: ['mmo.mended.<hero>'],
+  respecHint: ['respec-hint:<hero>'],
   menuHint: ['mmo.hint.player-menu'],
   install: ['mmo.install_hint'],
   touch: ['mmo.touch.v1'],
@@ -30,6 +31,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   chat: ['mmo.chat.send', 'mmo.chat.fold'],
   perfReports: ['mmo.perfReports.v1'],
   gfxWarmed: ['mmo.gfxWarmed'],
+  meshFigures: ['mmo.mesh_figures'],
   versionReload: ['mmo.versionReload'],
 };
 
