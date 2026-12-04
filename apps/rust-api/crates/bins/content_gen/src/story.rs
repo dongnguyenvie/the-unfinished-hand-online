@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{Effect, ResourceRule};
+use rb_sim_content::events::{RegisterBox, RegisterReward};
 use rb_sim_content::ids::{ClassId, QuestId};
 use rb_sim_content::quests::{
     Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
@@ -62,6 +63,32 @@ export interface StoryReward {
   /** Percent chance of a `chance` reward, else 100. */
   chance: number;
   choose: readonly StoryReward[];
+}
+export interface StoryRegisterReward {
+  kind: 'gold' | 'material' | 'gem' | 'roll' | 'boon' | 'title';
+  /** Gold amount, material/gem count, or 1. */
+  n: number;
+  /** True when gold scales with the character's level band (1..=5). */
+  scaleBand?: boolean;
+  /** Content key of the material, boon, or title. */
+  target?: string;
+  /** Optional higher-level material substitute (`atLevel` and above). */
+  atLevel?: number;
+  highTarget?: string;
+  highN?: number;
+  /** Gem grade (1 = Grain, 2 = Chip, …). */
+  grade?: number;
+  /** Rarity and slot group of a `roll`. */
+  rarity?: string;
+  slot?: string;
+}
+export interface StoryRegisterBox {
+  rewards: readonly StoryRegisterReward[];
+}
+export interface StoryRegister {
+  activeSeconds: number;
+  firstSheet: readonly StoryRegisterBox[];
+  repeatSheet: readonly StoryRegisterBox[];
 }
 export interface StoryQuest {
   kind: string;
@@ -1032,5 +1059,71 @@ pub fn emit(db: &ContentDb) -> String {
         .map(|c| json!(index_of(rb_sim_content::common::Attr::ALL, &c.primary)))
         .collect();
     table("CLASS_PRIMARY", "readonly number[]", &primary);
+    table("REGISTER", "StoryRegister", &register(db));
     s
+}
+
+fn register(db: &ContentDb) -> Value {
+    let pack_reward = |rw: &RegisterReward| -> Value {
+        match rw {
+            RegisterReward::Gold { amount, scale_band } => {
+                if *scale_band {
+                    json!({ "kind": "gold", "n": amount, "scaleBand": true })
+                } else {
+                    json!({ "kind": "gold", "n": amount })
+                }
+            }
+            RegisterReward::Material {
+                material,
+                count,
+                at_level,
+                high_material,
+                high_count,
+            } => {
+                let target = db
+                    .materials
+                    .get(material.index())
+                    .map_or("", |m| m.key.as_str());
+                if let (Some(lv), Some(hm), Some(hc)) = (at_level, high_material, high_count) {
+                    let high_target = db.materials.get(hm.index()).map_or("", |m| m.key.as_str());
+                    json!({
+                        "kind": "material",
+                        "n": count,
+                        "target": target,
+                        "atLevel": lv,
+                        "highTarget": high_target,
+                        "highN": hc,
+                    })
+                } else {
+                    json!({ "kind": "material", "n": count, "target": target })
+                }
+            }
+            RegisterReward::Gem { grade, count } => {
+                json!({ "kind": "gem", "n": count, "grade": grade })
+            }
+            RegisterReward::Roll { rarity, slot } => {
+                let slot_s = slot.as_ref().map_or_else(|| "any".to_string(), name);
+                json!({ "kind": "roll", "n": 1, "rarity": name(rarity), "slot": slot_s })
+            }
+            RegisterReward::Boon(b) => {
+                let target = db.boons.get(b.index()).map_or("", |x| x.key.as_str());
+                json!({ "kind": "boon", "n": 1, "target": target })
+            }
+            RegisterReward::Title(t) => {
+                let target = db.titles.get(t.index()).map_or("", |x| x.key.as_str());
+                json!({ "kind": "title", "n": 1, "target": target })
+            }
+        }
+    };
+    let pack_sheet = |boxes: &[RegisterBox]| -> Value {
+        boxes
+            .iter()
+            .map(|b| json!({ "rewards": b.rewards.iter().map(pack_reward).collect::<Vec<_>>() }))
+            .collect()
+    };
+    json!({
+        "activeSeconds": db.register.active_seconds,
+        "firstSheet": pack_sheet(&db.register.first_sheet),
+        "repeatSheet": pack_sheet(&db.register.repeat_sheet),
+    })
 }

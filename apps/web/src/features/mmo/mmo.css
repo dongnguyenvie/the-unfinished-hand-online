@@ -2635,6 +2635,148 @@ body.touch .sketch-roster select {
 .mmo-notebook li:last-child {
   margin-bottom: 0;
 }
+/* The Register: 28-box daily attendance sheet inside the journal (quest-ui.tsx `RegisterTab`). */
+.mmo-register {
+  display: grid;
+  gap: 8px;
+}
+.mmo-register-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.mmo-register-count {
+  font-weight: 700;
+  color: var(--ink);
+}
+.mmo-register-status {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: rgba(196, 148, 52, 0.14);
+  font-weight: 600;
+}
+.mmo-register-status.done {
+  background: rgba(84, 148, 92, 0.14);
+}
+.mmo-register-rule {
+  margin: 0;
+  font-size: 13px;
+}
+.mmo-register-detail {
+  padding: 8px 10px;
+  border: 1.5px solid rgba(40, 36, 30, 0.35);
+  border-radius: 6px;
+  background: rgba(255, 252, 242, 0.72);
+  display: grid;
+  gap: 4px;
+}
+.mmo-register-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mmo-register-tag,
+.mmo-register-state {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(40, 36, 30, 0.3);
+}
+.mmo-register-state.today {
+  background: rgba(196, 148, 52, 0.25);
+  font-weight: 700;
+}
+.mmo-register-state.done {
+  background: rgba(84, 148, 92, 0.2);
+}
+.mmo-register-detail-rewards {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.mmo-register-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.mmo-reg-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px;
+  min-height: 54px;
+  padding: 4px 5px;
+  border: 1.5px solid rgba(40, 36, 30, 0.32);
+  border-radius: 6px;
+  background: rgba(255, 252, 242, 0.78);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mmo-reg-box.done {
+  background: rgba(84, 148, 92, 0.14);
+  opacity: 0.78;
+}
+.mmo-reg-box.today {
+  border-color: #a66a16;
+  border-width: 2px;
+  background: rgba(232, 184, 72, 0.24);
+}
+.mmo-reg-box.today.ticked {
+  border-color: #3f7a47;
+  background: rgba(84, 148, 92, 0.22);
+}
+.mmo-reg-box.milestone {
+  box-shadow: inset 0 0 0 1px rgba(166, 106, 22, 0.45);
+}
+.mmo-reg-box.selected {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.mmo-reg-num {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.mmo-reg-check {
+  color: #2f6c37;
+}
+.mmo-reg-reward {
+  font-size: 11px;
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.mmo-reg-extra {
+  font-size: 10px;
+  color: var(--dim);
+  line-height: 1;
+}
+@media (max-width: 700px) {
+  .mmo-register-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .mmo-reg-box {
+    min-height: 58px;
+    padding: 6px;
+  }
+  .mmo-reg-reward {
+    font-size: 12px;
+  }
+}
 /* The zone map (zone-map.tsx): the chart and its marks on the left, the lists and the legend on the right. */
 .mmo-panel.map-panel {
   width: min(980px, calc(100vw - 24px));

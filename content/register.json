@@ -1,0 +1,221 @@
+{
+  "active_seconds": 600,
+  "grace_seconds": 30,
+  "present_counter": "register_present_today",
+  "box_counter": "register_box",
+  "active_counter": "register_active_s",
+  "first_sheet": [
+    {
+      "rewards": [{ "material": { "material": "tonic_minor", "count": 3 } }, { "gold": { "amount": 30 } }]
+    },
+    {
+      "rewards": [
+        { "material": { "material": "soot", "count": 4 } },
+        { "material": { "material": "scrap", "count": 6 } }
+      ]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 3 } }]
+    },
+    {
+      "rewards": [
+        { "material": { "material": "soot", "count": 4 } },
+        { "material": { "material": "thread", "count": 4 } }
+      ]
+    },
+    {
+      "rewards": [{ "gold": { "amount": 50 } }, { "gem": { "grade": 1, "count": 1 } }]
+    },
+    {
+      "rewards": [
+        { "material": { "material": "soot", "count": 6 } },
+        { "material": { "material": "sitting_slip", "count": 1 } }
+      ]
+    },
+    {
+      "rewards": [{ "roll": { "rarity": "rare", "slot": "weapon" } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "fixative", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "gem": { "grade": 2, "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gallery_pass_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "blotter", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 3 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "oak_gall", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "gold": { "amount": 40, "scale_band": true } }]
+    },
+    {
+      "rewards": [
+        {
+          "material": {
+            "material": "soot",
+            "count": 3,
+            "at_level": 50,
+            "high_material": "oak_gall",
+            "high_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "square_ticket_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "burin_point", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gilt_casket", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "fixative", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "gem": { "grade": 2, "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gallery_pass_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "blotter", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 3 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "title": "on_the_register" }, { "material": { "material": "fixative", "count": 1 } }]
+    }
+  ],
+  "repeat_sheet": [
+    {
+      "rewards": [{ "gold": { "amount": 40, "scale_band": true } }]
+    },
+    {
+      "rewards": [
+        {
+          "material": {
+            "material": "soot",
+            "count": 3,
+            "at_level": 50,
+            "high_material": "oak_gall",
+            "high_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "square_ticket_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "burin_point", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gilt_casket", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "fixative", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "gem": { "grade": 2, "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gallery_pass_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "blotter", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 3 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "oak_gall", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "gold": { "amount": 40, "scale_band": true } }]
+    },
+    {
+      "rewards": [
+        {
+          "material": {
+            "material": "soot",
+            "count": 3,
+            "at_level": 50,
+            "high_material": "oak_gall",
+            "high_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "square_ticket_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "burin_point", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gilt_casket", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "fixative", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "gem": { "grade": 2, "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "gallery_pass_i", "count": 1 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "blotter", "count": 2 } }]
+    },
+    {
+      "rewards": [{ "boon": "fresh_ink" }, { "material": { "material": "tonic_minor", "count": 3 } }]
+    },
+    {
+      "rewards": [{ "material": { "material": "sitting_slip", "count": 2 } }]
+    },
+    {
+      "rewards": [
+        { "material": { "material": "fixative", "count": 2 } },
+        { "material": { "material": "burin_point", "count": 1 } }
+      ]
+    }
+  ]
+}

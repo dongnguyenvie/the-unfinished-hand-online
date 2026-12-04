@@ -5,9 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::common::{PvpPolicy, closed};
+use crate::common::{PvpPolicy, Rarity, SlotGroup, closed};
 use crate::ids::{
-    AreaId, CounterId, EventId, FlagId, MaterialId, MonsterId, QuestId, SiteKindId, ZoneId,
+    AreaId, BoonId, CounterId, EventId, FlagId, MaterialId, MonsterId, QuestId, SiteKindId,
+    TitleId, ZoneId,
 };
 use crate::quests::{Condition, ObjectKind, Repeat, Reward};
 
@@ -457,4 +458,78 @@ impl Default for GoldenHourRules {
             bosses: Vec::new(),
         }
     }
+}
+
+/// Boxes on one sheet of The Register (`content/register.json`, docs/story/quests/grind.md).
+pub const REGISTER_BOXES: usize = 28;
+
+const fn one_u16() -> u16 {
+    1
+}
+
+/// One reward paid by a Register box.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum RegisterReward {
+    /// Gold, optionally multiplied by the character's level band (1..=5).
+    Gold {
+        amount: u32,
+        #[serde(default)]
+        scale_band: bool,
+    },
+    /// A stack of an existing material, with an optional higher-level substitute.
+    Material {
+        material: MaterialId,
+        #[serde(default = "one_u16")]
+        count: u16,
+        #[serde(default)]
+        at_level: Option<u8>,
+        #[serde(default)]
+        high_material: Option<MaterialId>,
+        #[serde(default)]
+        high_count: Option<u16>,
+    },
+    /// A gem of `grade` (1 = Grain, 2 = Chip, …), picked uniformly from existing gems of that grade.
+    Gem {
+        grade: u8,
+        #[serde(default = "one_u16")]
+        count: u16,
+    },
+    /// A bound rolled piece of gear for the hero's class and level.
+    Roll {
+        rarity: Rarity,
+        #[serde(default)]
+        slot: Option<SlotGroup>,
+    },
+    /// An existing boon.
+    Boon(BoonId),
+    /// A title.
+    Title(TitleId),
+}
+
+/// One box of The Register (1..=28).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterBox {
+    pub rewards: Vec<RegisterReward>,
+}
+
+/// The Register: 28-box daily attendance sheet (`content/register.json`).
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RegisterRules {
+    /// Active play seconds required to be "present" today (600 = 10 min).
+    pub active_seconds: u16,
+    /// Seconds an avatar stays "active" after its last movement or command.
+    pub grace_seconds: u16,
+    /// Daily character counter (0 or 1): whether today's box has been ticked.
+    pub present_counter: Option<CounterId>,
+    /// Never-resetting character counter: total boxes ever ticked (0..).
+    pub box_counter: Option<CounterId>,
+    /// Daily character counter (0..=active_seconds): active seconds accumulated today.
+    pub active_counter: Option<CounterId>,
+    /// First sheet (boxes 1..=28): boxes 1–7 are the welcome week, box 28 grants a title.
+    pub first_sheet: Vec<RegisterBox>,
+    /// Later sheets (sheet 2+, boxes 1..=28).
+    pub repeat_sheet: Vec<RegisterBox>,
 }

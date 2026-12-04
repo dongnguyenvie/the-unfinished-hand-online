@@ -910,9 +910,12 @@ impl ZoneRoom {
                 && e.flags == rb_sim_world::zone::systems::vendors::OpResult::Ok as u8
                 && op & 0xFF00 == rb_sim_world::zone::systems::vendors::OP_MARKET
                 && op != rb_sim_world::zone::systems::mail::OP_MAIL_ARRIVED;
+            let register_tick = e.kind == ZoneEventKind::Quest
+                && e.value == rb_sim_world::zone::systems::quests::quest_code::REGISTER;
             if (matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
                 || priority_craft
-                || market)
+                || market
+                || register_tick)
                 && let Some(&i) = self.by_avatar.get(usize::from(e.actor))
                 && let Some(s) = self.slots.get_mut(usize::from(i))
                 && s.state == SlotState::Live

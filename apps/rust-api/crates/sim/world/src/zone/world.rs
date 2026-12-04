@@ -34,8 +34,8 @@ pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, allies, arena, combat, companion, crafting, discover, flood, golden_hour, loot, mail,
-    market, mounts, movement, nemesis, pets, progression, pvp, respawn, rift, scrapers, spawner,
-    specials, spots, stakes, status, trade, typing, vendors, zones,
+    market, mounts, movement, nemesis, pets, progression, pvp, register, respawn, rift, scrapers,
+    spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -914,6 +914,8 @@ pub struct ZoneWorld {
     /// The chat typing flags (`typing`).
     pub(crate) typing: typing::Typing,
     pub(crate) scrapers: scrapers::ScraperState,
+    /// The Register: daily attendance active-play tracking.
+    pub(crate) register: register::RegisterState,
 }
 
 impl ZoneWorld {
@@ -1048,6 +1050,7 @@ impl ZoneWorld {
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
             scrapers: scrapers::ScraperState::new(na),
+            register: register::RegisterState::new(db, na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -1088,6 +1091,7 @@ impl ZoneWorld {
         stakes::reset(self, slot);
         skills::join(self, slot);
         quests::reset(self, slot);
+        register::reset(self, slot);
         zones::reset(self, slot);
         pvp::reset(self, slot);
         scrapers::left(self, slot);
@@ -1293,6 +1297,7 @@ impl ZoneWorld {
         stakes::reset(self, i);
         skills::leave(self, slot);
         quests::forget(self, i);
+        register::reset(self, i);
         scrapers::left(self, i);
         pvp::forget(self, i);
         arena::forget(self, i);
@@ -1669,6 +1674,9 @@ impl ZoneWorld {
             {
                 continue;
             }
+            if register::is_active_command(&c.kind) {
+                register::mark_active(self, i);
+            }
             match c.kind {
                 ZoneCommandKind::Input(mut f) => {
                     if !f.move_x.is_finite() || !f.move_z.is_finite() {
@@ -1776,6 +1784,7 @@ impl ZoneWorld {
         endgame::run(self);
         rift::run(self);
         quests::run(self);
+        register::run(self);
         respawn::run(self);
         typing::run(self);
         scrapers::run(self);
@@ -1825,6 +1834,12 @@ impl ZoneWorld {
     #[inline]
     pub fn effective_max_resource(&self, slot: u16) -> f32 {
         crate::zone::systems::switches::max_resource(self, usize::from(slot))
+    }
+
+    /// The Register state of avatar `slot` (`Journal`).
+    #[inline]
+    pub fn register_view(&self, slot: u16) -> register::RegisterView {
+        register::view(self, slot)
     }
 
     #[inline]
@@ -2010,6 +2025,7 @@ impl ZoneWorld {
         flood::hash_state(&mut h, self);
         golden_hour::hash_state(&mut h, self);
         scrapers::hash_state(&mut h, self);
+        register::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }
