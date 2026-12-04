@@ -176,10 +176,22 @@ export class Renderer {
     this.drawnAsMeshes = null;
     this.compiling = null;
     this.wantedDone = false;
+    /**
+     * brushwild-online (issue 429): true on ANGLE D3D11 with the figures as meshes: a figure that meshes replace has no
+     * raymarched program made, as its first draw there compiles for seconds on the GPU process' main thread. One is
+     * made when it is needed after all: the meshes off, failed or slow, or a state they do not hold.
+     */
+    this.meshFirst = this.heavyFirstDraws && opts.meshFigures === true;
+    /**
+     * brushwild-online (issue 429): with `meshFirst`, whether an archetype's meshes replace its raymarched program; null
+     * while its files are coming (PencilView sets it).
+     * @type {((id: string) => boolean | null) | null}
+     */
+    this.replacedByMeshes = null;
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
     // others once these are linked, so that they do not hold these up.
-    if (!this.sparing) this.entityPass.program('humanoid');
+    if (!this.sparing && !this.meshFirst) this.entityPass.program('humanoid');
     this.minimap.program();
     this.later = false;
     this.laterDone = false;
@@ -480,7 +492,7 @@ export class Renderer {
       // With a wanted list (want(), issue 168) only those figures compile now, the rest when asked for.
       if (!this.later && this.framesDrawn > 0) {
         this.later = true;
-        if (!this.sparing) for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
+        if (!this.sparing && !this.meshFirst) for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
         const effects = this.fxPass.programs();
         if (this.heavyFirstDraws) {
           const into = () => this.bindForEffect();
@@ -490,6 +502,7 @@ export class Renderer {
       // Only where asking whether a program is linked does not wait for it (gl.js Program.poll).
       if (this.later && this.heavyFirstDraws && this.gl.parallel) this.warmEffect();
       if (this.sparing && this.later && !this.wantedDone) this.compileNext();
+      if (this.meshFirst && this.later && !this.wantedDone) this.compileNeeded();
       if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
       return true;
     }
@@ -592,6 +605,35 @@ export class Renderer {
     this.wantedDone = done;
   }
 
+  /**
+   * brushwild-online (issue 429): whether `id`'s raymarched program is to be made and warmed: false where meshes replace
+   * it (`meshFirst`), null while that is not known.
+   */
+  raymarched(id) {
+    if (!this.meshFirst || !this.replacedByMeshes) return true;
+    const replaced = this.replacedByMeshes(id);
+    return replaced === null ? null : !replaced;
+  }
+
+  /**
+   * brushwild-online (issue 429): `meshFirst`: starts the compiles of the wanted figures that meshes do not replace, each
+   * once that is known; every frame until all are.
+   */
+  compileNeeded() {
+    const list = this.wanted;
+    let done = true;
+    for (let i = 0; list && i < list.length; i++) {
+      if (this.entityPass.programs.has(list[i])) continue;
+      const need = this.raymarched(list[i]);
+      if (need === null) done = false;
+      else if (need) {
+        this.entityPass.program(list[i]);
+        this.laterDone = false;
+      }
+    }
+    this.wantedDone = done && list !== null;
+  }
+
   /** brushwild-online: polls the programs ready() started last, until all are linked (each frame, allocation-free). */
   pollLater() {
     const list = this.gl.programList;
@@ -614,6 +656,7 @@ export class Renderer {
     const order = this.warmIds();
     for (let i = 0; i < order.length; i++) {
       if (this.sparing && !this.entityPass.programs.has(order[i])) continue;
+      if (this.raymarched(order[i]) !== true) continue;
       if (this.entityPass.warm(order[i], this.targets.ent)) return true;
     }
     // Then the other programs drawn into the entity target's two outputs (PencilView: the gear, the sprite composite).
@@ -646,7 +689,7 @@ export class Renderer {
       list.push(id);
       // After the first frame, as ready() does: started beside it they made it 1.5 s later and the loading screen no
       // shorter on D3D11 (docs/performance.md, issue 168).
-      if (this.later && !this.sparing) this.entityPass.program(id);
+      if (this.later && !this.sparing && !this.meshFirst) this.entityPass.program(id);
     }
     this.laterDone = false;
   }
@@ -659,6 +702,8 @@ export class Renderer {
    */
   preload(id) {
     if (!ARCHETYPES.has(id) || !this.later || this.lost) return true;
+    const need = this.raymarched(id);
+    if (need !== true) return need === false;
     const p = this.entityPass.program(id);
     return p.poll() || !!p.failed;
   }
@@ -723,6 +768,11 @@ export class Renderer {
     const order = this.warmIds(), extra = this.warmExtra, progs = this.entityPass.programs;
     let n = 0;
     for (let i = 0; i < order.length; i++) {
+      // One that meshes replace has nothing to warm.
+      if (this.raymarched(order[i]) === false) {
+        n++;
+        continue;
+      }
       const p = progs.get(order[i]);
       if (p && (p.drawn || p.failed)) n++;
     }

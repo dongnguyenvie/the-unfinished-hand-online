@@ -284,6 +284,7 @@ export class PencilView {
       compact: opts.compact === true,
       sparing: opts.sparing === true,
       entLoop: opts.entLoop,
+      meshFigures: opts.meshFigures?.all === true,
     });
     // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
     // Firefox do not, and nothing changes there.
@@ -355,7 +356,10 @@ export class PencilView {
       ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, opts.meshFigures)
       : null;
     const figs = this.figs;
-    if (figs) this.renderer.drawnAsMeshes = (id: string) => figs.drawn(id);
+    if (figs) {
+      this.renderer.drawnAsMeshes = (id: string) => figs.drawn(id);
+      this.renderer.replacedByMeshes = (id: string) => figs.replaces(id);
+    }
   }
 
   /** Where the figures as meshes are, by archetype (mesh-figures.ts); null without `PencilViewOptions.meshFigures`. */
@@ -592,7 +596,14 @@ export class PencilView {
    * warm-up list (renderer.js preload). True once it is linked or there is nothing to wait for.
    */
   preloadFigure(id: string): boolean {
+    // Where meshes replace a figure's program (D3D11, issue 429), it is its meshes that come ahead of time.
+    if (this.renderer.meshFirst) this.figs?.want([id]);
     return this.renderer.preload(id);
+  }
+
+  /** The first loading screen is gone: figures waited for in view get their meshes' first draws as they come. */
+  loadingScreenGone(): void {
+    if (this.figs) this.figs.live = true;
   }
 
   /** True once this figure's program was made (by a frame, the warm-up list or `preloadFigure`). */
@@ -970,6 +981,8 @@ export class PencilView {
       if (!item && !meshed) {
         // On a phone it waits a moment for its meshes rather than have a raymarched program made that they replace.
         if (this.sparing && figs && !this.renderer.figureLinked(e.archetype) && figs.holds(e.archetype)) continue;
+        // On D3D11 it waits for meshes that replace its program, as long as they take (issue 429).
+        if (this.renderer.meshFirst && figs?.awaits(e.archetype)) continue;
         // Drawn raymarched (or its stand-in): the switch keeps it so while it is in view, and loads it if it takes it.
         figs?.seen(e.archetype);
         if (!this.renderer.entityPass.ready(e.archetype)) continue;

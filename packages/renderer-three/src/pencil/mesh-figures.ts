@@ -40,6 +40,22 @@ const SEEN_FRAMES = 30;
 const AT_ONCE = 2;
 /** On a phone: how long a figure in view is left out while its meshes come; then it is raymarched until they are there. */
 const HOLD_MS = 2000;
+/** D3D11: meshes whose files are not here after this are given up on for the raymarched figure. */
+const FILES_WAIT_MS = 30_000;
+/**
+ * The archetypes whose monsters raise a guard or burrow (content specials `guard`, `bulwark`, `burrow`): their meshes
+ * hold neither state (creature-pass.ts rigCovers), so their raymarched programs are made beside the meshes.
+ */
+const MESHES_LACK_STATES: ReadonlySet<string> = new Set([
+  'shellsnap',
+  'mantlet',
+  'amber_matron',
+  'hush_poser',
+  'gall',
+  'last_frame',
+  'rubworm',
+  'undermarker',
+]);
 
 type Load = typeof import('./baked/figure-load');
 
@@ -48,8 +64,10 @@ interface Entry {
   meshOnly: boolean;
   state: MeshFigureState;
   seenFrame: number;
-  /** When a figure of it was first held back (`holds`), ms; 0 for never. */
+  /** When a figure of it was first held back (`holds`, on D3D11 `awaits`), ms; 0 for never. */
   heldAt: number;
+  /** When it was asked for, ms. */
+  askedAt: number;
   passes: AnyPass[];
   programs: Program[];
 }
@@ -84,6 +102,11 @@ export class MeshFigureSwitch {
   private readonly pending: Entry[] = [];
   private loading = 0;
   private frameNo = 0;
+  /**
+   * D3D11 (issue 429): set once the first loading screen is gone. From then a mesh figure that is waited for in view
+   * has its first draws as soon as it is linked; under that screen they stay with the warm-ups it paces.
+   */
+  live = false;
   private code: Promise<Load> | null = null;
   private set: MeshFigureSet | null = null;
 
@@ -129,6 +152,32 @@ export class MeshFigureSwitch {
     return now - e.heldAt < HOLD_MS;
   }
 
+  /**
+   * D3D11 (issue 429): whether the meshes replace the archetype's raymarched program, so that it is not made: false
+   * where it is needed (the switch off, no baked model, a failure, files that take too long, states the meshes do not
+   * hold), null while the files are coming.
+   */
+  replaces(archetype: string): boolean | null {
+    if (MESHES_LACK_STATES.has(archetype)) return false;
+    const e = this.entries.get(archetype);
+    if (!e || e.state === 'failed' || e.state === 'none') return false;
+    if (e.state === 'queued' || e.state === 'loading')
+      return performance.now() - e.askedAt > FILES_WAIT_MS ? false : null;
+    return true;
+  }
+
+  /**
+   * D3D11: true while a figure of `archetype` is left out of its frames for meshes that will replace its raymarched
+   * program and are not on yet. Asks for them.
+   */
+  awaits(archetype: string): boolean {
+    let e = this.entries.get(archetype);
+    if (!e && this.request(archetype)) e = this.entries.get(archetype);
+    if (!e || e.state === 'on' || this.replaces(archetype) === false) return false;
+    if (!e.heldAt) e.heldAt = performance.now();
+    return true;
+  }
+
   /** At a frame's start: the archetypes ready go over to meshes (unless a figure of theirs is in view, raymarched). */
   tick(): void {
     this.frameNo++;
@@ -140,7 +189,7 @@ export class MeshFigureSwitch {
         if (this.host.sparing && e.state !== 'linking') this.next();
       }
       const free = e.meshOnly || this.frameNo - e.seenFrame > SEEN_FRAMES;
-      if (e.state === 'late' && free && this.warmed(e, false)) this.turnOn(e);
+      if (e.state === 'late' && free && this.warmed(e, this.live && e.heldAt > 0)) this.turnOn(e);
       // Out of the loop for good (a splice a change of state, not a frame).
       if (e.state === 'on' || e.state === 'failed' || e.state === 'none') list.splice(i--, 1);
     }
@@ -198,6 +247,7 @@ export class MeshFigureSwitch {
       state: 'queued',
       seenFrame: -SEEN_FRAMES * 2,
       heldAt: 0,
+      askedAt: performance.now(),
       passes: [],
       programs: [],
     };

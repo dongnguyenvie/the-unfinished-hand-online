@@ -540,6 +540,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       bootLoader.progress('gfx', 1);
       if (warmFirst) localStorage.setItem(GFX_WARMED, '1');
       firstLoadMs ??= performance.now();
+      view.loadingScreenGone();
       gfxReady.value = true;
       return;
     }
