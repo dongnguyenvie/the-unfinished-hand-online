@@ -9,7 +9,8 @@
 // - No change in view: an archetype goes over to meshes at a frame's start only when none of its figures was drawn in
 //   the last SEEN_FRAMES frames (so its first figure is drawn that way from its first frame), or at a zone's loading
 //   screen (`warmLate`, PencilView.warmMeshFigures), for one that is always in view (the hero). One drawn only as meshes
-//   goes over as soon as it is ready: what is in view is its stand-in.
+//   goes over as soon as it is ready: what is in view is its stand-in. So does `hero`, the players' new style: a hero waits
+//   a moment for it (`heroWaits`), and is the humanoid until then.
 // - No first draw in play: the programs are optional (a failure is no error for the boot) and join the warm-up list
 //   (renderer.js warmExtra, drawn into the entity target, as in a frame). Where a first draw is cheap (not ANGLE
 //   D3D11) they are drawn once off screen as the archetype goes over; on D3D11 it waits, 'late', for warmNext or a
@@ -20,6 +21,10 @@
 import type { Program } from './vendor/gfx/gl.js';
 import { ARCHETYPES } from './vendor/gfx/passes/entities.js';
 import type { AnyPass, MeshFigureSet } from './baked/figure-set';
+import type { GearPass } from './gear/pass';
+
+/** The players' figure in the new style (hero/pass.ts), loaded as an archetype is. */
+export const HERO = 'hero';
 
 /**
  * Where an archetype is: 'queued' and 'loading' (its files, then its passes made), 'linking' (its programs), 'late'
@@ -40,6 +45,8 @@ const SEEN_FRAMES = 30;
 const AT_ONCE = 2;
 /** On a phone: how long a figure in view is left out while its meshes come; then it is raymarched until they are there. */
 const HOLD_MS = 2000;
+/** The same for a hero on the title: nothing is played there, and the old figure would be a second download. */
+const TITLE_HOLD_MS = 10_000;
 /** D3D11: meshes whose files are not here after this are given up on for the raymarched figure. */
 const FILES_WAIT_MS = 30_000;
 
@@ -83,6 +90,7 @@ export class MeshFigureSwitch {
   private readonly frame: Frame;
   private readonly cells: Cells;
   private readonly files: Readonly<Record<string, () => Promise<ArrayBuffer>>>;
+  private readonly gear: GearPass;
   private readonly entries = new Map<string, Entry>();
   /** The archetypes in flight, in the order they load: what the per-frame loop looks at. */
   private readonly pending: Entry[] = [];
@@ -100,11 +108,13 @@ export class MeshFigureSwitch {
     host: unknown,
     frame: Frame,
     cells: Cells,
+    gear: GearPass,
     opts: { all: boolean; files: Readonly<Record<string, () => Promise<ArrayBuffer>>> },
   ) {
     this.host = host as Host;
     this.frame = frame;
     this.cells = cells;
+    this.gear = gear;
     this.all = opts.all;
     this.files = opts.files;
   }
@@ -136,6 +146,19 @@ export class MeshFigureSwitch {
     const now = performance.now();
     if (!e.heldAt) e.heldAt = now;
     return now - e.heldAt < HOLD_MS;
+  }
+
+  /**
+   * A hero in view whose new style is not on yet. `true`: left out of the frame for it (HOLD_MS at most, on the title
+   * TITLE_HOLD_MS, and only where no hero was drawn before: `old`); false: drawn as the humanoid. Asks for it.
+   */
+  heroWaits(old: boolean, title: boolean): boolean {
+    let e = this.entries.get(HERO);
+    if (!e && this.request(HERO)) e = this.entries.get(HERO);
+    if (!e || e.state === 'on' || e.state === 'failed' || e.state === 'none') return false;
+    const now = performance.now();
+    if (!e.heldAt) e.heldAt = now;
+    return !old && now - e.heldAt < (title ? TITLE_HOLD_MS : HOLD_MS);
   }
 
   /**
@@ -224,11 +247,11 @@ export class MeshFigureSwitch {
   private request(archetype: string): boolean {
     if (this.entries.has(archetype)) return false;
     const def = ARCHETYPES.get(archetype) as { meshOnly?: boolean } | undefined;
-    if (archetype !== 'humanoid' && !def) return false;
+    if (archetype !== 'humanoid' && archetype !== HERO && !def) return false;
     if (!this.all) return false;
     const e: Entry = {
       archetype,
-      meshOnly: !!def?.meshOnly,
+      meshOnly: archetype === HERO || !!def?.meshOnly,
       state: 'queued',
       seenFrame: -SEEN_FRAMES * 2,
       heldAt: 0,
@@ -253,7 +276,7 @@ export class MeshFigureSwitch {
       busy++;
       this.load(e)
         .catch((err: unknown) => {
-          console.warn(`${e.archetype} is raymarched: its meshes did not load.`, err);
+          console.warn(`${e.archetype} is drawn the old way: its meshes did not load.`, err);
           e.state = 'failed';
         })
         .finally(() => {
@@ -277,7 +300,7 @@ export class MeshFigureSwitch {
     const bytes = await Promise.all(files.map((f) => this.files[f]!()));
     const gl = this.host.gl as WebGL2RenderingContext;
     if (gl.isContextLost()) throw new Error('the context is lost');
-    e.passes = await load.makePasses(gl, e.archetype, files, bytes, this.host.heavyFirstDraws);
+    e.passes = await load.makePasses(gl, e.archetype, files, bytes, this.gear, this.host.heavyFirstDraws);
     this.set ??= new load.MeshFigureSet(gl);
     for (const pass of e.passes)
       for (const p of [pass.warm()].flat()) {
@@ -297,7 +320,7 @@ export class MeshFigureSwitch {
     let all = true;
     for (const p of e.programs) {
       if (p.failed) {
-        console.warn(`${e.archetype} is raymarched: a program of its meshes failed.`);
+        console.warn(`${e.archetype} is drawn the old way: a program of its meshes failed.`);
         e.state = 'failed';
         return;
       }
@@ -320,6 +343,6 @@ export class MeshFigureSwitch {
     for (const p of e.passes) set.addPass(p);
     e.state = 'on';
     if (!this.overridden) this.frame.meshFigures = set;
-    this.cells.dropArchetype(e.archetype);
+    this.cells.dropArchetype(e.archetype === HERO ? 'humanoid' : e.archetype);
   }
 }

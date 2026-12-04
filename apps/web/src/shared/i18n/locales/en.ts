@@ -263,6 +263,10 @@ export const en = {
   'mmo.settings.qualityHigh': 'High',
   'mmo.settings.qualityMedium': 'Medium',
   'mmo.settings.qualityLow': 'Low',
+  'mmo.settings.hero': 'Hero style',
+  'mmo.settings.heroHint': 'How every player is drawn. Townsfolk stay as they are.',
+  'mmo.settings.heroNew': 'New',
+  'mmo.settings.heroClassic': 'Classic',
   'mmo.settings.fps': 'Frame rate',
   'mmo.settings.fpsHint':
     'The most frames drawn a second. Fewer keep a laptop cooler and its battery longer. Menus and the map draw at 30.',

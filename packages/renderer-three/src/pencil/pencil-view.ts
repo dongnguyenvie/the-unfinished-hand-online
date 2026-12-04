@@ -19,7 +19,7 @@ import { dropBlip, putDropBeams } from './drop-beams';
 import { wayBits } from './gait';
 import { GearPass } from './gear/pass';
 import type { MeshPropStats } from './mesh-props/pass';
-import { MeshFigureSwitch, type MeshFiguresInfo } from './mesh-figures';
+import { HERO, MeshFigureSwitch, type MeshFiguresInfo } from './mesh-figures';
 import { loadPropFile, type PropFile } from './prop-file';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { FX_RESERVED, PencilFx, type AmbientContext, type Particle } from './pencil-fx';
@@ -272,6 +272,10 @@ export class PencilView {
   private nightCap = 1;
   private px = 0;
   private pz = 0;
+  /** The heroes are drawn in the new style (`setHeroStyle`); and one was drawn in the old one. */
+  private newHeroes = false;
+  private oldHeroSeen = false;
+  private heroTick = -1;
   /** The figures as meshes: the production switch (`PencilViewOptions.meshFigures`); null without the option. */
   private readonly figs: MeshFigureSwitch | null;
   private propsLoaded = false;
@@ -334,6 +338,7 @@ export class PencilView {
       focus: this.camera.target,
       time: 0,
       timeTwos: 0,
+      timeHero: 0,
       far: 600,
       dpr: 1,
       look: this.look,
@@ -354,7 +359,7 @@ export class PencilView {
       (e: unknown) => this.fail('files', e),
     );
     this.figs = opts.meshFigures
-      ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, opts.meshFigures)
+      ? new MeshFigureSwitch(this.renderer, this.frame, this.sprites, this.gear, opts.meshFigures)
       : null;
     const figs = this.figs;
     if (figs) {
@@ -366,6 +371,24 @@ export class PencilView {
   /** Where the figures as meshes are, by archetype (mesh-figures.ts); null without `PencilViewOptions.meshFigures`. */
   get meshFiguresInfo(): MeshFiguresInfo | null {
     return this.figs?.info() ?? null;
+  }
+
+  /**
+   * How the players' figures are drawn: the modelled hero (hero/pass.ts), where the figures are drawn as meshes, or the
+   * humanoid. Townsfolk are always the humanoid. The modelled one's file is fetched when first wanted; until it is there,
+   * or for good when it fails, a hero is the humanoid.
+   */
+  setHeroStyle(modelled: boolean): void {
+    const on = modelled && this.figs?.all === true;
+    if (on === this.newHeroes) return;
+    this.newHeroes = on;
+    this.sprites.dropArchetype('humanoid');
+    if (on) this.figs?.want([HERO]);
+  }
+
+  /** Whether the heroes are (to be) drawn in the new style. */
+  get heroStyleNew(): boolean {
+    return this.newHeroes;
   }
 
   /**
@@ -933,6 +956,12 @@ export class PencilView {
     const newDrawing = !this.held && tick !== this.tick;
     if (!this.held) this.tick = tick;
     f.timeTwos = tick / 12;
+    // The modelled heroes have a new drawing 24 times a second, for smooth motion.
+    const newHeroes = this.newHeroes;
+    const heroTick = Math.floor(time * 24);
+    const newHero = !this.held && heroTick !== this.heroTick;
+    if (!this.held) this.heroTick = heroTick;
+    f.timeHero = heroTick / 24;
     let casters = 0;
     const N = WORLD.CHUNK;
     const props = scene.props;
@@ -950,7 +979,8 @@ export class PencilView {
       e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
       const pose = e.pose;
       // A rolling ball turns too far between held drawings to read as a turn.
-      if (newDrawing || pose[3]! < 0 || e.action === POSE_ROLL) {
+      const hero = newHeroes && e.kind === 'player' && e.archetype === 'humanoid';
+      if (newDrawing || (newHero && hero) || pose[3]! < 0 || e.action === POSE_ROLL) {
         pose[0] = e.yaw;
         pose[1] = e.walk;
         pose[2] = e.action;
@@ -984,7 +1014,13 @@ export class PencilView {
       // (baked/figure-set.ts), its worn gear by the gear pass as a live figure's. One drawn as meshes
       // (baked/direct.ts) goes to the sprite cache as a raymarched one does; the cache says below whether it is drawn
       // into its cell or live.
-      const meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
+      let meshed = hero && meshes !== null && meshes.covers(HERO, e.extra, spare, rank);
+      if (!meshed) {
+        // A hero waits a moment for its new style rather than change in view.
+        if (hero && figs?.heroWaits(this.oldHeroSeen, scene.paused === true)) continue;
+        if (e.kind === 'player') this.oldHeroSeen = true;
+        meshed = meshes !== null && !item && meshes.covers(e.archetype, e.extra, spare, rank);
+      }
       // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
       if (!item && !meshed) {
         // On a phone it waits a moment for its meshes rather than have a raymarched program made that they replace.
@@ -1001,7 +1037,7 @@ export class PencilView {
       let d: Float32Array = this.aloneData;
       let o = 0;
       let meshLive = false;
-      if (meshed) {
+      if (meshed && meshes) {
         const pass = meshes.pass;
         o = sprites.add(e);
         if (o >= 0) {
@@ -1054,7 +1090,8 @@ export class PencilView {
       if (item) {
         this.gear.alone(e.extra, e.gear, d, o);
         alone++;
-      } else if (d !== sprites.stage && e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
+      } else if (d !== sprites.stage && e.kind === 'player' && e.outfit)
+        this.gear.wear(e.outfit, d, o, meshed && meshes ? meshes.styleOf(meshes.pass) : 0);
     }
 
     // Live figures go to their archetype's batch; worn gear follows what is drawn (a cached figure's pose is the one
@@ -1074,7 +1111,8 @@ export class PencilView {
         const b = this.liveSlot(e.archetype);
         copyFloats(b.data, b.count++ * INSTANCE_FLOATS, sprites.stage, o, INSTANCE_FLOATS);
       }
-      if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, sprites.drawn, o);
+      if (e.kind === 'player' && e.outfit)
+        this.gear.wear(e.outfit, sprites.drawn, o, mesh ? meshes!.styleOf(mesh - 1) : 0);
     }
     this.figuresDrawn = alone + overflow + staged + meshOverflow;
 

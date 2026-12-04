@@ -2,11 +2,14 @@
 // without a figure drawn only as meshes never fetches this code. For an archetype it names the files its passes are made
 // from, and makes them:
 //   - the humanoid: its four .glb (figure-pass.ts);
+//   - `hero`, no archetype but the players' figure in the new style (PencilView.setHeroStyle): hero.bin (../hero);
 //   - a creature, pet, drop or missile: a .glb a rig (creature-pass.ts), every rig of the archetype whose file is there
 //     (a drop has one a kind), but those RAYMARCHED_ONLY names (the bake's posed error);
 //   - a figure drawn only as meshes (`def.meshOnly`, issue 338): its .glb and its clips (`<model>.clips.bin`,
 //     clips.ts), played by a rig made from the clip file's header.
 // A file the build does not have leaves its rig out; an archetype with none stays raymarched.
+import type { GearPass } from '../gear/pass';
+import { HeroPass, readHero } from '../hero';
 import type { Program } from '../vendor/gfx/gl.js';
 import { ARCHETYPES } from '../vendor/gfx/passes/entities.js';
 import { clipBoxes } from './clip-boxes';
@@ -25,6 +28,7 @@ export { MeshFigureSet };
 const readModel = (b: ArrayBuffer): Promise<BakedModel> =>
   b.byteLength >= 4 && new Uint32Array(b, 0, 1)[0] === RAW_MAGIC ? Promise.resolve(readBakedRaw(b)) : readBakedGlb(b);
 
+const HERO_FILES = ['hero.bin'];
 const HUMANOID_FILES = ['humanoid-body.glb', 'humanoid-hair.glb', 'humanoid-kits.glb', 'humanoid-cloaks.glb'];
 
 interface MeshOnlyDef {
@@ -44,6 +48,7 @@ function clipModelOf(archetype: string): string | null {
 /** The files an archetype's passes are made from (by base name), or null when it has none in `have`. */
 export function filesOf(archetype: string, have: (name: string) => boolean): string[] | null {
   if (archetype === 'humanoid') return HUMANOID_FILES.every(have) ? HUMANOID_FILES : null;
+  if (archetype === 'hero') return HERO_FILES.every(have) ? HERO_FILES : null;
   const model = clipModelOf(archetype);
   if (model) {
     const files = [`${model}.glb`, `${model}.clips.bin`];
@@ -64,9 +69,11 @@ export async function makePasses(
   archetype: string,
   files: readonly string[],
   bytes: readonly ArrayBuffer[],
+  gear: GearPass,
   share = false,
 ): Promise<AnyPass[]> {
   if (archetype === 'humanoid') return [new MeshFigurePass(gl, HUMANOID_RIG, await Promise.all(bytes.map(readModel)))];
+  if (archetype === 'hero') return [new HeroPass(gl, await readHero(bytes[0]!), gear, bytes[0]!.byteLength)];
   if (clipModelOf(archetype)) {
     const clips = readClips(bytes[1]!);
     const model = await readModel(bytes[0]!);

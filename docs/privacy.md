@@ -17,7 +17,7 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.userId`               | `mmo-auth.ts`                   | account id, for per-account settings                 | sign out, failed refresh |
 | `mmo.email`                | `mmo-auth.ts`                   | the last e-mail used, to fill the sign-in field      | username sign-up         |
 | `mmo.deviceId`             | `mmo-auth.ts`                   | random id of this browser; one session per device    | never                    |
-| `mmo.settings.v1`          | `features/mmo/mmo-settings.ts`  | sound, graphics, fullscreen, for this browser        | never                    |
+| `mmo.settings.v1`          | `features/mmo/mmo-settings.ts`  | sound, graphics, hero style, fullscreen, for this browser        | never                    |
 | `mmo.settings.acct.<user>` | `mmo-settings.ts`               | the same, per account                                | never                    |
 | `mmo.hints.<character>`    | `features/mmo/quest-hints.ts`   | hints put away                                       | never                    |
 | `mmo.tracked.<character>`  | `features/mmo/quests.ts`        | the tracked quest                                    | never                    |
