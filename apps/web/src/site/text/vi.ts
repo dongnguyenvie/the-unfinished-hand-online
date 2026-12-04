@@ -462,6 +462,7 @@ export const vi: SiteText = {
       tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
       muted: 'Những người chơi mỗi nhân vật đã chặn chat.',
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
+      respecHint: 'Nhân vật đã được nhắc một lần rằng sắp hết thời gian đặt lại điểm miễn phí ở Hiền giả.',
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
       install: 'Bạn đã đóng hướng dẫn thêm trò chơi vào Màn hình chính, hoặc đã cài trò chơi, trên thiết bị này.',
       touch:

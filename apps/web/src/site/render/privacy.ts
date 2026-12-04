@@ -22,6 +22,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   tracked: ['mmo.tracked.<hero>'],
   muted: ['mmo.muted.<hero>'],
   mended: ['mmo.mended.<hero>'],
+  respecHint: ['respec-hint:<hero>'],
   menuHint: ['mmo.hint.player-menu'],
   install: ['mmo.install_hint'],
   touch: ['mmo.touch.v1'],
