@@ -1461,7 +1461,7 @@ is one index read).
 
 ### 11.9 Scrapers (the hostile faction)
 
-Status: the contract (names below) is in the code; the behaviour is being built.
+Status: the sim rules, the service, the saved flag, the camp and the two quests are built; the web client is being built.
 
 The Scrapers (Vietnamese **Vô Danh Hội**; saga: Mother Rasp's Erased, who lift Wayfarers' outlines) are a faction
 **played only by the wanderers service** (§11.7). Nobody can join it. A Scraper is a real avatar: one of the five
@@ -1485,16 +1485,18 @@ mark. Never passed off as a player: that is the one difference from a wanderer.
   apply either way. One engagement per pair; a Scraper has one foe, a player at most 2 Scrapers hunting it.
 - **A hunt.** The service sends `ActionOp::Hunt{target}`. The sim accepts it only from a calm Scraper, with a target that
   is alive, a real player, of a **higher** level, within 40 m, not in a safe area, above half life, not fighting a
-  boss, not in a dialogue or shop, and not hunted in the last 8 minutes. It answers with event `Hunt` (kind 54, to both):
+  boss, not in a dialogue or shop, and not hunted in the last 8 minutes (kept by character in this room). A refusal is silent. It answers with event `Hunt` (kind 54, to both):
   `WARNED`, then `FIGHT` after 7 s (at once if the player strikes first).
 - **The end.** `ESCAPED` when the two are 45 m apart for 4 s, the player enters a safe area, or 60 s pass without a
   blow; `SLAIN`; `FELL`. Then the Scraper is calm. `ActionOp::Hunt{target: 0xFFFF}` from a Scraper gives up.
 - **Provoking.** Only a `Cast`, or a `Target` with `pursue`, that **names** the calm Scraper: `PROVOKED`. An area skill,
   a splash or a companion never hurts or wakes a calm one, and the client never picks one by itself (Attack button, Tab,
   skill with no target). Calm Scrapers of a lower level than the player within 15 m may join by a `Hunt` without the 7 s
-  (at most 1). A higher one stops when the player is 25 m away.
-- **Damage.** A Scraper's blow on a player is scaled by `scrapers::DEALT` and takes at most 12 % of the player's life;
-  holds keep the caps of `riders`. A fight of equals should last 12 to 25 s, and no player falls in under 8 s.
+  (at most 1; the service does not ask for it yet). A higher one stops when the player is 25 m away.
+- **Damage.** Blows land as between players, under two limits on **life** (barriers apart): a cap on one blow, and a pace,
+  the share of a life that may go in a second, counted on the one who is hurt, so more Scrapers are no faster than one.
+  The player's side is strict: nobody falls in under 8 s. The Scraper's is looser and grows with the levels its foe is
+  above it. Numbers in `scraper_rules.json`.
 - **Reward.** The kill pays as an elite of the content monster `scraper` at the Scraper's level (xp, gold, personal loot,
   quest kills with the tag `scraper`, its material `outline_scrap`). That row never spawns. Nothing of the Scraper's own
   gear drops. A player it kills loses what a monster's kill costs (§15.5, first row).
