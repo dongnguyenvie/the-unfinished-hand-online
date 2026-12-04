@@ -386,7 +386,8 @@ function Detail({ e, c, shop, compare = false }: { e: Economy; c: ContentText; s
 
 // ---- Paper doll and compare (the bag panel) ---------------------------------------------------------
 
-/** The worn slots down the doll's left and right sides (`EQUIP` rows); the mount sits under the figure. */
+/** The worn slots down the doll's left and right sides (`EQUIP` rows); the mount sits under the figure, level with the
+ *  boots and the weapon. */
 const DOLL_LEFT = [EQUIP.helm, EQUIP.chest, EQUIP.gloves, EQUIP.legs, EQUIP.boots];
 const DOLL_RIGHT = [EQUIP.amulet, EQUIP.ring1, EQUIP.ring2, EQUIP.offhand, EQUIP.mainhand];
 const SLOT_WORD = [
@@ -503,9 +504,11 @@ function PaperDoll({ e, c }: { e: Economy; c: ContentText }) {
       <div class="mmo-doll-mid">
         <DollFigure worn={e.worn.value} />
         <DollTotals e={e} />
-        <DollSlot e={e} c={c} slot={EQUIP.mount} target={target === EQUIP.mount} />
       </div>
       <div class="mmo-doll-side">{side(DOLL_RIGHT)}</div>
+      <div class="mmo-doll-mount">
+        <DollSlot e={e} c={c} slot={EQUIP.mount} target={target === EQUIP.mount} />
+      </div>
     </div>
   );
 }

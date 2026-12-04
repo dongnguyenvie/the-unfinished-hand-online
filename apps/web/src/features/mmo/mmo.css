@@ -1319,16 +1319,25 @@ body.touch #target .who > .dim {
   border-color: var(--red-ink);
   background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(179, 52, 31, 0.12) 5px 8px);
 }
-/* The bag's paper doll: worn slots down both sides of the hero, the totals and the mount under the figure. */
+/* The bag's paper doll: worn slots down both sides of the hero, in five rows of one height. The figure and the totals
+   fill the middle of rows 1 to 4, and the mount sits in row 5, level with the boots and the weapon. */
 .mmo-doll {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr) 46px;
-  gap: 8px;
-  align-items: start;
+  grid-template-rows: repeat(5, 46px);
+  gap: 5px 8px;
 }
 .mmo-doll-side {
   display: grid;
+  grid-row: 1 / 6;
+  /* The doll's rows, without subgrid (older phones' browsers lack it). */
+  grid-auto-rows: 46px;
   gap: 5px;
+}
+.mmo-doll-mount {
+  display: grid;
+  grid-area: 5 / 2;
+  justify-items: center;
 }
 .mmo-doll-slot {
   display: grid;
@@ -1344,10 +1353,12 @@ body.touch #target .who > .dim {
   outline-offset: 2px;
 }
 .mmo-doll-mid {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 6px;
+  grid-area: 1 / 2 / 5 / 3;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 .mmo-ghost {
   display: grid;
@@ -1371,9 +1382,11 @@ body.touch #target .who > .dim {
   border-color: var(--blue-ink);
   border-style: solid;
 }
+/* The figure takes what the totals leave of four rows. */
 .mmo-doll-figure {
+  flex: 1 1 0;
+  min-height: 0;
   width: min(100%, 120px);
-  height: 150px;
   fill: none;
   stroke: var(--pen);
   stroke-width: 2;
@@ -1524,9 +1537,6 @@ body.touch .mmo-sheet .mmo-diff small {
   }
   body.touch .mmo-doll-bag .mmo-doll {
     width: 260px;
-  }
-  body.touch .mmo-doll-bag .mmo-doll-figure {
-    height: 84px;
   }
   body.touch .mmo-doll-bag .mmo-doll-totals {
     font-size: 13px;
