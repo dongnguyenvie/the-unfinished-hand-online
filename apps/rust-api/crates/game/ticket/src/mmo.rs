@@ -877,6 +877,31 @@ pub struct JourneyDto {
     /// flood is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ink_flood: Option<InkFloodDto>,
+    /// Achievements and the collection book (§12.9). In the journey JSON, so no column changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book: Option<BookDto>,
+}
+
+/// What a character collected (§12.9), by content key: a save keeps the keys a build does not
+/// know. The zones visited are the keys of [`JourneyDto::zones`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookDto {
+    /// `monsters.json` key -> kills.
+    pub kills: BTreeMap<String, u16>,
+    /// `uniques.json` keys taken at least once.
+    pub uniques: Vec<String>,
+    /// `achievements.json` keys reached and rewarded.
+    pub achievements: Vec<String>,
+    /// Pages rewarded: a `chapters.json` key, or `uniques.quarter`, `uniques.half`, `uniques.all`.
+    pub pages: Vec<String>,
+    /// World and lair bosses.
+    pub bosses: u16,
+    /// Duels won against players.
+    pub duels: u16,
+    pub nemeses: u16,
+    pub upgrade: u8,
+    pub rift: u8,
 }
 
 /// The main and the second branch of a character (`content/branches.json` keys).

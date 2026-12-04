@@ -6,6 +6,7 @@
 //! constructor: encode, publish and the client frame do not allocate.
 
 mod appearance;
+mod book;
 mod client;
 mod delta;
 mod encoder;
@@ -24,6 +25,7 @@ pub use appearance::{
     BARE, GEAR_LOOK_SLOTS, GEAR_PIECES, GearLook, GearUpgrades, NO_PIECE, gear_digest, gear_look,
     gear_upgrades,
 };
+pub use book::{BOOK_EVERY_S, BOOK_MAX, decode_book, encode_book};
 pub use client::{
     ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
     zone_terrain,
@@ -113,8 +115,9 @@ const _: () = assert!(
 /// change; the Scrapers: `ActionOp::Hunt`, event kind 54 and `zflags::SCRAPER`, no layout change;
 /// event gate dwell: `DoorWait` flags 2 and 3, no layout change; every drawn piece's glow: an
 /// avatar's `EntityInfo` carries `GearUpgrades` after its gear words; golden hour: `golden_hour_end`
-/// u32 at the end of the `ENDGAME` owner section and quest code 30).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002c;
+/// u32 at the end of the `ENDGAME` owner section and quest code 30; the achievements and the collection
+/// book: message `Book` 0x49 and quest code 32).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002d;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

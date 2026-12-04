@@ -2,6 +2,7 @@
 //! save path out of the pool, presence and the `game:zone:<id>` heartbeat.
 
 mod admit;
+mod book;
 mod build;
 pub(crate) mod convert;
 mod effects;

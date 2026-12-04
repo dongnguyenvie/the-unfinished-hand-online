@@ -43,8 +43,8 @@ use scrapers::ScraperRules;
 use seasons::SeasonDef;
 use world::{
     AchievementDef, AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef,
-    MasteryNodeDef, NotebookDef, NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef,
-    SpotDef, SpotRules, TitleDef, VendorRules, ZoneDef,
+    MasteryNodeDef, NotebookDef, NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef,
+    SpotRules, TitleDef, VendorRules, ZoneDef,
 };
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then

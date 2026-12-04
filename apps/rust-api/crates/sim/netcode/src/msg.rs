@@ -40,6 +40,8 @@ pub enum MsgTag {
     OwnerGear = 0x47,
     /// S→C the quests done and open to take (`zone::journal`).
     Journal = 0x48,
+    /// S→C the achievements and the collection book (`zone::book`).
+    Book = 0x49,
 }
 
 impl MsgTag {
@@ -71,6 +73,7 @@ impl MsgTag {
             0x46 => Self::OwnerState,
             0x47 => Self::OwnerGear,
             0x48 => Self::Journal,
+            0x49 => Self::Book,
             _ => return None,
         })
     }
@@ -107,6 +110,7 @@ impl MsgTag {
             Self::OwnerState => crate::zone::OWNER_STATE_MAX,
             Self::OwnerGear => crate::zone::GEAR_MAX,
             Self::Journal => crate::zone::JOURNAL_MAX,
+            Self::Book => crate::zone::BOOK_MAX,
         }
     }
 }

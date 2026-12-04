@@ -3366,8 +3366,22 @@ fn notebooks(cx: &mut Ctx) {
 /// with a positive target, at least one reward (title or gold <= `ACHIEVEMENT_GOLD_MAX`), and no
 /// two achievements sharing a title.
 fn achievements(cx: &mut Ctx) {
-    use rb_sim_content::world::{ACHIEVEMENT_GOLD_MAX, AchievementGoalKind, MAX_ACHIEVEMENTS};
+    use rb_sim_content::world::{
+        ACHIEVEMENT_GOLD_MAX, AchievementGoalKind, MAX_ACHIEVEMENTS, MAX_BOOK_CHAPTERS,
+        MAX_BOOK_MONSTERS, MAX_BOOK_UNIQUES,
+    };
     let db = cx.db;
+    for (table, rows, most) in [
+        ("monsters", db.monsters.len(), MAX_BOOK_MONSTERS),
+        ("uniques", db.uniques.len(), MAX_BOOK_UNIQUES),
+        ("chapters", db.chapters.len(), MAX_BOOK_CHAPTERS),
+    ] {
+        if rows > most {
+            cx.errs.push(format!(
+                "content/{table}: the collection book tracks at most {most} rows"
+            ));
+        }
+    }
     if db.achievements.len() > MAX_ACHIEVEMENTS {
         cx.errs.push(format!(
             "content/achievements.json: at most {MAX_ACHIEVEMENTS} achievements"

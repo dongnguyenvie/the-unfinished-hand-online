@@ -618,6 +618,7 @@ pub(crate) fn record_of(
         cup_points: 0,
         pets: pets_of(st.journey.pets.as_ref(), db),
         companion: companion_of(&st.companion, db),
+        book: super::book::book_of(&st.journey, zone_key, db),
     })
 }
 
@@ -1289,6 +1290,7 @@ pub(crate) fn save_of(
     });
     super::quests::write_journey(&rec.quests, &base.state.journey, &mut state.journey, db);
     state.journey.pets = pets_dto(&rec.pets, db);
+    state.journey.book = super::book::book_dto(&rec.book, base.state.journey.book.as_ref(), db);
     // The ranks above are legal under this build's trees.
     state.journey.tree_version = base
         .state
@@ -1844,6 +1846,58 @@ mod item_tests {
         again.quests = save.quests.clone();
         let rec3 = record_of(&again, db(), 0, Some(ZONE)).unwrap();
         assert_eq!(rec3.quests.slots[0].state, SlotState::Ready);
+    }
+
+    /// The collection book (§12.9) is saved by content key and comes back as it was; keys this
+    /// build does not know stay, and a character from before it starts empty.
+    #[test]
+    fn the_collection_book_round_trips() {
+        use rb_game_ticket::mmo::BookDto;
+        let mut c = character();
+        c.state.journey.book = None;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        let zones = rec.book.zones_visited;
+        assert!(zones >= 1, "the zone it enters counts");
+        assert!(rec.book.kills.iter().all(|n| *n == 0));
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.journey.book, None, "nothing collected");
+
+        c.state.journey.book = Some(BookDto {
+            kills: BTreeMap::from([("inkblot".into(), 25), ("gone_beast".into(), 7)]),
+            uniques: vec!["hearthkeeper".into(), "gone_ring".into()],
+            achievements: vec!["wet_ink".into(), "gone_deed".into()],
+            pages: vec![
+                "first_term".into(),
+                "uniques.quarter".into(),
+                "gone_page".into(),
+            ],
+            bosses: 4,
+            duels: 3,
+            nemeses: 2,
+            upgrade: 9,
+            rift: 12,
+        });
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        let inkblot = db().monsters.find("inkblot").unwrap();
+        assert_eq!(rec.book.kills[inkblot], 25);
+        assert!(
+            rec.book
+                .has_achievement(db().achievements.find("wet_ink").unwrap())
+        );
+        assert!(
+            rec.book
+                .has_unique(db().uniques.find("hearthkeeper").unwrap())
+        );
+        assert_eq!(rec.book.pages.count_ones(), 2);
+        let save = save_of(&c, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.journey.book, c.state.journey.book);
+
+        // Another zone: the one left is in the save, the one entered counts too.
+        let mut moved = c.clone();
+        moved.state.journey = save.state.journey;
+        let there = record_of(&moved, db(), 0, Some("ow:3:3")).unwrap();
+        assert_eq!(there.book.zones_visited, rec.book.zones_visited + 1);
+        assert_eq!(there.book.achievements, rec.book.achievements);
     }
 
     /// Load → record → save → load again: items, materials, buy-back, stock marks, journey,

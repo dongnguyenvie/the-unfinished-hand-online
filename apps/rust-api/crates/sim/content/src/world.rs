@@ -484,6 +484,10 @@ pub struct NotebookDef {
 
 /// The most achievements `content/achievements.json` holds (1 `u64` bitset per character).
 pub const MAX_ACHIEVEMENTS: usize = 64;
+/// The most `monsters.json`, `uniques.json` and `chapters.json` rows the collection book tracks.
+pub const MAX_BOOK_MONSTERS: usize = 128;
+pub const MAX_BOOK_UNIQUES: usize = 128;
+pub const MAX_BOOK_CHAPTERS: usize = 8;
 /// The highest gold reward an achievement may grant (small gold, never power).
 pub const ACHIEVEMENT_GOLD_MAX: u32 = 50_000;
 

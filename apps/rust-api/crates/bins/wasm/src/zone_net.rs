@@ -25,6 +25,7 @@ use rb_sim_netcode::{
 };
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
+use rb_sim_world::zone::systems::book::MAX_BOOK_MONSTERS;
 use rb_sim_world::zone::systems::flood::INK_CHESTS_MAX;
 use rb_sim_world::zone::systems::openings::SEEN as OPENINGS_SEEN;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
@@ -79,6 +80,11 @@ pub const ZONE_JOURNAL_WORDS: u32 = 1
     + 2 * PAGE_WORDS as u32
     + 2
     + 1;
+/// Words of `zone_book_ptr` (§12.9): seq (0: none yet), the achievements reached (two words, bit:
+/// row), the uniques taken (four words), `pages | bosses << 16`, `duels | nemeses << 16`,
+/// `upgrade | rift << 8 | zones << 16`, then the kills per monster id, two in a word.
+pub const ZONE_BOOK_WORDS: u32 = ZONE_BOOK_KILLS as u32 + MAX_BOOK_MONSTERS as u32 / 2;
+const ZONE_BOOK_KILLS: usize = 10;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -239,6 +245,8 @@ pub struct ZoneSim {
     gear_seq: u32,
     /// The words of `ZONE_JOURNAL_WORDS` and `ZONE_DIALOGUE_WORDS`.
     journal: Vec<u32>,
+    /// The words of `ZONE_BOOK_WORDS`.
+    book: Vec<u32>,
     dialogue: Vec<u32>,
     /// The chat line of the last `zone_on_message` (`chat_len` bytes, 0: it was not chat).
     chat: Vec<u8>,
@@ -409,6 +417,31 @@ impl ZoneSim {
         w[2] = s.ready_end;
         w[3] = u32::from(s.vent);
         self.owner[ZONE_OWNER_GOLDEN_HOUR as usize] = o.endgame.golden_hour_end;
+    }
+
+    /// Copies the achievements and the collection book when a message came.
+    fn copy_book(&mut self) {
+        let (b, seq) = self.client.book();
+        let w = &mut self.book;
+        if seq == w[0] {
+            return;
+        }
+        w[0] = seq;
+        for (pair, word) in (w[1..7].as_chunks_mut::<2>().0.iter_mut()).zip([
+            b.achievements,
+            b.uniques[0],
+            b.uniques[1],
+        ]) {
+            *pair = [word as u32, (word >> 32) as u32];
+        }
+        w[7] = u32::from(b.pages) | (u32::from(b.boss_kills) << 16);
+        w[8] = u32::from(b.duel_wins) | (u32::from(b.nemesis_kills) << 16);
+        w[9] = u32::from(b.max_upgrade)
+            | (u32::from(b.rift_best) << 8)
+            | (u32::from(b.zones_visited) << 16);
+        for (out, pair) in (w[ZONE_BOOK_KILLS..].iter_mut()).zip(b.kills.as_chunks::<2>().0) {
+            *out = u32::from(pair[0]) | (u32::from(pair[1]) << 16);
+        }
     }
 
     /// Copies the journal when one came, and the dialogue view when it moved.
@@ -583,6 +616,7 @@ impl ZoneSim {
             gear_words: vec![0; ZONE_GEAR_WORDS as usize],
             gear_seq: 0,
             journal: vec![0; ZONE_JOURNAL_WORDS as usize],
+            book: vec![0; ZONE_BOOK_WORDS as usize],
             dialogue: vec![0; ZONE_DIALOGUE_WORDS as usize],
             chat: vec![0; ZONE_CHAT_BYTES as usize],
             chat_len: 0,
@@ -649,6 +683,7 @@ impl ZoneSim {
         self.copy_owner();
         self.copy_gear();
         self.copy_quests();
+        self.copy_book();
         ran
     }
 
@@ -723,6 +758,10 @@ impl ZoneSim {
 
     pub fn zone_journal_ptr(&self) -> u32 {
         ptr(&self.journal)
+    }
+
+    pub fn zone_book_ptr(&self) -> u32 {
+        ptr(&self.book)
     }
 
     pub fn zone_dialogue_ptr(&self) -> u32 {

@@ -95,6 +95,7 @@ fn record() -> Box<AvatarRecord> {
         cup_points: 0,
         pets: rb_sim_world::zone::systems::pets::PetSave::EMPTY,
         companion: Default::default(),
+        book: Default::default(),
     })
 }
 

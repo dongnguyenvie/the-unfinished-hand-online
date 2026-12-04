@@ -15,19 +15,13 @@
 use rb_sim_content::ContentDb;
 use rb_sim_content::ids::{MonsterId, TitleId, UniqueId};
 use rb_sim_content::world::{AchievementGoalKind, MAX_ACHIEVEMENTS};
+pub use rb_sim_content::world::{MAX_BOOK_CHAPTERS, MAX_BOOK_MONSTERS, MAX_BOOK_UNIQUES};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::economy::GoldReason;
 use crate::zone::systems::quests::quest_code;
 use crate::zone::systems::{economy, pvp, quests, vendors};
 use crate::zone::world::ZoneWorld;
-
-/// Most monster kinds tracked in [`BookLog::kills`].
-pub const MAX_BOOK_MONSTERS: usize = 128;
-/// Most unique items tracked in [`BookLog::uniques`] (2 × 64 bits).
-pub const MAX_BOOK_UNIQUES: usize = 128;
-/// Most chapters tracked in [`BookLog::pages`] (bits 0..8).
-pub const MAX_BOOK_CHAPTERS: usize = 8;
 
 /// Monster kill steps: met, known, mastered.
 pub const MONSTER_STEPS: [u16; 3] = [1, 25, 200];
