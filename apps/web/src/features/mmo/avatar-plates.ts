@@ -1,12 +1,14 @@
 // Name plates over players, in their PK name colour (mmo.md §15): white, orange (aggressor), red (red name) or dark
-// red (both). Same markup and classes as the pencil HUD's `.np` plates (features/world/plates.ts), one pooled node per
-// entity slot, so a frame only writes a transform, and only when it moved (`place`); text and classes are written when they change.
+// red (both); a Scraper's is violet with its faction's tag (mmo.md §11.9, `scrapers.ts` `scraperLook`). Same markup
+// and classes as the pencil HUD's `.np` plates (features/world/plates.ts), one pooled node per entity slot, so a
+// frame only writes a transform, and only when it moved (`place`); text and classes are written when they change.
 import type { PencilEntity, PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { glyph } from '../world/icons';
 import { place, type Placed } from '../world/place';
 import { nameColourKey } from './pk';
+import { SCRAPER_LOOK, scraperLook } from './scrapers';
 
 const AGGRESSOR = 1 << 6;
 const RED_NAME = 1 << 5;
@@ -14,6 +16,8 @@ const PARTY = 1 << 8;
 /** `zflags::MOUNTED`: an avatar on its mount (issue 211; bit 12 is `GUARD` on a monster). */
 const MOUNTED = 1 << 12;
 const MOUNT_ICON = glyph('mount', '#e2bc82', 'np-mount');
+/** The mark of a Scraper that fights the hero, left of its name, in the plate's colour. */
+const HUNT_MARK = glyph('daggers', 'currentColor', 'np-hunt');
 const RANGE = 40;
 /** The `flags` of a node that shows a great beast: no avatar's flags look like it. */
 const BEAST = -2;
@@ -21,14 +25,18 @@ const BEAST = -2;
 interface PlateNode extends Placed {
   el: HTMLDivElement;
   name: HTMLElement;
-  /** The mount mark left of the name; shown while the avatar rides. */
   ride: HTMLElement;
   rides: boolean;
+  /** A Scraper's fight mark, left of its name: shown while it is HOSTILE. */
+  hunt: HTMLElement;
+  /** A Scraper's tag: the faction's label. */
+  tag: HTMLElement;
   sub: HTMLElement;
   fill: HTMLElement;
   bar: HTMLElement;
-  shownName: string;
   flags: number;
+  /** The Scraper look written last (`SCRAPER_LOOK`); -1 before the first. */
+  scraper: number;
   level: number;
   hp: number;
   /** Whether the bar is drawn now. */
@@ -52,6 +60,8 @@ export class AvatarPlates {
   constructor(
     private readonly view: PencilView,
     private readonly root: HTMLElement,
+    /** The faction's label on a Scraper's plate (the content's `tag.scraper.name`). */
+    private readonly scraperTag: string,
   ) {}
 
   begin(): void {
@@ -88,19 +98,32 @@ export class AvatarPlates {
       n.name.textContent = name;
     }
     const look = flags & (AGGRESSOR | RED_NAME | PARTY);
-    if (n.flags !== look || n.bare !== bare) {
+    const scraper = scraperLook(flags);
+    if (n.flags !== look || n.bare !== bare || n.scraper !== scraper) {
       n.flags = look;
       n.bare = bare;
+      n.scraper = scraper;
       const red = (look & RED_NAME) !== 0;
       const orange = (look & AGGRESSOR) !== 0;
       let cls = bare ? 'np pc bare' : 'np pc';
-      if (red && orange) cls += ' pk-outlaw';
+      if (scraper !== SCRAPER_LOOK.player) {
+        // A Scraper (mmo.md §11.9): violet, with the faction's tag and no PK colour; fighting the hero: strong, with the mark.
+        cls += scraper === SCRAPER_LOOK.fight ? ' scraper scraper-fight' : ' scraper';
+      } else if (red && orange) cls += ' pk-outlaw';
       else if (red) cls += ' pk-red';
       else if (orange) cls += ' pk-orange';
       if ((look & PARTY) !== 0) cls += ' party';
       n.el.className = cls;
-      const key = nameColourKey(look);
-      n.el.title = key ? t(key) : '';
+      n.tag.style.display = scraper === SCRAPER_LOOK.player ? 'none' : '';
+      n.hunt.style.display = scraper === SCRAPER_LOOK.fight ? '' : 'none';
+      if (scraper === SCRAPER_LOOK.player) {
+        const key = nameColourKey(look);
+        n.el.title = key ? t(key) : '';
+      } else {
+        n.el.title = t(scraper === SCRAPER_LOOK.fight ? 'scraper.plate.fight' : 'scraper.plate.calm', {
+          faction: this.scraperTag,
+        });
+      }
     }
     if (n.level !== level) {
       n.level = level;
@@ -150,6 +173,9 @@ export class AvatarPlates {
       n.sub.textContent = '';
       n.el.className = 'np pc beast';
       n.el.title = '';
+      n.scraper = SCRAPER_LOOK.player;
+      n.tag.style.display = 'none';
+      n.hunt.style.display = 'none';
     }
     if (!n.barOn) {
       n.barOn = true;
@@ -188,7 +214,16 @@ export class AvatarPlates {
     ride.title = t('economy.slot.mountOn');
     ride.innerHTML = MOUNT_ICON;
     ride.style.display = 'none';
+    const hunt = el.appendChild(document.createElement('i'));
+    hunt.className = 'np-hunt';
+    hunt.setAttribute('aria-hidden', 'true');
+    hunt.innerHTML = HUNT_MARK;
+    hunt.style.display = 'none';
     const name = el.appendChild(document.createElement('span'));
+    const tag = el.appendChild(document.createElement('b'));
+    tag.className = 'np-faction';
+    tag.textContent = this.scraperTag;
+    tag.style.display = 'none';
     const sub = el.appendChild(document.createElement('small'));
     const bar = el.appendChild(document.createElement('span'));
     bar.className = 'mini';
@@ -200,11 +235,14 @@ export class AvatarPlates {
       name,
       ride,
       rides: false,
+      hunt,
+      tag,
       sub,
       fill,
       bar,
       shownName: '',
       flags: -1,
+      scraper: -1,
       level: -1,
       hp: -1,
       barOn: false,

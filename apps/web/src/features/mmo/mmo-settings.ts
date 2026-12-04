@@ -33,6 +33,11 @@ export interface MmoSettings {
    * reduced motion and has no saved choice.
    */
   impactMotion: boolean;
+  /**
+   * Hide Scrapers' taunts (mmo.md §11.9): what a Scraper says nearby is left out of the chat and gets no bubble. Off
+   * by default. The hunt warning is the client's own line, and always shows.
+   */
+  hideScraperTaunts: boolean;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -52,6 +57,7 @@ const DEFAULT_SETTINGS: MmoSettings = {
   darkNights: false,
   healthBars: true,
   impactMotion: true,
+  hideScraperTaunts: false,
 };
 
 function reducedMotion(): boolean {
@@ -76,6 +82,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       darkNights?: unknown;
       healthBars?: unknown;
       impactMotion?: unknown;
+      hideScraperTaunts?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality, parsed.graphicsDefault === GRAPHICS_DEFAULT_MARK);
@@ -90,6 +97,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       darkNights: parsed.darkNights === true,
       healthBars: parsed.healthBars !== false,
       impactMotion: typeof parsed.impactMotion === 'boolean' ? parsed.impactMotion : !reducedMotion(),
+      hideScraperTaunts: parsed.hideScraperTaunts === true,
     };
   } catch {
     return null;

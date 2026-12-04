@@ -289,6 +289,11 @@ export class Social {
   private typingAt = 0;
   /** A say line from a player not muted: the zone shows it over the speaker's head (`chat-bubbles.ts`). */
   onSay: ((name: string, text: string) => void) | null = null;
+  /**
+   * True when the say lines of player `name` are hidden, as a muted player's are: the zone binds it for the Scrapers
+   * whose taunts are hidden (mmo.md §11.9). The line and its bubble are dropped alike.
+   */
+  hidesSay: ((name: string) => boolean) | null = null;
   /** The player menu's Follow (issue 115): the zone walks to the picked avatar and follows it. */
   onFollow: ((p: PlayerPick) => void) | null = null;
   /** The party frame's tap on a member in sight: the zone targets the avatar in wire slot `slot`. */
@@ -530,6 +535,8 @@ export class Social {
     }
     if (line.name) this.ids.set(line.name.toLowerCase(), line.from);
     if (this.isMuted(line.name)) return;
+    // A Scraper's taunts while they are hidden (mmo.md §11.9): dropped as a muted player's line is.
+    if (line.channel === CHANNEL.say && this.hidesSay?.(line.name)) return;
     if (line.guildTag === LOGIN_TAG) {
       this.push({
         channel: line.channel,
