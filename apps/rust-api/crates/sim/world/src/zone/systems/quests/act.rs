@@ -406,7 +406,7 @@ fn base_for(w: &mut ZoneWorld, slot: Option<SlotGroup>, level: u16) -> Option<It
 
 /// Pays one reward at quest level `level`; `pick` chooses a `choose` reward. Amounts are times
 /// `mul_pct` / 100 (`per_counter`, `time_left_mul`), and xp alone is also times `xp_mul`
-/// (repeatable xp, `Progression::repeat_xp_mul`; 1 for a one-time quest).
+/// (`Progression::repeat_xp_mul`, or `once_xp_mul` for a one-time quest).
 pub(crate) fn reward_scaled(
     w: &mut ZoneWorld,
     a: usize,

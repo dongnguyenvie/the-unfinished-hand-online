@@ -820,12 +820,10 @@ pub(crate) fn finish(w: &mut ZoneWorld, a: usize, s: usize, pick: u8) {
         l.version = l.version.wrapping_add(1);
     }
     w.quests.listen_dirty = true;
+    let level = w.avatars.sheet[a].level;
     let xp_mul = match d.repeat {
-        Repeat::Once => 1.0,
-        _ => {
-            let level = w.avatars.sheet[a].level;
-            w.db.progression.repeat_xp_mul(level)
-        }
+        Repeat::Once => w.db.progression.once_xp_mul(level),
+        _ => w.db.progression.repeat_xp_mul(level),
     };
     for r in &d.rewards {
         act::reward_scaled(w, a, r, d.level, pick, 100, xp_mul);

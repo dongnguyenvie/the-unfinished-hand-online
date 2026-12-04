@@ -18,7 +18,7 @@ import { showToast } from '../world/hud-store';
 import { NO_CHOICE, type BranchChoice } from './branch-rules';
 import { COMPANION_GEAR } from './companion';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
-import { repeatXp, type XpRule } from './story-text';
+import { xpRule, type XpRule } from './story-text';
 
 export const BAG_SLOTS = 33;
 export const WORN_SLOTS = 11;
@@ -434,7 +434,7 @@ export class Economy {
 
   /** How a quest's xp reward counts for this hero. */
   xpRule(): XpRule {
-    return { next: this.xpToNext(), repeat: repeatXp(this.level.value) };
+    return xpRule(this.level.value, this.xpToNext());
   }
 
   /** Level, xp and bar come with the owner state; a signal changes only when they do. */

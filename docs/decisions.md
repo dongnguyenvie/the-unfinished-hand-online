@@ -1,5 +1,21 @@
 # Decisions
 
+## Quest xp is doubled to level 20 (2026-12-05)
+
+The owner: level 20 should be easy to reach. Rules: mmo.md §12.6b.
+
+- **Every quest pays twice its xp to a character of level 1–20**, one-time or repeatable, bounties and event tiers
+  included. The level is the one at the hand-in. From 21 nothing changed; monster xp, gold and the five paid bounties a
+  day did not either.
+- **The band is 1–20, not 1–19.** Level 20 used to have the 0.7 of 20–44.
+- **`once` beside `mul` in `repeat_xp.bands`**, so one table and one reward preview hold both. Both may be up to 2.
+- **A bounty taken at 20 and handed in at 21 pays the share of 21** (the smaller of the two, as before); one taken before
+  this change keeps its old, smaller xp.
+- **The story's gates**, by the model of `pace.rs`: with the side quests 6.6 minutes of hunting are left at level 4, 0.2 at 5
+  and none after; the story alone leaves 8.5, 2.2, 0, 2.4, 3.6 and 0 at levels 4, 5, 6, 7, 9 and 10.
+- **Known cost:** repeatable quests drop from 2.0 to 0.7 at level 21.
+- `CONTENT_FORMAT_VERSION` 51.
+
 ## A trade waits for a save of what it gives (2026-12-05)
 
 An item traded before any save told the database about it was lost: the stored pair was refused (`not_owned`), the

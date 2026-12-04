@@ -275,7 +275,7 @@ fn day(level: u8) -> (f64, f64, f64, f64) {
 /// `grind.md` §1: the repeatable xp of a full day falls by level band.
 #[test]
 fn a_day_of_repeatables_is_worth_its_bands_share() {
-    for (first, last, target) in [(20, 44, 1.2), (45, 69, 0.8), (70, 84, 0.5), (85, 99, 0.25)] {
+    for (first, last, target) in [(21, 44, 1.2), (45, 69, 0.8), (70, 84, 0.5), (85, 99, 0.25)] {
         for level in [first, (first + last) / 2, last] {
             let (board, quests, events, sum) = day(level);
             println!(
@@ -321,7 +321,8 @@ impl Hero {
     }
 
     fn hand_in(&mut self, key: &str) {
-        let pct = share(&quest(key).rewards, self.level, 0);
+        let mul = f64::from(db().progression.once_xp_mul(self.level));
+        let pct = share(&quest(key).rewards, self.level, 0) * mul;
         self.gain((self.need() * pct).round());
     }
 
@@ -354,7 +355,8 @@ impl Hero {
                 let cull = db().bounties.find("cull").unwrap();
                 let pct = f64::from(db().bounties.get(cull).unwrap().xp_pct);
                 self.kill(rewards, "shellsnap", 6, [2, 4]);
-                self.gain(self.need() * pct);
+                let mul = f64::from(db().progression.repeat_xp_mul(self.level));
+                self.gain(self.need() * pct * mul);
             }
             self.hand_in(side);
             done.push(side);

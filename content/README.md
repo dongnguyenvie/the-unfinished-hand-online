@@ -621,9 +621,9 @@ calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes th
 `xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `waystone` is
 `{fare_per_zone, cast_s}`: a jump from away from a waystone costs `fare_per_zone × zone distance × level` gold after
 a channel of `cast_s` seconds (§13.8). The compiler writes both numbers to `content-story.ts`, so the map shows the
-same price. `repeat_xp` is the xp of everything that comes back (mmo.md §12.6b): `bands` (`[{levels: [first, last],
-mul}]`, every level once, `mul` in 0–1) multiplies the xp of bounties, quests with a `repeat` and event tiers (never
-gold, items or a one-time quest), and `board` (`{per_day, counter}`) is how many finished bounties a day pay xp and the
+same price. `repeat_xp` is the quest xp by the character's level (mmo.md §12.6b): `bands` (`[{levels: [first, last],
+mul, once?}]`, every level once, both in 0–2) multiplies the xp of bounties, quests with a `repeat` and event tiers by
+`mul`, and that of one-time quests by `once` (1 if left out), never gold or items, and `board` (`{per_day, counter}`) is how many finished bounties a day pay xp and the
 daily character counter that holds them. The compiler writes the bands to `content-ids.ts` for the reward previews.
 `cup` is
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is

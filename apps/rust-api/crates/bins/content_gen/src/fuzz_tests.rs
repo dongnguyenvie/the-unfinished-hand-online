@@ -574,7 +574,7 @@ fn broken_repeatable_xp_rules_are_refused() {
     let bands = "repeat_xp.bands cover";
     one(
         p,
-        |v| v["repeat_xp"]["bands"][1]["levels"] = json!([21, 44]),
+        |v| v["repeat_xp"]["bands"][1]["levels"] = json!([22, 44]),
         bands,
     );
     one(
@@ -582,7 +582,12 @@ fn broken_repeatable_xp_rules_are_refused() {
         |v| v["repeat_xp"]["bands"][4]["levels"] = json!([85, 98]),
         bands,
     );
-    one(p, |v| v["repeat_xp"]["bands"][0]["mul"] = json!(1.5), bands);
+    one(p, |v| v["repeat_xp"]["bands"][0]["mul"] = json!(2.5), bands);
+    one(
+        p,
+        |v| v["repeat_xp"]["bands"][0]["once"] = json!(2.5),
+        bands,
+    );
     let board = "repeat_xp.board names a daily character counter";
     one(
         p,

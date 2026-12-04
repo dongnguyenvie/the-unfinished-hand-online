@@ -1683,9 +1683,9 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 
 `rb_sim_world::zone::systems::quests` runs at tick step 10 (after the spawner):
 
-- **Repeatable xp.** `progression.json` `repeat_xp.bands` multiplies the xp (flat and `xp_pct`) of bounties, quests
-  with a `repeat` and event tiers by the avatar's level: 1.0 to 19, 0.7 to 44, 0.45 to 69, 0.3 to 84, 0.15 to 99. One-time
-  quests, gold and items are paid in full. `repeat_xp.board` names the daily character counter (`board_xp_today`) that
+- **Quest xp by level.** `progression.json` `repeat_xp.bands` multiplies the xp (flat and `xp_pct`) of bounties, quests
+  with a `repeat` and event tiers by the avatar's level: 2.0 to 20, 0.7 to 44, 0.45 to 69, 0.3 to 84, 0.15 to 99. The xp
+  of one-time quests has its own multiplier (`once`): 2.0 to 20, then 1.0. Gold and items are never multiplied. `repeat_xp.board` names the daily character counter (`board_xp_today`) that
   holds the board's paid bounties of the day. At the limit the journal's bounty rows carry 0 xp, and so does the
   hand-in. A bounty pays the smaller of the xp it was filled with and the rule's share at the hand-in, so one from an old
   save cannot pay its old amount.

@@ -101,14 +101,14 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     );
     let _ = writeln!(
         s,
-        "/** `content/progression.json` `repeat_xp.bands`: `[last level, multiplier]` on the xp of every repeatable quest and event. */"
+        "/** `content/progression.json` `repeat_xp.bands`: `[last level, multiplier on repeatable xp, multiplier on one-time quest xp]`. */"
     );
     let _ = writeln!(
         s,
-        "export const REPEAT_XP: readonly (readonly [number, number])[] = ["
+        "export const REPEAT_XP: readonly (readonly [number, number, number])[] = ["
     );
     for b in &db.progression.repeat_xp.bands {
-        let _ = writeln!(s, "  [{}, {}],", b.levels[1], b.mul);
+        let _ = writeln!(s, "  [{}, {}, {}],", b.levels[1], b.mul, b.once);
     }
     let _ = writeln!(s, "];");
     emit_looks(&mut s, db);
