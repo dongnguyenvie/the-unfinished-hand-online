@@ -486,3 +486,43 @@ fn the_main_storys_level_gates() {
         }
     }
 }
+
+/// Term 4 of the main story from `m4_01`: `(quest, its level gate or 0, the kills it asks for)`.
+const TERM_FOUR: &[(&str, u8, Kills)] = &[
+    ("m4_01_field_trial", 0, &[]),
+    ("m4_02_sallow_ferry", 0, &[("shellsnap", 10, [18, 19])]),
+    ("m4_03_grandmother_blot", 0, &[]),
+    ("m4_04_the_withy_fens", 20, &[("inkblot", 12, [21, 22])]),
+    ("m4_05_ghost_roads", 0, &[]),
+];
+
+/// Term 4 never asks for more than half an hour of hunting between two quests, even for a hero
+/// who leaves Act II's third term at the bottom of level 17 and does nothing but the story.
+#[test]
+fn term_fours_level_gates() {
+    let mut rewards = Rewards::new();
+    let mut hero = Hero { level: 17, xp: 0.0 };
+    for (key, gate, kills) in TERM_FOUR {
+        if *gate > 0 {
+            let (level, bar) = (hero.level, hero.xp / hero.need());
+            let mut minutes = 0.0;
+            while hero.level < *gate {
+                minutes += hero.hunt_a_level(&mut rewards).1;
+            }
+            println!(
+                "{key}: gate {gate}: arrives at {level} + {:.0} %, {minutes:.1} min left",
+                bar * 100.0
+            );
+            assert!(minutes <= 30.0, "{key}: {minutes:.1} min of hunting");
+        }
+        for (m, n, range) in *kills {
+            hero.kill(&mut rewards, m, *n, *range);
+        }
+        hero.hand_in(key);
+    }
+    println!(
+        "after Term 4: level {} + {:.0} %",
+        hero.level,
+        100.0 * hero.xp / hero.need()
+    );
+}

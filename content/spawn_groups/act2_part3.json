@@ -1,0 +1,18 @@
+[
+  {
+    "id": "grandmother_blot_personal",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "grandmother_blot_story",
+            "rank": "normal",
+            "level": -3
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  }
+]

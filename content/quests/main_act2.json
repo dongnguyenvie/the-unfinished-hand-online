@@ -880,5 +880,446 @@
         "gold": 60
       }
     ]
+  },
+  {
+    "id": "m4_01_field_trial",
+    "kind": "main",
+    "level": 17,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m3_10_aldos_road",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_10_aldos_road",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "brief",
+        "mode": "any",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "gall"
+            }
+          },
+          {
+            "kind": {
+              "talk": "plumb"
+            }
+          },
+          {
+            "kind": {
+              "talk": "whiting"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 80
+      }
+    ]
+  },
+  {
+    "id": "m4_02_sallow_ferry",
+    "kind": "main",
+    "level": 17,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m4_01_field_trial",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "all": [
+        {
+          "flag": "saw_aldos_road"
+        },
+        {
+          "quest_state": {
+            "quest": "m4_01_field_trial",
+            "state": "done"
+          }
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "town",
+        "mode": "in_order",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "shallows_sallow_ferry",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "saul_ferryman"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "unlock_waystone": "shallows_waystone"
+          }
+        ],
+        "next": {
+          "stage": "weirs"
+        }
+      },
+      {
+        "id": "weirs",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "shellsnap"
+              }
+            },
+            "count": 10,
+            "area": "shallows_weirs",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "lever"
+              }
+            },
+            "count": 3,
+            "area": "shallows_weirs",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "saul_weirs_done"
+          }
+        ],
+        "next": {
+          "stage": "back"
+        }
+      },
+      {
+        "id": "back",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "saul_ferryman"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "gold": 120
+      },
+      {
+        "item": {
+          "item": {
+            "material": "snap_claw"
+          },
+          "count": 3
+        }
+      }
+    ]
+  },
+  {
+    "id": "m4_03_grandmother_blot",
+    "kind": "main",
+    "level": 18,
+    "chapter": "low_tide",
+    "giver": {
+      "npc": "saul_ferryman"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m4_02_sallow_ferry",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "lullaby",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "shallows_deep_reeds",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "grandmother_lullaby"
+          }
+        ],
+        "next": {
+          "stage": "reeds"
+        }
+      },
+      {
+        "id": "reeds",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "grandmother_blot_story"
+              }
+            },
+            "area": "shallows_deep_reeds",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "grandmother_blot_personal",
+              "at": {
+                "area": "shallows_deep_reeds"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "grandmother_settles"
+          },
+          {
+            "set_flag": "let_blot_finish"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.35
+      },
+      {
+        "gold": 150
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m4_04_the_withy_fens",
+    "kind": "main",
+    "level": 20,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "all": [
+          {
+            "quest_state": {
+              "quest": "m4_03_grandmother_blot",
+              "state": "done"
+            }
+          },
+          {
+            "level_ge": 20
+          }
+        ]
+      }
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m4_03_grandmother_blot",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 20
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "brief",
+        "mode": "in_order",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "withy_fens_edge",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "hask_fens"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "hint_pk_modes"
+          }
+        ],
+        "next": {
+          "stage": "colours"
+        }
+      },
+      {
+        "id": "colours",
+        "mode": "any",
+        "objectives": [
+          {
+            "kind": {
+              "kill_player": {
+                "enemy_house": true
+              }
+            },
+            "area": "wall_withy_fens"
+          },
+          {
+            "kind": {
+              "kill": {
+                "tag": "inkbound"
+              }
+            },
+            "count": 12,
+            "area": "wall_withy_fens",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "road"
+        }
+      },
+      {
+        "id": "road",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "strand_aldos_road",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "gold": 120
+      },
+      {
+        "faction_rep": 100
+      }
+    ]
+  },
+  {
+    "id": "m4_05_ghost_roads",
+    "kind": "explore",
+    "level": 20,
+    "chapter": "low_tide",
+    "giver": {
+      "area": "strand_aldos_road"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m4_04_the_withy_fens",
+        "state": "done"
+      }
+    },
+    "timer_s": 840,
+    "stages": [
+      {
+        "id": "walk_out",
+        "mode": "in_order",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "strand_aldos_road_mid",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "strand_aldos_road_end",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "tide_out"
+          }
+        ],
+        "next": {
+          "stage": "see"
+        }
+      },
+      {
+        "id": "see",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "dig"
+              }
+            },
+            "count": 3,
+            "area": "strand_aldos_road_end",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "footprints_into_sea"
+          },
+          {
+            "set_flag": "walked_aldos_road"
+          },
+          {
+            "unlock_waystone": "strand_waystone"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.3
+      },
+      {
+        "gold": 140
+      },
+      {
+        "item": {
+          "item": {
+            "material": "inkstone"
+          },
+          "count": 2
+        }
+      }
+    ]
   }
 ]

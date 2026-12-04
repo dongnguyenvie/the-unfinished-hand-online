@@ -1,0 +1,66 @@
+[
+  {
+    "id": "hask_fens",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m4_04_the_withy_fens",
+            "state": "active"
+          }
+        },
+        "node": "m404_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "hask_fens"
+        },
+        "text": "dlg.hask_fens.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m404_start",
+        "speaker": {
+          "npc": "hask_fens"
+        },
+        "text": "dlg.hask_fens.m404_start",
+        "choices": [
+          {
+            "text": "dlg.hask_fens.m404_start_c1",
+            "goto": {
+              "node": "fair"
+            }
+          },
+          {
+            "text": "dlg.hask_fens.m404_start_c2",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "fair",
+        "speaker": {
+          "npc": "hask_fens"
+        },
+        "text": "dlg.hask_fens.m404_fair",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

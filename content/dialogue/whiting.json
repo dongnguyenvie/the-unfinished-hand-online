@@ -31,6 +31,15 @@
         "node": "m206_start"
       },
       {
+        "if": {
+          "quest_state": {
+            "quest": "m4_01_field_trial",
+            "state": "active"
+          }
+        },
+        "node": "m401_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -136,6 +145,19 @@
           "npc": "whiting"
         },
         "text": "dlg.whiting.m206_end",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m401_start",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.whiting.m401_start",
         "choices": [
           {
             "text": "dlg.bye",
