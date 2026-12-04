@@ -172,14 +172,19 @@ export interface XpRule {
   next: number;
   /** The hero's band multiplier on the xp of repeatable quests (`content/progression.json` `repeat_xp`). */
   repeat: number;
+  /** The same for one-time quests. */
+  once: number;
 }
 
-export const repeatXp = (level: number): number =>
-  (content.REPEAT_XP.find(([last]) => level <= last) ?? content.REPEAT_XP.at(-1))?.[1] ?? 1;
+/** The xp rule of a hero of `level`, whose next level costs `next`. */
+export function xpRule(level: number, next: number): XpRule {
+  const band = content.REPEAT_XP.find(([last]) => level <= last) ?? content.REPEAT_XP.at(-1);
+  return { next, repeat: band?.[1] ?? 1, once: band?.[2] ?? 1 };
+}
 
 /** One reward line of quest `q`, for the preview. */
 export function rewardLine(c: ContentText, q: Quest, r: Reward, xp: XpRule): string {
-  const mul = q.repeat === 'once' ? 1 : xp.repeat;
+  const mul = q.repeat === 'once' ? xp.once : xp.repeat;
   const name = r.target ? text(c, `${r.table}.${r.target}.name`) : '';
   let line: string;
   switch (r.kind) {

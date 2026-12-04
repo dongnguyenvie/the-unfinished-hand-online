@@ -44,13 +44,14 @@ band** or the dailies alone would level a 90 every day:
 
 **As built (2026-12-02)** one table holds the band, not a row per band: `repeat_xp.bands` in
 `content/progression.json` multiplies the xp of everything that comes back (board bounties, every quest with a
-`repeat`, scheduled-event tiers) by the character's level at the hand-in. Rows are written once, at their level 1–19
-worth. Gold, items and one-time quests are never multiplied.
+`repeat`, scheduled-event tiers) by the character's level at the hand-in. Rows are written once, at a
+multiplier of 1. Gold and items are never multiplied. Since 2026-12-05 quest xp is doubled to level 20, one-time
+quests included (`once`); above it one-time quests pay their written xp.
 
 | Levels | Multiplier | A full day (L) | Without the party sitting (L) | Target (L) |
 | ------ | ---------- | -------------- | ----------------------------- | ---------- |
-| 1–19   | 1.0        | 0.6–0.9        |                               |            |
-| 20–44  | 0.7        | 1.33–1.36      | 1.23–1.25                     | 1.2        |
+| 1–20   | 2.0        | about twice 0.6–0.9 |                               |            |
+| 21–44  | 0.7        | 1.33–1.36      | 1.23–1.25                     | 1.2        |
 | 45–69  | 0.45       | 0.86–0.87      | 0.80                          | 0.8        |
 | 70–84  | 0.3        | 0.57           | 0.53                          | 0.5        |
 | 85–99  | 0.15       | 0.29           | 0.26                          | 0.25       |

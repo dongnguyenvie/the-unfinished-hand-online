@@ -611,13 +611,14 @@ fn progression(cx: &mut Ctx) {
     let mut next = 1_u16;
     let ok = p.repeat_xp.bands.iter().all(|b| {
         let [lo, hi] = b.levels.map(u16::from);
-        let fits = lo == next && hi >= lo && (0.0..=1.0).contains(&b.mul);
+        let fits =
+            lo == next && hi >= lo && [b.mul, b.once].iter().all(|m| (0.0..=2.0).contains(m));
         next = hi + 1;
         fits
     });
     if !ok || next != u16::from(p.level_cap) + 1 {
         cx.errs.push(format!(
-            "content/progression.json: repeat_xp.bands cover levels 1..={} in order, each `mul` in 0..=1",
+            "content/progression.json: repeat_xp.bands cover levels 1..={} in order, each `mul` and `once` in 0..=2",
             p.level_cap
         ));
     }

@@ -567,8 +567,9 @@ pub struct Progression {
     pub monster_xp_scale: Vec<f32>,
 }
 
-/// What repeatable xp pays (mmo.md §12.7): the bounties of the board, quests with a `repeat`
-/// and the tiers of world events. One-time quests, gold and items are never multiplied.
+/// What quest xp pays by the character's level (mmo.md §12.6b): a `mul` for what comes back (the
+/// bounties of the board, quests with a `repeat` and the tiers of world events) and a `once` for
+/// one-time quests. Gold and items are never multiplied.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RepeatXp {
@@ -583,7 +584,15 @@ pub struct RepeatXp {
 #[serde(deny_unknown_fields)]
 pub struct RepeatXpBand {
     pub levels: [u8; 2],
+    /// On repeatable xp.
     pub mul: f32,
+    /// On the xp of one-time quests.
+    #[serde(default = "one")]
+    pub once: f32,
+}
+
+const fn one() -> f32 {
+    1.0
 }
 
 /// The first `per_day` bounties finished in a day pay xp, counted in the daily character
@@ -645,12 +654,21 @@ impl Progression {
     /// last row, and an empty table (hand-built content) scales nothing.
     #[inline]
     pub fn repeat_xp_mul(&self, level: u8) -> f32 {
+        self.xp_band(level).map_or(1.0, |b| b.mul)
+    }
+
+    /// The multiplier on the xp of a one-time quest handed in by a character of `level`.
+    #[inline]
+    pub fn once_xp_mul(&self, level: u8) -> f32 {
+        self.xp_band(level).map_or(1.0, |b| b.once)
+    }
+
+    fn xp_band(&self, level: u8) -> Option<&RepeatXpBand> {
         let bands = &self.repeat_xp.bands;
         bands
             .iter()
             .find(|b| level <= b.levels[1])
             .or_else(|| bands.last())
-            .map_or(1.0, |b| b.mul)
     }
 
     /// Xp from mastery level `m` to `m + 1`; 0 at the mastery cap.

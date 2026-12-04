@@ -895,9 +895,9 @@ fn a_bounty_pays_its_share_of_the_level_by_band() {
     let mut h = H::new(db, zone);
     let a = h.join(0.0, 0.0);
     for (level, mul) in [
-        (10, 1.0),
-        (19, 1.0),
-        (20, 0.7),
+        (10, 2.0),
+        (20, 2.0),
+        (21, 0.7),
         (45, 0.45),
         (84, 0.3),
         (99, 0.15),
@@ -948,10 +948,16 @@ fn an_old_bounty_pays_at_most_the_new_share() {
     assert_eq!(hand_in_cull(&mut h, a, 3), (3, 7), "a smaller fill stays");
 }
 
-/// The band multiplies the xp of a quest that repeats; a one-time quest, gold and materials are
-/// paid in full.
+/// The band multiplies quest xp: both kinds are doubled to level 20, and above it only the xp of a
+/// quest that repeats falls. Gold and materials are never multiplied.
 #[test]
-fn repeatable_xp_falls_by_band_and_one_time_xp_does_not() {
+fn quest_xp_is_doubled_to_level_20_and_repeatable_xp_falls_above() {
+    for (level, once, daily) in [(20, 2.0, 2.0), (21, 1.0, 0.7), (50, 1.0, 0.45)] {
+        pays_by_band(level, once, daily);
+    }
+}
+
+fn pays_by_band(level: u8, once_mul: f64, daily_mul: f64) {
     let mut lab = Lab::new();
     let at = lab.area("t_rep", 0.0, 0.0, 2.0);
     let npc = lab.npc("t_rep", at, None);
@@ -984,10 +990,10 @@ fn repeatable_xp_falls_by_band_and_one_time_xp_does_not() {
     let (db, zone) = lab.build();
     let mut h = H::new(db, zone);
     let a = h.join(0.0, 0.0);
-    set_level(&mut h, a, 50);
-    let full = f64::from(db.progression.xp_to_next(50)) * 0.1;
+    set_level(&mut h, a, level);
+    let full = f64::from(db.progression.xp_to_next(level)) * 0.1 + 100.0;
     let n = h.npc_slot(npc);
-    for (q, want) in [(once, full + 100.0), (daily, (full + 100.0) * 0.45)] {
+    for (q, want) in [(once, full * once_mul), (daily, full * daily_mul)] {
         let before = (xp(&h, a), h.gold(a), h.materials(a, leaf));
         h.op(a, QuestOp::Accept { quest: q });
         h.op(a, QuestOp::Talk { npc: n });
