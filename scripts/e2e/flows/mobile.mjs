@@ -1776,7 +1776,11 @@ export default {
           'Attack did not move to s1',
         );
 
-        await a.waitFor(`s.hud.mana >= ${SKILL2_COST}`, 15_000);
+        // A fight of this step's own: fury drains in half a minute, so an earlier step's fight has left none.
+        await spawn(c, a, { monster: 'sproutling', level: 20 });
+        await closeTalk(a);
+        await a.page.locator('[data-testid=touch-attack]').tap();
+        await a.waitFor(`s.hud.mana >= ${SKILL2_COST} && s.hud.target !== null`, 15_000);
         await clear(a);
         await a.page.locator('[data-testid=touch-big-skill]').tap();
         await untilTrue(
@@ -3393,6 +3397,10 @@ function titleLayout(p, sel) {
   }, sel);
 }
 
+/** A page of its own may sit under the loading screen this long: on Windows a cold one waits for the GPU to compile
+ *  (issue 429), more slowly with the flow's other pages drawing. */
+const LOADER_MS = 180_000;
+
 /**
  * The title cards on a phone: held upright (opened so, no tap), then Chọn nhân vật and Tạo nhân vật at each size, Vào game and the create button inside the window and the card;
  * last a 1280x720 PC page, where the create card's choices block lays out exactly as the card's own rows did.
@@ -3414,8 +3422,10 @@ export async function titleStep(c, shot) {
   });
   await p.open();
   c.players.push(p);
+  const from = Date.now();
   await p.page.goto(c.stack.pageUrl('&touch=1'), { waitUntil: 'domcontentloaded' });
-  await p.page.locator('.mmo-realm-card:not([disabled])').first().tap({ timeout: 30_000 });
+  await p.page.locator('.mmo-realm-card:not([disabled])').first().tap({ timeout: LOADER_MS });
+  rows.push(`the loading screen of a new phone page: ${Math.round((Date.now() - from) / 1000)} s`);
   await p.page.locator('.title-card.heroes .mmo-hero-enter').first().waitFor({ timeout: 15_000 });
   const at = (s) => `${s.width}x${s.height}`;
   const check = (label, l) => {
@@ -3486,7 +3496,7 @@ export async function titleStep(c, shot) {
   await pc.open();
   c.players.push(pc);
   await pc.page.goto(c.stack.pageUrl(), { waitUntil: 'domcontentloaded' });
-  await pc.page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: 30_000 });
+  await pc.page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: LOADER_MS });
   await pc.page.locator('.title-card.heroes .mmo-hero-enter').first().waitFor({ timeout: 15_000 });
   await sleep(900);
   await shot(pc, 'title-1280x720-select');
