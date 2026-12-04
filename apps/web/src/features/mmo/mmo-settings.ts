@@ -16,8 +16,9 @@ export type FrameRate = 30 | 60 | 0;
 export const FRAME_RATES: readonly FrameRate[] = [30, 60, 0];
 
 /**
- * The Hero style setting (docs/decisions.md "The heroes are modelled"): how every player's figure is drawn, where the
- * figures are drawn as meshes (mesh-figures.ts `meshFiguresOn`); elsewhere it does nothing and is not shown.
+ * The Hero style setting (docs/decisions.md "The heroes are modelled" and "The new strokes are on every figure"): how every
+ * player's figure is drawn, at once, and with which pencil strokes everything is, from the next load. Shown where the
+ * figures are drawn as meshes (mesh-figures.ts `meshFiguresOn`); elsewhere there are the old figures in the new strokes.
  */
 export type HeroStyle = 'new' | 'classic';
 export const HERO_STYLES: readonly HeroStyle[] = ['new', 'classic'];

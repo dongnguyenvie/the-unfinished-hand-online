@@ -131,6 +131,11 @@ export interface PencilViewOptions {
    */
   sparing?: boolean;
   /**
+   * The pencil strokes as they were before those that lie on the figure (strokes.js): the programs are made with the
+   * one or the other, so this cannot change on a page.
+   */
+  classicStrokes?: boolean;
+  /**
    * Which figures march in one loop (passes/entities.js ENT_ONE_LOOP): 'all', 'large' (the default on ANGLE D3D11) or
    * 'none' (elsewhere). For the shader bench.
    */
@@ -290,6 +295,7 @@ export class PencilView {
       sparing: opts.sparing === true,
       entLoop: opts.entLoop,
       meshFigures: opts.meshFigures?.all === true,
+      classicStrokes: opts.classicStrokes === true,
     });
     // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
     // Firefox do not, and nothing changes there.
@@ -376,7 +382,7 @@ export class PencilView {
   /**
    * How the players' figures are drawn: the modelled hero (hero/pass.ts), where the figures are drawn as meshes, or the
    * humanoid. Townsfolk are always the humanoid. The modelled one's file is fetched when first wanted; until it is there,
-   * or for good when it fails, a hero is the humanoid.
+   * or for good when it fails, a hero is the humanoid. The strokes are `PencilViewOptions.classicStrokes`.
    */
   setHeroStyle(modelled: boolean): void {
     const on = modelled && this.figs?.all === true;

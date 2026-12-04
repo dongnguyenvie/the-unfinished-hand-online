@@ -266,7 +266,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.qualityMedium': 'Trung bình',
   'mmo.settings.qualityLow': 'Thấp',
   'mmo.settings.hero': 'Kiểu vẽ nhân vật',
-  'mmo.settings.heroHint': 'Cách vẽ mọi người chơi. Dân làng vẫn như cũ.',
+  'mmo.settings.heroHint': 'Cách vẽ người chơi. Nét chì của dân làng, quái và cảnh vật đổi theo sau khi tải lại trang.',
   'mmo.settings.heroNew': 'Mới',
   'mmo.settings.heroClassic': 'Cổ điển',
   'mmo.settings.fps': 'Tốc độ khung hình',

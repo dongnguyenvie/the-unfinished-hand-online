@@ -1,11 +1,6 @@
-// What the modelled hero looks like: its pencils, its face and its strokes. The palette, the paper, the light and the shadow
-// pencils are the figures' own (vendor/gfx/glsl/pencil.js, passes/entities.js); the strokes are the hero's:
-// - they lie on the figure, not on the screen: slices of the form by slanted planes (the model's stroke coordinates), so
-//   they bend round a limb and stay on the cloth as it moves;
-// - their spacing follows the size on screen (`strokeLod`), and a line that thins out between two spacings makes room for
-//   its neighbours, which widen. `pencilLay`'s hard lay looks only at the nearest line: near the end of each octave its
-//   odd lines are gone and the even ones cannot reach over, so half the paper shows as wide stripes;
-// - a shadow is a soft tone with clean hatching over it; the face has the tone only.
+// What the modelled hero looks like: its pencils and its face. The palette, the paper, the light and the shadow pencils are
+// the figures' own (vendor/gfx/glsl/pencil.js, passes/entities.js), and the strokes are those of strokes.js, by the model's
+// own stroke coordinates along the hair and the sleeve; the face has the tone only.
 import type { HeroModel } from './model';
 
 export const HERO_LINE = {
@@ -16,68 +11,7 @@ export const HERO_LINE = {
   inner: 0.62,
 } as const;
 
-/**
- * Vertex GLSL: the strokes' coordinates (across, along) of a point at rest, figure space: slices of the figure by slanted
- * planes that lean to the eye, so the lines slant as the world's do and bend round the form. `eye` is the way to the
- * camera in the figure's own turn. It counts in eighths of a turn and steps of 0.4 of its height, so the lines stay on
- * the cloth while it moves and only a real turn redraws them.
- */
-export const HERO_SLICES = `
-vec2 heroSlices(vec3 p, vec3 eye) {
-  float q = floor(atan(eye.x, eye.z) / (TAU / 8.0) + 0.5) * (TAU / 8.0);
-  float h = floor(atan(eye.y, length(eye.xz)) / 0.4 + 0.5) * 0.4;
-  vec3 right = vec3(cos(q), 0.0, -sin(q)), flatEye = vec3(sin(q), 0.0, cos(q));
-  vec3 to = flatEye * cos(h) + vec3(0.0, sin(h), 0.0), up = vec3(0.0, cos(h), 0.0) - flatEye * sin(h);
-  return vec2(dot(p, -0.80 * right + 0.50 * up + 0.33 * to), dot(p, 0.53 * right + 0.85 * up));
-}
-`;
-
-/** Fragment GLSL after `<common> <pencil>`: the hero's strokes, on its body and on the gear it wears. */
-export const HERO_STROKES = `
-// The strokes' level of detail: the pitch on screen stays between STROKE_PX and twice that, whichever way the surface
-// turns. g: metres of the stroke coordinate a pixel.
-const float STROKE_PX = 2.8;
-vec2 strokeLod(float g) {
-  float l = max(log2(max(g * STROKE_PX * uPencil.w, 1e-6) / (PITCH0 * 0.25)), 0.0);
-  return vec2(floor(l), fract(l));
-}
-
-// How hard each line is pressed, and where along it.
-float linePress(float id, float y, float lo, float hi) {
-  return mix(lo, hi, 0.35 * hash11(id * 0.0137 + 3.1) + 0.65 * vnoise(vec2(y * 13.0 + 40.0 * hash11(id * 0.031), id * 0.37)));
-}
-
-// A colour laid with the side of the pencil: how much of the paper it takes. Every line at the fine end of a level of detail,
-// every other one at the coarse end; between them the two waves cross-fade, so a gap never opens wider than its neighbours.
-float heroLay(vec2 st, vec2 lod, float cover, float g, float soft) {
-  if (cover < 0.015) return 0.0;
-  float pitch = PITCH0 * 0.25 * exp2(lod.x), w = smoothstep(0.0, 1.0, lod.y);
-  float a = (st.x + (vnoise(st * 3.1) - 0.5) * 0.014 + (vnoise(st * 11.0) - 0.5) * 0.35 * pitch) / pitch;
-  float i = floor(a + 0.5), e = 2.0 * floor(a * 0.5 + 0.5), k = exp2(lod.x);
-  float fine = (0.5 + 0.5 * cos(TAU * a)) * linePress(i * k, st.y, 0.2, 1.3);
-  float wide = (0.5 + 0.5 * cos(0.5 * TAU * a)) * linePress(e * k, st.y, 0.3, 1.35);
-  // The paper's tooth takes the colour in grains.
-  float tooth = 0.6 * vnoise(st * vec2(1.0, 0.6) / pitch * 2.6) + 0.4 * vnoise(st / pitch * 5.3 + 7.7);
-  float line = mix(fine, wide, w) + (tooth - 0.5) * 1.1;
-  return cover * mix(mix(0.52, 0.84, soft), 1.0, smoothstep(-0.15, 0.6, line));
-}
-
-// Clean hatching: lines across x (metres), along y, how much of the paper they take (dark, 0 to 1).
-float heroHatch(vec2 st, vec2 lod, float dark, float g) {
-  if (dark < 0.02) return 0.0;
-  // A little across the lay's own lines, as a hand turns for the second layer.
-  st = vec2(st.x * 0.94 + st.y * 0.34, st.y * 0.94 - st.x * 0.34);
-  float pitch = PITCH0 * 0.25 * exp2(lod.x);
-  float a = (st.x + (vnoise(st * 2.6) - 0.5) * 0.012) / pitch;
-  float even = 2.0 * floor(a * 0.5 + 0.5), dE = abs(a - even), w = smoothstep(0.0, 1.0, lod.y), k = exp2(lod.x);
-  float h = 0.5 * dark, px = max(g / pitch, 0.1);
-  float e = smoothstep(px, -px, dE - h * mix(1.0, 2.0, w) * linePress(even * k, st.y, 0.6, 1.2));
-  float o = smoothstep(px, -px, 1.0 - dE - h * (1.0 - w) * linePress((2.0 * floor(a * 0.5) + 1.0) * k, st.y, 0.6, 1.2)) * (1.0 - w * w);
-  return max(e, o);
-}
-`;
-
-/** Fragment GLSL: `heroSurf`, `heroHatch`, `strokeLod`. After `<common> <frame> <pencil>` and the skeleton. */
+/** Fragment GLSL: `heroSurf`. After `<common> <frame> <pencil>` and the skeleton. */
 export function heroSurface(m: HeroModel): string {
   const [ex, ey, ew, eh] = m.info.eye.map((v) => v.toFixed(4));
   return `
@@ -86,7 +20,6 @@ const vec2 CLOAK_BAND = vec2(0.315, 0.034);
 float cloakCut() { return floor((eSpare + 0.5) / 131072.0); }
 const vec4 EYE = vec4(${ex}, ${ey}, ${ew}, ${eh});
 
-${HERO_STROKES}
 // ---- the face: drawn on the skin, over the shading ----
 vec4 gDecal;
 float gPx;

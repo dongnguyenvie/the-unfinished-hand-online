@@ -21,6 +21,7 @@
 // FigureBatch).
 import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
+import '../strokes.js';
 import { ARCHETYPES, BOSS_PENCIL, ELITE_PENCIL, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
@@ -95,6 +96,10 @@ flat out float vLod;
 
 #include <common>
 #include <frame>
+#ifdef FORM_STROKES
+#include <slices>
+out vec2 vStroke;
+#endif
 
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
@@ -138,6 +143,11 @@ void main() {
   vFig = p;
   vec3 nOut = uMode > 1.5 ? oFig : nFig;
   vNormal = vec3(back * nOut.xz, nOut.y).xzy;
+#ifdef FORM_STROKES
+  // The strokes are cut from the figure at rest, so they stay on it as it moves (strokes.js).
+  vec3 toEye = uCamPos - iPosScale.xyz - vec3(0.0, ${boundY.toFixed(2)} * scale, 0.0);
+  vStroke = formSlices(aPos, vec3(mat2(c, -s, s, c) * toEye.xz, toEye.y).xzy);
+#endif
   vMatW = vec4(equal(ivec4(slot), ivec4(0, 1, 2, 3)));
   vMats = PART_MATS[part];
   // The sprite cache's level of detail (sprite-cache.ts measure): the figure's bound across on the target, in px.
@@ -170,6 +180,10 @@ uniform float uPixel;
 #include <frame>
 #include <pencil>
 #include <lighting>
+#ifdef FORM_STROKES
+#include <strokes>
+in vec2 vStroke;
+#endif
 ${DIRECT_FS}
 ${FIG_GLSL}
 ${FIG_FS}
@@ -181,6 +195,9 @@ ${rig.fragmentGlsl}
 
 void main() {
   vec2 hullC = hullFacing(vWorld, vNormal);
+#ifdef FORM_STROKES
+  float strokeG = length(vec2(dFdx(vStroke.x), dFdy(vStroke.x)));
+#endif
   // Nothing past the figure's own rectangle (its cell).
   if (any(lessThan(gl_FragCoord.xy, fRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, fRect.zw))) discard;
   // Nor past the sphere the raymarched figure marches in (entities.js: 1.1 boundR round the bound's centre), which
@@ -221,13 +238,16 @@ void main() {
   vec3 pig = mix(s.albedo, nightPencil(s.albedo), uNight * (1.0 - max(pool, s.glow)) * 0.8);
   float cover = s.cover * (1.0 - 0.9 * lift);
   shade *= (1.0 - lift) * (1.0 - 0.5 * pool);
+  // Plain paper, as a sprite cell (bodyOut puts a live figure's grain back).
+  vec3 page = PAPER;
+#ifdef FORM_STROKES
+  vec3 col = formColour(page, pig, cover, shade, s.soft, s.solid, vStroke, strokeG, uPixel * dist / scale);
+#else
   float sheet = max(dot(fPosScale.xyz - uCamPos, uCamFwd), 0.5);
   vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - fPosScale.xyz;
   vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
   vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(eLook.x * 7.3, eLook.x * 3.1) + boil;
   vec2 lod = pencilLod(sheet);
-  // Plain paper, as a sprite cell (bodyOut puts a live figure's grain back).
-  vec3 page = PAPER;
   float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, eLook.x), step(0.02, cover), s.solid);
   vec3 col = layOn(page, pig, m1);
   // A small figure (vLod < 0.25) has only the hard shade lay of the two, as the raymarched one.
@@ -235,6 +255,7 @@ void main() {
   if (vLod >= 0.25) m2 = mix(m2, pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, eLook.x + 5.0), 0.5);
   m2 *= 1.0 - s.solid;
   col = shadeOn(col, shadowPencil(pig), m2);
+#endif
   if (rank > 0.5) {
     float rim = 1.0 - smoothstep(0.25, boss ? 0.65 : 0.5, abs(dot(N, rdW)));
     col = mix(col, rankPencil, rim * (boss ? 0.7 : 0.5));

@@ -56,6 +56,8 @@ export class Renderer {
     this.canvas = canvas;
     const { gl } = createContext(canvas);
     this.gl = gl;
+    // brushwild-online: which pencil strokes the programs of this context are made with (gl.js Program, ../../strokes.js).
+    gl.formStrokes = !opts.classicStrokes;
     this.worldTex = new WorldTextures(gl, world);
     this.minimap = new Minimap(this.worldTex);
     // brushwild-online: the world is meshes (issue 338), where the reference raymarched it in one pass: the ground with the
@@ -70,7 +72,8 @@ export class Renderer {
     this.onlyLow = false;
     this.onDrop = null;
     this.broken = null;
-    this.noise = null;
+    // The low pencil's noise, which the figures' strokes read in every quality (../../strokes.js).
+    this.noise = noiseTexture(gl);
     this.quality = 'high';
     this.graphics = 'auto';
     /** The canvas and entity pixel ratio cap and the fx density, set by setGraphics() and autoLevels(). */
@@ -553,7 +556,6 @@ export class Renderer {
 
   /** brushwild-online (issue 338): true once the world's programs are linked in a form; asks for those not made yet. */
   linkWorld(low) {
-    if (low && !this.noise) this.noise = noiseTexture(this.gl);
     const a = this.terrain.ready(low), b = this.props.program(low).poll(), c = this.post.start(low);
     return a && b && c;
   }
@@ -818,7 +820,7 @@ export class Renderer {
     p.set('uLightPos', f.lightPos).set('uLightCol', f.lightCol).set('uLightCount', f.lightCount);
     p.set('uPencil', this.pencil).set('uPaperAnchor', this.paperAnchor);
     p.set('uPaperRight', u.paperRight).set('uPaperUp', u.paperUp).set('uPaperFwd', u.paperFwd);
-    if (this.low) p.tex('uNoise', this.noise);
+    p.tex('uNoise', this.noise);
     p.set('uPaperRightB', u.paperRightB).set('uPaperUpB', u.paperUpB).set('uPaperFwdB', u.paperFwdB).set('uPaperMix', u.paperMix);
   }
 

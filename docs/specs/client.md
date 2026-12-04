@@ -2156,6 +2156,12 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   chosen style's file is fetched at the title; a page without `hero.bin` yet leaves avatars out for at most 2 s (10 s on the title) and then
   draws the classic ones, and does for good when the file fails. Title, creation preview and zone draw the same hero.
 
+- **Pencil strokes.** Every figure, worn or dropped item and pet, and what the world lays hard (walls, stones, trunks), is
+  drawn with the strokes of `pencil/strokes.js`, which follow the figure; the ground, the trees' crowns and the sky with the
+  reference's `pencilLay`. "Hero style" Classic gives everything `pencilLay`, from the next load
+  (`PencilViewOptions.classicStrokes`): a page compiles one set. Where the setting is hidden the new strokes are on, unless
+  the link has `?hero=old`.
+
 - **Monster rank (issue 246).** A common monster is drawn as before. An elite or a boss (`PencilEntity.rank` 1 or 2,
   monsters only) gets its own pencil, gold ochre or madder crimson (`ELITE_PENCIL`, `BOSS_PENCIL`): on its ink lines,
   as a rim where its surface turns from the eye (light on an elite), and, for a boss, a heavier outline. The rank rides

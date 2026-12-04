@@ -17,6 +17,7 @@
 // A frame allocates nothing: the instances go into an array that only grows, and up as uniforms (direct.ts FigureBatch).
 import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
+import '../strokes.js';
 import { ARCHETYPES, BOSS_PENCIL, ELITE_PENCIL, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
 import { VERTEX_FLOATS } from '../gear/mesh';
@@ -41,6 +42,9 @@ import { rigSource, type Rig } from './rig';
 
 /** How far a seam vertex sits behind its neighbour's surface, in figure units (its depth only). */
 const SEAM_BIAS = 0.004;
+
+/** The reach of a vertex's place at rest (the strokes' attribute, shorts) to each side, in figure units. */
+const REST_RANGE = 8;
 
 const vec3Of = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
@@ -76,6 +80,7 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aOut;
 layout(location = 3) in vec3 aInfo;
+layout(location = 4) in vec3 aRest;
 uniform mat4 uViewProj;
 uniform vec4 uView;
 uniform float uPixel, uFar;
@@ -89,6 +94,10 @@ flat out float vMat, vLod;
 
 #include <common>
 #include <frame>
+#ifdef FORM_STROKES
+#include <slices>
+out vec2 vStroke;
+#endif
 
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
@@ -134,6 +143,11 @@ void main() {
   vFig = p;
   vec3 nOut = uMode > 1.5 ? oFig : nFig;
   vNormal = vec3(back * nOut.xz, nOut.y).xzy;
+#ifdef FORM_STROKES
+  // The strokes are cut from the figure at rest, so they stay on it as it moves (strokes.js).
+  vec3 toEye = uCamPos - iPosScale.xyz - vec3(0.0, uBound.x * scale, 0.0);
+  vStroke = formSlices(aRest * ${REST_RANGE.toFixed(1)}, vec3(mat2(c, -s, s, c) * toEye.xz, toEye.y).xzy);
+#endif
   vMat = aInfo.x;
   // The sprite cache's level of detail (sprite-cache.ts measure): the figure's bound across on the target, in px.
   float bR = uBound.y * scale * 1.1;
@@ -160,6 +174,10 @@ uniform vec2 uBound;
 #include <frame>
 #include <pencil>
 #include <lighting>
+#ifdef FORM_STROKES
+#include <strokes>
+in vec2 vStroke;
+#endif
 ${DIRECT_FS}
 ${FIG_GLSL}
 ${FIG_FS}
@@ -171,6 +189,9 @@ ${fsBody}
 
 void main() {
   vec2 hullC = hullFacing(vWorld, vNormal);
+#ifdef FORM_STROKES
+  float strokeG = length(vec2(dFdx(vStroke.x), dFdy(vStroke.x)));
+#endif
   // Nothing past the figure's rectangle (its cell), nor past the sphere the raymarched figure marches in
   // (figure-pass.ts).
   if (any(lessThan(gl_FragCoord.xy, fRect.xy)) || any(greaterThanEqual(gl_FragCoord.xy, fRect.zw))) discard;
@@ -208,19 +229,23 @@ void main() {
   vec3 pig = mix(s.albedo, nightPencil(s.albedo), uNight * (1.0 - max(pool, s.glow)) * 0.8);
   float cover = s.cover * (1.0 - 0.9 * lift);
   shade *= (1.0 - lift) * (1.0 - 0.5 * pool);
+  // Plain paper, as a sprite cell (bodyOut puts a live figure's grain back).
+  vec3 page = PAPER;
+#ifdef FORM_STROKES
+  vec3 col = formColour(page, pig, cover, shade, s.soft, s.solid, vStroke, strokeG, uPixel * dist / scale);
+#else
   float sheet = max(dot(fPosScale.xyz - uCamPos, uCamFwd), 0.5);
   vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - fPosScale.xyz;
   vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
   vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(eLook.x * 7.3, eLook.x * 3.1) + boil;
   vec2 lod = pencilLod(sheet);
-  // Plain paper, as a sprite cell (bodyOut puts a live figure's grain back).
-  vec3 page = PAPER;
   float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, eLook.x), step(0.02, cover), s.solid);
   vec3 col = layOn(page, pig, m1);
   float m2 = pencilLay(uv, lod, shade * 0.8, 0.0, SLANT - 0.105, eLook.x + 5.0);
   if (vLod >= 0.25) m2 = mix(m2, pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, eLook.x + 5.0), 0.5);
   m2 *= 1.0 - s.solid;
   col = shadeOn(col, shadowPencil(pig), m2);
+#endif
   // The rank's rim: a lay of its pencil where the surface turns from the eye (strong on a boss, light on an elite).
   if (rank > 0.5) {
     float rim = 1.0 - smoothstep(0.25, boss ? 0.65 : 0.5, abs(dot(N, rdW)));
@@ -240,6 +265,9 @@ type ApplyFrame = (program: Program) => void;
 interface PartMesh {
   name: string;
   lod: number;
+  /** The part's frame at rest (model.ts). */
+  origin: Float32Array;
+  basis: Float32Array;
   vertices: Float32Array;
   indices: ArrayLike<number>;
 }
@@ -280,7 +308,7 @@ export function uniformMaterials(part: BakedPart): PartMesh {
   const vertices = new Float32Array(src.length + extra.length);
   vertices.set(src);
   vertices.set(extra, src.length);
-  return { name: part.name, lod: part.lod, vertices, indices };
+  return { name: part.name, lod: part.lod, origin: part.origin, basis: part.basis, vertices, indices };
 }
 
 /** Whether a figure is drawn by a pass of `rig`: its archetype, the drop's kind, no guard or burrow state. */
@@ -427,6 +455,21 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     for (let i = 0; i < 4; i++) {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, 3, gl.FLOAT, false, VERTEX_FLOATS * 4, i * 12);
+    }
+    if ((gl as { formStrokes?: boolean }).formStrokes) {
+      const rest = new Int16Array(vertexCount * 4);
+      let r = 0;
+      for (const parts of levels)
+        for (const { origin: o, basis: b, vertices: from } of parts)
+          for (let i = 0; i < from.length; i += VERTEX_FLOATS, r += 4)
+            for (let k = 0; k < 3; k++)
+              rest[r + k] = Math.round(
+                ((o[k]! + b[k]! * from[i]! + b[3 + k]! * from[i + 1]! + b[6 + k]! * from[i + 2]!) / REST_RANGE) * 32767,
+              );
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, rest, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(4);
+      gl.vertexAttribPointer(4, 3, gl.SHORT, true, 8, 0);
     }
     this.elements = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.elements);

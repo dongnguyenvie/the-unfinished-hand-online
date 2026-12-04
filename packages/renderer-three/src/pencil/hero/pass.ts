@@ -12,6 +12,7 @@
 // A frame allocates nothing.
 import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
+import '../strokes.js';
 import { ARCHETYPES } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
 import {
@@ -31,7 +32,7 @@ import { heroParts } from './looks';
 import { HERO_VERTEX_BYTES, type HeroModel } from './model';
 import { heroGear } from './gear';
 import { heroSkeleton } from './pose';
-import { HERO_LINE, HERO_SLICES, heroSurface } from './surface';
+import { HERO_LINE, heroSurface } from './surface';
 
 type ApplyFrame = (program: Program) => void;
 
@@ -59,7 +60,7 @@ flat out int vMat;
 vec4 ePose, eLook;
 float eExtra, eSpare;
 ${heroSkeleton(m)}
-${HERO_SLICES}
+#include <slices>
 invariant gl_Position;
 
 void main() {
@@ -86,7 +87,7 @@ void main() {
   vec3 nOut = uMode > 1.5 ? o : n;
   vNormal = vec3(back * nOut.xz, nOut.y).xzy;
   vec3 toEye = uCamPos - iPosScale.xyz - vec3(0.0, 0.8 * scale, 0.0);
-  vec2 st = aNormal.w > 0.5 ? aStroke * 4.0 : heroSlices(rest, vec3(mat2(c, -s, s, c) * toEye.xz, toEye.y).xzy);
+  vec2 st = aNormal.w > 0.5 ? aStroke * 4.0 : formSlices(rest, vec3(mat2(c, -s, s, c) * toEye.xz, toEye.y).xzy);
   vStroke = vec4(st, aWeights.w, push);
   vMat = int(aBones.w);
   gl_Position = uViewProj * vec4(world, 1.0);
@@ -114,6 +115,7 @@ uniform float uPixel, uMode, uCell;
 #include <frame>
 #include <pencil>
 #include <lighting>
+#include <strokes>
 ${FIG_GLSL}
 ${FIG_FS}
 
@@ -175,13 +177,13 @@ void main() {
   // Where a surface lies flat to the strokes' slices (their gradient on it goes to nothing) there is tone only.
   float flatly = smoothstep(0.55, 0.25, g / px);
   g = clamp(g, 0.45 * px, 6.0 * px);
-  vec2 lod = strokeLod(g);
+  vec2 lod = strokeLod(g), hand = strokeHand(vStroke.xy);
   // A small figure is mostly tone: the strokes are its texture, not a pattern over it.
   float soft = max(max(calm, flatly), 0.92 * smoothstep(0.005, 0.013, px));
-  vec3 col = layOn(PAPER, pig, heroLay(vStroke.xy, lod, cover, g, soft));
+  vec3 col = layOn(PAPER, pig, formLay(vStroke.xy, lod, hand, cover, soft));
   vec3 dark = vMat == 0 ? mix(mix(P_APRICOT, P_ROSE, 0.4), nightPencil(P_ROSE), uNight * 0.6) : shadowPencil(pig);
   col = shadeOn(col, dark, shade * mix(0.42, 0.6, soft));
-  float hatch = heroHatch(vStroke.xy, lod, smoothstep(0.15, 0.9, shade) * 0.7, g) * (1.0 - soft) * (1.0 - s.solid);
+  float hatch = formHatch(vStroke.xy, lod, hand, smoothstep(0.15, 0.9, shade) * 0.7, g) * (1.0 - soft) * (1.0 - s.solid);
   col = shadeOn(col, dark, hatch * 0.6);
   float decal = 1.0 - 0.8 * eLook.y;
   col = col * (1.0 - gDecal.a * decal) + gDecal.rgb * decal;

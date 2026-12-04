@@ -14,6 +14,42 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The new strokes against the old (2026-12-05)
+
+A rough comparison on purpose: one shader pass, about a minute a run, no interleaved frames of the game. The same figures,
+models, camera and size in one page, only the stroke functions swapped, each variant in turn and back, 10 goes; ms of the
+figures' pass alone, every figure drawn (no sprite cache), to the end of a `readPixels`. 1600 × 900, Graphics Low, headed
+Chrome. **Mac:** Mac mini M4, Metal. **Windows:** geekom, Radeon 780M, ANGLE D3D11. Median, and against the old in the same go.
+
+| variant | Mac: 32 townsfolk | Mac: 32 monsters | Mac: boss close | Win: 32 townsfolk | Win: 32 monsters | Win: boss close |
+| --- | --: | --: | --: | --: | --: | --: |
+| old (`pencilLay`) | 2.52 | 1.75 | 1.74 | 1.98 | 0.92 | 0.68 |
+| old, the neighbouring strokes asked too | 3.02 (+17 %) | 2.06 (+19 %) | 1.83 (+9 %) | 2.03 (+3 %) | 1.10 (+22 %) | 0.74 (+10 %) |
+| old, the soft lay only | 1.68 (−33 %) | 0.95 (−36 %) | 1.19 (−24 %) | 1.82 (0 %) | 0.88 (−3 %) | 0.66 (−2 %) |
+| the hero's of #464 (9 noises) | 1.60 (−38 %) | 0.89 (−49 %) | 0.93 (−45 %) | 1.75 (−16 %) | 0.63 (−29 %) | 0.48 (−30 %) |
+| the same, noise from a texture | 1.22 (−50 %) | 0.68 (−60 %) | 0.71 (−56 %) | 1.33 (−33 %) | 0.54 (−40 %) | 0.40 (−41 %) |
+| the hero's, 6 noises | 1.42 (−42 %) | 0.77 (−51 %) | 0.82 (−51 %) | 1.62 (−29 %) | 0.60 (−35 %) | 0.45 (−34 %) |
+| lay and hatch share 3 noises | 1.35 (−45 %) | 0.67 (−61 %) | 0.80 (−54 %) | 1.53 (−34 %) | 0.55 (−41 %) | 0.41 (−40 %) |
+| **the same, from a texture (chosen)** | **1.20 (−51 %)** | **0.61 (−60 %)** | **0.64 (−60 %)** | **1.53 (−30 %)** | **0.52 (−44 %)** | **0.37 (−45 %)** |
+
+The townsfolk on Windows are noisy (one variant's goes lie between 1.1 and 3.6 ms), so their order there says little. The
+variants are in commit `520cd65a` (`pnpm strokes:bench --variants=1`).
+
+What was built, old against new (`pnpm strokes:bench --graphics=low --rounds=4 --ms=80`; the world 6 rounds on the Mac and 8 on Windows):
+
+| what | Mac | Windows |
+| --- | --: | --: |
+| townsfolk / in worn gear / monsters / boss, meshes, figures' pass | −57 / −41 / −60 / −59 % | −38 / −27 / −39 / −46 % |
+| the same, a whole frame with the sprite cache, as in play | −5 / −5 / −1 / −19 % | +5 / −2 / +2 / −12 % |
+| raymarched townsfolk / monsters, figures' pass (hashed noise) | −34 to −40 / −24 to −26 % | −4 / −2 % |
+| the world's final pass: town / forest / field | −5 / −2 / −3 % | 0 / −2 / +1 % |
+
+- **In play the gain is small**, because the sprite cache redraws few figures a frame: a boss close up gains, a crowd is level
+  within the noise (about ±5 % on Windows in this short run).
+- **Raymarched figures read the noise from hashes:** with the texture the Mac's gain fell from about a quarter to 2 to 4 %.
+- **Not measured:** an iPhone or any phone, the cold load, `perf:bench`. The number of programs is the same by design: the
+  strokes are a define, and a page has one set.
+
 ## The modelled heroes (2026-12-04)
 
 `pnpm hero:sheet cost` and `pnpm bake:hero`; Mac mini M4, 16 GB, headless Chrome on Metal, 1280 × 720, Graphics High, the default

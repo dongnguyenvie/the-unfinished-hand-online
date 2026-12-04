@@ -67,6 +67,10 @@ Added since the port (not in the reference): worn and dropped items (`pencil/gea
 `archetypes/humanoid.js` (a geared figure puts away its kit) and `passes/entities.js` (one line calls the gear pass).
 The gear pass repeats the shading of `entities.js`, so a change to one belongs in both.
 
+The pencil strokes are not the reference's: `pencil/strokes.js` ([decisions.md](../decisions.md) "The new strokes are on
+every figure"), by marked edits under `FORM_STROKES` in `passes/entities.js` and `passes/post.js`. `glsl/pencil.js` is as it
+was and draws the ground, and everything in the Classic style.
+
 The players' heroes are not the reference's figure either: a modelled mesh with strokes of its own (`pencil/hero`,
 [decisions.md](../decisions.md) "The heroes are modelled"). Townsfolk, and heroes in the Classic style, are the reference's.
 
