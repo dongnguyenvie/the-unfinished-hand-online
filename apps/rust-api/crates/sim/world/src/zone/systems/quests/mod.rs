@@ -160,6 +160,10 @@ pub mod quest_code {
     /// A step of the ink flood here: `other` a [`super::super::flood::step`], with its `a` and
     /// `b`.
     pub const INK: u32 = 29;
+    /// Daily golden hour (`actor` NONE; `other` a [`super::super::golden_hour::step`]):
+    /// `WARN` (`b` minutes left), `STARTED` (`b` seconds left), `ENDED`, `BOSS` (`a` event id,
+    /// `b` zone id). Every room says it (§14.12).
+    pub const GOLDEN_HOUR: u32 = 30;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).

@@ -85,6 +85,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     nemesis(&mut cx);
     scrapers(&mut cx);
     ink_flood(&mut cx);
+    golden_hour(&mut cx);
     player_riders(&mut cx);
     branch_mechanics(&mut cx);
     tethers(&mut cx);
@@ -2481,6 +2482,68 @@ fn ink_flood(cx: &mut Ctx) {
     }
 }
 
+/// Daily golden hour (mmo.md §14.12): daily schedule, duration, XP multiplier and world-boss
+/// appearances inside the hour in open normal-PK zones reachable from level 10.
+fn golden_hour(cx: &mut Ctx) {
+    let db = cx.db;
+    let r = &db.golden_hour;
+    if r.duration_s == 0 && r.bosses.is_empty() {
+        return;
+    }
+    let mut bad = |what: &str| cx.errs.push(format!("content/golden_hour.json: {what}"));
+    let start_min = match r.schedule {
+        Schedule::Daily { at } if at < 1440 => Some(u32::from(at)),
+        _ => {
+            bad("`schedule` must be `daily` with `at` in 0..1440");
+            None
+        }
+    };
+    if !(60..86_400).contains(&r.duration_s) {
+        bad("`duration_s` must be between 60 and 86399");
+    }
+    if !(1..=60).contains(&r.warn_min) {
+        bad("`warn_min` must be between 1 and 60");
+    }
+    if !r.xp_mul.is_finite() || !(r.xp_mul > 1.0 && r.xp_mul <= 5.0) {
+        bad("`xp_mul` must be finite and in (1.0, 5.0]");
+    }
+    let dur_min = r.duration_s / 60;
+    let mut seen = Vec::new();
+    for b in &r.bosses {
+        let Some(ev) = db.events.get(b.event.index()) else {
+            bad("a boss `event` does not exist");
+            continue;
+        };
+        if ev.instance.is_some() {
+            bad("a boss `event` must be in an open zone, not an instance");
+        }
+        let zone_ok = db
+            .zones
+            .get(ev.zone.index())
+            .is_some_and(|z| z.pvp == PvpPolicy::Normal && z.min_level <= 10);
+        let pvp_ok = ev.pvp.is_none_or(|p| p == PvpPolicy::Normal);
+        if !zone_ok || !pvp_ok {
+            bad("a boss `event` must be in a normal-PK zone reachable from level 10");
+        }
+        match b.schedule {
+            Schedule::Daily { at } if at < 1440 => {
+                if let Some(s) = start_min {
+                    let offset = (u32::from(at) + 1440 - s) % 1440;
+                    if offset >= dur_min {
+                        bad("a boss `schedule` must fall inside the golden hour window");
+                    }
+                }
+                let key = (b.event.0, at);
+                if seen.contains(&key) {
+                    bad("duplicate boss schedule for the same event and minute");
+                }
+                seen.push(key);
+            }
+            _ => bad("a boss `schedule` must be `daily` with `at` in 0..1440"),
+        }
+    }
+}
+
 /// World tiers, key affixes, bosses and keyed-dungeon rosters (mmo.md §14).
 fn endgame(cx: &mut Ctx) {
     let db = cx.db;
@@ -3374,5 +3437,108 @@ fn seasons(cx: &mut Ctx) {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod golden_hour_tests {
+    use std::path::Path;
+
+    use rb_sim_content::events::{GoldenHourBoss, Schedule};
+    use rb_sim_content::ids::EventId;
+
+    use crate::{load, validate};
+
+    fn load_content() -> load::Loaded {
+        let root = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content"
+        ));
+        load::load(root).expect("shipped content loads")
+    }
+
+    fn gh_errors(loaded: &load::Loaded) -> Vec<String> {
+        validate::validate(loaded)
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|e| e.starts_with("content/golden_hour.json:"))
+            .collect()
+    }
+
+    #[test]
+    fn golden_hour_validation_accepts_shipped_and_refuses_bad_rows() {
+        let base = load_content();
+        assert!(
+            gh_errors(&base).is_empty(),
+            "shipped golden_hour.json must be valid: {:?}",
+            gh_errors(&base)
+        );
+
+        // Bad multiplier (<= 1.0 or > 5.0 or NaN)
+        for bad_mul in [0.0, 1.0, -1.5, 6.0, f32::NAN] {
+            let mut l = load_content();
+            l.db.golden_hour.xp_mul = bad_mul;
+            assert!(
+                !gh_errors(&l).is_empty(),
+                "expected xp_mul={bad_mul} to be refused"
+            );
+        }
+
+        // Bad duration (< 60 or >= 86400)
+        for bad_dur in [30, 86_400] {
+            let mut l = load_content();
+            l.db.golden_hour.duration_s = bad_dur;
+            assert!(
+                !gh_errors(&l).is_empty(),
+                "expected duration_s={bad_dur} to be refused"
+            );
+        }
+
+        // Bad schedule (at >= 1440 or non-Daily)
+        let mut l = load_content();
+        l.db.golden_hour.schedule = Schedule::Daily { at: 1440 };
+        assert!(!gh_errors(&l).is_empty(), "at=1440 must be refused");
+
+        let mut l = load_content();
+        l.db.golden_hour.schedule = Schedule::Every {
+            minutes: 60,
+            offset: 0,
+        };
+        assert!(
+            !gh_errors(&l).is_empty(),
+            "non-daily schedule must be refused"
+        );
+
+        // Boss outside the golden hour window
+        let mut l = load_content();
+        l.db.golden_hour.bosses[0].schedule = Schedule::Daily { at: 900 };
+        assert!(
+            !gh_errors(&l).is_empty(),
+            "boss outside golden hour window must be refused"
+        );
+
+        // Duplicate boss minute
+        let mut l = load_content();
+        l.db.golden_hour.bosses[1].schedule = l.db.golden_hour.bosses[0].schedule;
+        assert!(
+            !gh_errors(&l).is_empty(),
+            "duplicate boss schedule must be refused"
+        );
+
+        // Safe-PK event refused
+        let mut l = load_content();
+        let safe_ev =
+            l.db.events
+                .find("grandmother_blot_event")
+                .expect("grandmother_blot_event");
+        l.db.golden_hour.bosses = vec![GoldenHourBoss {
+            event: EventId(safe_ev as u16),
+            schedule: Schedule::Daily { at: 795 },
+        }];
+        assert!(
+            !gh_errors(&l).is_empty(),
+            "safe-PK boss event must be refused"
+        );
     }
 }

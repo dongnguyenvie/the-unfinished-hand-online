@@ -10,7 +10,7 @@ use rb_sim_content::quests::{Next, Objective, StageMode};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::discover::found;
-use crate::zone::systems::{flood, stakes, zones};
+use crate::zone::systems::{flood, golden_hour, stakes, zones};
 use crate::zone::world::{MAX_AVATARS, ZoneEventKind, ZoneWorld, event_flags};
 
 use super::log::{AvatarBits, OBJECTIVES, QuestSlot};
@@ -271,6 +271,26 @@ pub(crate) fn start(w: &mut ZoneWorld, e: EventId) -> bool {
         return false;
     };
     if w.quests.runs[r].running {
+        return false;
+    }
+    let Some(d) = def(w, r) else {
+        return false;
+    };
+    if is_overworld_portal(w, d) {
+        return false;
+    }
+    let now = now_ms(w);
+    begin(w, r, d, now);
+    true
+}
+
+/// Starts event `e` for scheduled `minute` if it is one of this zone's, not running, and has not
+/// already started on `minute`.
+pub(crate) fn start_scheduled(w: &mut ZoneWorld, e: EventId, minute: u64) -> bool {
+    let Some(r) = w.quests.runs.iter().position(|r| r.event == e.0) else {
+        return false;
+    };
+    if w.quests.runs[r].running || w.quests.runs[r].last_start == minute {
         return false;
     }
     let Some(d) = def(w, r) else {
@@ -734,6 +754,7 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
     w.quests.hour = hour;
     let in_event_instance = w.quests.event_instance.is_some();
     flood::schedule(w, now, new_minute);
+    golden_hour::schedule(w, now, new_minute);
     for r in 0..w.quests.runs.len() {
         let Some(d) = def(w, r) else {
             continue;
@@ -756,11 +777,15 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
                 && matches!(d.schedule, Schedule::WorldHour { to, .. } if new_hour && hour == to);
             if late || hour_over {
                 end(w, r, false);
+                if !new_minute || in_event_instance {
+                    continue;
+                }
             } else {
                 second(w, r, d);
+                continue;
             }
-            continue;
         }
+        let run = w.quests.runs[r];
         if in_event_instance {
             // Its one run, at the scheduled minute; a room built after it is over stays idle.
             let opens_ms = u64::from(run.opens_min) * 60_000;

@@ -7,6 +7,7 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { ATTR_KEYS, SHEET, type Economy } from './economy';
 import { Btn } from './economy-ui';
+import { GOLDEN_HOUR_XP_MUL, type GoldenHour } from './golden-hour';
 import { Panel } from './pencil-panel';
 import { SageWay } from './sage-ui';
 import { text } from './story-text';
@@ -81,7 +82,7 @@ function Meditate({ e }: { e: Economy }) {
   );
 }
 
-export function CharacterSheetPanel({ e, c }: { e: Economy; c: ContentText }) {
+export function CharacterSheetPanel({ e, c, golden }: { e: Economy; c: ContentText; golden?: GoldenHour }) {
   const s = e.sheet.value;
   const n = (i: number): number => s[i] ?? 0;
   const points = e.points.value;
@@ -155,6 +156,7 @@ export function CharacterSheetPanel({ e, c }: { e: Economy; c: ContentText }) {
         <Line k="sheet.goldFound" v={`+${pct(n(SHEET.goldFind) - 1)}`} />
         <Line k="sheet.finds" v={`+${pct(n(SHEET.magicFind) - 1)}`} />
         <Line k="sheet.experience" v={`+${pct(n(SHEET.xpMul) - 1)}`} />
+        {golden?.active.value && <Line k="golden.sheet" v={`×${GOLDEN_HOUR_XP_MUL}`} />}
       </div>
       <Loadouts e={e} c={c} />
       <Meditate e={e} />

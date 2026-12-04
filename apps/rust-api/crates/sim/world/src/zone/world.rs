@@ -33,9 +33,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, companion, crafting, discover, flood, loot, mail, market, mounts,
-    movement, nemesis, news, pets, progression, pvp, respawn, rift, scrapers, spawner, specials,
-    spots, stakes, status, trade, typing, vendors, zones,
+    ai, allies, arena, combat, companion, crafting, discover, flood, golden_hour, loot, mail,
+    market, mounts, movement, nemesis, news, pets, progression, pvp, respawn, rift, scrapers,
+    spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -907,6 +907,7 @@ pub struct ZoneWorld {
     /// Nemeses hunting their owners (§14.10).
     pub(crate) nemesis: nemesis::NemesisState,
     pub(crate) flood: flood::FloodState,
+    pub(crate) golden_hour: golden_hour::GoldenHourState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
@@ -1044,6 +1045,7 @@ impl ZoneWorld {
             rift: rift::RiftState::new(db, cfg.rift),
             nemesis: nemesis::NemesisState::new(na),
             flood: flood::FloodState::default(),
+            golden_hour: golden_hour::GoldenHourState::default(),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
@@ -2014,6 +2016,7 @@ impl ZoneWorld {
         rift::hash_state(&mut h, self);
         nemesis::hash_state(&mut h, self);
         flood::hash_state(&mut h, self);
+        golden_hour::hash_state(&mut h, self);
         scrapers::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()

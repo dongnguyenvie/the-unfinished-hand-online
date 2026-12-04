@@ -24,9 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Thirteen files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+- Fourteen files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
-  `rifts.json`, `nemesis.json`, `ink_flood.json`, `pvp.json`, `scraper_rules.json`.
+  `rifts.json`, `nemesis.json`, `ink_flood.json`, `golden_hour.json`, `pvp.json`, `scraper_rules.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -114,7 +114,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                                   |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`, `scraper_rules`                                                                                         |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`, `golden_hour`, `scraper_rules`                                                                          |
 
 A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`,
 `pets_gone`, `beside_beast` (within 4 m of the great beast) or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
@@ -744,6 +744,11 @@ gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_
   (metres between two chests), `legendary_chance` and `rare_chance` (the rest is magic). After a change to the zones,
   the spots or the chest rules, check that every zone still places all its chests:
   `cargo test --release -p rb_sim_world --test ink_flood -- --ignored`.
+- **Golden hour** (`golden_hour.json`, one object, mmo.md §14.12; content format 52): daily peak hour with boosted kill
+  XP and scheduled world-boss appearances. `schedule` (`{"daily": {at}}`, `at` in `0..1440` UTC minutes), `duration_s`
+  (60..86399; `0` with empty `bosses` turns it off), `warn_min` (1..60, minutes before start), `xp_mul` (in `(1.0, 5.0]`,
+  multiplies kill XP only), and `bosses` (`[{event, schedule}]`, each a `daily` schedule strictly inside the golden
+  hour window naming an open normal-PK event in a zone with `min_level <= 10`).
 
 ## Seasons
 

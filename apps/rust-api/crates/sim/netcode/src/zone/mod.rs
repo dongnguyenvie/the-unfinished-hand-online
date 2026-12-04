@@ -112,8 +112,9 @@ const _: () = assert!(
 /// running cast's byte and the switches block after it; the Tamer's drawing: event kind 53, no layout
 /// change; the Scrapers: `ActionOp::Hunt`, event kind 54 and `zflags::SCRAPER`, no layout change;
 /// event gate dwell: `DoorWait` flags 2 and 3, no layout change; every drawn piece's glow: an
-/// avatar's `EntityInfo` carries `GearUpgrades` after its gear words).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002b;
+/// avatar's `EntityInfo` carries `GearUpgrades` after its gear words; golden hour: `golden_hour_end`
+/// u32 at the end of the `ENDGAME` owner section and quest code 30).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002c;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -122,9 +123,9 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions with the story companion, the pursuit, the nemeses, the ink flood, the tally, the
-/// running cast, the switches and the openings fit (692 bytes).
-pub const OWNER_STATE_MAX: usize = 696;
+/// the companions with the story companion, the pursuit, the nemeses, the ink flood, the golden
+/// hour, the tally, the running cast, the switches and the openings fit (696 bytes).
+pub const OWNER_STATE_MAX: usize = 704;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
 

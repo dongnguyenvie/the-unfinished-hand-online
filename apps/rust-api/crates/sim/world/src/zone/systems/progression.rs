@@ -28,7 +28,7 @@ use crate::rpg::tree::{
 use crate::zone::state::NONE;
 use crate::zone::systems::pets::{PET_SLOTS, orders};
 use crate::zone::systems::vendors::{self, OP_PROGRESS, OpResult, VENDOR_RANGE};
-use crate::zone::systems::{combat, mounts, skills};
+use crate::zone::systems::{combat, golden_hour, mounts, quests, skills};
 use crate::zone::terrain::ZoneAreaKind;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 
@@ -420,16 +420,25 @@ fn refill(w: &mut ZoneWorld, a: usize) {
     l.resource = l.resource.max(if start_full { max_res } else { 0.0 });
 }
 
-/// Kill xp with the rested bonus (§13.1): doubled while the pool lasts, the extra drawn from it.
+/// Kill xp with golden hour and rested bonuses (§13.1, §14.12):
+/// golden hour multiplies base kill xp by `golden_hour.xp_mul`, and rested adds up to `n` drawn
+/// 1:1 from `rested_xp`. The two bonuses are additive on base kill xp (1.5× + 1.0× = 2.5× total
+/// rather than 3.0×), and golden hour does not drain the rested pool faster.
 pub(crate) fn grant_kill_xp(w: &mut ZoneWorld, a: usize, n: u32) {
     let sheet = &w.avatars.sheet[a];
     if xp_needed(w.db, sheet.level, sheet.mastery_level) == 0 {
         return;
     }
+    let mul = golden_hour::xp_mul_at(w.db, quests::now_ms(w));
+    let scaled = if mul > 1.0 {
+        (f64::from(n) * f64::from(mul)).round() as u64
+    } else {
+        u64::from(n)
+    };
     let pool = &mut w.progress.state[a].rested_xp;
     let bonus = u64::from(n).min(*pool);
     *pool -= bonus;
-    grant_xp(w, a, u64::from(n) + bonus, bonus);
+    grant_xp(w, a, scaled + bonus, bonus);
 }
 
 // ---------------------------------------------------------------------------------------------

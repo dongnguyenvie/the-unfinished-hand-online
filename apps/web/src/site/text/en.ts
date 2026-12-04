@@ -348,6 +348,7 @@ export const en = {
         title: 'Dailies, floods and notebooks',
         paras: [
           'The bounty board and the townsfolk have daily and weekly work. World events come round on a clock in the open world, such as a Spillover in Larkmeadow every few hours, the Inkwell rising there, or the Hanging in the Withy Fens on Sundays. A sign warns you before a world boss arrives.',
+          'Every evening from 13:00 to 14:00 UTC (20:00–21:00 Vietnam time) is Golden hour: every kill pays 1.5× XP at every level, and the Inkwell rises twice in Larkmeadow at 13:15 and 13:40 UTC.',
           'Timed ink floods also sweep across whole regions for 30 minutes with denser packs, ink drops and ink chests—spend your ink drops before the flood drains away. Along the way, elites and dungeon or rift chests drop torn pages from three lore notebooks (*Bram’s Daybook*, *Margins of a Copybook* and *The Tideline Almanac*); complete a notebook in your Journal to earn its title.',
         ],
         list: [],

@@ -1,0 +1,16 @@
+{
+  "schedule": { "daily": { "at": 780 } },
+  "duration_s": 3600,
+  "warn_min": 10,
+  "xp_mul": 1.5,
+  "bosses": [
+    {
+      "event": "the_inkwell",
+      "schedule": { "daily": { "at": 795 } }
+    },
+    {
+      "event": "the_inkwell",
+      "schedule": { "daily": { "at": 820 } }
+    }
+  ]
+}

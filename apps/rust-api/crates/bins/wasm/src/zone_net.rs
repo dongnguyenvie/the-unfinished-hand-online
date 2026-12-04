@@ -99,8 +99,9 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// << 16 | kinds << 24 | fading << 31]`, then the openings (§15.16): `[foes | loaded shot << 8]` and a
 /// word a foe, its wire id, then the resource switches (§15.14): `[hot casts | count << 8 | target
 /// << 16 | beat element << 24 | vent element << 28, the tick the count is lost, the tick the Freeze
-/// may fall again, vented points]`.
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_SWITCHES + 4;
+/// may fall again, vented points], then the golden hour end tick (0: none, §14.12).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_GOLDEN_HOUR + 1;
+const ZONE_OWNER_GOLDEN_HOUR: u32 = ZONE_OWNER_SWITCHES + 4;
 const ZONE_OWNER_SWITCHES: u32 = ZONE_OWNER_OPENINGS + 1 + OPENINGS_SEEN as u32;
 const ZONE_OWNER_OPENINGS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
 const ZONE_OWNER_TALLY: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
@@ -406,6 +407,7 @@ impl ZoneSim {
         w[1] = s.window_end;
         w[2] = s.ready_end;
         w[3] = u32::from(s.vent);
+        self.owner[ZONE_OWNER_GOLDEN_HOUR as usize] = o.endgame.golden_hour_end;
     }
 
     /// Copies the journal when one came, and the dialogue view when it moved.
