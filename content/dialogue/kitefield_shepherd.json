@@ -1,0 +1,140 @@
+[
+  {
+    "id": "kitefield_shepherd",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_04_kitefield_spill",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "closed_first_spill"
+            }
+          ]
+        },
+        "node": "m304_back"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_04_kitefield_spill",
+            "state": "active"
+          }
+        },
+        "node": "m304_progress"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_03_the_child_waved",
+                "state": "done"
+              }
+            },
+            {
+              "level_ge": 12
+            },
+            {
+              "quest_state": {
+                "quest": "m3_04_kitefield_spill",
+                "state": "not_started"
+              }
+            }
+          ]
+        },
+        "node": "m304_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "kitefield_shepherd"
+        },
+        "text": "dlg.kitefield_shepherd.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m304_start",
+        "speaker": {
+          "npc": "kitefield_shepherd"
+        },
+        "text": "dlg.kitefield_shepherd.m304_start",
+        "choices": [
+          {
+            "text": "dlg.kitefield_shepherd.m304_start_c1",
+            "actions": [
+              {
+                "offer_quest": "m3_04_kitefield_spill"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.kitefield_shepherd.m304_start_c2",
+            "goto": {
+              "node": "barrow"
+            }
+          }
+        ]
+      },
+      {
+        "id": "barrow",
+        "speaker": {
+          "npc": "kitefield_shepherd"
+        },
+        "text": "dlg.kitefield_shepherd.m304_barrow",
+        "choices": [
+          {
+            "text": "dlg.kitefield_shepherd.m304_start_c1",
+            "actions": [
+              {
+                "offer_quest": "m3_04_kitefield_spill"
+              }
+            ],
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m304_progress",
+        "speaker": {
+          "npc": "kitefield_shepherd"
+        },
+        "text": "dlg.kitefield_shepherd.m304_progress",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m304_back",
+        "speaker": {
+          "npc": "kitefield_shepherd"
+        },
+        "text": "dlg.kitefield_shepherd.m304_back",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

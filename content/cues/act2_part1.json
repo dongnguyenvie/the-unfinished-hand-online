@@ -1,0 +1,69 @@
+[
+  {
+    "id": "land_draws_in",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.land_draws_in.1",
+        "focus": {
+          "area": "lea_last_line"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.land_draws_in.2",
+        "focus": {
+          "area": "lea_last_line"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "memory_lea_banner",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.memory_lea_banner.1",
+        "focus": {
+          "area": "lea_stone_ring"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.memory_lea_banner.2",
+        "focus": {
+          "area": "lea_stone_ring"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.memory_lea_banner.3",
+        "focus": {
+          "area": "lea_stone_ring"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "spill_closes",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.spill_closes.1",
+        "focus": {
+          "area": "kitefield_barrow_spill"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.spill_closes.2",
+        "focus": {
+          "area": "kitefield_barrow_spill"
+        },
+        "secs": 4
+      }
+    ]
+  }
+]

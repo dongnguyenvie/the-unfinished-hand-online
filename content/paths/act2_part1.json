@@ -1,0 +1,15 @@
+[
+  {
+    "id": "hen_to_pressing",
+    "zone": "petalwood_verge",
+    "from": "verge_marrowby",
+    "to": "verge_pressing_edge",
+    "points": [
+      [0, 35],
+      [0, 70],
+      [0, 105],
+      [0, 140]
+    ],
+    "ambush": [[2, "verge_escort_puffs"]]
+  }
+]

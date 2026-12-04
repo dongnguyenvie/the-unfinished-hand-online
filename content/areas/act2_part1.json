@@ -1,0 +1,111 @@
+[
+  {
+    "id": "lea_fallowgate",
+    "zone": "larkmeadow",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": 40,
+        "z": -860,
+        "r": 14
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "lea_last_line",
+    "zone": "larkmeadow",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 140,
+        "z": -760,
+        "r": 12
+      }
+    }
+  },
+  {
+    "id": "lea_stone_ring",
+    "zone": "larkmeadow",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 32,
+        "z": -1216,
+        "r": 18
+      }
+    }
+  },
+  {
+    "id": "kitefield_shepherd_fold",
+    "zone": "kitefield",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 960,
+        "z": -1056,
+        "r": 12
+      }
+    }
+  },
+  {
+    "id": "kitefield_barrow_spill",
+    "zone": "kitefield",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 1376,
+        "z": -992,
+        "r": 18
+      }
+    }
+  },
+  {
+    "id": "verge_waystone",
+    "zone": "petalwood_verge",
+    "kind": "waystone",
+    "shape": {
+      "site": {
+        "kind": "waystone",
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "verge_marrowby",
+    "zone": "petalwood_verge",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": 1040,
+        "z": 40,
+        "r": 14
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "verge_bellflowers",
+    "zone": "petalwood_verge",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 928,
+        "z": -32,
+        "r": 18
+      }
+    }
+  },
+  {
+    "id": "verge_pressing_edge",
+    "zone": "petalwood_verge",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 1040,
+        "z": 180,
+        "r": 14
+      }
+    }
+  }
+]

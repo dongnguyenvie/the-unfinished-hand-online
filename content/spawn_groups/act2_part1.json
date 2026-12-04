@@ -1,0 +1,115 @@
+[
+  {
+    "id": "stone_ring_craglings",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "cragling",
+            "level": -1
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "linnet_at_stone_ring",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "linnet_field"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "barrow_spill_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 8
+  },
+  {
+    "id": "barrow_spill_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 9
+  },
+  {
+    "id": "barrow_spill_pour",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "rank": "elite",
+            "level": -3
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 8
+  },
+  {
+    "id": "verge_escort_puffs",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "puffcap",
+            "level": -1
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "hen_at_edge",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "marrowby_hen_edge"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  }
+]

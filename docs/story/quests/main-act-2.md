@@ -110,6 +110,8 @@ d.m3.02 (Reeve Wendle of Fallowgate, by a windmill)
                      poetic in his life.
 ```
 
+**As built (`content/quests/main_act2.json`):** `giver` is `auto` on `m3_01_field_term` done so players leaving Hearthmere get a map pin to Fallowgate without double-talking to Wendle; `unlock_waystone` unlocks Larkmeadow's existing `larkmeadow_waystone`; `Discover site.land ×1` is replaced by `Interact stone` at `lea_last_line` (followed by `cue.land_draws_in` and flag `crossed_last_line`); Reeve Wendle delivers the return line in `back`.
+
 ### m3.03 The Child Waved
 
 The Lea's standing stones in a ring. Their Memories (`cue.memory_lea_banner`) show the First Draft's Larkmeadow: the
@@ -143,6 +145,8 @@ d.m3.03 (Linnet, sitting on a stone)
                      at somebody else."
   cant    LINNET     That's what I said. Then she did. Thing one.
 ```
+
+**As built (`content/quests/main_act2.json`):** `Discover site.standing_stone ×3` is replaced by `Interact stone ×3` at `lea_stone_ring` (which triggers `cue.memory_lea_banner`); the seeded `{under_sibling}` text slot does not exist and is omitted; `linnet_field` is spawned personally at `lea_stone_ring` in stage `linnet`; reward adds `tonic_minor ×3`.
 
 ### m3.04 The Barrow Spill
 
@@ -184,6 +188,8 @@ d.m3.04 (Old Wenna, a shepherd, with a crook and no sheep)
                      here. Go on. I'll stay a minute.
 ```
 
+**As built (`content/quests/main_act2.json`):** `kind` is `main` (with `group: party { min: 1, max: 5, shared_credit: true }`); `ClearRift tag.spill_barrow ×1` (depth-0 overworld rift does not exist) is replaced by `Defend` with three waves (`barrow_spill_wave_1`, `barrow_spill_wave_2`, and elite pour `barrow_spill_pour`) at `kitefield_barrow_spill`; `xp_pct` is `0.25` (doubled ≤20) and `mat.fibre ×3` uses existing `thread ×3`.
+
 ### m3.05 Pressed for Luck
 
 Petalwood: a wood of pressed flowers, flat and bright, where two pages press together. Marrowby presses flowers for
@@ -214,6 +220,8 @@ d.m3.05 (Hen, nine, with a flower press under her arm)
   edge    HEN        That's the Pressing. That's where the pages squash. Mam says don't go where the pages squash. I'm
                      not going. You're going. Bring me a flower from in there? A proper squashed one?
 ```
+
+**As built (`content/quests/main_act2.json`):** `unlock_waystone` (`verge_waystone`) runs on entering stage `flowers` (since Hen is in Marrowby, no redundant `Reach marrowby` stage); `Collect mat.pressed_bellflower ×6` is replaced by `Interact dig ×6` alongside `Kill puffcap ×8` at `verge_bellflowers`; a `return_hen` stage brings the player back to Marrowby before the escort starts; `Escort` walks `hen_to_pressing` inside `petalwood_verge` to `verge_pressing_edge` (paths stay in one zone), followed by talking to `marrowby_hen_edge`; reward adds `oak_gall ×2`.
 
 ### m3.06 The Order of Flowers
 

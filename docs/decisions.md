@@ -1,5 +1,12 @@
 # Decisions
 
+## Act II part 1 main quests: m3_02 to m3_05 (2026-12-05)
+
+Added the first four Act II (Term 3) main quests in `content/quests/main_act2.json` (`m3_02_fallowgate`, `m3_03_the_child_waved`, `m3_04_kitefield_spill`, `m3_05_marrowby`, levels 10–13) with supporting areas, NPCs, spawn groups, cues, escort path, flags, dialogues, and English/Vietnamese text.
+
+- **Engine-native replacements:** `Discover site.land` and `Discover site.standing_stone` use `Interact stone` (`m3_02`, `m3_03`); the depth-0 overworld Spill (`ClearRift tag.spill_barrow`) uses a 3-wave `Defend` ending in an elite Inkblot pour (`m3_04`); `Collect mat.pressed_bellflower` uses `Interact dig ×6` beside `Kill puffcap ×8` so global Puffcap drop tables are untouched (`m3_05`); Hen's escort stays inside `petalwood_verge` to `verge_pressing_edge` (single-zone `PathDef`) after a `return_hen` handoff so the escort timer starts beside the player.
+- **Compatibility:** Existing quest ids, flags, and `m4_11_odette_on_the_step` requirements are unchanged; level 25+ characters can skip or play the chain freely. `CONTENT_FORMAT_VERSION` unchanged (no table schema changes).
+
 ## Quest xp is doubled to level 20 (2026-12-05)
 
 The owner: level 20 should be easy to reach. Rules: mmo.md §12.6b.
